@@ -182,7 +182,7 @@ void App::applyHardwareProfile(const HardwareProfile& p, bool announce) {
     }
     hw.profile.settings.targetFps = s.targetFps;
     setCurrentPerformanceSettings(s);
-    setTextureHardware(p.hardware.maxTextureSize, s.vramBudgetMB); // (16K textures are offered where this carries them)
+    setTextureHardware(p.hardware.maxTextureSize); // (16K textures are offered where this carries them)
     // (the still frame's cost before any is measured: the calibrated rate; the simulated floor tier keeps its budget's)
     renderer_.setTriangleRate(floor ? 0.0 : hw.profile.calibration.trianglesPerSecondM);
     GovernorConfig cfg;

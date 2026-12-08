@@ -55,9 +55,9 @@ constexpr int kMaxTextureSize = 16384;   // 16K: opt-in (textureSizeProblem)
 constexpr int kLargeTextureSize = 16384; // sizes from here on need the memory and the GPU for them
 // 1K, 2K, 4K, 8K or 16K.
 bool validTextureSize(int size);
-// What the app knows about this machine's graphics: GL_MAX_TEXTURE_SIZE and the video memory budget (MB). 0 = unknown
-// (no window: sculptforge-cli, tests), which leaves those two checks out. App::applyHardwareProfile sets it.
-void setTextureHardware(int glMaxTextureSize, uint64_t vramBudgetMB);
+// GL_MAX_TEXTURE_SIZE of this machine's graphics (App::applyHardwareProfile sets it). 0 = unknown (no window:
+// sculptforge-cli, tests), which also leaves the video memory check out (it reads the profile's vramBudgetMB).
+void setTextureHardware(int glMaxTextureSize);
 // RAM of the colour data of a texture: `copies` full RGBA8 images (Base or pixels, the composite, each layer).
 uint64_t textureColourBytes(int size, int copies);
 // 16K is opt-in: empty when a texture of `size` with `layers` paint layers can be made and shown here, else why not,

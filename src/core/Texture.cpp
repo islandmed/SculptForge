@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Texture.h"
+#include "core/HardwareProfile.h"
 #include "core/MemoryGuard.h"
 #include "core/AtomicRef.h"
 #include "core/Parallel.h"
@@ -592,15 +593,11 @@ bool validTextureSize(int size) { return size == 1024 || size == 2048 || size ==
 
 namespace {
 std::atomic<int> gGlMaxTexture{0};
-std::atomic<uint64_t> gVramBudgetMB{0};
 constexpr uint64_t kGiB = uint64_t(1) << 30;
 std::string gbText(uint64_t bytes) { return std::to_string((bytes + kGiB / 2) / kGiB); }
 } // namespace
 
-void setTextureHardware(int glMaxTextureSize, uint64_t vramBudgetMB) {
-    gGlMaxTexture = glMaxTextureSize;
-    gVramBudgetMB = vramBudgetMB;
-}
+void setTextureHardware(int glMaxTextureSize) { gGlMaxTexture = glMaxTextureSize; }
 
 uint64_t textureColourBytes(int size, int copies) { return uint64_t(size) * uint64_t(size) * 4 * uint64_t(std::max(copies, 1)); }
 
@@ -610,8 +607,9 @@ std::string textureSizeProblem(int size, int layers) {
     if (glMax > 0 && glMax < size)
         return std::to_string(size / 1024) + "K textures need a graphics card that allows " + std::to_string(size) +
                " texels a side (this one allows " + std::to_string(glMax) + ")";
-    // The video memory: the texture with its mipmaps (and one more copy while it goes up), with room for the scene.
-    const uint64_t vramMB = gVramBudgetMB;
+    // The video memory budget of the profile in effect (overrides and the simulated floor tier included): the texture with
+    // its mipmaps (and one more copy while it goes up), with room for the scene. Unknown without a window.
+    const uint64_t vramMB = glMax > 0 ? currentPerformanceSettings().vramBudgetMB : 0;
     constexpr uint64_t kNeedVramMB = 6 * 1024;
     if (vramMB > 0 && vramMB < kNeedVramMB) {
         char have[32];

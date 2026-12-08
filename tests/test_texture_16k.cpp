@@ -9,6 +9,7 @@
 
 #include "core/Bake.h"
 #include "core/Commands.h"
+#include "core/HardwareProfile.h"
 #include "core/MemoryGuard.h"
 #include "core/Primitives.h"
 #include "core/BVH.h"
@@ -26,10 +27,19 @@ using namespace sf;
 
 namespace {
 
-struct HardwareGuard { // puts the texture hardware limits and the free-memory override back
+struct HardwareGuard { // puts the texture hardware limits, the profile and the free-memory override back
+    PerformanceSettings saved = currentPerformanceSettings();
     ~HardwareGuard() {
-        setTextureHardware(0, 0);
+        setTextureHardware(0);
+        setCurrentPerformanceSettings(saved);
         setAvailableMemoryOverride(0);
+    }
+    // This machine's graphics: what GL allows and the profile's video memory budget (MB).
+    static void card(int glMax, uint64_t vramMB) {
+        PerformanceSettings s = currentPerformanceSettings();
+        s.vramBudgetMB = vramMB;
+        setCurrentPerformanceSettings(s);
+        setTextureHardware(glMax);
     }
 };
 
@@ -42,7 +52,7 @@ TEST(texture_16k_is_a_valid_size_and_the_rest_unchanged) {
     CHECK(!validTextureSize(32768) && !validTextureSize(3000) && !validTextureSize(512));
     CHECK(kDefaultTextureSize == 2048);
     HardwareGuard guard;
-    setTextureHardware(2048, 512); // the weakest imaginable machine: nothing up to 8K is ever refused
+    HardwareGuard::card(2048, 512); // the weakest imaginable machine: nothing up to 8K is ever refused
     setAvailableMemoryOverride(uint64_t(256) << 20);
     for (int size : {1024, 2048, 4096, 8192}) CHECK(textureSizeProblem(size, 5).empty());
 }
@@ -50,17 +60,17 @@ TEST(texture_16k_is_a_valid_size_and_the_rest_unchanged) {
 TEST(texture_16k_needs_the_card_the_video_memory_and_the_free_memory) {
     HardwareGuard guard;
     setAvailableMemoryOverride(size_t(64) << 30);
-    setTextureHardware(0, 0); // unknown (no window): not a reason to refuse
+    HardwareGuard::card(0, 2048); // unknown (no window): not a reason to refuse, whatever the budget
     CHECK(textureSizeProblem(16384, 2).empty());
-    setTextureHardware(16384, 8 * 1024);
+    HardwareGuard::card(16384, 8 * 1024);
     CHECK(textureSizeProblem(16384, 2).empty());
-    setTextureHardware(8192, 8 * 1024); // a card that stops at 8192 texels
+    HardwareGuard::card(8192, 8 * 1024); // a card that stops at 8192 texels
     std::string why = textureSizeProblem(16384, 2);
     CHECK(why.find("allows 8192") != std::string::npos);
-    setTextureHardware(16384, 4 * 1024); // a 4 GB card: the floor tier
+    HardwareGuard::card(16384, 4 * 1024); // a 4 GB card: the floor tier
     why = textureSizeProblem(16384, 2);
     CHECK(why.find("about 6 GB of video memory") != std::string::npos && why.find("4.0 GB") != std::string::npos);
-    setTextureHardware(16384, 8 * 1024);
+    HardwareGuard::card(16384, 8 * 1024);
     setAvailableMemoryOverride(size_t(5) << 30); // 5 GB free: not enough for Base + 2 layers and the undo copy
     why = textureSizeProblem(16384, 2);
     CHECK(why.find("GB of free memory") != std::string::npos && why.find("5 GB free now") != std::string::npos);
@@ -77,7 +87,7 @@ TEST(texture_16k_commands_refuse_with_the_reason) {
     Document doc = makeDoc(makeIcosphere(2));
     CommandRegistry reg;
     CHECK(reg.execute(doc, "uv_auto").ok);
-    setTextureHardware(16384, 4 * 1024);
+    HardwareGuard::card(16384, 4 * 1024);
     CommandResult r = reg.execute(doc, "texture_create", {{"size", std::string("16k")}});
     CHECK(!r.ok && r.message.find("video memory") != std::string::npos);
     CHECK(!hasTexture(doc.mesh)); // nothing was changed
@@ -88,7 +98,7 @@ TEST(texture_16k_commands_refuse_with_the_reason) {
     doc.mesh.paintToTexture = false;
     CHECK(reg.execute(doc, "texture_create", {{"size", std::string("1k")}}).ok);
     // A layer on a 16K texture is checked against the memory too (the texture itself is faked small here).
-    setTextureHardware(0, 0);
+    setTextureHardware(0);
     CHECK(reg.execute(doc, "paint_layer_add").ok);
 }
 

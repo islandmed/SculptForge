@@ -1,0 +1,13 @@
+# 16K textures are opt-in (core/Texture.h textureSizeProblem): a computer whose video memory budget is under about 6 GB
+# is refused with the reason, and nothing about the texture changes; 4K still works. (The same refusal greys the 16K
+# entry of the size choice in Tool > Texture Image and the Bake size.)
+run new_sphere subdivisions=3
+run uv_auto
+run set_performance_override name=vram_budget_mb value=3072
+run_fails texture_create size=16k
+expect_value texture_size == 0
+run_fails texture_create size=32k
+run texture_create size=4k
+expect_value texture_size == 4096
+run set_performance_override name=vram_budget_mb value=auto
+shot gate
