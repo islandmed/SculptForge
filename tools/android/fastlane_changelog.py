@@ -27,7 +27,7 @@ def section(version):
     m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
     if not m:
         sys.exit(f"CHANGELOG.md has no section for {version}")
-    return m.group(1)
+    return re.sub(r"\s*<!--.*?-->", "", m.group(1), flags=re.S)  # <!-- queue: ID --> tokens are for the release's ship-sync step
 
 
 def plain(md):
