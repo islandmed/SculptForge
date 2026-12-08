@@ -238,7 +238,7 @@ TEST(nightly_texture_16k_bench) {
     if (!std::getenv("SF_TEXTURE_16K_BENCH")) return; // opt-in: a 16K texture takes seconds and gigabytes
     // What 16K costs against 2K: the first stroke (UV bins and coverage), ms per dab for a small and a big brush, the
     // texels a frame uploads, a layer's add + whole composite, the PNG export / import, peak memory (all measured).
-    std::printf("  size: begin ms | dab ms (r 0.03 / 0.35) | Mtexels/dab | add layer + composite ms | PNG save / load s | peak RSS MB\n");
+    std::printf("  size: begin ms | dab ms (r 0.03 / 0.1 / 0.35) | Mtexels/dab | add layer + composite ms | PNG save / load s | peak RSS MB\n");
     Mesh base = makeIcosphere(7);
     sphericalUvsBench(base);
     BVH bvh;
@@ -255,9 +255,9 @@ TEST(nightly_texture_16k_bench) {
         const double t0 = nowMs();
         CHECK(painter.begin(m));
         const double beginMs = nowMs() - t0;
-        double dabMs[2] = {0, 0}, uploaded = 0;
-        const float radii[2] = {0.03f, 0.35f};
-        for (int k = 0; k < 2; ++k) {
+        double dabMs[3] = {0, 0, 0}, uploaded = 0;
+        const float radii[3] = {0.03f, 0.1f, 0.35f};
+        for (int k = 0; k < 3; ++k) {
             DabParams p;
             p.radius = radii[k];
             p.strength = 0.5f;
@@ -268,7 +268,7 @@ TEST(nightly_texture_16k_bench) {
                 const double d0 = nowMs();
                 painter.dab(m, bvh, p, glm::vec3(1, 0, 0), Symmetry{true, false, false});
                 dabMs[k] += nowMs() - d0;
-                if (k == 1) uploaded += double(textureUploadTexels(*m.texture));
+                if (k == 2) uploaded += double(textureUploadTexels(*m.texture));
             }
         }
         UndoRecord rec;
@@ -287,7 +287,7 @@ TEST(nightly_texture_16k_bench) {
         CHECK(loadTextureFile(*back, png, err));
         const double loadS = (nowMs() - r0) / 1000.0;
         std::filesystem::remove(png);
-        std::printf("  %dK: %.0f | %.2f / %.2f | %.2f | %.0f | %.1f / %.1f | %.0f\n", size / 1024, beginMs, dabMs[0] / 12.0, dabMs[1] / 12.0,
+        std::printf("  %dK: %.0f | %.2f / %.2f / %.2f | %.2f | %.0f | %.1f / %.1f | %.0f\n", size / 1024, beginMs, dabMs[0] / 12.0, dabMs[1] / 12.0, dabMs[2] / 12.0,
                     uploaded / 12.0 / 1e6, layerMs, saveS, loadS, peakRssMb());
     }
 }
