@@ -416,6 +416,7 @@ bool loadImage(const std::string& path, Image& out, std::string& error) {
     if (ParseEXRHeaderFromMemory(&header, &version, data, bytes.size(), &err) != TINYEXR_SUCCESS) {
         error = std::string("Can't read the EXR header: ") + (err ? err : "unknown error");
         if (err) FreeEXRErrorMessage(err);
+        FreeEXRHeader(&header); // (a refused header can still hold the channel list it had read)
         return false;
     }
     const long long w = (long long)header.data_window.max_x - header.data_window.min_x + 1;

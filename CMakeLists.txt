@@ -936,7 +936,7 @@ endif()
 if(SCULPTFORGE_IOS_TESTS)
   file(GLOB SCULPTFORGE_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
   add_executable(sculptforge_tests ${SCULPTFORGE_TEST_SOURCES})
-  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/third_party/tinyexr)
   target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" SF_TEST_ACTIONS
                                                        SF_EXTERNAL_PAYMENT_LINKS=$<BOOL:${SCULPTFORGE_EXTERNAL_PAYMENT_LINKS}>)
   target_link_libraries(sculptforge_tests PRIVATE sculptforge_core sculptforge_ai sculptforge_phone sculptforge_mcp sculptforge_appshared
@@ -1212,7 +1212,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # tests/test_main.cpp plus every tests/test_*.cpp (add a file to add tests; see tests/TestHarness.h).
   file(GLOB SCULPTFORGE_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
   add_executable(sculptforge_tests ${SCULPTFORGE_TEST_SOURCES})
-  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/third_party/tinyexr)
   target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
                                                        SF_EXTERNAL_PAYMENT_LINKS=$<BOOL:${SCULPTFORGE_EXTERNAL_PAYMENT_LINKS}>)
   if(Python3_EXECUTABLE) # the Maya shelf script as a real Live link client (tests/test_maya_live.cpp)
@@ -1351,6 +1351,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Sanitizers job runs it built with ASan + UBSan. Built here too, so it keeps compiling; no ctest entry.
   add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)
   target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core sculptforge_appshared sculptforge_ai) # (appshared: the Bench file reader)
+  target_include_directories(sf_fuzz_parsers PRIVATE third_party/tinyexr)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)

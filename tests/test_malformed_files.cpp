@@ -4,8 +4,11 @@
 // Malformed and hostile input files found by fuzzing the loaders: each must be
 // rejected with an error (or loaded safely), never crash or allocate wildly.
 #include "TestHarness.h"
+#include "TinyexrSeed.h"
 
 #include "core/BakeImage.h"
+#include "core/LitSphere.h"
+#include "core/Vdm.h"
 #include "core/Mesh.h"
 #include "core/Splats.h"
 #include "io/FbxIO.h"
@@ -691,4 +694,63 @@ TEST(exr_damaged_headers_are_refused) {
     std::filesystem::remove(path);
     std::filesystem::remove(tempPath("sf_exr_fuzz2.exr"));
     std::filesystem::remove(tempPath("sf_exr_claim.exr"));
+}
+
+// A scanline chunk of an uncompressed EXR whose length field is shorter than its lines (and the file ends inside the lines) is
+// refused by every reader that calls tinyexr, including the decode that keeps half channels half; no read past the file's
+// bytes (the file is held in an exact-size buffer, so a sanitizer build reports one).
+TEST(exr_chunk_shorter_than_its_lines_is_refused) {
+    struct Case {
+        int channels, pixelType, lineBytes;
+    };
+    for (const Case& k : {Case{3, TINYEXR_PIXELTYPE_HALF, 9 * 3 * 2}, Case{3, TINYEXR_PIXELTYPE_FLOAT, 9 * 3 * 4},
+                          Case{1, TINYEXR_PIXELTYPE_HALF, 9 * 2}, Case{4, TINYEXR_PIXELTYPE_HALF, 9 * 4 * 2}}) {
+        const std::string good = test::tinyexrSeed(k.channels, TINYEXR_COMPRESSIONTYPE_NONE, k.pixelType);
+        CHECK(!good.empty());
+        auto decodes = [&](const std::string& bytes, bool keepHalf) {
+            const std::vector<unsigned char> exact(bytes.begin(), bytes.end()); // (exact size: the end of the vector is the end of the file)
+            if (!keepHalf) {
+                VectorDisplacement vdm;
+                CustomLitSphere sphere;
+                std::string e1, e2;
+                const bool a = decodeVdmExr(exact.data(), exact.size(), vdm, e1);
+                const bool b = decodeLitSphereImage(exact.data(), exact.size(), sphere, e2);
+                CHECK(a == b);
+                return a;
+            }
+            EXRVersion version;
+            EXRHeader header;
+            InitEXRHeader(&header);
+            EXRImage image;
+            InitEXRImage(&image);
+            const char* err = nullptr;
+            bool ok = false;
+            if (ParseEXRVersionFromMemory(&version, exact.data(), exact.size()) == TINYEXR_SUCCESS &&
+                ParseEXRHeaderFromMemory(&header, &version, exact.data(), exact.size(), &err) == TINYEXR_SUCCESS) {
+                ok = LoadEXRImageFromMemory(&image, &header, exact.data(), exact.size(), &err) == TINYEXR_SUCCESS;
+                FreeEXRImage(&image);
+            }
+            if (err) FreeEXRErrorMessage(err);
+            FreeEXRHeader(&header);
+            return ok;
+        };
+        CHECK(decodes(good, false));
+        CHECK(decodes(good, true));
+        // The last chunk (line number, length, samples) is at the end of the file: say it holds 8 bytes, and end the file there.
+        const size_t chunk = good.size() - size_t(8 + k.lineBytes);
+        std::string lie = good.substr(0, chunk + 8 + 8);
+        const uint32_t len = 8;
+        std::memcpy(&lie[chunk + 4], &len, 4);
+        CHECK(!decodes(lie, false));
+        CHECK(!decodes(lie, true));
+        // The same lie with the file's tail still there (the samples exist, the length field says otherwise).
+        std::string shortLen = good;
+        std::memcpy(&shortLen[chunk + 4], &len, 4);
+        CHECK(!decodes(shortLen, true));
+        // A length longer than the file is refused too.
+        std::string longLen = good;
+        const uint32_t big = 0x7fffff00u;
+        std::memcpy(&longLen[chunk + 4], &big, 4);
+        CHECK(!decodes(longLen, true));
+    }
 }

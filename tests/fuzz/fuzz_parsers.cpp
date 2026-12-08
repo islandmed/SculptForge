@@ -26,6 +26,12 @@
 #include "core/ReviewPack.h"
 #include "core/Splats.h"
 #include "core/Texture.h"
+#include "core/BrushAlpha.h"
+#include "core/LitSphere.h"
+#include "core/Vdm.h"
+#include "ai/RenderBridge.h"
+#include "../TinyexrSeed.h"
+#include "tinyexr.h"
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "../member_token_fixtures.h"
@@ -103,6 +109,45 @@ Mesh texturedSeedMesh() {
     m.texture = makeTexture(8, 8);
     for (size_t i = 0; i < m.texture->pixels.size(); i += 4) m.texture->pixels[i] = uint8_t(i);
     return m;
+}
+
+
+// The decode that keeps half channels half (a reader that wants the raw 16-bit samples, like the displacement texture reader).
+void decodeKeepingHalf(const Bytes& b) {
+    const auto* data = reinterpret_cast<const unsigned char*>(b.data());
+    EXRVersion version;
+    EXRHeader header;
+    InitEXRHeader(&header);
+    EXRImage image;
+    InitEXRImage(&image);
+    const char* err = nullptr;
+    if (ParseEXRVersionFromMemory(&version, data, b.size()) == TINYEXR_SUCCESS && !version.multipart && !version.tiled &&
+        ParseEXRHeaderFromMemory(&header, &version, data, b.size(), &err) == TINYEXR_SUCCESS) {
+        const int64_t w = int64_t(header.data_window.max_x) - header.data_window.min_x + 1;
+        const int64_t h = int64_t(header.data_window.max_y) - header.data_window.min_y + 1;
+        if (w > 0 && h > 0 && w * h <= (int64_t(1) << 22)) {
+            // (HALF stays HALF; FLOAT stays FLOAT: the requested type is the stored one)
+            if (LoadEXRImageFromMemory(&image, &header, data, b.size(), &err) == TINYEXR_SUCCESS) FreeEXRImage(&image);
+            else if (image.images) FreeEXRImage(&image);
+        }
+    }
+    if (err) FreeEXRErrorMessage(err);
+    FreeEXRHeader(&header);
+}
+
+// Every shipping caller of tinyexr on one file (a user-chosen .exr alpha, Lit Sphere image, VDM or render still).
+void readTinyexr(const std::string& path) {
+    std::string e;
+    BrushAlpha alpha;
+    BrushAlpha::fromFile(path, "fuzz", false, alpha, e);
+    const Bytes b = readAll(path);
+    CustomLitSphere sphere;
+    decodeLitSphereImage(reinterpret_cast<const unsigned char*>(b.data()), b.size(), sphere, e);
+    VectorDisplacement vdm;
+    decodeVdmExr(reinterpret_cast<const unsigned char*>(b.data()), b.size(), vdm, e);
+    Image img;
+    sf::renderbridge::loadImage(path, img, e);
+    decodeKeepingHalf(b);
 }
 
 std::vector<Reader> readers() {
@@ -194,6 +239,25 @@ std::vector<Reader> readers() {
                      probeExr(p, w, h, e);
                      loadExr(p, w, h, c, px, e, int64_t(1) << 22);
                  }});
+    // The same four callers over the compressions and sample types tinyexr decodes (none = the uncompressed chunk copies).
+    static const struct { const char* name; int channels, compression, pixelType; } kTinyexr[] = {
+        {"tinyexr_none_float", 3, TINYEXR_COMPRESSIONTYPE_NONE, TINYEXR_PIXELTYPE_FLOAT},
+        {"tinyexr_none_half", 3, TINYEXR_COMPRESSIONTYPE_NONE, TINYEXR_PIXELTYPE_HALF},
+        {"tinyexr_none_grey", 1, TINYEXR_COMPRESSIONTYPE_NONE, TINYEXR_PIXELTYPE_HALF},
+        {"tinyexr_none_rgba", 4, TINYEXR_COMPRESSIONTYPE_NONE, TINYEXR_PIXELTYPE_FLOAT},
+        {"tinyexr_rle", 3, TINYEXR_COMPRESSIONTYPE_RLE, TINYEXR_PIXELTYPE_HALF},
+        {"tinyexr_zips", 3, TINYEXR_COMPRESSIONTYPE_ZIPS, TINYEXR_PIXELTYPE_FLOAT},
+        {"tinyexr_zip", 4, TINYEXR_COMPRESSIONTYPE_ZIP, TINYEXR_PIXELTYPE_HALF},
+        {"tinyexr_piz", 3, TINYEXR_COMPRESSIONTYPE_PIZ, TINYEXR_PIXELTYPE_HALF},
+        {"tinyexr_pxr24", 3, TINYEXR_COMPRESSIONTYPE_PXR24, TINYEXR_PIXELTYPE_HALF},
+    };
+    for (const auto& t : kTinyexr)
+        r.push_back({t.name, "exr", false,
+                     [t](const std::string& p, Bytes& s) {
+                         s = sf::test::tinyexrSeed(t.channels, t.compression, t.pixelType);
+                         return !s.empty();
+                     },
+                     readTinyexr});
     r.push_back({"glb", "glb", true,
                  [](const std::string& p, Bytes& s) {
                      return seedFrom(p, s, [&](std::string& e) { return saveGlb(p, seedMesh(), "Seed", e); });
