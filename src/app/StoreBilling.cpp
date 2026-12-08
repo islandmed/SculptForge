@@ -11,6 +11,10 @@
 #include <ctime>
 #include <mutex>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h> // (TARGET_OS_SIMULATOR for the demo plans below)
+#endif
+
 #if SF_STORE_BILLING && defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
 #include <jni.h>
@@ -163,8 +167,11 @@ std::string state() {
     // Screenshots and the simulator check (tools/ci/ios-store-sim.sh): the plans' price and trial text of
     // packaging/ios/SculptForge.storekit, so the buttons can be seen where StoreKit has no products. Only text: no purchase
     // can start from it (sf_iap_buy finds no product) and it never makes a member.
+    // A device build has no such hook at all (cto 12-08): it is compiled for the simulator only.
+#if TARGET_OS_SIMULATOR
     if (std::getenv("SF_STORE_DEMO_PLANS"))
         out += "billing=ready\nprice.monthly=$5.00\nprice.yearly=$48.00\ntrial.monthly=P7D\ntrial.yearly=P7D\n";
+#endif
     return out;
 }
 
