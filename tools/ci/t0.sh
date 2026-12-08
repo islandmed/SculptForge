@@ -62,6 +62,8 @@ if [ $mode = build ] || [ $mode = warm ]; then
   fi
   # Production code never reads what only the ImGui test hook fills (tools/ci/check_test_hook.py): seconds, no build.
   if [ $mode = build ] && ! python3 -I tools/ci/check_test_hook.py > "$out/output.txt" 2>&1; then failed=test_hook_guard; finish; fi
+  # Every wall-clock assert in tests/test_*.cpp honours SF_IOS (tools/ci/check_test_timing.py): the iPad simulator runs them all.
+  if [ $mode = build ] && ! python3 -I tools/ci/check_test_timing.py > "$out/output.txt" 2>&1; then failed=test_timing_guard; finish; fi
   : > "$out/output.txt"
 
   base=$(git merge-base origin/main HEAD 2>/dev/null || echo origin/main)
