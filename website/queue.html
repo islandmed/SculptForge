@@ -40,6 +40,11 @@
     .member-reqs .st { display: block; margin-top: 6px; color: var(--muted); font-size: 0.85rem; }
     .member-cta { margin-top: 14px; }
     @media (max-width: 600px) { .queue th, .queue td { padding: 8px 6px; } .queue .st { white-space: normal; } }
+    .shipped-more { max-width: 900px; margin-top: 18px; }
+    .shipped-more > summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+    .shipped-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #shipped .queue td:last-child { color: var(--muted); }
+    @media (max-width: 640px) { #shipped .queue th:last-child, #shipped .queue td:last-child { display: none; } }
   </style>
 </head>
 <body>
@@ -97,6 +102,12 @@
             <li><span class="badge">Member request</span><span class="idea">🖌️ Brushes: Smooth strength drops as mesh density rises; at 100 on very dense meshes it barely moves</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: Help &gt; About shows OS, GPU, driver, CPU and RAM, with a Copy button for bug reports</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🖌️ Brushes: Predictive Strokes overshoots and pulls back on an Essential-tier laptop (jelly cursor while sculpting); fixed so it can&#x27;t overshoot</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Primitives (sphere, cylinder, cube...) usable as brushes, so a blockout shape is one stroke away instead of several menu steps (today Append &gt; Insert on the model: choose a shape, then drag on the surface; clip viewed 12-07)</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model shows the real geometry scaling over the model live while you drag (today the cursor circle only): a draw-only preview of the piece at the drop point</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model: the gizmo pivot centres on the new piece at once, so it can be moved, scaled and turned straight away (pairs with the Place at origin switch; one option)</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model: option to mask the ORIGINAL mesh and leave the new piece unmasked, then choose to split it as its own Part, give it a face group, or keep it in the original mesh...</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Morph panel Switch button: swap the surface with the stored Morph Target (store the original, add heavy detail, Switch back to the original and keep the detailed version as the target, then reintroduce it selectively with the Morph brush; also flip quickly between the two states)...</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">📦 Files &amp; Pipeline: File &gt; Save Version Up: one click saves the project as a new file with the version number counted up (name_v002 and so on), handy before big changes (today Save As... only, Ctrl+Shift+S)</span><span class="st">Queued</span></li>
         </ul>
         <p class="member-cta"><a class="btn primary" href="support.html">Become a member</a></p>
       </div>
@@ -110,14 +121,12 @@
           <thead><tr><th scope="col">Idea</th><th scope="col">Status</th></tr></thead>
           <tbody>
             <tr><td>🖌️ Brushes: Insert brush + Forge Stamps brush pack</td><td class="st">Building</td></tr>
-            <tr><td>🖌️ Brushes: Tooltips show each control&#x27;s shortcut key (e.g. Size (S)), following your own key bindings</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Sculpt layer management (duplicate, reorder, ...)</td><td class="st">Building</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Geometry panel + Parts list improvements</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Package managers (AUR, apt, dnf, winget, Scoop)</td><td class="st">Building</td></tr>
             <tr><td>🧩 Parts &amp; Scene: One-click mirrored copy of a Part</td><td class="st">Building</td></tr>
             <tr><td>⚡ Performance: Faster Quad Remesh at high polygon counts</td><td class="st">Building</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Python scripting inside the regular app&#x27;s console and scripts (loops, conditions); today the flat command language only, while the sculptforge Python module ships in studio/VFX Platform builds and source builds</td><td class="st">Building</td></tr>
-            <tr><td>📦 Files &amp; Pipeline: An &#x27;Active Part only&#x27; option for exports, so OBJ, FBX, glTF, USD, STL and PLY write just the Part you&#x27;re on, not every visible Part</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
             <tr><td>📦 Files &amp; Pipeline: Bones and skin weights as USD skeletons, posing first</td><td class="st">Designing</td></tr>
             <tr><td>🎨 Paint &amp; Materials: Paint layers exported as separate colour attributes</td><td class="st">Planned</td></tr>
             <tr><td>🔷 Topology: Sculpt layers on micro levels</td><td class="st">Planned</td></tr>
@@ -128,33 +137,22 @@
             <tr><td>📦 Files &amp; Pipeline: Blender Bridge: update the base mesh and keep detail layers; shape keys back as layers</td><td class="st">Planned</td></tr>
             <tr><td>🔷 Topology: Manual retopology on the surface: draw polygons, strips, loops</td><td class="st">Planned</td></tr>
             <tr><td>⚡ Performance: Brushes on the graphics card (GPU sculpting)</td><td class="st">Planned</td></tr>
-            <tr><td>👁️ View &amp; Camera: WASD fly/walk navigation through the scene</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Face group brush: paint groups directly</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🔷 Topology: Keep Masked with a finely detailed mask and a low Resolution: an even seam on the rebuilt side too (no fans)</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
             <tr><td>⌨️ Interface: My Panel, more draggable: Alt+drag any command or UI element into it (some can&#x27;t be dragged yet), and several custom panels, each shown or hidden with its own button</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Simpler app icon</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: VR sculpting</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: iPadOS port</td><td class="st">Queued</td></tr>
             <tr><td>📦 Files &amp; Pipeline: One-click send to an external renderer (scene, materials, vertex paint)</td><td class="st">Queued</td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Version number in every download&#x27;s file name (macOS .dmg and bridge plug-ins, like the Windows and Linux builds) so you can tell at a glance if there is an update</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
             <tr><td>🎨 Paint &amp; Materials: Lit Sphere material per Part</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Voxel Remesh minimum thickness (keep thin tips)</td><td class="st">Queued</td></tr>
-            <tr><td>〰️ Curves &amp; Tubes: Tube profiles: square, disc and other cross-sections</td><td class="st">Shipped<span class="detail">in 0.12.0</span></td></tr>
-            <tr><td>⌨️ Interface: Android port (phones and tablets with a pen)</td><td class="st">Shipped<span class="detail">in 0.12.11</span></td></tr>
             <tr><td>🔷 Topology: Blend across Parts switch: smoothing/dynamic topology strokes blend an appended Part into the one it overlaps</td><td class="st">Queued</td></tr>
-            <tr><td>⌨️ Interface: Light theme (a light interface colour scheme, for people who can&#x27;t read dark ones)</td><td class="st">Shipped<span class="detail">in 0.12.16</span></td></tr>
             <tr><td>⌨️ Interface: Clearer panel hierarchy: section titles heavier than the controls under them, the open section more obvious, and a visual container grouping each section&#x27;s controls</td><td class="st">Queued</td></tr>
-            <tr><td>🎨 Paint &amp; Materials: Unlit view: show painted colour/texture without lighting or shadows, with a quick key to toggle</td><td class="st">Shipped<span class="detail">in 0.12.2</span></td></tr>
             <tr><td>🔷 Topology: Tessellation panel (Geometry &gt; Tessellation: pre-subdivision, thickness, shape input with preview, fit, weld, scale, rotate)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Mesh Bridge (renamed from Slime Bridge by the poster): bridge types Standard, Smooth, Slime, Cobweb and Organic (and more) with tensions, bridges, branches and capillaries; mask selection required</td><td class="st">Queued</td></tr>
-            <tr><td>🧩 Parts &amp; Scene: New Parts and tools land exactly on the world origin (centre of the axis grid) so symmetry works at once</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>⌨️ Interface: Startup splash screen (with the first-run welcome card)</td><td class="st">Shipped<span class="detail">in 0.12.11</span></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Primitive blockout kit: more primitives (cylinder, capsule, cone, torus), click-to-place on the surface, then merge the blockout into one mesh (Voxel Remesh)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Quad Remesh options: adaptive (curvature-based) density, Repeat, Retry, curve strength for guide curves</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Panel tool: turn a selection / face group into a thin panel with thickness and edge loops (hard-surface panels)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Alternate interface</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Node-based sculpting</td><td class="st">Queued</td></tr>
-            <tr><td>🎭 Masking: Choose the mask display colour (masked areas draw darker today)</td><td class="st">Shipped<span class="detail">in 0.12.6</span></td></tr>
             <tr><td>⌨️ Interface: Taller Parts panel (resize handle or scrollbar; little room in the Parts menu)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Make Symmetric: choose the side to keep</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Gizmo free-move handles</td><td class="st">Queued</td></tr>
@@ -247,145 +245,13 @@
             <tr><td>🖌️ Brushes: Smooth face group borders only: a hotkey, a shelf slot and a quick-menu entry for the option (promised 11-08)</td><td class="st">Queued</td></tr>
             <tr><td>👁️ View &amp; Camera: Reference overlay: a reference photo drawn on top of the model (not behind it) that can be rotated and scaled in the view, to match proportions and likeness while sculpting (today: View &gt; Reference images moves and scales an image but has no rotate, and the model hides it)</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Melt / merge brush: sculpt a bridge between separated parts of one object by melting nearby surfaces together (poster&#x27;s video is of a voxel tool, link only, not opened; today: overlap the pieces and Voxel Remesh); related: Mesh Bridge (Topology)</td><td class="st">Queued</td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Gizmo All: put the move arrows (small cones) outside the rings at each axis end, as in his earlier tool, so they are easier to grab (today the arrow sits inside the rings, with the scale ball)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Retopology sketch tool: draw strokes on the model and where they intersect it makes quads (four crossing strokes = a quad; more strokes = more quads), accepted with Enter or Space; related: manual retopology (GitHub #46), Quad Remesh Guides</td><td class="st">Queued</td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Symmetry that follows the bind (default) pose of a rigged Part, not the current pose: after moving an arm, sculpting on the other arm (or on a sideways-leaning character&#x27;s chest or spine) mirrors correctly whatever the pose</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Mask without a keyboard on a tablet: an on-screen toggle or button for the mask brush and shapes (today they need Ctrl held; Android users without a keyboard cannot draw masks)</td><td class="st">Queued</td></tr>
             <tr><td>🎭 Masking &amp; Face Groups: Carve from masks drawn in three views: draw a mask outline in the front, side and top views and the model is carved to the shape where they overlap (like a silhouette-carving block; he compares it to a tri-planar mode in another sculpting app)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Own colour for the Tool panel&#x27;s section headers (Tube, Geometry, Polygon...) so that open sections are easier to tell apart (picture viewed 12-07; today Custom colours set only the accent, panel and text colour for the whole interface)</td><td class="st">Queued</td></tr>
-            <tr><td>Edge crease for subdivision + select edges by angle; creases through the Blender Bridge both ways <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.0</span></td></tr>
-            <tr><td>Multi-object gizmo <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.11.16</span></td></tr>
-            <tr><td>⌨️ Interface: Detachable panels (Member Request, November) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.1</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: Render: more lights, ambient occlusion, soft shadows <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🔷 Topology: Polygon modelling mode: Points, Edges and Polygons panels; extrude, smart bevel, circle from edges, bridge, spin edge, add loops, inset. Plus a non-destructive Subdivision modifier: edit the low-poly cage and see the smooth result live (ebarranco) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.0</span></td></tr>
-            <tr><td>⌨️ Interface: Shortcut editor: warn when a key is already used (no silent reassign) + per-shortcut reset button <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.4</span></td></tr>
-            <tr><td>⌨️ Interface: Pan left/right/up/down as separate bindable keys (for game pads / analog sticks; zoom in/out keys exist) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.4</span></td></tr>
-            <tr><td>⌨️ Interface: Custom quick panel: drag sections/buttons from any palette into it, open floating with a key or dock it in a tray; sections can be dragged out, hold a key to drag (not a pie menu) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.7</span></td></tr>
-            <tr><td>👕 Cloth &amp; Garments: Cloth panel: one place for the Cloth brush settings and running a simulation (Drape) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Clickable 3D orientation widget (top right) to jump to front/side/top views, for a stable character view <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.0</span></td></tr>
-            <tr><td>⌨️ Interface: Shelves for every option: drag any toggle, button or setting (e.g. Preferences &gt; Input &gt; Orbit around the pointer) onto a shelf and arrange them; alongside My Panel <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: Shadow intensity slider (deeper, more contrasty cast shadows); today only Shadow softness, AO strength and AO softness <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>⌨️ Interface: Double-click any slider/knob to type an exact value (consistent everywhere) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.13.7</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Insert (Append &gt; Insert on the model) on meshes that keep their subdivision levels, instead of refusing; today needs a mesh without levels (Freeze Levels first) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.13.7</span></td></tr>
-            <tr><td>⌨️ Interface: My Panel: drag individual checkboxes, sliders and displays (e.g. Backface culling, the subdivision level display, Mask by cavity) into it, and drop My Panel into a tray instead of only the Edit dropdown <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>⌨️ Interface: Colour column: bigger swatches that wrap, and a widenable column that remembers its width (both setups) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Portable-data mode: settings, brushes and layout stored in the portable folder, so a USB stick carries the whole workbench <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.13.7</span></td></tr>
-            <tr><td>🎨 Painting: Smooth / blur vertex colours (e.g. Shift while painting, or a colour-blur brush); today Shift smooths the shape only and the Smooth brush never changes colour <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.13.10</span></td></tr>
-            <tr><td>⌨️ Interface: UI scale below 100% (smaller interface) for high-resolution screens, so the system does not scale it (today UI scale is 100%–250%); asked to confirm <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🔷 Topology: Voxel Remesh option to keep Face groups (Quad Remesh has Follow Face Groups; Voxel Remesh resets them) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>⌨️ Interface: Navigation bindings in one dedicated place: Orbit, Pan, Zoom, Reset/Frame View as keys or mouse-drag modifiers, stored apart from display options, with duplicate highlight and Reset to Default (for SpaceMouse / macro-device profiles) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>⌨️ Interface: A touch-only way to put controls on a shelf or into My Panel (the drag needs the Alt key, which a tablet without a keyboard doesn&#x27;t have) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.2</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: A compact layer list in the Color panel, above the PBR channels: visibility, opacity, blend mode and mask for each layer, so you stay in one place while painting (today layers live in Tool &gt; Paint Layers) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: Wax and Oil Material Recipes: wax with height and rounded edges or drips, semi-glossy with varying roughness and a little translucency; oil as a darker or more saturated stain with a soft edge, glossy in the middle and rougher towards the edge <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
-            <tr><td>🔷 Topology: Quick Menu (right click / Space): show Quick Remesh, Quad Remesh and Remove Hidden in the Classic layout too, not only the SculptForge layout <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
-            <tr><td>⌨️ Interface: Adjustable mesh transparency (a slider) to see the reference image behind while sculpting; X-Ray is too all-or-nothing (picture viewed 11-27) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Progressive mask softening: each successive Ctrl-click blurs with a wider radius than the last (roughly doubling), for broad smooth transitions in fewer clicks (clip viewed 11-28) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
-            <tr><td>⌨️ Interface: Bind any game controller button to any command, including opening a radial menu or the Quick Menu, also in Clean view (only a SpaceMouse is read today) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
-            <tr><td>🔷 Topology: Quad Remesh Target buttons 50% and 200%: every click halves or doubles the Target (today they set it from the Part&#x27;s current polygon count) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
-            <tr><td>⌨️ Interface: Reshape Stack: keep Repeat, Remove, Apply Selected, Apply and Reset in a fixed place (move the Add step list below them) so they don&#x27;t slide down as steps are added (clip and picture viewed 11-28) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
-            <tr><td>🖌️ Brushes: Brush overlay visibility at small sizes: the falloff/value overlay covers the brush circle, so adjusting falloff for fine details is guesswork; make the overlay see-through or offset it (clips viewed 11-29) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.7</span></td></tr>
+            <tr><td>⌨️ Interface: Model and UV Benches: their own workbenches next to the Sculpt, Paint, Pose, Topology and Render Benches (from the Benches idea; not in the first set), and how a mesh moves between them</td><td class="st">Queued</td></tr>
+            <tr><td>✴️ Strokes &amp; Alphas: Alphas and height maps above 2048 pixels a side (16K, even 32K) for stamps, the Noise window and displacement (today images load at up to 2048 px a side; guide: sculpting.md)</td><td class="st">Queued</td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
-            <tr><td>🧭 Navigation: Center view on the mouse cursor (keeps the zoom; Alt+Middle Mouse suggested)</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>Deformation panel expansion</td><td class="st">Shipped<span class="detail">in 0.11.14</span></td></tr>
-            <tr><td>X/Y/Z orbit lock</td><td class="st">Shipped<span class="detail">in 0.11.13</span></td></tr>
-            <tr><td>Pose all Parts through a proxy (Pose Maker)</td><td class="st">Shipped<span class="detail">in 0.12.0</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Load reference images in the viewport</td><td class="st">Shipped<span class="detail">in 0.12.8</span></td></tr>
-            <tr><td>🖌️ Brushes: Brush per modifier key (Shift/Ctrl assignment)</td><td class="st">Shipped<span class="detail">in 0.12.7</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Origin tools + pie menu</td><td class="st">Shipped<span class="detail">in 0.12.2</span></td></tr>
-            <tr><td>🖌️ Brushes: Brush size preview</td><td class="st">Shipped<span class="detail">in 0.11.6</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Numbered duplicates (Head.01) instead of &quot;copy copy&quot;</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🖌️ Brushes: Crisp-edge flatten</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
-            <tr><td>Memory use (RAM, GPU) in the top bar</td><td class="st">Shipped<span class="detail">in 0.11.15</span></td></tr>
-            <tr><td>Recent colours row on the left shelf</td><td class="st">Shipped<span class="detail">in 0.11.15</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Orbit around the point under the pointer</td><td class="st">Shipped<span class="detail">in 0.12.7</span></td></tr>
-            <tr><td>🔷 Topology: Voxel Remesh above 512 (to 4096, polygon estimate + one-time warning)</td><td class="st">Shipped<span class="detail">in 0.12.1</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Split view: a second live view of the model (e.g. sculpt from the side while watching the front); split by dragging, detachable window</td><td class="st">Shipped<span class="detail">in 0.14.0</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: F key: one press frames the active Part, a second press frames the whole scene</td><td class="st">Shipped<span class="detail">in 0.12.2</span></td></tr>
-            <tr><td>Shift+drag to rotate the alpha while stamping</td><td class="st">Shipped<span class="detail">in 0.12.3</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Render bridge: send a quick render straight to an image editor (any program) for client previews</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Hydra render delegate (low priority, with the render bridge)</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Mesh Boolean: live Union/Subtract/Intersect preview + Make Boolean Mesh (new mesh, sources untouched), weld and face group options</td><td class="st">Shipped<span class="detail">in 0.12.7</span></td></tr>
-            <tr><td>⚡ Performance: Remesh low-memory: &quot;Proceed anyway&quot; warning (allow swapping) instead of a hard stop, clear feedback if memory runs out</td><td class="st">Shipped<span class="detail">in 0.13.10</span></td></tr>
-            <tr><td>🖌️ Brushes: Smooth-peaks brush: smooths only the high points (peaks), valleys untouched</td><td class="st">Shipped<span class="detail">in 0.12.7</span></td></tr>
-            <tr><td>👕 Cloth &amp; Garments: Wind for the Drape tool: direction, turbulence and similar parameters</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Save a project with only some Parts (e.g. only the visible ones) to slim the file after working on different versions</td><td class="st">Shipped<span class="detail">in 0.12.6</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Cut Circle: cut the mesh with a circle/ellipse shape (resizable, free or locked round), next to Cut Line/Lasso/Rectangle/Polyline</td><td class="st">Shipped<span class="detail">in 0.13.7</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Hold Space while drawing a mask/select/cut shape (rectangle, lasso, line) to slide it into place instead of redrawing</td><td class="st">Shipped<span class="detail">in 0.13.7</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Fixed floor grid: an option to keep the grid on the world floor (Y=0) instead of following the model&#x27;s lowest point, (the floor plane is edge-on in Front/Side views, so it looks like a line; the XY/YZ grids give a visible plane there), as a steady reference for building (e.g. statuettes, miniatures)</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Parametric primitives with settings (e.g. segments) that give clean low-resolution meshes: cube, sphere, plane and more; answered 11-14: settings stay editable (parametric) until validated and promoted to a normal sculptable mesh; asked for a sketch of the settings panel</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Solidify button: add depth to a flat (single-sided) Part, so Extract can make a flat surface first and thickness comes later</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>🖌️ Brushes: Higher-resolution, production-ready built-in alphas and brush packs for micro levels (sharper detail, fewer filler brushes)</td><td class="st">Shipped<span class="detail">in 0.13.10</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: Add your own HDRI environments from the Material panel (a button), not only via a folder in the SCULPTFORGE_HDRI_PATH variable</td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
-            <tr><td>⌨️ Interface: Italian interface language (today English, Español, Traditional/Simplified Chinese, Japanese); English makes settings hard for Italian users</td><td class="st">Shipped<span class="detail">in 0.14.6</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Script-made buttons and panels: a script as a shelf button or a My Panel entry (today no script can add UI; saved scripts run via File &gt; Script &gt; Run script file...)</td><td class="st">Shipped<span class="detail">in 0.13.8</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Python sf.ui: expose the main window&#x27;s native handle (HWND on Windows) so custom PySide dialogs can group with the main window</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Environment variable search path for Python scripts (like SCULPTFORGE_BRUSH_PATH), so scripts can live in shared folders</td><td class="st">Shipped<span class="detail">in 0.13.9</span></td></tr>
-            <tr><td>🎨 Painting: Smooth colour (Shift with the Paint brush) also when painting into a texture, as it does for vertex paint</td><td class="st">Shipped<span class="detail">in 0.13.11</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Hold one key of your choice and drag to pan, another to zoom (single rebindable hold-and-drag camera keys; today Hold Space and drag, and Ctrl+drag zooms)</td><td class="st">Shipped<span class="detail">in 0.14.1</span></td></tr>
-            <tr><td>⌨️ Interface: Saving &amp; Layouts made safe: grouped as My layout / Share / Start over, every Reset asks first and keeps a backup, plus Undo last reset (restoring a custom UI ended up deleting it)</td><td class="st">Shipped<span class="detail">in 0.14.5</span></td></tr>
-            <tr><td>🎨 Painting: After loading a texture in Color, show its entries in the Color menu at once, without ticking them in the Texture panel first <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.4</span></td></tr>
-            <tr><td>⌨️ Interface: A monochrome colour scheme in Edit &gt; Preferences &gt; Look &gt; Colours: white, black and greys only, accent included, suggested name Noir (Neutral keeps the orange accent) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
-            <tr><td>⌨️ Interface: A real full-screen mode with a shortcut (for example Alt+F11) that also hides the menu bar, leaving only the model <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
-            <tr><td>🔷 Topology: Quad Remesh with Keep Masked: no folded polygons along the edge of the rebuilt area</td><td class="st">Shipped<span class="detail">in 0.14.7</span></td></tr>
-            <tr><td>⌨️ Interface: Two-key shortcuts (G then S) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.8</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: PBR viewport: an Add HDRI option for your own environments, and an option to keep the environment fixed on screen while the model turns <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.14.3</span></td></tr>
-            <tr><td>⌨️ Interface: Same key twice as a shortcut (A then A) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Append: option to place a new Part at the world origin (0, 0, 0) instead of beside the visible model on +X, so the artist moves it from a predictable start <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>⌨️ Interface: Android touch gestures: two-finger tap undo, three-finger tap redo, four-finger tap fullscreen, three-finger drag up/down brush size and left/right intensity, one-finger hold and drag to put an option on a shelf / My Panel (member request, November) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: Glass material (transparent, with IOR, Fresnel and reflection controls, so it can be glass, water or diamond) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>⌨️ Interface: Classic Quick Menu (right click / Space): X-Ray, cursor and PBR toggles in the free space between the top brush spheres and the Add / Sub row (picture viewed 11-28) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: F key twice: the first press frames as today, a second consecutive press frames tighter (less empty space around the model) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🎭 Masking &amp; Faces: Front faces only on by default for Ctrl masking, so the far side of the sculpt isn&#x27;t masked by accident (clip viewed 11-30) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🎨 Paint &amp; Materials: Paint brush blend modes (Multiply, Add, Screen, Overlay...)</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🔷 Topology: Quad Remesh that fuses overlapping pieces in one step</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Sidebar button to toggle the micro-level display on/off (default on), like the Wire / Mask / Paint toggles</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>⌨️ Interface: Tab over a shelf hides only that shelf (Tab elsewhere hides all, as now)</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🖌️ Brushes: Brush Accumulate on/off (off: a stroke does not pile up over itself)</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: From Mask preview: hover to highlight exactly the faces it will take</td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>〰️ Curves &amp; Tubes: Standalone curves: polyline to Bezier/NURBS, resample with point slider, curve from edges <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🔷 Topology: One-gesture topology refresh after stretching: a single drag/key that remeshes without opening Tool &gt; Remesh or ticking Quick Remesh; and Remesh after each stroke on Parts with subdivision levels, layers or painted texture <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.0</span></td></tr>
-            <tr><td>🖌️ Brushes: Wood detail brush pack: weathered grain, splinters/chaff, alphas in their own subfolder <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.12.2</span></td></tr>
-            <tr><td>🔷 Topology: Default Sphere as a Quad Sphere (cube-projected, even quads) instead of the triangulated icosphere, so sculpting doesn&#x27;t make spiky triangles</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: A general &#x27;Export FBX&#x27; in the File menu next to &#x27;Export FBX for Unreal&#x27; (today the general FBX is only the export_fbx command)</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>⌨️ Interface: Quick Menu: an X-Ray strength slider (minimum to maximum, the See-through value) instead of only the on/off X-Ray button</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>⌨️ Interface: Tab over a shelf: every shelf hides and shows on its own, in any order and combination (today only the last one hidden comes back with Tab), so two or three shelves can be closed at once</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>👕 Cloth &amp; Garments: Cloth: guides to steer folds (asked alongside inflate/deflate, which the Cloth brush&#x27;s Inflate mode already has) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: View Figure choices: built-in skull + use your own model as the corner figure</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>〰️ Curves &amp; Tubes: Tube that subtracts: carve a tube stroke into the surface (boolean subtract)</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>⌨️ Interface: Custom interface colours (pick your own accent and panel colours)</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Morph panel, separate from Sculpt layers: Store, Delete, Apply and Accumulate; a Morph slider plus Width, Height and Distance sliders per axis; Project Morph</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Stored masks: store, load, merge, flatten, rename, reorder, delete, wipe (Masking &gt; Store Masks; Select Masks as subpanel; a mask manager with multiselect, kept separate from face groups)</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>⌨️ Interface: Screencast overlay: show pressed keys and mouse buttons for talks and tutorials</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Mesh array: repeat and chain copies of a Part (offset/scale/rotate/pivot stages, mirror + align, on/off pattern), live preview, bake to a mesh</td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>👕 Cloth &amp; Garments: Cloth: guides to steer folds (and mask areas to shape them; asked alongside inflate/deflate, which the Cloth brush&#x27;s Inflate mode already has) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.1</span></td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Houdini link via USD: watch an unowned USD file and reload when it changes <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: F frames only the visible geometry when part of the model is isolated (today it frames the whole object) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>🔷 Topology: Send Divide levels to Blender as Multires</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>👁️ View &amp; Camera: Frozen multi-angle view: stamp the current view onto the canvas as a flat picture, turn the model and stamp more angles beside it; not editable, no extra memory (thanks dm4nd)</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Split cut mode: new face groups along a line or shape, nothing removed</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>🖌️ Brushes: Brush auto-masking in the brush settings: directional, cavity (invert), backface, opposite, colour, topological, face group, face group boundary, view angle; per-mask strength + curve; own Sculpt &gt; Brush &gt; Auto-masking subpanel</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>⚪ Forge Spheres: Forge Spheres: draw and move in one mode, no switching (e.g. drag a sphere to move it, drag from its edge to grow one); child size option for Drag places child; in-between spheres along links as a preview</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>✴️ Strokes &amp; Alphas: Noise panel (pop-up): procedural 3D / alpha noise as displacement with scale, strength, mask-magnify and curves; colour blend modes; Mask / Unmask by noise; apply to mesh; presets in the Library</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>🔷 Topology: Freeze subdivision: freeze the levels, edit the base topology, unfreeze with the sculpted detail carried onto the new mesh; plus Rebuild Lower Levels (rebuild the lower levels from the top one)</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>🔷 Topology: Confirm pop-up before Voxel Remesh, Quad Remesh, Decimate (and later modelling ops) drop subdivision levels: Freeze Levels and Proceed / Cancel</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>⌨️ Interface: Quick Menu: the symmetry switch (X, and the other axes) next to X-Ray, Cursor and PBR, so it can be turned off under the mouse without going to the toolbar</td><td class="st">Shipped<span class="detail">in 0.15.3</span></td></tr>
-            <tr><td>⌨️ Interface: Touch navigation on desktop: pen sculpts, fingers navigate (1 finger orbit, 2 fingers pan/zoom, 2-finger tap undo), setting to choose</td><td class="st">Shipped<span class="detail">in 0.15.6</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Smooth blend for Booleans (SDF style): blend radius on union/subtract to control how far the merge reaches</td><td class="st">Shipped<span class="detail">in 0.15.6</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Insert on the model: option to auto-mask the inserted piece, so you can sculpt around it without touching it (thanks kammcorder) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>⌨️ Interface: Tool panel: an Export button next to Open/Save/Import (today Export is only under the File menu)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>⌨️ Interface: Reset any slider/knob to its default value (right-click menu entry), so experimenting is easy to undo</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>🎭 Masking &amp; Faces: Mask shapes (lasso, box): skip covered surface the way the Mask Pen does (today needs Visible surface only ticked; follow-up to row 245)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>🤖 AI &amp; Scripting: &quot;Allow this AI step?&quot;: an &quot;always allow for this project folder / this session&quot; choice instead of asking every time</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>🤖 AI &amp; Scripting: Generate 3D (local image workflow): keep the image&#x27;s aspect ratio and allow up to 2048 px instead of a square 1024 crop (proportions changed 4%)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>🤖 AI &amp; Scripting: Live mode reconnects by itself after an unexpected drop (no new 6-digit approval within ~10 min of the same pairing)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>〰️ Curves &amp; Tubes: Brush along curve polish: &#x27;Hide curve after apply&#x27; toggle (auto-hide in close-ups) and re-apply automatically when a point is released</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Mannequins: a library of ready-made posable figures (body male/female/neutral, hand, head, quadruped, bird) as Forge Spheres rigs, pose joints with Move Branch + symmetry, save/load poses, Make Mesh to sculpt</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Mannequins polish: Head figure ears a bit small, neck leans (artist-qa NIT)</td><td class="st">Shipped<span class="detail">in 0.15.7</span></td></tr>
-            <tr><td>⌨️ Interface: Benches (workspaces; one workbench per stage) with their own tools and keys: Sculpt/Retopo, Model, Paint/Render, UV, and how a mesh moves between them <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.16.0</span></td></tr>
-            <tr><td>🖌️ Brushes: Move / Elastic Grab with surface awareness: the grab weights the surface by distance ALONG the surface from the first click (not straight-line distance), so a radius larger than the target doesn&#x27;t drag nearby geometry (moving the lower lip without the upper lip) and curvature is respected; follow-up of the Connected only and flattening reports <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.16.0</span></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Drag and drop to reorder Parts in the list (today: the up/down arrow buttons; a drag only moves a row into a folder) <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.16.0</span></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Polyline mask shape: click point after point, as Cut Polyline does, next to Lasso, Rectangle and Circle Mask <span class="tag">member</span></td><td class="st">Shipped<span class="detail">in 0.16.0</span></td></tr>
-            <tr><td>⌨️ Interface: A visible colour-picker (eyedropper) button on the left shelf beside Fill; today Pick colour is only the C key (Shift+X in the Blender key style)</td><td class="st">Shipped<span class="detail">in 0.16.0</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
             <tr><td>Constant detail for dynamic topology</td><td class="st">Already in the app<span class="detail">Draw &amp; Tablet &gt; Constant detail</span></td></tr>
@@ -406,6 +272,176 @@
           <a href="https://github.com/islandmed/SculptForge/issues">GitHub</a>. "member" marks a member's request. <a href="support.html#requests">How requests work</a>.</p>
       </div>
     </section>
+    <!-- shipped:start (generated by render_queue.py; do not edit) -->
+    <section class="section" id="shipped">
+      <div class="wrap">
+        <h2>Shipped</h2>
+        <p class="lede">Ideas that are in the app now, newest first. They leave the lists above the day they ship.</p>
+        <div class="table-wrap">
+        <table class="queue">
+          <thead><tr><th scope="col">Idea</th><th scope="col">Out in</th><th scope="col">Thanks</th></tr></thead>
+          <tbody>
+            <tr><td>🧩 Parts &amp; Scene: Gizmo All: put the move arrows outside the rings at each axis end, as in his earlier tool, so they are easier to grab</td><td class="st">0.16.1<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Symmetry that follows the bind pose of a rigged Part, not the current pose: after moving an arm, sculpting on the other...</td><td class="st">0.16.1<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Benches: workspaces with their own tools and keys: Sculpt, Paint, Pose, Topology and Render, plus your own</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>🖌️ Brushes: Move / Elastic Grab with surface awareness: the grab weights the surface by distance ALONG the surface from the first click, so...</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: A visible colour-picker button on the left shelf beside Fill</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Drag and drop to reorder Parts in the list</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Polyline mask shape: click point after point, as Cut Polyline does, next to Lasso, Rectangle and Circle Mask</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Tool panel: an Export button next to Open/Save/Import</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Reset any slider/knob to its default value, so experimenting is easy to undo</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Insert on the model: option to auto-mask the inserted piece, so you can sculpt around it without touching it</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Faces: Mask shapes: skip covered surface the way the Mask Pen does</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>🤖 AI &amp; Scripting: &quot;Allow this AI step?&quot;: an &quot;always allow for this project folder / this session&quot; choice instead of asking every time</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>🤖 AI &amp; Scripting: Generate 3D: keep the image&#x27;s aspect ratio and allow up to 2048 px instead of a square 1024 crop</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>🤖 AI &amp; Scripting: Live mode reconnects by itself after an unexpected drop</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>〰️ Curves &amp; Tubes: Brush along curve polish: &#x27;Hide curve after apply&#x27; toggle and re-apply automatically when a point is released</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+          </tbody>
+        </table>
+        </div>
+        <details class="shipped-more"><summary>Show 131 older shipped ideas</summary>
+          <div class="table-wrap">
+          <table class="queue">
+            <thead><tr><th scope="col">Idea</th><th scope="col">Out in</th><th scope="col">Thanks</th></tr></thead>
+            <tbody>
+            <tr><td>🧩 Parts &amp; Scene: Mannequins: a library of ready-made posable figures as Forge Spheres rigs, pose joints with Move Branch + symmetry...</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Mannequins polish: Head figure ears a bit small, neck leans</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Touch navigation on desktop: pen sculpts, fingers navigate, setting to choose</td><td class="st">0.15.6<span class="detail">Dec 5, 2026</span></td><td>@lostpackets</td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Smooth blend for Booleans: blend radius on union/subtract to control how far the merge reaches</td><td class="st">0.15.6<span class="detail">Dec 5, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Send Divide levels to Blender as Multires</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: Frozen multi-angle view: stamp the current view onto the canvas as a flat picture, turn the model and stamp more angles...</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Split cut mode: new face groups along a line or shape, nothing removed</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td>@ThinkingPolygons</td></tr>
+            <tr><td>🖌️ Brushes: Brush auto-masking in the brush settings: directional, cavity, backface, opposite, colour, topological, face group, face group...</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>⚪ Forge Spheres: Forge Spheres: draw and move in one mode, no switching</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td>@tristratos</td></tr>
+            <tr><td>✴️ Strokes &amp; Alphas: Noise panel: procedural 3D / alpha noise as displacement with scale, strength, mask-magnify and curves</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Freeze subdivision: freeze the levels, edit the base topology, unfreeze with the sculpted detail carried onto the new mesh</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Confirm pop-up before Voxel Remesh, Quad Remesh, Decimate drop subdivision levels: Freeze Levels and Proceed / Cancel</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td>@TheLycanFenrir</td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Houdini link via USD: watch an unowned USD file and reload when it changes</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: F frames only the visible geometry when part of the model is isolated</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Quick Menu: the symmetry switch next to X-Ray, Cursor and PBR, so it can be turned off under the mouse without going to the...</td><td class="st">0.15.3<span class="detail">Dec 2, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: View Figure choices: built-in skull + use your own model as the corner figure</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>〰️ Curves &amp; Tubes: Tube that subtracts: carve a tube stroke into the surface</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Custom interface colours</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Morph panel, separate from Sculpt layers: Store, Delete, Apply and Accumulate</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Stored masks: store, load, merge, flatten, rename, reorder, delete, wipe</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Screencast overlay: show pressed keys and mouse buttons for talks and tutorials</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Mesh array: repeat and chain copies of a Part, live preview, bake to a mesh</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Default Sphere as a Quad Sphere instead of the triangulated icosphere, so sculpting doesn&#x27;t make spiky triangles</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td>@SonicBlue555</td></tr>
+            <tr><td>📦 Files &amp; Pipeline: A general &#x27;Export FBX&#x27; in the File menu next to &#x27;Export FBX for Unreal&#x27;</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>👕 Cloth &amp; Garments: Cloth: guides to steer folds</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Quick Menu: an X-Ray strength slider instead of only the on/off X-Ray button</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Tab over a shelf: every shelf hides and shows on its own, in any order and combination, so two or three shelves can be closed...</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td>@ebarranco</td></tr>
+            <tr><td>🖌️ Brushes: Tooltips show each control&#x27;s shortcut key (e.g</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: An &#x27;Active Part only&#x27; option for exports, so OBJ, FBX, glTF, USD, STL and PLY write just the Part you&#x27;re on, not every...</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: WASD fly/walk navigation through the scene</td><td class="st">0.15.1<span class="detail">Dec 1, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Paint brush blend modes</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Quad Remesh that fuses overlapping pieces in one step</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: Sidebar button to toggle the micro-level display on/off, like the Wire / Mask / Paint toggles</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td>@RodTDai</td></tr>
+            <tr><td>⌨️ Interface: Same key twice as a shortcut</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Tab over a shelf hides only that shelf</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td>@ebarranco</td></tr>
+            <tr><td>🖌️ Brushes: Brush Accumulate on/off</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Append: option to place a new Part at the world origin instead of beside the visible model on +X, so the artist moves it...</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Android touch gestures: two-finger tap undo, three-finger tap redo, four-finger tap fullscreen, three-finger drag up/down...</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Glass material</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Classic Quick Menu: X-Ray, cursor and PBR toggles in the free space between the top brush spheres and the Add / Sub row</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: F key twice: the first press frames as</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Faces: Front faces only on by default for Ctrl masking, so the far side of the sculpt isn&#x27;t masked by accident</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: From Mask preview: hover to highlight exactly the faces it will take</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Face group brush: paint groups directly</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Keep Masked with a finely detailed mask and a low Resolution: an even seam on the rebuilt side too</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Version number in every download&#x27;s file name so you can tell at a glance if there is an update</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: New Parts and tools land exactly on the world origin so symmetry works at once</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>〰️ Curves &amp; Tubes: Standalone curves: polyline to Bezier/NURBS, resample with point slider, curve from edges</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: One-gesture topology refresh after stretching: a single drag/key that remeshes without opening Tool &gt; Remesh or ticking Quick...</td><td class="st">0.15.0<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🖌️ Brushes: Brush overlay visibility at small sizes: the falloff/value overlay covers the brush circle, so adjusting falloff for fine...</td><td class="st">0.14.7<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Quad Remesh with Keep Masked: no folded polygons along the edge of the rebuilt area</td><td class="st">0.14.7<span class="detail">Nov 30, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Italian interface language</td><td class="st">0.14.6<span class="detail">Nov 29, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Quick Menu: show Quick Remesh, Quad Remesh and Remove Hidden in the Classic layout too, not only the SculptForge layout</td><td class="st">0.14.5<span class="detail">Nov 28, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Adjustable mesh transparency to see the reference image behind while sculpting</td><td class="st">0.14.5<span class="detail">Nov 28, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Saving &amp; Layouts made safe: grouped as My layout / Share / Start over, every Reset asks first and keeps a backup, plus Undo...</td><td class="st">0.14.5<span class="detail">Nov 28, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Progressive mask softening: each successive Ctrl-click blurs with a wider radius than the last, for broad smooth...</td><td class="st">0.14.5<span class="detail">Nov 28, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Bind any game controller button to any command, including opening a radial menu or the Quick Menu, also in Clean view</td><td class="st">0.14.5<span class="detail">Nov 28, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Quad Remesh Target buttons 50% and 200%: every click halves or doubles the Target</td><td class="st">0.14.5<span class="detail">Nov 28, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Reshape Stack: keep Repeat, Remove, Apply Selected, Apply and Reset in a fixed place so they don&#x27;t slide down as steps are...</td><td class="st">0.14.5<span class="detail">Nov 28, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Painting: After loading a texture in Color, show its entries in the Color menu at once, without ticking them in the Texture panel first</td><td class="st">0.14.4<span class="detail">Nov 27, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Add your own HDRI environments from the Material panel, not only via a folder in the SCULPTFORGE_HDRI_PATH variable</td><td class="st">0.14.3<span class="detail">Nov 27, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: A compact layer list in the Color panel, above the PBR channels: visibility, opacity, blend mode and mask for each...</td><td class="st">0.14.3<span class="detail">Nov 27, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Wax and Oil Material Recipes: wax with height and rounded edges or drips, semi-glossy with varying roughness and a...</td><td class="st">0.14.3<span class="detail">Nov 27, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: A monochrome colour scheme in Edit &gt; Preferences &gt; Look &gt; Colours: white, black and greys only, accent included, suggested...</td><td class="st">0.14.3<span class="detail">Nov 27, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: A real full-screen mode with a shortcut that also hides the menu bar, leaving only the model</td><td class="st">0.14.3<span class="detail">Nov 27, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: PBR viewport: an Add HDRI option for your own environments, and an option to keep the environment fixed on screen...</td><td class="st">0.14.3<span class="detail">Nov 27, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: A touch-only way to put controls on a shelf or into My Panel</td><td class="st">0.14.2<span class="detail">Nov 26, 2026</span></td><td></td></tr>
+            <tr><td>🧭 Navigation: Center view on the mouse cursor</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Numbered duplicates instead of &quot;copy copy&quot;</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Render: more lights, ambient occlusion, soft shadows</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td>@KKolombre</td></tr>
+            <tr><td>👕 Cloth &amp; Garments: Cloth panel: one place for the Cloth brush settings and running a simulation</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>👕 Cloth &amp; Garments: Wind for the Drape tool: direction, turbulence and similar parameters</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Shelves for every option: drag any toggle, button or setting onto a shelf and arrange them</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: Fixed floor grid: an option to keep the grid on the world floor instead of following the model&#x27;s lowest point,, as a...</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Parametric primitives with settings that give clean low-resolution meshes: cube, sphere, plane and more</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Solidify button: add depth to a flat Part, so Extract can make a flat surface first and thickness comes later</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Shadow intensity slider</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: My Panel: drag individual checkboxes, sliders and displays into it, and drop My Panel into a tray instead of only the Edit...</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: UI scale below 100% for high-resolution screens, so the system does not scale it</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Voxel Remesh option to keep Face groups</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Navigation bindings in one dedicated place: Orbit, Pan, Zoom, Reset/Frame View as keys or mouse-drag modifiers, stored apart...</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: Hold one key of your choice and drag to pan, another to zoom</td><td class="st">0.14.1<span class="detail">Nov 25, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Polygon modelling mode: Points, Edges and Polygons panels</td><td class="st">0.14.0<span class="detail">Nov 24, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: Split view: a second live view of the model</td><td class="st">0.14.0<span class="detail">Nov 24, 2026</span></td><td>@lostpackets + @queenshell2010</td></tr>
+            <tr><td>👁️ View &amp; Camera: Clickable 3D orientation widget to jump to front/side/top views, for a stable character view</td><td class="st">0.14.0<span class="detail">Nov 24, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Painting: Smooth colour also when painting into a texture, as it does for vertex paint</td><td class="st">0.13.11<span class="detail">Nov 21, 2026</span></td><td></td></tr>
+            <tr><td>⚡ Performance: Remesh low-memory: &quot;Proceed anyway&quot; warning instead of a hard stop, clear feedback if memory runs out</td><td class="st">0.13.10<span class="detail">Nov 20, 2026</span></td><td>@TheLycanFenrir</td></tr>
+            <tr><td>🖌️ Brushes: Higher-resolution, production-ready built-in alphas and brush packs for micro levels</td><td class="st">0.13.10<span class="detail">Nov 20, 2026</span></td><td>@RodTDai</td></tr>
+            <tr><td>🎨 Painting: Smooth / blur vertex colours</td><td class="st">0.13.10<span class="detail">Nov 20, 2026</span></td><td></td></tr>
+            <tr><td>🖌️ Brushes: Crisp-edge flatten</td><td class="st">0.13.9<span class="detail">Nov 19, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Render bridge: send a quick render straight to an image editor for client previews</td><td class="st">0.13.9<span class="detail">Nov 19, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Hydra render delegate</td><td class="st">0.13.9<span class="detail">Nov 19, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Colour column: bigger swatches that wrap, and a widenable column that remembers its width</td><td class="st">0.13.9<span class="detail">Nov 19, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Python sf.ui: expose the main window&#x27;s native handle so custom PySide dialogs can group with the main window</td><td class="st">0.13.9<span class="detail">Nov 19, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Environment variable search path for Python scripts, so scripts can live in shared folders</td><td class="st">0.13.9<span class="detail">Nov 19, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Script-made buttons and panels: a script as a shelf button or a My Panel entry</td><td class="st">0.13.8<span class="detail">Nov 18, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Cut Circle: cut the mesh with a circle/ellipse shape, next to Cut Line/Lasso/Rectangle/Polyline</td><td class="st">0.13.7<span class="detail">Nov 17, 2026</span></td><td>@dCo3lh0</td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Hold Space while drawing a mask/select/cut shape to slide it into place instead of redrawing</td><td class="st">0.13.7<span class="detail">Nov 17, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Double-click any slider/knob to type an exact value</td><td class="st">0.13.7<span class="detail">Nov 17, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Insert on meshes that keep their subdivision levels, instead of refusing</td><td class="st">0.13.7<span class="detail">Nov 17, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Portable-data mode: settings, brushes and layout stored in the portable folder, so a USB stick carries the whole...</td><td class="st">0.13.7<span class="detail">Nov 17, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Light theme</td><td class="st">0.12.16<span class="detail">Nov 13, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Android port</td><td class="st">0.12.11<span class="detail">Nov 12, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Startup splash screen</td><td class="st">0.12.11<span class="detail">Nov 12, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: Load reference images in the viewport</td><td class="st">0.12.8<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Two-key shortcuts</td><td class="st">0.12.8<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>🖌️ Brushes: Brush per modifier key</td><td class="st">0.12.7<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: Orbit around the point under the pointer</td><td class="st">0.12.7<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Custom quick panel: drag sections/buttons from any palette into it, open floating with a key or dock it in a tray</td><td class="st">0.12.7<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Mesh Boolean: live Union/Subtract/Intersect preview + Make Boolean Mesh, weld and face group options</td><td class="st">0.12.7<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>🖌️ Brushes: Smooth-peaks brush: smooths only the high points, valleys untouched</td><td class="st">0.12.7<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Save a project with only some Parts to slim the file after working on different versions</td><td class="st">0.12.6<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking: Choose the mask display colour</td><td class="st">0.12.6<span class="detail">Nov 11, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Shortcut editor: warn when a key is already used + per-shortcut reset button</td><td class="st">0.12.4<span class="detail">Nov 10, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Pan left/right/up/down as separate bindable keys</td><td class="st">0.12.4<span class="detail">Nov 10, 2026</span></td><td></td></tr>
+            <tr><td>Shift+drag to rotate the alpha while stamping</td><td class="st">0.12.3<span class="detail">Nov 10, 2026</span></td><td>@Devon0209</td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Origin tools + pie menu</td><td class="st">0.12.2<span class="detail">Nov 10, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: F key: one press frames the active Part, a second press frames the whole scene</td><td class="st">0.12.2<span class="detail">Nov 10, 2026</span></td><td></td></tr>
+            <tr><td>🎨 Paint &amp; Materials: Unlit view: show painted colour/texture without lighting or shadows, with a quick key to toggle</td><td class="st">0.12.2<span class="detail">Nov 10, 2026</span></td><td></td></tr>
+            <tr><td>🖌️ Brushes: Wood detail brush pack: weathered grain, splinters/chaff, alphas in their own subfolder</td><td class="st">0.12.2<span class="detail">Nov 10, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Detachable panels</td><td class="st">0.12.1<span class="detail">Nov 9, 2026</span></td><td></td></tr>
+            <tr><td>🔷 Topology: Voxel Remesh above 512</td><td class="st">0.12.1<span class="detail">Nov 9, 2026</span></td><td></td></tr>
+            <tr><td>Edge crease for subdivision + select edges by angle</td><td class="st">0.12.0<span class="detail">Nov 8, 2026</span></td><td>@Ygrekie</td></tr>
+            <tr><td>Pose all Parts through a proxy</td><td class="st">0.12.0<span class="detail">Nov 8, 2026</span></td><td></td></tr>
+            <tr><td>〰️ Curves &amp; Tubes: Tube profiles: square, disc and other cross-sections</td><td class="st">0.12.0<span class="detail">Nov 8, 2026</span></td><td></td></tr>
+            <tr><td>Multi-object gizmo</td><td class="st">0.11.16<span class="detail">Nov 7, 2026</span></td><td></td></tr>
+            <tr><td>Memory use in the top bar</td><td class="st">0.11.15<span class="detail">Nov 7, 2026</span></td><td></td></tr>
+            <tr><td>Recent colours row on the left shelf</td><td class="st">0.11.15<span class="detail">Nov 7, 2026</span></td><td></td></tr>
+            <tr><td>Deformation panel expansion</td><td class="st">0.11.14<span class="detail">Nov 7, 2026</span></td><td></td></tr>
+            <tr><td>X/Y/Z orbit lock</td><td class="st">0.11.13<span class="detail">Nov 7, 2026</span></td><td></td></tr>
+            <tr><td>🖌️ Brushes: Brush size preview</td><td class="st">0.11.6<span class="detail">Nov 6, 2026</span></td><td></td></tr>
+            </tbody>
+          </table>
+          </div>
+        </details>
+      </div>
+    </section>
+    <!-- shipped:end -->
   </main>
 
   <footer class="footer">
