@@ -89,8 +89,14 @@ owner switches it on (**Actions > iPad > Run workflow > the members-only build**
 - **CI:** the iPad workflow's `store-simulator` job compiles the Swift glue, links it and starts the members-only build in the
   simulator (`tools/ci/ios-store-sim.sh`: the app must stay up and shows the screen). The gate decision itself is the
   `apple_fold_*` tests in `tests/test_store_membership.cpp` (no StoreKit in them).
-- **Member code:** members who joined on the website will sign in with their member code (App Store rule 3.1.3(b): allowed
-  because the app also sells the membership). The iPad side of that sign-in is not built yet.
+- **Member code:** members who joined on the website sign in with the member code from their welcome mail (App Store rule
+  3.1.3(b): allowed because the app also sells the membership), next to the purchase on the same screen; a signed-in member counts
+  like a subscriber. `src/app/IosMemberSignin.swift` is the iPad's port of Android's `MemberSignin.java` and speaks the same
+  protocol to `services/member-worker` (design: docs/design/member-signin.md): the code, a random install id and the device key sit
+  in the Keychain (this device only, never backed up or synced); the device key is EC P-256, in the Secure Enclave (a software key
+  in the simulator), signing each request; one fixed https host (App Transport Security, no exception), no redirect is ever
+  followed, no cookies or cache, 4 KB cap, nothing logged. The app verifies the signed answer itself (`core/MemberToken.h`);
+  the Swift side never decides who is a member.
 
 ## The base iPad (floor tier)
 

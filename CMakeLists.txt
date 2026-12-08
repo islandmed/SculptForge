@@ -568,7 +568,7 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   # The iPad's StoreKit glue (src/app/IosStoreKit.swift): one Swift file, compiled by swiftc into a static library for the device or
   # the simulator (not CMake's own Swift support: it varies by generator), linked into everything that links StoreBilling.cpp.
   # Only with SCULPTFORGE_STORE_BILLING on iOS (scripts/ios-build.sh --store); no other build has a line of it.
-  if(SF_IOS AND SCULPTFORGE_STORE_BILLING)
+  if(SF_IOS AND (SCULPTFORGE_STORE_BILLING OR SCULPTFORGE_MEMBER_SIGNIN))
     string(TOLOWER "${CMAKE_OSX_SYSROOT}" _sf_sysroot_l)
     if(_sf_sysroot_l MATCHES "simulator")
       set(_sf_sdk_name iphonesimulator)
@@ -580,17 +580,23 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
     execute_process(COMMAND xcrun --sdk ${_sf_sdk_name} --show-sdk-path OUTPUT_VARIABLE _sf_swift_sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
     execute_process(COMMAND xcrun --find swiftc OUTPUT_VARIABLE _sf_swiftc OUTPUT_STRIP_TRAILING_WHITESPACE)
     get_filename_component(_sf_swift_lib "${_sf_swiftc}/../../lib/swift/${_sf_sdk_name}" ABSOLUTE)
-    set(_sf_swift_src ${CMAKE_CURRENT_SOURCE_DIR}/src/app/IosStoreKit.swift)
+    set(_sf_swift_src "")
+    if(SCULPTFORGE_STORE_BILLING)
+      list(APPEND _sf_swift_src ${CMAKE_CURRENT_SOURCE_DIR}/src/app/IosStoreKit.swift)
+    endif()
+    if(SCULPTFORGE_MEMBER_SIGNIN)
+      list(APPEND _sf_swift_src ${CMAKE_CURRENT_SOURCE_DIR}/src/app/IosMemberSignin.swift)
+    endif()
     set(_sf_swift_lib_a ${CMAKE_CURRENT_BINARY_DIR}/libsf_storekit.a)
     add_custom_command(OUTPUT ${_sf_swift_lib_a}
       COMMAND xcrun --sdk ${_sf_sdk_name} swiftc -swift-version 5 -parse-as-library -O -target ${_sf_swift_triple}
-              -sdk ${_sf_swift_sdk} -c ${_sf_swift_src} -o ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
+              -sdk ${_sf_swift_sdk} -wmo -module-name sf_ios_membership -c ${_sf_swift_src} -o ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
       COMMAND xcrun libtool -static -o ${_sf_swift_lib_a} ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
-      DEPENDS ${_sf_swift_src} VERBATIM COMMENT "Compiling IosStoreKit.swift (StoreKit 2)")
+      DEPENDS ${_sf_swift_src} VERBATIM COMMENT "Compiling the iPad membership glue (StoreKit 2, member sign-in)")
     add_custom_target(sf_storekit_swift DEPENDS ${_sf_swift_lib_a})
     add_library(sf_storekit INTERFACE)
     add_dependencies(sf_storekit sf_storekit_swift)
-    target_link_libraries(sf_storekit INTERFACE ${_sf_swift_lib_a} "-framework StoreKit" "-framework Foundation" "-framework UIKit"
+    target_link_libraries(sf_storekit INTERFACE ${_sf_swift_lib_a} "-framework StoreKit" "-framework Foundation" "-framework UIKit" "-framework Security" "-framework CryptoKit"
                           "-L${_sf_swift_sdk}/usr/lib/swift" "-L${_sf_swift_lib}" "-Wl,-rpath,/usr/lib/swift")
     target_link_libraries(sculptforge_appshared PUBLIC sf_storekit)
   endif()

@@ -125,7 +125,7 @@ build=$(date +%y%m%d%H%M)
 cmake -S . -B "$out" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_SYSROOT=iphoneos \
   -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_IOS_BUILD="$build" \
   -DSCULPTFORGE_IOS_BUNDLE_ID="$bundle" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_XCODE_GENERATE_SCHEME=ON \
-  -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store >/dev/null
+  -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store -DSCULPTFORGE_MEMBER_SIGNIN=$store >/dev/null
 xcodebuild -project "$out/SculptForge.xcodeproj" -scheme sculptforge -configuration Release -sdk iphoneos \
   -destination "id=$udid" -allowProvisioningUpdates -quiet build \
   DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic PRODUCT_BUNDLE_IDENTIFIER="$bundle"
