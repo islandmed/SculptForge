@@ -2500,6 +2500,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(ipad_sizes_landscape_1180 hidpi/ipad_sizes_landscape --size 1180x820)
     sculptforge_ui_test(ipad_sizes_landscape_1376 hidpi/ipad_sizes_landscape --size 1376x1032)
     set_tests_properties(ui_ipad_portrait_820 ui_ipad_sizes_portrait_810 ui_ipad_sizes_portrait_820 ui_ipad_sizes_portrait_1032 ui_ipad_sizes_portrait_1640 ui_ipad_sizes_landscape_1080 ui_ipad_sizes_landscape_1180 ui_ipad_sizes_landscape_1376 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
+    # A phone held upright (an Android phone 1080x2400 at 300 %, an iPhone-shaped 390x844 at 150 %): a tray is a bottom sheet too.
+    sculptforge_ui_test(phone_sheet_portrait_1080 hidpi/phone_sheet_portrait --size 1080x2400)
+    sculptforge_ui_test(phone_sheet_portrait_390 hidpi/phone_sheet_portrait_small --size 390x844)
+    set_tests_properties(ui_phone_sheet_portrait_1080 ui_phone_sheet_portrait_390 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
     sculptforge_ui_test(user_guide_1080 user_guide --size 1920x1080)
     sculptforge_ui_test(guide_spacemouse_probe_1440 guide_spacemouse_probe --size 1440x900) # the guide's macOS probe section
     sculptforge_ui_test(guide_spacemouse_probe_2880 guide_spacemouse_probe --size 2880x1800)
