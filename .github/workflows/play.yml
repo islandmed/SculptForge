@@ -5,7 +5,7 @@ name: Play release
 #   track=internal (default)  `build` makes the tag's Play bundle (no secret in that job), `publish` signs it with the upload key,
 #                             checks the certificate against scripts/android-upload-cert.sha256 and puts it on Internal testing.
 #   track=production          no rebuild: it promotes the version code Internal testing already holds (staged, 20% by default),
-#                             only with confirm = the tag's name.
+#                             only with confirm = the tag's name. status=draft: a draft release (the app's FIRST Production release).
 #   check_only                reaches the Play API with the credentials and lists the tracks; changes nothing.
 # Every run that holds a secret or the Google credentials is the job `publish`: in the GitHub environment `play` (input approves each
 # run; deployment rule: tags v* only), only on a v* tag that is already in main, read-only token except `id-token: write` for Workload
@@ -22,7 +22,7 @@ on:
         options: [internal, production]
         default: internal
       status:
-        description: 'internal only: completed, or draft (Play treats an app with no published release as a draft app)'
+        description: 'completed, or draft. draft is required for an app Play still treats as a draft app: the first Production release (then Send for review in Console)'
         type: choice
         options: [completed, draft]
         default: completed
@@ -234,6 +234,7 @@ jobs:
             python3 -I scripts/android-play-upload.py internal --aab signed/*-play.aab --version-code "$CODE" --notes "$notes" \
               --status "$STATUS" ${syms[@]+--symbols "${syms[0]}"}
           else
-            python3 -I scripts/android-play-upload.py production --version-code "$CODE" --notes "$notes" --rollout "$ROLLOUT"
+            python3 -I scripts/android-play-upload.py production --version-code "$CODE" --notes "$notes" --rollout "$ROLLOUT" \
+              --status "$STATUS"
           fi
           echo "play $TRACK $CODE done" >> "$GITHUB_STEP_SUMMARY"
