@@ -69,8 +69,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: |
-          # (retries: a half-synced Ubuntu mirror fails one apt run now and then)
-          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ccache ninja-build >/dev/null && break; sleep 20; done
+          # (retries + mirror fallback: a half-synced Ubuntu mirror fails one apt run now and then)
+          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
           command -v gradle && gradle --version | head -3
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Compiler cache
@@ -176,7 +176,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: |
-          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ccache ninja-build >/dev/null && break; sleep 20; done
+          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build >/dev/null
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Compiler cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -258,7 +258,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install dependencies
         run: |
-          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ninja-build >/dev/null && break; sleep 20; done
+          sudo ./packaging/linux/apt-retry.sh update -qq && sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ninja-build >/dev/null
           echo "JAVA_HOME=${JAVA_HOME_17_X64}" >> "$GITHUB_ENV"
       - name: Build twice
         shell: bash
