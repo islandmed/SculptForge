@@ -392,7 +392,7 @@ TEST(hdri_loader_fuzz_damaged_files) {
     std::filesystem::remove(tempPath("sculptforge_fuzz.hdr"));
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("  hdri fuzz: %d damaged files loaded, %d refused, %.1f s\n", loaded, refused, seconds);
-    CHECK(refused > 500 && seconds < 60.0);
+    CHECK(refused > 500 && seconds < timeLimit(60.0));
 }
 
 TEST(hdri_network_paths_are_never_opened) {

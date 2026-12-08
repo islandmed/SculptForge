@@ -124,7 +124,7 @@ TEST(http_workers_stop_waits_at_most_the_cap) {
         const auto t = std::chrono::steady_clock::now();
         CHECK(workers.stop(200) == 1);
         const double ms = msSince(t);
-        CHECK(ms >= 150 && ms < 1500);
+        CHECK(ms >= 150 && ms < timeLimit(1500.0));
         CHECK(workers.running() == 1);
     } // (the owner is gone; the thread it left still finishes safely)
     *release = true;
