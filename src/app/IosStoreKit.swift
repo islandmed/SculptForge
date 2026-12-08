@@ -203,14 +203,11 @@ public func sf_iap_start() {
     }
     if !first { return }
     listenForUpdates()
-    Task {
-        await refreshAll()
-        if #available(iOS 16.0, *) { // (TestFlight and the simulator are the sandbox: shown to testers, never required)
-            if let result = try? await AppTransaction.shared, case .verified(let app) = result {
-                locked { environmentText = app.environment.rawValue }
-            }
-        }
-    }
+    // The environment testers see: TestFlight and the sandbox hold a "sandboxReceipt" (read locally: AppTransaction.shared can
+    // open an Apple Account sign-in sheet at launch, which a gate that starts with the app must never do).
+    let receipt = Bundle.main.appStoreReceiptURL?.lastPathComponent
+    locked { environmentText = receipt == "sandboxReceipt" ? "Sandbox" : "" }
+    Task { await refreshAll() }
 }
 
 @_cdecl("sf_iap_refresh")

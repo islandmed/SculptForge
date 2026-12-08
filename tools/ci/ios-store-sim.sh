@@ -29,11 +29,11 @@ xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b >/dev/null
 xcrun simctl install "$udid" "$app" || { echo "install failed"; exit 1; }
 xcrun simctl launch --terminate-running-process --stdout="$out/store.log" --stderr="$out/store.log" "$udid" $bundle
-sleep 60 # (software rendering: a few seconds a frame)
+sleep 100 # (software rendering: a few seconds a frame)
 xcrun simctl io "$udid" screenshot "$out/paywall.png" >/dev/null
 fail=0
 xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$bundle" ||
-  { echo "the members-only app is not running 60 s after it started (log: store.log)"; fail=1; }
+  { echo "the members-only app is not running 100 s after it started (log: store.log)"; fail=1; }
 find ~/Library/Logs/DiagnosticReports -name 'SculptForge*' -newer "$app" -exec cp {} "$out/" \; 2>/dev/null
 ls "$out"/*.ips >/dev/null 2>&1 && { echo "the app crashed (report beside the log)"; fail=1; }
 exit $fail
