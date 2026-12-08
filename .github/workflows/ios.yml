@@ -31,9 +31,11 @@ on:
 permissions:
   contents: read
 
+# A push to main must never cancel a running TestFlight dispatch (12-07: twice, 45 min each, the upload never ran). The event is
+# in the group so a push run only ever cancels older push runs; two dispatches queue instead of cancelling.
 concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  group: ios-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   simulator:
