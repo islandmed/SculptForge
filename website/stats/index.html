@@ -78,6 +78,31 @@
     <p class="muted small" id="mobile-note"></p>
   </section>
 
+  <section class="card" id="where" hidden>
+    <h2>Where people come from</h2>
+    <div id="where-visitors" hidden>
+      <div class="seg" id="where-seg" role="group" aria-label="Period for site visitors">
+        <button data-p="d30" aria-pressed="true">Last 30 days</button>
+        <button data-p="all" aria-pressed="false">All time</button>
+      </div>
+      <div class="cols">
+        <div><h2>Visitors by country</h2><table id="where-countries"></table></div>
+        <div><h2>Top referrers</h2><table id="where-referrers"></table></div>
+        <div><h2>Campaign tags</h2><table id="where-campaigns"></table></div>
+        <div><h2>Download clicks by platform</h2><table id="where-clicks"></table></div>
+      </div>
+      <p class="muted small" id="where-visitors-note"></p>
+    </div>
+    <div id="where-installs" hidden>
+      <div class="cols">
+        <div><h2>Active installs by country</h2><table id="where-install-countries"></table></div>
+        <div><h2>Active installs by version</h2><p class="muted small">Not available: the app's daily update check does not
+          send its version, so there is nothing to count.</p></div>
+      </div>
+      <p class="muted small" id="where-installs-note"></p>
+    </div>
+  </section>
+
   <section class="card">
     <div class="seg" id="seg" role="group" aria-label="Period">
       <button data-p="today" aria-pressed="true">Today</button>
@@ -101,6 +126,7 @@
 <script>
 const DATA = "https://raw.githubusercontent.com/islandmed/SculptForge/download-stats/history.json";
 const MOBILE = "mobile.json";
+const WHERE = "where.json";
 const COUNTS = "https://raw.githubusercontent.com/islandmed/SculptForge/download-stats/counts.json";
 const RELEASES = "https://api.github.com/repos/islandmed/SculptForge/releases?per_page=100";
 const ZONE = "America/Vancouver";
@@ -184,6 +210,52 @@ async function loadMobile() {
       "); they are gone, so this row no longer grows. Google Play and App Store numbers are installs from each store's own statistics, added as each store opens.";
     $("mobile").hidden = false;
   } catch (e) { $("mobile").hidden = true; }
+}
+
+// Where people come from (tools/where-stats.py -> where.json): site visitors by country / referrer domain / campaign tag,
+// and the app's daily update checks by country. Aggregate counts only. A part that where.json doesn't have stays hidden:
+// no placeholder numbers.
+let where = null;
+function renderWhere() {
+  const w = where, v = w && w.visitors, inst = w && w.installs;
+  $("where").hidden = !(v || inst);
+  $("where-visitors").hidden = !v;
+  $("where-installs").hidden = !inst;
+  const updated = Date.parse(w && w.updated), ago = Number.isFinite(updated) ? Math.max(0, Math.round((Date.now() - updated) / 3600000)) : null;
+  const fresh = ago === null ? "" : ` Updated ${ago < 1 ? "within the hour" : ago + " h ago"}.`;
+  if (v) {
+    const p = document.querySelector('#where-seg [aria-pressed="true"]').dataset.p, d = v[p];
+    table($("where-countries"), ["Country", "Visits"], d.countries.map((x) => [x.name, fmt(x.visits)]));
+    table($("where-referrers"), ["Referrer", "Visits"],
+          d.referrers.map((x) => [x.name, fmt(x.visits)]).concat(d.direct ? [["(direct or no referrer)", fmt(d.direct)]] : []));
+    table($("where-campaigns"), ["Tag", "Visits"], d.campaigns.map((x) => [x.name, fmt(x.visits)]));
+    table($("where-clicks"), ["Platform", "Clicks"], d.download_clicks.map((x) => [x.name, fmt(x.clicks)]));
+    const since = p === "d30" ? label(v.since_30d, { month: "short", day: "numeric" }) : "the start of tracking";
+    $("where-visitors-note").textContent = `Site visits (GoatCounter) from ${since} to today, top 15 each; referrers are domains only, our own pages left out; ` +
+      "campaign tags are the names in our own links; download clicks are button clicks, not installs. Aggregate counts only, no IPs." + fresh;
+  }
+  if (inst) {
+    const names = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+    const name = (c) => { try { return (names && names.of(c)) || c; } catch (e) { return c; } };
+    table($("where-install-countries"), ["Country", "Checks"], inst.countries.map((x) => [name(x.code), fmt(x.checks)]));
+    $("where-installs-note").textContent = `The app asks sculptforge.app for the newest version about once a day, so checks are roughly active installs: ` +
+      `${fmt(inst.checks)} in the last ${inst.days} days, about ${fmt(inst.per_day)} a day (Cloudflare analytics, top 15 countries). ` +
+      "Includes some checks from the maintainers' own machines" + (inst.app_clients_only ? "" : " and any other client that fetches the file") +
+      ". Aggregate counts only, no IPs." + fresh;
+  }
+}
+$("where-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#where-seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  renderWhere();
+});
+async function loadWhere() {
+  try {
+    const r = await fetch(WHERE + "?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    where = await r.json();
+    renderWhere();
+  } catch (e) { $("where").hidden = true; }
 }
 
 function render(h) {
@@ -284,8 +356,10 @@ async function load() {
 }
 load();
 loadMobile();
+loadWhere();
 setInterval(load, 10 * 60 * 1000);
 setInterval(loadMobile, 10 * 60 * 1000);
+setInterval(loadWhere, 10 * 60 * 1000);
 </script>
 </body>
 </html>
