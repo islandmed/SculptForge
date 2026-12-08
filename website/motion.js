@@ -176,6 +176,7 @@
     document.querySelectorAll(buy).forEach((a) => {
       a.href = tag(a.href);
       if (a.dataset.yearly) a.dataset.yearly = tag(a.dataset.yearly);
+      if (a.dataset.monthly) a.dataset.monthly = tag(a.dataset.monthly);
     });
     // A script that swaps the link later (support.html's monthly/yearly switch) can put an untagged one back: tag it
     // again as the visitor reaches for it.

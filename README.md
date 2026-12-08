@@ -83,7 +83,7 @@ The desktop app for Windows, macOS and Linux is free for everyone: nothing in it
   - The monthly feature vote: pick what we build next
   - Member Requests: one guaranteed request a month, built first and credited to you
   - A personal 20% code for the shop, the #members channel on Discord, and your name in the [credits](https://sculptforge.app/supporters.html)
-  - The first 100 members are Founding Members: the Founder role on Discord for good, their name in the credits and their price locked for as long as they stay
+  - Founding Members are our first 100 yearly members: the Founder role on Discord for good, their name in the credits and their price locked for as long as they stay (the first 25 joined before this rule)
 - **[Studio](https://sculptforge.app/studios.html?utm_campaign=github#membership)** (a personal quote for the whole studio, any number of artists; [get in touch](https://sculptforge.app/studios.html?utm_campaign=github#membership)): your own isolated build with your assets built in, a pinned version with security fixes, an offline signed installer, support and a private channel.
 
 <!-- Studio members' logos go here. -->

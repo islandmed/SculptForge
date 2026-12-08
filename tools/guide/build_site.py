@@ -1376,7 +1376,7 @@ def supporters_html() -> str:
     founding = ""
     if fnames:  # (parseFoundingMembers in src/app/Support.h: the same names in Help > About)
         founding = ('\n    <section class="section alt" id="founding">\n      <div class="wrap">\n'
-                    '        <h2>Founding Members</h2>\n        <p>The first 100 members, with our thanks for good.</p>\n'
+                    '        <h2>Founding Members</h2>\n        <p>Founding Members are our first 100 yearly members; the first 25 joined before this rule. With our thanks for good.</p>\n'
                     '        <ul class="supporters">\n'
                     + "".join(f"          <li>{html.escape(n)}</li>\n" for n in fnames)
                     + "        </ul>\n      </div>\n    </section>")

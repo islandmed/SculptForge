@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge Membership">
-  <meta property="og:description" content="Member: $5 a month or $48 a year for a vote on what we build, your requests first and credits; the first 100 are Founding Members. Studio: a personalized quote for the whole studio, any number of artists, with its own isolated build.">
+  <meta property="og:description" content="Member: $5 a month or $48 a year for a vote on what we build, your requests first and credits; Founding Members are our first 100 yearly members. Studio: a personalized quote for the whole studio, any number of artists, with its own isolated build.">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
   <meta property="og:url" content="https://sculptforge.app/support.html">
   <link rel="canonical" href="https://sculptforge.app/support.html">
@@ -109,12 +109,19 @@
     .support-fine { margin-top: 18px; max-width: 860px; margin-left: auto; margin-right: auto; }
     .tier .price .now { color: var(--tier-title); font-size: inherit; font-weight: inherit; letter-spacing: inherit; margin: 0; }
     .tier .per-year { margin-top: -4px; font-size: 0.9rem; }
-    /* Founding Member: the first 100 members (members-live.json, else founding.json). Hidden once they are taken. */
+    /* Founding Member: our first 100 yearly members (members-live.json, else founding.json). Hidden once they are taken. */
     .founding { margin: 4px 0 18px; padding: 10px 14px; border-radius: 12px; font-size: 0.9rem; line-height: 1.45;
                 border: 1px solid rgba(246, 153, 77, 0.45); background: rgba(246, 153, 77, 0.08); color: var(--tier-text); }
     .tier .founding strong { color: #f6994d; }
-    .founding [data-founding-left] { display: block; margin-top: 2px; font-weight: 600; color: var(--tier-title); }
-    .founding[hidden], .founding [data-founding-left][hidden] { display: none; }
+    .founding .founding-head { display: block; margin-bottom: 2px; font-weight: 700; color: var(--tier-title); }
+    .founding .founding-head [data-founding-left] { color: #f6994d; }
+    .founding [data-when="month"] { display: none; }
+    .founding[data-state="month"] [data-when="month"] { display: inline; }
+    .founding[data-state="month"] [data-when="year"] { display: none; }
+    .founding[data-state="month"] .founding-head[data-when="month"] { display: block; }
+    .founding button.linklike { font: inherit; padding: 0; border: 0; background: none; color: #f6994d; text-decoration: underline;
+                                cursor: pointer; }
+    .founding[hidden] { display: none; }
     .founding-thanks { margin: -8px 0 18px; font-size: 0.85rem; color: var(--muted, inherit); }
     /* Monthly or yearly (Member): shown once the yearly checkout exists. */
     .billing { display: flex; justify-content: center; margin: 0 0 30px; }
@@ -288,15 +295,15 @@ Credit: the name for the credits</pre>
       <div class="wrap">
         <div class="billing" id="billing" hidden>
           <div role="group" aria-label="Billing">
-            <button type="button" data-billing="year" aria-pressed="false">Yearly<span class="save">save 20%</span></button>
-            <button type="button" data-billing="month" aria-pressed="true">Monthly</button>
+            <button type="button" data-billing="year" aria-pressed="true">Yearly<span class="save">save 20%</span></button>
+            <button type="button" data-billing="month" aria-pressed="false">Monthly</button>
           </div>
         </div>
         <div class="tiers">
           <article class="tier featured" style="--i: 0">
             <h2>Member</h2>
-            <p class="price"><span data-price class="now">$5</span><span data-per>/ month</span></p>
-            <p class="per-year" data-alt hidden>or $48 a year</p>
+            <p class="price"><span data-price class="now">$48</span><span data-per>/ year</span></p>
+            <p class="per-year" data-alt>$4 a month, billed yearly</p>
             <ul class="perks">
               <li><strong>Early builds</strong>: the next version before everyone else (from SculptForge 2027, each release about two weeks early)</li>
               <li>The <strong>monthly feature vote</strong>: pick what we build next</li>
@@ -306,11 +313,15 @@ Credit: the name for the credits</pre>
               <li>The <strong>#members</strong> channel on Discord</li>
               <li>Your <strong>name in the credits</strong>, in the app and on the <a href="supporters.html">website</a></li>
             </ul>
-            <p class="founding" data-founding><strong>Founding Member:</strong> the first 100 members keep the Founder
-              role on Discord for good, their name in the credits and their price locked for as long as they stay.
-              <span data-founding-left hidden></span></p>
+            <p class="founding" data-founding data-state="year">
+              <strong class="founding-head" data-when="year">Founding Member<span data-founding-left hidden></span></strong>
+              <strong class="founding-head" data-when="month">Founding Member is for yearly members</strong>
+              Founding Members are our first 100 yearly members: the Founder role on Discord for good, their name in the
+              credits and their price locked for as long as they stay. The first 25 joined before this rule.
+              <span data-when="month">Monthly is a full membership with every perk above; you can <button type="button" class="linklike" data-founding-switch>switch to yearly</button> while places are left.</span></p>
             <p class="founding-thanks">Thank you to our first Founding Members: <a href="supporters.html#founding">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo, ebarranco, Fenix, Rand_gogh, TETSUYA, Arvind Sond and 4 more</a>.</p>
-            <p class="cta"><a class="btn" data-member-link href="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" data-yearly="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" rel="noopener">Become a member</a></p>
+            <p class="cta"><a class="btn" data-member-link href="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-yearly="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-monthly="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" rel="noopener">Become a member</a></p>
+            <noscript><p class="per-year">Prefer monthly? <a href="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" rel="noopener">$5 a month</a></p></noscript>
           </article>
           <article class="tier" style="--i: 1">
             <h2>Studio</h2>
@@ -447,15 +458,14 @@ Credit: the name for the credits</pre>
     // Monthly or yearly: the Member card's price and checkout. Shown only once the yearly checkout exists (data-yearly).
     (() => {
       const link = document.querySelector('[data-member-link]'), billing = document.getElementById('billing');
-      if (!link || !billing || !link.dataset.yearly) return;
-      const monthly = link.href, price = document.querySelector('[data-price]'), per = document.querySelector('[data-per]'),
+      if (!link || !billing || !link.dataset.yearly || !link.dataset.monthly) return;
+      const price = document.querySelector('[data-price]'), per = document.querySelector('[data-per]'),
             alt = document.querySelector('[data-alt]');
       billing.hidden = false;
-      alt.hidden = false;
       billing.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
         const year = b.dataset.billing === 'year';
         billing.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-        link.href = year ? link.dataset.yearly : monthly;
+        link.href = year ? link.dataset.yearly : link.dataset.monthly;
         price.textContent = year ? '$48' : '$5';
         per.textContent = year ? '/ year' : '/ month';
         alt.textContent = year ? '$4 a month, billed yearly' : 'or $48 a year';
@@ -463,16 +473,26 @@ Credit: the name for the credits</pre>
       billing.querySelector('[data-billing="year"]').click(); // Yearly first and picked (owner 11-17); Monthly beside it
     })();
     // Founding Member places left, from members-live.json (onboarding writes it minutes after a payment; else the
-    // release's founding.json): the note goes once all 100 are taken.
+    // release's founding.json): the note goes once all 100 are taken. The note follows the Monthly / Yearly switch:
+    // Yearly shows the places left, Monthly says plainly that Founding Member is for yearly members.
     (() => {
       const note = document.querySelector('[data-founding]'), left = document.querySelector('[data-founding-left]');
       if (!note || !left) return;
+      const billing = document.getElementById('billing');
+      const sync = () => {
+        const on = billing && billing.querySelector('button[aria-pressed="true"]');
+        note.dataset.state = on && on.dataset.billing === 'month' ? 'month' : 'year';
+      };
+      if (billing) billing.addEventListener('click', () => setTimeout(sync));
+      sync();
+      const sw = note.querySelector('[data-founding-switch]');
+      if (sw && billing) sw.addEventListener('click', () => billing.querySelector('[data-billing="year"]').click());
       const get = (u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
       get('members-live.json').catch(() => get('founding.json')).then((f) => {
         if (!f || !Number.isFinite(f.limit) || !Number.isFinite(f.taken)) return;
         const n = Math.max(0, Math.round(f.limit - f.taken));
         if (n === 0) { note.hidden = true; return; }
-        left.textContent = `${n} of ${Math.round(f.limit)} left`;
+        left.textContent = `: ${n} of ${Math.round(f.limit)} places left`;
         left.hidden = false;
       }).catch(() => {});
     })();
