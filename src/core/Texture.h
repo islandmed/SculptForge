@@ -63,6 +63,10 @@ uint64_t textureColourBytes(int size, int copies);
 // 16K is opt-in: empty when a texture of `size` with `layers` paint layers can be made and shown here, else why not,
 // worded for the user ("16K textures need about 6 GB of video memory ..."). Sizes up to 8K are always fine.
 std::string textureSizeProblem(int size, int layers = 2);
+// What the size choice says about a big size (empty below 16K): what it is for and what it needs, e.g. "16K is for
+// detail: small and medium brushes stay smooth, big brushes slow down (needs about 8 GB of free memory and 6 GB of
+// video memory)." (English, like the refusals above.)
+std::string textureSizeNote(int size, int layers = 2);
 
 // A fresh TextureLayer::id.
 uint32_t newTextureLayerId();

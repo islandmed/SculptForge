@@ -19,9 +19,10 @@ inline constexpr int kTextureSizes[] = {1024, 2048, 4096, 8192, 16384};
 inline constexpr const char* kTextureSizeLabels[] = {"1K", "2K", "4K", "8K", "16K"};
 inline constexpr int kTextureSizeCount = 5;
 
-// A combo over the sizes; `problem(size)` says why a size is unavailable ("" = fine). Returns true when changed.
-// A choice that is unavailable now (the profile changed) shows its reason under the combo.
-inline bool TextureSizeCombo(const char* id, int* choice, const std::function<std::string(int)>& problem, int count = kTextureSizeCount) {
+// A combo over the sizes; `problem(size)` says why a size is unavailable ("" = fine), `note(size)` what a size is for
+// and costs (shown in its tooltip, whether or not it is available). Returns true when changed.
+inline bool TextureSizeCombo(const char* id, int* choice, const std::function<std::string(int)>& problem, int count = kTextureSizeCount,
+                             const std::function<std::string(int)>& note = {}) {
     *choice = *choice < 0 ? 0 : *choice >= count ? count - 1 : *choice;
     bool changed = false;
     if (ImGui::BeginCombo(id, kTextureSizeLabels[*choice])) {
@@ -29,10 +30,10 @@ inline bool TextureSizeCombo(const char* id, int* choice, const std::function<st
             const std::string why = problem ? problem(kTextureSizes[i]) : std::string();
             if (!why.empty()) ImGui::BeginDisabled();
             if (ImGui::Selectable(kTextureSizeLabels[i], *choice == i) && why.empty()) *choice = i, changed = true;
-            if (!why.empty()) {
-                ImGui::EndDisabled();
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", why.c_str());
-            }
+            if (!why.empty()) ImGui::EndDisabled();
+            const std::string extra = note ? note(kTextureSizes[i]) : std::string();
+            if ((!why.empty() || !extra.empty()) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", (extra.empty() ? why : why.empty() ? extra : extra + "\n" + why).c_str());
         }
         ImGui::EndCombo();
     }

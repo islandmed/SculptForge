@@ -91,7 +91,8 @@ the texture in the viewport without deleting it.
 
 **16K** (16384 x 16384 texels, 268 million of them) is an opt-in size for close-ups, big hero props and film work.
 2K stays the default and nothing changes for 8K and below. 16K is listed in the size choice (and in the Bake size)
-on every computer, and **greyed out with the reason** where it would not fit; hover it:
+on every computer, with a line under the choice saying what it is for ("16K is for detail: small and medium brushes
+stay smooth, big brushes slow down"), and **greyed out with the reason** where it would not fit; hover it:
 
 | What 16K needs | Why |
 |---|---|

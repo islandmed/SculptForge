@@ -375,15 +375,21 @@ void App::drawTextureMapContents() {
     ui::ActionButton(*this, "ui.uv_editor", ImVec2(-1, 0), ui::Look::IconLabel);
 
     ImGui::SetNextItemWidth(half);
-    ui::TextureSizeCombo("##texsize", &textureSizeChoice_, [this](int size) {
-        return textureSizeProblem(size, doc_.mesh.texture ? int(doc_.mesh.texture->layers.size()) : 0);
-    });
+    const int sizeLayers = doc_.mesh.texture ? int(doc_.mesh.texture->layers.size()) : 0;
+    ui::TextureSizeCombo(
+        "##texsize", &textureSizeChoice_, [sizeLayers](int size) { return textureSizeProblem(size, sizeLayers); },
+        ui::kTextureSizeCount, [sizeLayers](int size) { return textureSizeNote(size, sizeLayers); });
     ui::HelpText("Texture size", nullptr,
                  "Size of a new texture: 1K, 2K (the default), 4K or 8K texels square. Bigger holds finer paint and uses "
                  "more memory (8K: 256 MB per layer).",
                  kPath);
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.new", ImVec2(-1, 0));
+    if (const std::string note = textureSizeNote(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)], sizeLayers); !note.empty()) {
+        ImGui::PushTextWrapPos(0.0f); // (what the chosen big size is for and costs, always on screen while it is chosen)
+        ImGui::TextDisabled("%s", note.c_str());
+        ImGui::PopTextWrapPos();
+    }
 
     if (hasTexture(m) && renderer_.textureRejected(doc_.meshKey(doc_.activePart))) {
         ImGui::PushTextWrapPos(0.0f);

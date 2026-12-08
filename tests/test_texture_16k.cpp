@@ -82,6 +82,14 @@ TEST(texture_16k_needs_the_card_the_video_memory_and_the_free_memory) {
     CHECK(textureColourBytes(16384, 1) == (uint64_t(1) << 30));
 }
 
+TEST(texture_16k_note_says_what_it_is_for) {
+    CHECK(textureSizeNote(2048).empty() && textureSizeNote(8192).empty());
+    const std::string note = textureSizeNote(16384, 2);
+    CHECK(note.find("16K is for detail") != std::string::npos && note.find("big brushes slow down") != std::string::npos);
+    CHECK(note.find("8 GB of free memory") != std::string::npos && note.find("6 GB of video memory") != std::string::npos);
+    CHECK(note.find("fast") == std::string::npos); // (never a speed claim)
+}
+
 TEST(texture_16k_commands_refuse_with_the_reason) {
     HardwareGuard guard;
     Document doc = makeDoc(makeIcosphere(2));

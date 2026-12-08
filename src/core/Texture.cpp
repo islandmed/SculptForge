@@ -601,6 +601,13 @@ void setTextureHardware(int glMaxTextureSize) { gGlMaxTexture = glMaxTextureSize
 
 uint64_t textureColourBytes(int size, int copies) { return uint64_t(size) * uint64_t(size) * 4 * uint64_t(std::max(copies, 1)); }
 
+std::string textureSizeNote(int size, int layers) {
+    if (size < kLargeTextureSize) return {};
+    const uint64_t need = textureColourBytes(size, layers > 0 ? layers + 2 : 1) + textureColourBytes(size, 2) + 2 * kGiB;
+    return std::to_string(size / 1024) + "K is for detail: small and medium brushes stay smooth, big brushes slow down (needs about " +
+           gbText(need) + " GB of free memory and 6 GB of video memory).";
+}
+
 std::string textureSizeProblem(int size, int layers) {
     if (size < kLargeTextureSize) return {};
     const int glMax = gGlMaxTexture;
