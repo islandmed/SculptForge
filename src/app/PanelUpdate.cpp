@@ -189,12 +189,13 @@ bool App::isUpdateRestartLaunch() {
     const std::string dir = userDataDir();
     if (dir.empty()) return false;
     // The old version started this one, so it is the parent (the note carries its pid; a note from 0.15.7 or older has none).
-    int parent = 0;
+    int parent = 0, grandparent = 0;
 #if !defined(_WIN32) // (Windows: a helper starts the new version after the old one has ended, the lock is free by then)
     parent = int(getppid());
+    grandparent = update::parentProcessId(parent); // (AppImage extract-and-run: the runtime sits between the old copy and this one)
 #endif
     return update::launchWithLockHeld(dir + "update_pending.json", appFullVersion(), kRestartWaitSeconds + kRestartNoteSlackSeconds,
-                                      parent) == update::HeldLock::StartAndWaitLock;
+                                      parent, grandparent) == update::HeldLock::StartAndWaitLock;
 }
 
 void App::initSelfUpdate() {

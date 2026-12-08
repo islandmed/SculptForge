@@ -152,6 +152,7 @@ struct Pending {
     int pid = 0;         // the process that wrote the note (the old copy, which starts the update); 0 = a note from 0.15.7 or older
 };
 int currentProcessId(); // for Pending::pid (0 where unknown)
+int parentProcessId(int pid); // the parent of `pid` (Linux: /proc/<pid>/stat); 0 where unknown
 bool processAlive(int pid); // a process with this id exists (POSIX; false on Windows, where a helper starts the new version after the old one ended)
 bool readPending(const std::string& notePath, Pending& out);
 bool writePending(const std::string& notePath, const Pending& p);
@@ -185,11 +186,12 @@ enum class HeldLock {
 // `maxAgeSeconds` ago (the old version waits kRestartWaitSeconds for the start to be confirmed; an older note is a
 // leftover): this launch is the update's restart. Handing over would end it at once (exit 0) and the old version
 // would call that a failed start and roll back.
-// `parentPid`: this process's parent. A note with the old copy's pid: the restart is the launch whose parent is that
-// copy and which still runs (a file the user opens meanwhile is another launch: it hands over). A note without a pid
+// `parentPid`: this process's parent; `grandparentPid`: the parent's parent (0 if unknown). A note with the old copy's pid:
+// the restart is the launch whose parent is that copy (or, in the AppImage's extract-and-run mode, where the runtime sits
+// between, whose grandparent is) and which still runs (a file the user opens meanwhile is another launch: it hands over). A note without a pid
 // (0.15.7 and older wrote them): the parent just has to be a live process (> 1).
 HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, int parentPid,
-                            bool (*alive)(int) = processAlive);
+                            int grandparentPid = 0, bool (*alive)(int) = processAlive);
 
 // --- macOS ---
 //

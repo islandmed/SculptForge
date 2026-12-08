@@ -416,6 +416,21 @@ int currentProcessId() {
 #endif
 }
 
+int parentProcessId(int pid) {
+#if defined(__linux__)
+    // "<pid> (<comm>) <state> <ppid> ...": the name may hold spaces and brackets, so read from the last ')'.
+    const std::string text = readFile(fsPath("/proc/" + std::to_string(pid) + "/stat"));
+    const size_t close = text.rfind(')');
+    if (close == std::string::npos) return 0;
+    int ppid = 0;
+    char state = 0;
+    return std::sscanf(text.c_str() + close + 1, " %c %d", &state, &ppid) == 2 && ppid > 0 ? ppid : 0;
+#else
+    (void)pid;
+    return 0;
+#endif
+}
+
 bool processAlive(int pid) {
 #if defined(_WIN32)
     (void)pid;
@@ -555,10 +570,11 @@ StartCheck checkPendingAtStart(const std::string& notePath, const std::string& r
 }
 
 HeldLock launchWithLockHeld(const std::string& notePath, const std::string& runningVersion, double maxAgeSeconds, int parentPid,
-                            bool (*alive)(int)) {
+                            int grandparentPid, bool (*alive)(int)) {
     Pending p;
     if (!readPending(notePath, p) || p.version != runningVersion) return HeldLock::HandOver;
-    if (p.pid > 0 ? !(parentPid == p.pid && alive(p.pid)) : !(parentPid > 1 && alive(parentPid))) return HeldLock::HandOver;
+    const bool oldCopyStartedUs = p.pid > 0 ? (parentPid == p.pid || grandparentPid == p.pid) && alive(p.pid) : parentPid > 1 && alive(parentPid);
+    if (!oldCopyStartedUs) return HeldLock::HandOver;
     std::error_code ec;
     const auto written = fs::last_write_time(fsPath(notePath), ec);
     if (ec) return HeldLock::HandOver;
