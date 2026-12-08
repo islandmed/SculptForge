@@ -255,6 +255,7 @@ The home page's What's New area (between the `whats-new` markers in website/inde
 | winget | packaging/winget (installer, locale, version manifests) rendered for X.Y.Z by `tools/release/winget_manifest.py` (installer URL, checksum from SHA256SUMS.txt, release date), pushed to main; then to microsoft/winget-pkgs through the islandmed fork (sparse blobless clone in `~/Work/.sf/winget`, normal push): while the first PR (#464465) is open, one "Replace A with X.Y.Z" commit on its branch and a new title; once merged, a branch sculptforge-X.Y.Z off upstream master and a PR of its own (skipped when winget-pkgs or a PR has it). `SF_WINGET_DRY=1` renders into `~/Work/.sf/winget/dry/X.Y.Z` and diffs, changing nothing | never fails the release: prints `winget: why` + the manual command, and status lists it |
 | omarchy | bumps the PKGBUILD on our branch of omacom/omarchy-pkgs#1800 (author islandmed noreply) | the PR is at X.Y.Z |
 | replies | writes `release-replies-X.Y.Z.md`: a draft per issue named in the CHANGELOG section; posts nothing | never |
+| ideas | moves the ideas this release ships to Shipped (`~/Work/.sf/ship-sync.py X.Y.Z`: the queue file, the queue page's Shipped section, the idea's Discord post) from the CHANGELOG's `queue:` tokens and `#N`; never blocks | never |
 | status | winget PR state (from step winget), links, reminders | never |
 
 The highlights and What's New's words are writing: the script never invents them. It checks they exist before

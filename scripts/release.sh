@@ -25,7 +25,7 @@
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
 #   version's ```features block, its tagline and pictures; CARD is no longer used)
 #
-# Steps: bump check ci tag release site aur brew scoop winget omarchy replies social status (--stage: bump stage)
+# Steps: bump check ci tag release site aur brew scoop winget omarchy replies social ideas status (--stage: bump stage)
 # bump sets every version file and rebuilds the guide (--stage: committed in the batch; --rebuild: pushed to main;
 # promoting: only checks main already has it); check then verifies everything the later steps need, so a release
 # either stops in seconds before the tag or runs through to the end.
@@ -55,7 +55,7 @@ AUR_REPO=ssh://aur@aur.archlinux.org/sculptforge.git
 # (ScoopInstaller/Extras, once it accepts the manifest, updates itself from checkver/autoupdate).
 SCOOP_BUCKET=islandmed/scoop-sculptforge
 OMARCHY_PR=1800
-STEPS=(bump check ci tag release site aur brew scoop winget omarchy replies social status)
+STEPS=(bump check ci tag release site aur brew scoop winget omarchy replies social ideas status)
 
 red() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
 say() { printf '\033[1m== %s\033[0m\n' "$*"; }
@@ -1735,6 +1735,17 @@ step_social() {
     local ls=$HOME/Work/.sf/social/lockstep.py
     [ -f "$ls" ] || { ok "no social lockstep script here; skipped"; return; }
     python3 "$ls" "$V" website/latest.json || true
+}
+
+# Ideas that shipped leave the ideas lists, on their own: the idea queue file, the site's queue page (Shipped section; pushed by
+# the 30-minute timer once main is free, because this promote holds it), and the idea's Discord post (note, Shipped tag, archived +
+# locked, a post in #shipped). ~/Work/.sf/ship-sync.py reads this version's CHANGELOG section ("queue: ID" tokens from the notes, #N,
+# never a fuzzy match). Never blocks a release: no script, or an error, only prints a note.
+step_ideas() {
+    local ss=$HOME/Work/.sf/ship-sync.py
+    [ -f "$ss" ] || { ok "no ship-sync script here; skipped"; return; }
+    python3 "$ss" "$V" --no-site || red "ship-sync failed: rerun $(resume ideas | sed 's/ --from ideas/ --only ideas/')"
+    python3 "$ss" check "$V" || red "an idea this release credits is still open in the queue: python3 $ss $V (the REVIEW lines), then add the row to ~/Work/.sf/feedback/ship-sync-map.tsv"
 }
 
 # A beta's #testers checklist (step bump writes it, step status names it): one place both checkouts see.

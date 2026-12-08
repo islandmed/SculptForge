@@ -112,7 +112,7 @@ def main(argv):
         print("reply_drafts self-test ok")
         return 0
     version, section_file, repo, tag = argv
-    section = open(section_file, encoding="utf-8").read()
+    section = re.sub(r"\s*<!--.*?-->", "", open(section_file, encoding="utf-8").read(), flags=re.S)  # <!-- queue: ID --> is for ship-sync
     all_entries = entries(section)
     print(f"# Draft replies for SculptForge {version} (read, edit, then post by hand; nothing here was posted)\n")
     count = 0
