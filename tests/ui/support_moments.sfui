@@ -60,7 +60,7 @@ expect_value member_card_saves == 100
 expect_value member_card_open == 1
 expect_text You've saved your work 100 times in SculptForge. Members keep it free and growing.
 expect_text 3 changes in this release were members' requests.
-expect_no_text The first 100 members are Founding Members
+expect_no_text Founding Members are our first
 shot milestone-saves-feed
 click "Not now##member_card.not_now"
 expect_value member_card_not_now == 3
