@@ -56,7 +56,8 @@
     shares one group and cancels the others (0.15.0 and 0.14.8 verifies, 11-30).
   - a workflow with a dispatch-only job in an `environment:` (the upload/deploy) has the event
     name in its concurrency group and never cancel-in-progress: true for a dispatch (ios.yml: a push to main cancelled two
-    TestFlight runs, 12-07).
+    TestFlight runs, 12-07); the input in that job's `if:` (testflight) is in the group too, so a run waiting for the environment
+    approval holds only the group of the other gated dispatches (12-08: it kept every dispatch of main pending for 2 h).
 
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
@@ -275,8 +276,10 @@ def check_dispatch_cancel(files):
         if not re.search(r"^\s+workflow_dispatch\s*:", on, re.M):
             continue
         # a job in an environment that runs only for a dispatch (ios.yml testflight); a deploy that also runs on push (pages.yml) may cancel
-        if not any(re.search(r"^    environment:", "\n".join(lines), re.M) and re.search(r"^    if:.*github\.event_name == 'workflow_dispatch'", "\n".join(lines), re.M)
-                   for lines in jobs(text).values()):
+        gated = [re.search(r"^    if:.*github\.event_name == 'workflow_dispatch'.*$", "\n".join(lines), re.M)
+                 for lines in jobs(text).values() if re.search(r"^    environment:", "\n".join(lines), re.M)]
+        gated = [m for m in gated if m]
+        if not gated:
             continue
         c = re.search(r"^concurrency:\s*\n((?:[ \t]+.*\n|[ \t]*\n)*)", text, re.M)
         if not c:
@@ -289,6 +292,12 @@ def check_dispatch_cancel(files):
             errs.append(f"{name}: cancel-in-progress does not exclude workflow_dispatch (github.event_name != 'workflow_dispatch')")
         if cancel and cancel.group(1) != "false" and not (group and "github.event_name" in group.group(1)):
             errs.append(f"{name}: the concurrency group omits github.event_name (a push run's cancel would hit the dispatch in the same group)")
+        # a run waiting for the environment approval holds its group (ios.yml 12-08: one waiting TestFlight dispatch kept every later
+        # dispatch of main pending for 2 h): the input that turns the gated job on must split the group
+        for m in gated:
+            for inp in sorted(set(re.findall(r"\binputs\.(\w+)", m.group(0)))):
+                if not (group and f"inputs.{inp}" in group.group(1)):
+                    errs.append(f"{name}: the concurrency group omits inputs.{inp} (a dispatch waiting on the environment approval would hold the group of every other dispatch)")
     return errs
 
 
@@ -1005,7 +1014,7 @@ on:
   push:
   workflow_dispatch:
 concurrency:
-  group: ios-${{ github.event_name }}-${{ github.ref }}
+  group: ios-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 jobs:
   simulator:
@@ -1237,7 +1246,8 @@ def self_test():
         "ios good": ({"release.yml": GOOD, "ios.yml": IOS}, 0),
         "ios push cancels dispatch": ({"release.yml": GOOD, "ios.yml": IOS.replace("${{ github.event_name != 'workflow_dispatch' }}", "true")}, 1),
         "ios cancel ignores event": ({"release.yml": GOOD, "ios.yml": IOS.replace("${{ github.event_name != 'workflow_dispatch' }}", "${{ github.ref != 'refs/heads/main' }}")}, 1),
-        "ios shared group": ({"release.yml": GOOD, "ios.yml": IOS.replace("ios-${{ github.event_name }}-", "ios-")}, 1),
+        "ios shared group": ({"release.yml": GOOD, "ios.yml": IOS.replace("ios-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}", "ios-${{ github.ref }}-${{ inputs.testflight }}")}, 1),
+        "ios waiting testflight holds the shared group": ({"release.yml": GOOD, "ios.yml": IOS.replace("-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}", "")}, 1),
         "ios dispatch never cancels": ({"release.yml": GOOD, "ios.yml": IOS.replace("${{ github.event_name != 'workflow_dispatch' }}", "false")}, 0),
         "ios job env reads runner": ({"release.yml": GOOD, "ios.yml": IOS.replace("    environment: testflight\n", "    environment: testflight\n    env:\n      K: ${{ runner.temp }}/k\n")}, 1),
         "ios on pull requests": ({"release.yml": GOOD, "ios.yml": IOS.replace("  push:\n", "  pull_request:\n")}, 1),

@@ -45,8 +45,11 @@ permissions:
 
 # A push to main must never cancel a running TestFlight dispatch (12-07: twice, 45 min each, the upload never ran). The event is
 # in the group so a push run only ever cancels older push runs; two dispatches queue instead of cancelling.
+# A TestFlight dispatch sits 'waiting' on the testflight environment approval and holds its group while it does (12-08: one waiting
+# run kept every later dispatch of main pending for 2 h, zero jobs). TestFlight dispatches therefore have a group of their own
+# (-tf), so a waiting approval blocks only other TestFlight dispatches, never CI or an ordinary dispatch.
 concurrency:
-  group: ios-${{ github.event_name }}-${{ github.ref }}
+  group: ios-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
