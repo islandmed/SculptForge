@@ -2599,6 +2599,9 @@ private:
     bool openUnsavedPopup_ = false;
     bool continueAfterSave_ = false; // run discardAction_ once the Save As dialog saved
     bool offerRestore_ = false;
+    bool restoreQuietly_ = false; // the iPad: the autosave was written on the way to the background, restore it without asking
+    void restoreAutosave();
+    void markBackgroundSaved(); // the iPad: the marker file BackgroundRestore.h reads
     float instancePollTimer_ = 0.0f;
     bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken
     double instanceLockSince_ = 0.0;   // (SDL ticks, seconds) when the wait began
