@@ -17,7 +17,7 @@ Federation (no service-account key file exists), and the lane can also promote t
 Tracks: `internal` (default) uploads the bundle and the symbols and releases it on Internal testing. `production` uploads nothing:
 it promotes the version code Internal testing already holds, as a staged rollout (20% unless `rollout_percent` says otherwise; 100
 = everyone) and refuses a code that is not on Internal or is already on Production. `check_only` lists the tracks and changes
-nothing. `status=draft` is for an app Play still treats as a draft app.
+nothing. `status=draft` is for an app Play still treats as a draft app, on either track (see "First release of the app").
 
 The version code is derived from the tag (`major*1,000,000 + minor*1,000 + patch`, the same as the build), and the uploader refuses a
 bundle whose version code differs, before anything is released.
@@ -32,9 +32,39 @@ bundle whose version code differs, before anything is released.
   not secrets, and sit in the workflow so the review sees them. `publish` is the only job with `id-token: write`.
 - The service account is invited in Play Console with the testing-tracks and production-release permissions of this app only.
   The workload identity provider's attribute condition limits it to this repository (by id), the `play` environment and
-  `play.yml` on a `v*` tag.
+  `play.yml` on a `v*` tag (see "Setup checklist").
 - `tools/release/check_workflows.py` enforces all of this (and fails a second job that reads the secrets, a trigger other than
   `workflow_dispatch`, a write permission, an unpinned action, a `${{ inputs.* }}` inside a script, a missing cleanup).
+
+## Setup checklist: the workload identity provider
+
+The repository's OIDC tokens carry the **immutable subject** (`use_immutable_subject=true`: `repo:<owner>@<owner id>/<name>@<repo id>:...`),
+so a condition written on the plain-name subject (the owner and repository by name, without their ids) never matches and the first Play run ends in
+`unauthorized_client` (check_only 47669026695). Condition on the claims instead, with the ids from
+`gh api repos/islandmed/SculptForge --jq '.id, .owner.id'`:
+
+```
+assertion.environment == 'play'
+  && assertion.repository_id == '<repo id>'
+  && assertion.repository_owner_id == '<owner id>'
+  && assertion.job_workflow_ref.startsWith('islandmed/SculptForge/.github/workflows/play.yml@refs/tags/v')
+```
+
+(an immutable-subject comparison, `assertion.sub == 'repo:<owner>@<owner id>/<name>@<repo id>:environment:play'`, is the other safe form.)
+Map `google.subject` to `assertion.sub`, grant the pool's principal `roles/iam.workloadIdentityUser` on the service account, then run
+`gh workflow run play.yml --ref vX.Y.Z -f check_only=true` and approve it: it must list both tracks before any release. `tools/release/check_workflows.py`
+fails when this page stops naming `assertion.environment`, `assertion.repository_id` and `assertion.repository_owner_id`, or writes the plain-name subject.
+
+## First release of the app (draft, then Send for review)
+
+Play treats an app with no published release as a draft app and refuses a staged or completed Production release on it with HTTP 400
+"Staged rollout is not permitted on draft app" (Production 47681054462). The first Production release is a draft:
+
+1. `gh workflow run play.yml --ref vX.Y.Z -f track=internal` (approve): the bundle is on Internal testing.
+2. `gh workflow run play.yml --ref vX.Y.Z -f track=production -f status=draft -f confirm=vX.Y.Z` (approve): Production holds the version code
+   as a **draft** (no rollout percentage).
+3. Play Console > Production > the draft release > **Send for review** (a Console click; the API cannot send an app's first review).
+4. After the review, every later release is the usual staged one (`track=production`, default `status=completed`, 20%).
 
 ## Why not `jarsigner -verify -strict`
 

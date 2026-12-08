@@ -110,6 +110,13 @@ float clayPull(float s) { return s >= 0.5 ? 1.0 : 2.0 * max(s, 0.0); }
 vec3 ghostMove(vec3 x, vec3 n, int first, int end, inout vec3 g, inout float lap) {
     float sgn = uGhostKind.y != 0 ? -1.0 : 1.0;
     int kind = uGhostKind.x;
+    float share4 = 0.0;
+    if (kind == 10) { // Live Move: the copies' falloffs at the grab's start (each takes f^4 / sum f^4, Sculptor::beginGrab)
+        for (int j = 0; j < uGhostRange[uGhostGroups - 1].y; ++j) {
+            float f = ghostFalloff(length(ghostStart - uGhostA[j].xyz), uGhostA[j].w).x;
+            share4 += f * f * f * f;
+        }
+    }
     for (int i = first; i < end; ++i) {
         vec3 c = uGhostA[i].xyz;
         float r = uGhostA[i].w;
@@ -179,6 +186,9 @@ vec3 ghostMove(vec3 x, vec3 n, int first, int end, inout vec3 g, inout float lap
             g += radial * (cn * a * 4.0 * f3 * F.y);
             lap += cn * a * (12.0 * f * f * F.y * F.y + 4.0 * f3 * F.z + 4.0 * f3 * F.y * inv);
         } else if (kind == 10) { // Live Move: x0 + d w(x0) (dist from x0), normals by the inverse transpose
+            float q = f * f * f * f / max(share4, 1e-30); // (the mirrors' share here; its slope in the distance is left out)
+            f *= q;
+            F.y *= q;
             vec3 gw = (ghostStart - c) * (s * F.y * inv);
             x += an * (s * f);
             g += gw * (cn / max(1.0 + dot(gw, an), 1e-3));

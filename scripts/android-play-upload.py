@@ -5,7 +5,10 @@
 
   android-play-upload.py check                          reach the API with the token, list what the Internal track holds (no change)
   android-play-upload.py internal  --aab F --version-code N --notes F [--symbols F] [--status completed|draft]
-  android-play-upload.py production --version-code N --notes F --rollout PERCENT   (no upload: promotes what Internal holds)
+  android-play-upload.py production --version-code N --notes F --rollout PERCENT [--status draft]   (no upload: promotes what Internal holds)
+
+The first Production release of an app that has none published yet must be --status draft (Play answers a staged or completed one with
+"Staged rollout is not permitted on draft app"); it is then sent for review in Play Console (docs/design/android-play-ci.md).
 
 The OAuth access token comes from the environment (PLAY_ACCESS_TOKEN: play.yml mints it for the service account with Workload
 Identity Federation, so no key file exists). Nothing here prints it, and an HTTP error shows Google's message only, never a header.
@@ -163,7 +166,9 @@ def run_production(token, a):
             raise Fail(f"version code {a.version_code} is not on Internal testing (it holds {held}): release it there first")
         if a.version_code in codes(e.get_track("production")):
             raise Fail(f"version code {a.version_code} is already on Production")
-        if a.rollout == 100:
+        if a.status == "draft":
+            e.put_track("production", release(a.version_code, notes, "draft"))  # (no userFraction: a draft is sent for review in Console)
+        elif a.rollout == 100:
             e.put_track("production", release(a.version_code, notes, "completed"))
         else:
             e.put_track("production", release(a.version_code, notes, "inProgress", a.rollout / 100.0))
@@ -171,7 +176,10 @@ def run_production(token, a):
     except BaseException:
         e.discard()
         raise
-    print(f"Production now rolls out version code {a.version_code} to {a.rollout}%")
+    if a.status == "draft":
+        print(f"Production now holds version code {a.version_code} as a draft: Play Console > Production > Send for review")
+    else:
+        print(f"Production now rolls out version code {a.version_code} to {a.rollout}%")
 
 
 def main(argv=None):
@@ -201,8 +209,8 @@ def main(argv=None):
             run_production(token, a)
     except Fail as e:
         print(f"android-play-upload: {e}", file=sys.stderr)
-        if "draft" in str(e).lower():
-            print("(Play treats an app with no published release as a draft app: run again with status=draft)", file=sys.stderr)
+        if "draft app" in str(e).lower():
+            print("(Play treats an app with no published release as a draft app: run again with status=draft, then Send for review in Play Console)", file=sys.stderr)
         return 1
     return 0
 

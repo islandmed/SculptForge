@@ -27,6 +27,7 @@ class Fake(BaseHTTPRequestHandler):
     tracks = {}
     bundle_code = 15008
     fail_upload = False
+    draft_app = False  # (an app with no published release: Play refuses anything but a draft Production release)
 
     def log_message(self, *a):
         pass
@@ -57,6 +58,11 @@ class Fake(BaseHTTPRequestHandler):
             t = Fake.tracks.get(m.group(1))
             return self.reply(200, t) if t else self.reply(404, {"error": {"status": "NOT_FOUND", "message": "Track not found"}})
         if m and self.command == "PUT":
+            rel = json.loads(body)["releases"][0]
+            if Fake.draft_app and m.group(1) == "production" and rel["status"] != "draft":
+                msg = "Staged rollout is not permitted on draft app" if rel["status"] == "inProgress" else \
+                    "Only releases with status draft may be created on draft app"
+                return self.reply(400, {"error": {"status": "INVALID_ARGUMENT", "message": msg}})
             Fake.tracks[m.group(1)] = json.loads(body)
             return self.reply(200, json.loads(body))
         if p.endswith(":commit") or self.command == "DELETE":
@@ -99,6 +105,7 @@ def main():
         Fake.tracks = {}
         Fake.bundle_code = 15008
         Fake.fail_upload = False
+        Fake.draft_app = False
 
     # a hostile test base is ignored (the token stays with Google)
     os.environ["SF_PLAY_TEST_BASE"] = "http://evil.example:1"
@@ -148,6 +155,23 @@ def main():
     expect("production full", rc == 0 and r.get("status") == "completed" and "userFraction" not in r)
     rc, _, err = run(["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "100"])
     expect("production twice refused", rc == 1 and "already on Production" in err)
+
+    # retro 86: the first Production release of an app with none published (Production 47681054462: HTTP 400 "Staged rollout is not
+    # permitted on draft app"): staged and completed are refused and say what to do, --status draft is accepted without a fraction
+    reset()
+    Fake.draft_app = True
+    Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["15008"], "status": "completed"}]}
+    rc, _, err = run(["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "20"])
+    expect("draft app refuses a staged rollout, says status=draft", rc == 1 and "Staged rollout is not permitted on draft app" in err
+           and "status=draft" in err and not sent("POST", ":commit") and sent("DELETE", "/edits/E1") and "production" not in Fake.tracks)
+    rc, _, err = run(["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "100"])
+    expect("draft app refuses a completed release", rc == 1 and "draft app" in err and "production" not in Fake.tracks)
+    Fake.log.clear()
+    rc, out, _ = run(["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "20", "--status", "draft"])
+    r = Fake.tracks.get("production", {}).get("releases", [{}])[0]
+    expect("draft production accepted", rc == 0 and r.get("status") == "draft" and "userFraction" not in r and r.get("versionCodes") == ["15008"]
+           and r["releaseNotes"][0]["text"] == "Android: faster brushes." and len(sent("POST", ":commit")) == 1 and "Send for review" in out
+           and not sent("POST", "/bundles"))
 
     reset()
     rc, out, _ = run(["check"])
