@@ -84,6 +84,8 @@ struct DabParams {
     bool invert = false;
     bool frontFacesOnly = false;
     glm::vec3 strokeDelta{0.0f}; // world-space movement since the previous dab (recipe, Tendril, Nudge, Sharp Crease)
+    bool tendrilRefine = true;   // Tendril: look to the stretched triangles after this dab (Sculptor::refineTendril; the app's sub-steps of one
+                                 // mouse event leave it to the last, so a flick costs one pass, not up to 64)
     const BrushAlpha* alpha = nullptr;   // stamp shaping the falloff (null/empty = round)
     glm::vec3 alphaUp{0.0f, 1.0f, 0.0f}; // world direction of the alpha's top edge (screen up, or rotated)
     float focal = 0.0f;                  // classic Falloff, -1..1 (brushFalloff; alphaFalloff with an alpha)
@@ -748,6 +750,9 @@ private:
     std::vector<glm::vec3> baseCorner_, baseNormal_;
     bool microReady(Mesh& mesh); // the mesh has a micro level: starts the micro stroke on first use
     float strokeDiagonal_ = 0.0f;
+    float tendrilEdge_ = 0.0f;   // the edge length a Tendril pull keeps its stretched triangles to (0: not taken yet this stroke)
+    float tendrilTravel_ = 0.0f; // how far the pull moved since the last refine pass (refineTendril), in world units
+    void refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
     // The last remesh (repairDab remeshes it again when the brush squashed a triangle).
     bool lastRemesh_ = false;
     bool topologyHeld_ = false;

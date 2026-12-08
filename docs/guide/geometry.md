@@ -190,6 +190,10 @@ on, the refresh aims for its edge length instead (what the brush would make). Ma
 topology respects them. Each drag is one undo step; the status bar says how many triangles the Part has now. A Part
 with subdivision levels can't be refreshed (the status bar says so; <kbd>N</kbd> on the background remeshes it whole).
 
+Tendril does the same under its tip while you pull, so a long pull has points to carry and the surface does not fold over
+itself: once the surface it drags is stretched to three times the edge length it began with, the stretched triangles are split
+(on a Part of up to 6 million triangles; with dynamic topology on, dynamic topology does it instead).
+
 **Remesh after each stroke** (off by default) does it for you: when you lift the pen after a stroke that stretched the
 surface (edges pulled to more than 1.6 times their length, as a long Move or Tendril pull does), the active Part is
 remeshed in the background. Strokes that don't stretch anything, and masking or painting, never remesh.

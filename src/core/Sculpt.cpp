@@ -451,6 +451,10 @@ constexpr float kPinchReach = 0.15f;
 // groove a radius deep has its rim just outside the brush, and one in and out of reach read as shallow again, and the dig went on.
 constexpr float kGrooveSoft = 0.8f, kGrooveHard = 1.15f, kGrooveReach = 1.8f;
 constexpr float kTendrilRingEdges = 2.0f; // Tendril with Dynamic on: its horn never pinches thinner than this many edges of radius
+constexpr float kTendrilRefineReach = 1.0f;  // Tendril's refine pass (refineTendril) covers this many radii around the tip,
+constexpr float kTendrilEdgeScale = 1.5f;    // splits edges past 2.25 times the stroke's typical one (1.5 x this scale),
+constexpr float kTendrilRefineEvery = 0.09f; // once the pull moved this share of the brush radius since the last pass,
+constexpr size_t kTendrilRefineMaxTriangles = 6000000; // and only on a mesh this size or smaller (it keeps the whole mesh's adjacency)
 constexpr float kTendrilDepth = 0.5f;     // Tendril under View falloff: full strength to 0.75 radii of depth from the tip, none beyond 1.5
 constexpr float kRelaxLambda = 0.6f; // (the share of the way to the middle of its neighbours a dragged vertex slides, per round)
 constexpr int kRelaxRounds = 2;
@@ -640,6 +644,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     lastRegion_ = 0;
     lastRegionRadius_ = 0.0f;
     strokeDiagonal_ = 0.0f;
+    tendrilEdge_ = 0.0f;
+    tendrilTravel_ = 0.0f;
     lastRemesh_ = false;
     topologyHeld_ = false;
     microMesh_ = nullptr;
@@ -1469,6 +1475,33 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     }
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
     if (type != BrushType::Move) repairDab(mesh, bvh);
+    if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
+        tendrilTravel_ += glm::length(p.strokeDelta);
+        if (p.tendrilRefine) refineTendril(mesh, bvh, p, sym);
+    }
+}
+
+// Tendril pulls the surface along, so the triangles under its tip stretch and thin out into slivers, and a sliver the next dab's
+// falloff turns over folds over its neighbours (#204: a long pull across what an earlier stroke dragged: 4572 triangles on the
+// 1.3M-triangle session). The stretched ones are split towards the edge length the stroke began with, with the topology refresh
+// gesture's remesher (refine only: no collapses but a squashed sliver's, nothing else moves), so the pull always has vertices to
+// carry: the same dab sequence folds none. A pull that moved less than kTendrilRefineEvery of the brush since the last pass waits
+// (the app's steps are finer than the session's), and a dab that stretched nothing past what the pass would split costs only the look.
+void Sculptor::refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
+    if (!active_ || mesh.triangleCount() > kTendrilRefineMaxTriangles || !dyntopoBlocker(mesh).empty()) return;
+    if (tendrilTravel_ < kTendrilRefineEvery * p.radius) return;
+    if (tendrilEdge_ <= 0.0f) tendrilEdge_ = kTendrilEdgeScale * refreshEdgeLength(mesh, bvh, p.center, p.radius);
+    const float limit2 = 2.25f * tendrilEdge_ * tendrilEdge_; // (the remesher splits an edge past 1.5 times its target)
+    for (uint32_t v : dabVerts_) {
+        if (v >= mesh.vertexCount()) continue;
+        for (uint32_t n : mesh.polygonNeighbors(v)) {
+            const glm::vec3 e = mesh.positions[n] - mesh.positions[v];
+            if (glm::dot(e, e) <= limit2) continue;
+            tendrilTravel_ = 0.0f;
+            refreshTopologyDab(mesh, bvh, p.center, kTendrilRefineReach * p.radius, tendrilEdge_, sym);
+            return;
+        }
+    }
 }
 
 // Inflate along each vertex's own normal (#194). That swells a form, but where Crease or Pinch cut a groove the grid across
@@ -2073,8 +2106,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     }
 
     if (trimSheet) keepTrimWalls(mesh, bvh, areaNormal, r, verts_, trimNormals, scratch_);
-    // (Tendril is left as it was: the app pulls its tip under the cursor in many tiny steps, and a pulled horn folds into its own
-    // pinch, smooth to the eye; relaxing it there made a crossing fold where it did not.)
+    // (Tendril: not relaxed, which made a crossing stroke fold where it did not; its stretched triangles are split instead, see refineTendril.)
     if (type == BrushType::Nudge && verts_.size() <= kLimitVerts) limitFolds(mesh, scratch_);
     if (capStroke) capToSingleDab(mesh, scratch_);
     displaceAll(mesh, verts_, scratch_);
@@ -2087,7 +2119,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     finishDab(mesh, bvh, clock);
 }
 
-// A drag (Nudge, a recipe's Drag; Tendril too, but it is left alone, see dabSingle) pushes the surface ahead of the stroke
+// A drag (Nudge, a recipe's Drag; Tendril keeps its triangles sound by refineTendril) pushes the surface ahead of the stroke
 // together: the triangles there shrink dab after dab into slivers, and the next dab's falloff, whose gradient a sliver cannot
 // follow, swings their normals about and turns them over (#198: a second stroke across a dragged area; #199: Nudge). Two
 // things keep that from happening:

@@ -186,6 +186,7 @@ using Dabber = std::function<void(Document&, const DabParams&, Symmetry)>;
 void strokes(Document& d, const char* label, const Dabber& dab, const std::vector<std::vector<DabParams>>& all, Symmetry sym) {
     for (const auto& s : all) {
         d.sculptor.beginStroke(d.mesh, label);
+        d.sculptor.holdTopology(); // (these checks compare the kernels vertex by vertex: Tendril's refine pass has its own, tendril_long_pull_*)
         for (const DabParams& p : s) dab(d, p, sym);
         d.undo.push(d.sculptor.endStroke());
     }
@@ -359,19 +360,19 @@ Profile oneDab(BrushType t, float radius, float& peak) {
 // the four fixtures one after the other on one sphere, each step's folds counted against the mesh the step before left
 // (what the artist's report lists; X symmetry, a second stroke crossing a dragged area, a long pull). 0.12.7 folded
 // 186 / 4572 / 1381 / 5347 triangles over their neighbours in these steps (the app's own close-up: 0 / 3269 / 1444 / 4972).
-// Tendril is left as 0.12.7 had it (#204: its folds sit on the crossing's ridge lips and shade smooth; relaxing them there
-// took the count down but scratched the ridge tops, and a flip limiter stops the pull short; with dynamic topology on it folds
-// none, tendril_dynamic_topology_session): its steps only guard against getting worse. Palette Knife carries the shape, not the
-// vertices (slideBack): on a clean sphere its strokes fold nothing (palette_knife_overlaps_never_fold, palette_knife_big_brush_stack);
-// here it crosses the surface Tendril dragged (and folded, #204) first: 8 folds there (618 with the vertices moving), none elsewhere.
+// Tendril (#204) folded 186 / 4572 of them until its stretched triangles were split under the tip (Sculptor::refineTendril): its
+// steps now fold none (tendril_long_pull_folds_nothing measures the pull's reach and growth as well; the remesher's own count, with
+// dynamic topology on, is tendril_dynamic_topology_session). Palette Knife carries the shape, not the vertices (slideBack): on a
+// clean sphere its strokes fold nothing (palette_knife_overlaps_never_fold, palette_knife_big_brush_stack); here it crosses the
+// surface Tendril dragged first: 8 folds there before #204 (618 with the vertices moving), none now and elsewhere.
 // Nudge (limiter for a small brush) a few dozen.
 void checkReplaySession() {
     BrushRecipe knife;
     for (const BrushRecipe& r : builtinBrushRecipes())
         if (r.name == "Palette Knife") knife = r;
     struct Step { const char* label; const BrushRecipe* recipe; BrushType type; const char* fixture; size_t allowed; };
-    const Step steps[] = {{"Tendril", nullptr, BrushType::Tendril, "tendril_cross", 250},
-                          {"Tendril", nullptr, BrushType::Tendril, "tendril_long", 4800},
+    const Step steps[] = {{"Tendril", nullptr, BrushType::Tendril, "tendril_cross", 20},
+                          {"Tendril", nullptr, BrushType::Tendril, "tendril_long", 20},
                           {"Palette Knife", &knife, BrushType::Standard, "knife_cross_overlap", 50},
                           {"Nudge", nullptr, BrushType::Nudge, "nudge_cross", 50}};
     Document d = denseSphere();
@@ -793,6 +794,75 @@ size_t foldedPairs(const Mesh& m) {
             expect(nonFinite(d.mesh) == 0, "Tendril: NaN in %s", fx);
             expect(folded == 0, "Tendril: %zu folded pairs with dynamic topology on after %s", folded, fx);
         }
+    });
+    // The filed session's long pull after the crossing strokes it runs over (every dab as the app lays it, X symmetry, no dynamic
+    // topology): nothing folds (4572 triangles folded in 0.12.7 and until #204), the pulled material reaches as far as it did (each
+    // vertex carries its start position in its colour through the splits and the renumbering, so the farthest travel is measured on
+    // whatever the mesh became: the tip's vertex follows the cursor all the way, 0.4796 before), and the mesh grows by the stretched
+    // triangles only. Also the same pull the other way round (from its end back, over the same ground).
+    for (bool reversed : {false, true}) {
+        addTest(reversed ? "tendril_long_pull_reversed_folds_nothing" : "tendril_long_pull_folds_nothing", [reversed] {
+            Document d = denseSphere();
+            replayStrokes(d, nullptr, BrushType::Tendril, loadStrokeFixture("tendril_cross"));
+            StrokeFixture f = loadStrokeFixture("tendril_long");
+            if (reversed) std::reverse(f.strokes[0].points.begin(), f.strokes[0].points.end());
+            const std::vector<glm::vec3> start = d.mesh.positions;
+            const size_t trianglesBefore = d.mesh.triangleCount();
+            d.mesh.colors.resize(start.size());
+            for (size_t v = 0; v < start.size(); ++v) d.mesh.colors[v] = start[v] * 0.5f + 0.5f;
+            const auto t0 = std::chrono::steady_clock::now();
+            replayStrokes(d, nullptr, BrushType::Tendril, f);
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            const size_t folded = foldedFaces(start, d.mesh);
+            float reach = 0.0f;
+            for (size_t v = 0; v < d.mesh.positions.size(); ++v)
+                reach = std::max(reach, glm::distance(d.mesh.positions[v], d.mesh.colors[v] * 2.0f - 1.0f));
+            std::printf("  Tendril long pull%s: reach %.4f, %zu -> %zu triangles, %zu folded, %.0f ms (%llu dabs, refine %.0f ms)\n",
+                        reversed ? " reversed" : "", reach, trianglesBefore, d.mesh.triangleCount(), folded, ms,
+                        (unsigned long long)d.sculptor.timings.dabs, d.sculptor.timings.remeshMs);
+            expect(nonFinite(d.mesh) == 0, "Tendril: NaN in the long pull");
+            expect(folded <= 20, "Tendril: %zu triangles folded over their neighbours after the long pull", folded);
+            expect(reach >= 0.47f, "Tendril: the pull reached only %.3f (0.48 before the triangles were refined)", reach);
+            expect(d.mesh.triangleCount() < trianglesBefore + trianglesBefore / 10,
+                   "Tendril: the long pull grew the mesh from %zu to %zu triangles", trianglesBefore, d.mesh.triangleCount());
+        });
+    }
+    // Three pulls at random places and directions per sphere (seeded, X symmetry, Size 100; the last one three brush widths long):
+    // the folds the last one leaves. Not zero (a few hundred remain in the worst case), but 3 % of what the unrefined pull folds.
+    addTest("tendril_random_pulls_fold_little", [] {
+        const int n = 4;
+        const float rad = 0.1f;
+        size_t total = 0, worst = 0;
+        for (int sc = 0; sc < n; ++sc) {
+            uint32_t seed = 1234567u + 7919u * uint32_t(sc);
+            auto rnd = [&] { seed = seed * 1664525u + 1013904223u; return float(seed >> 8) / float(1 << 24); };
+            Document d = denseSphere();
+            StrokeFixture f;
+            f.radius = rad, f.strength = 0.5f, f.symmetry.x = true;
+            const int strokes = 3;
+            size_t folds = 0;
+            for (int k = 0; k < strokes; ++k) {
+                const float len = (k == strokes - 1 ? 3.0f : 1.5f) * rad * 2.0f;
+                glm::vec2 p0(-0.5f + rnd() * 0.9f, 0.1f + rnd() * 0.5f);
+                const float ang = rnd() * 6.2831853f;
+                const glm::vec2 dir(std::cos(ang), std::sin(ang));
+                StrokeFixture::One one;
+                const int steps = std::max(2, int(len / (0.1f * rad)));
+                for (int i = 0; i <= steps; ++i) {
+                    glm::vec2 q = p0 + dir * (len * float(i) / float(steps));
+                    q = glm::clamp(q, glm::vec2(-0.8f), glm::vec2(0.8f));
+                    one.points.push_back(glm::vec3(q, std::sqrt(std::max(0.05f, 1.0f - glm::dot(q, q)))));
+                }
+                f.strokes.assign(1, one);
+                const std::vector<glm::vec3> before = d.mesh.positions;
+                replayStrokes(d, nullptr, BrushType::Tendril, f);
+                if (k == strokes - 1) folds = foldedFaces(before, d.mesh);
+            }
+            std::printf("  scan %d: %zu folded (%zu triangles)\n", sc, folds, d.mesh.triangleCount());
+            total += folds, worst = std::max(worst, folds);
+        }
+        std::printf("  random pulls: %zu triangles folded in all, worst %zu\n", total, worst);
+        expect(total <= 400 && worst <= 300, "Tendril: random crossing pulls folded %zu triangles (worst %zu; 12000 without the refine pass)", total, worst);
     });
     addTest("tendril_big_brush", [] {
         for (const char* fx : {"tendril_cross", "tendril_long"}) {

@@ -1,0 +1,8 @@
+---
+fixed: **Tendril folded the surface over itself on a long pull** (#204): a long pull (about three brush widths), above all across an area an earlier stroke had dragged, left thousands of triangles folded over their neighbours on a dense mesh. It looks like a smooth pinch from the front, but a grazing view shows the surface folded back into itself, and the next strokes shade it as dark creases. The stretched triangles under the tip are now split as the pull goes (the stretched part only: nothing else moves, the pull reaches as far as before), so the same pull folds none. Found by the dragging-brush close-up check.
+testers:
+  - Any OS: sphere, Remesh to about 1M triangles, Symmetry X on, Tendril at Size about 100. Pull one stroke across the sphere, then a second long one (about three brush widths) across the first. Look at the pulled part from a grazing angle (orbit until you look along the surface): no dark creases or folded-back skin, and the second pull reaches as far as the first.
+  - Any OS: Undo once after the pull; the whole pull goes, the sphere is back as it was.
+  - Any OS, a Part under 100k triangles: pull a long Tendril; it stays smooth and the pull follows the cursor with no stalls.
+---
+Fixture: tests/data/drag_paths/tendril_long.txt after tendril_cross (tendril_long_pull_folds_nothing, and reversed): 4572 / 3298 triangles folded before, 0 after, reach 0.4796 unchanged (tracked per vertex through the splits), +3.9 % triangles. Random crossing pulls (tendril_random_pulls_fold_little): about 3 % of the folds left, not 0. Not on a Part with subdivision levels (no remesher there), nor above 6M triangles, nor with dynamic topology on (it does its own).
