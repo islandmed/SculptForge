@@ -67,6 +67,8 @@ std::string textureSizeProblem(int size, int layers = 2);
 // detail: small and medium brushes stay smooth, big brushes slow down (needs about 8 GB of free memory and 6 GB of
 // video memory)." (English, like the refusals above.)
 std::string textureSizeNote(int size, int layers = 2);
+// Shown once, the first time a stroke on a 16K texture costs over ~100 ms a dab (zoomed out the brush covers many more texels).
+std::string textureSlowHint();
 
 // A fresh TextureLayer::id.
 uint32_t newTextureLayerId();

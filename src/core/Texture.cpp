@@ -608,6 +608,10 @@ std::string textureSizeNote(int size, int layers) {
            gbText(need) + " GB of free memory and 6 GB of video memory).";
 }
 
+std::string textureSlowHint() {
+    return "Painting zoomed out at 16K is slow: zoom in, use a smaller brush, or start a new texture at 8K.";
+}
+
 std::string textureSizeProblem(int size, int layers) {
     if (size < kLargeTextureSize) return {};
     const int glMax = gGlMaxTexture;

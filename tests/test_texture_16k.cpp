@@ -90,6 +90,11 @@ TEST(texture_16k_note_says_what_it_is_for) {
     CHECK(note.find("fast") == std::string::npos); // (never a speed claim)
 }
 
+TEST(texture_16k_slow_hint_names_what_helps) {
+    const std::string hint = textureSlowHint();
+    CHECK(hint.find("zoom in") != std::string::npos && hint.find("smaller brush") != std::string::npos && hint.find("8K") != std::string::npos);
+}
+
 TEST(texture_16k_commands_refuse_with_the_reason) {
     HardwareGuard guard;
     Document doc = makeDoc(makeIcosphere(2));

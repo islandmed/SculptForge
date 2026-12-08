@@ -112,6 +112,11 @@ How it behaves:
   medium one about 40 ms at 16K (under 1 and about 1.5 ms at 2K), and a huge one half a second. Paint with a smaller brush, or in 8K
   (11 ms for the medium brush), where you don't need the detail. The first stroke after creating the texture builds the
   UV bins and coverage for the whole texture (about two seconds).
+  Measured in the app on the same PC (a 3060): zoomed in, a 20 to 60 px brush takes 20 to 70 ms a frame after the first
+  few dabs; zoomed out, where a 40 px brush covers about eight times the surface, a stroke runs at about 3 frames a
+  second (12 to 26 ms at 2K). The first time a stroke on a 16K texture takes over 100 ms a dab, the status bar and
+  Tool > Texture Image say what helps: zoom in, use a smaller brush, or start a new texture at 8K. A brush on the
+  graphics card is the way to make big brushes on big textures smooth; it is not built yet.
 - **Mipmaps wait for the stroke to end.** Rebuilding a 16K texture's mipmaps takes several milliseconds on every
   frame, so while you paint on a texture of 8K or more the view shows it without mipmaps (the newest paint is always
   there, and a model seen from far away shimmers a little more); the mipmaps are rebuilt on the first frame after

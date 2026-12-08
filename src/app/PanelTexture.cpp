@@ -385,9 +385,14 @@ void App::drawTextureMapContents() {
                  kPath);
     ImGui::SameLine();
     ui::ActionButton(*this, "texture.new", ImVec2(-1, 0));
-    if (const std::string note = textureSizeNote(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)], sizeLayers); !note.empty()) {
-        ImGui::PushTextWrapPos(0.0f); // (what the chosen big size is for and costs, always on screen while it is chosen)
-        ImGui::TextDisabled("%s", note.c_str());
+    {
+        ImGui::PushTextWrapPos(0.0f);
+        // What the chosen big size is for and costs, on screen while it is chosen.
+        if (const std::string note = textureSizeNote(kSizes[std::clamp(textureSizeChoice_, 0, kLastSize)], sizeLayers); !note.empty())
+            ImGui::TextDisabled("%s", note.c_str());
+        // Once a 16K stroke has been slow: what helps, for as long as the Part carries that texture.
+        if (slowTextureHint_ && hasTexture(m) && std::max(m.texture->width, m.texture->height) >= kLargeTextureSize)
+            ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.35f, 1.0f), "%s", textureSlowHint().c_str());
         ImGui::PopTextWrapPos();
     }
 
