@@ -46,36 +46,6 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
-    },
-    {
-     "slug": "brush-accumulate-on-off",
-     "anchor": "vote-brush-accumulate-on-off",
-     "title": "Brush Accumulate on/off",
-     "line": "Turn it off so a stroke does not pile up over itself.",
-     "where": "Brush settings",
-     "votes": 2,
-     "status": "shipped",
-     "shipped": "0.15.0"
-    },
-    {
-     "slug": "smooth-peaks-brush",
-     "anchor": "vote-smooth-peaks-brush",
-     "title": "Smooth-peaks brush",
-     "line": "Smooths only the high points and leaves the valleys alone.",
-     "where": "Brush picker",
-     "votes": 2,
-     "status": "shipped",
-     "shipped": "0.12.7"
-    },
-    {
-     "slug": "wood-detail-brush-pack",
-     "anchor": "vote-wood-detail-brush-pack",
-     "title": "Wood detail brush pack",
-     "line": "Weathered grain and splinter brushes from scanned planks, with random stamps.",
-     "where": "Brush picker, new pack",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.2"
     }
    ]
   },
@@ -120,16 +90,6 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
-    },
-    {
-     "slug": "stored-masks",
-     "anchor": "vote-stored-masks",
-     "title": "Stored masks",
-     "line": "Store, load, merge, rename and reorder masks.",
-     "where": "Masking panel",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.10.5"
     }
    ]
   },
@@ -257,36 +217,6 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
-    },
-    {
-     "slug": "polygon-modelling-mode",
-     "anchor": "vote-polygon-modelling-mode",
-     "title": "Polygon modelling mode",
-     "line": "Beginner-friendly Points, Edges and Polygons panels: extrude, smart bevel, bridge, circle from edges, for hard-surface work next to sculpting.",
-     "where": "a new Model mode with its own panels",
-     "votes": 4,
-     "status": "shipped",
-     "shipped": "0.14.0"
-    },
-    {
-     "slug": "confirm-before-destructive-remesh",
-     "anchor": "vote-confirm-before-destructive-remesh",
-     "title": "Confirm before destructive remesh",
-     "line": "A pop-up before Voxel Remesh, Quad Remesh or Decimate drops subdivision levels.",
-     "where": "Topology panel",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.1"
-    },
-    {
-     "slug": "voxel-remesh-above-512",
-     "anchor": "vote-voxel-remesh-above-512",
-     "title": "Voxel Remesh above 512",
-     "line": "Go up to 4096 with a polygon estimate and a one-time warning.",
-     "where": "Topology panel",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.1"
     }
    ]
   },
@@ -301,16 +231,6 @@
      "title": "Gizmo free-move handles",
      "line": "Four small handles on the Gizmo (All) to drag a Part in any direction on screen, not only along an axis, without losing symmetry.",
      "where": "Gizmo panel",
-     "votes": 1,
-     "status": "open",
-     "shipped": ""
-    },
-    {
-     "slug": "smooth-blend-for-booleans-sdf-style",
-     "anchor": "vote-smooth-blend-for-booleans-sdf-style",
-     "title": "Smooth blend for Booleans (SDF style)",
-     "line": "A blend radius on Boolean Parts, so a union or subtract can merge softly like a simple SDF modeller, with control over how far the merge reaches.",
-     "where": "Tool > Parts, Booleans",
      "votes": 1,
      "status": "open",
      "shipped": ""
@@ -344,127 +264,6 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
-    },
-    {
-     "slug": "mesh-array",
-     "anchor": "vote-mesh-array",
-     "title": "Mesh array",
-     "line": "Repeat and chain copies of a Part without merging: offset, scale, rotate and pivot per stage, mirror and align options, an on/off pattern, a live preview, then bake it to a mesh.",
-     "where": "Tool > Parts",
-     "votes": 1,
-     "status": "shipped",
-     "shipped": "0.15.1"
-    },
-    {
-     "slug": "save-a-project-with-only-some-parts",
-     "anchor": "vote-save-a-project-with-only-some-parts",
-     "title": "Save a project with only some Parts",
-     "line": "Slim a file down by saving only the visible Parts.",
-     "where": "File > Save",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.6"
-    },
-    {
-     "slug": "mesh-boolean-preview",
-     "anchor": "vote-mesh-boolean-preview",
-     "title": "Mesh Boolean preview",
-     "line": "Live Union, Subtract and Intersect preview, then Make Boolean Mesh.",
-     "where": "Parts panel",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.7"
-    },
-    {
-     "slug": "new-parts-land-on-the-origin",
-     "anchor": "vote-new-parts-land-on-the-origin",
-     "title": "New Parts land on the origin",
-     "line": "New Parts and tools land exactly on the world origin so symmetry works.",
-     "where": "Parts list and tools",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.15.0"
-    },
-    {
-     "slug": "morph-panel",
-     "anchor": "vote-morph-panel",
-     "title": "Morph panel",
-     "line": "Store, Delete, Apply and Accumulate morphs, separate from Sculpt layers.",
-     "where": "New Morph panel",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.15.1"
-    }
-   ]
-  },
-  {
-   "name": "Forge Spheres",
-   "emoji": "⚪",
-   "slug": "forge-spheres",
-   "ideas": [
-    {
-     "slug": "draw-and-move-in-one-mode",
-     "anchor": "vote-draw-and-move-in-one-mode",
-     "title": "Draw and move in one mode",
-     "line": "Drag a sphere to move it and draw new ones without switching.",
-     "where": "Forge Spheres tool",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.1"
-    }
-   ]
-  },
-  {
-   "name": "Curves & Tubes",
-   "emoji": "〰️",
-   "slug": "curves-tubes",
-   "ideas": [
-    {
-     "slug": "tube-profiles",
-     "anchor": "vote-tube-profiles",
-     "title": "Tube profiles",
-     "line": "Square, disc and other cross-sections for the Tube tool.",
-     "where": "Tool > Tube > Profile",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.2"
-    },
-    {
-     "slug": "tube-that-subtracts",
-     "anchor": "vote-tube-that-subtracts",
-     "title": "Tube that subtracts",
-     "line": "Carve a tube stroke into the surface like a boolean subtract.",
-     "where": "Tool > Tube",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.15.1"
-    }
-   ]
-  },
-  {
-   "name": "Cloth & Garments",
-   "emoji": "👕",
-   "slug": "cloth-garments",
-   "ideas": [
-    {
-     "slug": "cloth-panel",
-     "anchor": "vote-cloth-panel",
-     "title": "Cloth panel",
-     "line": "One place for the Cloth brush settings and for running a simulation.",
-     "where": "New Cloth panel",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.14.1"
-    },
-    {
-     "slug": "wind-for-drape",
-     "anchor": "vote-wind-for-drape",
-     "title": "Wind for Drape",
-     "line": "Direction and turbulence so cloth can blow in the wind, still or live.",
-     "where": "Drape tool settings",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.14.1"
     }
    ]
   },
@@ -492,16 +291,6 @@
      "votes": 1,
      "status": "open",
      "shipped": ""
-    },
-    {
-     "slug": "more-lights-and-soft-shadows",
-     "anchor": "vote-more-lights-and-soft-shadows",
-     "title": "More lights and soft shadows",
-     "line": "More lights, ambient occlusion and soft shadows in the render.",
-     "where": "Render panel",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.14.1"
     }
    ]
   },
@@ -549,46 +338,6 @@
      "votes": 0,
      "status": "in progress",
      "shipped": ""
-    },
-    {
-     "slug": "clickable-orientation-widget",
-     "anchor": "vote-clickable-orientation-widget",
-     "title": "Clickable orientation widget",
-     "line": "Click a 3D widget at the top right to jump to front, side or top.",
-     "where": "Top right of the canvas",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.14.0"
-    },
-    {
-     "slug": "split-view",
-     "anchor": "vote-split-view",
-     "title": "Split view",
-     "line": "A second live view, for example side view while you sculpt the front.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.14.0"
-    },
-    {
-     "slug": "view-figure-choices",
-     "anchor": "vote-view-figure-choices",
-     "title": "View Figure choices",
-     "line": "A built-in skull plus your own model as the corner figure.",
-     "where": "Draw > Camera > View Figure",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.15.1"
-    },
-    {
-     "slug": "reference-image-board",
-     "anchor": "vote-reference-image-board",
-     "title": "Reference image board",
-     "line": "Pin reference images next to the canvas and pick colours from them.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.8"
     }
    ]
   },
@@ -686,96 +435,6 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
-    },
-    {
-     "slug": "custom-quick-panel",
-     "anchor": "vote-custom-quick-panel",
-     "title": "Custom quick panel",
-     "line": "Drag any buttons and sections from any palette into your own panel; float it on a key or dock it.",
-     "where": "Customize Shelves, then a new panel you build",
-     "votes": 1,
-     "status": "shipped",
-     "shipped": "0.12.7"
-    },
-    {
-     "slug": "tab-hides-one-shelf",
-     "anchor": "vote-tab-hides-one-shelf",
-     "title": "Tab hides one shelf",
-     "line": "Tab over a shelf hides only that shelf.",
-     "where": "Shelves",
-     "votes": 1,
-     "status": "shipped",
-     "shipped": "0.15.0"
-    },
-    {
-     "slug": "multi-key-shortcut-sequences",
-     "anchor": "vote-multi-key-shortcut-sequences",
-     "title": "Multi-key shortcut sequences",
-     "line": "Bind sequences like A then A for more keys.",
-     "where": "Preferences > Input",
-     "votes": 1,
-     "status": "shipped",
-     "shipped": "0.12.8"
-    },
-    {
-     "slug": "startup-splash-screen",
-     "anchor": "vote-startup-splash-screen",
-     "title": "Startup splash screen",
-     "line": "A splash with the first-run welcome card.",
-     "where": "App start",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.5"
-    },
-    {
-     "slug": "screencast-overlay",
-     "anchor": "vote-screencast-overlay",
-     "title": "Screencast overlay",
-     "line": "Show pressed keys and mouse buttons for talks and tutorials.",
-     "where": "View menu",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.15.1"
-    },
-    {
-     "slug": "custom-interface-colours",
-     "anchor": "vote-custom-interface-colours",
-     "title": "Custom interface colours",
-     "line": "Pick your own accent and panel colours.",
-     "where": "Preferences > Interface",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.15.1"
-    },
-    {
-     "slug": "separate-pan-keys",
-     "anchor": "vote-separate-pan-keys",
-     "title": "Separate Pan keys",
-     "line": "Bind pan left, right, up and down separately for game pads.",
-     "where": "Preferences > Input",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.4"
-    },
-    {
-     "slug": "shortcut-conflict-warning",
-     "anchor": "vote-shortcut-conflict-warning",
-     "title": "Shortcut conflict warning",
-     "line": "Warn when a key is already used, plus a per-shortcut reset.",
-     "where": "Preferences > Input",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.12.4"
-    },
-    {
-     "slug": "discord-rich-presence",
-     "anchor": "vote-discord-rich-presence",
-     "title": "Discord Rich Presence",
-     "line": "Opt-in status in Discord while you sculpt, off by default.",
-     "where": "Preferences",
-     "votes": 0,
-     "status": "shipped",
-     "shipped": "0.11.0"
     }
    ]
   },
@@ -843,16 +502,6 @@
      "votes": 0,
      "status": "open",
      "shipped": ""
-    },
-    {
-     "slug": "render-bridge",
-     "anchor": "vote-render-bridge",
-     "title": "Render bridge",
-     "line": "Send a quick render, or the scene with its materials and vertex paint, to an external renderer or image editor in one click.",
-     "where": "Render panel and File menu",
-     "votes": 1,
-     "status": "shipped",
-     "shipped": "0.13.9"
     }
    ]
   },
@@ -874,5 +523,5 @@
    ]
   }
  ],
- "updated": "2026-12-07T13:38:20Z"
+ "updated": "2026-12-08T06:37:53Z"
 }
