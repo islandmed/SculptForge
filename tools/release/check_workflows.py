@@ -465,6 +465,20 @@ def check_play(files):
     return errs
 
 
+PLAY_WIF_DOC = "docs/design/android-play-ci.md"
+PLAY_WIF_TERMS = ("assertion.environment", "assertion.repository_id", "assertion.repository_owner_id")
+
+
+def check_play_docs(text, name=PLAY_WIF_DOC):
+    """The Google workload identity provider's attribute condition (retro 85: the old `repo:owner/name:environment:x` sub never matched
+    because the repository's tokens carry the immutable subject, so the Play check_only run died with unauthorized_client). The setup
+    notes must give the condition on the environment and the repository and owner ids, and must not give the old sub string."""
+    errs = [f"{name}: the provider's attribute condition must name {t}" for t in PLAY_WIF_TERMS if t not in text]
+    if re.search(r"repo:[\w.-]+/[\w.-]+:environment:", text):
+        errs.append(f"{name}: gives the old `repo:owner/name:environment:x` subject (the repository uses the immutable subject repo:owner@id/name@id)")
+    return errs
+
+
 GITHUB_OWNED = ("actions", "github")
 USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)")
 
@@ -1262,7 +1276,17 @@ def self_test():
         "composite unpinned": ({".github/actions/a/action.yml": "runs:\n  steps:\n    - uses: actions/checkout@v4\n"}, ALLOW, 1, 0),
         "composite third party": ({".github/actions/a/action.yml": "runs:\n  steps:\n    - uses: evil/thing@" + A40 + "\n"}, ALLOW, 1, 0),
     }
-    bad = [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
+    doc_good = "condition: assertion.environment == 'play' && assertion.repository_id == '1' && assertion.repository_owner_id == '2'"
+    doc_cases = {
+        "wif doc good": (doc_good, 0),
+        "wif doc no environment": (doc_good.replace("assertion.environment", "x"), 1),
+        "wif doc no repository id": (doc_good.replace("assertion.repository_id", "x"), 1),
+        "wif doc no owner id": (doc_good.replace("assertion.repository_owner_id", "x"), 1),
+        "wif doc old sub": (doc_good + " or assertion.sub == 'repo:islandmed/SculptForge:environment:play'", 1),
+        "wif doc immutable sub": (doc_good + " or assertion.sub == 'repo:islandmed@1/SculptForge@2:environment:play'", 0),
+    }
+    bad = [f"{k}: {check_play_docs(t)}" for k, (t, n) in doc_cases.items() if bool(check_play_docs(t)) != bool(n)]
+    bad += [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
            if tuple(map(bool, map(len, check_allowlist(f, a)))) != (bool(e), bool(w))]
     bad += [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
     for b in bad:
@@ -1289,6 +1313,8 @@ def main():
         errs += [e for e in e2 if not any(x.startswith(e.split("`")[0]) for x in errs)]  # same file:line already reported
         for w in warns:
             print(w)
+    doc = gh.parent / PLAY_WIF_DOC
+    errs += check_play_docs(doc.read_text(encoding="utf-8")) if doc.is_file() else [f"{PLAY_WIF_DOC} is missing"]
     for e in errs:
         print(e)
     if not errs:
