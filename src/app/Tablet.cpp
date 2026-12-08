@@ -161,6 +161,15 @@ bool App::strayMouseMotion(const SDL_Event& e) const {
 void App::keepImGuiOnPen() {
     flushPenMotion(); // (the scripted and recording loops: the frame's last pen motion)
     ImGuiIO& io = ImGui::GetIO();
+    // A finger has no hover: once it has lifted (and the press has been handled, a few frames on) the pointer leaves, so no tooltip or
+    // hover highlight stays on what the finger last touched (ImGui keeps the last position; the SDL backend only clears it when the
+    // pointer leaves the window). The next touch sends its position before it presses.
+    if (io.MouseSource == ImGuiMouseSource_TouchScreen) {
+        if (io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2]) touchIdleFrames_ = 0;
+        else if (touchIdleFrames_ < 3 && ++touchIdleFrames_ == 3) io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    } else {
+        touchIdleFrames_ = 0;
+    }
     const bool soft = penSoftCursor();
     io.MouseDrawCursor = soft && !viewportCursorWanted(); // over the view the brush ring is the cursor
     if (!soft && (!penInProximity_ || clickClockNs() - lastPenNs_ >= 1000000000ull)) return;

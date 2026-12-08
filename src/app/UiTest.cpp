@@ -463,6 +463,7 @@
 //                            tray_sheet (a tray is a bottom sheet: upright narrow window), canvas_height_pct, canvas_height
 //   home_indicator PX | off  the shell keeps PX window px clear at the bottom (the iPad's home indicator; the device reads it itself)
 //   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
+//   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
 //   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
 //   expect_value dismiss_controls / dismiss_reachable / dismiss_min_px / dismiss_outside_px (the dismiss controls drawn now, how many lie whole in the window, the smallest side
 //                            of their hit areas: >= 44 on touch_display, and how far one reaches past the window)
@@ -1922,6 +1923,11 @@ double Demo::query(const std::string& name, bool& known) const {
         const float y1 = std::min(safe.y + safe.h, close ? w->InnerRect.Max.y : w->Pos.y + w->Size.y);
         const double out = std::max({double(x0 - r.x), double(y0 - r.y), double(r.z - x1), double(r.w - y1), 0.0});
         return std::ceil(out - 0.5);
+    }
+    if (name == "brush_ring_drawn") return app_.brushRingDrawn_ ? 1.0 : 0.0; // the sculpt view's brush ring (none after a finger lifts)
+    if (name == "tooltip_shown") { // a hover tooltip is on screen (none may stay after a finger lifts: a finger has no hover)
+        const ImGuiWindow* w = ImGui::FindWindowByName("##Tooltip_00");
+        return w && w->WasActive && w->Active ? 1.0 : 0.0;
     }
     if (name == "welcome_text_px") { // the welcome's text size on screen (a phone's window used to shrink it to a third)
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");

@@ -7,11 +7,13 @@ run ui_look look=classic layout=classic
 touch_display 390 844 100
 run new_sphere subdivisions=3
 wait 0.5
+remember clipped_labels clip0
 key f3
 type "##Command palette" "welcome"
 key enter
 wait_idle 10
 expect_value welcome_open == 1
+expect_value clipped_labels <= $clip0   # (the look tiles' names fit three across)
 expect_value welcome_text_px >= 14
 expect_value welcome_outside_px == 0
 expect_value welcome_overflow_px == 0
@@ -26,6 +28,10 @@ wait_idle 5
 expect_value welcome_scrolled_px > 0
 shot welcome-scrolled
 expect_value welcome_close_hidden_px == 0
+# A finger has no hover: nothing it touched keeps a tooltip up once it has lifted (the swipe began on a button with one).
+wait 0.8
+expect_value tooltip_shown == 0
+expect_value brush_ring_drawn == 0   # (nor a brush ring where the finger lifted over the window)
 # One tap on Close puts it away.
 touch_tap "Close##welcome"
 wait 0.3

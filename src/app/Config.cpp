@@ -3239,7 +3239,18 @@ void drawLookMiniature(ImDrawList* dl, ImVec2 a, ImVec2 b, const looks::Palette&
         dl->AddCircleFilled(ImVec2(c.x - r * 0.3f, c.y - r * 0.3f), r * 0.55f, col(0xb0b0b4));
     }
     if (!font) font = ImGui::GetFont();
-    dl->AddText(font, font->FontSize, ImVec2(a.x + g + 6.0f * s, b.y - g - font->FontSize - 3.0f * s), col(pal.text), name);
+    // The name fits the tile: smaller (to 60 %) when the tile is narrow (a phone's three across: "Forge Terminal" and "Classic layout" were cut
+    // off); still wider than that counts as a clipped label (the UI tests' clipped_labels).
+    const float room = (b.x - g - 4.0f * s) - (a.x + g + 6.0f * s);
+    const float natural = font->CalcTextSizeA(font->FontSize, FLT_MAX, 0.0f, name).x;
+    float px = font->FontSize;
+    if (natural > room && natural > 0.0f) {
+        px = std::max(font->FontSize * room / natural, font->FontSize * 0.6f);
+        if (natural * px / font->FontSize > room + 0.5f) Demo::noteClippedLabel(name);
+    }
+    // (A name that reaches the accent bar in the corner sits above it instead of under it.)
+    const bool overBar = a.x + g + 6.0f * s + natural * px / font->FontSize > b.x - g - 22.0f * s - 2.0f * s;
+    dl->AddText(font, px, ImVec2(a.x + g + 6.0f * s, b.y - g - px - (overBar ? 9.0f : 3.0f) * s), col(pal.text), name);
 }
 
 } // namespace config
