@@ -1,19 +1,19 @@
 {
-  "version": "0.16.0",
+  "version": "0.16.1",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Pose rigged USD characters by their joints",
-    "Benches: one click per stage of your work",
-    "Open ArtCraft models and send GLBs back",
-    "Polyline Mask and a tap-to-pick Eyedropper",
-    "Drag Parts to reorder"
+    "Restart to update works again on Linux and macOS",
+    "Symmetry follows a posed character",
+    "Gizmo arrows outside the rings, as an option",
+    "Loaded alpha images stay in the picker",
+    "Timelapse frames the whole model"
   ],
   "support": {
     "founding": {
       "taken": 25,
       "limit": 100
     },
-    "member_requests_this_release": 3
+    "member_requests_this_release": 2
   }
 }
