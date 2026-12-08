@@ -3900,7 +3900,11 @@ private:
     };
     static std::vector<HeldBrushItem> heldBrushItems(HeldBrush held);
     const HeldBrushItem* heldBrushCurrent(HeldBrush held) const; // the one picked now
-    bool drawHeldBrushGrid(HeldBrush held, bool strokes); // the picker's grid; true when one was picked
+    bool drawHeldBrushGrid(HeldBrush held, bool strokes, int columns); // the picker's grid; true when one was picked
+    // How many tiles a row of the held-brush picker holds: the longest row of the live list (the Cut shapes have a row of their
+    // own), at most what fits `availW` px; wider lists wrap. The picker's width and the grid both follow it.
+    static int heldBrushColumns(HeldBrush held, float tile, float availW);
+    int heldTiles_ = 0, heldTilesOutside_ = 0; // the last grid drawn: its tiles, and those not wholly inside its window (UI tests)
     void drawHeldBrushIcon(ImDrawList* dl, ImVec2 a, ImVec2 b, const char* icon, bool select); // shelf tiles (Shell.cpp)
     void drawInputSection(); // Preferences > Input
     void drawCursorSection(); // Preferences > Cursor (Input.cpp)

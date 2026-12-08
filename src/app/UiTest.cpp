@@ -1565,6 +1565,11 @@ double Demo::query(const std::string& name, bool& known) const {
         const App::HeldBrushItem* it = app_.heldBrushCurrent(app_.heldBrush());
         return it ? double(int(it->shape)) : -1.0;
     }
+    // The held-brush flyout (Ctrl / Ctrl+Shift on the Brush or Stroke picker): held_tiles = tiles in its last grid, held_items = the
+    // live list for the held keys (so a new shape is counted), held_tiles_outside = tiles not wholly inside the flyout's window.
+    if (name == "held_tiles") return double(app_.heldTiles_);
+    if (name == "held_tiles_outside") return double(app_.heldTilesOutside_);
+    if (name == "held_items") return double(App::heldBrushItems(app_.heldBrush()).size());
     if (name.rfind("phone_", 0) == 0) {
         const bool on = app_.phone_ && app_.phone_->running();
         const link::PhoneLinkStatus st = on ? app_.phone_->status() : link::PhoneLinkStatus{};
