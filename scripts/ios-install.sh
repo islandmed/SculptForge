@@ -6,8 +6,11 @@
 # Connect, no secrets in the repo). Runs on a Mac with Xcode 16+ (the owner's iPad, docs/ipad.md "Your own iPad").
 #
 #   scripts/ios-install.sh --check                  what is still missing (Xcode, licence, Apple ID, iPad, Developer Mode)
-#   scripts/ios-install.sh [--device NAME|UDID] [--team ID] [--no-launch]
-#                                                   build, install, launch
+#   scripts/ios-install.sh [--device NAME|UDID] [--team ID] [--no-launch] [--no-store]
+#                                                   build, install, launch; the members-only build (the paywall) is the
+#                                                   default, its products only load for the real bundle id (TestFlight, or Xcode
+#                                                   with packaging/ios/SculptForge.storekit, docs/ipad.md "Membership"): a dev
+#                                                   install of your own wants --no-store (no gate, no sign-in)
 #
 # A free provisioning profile lasts 7 days: run it again (the installed app and its projects stay) and the week restarts.
 # Signing needs the Mac's GUI session: over ssh the login keychain stays locked (errSecInternalComponent), so run this in
@@ -19,13 +22,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-check= device= team=${SF_APPLE_TEAM:-} launch=1
+check= device= team=${SF_APPLE_TEAM:-} launch=1 store=ON code=ON
 while [ $# -gt 0 ]; do
   case $1 in
     --check) check=1 ;;
     --device) device=$2; shift ;;
     --team) team=$2; shift ;;
     --no-launch) launch= ;;
+    --store) store=ON ;;
+    --no-store) store=OFF ;;
+    --no-member-code) code=OFF ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -121,7 +127,8 @@ echo "ready: team $team, iPad ${name//_/ } ($udid)"
 build=$(date +%y%m%d%H%M)
 cmake -S . -B "$out" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_SYSROOT=iphoneos \
   -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_IOS_BUILD="$build" \
-  -DSCULPTFORGE_IOS_BUNDLE_ID="$bundle" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_XCODE_GENERATE_SCHEME=ON >/dev/null
+  -DSCULPTFORGE_IOS_BUNDLE_ID="$bundle" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DCMAKE_XCODE_GENERATE_SCHEME=ON \
+  -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store -DSCULPTFORGE_MEMBER_SIGNIN=$([ $store = ON ] && echo $code || echo OFF) >/dev/null
 xcodebuild -project "$out/SculptForge.xcodeproj" -scheme sculptforge -configuration Release -sdk iphoneos \
   -destination "id=$udid" -allowProvisioningUpdates -quiet build \
   DEVELOPMENT_TEAM="$team" CODE_SIGN_STYLE=Automatic PRODUCT_BUNDLE_IDENTIFIER="$bundle"

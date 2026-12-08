@@ -12,12 +12,15 @@
 #if SF_MEMBER_SIGNIN && defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
 #include <jni.h>
-#elif SF_MEMBER_SIGNIN
+#elif SF_MEMBER_SIGNIN && !SF_IOS
 #include "../../tests/member_token_fixtures.h" // (the stand-in's fixed tokens and their throwaway public keys)
 #endif
 
 #ifndef SF_MEMBER_SIGNIN
 #define SF_MEMBER_SIGNIN 0
+#endif
+#ifndef SF_IOS
+#define SF_IOS 0
 #endif
 #ifndef SF_STORE_BILLING
 #define SF_STORE_BILLING 0
@@ -142,6 +145,33 @@ std::string state() {
     }
     if (text) c.env->DeleteLocalRef(text);
     return out;
+}
+
+#elif SF_IOS
+
+// The Swift side (IosMemberSignin.swift): plain integers, copied text and one buffer the caller owns; it never calls back.
+extern "C" {
+void sf_signin_start(void);
+int sf_signin_submit(const char* code);
+void sf_signin_commit(int keep);
+void sf_signin_check(void);
+void sf_signin_forget(void);
+void sf_signin_remove_device(const char* id);
+long sf_signin_state(char* buffer, long capacity);
+}
+
+membertoken::Keys keys() { return membertoken::compiledKeys(); }
+int64_t clockShift() { return 0; }
+void start() { sf_signin_start(); }
+bool submit(const std::string& code) { return sf_signin_submit(code.c_str()) != 0; }
+void commit(bool keep) { sf_signin_commit(keep ? 1 : 0); }
+void check() { sf_signin_check(); }
+void forget() { sf_signin_forget(); }
+void removeDevice(const std::string& id) { sf_signin_remove_device(id.c_str()); }
+std::string state() {
+    char raw[membertoken::kStateMax + 1];
+    const long n = sf_signin_state(raw, long(sizeof raw));
+    return n > 0 ? std::string(raw, size_t(n)) : std::string();
 }
 
 #else // a desktop build with the option on: the stand-in service (UI tests and screenshots; it never connects)

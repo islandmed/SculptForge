@@ -3,6 +3,7 @@
 #include "core/StoreMembership.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace sf::store {
 
@@ -75,8 +76,17 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
         } else if (k == "flow") {
             s.flow = v == "open" ? Flow::Open : v == "done" ? Flow::Done : v == "cancelled" ? Flow::Cancelled
                    : v == "error" ? Flow::Error : Flow::Idle;
+        } else if (k == "floor") {
+            int64_t n = 0;
+            bool ok = !v.empty() && v.size() <= 11;
+            for (const char ch : v) ok = ok && ch >= '0' && ch <= '9';
+            if (ok)
+                for (const char ch : v) n = n * 10 + int64_t(ch - '0');
+            s.clockFloor = ok ? n : 0;
         } else if (k == "key") {
             s.keyMissing = v == "missing";
+        } else if (k == "env") {
+            s.environment = cleanValue(v);
         } else if (k == "error") {
             s.error = cleanValue(v);
         }
@@ -89,6 +99,7 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
 
 bool observe(Cache& c, const Snapshot& s, int64_t now) {
     const Cache before = c;
+    now = std::max(now, s.clockFloor); // (a clock turned back can't hide behind what the store signed)
     if (now > c.highestSeen) c.highestSeen = now;
     if (s.purchases == Query::Ok && !clockBehind(c, now)) {
         if (s.member) {
@@ -108,6 +119,7 @@ bool observe(Cache& c, const Snapshot& s, int64_t now) {
 bool clockBehind(const Cache& c, int64_t now) { return now < c.highestSeen - kClockSlackSeconds; }
 
 bool isMember(const Cache& c, const Snapshot& s, int64_t now) {
+    now = std::max(now, s.clockFloor);
     if (s.purchases == Query::Ok) return s.member;
     if (c.confirmedAt <= 0 || clockBehind(c, now)) return false;
     return now - c.confirmedAt <= kOfflineGraceSeconds && now >= c.confirmedAt - kClockSlackSeconds;
@@ -122,6 +134,83 @@ int trialDays(std::string_view iso) {
     }
     const char unit = iso.back();
     return unit == 'D' ? n : unit == 'W' ? n * 7 : 0;
+}
+
+namespace {
+
+std::vector<std::string_view> splitOn(std::string_view v, char sep) {
+    std::vector<std::string_view> out;
+    size_t at = 0;
+    for (;;) {
+        const size_t e = v.find(sep, at);
+        out.push_back(v.substr(at, e == std::string_view::npos ? std::string_view::npos : e - at));
+        if (e == std::string_view::npos) return out;
+        at = e + 1;
+    }
+}
+
+bool number(std::string_view v, int64_t& n) {
+    if (v.empty() || v.size() > 11) return false;
+    n = 0;
+    for (const char ch : v) {
+        if (ch < '0' || ch > '9') return false;
+        n = n * 10 + (ch - '0');
+    }
+    return true;
+}
+
+} // namespace
+
+std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
+    if (raw.size() > kSnapshotMax) return "too long";
+    if (raw.substr(0, 10) != "sfapple 1\n") return "not an App Store snapshot";
+    std::string pass;      // the lines that go through as they are
+    int64_t floor = 0;
+    struct Txn { std::string product; int64_t expires = 0; bool renews = false; };
+    std::vector<Txn> counted;
+    size_t seen = 0;
+    size_t at = 10;
+    while (at < raw.size()) {
+        size_t end = raw.find('\n', at);
+        if (end == std::string_view::npos) end = raw.size();
+        const std::string_view line = raw.substr(at, end - at);
+        at = end + 1;
+        const size_t eq = line.find('=');
+        if (eq == std::string_view::npos) continue;
+        const std::string_view k = line.substr(0, eq), v = line.substr(eq + 1);
+        if (k == "member" || k == "product" || k == "renewing" || k == "floor") continue; // (only this fold says who is a member)
+        if (k == "signed") {
+            int64_t n = 0;
+            if (number(v, n)) floor = std::max(floor, n);
+            continue;
+        }
+        if (k != "txn") {
+            pass += line;
+            pass += '\n';
+            continue;
+        }
+        if (++seen > kAppleTxnMax) continue;
+        const std::vector<std::string_view> f = splitOn(v, ',');
+        int64_t expires = 0;
+        if (f.size() != 7 || !number(f[2], expires)) continue; // (product,verified,expires,state,renews,upgraded,own)
+        const bool verified = f[1] == "1", renews = f[4] == "1", upgraded = f[5] == "1", own = f[6] == "1";
+        const bool grace = f[3] == "grace";
+        const int64_t t = std::max(now, floor);
+        if (!verified || upgraded || !own || !isMemberProduct(f[0])) continue;
+        if (f[3] == "subscribed" ? expires <= t : !(grace && t < expires + kAppleGraceMaxSeconds)) continue;
+        counted.push_back({std::string(f[0]), expires, renews});
+    }
+    std::string text = "sfstore 1\n" + pass;
+    if (floor > 0) text += "floor=" + std::to_string(floor) + "\n";
+    if (!counted.empty()) {
+        const Txn* best = &counted[0];
+        for (const Txn& t : counted)
+            if (t.expires > best->expires) best = &t;
+        text += "member=1\nproduct=" + best->product + "\nrenewing=" + (best->renews ? "1" : "0") + "\n";
+    }
+    if (text.size() > kSnapshotMax) return "too long";
+    out = std::move(text);
+    return "";
 }
 
 Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut, bool signedIn) {

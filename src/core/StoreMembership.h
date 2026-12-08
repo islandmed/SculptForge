@@ -29,10 +29,15 @@
 
 namespace sf::store {
 
-// The two Member plans' product ids, the same in every store.
+// The two Member plans' product ids: Google Play's, and the App Store's (the iPad's own subscription group).
 inline constexpr const char* kProductMonthly = "org.sculptforge.app.member.monthly";
 inline constexpr const char* kProductYearly = "org.sculptforge.app.member.yearly";
-inline bool isMemberProduct(std::string_view id) { return id == kProductMonthly || id == kProductYearly; }
+inline constexpr const char* kAppleProductMonthly = "app.sculptforge.ipad.member.monthly";
+inline constexpr const char* kAppleProductYearly = "app.sculptforge.ipad.member.yearly";
+inline bool isMemberProduct(std::string_view id) {
+    return id == kProductMonthly || id == kProductYearly || id == kAppleProductMonthly || id == kAppleProductYearly;
+}
+inline bool isYearlyProduct(std::string_view id) { return id == kProductYearly || id == kAppleProductYearly; }
 
 inline constexpr size_t kSnapshotMax = 4096;            // bytes; a longer snapshot is refused as a whole
 inline constexpr size_t kValueMax = 48;                 // bytes per value (price text, error text), cut on a UTF-8 boundary
@@ -48,6 +53,7 @@ enum class Flow { Idle, Open, Done, Cancelled, Error }; // the last purchase win
 struct Snapshot {
     Billing billing = Billing::Starting;
     Query purchases = Query::Unknown;
+    int64_t clockFloor = 0;      // the newest time the store itself signed (the App Store's verified transactions): a floor for "now"
     uint32_t gen = 0;            // purchases answers so far, this run (0: none yet); non-numeric or huge: 0
     bool member = false;         // a verified, purchased Member subscription (only when purchases == Ok)
     std::string product;         // its product id (one of the two above)
@@ -59,12 +65,24 @@ struct Snapshot {
     std::string trialYearly;
     Flow flow = Flow::Idle;
     bool keyMissing = false;     // the build carries no store verification key: nothing can verify (fail closed)
+    std::string environment;     // the App Store's environment ("Sandbox" in TestFlight and the simulator): shown to testers, never required
     std::string error;           // the store's last error, short, for the window's small print
 };
 
 // "" and `out` filled, else why the text was refused (`out` left as it was). Unknown keys are skipped (newer glue);
 // a repeated key: the last one counts.
 std::string parseSnapshot(std::string_view text, Snapshot& out);
+
+// --- The App Store's side (the iPad: StoreKit 2, src/app/IosStoreKit.swift) ---
+// The Swift glue reports raw facts as text ("sfapple 1", then the snapshot's own lines and one `txn=` line per transaction it
+// found: product,verified,expires,state,renews,upgraded,own); this folds them into the snapshot above, so every rule of who is a
+// member is C++ and unit tested; the Swift side holds no policy. Only verified transactions of our two plans, bought by this
+// account itself (not shared by a family), not superseded by an upgrade, in the `subscribed` state, or in Apple's billing
+// grace (`grace`, at most kAppleGraceMaxSeconds past the expiry), count. Billing retry, expired and revoked ones do not.
+inline constexpr int64_t kAppleGraceMaxSeconds = 16 * 86400;
+inline constexpr size_t kAppleTxnMax = 16; // transactions read; the rest are ignored
+// "" and `out` filled with the "sfstore 1" snapshot text, else why the raw text was refused.
+std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out);
 
 // What this device remembers (project.json): when a membership was last confirmed, the latest time it has seen, and
 // whether a membership it knew has ended since (the gate then says so).

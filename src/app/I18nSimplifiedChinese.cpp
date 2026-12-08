@@ -7393,6 +7393,16 @@ constexpr Entry kSimplifiedChinese[] = {
      "发送文件夹..."},
     {"Send to ArtCraft...",
      "发送到 ArtCraft..."},
+    {"Privacy Policy",
+     "隐私政策"},
+    {"Terms of Use",
+     "使用条款"},
+    {"The App Store can't be reached for the membership right now. Check the connection and that you are signed in to the App Store, then try again.",
+     "目前无法连接至 App Store 以获取会员服务。请检查网络连接并确认你已登录 App Store，然后重试。"},
+    {"Try it free for %d days. After the trial the plan you pick renews at the price on its button. Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial ends, and you pay nothing.",
+     "免费试用 %d 天。试用结束后，你选择的方案将按按钮上显示的价格续订。在试用结束前至少 24 小时，可随时前往 设置 > 你的姓名 > 订阅 取消，无需支付任何费用。"},
+    {"SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its button. Payment is charged to your Apple Account when you confirm the purchase, or when a free trial ends. It renews automatically unless you cancel at least 24 hours before the end of the current period, and your account is charged for the next period within 24 hours before it ends. Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in Settings > your name > Subscriptions, or with the button below.",
+     "SculptForge Membership 为自动续期订阅，提供按月或按年方案，价格以按钮上显示为准。确认购买或免费试用结束时，费用将从你的 Apple 账户中扣除。除非你在当前订阅周期结束前至少 24 小时取消，否则订阅将自动续期，并在当前周期结束前 24 小时内向你的账户收取下一周期的费用。取消后，订阅在已付费周期结束前仍保持有效。你可以在 设置 > 你的姓名 > 订阅 或通过下方按钮管理或取消订阅。"},
 };
 
 } // namespace

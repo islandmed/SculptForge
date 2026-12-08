@@ -8855,6 +8855,16 @@ constexpr Entry kFrench[] = {
      "Dossier d'envoi..."},
     {"Send to ArtCraft...",
      "Envoyer vers ArtCraft..."},
+    {"Privacy Policy",
+     "Politique de confidentialité"},
+    {"Terms of Use",
+     "Conditions d'utilisation"},
+    {"The App Store can't be reached for the membership right now. Check the connection and that you are signed in to the App Store, then try again.",
+     "Impossible de joindre l'App Store pour l'abonnement pour le moment. Vérifiez votre connexion et assurez-vous d'être connecté à l'App Store, puis réessayez."},
+    {"Try it free for %d days. After the trial the plan you pick renews at the price on its button. Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial ends, and you pay nothing.",
+     "Essayez gratuitement pendant %d jours. Après l'essai, la formule choisie se renouvelle au prix indiqué sur son bouton. Annulez à tout moment dans Réglages > votre nom > Abonnements, au moins 24 heures avant la fin de l'essai, et vous ne paierez rien."},
+    {"SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its button. Payment is charged to your Apple Account when you confirm the purchase, or when a free trial ends. It renews automatically unless you cancel at least 24 hours before the end of the current period, and your account is charged for the next period within 24 hours before it ends. Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in Settings > your name > Subscriptions, or with the button below.",
+     "SculptForge Membership est un abonnement à renouvellement automatique, mensuel ou annuel, au prix indiqué sur son bouton. Le paiement est facturé sur votre compte Apple lorsque vous confirmez l'achat ou à la fin d'un essai gratuit. Il se renouvelle automatiquement sauf si vous l'annulez au moins 24 heures avant la fin de la période en cours, et votre compte est facturé pour la période suivante dans les 24 heures précédant la fin de la période en cours. L'annulation maintient l'abonnement actif jusqu'à la fin de la période déjà payée. Gérez-le ou annulez-le dans Réglages > votre nom > Abonnements, ou à l'aide du bouton ci-dessous."},
 };
 
 } // namespace

@@ -58,7 +58,12 @@ inline constexpr const char* kSupportUrlMemberYearly = "https://buy.stripe.com/a
 inline constexpr const char* kStudioPageUrl = "https://sculptforge.app/studios.html#membership";
 // The membership terms (refunds, cancelling): the page website/support.html and studios.html link to.
 inline constexpr const char* kTermsUrl = "https://sculptforge.app/terms.html";
-// The iPad build (SF_IOS) has no purchase path at all (App Store guideline 3.1.1; input 11-17): CMake builds it with
+// The App Store membership's paywall (PanelStoreMembership.cpp: App Review wants both on it): our privacy policy and Apple's
+// standard licensed-application terms (the Terms of Use of an auto-renewing subscription; none of ours differ from them).
+inline constexpr const char* kPrivacyUrl = "https://sculptforge.app/privacy.html";
+inline constexpr const char* kAppleTermsUrl = "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/";
+// The iPad build (SF_IOS) sells only through the App Store's in-app purchase (StoreKit, app/StoreBilling.h; docs/ipad.md) and
+// has no other purchase path (App Store guideline 3.1.1; input 11-17): CMake builds it with
 // SCULPTFORGE_EXTERNAL_PAYMENT_LINKS off (below), so no membership card, appeal or member card, no "Support SculptForge" or
 // "Become a member" button, and no link to the membership page or a checkout (NativeDialog's openUrl refuses them, the
 // embedded guide's links included). Members join on the website; their perks come with their account.

@@ -43,8 +43,8 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
   overlap the title strip's left end there, which the layout does not yet make room for (to check on a device running 26).
   Tests: `tests/ui/hidpi/ipad_*.sfui` (`window_size` turns a window mid-script) at 11 inch, 13 inch and base-iPad sizes,
   and the simulator job turns the simulator once and takes a shot.
-- **No memberships in the app:** no membership card, prices or links to join (App Store rules); members join on the
-  website and their perks come with their account.
+- **Membership (the App Store's in-app purchase):** see "Membership" below. The app has no other way to pay: no
+  prices or links to the website's membership (App Store rules).
 - **Pencil and touch:** SDL's pen events (pressure, tilt, roll; hover on the Pencils that have it), the same path as
   Android's styluses; the touch layout, palm rejection and the 1.5x touch scale are Android's.
 - **Files:** settings, the log and autosaves in the app's Library; **Save** writes to the app's Documents folder, which the
@@ -55,6 +55,52 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
 - **Left out:** the plugin runtime (iPadOS allows no JIT), the live face feed, the update check (the install script renews the
   build), the camera and game controllers (SDL's camera and HID support are off: no permission prompts), and
   everything that runs another program (splat training, photo scans, video, the local generator command, the command line).
+
+## Membership
+
+Every build the scripts make is the members-only build (CMake `SCULPTFORGE_STORE_BILLING` + `SCULPTFORGE_STORE_GATE`, set by
+`scripts/ios-build.sh`) and needs
+a membership to sculpt, the same product rules as the Google Play build: a 7-day free trial, then Member monthly or yearly;
+cancelling ends access when the period you paid for ends; a refund ends it at the next check. Opening, saving and exporting
+your own files never wait for it. The gate is on in the TestFlight
+build and the App Store build alike; the member code and the subscription both open it. Switches for dev and simulator builds
+only: `--no-store` (or `SF_IOS_STORE=0`; the CI smoke run uses it, and **Actions > iPad > Run workflow** has the "members-only
+build" box to untick) leaves out the gate and the sign-in, `--no-member-code` (or `SF_IOS_MEMBER_CODE=0`) leaves out the
+member code only (the App Review fallback: the subscription is then the only way in).
+
+- **Products** (subscription group "SculptForge Membership", created in App Store Connect by the owner; family sharing off,
+  billing grace 3 days): `app.sculptforge.ipad.member.monthly` and `.yearly`, each with a free 7-day introductory offer.
+  Prices and the trial line come from StoreKit (localized), never from the app.
+- **Who is a member** (`core/StoreMembership.cpp` `appleSnapshot`, unit tested on every platform; the Swift side,
+  `src/app/IosStoreKit.swift`, holds no policy and only reports facts): a transaction StoreKit **verified** on the device, of
+  our two plans, bought by this Apple Account itself (not family-shared), not superseded by an upgrade, subscribed or in
+  Apple's billing grace. Billing retry, expired, refunded and unverified ones lock. StoreKit is read at launch, on coming back
+  to the front, every 6 hours and whenever `Transaction.updates` delivers one; the gate closes only at the app starting or
+  coming to the front, never in the middle of a stroke.
+- **Offline:** the last confirmed membership holds 14 days (core/StoreMembership.h); a clock turned back is refused, and the
+  newest time the App Store itself signed floors the clock, so setting it back can't stretch the 14 days. A StoreKit error at
+  the start keeps a recent membership; a first start with no answer and nothing remembered shows the membership screen.
+- **The membership screen** (App Review): the plans with the store's price and period, the trial line, **Restore Purchases**
+  (`AppStore.sync()`), the subscription terms (price, period, auto-renewal, how to cancel), **Manage Subscription**
+  (`AppStore.showManageSubscriptions`), **Privacy Policy** and **Terms of Use** links. No cheaper website price, no link to
+  buy outside the app.
+- **Testing without sandbox accounts:** `packaging/ios/SculptForge.storekit` has both products with their introductory offers.
+  Build the Xcode project (`scripts/ios-build.sh device` writes it under `build-ios-device/xcode`, or run CMake with `-G Xcode
+  -DSCULPTFORGE_STORE_BILLING=ON -DSCULPTFORGE_STORE_GATE=ON`), then Edit Scheme > Run > Options > StoreKit Configuration >
+  SculptForge.storekit; Debug > StoreKit > Manage Transactions refunds, expires or fails a payment, and speeds up renewals.
+  Sandbox purchases (TestFlight) need the Paid Apps Agreement active and the products created in App Store Connect; the
+  membership screen then says "App Store: Sandbox" under the terms.
+- **CI:** the iPad workflow's `store-simulator` job compiles the Swift glue, links it and starts the members-only build in the
+  simulator (`tools/ci/ios-store-sim.sh`: the app must stay up and shows the screen). The gate decision itself is the
+  `apple_fold_*` tests in `tests/test_store_membership.cpp` (no StoreKit in them).
+- **Member code:** members who joined on the website sign in with the member code from their welcome mail (App Store rule
+  3.1.3(b): allowed because the app also sells the membership), next to the purchase on the same screen; a signed-in member counts
+  like a subscriber. `src/app/IosMemberSignin.swift` is the iPad's port of Android's `MemberSignin.java` and speaks the same
+  protocol to `services/member-worker` (design: docs/design/member-signin.md): the code, a random install id and the device key sit
+  in the Keychain (this device only, never backed up or synced); the device key is EC P-256, in the Secure Enclave (a software key
+  in the simulator), signing each request; one fixed https host (App Transport Security, no exception), no redirect is ever
+  followed, no cookies or cache, 4 KB cap, nothing logged. The app verifies the signed answer itself (`core/MemberToken.h`);
+  the Swift side never decides who is a member.
 
 ## The base iPad (floor tier)
 
@@ -81,6 +127,7 @@ command renews it, and the projects on the iPad stay):
 ```sh
 scripts/ios-install.sh --check   # lists what is missing: Xcode opened once, an Apple ID in Xcode, the iPad paired, Developer Mode
 scripts/ios-install.sh           # builds (Xcode, automatic signing with the Personal Team), installs and starts it
+scripts/ios-install.sh --no-store # the same without the membership gate (a dev install has no products to buy: "Membership", below)
 ```
 
 The owner's steps, once: install Xcode and open it (licence, components); Xcode > Settings > Accounts > add a separate free Apple ID (never the one the company's developer enrolment will use: the script refuses any paid team);

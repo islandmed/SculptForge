@@ -13,6 +13,8 @@ mkdir -p "$out"
 out=$(cd "$out" && pwd)
 script=$(cd "$(dirname "$0")/../.." && pwd)/packaging/ios/smoke.sfui
 bundle=app.sculptforge.ipad
+# (a list into a variable first: `grep -q` closing the pipe early makes launchctl die of SIGPIPE, and pipefail calls that "not running")
+running() { local l; l=$(xcrun simctl spawn "$1" launchctl list 2>/dev/null); grep -q "UIKitApplication:$bundle" <<<"$l"; }
 runtime=$(xcrun simctl list runtimes -j | python3 -c '
 import json, sys
 r = [x for x in json.load(sys.stdin)["runtimes"] if x.get("isAvailable") and x.get("platform", "iOS") == "iOS" and "iOS" in x["name"]]
@@ -40,7 +42,7 @@ for type in "${types[@]}"; do
   xcrun simctl launch --terminate-running-process --stdout="$out/$name-start.log" --stderr="$out/$name-start.log" "$udid" $bundle
   sleep 40 # (the simulator draws with a software renderer: a few seconds a frame)
   xcrun simctl io "$udid" screenshot "$out/$name-start.png" >/dev/null
-  xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$bundle" ||
+  running "$udid" ||
     { echo "$type: the app is not running 40 s after it started (log: $name-start.log)"; fail=1; }
   xcrun simctl terminate "$udid" $bundle 2>/dev/null
   # 2. the smoke script: open, sculpt, undo, at this iPad's own pixel size (the start log's "window ... (WxH px")
@@ -63,7 +65,7 @@ for type in "${types[@]}"; do
     --stderr="$out/$name-turn.log" "$udid" $bundle
   sleep 90
   xcrun simctl io "$udid" screenshot "$out/$name-turned-$turn.png" >/dev/null
-  xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$bundle" ||
+  running "$udid" ||
     { echo "$type: the app is not running after it was turned to $turn (log: $name-turn.log)"; fail=1; }
   read -r w1 h1 < <(sed -nE 's/.*window ([0-9]+)x([0-9]+) \(.*/\1 \2/p' "$out/$name-turn.log" | tail -1)
   flipped=0
