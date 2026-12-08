@@ -1,0 +1,4 @@
+---
+changed: Repo tooling only: the iPad simulator's test run no longer fails on wall-clock ratios, and T0 checks that every timing assert in the tests honours it. No app change.
+---
+Reviewers: palette_knife_big_brush_stack failed the iOS simulator job on main (the fifth stroke 4.5x the first on a loaded Mac). checkKnifeBigStack's ms ratio is now `#ifndef SF_IOS` (folded/inside-out/sliver asserts stay everywhere), and palette_knife_size200_stack runs its geometry on iOS again. Same fix for the bind-symmetry dab ratio and its 200 us bound (test_skeleton_bind_symmetry) and the HTTP stop cap (test_http_quit, timeLimit). New tools/ci/check_test_timing.py (T0 + ctest test_timing_guard, with a self-test) fails a CHECK/expect that compares a time with `<`/`>` without timeLimit(), `#ifndef SF_IOS` or a `timing-ok: why` comment.

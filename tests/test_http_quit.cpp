@@ -84,7 +84,7 @@ TEST(http_quit_cancels_a_stalled_request) {
         CHECK(workers.stop() == 0); // cancelled and joined...
         const double ms = msSince(t);
         if (ms >= ai::HttpWorkers::kStopWaitMs) std::fprintf(stderr, "  stop took %.0f ms\n", ms);
-        CHECK(ms < ai::HttpWorkers::kStopWaitMs); // ...within the cap
+        CHECK(ms < timeLimit(ai::HttpWorkers::kStopWaitMs)); // ...within the cap (no limit in the iPad simulator)
         CHECK(result->error == "cancelled");
         CHECK(workers.running() == 0);
         CHECK(!workers.start([] {})); // nothing starts once stopped
