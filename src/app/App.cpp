@@ -26,6 +26,7 @@
 #include "app/AirStroke.h"
 #include "app/I18n.h"
 #include "app/StartupSplash.h"
+#include "app/WindowVisibility.h"
 #include "app/StartupSplashWindow.h"
 #include "app/AsyncStroke.h"
 #include "app/Calibration.h"
@@ -1405,7 +1406,7 @@ int App::run() {
         mark();
         while (SDL_PollEvent(&e)) onEvent(e);
 #ifdef SF_IOS
-        if (inBackground_) { // (no GL calls until the app is in front again: the next event wakes the loop)
+        if (inBackground_ || windowHidden_) { // (no GL calls until the app is in front again: the next event wakes the loop)
             if (SDL_WaitEvent(&e)) onEvent(e);
             continue;
         }
@@ -2138,7 +2139,45 @@ void App::buildUiFonts(float scale) {
 // Input
 // ---------------------------------------------------------------------------
 
+#ifdef SF_IOS
+// The iPad's window minimised (the first swipe up: the card shrinks to the app switcher), hidden or with no pixels: no
+// frames and no GL calls until it is shown again (WindowVisibility.h). It is no WILL_ENTER_BACKGROUND, but iPadOS ends an
+// app that still draws then; the sculpt is saved like in the background.
+void App::windowVisibilityEvent(const SDL_Event& event) {
+    if (event.type < SDL_EVENT_WINDOW_FIRST || event.type > SDL_EVENT_WINDOW_LAST || !window_ ||
+        event.window.windowID != SDL_GetWindowID(window_))
+        return;
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window_, &w, &h);
+    const bool away = (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) != 0;
+    switch (visibility::afterWindowEvent(event.type, w, h)) {
+    case visibility::Change::Hidden:
+        if (!windowHidden_ && !inBackground_) saveForBackground();
+        windowHidden_ = true;
+        break;
+    case visibility::Change::Shown:
+        if (!away) windowHidden_ = false;
+        break;
+    case visibility::Change::None:
+        break;
+    }
+}
+#endif
+
+void App::saveForBackground() {
+    // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
+    // the next autosave interval (the restore offer brings the sculpt back at the next start).
+    touchReset();
+    autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
+    autosaveRevision_ = ~uint64_t(0);
+    tickProject(0.0f);
+    autosavePrefs(true);
+}
+
 void App::handleEvent(const SDL_Event& event) {
+#ifdef SF_IOS
+    windowVisibilityEvent(event);
+#endif
     if (dropPenMouseEvent(event)) return; // the pen's mouse events are made here, not by SDL (#95, Tablet.cpp)
     // A pen motion's mouse motion waits for the pressure that follows it (flushPenMotion, Tablet.cpp).
     if (penMotionHeld_ && !(event.type == SDL_EVENT_PEN_AXIS && event.paxis.which == heldPenMotion_.pmotion.which))
@@ -2218,17 +2257,12 @@ void App::dispatchEvent(const SDL_Event& event) {
 #endif
 #if defined(__ANDROID__) || defined(SF_IOS)
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        // Android and iPadOS may end a background app without a word: the sculpt and the preferences are saved now, not in
-        // the next autosave interval (the restore offer brings the sculpt back at the next start).
-        touchReset();
-        autosaveTimer_ = std::max(autosaveTimer_, float(std::max(autosaveMinutes_, 1)) * 60.0f);
-        autosaveRevision_ = ~uint64_t(0);
-        tickProject(0.0f);
-        autosavePrefs(true);
+        saveForBackground();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
 #ifdef SF_IOS
         inBackground_ = false;
+        windowHidden_ = window_ && (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN));
 #endif
         storeForeground(); // (a Play build: the purchases may have changed meanwhile; PanelStoreMembership.cpp)
         break;
