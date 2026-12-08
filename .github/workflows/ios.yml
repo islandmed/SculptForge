@@ -96,6 +96,8 @@ jobs:
           app=$(find "$archive/Products/Applications" -maxdepth 1 -name '*.app' -print -quit)
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' \
             "$app/Info.plist" | tee -a "$GITHUB_STEP_SUMMARY"
+          # all four orientations on the iPad (docs/ipad.md): a bundle with fewer would not turn
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :UISupportedInterfaceOrientations~ipad' "$app/Info.plist" | grep -c UIInterfaceOrientation)" = 4 ]
           ls "$app" | tee -a "$GITHUB_STEP_SUMMARY"
           du -sh "$app" | tee -a "$GITHUB_STEP_SUMMARY"
           ditto -c -k --keepParent "$archive" SculptForge-ipad-unsigned.xcarchive.zip

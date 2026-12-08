@@ -4,7 +4,7 @@
 #
 # The iPad app in the simulator (.github/workflows/ios.yml): on a base iPad and on the biggest iPad Pro, it installs, starts
 # (a screenshot of the start), then runs packaging/ios/smoke.sfui (opens the bust, sculpts, undoes; its own pictures at that
-# iPad's size). Exit 1 when the app doesn't start or the script fails; the app's log is beside the pictures.
+# iPad's size), then once more turned to the other orientation (a shot of each). Exit 1 when the app doesn't start or the script fails; the app's log is beside the pictures.
 #   tools/ci/ios-sim-shots.sh APP OUTDIR
 # Prints "SF_IOS_SIM=<udid>" of the first simulator last (the core suite runs there next).
 set -uo pipefail
@@ -54,6 +54,25 @@ for type in "${types[@]}"; do
   done
   grep -E '^(PASS|FAIL) |OpenGL|GL ES' "$out/$name-smoke.log" | head -5
   grep -q '^PASS ' "$out/$name-smoke.log" || { echo "$type: smoke script did not pass (log: $name-smoke.log)"; fail=1; }
+  xcrun simctl terminate "$udid" $bundle 2>/dev/null
+  # 3. turned once (portrait and landscape, docs/ipad.md): the app asks for the other orientation 20 s in (SF_IOS_TURN, App.cpp;
+  # a simulator has no turning from a script), draws again at the new shape, and the log's window size flips with it
+  read -r w0 h0 < <(sed -nE 's/.*window ([0-9]+)x([0-9]+) \(.*/\1 \2/p' "$out/$name-start.log" | head -1)
+  if [ "${w0:-0}" -gt "${h0:-0}" ]; then turn=portrait; else turn=landscape; fi
+  SIMCTL_CHILD_SF_IOS_TURN=$turn xcrun simctl launch --terminate-running-process --stdout="$out/$name-turn.log" \
+    --stderr="$out/$name-turn.log" "$udid" $bundle
+  sleep 90
+  xcrun simctl io "$udid" screenshot "$out/$name-turned-$turn.png" >/dev/null
+  xcrun simctl spawn "$udid" launchctl list | grep -q "UIKitApplication:$bundle" ||
+    { echo "$type: the app is not running after it was turned to $turn (log: $name-turn.log)"; fail=1; }
+  read -r w1 h1 < <(sed -nE 's/.*window ([0-9]+)x([0-9]+) \(.*/\1 \2/p' "$out/$name-turn.log" | tail -1)
+  flipped=0
+  if [ "$turn" = portrait ]; then [ "${h1:-0}" -gt "${w1:-0}" ] && flipped=1; else [ "${w1:-0}" -gt "${h1:-0}" ] && flipped=1; fi
+  if [ "$flipped" = 1 ]; then
+    echo "$type: turned to $turn: window ${w0}x${h0} -> ${w1}x${h1}"
+  else
+    echo "$type: did not turn to $turn: window ${w0:-?}x${h0:-?} -> ${w1:-?}x${h1:-?} (log: $name-turn.log)"; fail=1
+  fi
   xcrun simctl terminate "$udid" $bundle 2>/dev/null
 done
 # (crash reports of the app, if any)

@@ -1,0 +1,32 @@
+# Every iPad held sideways (810x1080 turned: 1080x810 the base iPad, 1180x820 the 11 inch, 1376x1032 the 13 inch): trays are
+# columns, one at a time (as before portrait), the 3D view keeps room, in the SculptForge layout and in Classic. (What a column
+# tray clips or lets scroll was never part of this: the portrait script holds that.)
+run new_sphere subdivisions=3
+touch_display 1640 2360 100
+ui_scale auto
+expect_value ui_scale == 150
+expect_value title_overlaps == 0
+expect_value tray_sheet == 0
+shot sculptforge_closed
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value tray_sheet == 0
+expect_value right_tray_shown == 1
+expect_value canvas_width > 150
+shot sculptforge_right
+touch_tap "##rightdivider"
+wait_idle 10
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value left_tray_shown == 1
+shot sculptforge_left
+touch_tap "##leftdivider"
+wait_idle 10
+run ui_look look=classic layout=classic
+wait_idle 10
+shot classic_closed
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value tray_sheet == 0
+expect_value canvas_width > 150
+shot classic_right

@@ -60,6 +60,26 @@ std::string iosDocumentsDir() {
     return docs ? std::string(docs.path.UTF8String) : std::string();
 }
 
+// Asks the window's scene to turn to portrait or landscape (iPadOS 16: a geometry update, as if the iPad were turned). The
+// simulator job uses it (ios-sim-shots.sh: SF_IOS_TURN), because a simulator has no turning from a script. The turn comes back
+// as SDL's resize events like any other.
+void iosRequestOrientation(SDL_Window* window, bool portrait) {
+    UIWindow* uiWindow = window ? (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+                                                                             SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr)
+                                : nil;
+    UIWindowScene* scene = uiWindow.windowScene;
+    if (!scene) {
+        SDL_Log("turn: no window scene");
+        return;
+    }
+    UIWindowSceneGeometryPreferencesIOS* preferences = [[UIWindowSceneGeometryPreferencesIOS alloc]
+        initWithInterfaceOrientations:portrait ? UIInterfaceOrientationMaskPortrait : UIInterfaceOrientationMaskLandscape];
+    [scene requestGeometryUpdateWithPreferences:preferences
+                                   errorHandler:^(NSError* error) {
+                                       SDL_Log("turn: %s", error.localizedDescription.UTF8String);
+                                   }];
+}
+
 void iosOpenFile(SDL_DialogFileCallback callback, void* userdata, SDL_Window* window, const SDL_DialogFileFilter* filters,
                  int nfilters, bool allowMany) {
     // The filters' extensions as content types ("sfproj;obj" -> two); "*" or none: any file.

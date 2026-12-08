@@ -28,7 +28,18 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
   switch: face group colours, the texture preview and baked normal maps (they need a geometry shader and `gl_PrimitiveID`),
   and the wireframe's fade of sub-pixel edges. `SF_GLES_LEVEL=300` runs the tier on any driver, desktop GL included:
   `ui_render_matrix_es30` draws every shading mode on every mesh path that way in T0.
-- **Landscape, full screen** for now: the tablet layout comes with portrait.
+- **Both ways up, full screen:** portrait and landscape, all four orientations (upside-down portrait too). The app is not a
+  Split View, Slide Over or Stage Manager window (`UIRequiresFullScreen`, which is also why Apple asks for no particular set of
+  orientations at upload). The layout follows the window's shape, not the device: a narrow window (under 1280 logical px, which
+  is every iPad at the touch scale) holds one tray at a time, and one taller than wide by 15 % (`kUprightRatio`,
+  `app/ShellGeometry.h`) shows the open tray as a **sheet along the bottom**, full width, with a handle strip above it
+  (tap it to close; the other tray's tab stays on the screen edge). The sheet covers the brush row and leaves the 3D view at
+  least 55 % of the window's height. Turning the iPad resizes the drawable and the UI at once (`App::windowTurned`): a stroke
+  in flight ends as a lift would (one undo step), fingers and a held pop-up of the stroke are let go, the starting model is
+  framed again while nobody has moved the camera; the model, the undo history and open trays and pop-ups stay. The shell
+  keeps clear of the home indicator's band at the bottom (the system's safe area), so a swipe up never lands on a tile.
+  Tests: `tests/ui/hidpi/ipad_*.sfui` (`window_size` turns a window mid-script) at 11 inch, 13 inch and base-iPad sizes,
+  and the simulator job turns the simulator once and takes a shot.
 - **No memberships in the app:** no membership card, prices or links to join (App Store rules); members join on the
   website and their perks come with their account.
 - **Pencil and touch:** SDL's pen events (pressure, tilt, roll; hover on the Pencils that have it), the same path as

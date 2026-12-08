@@ -48,7 +48,8 @@ Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Ma
 
 ### iPad (early)
 
-Members get early SculptForge builds for the iPad through TestFlight, by invitation only.
+Members get early SculptForge builds for the iPad through TestFlight, by invitation only. It works held either way up:
+turn the iPad and the layout turns with it, with a tray opening as a sheet along the bottom in portrait.
 
 ### Android (early)
 

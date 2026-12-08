@@ -87,6 +87,8 @@ Same structure. The right tray is 320 wide (x 1600..1920), the divider is at 159
 
 The right tray auto-collapses to its divider. Palettes are then used as drop-downs only. Left-shelf tiles shrink to 60. The bottom shelf scrolls sideways (mouse wheel).
 
+**Upright (height more than 1.15 x the width, `kUprightRatio`):** an open tray is a **bottom sheet** instead of a column: full width, over the bottom shelf, with a handle strip (18 px) above it that a tap closes; the other tray's tab stays on its screen edge. The canvas keeps at least 55 % of the window's height (`kSheetCanvasShare`; the sheet is 150-460 px tall, columns again where that does not fit). Per window shape, not per device: a phone, an iPad or a tablet held upright, or a tall desktop window. `ShellGeometry::sheet`; the system's bottom band (the iPad's home indicator) stays clear (`ShellMetrics::bottomInset`).
+
 ### 2.5 Canvas ownership (important engineering change)
 
 Today `renderer_.draw(camera_, fbW, fbH, ...)` fills the window, and picking and the brush cursor use window coordinates. The shell introduces:

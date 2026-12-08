@@ -95,6 +95,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         inner.gap = 0.0f;
         inner.grow = m.gap;
         inner.windowW = W;
+        inner.windowH = H;
         UiLayout unmirrored = l; // mirrored at the end, dividers included
         unmirrored.leftHanded = false;
         ShellGeometry g = computeShell(unmirrored, W - 2.0f * half, H - 2.0f * half, s, topInset, inner);
@@ -114,7 +115,17 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
                               &g.leftTray, &g.rightTray, &g.canvas})
             inset(*r);
         // The dividers: the gap beside each tray (between the tray and the shelves, or the window edge when closed).
-        if (g.shelves) {
+        if (g.sheet) { // a bottom sheet: its handle strip moves with the rest, the other tray's tab sits on its window edge
+            const bool leftOpen = g.leftTray.w > 0.0f;
+            CanvasRect& grip = leftOpen ? g.leftDivider : g.rightDivider;
+            CanvasRect& tab = leftOpen ? g.rightDivider : g.leftDivider;
+            shift(grip);
+            const float y = g.topShelf.y, h = std::max(grip.y - y, 0.0f);
+            const float leftEdge = std::min(g.topShelf.x, g.leftShelf.x),
+                        rightEdge = std::max(g.topShelf.x + g.topShelf.w, g.rightShelf.x + g.rightShelf.w);
+            tab = leftOpen ? CanvasRect{rightEdge, y, std::max(2.0f * s, W - rightEdge), h}
+                           : CanvasRect{0, y, std::max(2.0f * s, leftEdge), h};
+        } else if (g.shelves) {
             const float top = g.topShelf.y, bottom = g.bottomShelf.y + g.bottomShelf.h;
             const float lx = g.leftTray.w > 0.0f ? g.leftTray.x + g.leftTray.w : 0.0f;
             const float rx = g.rightTray.w > 0.0f ? g.rightTray.x : W;
@@ -130,6 +141,8 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
                 r->x = W - r->x - r->w;
         return g;
     }
+    const float bottomBand = m.bottomInset > 0.0f ? std::min(m.bottomInset, H * 0.25f) : 0.0f;
+    H = std::max(H - bottomBand, 1.0f); // (the home indicator's band stays clear)
     ShellGeometry g;
     g.scale = s;
     const float windowW = m.windowW > 0.0f ? m.windowW : W;
@@ -146,7 +159,15 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     g.benchBar = {0, inset + g.title.h + barH, W, benchH};
     const float top = inset + g.title.h + barH + benchH;
 
+    // An empty shelf takes no room outside Customize Shelves (#139).
+    auto shown = [&](const std::vector<std::string>& items, int bit) {
+        return g.shelves && (l.customize || (!shelfEmpty(items) && !(l.shelvesHidden & bit)));
+    };
+    const float topH = shown(l.topShelf, 1) ? (m.topShelfH + m.grow) * s : 0.0f;
+    float bottomH = shown(l.bottomShelf, 8) ? (bottomShelfSize(l.shelfTiles).shelfH + m.grow) * s : 0.0f;
+
     float left = 0.0f, right = W; // the span between the dividers
+    float sheetY = H;             // a bottom sheet's top edge (g.sheet); the canvas and the shelves end there
     if (g.shelves) {
         // A narrow window (a tablet at 240-320 dpi is 760-1000 logical px; upright, 450-800) holds one tray at a time, at
         // most 40 % of its width: the left one if both are open. The right one opens there only once asked for (rightTrayPeek).
@@ -155,12 +176,37 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         const bool rightWanted = l.rightTrayOpen && (!g.narrow || (l.rightTrayPeek && !l.leftTrayOpen));
         const float rw = rightWanted ? std::min(trayWidth(l.rightTrayWidth, logicalW), cap) * s : 0.0f;
         const float dw = m.dividerW * s;
-        g.leftTray = {0, top, lw, H - top};
-        g.leftDivider = {lw, top, dw, H - top};
-        g.rightTray = {W - rw, top, rw, H - top};
-        g.rightDivider = {W - rw - dw, top, dw, H - top};
-        left = lw + dw;
-        right = W - rw - dw;
+        // Held upright (taller than wide by 15 %: a phone, an iPad or a tablet turned) a tray is a sheet along the bottom, full
+        // width, instead of a column that would leave the model a sliver: it covers the bottom shelf, and the canvas above
+        // keeps at least 55 % of the window's height (kSheetCanvasShare). Too short a window for that stays with columns.
+        const float handleH = std::max(m.dividerW, kSheetHandleH) * s;
+        const float windowH = m.windowH > 0.0f ? m.windowH : H + bottomBand; // (inside gaps: the canvas is inset by them again)
+        const float sheetMax = (1.0f - kSheetCanvasShare) * windowH - bottomBand - 2.0f * m.grow * s - (top + topH) - handleH -
+                               2.0f * s; // (the view's edges land on whole pixels)
+        const bool upright = g.narrow && windowH > kUprightRatio * windowW && sheetMax >= kSheetMinH * s;
+        if (upright && (lw > 0.0f || rw > 0.0f)) {
+            g.sheet = true;
+            const float sheetH = std::min(sheetMax, kSheetMaxH * s);
+            sheetY = H - sheetH;
+            const CanvasRect sheet = {0, sheetY, W, sheetH};
+            const CanvasRect side = {0, top, dw, std::max(sheetY - handleH - top, 0.0f)}; // (the other tray's tab, on its edge)
+            const CanvasRect grip = {0, sheetY - handleH, W, handleH};
+            g.leftTray = lw > 0.0f ? sheet : CanvasRect{0, top, 0, H - top};
+            g.rightTray = rw > 0.0f ? sheet : CanvasRect{W, top, 0, H - top};
+            g.leftDivider = lw > 0.0f ? grip : side;
+            g.rightDivider = rw > 0.0f ? grip : CanvasRect{W - dw, side.y, dw, side.h};
+            sheetY -= handleH;
+            left = dw;
+            right = W - dw;
+            bottomH = 0.0f; // (the sheet is over it)
+        } else {
+            g.leftTray = {0, top, lw, H - top};
+            g.leftDivider = {lw, top, dw, H - top};
+            g.rightTray = {W - rw, top, rw, H - top};
+            g.rightDivider = {W - rw - dw, top, dw, H - top};
+            left = lw + dw;
+            right = W - rw - dw;
+        }
     } else {
         g.leftTray = {0, top, 0, H - top};
         g.rightTray = {W, top, 0, H - top};
@@ -169,18 +215,12 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     }
     const float span = std::max(0.0f, right - left);
 
-    // An empty shelf takes no room outside Customize Shelves (#139).
-    auto shown = [&](const std::vector<std::string>& items, int bit) {
-        return g.shelves && (l.customize || (!shelfEmpty(items) && !(l.shelvesHidden & bit)));
-    };
-    const float topH = shown(l.topShelf, 1) ? (m.topShelfH + m.grow) * s : 0.0f;
-    const float bottomH = shown(l.bottomShelf, 8) ? (bottomShelfSize(l.shelfTiles).shelfH + m.grow) * s : 0.0f;
     g.topShelf = {left, top, span, topH};
     g.bottomShelf = {left, H - bottomH, span, bottomH};
     const float consoleH = l.consoleOpen ? std::clamp(l.consoleHeight, kConsoleMinH, kConsoleMaxH) * s : 0.0f;
-    g.console = {left, g.bottomShelf.y - consoleH, span, consoleH};
+    g.console = {left, std::min(g.bottomShelf.y, sheetY) - consoleH, span, consoleH};
 
-    const float y0 = top + topH, y1 = std::max(y0, g.console.y);
+    const float y0 = top + topH, y1 = std::max(y0, g.sheet ? std::min(sheetY, g.console.y) : g.console.y);
     const float leftW = shown(l.leftShelf, 2) ? (leftShelfWidth(l.leftShelfWidth, logicalW) + m.grow) * s : 0.0f;
     const float rightW = shown(l.rightShelf, 4) ? (kRightShelfW + m.grow) * s : 0.0f;
     g.leftShelf = {left, y0, leftW, y1 - y0};

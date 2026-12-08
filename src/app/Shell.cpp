@@ -2104,17 +2104,30 @@ void App::setCleanView(bool on) {
     redrawIn(0.0);
 }
 
+// The band at the window's bottom the system keeps for itself and the shell stays out of: the iPad's home indicator (its swipe
+// up leaves the app, so a tile there would be hit by half of it). UI tests: home_indicator PX.
+float App::homeIndicatorInset() const {
+    if (homeIndicatorTest_ >= 0.0f) return homeIndicatorTest_;
+#ifdef SF_IOS
+    return safeInsets().b;
+#else
+    return 0.0f;
+#endif
+}
+
 ShellMetrics App::shellMetrics() const {
     const float gap = theme::look.tiled ? theme::look.gap : 0.0f;
     if (sculptForgeLayout()) {
         ShellMetrics m = sculptForgeMetrics(gap);
         m.bare = cleanView_;
         m.benchBarH = benchBarHeight();
+        m.bottomInset = homeIndicatorInset();
         return m;
     }
     ShellMetrics m;
     m.bare = cleanView_;
     m.benchBarH = benchBarHeight();
+    m.bottomInset = homeIndicatorInset();
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
     return m;
@@ -3311,11 +3324,12 @@ void App::drawDivider(bool right, const CanvasRect& r) {
         return;
     }
     const bool open = trayShown(right);
+    const bool sheetGrip = open && shell_.sheet; // an upright window's bottom sheet: this is the strip along its top edge
     ImGui::InvisibleButton(right ? "##rightdivider" : "##leftdivider", ImVec2(r.w, r.h));
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     ImGuiIO& io = ImGui::GetIO();
-    if ((hovered || active) && open) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-    if (active && open && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * s) && io.MouseDelta.x != 0.0f) {
+    if ((hovered || active) && open && !sheetGrip) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    if (active && open && !sheetGrip && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * s) && io.MouseDelta.x != 0.0f) {
         float& width = right ? layout_.rightTrayWidth : layout_.leftTrayWidth;
         const float logicalW = io.DisplaySize.x / s;
         width = std::clamp(trayWidth(width, logicalW) + (right ? -io.MouseDelta.x : io.MouseDelta.x) / s, shell::kTrayMinW,
@@ -3332,7 +3346,10 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float cx = std::floor(r.x + r.w * 0.5f), cy = r.y + r.h * 0.5f;
     const ImU32 grip = theme::u32(hovered || active ? theme::accent : theme::textDim, hovered || active ? 1.0f : 0.5f);
-    dl->AddRectFilled(ImVec2(cx - 1.0f * s, cy - 16.0f * s), ImVec2(cx + 1.0f * s, cy + 16.0f * s), grip, theme::rounding(1.0f * s));
+    if (sheetGrip) // (a pill along the sheet's top edge; a tap closes it)
+        dl->AddRectFilled(ImVec2(cx - 16.0f * s, cy - 1.0f * s), ImVec2(cx + 16.0f * s, cy + 1.0f * s), grip, theme::rounding(1.0f * s));
+    else
+        dl->AddRectFilled(ImVec2(cx - 1.0f * s, cy - 16.0f * s), ImVec2(cx + 1.0f * s, cy + 16.0f * s), grip, theme::rounding(1.0f * s));
     ImGui::End();
 }
 

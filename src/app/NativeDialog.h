@@ -36,6 +36,7 @@ std::string androidProjectsDir(); // where projects are saved on Android (Native
 #endif
 #ifdef SF_IOS
 std::string iosDocumentsDir(); // where projects are saved on the iPad: Documents, "On My iPad > SculptForge" (IosDocumentPicker.mm)
+void iosRequestOrientation(SDL_Window* window, bool portrait); // turn the iPad's interface (the simulator job's rotation; IosDocumentPicker.mm)
 void iosOpenFile(SDL_DialogFileCallback callback, void* userdata, SDL_Window* window, const SDL_DialogFileFilter* filters,
                  int nfilters, bool allowMany);
 #endif
