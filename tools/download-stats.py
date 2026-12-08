@@ -13,17 +13,26 @@ history.json:
      "days": {"YYYY-MM-DD": {"<tag>/<file>": n}}}
 When history.json is first created, downloads of releases published today are counted as today's (they can only
 have happened today); everything older goes to "before".
+
+The same run also keeps sourceforge.json: SourceForge's own daily download totals for the project (its public stats
+API, no key). SourceForge days are UTC, count every file in the project (checksum files included) and only exist from
+the day the project was registered. If SourceForge is down the old file stays and the run still succeeds.
+    {"updated": "<UTC time>", "days": {"YYYY-MM-DD": n}, "total": n, "by_os": {"<os>": n}, "by_country": {"<country>": n},
+     "last30": {"since": "YYYY-MM-DD", "total": n, "by_os": {...}, "by_country": {...}}}
+by_os counts "Unknown" and the Android files that have since been removed. GitHub has no location data.
 """
 import argparse
 import json
 import os
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 REPO = "islandmed/SculptForge"
 ZONE = ZoneInfo("America/Vancouver")
+SF_PROJECT = "sculptforge"
+SF_START = "2026-10-01"  # the API clamps to the day the project was registered (2026-10-29)
 SKIP = {"SHA256SUMS.txt"}  # checksums are not a download of the app
 
 
@@ -52,6 +61,32 @@ def release_files(token):
     return files
 
 
+def sourceforge_range(start, end):
+    """One call of SourceForge's public stats API: {"days", "total", "by_os", "by_country"} for start..end (UTC days)."""
+    url = (f"https://sourceforge.net/projects/{SF_PROJECT}/files/stats/json"
+           f"?start_date={start}&end_date={end}&period=daily")
+    req = urllib.request.Request(url, headers={"User-Agent": "sculptforge-download-stats"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        data = json.load(r)
+    days = {d[:10]: int(n) for d, n in data["downloads"]}
+    return {"days": days, "total": sum(days.values()),
+            "by_os": {k: int(n) for k, n in data.get("oses", [])},
+            "by_country": {k: int(n) for k, n in data.get("countries", [])}}
+
+
+def sourceforge(today_utc):
+    """SourceForge totals as the sourceforge.json dict, or None when SourceForge can't be read."""
+    try:
+        sf = sourceforge_range(SF_START, today_utc)
+        since = max(SF_START, (datetime.fromisoformat(today_utc) - timedelta(days=29)).date().isoformat())
+        recent = sourceforge_range(since, today_utc)
+        sf["last30"] = {"since": since, "total": recent["total"], "by_os": recent["by_os"], "by_country": recent["by_country"]}
+        return sf
+    except (OSError, ValueError, KeyError, TypeError) as e:  # URLError, timeouts, bad JSON, changed shape
+        print(f"sourceforge: skipped ({e})")
+        return None
+
+
 def load(path, default):
     return json.load(open(path)) if os.path.exists(path) else default
 
@@ -67,7 +102,7 @@ def main():
     ap.add_argument("--dir", required=True)
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-    counts_path, history_path = (os.path.join(args.dir, n) for n in ("counts.json", "history.json"))
+    counts_path, history_path, sf_path = (os.path.join(args.dir, n) for n in ("counts.json", "history.json", "sourceforge.json"))
 
     files = release_files(os.environ.get("GITHUB_TOKEN"))
     now = datetime.now(timezone.utc)
@@ -98,7 +133,15 @@ def main():
     history["updated"] = stamp
     print(f"{added} new downloads; today {sum(history['days'].get(today, {}).values())}")
 
+    sf = sourceforge(now.date().isoformat())
+    if sf:
+        sf["updated"] = stamp
+        print(f"sourceforge: {sf['total']} downloads over {len(sf['days'])} days; today {sf['days'].get(now.date().isoformat(), 0)}; "
+              f"last 30 days {sf['last30']['total']}, {len(sf['by_country'])} countries")
+
     if not args.dry_run:
+        if sf:
+            save(sf_path, sf)
         save(history_path, history)
         save(counts_path, {key: count for key, (count, _) in files.items()})
 
