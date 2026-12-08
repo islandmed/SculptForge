@@ -232,6 +232,7 @@ TEST(big_image_tiled_channel_keeps_precision_and_samples) {
     const float mid = t.sample(1.0f / 700.0f, 0.5f / 300.0f); // between texel 0 and 1 of row 0
     CHECK(std::fabs(mid - 0.5f * (t.texel(0, 0) + t.texel(1, 0))) < 1e-5f);
     CHECK(std::fabs(t.sample(-1.0f, -1.0f) - t.texel(0, 0)) < 1e-6f); // clamps
+    CHECK(t.sample(std::nanf(""), 0.5f) == 0.0f && t.sample(0.5f, INFINITY) == 0.0f); // degenerate UVs: no undefined cast
     TiledChannel f;
     CHECK(f.allocate(300, 300, TiledChannel::Depth::F32, 0, err));
     f.set(299, 299, 12.5f);

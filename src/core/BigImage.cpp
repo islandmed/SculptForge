@@ -479,7 +479,7 @@ private:
         // The zlib header (2 bytes) is read through the same input.
         uint8_t z[2];
         if (!readExact([this](uint8_t* dst, size_t n) { return idatBytes(dst, n); }, z, 2) || (z[0] & 15) != 8 ||
-            ((z[0] << 8) | z[1]) % 31 != 0 || (z[1] & 0x20)) {
+            (z[0] >> 4) > 7 || ((z[0] << 8) | z[1]) % 31 != 0 || (z[1] & 0x20)) {
             error = "Damaged PNG: bad compressed data header";
             return false;
         }
@@ -627,7 +627,6 @@ bool BigImageReader::readRow(void* out, BigFormat fmt, int wantChannels, std::st
 }
 
 bool BigImageReader::skipRows(int n, std::string& error) {
-    std::vector<uint8_t> scratch(size_t(width_) * 16);
     for (int i = 0; i < n; ++i) {
         if (row_ >= height_) return true;
         if (raw_.size() != rawRowBytes()) raw_.assign(rawRowBytes(), 0);
@@ -652,25 +651,28 @@ std::unique_ptr<BigImageReader> openBigImageMemory(const uint8_t* bytes, size_t 
 }
 
 std::unique_ptr<BigImageReader> openBigImage(const std::string& path, std::string& error, const BigImageLimits& limits) {
-    auto file = std::make_shared<std::ifstream>(pathFromUtf8(path), std::ios::binary);
-    if (!*file) {
+    struct Input { // the buffer outlives the stream that uses it (members are destroyed in reverse order)
+        std::vector<char> buf = std::vector<char>(1 << 20);
+        std::ifstream file;
+    };
+    auto in = std::make_shared<Input>();
+    in->file.rdbuf()->pubsetbuf(in->buf.data(), std::streamsize(in->buf.size())); // (big reads: the stream's own buffer is small)
+    in->file.open(pathFromUtf8(path), std::ios::binary);
+    if (!in->file) {
         error = "Cannot open " + path;
         return nullptr;
     }
-    // Buffered reads: the stream's own buffer is small, so read in big blocks.
-    auto buf = std::make_shared<std::vector<char>>(1 << 20);
-    file->rdbuf()->pubsetbuf(buf->data(), std::streamsize(buf->size()));
     uint8_t magic[8] = {};
-    file->read(reinterpret_cast<char*>(magic), 8);
-    if (file->gcount() < 8) {
+    in->file.read(reinterpret_cast<char*>(magic), 8);
+    if (in->file.gcount() < 8) {
         error = "Cannot read " + path;
         return nullptr;
     }
-    file->clear();
-    file->seekg(0);
-    ByteSource src = [file, buf](uint8_t* dst, size_t n) {
-        file->read(reinterpret_cast<char*>(dst), std::streamsize(n));
-        return size_t(file->gcount());
+    in->file.clear();
+    in->file.seekg(0);
+    ByteSource src = [in](uint8_t* dst, size_t n) {
+        in->file.read(reinterpret_cast<char*>(dst), std::streamsize(n));
+        return size_t(in->file.gcount());
     };
     if (std::memcmp(magic, "\x89PNG", 4) == 0) return PngReader::open(std::move(src), error, limits);
     error = "Unsupported image format (a PNG is expected)";
@@ -992,7 +994,8 @@ bool BigPngWriter::finish(std::string& error) {
         s.sink = nullptr;
         return !s.failed;
     }
-    const bool ok = !s.failed && fclose(s.file) == 0;
+    const bool closed = fclose(s.file) == 0; // (always close: a failed write leaves no open file behind)
+    const bool ok = !s.failed && closed;
     s.file = nullptr;
     if (!ok) {
         error = "Cannot write " + s.path + " (disk full?)";
@@ -1096,6 +1099,7 @@ void TiledChannel::set(int x, int y, float value) {
 float TiledChannel::sample(float u, float v) const {
     if (width_ <= 0) return 0.0f;
     const float fx = u * float(width_) - 0.5f, fy = v * float(height_) - 0.5f;
+    if (!std::isfinite(fx) || !std::isfinite(fy)) return 0.0f; // (a NaN would survive the clamps and the int casts)
     const float x0f = std::floor(fx), y0f = std::floor(fy);
     const int x0 = int(std::clamp(x0f, -1.0f, float(width_))), y0 = int(std::clamp(y0f, -1.0f, float(height_)));
     const float tx = std::clamp(fx - x0f, 0.0f, 1.0f), ty = std::clamp(fy - y0f, 0.0f, 1.0f);
@@ -1140,8 +1144,8 @@ bool TiledChannel::load(BigImageReader& reader, int channel, uint64_t budgetByte
 }
 
 bool TiledChannel::loadFile(const std::string& path, int channel, uint64_t budgetBytes, std::string& error,
-                            const BigProgress& progress) {
-    auto r = openBigImage(path, error);
+                            const BigProgress& progress, const BigImageLimits& limits) {
+    auto r = openBigImage(path, error, limits);
     return r && load(*r, channel, budgetBytes, error, progress);
 }
 

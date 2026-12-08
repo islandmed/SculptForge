@@ -125,7 +125,7 @@ public:
               const BigProgress& progress = {}, const Depth* depth = nullptr);
     // Convenience: open + load a file.
     bool loadFile(const std::string& path, int channel, uint64_t budgetBytes, std::string& error,
-                  const BigProgress& progress = {});
+                  const BigProgress& progress = {}, const BigImageLimits& limits = {});
 
     int width() const { return width_; }
     int height() const { return height_; }
