@@ -40,15 +40,22 @@ struct BrushAlpha {
     // 16 bits is 512 MB, never a float copy): sample() and so every dab read it, while `values` (and width / height) stay the
     // downscaled copy that the previews and the GPU use. Copies share it. Its texels are x fullScale + fullBias (a float map
     // outside 0..1 is stretched to its own range), then inverted when `inverted`.
+    // `mips`: its 2 x 2 box-filtered levels while they are over kAlphaFullFrom px (8K: one, 4K; 32K: three), so a dab whose vertices lie
+    // several texels apart reads a level that has that detail averaged out, never the aliasing (moire) of a texel per vertex.
     std::shared_ptr<const TiledChannel> full;
+    std::vector<std::shared_ptr<const TiledChannel>> mips;
     float fullScale = 1.0f, fullBias = 0.0f;
     static constexpr int kAlphaFullFrom = 2048;
 
     bool empty() const { return values.empty(); }
     // u, v in brush-local -1..1 (v points up); 0 outside the stamp.
-    float sample(float u, float v) const;
+    // `footprint`: the spacing of the points being sampled, in the same units (1 = half the stamp); a big image is read at the
+    // level that spacing can show (0 = unknown: the downscaled copy `values`, as for any image up to kAlphaFullFrom).
+    float sample(float u, float v, float footprint = 0.0f) const;
     // What a dab uses: sample() x alphaFalloff (Falloff, -1..1; #60). Empty = brushFalloff with `focal`.
-    float stamp(float u, float v, float focal) const;
+    float stamp(float u, float v, float focal, float footprint = 0.0f) const;
+    // The footprint of `count` points spread over a disc `reach` stamp radii wide (a dab's region: its vertices).
+    static float footprintOf(size_t count, float reach);
 
     static BrushAlpha round();
     static BrushAlpha square();

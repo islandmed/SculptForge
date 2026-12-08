@@ -4,6 +4,7 @@
 
 #include "core/BakeImage.h"
 #include "core/BigImageFormats.h"
+#include "core/MemoryGuard.h"
 #include "core/Commands.h"
 #include "core/CreatureSkin.h"
 #include "core/Sculpt.h"
@@ -658,7 +659,11 @@ bool loadGrey(const std::string& path, int& w, int& h, std::vector<float>& grey,
 
 } // namespace
 
-float BrushAlpha::sample(float u, float v) const {
+float BrushAlpha::footprintOf(size_t count, float reach) {
+    return count ? std::sqrt(3.14159265f * reach * reach / float(count)) : 0.0f;
+}
+
+float BrushAlpha::sample(float u, float v, float footprint) const {
     if (u < -1.0f || u > 1.0f || v < -1.0f || v > 1.0f) return 0.0f;
     if (tiled()) { // each tile shows the whole alpha: its own -1..1 square
         auto wrap = [](float t, int n) {
@@ -668,12 +673,25 @@ float BrushAlpha::sample(float u, float v) const {
         };
         u = wrap(u, tileX);
         v = wrap(v, tileY);
+        footprint *= float(std::max(tileX, tileY)); // (the stamp is that many times smaller on the stamp)
     }
     if (empty()) return brushFalloff(std::sqrt(u * u + v * v), 1.0f);
-    if (full) {
-        const float f = full->sample(u * 0.5f + 0.5f, 0.5f - v * 0.5f) * fullScale + fullBias;
-        const float c = std::clamp(f, 0.0f, 1.0f);
-        return inverted ? 1.0f - c : c;
+    if (full && footprint > 0.0f) {
+        // Texels the points lie apart: the full image up to one, then the level (2^n texels a side) that has the detail finer
+        // than the spacing averaged out; past the stored levels, the downscaled copy below.
+        const float texels = footprint * 0.5f * float(full->width());
+        const TiledChannel* level = nullptr;
+        if (texels <= 1.0f) level = full.get();
+        else {
+            const int n = int(std::ceil(std::log2(texels)));
+            if (n == 0) level = full.get();
+            else if (size_t(n) <= mips.size()) level = mips[size_t(n) - 1].get();
+        }
+        if (level) {
+            const float f = level->sample(u * 0.5f + 0.5f, 0.5f - v * 0.5f) * fullScale + fullBias;
+            const float c = std::clamp(f, 0.0f, 1.0f);
+            return inverted ? 1.0f - c : c;
+        }
     }
     // Bilinear lookup; pixel centres span the -1..1 square.
     const float px = std::clamp((u * 0.5f + 0.5f) * float(width) - 0.5f, 0.0f, float(width - 1));
@@ -687,10 +705,10 @@ float BrushAlpha::sample(float u, float v) const {
     return a + (b - a) * ty;
 }
 
-float BrushAlpha::stamp(float u, float v, float focal) const {
+float BrushAlpha::stamp(float u, float v, float focal, float footprint) const {
     const float d = std::sqrt(u * u + v * v);
     if (empty() && !tiled()) return d < 1.0f ? brushFalloff(d, 1.0f, focal) : 0.0f;
-    const float a = sample(u, v);
+    const float a = sample(u, v, footprint);
     return a > 0.0f ? a * alphaFalloff(d, 1.0f, focal) : 0.0f;
 }
 
@@ -949,6 +967,38 @@ bool BrushAlpha::fromBigFile(const std::string& path, std::string name, bool inv
                 a.values[y * size_t(a.width) + size_t(x)] = invert ? 1.0f - l : l;
             }
     }, 8);
+    // The levels between the full image and the downscaled copy: each texel the mean of 2 x 2 of the one above (same bit depth).
+    {
+        std::shared_ptr<const TiledChannel> above = ch;
+        while (above->width() > BrushAlpha::kAlphaFullFrom) {
+            const int lw = (above->width() + 1) / 2, lh = (above->height() + 1) / 2;
+            if (std::max(lw, lh) <= BrushAlpha::kAlphaFullFrom) break; // (that size is `values`)
+            auto level = std::make_shared<TiledChannel>();
+            std::string ignore;
+            const uint64_t room = TiledChannel::bytesFor(lw, lh, above->depth());
+            const size_t freeBytes = availableMemoryBytes();
+            if (freeBytes && room > freeBytes / 10 * 7) break; // (no room: the levels stop here; the copy below is read instead)
+            if (!level->allocate(lw, lh, above->depth(), room + (room >> 4), ignore)) break;
+            const TiledChannel& src = *above;
+            TiledChannel& dst = *level;
+            poolFor(size_t(lh), [&](size_t b, size_t e) {
+                for (size_t y = b; y < e; ++y)
+                    for (int x = 0; x < lw; ++x) {
+                        const int sx = 2 * x, sy = 2 * int(y);
+                        float sum = 0.0f;
+                        int cnt = 0;
+                        for (int dy = 0; dy < 2 && sy + dy < src.height(); ++dy)
+                            for (int dx = 0; dx < 2 && sx + dx < src.width(); ++dx, ++cnt) {
+                                const float t = src.texel(sx + dx, sy + dy);
+                                sum += std::isfinite(t) ? t : 0.0f;
+                            }
+                        dst.set(x, int(y), sum / float(std::max(cnt, 1)));
+                    }
+            }, 8);
+            a.mips.push_back(level);
+            above = level;
+        }
+    }
     a.full = std::move(ch);
     a.fullScale = scale;
     a.fullBias = bias;

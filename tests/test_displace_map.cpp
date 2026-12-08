@@ -672,6 +672,32 @@ TEST(displace_maps_4k_to_32k_time_and_memory) {
     }
 }
 
+TEST(alpha_images_over_2048_have_filtered_levels_for_points_that_lie_apart) {
+    const int side = 4608; // one level between it and the 2048 copy
+    const std::string p = tempPath("sf_alpha_mip.png");
+    std::string err;
+    {
+        BigPngWriter wr;
+        CHECK(wr.open(p, side, side, 1, 16, err));
+        std::vector<uint16_t> row(static_cast<size_t>(side));
+        for (int y = 0; y < side; ++y) {
+            for (int x = 0; x < side; ++x) row[size_t(x)] = (x & 1) ? 65535 : 0;
+            CHECK(wr.writeRow(row.data(), err));
+        }
+        CHECK(wr.finish(err));
+    }
+    BrushAlpha a;
+    CHECK(BrushAlpha::fromFile(p, "stripes", false, a, err));
+    CHECK(a.full != nullptr && a.mips.size() == 1 && a.mips[0]->width() == 2304);
+    for (int x : {1000, 1001, 2000, 3001}) {
+        const float u = (float(x) + 0.5f) / float(side) * 2.0f - 1.0f;
+        CHECK(a.sample(u, 0.1f, 1e-4f) == ((x & 1) ? 1.0f : 0.0f) || std::abs(a.sample(u, 0.1f, 1e-4f) - float(x & 1)) < 0.001f); // one texel apart or less: the image
+        CHECK(std::abs(a.sample(u, 0.1f, 2.0f / float(side) * 2.0f) - 0.5f) < 0.02f);  // two texels apart: the level
+        CHECK(std::abs(a.sample(u, 0.1f, 40.0f / float(side)) - 0.5f) < 0.02f);        // many: the copy
+    }
+    std::remove(p.c_str());
+}
+
 TEST(alpha_images_over_2048_keep_full_resolution_for_the_brush) {
     const int side = 4096;
     const std::string p = tempPath("sf_alpha_4k.png");
@@ -691,12 +717,19 @@ TEST(alpha_images_over_2048_keep_full_resolution_for_the_brush) {
     CHECK(a.full != nullptr);
     CHECK(a.width <= 2048 && a.height <= 2048 && a.values.size() == size_t(a.width) * size_t(a.height)); // (the preview copy)
     // The stamp's texel centres: u = ((x + 0.5) / side - 0.5) x 2.
-    auto atX = [&](int x) { return a.sample((float(x) + 0.5f) / float(side) * 2.0f - 1.0f, 0.1f); };
+    auto atX = [&](int x) { return a.sample((float(x) + 0.5f) / float(side) * 2.0f - 1.0f, 0.1f, 1e-4f); };
     CHECK(atX(1001) > 0.999f && atX(1000) < 0.001f);
     CHECK(std::abs(a.values[size_t(a.width) * 10 + 500] - 0.5f) < 0.01f); // (the preview is the 2 x 2 average)
+    // Points several texels apart read the detail averaged out, not one texel of it (moire): 1-pixel stripes show 0.5 from 2 texels
+    // up; and a caller that gives no spacing gets the preview, as before.
+    for (int x : {1000, 1001, 1500, 2501}) {
+        const float u = (float(x) + 0.5f) / float(side) * 2.0f - 1.0f;
+        CHECK(std::abs(a.sample(u, 0.1f, 16.0f / float(side)) - 0.5f) < 0.01f);
+        CHECK(std::abs(a.sample(u, 0.1f) - 0.5f) < 0.01f);
+    }
     BrushAlpha inv;
     CHECK(BrushAlpha::fromFile(p, "stripes", true, inv, err));
-    CHECK(inv.sample((1001.5f / float(side)) * 2.0f - 1.0f, 0.1f) < 0.001f);
+    CHECK(inv.sample((1001.5f / float(side)) * 2.0f - 1.0f, 0.1f, 1e-4f) < 0.001f);
     BrushAlpha copy = a; // (copies share the pixels)
     CHECK(copy.full.get() == a.full.get());
     // A float map outside 0..1 is stretched to its own range, as for the smaller ones.
@@ -709,7 +742,7 @@ TEST(alpha_images_over_2048_keep_full_resolution_for_the_brush) {
     BrushAlpha e;
     CHECK(BrushAlpha::fromFile(pe, "range", false, e, err));
     CHECK(e.full != nullptr);
-    CHECK(std::abs(e.sample((7.5f / float(fs)) * 2.0f - 1.0f, 0.0f) - 0.5f) < 1e-3f); // texel 7: 7 % 5 - 1 = 1, in -1..3 -> 0.5
+    CHECK(std::abs(e.sample((7.5f / float(fs)) * 2.0f - 1.0f, 0.0f, 1e-4f) - 0.5f) < 1e-3f); // texel 7: 7 % 5 - 1 = 1, in -1..3 -> 0.5
     std::remove(p.c_str());
     std::remove(pe.c_str());
 }

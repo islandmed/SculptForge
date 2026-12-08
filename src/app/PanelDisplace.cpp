@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 
 namespace sf {
@@ -80,7 +81,10 @@ void App::drawDisplaceWindow() {
         dp.mapInfo.clear();
         int w = 0, h = 0, c = 0;
         std::string err;
-        if (!dp.path.empty() && probeBigImage(dp.path, w, h, c, err)) dp.mapInfo = std::to_string(w) + " x " + std::to_string(h);
+        if (!dp.path.empty() && probeBigImage(dp.path, w, h, c, err)) {
+            const auto name = std::filesystem::path(std::u8string(dp.path.begin(), dp.path.end())).filename().u8string();
+            dp.mapInfo = std::string(name.begin(), name.end()) + "  " + std::to_string(w) + " x " + std::to_string(h); // (the field cuts a long path)
+        }
     }
     if (!dp.mapInfo.empty()) ImGui::TextDisabled("%s", dp.mapInfo.c_str());
     ImGui::SetNextItemWidth(full);
