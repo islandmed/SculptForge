@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.0:</strong> pose rigged USD characters by their joints, with Benches for each stage of your work and ArtCraft models in and out (<a href="https://sculptforge.app/guide/parts.md#pose-with-a-skeleton">how it works</a>)
+  <strong>New in 0.16.1:</strong> restart to update works again, and symmetry follows a posed character (<a href="https://sculptforge.app/guide/parts.md#pose-with-a-skeleton">how it works</a>)
 </p>
 
 <p align="center">

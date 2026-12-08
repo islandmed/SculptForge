@@ -6,6 +6,56 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-07
+
+### Added
+- **Arrows outside** (Transform > Gizmo, shown in All mode): the Transform gizmo's move arrows can stand outside the
+  rings at each axis end instead of inside them. Off by default, so the gizmo looks as before; saved in the
+  preferences. What you grab follows what is drawn, in perspective and in the Front / Side / Top views. Requested by
+  Fenix.
+- **Symmetry follows bind pose** (Parts list > Skeleton; requested by Hameron): on a Part with a skeleton that is
+  posed, X, Y, Z and Local symmetry (and Radial) work in the bind pose the mesh was modelled in. Each dab goes back
+  through the skin to the bind pose, is mirrored there, and goes forward through the skin of the matching place, so
+  sculpting one arm mirrors onto the other in any pose, and the chest of a leaning figure mirrors to the matching
+  place; brush directions and stamps turn with the bones. The cursor's mirror dots show where the copy lands. Unrigged
+  Parts, the bind pose itself and a dab the bind pose can't follow (nothing within reach, fingers touching) mirror
+  exactly as before; unticking the checkbox restores the world-plane mirror.
+
+### Changed
+- Test fixes only (Mac updater replace-flow test, member sign-in service test); the app is unchanged. The disk-image
+  setup of the Mac updater test retries and prints the tool's own output on a failure, and an APK-link test no longer
+  fails 1 run in 16 by chance.
+- Test selection (tools/test/affected.py): a missing site-readers module prints a warning on stderr instead of
+  silently mapping a website/ change to its own area only. Nothing a user sees changes.
+- Test selection (tools/test/impacted.py): a changed website/ file now runs every test whose source names it
+  (tests/*.cpp, tests/ui/*.sfui, the scripts a test runs), including a path built at run time from a header's URL, and
+  the unit cases of those tests' areas (a site-area change used to run only the site cases), plus the public-email
+  check. Nothing a user sees changes.
+
+### Fixed
+- SpaceMouse (#110, thanks @fenixpoints): the device report called a SpaceMouse "in use" when SculptForge had only
+  opened it, even while 3Dconnexion's driver held its input and no motion arrived. It now says "opened by
+  SculptForge", and on macOS and Windows Preferences and the guide (Navigation > SpaceMouse) say what to do when the
+  cap stays still. Reading the cap alongside the driver is not possible yet.
+- **Alpha picker**: an image loaded with **Load image...** stays in the list after you pick another alpha (it used to
+  disappear, and only came back when you loaded the file again). Loaded images are kept in your settings, so they are
+  there after a restart too, until you remove one with right-click > **Remove from list** (the image file itself is
+  not touched). Reported by _wacom.
+- A Part with a skeleton lost it on **Subdivide** and could not be posed at another subdivision level (the skeleton
+  waited until you were back on the original mesh). The skin weights now follow Subdivide, Add Level, Lower Level and
+  Higher Level (each new point blends the weights of the points it comes from), and Undo and Redo bring back the skin
+  that fits.
+- **Export timelapse** frames the whole model in every frame. The turntable used the live view's camera and the
+  model's bounds at the one step you were on, so a history where the model moves or grows (a Part moved part-way, a
+  big sculpt) came out as empty frames or a close-up of a flat patch. It is now fitted to the bounds of the whole
+  history, one distance and one centre for the whole video, whatever the live view (zoom, orthographic, roll, pan).
+  Reported by Fenix.
+- In-app update: the new version no longer hands over to the old one that is still closing, so Restart to update works
+  again (reported on Linux).
+
+### Security
+- The plugin sandbox engine is updated with upstream's security fixes (#262).
+
 ## [0.16.0] - 2026-12-07
 
 ### Added
