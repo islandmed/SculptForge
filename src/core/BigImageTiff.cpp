@@ -158,6 +158,12 @@ private:
         }
     }
 
+    // Whether a strip or tile of `bytes` decoded can come out of this file: an uncompressed one lies in it, a compressed one
+    // at most about a thousand times its size (Deflate's best ratio), so a few bytes cannot ask for gigabytes of memory.
+    bool chunkFits(uint64_t bytes) const {
+        return compression_ == 1 ? bytes <= size_ : bytes <= size_ * 1100 + (uint64_t(1) << 20);
+    }
+
     // Values of one tag (up to `limit` of them).
     bool values(uint64_t type, uint64_t count, const uint8_t* valueField, std::vector<uint64_t>& out, uint64_t limit) {
         const int ts = typeSize(int(type));
@@ -169,6 +175,7 @@ private:
         const uint64_t inlineBytes = big_ ? 8 : 4;
         if (bytes > inlineBytes) {
             const uint64_t at = num(valueField, big_ ? 8 : 4);
+            if (at > size_ || bytes > size_ - at) return false; // (before anything is allocated)
             tmp.resize(size_t(bytes));
             if (!read(at, tmp.data(), bytes)) return false;
             p = tmp.data();
@@ -223,6 +230,7 @@ private:
         if (planar != 1) return fail(error, "TIFF with separate colour planes is not supported");
         if (photometric_ == 3) return fail(error, "TIFF with a colour palette is not supported (use a grey or RGB height map)");
         if (spp_ != 1 && spp_ != 3 && spp_ != 4 && spp_ != 2) return fail(error, "Unsupported number of TIFF channels");
+        if (sampleFormat_ != 1 && sampleFormat_ != 3) return fail(error, "Unsupported TIFF sample format (signed or undefined integers): save it as unsigned or float");
         const bool okDepth = (sampleFormat_ == 3 && (bps_ == 16 || bps_ == 32)) || (sampleFormat_ != 3 && (bps_ == 8 || bps_ == 16 || bps_ == 32));
         if (!okDepth) return fail(error, "Unsupported TIFF sample format (" + std::to_string(bps_) + " bits)");
         if (compression_ != 1 && compression_ != 5 && compression_ != 8 && compression_ != 32946 && compression_ != 32773)
@@ -252,12 +260,15 @@ private:
             tiled_ = true;
             tileW_ = int(tw), tileH_ = int(th);
             tilesAcross_ = int((width + tw - 1) / tw);
-            rowsPerChunk_ = tileH_;
+            rowsPerChunk_ = int(std::min<uint64_t>(th, height)); // (a tile row taller than the image holds only its rows)
             const uint64_t down = (height + th - 1) / th;
             if (tileOff.size() < uint64_t(tilesAcross_) * down) return fail(error, "Damaged TIFF: too few tiles");
             offsets_ = std::move(tileOff);
             counts_ = std::move(tileCnt);
             if (uint64_t(tileW_) * uint64_t(tileH_) * uint64_t(spp_) * uint64_t(bps_ / 8) > kMaxChunk) return fail(error, "TIFF tiles are too big");
+            if (uint64_t(rowsPerChunk_) * rowBytes_ > kMaxChunk) return fail(error, "The TIFF's tiles are too big");
+            if (!chunkFits(uint64_t(tileW_) * uint64_t(tileH_) * uint64_t(spp_) * uint64_t(bps_ / 8)) || !chunkFits(uint64_t(rowsPerChunk_) * rowBytes_))
+                return fail(error, "Damaged TIFF: the tiles are far bigger than the file can hold");
             tileBuf_.resize(size_t(tileW_) * size_t(tileH_) * size_t(spp_) * size_t(bps_ / 8));
         } else {
             if (!haveStrips) return fail(error, "Damaged TIFF: no image data");
@@ -266,6 +277,7 @@ private:
             const uint64_t strips = (height + rps - 1) / rps;
             if (stripOff.size() < strips) return fail(error, "Damaged TIFF: too few strips");
             if (uint64_t(rowsPerChunk_) * rowBytes_ > kMaxChunk) return fail(error, "The TIFF's strips are too big");
+            if (!chunkFits(uint64_t(rowsPerChunk_) * rowBytes_)) return fail(error, "Damaged TIFF: the strips are far bigger than the file can hold");
             offsets_ = std::move(stripOff);
             counts_ = std::move(stripCnt);
         }

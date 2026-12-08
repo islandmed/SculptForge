@@ -548,6 +548,41 @@ TEST(displace_lzw_and_packbits_round_trip) {
     (void)tiffLzwDecode(good.data(), good.size() / 2, out2.data(), out2.size());
 }
 
+// A tiled TIFF header (little endian, uncompressed, one tile when it fits) with no pixels behind it unless `withData`.
+std::vector<uint8_t> hostileTiled(uint32_t w, uint32_t h, uint32_t tw, uint32_t th, int spp, int bits, int sampleFormat = 1) {
+    std::vector<uint8_t> b = {'I', 'I', 42, 0};
+    auto le16 = [&](uint16_t v) { b.push_back(uint8_t(v & 255)); b.push_back(uint8_t(v >> 8)); };
+    auto le32 = [&](uint32_t v) { le16(uint16_t(v & 65535)); le16(uint16_t(v >> 16)); };
+    const uint32_t across = (w + tw - 1) / tw, down = (h + th - 1) / th, n = across * down;
+    le32(8);
+    auto entry = [&](uint16_t tag, uint16_t type, uint32_t cnt, uint32_t v) { le16(tag), le16(type), le32(cnt), le32(v); };
+    le16(12);
+    entry(256, 4, 1, w), entry(257, 4, 1, h), entry(258, 3, 1, uint32_t(bits)), entry(259, 3, 1, 1), entry(262, 3, 1, 1);
+    entry(277, 3, 1, uint32_t(spp)), entry(284, 3, 1, 1), entry(322, 4, 1, tw), entry(323, 4, 1, th), entry(339, 3, 1, uint32_t(sampleFormat));
+    const uint32_t here = uint32_t(b.size());
+    const uint32_t at = here + 2 * 12 + 4; // the two entries still to write, the next-IFD word, then the arrays
+    entry(324, 4, n, at), entry(325, 4, n, at + 4 * n);
+    le32(0);
+    for (uint32_t i = 0; i < n; ++i) le32(8);
+    for (uint32_t i = 0; i < n; ++i) le32(4);
+    return b;
+}
+
+TEST(displace_tiff_headers_that_ask_for_gigabytes_are_refused_before_allocating) {
+    const std::string p = tempPath("sf_disp_hostile.tif");
+    std::string err;
+    // 65536 wide, four 32-bit samples, tiles 65520 tall, a 130-byte file: the tile row alone would be 64 GiB.
+    writeFile(p, hostileTiled(65536, 70000, 16384, 65520, 4, 32));
+    CHECK(loadDisplaceSource(p, err) == nullptr && !err.empty());
+    err.clear();
+    writeFile(p, hostileTiled(65536, 65520, 65520, 65520, 4, 32)); // (one huge tile)
+    CHECK(loadDisplaceSource(p, err) == nullptr && !err.empty());
+    err.clear();
+    writeFile(p, hostileTiled(32, 32, 16, 16, 1, 16, 2)); // signed integers are not read as unsigned
+    CHECK(loadDisplaceSource(p, err) == nullptr && err.find("sample format") != std::string::npos);
+    std::remove(p.c_str());
+}
+
 TEST(displace_damaged_files_and_too_big_maps_are_refused_with_a_message) {
     const int w = 40, h = 40;
     std::vector<float> v(size_t(w) * size_t(h), 0.5f);

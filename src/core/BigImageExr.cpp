@@ -94,10 +94,23 @@ public:
                     " GB is free: save the height map as a one-channel EXR (or a 16-bit PNG or TIFF) to load it here";
             return false;
         }
+        // tinyexr reads an uncompressed (and a lying) chunk without checking its length against the file: a chunk that starts near the end
+        // reads on past it (the ASan fuzz of this reader found it). The file sits in a buffer with a zero tail as long as the biggest chunk
+        // (32 scanlines, or a tile), so such a read stays inside memory and gives zeros; the true size is what tinyexr is told.
+        uint64_t filePerPixel = 0;
+        for (int c = 0; c < header.num_channels; ++c) filePerPixel += header.pixel_types[c] == TINYEXR_PIXELTYPE_HALF ? 2 : 4;
+        const uint64_t chunkTexels = std::max<uint64_t>(uint64_t(w) * 32, header.tiled ? uint64_t(std::max(header.tile_size_x, 0)) * uint64_t(std::max(header.tile_size_y, 0)) : 0);
+        const uint64_t slack = chunkTexels * filePerPixel + 65536;
+        if (slack > (uint64_t(1) << 30)) {
+            error = "The EXR's tiles are too big";
+            return false;
+        }
+        const size_t fileSize = bytes.size();
+        bytes.resize(fileSize + size_t(slack), 0);
         EXRImage image;
         InitEXRImage(&image);
         err = nullptr;
-        if (LoadEXRImageFromMemory(&image, &header, bytes.data(), bytes.size(), &err) != TINYEXR_SUCCESS) {
+        if (LoadEXRImageFromMemory(&image, &header, bytes.data(), fileSize, &err) != TINYEXR_SUCCESS) {
             error = std::string("Can't read the EXR") + (err ? std::string(": ") + err : "");
             if (err) FreeEXRErrorMessage(err);
             return false;
