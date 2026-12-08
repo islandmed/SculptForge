@@ -484,6 +484,39 @@ presets you saved: type a name and **Save preset**, and it is kept in the Librar
 file. For scripts and the AI: `noise_apply type=ridges scale=60 strength=0.25 detail=3`, and `mask_by_noise` with the
 same settings (`unmask=true` to unmask); `curve="0,0;0.5,0.8;1,1"` sets the curve.
 
+### Displacement maps
+
+**Tool > Reshape > Apply Displacement Map...** moves the active Part along its normals by a height map read through the
+Part's UVs, as one undo step. The Part needs UVs (**UV Editor > Unwrap**) and no micro level. Choose the map
+(PNG, OpenEXR or TIFF; JPG, BMP and TGA as 8-bit), then set:
+
+| Setting | What it does |
+|---|---|
+| **Strength** | How far a white texel moves the surface from the midlevel, in scene units (default 2 % of the Part's size; below 0 it goes inside out). |
+| **Midlevel** | The texel value that does not move the surface: 0.5 (default), or 0 for a 0 to 1 map that only rises. |
+
+The height is (texel - midlevel) x strength. 8- and 16-bit PNG and TIFF, and half or full float EXR and TIFF, are read
+at their own bit depth, so a 16-bit map doesn't step and a float map keeps its own range. A vertex that lies on a UV seam
+takes the average of what its corners read, so a seam doesn't open. The mask holds (a masked vertex stays put, a half
+masked one moves half as far) and hidden faces stay.
+
+**UDIM sets:** put `<UDIM>` in the file name (`rock.<UDIM>.exr`), or give one tile's file (`rock.1001.exr`) when the Part's
+UVs span more than one tile: each tile reads its own map, one at a time. A tile whose file can't be read stays flat and
+the message says so.
+
+**Big maps:** 16K (16384) and 32K (32768) maps are held at their own bit depth in tiles, never as a float copy: a 16K
+16-bit map takes 512 MB and a 16K float map 1 GB of memory, a 32K one four times that. A map that doesn't fit the free
+memory is refused before it is read, with the size it needs; 32K maps want a computer with 16 GB of memory or more. An
+EXR is decoded with all its channels at once, so save a big height map as a one-channel EXR (or a 16-bit PNG or TIFF).
+TIFF may be uncompressed or LZW, Deflate or PackBits compressed, in strips or tiles, with 8, 16 or 32 bits a sample
+(BigTIFF too); a colour TIFF is read as its brightness.
+
+**A mesh too coarse for the map:** a vertex shows one texel, so a map needs about two triangles per texel to show all of
+its detail. When the Part has far fewer, the message says how many it would need and how many **Subdivide** levels get
+closer (a window button, **Subdivide first**, undoes the displacement and subdivides once). The map is still applied.
+
+From a script or the AI: `displace_map path=rock.png strength=0.3 midlevel=0.5`, with `udim=true` to force a UDIM set.
+
 ## Strokes
 
 The stroke type decides how cursor movement becomes brush dabs. Choose it from the **Stroke** tile on the left
@@ -665,9 +698,12 @@ Each is made once, the first time a brush uses it (a fraction of a second), and 
 To use your own image:
 
 1. Click **Load image...** in the alpha picker or **Sculpt > Alpha**.
-2. Choose a PNG, OpenEXR, JPG, BMP, TGA, PSD or GIF. Colour images are converted to grayscale. 16-bit PNGs and EXRs
+2. Choose a PNG, OpenEXR, TIFF, JPG, BMP, TGA, PSD or GIF. Colour images are converted to grayscale. 16-bit PNGs and EXRs
    (half or full float) keep their full precision, so smooth height maps don't step; an EXR whose values run outside
-   0 to 1 is stretched to its own lowest and highest values. Images are used at up to 2048 pixels a side.
+   0 to 1 is stretched to its own lowest and highest values. Images up to 32768 pixels a side load: the brush reads the picture at its full size and bit depth (a greyscale
+   16-bit image takes 2 bytes a pixel in memory, 16K is 512 MB; one that doesn't fit the free memory is refused with the size
+   it needs), while the picker's preview and the GPU use a smaller copy. Over 2048 pixels the first channel is used, so save it
+   as greyscale. TIFF files load too.
 3. Turn on **Invert loaded image** *before* loading if your image is white where it should have no effect.
 
 Images you keep in the `Alphas` folder of your Library library (Documents/SculptForge/Alphas by default)

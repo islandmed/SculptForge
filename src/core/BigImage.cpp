@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/BigImage.h"
+#include "core/BigImageFormats.h"
 
 #include <algorithm>
 #include <array>
@@ -675,7 +676,12 @@ std::unique_ptr<BigImageReader> openBigImage(const std::string& path, std::strin
         return size_t(in->file.gcount());
     };
     if (std::memcmp(magic, "\x89PNG", 4) == 0) return PngReader::open(std::move(src), error, limits);
-    error = "Unsupported image format (a PNG is expected)";
+    in->file.close(); // (the EXR and TIFF readers open the file themselves)
+    if (auto r = openExrBigImage(path, error, limits)) return r;
+    if (!error.empty()) return nullptr;
+    if (auto r = openTiffBigImage(path, error, limits)) return r;
+    if (!error.empty()) return nullptr;
+    error = "Unsupported image format (PNG, EXR and TIFF are read here)";
     return nullptr;
 }
 

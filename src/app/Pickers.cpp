@@ -59,7 +59,7 @@ constexpr float kHueStripW = 10.0f; // wide enough to read as a control next to 
 constexpr float kSwatchH = 30.0f;  // the main and second colour: the ones in use, clearly the biggest cells (Fenix: 18 px was too small)
 constexpr float kRecentMin = 20.0f; // a recent colour cell is never smaller than this (logical px); the row wraps instead
 
-const SDL_DialogFileFilter kAlphaFilters[] = {{"Images", "png;exr;jpg;jpeg;bmp;tga;psd;gif"}, {"All files", "*"}};
+const SDL_DialogFileFilter kAlphaFilters[] = {{"Images", "png;exr;tif;tiff;jpg;jpeg;bmp;tga;psd;gif"}, {"All files", "*"}};
 
 std::string lower(std::string s) {
     for (auto& c : s)

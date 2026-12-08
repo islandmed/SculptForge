@@ -35,6 +35,7 @@
 #include "core/PolyMode.h"
 #include "core/PolyOps.h"
 #include "core/Micro.h"
+#include "core/DisplaceMap.h"
 #include "core/Noise.h"
 #include "core/FigurePose.h"
 #include "core/Skeleton.h"
@@ -862,6 +863,7 @@ CommandRegistry::CommandRegistry() {
     registerDetailCommands(*this);           // detail_pass (core/DetailPass.cpp)
     registerDrapeCommands(*this);        // cloth_drape (Drape.cpp)
     registerDeformCommands(*this);       // deform_polish, deform_relax, deform_smooth, deform_balloon (Deform.cpp)
+    registerDisplaceCommands(*this);     // displace_map (DisplaceMap.cpp)
     registerNoiseCommands(*this);        // noise_apply (Noise.cpp; mask_by_noise is with the mask commands)
 
     add({"stroke",

@@ -18,6 +18,7 @@
 #include "app/Benches.h"
 #include "core/BakeImage.h"
 #include "core/BigImage.h"
+#include "core/BigImageFormats.h"
 #include "core/Document.h"
 #include "core/HidProbe.h"
 #include "core/Image.h"
@@ -194,6 +195,71 @@ std::vector<Reader> readers() {
                      probeExr(p, w, h, e);
                      loadExr(p, w, h, c, px, e, int64_t(1) << 22);
                  }});
+    // The big-image readers for EXR and TIFF (core/BigImageExr.cpp, BigImageTiff.cpp) through openBigImage: every row they
+    // give, and the tiled store takes a channel; limits keep each input quick. The TIFF seed is a 16-bit grey PackBits file.
+    auto bigRead = [](const std::string& p) {
+        std::string e;
+        BigImageLimits lim;
+        lim.maxSide = 4096;
+        lim.maxPixels = uint64_t(1) << 22;
+        if (auto r = openBigImage(p, e, lim)) {
+            TiledChannel t;
+            t.load(*r, 0, uint64_t(1) << 26, e);
+        }
+        if (auto r = openBigImage(p, e, lim)) forEachRow(*r, BigFormat::F32, 4, [](int, const void*) { return true; }, e);
+    };
+    r.push_back({"bigexr", "exr", false,
+                 [](const std::string& p, Bytes& s) {
+                     std::vector<float> px(9 * 7 * 3);
+                     for (size_t i = 0; i < px.size(); ++i) px[i] = float(i % 11) * 0.1f - 0.3f;
+                     return seedFrom(p, s, [&](std::string& e) { return saveExr(p, 9, 7, 3, px, e); });
+                 },
+                 bigRead});
+    r.push_back({"bigtiff", "tif", false,
+                 [](const std::string& p, Bytes& s) {
+                     const int w = 16, h = 8;
+                     auto le16 = [](Bytes& b, uint16_t v) { b.push_back(char(v & 255)); b.push_back(char(v >> 8)); };
+                     auto le32 = [&](Bytes& b, uint32_t v) { le16(b, uint16_t(v & 65535)); le16(b, uint16_t(v >> 16)); };
+                     Bytes data; // two strips of four rows, PackBits literal runs
+                     std::vector<uint32_t> off, cnt;
+                     for (int strip = 0; strip < 2; ++strip) {
+                         off.push_back(uint32_t(8 + data.size()));
+                         for (int row = 0; row < 4; ++row) {
+                             data.push_back(char(w * 2 - 1)); // a literal run of one row (32 bytes)
+                             for (int x = 0; x < w; ++x) le16(data, uint16_t((x * 4001 + (strip * 4 + row) * 977) & 65535));
+                         }
+                         cnt.push_back(uint32_t(8 + data.size()) - off.back());
+                     }
+                     if (data.size() & 1) data.push_back(0);
+                     Bytes b = {'I', 'I', 42, 0};
+                     const uint32_t ifd = uint32_t(8 + data.size());
+                     le32(b, ifd);
+                     b.insert(b.end(), data.begin(), data.end());
+                     const uint32_t arrays = ifd + 2 + 12 * 10 + 4; // strip offsets and counts follow the IFD
+                     auto entry = [&](uint16_t tag, uint16_t type, uint32_t n, uint32_t v) {
+                         le16(b, tag), le16(b, type), le32(b, n), le32(b, v);
+                     };
+                     le16(b, 10);
+                     entry(256, 4, 1, uint32_t(w));
+                     entry(257, 4, 1, uint32_t(h));
+                     entry(258, 3, 1, 16);
+                     entry(259, 3, 1, 32773);
+                     entry(262, 3, 1, 1);
+                     entry(273, 4, 2, arrays);
+                     entry(277, 3, 1, 1);
+                     entry(278, 4, 1, 4);
+                     entry(279, 4, 2, arrays + 8);
+                     entry(284, 3, 1, 1);
+                     le32(b, 0);
+                     le32(b, off[0]), le32(b, off[1]), le32(b, cnt[0]), le32(b, cnt[1]);
+                     return seedFrom(p, s, [&](std::string& e) {
+                         std::ofstream f(p, std::ios::binary);
+                         f.write(b.data(), std::streamsize(b.size()));
+                         if (!f) e = "write failed";
+                         return bool(f);
+                     });
+                 },
+                 bigRead});
     r.push_back({"glb", "glb", true,
                  [](const std::string& p, Bytes& s) {
                      return seedFrom(p, s, [&](std::string& e) { return saveGlb(p, seedMesh(), "Seed", e); });

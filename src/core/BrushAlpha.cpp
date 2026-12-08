@@ -3,6 +3,7 @@
 #include "core/BrushAlpha.h"
 
 #include "core/BakeImage.h"
+#include "core/BigImageFormats.h"
 #include "core/Commands.h"
 #include "core/CreatureSkin.h"
 #include "core/Sculpt.h"
@@ -669,6 +670,11 @@ float BrushAlpha::sample(float u, float v) const {
         v = wrap(v, tileY);
     }
     if (empty()) return brushFalloff(std::sqrt(u * u + v * v), 1.0f);
+    if (full) {
+        const float f = full->sample(u * 0.5f + 0.5f, 0.5f - v * 0.5f) * fullScale + fullBias;
+        const float c = std::clamp(f, 0.0f, 1.0f);
+        return inverted ? 1.0f - c : c;
+    }
     // Bilinear lookup; pixel centres span the -1..1 square.
     const float px = std::clamp((u * 0.5f + 0.5f) * float(width) - 0.5f, 0.0f, float(width - 1));
     const float py = std::clamp((0.5f - v * 0.5f) * float(height) - 0.5f, 0.0f, float(height - 1));
@@ -859,6 +865,20 @@ BrushAlpha BrushAlpha::fromImage(const Image& image, std::string name, bool inve
 bool BrushAlpha::fromFile(const std::string& path, std::string name, bool invert, BrushAlpha& out, std::string& error,
                           int maxSide) {
     int w = 0, h = 0;
+    {
+        int pw = 0, ph = 0, pc = 0;
+        std::string ignore;
+        std::string ext = std::filesystem::path(std::u8string(path.begin(), path.end())).extension().string();
+        for (char& ch : ext) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        if (probeBigImage(path, pw, ph, pc, ignore)) {
+            if (std::max(pw, ph) > 32768) {
+                error = "The image is too large (" + std::to_string(pw) + " x " + std::to_string(ph) + "; up to 32768 a side)";
+                return false;
+            }
+            if (std::max(pw, ph) > kAlphaFullFrom || ext == ".tif" || ext == ".tiff")
+                return fromBigFile(path, std::move(name), invert, out, error, maxSide);
+        }
+    }
     std::vector<float> grey;
     if (!loadGrey(path, w, h, grey, error)) return false;
     // Box-filtered down to maxSide, in floats (no 8-bit step).
@@ -878,6 +898,60 @@ bool BrushAlpha::fromFile(const std::string& path, std::string name, bool invert
             const float l = std::clamp(sum / float(std::max(cnt, 1)), 0.0f, 1.0f);
             a.values[size_t(y) * size_t(a.width) + size_t(x)] = invert ? 1.0f - l : l;
         }
+    a.path = path;
+    a.inverted = invert;
+    out = std::move(a);
+    return true;
+}
+
+bool BrushAlpha::fromBigFile(const std::string& path, std::string name, bool invert, BrushAlpha& out, std::string& error,
+                             int maxSide) {
+    std::shared_ptr<TiledChannel> ch = loadHeightChannel(path, error);
+    if (!ch) return false;
+    const int w = ch->width(), h = ch->height();
+    float scale = 1.0f, bias = 0.0f;
+    if (ch->depth() == TiledChannel::Depth::F32) { // a height map in its own units: lowest to 0, highest to 1
+        std::vector<float> lo(size_t(h), 0.0f), hi(size_t(h), 0.0f);
+        std::vector<uint8_t> any(size_t(h), 0);
+        poolFor(size_t(h), [&](size_t b, size_t e) {
+            for (size_t y = b; y < e; ++y)
+                for (int x = 0; x < w; ++x) {
+                    const float t = ch->texel(x, int(y));
+                    if (!std::isfinite(t)) continue;
+                    if (!any[y]) lo[y] = hi[y] = t, any[y] = 1;
+                    else lo[y] = std::min(lo[y], t), hi[y] = std::max(hi[y], t);
+                }
+        }, 16);
+        bool seen = false;
+        float l = 0.0f, u = 0.0f;
+        for (int y = 0; y < h; ++y)
+            if (any[size_t(y)]) l = seen ? std::min(l, lo[size_t(y)]) : lo[size_t(y)], u = seen ? std::max(u, hi[size_t(y)]) : hi[size_t(y)], seen = true;
+        if (seen && (l < 0.0f || u > 1.0f)) scale = 1.0f / std::max(u - l, 1e-12f), bias = -l * scale;
+    }
+    const int side = std::max(w, h), cap = std::clamp(maxSide, 8, 8192);
+    const int k = side > cap ? (side + cap - 1) / cap : 1;
+    BrushAlpha a;
+    a.name = std::move(name);
+    a.width = std::max(1, (w + k - 1) / k);
+    a.height = std::max(1, (h + k - 1) / k);
+    a.values.resize(size_t(a.width) * size_t(a.height));
+    poolFor(size_t(a.height), [&](size_t b, size_t e) {
+        for (size_t y = b; y < e; ++y)
+            for (int x = 0; x < a.width; ++x) {
+                double sum = 0.0;
+                int cnt = 0;
+                for (int yy = int(y) * k; yy < std::min(h, (int(y) + 1) * k); ++yy)
+                    for (int xx = x * k; xx < std::min(w, (x + 1) * k); ++xx, ++cnt) {
+                        const float t = ch->texel(xx, yy);
+                        sum += std::isfinite(t) ? t : 0.0f;
+                    }
+                const float l = std::clamp(float(sum / double(std::max(cnt, 1))) * scale + bias, 0.0f, 1.0f);
+                a.values[y * size_t(a.width) + size_t(x)] = invert ? 1.0f - l : l;
+            }
+    }, 8);
+    a.full = std::move(ch);
+    a.fullScale = scale;
+    a.fullBias = bias;
     a.path = path;
     a.inverted = invert;
     out = std::move(a);

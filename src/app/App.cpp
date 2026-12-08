@@ -4585,6 +4585,7 @@ void App::drawUi() {
         drawUvEditor();    // Tool > Texture Image > UV Editor (PanelUvEditor.cpp)
         drawGarments();    // Tool > Garments > Pattern (PanelGarments.cpp)
         drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
+        drawDisplaceWindow(); // Tool > Reshape > Displacement Map (PanelDisplace.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
         drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
     }

@@ -332,7 +332,7 @@ TEST(creature_skin_pack_micro_level_invariants) {
 }
 
 // Loader edges (review of #228): an RGBA EXR height map below zero with transparent pixels stretches over the pixels
-// that show and leaves the transparent ones at no effect; a size past 16384 is refused from the header, before the
+// that show and leaves the transparent ones at no effect; a size past 32768 is refused from the header, before the
 // pixels are read; a box-filtered size rounds up, so the last column and row aren't dropped.
 TEST(alpha_file_exr_edges) {
     const int w = 64, h = 4;
@@ -355,11 +355,11 @@ TEST(alpha_file_exr_edges) {
     CHECK(a.values[8] < 0.01f && a.values[size_t(w) - 1] > 0.99f); // the visible range is 0..1
     std::filesystem::remove(path);
 
-    std::vector<float> wide(size_t(16400) * 3, 0.5f);
+    std::vector<float> wide(size_t(32800) * 3, 0.5f);
     const std::string big = tempPath("sf_alpha_wide.exr");
-    CHECK(SaveEXR(wide.data(), 16400, 1, 3, 1, big.c_str(), &err) == 0);
+    CHECK(SaveEXR(wide.data(), 32800, 1, 3, 1, big.c_str(), &err) == 0);
     BrushAlpha b;
-    CHECK(!BrushAlpha::fromFile(big, "wide", false, b, error) && error.find("16384") != std::string::npos);
+    CHECK(!BrushAlpha::fromFile(big, "wide", false, b, error) && error.find("32768") != std::string::npos);
     std::filesystem::remove(big);
 
     const int odd = 3001;

@@ -12,6 +12,7 @@
 namespace sf {
 
 class CommandRegistry;
+class TiledChannel;
 
 // Grayscale stamp that shapes a brush's falloff ("alpha"). An empty
 // alpha is the plain round smoothstep falloff, so brushes behave exactly as
@@ -35,6 +36,13 @@ struct BrushAlpha {
     // finishCreature swaps it. A tile asked for as one (builtinPreview, the previews) is never pending.
     bool pending = false;
     bool tiled() const { return tileX > 1 || tileY > 1; }
+    // An image over kAlphaFullFrom px a side keeps its full resolution here at the file's own bit depth (core/BigImage.h; 16K at
+    // 16 bits is 512 MB, never a float copy): sample() and so every dab read it, while `values` (and width / height) stay the
+    // downscaled copy that the previews and the GPU use. Copies share it. Its texels are x fullScale + fullBias (a float map
+    // outside 0..1 is stretched to its own range), then inverted when `inverted`.
+    std::shared_ptr<const TiledChannel> full;
+    float fullScale = 1.0f, fullBias = 0.0f;
+    static constexpr int kAlphaFullFrom = 2048;
 
     bool empty() const { return values.empty(); }
     // u, v in brush-local -1..1 (v points up); 0 outside the stamp.
@@ -76,7 +84,10 @@ struct BrushAlpha {
     static BrushAlpha fromImage(const Image& image, std::string name, bool invert = false);
     // An image file as an alpha (path and inverted set), box-filtered to at most `maxSide` px: PNG (16-bit kept at
     // full precision), OpenEXR (half or float; values outside 0..1 are stretched to the image's own range), and JPG,
-    // BMP, TGA, PSD, GIF. False with `error` when the file can't be read.
+    // BMP, TGA, PSD, GIF. False with `error` when the file can't be read. Over 2048 px a side (up to 32K) the image is also kept
+    // at full resolution for sampling (`full`; first channel, so save it as greyscale), `maxSide` then only sizes `values`;
+    // one that does not fit the free memory is refused with the size it needs.
+    static bool fromBigFile(const std::string& path, std::string name, bool invert, BrushAlpha& out, std::string& error, int maxSide);
     static bool fromFile(const std::string& path, std::string name, bool invert, BrushAlpha& out, std::string& error,
                          int maxSide = 2048);
 };

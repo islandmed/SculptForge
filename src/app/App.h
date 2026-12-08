@@ -3310,6 +3310,20 @@ private:
         std::string preset;            // the preset picked last (its name)
     } noise_;
     static constexpr uint32_t kNoisePreviewKey = 0xFFFFFF02u; // its renderer slot (after the Boolean and Tube previews')
+    // Tool > Reshape > Displacement Map (PanelDisplace.cpp, core/DisplaceMap.h): the window picks the map, strength and midlevel.
+    struct DisplaceUi {
+        bool open = false;
+        std::string path;
+        float strength = 0.0f; // scene units; 0 = not set yet (2% of the Part's size when the window opens)
+        float midlevel = 0.5f;
+        std::string note;      // what the last Apply did (or why not)
+        bool coarse = false;   // the last Apply warned that the mesh is too coarse
+        std::string mapInfo, mapInfoPath; // "16384 x 16384, 16-bit" for mapInfoPath
+    } displace_;
+    std::string pendingDisplacePath_; // set by the file dialog thread (under alphaMutex_)
+    static void SDLCALL onDisplaceChosen(void* userdata, const char* const* files, int filter);
+    void drawDisplaceSection();
+    void drawDisplaceWindow();
     void drawNoiseSection();
     void drawNoiseWindow();
     void updateNoisePreview();   // syncScene: the preview copy and its noise up to date (or dropped)

@@ -316,6 +316,7 @@ void App::drawDeformationContents() {
     drawDeformSize();  // PanelDeform.cpp
     drawDeformStack();
     drawNoiseSection();  // PanelNoise.cpp (Make Noise opens the Noise window)
+    drawDisplaceSection(); // PanelDisplace.cpp (Apply Displacement Map opens its window)
     drawDeformPlugins(); // PanelPlugins.cpp
 }
 
