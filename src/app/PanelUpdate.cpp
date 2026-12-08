@@ -487,12 +487,12 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
             ImGui::TextDisabled("%s", tr("It installs when you quit."));
             if (ImGui::Button(tr("Restart now##update.restart"))) restartIntoUpdate();
             ImGui::SameLine();
-            if (ImGui::Button(tr("Hide##update.hide"))) close = true;
+            if (ui::DismissButton(tr("Hide##update.hide"))) close = true;
             return true;
         }
         if (accentButton(tr("Restart now##update.restart"))) restartIntoUpdate();
         ImGui::SameLine();
-        if (ImGui::Button(tr("Later##update.later"))) installAtQuit_ = true;
+        if (ui::DismissButton(tr("Later##update.later"))) installAtQuit_ = true;
         ui::HelpText("Later", nullptr, "Install it when you quit SculptForge; the next start is the new version.",
                      "Update banner");
         return true;

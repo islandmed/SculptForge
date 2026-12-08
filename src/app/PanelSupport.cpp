@@ -217,6 +217,15 @@ void App::offerFirstRunLanguage(std::string_view osTag) {
     languageUnsaved_ = true; // (the first autosave look would take it for what was on disk)
 }
 
+// Fingers on a tablet or phone: Android, iPad, or a UI test that fakes a touch screen (touch_display).
+bool App::touchLayout() const {
+#if defined(__ANDROID__) || defined(SF_IOS)
+    return true;
+#else
+    return touchDisplay_.w > 0;
+#endif
+}
+
 // Fingers: Android, or a UI test that fakes an Android screen (touch_display).
 bool App::touchSizeControls() const {
 #ifdef __ANDROID__
@@ -303,7 +312,7 @@ void App::drawLanguageBar(const CanvasRect& c) {
             open = false;
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr("Got it##languagebar"))) open = false;
+        if (ui::DismissButton(tr("Got it##languagebar"))) open = false;
         // (English on purpose, whatever the language: someone who can't read the line above can read this one)
         const std::string english = std::string("SculptForge is in ") + languageName(languageBarFor_) +
                                     ". Preferences > Interface > Language changes it.";
@@ -424,6 +433,7 @@ void App::drawSupportUi() {
             const float pad = ImGui::GetStyle().FramePadding.y, fs = ImGui::GetFontSize();
             welcomeXRect_ = ImVec4(wp.x + ws.x - pad - fs, wp.y + pad, wp.x + ws.x - pad, wp.y + pad + fs); // (ImGui's close button)
         }
+        ui::TitleCloseHit(&showWelcome_); // (fingers: ImGui's X is a font size square taking only its middle half: 44 px round it)
         if (fit < 1.0f) ImGui::SetWindowFontScale(fit);
         if (welcomeOpen) {
             if (sheet) ImGui::BeginChild("##welcome.body", ImVec2(0.0f, -footerH), ImGuiChildFlags_None, ImGuiWindowFlags_None);
@@ -578,7 +588,7 @@ void App::drawSupportUi() {
                 if (ImGui::Button(tr(support), ImVec2(0.0f, btnH))) showSupportCard(SupportCardReason::Manual); // (store: its window)
                 ImGui::SameLine();
             }
-            if (ImGui::Button(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;
+            if (ui::DismissButton(tr("Close##welcome"), ImVec2(0.0f, btnH))) showWelcome_ = false;
             welcomeCloseRect_ = ImVec4(ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y);
         }
         ImGui::End();
@@ -597,6 +607,7 @@ void App::drawSupportUi() {
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::New);
+            ui::TitleCloseHit(&open);
             ImGui::TextWrapped("%s", tr("Neutral grey panels with one orange accent, and the SculptForge layout: menus by task, a "
                                "status bar and a one-row tool shelf. Your layout stays as it is unless you try it."));
             ImGui::Spacing();
@@ -621,6 +632,7 @@ void App::drawSupportUi() {
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::Info);
+            ui::TitleCloseHit(&open);
             ImGui::TextWrapped("%s", tr("On a dense scan with micro levels, big brushes now keep up with the pen and the view turns "
                                "smoothly right after a stroke."));
             ImGui::Spacing();
@@ -635,7 +647,7 @@ void App::drawSupportUi() {
                 open = false;
             }
             ImGui::SameLine();
-            if (ImGui::Button(tr("Got it##bigmesh"))) open = false;
+            if (ui::DismissButton(tr("Got it##bigmesh"))) open = false;
         }
         ImGui::End();
         if (!open) bigMeshTipOpen_ = false;

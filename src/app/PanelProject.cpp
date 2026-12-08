@@ -1131,12 +1131,12 @@ void App::drawProjectPopups() {
         }
         ImGui::Spacing();
         const float w = 110.0f * uiScale_;
-        if (ImGui::Button(tr("Restore"), ImVec2(w, 0))) {
+        if (ImGui::Button(tr("Restore"), ImVec2(w, ui::TouchHit(0.0f)))) { // (as tall as Discard: a finger)
             ImGui::CloseCurrentPopup();
             restoreAutosave();
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr("Discard"), ImVec2(w, 0))) {
+        if (ui::DismissButton(tr("Discard"), ImVec2(w, 0))) {
             ImGui::CloseCurrentPopup();
             std::error_code ec;
             std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
@@ -1295,7 +1295,7 @@ void App::drawUpdateBanner() {
                 if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
                 ImGui::SameLine();
             }
-            if (ImGui::Button(tr("Later"))) close = true;
+            if (ui::DismissButton(tr("Later"))) close = true;
             ImGui::SameLine();
             if (ImGui::Button(tr("Skip this version"))) {
                 updateSkipped_ = u.version;

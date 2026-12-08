@@ -332,11 +332,10 @@ void App::drawSupportCard() {
     {
         const float d = 34.0f * k;
         const ImVec2 c0(b.x - 18.0f * k - d, a.y + 18.0f * k);
-        ImGui::SetCursorScreenPos(c0);
-        ImGui::InvisibleButton("Close##card.close", ImVec2(d, d));
+        const ImVec2 c = ui::OnScreen(ImVec2(c0.x + d * 0.5f, c0.y + d * 0.5f), d); // (a card wider than a phone: its X stays on screen)
+        ui::DismissHit("Close##card.close", c, ImVec2(d, d)); // (a finger's 44 px, round the same circle)
         const bool hot = ImGui::IsItemHovered();
         if (ImGui::IsItemClicked()) closeSupportCard();
-        const ImVec2 c(c0.x + d * 0.5f, c0.y + d * 0.5f);
         dl->AddCircleFilled(c, d * 0.5f, tc(hot ? raised : bg, 0.85f * A));
         dl->AddCircle(c, d * 0.5f, tc(line, (hot ? 0.40f : 0.20f) * A), 0, hair);
         const float x = 6.0f * k;
@@ -470,11 +469,14 @@ void App::drawSupportCard() {
         if (underline || hot) dl->AddLine(ImVec2(at.x, at.y + ts.y), ImVec2(at.x + ts.x, at.y + ts.y), tc(hot ? ink : c, 0.55f * fa), hair);
         return ImGui::IsItemClicked();
     };
-    auto pill = [&](const char* label, const char* id, ImVec2 c0, float extra) { // a secondary button; returns hovered, clicked
+    auto pill = [&](const char* label, const char* id, ImVec2 c0, float extra, bool dismiss = false) { // a secondary button; returns hovered, clicked
         const ImVec2 ls = paint.measure(boldUi, 15.0f, label);
         const ImVec2 c1(c0.x + ls.x + 44.0f * k + extra, fy + 19.0f * k);
-        ImGui::SetCursorScreenPos(c0);
-        ImGui::InvisibleButton(id, ImVec2(c1.x - c0.x, c1.y - c0.y));
+        if (dismiss) ui::DismissHit(id, ImVec2((c0.x + c1.x) * 0.5f, (c0.y + c1.y) * 0.5f), ImVec2(c1.x - c0.x, c1.y - c0.y));
+        else {
+            ImGui::SetCursorScreenPos(c0);
+            ImGui::InvisibleButton(id, ImVec2(c1.x - c0.x, c1.y - c0.y));
+        }
         const bool hot = ImGui::IsItemHovered();
         dl->AddRectFilled(c0, c1, tc(hot ? theme::buttonHover : theme::button, 0.9f * fa), 19.0f * k);
         dl->AddRect(c0, c1, tc(line, (hot ? 0.40f : 0.18f) * fa), 19.0f * k, 0, hair);
@@ -506,7 +508,7 @@ void App::drawSupportCard() {
         const char* label = "Not now";
         const ImVec2 ls = paint.measure(boldUi, 15.0f, label);
         const ImVec2 c0(b.x - pad - ls.x - 44.0f * k, fy - 19.0f * k);
-        const auto [hot, hit] = pill(label, "Not now##card.later", c0, 0.0f);
+        const auto [hot, hit] = pill(label, "Not now##card.later", c0, 0.0f, true);
         later = hit;
         if (hot) ImGui::SetTooltip("%s", tr(launchAppealOn() ? kLaunchAppealCloseTip : "Nothing about memberships for a week."));
         const char* already = "I'm already a member";
@@ -834,7 +836,7 @@ void App::drawMemberCard() {
             const bool become = ImGui::Button(tr("Become a member##member_card.become"));
             ImGui::PopStyleColor(3);
             ImGui::SameLine();
-            const bool notNow = ImGui::Button(tr("Not now##member_card.not_now"));
+            const bool notNow = ui::DismissButton(tr("Not now##member_card.not_now"));
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr(launchAppealOn() ? kLaunchAppealCloseTip : "Nothing about memberships for a week."));
             ImGui::SameLine();
@@ -903,7 +905,7 @@ void App::drawAppealCard() {
         const bool become = ImGui::Button(tr("Become a member##appeal.become"));
         ImGui::PopStyleColor(3);
         ImGui::SameLine();
-        const bool notNow = ImGui::Button(tr("Not now##appeal.not_now"));
+        const bool notNow = ui::DismissButton(tr("Not now##appeal.not_now"));
         ImGui::EndGroup();
         if (become) openSupportPage("in-app-appeal");
         if (become || notNow) appealOpen_ = false; // (its version was recorded as it showed: once per version)
