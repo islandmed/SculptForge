@@ -895,11 +895,19 @@ void App::drawMemberCard() {
             const bool become = ImGui::Button(tr("Become a member##member_card.become"), wide);
             ImGui::PopStyleColor(3);
             if (!phone) ImGui::SameLine();
+            if (phone) { // (an outline: the secondary buttons read as buttons on the card's surface)
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Border, theme::u32(theme::text, 0.30f));
+            }
             const bool notNow = ui::DismissButton(tr("Not now##member_card.not_now"), wide);
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr(launchAppealOn() ? kLaunchAppealCloseTip : "Nothing about memberships for a week."));
             if (!phone) ImGui::SameLine();
             const bool already = ImGui::Button(tr("I'm already a member##member_card.already"), wide);
+            if (phone) {
+                ImGui::PopStyleColor();
+                ImGui::PopStyleVar();
+            }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Sign in with GitHub (the member builds' sign-in): no more cards."));
             { // the fine print: the membership terms (refunds, cancelling), a quiet link after the buttons (or under them)
                 const char* terms = tr("Terms & refunds##member_card.terms");
@@ -968,7 +976,15 @@ void App::drawAppealCard() {
         const bool become = ImGui::Button(tr("Become a member##appeal.become"), wide);
         ImGui::PopStyleColor(3);
         if (!phone) ImGui::SameLine();
+        if (phone) { // (an outline: it reads as a button on the card's surface)
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+            ImGui::PushStyleColor(ImGuiCol_Border, theme::u32(theme::text, 0.30f));
+        }
         const bool notNow = ui::DismissButton(tr("Not now##appeal.not_now"), wide);
+        if (phone) {
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+        }
         ImGui::EndGroup();
         if (become) openSupportPage("in-app-appeal");
         if (become || notNow) appealOpen_ = false; // (its version was recorded as it showed: once per version)

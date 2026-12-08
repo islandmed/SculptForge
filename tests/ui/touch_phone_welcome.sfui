@@ -1,0 +1,41 @@
+# cold
+# The welcome window on a phone (input 12-07: "7 px text, a tiny desktop window" became a real phone layout). touch_display fakes the
+# touch layout; at 390x844, 360x780 and 844x390 the window fills the screen at the touch UI scale (text >= 14 px, no shrinking), its
+# rows wrap instead of running off the right edge, every control it files is whole inside the window and at least 44 px, the body
+# scrolls with a finger and Close is always in view. CMake runs this at those three sizes.
+run ui_look look=classic layout=classic
+touch_display 390 844 100
+run new_sphere subdivisions=3
+wait 0.5
+key f3
+type "##Command palette" "welcome"
+key enter
+wait_idle 10
+expect_value welcome_open == 1
+expect_value welcome_text_px >= 14
+expect_value welcome_outside_px == 0
+expect_value welcome_overflow_px == 0
+expect_value welcome_x_hidden_px == 0
+expect_value welcome_close_hidden_px == 0
+expect_value dismiss_min_px >= 44
+expect_value dismiss_outside_px == 0
+shot welcome-top
+# The body scrolls under a finger (more below the fold than fits), and the rest of it is reachable.
+touch_drag_at 0.5 0.7 0.5 0.2
+wait_idle 5
+expect_value welcome_scrolled_px > 0
+shot welcome-scrolled
+expect_value welcome_close_hidden_px == 0
+# One tap on Close puts it away.
+touch_tap "Close##welcome"
+wait 0.3
+expect_value welcome_open == 0
+
+# And on the X, a finger's width off its middle.
+key f3
+type "##Command palette" "welcome"
+key enter
+wait_idle 10
+expect_value welcome_open == 1
+touch_tap_welcome_x -16 12
+expect_value welcome_open == 0
