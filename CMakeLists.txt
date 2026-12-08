@@ -734,6 +734,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelAiLink.cpp
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
+    src/app/PanelPhoneSheet.cpp
     src/app/PanelStoreMembership.cpp
     src/app/PanelMemberSignin.cpp
     src/app/PanelLaunchAppeal.cpp
@@ -1712,7 +1713,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_dismiss(_appeal)?\\.sfui$") # (an iPad's two shapes and a phone, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards)\\.sfui$") # (an iPad's two shapes and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
@@ -2009,6 +2010,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(touch_dismiss_phone touch_dismiss --size 390x844)
     sculptforge_ui_test(touch_dismiss_appeal_landscape touch_dismiss_appeal --size 1366x1024)
     sculptforge_ui_test(touch_dismiss_appeal_portrait touch_dismiss_appeal --size 1024x1366)
+    # The first-run cards are a sheet on a phone: every control inside the window, at least 44 px, Not now / Close / Maybe later work.
+    sculptforge_ui_test(touch_phone_cards_390 touch_phone_cards --size 390x844)
+    sculptforge_ui_test(touch_phone_cards_360 touch_phone_cards --size 360x780)
+    sculptforge_ui_test(touch_phone_cards_landscape touch_phone_cards --size 844x390)
     if(TEST ui_hardware_tier)
       set_tests_properties(ui_hardware_tier ui_hardware_tier_2880 ui_hardware_tier_panel_1440 ui_hardware_tier_panel_2880 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
@@ -2029,7 +2034,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_member_signin_gate PROPERTIES LABELS ui TIMEOUT 300)
     endif()
     if(TEST ui_tier_card_click)
-      set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 ui_touch_dismiss_ipad_landscape ui_touch_dismiss_ipad_portrait ui_touch_dismiss_phone PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+      set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 ui_touch_dismiss_ipad_landscape ui_touch_dismiss_ipad_portrait ui_touch_dismiss_phone ui_touch_phone_cards_390 ui_touch_phone_cards_360 ui_touch_phone_cards_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
     # One Alpha palette in the Classic and the SculptForge layout: the same controls reachable (tests/ui/alpha_layouts.sfui,
     # MasterFULL on Discord: Stencil's Adjust and Tile), at 1440 px of UI and at 200 % (2880 px).

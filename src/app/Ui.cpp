@@ -676,6 +676,13 @@ void SetTouchLayout(bool touch) { g_touchLayout = touch; }
 bool TouchLayout() { return g_touchLayout; }
 float TouchHit(float visual) { return g_touchLayout ? std::max(visual, kMinTouchTarget) : visual; }
 
+float CloseGlyphHalf(float half, float uiScale) { return g_touchLayout ? std::max(half, 8.0f * uiScale) : half; }
+
+void DrawCloseGlyph(ImDrawList* dl, ImVec2 c, float half, ImU32 col, float weight) {
+    dl->AddLine(ImVec2(c.x - half, c.y - half), ImVec2(c.x + half, c.y + half), col, weight);
+    dl->AddLine(ImVec2(c.x - half, c.y + half), ImVec2(c.x + half, c.y - half), col, weight);
+}
+
 ImVec2 OnScreen(ImVec2 c, float visual) {
     if (!g_touchLayout) return c;
     const ImVec2 view = ImGui::GetIO().DisplaySize;
@@ -736,6 +743,8 @@ void TitleCloseHit(bool* open) {
         bool hovered = false, held = false;
         if (ImGui::ButtonBehavior(bb, id, &hovered, &held)) *open = false;
     }
+    // (ImGui's own X is about 15 px across: a bigger one over it, same centre and colour, so it reads on a finger layout too)
+    DrawCloseGlyph(w->DrawList, c, CloseGlyphHalf(0.0f, uiScale()), ImGui::GetColorU32(ImGuiCol_Text), std::max(1.5f, uiScale() * 1.2f));
     ImGui::PopClipRect();
     fileDismiss(bb.Min, bb.Max);
 }

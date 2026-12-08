@@ -56,6 +56,11 @@ bool GlyphButton(const char* id, const char* glyph, ImVec2 size);
 inline constexpr float kMinTouchTarget = 44.0f;
 void SetTouchLayout(bool touch); // App sets it each frame: Android, iPad, or a UI test's touch_display
 bool TouchLayout();
+// The X glyph of a dismiss control: on fingers at least 8 x the UI scale from the centre to an arm's end (24 px across at 150 %),
+// so it reads as a close button as well as taking a tap; `half` as given on a mouse layout (owner 12-07: "super tiny").
+float CloseGlyphHalf(float half, float uiScale);
+// Two diagonal strokes of `half` round `centre` (the cards' X).
+void DrawCloseGlyph(ImDrawList* drawList, ImVec2 centre, float half, ImU32 col, float weight);
 // A control centre kept inside the window on finger layouts: a card scaled to fit a phone (App::... min scale) can be wider than the
 // screen, and its X at the card's corner would then be off screen. Mouse layouts: as given.
 ImVec2 OnScreen(ImVec2 centre, float visual);

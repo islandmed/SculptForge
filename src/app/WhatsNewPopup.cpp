@@ -240,6 +240,74 @@ void App::drawWhatsNew() {
     }
     if (t < 1.0f || pop.closing) redrawIn(0.0); // animated while it opens and closes (then while a card's hover eases)
 
+    if (phoneCards()) { // a phone's window: the sheet (PhoneSheet.h), the same actions through the same handlers
+        const whatsnew::Version& v = pop.version;
+        bool notes = false, discord = false, membership = false;
+        int tried = -1;
+        PhoneSheet sheet;
+        sheet.popup = kPopup;
+        sheet.eyebrow = "SCULPTFORGE " + v.version + (!v.date.empty() && v.date != "unreleased" ? "  " + v.date : "");
+        sheet.title = pop.title;
+        sheet.body = [&] {
+            const float rowH = ui::TouchHit(0.0f);
+            if (!v.tagline.empty()) {
+                ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+                ImGui::TextWrapped("%s", v.tagline.c_str());
+                ImGui::PopStyleColor();
+            }
+            for (size_t i = 0; i < v.cards.size(); ++i) {
+                const whatsnew::Card& c = v.cards[i];
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
+                ImGui::TextWrapped("%s", c.title.c_str());
+                ImGui::PopFont();
+                ImGui::TextWrapped("%s", c.line.c_str());
+                if (c.action.empty()) continue;
+                const std::string id = std::string(isGuideAction(c.action) ? "Read more" : "Try it") + "##whats_new.try." + std::to_string(i);
+                if (ImGui::Button(id.c_str(), ImVec2(0.0f, rowH))) tried = int(i);
+            }
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            if (kSiteMembershipShown && pop.memberNote) {
+                ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+                ImGui::TextWrapped("%s", tr(kWhatsNewMemberNote));
+                ImGui::PopStyleColor();
+                membership = ImGui::Button((std::string(tr(kWhatsNewMemberLink)) + "##whats_new.membership").c_str(), ImVec2(0.0f, rowH));
+            }
+            notes = ImGui::Button(std::string("Full release notes##whats_new").c_str(), ImVec2(0.0f, rowH));
+            discord = ImGui::Button((std::string(tr("Join the Discord")) + "##whats_new").c_str(), ImVec2(0.0f, rowH));
+            if (pop.more > 0) {
+                const std::string label = "and " + std::to_string(pop.more) + " more improvement" + (pop.more == 1 ? "" : "s") + "##whats_new.more";
+                notes |= ImGui::Button(label.c_str(), ImVec2(0.0f, rowH));
+            }
+        };
+        sheet.buttons = {{"Close##whats_new", false}};
+        const int r = drawPhoneSheet(sheet);
+        pop.lastDrawnFrame = -1; // (the painted card's lost-frame check doesn't apply to the sheet)
+        pop.minContrast = 21.0f;
+        pop.overflow = 0.0f;
+        if (!pop.closing) {
+            if (tried >= 0) {
+                const std::string action = v.cards[size_t(tried)].action;
+                closeWhatsNew();
+                runWhatsNewAction(action);
+            } else if (notes) {
+                guide_.open("whats-new.md");
+                closeWhatsNew();
+            } else if (membership) {
+                openSupportPage("whats-new");
+            } else if (discord) {
+                openDiscordPage();
+            } else if (r == 0 || r == kPhoneSheetClose) {
+                closeWhatsNew();
+            }
+        }
+        return;
+    }
+
     // What's New is the New role (Theme.h): the SculptForge orange in every look (the look's accent with Pop-up colours off).
     const ImVec4 bg = theme::shellBg, cardBg = theme::panelBg, raised = theme::header,
                  accent = theme::rolePopups ? theme::edge(theme::Role::New) : theme::accent;
@@ -383,7 +451,7 @@ void App::drawWhatsNew() {
     // Close (top right).
     bool close = false;
     {
-        const float d = 32.0f * k;
+        const float d = ui::TouchHit(32.0f * k); // (a finger: the circle is the tap area)
         const ImVec2 c0(b.x - 20.0f * k - d, a.y + 20.0f * k);
         const ImVec2 c = ui::OnScreen(ImVec2(c0.x + d * 0.5f, c0.y + d * 0.5f), d); // (a card wider than a phone: its X stays on screen)
         ui::DismissHit("Close##whats_new.x", c, ImVec2(d, d)); // (a finger's 44 px, round the same circle)
@@ -391,9 +459,7 @@ void App::drawWhatsNew() {
         close |= ImGui::IsItemClicked();
         dl->AddCircleFilled(c, d * 0.5f, tc(hot ? raised : bg, 0.9f * A));
         dl->AddCircle(c, d * 0.5f, tc(line, (hot ? 0.40f : 0.18f) * A), 0, hair);
-        const float x = 5.5f * k;
-        dl->AddLine(ImVec2(c.x - x, c.y - x), ImVec2(c.x + x, c.y + x), tc(ink, (hot ? 1.0f : 0.75f) * A), 1.6f * k);
-        dl->AddLine(ImVec2(c.x - x, c.y + x), ImVec2(c.x + x, c.y - x), tc(ink, (hot ? 1.0f : 0.75f) * A), 1.6f * k);
+        ui::DrawCloseGlyph(dl, c, ui::CloseGlyphHalf(5.5f * k, uiScale_), tc(ink, (hot ? 1.0f : 0.75f) * A), 1.6f * k);
     }
 
     // Keyboard: Tab / arrows move between the cards, Enter or Space tries the focused one, Esc closes.
