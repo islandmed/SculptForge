@@ -827,6 +827,58 @@ size_t foldedPairs(const Mesh& m) {
                    "Tendril: the long pull grew the mesh from %zu to %zu triangles", trianglesBefore, d.mesh.triangleCount());
         });
     }
+    // Tendril's cost (#204), for the perf bar: SF_TENDRIL_TIMING=1 pulls the session's long stroke on the 1.3M-triangle sphere (after the
+    // crossing, as the replay does, X symmetry) by hand, once per dab timed, with the refine pass off (DabParams::tendrilRefine) and on;
+    // 5 rounds each, per-dab ms: median of the rounds' means, the range of the means, the slowest dab of any round. Prints only.
+    addTest("tendril_pull_timing", [] {
+        if (!std::getenv("SF_TENDRIL_TIMING")) return;
+        StrokeFixture f = loadStrokeFixture("tendril_long");
+        if (const char* r = std::getenv("SF_TENDRIL_TIMING_R")) f.radius = float(std::atof(r));
+        for (bool refine : {false, true}) {
+            std::vector<double> means;
+            double slowest = 0.0;
+            size_t dabs = 0;
+            for (int round = 0; round < 5; ++round) {
+                Document d = denseSphere();
+                replayStrokes(d, nullptr, BrushType::Tendril, loadStrokeFixture("tendril_cross"));
+                const auto& pts = f.strokes[0].points;
+                const auto box = d.mesh.bounds();
+                const float diag = glm::length(box.extent());
+                auto project = [&](glm::vec3 p, RayHit& hit) {
+                    return surfaceRaycast(d.mesh, d.bvh, p - f.view * (glm::dot(p - box.center(), f.view) + diag), f.view, hit);
+                };
+                RayHit hit;
+                if (!project(pts.front(), hit)) continue;
+                d.sculptor.beginStroke(d.mesh, "timing");
+                DabParams p;
+                p.viewDir = f.view, p.radius = f.radius, p.strength = f.strength, p.tendrilRefine = refine;
+                glm::vec3 tip = hit.position;
+                const glm::vec3 offset = hit.position - pts.front();
+                double sum = 0.0;
+                for (size_t i = 1; i < pts.size(); ++i) {
+                    p.center = tip;
+                    p.strokeDelta = pts[i] + offset - tip;
+                    const auto t0 = std::chrono::steady_clock::now();
+                    d.sculptor.dab(d.mesh, d.bvh, BrushType::Tendril, p, kMirrorX);
+                    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                    sum += ms, slowest = std::max(slowest, ms);
+                    tip += p.strokeDelta;
+                }
+                if (refine && round == 0) {
+                    const DyntopoStats& st = d.sculptor.dynamicTopology().stats;
+                    std::printf("  (round 0 remesh: %zu splits %zu flips %zu collapses, region max %zu; gather %.0f split %.0f collapse %.0f flip %.0f relax %.0f finish %.0f ms)\n",
+                                st.splits, st.flips, st.collapses, st.maxRegion, st.gatherMs, st.splitMs, st.collapseMs, st.flipMs, st.relaxMs, st.finishMs);
+                }
+                d.undo.push(d.sculptor.endStroke());
+                dabs = pts.size() - 1;
+                means.push_back(sum / double(dabs));
+            }
+            std::sort(means.begin(), means.end());
+            if (!means.empty())
+                std::printf("  Tendril pull timing, refine %s: %zu dabs x %zu rounds, mean per dab median %.2f ms (range %.2f..%.2f), slowest dab %.1f ms\n",
+                            refine ? "on " : "off", dabs, means.size(), means[means.size() / 2], means.front(), means.back(), slowest);
+        }
+    });
     // Three pulls at random places and directions per sphere (seeded, X symmetry, Size 100; the last one three brush widths long):
     // the folds the last one leaves. Not zero (a few hundred remain in the worst case), but 3 % of what the unrefined pull folds.
     addTest("tendril_random_pulls_fold_little", [] {
