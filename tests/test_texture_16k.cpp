@@ -263,21 +263,22 @@ TEST(nightly_texture_16k_bench) {
         const double t0 = nowMs();
         CHECK(painter.begin(m));
         const double beginMs = nowMs() - t0;
-        double dabMs[3] = {0, 0, 0}, uploaded = 0;
+        double dabMs[3] = {0, 0, 0}, again[3] = {0, 0, 0}, uploaded = 0;
         const float radii[3] = {0.03f, 0.1f, 0.35f};
         for (int k = 0; k < 3; ++k) {
             DabParams p;
             p.radius = radii[k];
             p.strength = 0.5f;
             p.viewDir = glm::vec3(0, 0, -1);
-            for (int i = 0; i < 12; ++i) {
-                p.center = glm::normalize(glm::vec3(-0.15f + 0.025f * float(i), 0.2f, 1.0f));
-                m.texture->clearDirty();
-                const double d0 = nowMs();
-                painter.dab(m, bvh, p, glm::vec3(1, 0, 0), Symmetry{true, false, false});
-                dabMs[k] += nowMs() - d0;
-                if (k == 2) uploaded += double(textureUploadTexels(*m.texture));
-            }
+            for (int pass = 0; pass < 2; ++pass) // the second pass repeats the first path: its texel maps are cached
+                for (int i = 0; i < 12; ++i) {
+                    p.center = glm::normalize(glm::vec3(-0.15f + 0.025f * float(i), 0.2f, 1.0f));
+                    m.texture->clearDirty();
+                    const double d0 = nowMs();
+                    painter.dab(m, bvh, p, glm::vec3(1, 0, 0), Symmetry{true, false, false});
+                    (pass ? again : dabMs)[k] += nowMs() - d0;
+                    if (k == 2 && pass == 0) uploaded += double(textureUploadTexels(*m.texture));
+                }
         }
         UndoRecord rec;
         painter.end(rec);
@@ -295,7 +296,7 @@ TEST(nightly_texture_16k_bench) {
         CHECK(loadTextureFile(*back, png, err));
         const double loadS = (nowMs() - r0) / 1000.0;
         std::filesystem::remove(png);
-        std::printf("  %dK: %.0f | %.2f / %.2f / %.2f | %.2f | %.0f | %.1f / %.1f | %.0f\n", size / 1024, beginMs, dabMs[0] / 12.0, dabMs[1] / 12.0, dabMs[2] / 12.0,
+        std::printf("  %dK: %.0f | %.2f / %.2f / %.2f (cached maps %.2f / %.2f / %.2f) | %.2f | %.0f | %.1f / %.1f | %.0f\n", size / 1024, beginMs, dabMs[0] / 12.0, dabMs[1] / 12.0, dabMs[2] / 12.0, again[0] / 12.0, again[1] / 12.0, again[2] / 12.0,
                     uploaded / 12.0 / 1e6, layerMs, saveS, loadS, peakRssMb());
     }
 }
