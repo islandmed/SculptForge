@@ -464,9 +464,8 @@ void App::drawBakeContents() {
     ImGui::SetNextItemWidth(half);
     ui::TextureSizeCombo("##bakesize", &b.sizeChoice, [this, &b](int size) { return bakeSizeProblem(size, b.settings.maps); });
     ui::HelpText("Map size", nullptr,
-                 "Width and height of the maps: 1K, 2K (the default), 4K, 8K or 16K. Bake time and memory grow with the area "
-                 "(an 8K bake holds about 200 MB per map while it runs; 16K is four times that and only offered where the "
-                 "memory fits).",
+                 "Width and height of the maps: 1K, 2K (the default), 4K or 8K. Bake time and memory grow with the area "
+                 "(an 8K bake holds about 200 MB per map while it runs).",
                  kPath);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1);

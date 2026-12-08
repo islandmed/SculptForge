@@ -225,6 +225,7 @@ void sphericalUvsBench(Mesh& m) {
 } // namespace
 
 TEST(nightly_texture_16k_bench) {
+    if (!std::getenv("SF_TEXTURE_16K_BENCH")) return; // opt-in: a 16K texture takes seconds and gigabytes
     // What 16K costs against 2K: the first stroke (UV bins and coverage), ms per dab for a small and a big brush, the
     // texels a frame uploads, a layer's add + whole composite, the PNG export / import, peak memory (all measured).
     std::printf("  size: begin ms | dab ms (r 0.03 / 0.35) | Mtexels/dab | add layer + composite ms | PNG save / load s | peak RSS MB\n");

@@ -413,7 +413,7 @@ void App::drawTextureMapContents() {
     ui::ActionButton(*this, "texture.import", ImVec2(half, 0));
     ImGui::SameLine();
     if (g_exportJob) {
-        ImGui::ProgressBar(g_exportJob->progress->load(), ImVec2(half * 0.5f, 0), tr("Exporting..."));
+        ImGui::ProgressBar(g_exportJob->progress->load(), ImVec2(half * 0.5f, 0));
         ImGui::SameLine();
         if (ImGui::Button(tr("Cancel##texexport"), ImVec2(-1, 0))) g_exportJob->cancel->store(true);
     } else {
