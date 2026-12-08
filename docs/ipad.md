@@ -58,11 +58,15 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
 
 ## Membership
 
-The members-only build (`scripts/ios-build.sh ... --store`, CMake `SCULPTFORGE_STORE_BILLING` + `SCULPTFORGE_STORE_GATE`) needs
+Every build the scripts make is the members-only build (CMake `SCULPTFORGE_STORE_BILLING` + `SCULPTFORGE_STORE_GATE`, set by
+`scripts/ios-build.sh`) and needs
 a membership to sculpt, the same product rules as the Google Play build: a 7-day free trial, then Member monthly or yearly;
 cancelling ends access when the period you paid for ends; a refund ends it at the next check. Opening, saving and exporting
-your own files never wait for it. The default builds (dev installs, the team's TestFlight builds) have no gate until the
-owner switches it on (**Actions > iPad > Run workflow > the members-only build**, or `SF_IOS_STORE=1`).
+your own files never wait for it. The gate is on in the TestFlight
+build and the App Store build alike; the member code and the subscription both open it. Switches for dev and simulator builds
+only: `--no-store` (or `SF_IOS_STORE=0`; the CI smoke run uses it, and **Actions > iPad > Run workflow** has the "members-only
+build" box to untick) leaves out the gate and the sign-in, `--no-member-code` (or `SF_IOS_MEMBER_CODE=0`) leaves out the
+member code only (the App Review fallback: the subscription is then the only way in).
 
 - **Products** (subscription group "SculptForge Membership", created in App Store Connect by the owner; family sharing off,
   billing grace 3 days): `app.sculptforge.ipad.member.monthly` and `.yearly`, each with a free 7-day introductory offer.
@@ -123,6 +127,7 @@ command renews it, and the projects on the iPad stay):
 ```sh
 scripts/ios-install.sh --check   # lists what is missing: Xcode opened once, an Apple ID in Xcode, the iPad paired, Developer Mode
 scripts/ios-install.sh           # builds (Xcode, automatic signing with the Personal Team), installs and starts it
+scripts/ios-install.sh --no-store # the same without the membership gate (a dev install has no products to buy: "Membership", below)
 ```
 
 The owner's steps, once: install Xcode and open it (licence, components); Xcode > Settings > Accounts > add a separate free Apple ID (never the one the company's developer enrolment will use: the script refuses any paid team);

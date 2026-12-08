@@ -6,10 +6,11 @@
 # Connect, no secrets in the repo). Runs on a Mac with Xcode 16+ (the owner's iPad, docs/ipad.md "Your own iPad").
 #
 #   scripts/ios-install.sh --check                  what is still missing (Xcode, licence, Apple ID, iPad, Developer Mode)
-#   scripts/ios-install.sh [--device NAME|UDID] [--team ID] [--no-launch] [--store]
-#                                                   build, install, launch; --store: the members-only build (the paywall; its
-#                                                   products only load for the real bundle id: TestFlight, or Xcode with
-#                                                   packaging/ios/SculptForge.storekit, docs/ipad.md "Membership")
+#   scripts/ios-install.sh [--device NAME|UDID] [--team ID] [--no-launch] [--no-store]
+#                                                   build, install, launch; the members-only build (the paywall) is the
+#                                                   default, its products only load for the real bundle id (TestFlight, or Xcode
+#                                                   with packaging/ios/SculptForge.storekit, docs/ipad.md "Membership"): a dev
+#                                                   install of your own wants --no-store (no gate, no sign-in)
 #
 # A free provisioning profile lasts 7 days: run it again (the installed app and its projects stay) and the week restarts.
 # Signing needs the Mac's GUI session: over ssh the login keychain stays locked (errSecInternalComponent), so run this in
@@ -21,7 +22,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-check= device= team=${SF_APPLE_TEAM:-} launch=1 store=OFF code=ON
+check= device= team=${SF_APPLE_TEAM:-} launch=1 store=ON code=ON
 while [ $# -gt 0 ]; do
   case $1 in
     --check) check=1 ;;
@@ -29,6 +30,7 @@ while [ $# -gt 0 ]; do
     --team) team=$2; shift ;;
     --no-launch) launch= ;;
     --store) store=ON ;;
+    --no-store) store=OFF ;;
     --no-member-code) code=OFF ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac

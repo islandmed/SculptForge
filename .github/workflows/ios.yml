@@ -32,9 +32,9 @@ on:
         type: boolean
         default: false
       store:
-        description: 'The TestFlight build is the members-only build (StoreKit membership and the gate)'
+        description: 'The TestFlight build is the members-only build (StoreKit membership and the gate; untick: no gate, for a dev build)'
         type: boolean
-        default: false
+        default: true
       member_code:
         description: 'The members-only build also takes the member code (untick: in-app purchase only, the App Review fallback)'
         type: boolean
@@ -71,7 +71,7 @@ jobs:
           restore-keys: ccache-ios-sim.
       - name: Build
         shell: bash
-        run: scripts/ios-build.sh sim --tests --out build-ios-sim | tee app-path.txt
+        run: scripts/ios-build.sh sim --tests --no-store --out build-ios-sim | tee app-path.txt # (the smoke run has no paywall to get past)
       - name: Compiler cache (save)
         if: always()
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -194,7 +194,7 @@ jobs:
           DIST_PROFILE_B64: ${{ secrets.DIST_PROFILE_B64 }}
           TESTFLIGHT_TESTERS: ${{ secrets.TESTFLIGHT_TESTERS }}
           SF_IOS_MEMBER_CODE: ${{ inputs.member_code && '1' || '0' }}
-          SF_IOS_STORE: ${{ inputs.store && '1' || '0' }} # (scripts/ios-build.sh: the members-only build, docs/ipad.md "Membership")
+          SF_IOS_STORE: ${{ inputs.store && '1' || '0' }} # (scripts/ios-build.sh: the members-only build is the default, docs/ipad.md "Membership")
         run: |
           scripts/ios-testflight.sh --check
           scripts/ios-testflight.sh --build ${{ github.run_number }} | tee -a "$GITHUB_STEP_SUMMARY"
