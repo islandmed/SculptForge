@@ -463,6 +463,7 @@
 //                            tray_sheet (a tray is a bottom sheet: upright narrow window), canvas_height_pct, canvas_height
 //   home_indicator PX | off  the shell keeps PX window px clear at the bottom (the iPad's home indicator; the device reads it itself)
 //   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
+//   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
 //   expect_value dismiss_controls / dismiss_reachable / dismiss_min_px / dismiss_outside_px (the dismiss controls drawn now, how many lie whole in the window, the smallest side
 //                            of their hit areas: >= 44 on touch_display, and how far one reaches past the window)
 //   expect_value touch_fingers (fingers down now), welcome_close_hidden_px / welcome_x_hidden_px (how far the welcome's
@@ -1921,6 +1922,11 @@ double Demo::query(const std::string& name, bool& known) const {
         const float y1 = std::min(safe.y + safe.h, close ? w->InnerRect.Max.y : w->Pos.y + w->Size.y);
         const double out = std::max({double(x0 - r.x), double(y0 - r.y), double(r.z - x1), double(r.w - y1), 0.0});
         return std::ceil(out - 0.5);
+    }
+    if (name == "welcome_text_px") { // the welcome's text size on screen (a phone's window used to shrink it to a third)
+        const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
+        if (!w || !w->WasActive) return -1.0;
+        return std::floor(double(ImGui::GetFontSize() * w->FontWindowScale) + 0.5);
     }
     if (name == "welcome_outside_px" || name == "welcome_overflow_px") {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
