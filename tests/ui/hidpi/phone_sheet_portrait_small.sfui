@@ -1,0 +1,30 @@
+# An iPhone-shaped window held upright (390x844 points at the finger scale 150 %): as phone_sheet_portrait.sfui, a tray is a bottom sheet.
+run new_sphere subdivisions=3
+snapshot
+touch_display 390 844 100
+ui_scale auto
+expect_value shell_narrow == 1
+wait_idle 10
+shot closed
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value right_tray_shown == 1
+expect_value canvas_height_pct >= 55
+expect_value canvas_width > 100
+shot right
+touch_stroke 0.5 0.3 0.6 0.4
+expect_value stroking == 0
+expect_value moved_out > 0
+key ctrl+z
+touch_tap "##rightdivider"
+wait_idle 10
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value left_tray_shown == 1
+expect_value canvas_height_pct >= 55
+shot left
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value tray_sheet == 0
