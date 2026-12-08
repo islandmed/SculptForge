@@ -53,6 +53,8 @@ struct ShellGeometry {
     // press Tab over it, to bring that shelf back. Pen and touch have no Tab, so this is their way.
     CanvasRect shelfHandle[4];
     bool narrow = false;                // < 1280 logical px: one tray at a time, smaller tiles
+    bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
+                                        // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
     bool shelves = true;                // shelves and trays shown (Tab hides them)
     float scale = 1.0f;
 };
@@ -67,6 +69,10 @@ constexpr float kConsoleMinH = 100, kConsoleMaxH = 400, kNarrowWidth = 1280, kWi
 // A tray on a window narrower than kNarrowWidth is at most 40 % of it and never narrower than this (a phone held upright
 // is 360 logical px at 300 %: the tray, then the 3D view beside it).
 constexpr float kPhoneTrayMinW = 180;
+// Upright windows (taller than wide by this ratio) get trays as bottom sheets: at least this much of the window's height stays
+// the 3D view, the sheet is at least kSheetMinH tall (else columns), at most kSheetMaxH, with a handle strip of kSheetHandleH
+// above it (a finger's size), logical px.
+constexpr float kUprightRatio = 1.15f, kSheetCanvasShare = 0.55f, kSheetMinH = 150, kSheetMaxH = 460, kSheetHandleH = 18;
 
 // The bottom shelf for a Shelf tiles setting (UiLayout::shelfTiles): its height and its brush tiles' height and
 // width range (tiles shrink to the minimum, the same for every size, before the shelf scrolls), logical px.
@@ -99,6 +105,8 @@ struct ShellMetrics {
     float grow = 0.0f; // (internal) added to the bars' and shelves' sizes
     float windowW = 0.0f; // (internal) the whole window's width when laying out inside the gaps: narrow and the
                           // tray width follow the window, not the gap-inset span (#107)
+    float bottomInset = 0.0f; // window px the system keeps at the bottom (the iPad's home indicator): the shell ends above it
+    float windowH = 0.0f; // (internal) the same for the height: a bottom sheet's room follows the window
 };
 ShellMetrics sculptForgeMetrics(float gap); // the SculptForge layout: menus in the status bar, a one-row tool shelf
 

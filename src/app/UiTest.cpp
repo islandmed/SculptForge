@@ -458,6 +458,10 @@
 //   touch_tap_welcome_x      a tap on the welcome window's title-bar X
 //   finger_nav on|off|auto   Preferences > Input > Fingers navigate, pen sculpts (auto: on once a pen has been seen; resets that)
 //   android_back             Android's Back button (SDLK_AC_BACK) down and up
+//   window_size W H          the window turns (an iPad held the other way up): resized, then the app is told as on a rotation (a
+//                            stroke in flight ends, fingers let go, the view reframed); expect_value window_w, window_h,
+//                            tray_sheet (a tray is a bottom sheet: upright narrow window), canvas_height_pct, canvas_height
+//   home_indicator PX | off  the shell keeps PX window px clear at the bottom (the iPad's home indicator; the device reads it itself)
 //   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
 //   expect_value touch_fingers (fingers down now), welcome_close_hidden_px / welcome_x_hidden_px (how far the welcome's
 //                            Close button / X sit outside the visible part of the window or the safe area, 0: whole),
@@ -1781,6 +1785,18 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "right_tray_open") return app_.layout_.rightTrayOpen ? 1.0 : 0.0;
     if (name == "left_tray_open") return app_.layout_.leftTrayOpen ? 1.0 : 0.0;
     if (name == "canvas_width") return double(app_.shell_.canvas.w / std::max(app_.uiScale_, 0.01f)); // logical px
+    if (name == "canvas_height") return double(app_.shell_.canvas.h / std::max(app_.uiScale_, 0.01f));
+    if (name == "canvas_height_pct") { // the 3D view's share of the window's height
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(app_.window_, &ww, &wh);
+        return 100.0 * double(app_.shell_.canvas.h) / std::max(1.0, double(wh));
+    }
+    if (name == "tray_sheet") return app_.shell_.sheet ? 1.0 : 0.0; // a tray is a sheet along the bottom (upright narrow window)
+    if (name == "window_w" || name == "window_h") {
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(app_.window_, &ww, &wh);
+        return name == "window_w" ? double(ww) : double(wh);
+    }
     // A shelf drawn (not hidden for being empty outside Customize Shelves, #139): 0 top, 1 left, 2 right, 3 bottom.
     if (name.rfind("shelf_shown_", 0) == 0) {
         const CanvasRect* r[] = {&app_.shell_.topShelf, &app_.shell_.leftShelf, &app_.shell_.rightShelf, &app_.shell_.bottomShelf};
@@ -2935,7 +2951,7 @@ enum class StepVerb { None,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
-    AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, TouchDisplay, PixelDensity, LogicalWidth,
+    AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
@@ -3007,6 +3023,8 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"display_scale", StepVerb::DisplayScale},
         {"touch_display", StepVerb::TouchDisplay},
         {"pixel_density", StepVerb::PixelDensity},
+        {"window_size", StepVerb::WindowSize},
+        {"home_indicator", StepVerb::HomeIndicator},
         {"logical_width", StepVerb::LogicalWidth},
         {"palm_guard", StepVerb::PalmGuard},
         {"finger_nav", StepVerb::FingerNav},
@@ -4848,6 +4866,26 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.handleEvent(e);
         });
         wait(0.2f);
+        break;
+    }
+    case StepVerb::HomeIndicator: { // home_indicator PX | off: the shell keeps this many window px clear at the bottom
+        if (!need(1)) return false;
+        run([this, px = w[1] == "off" ? -1.0f : num(1, 0)] { app_.homeIndicatorTest_ = px; });
+        wait(0.2f);
+        break;
+    }
+    case StepVerb::WindowSize: {
+        // window_size W H: the window changes shape as an iPad or a tablet turned does (window units): the app is told the way
+        // SDL tells it (the resize event the platform builds handle), then the shell lays out for the new shape
+        if (!need(2)) return false;
+        run([this, nw = int(num(1, 0)), nh = int(num(2, 0))] {
+            SDL_SetWindowSize(app_.window_, nw, nh);
+            SDL_SyncWindow(app_.window_);
+            app_.testWindowW_ = nw;
+            app_.testWindowH_ = nh;
+            app_.windowTurned();
+        });
+        wait(0.3f);
         break;
     }
     case StepVerb::LogicalWidth: {

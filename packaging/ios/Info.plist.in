@@ -39,10 +39,13 @@
 		<string>arm64</string>
 		<string>opengles-3</string>
 	</array>
-	<!-- Landscape only, full screen, until the tablet layout handles portrait (the desktop layout's toolbar and right panel
-	     don't fit an upright iPad at the touch scale) -->
+	<!-- All four orientations (upside-down portrait too: an iPad has no "top"). Full screen stays: the app is not a Split View /
+	     Slide Over / Stage Manager window, and with it Apple asks for no particular set of orientations. The window's shape is
+	     the layout's input (src/app/ShellGeometry.cpp: narrow windows hold one tray), not the device's orientation. -->
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>

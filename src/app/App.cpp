@@ -816,6 +816,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui_ImplSDL3_NewFrame();
         lap(frameMs[1]);
         keepImGuiOnPen();
+        if (testWindowW_ > 0) w = testWindowW_, h = testWindowH_; // (window_size: the frame is the turned window's from now on)
         ImGuiIO& io = ImGui::GetIO();
         io.DisplaySize = ImVec2(float(w), float(h));
         io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
@@ -1410,6 +1411,11 @@ int App::run() {
             if (SDL_WaitEvent(&e)) onEvent(e);
             continue;
         }
+        // The simulator job (tools/ci/ios-sim-shots.sh) turns the iPad once, 20 s in: SF_IOS_TURN=portrait|landscape.
+        if (static bool turned = false; !turned && SDL_GetTicks() > 20000) {
+            turned = true;
+            if (const char* turn = std::getenv("SF_IOS_TURN"); turn && *turn) dialogs::iosRequestOrientation(window_, std::string(turn) == "portrait");
+        }
 #endif
         if (python_) python_->tickTimers(); // a script's due timers (what they change shows through frameKey)
         flushPenMotion(); // the batch's last pen motion, which waited for its pressure (Tablet.cpp)
@@ -1968,6 +1974,27 @@ float App::targetFontDensity(float scale) const {
     return fontRasterDensity(scale, density);
 }
 
+// The window changed shape under the hands (an iPad or a tablet turned, split screen): what is bound to the old shape ends
+// now. A stroke or a drag in flight finishes as a lift would (its undo step stays whole), the fingers and a held pop-up of
+// the stroke are let go (their lifts may land in the new geometry as a different gesture), the system's framebuffer is read
+// again (the drawable is rebuilt for the new size), and the UI scale is asked for again (it follows the window on a touch
+// screen). The model, the camera, the undo history and any open window or pop-up stay.
+void App::windowTurned() {
+    if (drag_ != Drag::None) onMouseUp();
+    if (strokePopup_.held) closeStrokePopup();
+    if (radial_.hold != RadialHold::None) closeRadialMenu();
+    touchReset();
+#ifdef SF_IOS
+    if (const Sint64 fb = SDL_GetNumberProperty(SDL_GetWindowProperties(window_), SDL_PROP_WINDOW_UIKIT_OPENGL_FRAMEBUFFER_NUMBER, 0))
+        gl::setWindowFramebuffer(GLuint(fb));
+#endif
+    requestUiScale();
+    logWindowGeometry();
+    updateCameraAspect(); // (the turned view's shape, before the model is framed into it)
+    fitStartView(true);
+    redrawIn(0.0);
+}
+
 void App::requestUiScale() {
     uiScaleDirty_ = true;
     redrawIn(0.0);
@@ -2304,12 +2331,12 @@ void App::dispatchEvent(const SDL_Event& event) {
 #if defined(__ANDROID__) || defined(SF_IOS)
     case SDL_EVENT_WINDOW_RESIZED: // rotation, split screen, a free-form window: the geometry the touches map onto changed
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-        if (e.window.windowID == SDL_GetWindowID(window_)) {
-            touchReset();
-            logWindowGeometry();
-            updateCameraAspect(); // (the turned view's shape, before the model is framed into it)
-            fitStartView(true);
-        }
+        if (e.window.windowID == SDL_GetWindowID(window_)) windowTurned();
+        break;
+#endif
+#if defined(__ANDROID__) || defined(SF_IOS)
+    case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED: // the home indicator or a cut-out moved with a turn: the shell reads it every frame
+        if (e.window.windowID == SDL_GetWindowID(window_)) redrawIn(0.0);
         break;
 #endif
     case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: // dragged to a monitor at another scale, or the system setting changed

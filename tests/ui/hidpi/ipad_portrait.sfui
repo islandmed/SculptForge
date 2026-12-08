@@ -1,0 +1,124 @@
+# An iPad held upright, then turned (the 11 inch: 820x1180 points = 1640x2360 px; CMake --size gives the points, touch_display
+# the pixels at density 1, so Automatic is the touch scale 1.5: the shell sees 547 logical px, narrow). Upright, a tray is a
+# sheet along the bottom and the 3D view keeps 55 % of the height; turned, the trays are columns again. Nothing clipped, nothing
+# past the edge, and a turn loses neither the model nor the undo history nor an open tray, and ends a stroke in flight.
+run new_sphere subdivisions=3
+snapshot
+touch_display 1640 2360 100
+ui_scale auto
+expect_value ui_scale == 150
+remember clipped_labels clip0
+remember offscreen_items edge0
+expect_value shell_narrow == 1
+expect_value title_overlaps == 0
+expect_value tray_sheet == 0
+shot portrait_start
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value right_tray_shown == 1
+expect_value left_tray_shown == 0
+expect_value tray_sheet == 1
+expect_value canvas_height_pct >= 55
+expect_value clipped_labels <= $clip0
+expect_value offscreen_items <= $edge0
+shot portrait_right_tray
+touch_stroke 0.5 0.45 0.6 0.55
+expect_value stroking == 0
+expect_value moved_out > 0
+remember undo_steps steps0
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value right_tray_shown == 0
+expect_value tray_sheet == 0
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value left_tray_shown == 1
+expect_value canvas_height_pct >= 55
+shot portrait_left_tray
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value right_tray_shown == 1
+expect_value left_tray_shown == 0
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value right_tray_shown == 0
+
+# Turned sideways with a tray open: columns again, the model, the history and the tray stay.
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value right_tray_shown == 1
+window_size 1180 820
+wait_idle 10
+expect_value window_w == 1180
+expect_value tray_sheet == 0
+expect_value right_tray_shown == 1
+expect_value undo_steps == $steps0
+expect_value canvas_width > 150
+expect_value clipped_labels <= $clip0
+shot landscape_right_tray
+touch_tap "##rightdivider"
+wait_idle 10
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value left_tray_shown == 1
+expect_value clipped_labels <= $clip0
+shot landscape_left_tray
+touch_tap "##leftdivider"
+wait_idle 10
+
+# An open menu stays open through a turn (and lands inside the window).
+click "Edit##menu.edit"
+expect "Preferences##section.preferences"
+window_size 820 1180
+wait_idle 10
+expect "Preferences##section.preferences"
+expect_value offscreen_items <= $edge0
+shot portrait_menu_open
+click "Edit##menu.edit"
+expect_not "Preferences##section.preferences"
+window_size 1180 820
+wait_idle 10
+
+# A stroke in flight when the iPad turns ends as a lift would: one whole undo step, no stuck button, the next stroke works.
+expect_value right_tray_shown == 0
+run new_sphere subdivisions=3
+snapshot
+drag_path 0.3 0.4 0.5 0.5 0.7 0.5 keep
+expect_value stroking == 1
+window_size 820 1180
+wait_idle 10
+expect_value stroking == 0
+expect_value moved_out > 0
+expect_value undo_steps == 1
+release
+wait_idle 5
+expect_value undo_steps == 1
+window_size 1180 820
+wait_idle 10
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value right_tray_shown == 1
+remember undo_steps steps0
+
+# And upright again (the other way up looks the same to the layout), with the tray open.
+window_size 820 1180
+wait_idle 10
+expect_value window_h == 1180
+expect_value tray_sheet == 1
+expect_value right_tray_shown == 1
+expect_value canvas_height_pct >= 55
+expect_value undo_steps == $steps0
+shot portrait_again
+
+# The home indicator's band stays clear at the bottom, in both shapes (the device reads its own; 20 pt here).
+home_indicator 20
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value canvas_height_pct >= 55
+shot portrait_home_indicator
+touch_tap "##rightdivider"
+wait_idle 10
+shot portrait_home_indicator_closed
+window_size 1180 820
+wait_idle 10
+shot landscape_home_indicator

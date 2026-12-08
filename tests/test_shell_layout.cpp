@@ -544,16 +544,16 @@ TEST(shell_narrow_windows_open_one_tray_at_a_time) {
     l.leftTrayOpen = true;
     l.rightTrayOpen = true;
     const float s = 3.0f;
-    ShellGeometry g = computeShell(l, 1080.0f, 2400.0f, s); // 360 logical
-    CHECK(g.narrow && g.leftTray.w > 0.0f && near(g.rightTray.w, 0.0f)); // the left one wins; the right is not asked for
-    CHECK(near(g.leftTray.w, 180.0f * s));
-    CHECK(g.canvas.w > 0.0f && g.leftDivider.w > 0.0f); // (a sliver of view, the handle to close it: a phone is not the target)
+    ShellGeometry g = computeShell(l, 2400.0f, 1080.0f, s); // 800 logical, a phone on its side
+    CHECK(g.narrow && !g.sheet && g.leftTray.w > 0.0f && near(g.rightTray.w, 0.0f)); // the left one wins; the right is not asked for
+    CHECK(near(g.leftTray.w, 300.0f * s)); // (the stored 300; at most 40 % of 800 = 320)
+    CHECK(g.canvas.w > 0.0f && g.leftDivider.w > 0.0f);
     l.leftTrayOpen = false;
-    g = computeShell(l, 1080.0f, 2400.0f, s);
+    g = computeShell(l, 2400.0f, 1080.0f, s);
     CHECK(near(g.rightTray.w, 0.0f)); // open in the layout, hidden until asked for
     l.rightTrayPeek = true;
-    g = computeShell(l, 1080.0f, 2400.0f, s);
-    CHECK(near(g.rightTray.w, 180.0f * s) && g.rightTray.x + g.rightTray.w <= 1080.0f);
+    g = computeShell(l, 2400.0f, 1080.0f, s);
+    CHECK(near(g.rightTray.w, 300.0f * s) && g.rightTray.x + g.rightTray.w <= 2400.0f);
     CHECK(g.rightDivider.w > 0.0f && g.canvas.w > 0.0f);
     // The tablet: 2000x1200 at 2.62 (763 logical px): both trays open in turn at their 300 px.
     const float ts = 2.62f;
@@ -566,14 +566,91 @@ TEST(shell_narrow_windows_open_one_tray_at_a_time) {
     g = computeShell(l, 2000.0f, 1200.0f, ts);
     CHECK(near(g.rightTray.w, 300.0f * ts) && near(g.leftTray.w, 0.0f));
     CHECK(g.canvas.w > 200.0f * ts);
-    // Upright (1200x2000 at 2.62: 458 logical px): 40 % of the window.
+    // Upright (1200x2000 at 2.62: 458 logical px): a sheet along the bottom (the next test).
     g = computeShell(l, 1200.0f, 2000.0f, ts);
-    CHECK(near(g.rightTray.w, 480.0f) && g.canvas.w > 100.0f * ts);
+    CHECK(g.sheet && near(g.rightTray.w, 1200.0f) && g.canvas.w > 100.0f * ts);
     // A wide window is as it was: both open, no peek needed.
     l.rightTrayPeek = false;
     l.leftTrayOpen = true;
     g = computeShell(l, 2560.0f, 1600.0f, 1.5f);
     CHECK(!g.narrow && g.leftTray.w > 0.0f && g.rightTray.w > 0.0f);
+}
+
+// A narrow window taller than wide (a phone, an iPad or a tablet held upright; per shape, not per device) shows an open tray as a
+// sheet along the bottom, full width, over the bottom shelf, with its handle strip above it and the 3D view keeping at least
+// 55 % of the window's height; the other tray's tab stays on its edge. Turned sideways it is a column again.
+TEST(shell_upright_trays_are_bottom_sheets) {
+    UiLayout l = standardLayout();
+    l.leftTrayOpen = true;
+    // An 11 inch iPad upright (820x1180 points at the touch scale 1.5: 547 logical px wide).
+    const float s = 1.5f, W = 820.0f, H = 1180.0f;
+    ShellGeometry g = computeShell(l, W, H, s);
+    CHECK(g.narrow && g.sheet);
+    CHECK(near(g.leftTray.x, 0.0f) && near(g.leftTray.w, W) && near(g.leftTray.y + g.leftTray.h, H)); // along the bottom, full width
+    CHECK(g.leftTray.h >= 150.0f * s);
+    CHECK(near(g.leftDivider.y + g.leftDivider.h, g.leftTray.y) && near(g.leftDivider.w, W)); // its handle strip is just above it
+    CHECK(near(g.rightTray.w, 0.0f) && g.rightDivider.w > 0.0f && near(g.rightDivider.x + g.rightDivider.w, W)); // the other's tab: its edge
+    CHECK(g.rightDivider.y + g.rightDivider.h <= g.leftDivider.y + 0.01f); // (above the sheet's handle)
+    CHECK(near(g.bottomShelf.h, 0.0f)); // (the sheet is over the brush row)
+    CHECK(g.canvas.h >= 0.55f * H - 0.01f); // the 3D view keeps its share
+    CHECK(g.canvas.y + g.canvas.h <= g.leftDivider.y + 0.01f && g.canvas.w > 0.7f * W); // (above the handle, nearly the whole width)
+    CHECK(g.leftShelf.y + g.leftShelf.h <= g.leftDivider.y + 0.01f && g.rightShelf.y + g.rightShelf.h <= g.leftDivider.y + 0.01f);
+    // The right tray, asked for: the same sheet, the left one's tab on the left edge.
+    l.leftTrayOpen = false;
+    l.rightTrayPeek = true;
+    g = computeShell(l, W, H, s);
+    CHECK(g.sheet && near(g.rightTray.w, W) && near(g.leftTray.w, 0.0f) && near(g.rightDivider.w, W));
+    CHECK(near(g.leftDivider.x, 0.0f) && g.leftDivider.w > 0.0f && g.leftDivider.w < 0.1f * W);
+    // Closed: the layout as before (columns' handles on the edges, the brush row back).
+    l.rightTrayPeek = false;
+    g = computeShell(l, W, H, s);
+    CHECK(!g.sheet && g.bottomShelf.h > 0.0f && g.leftDivider.w > 0.0f && g.leftDivider.w < 0.1f * W);
+    // Turned sideways (1180x820: 787 x 547 logical, still narrow): a column again, 40 % of the width at most.
+    l.leftTrayOpen = true;
+    g = computeShell(l, H, W, s);
+    CHECK(g.narrow && !g.sheet && g.leftTray.w > 0.0f && g.leftTray.w <= 0.4f * H + 0.01f && g.leftTray.h > 0.5f * W);
+    // The 13 inch (1032x1376 points) and a phone (1080x2400 px at 3): sheets too, the same share.
+    g = computeShell(l, 1032.0f, 1376.0f, s);
+    CHECK(g.sheet && g.canvas.h >= 0.55f * 1376.0f - 0.01f);
+    g = computeShell(l, 1080.0f, 2400.0f, 3.0f);
+    CHECK(g.sheet && g.canvas.h >= 0.55f * 2400.0f - 0.01f);
+    // A wide window never: a desktop 1000 x 1100 (square-ish: under the 15 % taller) and a window past 1280 logical px.
+    g = computeShell(l, 1000.0f, 1100.0f, 1.0f);
+    CHECK(!g.sheet);
+    g = computeShell(l, 1400.0f, 2000.0f, 1.0f);
+    CHECK(!g.narrow && !g.sheet);
+    // Too short a window for 150 px of sheet and the share: columns (a 300 x 400 px sliver).
+    g = computeShell(l, 300.0f, 360.0f, 1.0f);
+    CHECK(!g.sheet);
+    // Tiled look (gaps) and the Classic metrics: the share holds after the gaps inset the canvas.
+    g = computeShell(l, W, H, s, 0.0f, sculptForgeMetrics(6.0f));
+    CHECK(g.sheet && g.canvas.h >= 0.55f * H - 0.01f && g.leftTray.w > 0.0f);
+    CHECK(g.rightDivider.w > 0.0f && g.rightDivider.h > 0.0f); // (the other tab is still there to tap)
+    // Left-handed: the sheet is the same, the tab swaps to the other edge.
+    l.leftHanded = true;
+    g = computeShell(l, W, H, s);
+    CHECK(g.sheet && near(g.leftTray.w, W) && near(g.rightDivider.x, 0.0f));
+}
+
+// The system's bottom band (the iPad's home indicator) stays clear: nothing of the shell lies in it, in every shape.
+TEST(shell_keeps_the_home_indicator_band_clear) {
+    UiLayout l = standardLayout();
+    ShellMetrics m;
+    m.bottomInset = 30.0f;
+    for (const bool upright : {true, false}) {
+        const float W = upright ? 820.0f : 1180.0f, H = upright ? 1180.0f : 820.0f;
+        for (const bool tray : {false, true}) {
+            l.leftTrayOpen = tray;
+            const ShellGeometry g = computeShell(l, W, H, 1.5f, 0.0f, m);
+            CHECK(g.bottomShelf.y + g.bottomShelf.h <= H - 30.0f + 0.01f || g.bottomShelf.h == 0.0f);
+            CHECK(g.canvas.y + g.canvas.h <= H - 30.0f + 0.01f);
+            CHECK(g.leftTray.w == 0.0f || g.leftTray.y + g.leftTray.h <= H - 30.0f + 0.01f);
+            CHECK(!g.sheet || g.canvas.h >= 0.55f * H - 30.0f - 0.01f); // (the share counts the band as the window's)
+        }
+    }
+    // None given: as before.
+    const ShellGeometry plain = computeShell(l, 1180.0f, 820.0f, 1.5f);
+    CHECK(near(plain.bottomShelf.y + plain.bottomShelf.h, 820.0f));
 }
 
 // A shelf slot's brush id (custom brush slots find their brush by it) survives the layout file; hand-edited junk is dropped.

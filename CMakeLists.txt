@@ -2468,6 +2468,18 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(android_trays_narrow_2560 hidpi/android_trays_narrow --size 2560x1600)
     sculptforge_ui_test(android_trays_portrait_1200 hidpi/android_trays_portrait --size 1200x1920)
     sculptforge_ui_test(android_trays_portrait_1600 hidpi/android_trays_portrait --size 1600x2560)
+    # The iPad turned (docs/ipad.md; the sizes are the iPads' points): upright, a tray is a sheet along the bottom and the 3D view
+    # keeps 55 % of the height; sideways, columns; the window turns mid-script (window_size) without losing the model, the undo
+    # history, a tray or a menu, and ends a stroke in flight.
+    sculptforge_ui_test(ipad_portrait_820 hidpi/ipad_portrait --size 820x1180)
+    sculptforge_ui_test(ipad_sizes_portrait_810 hidpi/ipad_sizes_portrait --size 810x1080)
+    sculptforge_ui_test(ipad_sizes_portrait_820 hidpi/ipad_sizes_portrait --size 820x1180)
+    sculptforge_ui_test(ipad_sizes_portrait_1032 hidpi/ipad_sizes_portrait --size 1032x1376)
+    sculptforge_ui_test(ipad_sizes_portrait_1640 hidpi/ipad_sizes_portrait --size 1640x2360)
+    sculptforge_ui_test(ipad_sizes_landscape_1080 hidpi/ipad_sizes_landscape --size 1080x810)
+    sculptforge_ui_test(ipad_sizes_landscape_1180 hidpi/ipad_sizes_landscape --size 1180x820)
+    sculptforge_ui_test(ipad_sizes_landscape_1376 hidpi/ipad_sizes_landscape --size 1376x1032)
+    set_tests_properties(ui_ipad_portrait_820 ui_ipad_sizes_portrait_810 ui_ipad_sizes_portrait_820 ui_ipad_sizes_portrait_1032 ui_ipad_sizes_portrait_1640 ui_ipad_sizes_landscape_1080 ui_ipad_sizes_landscape_1180 ui_ipad_sizes_landscape_1376 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
     sculptforge_ui_test(user_guide_1080 user_guide --size 1920x1080)
     sculptforge_ui_test(guide_spacemouse_probe_1440 guide_spacemouse_probe --size 1440x900) # the guide's macOS probe section
     sculptforge_ui_test(guide_spacemouse_probe_2880 guide_spacemouse_probe --size 2880x1800)

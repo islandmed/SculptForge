@@ -1,0 +1,57 @@
+# Every iPad held upright (CMake --size: the window in points; 810x1080 the base iPad, 820x1180 the 11 inch, 1032x1376 the 13 inch,
+# 1640x2360 the 11 inch's pixels): both trays open as a sheet with a tap, the 3D view keeps 55 % of the height, no label clipped
+# beyond what the closed shell already clips, nothing past the edge, in Classic and in the SculptForge layout, finger-sized.
+run new_sphere subdivisions=3
+touch_display 1640 2360 100
+ui_scale auto
+expect_value ui_scale == 150
+expect_value shell_narrow == 1
+remember clipped_labels clip0
+remember offscreen_items edge0
+expect_value title_overlaps == 0
+shot sculptforge_closed
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value right_tray_shown == 1
+expect_value canvas_height_pct >= 55
+expect_value canvas_width > 100
+expect_value clipped_labels <= $clip0
+expect_value offscreen_items <= $edge0
+shot sculptforge_right
+touch_tap "##rightdivider"
+wait_idle 10
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value left_tray_shown == 1
+expect_value canvas_height_pct >= 55
+expect_value clipped_labels <= $clip0
+expect_value offscreen_items <= $edge0
+shot sculptforge_left
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value tray_sheet == 0
+
+# The Classic layout (its menu bar and palette bar above the shelves).
+run ui_look look=classic layout=classic
+wait_idle 10
+remember clipped_labels clip1
+remember offscreen_items edge1
+expect_value title_overlaps == 0
+shot classic_closed
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value canvas_height_pct >= 55
+expect_value clipped_labels <= $clip1
+expect_value offscreen_items <= $edge1
+shot classic_right
+touch_tap "##rightdivider"
+wait_idle 10
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value canvas_height_pct >= 55
+expect_value clipped_labels <= $clip1
+shot classic_left
