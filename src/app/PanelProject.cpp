@@ -9,6 +9,7 @@
 #include "app/App.h"
 #include "app/NativeDialog.h"
 #include "app/Support.h"
+#include "app/BackgroundRestore.h"
 #include "app/BigMeshTip.h"
 #include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
@@ -293,7 +294,32 @@ void App::initProject() {
         std::error_code ec2;
         const auto exited = std::filesystem::last_write_time(marker, ec2);
         offerRestore_ = !ec && (ec2 || saved > exited);
+#ifdef SF_IOS
+        // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+        std::error_code ec3;
+        const auto bgMarker = fsPath(prefDir_ + "background_saved");
+        const auto bgSaved = std::filesystem::last_write_time(bgMarker, ec3);
+        if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
+#endif
     }
+}
+
+// The autosave (or the one before a skipped prompt) opened as unsaved work.
+void App::restoreAutosave() {
+    std::error_code existsEc;
+    const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
+                                     ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
+    runCommand("open_project", {{"path", autosave}});
+    if (doc_.path == autosave) {
+        doc_.path.clear();     // Save asks where to put it
+        doc_.modified = true;  // still unsaved work
+        autosaveWritten_ = true;
+    }
+}
+
+void App::markBackgroundSaved() {
+    if (prefDir_.empty() || instanceLockWaiting_) return;
+    std::ofstream(fsPath(prefDir_ + "background_saved"), std::ios::binary | std::ios::trunc) << "saved on the way to the background\n";
 }
 
 void App::finishProject() {
@@ -1067,6 +1093,10 @@ void App::drawProjectPopups() {
         ImGui::EndPopup();
     }
 
+    if (restoreQuietly_) { // (the iPad: saved on the way to the background, BackgroundRestore.h)
+        restoreQuietly_ = false;
+        restoreAutosave();
+    }
     if (offerRestore_) {
         ImGui::OpenPopup(kRestorePopup);
         offerRestore_ = false;
@@ -1091,17 +1121,9 @@ void App::drawProjectPopups() {
         }
         ImGui::Spacing();
         const float w = 110.0f * uiScale_;
-        std::error_code existsEc;
-        const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
-                                         ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
         if (ImGui::Button(tr("Restore"), ImVec2(w, 0))) {
             ImGui::CloseCurrentPopup();
-            runCommand("open_project", {{"path", autosave}});
-            if (doc_.path == autosave) {
-                doc_.path.clear();     // Save asks where to put it
-                doc_.modified = true;  // still unsaved work
-                autosaveWritten_ = true;
-            }
+            restoreAutosave();
         }
         ImGui::SameLine();
         if (ImGui::Button(tr("Discard"), ImVec2(w, 0))) {

@@ -2199,6 +2199,9 @@ void App::saveForBackground() {
     autosaveRevision_ = ~uint64_t(0);
     tickProject(0.0f);
     autosavePrefs(true);
+#ifdef SF_IOS
+    markBackgroundSaved(); // (after the autosave: the next start restores it without the crash prompt)
+#endif
 }
 
 void App::handleEvent(const SDL_Event& event) {
