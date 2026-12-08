@@ -492,10 +492,20 @@ void App::pollInstanceRequest(float dt) {
     instancePollTimer_ += dt;
     if (instancePollTimer_ < 0.2f) return;
     instancePollTimer_ = 0.0f;
+    if (selfUpdateStage_ == SelfUpdateStage::Restarting) return; // (the new version is starting: a request left now is its to take)
     if (instanceLockWaiting_) { // an update's restart: the old version closes, then this copy is the one (never blocks, a few checks a second)
-        if (single_instance::acquire(prefDir_)) {
+        bool raise = false;
+        const bool got = single_instance::pollWithoutLock(prefDir_, instanceQueuedOpen_, raise); // (a file opened meanwhile is kept for the lock)
+        if (raise && window_) SDL_RaiseWindow(window_);
+        if (got) {
             instanceLockWaiting_ = false;
             SDL_Log("single instance: the previous version has closed; this copy holds the lock now");
+            if (!instanceQueuedOpen_.empty()) { // once, as the dropped file it is
+                const std::string path = std::move(instanceQueuedOpen_);
+                instanceQueuedOpen_.clear();
+                std::error_code ec;
+                if (std::filesystem::is_regular_file(fsPath(path), ec) && !capture::isVideoFile(path)) openPathConfirmed(path);
+            }
         } else if (double(SDL_GetTicksNS()) * 1e-9 - instanceLockSince_ > 30.0 && instanceLockSince_ > 0.0) {
             SDL_Log("single instance: the previous version still holds the lock after 30 s; waiting (prefs and autosave are not written meanwhile)");
             instanceLockSince_ = -1.0; // (said once)
