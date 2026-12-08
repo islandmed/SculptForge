@@ -15,10 +15,34 @@ highlight: Portrait on the iPad and upright phones
 highlight: Insert preview follows the pointer
 highlight: Surface distance keeps to the lip you grab
 highlight: Finger-sized close buttons on tablets and phones
+highlight: The iPad in portrait
 title: 16K textures
 line: Paint, bake and export textures up to 16384 x 16384 where your graphics card and memory carry them. 2K stays the default, and a computer that can't carry 16K says what it would need.
 action: guide:texture-painting.md#16k-textures
 ```
+
+- **Insert preview**: choosing a shape under Append > Insert on the model now shows a ghost of it following the
+  pointer over the model, sized and turned by your drag, before you let go. *Requested by a member*
+- **Portrait on the iPad, and on upright phones and tablets**: the iPad turns to portrait as well as landscape (all
+  four ways up), and on any upright screen a tray opens as a sheet along the bottom with the 3D view keeping more than
+  half of the height.
+- **Rising Star**: SourceForge named SculptForge a Rising Star project; **Help > About SculptForge** shows its badge,
+  and a click opens the project's page there.
+- **16K textures**: paint, bake and export textures up to 16384 x 16384 where your graphics card and memory carry them
+  (Tool > Texture Image > size, and the Bake size). 2K stays the default; a computer that can't carry 16K says what it
+  would need.
+- **Phone-sized cards**: on a phone the membership card, What's New, the launch card and the small cards at the bottom
+  fit the screen, scroll with a finger and keep their buttons (Become a member, Not now, Maybe later, Close) in reach.
+  Their X is bigger on touch screens.
+- **The welcome window on a phone** is a real phone layout: full width, text at the normal touch size instead of a
+  third of it, rows that wrap, finger-sized buttons, a body that scrolls with a finger and Support SculptForge and
+  Close always in view.
+- **Surface distance** (Sculpt > Brush) keeps to the lip you grab: the wall behind a lip, the inside of a fold and the
+  other lip where two touch stay put with Move and Elastic Grab, and Move's grabbed point follows the pen in full.
+  *Requested by a member*
+- **Close buttons on tablets and phones** are finger sized: the X and the Close, Got it, Not now and Later buttons on
+  the welcome window, What's New, the membership cards, the first-run notes and the update banner each take a 44 px
+  tap, however small they are drawn.
 
 ## Version 0.16.1
 

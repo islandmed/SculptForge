@@ -6,6 +6,105 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.2] - 2026-12-08
+
+### Added
+- **Insert preview** (Parts > Append > Insert on the model > Show a preview): with a shape, a copy of a Part, a file
+  or a set item chosen, a translucent ghost of it follows the pointer over the surface, standing along the surface
+  normal like the real drop. Press and drag and it grows and turns with the drag, mirrored copies included when
+  Symmetry is on. It is only drawn: nothing is inserted until you let go, and Esc drops the drag and leaves the model
+  untouched. On by default; untick Show a preview to turn it off (saved in the preferences). Requested by _wacom.
+- **Portrait on the iPad** (all four orientations; the window follows the turn without losing the model, the view, the
+  undo history or an open tray, and a stroke in flight ends as a lift would). On an upright window narrower than 1280
+  logical px (an iPad, a tablet or a phone held upright) an open tray is a **sheet along the bottom**, full width,
+  with a handle strip to tap closed; the 3D view keeps at least 55 % of the height. The iPad's home indicator band
+  stays clear of the controls.
+- **Phones held upright get the bottom sheet too**: a tray opens along the bottom on a phone-sized window (an Android
+  phone, or any window 390 px wide and up), and the 3D view keeps more than half of the height.
+- **SourceForge Rising Star project**: SourceForge named SculptForge a Rising Star project. **Help > About
+  SculptForge** shows SourceForge's badge and the words "SourceForge Rising Star project" under the License row; a
+  click opens the project's page on SourceForge. The line stays in About (the badge is also on the website).
+- **SpaceMouse probe for macOS** (`SculptForge --hid-probe [vid:pid]`; reported by @fenixpoints): for ten seconds it
+  listens to a SpaceMouse's raw input reports (shared, read only: the device is never taken from its driver and
+  nothing is sent to it) beside what the system's joystick interface says about the same device, and prints a short
+  text to paste into a report: the devices macOS lists, whether they could be listened to, how many reports of each
+  kind arrived, the first few in full with the six axes and buttons read from them. It tells a SpaceMouse that macOS
+  hides while its driver runs from one SculptForge reads wrongly. Other systems say it is not available. Guide:
+  Navigation > SpaceMouse.
+- **16K textures (opt-in).** The Texture Image size and the Bake size now go up to **16K** (texture_create size=16k,
+  bake size=16k, uv_auto resolution up to 16384). It is offered where the graphics card allows 16384 texels, the video
+  memory budget is about 6 GB or more and the free memory covers the texture's copies (Base + layers + the undo copy:
+  1 GiB each at 16K); otherwise the size is greyed with the reason ("16K textures need about 6 GB of video memory
+  ..."). With 16K chosen the panel says what it is for: "16K is for detail: small and medium brushes stay smooth, big
+  brushes slow down". Nothing changes for projects at 8K and below. **Big files stream**: a PNG import is decoded row
+  by row into the texture, the PNG export writes row by row with a progress bar and Cancel, bakes write their maps
+  (PNG, 16-bit PNG, float EXR) row by row, and project files encode and decode a texture layer without a second
+  whole-image copy. While you paint on a texture of 8K or more the mipmaps are left until the stroke ends (so a stroke
+  costs the same as on a small texture); the view shows the newest paint at once (it filters without mipmaps
+  meanwhile) and settles when you lift the pen.
+
+### Changed
+- Repo tooling only: the CI apt fallback now switches the runner images' mirror list (deb822 mirror+file sources),
+  cuts each attempt to 4 minutes and shows the failed apt output. No app change.
+- Repo tooling only: a push to main no longer cancels a running iPad TestFlight dispatch (two dispatches queue), and
+  the workflow check enforces it. No app change.
+- Repo tooling only: the iPad simulator's test run no longer fails on wall-clock ratios, and T0 checks that every
+  timing assert in the tests honours it. No app change.
+- Repo tooling only: Play release notes, the Play upload check and the first-release steps. No app change.
+- Repo tooling only: the iPad TestFlight step no longer fails when Apple adds a build to the Core team group by
+  itself. No app change.
+- The membership screen and gate of the store builds now also run on the App Store's subscription (StoreKit 2), next
+  to Google Play's: the same rules (free trial, cancel ends access at the end of the paid period, refund ends it at
+  the next check, 14 days offline), who counts as a member decided in one unit-tested function. Restore, Manage
+  Subscription and the subscription terms are on the screen. The App Store build also takes the member code from the
+  welcome mail (the same sign-in as Android's, Keychain and a Secure Enclave device key). Desktop and Android builds
+  are unchanged.
+- Repo tooling only: the 2K, 8K and 16K texture frame-time benches carry the ui label, so the package and nightly runs
+  skip them (they need a window). No app change.
+
+### Fixed
+- The Benches are easy to find in the Classic layout: the Render palette lists every Bench with Bench tabs, New, Reset
+  and Save, and the Bench note in the title strip opens the list and can show the tabs. Reported by fxrtst.
+- **iPad: the app draws nothing while its window is minimised.** The first swipe up (the card shrinks to the app
+  switcher) now stops drawing and saves the sculpt at once, like going to the background; the app draws again when you
+  come back. After that save, the next start brings the sculpt back without asking "SculptForge did not close
+  normally" (iPadOS ends apps without a clean quit); after a real crash the question stays.
+- **macOS: Ctrl+click works again.** Ctrl+click on the mask tile now opens the Mask Pen / Lasso / Rectangle / Circle
+  picker, and Ctrl+drag draws the mask rectangle instead of zooming the view. The app was turning a Ctrl+left click
+  into a right click on a Mac. Cmd+click did and still does the same as Ctrl; a real right click and the trackpad's
+  two-finger click are unchanged. Reported by Fenix.
+- **Ctrl brush picker**: the Mask brushes flyout (Ctrl+click the Brush tile, or Ctrl+B) no longer cuts off the fifth
+  tile, **Polyline Mask**. The flyout now sizes itself from its tiles and wraps to a second row in a narrow window,
+  and the tile names wrap onto two lines so **Lasso Mask**, **Rectangle Mask** and **Circle Mask** read in full.
+  Reported by ionselat.
+- **Move with symmetry** pulls the surface under the brush by exactly the drag. With a symmetry on and a brush wide
+  enough to reach its mirror (or a radial copy), each copy's pull was added to the other's, so the point under the
+  brush followed the drag by up to double on the symmetry plane (and by 0.8 to 1.3 times off it). Where the copies
+  overlap each now takes its share, the mirrored side still moves as the original does, and Live Move's preview does
+  the same. Strokes without symmetry, or whose mirror is out of reach, are unchanged. Present since at least 0.10.6.
+  Reported by _wacom.
+- On a phone-sized touch window (390 x 844, 360 x 780, or a phone held sideways) the membership card, What's New and
+  the launch card were laid out for a wider window: their X and buttons ran off the screen, and the small cards at the
+  bottom were a narrow strip with "Not now" out of reach. They are now a single scrolling column with the buttons
+  pinned along the bottom, all inside the window and at least 44 px. The close X on touch screens is drawn bigger (24
+  px across at 150 %); mouse layouts are unchanged.
+- On a phone, the look tiles in the welcome window shrink a long name to fit instead of cutting it off, and a tooltip
+  or brush ring no longer stays on screen where a finger lifted.
+- On a phone-sized touch window (390 x 844, 360 x 780, or held sideways) the welcome window shrank its text to about a
+  third of the touch size (about 7 px) to fit a desktop layout; its rows now wrap, its buttons are at least 44 px and
+  the text keeps the touch UI scale. The footer's Close lines up with its neighbours on tablets, and "Not now" on the
+  small membership cards has an outline on a phone.
+- **Surface distance** (Move, Elastic Grab): a grab on the outer lip no longer pulls the recessed wall behind it. The
+  surface's turn away from the grabbed point now counts as distance, so the falloff stops at a lip's rim or a tight
+  fold (spheres and curves no tighter than the brush measure as before). The press starts from the triangle under the
+  cursor, not the nearest point, so where two lips touch the grab takes the lip you pressed on from any angle. Move's
+  grabbed point follows the drag in full with a big brush near the silhouette (Front faces only) and with X symmetry
+  (the mirror's brush reaching over the point no longer adds its mirrored move). Elastic Grab's Front faces only is
+  taken once at the press. Nothing changes with Surface distance off. Requested by _wacom.
+- On a touch screen (iPad, Android) the close X of the welcome window and of the first-run cards was too small to hit
+  with a finger (the welcome window's own X took only the middle of an icon-sized square). Every dismiss control now
+  has at least a 44 px hit area on touch layouts; mouse layouts are unchanged.
+
 ## [0.16.1] - 2026-12-07
 
 ### Added

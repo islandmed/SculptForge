@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.1:</strong> restart to update works again, and symmetry follows a posed character (<a href="https://sculptforge.app/guide/parts.md#pose-with-a-skeleton">how it works</a>)
+  <strong>New in 0.16.2:</strong> 16K textures, and portrait on the iPad and upright phones (<a href="https://sculptforge.app/guide/texture-painting.md#16k-textures">how it works</a>)
 </p>
 
 <p align="center">
