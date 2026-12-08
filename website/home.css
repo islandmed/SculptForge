@@ -38,6 +38,9 @@
 .ha-row { margin-top: 18px; max-width: 640px; display: none; }
 .ha-picker { position: relative; z-index: 2; margin: -64px auto 0; max-width: 1080px; background: var(--panel); border: 1px solid var(--border); border-radius: 24px; padding: 22px 24px;
   display: grid; grid-template-columns: auto 1fr; gap: 20px 28px; align-items: center; box-shadow: 0 30px 70px -40px #000; }
+.ha-award { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 14px 0 0; color: var(--muted); font-size: 0.9rem; }
+.ha-award img { display: block; width: 72px; height: 72px; }
+.ha-award a:not(:has(img)) { color: var(--accent); }
 .ha-picker h2 { font-size: 1.15rem; letter-spacing: 0; margin: 0 0 2px; }
 .ha-picker p { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .ha-picker a { font-weight: 600; }
