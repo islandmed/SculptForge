@@ -428,3 +428,26 @@ TEST(live_move_preview_follows_the_drag_one_to_one_with_symmetry) {
         CHECK(worst < 1e-5f);
     }
 }
+
+TEST(live_move_preview_edge_of_the_radius_is_finite) {
+    // A vertex a hair inside a dab's radius: its falloff is tiny but not zero, and its fourth power underflows. The share between
+    // the copies must not turn that into 0 / 0 (a NaN vertex in the preview).
+    GhostStroke g;
+    g.kind = GhostKind::Move;
+    for (uint32_t m = 0; m < 2; ++m) {
+        GhostDab d;
+        d.center = glm::vec3(m ? -0.2f : 0.2f, 0.0f, 0.0f);
+        d.radius = 1.0f;
+        d.normal = glm::vec3(0.0f, 0.1f, 0.0f);
+        d.strength = 1.0f;
+        d.mirror = m;
+        g.dabs.push_back(d);
+    }
+    const glm::vec3 n(0.0f, 0.0f, 1.0f);
+    for (float inside : {1e-3f, 1e-5f, 1e-6f, 1e-7f}) {
+        const glm::vec3 x(0.2f + (1.0f - inside), 0.0f, 0.0f); // (just inside the first dab's radius, outside the other's)
+        const glm::vec3 y = ghostMove(g, x, n);
+        CHECK(std::isfinite(y.x) && std::isfinite(y.y) && std::isfinite(y.z));
+        CHECK(glm::distance(x, y) < 1e-6f); // (it barely moves)
+    }
+}

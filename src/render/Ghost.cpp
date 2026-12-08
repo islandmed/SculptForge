@@ -51,6 +51,7 @@ glm::vec3 ghostMove(const GhostStroke& g, glm::vec3 x, const glm::vec3& n) {
         };
         float sum4 = 0.0f;
         for (const GhostDab& d : g.dabs) sum4 += std::pow(falloff(d), 4.0f);
+        sum4 = std::max(sum4, 1e-30f); // (a falloff so small its fourth power underflows: 0 / 0 was NaN; the shader's guard)
         for (const GhostDab& d : g.dabs) {
             const float f = falloff(d);
             if (f > 0.0f) x += d.normal * (f * d.strength * (std::pow(f, 4.0f) / sum4));
