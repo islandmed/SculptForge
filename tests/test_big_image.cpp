@@ -186,6 +186,28 @@ TEST(big_image_large_sparse_png_streams) {
     std::filesystem::remove(p);
 }
 
+TEST(big_image_writer_to_memory) {
+    std::vector<uint8_t> png;
+    std::string err;
+    BigPngWriter wr;
+    CHECK(wr.openMemory(png, 77, 40, 3, 8, err));
+    std::vector<uint8_t> row(77 * 3);
+    for (int y = 0; y < 40; ++y) {
+        for (int x = 0; x < 77; ++x)
+            for (int c = 0; c < 3; ++c) row[size_t(x) * 3 + size_t(c)] = pat(x, y, c);
+        CHECK(wr.writeRow(row.data(), err));
+    }
+    CHECK(wr.finish(err));
+    Image img;
+    CHECK(Image::decode(png.data(), png.size(), img, err));
+    CHECK(img.width == 77 && img.height == 40 && img.rgba[(size_t(5) * 77 + 9) * 4 + 1] == pat(9, 5, 1));
+    BigPngWriter aborted;
+    std::vector<uint8_t> none;
+    CHECK(aborted.openMemory(none, 4, 4, 1, 8, err));
+    aborted.abort();
+    CHECK(none.empty());
+}
+
 TEST(big_image_writer_cancel_removes_the_file) {
     const std::string p = tmpPath("cancel.png");
     std::string err;

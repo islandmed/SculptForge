@@ -421,6 +421,7 @@ public:
     // Adaptive Detail tiles' delta pages alive on the GPU, all slots (MicroTilePages::pages), and their GPU bytes.
     size_t microTilePages() const;
     size_t microTilePageBytes() const;
+    bool textureMipsWantFrame() const; // a big painted texture's mipmaps wait for the stroke to end: one more frame rebuilds them
     bool microTilePagesWantFrame() const; // (MicroTilePages::wantsFrame: one more frame pages what came into view)
     bool microShadingWantsFrame() const;  // a shown micro level's shading still drains over frames (MicroRenderer::pendingShading)
     // Focus Detail's GPU sync time by part since the last call (MicroFocus::Part; adds into out[MicroFocus::kParts]).
@@ -601,6 +602,7 @@ private:
         GLuint paintTexture = 0;          // the painted texture (sRGB, mipmapped)
         uint64_t textureSerial = 0, textureRevision = 0;
         int textureW = 0, textureH = 0;
+        bool mipsStale = false; // a big texture's mipmaps were left during a stroke (syncTexture rebuilds them after it)
         // Baked normal map preview (NormalMapView): the map, and the tangents per drawn corner (texture buffer).
         GLuint normalTexture = 0, tangentData = 0, tangentTexture = 0;
         uint64_t normalSerial = 0;

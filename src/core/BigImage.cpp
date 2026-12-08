@@ -729,6 +729,7 @@ uint32_t crc32Update(uint32_t crc, const uint8_t* p, size_t n) {
 
 struct BigPngWriter::Impl {
     FILE* file = nullptr;
+    std::vector<uint8_t>* sink = nullptr; // memory output instead of a file
     std::string path;
     int width = 0, height = 0, channels = 0, bits = 8, rowsWritten = 0;
     size_t stride = 0, bpp = 1;
@@ -766,7 +767,13 @@ struct BigPngWriter::Impl {
         if (n) std::memcpy(td.data() + 4, data, n);
         const uint32_t crc = crc32Update(0, td.data(), td.size());
         uint8_t c[4] = {uint8_t(crc >> 24), uint8_t(crc >> 16), uint8_t(crc >> 8), uint8_t(crc)};
-        if (fwrite(h, 1, 8, file) != 8 || (n && fwrite(data, 1, n, file) != n) || fwrite(c, 1, 4, file) != 4) failed = true;
+        if (sink) {
+            sink->insert(sink->end(), h, h + 8);
+            if (n) sink->insert(sink->end(), data, data + n);
+            sink->insert(sink->end(), c, c + 4);
+        } else if (fwrite(h, 1, 8, file) != 8 || (n && fwrite(data, 1, n, file) != n) || fwrite(c, 1, 4, file) != 4) {
+            failed = true;
+        }
     }
     void flushIdat(bool force) {
         if (out.size() >= (1u << 20) || (force && !out.empty())) {
@@ -856,7 +863,7 @@ bool BigPngWriter::open(const std::string& path, int width, int height, int chan
         error = "Bad image settings";
         return false;
     }
-    #if defined(_WIN32)
+#if defined(_WIN32)
     s.file = _wfopen(pathFromUtf8(path).c_str(), L"wb");
 #else
     s.file = fopen(pathFromUtf8(path).c_str(), "wb");
@@ -865,6 +872,21 @@ bool BigPngWriter::open(const std::string& path, int width, int height, int chan
         error = "Cannot write " + path;
         return false;
     }
+    return begin(path, width, height, channels, bits, error);
+}
+
+bool BigPngWriter::openMemory(std::vector<uint8_t>& sink, int width, int height, int channels, int bits, std::string& error) {
+    if (width <= 0 || height <= 0 || channels < 1 || channels > 4 || (bits != 8 && bits != 16)) {
+        error = "Bad image settings";
+        return false;
+    }
+    sink.clear();
+    impl_->sink = &sink;
+    return begin("memory", width, height, channels, bits, error);
+}
+
+bool BigPngWriter::begin(const std::string& path, int width, int height, int channels, int bits, std::string& error) {
+    Impl& s = *impl_;
     s.path = path;
     s.width = width, s.height = height, s.channels = channels, s.bits = bits;
     s.stride = size_t(width) * size_t(channels) * size_t(bits / 8);
@@ -881,7 +903,8 @@ bool BigPngWriter::open(const std::string& path, int width, int height, int chan
         else s.litCode[size_t(i)] = uint16_t(0xC0 + i - 280), s.litLen[size_t(i)] = 8;
     }
     static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
-    if (fwrite(sig, 1, 8, s.file) != 8) {
+    if (s.sink) s.sink->insert(s.sink->end(), sig, sig + 8);
+    else if (fwrite(sig, 1, 8, s.file) != 8) {
         error = "Cannot write " + path;
         abort();
         return false;
@@ -906,7 +929,7 @@ bool BigPngWriter::open(const std::string& path, int width, int height, int chan
 
 bool BigPngWriter::writeRow(const void* row, std::string& error) {
     Impl& s = *impl_;
-    if (!s.file || s.rowsWritten >= s.height) {
+    if ((!s.file && !s.sink) || s.rowsWritten >= s.height) {
         error = "No more rows expected";
         return false;
     }
@@ -951,7 +974,7 @@ bool BigPngWriter::writeRow(const void* row, std::string& error) {
 
 bool BigPngWriter::finish(std::string& error) {
     Impl& s = *impl_;
-    if (!s.file || s.rowsWritten != s.height) {
+    if ((!s.file && !s.sink) || s.rowsWritten != s.height) {
         error = "The image is incomplete";
         abort();
         return false;
@@ -965,6 +988,10 @@ bool BigPngWriter::finish(std::string& error) {
     for (int i = 3; i >= 0; --i) s.out.push_back(uint8_t(adler >> (i * 8)));
     s.flushIdat(true);
     s.writeChunk("IEND", nullptr, 0);
+    if (s.sink) {
+        s.sink = nullptr;
+        return !s.failed;
+    }
     const bool ok = !s.failed && fclose(s.file) == 0;
     s.file = nullptr;
     if (!ok) {
@@ -977,6 +1004,11 @@ bool BigPngWriter::finish(std::string& error) {
 
 void BigPngWriter::abort() {
     Impl& s = *impl_;
+    if (s.sink) {
+        s.sink->clear();
+        s.sink = nullptr;
+        return;
+    }
     if (!s.file) return;
     fclose(s.file);
     s.file = nullptr;

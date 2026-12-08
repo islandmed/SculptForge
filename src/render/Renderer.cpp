@@ -1804,6 +1804,13 @@ bool Renderer::microShadingWantsFrame() const { // (the Parts drawn last sync on
     return false;
 }
 
+bool Renderer::textureMipsWantFrame() const {
+    if (stroking_) return false;
+    for (const MeshSlot& s : slots_)
+        if (s.mipsStale) return true;
+    return false;
+}
+
 bool Renderer::microTilePagesWantFrame() const {
     for (const MeshSlot& s : slots_)
         if (s.micro && s.micro->tilePagesWantFrame()) return true;
@@ -3726,6 +3733,10 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
 // The painted texture (core/Texture.h): a full upload when it is new or replaced, then only the rectangle
 // painted since this slot's last upload (PaintTexture::revision / dirtyFrom), with fresh mipmaps. In the PBR view
 // the material channels go up the same way as packed planes (pbrViewTexels): ORM, normal and emissive.
+namespace {
+constexpr size_t kDeferMipTexels = size_t(8192) * size_t(8192); // textures this big keep their mipmaps for after a stroke
+}
+
 void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
     PaintTexture* tex = s.hasUvs ? mesh.texture.get() : nullptr;
     GLuint* planeTex[3] = {&s.ormTexture, &s.matNormalTexture, &s.emissiveTexture};
@@ -3746,6 +3757,35 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
     // Planes to send whole: new ones, or all of them with a new texture.
     const uint32_t wholePlanes = fresh || s.pbrSerial != tex->serial ? want : want & ~s.pbrPlanes;
     s.pbrPlanes &= want;
+    // 8K and up: the mipmaps of the whole texture cost ~8 ms at 16K, so while a stroke paints they are left (the minifying
+    // filter drops to plain linear, which shows the newest texels at once) and rebuilt when the stroke ends.
+    const bool bigTexture = size_t(tex->width) * size_t(tex->height) >= kDeferMipTexels;
+    const bool deferMips = bigTexture && stroking_;
+    auto setMinFilter = [&](GLuint t, bool mipped) {
+        gl::BindTexture(GL_TEXTURE_2D, t);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(mipped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR));
+    };
+    GLuint* planes[3] = {&s.ormTexture, &s.matNormalTexture, &s.emissiveTexture};
+    auto finishMips = [&](GLuint t) { // (t is bound)
+        if (deferMips) {
+            gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR));
+            s.mipsStale = true;
+        } else {
+            gl::GenerateMipmap(GL_TEXTURE_2D);
+            gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR_MIPMAP_LINEAR));
+        }
+        (void)t;
+    };
+    if (s.mipsStale && !deferMips && !fresh) { // the stroke ended: the mipmaps catch up with what it painted
+        for (GLuint t : {s.paintTexture, *planes[0], *planes[1], *planes[2]}) {
+            if (!t) continue;
+            gl::BindTexture(GL_TEXTURE_2D, t);
+            gl::GenerateMipmap(GL_TEXTURE_2D);
+            setMinFilter(t, true);
+        }
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        s.mipsStale = false;
+    }
     if (!fresh && s.textureRevision == tex->revision && !wholePlanes) return;
     gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
     const bool rect = !fresh && s.textureRevision >= tex->dirtyFrom && tex->dirtyMin.x < tex->dirtyMax.x && tex->dirtyMin.y < tex->dirtyMax.y;
@@ -3780,7 +3820,8 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
         s.textureSerial = tex->serial;
         s.textureW = tex->width;
         s.textureH = tex->height;
-        gl::GenerateMipmap(GL_TEXTURE_2D);
+        s.mipsStale = false;
+        gl::GenerateMipmap(GL_TEXTURE_2D); // (a whole upload: once)
         noteGlError("the paint texture's upload");
     } else if (changed) {
         gl::BindTexture(GL_TEXTURE_2D, s.paintTexture);
@@ -3793,7 +3834,7 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
         if (!rect) upload(0, 0, tex->width, tex->height);
         else dirtyRuns(upload); // only the dirty tiles of the rectangle, as runs along each tile row
         gl::PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        gl::GenerateMipmap(GL_TEXTURE_2D);
+        finishMips(s.paintTexture);
         noteGlError("the paint texture's update");
     }
     // PBR planes: packed rectangle by rectangle (a staging buffer the size of what is sent).
@@ -3816,6 +3857,7 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
             pack(0, 0, tex->width, tex->height);
             gl::TexImage2D(GL_TEXTURE_2D, 0, format, tex->width, tex->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, staging.data());
             setParams();
+            gl::GenerateMipmap(GL_TEXTURE_2D);
         } else {
             gl::BindTexture(GL_TEXTURE_2D, t);
             // (one texel wider for the normal: the height's normal reads its neighbours)
@@ -3827,7 +3869,7 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
                 gl::TexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE, staging.data());
             });
         }
-        gl::GenerateMipmap(GL_TEXTURE_2D);
+        if (!whole) finishMips(t);
         s.pbrPlanes |= bit;
     }
     s.pbrSerial = tex->serial;

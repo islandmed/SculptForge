@@ -94,6 +94,8 @@ public:
     BigPngWriter& operator=(const BigPngWriter&) = delete;
     // `bits` 8 or 16 (16-bit rows are host-order uint16_t), `channels` 1-4.
     bool open(const std::string& path, int width, int height, int channels, int bits, std::string& error);
+    // The same into a byte vector (a project file's blob): memory stays the compressed size.
+    bool openMemory(std::vector<uint8_t>& sink, int width, int height, int channels, int bits, std::string& error);
     // The next row, top-down: width * channels samples.
     bool writeRow(const void* row, std::string& error);
     // Writes the end of the file (all rows must have been written). Without it the file is removed.
@@ -102,6 +104,7 @@ public:
     void abort();
 
 private:
+    bool begin(const std::string& path, int width, int height, int channels, int bits, std::string& error);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

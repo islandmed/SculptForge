@@ -12,6 +12,7 @@
 #include "app/NativeDialog.h"
 #include "app/Demo.h"
 #include "app/Ui.h"
+#include "app/TextureSizeCombo.h"
 
 #include "core/Bake.h"
 #include "core/Micro.h"
@@ -32,8 +33,8 @@ namespace sf {
 namespace {
 
 constexpr const char* kPath = "Tool > Bake";
-constexpr int kSizes[] = {1024, 2048, 4096, 8192};
-constexpr const char* kSizeLabels[] = {"1K", "2K", "4K", "8K"};
+constexpr const int* kSizes = ui::kTextureSizes; // 1K, 2K, 4K, 8K, 16K (opt-in)
+constexpr int kLastSize = ui::kTextureSizeCount - 1;
 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string s = p.u8string();
@@ -284,7 +285,7 @@ void App::startBake() {
     }
     if (doc_.sculptor.strokeActive()) endStroke();
     BakeSettings st = b.settings;
-    st.size = kSizes[std::clamp(b.sizeChoice, 0, 3)];
+    st.size = kSizes[std::clamp(b.sizeChoice, 0, kLastSize)];
     st.front = b.frontPct / 100.0f;
     st.rear = b.rearPct / 100.0f;
     st.aoDistance = b.aoDistancePct / 100.0f;
@@ -329,7 +330,7 @@ void App::startBake() {
         });
         for (size_t i = 0; ok && i < results.size(); ++i) {
             std::vector<std::string> written;
-            ok = saveBakeMaps(results[i], folder, name, exr, written, *error);
+            ok = saveBakeMaps(results[i], folder, name, exr, written, *error, [&](float) { return !cancel->load(); }); // (Cancel works while the files are written too)
             files->insert(files->end(), written.begin(), written.end());
         }
         if (ok) {
@@ -461,10 +462,11 @@ void App::drawBakeContents() {
 
     // Size and anti-aliasing.
     ImGui::SetNextItemWidth(half);
-    ImGui::Combo("##bakesize", &b.sizeChoice, kSizeLabels, 4);
+    ui::TextureSizeCombo("##bakesize", &b.sizeChoice, [this, &b](int size) { return bakeSizeProblem(size, b.settings.maps); });
     ui::HelpText("Map size", nullptr,
-                 "Width and height of the maps: 1K, 2K (the default), 4K or 8K. Bake time and memory grow with the area "
-                 "(an 8K bake holds about 200 MB per map while it runs).",
+                 "Width and height of the maps: 1K, 2K (the default), 4K, 8K or 16K. Bake time and memory grow with the area "
+                 "(an 8K bake holds about 200 MB per map while it runs; 16K is four times that and only offered where the "
+                 "memory fits).",
                  kPath);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1);

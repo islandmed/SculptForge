@@ -1706,7 +1706,7 @@ private:
     };
     std::unique_ptr<AutoUvJob> autoUv_;
     bool textureAfterAutoUv_ = false;    // the running Auto UV came from New Texture: make the texture after it
-    int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K
+    int textureSizeChoice_ = 1;          // 1K, 2K, 4K, 8K, 16K (opt-in)
     bool showUvView_ = false;            // Texture Image > Show UVs
     // Material channels (PanelPbr.cpp): channel toggles, the solo channel view and map export under Texture Image,
     // the brush material (per-channel values and swatches) in the Color palette, and per-channel chips on the

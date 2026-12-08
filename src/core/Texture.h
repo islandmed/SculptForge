@@ -26,6 +26,7 @@
 #pragma once
 
 #include "core/BVH.h"
+#include "core/BigImage.h"
 #include "core/Commands.h"
 #include "core/Image.h"
 #include "core/Mesh.h"
@@ -50,8 +51,18 @@ struct FillLayer; // (core/LayerStack.h)
 constexpr int kTextureTile = 64;       // undo tile size (texels)
 constexpr int kTextureGutter = 4;      // texels of padding painted around UV islands
 constexpr int kDefaultTextureSize = 2048;
-// 1K, 2K, 4K or 8K.
+constexpr int kMaxTextureSize = 16384;   // 16K: opt-in (textureSizeProblem)
+constexpr int kLargeTextureSize = 16384; // sizes from here on need the memory and the GPU for them
+// 1K, 2K, 4K, 8K or 16K.
 bool validTextureSize(int size);
+// What the app knows about this machine's graphics: GL_MAX_TEXTURE_SIZE and the video memory budget (MB). 0 = unknown
+// (no window: sculptforge-cli, tests), which leaves those two checks out. App::applyHardwareProfile sets it.
+void setTextureHardware(int glMaxTextureSize, uint64_t vramBudgetMB);
+// RAM of the colour data of a texture: `copies` full RGBA8 images (Base or pixels, the composite, each layer).
+uint64_t textureColourBytes(int size, int copies);
+// 16K is opt-in: empty when a texture of `size` with `layers` paint layers can be made and shown here, else why not,
+// worded for the user ("16K textures need about 6 GB of video memory ..."). Sizes up to 8K are always fine.
+std::string textureSizeProblem(int size, int layers = 2);
 
 // A fresh TextureLayer::id.
 uint32_t newTextureLayerId();
@@ -332,6 +343,15 @@ void textureToVertexPaint(Mesh& mesh);
 Image textureImage(const PaintTexture& tex);
 // Replaces the Base (or the only) layer with `image` resized to the texture (nearest), as sRGB.
 bool loadTextureImage(PaintTexture& tex, const Image& image, std::string& error);
+// The composite as a PNG, streamed row by row (no second copy of the image, 16K fits); `progress` 0..1, returning false
+// cancels (error "Cancelled", the partial file is removed).
+bool saveTexturePng(const PaintTexture& tex, const std::string& path, std::string& error, const BigProgress& progress = {});
+// Loads an image file as the texture (like loadTextureImage, sized to the image): a PNG is decoded row by row straight
+// into the texture (up to kMaxTextureSize a side), other formats through Image::load.
+bool loadTextureFile(PaintTexture& tex, const std::string& path, std::string& error, const BigProgress& progress = {});
+// The composite / a layer as PNG bytes (project files) and back, streamed the same way. `rgba` rows are bottom-up.
+bool encodeTexturePng(int width, int height, const std::vector<uint8_t>& rgba, std::vector<uint8_t>& png, std::string& error);
+bool decodeTexturePng(const uint8_t* png, size_t size, int width, int height, std::vector<uint8_t>& rgba, std::string& error);
 
 // --- Texture layer stack (as the vertex paint paint_layer_* functions) ---
 int addTextureLayer(PaintTexture& tex, std::string name, int above = -2);
