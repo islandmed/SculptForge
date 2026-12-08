@@ -40,6 +40,9 @@ def check(rows, intake_ids=None):
                 bad.append(f"{where}: {k} must be an https link")
         if len(t.get("learn", "")) > 140 or "\n" in t.get("learn", ""):
             bad.append(f"{where}: learn is one line, 140 characters at most")
+        for k in ("thumb", "guide"):
+            if ".." in t.get(k, "") or t.get(k, "").startswith("/") or "\\" in t.get(k, ""):
+                bad.append(f"{where}: {k} must be a plain file name (no '..', no leading '/')")
         if t.get("thumb") and not (SITE / "media" / t["thumb"]).is_file():
             bad.append(f"{where}: website/media/{t['thumb']} does not exist")
         g = t.get("guide", "")
