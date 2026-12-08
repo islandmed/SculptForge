@@ -13,7 +13,9 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/MemberSignin.h"
+#include "app/NativeDialog.h"
 #include "app/StoreBilling.h"
+#include "app/Support.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 
@@ -31,6 +33,8 @@ namespace {
 const char* storeName() {
 #ifdef __ANDROID__
     return "Google Play";
+#elif defined(SF_IOS)
+    return "the App Store";
 #else
     return "the store"; // (the desktop stand-in: tests and screenshots)
 #endif
@@ -145,9 +149,14 @@ void App::drawStorePlans(bool gate) {
     const float w = ImGui::GetContentRegionAvail().x;
     if (s.keyMissing || s.billing == store::Billing::Unavailable) {
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
+#ifdef SF_IOS
+        ImGui::TextWrapped("%s", tr("The App Store can't be reached for the membership right now. Check the connection and that "
+                                    "you are signed in to the App Store, then try again."));
+#else
         ImGui::TextWrapped(tr("%s can't be reached for the membership on this device right now. Check that the %s app is "
                               "installed, up to date and signed in, then try again."),
                            storeName(), storeName());
+#endif
         ImGui::PopStyleColor();
         if (!s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
         if (ImGui::Button(tr("Try again##store.retry"), ImVec2(w, 0))) storeForeground();
@@ -177,17 +186,43 @@ void App::drawStorePlans(bool gate) {
         if (s.flow == store::Flow::Error && !s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
     }
     if (ImGui::Button(tr("Restore purchases##store.restore"), ImVec2(w, 0))) {
+        storebilling::restore(); // (the App Store syncs with the account first)
         storeForeground(); // (also a decision point: what the store says now counts)
         status_ = std::string(storeName()) + ": " + tr("asking for your purchases again");
     }
     ui::HelpText("Restore purchases", nullptr,
                  "Already a member on this store account (another device, a reinstall)? This asks the store again.",
                  gate ? "Membership screen" : "Help > Membership");
+    drawStoreTerms();
+}
+
+// The subscription's terms (App Review: price and period are on the buttons above; here auto-renewal, how to cancel, the
+// free trial's end), the store's own subscription page, and the privacy policy and terms of use.
+void App::drawStoreTerms() {
+    const float w = ImGui::GetContentRegionAvail().x;
     ImGui::PushTextWrapPos(0.0f);
+#ifdef SF_IOS
+    ImGui::TextDisabled("%s", tr("SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its "
+                                 "button. Payment is charged to your Apple Account when you confirm the purchase, or when a free "
+                                 "trial ends. It renews automatically unless you cancel at least 24 hours before the end of the "
+                                 "current period, and your account is charged for the next period within 24 hours before it ends. "
+                                 "Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in "
+                                 "Settings > your name > Subscriptions, or with the button below."));
+#else
     ImGui::TextDisabled(tr("Billed by %s to your account. It renews until you cancel it in %s (Subscriptions); cancelling keeps "
                            "it on until the end of the period you paid for."),
                         storeName(), storeName());
+#endif
     ImGui::PopTextWrapPos();
+#ifdef SF_IOS
+    if (ImGui::Button(tr("Manage subscription##store.manage_terms"), ImVec2(w, 0))) storebilling::manage();
+    const float half = (w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    if (ImGui::Button(tr("Privacy Policy##store.privacy"), ImVec2(half, 0))) dialogs::openUrl(kPrivacyUrl);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Terms of Use##store.terms"), ImVec2(half, 0))) dialogs::openUrl(kAppleTermsUrl);
+    if (!storeSnap_.environment.empty() && storeSnap_.environment != "Production")
+        ImGui::TextDisabled("%s", storeSnap_.environment.c_str()); // (testers: TestFlight and Xcode are the sandbox: "Sandbox")
+#endif
 }
 
 void App::drawStoreMembershipPrefs() {
@@ -200,7 +235,7 @@ void App::drawStoreMembershipPrefs() {
     }
     if (viaStore) {
         ImGui::TextWrapped("%s", tr("Thank you for being a member! You keep SculptForge growing."));
-        const bool yearly = (s.purchases == store::Query::Ok ? s.product : storeCache_.product) == store::kProductYearly;
+        const bool yearly = store::isYearlyProduct(s.purchases == store::Query::Ok ? s.product : storeCache_.product);
         ImGui::TextDisabled("%s", yearly ? tr("Yearly membership") : tr("Monthly membership"));
         if (s.purchases == store::Query::Ok && !s.renewing)
             ImGui::TextWrapped("%s", tr("Cancelled: your membership stays on until the end of the period you paid for."));
@@ -274,9 +309,16 @@ void App::drawStoreGate() {
     } else {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
         if (days > 0)
+#ifdef SF_IOS
+            ImGui::TextWrapped(tr("Try it free for %d days. After the trial the plan you pick renews at the price on its button. "
+                                  "Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial "
+                                  "ends, and you pay nothing."),
+                               days);
+#else
             ImGui::TextWrapped(tr("Try it free for %d days. After the trial the plan you pick renews at the price on its button. "
                                   "Cancel any time in %s > Subscriptions before the trial ends and you pay nothing."),
                                days, storeName());
+#endif
     }
     ImGui::Spacing();
     if (storebilling::enabled()) drawStorePlans(true);

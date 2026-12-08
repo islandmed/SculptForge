@@ -11,6 +11,10 @@
 #                                                   profile named $SF_IOS_PROFILE of team $SF_IOS_TEAM, its certificate in the
 #                                                   keychain search list)
 #
+# --store (or SF_IOS_STORE=1): the members-only build: StoreKit membership (src/app/IosStoreKit.swift) and the gate, which is
+# closed until someone subscribes (the in-app purchase, or the member code once that ships). Default off: dev installs and
+# TestFlight builds for the team open without one until the owner switches it on (docs/ipad.md "Membership").
+#
 # --build N is the build number (CFBundleVersion; every TestFlight upload needs a higher one, CI passes its run number).
 # Prints the .app's or the archive's path last.
 set -euo pipefail
@@ -18,19 +22,22 @@ cd "$(dirname "$0")/.."
 
 kind=${1:-}
 shift || true
-out= tests=OFF build=1 signed=
+out= tests=OFF build=1 signed= store=OFF
+[ "${SF_IOS_STORE:-}" = 1 ] && store=ON
 while [ $# -gt 0 ]; do
   case $1 in
     --tests) tests=ON ;;
     --out) out=$2; shift ;;
     --build) build=$2; shift ;;
     --signed) signed=1 ;;
+    --store) store=ON ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
   shift
 done
 common=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
-        -DSCULPTFORGE_IOS_BUILD="$build" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF)
+        -DSCULPTFORGE_IOS_BUILD="$build" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+        -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store)
 
 case $kind in
   sim)
@@ -58,5 +65,5 @@ case $kind in
     [ -n "$app" ] || { echo "the archive has no app in Products/Applications" >&2; exit 1; }
     echo "$PWD/$out/SculptForge.xcarchive"
     ;;
-  *) echo "usage: scripts/ios-build.sh sim|device [--tests] [--build N] [--out DIR]" >&2; exit 2 ;;
+  *) echo "usage: scripts/ios-build.sh sim|device [--tests] [--store] [--build N] [--out DIR]" >&2; exit 2 ;;
 esac

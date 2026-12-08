@@ -51,6 +51,11 @@ Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Ma
 Members get early SculptForge builds for the iPad through TestFlight, by invitation only. It works held either way up:
 turn the iPad and the layout turns with it, with a tray opening as a sheet along the bottom in portrait.
 
+SculptForge on the iPad is for members. It opens with a free trial, then the membership renews through the App Store at the
+price the App Store shows in the app. **Restore Purchases** and **Manage Subscription** are on the membership screen, and
+cancelling in Settings > your name > Subscriptions keeps it on until the end of the period you paid for. Without a membership
+the app still opens, saves and exports your own files; sculpting waits for one.
+
 ### Android (early)
 
 SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **coming to Google Play

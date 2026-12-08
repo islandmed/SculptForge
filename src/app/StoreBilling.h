@@ -6,6 +6,8 @@
 // sideloaded APK, F-Droid) compiles this file without it, so none of them carries billing code or the cut-over.
 // Calls go one way: the app asks the Java side to start, refresh, buy or open the subscription centre, and reads its
 // state() text (core/StoreMembership.h parses it). No callbacks into native code, no thread of ours, no network of ours.
+// The iPad (SF_IOS, src/app/IosStoreKit.swift, StoreKit 2): the same calls; the Swift side reports raw transactions and
+// core/StoreMembership.h appleSnapshot turns them into the snapshot, so who is a member is decided in C++ (unit tested).
 // A desktop build with the option ON (tests, screenshots) has a stand-in store that sells instantly and never charges.
 #pragma once
 
@@ -20,6 +22,7 @@ bool gateOn();
 // The desktop stand-in only (tests, screenshots): this device "had" a membership that has ended (SF_STORE_FAKE_ENDED).
 bool fakeEnded();
 void start();
+void restore();        // Restore Purchases: the same as refresh() on Play; the App Store also syncs with the account first
 void refresh();        // asks for the purchases again (Restore, the return to the foreground, every few hours)
 bool buy(bool yearly); // opens the store's purchase window for a plan; false when the store isn't ready for it
 void manage();         // the store's own subscription page (cancel, change the card)

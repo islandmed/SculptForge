@@ -755,6 +755,7 @@ private:
     void drawStoreMembership();
     void drawStoreGate();                        // the gate screen: the trial, the plans, Restore, your files
     void drawStoreMembershipPrefs();             // Preferences > Membership
+    void drawStoreTerms();                       // the subscription's terms, Manage subscription, Privacy Policy, Terms of Use
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
