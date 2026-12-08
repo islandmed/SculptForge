@@ -187,6 +187,7 @@ inline float brushDistance(const struct DabParams& p, const glm::vec3& x) {
 struct ConnectedScratch {
     std::vector<uint32_t> stamp, queue;
     std::vector<float> dist; // (`surface`: per vertex, valid where stamped reached)
+    std::vector<float> turn; // (keepWithinSurface with a bend: each reached vertex's turn)
     uint32_t epoch = 0;
 };
 // Connected only: keeps the vertices of `verts` (in increasing order) that the vertex of `verts` nearest `seed`
@@ -199,12 +200,20 @@ struct ConnectedScratch {
 void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t>& verts, ConnectedScratch& scratch,
                    std::vector<float>* surface = nullptr, const glm::vec3* facingHint = nullptr);
 // Surface distance: keeps the vertices of `verts` whose distance from `seed` along the surface (edge paths between vertices
-// of `verts`, Dijkstra, the start the vertex nearest `seed`) is within `limit`, and returns each one's `dist` (in the kept
-// order: the larger of the path length over kSurfaceEdgeBias, which an edge-only path overshoots by at most that on an even
-// mesh, and the straight distance). A sphere of radius `limit` holds every such path.
+// of `verts`, Dijkstra, from the corners of the triangle `seed` lies on, each at its own distance from it) is within `limit`,
+// and returns each one's `dist` (in the kept order: the larger of the path length over kSurfaceEdgeBias, which an edge-only
+// path overshoots by at most that on an even mesh, and the straight distance). A sphere of radius `limit` holds every such
+// path. `bend` > 0: the turn counts too. A vertex's turn is how far its facing has turned from the facing at `seed`
+// beyond what a sphere of radius `bend` turns at that straight distance, less kSurfaceFold radians of slack; each edge of a
+// path costs its length plus kSurfaceTurnCost * bend times the rise of the turn across it. Round a lip's rim onto the wall
+// behind it the facing turns 90 to 180 degrees within a few edges and that wall falls out of reach; a sphere (or any curve)
+// no tighter than `bend` costs nothing more. Each vertex's turn is its own (not the path's), so the cost is a sum and the
+// distance stays as smooth as the surface. `seedNormal`: the surface's facing at `seed` (its triangle's corner normals,
+// blended at the point), zero when there is none.
 constexpr float kSurfaceEdgeBias = 1.155f;
+constexpr float kSurfaceFold = 0.5f, kSurfaceTurnCost = 1.2f;
 void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std::vector<uint32_t>& verts, ConnectedScratch& scratch,
-                       std::vector<float>& dist);
+                       std::vector<float>& dist, float bend = 0.0f, glm::vec3* seedNormal = nullptr);
 // Contact facing, right after keepConnected over `all` (its list before the call): stamps the vertices of `all` the
 // flood didn't reach that lie on a piece closed within `all` (none of its vertices has an edge leaving it: an eyeball
 // modelled on its own, inside the flood's sphere) with the returned value, which differs from `reached` (the flood's

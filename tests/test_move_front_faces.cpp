@@ -119,7 +119,11 @@ TEST(move_front_faces_only_tears_no_ear_on_a_head) {
     const StarterMesh* head = findStarterMesh("human-head");
     CHECK(head != nullptr);
     if (!head) return;
-    for (bool viewFalloff : {false, true}) {
+    // Surface distance too: Front faces only then measures from the grabbed point's facing and the grabbed point keeps its whole
+    // weight (the member's lip retest); the ears still tear nowhere (what faces away from the view may move with it: the grab's
+    // own facing is the reference).
+    for (int run = 0; run < 3; ++run) {
+        const bool viewFalloff = run == 1, surface = run == 2;
         Document d;
         std::string error;
         CHECK(loadStarterMesh(*head, d, 2, error));
@@ -134,6 +138,7 @@ TEST(move_front_faces_only_tears_no_ear_on_a_head) {
             const glm::vec3 from(mid.x + side * 0.46f * (hi.x - lo.x), lo.y + 0.55f * height, hi.z + 1.0f);
             if (!d.bvh.raycast(d.mesh, from, kView, hit)) continue;
             DabParams p = grabAt(hit.position, 0.2f * height, true, viewFalloff);
+            p.surfaceDistance = surface;
             d.sculptor.beginGrab(d.mesh, d.bvh, p, Symmetry{false, false, false});
             for (int i = 0; i < 5; ++i) d.sculptor.grab(d.mesh, d.bvh, glm::vec3(side * 0.03f * height, 0.0f, 0.0f));
         }
@@ -143,8 +148,8 @@ TEST(move_front_faces_only_tears_no_ear_on_a_head) {
             backMoved += glm::dot(start.normals[v], kView) > 0.0f && d.mesh.positions[v] != start.positions[v];
         const size_t folded = turnedOver(start, d.mesh);
         std::printf("  Move, Front faces only over a head's ears%s: %zu triangles turned over, %zu back-facing moved\n",
-                    viewFalloff ? ", View falloff" : "", folded, backMoved);
-        CHECK(backMoved == 0);
+                    viewFalloff ? ", View falloff" : surface ? ", Surface distance" : "", folded, backMoved);
+        if (!surface) CHECK(backMoved == 0);
         CHECK(folded == 0);
     }
 }
