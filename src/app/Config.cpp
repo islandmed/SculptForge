@@ -174,6 +174,7 @@ Json toJson(const UiPrefs& p) {
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
     j.set("insertMasked", p.insertMasked);
+    j.set("insertPreview", p.insertPreview);
     j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
     j.set("dyntopoSmoothRemesh", double(p.dyntopoSmoothRemesh));
@@ -335,6 +336,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
     p.insertMasked = j["insertMasked"].asBool(p.insertMasked);
+    p.insertPreview = j["insertPreview"].asBool(p.insertPreview);
     p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
     p.dyntopoSmoothRemesh = std::clamp(float(j["dyntopoSmoothRemesh"].asNumber(p.dyntopoSmoothRemesh)), 0.0f, 1.0f);

@@ -3614,6 +3614,18 @@ private:
     void chooseCutter(const char* key, const std::string& value, const std::string& label);
     glm::vec3 insertAt_{0.0f}, insertNormal_{0.0f, 1.0f, 0.0f};
     float insertX_ = 0.0f, insertY_ = 0.0f, insertPx_ = 0.0f;
+    // The live preview (InsertPreview.cpp): a ghost of the piece at the drop point, drawn only; nothing in the Part changes until release.
+    // insertProxy_: the piece at size 1, a few thousand triangles at most, rebuilt when the chosen piece changes.
+    struct InsertProxy {
+        std::string key;
+        Mesh mesh;
+        bool valid = false;
+    } insertProxy_;
+    void drawInsertPreview();
+    void drawInsertGhost();
+    size_t insertPreviewTriangles_ = 0; // the triangles the ghost drew last frame
+    double insertPreviewMs_ = 0.0, insertPreviewMaxMs_ = 0.0; // what drawing it cost (the pick included): last frame, the slowest since Insert began
+    float insertWorldPerPx() const; // scene units per screen pixel at the drop point's depth (the drag's length sizes the piece)
     // own: our ui.json (its layout becomes storedLayout_; it may have none), not a shared file.
     bool readUiConfig(const std::string& path, std::string& err, bool own = false);
     bool writeUiConfig(const std::string& path, std::string& err);

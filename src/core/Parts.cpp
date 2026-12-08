@@ -694,14 +694,62 @@ std::string insertBlocker(const Mesh& mesh) {
     return mesh.tube.empty() ? std::string() : dyntopoBlocker(mesh);
 }
 
+} // namespace
+
+// The piece insert_primitive / insert_mesh build: `type` at `size` (the Insert preview builds it once at size 1 and scales it).
+bool makeInsertPrimitive(const std::string& type, float size, Mesh& prim, std::string& error) {
+    if (type == "sphere") prim = makeIcosphere(3, size * 0.5f);
+    else if (type == "cube") prim = makeCube(8, size);
+    else if (type == "cylinder") prim = makeCylinder(24, size);
+    else if (type == "cone") prim = makeCone(24, size);
+    else if (type == "torus") prim = makeTorus(32, size);
+    else if (type == "capsule") prim = makeCapsule(24, size);
+    else if (type == "quadsphere") prim = makeQuadSphere(8, size);
+    else if (type == "pipe") {
+        PrimitiveSpec s = primitiveDefaults("pipe", false);
+        s.size = size;
+        s.segments = 24;
+        s.rings = 12;
+        prim = makePrimitive(s);
+    } else {
+        error = "Unknown primitive '" + type + "'";
+        return false;
+    }
+    return true;
+}
+
+// The mesh insert_mesh takes: a copy of a Part (part=), a model file (file=) or one item of an insert set (set=, index=).
+bool loadInsertSource(const Document& doc, const Args& a, Mesh& source, std::string& label, std::string& error) {
+    if (int(a.contains("part")) + int(a.contains("file")) + int(a.contains("set")) != 1) {
+        error = "Give part=, file= or set=";
+        return false;
+    }
+    if (a.contains("part")) {
+        label = argString(a, "part");
+        const int i = doc.findPart(label);
+        if (i < 0) {
+            error = "No Part named '" + label + "'";
+            return false;
+        }
+        source = doc.partMesh(i);
+        return true;
+    }
+    if (a.contains("set")) return loadInsertSetItem(argString(a, "set"), int(argNumber(a, "index", 0.0)), source, label, error);
+    const std::string path = argString(a, "file");
+    if (!loadInsertMesh(path, source, error)) return false;
+    label = fileStem(path);
+    return true;
+}
+
+bool normalizedInsertPiece(const Mesh& source, float size, Mesh& out) { return normalizedPiece(source, size, out); }
+
 // Places `prim` (built around the origin, its axis +Y) where insert_primitive / insert_mesh say: on the surface
-// point, +Y along the normal, turned by twist, with mirrored copies for symmetry; merged into the active
-// Part as one new face group, one undo step. On a mesh with
-// subdivision levels it is a new Part instead.
-CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::string& label) {
+// point, +Y along the normal, turned by twist; `pieces` is it and then a mirrored or turned copy for each symmetry
+// image. Nothing in `doc` changes (the Insert preview draws these).
+bool placeInsertPieces(const Document& doc, Mesh prim, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
+                       bool normals) {
     std::vector<SymCopy> mirrors;
-    std::string error;
-    if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
+    if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return false;
     const float size = float(std::max(argNumber(a, "size", 0.2), 1e-4));
     glm::vec3 n(float(argNumber(a, "nx", 0.0)), float(argNumber(a, "ny", 1.0)), float(argNumber(a, "nz", 0.0)));
     n = glm::length(n) > 1e-8f ? glm::normalize(n) : glm::vec3(0, 1, 0);
@@ -722,15 +770,9 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     }
     const glm::vec3 at(float(argNumber(a, "x", 0.0)), float(argNumber(a, "y", 0.0)), float(argNumber(a, "z", 0.0)));
     for (auto& p : prim.positions) p = at + rot * p;
-    uint32_t group = 0;
-    if (!subdivLevelCount(doc.mesh)) // (a levelled mesh's piece is a Part of its own: group 1)
-        for (uint32_t g : doc.mesh.facegroups) group = std::max(group, g);
-    prim.facegroups.assign(prim.triangles.size(), group + 1);
-    if (argBool(a, "mask", false)) prim.mask.assign(prim.positions.size(), 1.0f); // (the copies below and the merge keep it)
-    prim.recomputeAllNormals();
-    // Symmetry: a copy for each mirror image and radial turn (about the same centre as the brushes'), in the
-    // same face group and the same undo step. A copy that would land on one already there (inserted on a plane
-    // or the radial axis itself) is left out.
+    if (normals) prim.recomputeAllNormals();
+    // Symmetry: a copy for each mirror image and radial turn (about the same centre as the brushes'). A copy that
+    // would land on one already there (inserted on a plane or the radial axis itself) is left out.
     std::vector<Mesh> copies;
     std::vector<glm::vec3> placed{at};
     for (const SymCopy& m : mirrors) {
@@ -743,13 +785,39 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         for (auto& p : copy.positions) p = m.point(p);
         if (m.handedness() < 0.0f) // a reflection turns the triangles inside out: wind them back
             for (auto& t : copy.triangles) std::swap(t.y, t.z);
-        copy.recomputeAllNormals();
+        if (normals) copy.recomputeAllNormals();
         copies.push_back(std::move(copy));
     }
-    bool radial = false; // (a copy turned other than by a half turn: not just mirrored)
+    radial = false; // (a copy turned other than by a half turn: not just mirrored)
     for (const SymCopy& m : mirrors)
         for (int i = 0; i < 3; ++i)
             for (int j = 0; j < 3; ++j) radial = radial || (i != j && m.m[i][j] != 0.0f);
+    pieces.clear();
+    pieces.push_back(std::move(prim));
+    for (Mesh& m : copies) pieces.push_back(std::move(m));
+    return true;
+}
+
+namespace {
+
+// Merges `prim` (built around the origin, its axis +Y) into the active Part as one new face group, placed as
+// placeInsertPieces says, with its symmetry copies; one undo step. On a mesh with subdivision levels it is a new
+// Part instead.
+CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::string& label) {
+    std::vector<Mesh> pieces;
+    bool radial = false;
+    std::string error;
+    if (!placeInsertPieces(doc, std::move(prim), a, pieces, radial, error)) return {false, error};
+    uint32_t group = 0;
+    if (!subdivLevelCount(doc.mesh)) // (a levelled mesh's piece is a Part of its own: group 1)
+        for (uint32_t g : doc.mesh.facegroups) group = std::max(group, g);
+    const bool masked = argBool(a, "mask", false);
+    for (Mesh& m : pieces) {
+        m.facegroups.assign(m.triangles.size(), group + 1);
+        if (masked) m.mask.assign(m.positions.size(), 1.0f); // (the merge keeps it)
+    }
+    prim = std::move(pieces.front());
+    std::vector<Mesh> copies(std::make_move_iterator(pieces.begin() + 1), std::make_move_iterator(pieces.end()));
     const size_t tris = prim.triangleCount() * (1 + copies.size());
     if (subdivLevelCount(doc.mesh)) {
         // Subdivision levels can't take new faces, and Freeze Levels would drop every level but the one shown: the
@@ -986,20 +1054,8 @@ void registerPartCommands(CommandRegistry& reg) {
                  const std::string type = argString(a, "type", "sphere");
                  const float size = float(std::max(argNumber(a, "size", 0.2), 1e-4));
                  Mesh prim;
-                 if (type == "sphere") prim = makeIcosphere(3, size * 0.5f);
-                 else if (type == "cube") prim = makeCube(8, size);
-                 else if (type == "cylinder") prim = makeCylinder(24, size);
-                 else if (type == "cone") prim = makeCone(24, size);
-                 else if (type == "torus") prim = makeTorus(32, size);
-                 else if (type == "capsule") prim = makeCapsule(24, size);
-                 else if (type == "quadsphere") prim = makeQuadSphere(8, size);
-                 else if (type == "pipe") {
-                     PrimitiveSpec s = primitiveDefaults("pipe", false);
-                     s.size = size;
-                     s.segments = 24;
-                     s.rings = 12;
-                     prim = makePrimitive(s);
-                 } else return {false, "Unknown primitive '" + type + "'"};
+                 std::string error;
+                 if (!makeInsertPrimitive(type, size, prim, error)) return {false, error};
                  return insertPiece(doc, std::move(prim), a, type);
              }});
 
@@ -1017,25 +1073,9 @@ void registerPartCommands(CommandRegistry& reg) {
              [](Document& doc, const Args& a) -> CommandResult {
                  const std::string blocked = insertBlocker(doc.mesh);
                  if (!blocked.empty()) return {false, "Can't insert: " + blocked};
-                 if (int(a.contains("part")) + int(a.contains("file")) + int(a.contains("set")) != 1)
-                     return {false, "Give part=, file= or set="};
                  Mesh source;
-                 std::string label;
-                 if (a.contains("part")) {
-                     label = argString(a, "part");
-                     const int i = doc.findPart(label);
-                     if (i < 0) return {false, "No Part named '" + label + "'"};
-                     source = doc.partMesh(i);
-                 } else if (a.contains("set")) {
-                     std::string error;
-                     if (!loadInsertSetItem(argString(a, "set"), int(argNumber(a, "index", 0.0)), source, label, error))
-                         return {false, error};
-                 } else {
-                     const std::string path = argString(a, "file");
-                     std::string error;
-                     if (!loadInsertMesh(path, source, error)) return {false, error};
-                     label = fileStem(path);
-                 }
+                 std::string label, error;
+                 if (!loadInsertSource(doc, a, source, label, error)) return {false, error};
                  Mesh piece;
                  if (!normalizedPiece(source, float(std::max(argNumber(a, "size", 0.2), 1e-4)), piece))
                      return {false, label + " has no mesh to insert"};

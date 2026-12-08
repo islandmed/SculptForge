@@ -708,6 +708,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelForgeSpheres.cpp
     src/app/PanelMannequins.cpp
     src/app/PanelTube.cpp
+    src/app/InsertPreview.cpp
     src/app/PanelSkeleton.cpp
     src/app/PanelScatter.cpp
     src/app/PanelSplatTrain.cpp

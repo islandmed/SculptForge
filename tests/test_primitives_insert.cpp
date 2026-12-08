@@ -399,3 +399,46 @@ TEST(append_at_origin) {
     }
     for (const std::string& p : {obj, two}) std::remove(p.c_str());
 }
+
+TEST(insert_preview_places_the_piece_the_release_inserts) {
+    // The live preview (app/InsertPreview.cpp) draws what placeInsertPieces returns; the release inserts the same pieces. For every
+    // primitive, with a twist and with X symmetry (a mirrored copy), the previewed pieces ARE the vertices insert_primitive appends,
+    // and previewing leaves the Part untouched. The preview builds the piece once at size 1 and scales it: that must match too.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    for (const char* type : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
+        const Args at = {{"type", std::string(type)}, {"x", 0.6}, {"y", 0.5}, {"z", 0.3}, {"nx", 0.3}, {"ny", 0.8}, {"nz", 0.5},
+                         {"size", 0.37}, {"twist", 25.0}, {"symmetry", std::string("x")}};
+        Mesh unit, whole;
+        std::string error;
+        CHECK(makeInsertPrimitive(type, 1.0f, unit, error));
+        CHECK(makeInsertPrimitive(type, 0.37f, whole, error));
+        CHECK(unit.positions.size() == whole.positions.size());
+        float worst = 0.0f;
+        for (size_t i = 0; i < unit.positions.size(); ++i) worst = std::max(worst, glm::length(unit.positions[i] * 0.37f - whole.positions[i]));
+        CHECK(worst < 1e-5f); // (linear in size)
+
+        for (glm::vec3& p : unit.positions) p *= 0.37f;
+        std::vector<Mesh> pieces;
+        bool radial = false;
+        const size_t trisBefore = doc.mesh.triangleCount(), vertsBefore = doc.mesh.vertexCount();
+        const uint64_t revision = doc.undo.revision();
+        CHECK(placeInsertPieces(doc, std::move(unit), at, pieces, radial, error));
+        CHECK(pieces.size() == 2); // the piece and its X mirror
+        CHECK(doc.mesh.triangleCount() == trisBefore && doc.mesh.vertexCount() == vertsBefore && doc.undo.revision() == revision);
+
+        CHECK(reg.execute(doc, "insert_primitive", at).ok);
+        size_t v = vertsBefore;
+        float off = 0.0f;
+        for (const Mesh& piece : pieces)
+            for (const glm::vec3& p : piece.positions) {
+                CHECK(v < doc.mesh.positions.size());
+                off = std::max(off, glm::length(doc.mesh.positions[v++] - p));
+            }
+        CHECK(v == doc.mesh.positions.size());
+        CHECK(off < 1e-5f);
+        CHECK(reg.execute(doc, "undo", {}).ok);
+        CHECK(doc.mesh.triangleCount() == trisBefore);
+    }
+}

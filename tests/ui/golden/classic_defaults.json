@@ -241,6 +241,7 @@
     "contactFacing": false,
     "visibleOnly": false,
     "insertMasked": false,
+    "insertPreview": true,
     "maskShapeVisibleOnly": false,
     "facingAngle": 180,
     "dyntopoSmoothRemesh": 1,

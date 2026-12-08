@@ -82,6 +82,11 @@ Click **Append** and choose:
   Tick **Mask the inserted piece** at the top of that menu and the piece (and its mirrored copy) arrives masked, so you
   can sculpt around it without touching it; clear the mask in **Tool > Masking** to sculpt it too. A saved preference,
   off at first.
+  While a shape (or your own mesh) is chosen, a translucent preview of it follows the pointer over the surface, standing on
+  it along the surface normal like the real drop; press and drag and the preview grows and turns with the drag, mirrored
+  copies included when Symmetry is on. It is only drawn: nothing is inserted until you let go, and Esc drops the drag
+  and leaves the model as it was. Untick **Show a preview** at the top of the menu to turn it off (a saved preference, on
+  at first); the drag inserts the same either way.
   To insert your own mesh, choose **Active Part's copy...** and pick another Part (it stays as it is), or
   **From file...** and pick an `.obj`, `.ply` or `.glb` file; then drag as with the shapes. The mesh is centred,
   scaled so its largest side matches the drag, and stood on the surface along its own up (+Y) axis. Esc, any
