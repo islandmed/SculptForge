@@ -15,6 +15,8 @@ Every desktop release stays free for everyone; bug-fix and security releases go 
 - **Member Requests**: one request a month, built first and credited to you. Bugs are always free, and every idea
   goes in the public [feature queue](https://sculptforge.app/queue.html).
 - **Your name in the credits**, in **Help > About**.
+- **Founding Members** are our first 100 yearly members: the Founder role on Discord for good, their name in the credits
+  and their price locked for as long as they stay. Monthly is a full membership too, with every perk above.
 
 ## Becoming a member
 
