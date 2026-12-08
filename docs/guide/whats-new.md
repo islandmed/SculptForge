@@ -5,6 +5,21 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.2
+
+```features
+date: 2026-12-08
+tagline: 16K textures, and portrait on the iPad and upright phones.
+highlight: 16K textures
+highlight: Portrait on the iPad and upright phones
+highlight: Insert preview follows the pointer
+highlight: Surface distance keeps to the lip you grab
+highlight: Finger-sized close buttons on tablets and phones
+title: 16K textures
+line: Paint, bake and export textures up to 16384 x 16384 where your graphics card and memory carry them. 2K stays the default, and a computer that can't carry 16K says what it would need.
+action: guide:texture-painting.md#16k-textures
+```
+
 ## Version 0.16.1
 
 ```features
