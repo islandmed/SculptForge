@@ -62,7 +62,8 @@
     td.file { word-break: break-all; }
     .err { color: #ff8a80; }
     @media (max-width: 720px) {
-      .tiles { grid-template-columns: repeat(2, 1fr); }
+      .tiles, .tiles.three { grid-template-columns: repeat(2, 1fr); }
+      .tiles.three .tile:last-child { grid-column: 1 / -1; }
       .cols { grid-template-columns: 1fr; }
       .tile .value { font-size: 2rem; }
     }
@@ -337,7 +338,8 @@ function render(h) {
     $("sf-since").textContent = label(Object.keys(sfDays).sort()[0] || dayString(new Date()), { month: "long", day: "numeric", year: "numeric" });
     const l30 = sf.last30 || { by_country: {}, by_os: {} };
     sfTable($("sf-country"), "Country", sf.by_country || {}, l30.by_country, 15);
-    sfTable($("sf-os"), "System", sf.by_os || {}, l30.by_os, 10);
+    const macOs = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, n]) => [k === "Macintosh" ? "macOS" : k, n])); // SourceForge's label
+    sfTable($("sf-os"), "System", macOs(sf.by_os), macOs(l30.by_os), 10);
   }
 
   // Chart: every day since tracking began (at most the last 60), GitHub app downloads with SourceForge stacked on top.
