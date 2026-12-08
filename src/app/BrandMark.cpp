@@ -18,6 +18,8 @@ extern const unsigned char appIconSmall[]; // its small cut, 32 px
 extern const unsigned long long appIconSmall_size;
 extern const unsigned char bustMark[]; // the bust illustration, 256 px
 extern const unsigned long long bustMark_size;
+extern const unsigned char sourceforgeBadge[]; // SourceForge's Rising Star badge, 256 px
+extern const unsigned long long sourceforgeBadge_size;
 extern const unsigned char socialIcons[]; // the community icons, 6 x 64 px in a row
 extern const unsigned long long socialIcons_size;
 } // namespace assets
@@ -78,6 +80,11 @@ void bust(ImDrawList* dl, ImVec2 at, float size, float alpha) {
     draw(dl, texture(tex, assets::bustMark, assets::bustMark_size), at, size, alpha);
 }
 
+void sourceforgeBadge(ImDrawList* dl, ImVec2 at, float size, float alpha) {
+    static MarkTexture tex;
+    draw(dl, texture(tex, assets::sourceforgeBadge, assets::sourceforgeBadge_size), at, size, alpha);
+}
+
 void socialIcon(ImDrawList* dl, int index, ImVec2 at, float size, ImU32 color) {
     static MarkTexture tex;
     const unsigned t = texture(tex, assets::socialIcons, assets::socialIcons_size);
@@ -88,6 +95,7 @@ void socialIcon(ImDrawList* dl, int index, ImVec2 at, float size, ImU32 color) {
 
 void appMarkItem(float size, float alpha) { item(appMark, size, alpha); }
 void bustItem(float size, float alpha) { item(bust, size, alpha); }
+void sourceforgeBadgeItem(float size, float alpha) { item(sourceforgeBadge, size, alpha); }
 
 } // namespace brand
 } // namespace sf

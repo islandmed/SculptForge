@@ -235,7 +235,7 @@ turn on **Edit > Preferences > Interface > Palettes strictly A-Z (strict order)*
 | **Stroke** | Sculpt > Stroke | The stroke types (Dots, Drag Stamp, Spray, Lazy Stroke) and their settings |
 | **Tool** | Mesh > Parts & Geometry, and the right tray | The active Part with Open, Save, Import and Export (a list of the export formats), and its sub-palettes in the order you work: Parts, Forge Spheres, Tube, Geometry, Remesh, Reshape, Cut, Layers, Facial Shapes, Masking, Face Groups, Visibility, Selection Sets, Paint Layers, Texture Image, Bake, Export and Viewport Look |
 | **Transform** | Sculpt > Symmetry & Gizmo | Draw, Move, Scale and Rotate (the [Gizmo](gizmo.md) with its pivot, axes, options and numeric entry), Symmetry X, Y and Z, Frame, Solo, Wire |
-| **Help** | Help | Controls, User Guide, What's New, Command palette, Website & documentation, Report a problem, Support SculptForge..., About SculptForge |
+| **Help** | Help | Controls, User Guide, What's New, Command palette, Website & documentation, Report a problem, Support SculptForge..., About SculptForge (licences, the credits, and SourceForge's Rising Star badge, which opens SculptForge's page there) |
 
 ### Sub-palettes
 

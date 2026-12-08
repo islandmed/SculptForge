@@ -4751,6 +4751,20 @@ void App::drawUi() {
             if (ImGui::Button(tr("AI services & privacy")))
                 sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md");
             ImGui::Spacing();
+            { // SourceForge's award, a permanent line: their badge and the words, one click to the project's page
+                const float badge = 48.0f * uiScale_;
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                brand::sourceforgeBadgeItem(badge);
+                ImGui::SameLine(0.0f, 8.0f * uiScale_);
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (badge - ImGui::GetTextLineHeight()) * 0.5f);
+                ImGui::TextUnformatted(tr("SourceForge Rising Star project"));
+                const ImVec2 end = ImGui::GetItemRectMax();
+                ImGui::SetCursorScreenPos(at);
+                if (ImGui::InvisibleButton("##sfAward", ImVec2(end.x - at.x, badge)))
+                    sf::dialogs::openUrl("https://sourceforge.net/projects/sculptforge/");
+                if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            ImGui::Spacing();
             drawSupportersSection(); // PanelSupport.cpp
         }
         ImGui::End();
