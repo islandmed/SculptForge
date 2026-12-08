@@ -1094,7 +1094,7 @@ void App::drawProjectPopups() {
         std::error_code existsEc;
         const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
                                          ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
-        if (ImGui::Button(tr("Restore"), ImVec2(w, 0))) {
+        if (ImGui::Button(tr("Restore"), ImVec2(w, ui::TouchHit(0.0f)))) { // (as tall as Discard: a finger)
             ImGui::CloseCurrentPopup();
             runCommand("open_project", {{"path", autosave}});
             if (doc_.path == autosave) {
@@ -1104,7 +1104,7 @@ void App::drawProjectPopups() {
             }
         }
         ImGui::SameLine();
-        if (ImGui::Button(tr("Discard"), ImVec2(w, 0))) {
+        if (ui::DismissButton(tr("Discard"), ImVec2(w, 0))) {
             ImGui::CloseCurrentPopup();
             std::error_code ec;
             std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
@@ -1263,7 +1263,7 @@ void App::drawUpdateBanner() {
                 if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
                 ImGui::SameLine();
             }
-            if (ImGui::Button(tr("Later"))) close = true;
+            if (ui::DismissButton(tr("Later"))) close = true;
             ImGui::SameLine();
             if (ImGui::Button(tr("Skip this version"))) {
                 updateSkipped_ = u.version;

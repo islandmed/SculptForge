@@ -155,7 +155,7 @@ void App::drawQuickTour() {
             ImGui::SameLine();
             if (ImGui::SmallButton(tr("Take the tour##quicktour.offer"))) showQuickTour(0);
             ImGui::SameLine();
-            if (ImGui::SmallButton(tr("No thanks##quicktour.offer"))) {
+            if (ui::DismissButton(tr("No thanks##quicktour.offer"), {}, true)) {
                 quickTourOffer_ = false;
                 quickTourDone_ = true;
                 saveProjectPrefs();
@@ -190,7 +190,7 @@ void App::drawQuickTour() {
                 quickTourAside_ = false;
             }
             ImGui::SameLine();
-            if (ImGui::SmallButton(tr("Close##quicktour.aside"))) closeQuickTour();
+            if (ui::DismissButton(tr("Close##quicktour.aside"), {}, true)) closeQuickTour();
         }
         ImGui::End();
         return;
@@ -207,6 +207,7 @@ void App::drawQuickTour() {
     ui::PopRole();
     if (began) {
         ui::RoleStrip(theme::Role::Learn);
+        ui::TitleCloseHit(&open);
         // The picture: a screenshot of the part of SculptForge the slide is about, in a band of one height.
         const float iw = ImGui::GetContentRegionAvail().x, band = std::floor(std::min(iw * 0.577f, 360.0f * s));
         const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -244,7 +245,7 @@ void App::drawQuickTour() {
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens sculptforge.app/support.html in your browser."));
             ImGui::SameLine();
-            if (ImGui::Button(tr("Maybe later##quicktour"))) closeQuickTour(); // and it never comes back by itself
+            if (ui::DismissButton(tr("Maybe later##quicktour"))) closeQuickTour(); // and it never comes back by itself
         } else if (slide.action) {
             ImGui::PushStyleColor(ImGuiCol_Button, accent);
             if (ImGui::Button(tr(ICON_LC_EYE "  Show me##quicktour"))) quickTourShowMe(i);

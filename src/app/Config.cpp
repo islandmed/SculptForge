@@ -1983,7 +1983,7 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
         if (!oneLine) ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
         if (oneLine) ImGui::SameLine(0.0f, 12.0f * s);
-        if (ImGui::SmallButton(button.c_str())) {
+        if (ui::DismissButton(button.c_str(), {}, true)) {
             uiPrefs_.hiddenHints.insert(id);
             status_ = "Hint hidden (Preferences > Hints shows it again)";
         }

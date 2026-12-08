@@ -356,7 +356,7 @@ void App::drawTierCard() {
         if (fontBold_) ImGui::PushFont(fontBold_);
         ImGui::AlignTextToFramePadding();
         // The close, top right: puts it away like Got it. (The title wraps short of it: a phone held upright.)
-        const float cb = ImGui::GetFrameHeight();
+        const float cb = ui::TouchHit(ImGui::GetFrameHeight()); // (a finger: 44 px)
         ImGui::PushTextWrapPos(ImGui::GetWindowContentRegionMax().x - cb - 6.0f * s);
         ImGui::TextWrapped("%s", tr("Tuned for your machine"));
         ImGui::PopTextWrapPos();
@@ -365,6 +365,7 @@ void App::drawTierCard() {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         const bool closed = ui::GlyphButton("##tiercard.close", ICON_LC_X, ImVec2(cb, cb));
         ImGui::PopStyleColor();
+        ui::NoteDismiss("##tiercard.close");
         hw.tierCardClose = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y};
         ui::HelpText("Close", "Esc", "Put this card away. It doesn't come back on this computer; the tier is in Preferences > Performance.");
         ImGui::TextWrapped("%s", ("Your machine: " + p.detected.machine + ".").c_str());
@@ -390,7 +391,7 @@ void App::drawTierCard() {
         ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
         ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
-        const bool gotIt = ImGui::Button(tr("Got it"), ImVec2(bw, 0.0f));
+        const bool gotIt = ui::DismissButton(tr("Got it"), ImVec2(bw, 0.0f));
         ImGui::PopStyleColor(3);
         hw.tierCardGotIt = {ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().x, ImGui::GetItemRectMax().y};
         if (gotIt || closed) {

@@ -404,6 +404,7 @@ private:
     bool uiScaleDirty_ = false;          // the UI scale may have changed: applyUiScale before the next frame
     float displayScaleOverride_ = 0.0f;  // UI tests (display_scale): the display's content scale, 0 = the real one
     struct TouchDisplay { int w = 0, h = 0; } touchDisplay_; // UI tests (touch_display): an Android screen's pixel size (0 = not faked)
+    bool touchLayout() const;       // fingers are the pointer: Android, iPad, or a UI test faking a touch screen (touch_display): dismiss controls get 44 px hit areas (ui::DismissHit)
     bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
     void drawUiSizeRow();           // the welcome's row: smaller / larger / Automatic, live (PanelSupport.cpp)
     float pixelDensityOverride_ = 0.0f;  // UI tests (pixel_density): the window's pixel density, 0 = the real one

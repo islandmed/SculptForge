@@ -374,8 +374,11 @@ void App::drawLaunchAppeal() {
         const float h = L.secondaryHeight * k;
         const ImVec2 ts = paint.measure(f, L.secondarySize, t.c_str());
         const ImVec2 c1(std::floor(c0.x + ts.x + 40.0f * k), c0.y + h);
-        ImGui::SetCursorScreenPos(c0);
-        ImGui::InvisibleButton(label, ImVec2(c1.x - c0.x, c1.y - c0.y));
+        if (act == LaunchAppealAction::Close) ui::DismissHit(label, ImVec2((c0.x + c1.x) * 0.5f, (c0.y + c1.y) * 0.5f), ImVec2(c1.x - c0.x, c1.y - c0.y));
+        else {
+            ImGui::SetCursorScreenPos(c0);
+            ImGui::InvisibleButton(label, ImVec2(c1.x - c0.x, c1.y - c0.y));
+        }
         const bool hot = ImGui::IsItemHovered();
         if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         if (hot && act == LaunchAppealAction::Close) ImGui::SetTooltip("%s", tr(kLaunchAppealCloseTip));
@@ -482,13 +485,12 @@ void App::drawLaunchAppeal() {
     { // The x, top right: a quiet circle.
         const float d = L.closeSize * k;
         const ImVec2 c0(b.x - 16.0f * k - d, a.y + 16.0f * k);
-        ImGui::SetCursorScreenPos(c0);
-        ImGui::InvisibleButton("Close##launch_appeal.close", ImVec2(d, d));
+        const ImVec2 c = ui::OnScreen(ImVec2(c0.x + d * 0.5f, c0.y + d * 0.5f), d); // (a card wider than a phone: its X stays on screen)
+        ui::DismissHit("Close##launch_appeal.close", c, ImVec2(d, d)); // (a finger's 44 px)
         const bool hot = ImGui::IsItemHovered();
         if (hot) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         if (hot) ImGui::SetTooltip("%s", tr(kLaunchAppealCloseTip));
         if (ImGui::IsItemClicked()) clicked = LaunchAppealAction::Close;
-        const ImVec2 c(c0.x + d * 0.5f, c0.y + d * 0.5f);
         dl->AddCircleFilled(c, d * 0.5f, tc(hot ? theme::buttonHover : panel, 0.9f * A));
         dl->AddCircle(c, d * 0.5f, tc(line, (hot ? 0.4f : 0.18f) * A), 0, hair);
         const float r = 5.5f * k;

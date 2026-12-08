@@ -642,6 +642,104 @@ bool GlyphButton(const char* id, const char* glyph, ImVec2 size) {
     return clicked;
 }
 
+namespace {
+bool g_touchLayout = false;
+struct DismissLog {
+    int frame = -1;
+    int count = 0;
+    int inside = 0; // of them, whole inside the window
+    float minSide = 0.0f;
+    float outside = 0.0f; // how far any hit rect reaches past the window (px)
+    ImVec4 last{};
+};
+DismissLog g_dismiss, g_dismissDone; // (this frame's, and the last whole frame's)
+
+void fileDismiss(ImVec2 a, ImVec2 b) {
+    const int frame = ImGui::GetFrameCount();
+    if (g_dismiss.frame != frame) {
+        if (g_dismiss.frame >= 0) g_dismissDone = g_dismiss;
+        g_dismiss = DismissLog{};
+        g_dismiss.frame = frame;
+    }
+    const float side = std::min(b.x - a.x, b.y - a.y);
+    g_dismiss.minSide = g_dismiss.count == 0 ? side : std::min(g_dismiss.minSide, side);
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    const float out = std::max({-a.x, -a.y, b.x - view.x, b.y - view.y});
+    g_dismiss.outside = std::max(g_dismiss.outside, out);
+    g_dismiss.inside += out <= 0.5f ? 1 : 0;
+    ++g_dismiss.count;
+    g_dismiss.last = ImVec4(a.x, a.y, b.x, b.y);
+}
+} // namespace
+
+void SetTouchLayout(bool touch) { g_touchLayout = touch; }
+bool TouchLayout() { return g_touchLayout; }
+float TouchHit(float visual) { return g_touchLayout ? std::max(visual, kMinTouchTarget) : visual; }
+
+ImVec2 OnScreen(ImVec2 c, float visual) {
+    if (!g_touchLayout) return c;
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    const float half = std::max(visual, kMinTouchTarget) * 0.5f;
+    if (view.x < 2.0f * half || view.y < 2.0f * half) return c;
+    return ImVec2(std::clamp(c.x, half, view.x - half), std::clamp(c.y, half, view.y - half));
+}
+
+void NoteDismiss(const char*) { fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); }
+
+DismissStats DismissFrameStats() {
+    // The last whole frame's controls (the frame being drawn may be half done), none once they stopped being drawn.
+    const int f = ImGui::GetFrameCount();
+    const DismissLog* l = &g_dismiss;
+    if (g_dismiss.frame == f) l = &g_dismissDone;
+    if (l->frame < f - 2) return {};
+    return {l->count, l->inside, l->minSide, l->outside, l->last};
+}
+
+bool DismissButton(const char* label, ImVec2 size, bool small) {
+    bool clicked;
+    if (!g_touchLayout) {
+        clicked = small ? ImGui::SmallButton(label) : ImGui::Button(label, size);
+    } else {
+        const ImGuiStyle& st = ImGui::GetStyle();
+        if (size.x <= 0.0f) size.x = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * st.FramePadding.x;
+        size.x = std::max(size.x, kMinTouchTarget);
+        size.y = std::max(size.y, kMinTouchTarget);
+        clicked = ImGui::Button(label, size);
+    }
+    fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    return clicked;
+}
+
+bool DismissHit(const char* id, ImVec2 centre, ImVec2 visual) {
+    const ImVec2 size(TouchHit(visual.x), TouchHit(visual.y));
+    ImGui::SetCursorScreenPos(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f));
+    const bool clicked = ImGui::InvisibleButton(id, size);
+    fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    return clicked;
+}
+
+void TitleCloseHit(bool* open) {
+    ImGuiWindow* w = ImGui::GetCurrentWindow();
+    if (!open || !w->HasCloseButton || (w->Flags & ImGuiWindowFlags_NoTitleBar)) return;
+    // (where ImGui puts it: the title bar's top right, a font size square inset by the frame padding)
+    const float pad = ImGui::GetStyle().FramePadding.y, fs = ImGui::GetFontSize();
+    const ImVec2 c(w->Pos.x + w->Size.x - pad - fs * 0.5f, w->Pos.y + pad + fs * 0.5f);
+    if (!g_touchLayout) {
+        fileDismiss(ImVec2(c.x - fs * 0.25f, c.y - fs * 0.25f), ImVec2(c.x + fs * 0.25f, c.y + fs * 0.25f)); // (its hit area: the middle half)
+        return;
+    }
+    const float half = kMinTouchTarget * 0.5f;
+    const ImRect bb(ImVec2(c.x - half, c.y - half), ImVec2(c.x + half, c.y + half));
+    const ImGuiID id = w->GetID("##touch_close");
+    ImGui::PushClipRect(w->Pos, ImVec2(w->Pos.x + w->Size.x, w->Pos.y + w->Size.y), false);
+    if (ImGui::ItemAdd(bb, id)) {
+        bool hovered = false, held = false;
+        if (ImGui::ButtonBehavior(bb, id, &hovered, &held)) *open = false;
+    }
+    ImGui::PopClipRect();
+    fileDismiss(bb.Min, bb.Max);
+}
+
 bool Checkbox(const char* label, bool* v) {
     const bool changed = ImGui::Checkbox(tr(label), v);
     if (ImGui::GetItemRectMax().x > ImGui::GetCurrentWindow()->WorkRect.Max.x + 0.5f) // its words run past the panel
