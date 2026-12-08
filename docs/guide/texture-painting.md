@@ -98,7 +98,7 @@ stay smooth, big brushes slow down"), and **greyed out with the reason** where i
 |---|---|
 | A graphics card that allows 16384 texels a side | Every card made in the last decade does |
 | About **6 GB** of video memory (the profile's budget, Preferences > Performance) | The texture is 1.3 GB on the card with its mipmaps, and goes up through one more copy |
-| Free memory of about **(layers + 2) GB + 3 GB** | The texture holds 1 GB for the Base, 1 GB for the composite once it has layers and 1 GB per layer, plus one copy while an edit keeps its undo tiles, and room for the rest |
+| Free memory of about **(layers + 2) GB + 4 GB** (5 GB for a texture with no layers yet) | The texture holds 1 GB for the Base, 1 GB for the composite once it has layers and 1 GB per layer, plus two more copies while an edit keeps its undo tiles and the file goes through, and 2 GB of room for the rest |
 
 So a 16K texture with two layers wants about 8 GB free (a 16 GB computer does, a Floor-tier 4 GB card does not). The
 guide's [Performance](performance.md) page has the tiers. Create one with **New Texture**, `texture_create size=16k`
