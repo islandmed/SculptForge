@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
 #include "core/Units.h"
+#include "app/MacCtrlClick.h"
 #include "core/CutterPresets.h"
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
@@ -2273,7 +2274,10 @@ void App::dispatchEvent(const SDL_Event& event) {
     pressSpent_ = closePopupsOnPressOutside(e); // a press outside open menus and popups acts, not only closes them (Shell.cpp)
     if (e.type == SDL_EVENT_MOUSE_MOTION) ui::NotePointerPen(e.motion.which == SDL_PEN_MOUSEID);
     else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) ui::NotePointerPen(e.button.which == SDL_PEN_MOUSEID);
-    ImGui_ImplSDL3_ProcessEvent(&e);
+    {
+        const MacCtrlClickGuard leftStaysLeft(e); // (Ctrl+click is no right click for ImGui either: MacCtrlClick.h)
+        ImGui_ImplSDL3_ProcessEvent(&e);
+    }
     const ImGuiIO& io = ImGui::GetIO();
     if (touchMouseEvent(e)) return; // a finger's press waits for a second finger; a gesture's stay off (Touch.cpp)
 
