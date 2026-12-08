@@ -236,6 +236,43 @@ void App::drawLaunchAppeal() {
     const char* terms = tr("Terms & refunds##launch_appeal.terms");
     auto shown = [](const char* label) { return std::string(label, ImGui::FindRenderedTextEnd(label)); };
 
+    if (phoneCards()) { // a phone's window: the sheet (PhoneSheet.h), every click through launchAppealClick as below
+        LaunchAppealAction act = LaunchAppealAction::None;
+        PhoneSheet sheet;
+        sheet.popup = kPopup;
+        sheet.eyebrow = "SCULPTFORGE";
+        sheet.title = title;
+        sheet.body = [&] {
+            const float rowH = ui::TouchHit(0.0f);
+            ImGui::TextWrapped("%s", sentence);
+            ImGui::Spacing();
+            for (const char* chip : chips) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", chip);
+            }
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
+            ImGui::TextWrapped("%s", price);
+            ImGui::PopStyleColor();
+            ImGui::Spacing();
+            auto link = [&](const char* label, LaunchAppealAction what) {
+                if (ImGui::Button(label, ImVec2(0.0f, rowH))) act = what;
+            };
+            link(shop, LaunchAppealAction::Shop);
+            link(copyLabel, LaunchAppealAction::CopyLink);
+            link(shareX, LaunchAppealAction::ShareX);
+            link(shareBsky, LaunchAppealAction::ShareBluesky);
+            link(already, LaunchAppealAction::AlreadyMember);
+            link(terms, LaunchAppealAction::Terms);
+        };
+        sheet.buttons = {{become, true}, {later, false}};
+        const int r = drawPhoneSheet(sheet);
+        if (r == 0) act = LaunchAppealAction::Become;
+        else if (r == 1 || r == kPhoneSheetClose) act = LaunchAppealAction::Close;
+        if (act != LaunchAppealAction::None) launchAppealClick(act);
+        return;
+    }
+
     // Fitted to the window (20 px margins), never larger than designed.
     const float s = uiScale_;
     const ImVec2 view = io.DisplaySize;
@@ -483,7 +520,7 @@ void App::drawLaunchAppeal() {
         link(terms, x + w + 22.0f * k, LaunchAppealAction::Terms);
     }
     { // The x, top right: a quiet circle.
-        const float d = L.closeSize * k;
+        const float d = ui::TouchHit(L.closeSize * k); // (a finger: the circle is the tap area)
         const ImVec2 c0(b.x - 16.0f * k - d, a.y + 16.0f * k);
         const ImVec2 c = ui::OnScreen(ImVec2(c0.x + d * 0.5f, c0.y + d * 0.5f), d); // (a card wider than a phone: its X stays on screen)
         ui::DismissHit("Close##launch_appeal.close", c, ImVec2(d, d)); // (a finger's 44 px)
@@ -493,9 +530,7 @@ void App::drawLaunchAppeal() {
         if (ImGui::IsItemClicked()) clicked = LaunchAppealAction::Close;
         dl->AddCircleFilled(c, d * 0.5f, tc(hot ? theme::buttonHover : panel, 0.9f * A));
         dl->AddCircle(c, d * 0.5f, tc(line, (hot ? 0.4f : 0.18f) * A), 0, hair);
-        const float r = 5.5f * k;
-        dl->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), tc(ink, (hot ? 1.0f : 0.8f) * A), 1.6f * k);
-        dl->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), tc(ink, (hot ? 1.0f : 0.8f) * A), 1.6f * k);
+        ui::DrawCloseGlyph(dl, c, ui::CloseGlyphHalf(5.5f * k, uiScale_), tc(ink, (hot ? 1.0f : 0.8f) * A), 1.6f * k);
     }
     dl->PopClipRect();
 
