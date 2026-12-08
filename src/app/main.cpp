@@ -5,6 +5,7 @@
 #include "app/Python.h"
 #include "app/Bench.h"
 #include "app/Calibration.h"
+#include "app/HidProbe.h"
 #include "app/CrashLog.h"
 #include "app/OptimisticBench.h"
 #include "app/StartupSplashWindow.h"
@@ -115,6 +116,8 @@ void usage() {
         "  --splash-selftest        Open the splash by each way the window system allows, check its picture, exit\n"
         "  --portable-selftest [V]  Say where this copy keeps its data (portable: a portable.txt or data/ folder beside\n"
         "                           the program), save V there if given, print what is saved, exit\n"
+        "  --hid-probe [vid:pid]    macOS: 10 s of raw SpaceMouse input reports (shared, read only) beside what SDL sees; paste the text\n"
+        "                           (vid:pid, hex like 256f:c635, limits it to one SpaceMouse; none = every one found)\n"
         "  --version                Print the version (a developer's build adds \"dev <commit>\"), exit\n"
         "  --acp-selftest           Windows: check the process code page is UTF-8 (0 = it is), exit\n"
         "  --python-selftest        Start the Python scripting runtime, run a few lines, exit (0 = it works)\n"
@@ -344,6 +347,7 @@ static int runMain(int argc, char** argv) {
                 options.measureStrokeRadius = float(std::atof(v.c_str() + comma + 1));
         }
         else if (a == "--splash-shot") options.splashShotPath = next();
+        else if (a == "--hid-probe") return sf::runHidProbe(i + 1 < argc && argv[i + 1][0] != '-' ? argv[i + 1] : "");
         else if (a == "--portable-selftest") return portableSelfTest(i + 1 < argc ? argv[i + 1] : nullptr);
         else if (a == "--splash-selftest") return sf::splash::selfTest(); // (SDL_VIDEO_DRIVER=dummy in the test run)
         else if (a == "--version") { std::printf("SculptForge %s\n", sf::shownVersion(SCULPTFORGE_VERSION, SCULPTFORGE_PRERELEASE, sf::devCommit()).text().c_str()); return 0; }

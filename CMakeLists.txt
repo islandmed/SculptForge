@@ -328,6 +328,7 @@ add_library(sculptforge_core STATIC
   src/core/RadialMenu.cpp
   src/core/StrokePopup.cpp
   src/core/SpaceMouse.cpp
+  src/core/HidProbe.cpp
   src/core/Controller.cpp
   src/core/TouchGesture.cpp
   src/io/ObjIO.cpp
@@ -752,6 +753,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/OsModifiers.cpp
     src/app/Wintab.cpp
     src/app/SpaceMouse.cpp
+    src/app/HidProbe.cpp
     src/app/Controller.cpp
     src/app/Touch.cpp
     src/app/Input.cpp
@@ -864,7 +866,7 @@ if(SCULPTFORGE_BUILD_APP)
     # SculptForge > Preferences... in the app menu (#111): SDL's item, given its action (src/app/MacAppMenu.h).
     target_sources(sculptforge PRIVATE src/app/MacAppMenu.mm)
     set_source_files_properties(src/app/MacAppMenu.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-    target_link_libraries(sculptforge PRIVATE "-framework Cocoa")
+    target_link_libraries(sculptforge PRIVATE "-framework Cocoa" "-framework IOKit" "-framework CoreFoundation") # IOKit: --hid-probe
     # App icon: assets/branding/sculptforge.icns (tools/brand/make_icons.py: the SF mark on Apple's icon grid).
     set(ICNS ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sculptforge.icns)
     target_sources(sculptforge PRIVATE ${ICNS})
@@ -2467,6 +2469,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(android_trays_portrait_1200 hidpi/android_trays_portrait --size 1200x1920)
     sculptforge_ui_test(android_trays_portrait_1600 hidpi/android_trays_portrait --size 1600x2560)
     sculptforge_ui_test(user_guide_1080 user_guide --size 1920x1080)
+    sculptforge_ui_test(guide_spacemouse_probe_1440 guide_spacemouse_probe --size 1440x900) # the guide's macOS probe section
+    sculptforge_ui_test(guide_spacemouse_probe_2880 guide_spacemouse_probe --size 2880x1800)
     # The mode matrix probes every registry action (tests/ui/mode_matrix.sfui): 3-10 min on a loaded CI runner in one
     # process, the longest test of every app T0, so it runs as four shards side by side (SF_MODE_MATRIX_SHARD), first.
     foreach(k RANGE 3)
