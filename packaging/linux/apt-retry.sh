@@ -8,7 +8,12 @@
 #      (before, the switch changed nothing and the 900 s timeout burned three times).
 #   3. A package that doesn't exist fails at once; nothing else is hidden: after the last mirror the real apt error is the exit status.
 #   4. A failed attempt's last 40 lines of apt output go to stderr (and to $GITHUB_STEP_SUMMARY when set); a success stays quiet there.
-#      Each attempt is cut off after APT_RETRY_TIMEOUT seconds (default 240).
+#      Each network attempt is cut off after APT_RETRY_TIMEOUT seconds (default 240).
+# 12-08 (dpkg): the 240 s cut killed apt-get in the middle of dpkg on a big install, and every later attempt died with "dpkg was interrupted".
+#   5. Only the network part is time-limited: `install` first runs `apt-get install --download-only` under the 240 s timeout (that is where a
+#      dead mirror hangs), then the real install under APT_RETRY_INSTALL_TIMEOUT (default 1800, 0 = none; SIGTERM only, never SIGKILL).
+#   6. Before every retry (and at the start when /var/lib/dpkg/updates is not empty) the dpkg state is repaired: dpkg --configure -a, then
+#      apt-get -f install -y, both logged to stderr. "dpkg was interrupted" means repair and retry on the same mirror, never "fail at once".
 set -u
 [ "$(id -u)" -eq 0 ] || [ -n "${APT_RETRY_ETC:-}" ] || exec sudo "$0" "$@"   # (APT_RETRY_ETC / APT_RETRY_APT_GET: tests/apt_retry_test.sh)
 etc=${APT_RETRY_ETC:-/etc/apt}
@@ -19,15 +24,40 @@ mkdir -p "$etc/apt.conf.d"
 export DEBIAN_FRONTEND=noninteractive
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
+aptget=${APT_RETRY_APT_GET:-apt-get}
+dpkgdir=${APT_RETRY_DPKG_DIR:-/var/lib/dpkg}
+# run SECONDS ARGS...: apt-get ARGS, cut off (SIGTERM) after SECONDS; 0 = no time limit
 run() {
-  if command -v timeout >/dev/null 2>&1; then timeout "${APT_RETRY_TIMEOUT:-240}" "${APT_RETRY_APT_GET:-apt-get}" "$@" >"$log" 2>&1; else "${APT_RETRY_APT_GET:-apt-get}" "$@" >"$log" 2>&1; fi
+  secs=$1; shift
+  if [ "$secs" -gt 0 ] && command -v timeout >/dev/null 2>&1; then timeout "$secs" "$aptget" "$@" >"$log" 2>&1; else "$aptget" "$@" >"$log" 2>&1; fi
   rc=$?; cat "$log"
   if [ $rc -ne 0 ]; then
-    [ $rc -ne 124 ] || echo "apt-retry: apt-get $* timed out after ${APT_RETRY_TIMEOUT:-240} s" >> "$log"
+    [ $rc -ne 124 ] || echo "apt-retry: apt-get $* timed out after $secs s" >> "$log"
     echo "apt-retry: output of the failed apt-get $* (last 40 lines):" >&2; tail -n 40 "$log" >&2
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then { echo "apt-get $* failed:"; echo '```'; tail -n 40 "$log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || :; fi
   fi
   return $rc
+}
+# repair: finish what an interrupted dpkg left half done (never time-limited, never fatal itself)
+repair() {
+  echo "apt-retry: repairing the dpkg state (dpkg --configure -a; apt-get -f install -y)" >&2
+  "${APT_RETRY_DPKG:-dpkg}" --configure -a >&2 || :
+  "$aptget" -f install -y >&2 || :
+}
+# attempt ARGS...: one go at the requested command. Only the network part is on the short clock; a step that changes system state (dpkg) is not.
+attempt() {
+  case $1 in
+    update) run "${APT_RETRY_TIMEOUT:-240}" "$@" ;;
+    install) shift
+      run "${APT_RETRY_TIMEOUT:-240}" install --download-only "$@" && run "${APT_RETRY_INSTALL_TIMEOUT:-1800}" install "$@" ;;
+    *) run "${APT_RETRY_INSTALL_TIMEOUT:-1800}" "$@" ;;
+  esac
+}
+# try_mirror ARGS...: attempt; "dpkg was interrupted" gets a repair and one more go on the same mirror
+try_mirror() {
+  attempt "$@" && return 0
+  if grep -q 'dpkg was interrupted' "$log"; then repair; attempt "$@" && return 0; fi
+  return 1
 }
 # switch_mirror BASE: point every archive.ubuntu.com / mirrors.ubuntu.com / mirror+file: (apt-mirrors.txt) source at BASE; false when nothing changed.
 switch_mirror() {
@@ -40,14 +70,16 @@ switch_mirror() {
   done
   return $changed
 }
+[ -z "$(ls -A "$dpkgdir/updates" 2>/dev/null)" ] || repair
 for mirror in "" "http://archive.ubuntu.com/ubuntu/" "mirror+http://mirrors.ubuntu.com/mirrors.txt"; do
   if [ -n "$mirror" ]; then
     switch_mirror "$mirror" || continue
     echo "apt-retry: apt-get $1 failed; retrying through $mirror (sources switched)" >&2
-    if [ "$1" != update ]; then run update || continue; fi
+    repair
+    if [ "$1" != update ]; then run "${APT_RETRY_TIMEOUT:-240}" update || continue; fi
   fi
-  run "$@" && exit 0
-  grep -Eq 'Unable to locate package|has no installation candidate|dpkg: error|E: Unmet dependencies' "$log" && break
+  try_mirror "$@" && exit 0
+  grep -q 'dpkg was interrupted' "$log" || ! grep -Eq 'Unable to locate package|has no installation candidate|dpkg: error|E: Unmet dependencies' "$log" || break
   echo "apt-retry: apt-get $1 failed${mirror:+ on $mirror}" >&2
   sleep "${APT_RETRY_PAUSE:-5}"
 done
