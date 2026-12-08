@@ -715,7 +715,7 @@ TEST(exr_chunk_shorter_than_its_lines_is_refused) {
                 std::string e1, e2;
                 const bool a = decodeVdmExr(exact.data(), exact.size(), vdm, e1);
                 const bool b = decodeLitSphereImage(exact.data(), exact.size(), sphere, e2);
-                CHECK(a == b);
+                if (!a) CHECK(!b); // (the Lit Sphere may refuse more: it wants a square image)
                 return a;
             }
             EXRVersion version;
