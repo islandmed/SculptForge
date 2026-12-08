@@ -100,6 +100,7 @@ TEST(big_image_reader_round_trips_8_and_16_bit) {
             CHECK(same);
             CHECK(r->done());
             CHECK(!r->readRow(row.data(), BigFormat::U16, 0, err));
+            r.reset(); // (Windows will not delete a file that is still open)
             std::filesystem::remove(p);
         }
 }
@@ -129,6 +130,7 @@ TEST(big_image_reader_reads_stb_files_every_filter) {
         }
         CHECK(same);
     }
+    r.reset(); // (Windows will not delete a file that is still open)
     std::filesystem::remove(p);
 }
 
@@ -149,6 +151,7 @@ TEST(big_image_row_conversions) {
     std::vector<uint16_t> w16(64 * 3);
     CHECK(r->readRow(w16.data(), BigFormat::U16, 3, err));
     CHECK(w16[0] == pat(0, 2, 0) * 257);
+    r.reset(); // (Windows will not delete a file that is still open)
     std::filesystem::remove(p);
 }
 
@@ -183,6 +186,7 @@ TEST(big_image_large_sparse_png_streams) {
         }, err));
         CHECK(rows == 2048 && same);
     }
+    r.reset(); // (Windows will not delete a file that is still open)
     std::filesystem::remove(p);
 }
 

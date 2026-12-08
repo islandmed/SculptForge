@@ -218,6 +218,7 @@ TEST(bake_files_stream_at_any_size) {
     }
     int calls = 0;
     CHECK(!saveBakeMaps(r, dir, "c", false, written, err, [&](float) { return ++calls < 2; }) && err == "Cancelled");
+    reader.reset(); // (Windows will not delete a file that is still open)
     std::filesystem::remove_all(dir);
 }
 
