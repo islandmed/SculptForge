@@ -38,6 +38,9 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
   in flight ends as a lift would (one undo step), fingers and a held pop-up of the stroke are let go, the starting model is
   framed again while nobody has moved the camera; the model, the undo history and open trays and pop-ups stay. The shell
   keeps clear of the home indicator's band at the bottom (the system's safe area), so a swipe up never lands on a tile.
+  The simulator on iPadOS 26 (CI 12-08) shows the system putting even a full-screen app in a window with its own controls
+  (the window follows the turn, and any size the system gives it is just another shape for the layout); the window controls
+  overlap the title strip's left end there, which the layout does not yet make room for (to check on a device running 26).
   Tests: `tests/ui/hidpi/ipad_*.sfui` (`window_size` turns a window mid-script) at 11 inch, 13 inch and base-iPad sizes,
   and the simulator job turns the simulator once and takes a shot.
 - **No memberships in the app:** no membership card, prices or links to join (App Store rules); members join on the
