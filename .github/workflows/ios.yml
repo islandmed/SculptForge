@@ -74,7 +74,7 @@ jobs:
         run: scripts/ios-build.sh sim --tests --no-store --out build-ios-sim | tee app-path.txt # (the smoke run has no paywall to get past)
       - name: Compiler cache (save)
         if: always()
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ios-sim.${{ github.sha }}
@@ -119,7 +119,7 @@ jobs:
         run: scripts/ios-build.sh sim --store --out build-ios-store | tee app-path.txt
       - name: Compiler cache (save)
         if: always()
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-ios-store.${{ github.sha }}
