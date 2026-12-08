@@ -158,7 +158,9 @@ void App::drawStorePlans(bool gate) {
                            storeName(), storeName());
 #endif
         ImGui::PopStyleColor();
+#ifndef SF_IOS // (the App Store text above already says it: no second grey line with the same news)
         if (!s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
+#endif
         if (ImGui::Button(tr("Try again##store.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storeForeground();
     } else if (s.pending) {
         ImGui::TextWrapped(tr("Your payment is waiting to be completed in %s. SculptForge opens as soon as it goes through."),
