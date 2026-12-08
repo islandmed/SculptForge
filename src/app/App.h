@@ -4405,6 +4405,9 @@ private:
     SDL_Event heldPenMotion_{};
     bool penMotionHeld_ = false, heldPenNoise_ = false;
     bool strayMouseMotion(const SDL_Event& e) const;  // a driver's mouse events beside the pen's (Tablet.cpp)
+    int touchIdleFrames_ = 0;                         // frames since a finger last pressed (keepImGuiOnPen clears its hover after 3)
+    bool touchParked() const { return touchIdleFrames_ >= 3; } // the finger has lifted and the pointer left: no hover, so no brush ring either
+    bool brushRingDrawn_ = false;                     // this frame drew the brush ring (UI test query brush_ring_drawn)
     void keepImGuiOnPen();                            // after ImGui_ImplSDL3_NewFrame (Tablet.cpp)
     bool penSoftCursor() const; // mouse mode with the pen: the arrow is drawn at the brush (Tablet.cpp)
     void mapPenPosition(SDL_Event& e);                // mouse mode: the pen moves the cursor relatively (Tablet.cpp)

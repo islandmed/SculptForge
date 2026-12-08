@@ -4659,13 +4659,14 @@ void App::drawUi() {
     const bool sliderRing = PickerUi::sliderPreview(*this, sliderOpened, sliderWhich, sliderValue) &&
                             canvasRect().contains(sliderOpened.x, sliderOpened.y);
     if (!sliderRing) sizeRingPreview_ = false;
-    if (((!ImGui::GetIO().WantCaptureMouse && canvasRect().contains(mouse.x, mouse.y)) || drag_ == Drag::Stroke || sliderRing) &&
+    brushRingDrawn_ = false;
+    if (((!ImGui::GetIO().WantCaptureMouse && !touchParked() && canvasRect().contains(mouse.x, mouse.y)) || drag_ == Drag::Stroke || sliderRing) && // (a lifted finger has no ring)
         !hideBrushCursor_ && radial_.menu < 0 && !strokePopup_.open && drag_ != Drag::Select && drag_ != Drag::Guide && // (no ring under a pie or the stroke popup)
         (!gradient_.armed || ctrlDown(inputMods()) || (inputMods() & SDL_KMOD_SHIFT)) && // (nor while a Line Gradient takes the drags)
         aiLinkStateValue() != 2 && aiLinkStateValue() != 4 && // (nor over a live-mode question: it is drawn above windows)
         (!ringOff || drag_ == Drag::Stroke || ctrlDown(inputMods())) &&
         (drag_ == Drag::Stroke || !overViewNavigator(mouse.x, mouse.y))) // (nor over the corner axes: a click there navigates)
-        drawBrushCursor();
+        drawBrushCursor(), brushRingDrawn_ = true;
     drawSizeSliderRing(); // a Size slider dragging (Precision.cpp)
     drawSelectionOverlay();
     drawBrushLibraryPopups();
