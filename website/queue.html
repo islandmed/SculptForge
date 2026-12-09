@@ -103,12 +103,12 @@
             <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: Help &gt; About shows OS, GPU, driver, CPU and RAM, with a Copy button for bug reports</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🖌️ Brushes: Predictive Strokes overshoots and pulls back on an Essential-tier laptop (jelly cursor while sculpting); fixed so it can&#x27;t overshoot</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Primitives (sphere, cylinder, cube...) usable as brushes, so a blockout shape is one stroke away instead of several menu steps (today Append &gt; Insert on the model: choose a shape, then drag on the surface; clip viewed 12-07)</span><span class="st">Queued</span></li>
-            <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model shows the real geometry scaling over the model live while you drag (today the cursor circle only): a draw-only preview of the piece at the drop point</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model: the gizmo pivot centres on the new piece at once, so it can be moved, scaled and turned straight away (pairs with the Place at origin switch; one option)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model: option to mask the ORIGINAL mesh and leave the new piece unmasked, then choose to split it as its own Part, give it a face group, or keep it in the original mesh...</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Morph panel Switch button: swap the surface with the stored Morph Target (store the original, add heavy detail, Switch back to the original and keep the detailed version as the target, then reintroduce it selectively with the Morph brush; also flip quickly between the two states)...</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">📦 Files &amp; Pipeline: File &gt; Save Version Up: one click saves the project as a new file with the version number counted up (name_v002 and so on), handy before big changes (today Save As... only, Ctrl+Shift+S)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: A real full-screen mode with a shortcut (for example Alt+F11) that also hides the menu bar, leaving only the model (picture viewed 11-27; today F11 fills the screen and Tab hides the shelves and trays)</span><span class="st">Queued</span></li>
+            <li><span class="badge">Member request</span><span class="idea">🧭 Navigation: Other visible Parts count as the model when a stroke starts: a left-drag that begins over a visible Part that isn&#x27;t the active one no longer turns the view or pans, and a stroke may start a little outside the active Part and sculpt once it reaches it...</span><span class="st">Queued</span></li>
         </ul>
         <p class="member-cta"><a class="btn primary" href="support.html">Become a member</a></p>
       </div>
@@ -257,6 +257,7 @@
             <tr><td>⌨️ Interface: Light theme (a light interface colour scheme, for people who can&#x27;t read dark ones)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Startup splash screen (with the first-run welcome card)</td><td class="st">Queued</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Version number in every download&#x27;s file name (macOS .dmg and bridge plug-ins, like the Windows and Linux builds) so you can tell at a glance if there is an update</td><td class="st">Queued</td></tr>
+            <tr><td>🔷 Topology: Local remesh: after you carve a dent or crease, a remesh that rebuilds only the areas the strokes touched (finer triangles right there) and leaves the rest of the Part as it is, instead of re-gridding the whole surface and widening the dent...</td><td class="st">Queued</td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
@@ -287,6 +288,7 @@
         <table class="queue">
           <thead><tr><th scope="col">Idea</th><th scope="col">Out in</th><th scope="col">Thanks</th></tr></thead>
           <tbody>
+            <tr><td>🧩 Parts &amp; Scene: Insert on the model shows the real geometry scaling over the model live while you drag: a draw-only preview of the piece...</td><td class="st">0.16.2<span class="detail">Dec 8, 2026</span></td><td>_wacom</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Gizmo All: put the move arrows outside the rings at each axis end, as in his earlier tool, so they are easier to grab</td><td class="st">0.16.1<span class="detail">Dec 7, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Symmetry that follows the bind pose of a rigged Part, not the current pose: after moving an arm, sculpting on the other...</td><td class="st">0.16.1<span class="detail">Dec 7, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: Benches: workspaces with their own tools and keys: Sculpt, Paint, Pose, Topology and Render, plus your own</td><td class="st">0.16.0<span class="detail">Dec 7, 2026</span></td><td></td></tr>
@@ -301,15 +303,15 @@
             <tr><td>🤖 AI &amp; Scripting: &quot;Allow this AI step?&quot;: an &quot;always allow for this project folder / this session&quot; choice instead of asking every time</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
             <tr><td>🤖 AI &amp; Scripting: Generate 3D: keep the image&#x27;s aspect ratio and allow up to 2048 px instead of a square 1024 crop</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
             <tr><td>🤖 AI &amp; Scripting: Live mode reconnects by itself after an unexpected drop</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
-            <tr><td>〰️ Curves &amp; Tubes: Brush along curve polish: &#x27;Hide curve after apply&#x27; toggle and re-apply automatically when a point is released</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
           </tbody>
         </table>
         </div>
-        <details class="shipped-more"><summary>Show 131 older shipped ideas</summary>
+        <details class="shipped-more"><summary>Show 132 older shipped ideas</summary>
           <div class="table-wrap">
           <table class="queue">
             <thead><tr><th scope="col">Idea</th><th scope="col">Out in</th><th scope="col">Thanks</th></tr></thead>
             <tbody>
+            <tr><td>〰️ Curves &amp; Tubes: Brush along curve polish: &#x27;Hide curve after apply&#x27; toggle and re-apply automatically when a point is released</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Mannequins: a library of ready-made posable figures as Forge Spheres rigs, pose joints with Move Branch + symmetry...</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Mannequins polish: Head figure ears a bit small, neck leans</td><td class="st">0.15.7<span class="detail">Dec 5, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: Touch navigation on desktop: pen sculpts, fingers navigate, setting to choose</td><td class="st">0.15.6<span class="detail">Dec 5, 2026</span></td><td>@lostpackets</td></tr>
