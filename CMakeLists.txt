@@ -1543,6 +1543,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # and reach main + the winget-pkgs PR (open: replace commit and title; merged: a PR per release) without ever failing the release.
     add_test(NAME release_winget_manifest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/winget_manifest.py --self-test)
     add_test(NAME release_notes_fragments COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/assemble_notes.py --check)
+    # The quick tour stays current: every note that tells users something names the tour slide it changed (or why none), and the
+    # slide list matches QuickTour.cpp and docs/guide/quick-tour.md (docs/releasing.md, "The quick tour").
+    add_test(NAME tour_check COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_tour.py)
+    add_test(NAME tour_check_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_tour.py --self-test)
     # The members' publishing path stays locked down: release.yml's actions pinned to commit SHAs, INSIDERS_REPO_TOKEN only
     # in GitHub Environments, no pull_request_target (tools/release/check_workflows.py; release.sh check runs it too).
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # (the scripts that run release.sh run on the Linux release host only)
@@ -2569,6 +2573,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(tray_hscroll_hidpi hidpi/tray_hscroll --size 1920x1200)
     # The welcome window on a 1080x2400 phone at 300 %: inside the view, its X and Close reachable (Hameron, Pixel).
     sculptforge_ui_test(welcome_phone hidpi/welcome_phone --size 1080x2400)
+    # The quick tour on a phone, upright and sideways at 300 %, then at a desktop scale: its window stays on the screen with Show me,
+    # Back and Next reachable, on the tallest slide too.
+    sculptforge_ui_test(quick_tour_phone_portrait hidpi/quick_tour_phone --size 1080x2400)
+    sculptforge_ui_test(quick_tour_phone_landscape hidpi/quick_tour_phone --size 2400x1080)
+    sculptforge_ui_test(quick_tour_touch hidpi/quick_tour_touch --size 390x844)
     # The welcome with a finger only (touch taps, Android's Back, safe-area insets), both ways up, two phone densities, and a
     # swipe that scrolls it in landscape: its X and Close whole and one tap closes (Hameron, Pixel, 11-13).
     sculptforge_ui_test(welcome_touch_portrait hidpi/welcome_touch --size 1080x2400)

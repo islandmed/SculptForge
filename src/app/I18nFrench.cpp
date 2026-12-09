@@ -1494,8 +1494,8 @@ constexpr Entry kFrench[] = {
     {"Later", "Plus tard"},
     {"Skip this version", "Ignorer cette version"},
     {"Become a member", "Devenir membre"},
-    {"Members get early builds, like SculptForge for Android today.",
-     "Les membres bénéficient de versions préliminaires, comme SculptForge pour Android aujourd'hui."},
+    {"Insiders will get each release about two weeks early, starting with SculptForge 2027.",
+     "Les Insiders recevront chaque version environ deux semaines à l'avance, à partir de SculptForge 2027."},
     {"Checking", "Vérification"},
     {"This build gets its updates from your package manager.",
      "Cette version reçoit ses mises à jour depuis votre gestionnaire de paquets."},
@@ -2041,11 +2041,8 @@ constexpr Entry kFrench[] = {
      "Une leçon pas à pas pour les débutants complets: une jolie tête de chouette à partir de la "
      "sphère par défaut, peinte et rendue, en une dizaine de minutes."},
     {"Quick tour", "Visite rapide"},
-    {"Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, levels, "
-     "masking, cut, brushes and baking are, each with a Show me button.",
-     "Dix diapositives courtes pour les sculpteurs familiers d'une autre application: où se trouvent "
-     "le remaillage, la topologie dynamique, la rétopologie, les niveaux, le masquage, la découpe, "
-     "les pinceaux et le bake, chacune avec un bouton Montrez-moi."},
+    {"Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, texturing and rendering are, each with a Show me button.",
+     "Courtes diapositives pour les sculpteurs qui connaissent une autre application : où trouver le remaillage, la topologie dynamique, Pièces, la mise en pose, le texturage et le rendu, chacune avec un bouton Montrez-moi."},
     {"What changed in this version and the ones before it (opens once by itself after an update).",
      "Ce qui a changé dans cette version et les précédentes (s'ouvre automatiquement une fois après "
      "une mise à jour)."},
@@ -2055,12 +2052,8 @@ constexpr Entry kFrench[] = {
      "vérifie également de lui-même une fois par jour (Préférences > Mises à jour)."},
     {"Version, licence and the open-source components SculptForge is built with.",
      "Version, licence et composants open-source avec lesquels SculptForge est conçu."},
-    {"SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
-     "SculptForge est gratuit et le reste. Une adhésion permet d'accéder aux versions préliminaires, "
-     "comme SculptForge pour Android aujourd'hui, aux Demandes de membres (une demande par mois, "
-     "développée en priorité et créditée à votre nom), à un vote sur nos prochains développements et "
-     "à votre nom au générique: ouvre sculptforge.app/support.html dans votre navigateur. Rien ne "
-     "change dans l'application dans les deux cas."},
+    {"SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
+     "SculptForge est gratuit et reste gratuit. Une adhésion ajoute chaque version environ deux semaines à l'avance, à partir de SculptForge 2027, Member Requests (une demande par mois, réalisée en priorité et créditée à votre nom), un vote sur ce que nous développerons ensuite et votre nom dans les crédits : ouvre sculptforge.app/support.html dans votre navigateur. Rien ne change dans l'application dans un cas comme dans l'autre."},
     {"The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in your "
      "browser. Bugs still go to Report a problem (GitHub issues).",
      "La communauté officielle de SculptForge sur Discord: questions, astuces et travaux en cours. "
@@ -3339,9 +3332,8 @@ constexpr Entry kFrench[] = {
     {"Pack on", "Pack activé"},
     {"Off: its items leave the lists until you switch it on again (nothing is deleted).",
      "Désactivé: ses éléments quittent les listes jusqu'à ce que vous le réactiviez (rien n'est supprimé)."},
-    {"Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next.",
-     "Gratuit pour tous. Les membres bénéficient de versions préliminaires, comme SculptForge pour "
-     "Android aujourd'hui, et d'un vote sur la suite du développement."},
+    {"Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next.",
+     "Gratuit pour tous. Les Insiders recevront chaque version environ deux semaines à l'avance, à partir de SculptForge 2027, et un vote sur la suite."},
     {"Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time.", "Maintenez Ctrl sur n'importe quel contrôle pour voir sa fonction. Shift+F1 ouvre le guide à "
      "tout moment."},
     {"Opens in your browser.", "S'ouvre dans votre navigateur."},
@@ -6126,9 +6118,8 @@ constexpr Entry kFrench[] = {
      "Touchez Afficher en RA sur le téléphone: la Pièce active (ou la scène) apparaît sur votre bureau."},
     {"Target: automatic",
      "Cible: automatique"},
-    {"Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, brushes and baking, each with a Show me button.",
-     "Dix diapositives courtes: remaillage, topologie dynamique, rétopologie, niveaux, masquage, "
-     "découpe, pinceaux et bake, chacune avec un bouton Montrez-moi."},
+    {"Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, each with a Show me button.",
+     "Courtes diapositives : remaillage, topologie dynamique, Pièces, mise en pose, texturage et rendu, chacune avec un bouton Montrez-moi."},
     {"Test connection",
      "Tester la connexion"},
     {"Text to 3D (AI)",

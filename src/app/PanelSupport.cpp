@@ -468,8 +468,8 @@ void App::drawSupportUi() {
             if (!sheet) ImGui::SameLine();
             if (ImGui::Button(tr(ICON_LC_COMPASS "  Quick tour##welcome.tour"), ImVec2(-1, 40.0f * s))) showQuickTour(0);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", tr("Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, "
-                                  "brushes and baking, each with a Show me button."));
+                ImGui::SetTooltip("%s", tr("Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, "
+                                  "each with a Show me button."));
             drawFeaturedCard(); // PanelFeatured.cpp: nothing when there is no featured creator
             // The look (0.10.9, #U6): three cards, the first the default. Existing installs never see this window
             // unless they open Help > Welcome, so nobody's look changes by itself.
@@ -564,7 +564,7 @@ void App::drawSupportUi() {
             ImGui::Spacing();
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // (wraps: it was cut off on a tablet and a phone)
             if (kSiteMembershipShown)
-                ImGui::TextWrapped("%s", tr("Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next."));
+                ImGui::TextWrapped("%s", tr("Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next."));
             else if (membershipBuild()) // (a store or members build: its own membership, never the website's)
                 ImGui::TextWrapped("%s", tr("Members keep SculptForge growing (Help > Membership)."));
             ImGui::PopStyleColor();

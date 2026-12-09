@@ -30,6 +30,10 @@ the gates, what each step does, and how to recover.
      (date: unreleased, a tagline, highlights and cards: the app's What's New window, the guide, and the home page's
      card and lede come from it). The 3-5 feed highlights are the version's `highlight:` lines (What's New and
      fragments), or `HIGHLIGHTS=file` to override;
+   - **the quick tour** (Help > Quick tour: `src/app/QuickTour.cpp` + `docs/guide/quick-tour.md`): a fragment with a `whats_new`
+     or `highlight` also has `tour: <slide id>` (the slide that branch edited; ids in `tools/release/tour_slides.txt`) or
+     `tour: none (reason)`. `tools/release/check_tour.py` (test `tour_check`, and the preflight of every release step) fails
+     without it, naming the slides, and when the three slide lists disagree;
    - set by step `bump`: the fragments go into CHANGELOG `[Unreleased]` and What's New and are deleted
      (tools/release/assemble_notes.py); the version in CMakeLists.txt, CITATION.cff (with date-released), packaging/rez/package.py
      and the metainfo `<release>`; CHANGELOG `[Unreleased]` becomes `## [X.Y.Z] - date` under a new empty

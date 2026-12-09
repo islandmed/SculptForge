@@ -22,7 +22,8 @@ section), testers (bullets for the #testers checklist), member_request (true: th
 member's @handle; accepted, not printed: public text names no member), queue (the feature-queue row this change ships:
 a Discord post id or a GitHub number like #137, nothing else: the value is public in CHANGELOG.md, so never a name or a title; printed as an HTML comment
 "<!-- queue: ID -->" on the fragment's first added/changed/fixed CHANGELOG entry, where the release's ship-sync step
-reads it to move the idea to Shipped; invisible on the rendered page). Every key may repeat; a value continues on
+reads it to move the idea to Shipped; invisible on the rendered page), tour (the quick tour slide the change touches, or
+`none (reason)`; not copied anywhere, tools/release/check_tour.py requires it beside whats_new / highlight). Every key may repeat; a value continues on
 lines indented by two spaces.
 
   tools/release/assemble_notes.py X.Y.Z             what would change (nothing written)
@@ -44,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]  # Keep a Changelog's order
 NOTE_KEYS = {"whats_new", "highlight", "testers"} | {s.lower() for s in SECTIONS}  # keys that carry release text
-KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue", "no_test"}  # no_test: written "no test: <why>" (ready.sh: src/ change without a tests/ change)
+KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue", "no_test", "tour"}  # no_test: written "no test: <why>" (ready.sh: src/ change without a tests/ change); tour: the quick tour slide it changes (tools/release/check_tour.py)
 BULLET_TAG = "*Requested by a member*"
 HIGHLIGHT_TAG = "(requested by a member)"
 

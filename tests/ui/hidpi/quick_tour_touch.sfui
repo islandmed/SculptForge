@@ -1,0 +1,49 @@
+# The quick tour on an upright phone with a finger (390x844 at 262 dpi, status bar and gesture area as safe insets; artist-qa 12-08:
+# the slide window took the 120 px column between the shelves, Show me and Back overlapped, the waiting bar ran off the screen).
+# The slide takes the screen inside the safe area and Back and Next drop to their own row when they do not fit beside Show me.
+# (The waiting bar after Show me is first-load-popups' App::beginNote, with its own test.) CMake runs this at 390x844. src/app/QuickTour.cpp.
+run new_sphere subdivisions=3
+snapshot
+touch_display 390 844 262
+ui_scale auto
+safe_area 0 47 0 34
+wait_idle 10
+action help.quick_tour
+wait_idle 10
+expect_value quick_tour_open == 1
+expect_value quick_tour_outside_px == 0
+expect_value quick_tour_win_w >= 340
+shot quick-tour-touch-1
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+expect_value quick_tour_slide == 4
+expect_value quick_tour_outside_px == 0
+shot quick-tour-touch-4
+# Show me opens the Tool palette, which fills an upright phone: ONE tap on Back to the tour returns to the slide (it used to close the
+# palette first; artist-qa 12-08).
+click "Back##quicktour"
+click "Back##quicktour"
+expect_value quick_tour_slide == 2
+click "Show me##quicktour"
+wait_idle 10
+expect_value quick_tour_aside == 1
+touch_tap "Back to the tour##quicktour"
+wait_idle 10
+expect_value quick_tour_aside == 0
+expect_value right_tray_open == 0
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+expect_value quick_tour_slide == 12
+expect_value quick_tour_outside_px == 0
+shot quick-tour-touch-12
+click "Maybe later##quicktour"
+expect_value quick_tour_open == 0

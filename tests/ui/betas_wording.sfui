@@ -1,11 +1,11 @@
 # Member betas are paused (tools/ci/check_betas_paused.py): Help > Support SculptForge... and the Quick Tour's last page say what
-# a membership adds, "early builds, like SculptForge for Android today". READY shots at 1440 and 2880.
+# a membership adds, "each release about two weeks early, starting with SculptForge 2027". READY shots at 1440 and 2880.
 run ui_look look=classic layout=classic        # the classic palette bar has the Help menu
 run new_sphere subdivisions=3
 click "Help##palette.help"
 hold ctrl
 hover "Support SculptForge...##help.support"
-expect_help "early builds, like SculptForge for Android today"
+expect_help "each release about two weeks early, starting with SculptForge 2027"
 shot help-support
 hold none
 key escape
@@ -23,9 +23,11 @@ click "Next##quicktour"
 click "Next##quicktour"
 click "Next##quicktour"
 click "Next##quicktour"
-expect_value quick_tour_slide == 10
+click "Next##quicktour"
+click "Next##quicktour"
+expect_value quick_tour_slide == 12
 expect_text SculptForge stays free
-expect_text early builds, like SculptForge for Android today
+expect_text each release about two weeks early
 shot quick-tour-last
 click "Maybe later##quicktour"
 

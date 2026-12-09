@@ -1606,10 +1606,8 @@ constexpr Entry kTraditionalChinese[] = {
      "about ten minutes.",
      "給完全新手的逐步教學：從預設球體做出可愛的貓頭鷹頭部，上色並算繪，約十分鐘完成。"},
     {"Quick tour", "快速導覽"},
-    {"Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, levels, "
-     "masking, cut, brushes and baking are, each with a Show me button.",
-     "給熟悉其他軟體的雕刻者的十張簡短投影片：重新網格化、動態拓樸、重新拓樸、層級、遮罩、切割、筆刷與烘焙在哪裡，每"
-     "張都有「示範給我看」按鈕。"},
+    {"Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, texturing and rendering are, each with a Show me button.",
+     "給熟悉其他應用的雕刻師的簡短投影片：重構網格、動態拓撲、部件、擺姿、紋理繪製與渲染的位置，每頁均附有「示範給我看」按鈕。"},
     {"What changed in this version and the ones before it (opens once by itself after an update).",
      "此版本與先前版本的變更（更新後會自動開啟一次）。"},
     {"Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
@@ -1617,8 +1615,8 @@ constexpr Entry kTraditionalChinese[] = {
      "向 SculptForge 網站確認是否有新版本。SculptForge 每天也會自動檢查一次（偏好設定 > 更新）。"},
     {"Version, licence and the open-source components SculptForge is built with.",
      "版本、授權，以及 SculptForge 所使用的開放原始碼元件。"},
-    {"SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
-     "SculptForge 免費且將保持免費。加入會員可獲得搶先版本（如現在的 Android 版 SculptForge）、Member Requests（每月一次請求，先為你開發並列出你的名字）、投票決定接下來的開發內容，以及在製作名單中列入你的名字：會在瀏覽器中開啟 sculptforge.app/support.html。無論如何，應用程式都不會有任何改變。"},
+    {"SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
+     "SculptForge 免費，且將持續免費。會員資格包含從 SculptForge 2027 開始提前約兩週取得每個版本、Member Requests（每月一次請求，優先實作並署名致謝）、下一步開發內容的投票權，以及在致謝名單中列出你的名字：在瀏覽器中開啟 sculptforge.app/support.html 頁面。無論是否加入，應用程式本身都不會有任何改變。"},
     {"The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in your "
      "browser. Bugs still go to Report a problem (GitHub issues).",
      "SculptForge 官方 Discord 社群：提問、技巧與進行中的作品。會在瀏覽器中開啟邀請連結。錯誤回報仍請使用「回報問題」"
@@ -2677,8 +2675,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Pack on", "啟用套件"},
     {"Off: its items leave the lists until you switch it on again (nothing is deleted).",
      "關閉：其項目會從清單中移除，直到你再次啟用（不會刪除任何內容）。"},
-    {"Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next.",
-     "對所有人免費。會員可獲得搶先版本（如現在的 Android 版 SculptForge），並可投票決定接下來的內容。"},
+    {"Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next.",
+     "所有人皆可免費使用。先行成員將從 SculptForge 2027 開始提前約兩週取得每個版本，並享有下一步開發內容的投票權。"},
     {"Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time.", "按住 Ctrl，將游標移至任何控制項上，即可查看其功能。Shift+F1 隨時開啟使用指南。"},
     {"Opens in your browser.", "在瀏覽器中開啟。"},
     {"Your art is never uploaded or used for training.", "你的作品絕不會被上傳或用於訓練。"},
@@ -2892,8 +2890,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Swap the left and right expressions (and the head's turn), if the character winks with the wrong eye.",
      "交換左右表情（與頭部轉向），用於角色眨錯眼睛時。"},
     // --- PanelProject.cpp (tools/i18n/coverage.py) ---
-    {"Members get early builds, like SculptForge for Android today.",
-     "會員可獲得搶先版本，如現在的 Android 版 SculptForge。"},
+    {"Insiders will get each release about two weeks early, starting with SculptForge 2027.",
+     "先行成員將從 SculptForge 2027 開始，提前約兩週取得每個版本。"},
     {"Become a member", "成為會員"},
     {"Featured creator", "精選創作者"},
     {"Hide this video.", "隱藏此影片。"},
@@ -4993,8 +4991,8 @@ constexpr Entry kTraditionalChinese[] = {
      "在手機上點「以 AR 檢視」：使用中的部件（或整個場景）就會站在你的桌上。"},
     {"Target: automatic",
      "目標：自動"},
-    {"Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, brushes and baking, each with a Show me button.",
-     "十張簡短投影片：重新網格化、動態拓樸、重拓樸、層級、遮罩、切割、筆刷與烘焙，每張都有「示範給我看」按鈕。"},
+    {"Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, each with a Show me button.",
+     "簡短投影片：重構網格、動態拓撲、部件、擺姿、紋理繪製與渲染，每頁均附有「示範給我看」按鈕。"},
     {"Test connection",
      "測試連線"},
     {"Text to 3D (AI)",
