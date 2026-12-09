@@ -112,7 +112,7 @@ void App::drawSupportersSection() {
     const FoundingMembers& founding = foundingMembers();
     if (!founding.names.empty()) {
         ImGui::SeparatorText(tr("Founding Members"));
-        ImGui::TextWrapped(tr("The first %d members, with our thanks for good:"), founding.limit);
+        ImGui::TextWrapped(tr("Founding Members, our first %d yearly members, with our thanks for good:"), founding.limit);
         for (const std::string& name : founding.names) ImGui::BulletText("%s", name.c_str()); // (plain text, sanitised)
     }
     ImGui::SeparatorText(tr("Supporters"));

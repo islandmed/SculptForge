@@ -389,8 +389,10 @@ automatically.
 
 ## Membership upkeep (by hand)
 
-- **Founding Members:** `website/founding.json` (`limit` 100, `taken`, `names`). On each new member among the first
-  100: give them the Discord role, `taken` + 1, and their name in `names` only if they want it listed. The website's
+- **Founding Members:** `website/founding.json` (`limit` 100, `taken`, `names`). Founding is for **yearly** members only
+  (owner 12-08): onboard.py gives the next number (and the Founder role) to a yearly Member while places are left, a monthly
+  member gets none until they switch to yearly, and the first 25 keep theirs whatever they pay. `taken` + 1 with it, and their
+  name in `names` only if they want it listed. The website's
   counter and Members page read it live; the app compiles it in (Help > About, and the membership card's founding
   note, which stops once `taken` reaches `limit`).
 - **Monthly challenge results:** on the 1st, when the winner is announced (submissions close on the 27th, vote until the end of the

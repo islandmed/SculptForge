@@ -198,7 +198,7 @@ inline std::vector<std::string> parseSupporters(std::string_view text) {
 }
 
 // --- Founding Members (website/founding.json, compiled in; the coordinator updates it by hand) ---
-// The first 100 members are Founding Members for good: a badge (the Discord role), their name in the credits (Help >
+// Founding Members are our first 100 yearly members (owner 12-08; the first 25 joined before that), for good: a badge (the Discord role), their name in the credits (Help >
 // About) and on the website's members page, and their price locked for as long as they stay. The card and the
 // website stop offering it once `taken` reaches `limit`.
 struct FoundingMembers {

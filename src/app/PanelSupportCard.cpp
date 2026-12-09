@@ -882,7 +882,7 @@ void App::drawMemberCard() {
                 ImGui::PopStyleColor();
             } else if (founding.open()) {
                 ImGui::PushStyleColor(ImGuiCol_Text, theme::accentHover);
-                ImGui::TextWrapped(tr("The first %d members are Founding Members: a badge, their name in the credits and "
+                ImGui::TextWrapped(tr("Founding Members are our first %d yearly members: a badge, their name in the credits and "
                                    "their price locked for good."), founding.limit);
                 ImGui::PopStyleColor();
             }
