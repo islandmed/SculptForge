@@ -13,11 +13,13 @@
 
 #include <glm/gtc/quaternion.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <thread>
 
 using namespace sf;
@@ -315,6 +317,73 @@ TEST(splat_train_finds_ffmpeg_in_winget_package_folders) {
     fs::create_directories(newer);
     std::ofstream(newer / "ffmpeg.exe") << "x";
     CHECK(ai::findProgramIn({(root / "Gyan.FFmpeg*" / "ffmpeg*" / "bin").string()}, "ffmpeg.exe").find("ffmpeg-8.0") != std::string::npos);
+}
+
+TEST(splat_train_finds_colmap_next_to_its_qt_plugins) {
+    // COLMAP's Windows zip: bin/colmap.exe with plugins/platforms/ beside bin/. A second colmap.exe elsewhere in the
+    // download (no plugins in reach) must not win just because it is found first.
+    const fs::path root = freshDir("sf_colmap_layout");
+    fs::create_directories(root / "a_tools");
+    fs::create_directories(root / "z" / "bin");
+    fs::create_directories(root / "z" / "plugins" / "platforms");
+    std::ofstream(root / "a_tools" / "colmap.exe") << "x";
+    std::ofstream(root / "z" / "bin" / "colmap.exe") << "x";
+    const std::string found = ai::findToolInDir(root.string(), "colmap.exe");
+    CHECK(fs::path(found) == root / "z" / "bin" / "colmap.exe");
+    const auto env = ai::colmapEnvironment(found);
+    std::string platform, plugins;
+    for (const auto& [k, v] : env) {
+        if (k == "QT_QPA_PLATFORM") platform = v;
+        if (k == "QT_PLUGIN_PATH") plugins = v;
+    }
+    CHECK(platform == "offscreen");
+    CHECK(fs::path(plugins) == root / "z" / "plugins");
+    // No plugins anywhere: the shallowest copy wins and only the platform is set.
+    const fs::path bare = freshDir("sf_colmap_layout_bare");
+    fs::create_directories(bare / "deep" / "er");
+    std::ofstream(bare / "deep" / "er" / "colmap.exe") << "x";
+    std::ofstream(bare / "deep" / "colmap.exe") << "x";
+    CHECK(fs::path(ai::findToolInDir(bare.string(), "colmap.exe")) == bare / "deep" / "colmap.exe");
+    CHECK(ai::colmapEnvironment((bare / "deep" / "colmap.exe").string()).size() == 1);
+    CHECK(ai::findToolInDir((bare / "missing").string(), "colmap.exe").empty());
+}
+
+TEST(splat_train_job_falls_back_to_cpu_when_colmap_has_no_graphics) {
+    // The download's Qt has no OpenGL: GPU attempts die with "no Qt platform plugin". The job must move straight to
+    // --use_gpu 0 (not retry the other GPU attempt), run COLMAP with the offscreen platform, and finish.
+    setEnv("FAKE_COLMAP_QT", "1");
+    setEnv("FAKE_BRUSH_MS_PER_EXPORT", "1");
+    ai::SplatTrainJob job;
+    job.pollSeconds = 0.01;
+    std::string err;
+    const fs::path out = freshDir("sf_train_colmap_qt_out");
+    CHECK(job.start(fakeRequest(photoFolder("sf_train_colmap_qt", 5), out), err));
+    job.wait();
+    setEnv("FAKE_COLMAP_QT", nullptr);
+    CHECK(job.status().stage == ai::TrainStage::Done);
+    std::string calls;
+    for (const auto& e : fs::recursive_directory_iterator(out))
+        if (e.path().filename() == "fake-colmap-calls.txt") {
+            std::ifstream f(e.path());
+            calls.assign(std::istreambuf_iterator<char>(f), {});
+        }
+    CHECK(std::count(calls.begin(), calls.end(), '\n') == 2); // the global GPU attempt, then the global CPU one
+    CHECK(calls.find("QT_QPA_PLATFORM=offscreen") != std::string::npos);
+    CHECK(calls.find("--mapper global --use_gpu 0") != std::string::npos);
+}
+
+TEST(splat_train_job_shows_colmap_graphics_error) {
+    // Even the CPU attempts die the same way: the dialog says so, with the log's last lines, not "too few views".
+    setEnv("FAKE_COLMAP_QT", "2");
+    ai::SplatTrainJob job;
+    job.pollSeconds = 0.01;
+    std::string err;
+    CHECK(job.start(fakeRequest(photoFolder("sf_train_colmap_qt2", 5), freshDir("sf_train_colmap_qt2_out")), err));
+    job.wait();
+    setEnv("FAKE_COLMAP_QT", nullptr);
+    CHECK(job.status().stage == ai::TrainStage::Failed);
+    CHECK(job.status().error.find("graphics support") != std::string::npos);
+    CHECK(job.status().error.find("Qt platform plugin") != std::string::npos);
 }
 
 TEST(splat_train_job_reports_missing_tools) {
