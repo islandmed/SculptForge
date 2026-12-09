@@ -3707,9 +3707,9 @@ constexpr Entry kRussian[] = {
      "Ваше имя в титрах, в приложении и на сайте"},
     {"Members' requests are built first.",
      "Запросы участников реализуются в первую очередь."},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
      "$48 в год или $5 в месяц: голосование за функции, реализация запросов участников в первую "
-     "очередь и ваше имя в титрах. В приложении никогда нет платного контента."},
+     "очередь и ваше имя в титрах. В настольном приложении никогда нет платного контента."},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",
@@ -6419,8 +6419,8 @@ constexpr Entry kRussian[] = {
     {"How far apart the copies are, in lengths of the Part: 1 is end to end, less overlaps them like chain links.",
      "Расстояние между копиями в долях длины Части: 1  -  встык, меньшие значения дают наложение, как "
      "в звеньях цепи."},
-    {"How many degrees each copy is turned about the curve more than the one before: 90 for chain links.",
-     "Угол поворота каждой копии вокруг кривой относительно предыдущей в градусах: 90 для звеньев цепи."},
+    {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
+     "На сколько градусов каждая копия повёрнута вокруг кривой больше предыдущей: положительное значение: по часовой стрелке, если смотреть вдоль кривой, отрицательное: в обратную сторону. 90 чередует звенья цепи."},
     {"How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.",
      "Количество прядей в канате или косе (коса начинается с двух). Одна круглая прядь образует "
      "пружину; Spread раздвигает ее."},
@@ -8166,8 +8166,8 @@ constexpr Entry kRussian[] = {
      "Учёт толщины при повторе"},
     {"Repeat stand on surface",
      "Выравнивание по поверхности при повторе"},
-    {"Turns the copies in over the whole curve: the last one has turned this many degrees more than the first.",
-     "Поворачивает копии вдоль всей кривой: последняя повёрнута на столько градусов больше, чем первая."},
+    {"How many degrees the copies have turned in all from the start to the end of the curve, however many there are (positive is clockwise looking along the curve). Turn is per copy; this is the total.",
+     "На сколько градусов всего повернулись копии от начала до конца кривой, независимо от их числа (положительное значение: по часовой стрелке, если смотреть вдоль кривой). Поворот задаётся на каждую копию; это общий угол."},
     {"The size of the copies, 1 is the Part as it is.",
      "Размер копий, 1: Часть как есть."},
     {"The size at the end of the curve as a multiple of the size at its start: below 1 tapers the copies, above 1 grows them.",

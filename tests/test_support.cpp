@@ -302,7 +302,7 @@ TEST(support_card_links_match_the_website) {
             if (p.find(now) == std::string::npos) std::printf("  missing on the site: \"%s\"\n", now);
             CHECK(p.find(now) != std::string::npos);
         }
-    CHECK(studios.find("GPL-3.0") != std::string::npos && studios.find("no exclusive or secret features") != std::string::npos);
+    CHECK(studios.find("GPL-3.0") != std::string::npos);
     CHECK(std::string(kStudioPageUrl) == "https://sculptforge.app/studios.html#membership");
     // Terms & refunds: the terms page exists, carries the refund wording and is linked from both pages.
     CHECK(std::string(kTermsUrl) == "https://sculptforge.app/terms.html");

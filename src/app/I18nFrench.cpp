@@ -3884,9 +3884,9 @@ constexpr Entry kFrench[] = {
      "Votre nom dans les crédits, dans l'application et sur le site web"},
     {"Members' requests are built first.",
      "Les demandes des membres sont développées en priorité."},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
      "48 $ par an ou 5 $ par mois: le vote des fonctionnalités, les demandes des membres développées "
-     "en priorité et votre nom dans les crédits. Rien dans l'application n'est jamais payant."},
+     "en priorité et votre nom dans les crédits. Rien dans l'application de bureau n'est jamais payant."},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",
@@ -6676,9 +6676,8 @@ constexpr Entry kFrench[] = {
     {"How far apart the copies are, in lengths of the Part: 1 is end to end, less overlaps them like chain links.",
      "Espacement des copies, en longueurs de la Pièce: 1 correspond à bout à bout, moins les fait se "
      "chevaucher comme des maillons de chaîne."},
-    {"How many degrees each copy is turned about the curve more than the one before: 90 for chain links.",
-     "De combien de degrés chaque copie pivote autour de la courbe par rapport à la précédente: 90 "
-     "pour des maillons de chaîne."},
+    {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
+     "De combien de degrés chaque copie pivote autour de la courbe par rapport à la précédente: positif = sens horaire en regardant le long de la courbe, négatif = sens inverse. 90 alterne les maillons d'une chaîne."},
     {"How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.",
      "Nombre de brins du cordage ou de la tresse (une tresse commence à deux). Un brin rond forme un "
      "ressort; Écartement l'ouvre."},
@@ -8413,8 +8412,8 @@ constexpr Entry kFrench[] = {
      "Suivre l'épaisseur en répétition"},
     {"Repeat stand on surface",
      "Poser sur la surface en répétition"},
-    {"Turns the copies in over the whole curve: the last one has turned this many degrees more than the first.",
-     "Fait tourner les copies tout au long de la courbe : la dernière a tourné d'autant de degrés de plus que la première."},
+    {"How many degrees the copies have turned in all from the start to the end of the curve, however many there are (positive is clockwise looking along the curve). Turn is per copy; this is the total.",
+     "De combien de degrés les copies ont pivoté au total, du début à la fin de la courbe, quel que soit leur nombre (positif = sens horaire en regardant le long de la courbe). Tourner est par copie; ceci est le total."},
     {"The size of the copies, 1 is the Part as it is.",
      "La taille des copies, 1 correspond à la Pièce telle quelle."},
     {"The size at the end of the curve as a multiple of the size at its start: below 1 tapers the copies, above 1 grows them.",

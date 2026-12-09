@@ -106,13 +106,21 @@ studs, stitches, rivets, fence posts. Add the Part you want repeated first (a si
 - **Spacing** is how far apart the copies are, in lengths of the Part: 1 puts them end to end, 0.8 overlaps them like
   chain links. It is adjusted a little so whole copies fill the curve.
 - **Turn** turns each copy that many degrees more than the one before, about the curve: 90 makes the links of a chain
-  alternate. **Twist along** turns them in over the whole curve instead, so a row of fins winds like a screw.
+  alternate, and 30 on 12 copies comes round once. **Twist along** is the total over the whole curve instead, however
+  many copies there are: 360 winds a row of fins one full turn from the start to the end, like a screw. A positive
+  number turns the copies clockwise looking along the curve (from its start towards its end); a negative one turns them the
+  other way. Example: on 4 copies, Turn 30 turns them 0, 30, 60 and 90 degrees, and Twist along 120 turns them 15, 45,
+  75 and 105 (each at the middle of its stretch); with 8 copies Twist along 120 still ends near 120, while Turn 30 would
+  reach 210. Both add up when set together. A cube looks the same every 90 degrees, so use a flat or lopsided Part to see them.
 - **Size** scales the copies and **Size at the end** tapers them (or grows them) towards the end of the curve; spacing
   follows their size, so a taper packs the small ones closer. **Follow thickness** also sizes them with the curve's point
   radii: Ctrl-drag a dot to set its radius and the copies there grow or shrink with it.
 - **Stand on surface** leans the thinnest side of each copy towards the surface under it (1 is all the way). A flat
   stitch or a zipper tooth then lies on a curved surface, and a rivet stands out of it. Snap the curve's points to the
   surface first (**Snap points to surface**); copies follow the surface as it is when they are laid.
+
+With **Symmetry X** on for the curve (a Tube or Curve Part with its mirror copy), the copies are laid along the mirror curve
+too, each the mirror image of its twin; a curve on the plane has no mirror copy and gets one row.
 
 The Part's longest side lies along the curve. The copies become one new Part named "<Part> Repeat" (the curve and the
 original are untouched, and undo removes it), which you can sculpt, move or merge. **While you edit the curve the copies

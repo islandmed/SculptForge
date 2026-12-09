@@ -3813,9 +3813,9 @@ constexpr Entry kGerman[] = {
      "Dein Name im Abspann, in der App und auf der Website"},
     {"Members' requests are built first.",
      "Mitglieder-Wünsche werden zuerst gebaut."},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
      "$48 im Jahr oder $5 im Monat: die Feature-Abstimmung, Mitglieder-Wünsche zuerst gebaut und dein "
-     "Name im Abspann. Nichts in der App ist jemals hinter einer Bezahlschranke."},
+     "Name im Abspann. Nichts in der Desktop-App ist jemals hinter einer Bezahlschranke."},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",
@@ -6566,8 +6566,8 @@ constexpr Entry kGerman[] = {
     {"How far apart the copies are, in lengths of the Part: 1 is end to end, less overlaps them like chain links.",
      "Wie weit die Kopien voneinander entfernt sind, in Längen des Teils: 1 ist Ende an Ende, weniger "
      "überlappt sie wie Kettenglieder."},
-    {"How many degrees each copy is turned about the curve more than the one before: 90 for chain links.",
-     "Um wie viel Grad jede Kopie mehr als die vorherige um die Kurve gedreht ist: 90 für Kettenglieder."},
+    {"How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
+     "Um wie viele Grad jede Kopie gegenüber der vorherigen um die Kurve gedreht ist: positiv ist im Uhrzeigersinn entlang der Kurve gesehen, negativ andersherum. 90 lässt Kettenglieder abwechseln."},
     {"How many strands the rope or braid has (a braid starts with two). One round strand is a spring; Spread opens it up.",
      "Wie viele Stränge das Seil oder Geflecht hat (ein Geflecht beginnt mit zwei). Ein runder Strang "
      "ist eine Feder; Spreizung öffnet ihn."},
@@ -8292,8 +8292,8 @@ constexpr Entry kGerman[] = {
      "Wiederholung: Dicke folgen"},
     {"Repeat stand on surface",
      "Wiederholung: Auf Oberfläche stellen"},
-    {"Turns the copies in over the whole curve: the last one has turned this many degrees more than the first.",
-     "Verdreht die Kopien über die gesamte Kurve: Die letzte ist um so viele Grad weiter gedreht als die erste."},
+    {"How many degrees the copies have turned in all from the start to the end of the curve, however many there are (positive is clockwise looking along the curve). Turn is per copy; this is the total.",
+     "Um wie viele Grad sich die Kopien insgesamt vom Anfang bis zum Ende der Kurve gedreht haben, egal wie viele es sind (positiv ist im Uhrzeigersinn entlang der Kurve gesehen). Drehen gilt pro Kopie; dies ist die Summe."},
     {"The size of the copies, 1 is the Part as it is.",
      "Die Größe der Kopien, 1 entspricht dem unveränderten Teil."},
     {"The size at the end of the curve as a multiple of the size at its start: below 1 tapers the copies, above 1 grows them.",

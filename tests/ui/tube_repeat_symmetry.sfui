@@ -1,0 +1,29 @@
+# Repeat along curve with Symmetry X (Tool > Tube, PanelTube.cpp): the mirror curve carries the same copies, mirrored, and
+# both sides follow a dragged point and a changed Turn. Frames sf-0..sf-5 make the bug-fix clip.
+run ui_look look=classic layout=classic
+wait 0.3
+run part_append type=cube name=Brick size=0.12
+click "Tube##tool.tube"
+run tube_new points=0.4,1.0,0|1.0,1.5,0.3|1.8,1.1,-0.2 radius=0.06 curve=true symmetry=x
+expect_value tube_parts == 1
+run part_select index=2
+run tube_repeat part=1 spacing=1.2 turn=0
+expect_status "Repeated"
+key f                                          # frame both curves
+wait 0.3
+shot sf-0
+run tube_repeat_set part=3 turn=30
+wait 0.3
+shot sf-1
+run tube_repeat_set part=3 turn=60
+wait 0.3
+shot sf-2
+run tube_set_point index=1 position=1.0,1.9,0.3
+wait 0.3
+shot sf-3
+run tube_set_point index=2 position=1.8,0.6,-0.2
+wait 0.3
+shot sf-4
+run undo
+wait 0.3
+shot sf-5
