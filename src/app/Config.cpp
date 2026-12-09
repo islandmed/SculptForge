@@ -1261,6 +1261,7 @@ void App::initActions() {
     registerTubeUiActions();        // Tool > Tube (PanelTube.cpp)
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
+    registerStillRenderUi();   // Material > Still Render (PanelStillRender.cpp)
     registerSculptableUiActions(); // Splats > Make sculptable (PanelSculptable.cpp)
     registerVdmActions();      // Brush > Vector Displacement (PanelVdm.cpp)
     registerKelvinletActions(); // Brush > Kelvinlet & Capture: Capture from view (PanelKelvinlet.cpp)

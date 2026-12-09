@@ -720,6 +720,7 @@ void App::drawPalette_Material() {
     drawLightControls(); // PanelView.cpp
     ImGui::Spacing();
     drawSaveRenderControls();
+    drawStillRenderSection(); // PanelStillRender.cpp
 }
 
 namespace {

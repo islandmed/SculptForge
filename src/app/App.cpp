@@ -78,6 +78,7 @@
 #include "io/BlenderBridge.h"
 #include "render/GL.h"
 #include "render/MicroFocus.h"
+#include "render/StillImage.h"
 #include "core/Utf8Path.h"
 
 #include <imgui.h>
@@ -514,6 +515,7 @@ void App::shutdown() {
     gallery_.reset(); // its preview textures need the GL context
     thumbs_.clear();
     shutdownRenderBridge(); // the still's texture
+    shutdownStillRender();  // the Still Render's preview and shadow maps
     clearPartThumbnails();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
@@ -677,7 +679,35 @@ int App::renderHeadless() {
             const FocusStats st = doc_.mesh.micro->focus->stats();
             SDL_Log("Focus Detail: %zu of %zu tiles full, GPU buffers %zu MB", st.fullTiles, st.tiles, renderer_.gpuBytes() >> 20);
         }
-        if (!renderer_.renderToImage(camera_, img.width, img.height, settings, img.rgba, err)) {
+        std::vector<float> linear; // (a Still Render to .exr)
+        if (options_.stillSamples > 0) { // Still Render: the frames added up (render/StillImage.h)
+            StillSettings still;
+            still.width = img.width;
+            still.height = img.height;
+            still.samples = options_.stillSamples;
+            still.lights = options_.stillLights;
+            still.shadowStrength = options_.stillShadows;
+            still.depthOfField = options_.stillDof;
+            still.aperture = options_.stillAperture;
+            still.focus = options_.stillFocus;
+            StillImage frame;
+            if (!frame.begin(camera_, settings, still, sceneBounds(), false, false, err)) {
+                SDL_Log("Still Render failed: %s", err.c_str());
+                return 1;
+            }
+            const auto t0 = std::chrono::steady_clock::now();
+            while (!frame.finished())
+                if (!frame.pass(renderer_, err)) {
+                    SDL_Log("Still Render failed: %s", err.c_str());
+                    return 1;
+                }
+            renderer_.stillRelease();
+            SDL_Log("Still Render: %d samples, %d lights, %dx%d in %.0f ms (%s, brightness x%.2f)", frame.done(), frame.settings().lights, img.width, img.height,
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count(),
+                    frame.environmentLit() ? "environment light" : "key light", double(frame.brightnessGain()));
+            frame.accumulator().resolve8(img.rgba);
+            frame.accumulator().resolveFloat(linear);
+        } else if (!renderer_.renderToImage(camera_, img.width, img.height, settings, img.rgba, err)) {
             SDL_Log("Render failed: %s", err.c_str());
             return 1;
         }
@@ -688,7 +718,8 @@ int App::renderHeadless() {
             auto stem = (out.parent_path() / out.stem()).u8string();
             path = std::string(stem.begin(), stem.end()) + suffix;
         }
-        if (!img.savePng(path, err)) {
+        const bool exr = !linear.empty() && path.size() > 4 && path.compare(path.size() - 4, 4, ".exr") == 0;
+        if (exr ? !saveStillExr(path, img.width, img.height, linear, err) : !img.savePng(path, err)) {
             SDL_Log("%s", err.c_str());
             return 1;
         }
@@ -787,6 +818,7 @@ int App::runUiTest(int w, int h, int fps) {
         pollQRemesh();
         pollSplatTrain();
         pollRenderBridge();
+        pollStillRender();
         pollSculptable();
         pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         tickKeySequence(dt);
@@ -1052,6 +1084,7 @@ int App::runRecording() {
         pollQRemesh();
         pollSplatTrain();
         pollRenderBridge();
+        pollStillRender();
         pollSculptable();
         pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         updateCameraAspect();
@@ -1132,7 +1165,7 @@ bool App::backgroundBusy() const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
     return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
            running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
-           bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
+           bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
 }
 
@@ -1643,6 +1676,7 @@ int App::run() {
             pollQRemesh();
             pollSplatTrain();
             pollRenderBridge();
+            pollStillRender();
             pollSculptable();
             pollCurveReapply(); // (a curve's stroke following its moved point: PanelTube.cpp)
         }
@@ -4107,7 +4141,7 @@ void App::runCommand(const std::string& name, const Args& args) {
         name != "export_unreal" && name.rfind("unreal_", 0) != 0 && name != "save_obj" && name != "save_project" &&
         name != "mesh_info" && name.rfind("brush_", 0) != 0 && name.rfind("splat_", 0) != 0 && name != "mesh_to_splats" &&
         name != "set_color" && name != "set_material" && name != "load_litsphere" && name != "set_shading" && name != "part_shading" && name != "part_glass" &&
-        name != "viewport_shading" &&
+        name != "viewport_shading" && name.rfind("still_render", 0) != 0 &&
         name != "export_ply" && name != "face_weights" &&
         name != "face_preset" && name.rfind("face_take", 0) != 0 && name != "face_landmarks_detect" &&
         name.rfind("garment_", 0) != 0) {
@@ -4641,6 +4675,7 @@ void App::drawUi() {
     drawFaceOverlay();   // facial landmarks (PanelFace.cpp)
     drawSplatTrainOverlay(); // splat training progress (PanelSplatTrain.cpp)
     drawRenderBridgeOverlay(); // the Render window, the render helper prompt (PanelRenderBridge.cpp)
+    drawStillRenderOverlay();  // the Still Render window (PanelStillRender.cpp)
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)

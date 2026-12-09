@@ -306,6 +306,11 @@ void App::registerViewUiCommands() {
         [this] { renderJpg_ = true; }, [this] { return renderJpg_; });
 }
 
+void App::saveRenderChoice(int& size, float& aspect) const {
+    size = kRenderSizes[std::clamp(renderSize_, 0, int(std::size(kRenderSizes)) - 1)];
+    aspect = kAspects[std::clamp(renderAspect_, 0, kAspectCount - 1)].ratio;
+}
+
 void App::runSaveRender() {
     Args a{{"aspect", std::string(kAspects[std::clamp(renderAspect_, 0, kAspectCount - 1)].id)},
            {"format", std::string(renderJpg_ ? "jpg" : "png")}};

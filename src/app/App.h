@@ -140,6 +140,11 @@ struct AppOptions {
     float yawDegrees = -30.0f, pitchDegrees = -15.0f;
     float zoom = 1.0f; // headless: camera this many times closer than the framed view
     int turntable = 0; // headless: render N frames around the model (<path>_000.png ...)
+    int stillSamples = 0;     // headless: Still Render (render/StillImage.h) with this many samples a frame (0 = the plain render)
+    int stillLights = 4;      // ... and this many shadow-casting directions per frame
+    float stillShadows = 1.0f; // ... how dark its cast shadows get (0 = none)
+    bool stillDof = false;    // ... with depth of field (the model's centre sharp)
+    float stillAperture = 0.35f, stillFocus = 0.0f;
     bool wireframe = false;
     bool facegroups = false; // headless: colour each face group
     bool hideMesh = false; // headless: show only the splats
@@ -1801,6 +1806,20 @@ private:
     // UI test values: render_bridge_state, _window, _confirm, _ready, _renderers, _shown, _command; NaN otherwise.
     double renderBridgeTestValue(const std::string& name);
     std::shared_ptr<struct RenderBridgeUi> renderBridge_;
+    // Material > Still Render (PanelStillRender.cpp, render/StillImage.h): a still built from many jittered frames, with soft
+    // shadows from the environment. On demand only: nothing runs, and the view's frame rate is untouched, until it is started.
+    void registerStillRenderUi();
+    CommandResult startStillRender(int width, int height, bool turntable, const std::string& folder);
+    void pollStillRender();
+    void drawStillRenderSection();  // Material palette, under Save Render
+    void drawStillRenderOverlay();  // the progress window with the running image
+    void shutdownStillRender();     // (the preview's texture, while the GL context is current)
+    bool stillRenderBusy() const;
+    bool stillRenderSave(const std::string& format, const std::string& path, std::string& message);
+    // UI test values: still_state (0 idle, 1 running, 2 done, 3 failed, 4 stopped), still_done, still_total, still_window,
+    // still_width, still_height, still_frame, still_frames; NaN for other names.
+    double stillRenderTestValue(const std::string& name);
+    std::shared_ptr<struct StillRenderUi> stillRender_;
     std::string lastExportFolder_; // where the last export went: the default folder for baked maps
     // Cached UV wireframe of the active Part for the UV view: segments in 0..1 UV space.
     std::vector<glm::vec2> uvLines_;
@@ -3444,6 +3463,7 @@ private:
     };
     bool saveRender(const RenderRequest& request, std::string& message);
     void runSaveRender(); // with Material's size, shape and format (PanelView.cpp)
+    void saveRenderChoice(int& size, float& aspect) const; // Material's size (0 = twice the view) and shape (0 = the view's)
     int renderAspect_ = 0, renderSize_ = 0; // Material > Save Render: indices into PanelView.cpp's lists
     bool renderJpg_ = false;
     // View controls (PanelView.cpp): X-Ray, the view's resolution, the light, Save Render's options.
