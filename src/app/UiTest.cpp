@@ -193,7 +193,7 @@
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
 //                            and selection_w / selection_h (from there to the cursor), symmetry_x / symmetry_y / symmetry_z,
-//                            symmetry_enabled (0 while Polygon mode greys the toggles out),
+//                            symmetry_enabled (0 while Polygon mode greys the toggles out), symmetry_off_plane (1: Symmetry is on and the active Part is off a mirror plane, the Center on origin note),
 //                            symmetry_radial (the radial copies, 0 off), radial_axis (0 X, 1 Y, 2 Z), symmetry_local,
 //                            symmetry_copies (copies every stroke makes), cursor_copies (brush cursors drawn),
 //                            symmetry_pivot_x (local symmetry's centre), local_axes_turned (1: the Part's axes are turned), timeline_top (1: the strip at the top),
@@ -1158,6 +1158,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "tube_points") return double(m.tube.points.size()); // the active Tube Part's (Tube, PanelTube.cpp)
     if (name == "tube_draw") return app_.tubeDraw_ ? 1.0 : 0.0;
     if (name == "tube_subtract") return app_.tubeSubtract_ ? 1.0 : 0.0;
+    if (name == "symmetry_off_plane") return app_.symmetryOffPlane_ ? 1.0 : 0.0; // the active Part is off a mirror plane (the Centre on origin note)
     if (name == "insert_mode") return app_.insertType_.empty() ? 0.0 : 1.0; // Append > Insert on the model waits for a drag
     if (name == "tube_selected") return double(app_.tubeSelection());
     if (name == "tube_first_radius_x1000" || name == "tube_last_radius_x1000") // the active Tube Part's ends

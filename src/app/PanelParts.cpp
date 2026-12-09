@@ -724,14 +724,10 @@ void App::drawPartsContents() {
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tr("A ghost of the piece follows the pointer over the model. It is only a drawing until you let go; Esc drops it."));
             ImGui::Separator();
-            for (const char* t : {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"}) {
-                std::string label = t;
-                label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
-                if (label == "Quadsphere") label = "Quad Sphere";
-                if (ImGui::MenuItem((label + "##insert").c_str(), nullptr, insertType_ == t)) { // (Append's own Cone is beside it)
-                    insertType_ = t;
-                    status_ = "Insert " + label + ": drag on the model to place it. Esc or a brush stops.";
-                }
+            for (const std::string& t : insertShapeTypes()) {
+                const std::string label = insertShapeLabel(t);
+                if (ImGui::MenuItem((label + "##insert").c_str(), nullptr, insertType_ == t)) // (Append's own Cone is beside it)
+                    startInsertTile("shape:" + t);
             }
             ImGui::Separator();
             // Your own mesh (#34): a copy of another Part, or a model file you choose.
@@ -772,8 +768,7 @@ void App::drawPartsContents() {
                 const std::string path = std::string(kBuiltinInsertSetPrefix) + b.id;
                 if (ImGui::MenuItem(tr(b.name), nullptr, insertSetActive() && insertSet_.path == path)) chooseInsertSet(path);
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-                    ImGui::SetTooltip("%s", tr("Original creature bones to build on: skull, jaw, teeth, horns, spine, "
-                                               "ribs, limb and wing bones, claws and tail"));
+                    ImGui::SetTooltip("%s", tr(b.about));
             }
             ImGui::EndMenu();
         }
@@ -1795,6 +1790,70 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
         drawEye(ImGui::GetWindowDrawList(), ImVec2(eyePos.x + eyeSize.x * 0.5f, eyePos.y + eyeSize.y * 0.5f),
                 ImGui::GetTextLineHeight() * 0.8f, visible, eyeCol);
     ImGui::PopID();
+}
+
+void App::drawSymmetryOriginHint() {
+    // Only for plain mirror planes through the world's centre: Local symmetry follows the Part, so it can't be off it.
+    if (symmetry_.local || !(symmetry_.x || symmetry_.y || symmetry_.z) || !hintShown("symmetry_off_plane")) return;
+    if (doc_.mesh.vertexCount() == 0 || drag_ != Drag::None || previewLod_ >= 0) return;
+    // The bounds of the active Part, worked out again only when it changed (not every frame of a big mesh).
+    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
+    if (key != symmetryBoundsKey_) {
+        symmetryBoundsKey_ = key;
+        const AABB b = doc_.mesh.bounds();
+        symmetryOffPlane_ = false;
+        const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
+        for (int a = 0; a < 3 && b.valid(); ++a) {
+            const float extent = b.max[a] - b.min[a], centre = 0.5f * (b.max[a] + b.min[a]);
+            // The plane misses the middle half of the Part: a Part beside the model, not one that straddles it.
+            if (on[a] && extent > 1e-6f && std::fabs(centre) > 0.25f * extent) symmetryOffPlane_ = true;
+        }
+    }
+    if (!symmetryOffPlane_) return;
+    const uint32_t id = doc_.activePartInfo().id;
+    const double now = ImGui::GetTime();
+    const auto it = symmetryHintStart_.try_emplace(id, now).first;
+    constexpr double kShownFor = 20.0; // once per Part: it goes by itself
+    if (now - it->second > kShownFor) return;
+    redrawIn(kShownFor - (now - it->second) + 0.1);
+    const CanvasRect c = wholeCanvasRect();
+    drawViewportHint("symmetry_off_plane",
+                     tr("Symmetry is on, but this Part is off the mirror plane, so strokes won't mirror where you expect."),
+                     IM_COL32(255, 196, 64, 255), c.y + timelineTopInset_ + 8.0f * uiScale_, "Center on origin",
+                     [this] { runCommand("center_on_origin", {}); });
+}
+
+const std::vector<std::string>& insertShapeTypes() {
+    static const std::vector<std::string> types = {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"};
+    return types;
+}
+
+std::string insertShapeLabel(const std::string& type) {
+    if (type == "quadsphere") return "Quad Sphere";
+    std::string label = type;
+    if (!label.empty()) label[0] = char(std::toupper(static_cast<unsigned char>(label[0])));
+    return label;
+}
+
+void App::startInsertTile(const std::string& source) {
+    if (source == "set-file") {
+        sf::dialogs::openFile(onAppendChosen, &dialogRequests_[int(FileAction::InsertSet)], window_, kInsertFilters, 2, nullptr, false);
+    } else if (source == "set-folder") {
+        sf::dialogs::openFolder(onAppendChosen, &dialogRequests_[int(FileAction::InsertSet)], window_, nullptr, false);
+    } else if (source.rfind("set:", 0) == 0) {
+        chooseInsertSet(source.substr(4));
+    } else if (source.rfind("shape:", 0) == 0) {
+        insertType_ = source.substr(6);
+        insertMeshKey_.clear();
+        insertMeshValue_.clear();
+        status_ = "Insert " + insertShapeLabel(insertType_) + ": drag on the model to place it. Esc or a brush stops.";
+    }
+}
+
+bool App::insertTileActive(const std::string& source) const {
+    if (source.rfind("shape:", 0) == 0) return insertType_ == source.substr(6);
+    if (source.rfind("set:", 0) == 0) return insertSetActive() && insertSet_.path == source.substr(4);
+    return false;
 }
 
 void App::chooseInsertSet(const std::string& path) {

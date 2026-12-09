@@ -75,7 +75,9 @@ Click **Append** and choose:
   several objects is centred as a group, the objects keep how they sit to each other). Off (the default), a
   primitive goes beside the visible model and a file keeps the place it was saved at. A saved preference. In the
   Classic setup the switch shows with **Edit > Preferences > Interface > Show newer menu rows** (once on, it stays).
-  (Command: `part_append at_origin=true`.)
+  (Command: `part_append at_origin=true`.) With **Symmetry** on and the active Part off the mirror plane (a Part beside the
+  model, say), a note over the view says so for a few seconds, with a **Centre on origin** button (**Edit > Preferences > Hints** turns it
+  off).
 - **Insert on the model**: choose a shape, then drag on the active Part's surface to add it there as a new
   face group (the drag sets its size and turns it). With **Symmetry** X, Y or Z on, a mirrored copy goes on the other
   side too, in the same undo step; a shape inserted right on a mirror plane isn't doubled.
@@ -97,7 +99,11 @@ Click **Append** and choose:
   the next item and `[` to the previous one (around the set; brush size keys come back once you stop). Esc or the
   window's close button stops. (Commands: `insert_set_items set=<path>` lists them;
   `insert_mesh set=<path> index=<n>` inserts item `n`, 0 being the first.)
-  **Creature bones**, at the end of the same menu, is a set that comes with SculptForge: no file to pick (see below).
+  **Creature bones**, **Eyes**, **Ears and fins** and **Hard-surface bits**, at the end of the same menu, are sets that come
+  with SculptForge: no file to pick (see below).
+  The same shapes and sets are in the brush picker (<kbd>B</kbd>) as an **Insert** group of tiles: picking one starts
+  Insert, and typing `kitbash` in the picker (or `insert` or `kitbash` in **Sculpt > Brush**'s filter) finds them. **Insert set...**
+  there opens the file dialog; right-click it for a folder. Any brush picked afterwards stops inserting.
 - **From file...**: a model (`.obj`, `.fbx`, `.glb`, `.gltf`, `.ply`, `.stl`, Bridge files, `.usda`, `.usd`, `.usdz`) or
   a project (`.sfproj`). A file with several objects adds one Part per object.
 
@@ -160,6 +166,19 @@ round ones **Segments** and **Rings**. From a script: `part_append type=gear cou
 `part_primitive count=32` (`count` is the shape's whole number, `count2` a knot's twists, `amount` its fraction:
 bevel, top size, taper, wall, tooth or thread depth, legs, thickness).
 
+### Built-in insert sets
+
+SculptForge comes with four insert sets, all designed for it: **Creature bones**, **Eyes**, **Ears and fins** and
+**Hard-surface bits**. Choose one under **Append > Insert on the model**, or from the **Insert** group of the brush picker
+(<kbd>B</kbd>); click a piece in the **Insert set** window and drag on the model, as with any set. Each piece is a clean, closed
+mesh of nearly all quads, standing on its base, so it takes **Add Level** and sculpting well.
+
+- **Eyes**: Round eye, Slit eye, Lidded eye, Eye stalk, Bulging eye and Compound eye. Each has its lids or socket round it, so it
+  sits in the surface like an eye in a head.
+- **Ears and fins**: Pointed ear, Round ear, Cat ear, Bat ear, Frill and Dorsal fin; thin pieces, flat side facing +Z.
+- **Hard-surface bits**: Hex bolt, Rivet, Gear, Pipe elbow, Vent and Piston, for kitbashing hard-surface models.
+  (Commands: `insert_set_items set=builtin:eyes`, `builtin:ears-and-fins`, `builtin:hard-surface-bits`.)
+
 ### Creature bones
 
 **Append > Insert on the model > Creature bones** opens a built-in insert set of original fantasy creature bones to
@@ -172,7 +191,7 @@ then sculpt the joins smooth, or **Voxel Remesh** to fuse the piece into the mod
 **Plane** or **Sphere** Part to build a skeleton of their own Part.
 
 The pieces were designed for SculptForge (tools/creature-bones in the source) and come under the app's licence,
-GPL-3.0. (Commands: `insert_set_items set=builtin:creature-bones`; `insert_mesh set=builtin:creature-bones
+GPL-3.0, as are the other built-in sets. (Commands: `insert_set_items set=builtin:creature-bones`; `insert_mesh set=builtin:creature-bones
 index=<n>`.)
 
 You can also add files as Parts from elsewhere:

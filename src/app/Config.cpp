@@ -1954,6 +1954,7 @@ constexpr HintInfo kHints[] = {
     {"lod_preview", "Previewing an LOD"},
     {"face_landmarks", "Face landmark steps"},
     {"benches", "Bench tabs"},
+    {"symmetry_off_plane", "A Part off the symmetry plane"},
 };
 } // namespace
 
@@ -1961,7 +1962,8 @@ bool App::hintShown(const char* id) const {
     return uiPrefs_.showHints && !uiPrefs_.hiddenHints.count(id);
 }
 
-void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float top) {
+void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float top, const char* actionLabel,
+                           const std::function<void()>& action) {
     if (!hintShown(id)) return;
     const CanvasRect c = wholeCanvasRect();
     const float s = uiScale_;
@@ -1976,7 +1978,9 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     // A narrow view (a phone held upright): the text wraps to the view and the button goes under it, never off the edge.
     const std::string button = std::string(tr("Don't show again")) + "##hint." + id;
     const float room = std::max(c.w - 32.0f * s, 120.0f * s) - 16.0f * s; // (the window's padding)
-    const float buttonW = ImGui::CalcTextSize(button.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    const std::string act = actionLabel ? std::string(tr(actionLabel)) + "##hintact." + id : std::string();
+    const float buttonW = ImGui::CalcTextSize(button.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x +
+                          (act.empty() ? 0.0f : ImGui::CalcTextSize(act.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x + 12.0f * s);
     const bool oneLine = ImGui::CalcTextSize(text).x + 12.0f * s + buttonW <= room;
     if (ImGui::Begin(window.c_str(), nullptr, flags)) {
         ImGui::AlignTextToFramePadding();
@@ -1986,6 +1990,10 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
         if (!oneLine) ImGui::PopTextWrapPos();
         ImGui::PopStyleColor();
         if (oneLine) ImGui::SameLine(0.0f, 12.0f * s);
+        if (!act.empty()) {
+            if (ImGui::SmallButton(act.c_str()) && action) action();
+            ImGui::SameLine(0.0f, 12.0f * s);
+        }
         if (ui::DismissButton(button.c_str(), {}, true)) {
             uiPrefs_.hiddenHints.insert(id);
             status_ = "Hint hidden (Preferences > Hints shows it again)";

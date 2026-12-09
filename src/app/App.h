@@ -3689,6 +3689,10 @@ private:
         int index = 0;
     } insertSet_;
     void chooseInsertSet(const std::string& path); // the file or folder dialog's answer
+    // The brush picker's Insert tiles (Pickers.cpp BrushItem::Kind::Insert): `source` is "shape:<type>", "set:<set path>",
+    // "set-file" or "set-folder" (a dialog first). insertTileActive: whether that one is what a drag inserts now.
+    void startInsertTile(const std::string& source);
+    bool insertTileActive(const std::string& source) const;
     void selectInsertSetItem(int index);           // wraps around
     bool insertSetActive() const { return insertType_ == "mesh" && insertMeshKey_ == "set" && !insertSet_.items.empty(); }
     void drawInsertSetPicker();
@@ -4011,7 +4015,15 @@ private:
     // Viewport hints (U11, Config.cpp): a note over the 3D view with Don't show again, `top` its top edge in
     // pixels; Preferences > Hints lists them. hintShown: not hidden by either.
     bool hintShown(const char* id) const;
-    void drawViewportHint(const char* id, const char* text, ImU32 colour, float top);
+    // `actionLabel` adds a button before Don't show again: it runs `action`.
+    void drawViewportHint(const char* id, const char* text, ImU32 colour, float top, const char* actionLabel = nullptr,
+                          const std::function<void()>& action = {});
+    // Symmetry is on and the active Part sits off its mirror plane (a Part appended beside the model): a note with a
+    // Centre on origin button, a few seconds, once per Part (PanelParts.cpp).
+    void drawSymmetryOriginHint();
+    std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
+    std::array<uint64_t, 3> symmetryBoundsKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryOffPlane_
+    bool symmetryOffPlane_ = false;
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);

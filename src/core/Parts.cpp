@@ -45,6 +45,12 @@
 namespace sf::assets {
 extern const unsigned char insertSetCreatureBones[];
 extern const unsigned long long insertSetCreatureBones_size;
+extern const unsigned char insertSetEyes[];
+extern const unsigned long long insertSetEyes_size;
+extern const unsigned char insertSetEarsAndFins[];
+extern const unsigned long long insertSetEarsAndFins_size;
+extern const unsigned char insertSetHardSurfaceBits[];
+extern const unsigned long long insertSetHardSurfaceBits_size;
 } // namespace sf::assets
 
 namespace sf {
@@ -547,7 +553,14 @@ bool loadInsertObjects(const std::string& path, std::vector<MeshObject>& out, st
 } // namespace
 
 const std::vector<BuiltinInsertSet>& builtinInsertSets() {
-    static const std::vector<BuiltinInsertSet> sets = {{"creature-bones", "Creature bones"}};
+    static const std::vector<BuiltinInsertSet> sets = {
+        {"creature-bones", "Creature bones",
+         "Original creature bones to build on: skull, jaw, teeth, horns, spine, ribs, limb and wing bones, claws and tail"},
+        {"eyes", "Eyes", "Original eyes to build on: round, slit, lidded, bulging and compound eyes and an eye on a stalk"},
+        {"ears-and-fins", "Ears and fins",
+         "Original ears and fins to build on: pointed, round, cat and bat ears, a frill and a dorsal fin"},
+        {"hard-surface-bits", "Hard-surface bits",
+         "Original hard-surface parts to kitbash with: hex bolt, rivet, gear, pipe elbow, vent and piston"}};
     return sets;
 }
 
@@ -561,6 +574,9 @@ bool resolveInsertSetPath(const std::string& path, std::string& file, std::strin
     const unsigned char* data = nullptr;
     size_t size = 0;
     if (id == "creature-bones") data = assets::insertSetCreatureBones, size = size_t(assets::insertSetCreatureBones_size);
+    else if (id == "eyes") data = assets::insertSetEyes, size = size_t(assets::insertSetEyes_size);
+    else if (id == "ears-and-fins") data = assets::insertSetEarsAndFins, size = size_t(assets::insertSetEarsAndFins_size);
+    else if (id == "hard-surface-bits") data = assets::insertSetHardSurfaceBits, size = size_t(assets::insertSetHardSurfaceBits_size);
     if (!data) return error = "No built-in insert set '" + id + "'", false;
     // Written once per run (the thumbnails and each insert read the file): the app's copy, unless the file there
     // already has exactly these bytes.

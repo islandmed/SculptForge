@@ -111,10 +111,11 @@ bool normalizedInsertPiece(const Mesh& source, float size, Mesh& out);
 bool placeInsertPieces(const Document& doc, Mesh piece, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
                        bool normals = true); // normals false: the preview works out its own per face and skips the vertex normals
 // The built-in insert sets, inside the app (no file to pick): "builtin:<id>" works wherever a set path does.
-// Creature bones (#154): original pieces from tools/creature-bones (assets/insert-sets).
+// Creature bones (#154), Eyes, Ears and fins, Hard-surface bits: original pieces from tools/creature-bones (assets/insert-sets).
 struct BuiltinInsertSet {
-    const char* id;   // "creature-bones"
-    const char* name; // "Creature bones" (English; the UI translates it)
+    const char* id;    // "creature-bones"
+    const char* name;  // "Creature bones" (English; the UI translates it)
+    const char* about; // one line for the tooltip (English; translated)
 };
 const std::vector<BuiltinInsertSet>& builtinInsertSets();
 inline constexpr const char* kBuiltinInsertSetPrefix = "builtin:";
