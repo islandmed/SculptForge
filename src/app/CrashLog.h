@@ -9,6 +9,8 @@
 // such as a stack overrun on Windows, still leaves its last command there). Lines are flushed as written.
 #pragma once
 
+#include "app/CrashSummary.h"
+
 #include <string>
 
 namespace sf::crashlog {
@@ -30,5 +32,14 @@ std::string previousPath(); // the last session's log
 std::string folderUrl();    // file:// URL of the log's folder, for SDL_OpenURL ("" without a log)
 // True when the last session ended without stop() (its log said so; see sculptforge-previous.log).
 bool previousCrashed();
+
+// The graphics card and driver (the OpenGL renderer and version strings), once the window has them: a crash note names them,
+// and so does the recovery card's Details. Nothing leaves the computer.
+void setGraphics(const std::string& renderer, const std::string& version);
+
+// The last session's log, read and parsed once (a clean session: crashed = false).
+const PreviousSession& previousSession();
+// The last `lines` lines of the last session's log, for a report ("" without one).
+std::string previousTail(int lines = 60);
 
 } // namespace sf::crashlog

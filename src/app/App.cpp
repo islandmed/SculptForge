@@ -327,6 +327,7 @@ bool App::init(const AppOptions& options) {
     }
     SDL_Log("OpenGL %s on %s", reinterpret_cast<const char*>(gl::GetString(GL_VERSION)),
             reinterpret_cast<const char*>(gl::GetString(GL_RENDERER)));
+    crashlog::setGraphics(reinterpret_cast<const char*>(gl::GetString(GL_RENDERER)), reinterpret_cast<const char*>(gl::GetString(GL_VERSION)));
     if (!driverenv::applied().empty()) SDL_Log("Driver setting: %s", driverenv::applied().c_str()); // (core/DriverEnv.h)
 
     std::string err;

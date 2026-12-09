@@ -289,7 +289,9 @@ SculptForge writes what it does to `sculptforge.log` in its [settings folder](#w
 | Linux | `~/.local/share/SculptForge/SculptForge/sculptforge.log` |
 
 It holds the version, your system and GPU (the `OpenGL ... on ...` line), warnings and errors, and each command you
-ran. If SculptForge crashes, it ends with lines starting `CRASH:` that say what crashed and what was done last.
+ran. If SculptForge crashes, it ends with lines starting `CRASH:`: one plain `CRASH: summary:` line (what stopped it, the
+last thing it did, your graphics card and driver, the memory in use) and the same as separate fields, then the stack.
+The [Welcome back card](#recovering-work-after-a-crash) after a crash shows those under **Details**.
 
 Every start keeps the previous session's log as `sculptforge-previous.log` beside it, so after a crash
 **attach `sculptforge-previous.log` to your report** (the new `sculptforge.log` is the session after it). It holds no
@@ -309,10 +311,17 @@ lines move to `sculptforge-trace-previous.log`) and never leaves your computer.
 ## Recovering work after a crash
 
 SculptForge autosaves unsaved work every 5 minutes by default (**Edit > Preferences > Autosave**, 0 turns it off).
-After a crash, the next start asks "SculptForge did not close normally last time. Restore the autosaved work?".
+After a crash, the next start opens a **Welcome back** card: what happened in plain words, what was saved (the
+project's name, when, and a small picture of it), and two choices.
 
-**Restore** opens it as unsaved work (save it under a name); **Discard** deletes it. See [Projects, autosave and
-snapshots](projects.md). The dialog also points to the crashed session's [log file](#the-log-file).
+- **Restore my work** (or Enter) opens it as unsaved work: save it under a name.
+- **Start fresh** (or Esc) starts with an empty scene and keeps the autosave until you next save or quit, so nothing is lost.
+
+Under the buttons, **Details** shows what the crashed session's log says: the version, your graphics card and driver,
+the memory in use, and the last thing SculptForge did. **Show log folder** and **Copy log** put the
+[log file](#the-log-file) where you can attach it, and **Report it** and **Ask on Discord** open the issue tracker or the
+chat in your browser. Nothing is sent anywhere: the card never uploads a log or a report. See [Projects, autosave and
+snapshots](projects.md).
 
 ## Frequently asked questions
 

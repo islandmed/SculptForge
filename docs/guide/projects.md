@@ -114,10 +114,14 @@ SculptForge runs once per user. Starting it again (the icon, or a file you doubl
 front and opens that file in it, asking about unsaved changes first; it never starts a second copy that would offer to
 restore the first one's autosave. If the open copy doesn't answer within a few seconds, the second start says so.
 
-If SculptForge didn't close normally (a crash or power cut), the next start asks **Restore Autosave?**:
+If SculptForge didn't close normally (a crash or power cut), the next start opens a **Welcome back** card with the
+project's name, when it was saved and a small picture of it:
 
-- **Restore** opens the autosaved scene as an untitled, unsaved document. Save it to keep it.
-- **Discard** deletes the recovery copy.
+- **Restore my work** opens the autosaved scene as an untitled, unsaved document. Save it to keep it.
+- **Start fresh** starts with an empty scene. The recovery copy stays until you next save or quit.
+
+The card also has **Details**, **Show log folder**, **Copy log** and links to report the problem; see [Recovering work
+after a crash](troubleshooting.md#recovering-work-after-a-crash).
 
 The autosave also appears first in the Library **Snapshots** tab while it exists.
 
