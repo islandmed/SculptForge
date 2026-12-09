@@ -218,8 +218,8 @@ Faces here have three or four sides, so a merged face with more is cut into quad
 triangle for an odd count); the status line says how many. Face groups, UVs, creases, paint and the mask carry over; a
 merged face takes the face group of the first face it was made from.
 
-**Tip:** to remove a loop and keep quads, select the whole loop. One edge between two quads leaves a six-sided face,
-which is cut into two quads along a different line.
+**Tip:** to remove a loop and keep quads, select the whole loop. One edge between two regular quads leaves a six-sided
+face that has no better cut than the edge just dissolved, so Dissolve says nothing would change and leaves the mesh alone.
 
 **Limit:** left alone, and counted in the status line: open border edges and edges shared by more than two faces, UV
 seams (dissolving them would stretch the texture: clear the seam first), edges between a hidden and a shown face, and

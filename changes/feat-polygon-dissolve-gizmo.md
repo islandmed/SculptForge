@@ -8,7 +8,7 @@ added: **Gizmo axes in Polygon mode**: with a selection, the Transform gizmo's a
 added: **Auto Face group** (Tool > Polygon, `poly_op auto_group=true`): one checkbox that gives the faces every Polygon operation makes (Extrude walls, Inset rim, Bevel faces, Span band) one new face group of their own, the same way for all of them; the per-operation Rim group and New face group boxes are then on. Off by default, saved in the preferences.
 testers:
   - Tool > Polygon on a Quad Remesh or a box with an Edge loop: Edges, double-click an edge for its loop, Dissolve: the strip becomes quads, the model keeps its shape, one undo step puts it back.
-  - Select one edge between two quads, Dissolve: the six-sided face is cut into two quads and the status line says so.
+  - Select one edge between two regular quads, Dissolve: it says nothing would change (a six-sided face has no better cut); select the whole loop instead.
   - Faces on a sphere or cylinder, press W: the arrows sit along the surface, not the world axes; click World in Tool > Transform: they are the world's again.
   - Tool > Polygon > Auto Face group on, Inset a face (rim group off): the rim is one new face group; off again: it keeps the side's group.
   - Select a face, Collapse: it becomes one point and its neighbours become triangles. Select two points on opposite sides, Merge: refused (pinch).

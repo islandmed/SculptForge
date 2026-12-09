@@ -101,9 +101,14 @@ TEST(poly_dissolve_the_leftover_points_stay_when_asked) {
     doc.setMesh(makePlane(4));
     const EdgeTopology& topo = doc.polySelection.sync(doc.mesh);
     selectEdges(doc, gridLine(topo, 4, 2));
-    CHECK(runPolyOp(doc, "dissolve", {{"cleanup", false}}).ok);
-    // The merged faces are hexagons now (8 corners... 6 each), cut into quads and triangles; the points all stay.
-    CHECK(doc.mesh.vertexCount() == 25);
+    // Without the cleanup every merged hexagon is cut back into the two quads it was made of: nothing changes, and it says so.
+    CommandResult r = runPolyOp(doc, "dissolve", {{"cleanup", false}});
+    CHECK(!r.ok && r.message.find("nothing would change") != std::string::npos);
+    CHECK(doc.mesh.vertexCount() == 25 && doc.mesh.quadCount() == 16);
+    // With it the line's points go: a quad per row, 12 quads (the two border rows lose their straight points too).
+    r = runPolyOp(doc, "dissolve", {});
+    CHECK(r.ok && r.message.find("triangle") == std::string::npos);
+    CHECK(doc.mesh.quadCount() == 12 && trianglesOnly(doc.mesh) == 0 && doc.mesh.vertexCount() == 25 - 5);
     CHECK(std::abs(geom::meshArea(doc.mesh) - 4.0) < 1e-5); // plane(4) is 2 x 2
     CHECK(geom::zeroAreaTriangles(doc.mesh, 1e-3) == 0);
     CHECK(geom::edgeDefects(doc.mesh).nonManifold == 0);
@@ -171,21 +176,18 @@ TEST(poly_dissolve_two_triangles_make_one_quad_on_the_same_surface) {
     CHECK(geom::symmetryError(doc.mesh, geom::mirrorMapX(doc.mesh)) < 1e-5f);
 }
 
-TEST(poly_dissolve_one_edge_between_quads_cuts_the_hexagon_into_quads) {
+TEST(poly_dissolve_one_edge_between_regular_quads_changes_nothing_and_says_so) {
     Document doc;
     doc.setMesh(makePlane(4));
+    const Mesh before = doc.mesh;
     const EdgeTopology& topo = doc.polySelection.sync(doc.mesh);
-    // An inner edge: the vertical one between the two middle quads of the middle row (x = 0, z in [0, 0.5]).
+    // An inner edge: the vertical one between the two middle quads of the middle row. The six-sided face has no better cut
+    // than the edge just dissolved, so the op refuses instead of reporting a dissolve that changed nothing.
     selectEdges(doc, {edgeOf(topo, 2 * 5 + 2, 3 * 5 + 2)});
     const CommandResult r = runPolyOp(doc, "dissolve", {{"cleanup", false}});
     std::printf("  %s\n", r.message.c_str());
-    CHECK(r.ok);
-    CHECK(r.message.find("more than four sides") != std::string::npos);
-    CHECK(doc.mesh.vertexCount() == 25);
-    CHECK(trianglesOnly(doc.mesh) == 0 && doc.mesh.quadCount() == 16 - 2 + 2); // the hexagon: two quads
-    CHECK(std::abs(geom::meshArea(doc.mesh) - 4.0) < 1e-5);
-    CHECK(geom::zeroAreaTriangles(doc.mesh, 1e-3) == 0);
-    CHECK(geom::edgeDefects(doc.mesh).nonManifold == 0);
+    CHECK(!r.ok && r.message.find("nothing would change") != std::string::npos);
+    CHECK(doc.mesh.triangles == before.triangles && doc.mesh.quadPartners == before.quadPartners);
 }
 
 TEST(poly_dissolve_carries_uvs_and_leaves_seams_alone) {

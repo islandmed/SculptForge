@@ -234,7 +234,7 @@ std::vector<Face> splitPolygon(const std::vector<glm::vec3>& pos, const std::vec
 
 // Writes polygon `p` as triangles (quads as a pair), cutting a polygon of more than four corners first. Returns the
 // triangles' ids in `ids` and how many faces a polygon of more than four corners became.
-void emitPoly(const Mesh& m, const Poly& p, Out& o, std::vector<uint32_t>& ids, size_t& cutFaces) {
+void emitPoly(const Mesh& m, const Poly& p, Out& o, std::vector<uint32_t>& ids, size_t& cutFaces, size_t& cutTriangles) {
     const int n = int(p.size());
     const glm::dvec3 N = newell(m.positions, p.v);
     auto edgeFlag = [&](int a, int b) -> uint8_t { return o.flags && b == (a + 1) % n ? uint8_t(p.flag[size_t(a)] & kUvSeam) : uint8_t(0); };
@@ -260,7 +260,10 @@ void emitPoly(const Mesh& m, const Poly& p, Out& o, std::vector<uint32_t>& ids, 
         return glm::dot(glm::cross(pb - pa, pc - pa), N);
     };
     const std::vector<Face> faces = splitPolygon(m.positions, p.v);
-    if (n > 4) cutFaces += faces.size();
+    if (n > 4) {
+        cutFaces += faces.size();
+        for (const Face& f : faces) cutTriangles += f[3] < 0;
+    }
     for (const Face& f : faces) {
         if (f[3] < 0) {
             tri(f[0], f[1], f[2]);
@@ -427,6 +430,7 @@ bool polyDissolve(const PolyOpInput& in, PolyOpOutput& out, std::string& error) 
     std::vector<int> slot(np, -1); // per polygon (root): its place in `cur`, -1 = as it was
     size_t rejected = 0;
     std::vector<uint32_t> lostCandidates; // the points of the merged faces (some may be inside the merge)
+    std::map<uint32_t, std::vector<std::vector<uint32_t>>> memberSets; // per merged root: each member face's points (sorted)
     for (const auto& [root, members] : groups) {
         std::vector<Poly> read;
         read.reserve(members.size());
@@ -439,7 +443,12 @@ bool polyDissolve(const PolyOpInput& in, PolyOpOutput& out, std::string& error) 
             continue;
         }
         for (uint32_t p : members) rootOf[p] = root;
-        for (const Poly& p : read) lostCandidates.insert(lostCandidates.end(), p.v.begin(), p.v.end());
+        for (const Poly& p : read) {
+            lostCandidates.insert(lostCandidates.end(), p.v.begin(), p.v.end());
+            std::vector<uint32_t> set = p.v;
+            std::sort(set.begin(), set.end());
+            memberSets[root].push_back(std::move(set));
+        }
         slot[root] = int(cur.size());
         cur.push_back(std::move(merged));
     }
@@ -552,6 +561,39 @@ bool polyDissolve(const PolyOpInput& in, PolyOpOutput& out, std::string& error) 
         }
     }
 
+    // A group whose merged face is cut straight back into the faces it was made from (one edge between two regular quads: the
+    // six-sided face has no better cut than the one just dissolved) changed nothing: it is left as it was.
+    size_t unchangedGroups = 0, unchangedEdges = 0;
+    for (const auto& [root, sets] : memberSets) {
+        if (slot[root] < 0 || cur[size_t(slot[root])].size() <= 4) continue;
+        Poly& merged = cur[size_t(slot[root])];
+        std::vector<std::vector<uint32_t>> cutSets;
+        for (const Face& f : splitPolygon(m.positions, merged.v)) {
+            std::vector<uint32_t> set;
+            for (int k = 0; k < 4; ++k)
+                if (f[k] >= 0) set.push_back(merged.v[size_t(f[k])]);
+            std::sort(set.begin(), set.end());
+            cutSets.push_back(std::move(set));
+        }
+        std::vector<std::vector<uint32_t>> orig = sets;
+        std::sort(orig.begin(), orig.end());
+        std::sort(cutSets.begin(), cutSets.end());
+        if (orig != cutSets) continue;
+        for (uint32_t p : groups.at(root)) rootOf[p] = p;
+        merged.v.clear(); // (an empty entry in `cur` is skipped)
+        slot[root] = -1;
+        ++unchangedGroups;
+        for (const Candidate& c : candidates)
+            if (uf.find(polyOf[topo.edgeCorner[c.edge] / 3]) == root) ++unchangedEdges;
+    }
+    dissolved -= unchangedEdges;
+    if (dissolved == 0) {
+        error = "Dissolve: nothing would change: the faces on both sides of " + std::string(unchangedGroups == 1 ? "that edge" : "those edges") +
+                " would only be cut back along the same edge (faces here have three or four sides). Select the whole edge loop, "
+                "so the leftover points can go and the faces merge into quads";
+        return false;
+    }
+
     // The check: no edge of the new faces may be walked twice the same way (a doubled or flipped edge), counting the faces
     // around them that stayed as they were.
     {
@@ -585,7 +627,7 @@ bool polyDissolve(const PolyOpInput& in, PolyOpOutput& out, std::string& error) 
     o.hidden = m.hasHidden();
     o.tri.reserve(nt);
     std::vector<uint32_t> resultTriangles;
-    size_t cutFaces = 0, cutPolygons = 0;
+    size_t cutFaces = 0, cutPolygons = 0, cutTriangles = 0;
     for (uint32_t p = 0; p < np; ++p) {
         if (rootOf[p] != p) continue; // merged into an earlier face
         if (slot[p] < 0) {
@@ -595,7 +637,7 @@ bool polyDissolve(const PolyOpInput& in, PolyOpOutput& out, std::string& error) 
         const Poly& poly = cur[size_t(slot[p])];
         cutPolygons += poly.size() > 4;
         std::vector<uint32_t> ids;
-        emitPoly(m, poly, o, ids, cutFaces);
+        emitPoly(m, poly, o, ids, cutFaces, cutTriangles);
         if (poly.merged) resultTriangles.insert(resultTriangles.end(), ids.begin(), ids.end());
     }
 
@@ -629,8 +671,9 @@ bool polyDissolve(const PolyOpInput& in, PolyOpOutput& out, std::string& error) 
     out.message = "Dissolved " + count(dissolved, "edge");
     if (removedPoints + lostInside) out.message += ", removed " + count(removedPoints + lostInside, "point");
     if (cutPolygons)
-        out.message += "; " + count(cutPolygons, "face") + " with more than four sides cut into " + std::to_string(cutFaces) +
-                       " quads and triangles";
+        out.message += "; " + count(cutPolygons, "face") + " with more than four sides cut into " + count(cutFaces - cutTriangles, "quad") +
+                       (cutTriangles ? " and " + count(cutTriangles, "triangle") : std::string());
+    if (unchangedGroups) out.message += "; " + count(unchangedEdges, "edge") + " left (they would only be cut back along the same edge)";
     const size_t skipped = openEdges + seams + hiddenEdges;
     if (skipped + rejected) {
         out.message += " (left " + count(skipped, "edge") + ": borders, seams or hidden faces";
