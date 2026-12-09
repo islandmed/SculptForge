@@ -477,8 +477,25 @@ else()
   target_compile_options(sculptforge_core PRIVATE -Wall -Wextra -Wno-unused-parameter -ffp-contract=off -fno-fast-math)
 endif()
 sculptforge_pch(sculptforge_core)
+# The Micro shading loops (GridWork in core/Micro.cpp) take square roots and divides over rows of grid points: with errno set for a
+# negative argument and exceptions that trap, the loop has a call/branch in it and stays scalar. Neither changes a result.
+# GCC, Clang, Apple Clang (macOS, iOS) and the Android NDK's Clang take the GCC spellings; clang-cl takes them through /clang:;
+# cl.exe (MSVC proper) has neither flag and none of the two issues: it gets nothing.
+if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+  if(MSVC) # clang-cl
+    set_property(SOURCE src/core/Micro.cpp APPEND PROPERTY COMPILE_OPTIONS /clang:-fno-math-errno /clang:-fno-trapping-math)
+  else()
+    set_property(SOURCE src/core/Micro.cpp APPEND PROPERTY COMPILE_OPTIONS -fno-math-errno -fno-trapping-math)
+  endif()
+endif()
 set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/tinyexr_impl.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp
                             PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+# test_micro.cpp holds a scalar copy of the Micro shading it compares bit for bit: the core's float rules (no fused multiply-adds) there too.
+if(NOT MSVC)
+  set_property(SOURCE tests/test_micro.cpp APPEND PROPERTY COMPILE_OPTIONS -ffp-contract=off)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  set_property(SOURCE tests/test_micro.cpp APPEND PROPERTY COMPILE_OPTIONS /clang:-ffp-contract=off)
+endif()
 
 # --- Bring-your-own-AI (brush assistant). HTTPS via WinHTTP or libcurl. ---
 add_library(sculptforge_ai STATIC src/ai/Http.cpp src/ai/HttpWorkers.cpp src/ai/AiPolicy.cpp src/ai/Providers.cpp src/ai/Consent.cpp src/ai/Secrets.cpp src/ai/Oidc.cpp src/ai/BrushAssistant.cpp src/ai/Generator3D.cpp
@@ -1364,6 +1381,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # One Clay Block stroke with dynamic topology on a dense Part: per-dab and stroke-end ms (tests/tools/dyntopo_bench.cpp).
   add_executable(sf_dyntopo_bench tests/tools/dyntopo_bench.cpp)
   target_link_libraries(sf_dyntopo_bench PRIVATE sculptforge_core)
+  # The CPU shading of a Micro level's changed patches: ns per grid point + a hash of the output (tests/tools/micro_shade_bench.cpp).
+  add_executable(sf_micro_shade_bench tests/tools/micro_shade_bench.cpp)
+  target_link_libraries(sf_micro_shade_bench PRIVATE sculptforge_core)
   # Forge Ink on a Micro level (core-200m head in memory): edit ms vs the micro points touched (tests/tools/ink_micro_bench.cpp).
   add_executable(sf_ink_micro_bench tests/tools/ink_micro_bench.cpp)
   target_link_libraries(sf_ink_micro_bench PRIVATE sculptforge_core)

@@ -925,33 +925,206 @@ uint32_t encodeShade(glm::vec3 nrm, float curvature, uint8_t mask) {
     return q(e.x) | q(e.y) << 8 | cq << 16 | uint32_t(mask) << 24;
 }
 
+// The row kernels of GridWork. Free functions with restrict parameters: the compiler can't tell the arrays apart otherwise
+// and leaves the loops scalar. Every operation is the scalar code's, in its order (no contraction: -ffp-contract=off).
+struct EvalConst {
+    float p[3][3], nrm[3][3], phong, step;
+};
+void evalRow(const EvalConst& k, const float* __restrict w0, const float* __restrict w1, const float* __restrict w2,
+             const int16_t* __restrict g, uint32_t count, float* __restrict ox, float* __restrict oy, float* __restrict oz) {
+    const float p0x = k.p[0][0], p0y = k.p[0][1], p0z = k.p[0][2], p1x = k.p[1][0], p1y = k.p[1][1], p1z = k.p[1][2],
+                p2x = k.p[2][0], p2y = k.p[2][1], p2z = k.p[2][2];
+    const float n0x = k.nrm[0][0], n0y = k.nrm[0][1], n0z = k.nrm[0][2], n1x = k.nrm[1][0], n1y = k.nrm[1][1], n1z = k.nrm[1][2],
+                n2x = k.nrm[2][0], n2y = k.nrm[2][1], n2z = k.nrm[2][2];
+    for (uint32_t i = 0; i < count; ++i) {
+        const float a = w0[i], b = w1[i], c = w2[i];
+        float fx = p0x * a, fy = p0y * a, fz = p0z * a;
+        fx += p1x * b, fy += p1y * b, fz += p1z * b;
+        fx += p2x * c, fy += p2y * c, fz += p2z * c;
+        float nx = n0x * a, ny = n0y * a, nz = n0z * a;
+        nx += n1x * b, ny += n1y * b, nz += n1z * b;
+        nx += n2x * c, ny += n2y * c, nz += n2z * c;
+        const float d0 = (fx - p0x) * n0x + (fy - p0y) * n0y + (fz - p0z) * n0z;
+        const float d1 = (fx - p1x) * n1x + (fy - p1y) * n1y + (fz - p1z) * n1z;
+        const float d2 = (fx - p2x) * n2x + (fy - p2y) * n2y + (fz - p2z) * n2z;
+        const float e0 = a * d0, e1 = b * d1, e2 = c * d2;
+        float qx = n0x * e0, qy = n0y * e0, qz = n0z * e0;
+        qx += n1x * e1, qy += n1y * e1, qz += n1z * e1;
+        qx += n2x * e2, qy += n2y * e2, qz += n2z * e2;
+        const float sx = fx - qx * k.phong, sy = fy - qy * k.phong, sz = fz - qz * k.phong;
+        const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+        const bool ok = len > 1e-20f;
+        const float div = ok ? len : 1.0f; // (the divide runs for every point: a select after it, not a branch before)
+        const float tx = nx / div, ty = ny / div, tz = nz / div;
+        const float ux = ok ? tx : 0.0f, uy = ok ? ty : 0.0f, uz = ok ? tz : 1.0f;
+        const float h = float(g[i]) * k.step;
+        ox[i] = sx + ux * h;
+        oy[i] = sy + uy * h;
+        oz[i] = sz + uz * h;
+    }
+}
+// Face normals of one row of micro triangles: `up` (a = (i, j), b = (i + 1, j), c = (i, j + 1)) for count points, or
+// `down` (a = (i + 1, j), b = (i + 1, j + 1), c = (i, j + 1)).
+void faceRow(const float* __restrict xa, const float* __restrict ya, const float* __restrict za, const float* __restrict xc,
+             const float* __restrict yc, const float* __restrict zc, uint32_t count, bool down, float* __restrict fx,
+             float* __restrict fy, float* __restrict fz) {
+    if (down) {
+        for (uint32_t i = 0; i < count; ++i) {
+            const float ax = xc[i + 1] - xa[i + 1], ay = yc[i + 1] - ya[i + 1], az = zc[i + 1] - za[i + 1];
+            const float bx = xc[i] - xa[i + 1], by = yc[i] - ya[i + 1], bz = zc[i] - za[i + 1];
+            fx[i] = ay * bz - az * by, fy[i] = az * bx - ax * bz, fz[i] = ax * by - ay * bx;
+        }
+        return;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        const float ax = xa[i + 1] - xa[i], ay = ya[i + 1] - ya[i], az = za[i + 1] - za[i];
+        const float bx = xc[i] - xa[i], by = yc[i] - ya[i], bz = zc[i] - za[i];
+        fx[i] = ay * bz - az * by, fy[i] = az * bx - ax * bz, fz[i] = ax * by - ay * bx;
+    }
+}
+// A row of points' normal sums from the face grids (rows p0 = the row above, p1 = this row).
+void sumRow(const float* __restrict ux, const float* __restrict uy, const float* __restrict uz, const float* __restrict dx,
+            const float* __restrict dy, const float* __restrict dz, uint32_t p0, uint32_t p1, uint32_t count,
+            float* __restrict sx, float* __restrict sy, float* __restrict sz) {
+    for (uint32_t i = 0; i < count; ++i) {
+        float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+        cx += dx[p0 + i], cy += dy[p0 + i], cz += dz[p0 + i];
+        cx += ux[p0 + i + 1], cy += uy[p0 + i + 1], cz += uz[p0 + i + 1];
+        cx += dx[p0 + i + 1], cy += dy[p0 + i + 1], cz += dz[p0 + i + 1];
+        cx += ux[p1 + i], cy += uy[p1 + i], cz += uz[p1 + i];
+        cx += dx[p1 + i], cy += dy[p1 + i], cz += dz[p1 + i];
+        cx += ux[p1 + i + 1], cy += uy[p1 + i + 1], cz += uz[p1 + i + 1];
+        sx[i] = cx, sy[i] = cy, sz[i] = cz;
+    }
+}
+
+// A run of grid points' shading values at once: finish() and encodeShade() below, operation for operation (the branches
+// become selects after the same arithmetic), over arrays, in loops of one kind each (the compiler leaves a loop that mixes
+// them scalar). `mk` null = no mask. `t`: scratch for `count` values of each.
+struct ShadeScratch {
+    std::vector<float> ex, ey;
+    std::vector<uint32_t> qx, qy, cq;
+    void size(uint32_t n) {
+        if (ex.size() < n) ex.resize(n), ey.resize(n), qx.resize(n), qy.resize(n), cq.resize(n);
+    }
+};
+void normalsRow(const float* __restrict nx, const float* __restrict ny, const float* __restrict nz, uint32_t count,
+                float* __restrict ox, float* __restrict oy) {
+    for (uint32_t i = 0; i < count; ++i) {
+        const float l1 = std::abs(nx[i]) + std::abs(ny[i]) + std::abs(nz[i]);
+        const bool has = l1 > 0.0f;
+        const float dv = has ? l1 : 1.0f;
+        const float x = nx[i] / dv, y = ny[i] / dv, z = nz[i] / dv;
+        const float fx = (1.0f - std::abs(y)) * (x >= 0.0f ? 1.0f : -1.0f), fy = (1.0f - std::abs(x)) * (y >= 0.0f ? 1.0f : -1.0f);
+        ox[i] = has ? (z < 0.0f ? fx : x) : 0.0f;
+        oy[i] = has ? (z < 0.0f ? fy : y) : 0.0f;
+    }
+}
+void quantizeRow(const float* __restrict e, uint32_t count, uint32_t* __restrict o) {
+    for (uint32_t i = 0; i < count; ++i) o[i] = uint32_t(std::clamp((e[i] * 0.5f + 0.5f) * 255.0f + 0.5f, 0.0f, 255.0f));
+}
+void curvatureRow(const float* __restrict ds, const float* __restrict cn, const int16_t* __restrict g, float h, float step,
+                  uint32_t count, uint32_t* __restrict o) {
+    for (uint32_t i = 0; i < count; ++i) {
+        const float c0 = cn[i];
+        const float cd = c0 > 0.0f ? c0 : 1.0f;
+        const float cv = (ds[i] / cd - float(g[i])) * step / h; // (every point: a zero weight after it, not a branch around it)
+        const float curv = cv * (c0 > 0.0f ? 1.0f : 0.0f);
+        const float c = std::clamp(curv, -1.0f, 1.0f);
+        const float sc = (c >= 0.0f ? 1.0f : -1.0f) * std::sqrt(std::abs(c));
+        o[i] = uint32_t(std::clamp(sc * 127.0f + 128.5f, 1.0f, 255.0f));
+    }
+}
+void packRow(const uint32_t* __restrict qx, const uint32_t* __restrict qy, const uint32_t* __restrict cq,
+             const uint8_t* __restrict mk, uint32_t count, uint32_t* __restrict dst) {
+    if (mk)
+        for (uint32_t i = 0; i < count; ++i) dst[i] = qx[i] | qy[i] << 8 | cq[i] << 16 | uint32_t(mk[i]) << 24;
+    else
+        for (uint32_t i = 0; i < count; ++i) dst[i] = qx[i] | qy[i] << 8 | cq[i] << 16;
+}
+void finishRow(ShadeScratch& t, const float* nx, const float* ny, const float* nz, const float* ds, const float* cn,
+               const int16_t* g, const uint8_t* mk, float h, float step, uint32_t count, uint32_t* dst) {
+    t.size(count);
+    normalsRow(nx, ny, nz, count, t.ex.data(), t.ey.data());
+    quantizeRow(t.ex.data(), count, t.qx.data());
+    quantizeRow(t.ey.data(), count, t.qy.data());
+    curvatureRow(ds, cn, g, h, step, count, t.cq.data());
+    packRow(t.qx.data(), t.qy.data(), t.cq.data(), mk, count, dst);
+}
+
 // The grid of one base triangle: positions, then per point the sum of the face normals of its micro triangles
 // (area weighted) and of its neighbours' displacements, within this triangle.
 struct GridWork {
-    std::vector<glm::vec3> pos, nsum;
+    std::vector<float> px, py, pz; // the grid's positions (structure of arrays: the row loops below vectorize)
+    std::vector<float> nsx, nsy, nsz; // the face-normal sums
+    ShadeScratch shade;
     std::vector<float> dsum, cnt;
     void compute(const Mesh& m, const MicroMesh& mm, uint32_t tri) {
         const uint32_t n = mm.n, S = mm.samples;
-        pos.resize(S);
-        nsum.assign(S, glm::vec3(0.0f));
-        dsum.assign(S, 0.0f);
-        cnt.assign(S, 0.0f);
+        px.resize(S);
+        py.resize(S);
+        pz.resize(S);
+        nsx.resize(S);
+        nsy.resize(S);
+        nsz.resize(S);
+        dsum.resize(S);
+        cnt.resize(S);
         MicroTriangle T;
         T.set(m, tri, n);
         const int16_t* g = mm.disp.data() + size_t(tri) * S;
-        uint32_t idx = 0;
-        for (uint32_t j = 0; j <= n; ++j)
-            for (uint32_t i = 0; i + j <= n; ++i, ++idx) {
-                glm::vec3 s, nn;
-                T.eval(i, j, s, nn);
-                pos[idx] = s + nn * (float(g[idx]) * mm.step);
+        // Positions, a row at a time: the same operations in the same order as MicroTriangle::evalWeights (and so the
+        // same bits; no contraction at -std=c++20), over arrays so the loop runs in SIMD lanes.
+        wbuf.resize(size_t(3) * (n + 1));
+        float* const wv[3] = {wbuf.data(), wbuf.data() + (n + 1), wbuf.data() + 2 * (n + 1)};
+        const float *w0 = wv[T.slot[0]], *w1 = wv[T.slot[1]], *w2 = wv[T.slot[2]];
+        EvalConst k;
+        for (int c = 0; c < 3; ++c) {
+            k.p[c][0] = T.p[c].x, k.p[c][1] = T.p[c].y, k.p[c][2] = T.p[c].z;
+            k.nrm[c][0] = T.nrm[c].x, k.nrm[c][1] = T.nrm[c].y, k.nrm[c][2] = T.nrm[c].z;
+        }
+        k.phong = MicroMesh::kPhong;
+        k.step = mm.step;
+        const float invN = T.invN;
+        for (uint32_t j = 0; j <= n; ++j) {
+            const uint32_t count = n - j + 1, row = MicroMesh::index(0, j, n);
+            for (uint32_t i = 0; i < count; ++i) {
+                wv[0][i] = float(n - i - j) * invN;
+                wv[1][i] = float(i) * invN;
+                wv[2][i] = float(j) * invN;
             }
+            evalRow(k, w0, w1, w2, g + row, count, px.data() + row, py.data() + row, pz.data() + row);
+        }
+        // The micro triangles' face normals (up: (i, j), (i + 1, j), (i, j + 1); down: (i + 1, j), (i + 1, j + 1),
+        // (i, j + 1)), a row at a time over arrays, in a grid padded with a zero row and column on each side.
+        const uint32_t W = n + 3, rows = n + 2;
+        fbuf.assign(size_t(6) * rows * W, 0.0f);
+        float *const ux = fbuf.data(), *const uy = ux + size_t(rows) * W, *const uz = uy + size_t(rows) * W;
+        float *const dx = uz + size_t(rows) * W, *const dy = dx + size_t(rows) * W, *const dz = dy + size_t(rows) * W;
         for (uint32_t j = 0; j < n; ++j) {
-            const uint32_t row = MicroMesh::index(0, j, n), next = MicroMesh::index(0, j + 1, n);
-            for (uint32_t i = 0; i + j < n; ++i) {
-                const uint32_t a = row + i, b = row + i + 1, c = next + i;
-                face(a, b, c, g, true);
-                if (i + j + 1 < n) face(b, next + i + 1, c, g, false);
+            const uint32_t row = MicroMesh::index(0, j, n), next = MicroMesh::index(0, j + 1, n), ups = n - j, at = (j + 1) * W + 1;
+            faceRow(px.data() + row, py.data() + row, pz.data() + row, px.data() + next, py.data() + next, pz.data() + next, ups,
+                    false, ux + at, uy + at, uz + at);
+            faceRow(px.data() + row, py.data() + row, pz.data() + row, px.data() + next, py.data() + next, pz.data() + next, ups - 1,
+                    true, dx + at, dy + at, dz + at);
+        }
+        // Each point's sum of the faces around it, added in the order the faces come in a row by row walk (down
+        // (i-1, j-1), up (i, j-1), down (i, j-1), up (i-1, j), down (i-1, j), up (i, j)), from zero: the same bits as
+        // adding each face to its corners as it comes (a missing face is a zero, which changes nothing).
+        for (uint32_t j = 0; j <= n; ++j) {
+            const uint32_t count = n - j + 1, row = MicroMesh::index(0, j, n), p0 = j * W, p1 = (j + 1) * W;
+            sumRow(ux, uy, uz, dx, dy, dz, p0, p1, count, nsx.data() + row, nsy.data() + row, nsz.data() + row);
+        }
+        // The neighbours' displacement sums and counts (small integers: exact in a float in any order): per up face
+        // that holds the point, the other two corners' heights, and 2.
+        for (uint32_t j = 0; j <= n; ++j) {
+            const uint32_t row = MicroMesh::index(0, j, n);
+            for (uint32_t i = 0; i + j <= n; ++i) {
+                int sum = 0, faces = 0;
+                if (i + j < n) sum += g[row + i + 1] + g[MicroMesh::index(i, j + 1, n)], ++faces;
+                if (i >= 1) sum += g[row + i - 1] + g[MicroMesh::index(i - 1, j + 1, n)], ++faces;
+                if (j >= 1) sum += g[MicroMesh::index(i, j - 1, n)] + g[MicroMesh::index(i + 1, j - 1, n)], ++faces;
+                dsum[row + i] = float(sum);
+                cnt[row + i] = float(2 * faces);
             }
         }
     }
@@ -961,8 +1134,12 @@ struct GridWork {
     // at a fraction of its cost.
     void computePart(const Mesh& m, const MicroMesh& mm, uint32_t tri, unsigned parts) {
         const uint32_t n = mm.n, S = mm.samples;
-        pos.resize(S);
-        nsum.resize(S);
+        px.resize(S);
+        py.resize(S);
+        pz.resize(S);
+        nsx.resize(S);
+        nsy.resize(S);
+        nsz.resize(S);
         dsum.resize(S);
         cnt.resize(S);
         need.assign(S, 0);
@@ -981,8 +1158,9 @@ struct GridWork {
             need[idx] |= 2;
             glm::vec3 s, nn;
             T.eval(i, j, s, nn);
-            pos[idx] = s + nn * (float(g[idx]) * mm.step);
-            nsum[idx] = glm::vec3(0.0f), dsum[idx] = 0.0f, cnt[idx] = 0.0f; // (the others aren't read)
+            const glm::vec3 pp = s + nn * (float(g[idx]) * mm.step);
+            px[idx] = pp.x, py[idx] = pp.y, pz[idx] = pp.z;
+            nsx[idx] = nsy[idx] = nsz[idx] = 0.0f, dsum[idx] = 0.0f, cnt[idx] = 0.0f; // (the others aren't read)
             return idx;
         };
         // (the micro triangles that can touch an edge: row 0, and the first and the last two of every other row)
@@ -998,11 +1176,15 @@ struct GridWork {
 
 private:
     std::vector<uint8_t> need; // computePart: 1 = a wanted sum, 2 = its position computed
+    std::vector<float> wbuf, fbuf;
     // Micro triangle a b c (counter-clockwise) into the sums of its corners; `up` also adds its lattice edges a-b,
     // a-c, b-c (each once: every edge belongs to one upward triangle).
     void face(uint32_t a, uint32_t b, uint32_t c, const int16_t* g, bool up) {
-        const glm::vec3 f = glm::cross(pos[b] - pos[a], pos[c] - pos[a]);
-        nsum[a] += f, nsum[b] += f, nsum[c] += f;
+        const glm::vec3 pa(px[a], py[a], pz[a]);
+        const glm::vec3 f = glm::cross(glm::vec3(px[b], py[b], pz[b]) - pa, glm::vec3(px[c], py[c], pz[c]) - pa);
+        nsx[a] += f.x, nsx[b] += f.x, nsx[c] += f.x;
+        nsy[a] += f.y, nsy[b] += f.y, nsy[c] += f.y;
+        nsz[a] += f.z, nsz[b] += f.z, nsz[c] += f.z;
         if (!up) return;
         const float da = g[a], db = g[b], dc = g[c];
         dsum[a] += db + dc, dsum[b] += da + dc, dsum[c] += da + db;
@@ -1136,18 +1318,18 @@ void MicroShader::shadeSet(const Mesh& m, std::span<const uint32_t> dirty, bool 
                     MicroMesh::edgePoint(ed, k, n, i, j);
                     const uint32_t idx = MicroMesh::index(i, j, n);
                     float* p = part + (size_t(ed) * n + k) * kPartialFloats;
-                    p[0] = w.nsum[idx].x, p[1] = w.nsum[idx].y, p[2] = w.nsum[idx].z, p[3] = w.dsum[idx], p[4] = w.cnt[idx];
+                    p[0] = w.nsx[idx], p[1] = w.nsy[idx], p[2] = w.nsz[idx], p[3] = w.dsum[idx], p[4] = w.cnt[idx];
                 }
             if (s >= ring_.size()) continue;
             uint32_t* dst = out(tri);
             const int16_t* g = mm.disp.data() + size_t(tri) * S;
             const uint8_t* mk = mm.hasMask() ? mm.mask.data() + size_t(tri) * S : nullptr;
             const float h = microEdge(tri);
-            for (uint32_t j = 1; j + 1 < n; ++j)
-                for (uint32_t i = 1; i + j < n; ++i) {
-                    const uint32_t idx = MicroMesh::index(i, j, n);
-                    dst[idx] = finish(w.nsum[idx], w.dsum[idx], w.cnt[idx], float(g[idx]), h, mk ? mk[idx] : 0);
-                }
+            for (uint32_t j = 1; j + 1 < n; ++j) {
+                const uint32_t idx = MicroMesh::index(1, j, n);
+                finishRow(w.shade, w.nsx.data() + idx, w.nsy.data() + idx, w.nsz.data() + idx, w.dsum.data() + idx, w.cnt.data() + idx, g + idx,
+                          mk ? mk + idx : nullptr, h, mm.step, n - j - 1, dst + idx);
+            }
         }
     }, 16);
     // Phase 2: R triangles' edge and corner points, summed with the other triangles holding them.

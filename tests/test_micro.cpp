@@ -1805,3 +1805,113 @@ TEST(micro_smooth_never_shoots_points_out) {
             CHECK(watertight(doc.mesh));
         }
 }
+
+// The shading's row loops (core/Micro.cpp GridWork, vectorized) against the scalar algorithm they replaced, written out
+// here: every interior grid point of a bumpy, partly masked level, bit for bit.
+namespace {
+uint32_t referenceEncode(glm::vec3 nrm, float curvature, uint8_t mask) {
+    const float l1 = std::abs(nrm.x) + std::abs(nrm.y) + std::abs(nrm.z);
+    glm::vec2 e(0.0f);
+    if (l1 > 0.0f) {
+        nrm /= l1;
+        e = glm::vec2(nrm.x, nrm.y);
+        if (nrm.z < 0.0f)
+            e = glm::vec2((1.0f - std::abs(nrm.y)) * (nrm.x >= 0.0f ? 1.0f : -1.0f), (1.0f - std::abs(nrm.x)) * (nrm.y >= 0.0f ? 1.0f : -1.0f));
+    }
+    auto q = [](float v) { return uint32_t(std::clamp((v * 0.5f + 0.5f) * 255.0f + 0.5f, 0.0f, 255.0f)); };
+    const float c = std::clamp(curvature, -1.0f, 1.0f);
+    const float s = (c >= 0.0f ? 1.0f : -1.0f) * std::sqrt(std::abs(c));
+    const uint32_t cq = uint32_t(std::clamp(s * 127.0f + 128.5f, 1.0f, 255.0f));
+    return q(e.x) | q(e.y) << 8 | cq << 16 | uint32_t(mask) << 24;
+}
+
+// One base triangle's grid the way the first MicroShader did it: positions, then each micro triangle's face normal
+// added to its corners (and its corners' neighbour heights), one point at a time. Fills the interior points of `out`.
+void referenceShadeInterior(const Mesh& m, const MicroMesh& mm, uint32_t tri, uint32_t* out) {
+    const uint32_t n = mm.n, S = mm.samples;
+    std::vector<glm::vec3> pos(S), nsum(S, glm::vec3(0.0f));
+    std::vector<float> dsum(S, 0.0f), cnt(S, 0.0f);
+    MicroTriangle T;
+    T.set(m, tri, n);
+    const int16_t* g = mm.disp.data() + size_t(tri) * S;
+    uint32_t idx = 0;
+    for (uint32_t j = 0; j <= n; ++j)
+        for (uint32_t i = 0; i + j <= n; ++i, ++idx) {
+            glm::vec3 s, nn;
+            T.eval(i, j, s, nn);
+            pos[idx] = s + nn * (float(g[idx]) * mm.step);
+        }
+    auto face = [&](uint32_t a, uint32_t b, uint32_t c, bool up) {
+        const glm::vec3 f = glm::cross(pos[b] - pos[a], pos[c] - pos[a]);
+        nsum[a] += f, nsum[b] += f, nsum[c] += f;
+        if (!up) return;
+        const float da = g[a], db = g[b], dc = g[c];
+        dsum[a] += db + dc, dsum[b] += da + dc, dsum[c] += da + db;
+        cnt[a] += 2.0f, cnt[b] += 2.0f, cnt[c] += 2.0f;
+    };
+    for (uint32_t j = 0; j < n; ++j) {
+        const uint32_t row = MicroMesh::index(0, j, n), next = MicroMesh::index(0, j + 1, n);
+        for (uint32_t i = 0; i + j < n; ++i) {
+            const uint32_t a = row + i, b = row + i + 1, c = next + i;
+            face(a, b, c, true);
+            if (i + j + 1 < n) face(b, next + i + 1, c, false);
+        }
+    }
+    const glm::uvec3 t = m.triangles[tri];
+    const float e = glm::distance(m.positions[t.x], m.positions[t.y]) + glm::distance(m.positions[t.y], m.positions[t.z]) +
+                    glm::distance(m.positions[t.z], m.positions[t.x]);
+    const float h = std::max(e / (3.0f * float(n)), 1e-20f);
+    const uint8_t* mk = mm.hasMask() ? mm.mask.data() + size_t(tri) * S : nullptr;
+    for (uint32_t j = 1; j + 1 < n; ++j)
+        for (uint32_t i = 1; i + j < n; ++i) {
+            const uint32_t p = MicroMesh::index(i, j, n);
+            const float curv = cnt[p] > 0.0f ? (dsum[p] / cnt[p] - float(g[p])) * mm.step / h : 0.0f;
+            out[p] = referenceEncode(nsum[p], curv, mk ? mk[p] : 0);
+        }
+}
+} // namespace
+
+TEST(micro_shading_rows_match_scalar_reference) {
+    for (int level : {2, 3, 4}) {
+        Document doc = microDoc(level, 3000);
+        microNoise(doc.mesh, 0.02f, 8.0f, 5);
+        MicroMesh& mutableMm = mutableMicro(doc.mesh);
+        mutableMm.mask.resize(size_t(mutableMm.baseTriangles) * mutableMm.samples);
+        for (size_t k = 0; k < mutableMm.mask.size(); ++k) mutableMm.mask[k] = uint8_t((k * 37) % 5 == 0 ? 255 : (k * 11) & 255);
+        const MicroMesh& mm = *doc.mesh.micro;
+        const size_t S = mm.samples;
+        std::vector<uint32_t> shaded(size_t(mm.baseTriangles) * S, 0), part(shaded.size(), 0), ref(S, 0);
+        MicroShader shader;
+        std::vector<uint32_t> written;
+        shader.shade(doc.mesh, {}, true, written, [&](uint32_t t) { return shaded.data() + size_t(t) * S; });
+        // ... and a few runs of patches alone (the stroke path), whose interior points must come out the same
+        std::vector<uint32_t> dirty;
+        for (uint32_t t = 100; t < 160 && t < mm.baseTriangles; ++t) dirty.push_back(t);
+        shader.shade(doc.mesh, dirty, false, written, [&](uint32_t t) { return part.data() + size_t(t) * S; });
+        size_t checked = 0, bad = 0, badPart = 0;
+        for (uint32_t t = 0; t < mm.baseTriangles; t += 3) {
+            std::fill(ref.begin(), ref.end(), 0u);
+            referenceShadeInterior(doc.mesh, mm, t, ref.data());
+            const uint32_t n = mm.n;
+            for (uint32_t j = 1; j + 1 < n; ++j)
+                for (uint32_t i = 1; i + j < n; ++i) {
+                    const uint32_t p = MicroMesh::index(i, j, n);
+                    bad += ref[p] != shaded[size_t(t) * S + p];
+                    ++checked;
+                }
+        }
+        for (uint32_t t : dirty) {
+            std::fill(ref.begin(), ref.end(), 0u);
+            referenceShadeInterior(doc.mesh, mm, t, ref.data());
+            for (uint32_t j = 1; j + 1 < mm.n; ++j)
+                for (uint32_t i = 1; i + j < mm.n; ++i) {
+                    const uint32_t p = MicroMesh::index(i, j, mm.n);
+                    badPart += ref[p] != part[size_t(t) * S + p];
+                }
+        }
+        std::printf("  level %d: %zu interior points checked, %zu differ (all), %zu differ (patches alone)\n", level, checked, bad, badPart);
+        CHECK(checked > 1000);
+        CHECK(bad == 0);
+        CHECK(badPart == 0);
+    }
+}
