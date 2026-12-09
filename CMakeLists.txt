@@ -269,6 +269,7 @@ add_library(sculptforge_core STATIC
   src/core/TileImage.cpp
   src/core/Wavelet.cpp
   src/core/EnvironmentMath.cpp
+  src/core/StillRender.cpp
   src/core/MeshMaps.cpp
   src/core/LayerStack.cpp
   src/core/MaterialRecipe.cpp
@@ -757,6 +758,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelScatter.cpp
     src/app/PanelSplatTrain.cpp
     src/app/PanelRenderBridge.cpp
+    src/app/PanelStillRender.cpp
     src/app/PanelSculptable.cpp
     src/app/PanelPerformance.cpp
     src/app/PanelBridge.cpp
@@ -810,6 +812,8 @@ if(SCULPTFORGE_BUILD_APP)
     src/render/ScreenStroke.cpp
     src/render/Occlusion.cpp
     src/render/Renderer.cpp
+    src/render/RendererStill.cpp
+    src/render/StillImage.cpp
     src/render/UvView.cpp
     src/render/MicroFocus.cpp
     src/render/MicroTilePages.cpp
@@ -1291,6 +1295,15 @@ if(SCULPTFORGE_BUILD_TESTS)
   endif()
   if(TARGET sculptforge_pyhost) # Python scripting's host starts from the build folder (packages run it on their install)
     add_test(NAME python_selftest COMMAND sculptforge --python-selftest)
+  endif()
+  # Still Render's time (headless, 2048 x 1152, 64 samples, 4 lights, a subdivided head): the "Still Render: ... in N ms" line is the
+  # number (`pc.sh . -R still_render_2k -V`, bench.sh still). Label bench: tools/test/run.py and CI leave it out.
+  if(TARGET sculptforge)
+    add_test(NAME still_render_2k
+             COMMAND sculptforge --render ${CMAKE_CURRENT_BINARY_DIR}/still_2k.png --size 2048x1152 --view -25,-8 --still-samples 64
+                     --run "new_head" --run "subdivide" --run "subdivide" --run "viewport_shading mode=pbr environment=photo_studio")
+    set_tests_properties(still_render_2k PROPERTIES LABELS bench TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen"
+                         PASS_REGULAR_EXPRESSION "Still Render: 64 samples")
   endif()
   # T3 (docs/testing-flow.md): the TEST(nightly_*) cases, which no shard runs. Label nightly: tools/test/run.py and CI
   # leave it out; the nightly workflow and tools/test/nightly.sh run `ctest -L nightly`.
@@ -1791,6 +1804,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/noise_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ai_status_line\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/still_render\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_preview\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -1810,6 +1824,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       sculptforge_ui_test(${name} ${name})
     endforeach()
     # Member small asks 12-05: right-click Reset to default, Insert > Mask the inserted piece, mask shapes' Visible surface only, the Tool Export button, the tray Undo note.
+    # Still Render (12-08): the Material section and the window at both bars.
+    sculptforge_ui_test(still_render_1440 still_render --size 1440x900)
+    sculptforge_ui_test(still_render_2880 still_render --size 2880x1800)
     sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)
     sculptforge_ui_test(eyedropper_button_1440 eyedropper_button --size 1440x900)
     sculptforge_ui_test(eyedropper_button_2880 eyedropper_button --size 2880x1800)
