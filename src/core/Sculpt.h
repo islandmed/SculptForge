@@ -205,13 +205,16 @@ void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t
 // path overshoots by at most that on an even mesh, and the straight distance). A sphere of radius `limit` holds every such
 // path. `bend` > 0: the turn counts too. A vertex's turn is how far its facing has turned from the facing at `seed`
 // beyond what a sphere of radius `bend` turns at that straight distance, less kSurfaceFold radians of slack; each edge of a
-// path costs its length plus kSurfaceTurnCost * bend times the rise of the turn across it. Round a lip's rim onto the wall
-// behind it the facing turns 90 to 180 degrees within a few edges and that wall falls out of reach; a sphere (or any curve)
-// no tighter than `bend` costs nothing more. Each vertex's turn is its own (not the path's), so the cost is a sum and the
-// distance stays as smooth as the surface. `seedNormal`: the surface's facing at `seed` (its triangle's corner normals,
-// blended at the point), zero when there is none.
+// path costs its length times 1 + kSurfaceTurnSlope times how far the turn at its ends has come (smoothly, over kSurfaceTurnSpan
+// radians). Round a lip's rim onto the wall behind it the facing turns 90 to 180 degrees and the way along the wall counts
+// several times its length: the wall falls out of reach over the length of the wall, not within the few edges of the rim (a
+// charge for the rise of the turn, as it was, made a step in the weights as steep as the rim is short: a drag of 0.5 of the
+// radius stretched the edges there 6 times at a radius of 0.3 and 18 times at 1.0, now about 4 at any radius). A sphere (or any
+// curve no tighter than `bend`) costs nothing more. Each vertex's turn is its own (not the path's), so the cost is a sum and
+// the distance stays as smooth as the surface, its slope at most 1 + kSurfaceTurnSlope.
+// `seedNormal`: the surface's facing at `seed` (its triangle's corner normals, blended at the point), zero when there is none.
 constexpr float kSurfaceEdgeBias = 1.155f;
-constexpr float kSurfaceFold = 0.5f, kSurfaceTurnCost = 1.2f;
+constexpr float kSurfaceFold = 0.5f, kSurfaceTurnSlope = 4.0f, kSurfaceTurnSpan = 0.15f;
 void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std::vector<uint32_t>& verts, ConnectedScratch& scratch,
                        std::vector<float>& dist, float bend = 0.0f, glm::vec3* seedNormal = nullptr);
 // Contact facing, right after keepConnected over `all` (its list before the call): stamps the vertices of `all` the
