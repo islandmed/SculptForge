@@ -162,9 +162,6 @@ get early builds (the next version before everyone else; from SculptForge 2027, 
 See [sculptforge.app/support.html](https://sculptforge.app/support.html). **Maybe later** on the tour's last slide
 closes it, and it doesn't come back by itself.
 
-The versions of SculptForge you get from an app store end the tour on another last stop, **Your first 7 days are
-free**: what the trial is and where to manage it in your store account. It has only **Back** and **Done**.
-
 ## Keys
 
 **Edit > Preferences > Input > Style** picks the keys: **SculptForge** (the default), **Classic sculpting keys**,
