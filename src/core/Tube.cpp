@@ -1198,6 +1198,7 @@ uint64_t repeatInputs(const Document& doc, int curvePart, int sourcePart, const 
     const TubeShape& t = doc.partMesh(curvePart).tube;
     h = hashOf(h, t.straight);
     h = hashOf(h, t.up);
+    h = hashOf(h, t.mirrorX);
     for (const TubePoint& pt : t.points) h = hashOf(hashOf(h, pt.position), pt.radius);
     h = hashOf(h, doc.parts[size_t(curvePart)].transform);
     h = hashMesh(h, doc.partMesh(sourcePart));
@@ -1215,9 +1216,25 @@ struct RepeatResult {
     std::string error;
 };
 
+// Whether the curve Part is mirrored across its own x = 0 (symmetry X), and the reflection in scene space if so. A curve on
+// the plane has no mirror copy (as in tubeSweep).
+bool curveMirror(const Document& doc, int curvePart, glm::mat4& reflect) {
+    const TubeShape& t = doc.partMesh(curvePart).tube;
+    if (!t.mirrorX) return false;
+    float xmax = 0.0f, rmax = 0.0f;
+    for (const TubePoint& p : t.points) xmax = std::max(xmax, std::abs(p.position.x)), rmax = std::max(rmax, p.radius);
+    if (!(xmax > 1e-4f * rmax)) return false;
+    const glm::mat4 T = doc.parts[size_t(curvePart)].transform;
+    reflect = T * glm::scale(glm::mat4(1.0f), vec3(-1.0f, 1.0f, 1.0f)) * glm::inverse(T);
+    return true;
+}
+
 // The copies of `placed` (the piece, in scene space) laid along `curve` (scene space) as one mesh. `skip`: Parts that are
 // not the surface the copies stand on (the curve, the piece, the result itself).
-RepeatResult layCopies(const Document& doc, const TubeShape& curve, const Mesh& placed, const RepeatSpec& spec, const std::vector<int>& skip) {
+// `mirror`: the curve has a mirror copy (symmetry X): every copy is laid again reflected through that plane (a matrix of the
+// reflection in scene space), so the mirror curve carries the same copies, mirrored.
+RepeatResult layCopies(const Document& doc, const TubeShape& curve, const Mesh& placed, const RepeatSpec& spec, const std::vector<int>& skip,
+                       const glm::mat4* mirror = nullptr) {
     RepeatResult res;
     if (placed.triangleCount() == 0) { res.error = "Repeat: that Part is empty"; return res; }
     // The piece: its centre and three sides (longest, middle, shortest) as a right-handed frame.
@@ -1282,7 +1299,7 @@ RepeatResult layCopies(const Document& doc, const TubeShape& curve, const Mesh& 
         res.error = "Repeat: that would make over " + std::to_string(kRepeatMaxCopies) + " copies; raise the spacing or the scale";
         return res;
     }
-    if (copies * placed.triangleCount() > kRepeatMaxTriangles) {
+    if (copies * placed.triangleCount() * (mirror ? 2 : 1) > kRepeatMaxTriangles) {
         res.error = "Repeat: " + std::to_string(copies) + " copies would be over 4 million triangles; use a lighter Part or fewer copies";
         return res;
     }
@@ -1339,6 +1356,17 @@ RepeatResult layCopies(const Document& doc, const TubeShape& curve, const Mesh& 
         }
         pointers.push_back(&piece);
     }
+    std::vector<Mesh> reflected;
+    if (mirror) {
+        reflected.resize(copies);
+        for (size_t c = 0; c < copies; ++c) {
+            Mesh& m = reflected[c];
+            m = pieces[c];
+            for (vec3& p : m.positions) p = vec3(*mirror * glm::vec4(p, 1.0f));
+            for (glm::uvec3& t : m.triangles) std::swap(t.y, t.z); // (a reflection turns the faces inside out)
+            pointers.push_back(&m);
+        }
+    }
     res.mesh = mergeMeshes(pointers);
     res.mesh.recomputeAllNormals();
     res.mesh.topologyDirty = true;
@@ -1366,7 +1394,9 @@ CommandResult tubeRepeat(Document& doc, int source, const RepeatSpec& spec, bool
     Mesh scratch;
     const Mesh& placed = partPlacedMesh(doc, source, scratch);
     const int curvePart = doc.activePart;
-    RepeatResult r = layCopies(doc, sceneCurve(doc, curvePart), placed, spec, {curvePart, source});
+    glm::mat4 reflect;
+    const bool mirrored = curveMirror(doc, curvePart, reflect);
+    RepeatResult r = layCopies(doc, sceneCurve(doc, curvePart), placed, spec, {curvePart, source}, mirrored ? &reflect : nullptr);
     if (!r.error.empty()) return {false, r.error};
     const std::string srcName = doc.parts[size_t(source)].name;
     const std::string name = doc.uniquePartName(srcName + " Repeat");
@@ -1424,7 +1454,9 @@ int tubeRepeatRefresh(Document& doc, std::string* message) {
         if (inputs == link.inputs) continue;
         Mesh scratch;
         const Mesh& placed = partPlacedMesh(doc, sourcePart, scratch);
-        RepeatResult r = layCopies(doc, sceneCurve(doc, curvePart), placed, link.spec, {curvePart, sourcePart, i});
+        glm::mat4 reflect;
+        const bool mirrored = curveMirror(doc, curvePart, reflect);
+        RepeatResult r = layCopies(doc, sceneCurve(doc, curvePart), placed, link.spec, {curvePart, sourcePart, i}, mirrored ? &reflect : nullptr);
         link.inputs = inputs; // (a curve that can't be laid now, too short or too many copies, keeps its last copies until it can)
         if (!r.error.empty() || r.mesh.triangleCount() == 0) continue;
         link.made = hashMesh(1469598103934665603ull, r.mesh);

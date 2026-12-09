@@ -2330,6 +2330,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Repeat along curve follows its curve, tapers and twists (tests/ui/tube_repeat_follow.sfui).
     sculptforge_ui_test(tube_repeat_follow_1440 tube_repeat_follow --size 1440x900)
     sculptforge_ui_test(tube_repeat_follow_2880 tube_repeat_follow --size 2880x1800)
+    # Repeat along curve with Symmetry X: both curves carry the copies (tests/ui/tube_repeat_symmetry.sfui).
+    sculptforge_ui_test(tube_repeat_symmetry_1440 tube_repeat_symmetry --size 1440x900)
+    sculptforge_ui_test(tube_repeat_symmetry_2880 tube_repeat_symmetry --size 2880x1800)
     # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
     sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
     sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)
