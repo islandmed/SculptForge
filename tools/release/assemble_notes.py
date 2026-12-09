@@ -44,7 +44,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]  # Keep a Changelog's order
 NOTE_KEYS = {"whats_new", "highlight", "testers"} | {s.lower() for s in SECTIONS}  # keys that carry release text
-KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue"}
+KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue", "no_test"}  # no_test: written "no test: <why>" (ready.sh: src/ change without a tests/ change)
 BULLET_TAG = "*Requested by a member*"
 HIGHLIGHT_TAG = "(requested by a member)"
 
@@ -70,9 +70,9 @@ def parse(path):
     for n, line in enumerate(m.group(1).split("\n"), start=2):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        km = re.match(r"([a-z_]+):[ \t]*(.*)$", line)
+        km = re.match(r"([a-z_]+|no test):[ \t]*(.*)$", line)
         if km and not line[0].isspace():
-            key = km.group(1)
+            key = km.group(1).replace(" ", "_")
             if key not in KEYS:
                 raise NoteError(f"{path}:{n}: unknown key '{key}' (known: {', '.join(sorted(KEYS))})")
             out.setdefault(key, [])
@@ -96,6 +96,9 @@ def parse(path):
     out = {k: [unquote(v) for v in vs] for k, vs in out.items()}
     if not any(out.get(k) for k in NOTE_KEYS):
         raise NoteError(f"{path}: empty (give at least a whats_new or a CHANGELOG line)")
+    for v in out.get("no_test", []):
+        if len(v.strip()) < 10:
+            raise NoteError(f"{path}: 'no test:' needs a reason of at least 10 characters (why this src/ change has no test), got '{v}'")
     for v in out.get("queue", []):
         if not re.fullmatch(r"\d{15,25}|#\d{1,7}", v.strip()):
             raise NoteError(f"{path}: queue: '{v}' must be a Discord post id (the number at the end of the idea's link) or a GitHub number "
@@ -303,6 +306,17 @@ def self_test():
             except NoteError:
                 pass
         qn.unlink()
+        # no test: "no test: <why>" (a src/ change that ships without a test; ready.sh reads it): a key that prints nowhere, a reason of 10+ characters
+        nt = t / "changes/fix-notest.md"
+        nt.write_text("---\nfixed: Thing.\nno test: the nightly bench covers\n  the dense mesh case\n---\n")
+        assert parse(nt)["no_test"] == ["the nightly bench covers the dense mesh case"] and "nightly" not in changelog("## [Unreleased]\n\n## [0.1.0] - 2026-01-01\n", [(nt, parse(nt))])
+        nt.write_text("---\nfixed: Thing.\nno test: later\n---\n")
+        try:
+            parse(nt)
+            raise AssertionError("a 5-character 'no test:' reason accepted")
+        except NoteError:
+            pass
+        nt.unlink()
         # A YAML double-quoted value is its text (0.14.1's CHANGELOG kept the quotes); a quote inside plain text stays.
         q = t / "changes/fix-quoted.md"
         q.write_text('---\nfixed: "**AI tools**: answered \\"Unknown tool\\";\n  now fixed."\n'
