@@ -15,10 +15,39 @@ highlight: A calm Welcome back after a crash
 highlight: Apply Displacement Map
 highlight: A fresh Quick tour
 highlight: Insert shapes in the brush picker
+highlight: Insert and kitbash sets in the brush picker
+highlight: Still Render: clean edges, soft environment shadows and depth of field
+highlight: Displacement maps up to 16K and 32K
 title: Still Render
 line: Render > Materials > Still Render builds a finished picture from many frames of the view: clean edges and smooth light, saved as PNG or EXR.
 action: guide:pbr-painting.md#still-render
 ```
+
+- Repo tooling only.
+- **Insert is where you look for it.** Press **B** and the brush picker has an **Insert** group: every shape, **Insert
+  set...** and the built-in kitbash sets as tiles. Pick one, then drag on the model. Type `kitbash` in the picker (or
+  `insert` in the Brush palette's filter) to find them. Three new built-in sets join Creature bones: **Eyes**, **Ears
+  and fins** and **Hard-surface bits**.
+- **Quick tour** (**Help > Quick tour**): twelve stops now. Benches and the right-click Quick Menu join the first,
+  Voxel and Quad Remesh share one, and new stops show how to build with Parts (Booleans, Arrays, Mannequins), pose and
+  reshape, and render and share. On a phone held sideways the slide scrolls instead of running off the screen.
+- **Still Render** (**Render > Materials**, under Save Render, and in the Render Bench): build a finished still from
+  many frames of the view. Edges come out clean, shadows are soft and follow the light of the environment you picked,
+  and depth of field is one switch. Press **Render Still**, watch the picture clear up, **Stop** when it looks right,
+  then **Save PNG** or **Save EXR**. **Turntable...** renders a ring of stills into a folder. Nothing runs until you
+  press it, so the view stays as fast as before.
+- **Displacement maps**: **Tool > Reshape > Apply Displacement Map...** moves a Part along its normals by a height map
+  read through its UVs (PNG, EXR or TIFF, up to 16K or 32K a side, UDIM sets too), and brush alphas can now be big
+  images.
+- Repo tooling only.
+- **First-start pop-ups**: the welcome, the "Tuned for your machine" card, the quick tour offer, the language note and
+  the tips now appear one at a time, in one place along the bottom of the 3D view and inside the safe area, bigger and
+  finger sized on iPad and phones. On an iPad or tablet held upright the membership, What's New and appeal cards are a
+  sheet you can read.
+- **Surface distance** (Sculpt > Brush) no longer pinches the lip you pull: the pull eases down over the wall behind
+  the rim, not within the few edges of the rim itself. *Requested by a member*
+- Repeat along curve now follows Symmetry X: the mirror curve gets the same copies, mirrored. Turn and Twist along say
+  exactly which way they turn and what they count.
 
 ## Version 0.16.2
 

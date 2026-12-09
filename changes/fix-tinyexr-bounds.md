@@ -1,6 +1,0 @@
----
-fixed: A damaged EXR file could crash the app when opened as a brush alpha, a Lit Sphere image, a Vector Displacement or a render still. These files are now refused with a message, and two small memory leaks on unreadable EXR files are gone.
-testers:
-  - Any OS: open a good .exr as a brush alpha, a Lit Sphere image and a Vector Displacement: they load as before. Cut a copy of the .exr to half its size (or damage a few bytes) and open it the same ways: a message says it can't be read and the app keeps running.
----
-third_party/tinyexr (v1.0.13, now patched, see SOURCE.txt): DecodePixelData's uncompressed branch checks width x lines x bytes per pixel against the chunk's length before any copy (the half-to-half copy had no check; the others only checked per line); the data-window width/height guard no longer subtracts in int (UBSan: signed overflow); LoadEXRFromMemory frees the header and image on its three "channel not found" returns. RenderBridge loadImage and decodeVdmExr free the header after a refused parse. Tests: exr_chunk_shorter_than_its_lines_is_refused; sf_fuzz_parsers has nine tinyexr readers (tinyexr_*: every compression, half and float, 1/3/4 channels) that run the alpha, Lit Sphere, VDM, render-still and keep-half decodes.

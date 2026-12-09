@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.2:</strong> 16K textures, and portrait on the iPad and upright phones (<a href="https://sculptforge.app/guide/texture-painting.md#16k-textures">how it works</a>)
+  <strong>New in 0.16.3:</strong> still Render, and a calm Welcome back after a crash (<a href="https://sculptforge.app/guide/pbr-painting.md#still-render">how it works</a>)
 </p>
 
 <p align="center">
