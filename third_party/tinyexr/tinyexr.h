@@ -5587,6 +5587,12 @@ static bool DecodePixelData(/* out */ unsigned char **out_images,
       ch_offset += ch_width * ch_height * ch_bytes;
     }
   } else if (compression_type == TINYEXR_COMPRESSIONTYPE_NONE) {
+    // patched (sculptforge): the chunk must hold every sample the loops below read. The per-line checks further down only
+    // covered some sample types, and a chunk whose length field is smaller than its lines read past the file buffer.
+    if (width <= 0 || num_lines <= 0 || pixel_data_size == 0 ||
+        static_cast<size_t>(width) * static_cast<size_t>(num_lines) > data_len / pixel_data_size) {
+      return false;  // Insufficient data size
+    }
     for (size_t c = 0; c < num_channels; c++) {
       for (size_t v = 0; v < static_cast<size_t>(num_lines); v++) {
         if (channels[c].pixel_type == TINYEXR_PIXELTYPE_HALF) {
@@ -7437,7 +7443,7 @@ static int DecodeEXRImage(EXRImage *exr_image, const EXRHeader *exr_header,
   }
 
   if (exr_header->data_window.max_x < exr_header->data_window.min_x ||
-      exr_header->data_window.max_x - exr_header->data_window.min_x ==
+      static_cast<tinyexr_int64>(exr_header->data_window.max_x) - exr_header->data_window.min_x ==
           std::numeric_limits<int>::max()) {
     // Issue 63
     tinyexr::SetErrorMessage("Invalid data width value", err);
@@ -7451,7 +7457,7 @@ static int DecodeEXRImage(EXRImage *exr_image, const EXRHeader *exr_header,
   }
 
   if (exr_header->data_window.max_y < exr_header->data_window.min_y ||
-      exr_header->data_window.max_y - exr_header->data_window.min_y ==
+      static_cast<tinyexr_int64>(exr_header->data_window.max_y) - exr_header->data_window.min_y ==
           std::numeric_limits<int>::max()) {
     tinyexr::SetErrorMessage("Invalid data height value", err);
     return TINYEXR_ERROR_INVALID_DATA;
@@ -8163,20 +8169,22 @@ int LoadEXRFromMemory(float **out_rgba, int *width, int *height,
 
     if (idxR == -1) {
       tinyexr::SetErrorMessage("R channel not found", err);
-
-      // @todo { free exr_image }
+      FreeEXRHeader(&exr_header);  // patched: these returns leaked the header and image
+      FreeEXRImage(&exr_image);
       return TINYEXR_ERROR_INVALID_DATA;
     }
 
     if (idxG == -1) {
       tinyexr::SetErrorMessage("G channel not found", err);
-      // @todo { free exr_image }
+      FreeEXRHeader(&exr_header);  // patched: these returns leaked the header and image
+      FreeEXRImage(&exr_image);
       return TINYEXR_ERROR_INVALID_DATA;
     }
 
     if (idxB == -1) {
       tinyexr::SetErrorMessage("B channel not found", err);
-      // @todo { free exr_image }
+      FreeEXRHeader(&exr_header);  // patched: these returns leaked the header and image
+      FreeEXRImage(&exr_image);
       return TINYEXR_ERROR_INVALID_DATA;
     }
 
