@@ -156,8 +156,8 @@ before.
 - **Match view brightness** (on) lifts the picture a little so it is not darker than the view: shadows take light away, and
   the lift puts back what they took on average. Turn it off to see them exactly as the light leaves them.
 - **Depth of field.** Tick **Depth of field** to blur what is nearer or farther than the focus. **Aperture** is the
-  lens size (larger blurs more) and **Focus** moves the sharp plane from the near side of the model (-1) to the far
-  side (1); 0 is the middle.
+  lens size (larger blurs more) and **Focus** moves the sharp plane from where your line of sight enters the model (-1)
+  to where it leaves it (1); 0 is the middle. A turntable is always rendered without depth of field.
 - **Samples** is how many frames are added up: 16 is a quick look, 64 a good still, 256 for the final. The size and
   shape are Save Render's (**Size** and the **View**, **1:1**, **16:9**... buttons just above).
 - **Save PNG** and **Save EXR** write into your library's Images folder. The EXR holds linear light in half floats

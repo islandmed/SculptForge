@@ -35,12 +35,34 @@ bool StillImage::begin(const Camera& view, const RenderSettings& settings, const
     render_.stroking = false;
     centre_ = 0.5f * (bounds.min + bounds.max);
     radius_ = std::max(0.5f * glm::length(bounds.max - bounds.min), 1e-5f);
-    // Depth of field: the sharp plane sits `focus` of the model's radius behind (+) or in front of (-) the orbit target, by
-    // moving the target along the view axis (the view itself doesn't change).
+    // Depth of field: the sharp plane sits between the orbit target (focus 0) and where the line of sight enters (-1) or leaves
+    // (+1) the model's bounds, by moving the target along the view axis (the view itself doesn't change). (Not the bounds'
+    // radius: a model that fills a corner of its bounds would be out of focus all over at the ends of the range.)
     if (run_.depthOfField && run_.focus != 0.0f) {
-        const float t = run_.focus * radius_;
-        camera_.target += camera_.forward() * t;
-        camera_.distance = std::max(camera_.distance + t, radius_ * 0.05f);
+        const glm::vec3 eye = camera_.position(), dir = camera_.forward();
+        float t0 = -1e30f, t1 = 1e30f; // slab test of the line of sight against the box
+        bool hit = true;
+        for (int a = 0; a < 3; ++a) {
+            if (std::abs(dir[a]) < 1e-6f) {
+                if (eye[a] < bounds.min[a] || eye[a] > bounds.max[a]) hit = false;
+                continue;
+            }
+            float u = (bounds.min[a] - eye[a]) / dir[a], v = (bounds.max[a] - eye[a]) / dir[a];
+            if (u > v) std::swap(u, v);
+            t0 = std::max(t0, u);
+            t1 = std::min(t1, v);
+        }
+        const float d0 = camera_.distance;
+        const float lo = std::max(0.05f * d0, 1e-5f);
+        if (!hit || t1 <= t0) { // the line of sight misses the model: its radius stands in
+            t0 = d0 - radius_;
+            t1 = d0 + radius_;
+        }
+        t0 = std::max(t0, lo);
+        t1 = std::max(t1, t0);
+        const float depth = run_.focus < 0.0f ? d0 + (t0 - d0) * -run_.focus : d0 + (t1 - d0) * run_.focus;
+        camera_.target += dir * (depth - d0);
+        camera_.distance = depth;
     }
     focusDistance_ = camera_.distance;
     sampler_ = EnvSampler();

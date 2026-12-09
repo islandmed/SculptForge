@@ -265,7 +265,10 @@ CommandResult App::startStillRender(int width, int height, bool turntable, const
     ui.run = stillClamp(ui.settings, kMobile, 0);
     ui.run.width = std::clamp(width, 16, 8192);
     ui.run.height = std::clamp(height, 16, 8192);
-    if (turntable) ui.run.samples = std::min(ui.run.samples, ui.turntableSamples);
+    if (turntable) { // (a ring of stills at a few samples each: no lens blur, which needs many frames to be smooth)
+        ui.run.samples = std::min(ui.run.samples, ui.turntableSamples);
+        ui.run.depthOfField = false;
+    }
     const float shown = float(ui.run.width) / float(ui.run.height);
     ui.baseCamera = camera_;
     if (shown < viewAspect) ui.baseCamera.fovY = 2.0f * std::atan(std::tan(camera_.fovY * 0.5f) * viewAspect / shown); // (shows at least the view)
