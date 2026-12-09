@@ -225,6 +225,8 @@ void registerBuiltinPolyOps(PolyOpRegistry& reg) {
 
 Args polyOpArgs(const PolyOp& op, const Args& args) {
     Args full = args;
+    if (argBool(args, "auto_group", false))
+        for (const std::string& name : op.groupParams) full[name] = true;
     for (const PolyOpParam& p : op.params) {
         auto it = full.find(p.name);
         if (it == full.end()) {
