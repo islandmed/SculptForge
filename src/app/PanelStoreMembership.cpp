@@ -262,11 +262,16 @@ void App::drawStoreMembership() {
         return;
     }
     if (!showStoreMembership_) return;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowSize(ImVec2(std::min(440.0f * uiScale_, vp->WorkSize.x - 16.0f * uiScale_), 0), ImGuiCond_Always);
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    const CanvasRect safe = safeRect(); // (inside the safe area, and on a finger layout wider and with bigger text: FirstLoad.h)
+    const float boost = firstLoadTextBoost(touchLayout(), uiScale_);
+    const float w = firstLoadNoteWidth(touchLayout(), 440.0f * boost, uiScale_, safe.w, std::min(safe.w, safe.h), 8.0f * uiScale_);
+    ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(safe.h - 16.0f * uiScale_, 100.0f)));
+    ImGui::SetNextWindowPos(ImVec2(safe.x + safe.w * 0.5f, safe.y + safe.h * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::Begin(tr("Membership##store.window"), &showStoreMembership_,
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        keepWindowInView(safe);
+        if (boost != 1.0f) ImGui::SetWindowFontScale(boost);
         drawStoreMembershipPrefs();
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
             showStoreMembership_ = false; // (Esc closes it, like the other small windows)
@@ -280,12 +285,17 @@ void App::drawStoreMembership() {
 void App::drawStoreGate() {
     const char* id = tr("Membership##store.gate");
     if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id); // (again if something closed every pop-up)
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float s = uiScale_;
-    ImGui::SetNextWindowSize(ImVec2(std::min(480.0f * s, vp->WorkSize.x - 16.0f * s), 0), ImGuiCond_Always);
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    const CanvasRect safe = safeRect(); // (inside the safe area; a finger layout: wider and bigger text, FirstLoad.h)
+    const bool cramped = safe.h < 520.0f * s; // (a sideways phone: no room for bigger text)
+    const float boost = cramped ? 1.0f : firstLoadTextBoost(touchLayout(), s);
+    const float width = firstLoadNoteWidth(touchLayout(), 480.0f * boost, s, safe.w, std::min(safe.w, safe.h), 8.0f * s);
+    ImGui::SetNextWindowSize(ImVec2(width, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(safe.h - 16.0f * s, 100.0f)));
+    ImGui::SetNextWindowPos(ImVec2(safe.x + safe.w * 0.5f, safe.y + safe.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (!ImGui::BeginPopupModal(id, nullptr, flags)) return;
+    if (boost != 1.0f) ImGui::SetWindowFontScale(boost);
     const float w = ImGui::GetContentRegionAvail().x;
     if (!storeGateLocked_) { // (the first answer at start, a few seconds at most)
         if (storebilling::enabled())

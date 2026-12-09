@@ -71,7 +71,7 @@ void App::tickLaunchAppeal() {
         launchAppealQueued_ = false;
         return;
     }
-    const bool firstRunBox = showWelcome_ || whatsNewOpen() || showWhatsNew_ || quickTourOpen_ || hardwareCalibrating() ||
+    const bool firstRunBox = showWelcome_ || whatsNewOpen() || showWhatsNew_ || quickTourOpen_ || firstLoadNotesPending() || hardwareCalibrating() ||
                              (hwProfile_ && hwProfile_->tierCard) || supportCard_ || memberVerifying_ || offerRestore_;
     if (firstRunBox || ImGui::GetFrameCount() < 2 || // (never in the first frame)
         !memberCardMayOpen(false, backgroundBusy(), ImGui::GetTopMostPopupModal() != nullptr))
@@ -236,7 +236,7 @@ void App::drawLaunchAppeal() {
     const char* terms = tr("Terms & refunds##launch_appeal.terms");
     auto shown = [](const char* label) { return std::string(label, ImGui::FindRenderedTextEnd(label)); };
 
-    if (phoneCards()) { // a phone's window: the sheet (PhoneSheet.h), every click through launchAppealClick as below
+    if (sheetCards()) { // a phone's window: the sheet (PhoneSheet.h), every click through launchAppealClick as below
         LaunchAppealAction act = LaunchAppealAction::None;
         PhoneSheet sheet;
         sheet.popup = kPopup;

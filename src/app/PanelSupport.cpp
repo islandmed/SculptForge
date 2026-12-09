@@ -300,21 +300,14 @@ void App::openPreferencesSection(const char* subpalette) {
 
 // After the first start switched the language by itself: a note along the bottom, in that language and in English.
 void App::drawLanguageBar(const CanvasRect& c) {
+    (void)c;
     if (languageBar_ && language() != languageBarFor_) languageBar_ = false; // changed another way: nothing to offer
-    if (!languageBar_ || supportCardOpen()) return;
-    const float s = uiScale_;
-    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(500.0f * s, c.w - 32.0f * s), 0.0f), ImGuiCond_Always);
-    ImGui::SetNextWindowBgAlpha(0.96f);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize |
-                                   ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
-                                   ImGuiWindowFlags_NoTitleBar;
+    if (!languageBar_ || !noteTurn(FirstLoadNote::Language)) return;
     bool open = true;
-    if (ImGui::Begin("##languagebar", &open, flags)) {
+    if (beginNote("##languagebar", FirstLoadNote::Language, 500.0f, ImGuiWindowFlags_NoTitleBar)) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextWrapped(tr("SculptForge is in %s."), languageName(languageBarFor_));
-        ImGui::SameLine();
-        if (ImGui::Button(tr("Change##languagebar"))) {
+        if (ImGui::Button(tr("Change##languagebar"), ImVec2(0.0f, ui::TouchHit(0.0f)))) {
             openPreferencesSection("preferences.interface");
             open = false;
         }
@@ -327,7 +320,7 @@ void App::drawLanguageBar(const CanvasRect& c) {
         ImGui::TextWrapped("%s", english.c_str()); // (wraps: a long language name used to run off the bar and lose its period)
         ImGui::PopStyleColor();
     }
-    ImGui::End();
+    endNote();
     if (!open) languageBar_ = false;
 }
 
@@ -404,22 +397,27 @@ void App::drawSupportUi() {
             }
         }
 #endif
-        const bool sheet = touchScreen && std::min(safe.w, safe.h) < 600.0f * uiScale_;
+        // (a tablet is a sheet too, either way up: its content is taller than the 3D view between the bars at the touch text size, and a
+        // finger can't scroll a window that only drags to move; a touch laptop with a mouse keeps its window: touchLayout is the tablet)
+        const bool sheet = touchScreen && (std::min(safe.w, safe.h) < 600.0f * uiScale_ || safe.w < safe.h || touchLayout());
+        const float boost = firstLoadTextBoost(touchScreen, uiScale_); // (fingers: the text reads at arm's length)
+        const float want = 500.0f * uiScale_ * boost;                   // (the window's own width)
         CanvasRect room = safe;
-        if (!sheet && c.w >= 500.0f * uiScale_ + margin) { // (the 3D view between the shelves, inside the safe area)
+        if (!sheet && c.w >= want + margin) { // (the 3D view between the shelves, inside the safe area)
             const float x0 = std::max(c.x, safe.x), y0 = std::max(c.y, safe.y);
             room = {x0, y0, std::max(std::min(c.x + c.w, safe.x + safe.w) - x0, 1.0f), std::max(std::min(c.y + c.h, safe.y + safe.h) - y0, 1.0f)};
         }
-        const bool narrow = room.w - margin < 500.0f * uiScale_;
+        const bool narrow = room.w - margin < want;
         // (Paddings and spacing don't shrink with the text, so the rows need a tenth more room than the ratio.)
-        float fit = narrow ? std::clamp((room.w - margin) / (500.0f * uiScale_) * 0.9f, 0.35f, 1.0f) : 1.0f;
+        float fit = narrow ? std::clamp((room.w - margin) / want * 0.9f, 0.35f, 1.0f) : 1.0f;
         if (sheet) fit = 1.0f; // (a phone: the text at the touch UI scale, the rows wrap and the body scrolls; it was shrunk to 35 % before)
         const float s = uiScale_ * fit; // (this window's own scale, below the outer one)
         const ImGuiStyle& st = ImGui::GetStyle();
         // (a finger's size for the row at the bottom, the same for every button in it: a taller Close sat below the others)
         const float btnH = sheet ? std::max(ui::kMinTouchTarget, 30.0f * s) : ui::TouchHit(0.0f);
         const float footerH = (btnH > 0.0f ? btnH : ImGui::GetFrameHeight() * fit) + st.ItemSpacing.y * 5.0f + 1.0f;
-        const float width = narrow ? room.w - margin : std::min(room.w - margin, 500.0f * uiScale_ * (fit < 1.0f ? fit / 0.9f : 1.0f));
+        float width = narrow ? room.w - margin : std::min(room.w - margin, want * (fit < 1.0f ? fit / 0.9f : 1.0f));
+        if (sheet) width = std::min(width, 600.0f * uiScale_); // (a tablet held upright: a sheet in the middle, not the whole width)
         if (sheet) ImGui::SetNextWindowPos(ImVec2(room.x + room.w * 0.5f, room.y + room.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
         else ImGui::SetNextWindowPos(ImVec2(room.x + room.w * 0.5f, room.y + room.h * 0.3f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
         // Height 0 every frame: the window fits its content, so the featured creator card arriving after the first frame
@@ -442,7 +440,8 @@ void App::drawSupportUi() {
             welcomeXRect_ = ImVec4(wp.x + ws.x - pad - fs, wp.y + pad, wp.x + ws.x - pad, wp.y + pad + fs); // (ImGui's close button)
         }
         ui::TitleCloseHit(&showWelcome_); // (fingers: ImGui's X is a font size square taking only its middle half: 44 px round it)
-        if (fit < 1.0f) ImGui::SetWindowFontScale(fit);
+        if (fit * boost != 1.0f) ImGui::SetWindowFontScale(fit * boost);
+        noteBox("##welcome");
         if (welcomeOpen) {
             if (sheet) ImGui::BeginChild("##welcome.body", ImVec2(0.0f, -footerH), ImGuiChildFlags_None, ImGuiWindowFlags_None);
             if (sheet) { // (a phone: every button a finger tall, and room between rows)
@@ -630,17 +629,14 @@ void App::drawSupportUi() {
         }
         ImGui::End();
     }
+    tickFirstLoad(); // (whose turn the bottom notes have: FirstLoad.h)
     drawQuickTour(); // QuickTour.cpp
     drawLanguageBar(c);
-    if (newLookCard_ && !showWelcome_ && !supportCardOpen() && !whatsNew_ && !showWhatsNew_) {
+    if (newLookCard_ && noteTurn(FirstLoadNote::NewLook)) {
         // Once, after updating from before 0.10.7 (PanelProject.cpp): the new default look, never forced.
-        ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-        ImGui::SetNextWindowSize(ImVec2(std::min(420.0f * s, c.w - 16.0f * s), 0.0f), ImGuiCond_Always);
-        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize |
-                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing;
         bool open = true;
         ui::PushRole(theme::Role::New);
-        const bool began = ImGui::Begin(tr("SculptForge has a new look##newlook"), &open, flags);
+        const bool began = beginNote(tr("SculptForge has a new look##newlook"), FirstLoadNote::NewLook, 420.0f, 0, &open, -1.0f);
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::New);
@@ -648,24 +644,19 @@ void App::drawSupportUi() {
             ImGui::TextWrapped("%s", tr("Neutral grey panels with one orange accent, and the SculptForge layout: menus by task, a "
                                "status bar and a one-row tool shelf. Your layout stays as it is unless you try it."));
             ImGui::Spacing();
-            if (ImGui::Button(tr("Try it##newlook"))) chooseNewLook(true);
+            if (ImGui::Button(tr("Try it##newlook"), ImVec2(0.0f, ui::TouchHit(0.0f)))) chooseNewLook(true);
             ImGui::SameLine();
-            if (ImGui::Button(tr("Keep my layout##newlook"))) chooseNewLook(false);
+            if (ImGui::Button(tr("Keep my layout##newlook"), ImVec2(0.0f, ui::TouchHit(0.0f)))) chooseNewLook(false);
             ImGui::TextDisabled("%s", tr("Either way: Preferences > Interface > Look changes it later."));
         }
-        ImGui::End();
+        endNote();
         if (!open) chooseNewLook(false);
     }
-    if (bigMeshTipOpen_ && !showWelcome_ && !supportCardOpen() && !whatsNew_ && !quickTourOpen_) {
+    if (bigMeshTipOpen_ && noteTurn(FirstLoadNote::BigMesh)) {
         // The one big-mesh tip (BigMeshTip.h): a note along the bottom of the canvas, no focus taken, shown once.
-        ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-        ImGui::SetNextWindowSize(ImVec2(std::min(500.0f * s, c.w - 32.0f * s), 0.0f), ImGuiCond_Always);
-        ImGui::SetNextWindowBgAlpha(0.96f);
-        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize |
-                                       ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav;
         bool open = true;
         ui::PushRole(theme::Role::Info);
-        const bool began = ImGui::Begin(tr("Big meshes are faster now##bigmesh"), &open, flags);
+        const bool began = beginNote(tr("Big meshes are faster now##bigmesh"), FirstLoadNote::BigMesh, 500.0f, 0, &open);
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::Info);
@@ -679,14 +670,14 @@ void App::drawSupportUi() {
             ImGui::Bullet();
             ImGui::TextWrapped("%s", tr("View resolution 75%: draws about half the pixels, for integrated graphics and big screens."));
             ImGui::Spacing();
-            if (ImGui::Button(tr("Performance settings##bigmesh"))) {
+            if (ImGui::Button(tr("Performance settings##bigmesh"), ImVec2(0.0f, ui::TouchHit(0.0f)))) {
                 openPerformancePrefs();
                 open = false;
             }
             ImGui::SameLine();
             if (ui::DismissButton(tr("Got it##bigmesh"))) open = false;
         }
-        ImGui::End();
+        endNote();
         if (!open) bigMeshTipOpen_ = false;
     }
 }
