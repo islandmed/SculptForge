@@ -466,7 +466,25 @@ void App::drawSupportUi() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Your first sculpt: a cute owl head from this sphere, step by step, in about ten minutes."));
             if (!sheet) ImGui::SameLine();
-            if (ImGui::Button(tr(ICON_LC_COMPASS "  Quick tour##welcome.tour"), ImVec2(-1, 40.0f * s))) showQuickTour(0);
+            { // (the tour's own colour, as in the tour window: a teal-tinted button with a thin teal edge)
+                const bool role = theme::rolePopups;
+                const ImVec4 edge = theme::edge(theme::Role::Learn), base = ImGui::GetStyleColorVec4(ImGuiCol_Button);
+                auto mix = [](const ImVec4& a, const ImVec4& b, float k) {
+                    return ImVec4(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k, 1.0f);
+                };
+                if (role) {
+                    ImGui::PushStyleColor(ImGuiCol_Button, mix(base, edge, 0.28f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, mix(base, edge, 0.42f));
+                    ImGui::PushStyleColor(ImGuiCol_ButtonActive, mix(base, edge, 0.55f));
+                    ImGui::PushStyleColor(ImGuiCol_Border, mix(base, edge, 0.85f));
+                    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, std::max(1.0f, s));
+                }
+                if (ImGui::Button(tr(ICON_LC_COMPASS "  Quick tour##welcome.tour"), ImVec2(-1, 40.0f * s))) showQuickTour(0);
+                if (role) {
+                    ImGui::PopStyleVar();
+                    ImGui::PopStyleColor(4);
+                }
+            }
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, "
                                   "each with a Show me button."));
