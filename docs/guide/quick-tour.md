@@ -10,7 +10,7 @@
 You know how to sculpt; you just need to know where SculptForge keeps things. This chapter is the same twelve stops
 as the in-app tour: **Help > Quick tour**, or **Quick tour** in the welcome. Each slide
 there has a **Show me** button that opens the panel it talks about and flashes it, while the tour waits in a small
-bar at the bottom of the view (**Back to the tour** brings it back).
+bar at the bottom of the view (**Back to the tour** brings it back). The bar stays above the panel Show me opens, so it is always in reach.
 
 The pictures are SculptForge in its default look and layout. A teal ring on each picture marks the panel the slide is
 about, and the dots under the text show where you are in the twelve. The slides change with a short fade, which is off
