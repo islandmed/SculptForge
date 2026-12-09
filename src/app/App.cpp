@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
+#include "core/MemoryGuard.h"
 #include "core/Units.h"
 #include "app/MacCtrlClick.h"
 #include "core/CutterPresets.h"
@@ -2328,6 +2329,10 @@ void App::dispatchEvent(const SDL_Event& event) {
 #if defined(__ANDROID__) || defined(SF_IOS)
     case SDL_EVENT_DID_ENTER_BACKGROUND:
         saveForBackground();
+        trimProcessMemory(); // (Play's memory vitals count the background app's resident memory: give the freed heap back)
+        break;
+    case SDL_EVENT_LOW_MEMORY: // Android's onTrimMemory (SDLActivity), iPadOS's memory warning
+        trimProcessMemory();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
 #ifdef SF_IOS

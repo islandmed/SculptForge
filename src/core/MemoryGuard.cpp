@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/MemoryGuard.h"
 
+#include "core/Benchmark.h" // (residentBytes)
 #include "core/HardwareProfile.h"
 #include "core/Mesh.h"
 #include "core/Micro.h"
@@ -35,6 +36,9 @@
 #else
 #include <fstream>
 #include <unistd.h>
+#endif
+#if defined(__GLIBC__) || defined(__ANDROID__)
+#include <malloc.h>
 #endif
 #if defined(__APPLE__)
 #include <sys/mount.h>
@@ -212,6 +216,24 @@ size_t availableMemoryBytesCached() {
         g_cacheValid = true;
     }
     return g_cacheValue;
+}
+
+size_t trimProcessMemory() {
+#if defined(__GLIBC__) || defined(__ANDROID__)
+    const size_t before = residentBytes();
+#if defined(__ANDROID__)
+#ifdef M_PURGE_ALL
+    if (mallopt(M_PURGE_ALL, 0) == 0) // (Android 14+: also the pages scudo keeps in its caches; older: the call fails)
+#endif
+        mallopt(M_PURGE, 0);
+#else
+    malloc_trim(0);
+#endif
+    const size_t after = residentBytes();
+    return before > after ? before - after : 0;
+#else
+    return 0;
+#endif
 }
 
 void setAvailableMemoryOverride(size_t b) { g_override.store(b, std::memory_order_relaxed); }
