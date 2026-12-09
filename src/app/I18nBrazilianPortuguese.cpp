@@ -5093,6 +5093,16 @@ constexpr Entry kPortuguese[] = {
      "A peça precisa de UVs: Editor UV > Desdobrar primeiro."},
     {"Opens the Displacement Map window: moves the Part along its normals by a height map (PNG, EXR or TIFF, up to 16K or 32K a side) read through the Part's UVs. A UDIM set takes one map per tile.",
      "Abre a janela Mapa de deslocamento: move a peça ao longo das suas normais com um mapa de altura lido pelas UVs (PNG, EXR ou TIFF, até 16K ou 32K por lado). Um conjunto UDIM usa um mapa por tile."},
+    {"Privacy Policy",
+     "Política de Privacidade"},
+    {"Terms of Use",
+     "Termos de Uso"},
+    {"The App Store can't be reached for the membership right now. Check the connection and that you are signed in to the App Store, then try again.",
+     "Não é possível acessar a App Store para a assinatura no momento. Verifique sua conexão e se você iniciou sessão na App Store e tente novamente."},
+    {"Try it free for %d days. After the trial the plan you pick renews at the price on its button. Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial ends, and you pay nothing.",
+     "Experimente grátis por %d dias. Após o teste, o plano escolhido é renovado pelo preço exibido no botão. Cancele a qualquer momento em Ajustes > seu nome > Assinaturas, pelo menos 24 horas antes do término do teste, e você não paga nada."},
+    {"SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its button. Payment is charged to your Apple Account when you confirm the purchase, or when a free trial ends. It renews automatically unless you cancel at least 24 hours before the end of the current period, and your account is charged for the next period within 24 hours before it ends. Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in Settings > your name > Subscriptions, or with the button below.",
+     "SculptForge Membership é uma assinatura com renovação automática, mensal ou anual, pelo preço exibido no botão. O pagamento é cobrado na sua Conta Apple quando você confirma a compra ou quando um teste gratuito termina. A assinatura é renovada automaticamente, a menos que você a cancele pelo menos 24 horas antes do término do período atual, e a cobrança do próximo período é feita na sua conta nas 24 horas anteriores ao término. Ao cancelar, o acesso permanece ativo até o final do período pago. Gerencie ou cancele em Ajustes > seu nome > Assinaturas ou usando o botão abaixo."},
 };
 
 } // namespace

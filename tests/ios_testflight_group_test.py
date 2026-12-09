@@ -125,6 +125,10 @@ class Fake(BaseHTTPRequestHandler):
             s["groups"][m.group(1)]["attributes"].update(body["data"]["attributes"])
             return self.send(200, {"data": s["groups"][m.group(1)]})
         m = re.fullmatch(r"/v1/betaGroups/(\w+)/(betaTesters|builds)", p)
+        if m and method == "GET" and m.group(2) == "builds" and s.get("auto_add_after") is not None:  # (Apple adds it to an all-builds group by itself, a while later)
+            s["auto_add_after"] -= 1
+            if s["auto_add_after"] < 0:
+                s["group_builds"].add("b1")
         if m and method == "GET":
             return self.send(200, {"data": [{"type": "betaTesters", "id": t, "attributes": {"email": t}} for t in s["members"]] if m.group(2) == "betaTesters"
                                    else [{"type": "builds", "id": i} for i in s["group_builds"]]})
@@ -143,6 +147,8 @@ class Fake(BaseHTTPRequestHandler):
             s["members"].add(e)
             return self.send(201, {"data": {"type": "betaTesters", "id": e}})
         m = re.fullmatch(r"/v1/betaGroups/(\w+)/relationships/(betaTesters|builds)", p)
+        if m and method == "POST" and m.group(2) == "builds" and s.get("refuse_add"):
+            return self.send(s["refuse_add"][0], {"errors": [{"title": "The provided entity includes a relationship with an invalid value", "detail": s["refuse_add"][1]}]})
         if m and method == "POST":
             for d in body["data"]:
                 (s["members"] if m.group(2) == "betaTesters" else s["group_builds"]).add(d["id"])
@@ -282,6 +288,26 @@ s = fresh(redirect=f"http://127.0.0.1:{spy.server_port}/v1/steal")
 s["processing_polls"] = 0
 code, text = go()
 check(code == 7 and "HTTP 302" in text and not Spy.hits, f"redirect: {code} {text} hits={Spy.hits}")
+
+# 5d. An all-builds group: Apple refuses the manual add (422 "cannot be assigned"); the run waits for the build to show up there
+msg = "Builds cannot be assigned to this internal group."
+s = fresh(refuse_add=(422, msg), auto_add_after=2)
+s["processing_polls"] = 0
+code, text = go()
+check(code == 0 and "has it by itself" in text, f"422 all-builds: {code} {text}")
+check(s["group_builds"] == {"b1"} and s["calls"].count(("POST", "/v1/betaGroups/g1/relationships/builds")) == 1, "422 all-builds: wrote twice or never listed")
+s = fresh(refuse_add=(422, msg))  # never shows up: a red step, not a silent pass
+s["processing_polls"] = 0
+code, text = go()
+check(code == 7 and "not listed there" in text, f"422 never listed: {code} {text}")
+s = fresh(refuse_add=(422, "Some other problem with the entity."))  # any other 422 still fails
+s["processing_polls"] = 0
+code, text = go()
+check(code == 7 and "HTTP 422" in text and "by itself" not in text, f"other 422: {code} {text}")
+s = fresh(refuse_add=(409, "already there"))  # the 409 branch is unchanged
+s["processing_polls"] = 0
+code, text = go()
+check(code == 0 and "has it by itself" in text, f"409: {code} {text}")
 
 # 6. Only the fake API may receive a token
 code = tfg.main(["--key", key, "--build", "1", "--version", "1", "--sha", "abc", "--api-base", "https://example.com"])

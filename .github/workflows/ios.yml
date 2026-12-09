@@ -18,6 +18,10 @@ on:
       - 'src/render/GL.*'
       - 'src/app/NativeDialog.*'
       - 'src/app/IosDocumentPicker.mm'
+      - 'src/app/IosStoreKit.swift'
+      - 'src/app/StoreBilling.*'
+      - 'src/app/PanelStoreMembership.cpp'
+      - 'src/core/StoreMembership.*'
       - 'src/app/main.cpp'
       - 'CMakeLists.txt'
       - 'cmake/**'
@@ -27,14 +31,25 @@ on:
         description: 'Upload this build to TestFlight (needs the testflight environment secrets)'
         type: boolean
         default: false
+      store:
+        description: 'The TestFlight build is the members-only build (StoreKit membership and the gate; untick: no gate, for a dev build)'
+        type: boolean
+        default: true
+      member_code:
+        description: 'The members-only build also takes the member code (untick: in-app purchase only, the App Review fallback)'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 # A push to main must never cancel a running TestFlight dispatch (12-07: twice, 45 min each, the upload never ran). The event is
 # in the group so a push run only ever cancels older push runs; two dispatches queue instead of cancelling.
+# A TestFlight dispatch sits 'waiting' on the testflight environment approval and holds its group while it does (12-08: one waiting
+# run kept every later dispatch of main pending for 2 h, zero jobs). TestFlight dispatches therefore have a group of their own
+# (-tf), so a waiting approval blocks only other TestFlight dispatches, never CI or an ordinary dispatch.
 concurrency:
-  group: ios-${{ github.event_name }}-${{ github.ref }}
+  group: ios-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
@@ -59,7 +74,7 @@ jobs:
           restore-keys: ccache-ios-sim.
       - name: Build
         shell: bash
-        run: scripts/ios-build.sh sim --tests --out build-ios-sim | tee app-path.txt
+        run: scripts/ios-build.sh sim --tests --no-store --out build-ios-sim | tee app-path.txt # (the smoke run has no paywall to get past)
       - name: Compiler cache (save)
         if: always()
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -81,6 +96,44 @@ jobs:
         with:
           name: sculptforge-ipad-simulator-shots
           path: ios-shots
+          retention-days: 14
+
+  store-simulator:
+    name: Members-only build (StoreKit glue, paywall in the simulator)
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_MAXSIZE: 500M
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install dependencies
+        run: brew install ninja ccache >/dev/null && xcodebuild -version
+      - name: Compiler cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-ios-store.${{ github.sha }}
+          restore-keys: ccache-ios-store.
+      - name: Build with the StoreKit membership and the gate
+        shell: bash
+        run: scripts/ios-build.sh sim --store --out build-ios-store | tee app-path.txt
+      - name: Compiler cache (save)
+        if: always()
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-ios-store.${{ github.sha }}
+      - name: The paywall in the simulator
+        shell: bash
+        run: tools/ci/ios-store-sim.sh "$(tail -1 app-path.txt)" ios-store-shots
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: sculptforge-ipad-paywall-shots
+          path: ios-store-shots
           retention-days: 14
 
   device:
@@ -143,6 +196,8 @@ jobs:
           DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
           DIST_PROFILE_B64: ${{ secrets.DIST_PROFILE_B64 }}
           TESTFLIGHT_TESTERS: ${{ secrets.TESTFLIGHT_TESTERS }}
+          SF_IOS_MEMBER_CODE: ${{ inputs.member_code && '1' || '0' }}
+          SF_IOS_STORE: ${{ inputs.store && '1' || '0' }} # (scripts/ios-build.sh: the members-only build is the default, docs/ipad.md "Membership")
         run: |
           scripts/ios-testflight.sh --check
           scripts/ios-testflight.sh --build ${{ github.run_number }} | tee -a "$GITHUB_STEP_SUMMARY"

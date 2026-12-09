@@ -121,7 +121,7 @@ void App::drawMemberSignin(bool gate) {
             if (const std::tm* tm = std::localtime(&end)) std::strftime(day, sizeof day, "%Y-%m-%d", tm);
             ImGui::TextWrapped(tr("Your membership doesn't renew: it ends on %s."), day);
         }
-        if (ImGui::Button(tr("Replace code##signin.replace"), ImVec2(w, 0))) {
+        if (ImGui::Button(tr("Replace code##signin.replace"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
             signinReplacing_ = true;
             signinMessage_.clear();
         }
@@ -139,10 +139,15 @@ void App::drawMemberSignin(bool gate) {
         ImGui::PopStyleColor();
     }
     ImGui::SetNextItemWidth(w);
+    // (a finger layout: the field is as tall as the buttons, at least 44 px: ui::TouchHit)
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                        ImVec2(ImGui::GetStyle().FramePadding.x,
+                               std::max(ImGui::GetStyle().FramePadding.y, (ui::TouchHit(ImGui::GetFrameHeight()) - ImGui::GetFontSize()) * 0.5f)));
     const bool enter = ImGui::InputTextWithHint("##signin.code", tr("XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX"), signinCode_, sizeof signinCode_,
                                                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsUppercase);
+    ImGui::PopStyleVar();
     ImGui::BeginDisabled(signinAwaiting_ || signinCode_[0] == '\0');
-    const bool send = ImGui::Button(tr("Sign in##signin.send"), ImVec2(w, 0)) || (enter && signinCode_[0] != '\0');
+    const bool send = ImGui::Button(tr("Sign in##signin.send"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) || (enter && signinCode_[0] != '\0');
     ImGui::EndDisabled();
     if (send && !signinAwaiting_) {
         const std::string code = membertoken::normalizeCode(signinCode_);
@@ -156,7 +161,7 @@ void App::drawMemberSignin(bool gate) {
             signinMessage_ = tr("The code couldn't be stored on this device. Try again.");
         }
     }
-    if (signinReplacing_ && ImGui::Button(tr("Keep the current code##signin.keep"), ImVec2(w, 0))) {
+    if (signinReplacing_ && ImGui::Button(tr("Keep the current code##signin.keep"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
         signinReplacing_ = false;
         signinMessage_.clear();
         std::memset(signinCode_, 0, sizeof signinCode_);
@@ -175,7 +180,7 @@ void App::drawMemberSignin(bool gate) {
             ImGui::TextWrapped(tr("%s, last used %s"), d.name.empty() ? tr("A device") : d.name.c_str(), day);
             ImGui::SameLine(std::max(0.0f, w - button));
             ImGui::BeginDisabled(signinReport_.removing);
-            if (ImGui::Button(tr("Sign out##signin.device"), ImVec2(button, 0))) {
+            if (ImGui::Button(tr("Sign out##signin.device"), ImVec2(button, ui::TouchHit(ImGui::GetFrameHeight())))) {
                 membersignin::removeDevice(d.id); // (then the pending code is asked again: the answer comes as usual)
                 signinAwaiting_ = true;
                 signinMessage_ = tr("Signing that device out...");

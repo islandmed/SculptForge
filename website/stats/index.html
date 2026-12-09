@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <title>SculptForge Downloads</title>
-  <!-- Unlisted maintainer page: GitHub release downloads by day. Data: history.json on the download-stats
-       branch, kept hourly by tools/download-stats.py (.github/workflows/download-stats.yml). -->
+  <!-- Unlisted maintainer page: GitHub release and SourceForge downloads by day. Data: history.json and sourceforge.json
+       on the download-stats branch, kept hourly by tools/download-stats.py (.github/workflows/download-stats.yml). -->
   <style>
     @font-face { font-family: "Inter"; src: url("../fonts/Inter-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
     @font-face { font-family: "Inter"; src: url("../fonts/Inter-SemiBold.ttf") format("truetype"); font-weight: 600 700; font-display: swap; }
     :root {
       color-scheme: dark;
       --bg: #0f0f12; --panel: #1b1b21; --border: #2a2a31; --grid: #24242b;
-      --text: #ececf1; --muted: #a3a3ad; --accent: #f28c3c; --accent-2: #ffb06a;
+      --text: #ececf1; --muted: #a3a3ad; --accent: #f28c3c; --accent-2: #ffb06a; --sf: #5aa9e6;
     }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text);
@@ -33,8 +33,19 @@
     .chart { position: relative; height: 200px; display: flex; align-items: flex-end; gap: 2px;
              border-bottom: 1px solid var(--border); padding-top: 20px; }
     .bar { flex: 1 1 0; max-width: 48px; display: flex; align-items: flex-end; height: 100%; cursor: default; }
-    .bar i { display: block; width: 100%; background: var(--accent); border-radius: 4px 4px 0 0; min-height: 2px; }
+    .bar { flex-direction: column; justify-content: flex-end; position: relative; }
+    .bar i { display: block; width: 100%; background: var(--accent); min-height: 2px; }
+    .bar i.top { border-radius: 4px 4px 0 0; }
+    .bar i.sf { background: var(--sf); min-height: 0; }
+    .bar i.sf.some { min-height: 2px; }
     .bar:hover i, .bar:focus i { background: var(--accent-2); }
+    .bar:hover i.sf, .bar:focus i.sf { background: #8cc6f0; }
+    .bar.rel::before { content: ""; position: absolute; left: 50%; top: -20px; bottom: 0; border-left: 1px dashed var(--muted); opacity: 0.7; pointer-events: none; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 0 0 8px; font-size: 0.85rem; color: var(--muted); }
+    .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; background: var(--accent); }
+    .legend span.sf::before { background: var(--sf); }
+    .legend span.rel::before { width: 0; height: 12px; border-radius: 0; background: none; border-left: 1px dashed var(--muted); vertical-align: -2px; }
+    .tiles.three { grid-template-columns: repeat(3, 1fr); margin-top: -12px; }
     .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.75rem; margin-top: 6px; }
     .tip { position: absolute; pointer-events: none; background: #000; border: 1px solid var(--border); border-radius: 8px;
            padding: 6px 10px; font-size: 0.85rem; white-space: nowrap; transform: translate(-50%, -100%); display: none; }
@@ -51,7 +62,8 @@
     td.file { word-break: break-all; }
     .err { color: #ff8a80; }
     @media (max-width: 720px) {
-      .tiles { grid-template-columns: repeat(2, 1fr); }
+      .tiles, .tiles.three { grid-template-columns: repeat(2, 1fr); }
+      .tiles.three .tile:last-child { grid-column: 1 / -1; }
       .cols { grid-template-columns: 1fr; }
       .tile .value { font-size: 2rem; }
     }
@@ -63,11 +75,24 @@
   <p class="muted small" id="status">Loading…</p>
 
   <div class="tiles" id="tiles"></div>
+  <div class="tiles three" id="source-tiles" hidden></div>
 
   <section class="card">
-    <h2>Desktop downloads per day</h2>
-    <div class="chart" id="chart" role="img" aria-label="Desktop app downloads per day"><div class="tip" id="tip"></div></div>
+    <h2>Downloads per day</h2>
+    <div class="legend"><span>GitHub (desktop)</span><span class="sf" id="sf-legend" hidden>SourceForge</span><span class="rel" id="rel-legend" hidden>Minor release</span></div>
+    <div class="chart" id="chart" role="img" aria-label="Downloads per day, GitHub desktop and SourceForge"><div class="tip" id="tip"></div></div>
     <div class="axis" id="axis"></div>
+  </section>
+
+  <section class="card" id="sf-where" hidden>
+    <div class="cols">
+      <div><h2>SourceForge downloads by country (top 15)</h2><table id="sf-country"></table></div>
+      <div><h2>SourceForge downloads by operating system</h2><table id="sf-os"></table></div>
+    </div>
+    <p class="muted small">Where people download from is SourceForge's own data (country and operating system, all files in
+      the project). GitHub gives no location or operating-system data, so these tables are SourceForge only. "Unknown" is
+      downloads whose system it couldn't tell, and the operating-system counts include the Android files that have since
+      been removed.</p>
   </section>
 
   <section class="card" id="mobile" hidden>
@@ -76,6 +101,31 @@
     <details class="small" style="margin-top:12px"><summary class="muted">Android sideload, by release</summary>
       <table id="mobile-sideload"></table></details>
     <p class="muted small" id="mobile-note"></p>
+  </section>
+
+  <section class="card" id="where" hidden>
+    <h2>Where people come from</h2>
+    <div id="where-visitors" hidden>
+      <div class="seg" id="where-seg" role="group" aria-label="Period for site visitors">
+        <button data-p="d30" aria-pressed="true">Last 30 days</button>
+        <button data-p="all" aria-pressed="false">All time</button>
+      </div>
+      <div class="cols">
+        <div><h2>Visitors by country</h2><table id="where-countries"></table></div>
+        <div><h2>Top referrers</h2><table id="where-referrers"></table></div>
+        <div><h2>Campaign tags</h2><table id="where-campaigns"></table></div>
+        <div><h2>Download clicks by platform</h2><table id="where-clicks"></table></div>
+      </div>
+      <p class="muted small" id="where-visitors-note"></p>
+    </div>
+    <div id="where-installs" hidden>
+      <div class="cols">
+        <div><h2>Active installs by country</h2><table id="where-install-countries"></table></div>
+        <div><h2>Active installs by version</h2><p class="muted small">Not available: the app's daily update check does not
+          send its version, so there is nothing to count.</p></div>
+      </div>
+      <p class="muted small" id="where-installs-note"></p>
+    </div>
   </section>
 
   <section class="card">
@@ -96,11 +146,17 @@
   <p class="muted small">Counts are GitHub release downloads (checksum files left out), refreshed every hour; "today"
     is Pacific time. A download is not an install: someone who grabs two formats counts twice. Days are known from
     <span id="since"></span>; earlier downloads are in "All time" only.</p>
+  <p class="muted small" id="sf-note" hidden>SourceForge: project downloads from SourceForge's own statistics, UTC days (GitHub's
+    are Pacific). It counts every file in the project, checksum files included, and the Android files that have since been
+    removed, as a project total only (no per-file numbers). The two sources are separate downloads, so "Both" adds them
+    without double counting. SourceForge has days from <span id="sf-since"></span>.</p>
   <p class="muted small">Product names are trademarks of their respective owners.</p>
 </main>
 <script>
 const DATA = "https://raw.githubusercontent.com/islandmed/SculptForge/download-stats/history.json";
 const MOBILE = "mobile.json";
+const SF = "https://raw.githubusercontent.com/islandmed/SculptForge/download-stats/sourceforge.json";
+const WHERE = "where.json";
 const COUNTS = "https://raw.githubusercontent.com/islandmed/SculptForge/download-stats/counts.json";
 const RELEASES = "https://api.github.com/repos/islandmed/SculptForge/releases?per_page=100";
 const ZONE = "America/Vancouver";
@@ -186,6 +242,67 @@ async function loadMobile() {
   } catch (e) { $("mobile").hidden = true; }
 }
 
+let sf = null; // sourceforge.json, or null when it is missing (the SourceForge parts stay hidden)
+let releaseDays = {}; // Pacific day -> minor releases (x.y.0) published that day (from the live releases list; empty offline)
+
+// Two-number table: label, last 30 days, all time. `all` / `recent` are {name: n}.
+function sfTable(el, head, all, recent, limit) {
+  el.replaceChildren();
+  const tr = (cells, tag) => { const r = document.createElement("tr");
+    cells.forEach((c, i) => { const td = document.createElement(tag); td.textContent = c; if (i) td.className = "n"; r.append(td); });
+    return r; };
+  el.append(tr([head, "Last 30 days", "All time"], "th"));
+  const list = Object.entries(all).sort((a, b) => b[1] - a[1]).slice(0, limit);
+  if (!list.length) { el.append(tr(["Nothing yet", "", ""], "td")); return; }
+  list.forEach(([k, n]) => el.append(tr([k, fmt(recent[k] || 0), fmt(n)], "td")));
+}
+
+// Where people come from (tools/where-stats.py -> where.json): site visitors by country / referrer domain / campaign tag,
+// and the app's daily update checks by country. Aggregate counts only. A part that where.json doesn't have stays hidden:
+// no placeholder numbers.
+let where = null;
+function renderWhere() {
+  const w = where, v = w && w.visitors, inst = w && w.installs;
+  $("where").hidden = !(v || inst);
+  $("where-visitors").hidden = !v;
+  $("where-installs").hidden = !inst;
+  const updated = Date.parse(w && w.updated), ago = Number.isFinite(updated) ? Math.max(0, Math.round((Date.now() - updated) / 3600000)) : null;
+  const fresh = ago === null ? "" : ` Updated ${ago < 1 ? "within the hour" : ago + " h ago"}.`;
+  if (v) {
+    const p = document.querySelector('#where-seg [aria-pressed="true"]').dataset.p, d = v[p];
+    table($("where-countries"), ["Country", "Visits"], d.countries.map((x) => [x.name, fmt(x.visits)]));
+    table($("where-referrers"), ["Referrer", "Visits"],
+          d.referrers.map((x) => [x.name, fmt(x.visits)]).concat(d.direct ? [["(direct or no referrer)", fmt(d.direct)]] : []));
+    table($("where-campaigns"), ["Tag", "Visits"], d.campaigns.map((x) => [x.name, fmt(x.visits)]));
+    table($("where-clicks"), ["Platform", "Clicks"], d.download_clicks.map((x) => [x.name, fmt(x.clicks)]));
+    const since = p === "d30" ? label(v.since_30d, { month: "short", day: "numeric" }) : "the start of tracking";
+    $("where-visitors-note").textContent = `Site visits (GoatCounter) from ${since} to today, top 15 each; referrers are domains only, our own pages left out; ` +
+      "campaign tags are the names in our own links; download clicks are button clicks, not installs. Aggregate counts only, no IPs." + fresh;
+  }
+  if (inst) {
+    const names = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+    const name = (c) => { try { return (names && names.of(c)) || c; } catch (e) { return c; } };
+    table($("where-install-countries"), ["Country", "Checks"], inst.countries.map((x) => [name(x.code), fmt(x.checks)]));
+    $("where-installs-note").textContent = `The app asks sculptforge.app for the newest version about once a day, so checks are roughly active installs: ` +
+      `${fmt(inst.checks)} in the last ${inst.days} days, about ${fmt(inst.per_day)} a day (Cloudflare analytics, top 15 countries). ` +
+      "Includes some checks from the maintainers' own machines" + (inst.app_clients_only ? "" : " and any other client that fetches the file") +
+      ". Aggregate counts only, no IPs." + fresh;
+  }
+}
+$("where-seg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#where-seg button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  renderWhere();
+});
+async function loadWhere() {
+  try {
+    const r = await fetch(WHERE + "?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    where = await r.json();
+    renderWhere();
+  } catch (e) { $("where").hidden = true; }
+}
+
 function render(h) {
   // A period that starts before tracking began is partly unknown: say so rather than show a 0.
   const tracked = dayString(new Date(h.tracking_since)), today0 = dayString(new Date());
@@ -207,24 +324,49 @@ function render(h) {
     return t;
   }));
 
-  // Chart: every day since tracking began (at most the last 60), app downloads.
+  // Source tiles: all-time per source and combined (only when SourceForge's numbers are there).
+  const gh = appTotal(rows(h, "all")), sfDays = sf ? sf.days : {};
+  $("source-tiles").hidden = $("sf-legend").hidden = $("sf-note").hidden = $("sf-where").hidden = !sf;
+  if (sf) {
+    $("source-tiles").replaceChildren(...[["GitHub", gh, "desktop downloads, all time"],
+      ["SourceForge", sf.total, "all files, UTC days"], ["Both", gh + sf.total, "GitHub + SourceForge"]].map(([name, n, sub]) => {
+      const t = document.createElement("div");
+      t.className = "tile";
+      t.innerHTML = `<div class="label"></div><div class="value"></div><div class="sub"></div>`;
+      t.children[0].textContent = name; t.children[1].textContent = fmt(n); t.children[2].textContent = sub;
+      return t; }));
+    $("sf-since").textContent = label(Object.keys(sfDays).sort()[0] || dayString(new Date()), { month: "long", day: "numeric", year: "numeric" });
+    const l30 = sf.last30 || { by_country: {}, by_os: {} };
+    sfTable($("sf-country"), "Country", sf.by_country || {}, l30.by_country, 15);
+    const macOs = (o) => Object.fromEntries(Object.entries(o || {}).map(([k, n]) => [k === "Macintosh" ? "macOS" : k, n])); // SourceForge's label
+    sfTable($("sf-os"), "System", macOs(sf.by_os), macOs(l30.by_os), 10);
+  }
+
+  // Chart: every day since tracking began (at most the last 60), GitHub app downloads with SourceForge stacked on top.
   const today = dayString(new Date());
-  let first = Object.keys(h.days).sort()[0] || today;
+  let first = [...Object.keys(h.days), ...Object.keys(sfDays)].sort()[0] || today;
   if (first < addDays(today, -59)) first = addDays(today, -59);
-  const days = []; for (let d = first; d <= today; d = addDays(d, 1)) days.push(d);
+  const last = [today, ...Object.keys(sfDays)].sort().pop();
+  const days = []; for (let d = first; d <= last; d = addDays(d, 1)) days.push(d);
   const values = days.map((d) => appTotal(Object.entries(h.days[d] || {})));
-  const max = Math.max(1, ...values);
+  const sfValues = days.map((d) => sfDays[d] || 0);
+  const max = Math.max(1, ...days.map((_, i) => values[i] + sfValues[i]));
+  $("rel-legend").hidden = !days.some((d) => releaseDays[d]);
   const chart = $("chart"), tip = $("tip");
   chart.querySelectorAll(".bar").forEach((b) => b.remove());
   days.forEach((d, i) => {
-    const b = document.createElement("div"), fill = document.createElement("i");
-    b.className = "bar"; b.tabIndex = 0;
-    b.setAttribute("aria-label", `${label(d)}: ${values[i]} desktop downloads`);
+    const b = document.createElement("div"), fill = document.createElement("i"), sfFill = document.createElement("i");
+    b.className = "bar" + (releaseDays[d] ? " rel" : ""); b.tabIndex = 0;
+    const text = (sf ? `GitHub ${fmt(values[i])} · SourceForge ${fmt(sfValues[i])}` : fmt(values[i]))
+      + (releaseDays[d] ? ` · released ${releaseDays[d].join(", ")}` : "");
+    b.setAttribute("aria-label", `${label(d)}: ${text}`);
     fill.style.height = (values[i] / max * 100) + "%";
-    b.append(fill);
-    const show = () => { tip.textContent = `${label(d, { weekday: "short", month: "short", day: "numeric" })}: ${fmt(values[i])}`;
+    sfFill.className = "sf" + (sfValues[i] ? " some" : ""); sfFill.style.height = (sfValues[i] / max * 100) + "%";
+    (sf && sfValues[i] ? sfFill : fill).classList.add("top");
+    b.append(...(sf ? [sfFill, fill] : [fill]));
+    const show = () => { tip.textContent = `${label(d, { weekday: "short", month: "short", day: "numeric" })}: ${text}`;
       tip.style.display = "block"; tip.style.left = (b.offsetLeft + b.offsetWidth / 2) + "px";
-      tip.style.top = (b.offsetTop + b.offsetHeight - fill.offsetHeight - 6) + "px"; };
+      tip.style.top = (b.offsetTop + b.offsetHeight - fill.offsetHeight - sfFill.offsetHeight - 6) + "px"; };
     b.addEventListener("mouseenter", show); b.addEventListener("focus", show);
     b.addEventListener("mouseleave", () => tip.style.display = "none"); b.addEventListener("blur", () => tip.style.display = "none");
     chart.append(b);
@@ -240,7 +382,7 @@ function render(h) {
         rs.sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => [k.replace("/", "  "), fmt(n)]));
 
   const ago = Math.round((Date.now() - Date.parse(h.updated)) / 60000);
-  $("status").textContent = `GitHub release downloads · updated ${ago < 1 ? "just now" : ago + " min ago"}`;
+  $("status").textContent = `GitHub release downloads${sf ? " + SourceForge" : ""} · updated ${ago < 1 ? "just now" : ago + " min ago"}`;
   $("since").textContent = label(dayString(new Date(h.tracking_since)), { month: "long", day: "numeric", year: "numeric" });
 }
 
@@ -259,8 +401,10 @@ async function addLive(h) {
     fetch(RELEASES, { headers: { Accept: "application/vnd.github+json" } }).then((r) => r.ok ? r.json() : Promise.reject()),
   ]);
   const today = (h.days[dayString(new Date())] ||= {});
+  releaseDays = {};
   for (const rel of releases) {
     if (rel.draft) continue;
+    if (rel.published_at && !rel.prerelease && /^v\d+\.\d+\.0$/.test(rel.tag_name)) (releaseDays[dayString(new Date(rel.published_at))] ||= []).push(rel.tag_name.replace(/^v/, ""));
     for (const a of rel.assets) {
       if (a.name === "SHA256SUMS.txt") continue;
       const key = `${rel.tag_name}/${a.name}`;
@@ -271,11 +415,23 @@ async function addLive(h) {
   h.updated = new Date().toISOString();
 }
 
+// SourceForge totals (tools/download-stats.py, hourly). Optional: missing or unreadable means the page is GitHub-only.
+async function loadSourceForge() {
+  try {
+    const r = await fetch(SF + "?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    if (!j || typeof j.days !== "object" || typeof j.total !== "number") throw new Error("bad data");
+    sf = j;
+  } catch (e) { sf = null; }
+}
+
 async function load() {
   try {
     const r = await fetch(DATA + "?t=" + Math.floor(Date.now() / 300000), { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     history = await r.json();
+    await loadSourceForge();
     try { await addLive(history); } catch (e) { /* GitHub's limit (60 an hour) or offline: the hourly numbers */ }
     render(history);
   } catch (e) {
@@ -284,8 +440,10 @@ async function load() {
 }
 load();
 loadMobile();
+loadWhere();
 setInterval(load, 10 * 60 * 1000);
 setInterval(loadMobile, 10 * 60 * 1000);
+setInterval(loadWhere, 10 * 60 * 1000);
 </script>
 </body>
 </html>

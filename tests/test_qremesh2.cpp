@@ -500,7 +500,7 @@ TEST(qremesh2_large_inputs) {
                         m.triangleCount(), target, r.st.quads, s, r.st.seconds, peakRssMb(), peakRssMb() - base, q.poles,
                         q.angleDeviation, q.meanDistance, q.hausdorff);
             std::fflush(stdout);
-            CHECK(r.st.seconds < (m.triangleCount() > 10'000'000 ? 120.0 : 30.0));
+            CHECK(r.st.seconds < (m.triangleCount() > 10'000'000 ? 120.0 : 30.0)); // timing-ok: the test returns early without SF_BENCH_LIMITS
         }
     }
 }

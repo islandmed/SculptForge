@@ -8630,6 +8630,16 @@ constexpr Entry kRussian[] = {
      "Части нужны UV: сначала Редактор UV > Развернуть."},
     {"Opens the Displacement Map window: moves the Part along its normals by a height map (PNG, EXR or TIFF, up to 16K or 32K a side) read through the Part's UVs. A UDIM set takes one map per tile.",
      "Открывает окно Карта смещения: сдвигает часть вдоль её нормалей по карте высот, считанной через UV части (PNG, EXR или TIFF, до 16K или 32K по стороне). Набор UDIM берёт по одной карте на тайл."},
+    {"Privacy Policy",
+     "Политика конфиденциальности"},
+    {"Terms of Use",
+     "Условия использования"},
+    {"The App Store can't be reached for the membership right now. Check the connection and that you are signed in to the App Store, then try again.",
+     "Сейчас не удается подключиться к App Store для работы с подпиской. Проверьте подключение и убедитесь, что вы вошли в App Store, а затем повторите попытку."},
+    {"Try it free for %d days. After the trial the plan you pick renews at the price on its button. Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial ends, and you pay nothing.",
+     "Попробуйте бесплатно в течение %d дн. После пробного периода выбранный план продлевается по цене, указанной на его кнопке. Отмените подписку в любое время в разделе Настройки > ваше имя > Подписки не позднее чем за 24 часа до окончания пробного периода, и вы ничего не заплатите."},
+    {"SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its button. Payment is charged to your Apple Account when you confirm the purchase, or when a free trial ends. It renews automatically unless you cancel at least 24 hours before the end of the current period, and your account is charged for the next period within 24 hours before it ends. Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in Settings > your name > Subscriptions, or with the button below.",
+     "SculptForge Membership - это подписка с автоматическим продлением, помесячная или годовая, по цене, указанной на ее кнопке. Оплата списывается с вашего Аккаунта Apple при подтверждении покупки или по окончании бесплатного пробного периода. Подписка продлевается автоматически, если вы не отмените ее не позднее чем за 24 часа до окончания текущего периода, при этом оплата за следующий период списывается с вашего аккаунта в течение 24 часов до его окончания. При отмене подписка остается активной до конца оплаченного периода. Управлять подпиской или отменить ее можно в разделе Настройки > ваше имя > Подписки или с помощью кнопки ниже."},
 };
 
 } // namespace

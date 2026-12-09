@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <csignal>
 #include "core/Units.h"
+#include "app/MacCtrlClick.h"
 #include "core/CutterPresets.h"
 #include "core/FaceGroups.h"
 #include "core/DataDir.h"
@@ -2273,7 +2274,10 @@ void App::dispatchEvent(const SDL_Event& event) {
     pressSpent_ = closePopupsOnPressOutside(e); // a press outside open menus and popups acts, not only closes them (Shell.cpp)
     if (e.type == SDL_EVENT_MOUSE_MOTION) ui::NotePointerPen(e.motion.which == SDL_PEN_MOUSEID);
     else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) ui::NotePointerPen(e.button.which == SDL_PEN_MOUSEID);
-    ImGui_ImplSDL3_ProcessEvent(&e);
+    {
+        const MacCtrlClickGuard leftStaysLeft(e); // (Ctrl+click is no right click for ImGui either: MacCtrlClick.h)
+        ImGui_ImplSDL3_ProcessEvent(&e);
+    }
     const ImGuiIO& io = ImGui::GetIO();
     if (touchMouseEvent(e)) return; // a finger's press waits for a second finger; a gesture's stay off (Touch.cpp)
 
@@ -4751,6 +4755,20 @@ void App::drawUi() {
             ImGui::SameLine();
             if (ImGui::Button(tr("AI services & privacy")))
                 sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md");
+            ImGui::Spacing();
+            { // SourceForge's award, a permanent line: their badge and the words, one click to the project's page
+                const float badge = 48.0f * uiScale_;
+                const ImVec2 at = ImGui::GetCursorScreenPos();
+                brand::sourceforgeBadgeItem(badge);
+                ImGui::SameLine(0.0f, 8.0f * uiScale_);
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (badge - ImGui::GetTextLineHeight()) * 0.5f);
+                ImGui::TextUnformatted(tr("SourceForge Rising Star project"));
+                const ImVec2 end = ImGui::GetItemRectMax();
+                ImGui::SetCursorScreenPos(at);
+                if (ImGui::InvisibleButton("##sfAward", ImVec2(end.x - at.x, badge)))
+                    sf::dialogs::openUrl("https://sourceforge.net/projects/sculptforge/");
+                if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
             ImGui::Spacing();
             drawSupportersSection(); // PanelSupport.cpp
         }

@@ -1,13 +1,13 @@
 {
-  "version": "0.16.1",
+  "version": "0.16.2",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Restart to update works again on Linux and macOS",
-    "Symmetry follows a posed character",
-    "Gizmo arrows outside the rings, as an option",
-    "Loaded alpha images stay in the picker",
-    "Timelapse frames the whole model"
+    "16K textures",
+    "Portrait on the iPad and upright phones",
+    "Insert preview follows the pointer",
+    "Surface distance keeps to the lip you grab",
+    "Finger-sized close buttons on tablets and phones"
   ],
   "support": {
     "founding": {

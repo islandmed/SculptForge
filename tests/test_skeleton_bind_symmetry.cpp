@@ -313,6 +313,8 @@ TEST(skeleton_bind_symmetry_dab_timing) {
     const double resolveUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count() / 2000.0;
     std::printf("  bind symmetry timing: %zu triangles, dab with world plane %.3f ms, following the bind pose %.3f ms, resolve alone %.1f us\n",
                 d.mesh.triangleCount(), ms[0], ms[1], resolveUs);
-    CHECK(resolveUs < 200.0);
+    CHECK(resolveUs < timeLimit(200.0));
+#ifndef SF_IOS // (a ratio of two wall-clock runs: the iPad simulator's shared Mac does not hold it; the dabs above still run)
     CHECK(ms[1] < ms[0] * 1.5 + 0.5);
+#endif
 }

@@ -8,7 +8,12 @@
 #include "core/StoreMembership.h"
 
 #include <cstdlib>
+#include <ctime>
 #include <mutex>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h> // (TARGET_OS_SIMULATOR for the demo plans below)
+#endif
 
 #if SF_STORE_BILLING && defined(__ANDROID__)
 #include <SDL3/SDL_system.h>
@@ -17,6 +22,9 @@
 
 #ifndef SF_STORE_BILLING
 #define SF_STORE_BILLING 0
+#endif
+#ifndef SF_IOS
+#define SF_IOS 0
 #endif
 #ifndef SF_STORE_GATE
 #define SF_STORE_GATE 0
@@ -32,6 +40,7 @@ bool gateOn() { return false; }
 bool fakeEnded() { return false; }
 void start() {}
 void refresh() {}
+void restore() {}
 bool buy(bool) { return false; }
 void manage() {}
 std::string state() { return ""; }
@@ -94,6 +103,8 @@ void refresh() {
     if (jmethodID m = c.method("refresh", "()V")) c.env->CallStaticVoidMethod(c.cls, m);
 }
 
+void restore() { refresh(); } // (Play: the purchases are asked again; nothing more to sync)
+
 bool buy(bool yearly) {
     Call c;
     jmethodID m = c.method("buy", "(Landroid/app/Activity;Ljava/lang/String;)Z");
@@ -127,6 +138,43 @@ std::string state() {
     return out;
 }
 
+#elif SF_IOS
+
+// The Swift side (IosStoreKit.swift): plain integers and one buffer the caller owns; it never calls back into this program.
+extern "C" {
+void sf_iap_start(void);
+void sf_iap_refresh(void);
+void sf_iap_restore(void);
+int sf_iap_buy(int yearly);
+void sf_iap_manage(void);
+long sf_iap_state(char* buffer, long capacity);
+}
+
+bool gateOn() { return SF_STORE_GATE != 0; }
+bool fakeEnded() { return false; }
+void start() { sf_iap_start(); }
+void refresh() { sf_iap_refresh(); }
+void restore() { sf_iap_restore(); }
+bool buy(bool yearly) { return sf_iap_buy(yearly ? 1 : 0) != 0; }
+void manage() { sf_iap_manage(); }
+
+std::string state() {
+    char raw[store::kSnapshotMax + 1];
+    const long n = sf_iap_state(raw, long(sizeof raw));
+    if (n <= 0) return "";
+    std::string out;
+    if (!store::appleSnapshot(std::string_view(raw, size_t(n)), int64_t(std::time(nullptr)), out).empty()) return "";
+    // Screenshots and the simulator check (tools/ci/ios-store-sim.sh): the plans' price and trial text of
+    // packaging/ios/SculptForge.storekit, so the buttons can be seen where StoreKit has no products. Only text: no purchase
+    // can start from it (sf_iap_buy finds no product) and it never makes a member.
+    // A device build has no such hook at all (cto 12-08): it is compiled for the simulator only.
+#if TARGET_OS_SIMULATOR
+    if (std::getenv("SF_STORE_DEMO_PLANS"))
+        out += "billing=ready\nprice.monthly=$5.00\nprice.yearly=$48.00\ntrial.monthly=P7D\ntrial.yearly=P7D\n";
+#endif
+    return out;
+}
+
 #else // a desktop build with the option on: the stand-in store (UI tests and screenshots; it never charges anyone)
 
 namespace {
@@ -147,6 +195,7 @@ void refresh() {
     std::lock_guard<std::mutex> lock(mu);
     ++gen;
 }
+void restore() { refresh(); }
 bool buy(bool yearly) {
     std::lock_guard<std::mutex> lock(mu);
     member = true;

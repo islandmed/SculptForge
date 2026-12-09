@@ -46,9 +46,10 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 class AscError(Exception):
-    def __init__(self, method, path, status, title):
+    def __init__(self, method, path, status, title, detail=""):
         super().__init__(f"{method} {path.split('?')[0]}: HTTP {status} {title}")
         self.status = status
+        self.detail = f"{title} {detail}"  # (matched by add_build, never printed: the message above is what the log shows)
 
 
 class Failure(Exception):
@@ -118,9 +119,10 @@ class Client:
                 try:
                     errs = json.loads(e.read().decode()).get("errors") or [{}]
                     title = "; ".join(str(x.get("title", ""))[:120] for x in errs[:3])
+                    detail = " ".join(str(x.get("detail", ""))[:200] for x in errs[:3])
                 except Exception:
-                    title = ""
-                raise AscError(method, path, e.code, title)
+                    title = detail = ""
+                raise AscError(method, path, e.code, title, detail)
             except urllib.error.URLError as e:
                 if attempt < 3:
                     _sleep(5 * (attempt + 1))
@@ -243,16 +245,32 @@ def whats_new(c, build, text):
 
 
 def add_build(c, gid, build):
-    if any(b["id"] == build["id"] for b in c.get_all(f"/v1/betaGroups/{gid}/builds")):
-        say(f'build {build["attributes"].get("version")}: already in "{GROUP}"')
+    """Add the build to the group. An all-builds group gets every build from Apple itself and refuses the manual add
+    (409, or 422 "Builds cannot be assigned to this internal group"): then wait until the build shows up there."""
+    version = build["attributes"].get("version")
+
+    def listed():
+        return any(b["id"] == build["id"] for b in c.get_all(f"/v1/betaGroups/{gid}/builds"))
+
+    if listed():
+        say(f'build {version}: already in "{GROUP}"')
         return
     try:
         c.call("POST", f"/v1/betaGroups/{gid}/relationships/builds", body={"data": [{"type": "builds", "id": build["id"]}]})
-        say(f'build {build["attributes"].get("version")}: added to "{GROUP}"')
+        say(f'build {version}: added to "{GROUP}"')
     except AscError as e:
-        if e.status != 409:
+        if e.status == 409:
+            say(f'build {version}: "{GROUP}" has it by itself (all builds)')
+        elif e.status == 422 and "cannot be assigned to this internal group" in e.detail:
+            for attempt in range(6):
+                if listed():
+                    say(f'build {version}: "{GROUP}" has it by itself (all builds)')
+                    return
+                if attempt < 5:
+                    _sleep(20)
+            raise Failure(7, f'build {version}: Apple says "{GROUP}" gets every build itself, but it is not listed there after 2 minutes')
+        else:
             raise
-        say(f'build {build["attributes"].get("version")}: "{GROUP}" has it by itself (all builds)')
 
 
 def run(c, build_no, version, sha, testers, max_minutes, poll):

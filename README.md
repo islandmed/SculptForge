@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.1:</strong> restart to update works again, and symmetry follows a posed character (<a href="https://sculptforge.app/guide/parts.md#pose-with-a-skeleton">how it works</a>)
+  <strong>New in 0.16.2:</strong> 16K textures, and portrait on the iPad and upright phones (<a href="https://sculptforge.app/guide/texture-painting.md#16k-textures">how it works</a>)
 </p>
 
 <p align="center">
@@ -15,6 +15,7 @@
   <a href="https://github.com/islandmed/SculptForge/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/islandmed/SculptForge?color=f28c3c"></a>
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20(Google%20Play%2C%20soon)-555">
+  <a href="https://sourceforge.net/projects/sculptforge/"><img alt="SourceForge Rising Star" src="https://a.fsdn.com/con/app/syndication/badge_img_direct/oss-rising-star/oss-rising-star/?variant_id=sf" height="28"></a>
 </p>
 
 **Sculpt with the brushes, symmetry and navigation you already know.** Free, open source, no subscription, no account on Windows, macOS and Linux.

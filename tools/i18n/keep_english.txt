@@ -72,3 +72,4 @@ SFMK-...
 Forge Notes
 XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX
 ArtCraft
+SourceForge Rising Star project

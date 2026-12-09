@@ -46,7 +46,7 @@ it does and how to call it; read that first. A tool that checks something has a 
 | `publish/` | Signed apt and dnf repositories, and mirrors for networks that block new domains |
 | `studio/` | Checks a studio profile before it is baked into a studio build ([docs/studios.md](../docs/studios.md)) |
 | `upstream-watch/` | Opens an issue when a project we target has a new release (`packaging/upstream.json`) |
-| `download-stats.py`, `jobs/`, `drops/`, `member-requests/` | Data and community features of the website and Discord: download statistics, the jobs page, daily drops and monthly member requests |
+| `download-stats.py` (GitHub + SourceForge), `jobs/`, `drops/`, `member-requests/` | Data and community features of the website and Discord: download statistics, the jobs page, daily drops and monthly member requests |
 | `comfyui-smoke.sh`, `comfyui-validate-workflow.py` | Run and validate a ComfyUI workflow against a ComfyUI server you started |
 
 ## Adding a tool

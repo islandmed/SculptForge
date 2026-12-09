@@ -5093,6 +5093,16 @@ constexpr Entry kItalian[] = {
      "La parte ha bisogno di UV: prima Editor UV > Srotola."},
     {"Opens the Displacement Map window: moves the Part along its normals by a height map (PNG, EXR or TIFF, up to 16K or 32K a side) read through the Part's UVs. A UDIM set takes one map per tile.",
      "Apre la finestra Mappa di spostamento: sposta la parte lungo le sue normali con una mappa di altezza letta tramite le sue UV (PNG, EXR o TIFF, fino a 16K o 32K per lato). Un set UDIM usa una mappa per tile."},
+    {"Privacy Policy",
+     "Informativa sulla privacy"},
+    {"Terms of Use",
+     "Termini di utilizzo"},
+    {"The App Store can't be reached for the membership right now. Check the connection and that you are signed in to the App Store, then try again.",
+     "Al momento non è possibile raggiungere l'App Store per l'abbonamento. Verifica la connessione e assicurati di aver effettuato l'accesso all'App Store, quindi riprova."},
+    {"Try it free for %d days. After the trial the plan you pick renews at the price on its button. Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial ends, and you pay nothing.",
+     "Provalo gratis per %d giorni. Al termine della prova, il piano scelto si rinnova al prezzo indicato sul pulsante. Puoi annullare in qualsiasi momento in Impostazioni > il tuo nome > Abbonamenti, almeno 24 ore prima della fine della prova, senza pagare nulla."},
+    {"SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its button. Payment is charged to your Apple Account when you confirm the purchase, or when a free trial ends. It renews automatically unless you cancel at least 24 hours before the end of the current period, and your account is charged for the next period within 24 hours before it ends. Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in Settings > your name > Subscriptions, or with the button below.",
+     "SculptForge Membership è un abbonamento con rinnovo automatico, mensile o annuale al prezzo indicato sul relativo pulsante. Il pagamento viene addebitato sul tuo Apple Account al momento della conferma dell'acquisto o al termine di una prova gratuita. Si rinnova automaticamente a meno che tu non lo annulli almeno 24 ore prima della scadenza del periodo in corso, e il rinnovo per il periodo successivo viene addebitato sul tuo account entro 24 ore prima della scadenza. In caso di annullamento, l'abbonamento resta attivo fino alla fine del periodo già pagato. Puoi gestirlo o annullarlo in Impostazioni > il tuo nome > Abbonamenti oppure tramite il pulsante qui sotto."},
 };
 
 } // namespace

@@ -252,3 +252,104 @@ TEST(store_gate_sign_in_only_build_waits_for_an_answer) {
     CHECK(gateUpdate(none, signinOnlySnapshot(0), c, kNow, true, false) && none.state == Gate::Locked);
     CHECK(!isMember(c, signinOnlySnapshot(5), kNow)); // (the store side never makes a member here)
 }
+
+// --- The App Store's side: raw StoreKit facts -> the snapshot (appleSnapshot) -> the gate ---
+namespace {
+std::string apple(const std::string& lines) { return "sfapple 1\n" + lines; }
+std::string txn(const std::string& product, bool verified, int64_t expires, const char* state, bool renews = true,
+                bool upgraded = false, bool own = true) {
+    return "txn=" + product + "," + (verified ? "1" : "0") + "," + std::to_string(expires) + "," + state + "," +
+           (renews ? "1" : "0") + "," + (upgraded ? "1" : "0") + "," + (own ? "1" : "0") + "\n";
+}
+Snapshot folded(const std::string& raw, int64_t now = kNow) {
+    std::string out;
+    CHECK(appleSnapshot(raw, now, out).empty());
+    return parsed(out);
+}
+const std::string kAm = kAppleProductMonthly, kAy = kAppleProductYearly;
+} // namespace
+
+TEST(apple_fold_a_subscribed_verified_transaction_is_a_member) {
+    const Snapshot s = folded(apple("billing=ready\npurchases=ok\ngen=2\nprice.monthly=$5.00\n" + txn(kAm, true, kNow + 10 * kDay, "subscribed")));
+    CHECK(s.member && s.product == kAppleProductMonthly && s.renewing && s.priceMonthly == "$5.00" && s.gen == 2);
+    CHECK(isYearlyProduct(kAppleProductYearly) && !isYearlyProduct(kAppleProductMonthly));
+    Cache c;
+    CHECK(isMember(c, s, kNow));
+    const Snapshot cancelled = folded(apple("purchases=ok\n" + txn(kAy, true, kNow + kDay, "subscribed", false)));
+    CHECK(cancelled.member && cancelled.product == kAppleProductYearly && !cancelled.renewing); // (paid to the end of the period)
+}
+
+TEST(apple_fold_lapsed_and_foreign_transactions_are_not) {
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, true, kNow - 1, "subscribed"))).member);        // expired by the clock
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, true, kNow + kDay, "expired"))).member);
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, true, kNow + kDay, "revoked"))).member);       // refunded
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, true, kNow - kDay, "retry"))).member);          // billing retry: locked
+    CHECK(!folded(apple("purchases=ok\n" + txn("org.example.other", true, kNow + kDay, "subscribed"))).member); // not our plan
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, true, kNow + kDay, "subscribed", true, false, false))).member); // family-shared
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, false, kNow + kDay, "subscribed"))).member);   // unverified: fails closed
+}
+
+TEST(apple_fold_billing_grace_counts_for_a_while) {
+    CHECK(folded(apple("purchases=ok\n" + txn(kAm, true, kNow - 2 * kDay, "grace"))).member);
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, true, kNow - (kAppleGraceMaxSeconds / kDay + 1) * kDay, "grace"))).member);
+}
+
+TEST(apple_fold_an_upgrade_leaves_the_superseded_one_out) {
+    // Monthly -> yearly: the monthly transaction is marked upgraded and still lists; only the yearly one counts.
+    const Snapshot s = folded(apple("purchases=ok\n" + txn(kAm, true, kNow + 20 * kDay, "subscribed", true, true) +
+                                    txn(kAy, true, kNow + 300 * kDay, "subscribed")));
+    CHECK(s.member && s.product == kAppleProductYearly);
+    CHECK(!folded(apple("purchases=ok\n" + txn(kAm, true, kNow + 20 * kDay, "subscribed", true, true))).member);
+    // Two live ones (a plan change at the period's end): the later expiry names the plan.
+    const Snapshot two = folded(apple("purchases=ok\n" + txn(kAm, true, kNow + 5 * kDay, "subscribed") + txn(kAy, true, kNow + 90 * kDay, "subscribed")));
+    CHECK(two.product == kAppleProductYearly);
+}
+
+TEST(apple_fold_ignores_what_the_glue_must_not_say_and_bad_text) {
+    // The raw text can't claim a membership itself, only transactions can.
+    CHECK(!folded(apple("purchases=ok\nmember=1\nproduct=" + kAm + "\nrenewing=1\n")).member);
+    std::string out;
+    CHECK(!appleSnapshot("sfstore 1\n", kNow, out).empty());
+    CHECK(!appleSnapshot("", kNow, out).empty());
+    CHECK(!appleSnapshot(std::string("sfapple 1\n") + std::string(kSnapshotMax, 'x'), kNow, out).empty());
+    CHECK(!folded(apple("purchases=ok\ntxn=" + kAm + ",1,notanumber,subscribed,1,0,1\n")).member); // malformed line skipped
+    CHECK(!folded(apple("purchases=ok\ntxn=" + kAm + ",1\n")).member);
+    std::string many = "purchases=ok\n";
+    for (size_t i = 0; i < kAppleTxnMax; ++i) many += txn(kAm, false, kNow, "expired");
+    many += txn(kAm, true, kNow + kDay, "subscribed"); // past the cap: never read
+    CHECK(!folded(apple(many)).member);
+}
+
+TEST(apple_fold_the_stores_signed_time_is_a_floor_for_the_clock) {
+    // A device clock turned back 3 weeks: a transaction signed at kNow keeps the clock from reading earlier than that.
+    const int64_t back = kNow - 21 * kDay;
+    const std::string raw = apple("purchases=ok\nsigned=" + std::to_string(kNow) + "\n" + txn(kAm, true, kNow + kDay, "subscribed"));
+    const Snapshot s = folded(raw, back);
+    CHECK(s.clockFloor == kNow && s.member);
+    CHECK(!folded(apple("purchases=ok\nsigned=" + std::to_string(kNow) + "\n" + txn(kAm, true, kNow - kDay, "subscribed")), back).member);
+    // The offline grace can't be stretched: the remembered membership was confirmed at kNow - 13 days, the clock says 5 days ago,
+    // but the store's signed time says now (kNow + 3 days): 16 days > 14.
+    Cache c;
+    c.confirmedAt = kNow - 13 * kDay;
+    c.highestSeen = c.confirmedAt;
+    c.product = kAppleProductMonthly;
+    Snapshot offline = parsed(snap("billing=ready\npurchases=error\n"));
+    CHECK(isMember(c, offline, kNow));
+    offline.clockFloor = kNow + 3 * kDay;
+    CHECK(!isMember(c, offline, kNow - 5 * kDay));
+    CHECK(observe(c, parsed(snap("purchases=error\nfloor=" + std::to_string(kNow + 3 * kDay) + "\n")), kNow - 5 * kDay));
+    CHECK(c.highestSeen == kNow + 3 * kDay && clockBehind(c, kNow - 5 * kDay));
+}
+
+TEST(apple_fold_a_store_error_keeps_a_fresh_membership_and_no_answer_shows_the_paywall) {
+    Cache c;
+    const Snapshot ok = folded(apple("billing=ready\npurchases=ok\ngen=1\n" + txn(kAm, true, kNow + kDay, "subscribed")));
+    observe(c, ok, kNow);
+    // StoreKit errors at the next decision point: the confirmed membership (inside the grace) keeps access.
+    const Snapshot err = folded(apple("billing=unavailable\npurchases=error\ngen=2\nerror=offline\n"), kNow + 3 * kDay);
+    CHECK(gateNow(err, c, kNow + 3 * kDay, false) == Gate::Member);
+    // First launch, never a member, no answer and nothing remembered: the paywall (Locked), never an endless Checking.
+    CHECK(gateNow(err, Cache{}, kNow, false) == Gate::Locked);
+    const Snapshot silent = folded(apple("billing=ready\npurchases=unknown\n"));
+    CHECK(gateNow(silent, Cache{}, kNow, true) == Gate::Locked);
+}

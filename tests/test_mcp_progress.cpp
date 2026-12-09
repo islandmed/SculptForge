@@ -222,7 +222,7 @@ TEST(mcp_progress_notifications_for_a_long_call) {
         CHECK(!j.has("id")); // a notification
     }
     CHECK(count >= 3);
-    CHECK(double(count) <= seconds * 10.0 + 1.0); // at most 10 a second (plus the first)
+    CHECK(double(count) <= seconds * 10.0 + 1.0); // at most 10 a second (plus the first); timing-ok: a slow run only loosens it
     CHECK(!parse(lines[responseAt].text)["result"]["isError"].asBool(true));
 }
 

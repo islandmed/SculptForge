@@ -8757,6 +8757,16 @@ constexpr Entry kGerman[] = {
      "Das Teil braucht UVs: zuerst UV-Editor > Abwickeln."},
     {"Opens the Displacement Map window: moves the Part along its normals by a height map (PNG, EXR or TIFF, up to 16K or 32K a side) read through the Part's UVs. A UDIM set takes one map per tile.",
      "Öffnet das Fenster Displacement-Map: verschiebt das Teil entlang seiner Normalen mit einer Höhen-Map, die über die UVs des Teils gelesen wird (PNG, EXR oder TIFF, bis 16K oder 32K Kantenlänge). Ein UDIM-Set nimmt eine Map pro Kachel."},
+    {"Privacy Policy",
+     "Datenschutzerklärung"},
+    {"Terms of Use",
+     "Nutzungsbedingungen"},
+    {"The App Store can't be reached for the membership right now. Check the connection and that you are signed in to the App Store, then try again.",
+     "Der App Store ist für die Mitgliedschaft derzeit nicht erreichbar. Prüfen Sie Ihre Verbindung und stellen Sie sicher, dass Sie im App Store angemeldet sind, und versuchen Sie es erneut."},
+    {"Try it free for %d days. After the trial the plan you pick renews at the price on its button. Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial ends, and you pay nothing.",
+     "Testen Sie es %d Tage lang kostenlos. Nach dem Testzeitraum verlängert sich der gewählte Tarif zu dem auf der Schaltfläche angegebenen Preis. Kündigen Sie jederzeit unter Einstellungen > Ihr Name > Abonnements, mindestens 24 Stunden vor Ablauf des Testzeitraums, und Sie zahlen nichts."},
+    {"SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its button. Payment is charged to your Apple Account when you confirm the purchase, or when a free trial ends. It renews automatically unless you cancel at least 24 hours before the end of the current period, and your account is charged for the next period within 24 hours before it ends. Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in Settings > your name > Subscriptions, or with the button below.",
+     "SculptForge Membership ist ein Abonnement mit automatischer Verlängerung, monatlich oder jährlich zu dem auf der Schaltfläche angegebenen Preis. Die Zahlung wird Ihrem Apple Account belastet, sobald Sie den Kauf bestätigen oder wenn ein kostenloser Testzeitraum endet. Das Abonnement verlängert sich automatisch, sofern Sie nicht mindestens 24 Stunden vor Ablauf des aktuellen Zeitraums kündigen, und Ihr Account wird innerhalb von 24 Stunden vor Ablauf für den nächsten Zeitraum belastet. Bei einer Kündigung bleibt das Abonnement bis zum Ende des bereits bezahlten Zeitraums aktiv. Sie können es unter Einstellungen > Ihr Name > Abonnements oder über die Schaltfläche unten verwalten oder kündigen."},
 };
 
 } // namespace

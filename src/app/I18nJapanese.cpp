@@ -8635,6 +8635,16 @@ constexpr Entry kJapanese[] = {
      "パーツにUVが必要です：先にUVエディター > 展開。"},
     {"Opens the Displacement Map window: moves the Part along its normals by a height map (PNG, EXR or TIFF, up to 16K or 32K a side) read through the Part's UVs. A UDIM set takes one map per tile.",
      "ディスプレイスメントマップのウィンドウを開きます。パーツのUVを通して読み込んだハイトマップで、パーツを法線方向に動かします（PNG、EXR、TIFF、1辺最大16Kまたは32K）。UDIMセットはタイルごとに1枚のマップを使います。"},
+    {"Privacy Policy",
+     "プライバシーポリシー"},
+    {"Terms of Use",
+     "利用規約"},
+    {"The App Store can't be reached for the membership right now. Check the connection and that you are signed in to the App Store, then try again.",
+     "現在、メンバーシップに関して App Store に接続できません。インターネット接続と App Store へのサインイン状態を確認してから、もう一度お試しください。"},
+    {"Try it free for %d days. After the trial the plan you pick renews at the price on its button. Cancel any time in Settings > your name > Subscriptions, at least 24 hours before the trial ends, and you pay nothing.",
+     "%d日間無料でお試しいただけます。トライアル終了後、選択したプランがボタンに表示された価格で更新されます。トライアル終了の24時間前までに、設定 > 自分の名前 > サブスクリプション からいつでもキャンセルでき、料金は一切かかりません。"},
+    {"SculptForge Membership is an auto-renewing subscription, monthly or yearly at the price on its button. Payment is charged to your Apple Account when you confirm the purchase, or when a free trial ends. It renews automatically unless you cancel at least 24 hours before the end of the current period, and your account is charged for the next period within 24 hours before it ends. Cancelling keeps it on until the end of the period you paid for. Manage or cancel it in Settings > your name > Subscriptions, or with the button below.",
+     "SculptForge Membership は自動更新サブスクリプションです。月額または年額で、料金は各ボタンに表示された価格となります。お支払いは、購入確定時または無料トライアル終了時に Apple Account に請求されます。現在の期間が終了する少なくとも24時間前までにキャンセルしない限り自動的に更新され、期間終了前の24時間以内に次の期間の料金がアカウントに請求されます。キャンセルしても、お支払い済みの期間が終了するまでは引き続きご利用いただけます。管理やキャンセルは、設定 > 自分の名前 > サブスクリプション または下のボタンから行えます。"},
 };
 
 } // namespace

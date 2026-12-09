@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.1 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.2 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -59,7 +59,7 @@ if(SCULPTFORGE_MEMBER_SIGNIN AND ANDROID)
                     "services/member-worker/README.md): no answer can verify, so nobody gets in through sign-in")
   endif()
 endif()
-if(SCULPTFORGE_STORE_BILLING AND SCULPTFORGE_EXTERNAL_PAYMENT_LINKS)
+if(SCULPTFORGE_STORE_BILLING AND SCULPTFORGE_EXTERNAL_PAYMENT_LINKS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS") # (the iPad block below forces them OFF)
   message(FATAL_ERROR "SCULPTFORGE_STORE_BILLING needs SCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF (a store build sells only through the store)")
 endif()
 if(SCULPTFORGE_STORE_GATE)
@@ -68,12 +68,14 @@ if(SCULPTFORGE_STORE_GATE)
   if(NOT SCULPTFORGE_STORE_BILLING)
     message(FATAL_ERROR "SCULPTFORGE_STORE_GATE needs SCULPTFORGE_STORE_BILLING (nothing to sell: everyone would be locked)")
   endif()
-  file(READ "${CMAKE_CURRENT_SOURCE_DIR}/android/play-license-key.txt" _sf_play_key)
-  string(REGEX REPLACE "(^|\n)#[^\n]*" "" _sf_play_key "${_sf_play_key}")
-  string(STRIP "${_sf_play_key}" _sf_play_key)
-  if(NOT _sf_play_key MATCHES "^[A-Za-z0-9+/=]+$" OR _sf_play_key STREQUAL "")
-    message(FATAL_ERROR "SCULPTFORGE_STORE_GATE needs the Play licence key in android/play-license-key.txt (no purchase could "
-                        "verify without it: everyone would be locked)")
+  if(ANDROID) # (the Play build verifies purchases against Play's licence key; the iPad's StoreKit verifies on the device itself)
+    file(READ "${CMAKE_CURRENT_SOURCE_DIR}/android/play-license-key.txt" _sf_play_key)
+    string(REGEX REPLACE "(^|\n)#[^\n]*" "" _sf_play_key "${_sf_play_key}")
+    string(STRIP "${_sf_play_key}" _sf_play_key)
+    if(NOT _sf_play_key MATCHES "^[A-Za-z0-9+/=]+$" OR _sf_play_key STREQUAL "")
+      message(FATAL_ERROR "SCULPTFORGE_STORE_GATE needs the Play licence key in android/play-license-key.txt (no purchase could "
+                          "verify without it: everyone would be locked)")
+    endif()
   endif()
 endif()
 option(SCULPTFORGE_GLES "Draw with OpenGL ES 3.2 instead of desktop OpenGL 3.3 (ON for Android)" ${ANDROID})
@@ -568,6 +570,41 @@ if(SCULPTFORGE_BUILD_APP OR SCULPTFORGE_BUILD_TESTS)
   if(ANDROID)
     target_link_libraries(sculptforge_appshared PUBLIC SDL3::SDL3) # (AndroidHttp.cpp: the activity's JNI)
   endif()
+  # The iPad's StoreKit glue (src/app/IosStoreKit.swift): one Swift file, compiled by swiftc into a static library for the device or
+  # the simulator (not CMake's own Swift support: it varies by generator), linked into everything that links StoreBilling.cpp.
+  # Only with SCULPTFORGE_STORE_BILLING on iOS (scripts/ios-build.sh --store); no other build has a line of it.
+  if(SF_IOS AND (SCULPTFORGE_STORE_BILLING OR SCULPTFORGE_MEMBER_SIGNIN))
+    string(TOLOWER "${CMAKE_OSX_SYSROOT}" _sf_sysroot_l)
+    if(_sf_sysroot_l MATCHES "simulator")
+      set(_sf_sdk_name iphonesimulator)
+      set(_sf_swift_triple "arm64-apple-ios${SF_IOS_DEPLOYMENT_TARGET}-simulator")
+    else()
+      set(_sf_sdk_name iphoneos)
+      set(_sf_swift_triple "arm64-apple-ios${SF_IOS_DEPLOYMENT_TARGET}")
+    endif()
+    execute_process(COMMAND xcrun --sdk ${_sf_sdk_name} --show-sdk-path OUTPUT_VARIABLE _sf_swift_sdk OUTPUT_STRIP_TRAILING_WHITESPACE)
+    execute_process(COMMAND xcrun --find swiftc OUTPUT_VARIABLE _sf_swiftc OUTPUT_STRIP_TRAILING_WHITESPACE)
+    get_filename_component(_sf_swift_lib "${_sf_swiftc}/../../lib/swift/${_sf_sdk_name}" ABSOLUTE)
+    set(_sf_swift_src "")
+    if(SCULPTFORGE_STORE_BILLING)
+      list(APPEND _sf_swift_src ${CMAKE_CURRENT_SOURCE_DIR}/src/app/IosStoreKit.swift)
+    endif()
+    if(SCULPTFORGE_MEMBER_SIGNIN)
+      list(APPEND _sf_swift_src ${CMAKE_CURRENT_SOURCE_DIR}/src/app/IosMemberSignin.swift)
+    endif()
+    set(_sf_swift_lib_a ${CMAKE_CURRENT_BINARY_DIR}/libsf_storekit.a)
+    add_custom_command(OUTPUT ${_sf_swift_lib_a}
+      COMMAND xcrun --sdk ${_sf_sdk_name} swiftc -swift-version 5 -parse-as-library -O -target ${_sf_swift_triple}
+              -sdk ${_sf_swift_sdk} -wmo -module-name sf_ios_membership -c ${_sf_swift_src} -o ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
+      COMMAND xcrun libtool -static -o ${_sf_swift_lib_a} ${CMAKE_CURRENT_BINARY_DIR}/IosStoreKit.o
+      DEPENDS ${_sf_swift_src} VERBATIM COMMENT "Compiling the iPad membership glue (StoreKit 2, member sign-in)")
+    add_custom_target(sf_storekit_swift DEPENDS ${_sf_swift_lib_a})
+    add_library(sf_storekit INTERFACE)
+    add_dependencies(sf_storekit sf_storekit_swift)
+    target_link_libraries(sf_storekit INTERFACE ${_sf_swift_lib_a} "-framework StoreKit" "-framework Foundation" "-framework UIKit" "-framework Security" "-framework CryptoKit"
+                          "-L${_sf_swift_sdk}/usr/lib/swift" "-L${_sf_swift_lib}" "-Wl,-rpath,/usr/lib/swift")
+    target_link_libraries(sculptforge_appshared PUBLIC sf_storekit)
+  endif()
   # The store's billing and the cut-over: on this one file only (app/StoreBilling.h), so the Play and F-Droid builds of one
   # native folder differ by one object.
   set_source_files_properties(src/app/StoreBilling.cpp PROPERTIES COMPILE_DEFINITIONS
@@ -612,6 +649,7 @@ if(SCULPTFORGE_BUILD_APP)
     appealHero ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-lion.png # the launch appeal's picture (PanelLaunchAppeal.cpp; <= 300 KB, LaunchAppeal.h)
     appealHeroCyclops ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/appeal-hero-cyclops.png # its other picture, in turn: fxrtst's Cyclops (their consent: this panel only)
     bustMark ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/bust/bust-256.png # the illustration: About, What's New, support card
+    sourceforgeBadge ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/sourceforge-rising-star-256.png # SourceForge's Rising Star badge, as SourceForge serves it (About; permission in their award notice)
     socialIcons ${CMAKE_CURRENT_SOURCE_DIR}/assets/branding/social/social-icons.png # the community icon strip (Welcome; tools/brand/make_social_icons.py)
     supporters ${CMAKE_CURRENT_SOURCE_DIR}/docs/supporters.txt # Help > About (never empty: it starts with comments)
     foundingMembers ${CMAKE_CURRENT_SOURCE_DIR}/website/founding.json) # Help > About and the membership card
@@ -904,7 +942,7 @@ endif()
 if(SCULPTFORGE_IOS_TESTS)
   file(GLOB SCULPTFORGE_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
   add_executable(sculptforge_tests ${SCULPTFORGE_TEST_SOURCES})
-  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/third_party/tinyexr)
   target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data" SF_TEST_ACTIONS
                                                        SF_EXTERNAL_PAYMENT_LINKS=$<BOOL:${SCULPTFORGE_EXTERNAL_PAYMENT_LINKS}>)
   target_link_libraries(sculptforge_tests PRIVATE sculptforge_core sculptforge_ai sculptforge_phone sculptforge_mcp sculptforge_appshared
@@ -1180,7 +1218,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # tests/test_main.cpp plus every tests/test_*.cpp (add a file to add tests; see tests/TestHarness.h).
   file(GLOB SCULPTFORGE_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_*.cpp)
   add_executable(sculptforge_tests ${SCULPTFORGE_TEST_SOURCES})
-  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests)
+  target_include_directories(sculptforge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tests ${CMAKE_CURRENT_SOURCE_DIR}/third_party/tinyexr)
   target_compile_definitions(sculptforge_tests PRIVATE SF_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data"
                                                        SF_EXTERNAL_PAYMENT_LINKS=$<BOOL:${SCULPTFORGE_EXTERNAL_PAYMENT_LINKS}>)
   if(Python3_EXECUTABLE) # the Maya shelf script as a real Live link client (tests/test_maya_live.cpp)
@@ -1319,6 +1357,7 @@ if(SCULPTFORGE_BUILD_TESTS)
   # Sanitizers job runs it built with ASan + UBSan. Built here too, so it keeps compiling; no ctest entry.
   add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)
   target_link_libraries(sf_fuzz_parsers PRIVATE sculptforge_core sculptforge_appshared sculptforge_ai) # (appshared: the Bench file reader)
+  target_include_directories(sf_fuzz_parsers PRIVATE third_party/tinyexr)
   # Remesh timings per path and stage at the UI defaults (tests/tools/remesh_bench.cpp).
   add_executable(sf_remesh_bench tests/tools/remesh_bench.cpp)
   target_link_libraries(sf_remesh_bench PRIVATE sculptforge_core)
@@ -1565,6 +1604,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     add_test(NAME test_hook_guard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_test_hook.py
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME test_hook_guard_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_test_hook.py --self-test)
+    # Every wall-clock assert in tests/test_*.cpp (the iPad simulator runs them all) goes through timeLimit() or #ifndef SF_IOS.
+    add_test(NAME test_timing_guard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_test_timing.py
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME test_timing_guard_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/check_test_timing.py --self-test)
     # tools/ci/slop_check.py (T0, report-only): a hit and a near miss for each of its six rules, in a throw-away git repository.
     add_test(NAME slop_check COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/slop_check_test.py)
     # scripts/merge-queue.sh refuses a merge or squash that throws away the other side's change (tools/ci/no_revert.py).
@@ -1724,10 +1767,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
-    foreach(size 2k 8k 16k) # frame times of a stroke on a 2K / 16K texture: labels bench + nightly, so T0 and CI never run them
+    foreach(size 2k 8k 16k) # frame times of a stroke on a 2K / 16K texture: labels ui + bench + nightly: GL, so T0, CI, Packages and the nightly never run them
       add_test(NAME texture_16k_frames_${size} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/bench_texture_16k_${size}.sfui
                                                        --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/texture_16k_frames_${size})
-      set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
+      set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "ui;bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
     endforeach()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/held_flyout_(tiles|narrow)\\.sfui$") # (only at 1440 and 2880 / 640 wide, below)

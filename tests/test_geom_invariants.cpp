@@ -637,8 +637,11 @@ void checkKnifeBigStack(float radius) {
         const StackResult old = knifeBigStack(radius, false);
         expect(r.slivers <= old.slivers, "Palette Knife radius %.2f: %zu slivers (the vertex-moving drag: %zu)", radius, r.slivers, old.slivers);
     }
+    expect(r.ms.size() == 5, "Palette Knife radius %.2f: %zu strokes timed", radius, r.ms.size());
+#ifndef SF_IOS // (a wall-clock ratio: the iPad simulator's shared Mac ran the fifth stroke at 4.5x the first, 12-08; the geometry above still runs)
     expect(r.ms.size() == 5 && r.ms.back() < 3.0 * r.ms.front() + 50.0, "Palette Knife radius %.2f: the fifth stroke took %.0f ms, the first %.0f",
            radius, r.ms.back(), r.ms.front());
+#endif
 }
 
 [[maybe_unused]] const bool kKnifeBigRegistered = [] {
@@ -646,9 +649,7 @@ void checkKnifeBigStack(float radius) {
         checkKnifeBigStack(0.3f);
         checkKnifeBigStack(0.7f);
     });
-#ifndef SF_IOS // (a stroke-time ratio: the fifth took 3.9x the first in the iPad simulator on CI, every run; filed for the knife's owner)
     addTest("palette_knife_size200_stack", [] { checkKnifeBigStack(0.95f); }); // (with the vertex-moving drag's run to compare)
-#endif
     return true;
 }();
 
