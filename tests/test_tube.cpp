@@ -20,6 +20,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1130,6 +1131,139 @@ TEST(tube_repeat_turns_flat_pieces_about_the_curve) {
         CHECK((y > 0.14f) != (z > 0.14f));        // exactly one axis carries the width
         CHECK((k % 2 == 0) == (y > z));            // and it alternates (the first copy's wide side faces up)
     }
+}
+
+namespace {
+// The angle (degrees, mod 180) of a flat piece's wide side about the x axis, measured from +y towards +z: the principal axis
+// of copy `k`'s vertices in the y-z plane (the copies lie one after another in `chain`, `each` triangles apiece).
+float wideAngle(const Mesh& chain, size_t k, size_t each) {
+    double my = 0, mz = 0, syy = 0, szz = 0, syz = 0;
+    const size_t a = k * each * 3, b = (k + 1) * each * 3;
+    for (size_t i = a; i < b; ++i) {
+        const vec3& p = chain.positions[chain.triangles[i / 3][i % 3]];
+        my += p.y, mz += p.z;
+    }
+    my /= double(b - a), mz /= double(b - a);
+    for (size_t i = a; i < b; ++i) {
+        const vec3& p = chain.positions[chain.triangles[i / 3][i % 3]];
+        syy += (p.y - my) * (p.y - my), szz += (p.z - mz) * (p.z - mz), syz += (p.y - my) * (p.z - mz);
+    }
+    return float(0.5 * std::atan2(2.0 * syz, syy - szz) * 180.0 / 3.14159265358979);
+}
+bool sameAngle(float a, float b) { // (mod 180: a flat piece looks the same turned half way round)
+    float d = std::fmod(a - b, 180.0f);
+    if (d > 90.0f) d -= 180.0f;
+    if (d < -90.0f) d += 180.0f;
+    return std::abs(d) < 1.5f;
+}
+} // namespace
+
+// Sign convention (written in docs/guide/tube.md): a positive Turn or Twist turns the copies clockwise looking along the
+// curve from its start (right-handed about the curve: from +y towards +z on a curve along +x with up +y). Turn is per copy;
+// Twist is the total over the whole curve, so it does not depend on how many copies there are.
+TEST(tube_repeat_turn_is_per_copy_twist_is_total_and_both_are_clockwise) {
+    Document doc;
+    CommandRegistry reg;
+    Mesh link = makeCube(2, 1.0f); // a flat link: 0.5 long, 0.3 wide, 0.05 thick
+    for (vec3& p : link.positions) p *= vec3(0.5f, 0.3f, 0.05f);
+    link.recomputeAllNormals();
+    doc.replaceActiveMesh(link);
+    const size_t each = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0 2,0,0")}, {"radius", 0.05}, {"curve", true}, {"up", std::string("0,1,0")}}).ok);
+    doc.selectPart(1);
+    const auto lay = [&](double spacing, double turn, double twist) -> Mesh {
+        CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"spacing", spacing}, {"turn", turn}, {"twist", twist}}).ok);
+        Mesh m = doc.partMesh(2); // (the new Part sits right after the curve)
+        CHECK(reg.execute(doc, "undo").ok);
+        return m;
+    };
+    // Turn 30, 4 copies: 0, 30, 60, 90 degrees; the wide side of the first faces up (+y), +30 goes towards +z.
+    Mesh m = lay(1.0, 30.0, 0.0);
+    CHECK(m.triangleCount() == 4 * each);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 30.0f * float(k)));
+    const float first = wideAngle(m, 1, each);
+    CHECK(std::abs(first - 30.0f) < 1.5f); // (+30, not -30: positive is the +y -> +z way)
+    // Negative Turn is the other way: 0, -30, -60, -90.
+    m = lay(1.0, -30.0, 0.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), -30.0f * float(k)));
+    CHECK(std::abs(wideAngle(m, 1, each) + 30.0f) < 1.5f);
+    // Twist 120 over the whole curve, 4 copies: each at the middle of its stretch, 15, 45, 75, 105 (not 0, 30, 60, 90).
+    m = lay(1.0, 0.0, 120.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 30.0f * (float(k) + 0.5f)));
+    // The same Twist with twice the copies is still 120 in all (the last one ends near it); Turn 30 would reach 210.
+    m = lay(0.5, 0.0, 120.0);
+    CHECK(m.triangleCount() == 8 * each);
+    for (size_t k = 0; k < 8; ++k) CHECK(sameAngle(wideAngle(m, k, each), 15.0f * (float(k) + 0.5f)));
+    // Negative Twist turns the other way.
+    m = lay(1.0, 0.0, -120.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), -30.0f * (float(k) + 0.5f)));
+    // Both add up: Turn 30 + Twist 120 = 15, 75, 135, 195 degrees.
+    m = lay(1.0, 30.0, 120.0);
+    for (size_t k = 0; k < 4; ++k) CHECK(sameAngle(wideAngle(m, k, each), 60.0f * float(k) + 15.0f));
+}
+
+// Symmetry X on the curve (a Tube or Curve Part with a mirror copy): the copies are laid along the mirror curve too, each the
+// mirror image of its twin, while the Part follows the curve live (an edit, an undo) and bakes the same way.
+TEST(tube_repeat_symmetry_x_lays_mirrored_copies_on_the_mirror_curve) {
+    Document doc;
+    CommandRegistry reg;
+    Mesh bar = makeCube(2, 1.0f); // a bar 0.6 long, 0.2 across
+    for (vec3& p : bar.positions) p *= vec3(0.6f, 0.2f, 0.2f);
+    bar.recomputeAllNormals();
+    doc.replaceActiveMesh(bar);
+    const size_t barTriangles = doc.mesh.triangleCount();
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("1,0,0 1,0,3")}, {"radius", 0.05}, {"curve", true}, {"symmetry", std::string("x")}}).ok);
+    doc.selectPart(1);
+    CHECK(doc.mesh.tube.mirrorX);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}, {"turn", 25.0}}).ok);
+    const int madeAt = 2;
+    const Mesh& made = doc.partMesh(madeAt);
+    CHECK(made.triangleCount() == 2 * 5 * barTriangles); // 3 / 0.6 = 5 copies on each curve
+    const auto checkSides = [&](const Mesh& m) {
+        // Every vertex has a mirror twin across x = 0 (same y, z), so the whole is symmetric, and both halves are filled.
+        std::map<std::array<long, 3>, int> seen;
+        const auto key = [](const vec3& p) { return std::array<long, 3>{std::lround(p.x * 1000.0f), std::lround(p.y * 1000.0f), std::lround(p.z * 1000.0f)}; };
+        size_t left = 0, right = 0;
+        for (const vec3& p : m.positions) {
+            ++seen[key(p)];
+            (p.x < 0 ? left : right)++;
+        }
+        CHECK(left > 0 && right > 0 && left == right);
+        size_t twins = 0;
+        for (const vec3& p : m.positions) twins += seen.count(key(vec3(-p.x, p.y, p.z))) ? 1 : 0;
+        CHECK(twins == m.positions.size());
+    };
+    checkSides(made);
+    // Outward facing everywhere (the mirrored half is turned inside out again): the signed volume is positive and equals twice one side.
+    const auto volume = [](const Mesh& m) {
+        double v = 0;
+        for (const glm::uvec3& t : m.triangles) v += glm::dot(m.positions[t.x], glm::cross(m.positions[t.y], m.positions[t.z])) / 6.0;
+        return v;
+    };
+    CHECK(volume(made) > 0.0);
+    CHECK(std::abs(volume(made) - 10.0 * volume(doc.partMesh(0))) < 0.02 * volume(made));
+    // Following live: moving a curve point re-lays both sides, and undo takes it back.
+    CHECK(doc.parts[size_t(madeAt)].repeat.curve != 0);
+    const size_t verts = made.vertexCount();
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("2,0,3")}}).ok);
+    CHECK(doc.partMesh(madeAt).vertexCount() == verts);
+    checkSides(doc.partMesh(madeAt));
+    CHECK(doc.parts[size_t(madeAt)].repeat.curve != 0);
+    CHECK(reg.execute(doc, "undo").ok);
+    checkSides(doc.partMesh(madeAt));
+    // Turning symmetry off lays only the curve itself (one side).
+    CHECK(reg.execute(doc, "tube_set", {{"symmetry", std::string("none")}}).ok);
+    CHECK(doc.partMesh(madeAt).triangleCount() == 5 * barTriangles);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partMesh(madeAt).triangleCount() == 10 * barTriangles);
+    // Undoing the repeat takes the whole Part out.
+    const size_t parts = doc.parts.size();
+    CHECK(reg.execute(doc, "undo").ok && doc.parts.size() == parts - 1);
+    // A curve on the plane (x = 0) has no mirror copy: one side only, as the tube itself.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 0.0}, {"position", std::string("0,0,0")}}).ok);
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 1.0}, {"position", std::string("0,0,3")}}).ok);
+    CHECK(reg.execute(doc, "tube_repeat", {{"part", 0.0}}).ok);
+    CHECK(doc.partMesh(2).triangleCount() == 5 * barTriangles);
 }
 
 namespace {
