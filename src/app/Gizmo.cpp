@@ -336,7 +336,8 @@ void App::updateGizmoPivot() {
     if (bySelection && gizmo_.polyLocal) {
         const glm::vec3 n = polySelectionNormal(doc_.polySelection, doc_.mesh);
         if (glm::length(n) > 0.5f) {
-            const glm::vec3 w = glm::mat3(doc_.activePartInfo().transform) * n;
+            const glm::mat3 lin(doc_.activePartInfo().transform);
+            const glm::vec3 w = glm::determinant(lin) != 0.0f ? glm::transpose(glm::inverse(lin)) * n : n; // (a normal turns with the inverse transpose)
             if (glm::length(w) > 1e-6f) {
                 gizmo_.selFrame = frameFromNormal(w);
                 gizmo_.selFrameOn = true;
@@ -406,7 +407,7 @@ void App::snapGizmoPivot(const RayHit& hit, int part) {
 
 glm::mat3 App::gizmoRestFrame() const {
     if (gizmo_.orientSurface) return gizmo_.frame;
-    return polyMode_ && gizmo_.selFrameOn && !doc_.polySelection.empty() ? gizmo_.selFrame : glm::mat3(1.0f);
+    return polyMode_ && gizmo_.polyLocal && gizmo_.selFrameOn && !doc_.polySelection.empty() ? gizmo_.selFrame : glm::mat3(1.0f);
 }
 
 glm::mat3 App::gizmoFrame() const {
