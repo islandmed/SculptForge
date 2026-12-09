@@ -7512,12 +7512,14 @@ constexpr Entry kTraditionalChinese[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "符合視圖亮度"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "陰影會減少光線，因此靜態影像會比視圖更暗。開啟：提升亮度，使影像的平均亮度與視圖所顯示的一致。關閉：完全保留陰影呈現出的原樣。"},
-    {"Your first 7 days are free",
-     "前 7 天免費"},
-    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your App Store account settings.",
-     "免費試用所有功能 7 天。之後可加入 SculptForge 會員繼續使用。會員還可以投票決定我們接下來要開發的內容。你可以隨時在 App Store 帳號設定中管理或取消。"},
-    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your Google Play account settings.",
-     "免費試用所有功能 7 天。之後可加入 SculptForge 會員繼續使用。會員還可以投票決定我們接下來要開發的內容。你可以隨時在 Google Play 帳號設定中管理或取消。"},
+    {"Your first %d days are free",
+     "你的前 %d 天免費"},
+    {"Try everything free for %d days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your %s account settings.",
+     "免費試用所有功能 %d 天。之後可以繼續使用 SculptForge 會員。會員還可以投票決定我們接下來要開發什麼。你可以隨時在 %s 帳號設定中管理或取消。"},
+    {"SculptForge membership",
+     "SculptForge 會員"},
+    {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
+     "透過 %s 繼續使用 SculptForge 會員。會員還可以投票決定我們接下來要開發什麼。你可以隨時在對應的帳號設定中管理或取消。"},
 };
 
 } // namespace

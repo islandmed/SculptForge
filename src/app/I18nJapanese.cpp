@@ -8734,12 +8734,14 @@ constexpr Entry kJapanese[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "ビューの明るさに合わせる"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "影によって光が減るため、静止画はビューより暗くなります。オン：画像の平均がビューの表示に合うよう明るさを持ち上げます。オフ：影がかかったままの状態にします。"},
-    {"Your first 7 days are free",
-     "最初の7日間は無料です"},
-    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your App Store account settings.",
-     "7日間すべて無料で試せます。その後はSculptForgeメンバーシップで続けて使えます。メンバーは、次に開発する機能への投票にも参加できます。App Storeのアカウント設定から、いつでも管理やキャンセルができます。"},
-    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your Google Play account settings.",
-     "7日間すべて無料で試せます。その後はSculptForgeメンバーシップで続けて使えます。メンバーは、次に開発する機能への投票にも参加できます。Google Playのアカウント設定から、いつでも管理やキャンセルができます。"},
+    {"Your first %d days are free",
+     "最初の%d日間は無料です"},
+    {"Try everything free for %d days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your %s account settings.",
+     "%d日間はすべて無料でお試しいただけます。その後はSculptForgeメンバーシップで引き続きご利用いただけます。メンバーは、次に何を作るかの投票にも参加できます。%sのアカウント設定から、いつでも管理や解約ができます。"},
+    {"SculptForge membership",
+     "SculptForgeメンバーシップ"},
+    {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
+     "%s経由でSculptForgeメンバーシップを継続できます。メンバーは、次に何を作るかの投票にも参加できます。そちらのアカウント設定から、いつでも管理や解約ができます。"},
 };
 
 } // namespace

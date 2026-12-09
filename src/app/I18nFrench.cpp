@@ -8966,12 +8966,14 @@ constexpr Entry kFrench[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Même luminosité que la vue"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Les ombres retirent de la lumière, donc une image fixe est plus sombre que la vue. Activé : la luminosité est relevée pour que l'image corresponde en moyenne à ce qu'affiche la vue. Désactivé : exactement telle que les ombres la laissent."},
-    {"Your first 7 days are free",
-     "Vos 7 premiers jours sont gratuits"},
-    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your App Store account settings.",
-     "Essayez tout gratuitement pendant 7 jours. Ensuite, continuez avec un abonnement SculptForge. Les membres peuvent aussi voter pour ce que nous développons ensuite. Vous pouvez le gérer ou l'annuler à tout moment dans les réglages de votre compte App Store."},
-    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your Google Play account settings.",
-     "Essayez tout gratuitement pendant 7 jours. Ensuite, continuez avec un abonnement SculptForge. Les membres peuvent aussi voter pour ce que nous développons ensuite. Vous pouvez le gérer ou l'annuler à tout moment dans les paramètres de votre compte Google Play."},
+    {"Your first %d days are free",
+     "Vos %d premiers jours sont gratuits"},
+    {"Try everything free for %d days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your %s account settings.",
+     "Essayez tout gratuitement pendant %d jours. Ensuite, continuez avec une adhésion SculptForge. Les membres peuvent aussi voter pour ce que nous développerons ensuite. Vous pouvez la gérer ou l'annuler à tout moment dans les paramètres de votre compte %s."},
+    {"SculptForge membership",
+     "Adhésion SculptForge"},
+    {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
+     "Continuez avec une adhésion SculptForge via %s. Les membres peuvent aussi voter pour ce que nous développerons ensuite. Vous pouvez y gérer ou annuler votre adhésion à tout moment dans les paramètres de votre compte."},
 };
 
 } // namespace

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <iterator>
 #include <string>
 
@@ -111,25 +112,43 @@ constexpr TourSlide kSlides[] = {
      nullptr, nullptr},
 };
 // A store build never names the website's membership (Support.h kSiteMembershipShown). One that sells through the store
-// (the iPad, Google Play) closes on its free trial instead: the same words the store's own screen says, no price and no way
-// to buy from here. A store build without billing ends before that slide.
+// (the iPad, Google Play) closes on a stop of its own with no price and no way to buy from here: the free trial when the
+// store's snapshot carries one (a trial is once per person and the store decides who gets it, so never assumed), else a
+// plain membership stop. A store build without billing ends before that slide.
 constexpr int kCommonSlides = int(std::size(kSlides)) - 1; // (all but the membership slide)
-bool closesOnTrial() { return !kSiteMembershipShown && storebilling::enabled(); }
-int slideCount() { return kCommonSlides + (kSiteMembershipShown || closesOnTrial() ? 1 : 0); }
-TourSlide slideAt(int k) {
+bool storeCloses() { return !kSiteMembershipShown && storebilling::enabled(); }
+int slideCount() { return kCommonSlides + (kSiteMembershipShown || storeCloses() ? 1 : 0); }
+std::string formatted(const char* format, int days, const char* store) {
+    char out[768];
+    std::snprintf(out, sizeof out, format, days, store);
+    return out;
+}
+// Slide k. A store build's last stop is made here: `trialDays` is the offer the store reports (0: none for this person), and
+// the two strings hold its text for as long as the caller uses the slide.
+TourSlide slideAt(int k, int trialDays, std::string& title, std::string& text) {
     k = std::clamp(k, 0, slideCount() - 1);
-    if (k == kCommonSlides && closesOnTrial()) {
-        TourSlide t{"trial", tr("Your first 7 days are free"), "", nullptr, nullptr, nullptr};
+    if (k != kCommonSlides || !storeCloses()) return kSlides[k];
 #ifdef __ANDROID__
-        t.text = tr("Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a "
-                    "vote on what we build next. You can manage or cancel it any time in your Google Play account settings.");
+    const char* store = "Google Play";
 #else
-        t.text = tr("Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a "
-                    "vote on what we build next. You can manage or cancel it any time in your App Store account settings.");
+    const char* store = "App Store";
 #endif
-        return t;
+    if (trialDays > 0) {
+        title = formatted(tr("Your first %d days are free"), trialDays, store);
+        text = formatted(tr("Try everything free for %d days. After that, continue with a SculptForge membership. Members "
+                            "also get a vote on what we build next. You can manage or cancel it any time in your %s account "
+                            "settings."),
+                         trialDays, store);
+    } else {
+        title = tr("SculptForge membership");
+        char out[768];
+        std::snprintf(out, sizeof out,
+                      tr("Continue with a SculptForge membership through %s. Members also get a vote on what we build next. "
+                         "You can manage or cancel it any time in your account settings there."),
+                      store);
+        text = out;
     }
-    return kSlides[k];
+    return {"trial", title.c_str(), "", text.c_str(), nullptr, nullptr};
 }
 
 // ---- Look (owner 12-08, designer pass): one accent, a ring on the panel the slide is about, dots, a short fade. ----
@@ -238,7 +257,8 @@ void App::closeQuickTour() {
 }
 
 void App::quickTourShowMe(int slide) {
-    const TourSlide s = slideAt(slide);
+    std::string t1, t2;
+    const TourSlide s = slideAt(slide, 0, t1, t2);
     if (!s.action) return;
     quickTourAside_ = true; // out of the way: a small "Back to the tour" bar instead
     if (s.section) {
@@ -292,7 +312,9 @@ void App::drawQuickTour() {
     if (!quickTourOpen_) return;
     const int kSlideCount = slideCount(); // (at run time: a store build's last slide depends on its billing)
     const int i = std::clamp(quickTourSlide_, 0, kSlideCount - 1);
-    const TourSlide slide = slideAt(i);
+    const int trialDays = std::max(store::trialDays(storeSnap_.trialMonthly), store::trialDays(storeSnap_.trialYearly));
+    std::string trialTitle, trialText;
+    const TourSlide slide = slideAt(i, trialDays, trialTitle, trialText);
     const bool last = i == kSlideCount - 1;
     // On a finger screen the 3D view can be a narrow column between the shelves (an upright phone): the slide uses the screen
     // inside its safe area instead (the waiting bar below is first-load-popups' App::beginNote).
@@ -377,8 +399,9 @@ void App::drawQuickTour() {
         // held sideways) gives the picture only what is left of the height.
         const float line = ImGui::GetTextLineHeightWithSpacing();
         float box = 0.0f;
+        std::string boxTitle, boxText;
         for (int k = 0; k < kSlideCount; ++k)
-            box = std::max(box, ImGui::CalcTextSize(slideAt(k).text, nullptr, false, iw).y +
+            box = std::max(box, ImGui::CalcTextSize(slideAt(k, trialDays, boxTitle, boxText).text, nullptr, false, iw).y +
                                     (k == kSlideCount - 1 && kSiteMembershipShown ? line : 0.0f));
         // What is left of the height after the buttons and titles: the picture takes what it can, and on a very short
         // screen the text scrolls in its own box instead of pushing Show me and Next off the bottom.
@@ -436,7 +459,8 @@ void App::drawQuickTour() {
         ImGui::SetWindowFontScale(compact ? 1.1f : narrow ? 1.4f : 1.7f);
         // The longest title sets the room (a phone wraps the long ones), so Next stays where it is on every slide.
         float titleH = 0.0f;
-        for (int k = 0; k < kSlideCount && !compact; ++k) titleH = std::max(titleH, ImGui::CalcTextSize(slideAt(k).title, nullptr, false, iw).y);
+        for (int k = 0; k < kSlideCount && !compact; ++k)
+            titleH = std::max(titleH, ImGui::CalcTextSize(slideAt(k, trialDays, boxTitle, boxText).title, nullptr, false, iw).y);
         const float titleTop = ImGui::GetCursorPosY();
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(slide.title);

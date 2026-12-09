@@ -2132,6 +2132,10 @@ if(SCULPTFORGE_BUILD_TESTS)
                --size 1280x900 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_quick_tour_trial)
       set_tests_properties(ui_store_quick_tour_trial PROPERTIES ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+      add_test(NAME ui_store_quick_tour_trial_used COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/quick_tour_trial_used.sfui
+               --size 1280x900 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_quick_tour_trial_used)
+      set_tests_properties(ui_store_quick_tour_trial_used PROPERTIES ENVIRONMENT
+                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
     endif()
     # The members' APK's gate (member sign-in alone, the desktop stand-in service), and nothing of the code or the token in the
     # log or the shots (tests/store_build/check_signin_log.py runs tests/ui/store/member_signin_gate.sfui).
