@@ -20,6 +20,20 @@ click "Next##quicktour"
 expect_value quick_tour_slide == 4
 expect_value quick_tour_outside_px == 0
 shot quick-tour-touch-4
+# Show me opens the Tool palette, which fills an upright phone: ONE tap on Back to the tour returns to the slide (it used to close the
+# palette first; artist-qa 12-08).
+click "Back##quicktour"
+click "Back##quicktour"
+expect_value quick_tour_slide == 2
+click "Show me##quicktour"
+wait_idle 10
+expect_value quick_tour_aside == 1
+touch_tap "Back to the tour##quicktour"
+wait_idle 10
+expect_value quick_tour_aside == 0
+expect_value right_tray_open == 0
+click "Next##quicktour"
+click "Next##quicktour"
 click "Next##quicktour"
 click "Next##quicktour"
 click "Next##quicktour"

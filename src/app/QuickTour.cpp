@@ -13,6 +13,7 @@
 
 #include <IconsLucide.h>
 #include <imgui.h>
+#include <imgui_internal.h> // (ClosePopupsExceptModals)
 
 #include <algorithm>
 #include <cmath>
@@ -203,14 +204,30 @@ void App::drawQuickTour() {
             ui::RoleStrip(theme::Role::Learn);
             ImGui::TextWrapped(tr("Quick tour %d / %d: %s"), i + 1, kSlideCount, slide.title);
             const ImVec2 btn(0.0f, ui::TouchHit(0.0f));
-            if (ImGui::Button(tr("Back to the tour##quicktour"), btn)) quickTourAside_ = false;
+            // Show me can leave the palette's dropdown open (a phone: no tray to show it in); ImGui lets no other window's button
+            // take a press while a popup is open and closes the popup instead, so the first tap on these buttons would only close
+            // the palette. Taking the press by the button's rectangle makes that one tap do both.
+            const bool popupOpen = !dropdown_.empty();
+            auto tapped = [&](bool clicked) {
+                const bool pressedBlocked = !clicked && popupOpen && ImGui::IsMouseClicked(0) &&
+                                            ImGui::IsMouseHoveringRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+                if ((clicked || pressedBlocked) && popupOpen) {
+                    dropdown_.clear();
+                    ImGui::ClosePopupsExceptModals();
+                }
+                return clicked || pressedBlocked;
+            };
+            if (tapped(ImGui::Button(tr("Back to the tour##quicktour"), btn))) {
+                quickTourAside_ = false;
+                if (shell_.narrow) setTrayOpen(true, false); // (an upright phone: the palette covers the screen)
+            }
             sameLineFit(tr("Next##quicktour.aside"));
-            if (ImGui::Button(tr("Next##quicktour.aside"), btn)) {
+            if (tapped(ImGui::Button(tr("Next##quicktour.aside"), btn))) {
                 quickTourSlide_ = std::min(i + 1, kSlideCount - 1);
                 quickTourAside_ = false;
             }
             sameLineFit(tr("Close##quicktour.aside"));
-            if (ui::DismissButton(tr("Close##quicktour.aside"))) closeQuickTour();
+            if (tapped(ui::DismissButton(tr("Close##quicktour.aside")))) closeQuickTour();
         }
         endNote();
         return;
