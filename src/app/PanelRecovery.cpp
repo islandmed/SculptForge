@@ -207,7 +207,8 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
 
         // What was saved: a small picture, the project's name, when.
         {
-            const float th = (compact ? 40.0f : narrow ? 72.0f : 88.0f) * s;
+            // The picture is as tall as the three text lines (a phone's time takes two); the box grows with it.
+            const float th = std::max((compact ? 40.0f : narrow ? 72.0f : 88.0f) * s, narrow ? 3.0f * ImGui::GetTextLineHeightWithSpacing() : 0.0f);
             const float ip = (compact ? 6.0f : 10.0f) * s;
             const ImVec2 at = ImGui::GetCursorScreenPos();
             const ImVec2 b(at.x + iw, at.y + th + 2.0f * ip);
@@ -241,9 +242,10 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
             const bool twoLines = ImGui::CalcTextSize(when.c_str()).x > tw; // a phone: the time, then how long ago, on their own lines
             const std::string name = recovery_.name.empty() ? std::string(tr("Untitled sculpt")) : recovery_.name;
             const float line = ImGui::GetTextLineHeightWithSpacing();
-            const float blockH = line * (twoLines ? 3.0f : 2.0f) + (compact ? 0.0f : line * 0.9f);
+            const bool header = !compact && !(narrow && twoLines); // (a phone's two-line time leaves no room for the small header)
+            const float blockH = line * (twoLines ? 3.0f : 2.0f) + (header ? line * 0.9f : 0.0f);
             float y = t0.y + std::max(0.0f, (th - blockH) * 0.5f);
-            if (!compact) {
+            if (header) {
                 if (fontSmall_) ImGui::PushFont(fontSmall_);
                 dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(tx, y), ImGui::GetColorU32(withAlpha(ink, 0.9f)),
                             tr("Your last autosave"));
@@ -290,14 +292,14 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
             ImGui::PopStyleVar();
             return hit;
         };
-        const bool sideBySide = compact && !narrow;
+        const bool sideBySide = compact && sc.w > sc.h; // (a phone held sideways; upright the buttons stack, however short the view)
         const float restoreW = sideBySide ? std::floor((iw - st.ItemSpacing.x) * 0.6f) : iw;
         if (pill(tr(ICON_LC_HISTORY "  Restore my work##recovery"), true, false, restoreW)) choice = Restore;
         recovery_.buttonH = ImGui::GetItemRectSize().y;
         if (sideBySide) ImGui::SameLine();
         if (pill(tr("Start fresh##recovery"), false, false, sideBySide ? iw - restoreW - st.ItemSpacing.x : iw)) choice = Fresh;
         ImGui::PopStyleVar(2);
-        if (!compact) {
+        if (!compact && !(narrow && recovery_.details)) {
             ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.6f));
             ImGui::TextWrapped("%s", tr("Start fresh keeps the autosave until you next save or quit, so nothing is lost."));
             if (!touchLayout()) ImGui::TextWrapped("%s", tr("Enter restores. Esc starts fresh."));
@@ -308,42 +310,63 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
         ImGui::Dummy(ImVec2(0.0f, 2.0f * s));
 
         // Quiet links, wrapping onto a second row when they do not fit: Details, the log folder, Copy log, then where to tell us.
+        // A phone (narrow or short) keeps only Details in view; the rest of the links come with it, below the details.
+        const bool fold = narrow || compact;
         const float linkH = std::max(touchLayout() ? ui::kMinTouchTarget : 0.0f, ImGui::GetFrameHeight());
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 99.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::max(st.FramePadding.x, 10.0f * s), std::max(st.FramePadding.y, (linkH - ImGui::GetFontSize()) * 0.5f)));
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Text, ink);
-        const float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
         bool firstLink = true;
+        auto linkStyle = [&](bool on) {
+            if (on) {
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 99.0f);
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::max(st.FramePadding.x, 10.0f * s), std::max(st.FramePadding.y, (linkH - ImGui::GetFontSize()) * 0.5f)));
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+                ImGui::PushStyleColor(ImGuiCol_Text, ink);
+                firstLink = true;
+            } else {
+                ImGui::PopStyleColor(2);
+                ImGui::PopStyleVar(2);
+            }
+        };
         auto link = [&](const std::string& label) {
+            const float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
             const float bw = ImGui::CalcTextSize(label.c_str(), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
             if (!firstLink && ImGui::GetItemRectMax().x + st.ItemSpacing.x + bw <= rightEdge) ImGui::SameLine();
             firstLink = false;
             return ImGui::Button(label.c_str(), ImVec2(bw, 0.0f));
         };
         const bool hasDetails = recovery_.previous.crashed || recovery_.previous.leftNote;
+        auto logLinks = [&]() {
+            if (link(std::string(ICON_LC_FOLDER_OPEN "  ") + tr("Show log folder") + "##recovery")) {
+                const std::string url = crashlog::folderUrl();
+                if (url.empty()) status_ = "There is no log file (the user data folder couldn't be written).";
+                else if (!sf::dialogs::openUrl(url.c_str())) status_ = "The log is " + crashlog::path() + " (couldn't open its folder: " + SDL_GetError() + ")";
+            }
+            const bool copied = ImGui::GetTime() - recovery_.copiedAt < 2.0;
+            if (link(std::string(ICON_LC_COPY "  ") + (copied ? tr("Copied") : tr("Copy log")) + "##recovery")) {
+                const std::string text = crashlog::previousTail(60);
+                if (text.empty()) status_ = "There is no log file to copy.";
+                else {
+                    SDL_SetClipboardText(text.c_str());
+                    recovery_.copiedAt = ImGui::GetTime();
+                    redrawIn(2.05);
+                }
+            }
+            if (link(std::string(ICON_LC_CIRCLE_ALERT "  ") + tr("Report it") + "##recovery")) sf::dialogs::openUrl(kIssuesUrl);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens the issue tracker on GitHub in your browser."));
+            if (link(std::string(ICON_LC_MESSAGE_CIRCLE "  ") + tr("Ask on Discord") + "##recovery")) openDiscordPage();
+        };
+        linkStyle(true);
         if (link(std::string(recovery_.details ? ICON_LC_CHEVRON_UP : ICON_LC_CHEVRON_DOWN) + "  " + tr("Details") + "##recovery"))
             recovery_.details = !recovery_.details;
-        if (link(std::string(ICON_LC_FOLDER_OPEN "  ") + tr("Show log folder") + "##recovery")) {
-            const std::string url = crashlog::folderUrl();
-            if (url.empty()) status_ = "There is no log file (the user data folder couldn't be written).";
-            else if (!sf::dialogs::openUrl(url.c_str())) status_ = "The log is " + crashlog::path() + " (couldn't open its folder: " + SDL_GetError() + ")";
+        if (!fold) logLinks();
+        linkStyle(false);
+        // A short, wide screen (a phone held sideways): the privacy line shares the Details row, so it stays in view.
+        const bool privacyBeside = compact && sc.w > sc.h && !recovery_.details;
+        if (privacyBeside) {
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.58f));
+            ImGui::TextWrapped(ICON_LC_LOCK "  %s", tr("Nothing is sent anywhere. The log stays on this computer unless you copy or attach it yourself."));
+            ImGui::PopStyleColor();
         }
-        const bool copied = ImGui::GetTime() - recovery_.copiedAt < 2.0;
-        if (link(std::string(ICON_LC_COPY "  ") + (copied ? tr("Copied") : tr("Copy log")) + "##recovery")) {
-            const std::string text = crashlog::previousTail(60);
-            if (text.empty()) status_ = "There is no log file to copy.";
-            else {
-                SDL_SetClipboardText(text.c_str());
-                recovery_.copiedAt = ImGui::GetTime();
-                redrawIn(2.05);
-            }
-        }
-        if (link(std::string(ICON_LC_CIRCLE_ALERT "  ") + tr("Report it") + "##recovery")) sf::dialogs::openUrl(kIssuesUrl);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens the issue tracker on GitHub in your browser."));
-        if (link(std::string(ICON_LC_MESSAGE_CIRCLE "  ") + tr("Ask on Discord") + "##recovery")) openDiscordPage();
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar(2);
 
         if (recovery_.details) {
             const crashlog::PreviousSession& p = recovery_.previous;
@@ -357,7 +380,7 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
                     ImGui::PushTextWrapPos(0.0f);
                     ImGui::TextDisabled("%s", label);
                     ImGui::PopTextWrapPos();
-                    ImGui::SameLine(0.0f, 6.0f * s);
+                    if (!narrow) ImGui::SameLine(0.0f, 6.0f * s); // (a phone: the label on top, so a long one cannot squeeze the value)
                     ImGui::TextWrapped("%s", value.c_str());
                 };
                 if (!hasDetails) {
@@ -376,11 +399,18 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
             ImGui::PopStyleVar(2);
             ImGui::PopStyleColor();
         }
+        if (fold && recovery_.details) {
+            linkStyle(true);
+            logLinks();
+            linkStyle(false);
+        }
 
-        ImGui::Dummy(ImVec2(0.0f, 4.0f * s));
-        ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.58f));
-        ImGui::TextWrapped(ICON_LC_LOCK "  %s", tr("Nothing is sent anywhere. The log stays on this computer unless you copy or attach it yourself."));
-        ImGui::PopStyleColor();
+        if (!privacyBeside) {
+            ImGui::Dummy(ImVec2(0.0f, 4.0f * s));
+            ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.58f));
+            ImGui::TextWrapped(ICON_LC_LOCK "  %s", tr("Nothing is sent anywhere. The log stays on this computer unless you copy or attach it yourself."));
+            ImGui::PopStyleColor();
+        }
 
         // Keys: Enter restores (it is the focused button), Escape starts fresh (the autosave stays, so nothing is lost).
         if (choice == None && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
