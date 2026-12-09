@@ -191,6 +191,9 @@ void App::drawQuickTour() {
     const int i = std::clamp(quickTourSlide_, 0, kSlideCount - 1);
     const TourSlide& slide = kSlides[i];
     const bool last = i == kSlideCount - 1;
+    // On a finger screen the 3D view can be a narrow column between the shelves (an upright phone): the slide uses the screen
+    // inside its safe area instead (the waiting bar below is first-load-popups' App::beginNote).
+    const CanvasRect sc = touchLayout() ? safeRect() : c;
     if (quickTourAside_) {
         // "Show me" opened a panel: the tour waits as a small bar along the bottom of the view.
         ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
@@ -218,9 +221,9 @@ void App::drawQuickTour() {
         ImGui::End();
         return;
     }
-    const float w = std::min(680.0f * s, c.w - 32.0f * s);
+    const float w = std::min(680.0f * s, sc.w - std::min(32.0f * s, sc.w * 0.08f)); // (a phone keeps 92 % of its width)
     // The top stays put and every slide is as tall (a fixed picture band and text box), so Next doesn't move.
-    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + std::max(16.0f * s, c.h * 0.08f)), ImGuiCond_Appearing,
+    ImGui::SetNextWindowPos(ImVec2(sc.x + sc.w * 0.5f, sc.y + std::max(16.0f * s, sc.h * 0.08f)), ImGuiCond_Appearing,
                             ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
     bool open = true;
@@ -242,7 +245,9 @@ void App::drawQuickTour() {
                                     (k == kSlideCount - 1 && kSiteMembershipShown ? line : 0.0f));
         // What is left of the height after the buttons and titles: the picture takes what it can, and on a very short
         // screen the text scrolls in its own box instead of pushing Show me and Next off the bottom.
-        const float avail = c.h * 0.96f - std::max(16.0f * s, c.h * 0.08f) - 9.0f * line;
+        // (the height around them is measured from the frame before: a wrapped title or an extra button row takes more)
+        static float chrome = 0.0f;
+        const float avail = sc.h * 0.96f - std::max(16.0f * s, sc.h * 0.08f) - (chrome > 0.0f ? chrome : 9.0f * line);
         float band = std::floor(std::max(std::min({iw * 0.577f, 360.0f * s, avail - box}), 0.0f));
         if (band < 48.0f * s) band = 0.0f;
         const float textH = std::max(std::min(box, avail - band), 3.0f * line);
@@ -260,7 +265,7 @@ void App::drawQuickTour() {
         ImGui::TextDisabled("%d / %d", i + 1, kSlideCount);
         ImGui::SameLine();
         if (fontBold_) ImGui::PushFont(fontBold_);
-        ImGui::TextUnformatted(slide.title);
+        ImGui::TextWrapped("%s", slide.title);
         if (fontBold_) ImGui::PopFont();
         ImGui::Spacing();
         ImGui::BeginChild("##quicktour.text", ImVec2(0.0f, textH), false, ImGuiWindowFlags_NoNav);
@@ -274,12 +279,20 @@ void App::drawQuickTour() {
         ImGui::Separator();
         ImGui::Spacing();
         const ImVec4 accent = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+        const ImGuiStyle& st = ImGui::GetStyle();
+        // The next button goes beside the last item when it fits the window (w: its width), else on a new row.
+        auto beside = [&](float w) {
+            return ImGui::GetItemRectMax().x + st.ItemSpacing.x + w <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        };
         if (last && kSiteMembershipShown) {
             ImGui::PushStyleColor(ImGuiCol_Button, accent);
-            if (ImGui::Button(tr(ICON_LC_HEART "  See memberships##quicktour"))) openSupportPage("quick-tour");
+            const char* see = tr(ICON_LC_HEART "  See memberships##quicktour");
+            if (ImGui::Button(see, ImVec2(std::min(ImGui::CalcTextSize(see, nullptr, true).x + 2.0f * st.FramePadding.x,
+                                                   ImGui::GetContentRegionAvail().x), 0.0f)))
+                openSupportPage("quick-tour");
             ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens sculptforge.app/support.html in your browser."));
-            ImGui::SameLine();
+            if (beside(ImGui::CalcTextSize("Maybe later").x + 2.0f * st.FramePadding.x + 24.0f * s)) ImGui::SameLine();
             if (ui::DismissButton(tr("Maybe later##quicktour"))) closeQuickTour(); // and it never comes back by itself
         } else if (slide.action) {
             ImGui::PushStyleColor(ImGuiCol_Button, accent);
@@ -288,11 +301,14 @@ void App::drawQuickTour() {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens it in SculptForge; the tour waits at the bottom."));
         }
         // Back and Next at the right.
-        const ImGuiStyle& st = ImGui::GetStyle();
         const char* next = last ? "Done##quicktour" : "Next##quicktour";
         const float bw = ImGui::CalcTextSize("Back").x + ImGui::CalcTextSize(last ? "Done" : "Next").x + 4.0f * st.FramePadding.x +
                          st.ItemSpacing.x;
-        ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - bw));
+        const float contentRight = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        if (ImGui::GetItemRectMax().x + st.ItemSpacing.x + bw > contentRight) // (a narrow screen: Back and Next take their own row)
+            ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - bw));
+        else
+            ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - bw));
         ImGui::BeginDisabled(i == 0);
         if (ImGui::Button(tr("Back##quicktour"))) quickTourSlide_ = i - 1;
         ImGui::EndDisabled();
@@ -301,6 +317,7 @@ void App::drawQuickTour() {
             if (last) closeQuickTour();
             else quickTourSlide_ = i + 1;
         }
+        chrome = ImGui::GetCursorPosY() + st.WindowPadding.y - band - textH; // what the picture and the text box don't take
         if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) && ImGui::IsWindowFocused() && !last) quickTourSlide_ = i + 1;
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) && ImGui::IsWindowFocused() && i > 0) quickTourSlide_ = i - 1;
     }

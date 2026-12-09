@@ -2545,6 +2545,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Back and Next reachable, on the tallest slide too.
     sculptforge_ui_test(quick_tour_phone_portrait hidpi/quick_tour_phone --size 1080x2400)
     sculptforge_ui_test(quick_tour_phone_landscape hidpi/quick_tour_phone --size 2400x1080)
+    sculptforge_ui_test(quick_tour_touch hidpi/quick_tour_touch --size 390x844)
     # The welcome with a finger only (touch taps, Android's Back, safe-area insets), both ways up, two phone densities, and a
     # swipe that scrolls it in landscape: its X and Close whole and one tap closes (Hameron, Pixel, 11-13).
     sculptforge_ui_test(welcome_touch_portrait hidpi/welcome_touch --size 1080x2400)
