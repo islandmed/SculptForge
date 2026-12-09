@@ -140,7 +140,7 @@
 //                            last_stroke_x / last_stroke_y (window px of where the last stroke landed; -1: none),
 //                            last_stroke_off_centre_px (the same from the free area's middle; -1: none),
 //                            model_side_clear (px between the model's projected box and the 3D view's nearer side, < 0: cut off),
-//                            welcome_open (the first-run welcome shown), welcome_outside_px (how far its window sticks out of
+//                            quick_tour_outside_px (the same for the quick tour slide), welcome_open (the first-run welcome shown), welcome_outside_px (how far its window sticks out of
 //                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_overflow_px (how far its
 //                            content runs past its right edge), new_look_card_open (the one-time
 //                            "SculptForge has a new look" card),
@@ -1948,6 +1948,14 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "featured_watch_requests") return double(app_.featuredWatchRequests_);
     // Help > Quick tour (QuickTour.cpp): open, the slide (1-based), waiting aside after Show me, the one offer.
     if (name == "quick_tour_open") return app_.quickTourOpen_ ? 1.0 : 0.0;
+    if (name == "quick_tour_outside_px") { // how far the slide's window sticks out of the screen (its buttons must stay reachable)
+        const ImGuiWindow* w = ImGui::FindWindowByName("New to SculptForge? A quick tour##quicktour");
+        if (!w || !w->WasActive) return -1.0;
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        const double out = std::max({double(-w->Pos.x), double(-w->Pos.y), double(w->Pos.x + w->Size.x - screen.x),
+                                     double(w->Pos.y + w->Size.y - screen.y), 0.0});
+        return std::ceil(out - 0.5);
+    }
     if (name == "quick_tour_slide") return double(app_.quickTourSlide_ + 1);
     if (name == "quick_tour_aside") return app_.quickTourAside_ ? 1.0 : 0.0;
     if (name == "quick_tour_offer") return app_.quickTourOffer_ ? 1.0 : 0.0;

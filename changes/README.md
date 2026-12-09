@@ -10,6 +10,7 @@ never touch the same file, so release notes never conflict. `scripts/release.sh 
 ---
 whats_new: **Gizmo size**: **Draw > Camera > Gizmo size** sets Small, Medium or Large.
 highlight: Corner axes in three sizes
+tour: none (a setting, no slide)
 added: **Gizmo size** (Draw > Camera): the corner axes come in Small, Medium (as before, the default) and Large,
   on top of the UI scale. Saved in the preferences.
 testers:
@@ -27,6 +28,7 @@ Anything after the front matter is for reviewers and is not copied anywhere.
 | `testers` | the #testers checklist (`assemble_notes.py X.Y.Z --testers`) | what to try, where, what "good" looks like |
 | `member_request` | `true`: the What's New bullets end *Requested by a member*, the highlights "(requested by a member)" | a change a member asked for (Member Requests); `assemble_notes.py X.Y.Z --member-requests` counts them for latest.json's `support.member_requests_this_release` |
 | `member_credit` | the member's @handle (or short name) beside that tag | **only if the member opted in to being credited**; never otherwise. Accepted and kept for the maintainers; the notes tool prints no names, public text stays generic |
+| `tour` | the quick tour slide it changes | **required with `whats_new` or `highlight`:** a slide id from `tools/release/tour_slides.txt` (`remesh`, `masking`, `texturing`...; you edit that slide in `src/app/QuickTour.cpp` and `docs/guide/quick-tour.md` in the same branch) or `none (reason)`. `ctest -R tour_check` and the release preflight refuse a note without it and print the slide names |
 | `queue` | the idea this change ships | **for a feature someone asked for:** the queue row it finishes, as a Discord post id (the number at the end of the idea's link) or `#137` for a GitHub issue, nothing else: the release prints it as `<!-- queue: ... -->` on the first added/changed/fixed entry of the public CHANGELOG, so never a name or a title (the parser refuses those). The release's ship-sync step moves that idea to Shipped (queue page, Discord post). No token and no `#N` = a person has to move it by hand |
 
 Every key may repeat. A value continues on the next lines indented by two spaces; each `testers` item starts with

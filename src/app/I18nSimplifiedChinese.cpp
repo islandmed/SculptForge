@@ -1605,10 +1605,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "about ten minutes.",
      "给完全新手的分步教程：从默认球体做出可爱的猫头鹰头部，上色并渲染，约十分钟完成。"},
     {"Quick tour", "快速导览"},
-    {"Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, levels, "
-     "masking, cut, brushes and baking are, each with a Show me button.",
-     "给熟悉其他软件的雕刻者的十张简短幻灯片：重新网格化、动态拓扑、重新拓扑、层级、遮罩、切割、笔刷与烘焙在哪里，每"
-     "张都有“示范给我看”按钮。"},
+    {"Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, texturing and rendering are, each with a Show me button.",
+     "面向熟悉其他应用的雕刻师的简短幻灯片：重构网格、动态拓扑、部件、摆姿、纹理绘制和渲染的位置，每页均配有演示给我看按钮。"},
     {"What changed in this version and the ones before it (opens once by itself after an update).",
      "此版本与先前版本的更改（更新后会自动打开一次）。"},
     {"Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
@@ -1616,8 +1614,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "向 SculptForge 网站确认是否有新版本。SculptForge 每天也会自动检查一次（偏好设置 > 更新）。"},
     {"Version, licence and the open-source components SculptForge is built with.",
      "版本、许可，以及 SculptForge 所使用的开源组件。"},
-    {"SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
-     "SculptForge 免费且将始终免费。加入会员可获得抢先版本（如现在的 Android 版 SculptForge）、Member Requests（每月一个请求，先为你开发并列出你的名字）、投票决定接下来开发的内容，以及在致谢名单中列入你的名字：在浏览器中打开 sculptforge.app/support.html。无论如何，应用内的内容均保持不变。"},
+    {"SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
+     "SculptForge 免费，且将一直免费。会员权益包含从 SculptForge 2027 开始提前约两周获取每个版本、Member Requests（每月一次请求，优先实现并署名致谢）、下一步开发内容的投票权，以及在致谢名单中列出你的名字：在浏览器中打开 sculptforge.app/support.html 页面。无论是否成为会员，应用本身都不会有任何变化。"},
     {"The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in your "
      "browser. Bugs still go to Report a problem (GitHub issues).",
      "SculptForge 官方 Discord 社区：提问、技巧与进行中的作品。会在浏览器中打开邀请链接。错误报告仍请使用“报告问题”"
@@ -2676,8 +2674,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Pack on", "启用资源包"},
     {"Off: its items leave the lists until you switch it on again (nothing is deleted).",
      "关闭：其项目会从列表中移除，直到你再次启用（不会删除任何内容）。"},
-    {"Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next.",
-     "对所有人免费。会员可获得抢先版本（如现在的 Android 版 SculptForge），并可投票决定后续内容。"},
+    {"Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next.",
+     "所有人均可免费使用。先行成员将从 SculptForge 2027 开始提前约两周获取每个版本，并享有下一步开发内容的投票权。"},
     {"Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time.", "按住 Ctrl，将光标移至任何控件上，即可查看其功能。Shift+F1 随时打开用户指南。"},
     {"Opens in your browser.", "在浏览器中打开。"},
     {"Your art is never uploaded or used for training.", "你的作品绝不会被上传或用于训练。"},
@@ -2891,8 +2889,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Swap the left and right expressions (and the head's turn), if the character winks with the wrong eye.",
      "交换左右表情（与头部转向），用于角色眨错眼睛时。"},
     // --- PanelProject.cpp (tools/i18n/coverage.py) ---
-    {"Members get early builds, like SculptForge for Android today.",
-     "会员可获得抢先版本，如现在的 Android 版 SculptForge。"},
+    {"Insiders will get each release about two weeks early, starting with SculptForge 2027.",
+     "先行成员将从 SculptForge 2027 开始，提前约两周获取每个版本。"},
     {"Become a member", "成为会员"},
     {"Featured creator", "特色创作者"},
     {"Hide this video.", "隐藏此视频。"},
@@ -4994,8 +4992,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "在手机上点“以 AR 查看”：当前部件（或整个场景）就会站在你的桌上。"},
     {"Target: automatic",
      "目标：自动"},
-    {"Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, brushes and baking, each with a Show me button.",
-     "十张简短幻灯片：重新网格化、动态拓扑、重拓扑、级别、遮罩、切割、笔刷和烘焙，每张都有“演示给我看”按钮。"},
+    {"Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, each with a Show me button.",
+     "简短幻灯片：重构网格、动态拓扑、部件、摆姿、纹理绘制和渲染，每页均配有演示给我看按钮。"},
     {"Test connection",
      "测试连接"},
     {"Text to 3D (AI)",

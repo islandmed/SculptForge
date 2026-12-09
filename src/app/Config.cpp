@@ -1102,8 +1102,8 @@ void App::initActions() {
         "A step-by-step lesson for complete beginners: a cute owl head from the default sphere, painted and "
         "rendered, in about ten minutes.");
     add("help.quick_tour", "Quick tour", "Help", nullptr, [this] { showQuickTour(0); }, ICON_LC_COMPASS, nullptr, nullptr,
-        nullptr, "Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, "
-                 "levels, masking, cut, brushes and baking are, each with a Show me button.");
+        nullptr, "Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, "
+                 "texturing and rendering are, each with a Show me button.");
     add("help.whats_new", "What's New", "Help", nullptr, [this] { showWhatsNew(); }, ICON_LC_SPARKLES, nullptr,
         nullptr, nullptr, "What changed in this version and the ones before it (opens once by itself after an update).");
     add("help.check_updates", "Check for updates", "Help", nullptr, [this] { startUpdateCheck(true); }, ICON_LC_REFRESH_CW,
@@ -1115,7 +1115,7 @@ void App::initActions() {
     if (kSiteMembershipShown) // (a store build: the store's membership instead, below; Support.h)
         add("help.support", "Support SculptForge...", "Help", nullptr, [this] { openSupportPage("help-menu"); }, ICON_LC_HEART, nullptr,
             nullptr, nullptr,
-            "SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request "
+            "SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request "
             "a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.");
     if (membershipBuild())
         add("help.membership", "Membership...", "Help", nullptr, [this] { showStoreMembership_ = true; }, ICON_LC_HEART, nullptr,

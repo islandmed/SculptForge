@@ -1,6 +1,7 @@
 ---
 whats_new: **Displacement maps**: **Tool > Reshape > Apply Displacement Map...** moves a Part along its normals by a height map read through its UVs (PNG, EXR or TIFF, up to 16K or 32K a side, UDIM sets too), and brush alphas can now be big images.
 highlight: Displacement maps up to 16K and 32K
+tour: texturing
 added: **Apply Displacement Map** (Tool > Reshape, `displace_map`): the active Part moves along its normals by (texel - midlevel) x strength from a height map sampled through its UVs, as one undo step. 8- and 16-bit PNG, half and float EXR, and TIFF (uncompressed, LZW, Deflate or PackBits; strips or tiles; 8, 16 and 32 bit; BigTIFF); UDIM sets with one map per tile (`<UDIM>` or a tile number in the name); the mask holds and hidden faces stay; a vertex on a UV seam takes the mean of its corners. A mesh with too few triangles for the map is warned about with the number it needs, and a Subdivide first button.
 added: **16K and 32K images**: maps are read at their own bit depth in tiles with no full float copy (16K, 16-bit: 512 MB), and one that doesn't fit the free memory is refused with the size it needs. Sculpt > Alpha > Load image now takes images up to 32768 px a side (they were scaled to 2048): the brush samples the full image while the picker and the GPU use a smaller copy. TIFF alphas load too.
 testers:

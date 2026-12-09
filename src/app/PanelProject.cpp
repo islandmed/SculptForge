@@ -1277,7 +1277,7 @@ void App::drawUpdateBanner() {
         ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
 #else
         ImGui::TextWrapped("%s %s", kFreeReleaseNote,
-                           kSiteMembershipShown ? tr("Members get early builds, like SculptForge for Android today.") : ""); // (Support.h)
+                           kSiteMembershipShown ? tr("Insiders will get each release about two weeks early, starting with SculptForge 2027.") : ""); // (Support.h)
 #endif
         ImGui::PopStyleColor();
         if (guide_.bodyFont()) ImGui::PopFont();

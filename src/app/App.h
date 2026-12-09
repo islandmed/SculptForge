@@ -693,7 +693,7 @@ private:
     bool newLookCard_ = false;
     bool newLookCardDone_ = false;
     void chooseNewLook(bool tryIt);
-    // Help > Quick tour (QuickTour.cpp): ten slides for sculptors who know another app, each with a "Show me".
+    // Help > Quick tour (QuickTour.cpp): short slides for sculptors who know another app, each with a "Show me".
     // Offered once (project.json "quick_tour_done"); the welcome and the Help menu always open it.
     void showQuickTour(int slide = 0);
     void offerQuickTour(); // the Classic sculpting keys were picked: a note offers the tour, once
