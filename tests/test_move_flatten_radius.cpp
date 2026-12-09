@@ -321,8 +321,8 @@ TEST(grab_surface_distance_press_cost) {
 
 // Surface distance on a pull that travels (artist-qa: a sawtooth step across the chin with Elastic Grab, from a gate fixed on the
 // press's region): a long drag down from the lower lip, a brush covering the mouth and the chin. Where the surface turns
-// further than kSurfaceFold from the grabbed point's facing (the lip's inside, the mouth's corners) it parts from the pull by
-// design (grab_surface_distance_invariant_keeps_the_wall_behind_a_lip). Three rings and more off that, the displacement's own umbrella
+// further than 0.5 rad (the weights are down by then, kSurfaceFold on) from the grabbed point's facing (the lip's inside, the
+// mouth's corners) it parts from the pull by design (grab_surface_distance_invariant_keeps_the_wall_behind_a_lip). Three rings and more off that, the displacement's own umbrella
 // (edgeOutliers) is no worse with the option on than off, Move and Elastic Grab; in the rings next to the parting (Elastic
 // Grab's gate eases it over a few) it stays under an edge: a roll, not the 4-edge sawtooth.
 TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
@@ -347,7 +347,7 @@ TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
             std::vector<int> rings(m.vertexCount(), -1); // (rings off the parting, up to 3)
             std::vector<uint32_t> open;
             for (uint32_t v = 0; v < m.vertexCount(); ++v)
-                if (glm::dot(g.normals[v], g.normals[at]) < std::cos(kSurfaceFold)) rings[v] = 0, open.push_back(v);
+                if (glm::dot(g.normals[v], g.normals[at]) < std::cos(0.5f)) rings[v] = 0, open.push_back(v);
             for (size_t h = 0; h < open.size(); ++h)
                 for (uint32_t u : m.neighbors(open[h]))
                     if (rings[u] < 0 && rings[open[h]] < 3) rings[u] = rings[open[h]] + 1, open.push_back(u);

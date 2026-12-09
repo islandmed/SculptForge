@@ -214,7 +214,7 @@ void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t
 // the distance stays as smooth as the surface, its slope at most 1 + kSurfaceTurnSlope.
 // `seedNormal`: the surface's facing at `seed` (its triangle's corner normals, blended at the point), zero when there is none.
 constexpr float kSurfaceEdgeBias = 1.155f;
-constexpr float kSurfaceFold = 0.5f, kSurfaceTurnSlope = 4.0f, kSurfaceTurnSpan = 0.15f;
+constexpr float kSurfaceFold = 0.3f, kSurfaceTurnSlope = 4.0f, kSurfaceTurnSpan = 0.15f;
 void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std::vector<uint32_t>& verts, ConnectedScratch& scratch,
                        std::vector<float>& dist, float bend = 0.0f, glm::vec3* seedNormal = nullptr);
 // Contact facing, right after keepConnected over `all` (its list before the call): stamps the vertices of `all` the
