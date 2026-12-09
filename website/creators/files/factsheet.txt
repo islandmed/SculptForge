@@ -1,0 +1,42 @@
+SculptForge fact sheet: version 0.16.2, December 2026
+
+Free digital sculpting, on every desktop.
+SculptForge is a free sculpting application for Windows, macOS and Linux. It covers the whole job: Parts,
+subdivision and micro levels, sculpt layers, dynamic topology, voxel and quad remeshing, vertex and texture
+paint, map baking, polygon modelling and facial shapes. Bridges to Blender, Maya, 3ds Max, Unreal Engine and
+OpenUSD. Classic sculpting keys, Blender and industry-standard keymaps built in. Free for everyone, no account.
+
+Desktop app: free for everyone, no account, no licence server. Optional memberships help keep it going.
+Licence:     GNU GPL v3.0 or later (desktop source and builds in the open)
+Made by:     A small independent team. New releases every few days.
+Windows:     10 and 11, x86_64: installer, portable zip
+macOS:       11 or later, universal (Apple silicon and Intel)
+Linux:       x86_64 and ARM64: AppImage, Flatpak, .deb, .rpm, tarball
+
+New in 0.16 (0.13 to 0.16.2)
+- 16K textures: paint, bake and export up to 16384 x 16384 where the graphics card and memory carry it. 2K stays the default.
+- Insert preview: Append > Insert on the model shows a ghost of the piece that follows the pointer and grows with the drag.
+- Benches: tabs for each stage of your work (Sculpt, Paint, Pose, Topology, Render or your own), Ctrl+1 to Ctrl+5.
+- Pose with a skeleton: a rigged USD model opens with its joints; symmetry follows a posed character.
+- Arrays, curves, glass: live rings, rows, grids and spirals of a Part; any brush along an editable curve; glass, water
+  and diamond Parts; soft Booleans; per-brush auto-masking; a two-way 3ds Max bridge.
+- Polygon mode and lights: Points, Edges, Faces with Extrude, Inset, Bevel, Edge loops and Span. Up to four lights of your
+  own, with a Shadow strength slider. Six more interface languages.
+- Help > Quick tour: ten stops for experienced sculptors, each with a Show me button.
+
+Honest limits
+- The biggest brushes on very dense meshes still trail the pen on every machine we test: the stroke lands, but late.
+- On entry-level machines a dense scan shows a lighter preview while you orbit; full detail returns when the view rests.
+- 16K textures need about 6 GB of video memory and a lot of free memory; big brushes slow down on them. 8K and below are unchanged.
+- Save Render draws with the app's own renderer. For ray-traced finals, send the scene to your renderer.
+- Opening a scan with micro levels takes seconds. The largest scans need more memory than an 8 GB laptop has.
+- Entry-level results come from a simulated low-end budget on our own machines; real integrated-graphics results are welcome.
+- Pre-1.0: frequent releases, the occasional rough edge. Report them on GitHub or Discord.
+- AI features use a tool you choose and connect yourself; nothing AI runs until you turn it on.
+- Mobile apps are coming soon, for members. This kit covers the desktop app.
+
+Website sculptforge.app | Guide sculptforge.app/guide | Creator kit sculptforge.app/creators
+Discord discord.gg/gWrYkEmQhH | Source github.com/islandmed/SculptForge
+
+Free to use in coverage; credit appreciated ("SculptForge, sculptforge.app"). Product names are trademarks of their
+respective owners. Figures and claims are from the 0.16.2 release.

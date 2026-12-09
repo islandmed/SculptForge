@@ -62,6 +62,7 @@ std::atomic<bool> g_crashing{false};
 // What a crash note says about the machine, as C strings the handlers read without allocating (setGraphics, start).
 char g_graphics[200] = "";
 unsigned long long g_ramMb = 0;
+long g_pageSize = 4096; // the memory page size, read once in start() (sysconf is not async-signal-safe)
 
 std::filesystem::path fsPath(const std::string& utf8) {
     return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
@@ -132,8 +133,7 @@ long long residentMb() {
     while (*c == ' ') ++c;
     unsigned long long pages = 0;
     for (; *c >= '0' && *c <= '9'; ++c) pages = pages * 10 + unsigned(*c - '0');
-    const long page = ::sysconf(_SC_PAGESIZE);
-    return page > 0 ? (long long)(pages * (unsigned long long)page >> 20) : -1;
+    return g_pageSize > 0 ? (long long)(pages * (unsigned long long)g_pageSize >> 20) : -1;
 #else
     return -1;
 #endif
@@ -310,6 +310,9 @@ void start(const std::string& folder) {
         return;
     }
     g_ramMb = (unsigned long long)std::max(0, SDL_GetSystemRAM());
+#if defined(__linux__)
+    g_pageSize = ::sysconf(_SC_PAGESIZE);
+#endif
     writeLocked(std::string("SculptForge ") + SCULPTFORGE_VERSION + " on " + SDL_GetPlatform() + ", " +
                 std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads, " + std::to_string(SDL_GetSystemRAM()) +
                 " MB RAM, SDL " + std::to_string(SDL_MAJOR_VERSION) + "." + std::to_string(SDL_MINOR_VERSION) + "." +
@@ -434,14 +437,11 @@ std::string readFile(const std::string& path) {
 const PreviousSession& previousSession() {
     static PreviousSession cached;
     static bool read = false;
-    std::string path;
-    {
-        std::lock_guard lock(g_mutex);
-        path = g_previous;
-        if (read) return cached;
+    std::lock_guard lock(g_mutex); // (read and parsed once, under the lock: a second caller never sees it half filled)
+    if (!read) {
+        if (!g_previous.empty()) cached = parsePreviousLog(readFile(g_previous));
         read = true;
     }
-    if (!path.empty()) cached = parsePreviousLog(readFile(path));
     return cached;
 }
 
