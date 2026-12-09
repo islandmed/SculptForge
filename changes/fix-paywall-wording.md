@@ -1,5 +1,5 @@
 ---
-changed: The membership card and its small member card now say "nothing in the desktop app is ever paywalled" and "every desktop release stays free", in every language, so the wording is right for the iPad and phone apps coming soon for members.
+changed: The membership card and its small member card now say "nothing in the desktop app is ever paywalled" and "every desktop release stays free", in every language: the promise covers the desktop app.
 testers:
   - Desktop, Help > Support SculptForge: the card text reads "nothing in the desktop app is ever paywalled"; no other line changes.
 ---
