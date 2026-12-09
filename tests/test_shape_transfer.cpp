@@ -170,6 +170,38 @@ TEST(shape_transfer_no_spikes_or_ridge_at_the_mask_edge_hard_or_soft) {
     }
 }
 
+TEST(shape_transfer_a_change_far_from_the_back_leaves_the_back_alone) {
+    // A copy moved aside with a bigger nose; the mask covers the face loosely and leaves the nose's edge and the whole back free.
+    // The back is the source's shape already: it must not take a hollow from the nose (a surface Laplacian spreads far).
+    Mesh target = makeIcosphere(6);
+    const float edge = geom::meanEdge(target);
+    const glm::vec3 face(0.0f, 0.0f, 1.0f), nose = glm::normalize(glm::vec3(std::sin(1.15f), 0.0f, std::cos(1.15f)));
+    target.ensureMask();
+    for (size_t v = 0; v < target.vertexCount(); ++v) {
+        const float a = std::acos(std::clamp(glm::dot(glm::normalize(target.positions[v]), face), -1.0f, 1.0f));
+        target.mask[v] = a < 1.0f ? 1.0f : 0.0f;
+    }
+    Mesh source = withBump(makeIcosphere(6), nose, 0.3f, 0.12f);
+    for (glm::vec3& p : source.positions) p += glm::vec3(3.0f, 0.5f, -1.0f); // moved aside
+    for (bool autoScale : {true, false}) {
+        const Run r = transfer(target, source, autoScale);
+        CHECK(r.ok && r.stats.converged);
+        float farMove = 0.0f, topMove = 0.0f;
+        for (uint32_t v = 0; v < target.vertexCount(); ++v) {
+            const glm::vec3 n = glm::normalize(target.positions[v]);
+            const float a = std::acos(std::clamp(glm::dot(n, nose), -1.0f, 1.0f));
+            const float moved = glm::length(r.out[v] - target.positions[v]);
+            if (a > 1.3f) farMove = std::max(farMove, moved);
+            if (a < 0.1f && target.mask[v] == 0.0f) topMove = std::max(topMove, moved);
+        }
+        std::printf("shape transfer (a far change, auto-scale %d): back moves %.5f edges, nose top %.3f of its height, %zu of %zu solved\n",
+                    int(autoScale), double(farMove / edge), double(topMove / 0.12f), r.stats.solved, r.stats.vertices);
+        CHECK(farMove < 0.01f * edge);   // the back stays
+        CHECK(topMove > 0.5f * 0.12f);   // and the nose does take the source's height
+        CHECK(r.stats.solved < r.stats.vertices / 2);
+    }
+}
+
 TEST(shape_transfer_soft_mask_is_a_soft_blend) {
     // Half masked vertices take half of the source's change (about): the move rises smoothly from the protected side to the free side.
     Mesh target = makeIcosphere(6);

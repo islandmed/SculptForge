@@ -83,8 +83,10 @@ bool buildShapeTransferInput(const Mesh& target, const Mesh& source, ShapeTransf
     return true;
 }
 
-bool solveShapeTransfer(const ShapeTransferInput& in, const ShapeTransferOptions& options, std::vector<glm::vec3>& out,
-                        ShapeTransferStats& stats, std::string& error) {
+namespace {
+
+bool solveCore(const ShapeTransferInput& in, const ShapeTransferOptions& options, std::vector<glm::vec3>& out,
+               ShapeTransferStats& stats, std::string& error) {
     const auto start = std::chrono::steady_clock::now();
     stats = {};
     const size_t nv = in.target.size(), m = in.freeVerts.size();
@@ -306,6 +308,90 @@ bool solveShapeTransfer(const ShapeTransferInput& in, const ShapeTransferOptions
     stats.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     setProgress(1.0f);
     return true;
+}
+
+} // namespace
+
+namespace {
+
+// The part of the unmasked area where the source already is the target (a copy that only changed somewhere else, a nose
+// made bigger): laid on the target by the offset most vertices agree on, these vertices differ by less than a sliver of an
+// edge. They are held where they are, like the mask: the solve then only reaches as far as the change does. (Left free, the
+// change's leftover would spread over the whole area as a hollow far away: a surface Laplacian has no short reach.)
+// Returns how many were settled; `reduced` is the input without them (only when there are some).
+size_t settleUnchanged(const ShapeTransferInput& in, ShapeTransferInput& reduced) {
+    const size_t m = in.freeVerts.size();
+    std::vector<float> d[3];
+    for (auto& a : d) a.resize(m);
+    std::vector<double> edgePart((m + kBlock - 1) / kBlock, 0.0), countPart(edgePart.size(), 0.0);
+    poolFor(m, [&](size_t b, size_t e) {
+        double sum = 0.0, n = 0.0;
+        for (size_t k = b; k < e; ++k) {
+            const uint32_t v = in.freeVerts[k];
+            const glm::vec3 diff = in.target[v] - in.source[v];
+            for (int a = 0; a < 3; ++a) d[a][k] = diff[a];
+            for (uint32_t r = in.rowStart[k]; r < in.rowStart[k + 1]; ++r) {
+                sum += double(glm::distance(in.target[v], in.target[in.cols[r]]));
+                n += 1.0;
+            }
+        }
+        edgePart[b / kBlock] = sum;
+        countPart[b / kBlock] = n;
+    }, kBlock);
+    double edgeSum = 0.0, edgeCount = 0.0;
+    for (size_t b = 0; b < edgePart.size(); ++b) {
+        edgeSum += edgePart[b];
+        edgeCount += countPart[b];
+    }
+    if (edgeCount <= 0.0) return 0;
+    const double eps = 2e-3 * edgeSum / edgeCount;
+    glm::vec3 offset(0.0f); // the median difference per axis: what the unchanged majority agrees on
+    for (int a = 0; a < 3; ++a) {
+        std::vector<float> sorted = d[a];
+        auto mid = sorted.begin() + std::ptrdiff_t(m / 2);
+        std::nth_element(sorted.begin(), mid, sorted.end());
+        offset[a] = *mid;
+    }
+    std::vector<uint8_t> settled(m, 0);
+    poolFor(m, [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k) {
+            const glm::vec3 rest(d[0][k] - offset.x, d[1][k] - offset.y, d[2][k] - offset.z);
+            settled[k] = double(glm::dot(rest, rest)) < eps * eps ? 1 : 0;
+        }
+    }, kBlock);
+    size_t count = 0;
+    for (size_t k = 0; k < m; ++k) count += settled[k];
+    if (count == 0) return 0;
+    reduced = in;
+    reduced.freeVerts.clear();
+    reduced.rowStart.assign(1, 0u);
+    reduced.cols.clear();
+    for (size_t k = 0; k < m; ++k) {
+        if (settled[k]) {
+            reduced.protect[in.freeVerts[k]] = 1.0f;
+            continue;
+        }
+        reduced.freeVerts.push_back(in.freeVerts[k]);
+        reduced.cols.insert(reduced.cols.end(), in.cols.begin() + in.rowStart[k], in.cols.begin() + in.rowStart[k + 1]);
+        reduced.rowStart.push_back(uint32_t(reduced.cols.size()));
+    }
+    return count;
+}
+
+} // namespace
+
+bool solveShapeTransfer(const ShapeTransferInput& in, const ShapeTransferOptions& options, std::vector<glm::vec3>& out,
+                        ShapeTransferStats& stats, std::string& error) {
+    const auto start = std::chrono::steady_clock::now();
+    ShapeTransferInput reduced;
+    const size_t settled = in.freeVerts.empty() ? 0 : settleUnchanged(in, reduced);
+    if (settled == 0) return solveCore(in, options, out, stats, error);
+    // Most of the area is the source's shape already, so the source and the target are the same size: no Auto-scale.
+    ShapeTransferOptions o = options;
+    o.autoScale = false;
+    const bool ok = solveCore(reduced, o, out, stats, error);
+    stats.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    return ok;
 }
 
 int shapeTransferSource(const Document& doc, const Args& a, std::string& error) {

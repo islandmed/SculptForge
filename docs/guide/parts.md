@@ -494,7 +494,7 @@ from yesterday); a morph target is laid onto a Part.
 the positions, and solves the unmasked area with the masked surface held in place (differential-coordinate surface
 editing). Only the unmasked area is solved, so a small area on a dense mesh stays fast; big Parts solve in the
 background with a progress bar and **Cancel**. Masked vertices never move, not by a hair. With nothing masked the whole Part takes the source's
-shape (positions follow this Part's centre). An area that already has the source's shape is left alone, and the message says so.
+shape (positions follow this Part's centre). An area that already has the source's shape is left alone, and the message says so. So is any part of the unmasked area where the two Parts agree (a copy that changed in one place only): the change never leaves a hollow elsewhere.
 It works on a Part with sculpt layers (the change lands in the active layer) and does not change symmetry settings.
 A Part that is a Forge Sphere Part, a Tube or has a micro level must be baked first.
 
