@@ -3,7 +3,7 @@ changed: **Quick tour** and the welcome's Quick tour button have a new look: the
 tour: none (look only)
 testers:
   - Help > Quick tour: each stop with a picture has a ring on the panel it explains; the dots follow Back and Next; the tour in Preferences > Interface > Look > Pop-up colours "Plain" still reads well.
-  - A phone or a narrow window: the dots sit above one row of Back, Show me and Next, all at least 44 px tall.
+  - A phone: Show me on a full-width row with Back and Next under it, all at least 44 px tall; the dots sit above them when there is room, else only the "n / 12" counter shows.
   - Preferences > Interface > Reduce motion: stops change with no fade.
 ---
 Look only: slide text, ids and pictures are quick-tour-pass's. The accent is `kTourRole` in QuickTour.cpp (Role::New makes the tour orange).

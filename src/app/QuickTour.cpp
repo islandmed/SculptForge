@@ -150,7 +150,7 @@ constexpr TourRing kRings[] = {
     {"images/quick-tour/03-dynamic.jpg", 180, 252, 330, 140}, // Dynamic topology and Detail
     {"images/quick-tour/05-levels.jpg", 806, 28, 288, 180},  // the Levels block
     {"images/quick-tour/06-masking.jpg", 808, 58, 284, 128}, // the Shapes row
-    {"images/quick-tour/07-cut.jpg", 802, 218, 292, 164},    // the Cut shapes
+    {"images/quick-tour/07-cut.jpg", 804, 148, 288, 148},    // the Cut shapes
     {"images/quick-tour/08-library.jpg", 10, 40, 1044, 182}, // the Library's brush row
     {"images/quick-tour/09-bake.jpg", 806, 334, 288, 292},   // the Bake panel
     {"images/quick-tour/10-parts.jpg", 806, 296, 288, 150},  // Boolean, Cutter and Array
@@ -436,7 +436,7 @@ void App::drawQuickTour() {
         ImGui::SetWindowFontScale(compact ? 1.1f : narrow ? 1.4f : 1.7f);
         // The longest title sets the room (a phone wraps the long ones), so Next stays where it is on every slide.
         float titleH = 0.0f;
-        for (int k = 0; k < kSlideCount && !compact; ++k) titleH = std::max(titleH, ImGui::CalcTextSize(kSlides[k].title, nullptr, false, iw).y);
+        for (int k = 0; k < kSlideCount && !compact; ++k) titleH = std::max(titleH, ImGui::CalcTextSize(slideAt(k).title, nullptr, false, iw).y);
         const float titleTop = ImGui::GetCursorPosY();
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextUnformatted(slide.title);
