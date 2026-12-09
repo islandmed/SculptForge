@@ -143,9 +143,13 @@ its own gestures:
 canvas says so, and in the SculptForge layout the status bar shows **CAMERA LOCKED**), a left-drag on the background
 no longer rotates: it waits, and the brush starts where the cursor first reaches the model, so strokes that begin at
 the silhouette never turn the view by accident. <kbd>Ctrl</kbd> (mask) and <kbd>Shift</kbd> (smooth) strokes start the
-same way, and a <kbd>Ctrl</kbd>+click on the background still inverts the mask.
+same way, and a <kbd>Ctrl</kbd>+click on the background still inverts the mask. An <kbd>Alt</kbd> (subtract) drag
+waits for the surface too, and <kbd>Alt</kbd> pressed or let go while a stroke runs switches between adding and
+subtracting from the next dab on. A left-drag that begins over another visible Part (or a few points off the active
+one) never turns or pans the view, whatever this setting says: it waits the same way.
 
-To move the view, right-drag (a pen's lower button is a right click by default), <kbd>Alt</kbd>+drag to pan,
+To move the view, right-drag (a pen's lower button is a right click by default), <kbd>Alt</kbd>+drag to pan (with
+Lock camera off),
 middle-drag, or hold <kbd>Space</kbd> if **Hold Space and drag to move the camera** is on; with the Blender or Maya
 style, <kbd>Alt</kbd>+left-drag rotates as before. With a pen that has no buttons and the Classic or SculptForge
 style, press <kbd>Shift</kbd>+<kbd>L</kbd> to turn it off while you rotate, or turn on Hold Space. Lasso Mask,

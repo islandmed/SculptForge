@@ -153,12 +153,22 @@ int App::pickPartNear(float x, float y, RayHit* out) {
 void App::partClickMove(float x, float y) {
     if (!partClickIsDrag(x - partClickX_, y - partClickY_)) return;
     // A drag, not a click: what an Alt+drag from here does on the active Part
-    // (brushes ignore the others): an inverted stroke, or a pan off the model.
+    // (brushes ignore the others): an inverted stroke. The press is over another Part, so the view stays: the stroke
+    // waits for the active Part's surface, as any press that starts off it (airStrokeTo).
     drag_ = Drag::None;
+    partClickTarget_ = -1;
+    partClickFrame_ = false;
     RayHit hit;
     if (previewLod_ < 0 && pick(partClickX_, partClickY_, hit)) {
         beginStroke(partClickX_, partClickY_, hit);
         if (drag_ == Drag::Stroke) strokeTo(x, y);
+    } else if (previewLod_ < 0) {
+        drag_ = Drag::AirStroke;
+        airMask_ = false;
+        airMoved_ = true;
+        airX_ = partClickX_;
+        airY_ = partClickY_;
+        airStrokeTo(x, y);
     } else {
         drag_ = Drag::Pan;
         camera_.pan(x - partClickX_, y - partClickY_, canvasHeight());
