@@ -643,9 +643,9 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
                     }
                     for (size_t i = 0; i < region.size(); ++i) gate[region[i]] = next[i];
                 }
-                for (uint32_t v : region) { // (the turn: none of the field from half a radius added on; past the turned way's reach none)
+                for (uint32_t v : region) { // (the turn: none of the field from 0.65 of a radius added on, over that length as the wall costs it; past the turned way's reach none)
                     const auto it = extra.find(v);
-                    gate[v] *= it != extra.end() ? 1.0f - smooth(it->second / (0.5f * s.radius)) : 0.0f;
+                    gate[v] *= it != extra.end() ? 1.0f - smooth(it->second / (0.65f * s.radius)) : 0.0f;
                 }
                 if (gate.empty()) gate[~0u] = 0.0f; // (nothing reached: the cache still says it was taken)
             }

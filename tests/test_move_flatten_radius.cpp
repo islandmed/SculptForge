@@ -321,8 +321,8 @@ TEST(grab_surface_distance_press_cost) {
 
 // Surface distance on a pull that travels (artist-qa: a sawtooth step across the chin with Elastic Grab, from a gate fixed on the
 // press's region): a long drag down from the lower lip, a brush covering the mouth and the chin. Where the surface turns
-// further than kSurfaceFold from the grabbed point's facing (the lip's inside, the mouth's corners) it parts from the pull by
-// design (grab_surface_distance_invariant_keeps_the_wall_behind_a_lip). Three rings and more off that, the displacement's own umbrella
+// further than 0.5 rad (the weights are down by then, kSurfaceFold on) from the grabbed point's facing (the lip's inside, the
+// mouth's corners) it parts from the pull by design (grab_surface_distance_invariant_keeps_the_wall_behind_a_lip). Three rings and more off that, the displacement's own umbrella
 // (edgeOutliers) is no worse with the option on than off, Move and Elastic Grab; in the rings next to the parting (Elastic
 // Grab's gate eases it over a few) it stays under an edge: a roll, not the 4-edge sawtooth.
 TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
@@ -347,7 +347,7 @@ TEST(grab_surface_distance_leaves_no_step_on_a_long_pull) {
             std::vector<int> rings(m.vertexCount(), -1); // (rings off the parting, up to 3)
             std::vector<uint32_t> open;
             for (uint32_t v = 0; v < m.vertexCount(); ++v)
-                if (glm::dot(g.normals[v], g.normals[at]) < std::cos(kSurfaceFold)) rings[v] = 0, open.push_back(v);
+                if (glm::dot(g.normals[v], g.normals[at]) < std::cos(0.5f)) rings[v] = 0, open.push_back(v);
             for (size_t h = 0; h < open.size(); ++h)
                 for (uint32_t u : m.neighbors(open[h]))
                     if (rings[u] < 0 && rings[open[h]] < 3) rings[u] = rings[open[h]] + 1, open.push_back(u);
@@ -384,11 +384,19 @@ float followOf(const Grab& g, const Mesh& m, const glm::vec3& at) { // (the vert
         if (glm::distance(g.before[u], at) < glm::distance(g.before[v], at)) v = u;
     return glm::dot(m.positions[v] - g.before[v], g.drag) / glm::dot(g.drag, g.drag);
 }
-float sheetMax(const Grab& g, const Mesh& m, const std::vector<int>& sheet, int which) {
-    float k = 0.0f;
+float sheetMax(const Grab& g, const Mesh& m, const std::vector<int>& sheet, int which, float below = 1e9f) {
+    float k = 0.0f; // (`below`: only what started under this height: y of the points, for a wall)
     for (uint32_t v = 0; v < m.vertexCount(); ++v)
-        if (sheet[v] == which) k = std::max(k, glm::distance(m.positions[v], g.before[v]) / glm::length(g.drag));
+        if (sheet[v] == which && g.before[v].y < below) k = std::max(k, glm::distance(m.positions[v], g.before[v]) / glm::length(g.drag));
     return k;
+}
+// The most any edge has grown, as a ratio of its length before (a drag across a step in the weights stretches the edges there).
+float edgeStretch(const Grab& g, const Mesh& m) {
+    float worst = 0.0f;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v)
+        for (uint32_t w : m.neighbors(v))
+            if (w > v) worst = std::max(worst, glm::distance(m.positions[v], m.positions[w]) / std::max(glm::distance(g.before[v], g.before[w]), 1e-9f));
+    return worst;
 }
 } // namespace
 
@@ -411,12 +419,40 @@ TEST(grab_surface_distance_invariant_keeps_the_wall_behind_a_lip) {
             o.surfaceDistance = o.connectedOnly = true;
             runGrab(g, type, o);
             const Mesh& m = g.d.mesh;
-            const float wall = sheetMax(g, m, h.sheet, 1), follow = followOf(g, m, g.centre);
+            // (the wall's first fifth of a radius, under the rim, takes the lip's weight down over its length, see edgeStretch below)
+            const float wall = sheetMax(g, m, h.sheet, 1, shape == 0 ? -0.02f - 0.2f * g.radius : 1e9f), follow = followOf(g, m, g.centre);
             const size_t lip = movedIn(g, m, h.sheet, 0);
             std::printf("  %s, %s: the wall behind moves at most %.3f of the drag; %zu lip points moved, the grabbed one follows %.2f\n",
                         nameOf(type), shape == 0 ? "lip over a recess" : "thin fold", wall, lip, follow);
             CHECK(wall < 0.05f);
             CHECK(lip > 100);
+            CHECK(follow > 0.9f && follow < 1.05f);
+        }
+    }
+}
+
+// Surface distance across a lip's rim (a member's retest: "destructive pinching in the geometry being pulled"): where the way
+// along the surface turns from the lip onto the wall, the weights have to come down from the lip's to the wall's. They came
+// down in the few edges of the rim (the turn was charged where it rose, 1.2 radii of distance for a quarter turn): the edges
+// there were stretched 6, 11 and 21 times at radii of 0.15, 0.3 and 0.6 (Elastic Grab 3, 14 and 33; a drag of half a radius), a
+// pinched seam along the rim. Now the turn is charged along the wall: the weights come down over its length, at most 5 times as steeply
+// as the brush's own falloff, at any radius (1.9 to 4.6 times at the worst, Move and Elastic Grab). The rim's
+// and the wall's top take the steps, the wall below a fifth of a radius stays (see the wall test above).
+TEST(grab_surface_distance_invariant_spreads_the_lip_step_over_the_wall) {
+    for (BrushType type : {BrushType::Move, BrushType::KelvinGrab}) {
+        for (float radius : {0.15f, 0.3f, 0.6f}) {
+            Grab g;
+            g.d = lipStep(0.02f, 0.45f, 0.005f).d;
+            g.centre = glm::vec3(-0.05f, 0.0f, 0.25f);
+            g.radius = radius;
+            g.view = glm::vec3(0.0f, -1.0f, 0.0f);
+            g.drag = glm::vec3(0.0f, 0.4f * radius, 0.2f * radius);
+            Options o;
+            o.surfaceDistance = o.connectedOnly = true;
+            runGrab(g, type, o);
+            const float on = edgeStretch(g, g.d.mesh), follow = followOf(g, g.d.mesh, g.centre);
+            std::printf("  %s, radius %.2f: the most an edge grows %.2f times, the grabbed point follows %.2f\n", nameOf(type), radius, on, follow);
+            CHECK(on < 5.0f);
             CHECK(follow > 0.9f && follow < 1.05f);
         }
     }
