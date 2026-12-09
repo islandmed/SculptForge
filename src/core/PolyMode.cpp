@@ -725,4 +725,28 @@ void registerPolySelectCommands(CommandRegistry& reg) {
              }});
 }
 
+glm::vec3 polySelectionNormal(const PolySelection& sel, const Mesh& m) {
+    if (sel.empty() || !sel.fits(m)) return glm::vec3(0.0f);
+    std::vector<uint8_t> use(m.triangleCount(), 0);
+    if (sel.element == PolyElement::Faces) {
+        for (uint32_t t : sel.triangles(m)) use[t] = 1;
+    } else {
+        std::vector<uint8_t> vert(m.vertexCount(), 0);
+        for (uint32_t v : sel.vertices(m)) vert[v] = 1;
+        for (size_t t = 0; t < m.triangleCount(); ++t) {
+            const glm::uvec3& f = m.triangles[t];
+            use[t] = vert[f.x] || vert[f.y] || vert[f.z];
+        }
+    }
+    glm::dvec3 sum(0.0);
+    for (size_t t = 0; t < m.triangleCount(); ++t) {
+        if (!use[t] || m.triangleHidden(uint32_t(t))) continue;
+        const glm::uvec3& f = m.triangles[t];
+        const glm::vec3 a = m.positions[f.x];
+        sum += glm::dvec3(glm::cross(m.positions[f.y] - a, m.positions[f.z] - a)); // twice the area along the normal
+    }
+    const double len = glm::length(sum);
+    return len > 1e-20 ? glm::vec3(sum / len) : glm::vec3(0.0f);
+}
+
 } // namespace sf
