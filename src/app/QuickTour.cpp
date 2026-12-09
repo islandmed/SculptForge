@@ -158,33 +158,33 @@ void App::quickTourShowMe(int slide) {
     status_ = std::string("Quick tour: ") + s.title;
 }
 
+// The next button on this line, or on the next one when it doesn't fit (a phone held upright).
+static void sameLineFit(const char* label) {
+    ImGui::SameLine();
+    const float w = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::GetContentRegionAvail().x < w + 44.0f) ImGui::NewLine();
+}
+
 void App::drawQuickTour() {
     const float s = uiScale_;
     const CanvasRect c = wholeCanvasRect();
-    if (quickTourOffer_ && !quickTourOpen_ && !showWelcome_) {
+    if (quickTourOffer_ && !quickTourOpen_ && noteTurn(FirstLoadNote::TourOffer)) {
         // Once, when the Classic sculpting keys are picked: a quiet note along the bottom, no focus taken.
-        ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-        ImGui::SetNextWindowBgAlpha(0.94f);
-        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
-                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
         ui::PushRole(theme::Role::Learn);
-        const bool began = ImGui::Begin("##quicktour_offer", nullptr, flags);
+        const bool began = beginNote("##quicktour_offer", FirstLoadNote::TourOffer, 460.0f, ImGuiWindowFlags_NoTitleBar, nullptr, 0.94f);
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::Learn);
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(tr("New to SculptForge? A two-minute tour shows where everything is."));
-            ImGui::SameLine();
-            if (ImGui::SmallButton(tr("Take the tour##quicktour.offer"))) showQuickTour(0);
-            ImGui::SameLine();
-            if (ui::DismissButton(tr("No thanks##quicktour.offer"), {}, true)) {
+            ImGui::TextWrapped("%s", tr("New to SculptForge? A two-minute tour shows where everything is."));
+            if (ImGui::Button(tr("Take the tour##quicktour.offer"), ImVec2(0.0f, ui::TouchHit(0.0f)))) showQuickTour(0);
+            sameLineFit(tr("No thanks##quicktour.offer"));
+            if (ui::DismissButton(tr("No thanks##quicktour.offer"))) {
                 quickTourOffer_ = false;
                 quickTourDone_ = true;
                 saveProjectPrefs();
             }
         }
-        ImGui::End();
+        endNote();
     }
     if (!flashSubpalette_.empty() && ImGui::GetTime() - flashSubpaletteStart_ < 1.6) redrawIn(0.03); // the flash fades
     if (!quickTourOpen_) return;
@@ -196,29 +196,23 @@ void App::drawQuickTour() {
     const CanvasRect sc = touchLayout() ? safeRect() : c;
     if (quickTourAside_) {
         // "Show me" opened a panel: the tour waits as a small bar along the bottom of the view.
-        ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 12.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-        ImGui::SetNextWindowBgAlpha(0.94f);
-        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-                                       ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
-                                       ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
         ui::PushRole(theme::Role::Learn);
-        const bool began = ImGui::Begin("##quicktour_aside", nullptr, flags);
+        const bool began = beginNote("##quicktour_aside", FirstLoadNote::TourOffer, 460.0f, ImGuiWindowFlags_NoTitleBar, nullptr, 0.94f);
         ui::PopRole();
         if (began) {
             ui::RoleStrip(theme::Role::Learn);
-            ImGui::AlignTextToFramePadding();
-            ImGui::Text(tr("Quick tour %d / %d: %s"), i + 1, kSlideCount, slide.title);
-            ImGui::SameLine();
-            if (ImGui::SmallButton(tr("Back to the tour##quicktour"))) quickTourAside_ = false;
-            ImGui::SameLine();
-            if (ImGui::SmallButton(tr("Next##quicktour.aside"))) {
+            ImGui::TextWrapped(tr("Quick tour %d / %d: %s"), i + 1, kSlideCount, slide.title);
+            const ImVec2 btn(0.0f, ui::TouchHit(0.0f));
+            if (ImGui::Button(tr("Back to the tour##quicktour"), btn)) quickTourAside_ = false;
+            sameLineFit(tr("Next##quicktour.aside"));
+            if (ImGui::Button(tr("Next##quicktour.aside"), btn)) {
                 quickTourSlide_ = std::min(i + 1, kSlideCount - 1);
                 quickTourAside_ = false;
             }
-            ImGui::SameLine();
-            if (ui::DismissButton(tr("Close##quicktour.aside"), {}, true)) closeQuickTour();
+            sameLineFit(tr("Close##quicktour.aside"));
+            if (ui::DismissButton(tr("Close##quicktour.aside"))) closeQuickTour();
         }
-        ImGui::End();
+        endNote();
         return;
     }
     const float w = std::min(680.0f * s, sc.w - std::min(32.0f * s, sc.w * 0.08f)); // (a phone keeps 92 % of its width)

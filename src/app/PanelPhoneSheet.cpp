@@ -48,7 +48,14 @@ int App::drawPhoneSheet(const PhoneSheet& sheet) {
     // The sheet fills the safe area less a margin.
     const CanvasRect safe = safeRect();
     const float m = 8.0f * s, pad = 14.0f * s, gap = 8.0f * s;
-    const ImVec2 r0(safe.x + m, safe.y + m), r1(safe.x + safe.w - m, safe.y + safe.h - m);
+    // A tablet held upright: the sheet is a panel in the middle (at most 640 x 760 logical), not the whole screen. A phone is
+    // narrower than that, so it keeps the whole safe area.
+    const float sheetW = std::min(safe.w - 2.0f * m, 640.0f * s), sheetH = std::min(safe.h - 2.0f * m, 760.0f * s);
+    const ImVec2 r0(safe.x + (safe.w - sheetW) * 0.5f, safe.y + (safe.h - sheetH) * 0.5f);
+    const ImVec2 r1(r0.x + sheetW, r0.y + sheetH);
+    // (fingers: the text reads at arm's length; a phone is at its own, larger scale already and has no room to spare: tablets only)
+    const float boost = std::min(safe.w, safe.h) >= 600.0f ? firstLoadTextBoost(touchLayout(), s) : 1.0f;
+    if (boost != 1.0f) ImGui::SetWindowFontScale(boost);
     const float rounding = 14.0f * s, innerW = r1.x - r0.x - 2.0f * pad;
     dl->AddRectFilled(ImVec2(0, 0), view, IM_COL32(6, 6, 8, 204));
     dl->AddRectFilled(r0, r1, theme::u32(theme::shellBg), rounding);
@@ -107,6 +114,7 @@ int App::drawPhoneSheet(const PhoneSheet& sheet) {
     const float bodyTop = headBottom, bodyH = std::max(footTop - gap - bodyTop, 40.0f * s);
     ImGui::SetCursorScreenPos(ImVec2(r0.x + pad, bodyTop));
     ImGui::BeginChild("##phone_sheet.body", ImVec2(innerW, bodyH), ImGuiChildFlags_None, ImGuiWindowFlags_NoNav);
+    if (boost != 1.0f) ImGui::SetWindowFontScale(boost);
     if (sheet.body) sheet.body();
     {
         ImGuiWindow* body = ImGui::GetCurrentWindow();

@@ -7,11 +7,13 @@
 
 namespace sf {
 
-// enabled: the preference. keyboardAlt: Alt on the keyboard itself (Alt+drag on the background still pans, and
-// with Blender or Maya keys it orbits). ctrlShift: Ctrl+Shift, the hide / show selection shapes, left alone.
-// busy: a LOD preview, or Append > Insert waiting for its click.
-inline bool airStrokeStarts(bool enabled, bool keyboardAlt, bool ctrlShift, bool busy) {
-    return enabled && !keyboardAlt && !ctrlShift && !busy;
+// lockCamera: the preference (Lock camera, Shift+L). nearPart: the press is over another visible Part, or a few points
+// off the active one: a stroke may start there whatever the preference says, and the view never turns or pans for it.
+// Alt (subtract) doesn't matter: it only chooses the direction once the stroke reaches the surface, and Alt+drag
+// that navigates (Maya, Blender keys) took the press before this. ctrlShift: Ctrl+Shift, the hide / show selection
+// shapes, left alone. busy: a LOD preview, or Append > Insert waiting for its click.
+inline bool airStrokeStarts(bool lockCamera, bool nearPart, bool ctrlShift, bool busy) {
+    return (lockCamera || nearPart) && !ctrlShift && !busy;
 }
 
 } // namespace sf

@@ -250,9 +250,13 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
     using Item = std::pair<float, uint32_t>;
     std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
     const float cap = limit * kSurfaceEdgeBias; // (the path may run longer than the distance it stands for)
-    // (a path's cost: its length plus each rise of the turn along it: see Sculpt.h)
+    // (a path's cost: its length, more where the surface has turned from the grab point's facing: see Sculpt.h)
     const bool turning = turns && normal != glm::vec3(0.0f);
     if (seedNormal && turning) *seedNormal = normal; // (and each kept vertex's turn in sc.turn)
+    const auto turnShare = [](float t) { // (how far into the turned way: 0 up to the slack, 1 from kSurfaceTurnSpan radians on)
+        t = std::clamp(t / kSurfaceTurnSpan, 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
     const auto turnOf = [&](uint32_t v) {
         const float a = std::acos(std::clamp(glm::dot(mesh.normals[v], normal), -1.0f, 1.0f));
         const float s = std::min(1.0f, glm::distance(mesh.positions[v], seed) / (2.0f * bend)); // (a sphere of radius `bend`'s turn)
@@ -276,7 +280,7 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
             float nd = d + glm::distance(mesh.positions[u], mesh.positions[w]), turn = 0.0f;
             if (turning) {
                 turn = turnOf(w);
-                nd += kSurfaceTurnCost * bend * std::max(0.0f, turn - sc.turn[u]);
+                nd += kSurfaceTurnSlope * 0.5f * (turnShare(turn) + turnShare(sc.turn[u])) * glm::distance(mesh.positions[u], mesh.positions[w]);
             }
             if (nd > cap || nd >= sc.dist[w]) continue;
             sc.dist[w] = nd;
