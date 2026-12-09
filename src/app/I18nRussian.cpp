@@ -3714,9 +3714,9 @@ constexpr Entry kRussian[] = {
      "Ваше имя в титрах, в приложении и на сайте"},
     {"Members' requests are built first.",
      "Запросы участников реализуются в первую очередь."},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
      "$48 в год или $5 в месяц: голосование за функции, реализация запросов участников в первую "
-     "очередь и ваше имя в титрах. В приложении никогда нет платного контента."},
+     "очередь и ваше имя в титрах. В настольном приложении никогда нет платного контента."},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",

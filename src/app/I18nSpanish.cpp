@@ -3462,8 +3462,8 @@ constexpr Entry kSpanish[] = {
      "Tu nombre en los créditos, en la app y en el sitio web"},
     {"Members' requests are built first.",
      "Las peticiones de los miembros se desarrollan primero."},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
-     "$48 al año o $5 al mes: la votación de funciones, Member Requests desarrolladas primero y tu nombre en los créditos. Nada en la app está nunca de pago."},
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
+     "$48 al año o $5 al mes: la votación de funciones, Member Requests desarrolladas primero y tu nombre en los créditos. Nada en la app de escritorio está nunca de pago."},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",

@@ -3821,9 +3821,9 @@ constexpr Entry kGerman[] = {
      "Dein Name im Abspann, in der App und auf der Website"},
     {"Members' requests are built first.",
      "Mitglieder-Wünsche werden zuerst gebaut."},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
      "$48 im Jahr oder $5 im Monat: die Feature-Abstimmung, Mitglieder-Wünsche zuerst gebaut und dein "
-     "Name im Abspann. Nichts in der App ist jemals hinter einer Bezahlschranke."},
+     "Name im Abspann. Nichts in der Desktop-App ist jemals hinter einer Bezahlschranke."},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",
