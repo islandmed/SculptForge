@@ -150,20 +150,37 @@ bool groupExists(const Mesh& m, uint32_t group) {
     return false;
 }
 
-// Hides or keeps the visible triangles by whether their centre projects inside a screen shape.
+// Hides or keeps the visible triangles by whether their centre projects inside a screen shape. The two triangles of a quad
+// are judged together by the centre of its four corners (as From Mask takes a quad whole), so the shape's border never cuts
+// a quad along its diagonal; a quad with one half hidden is judged by its visible half alone.
 template <class Inside>
 std::vector<uint8_t> hiddenByShape(const Mesh& mesh, const glm::mat4& viewProj, Inside inside, bool hideInside,
                                    const std::vector<SymCopy>& mirrors) {
     std::vector<uint8_t> hidden = currentHidden(mesh);
     for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
-        if (hidden[t]) continue;
-        const glm::uvec3& tri = mesh.triangles[t];
-        const glm::vec3 c = (mesh.positions[tri.x] + mesh.positions[tri.y] + mesh.positions[tri.z]) / 3.0f;
+        if (mesh.triangleHidden(t)) continue;
+        const uint32_t u = mesh.quadPartnerAt(t);
+        const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(u);
+        if (pair && u < t) continue; // (decided with its lower half)
+        uint32_t corners[6];
+        int count = 0;
+        for (uint32_t k : {t, pair ? u : Mesh::kNoQuad}) {
+            if (k == Mesh::kNoQuad) continue;
+            const glm::uvec3& tri = mesh.triangles[k];
+            for (uint32_t v : {tri.x, tri.y, tri.z})
+                if (std::find(corners, corners + count, v) == corners + count) corners[count++] = v;
+        }
+        glm::vec3 c(0.0f);
+        for (int i = 0; i < count; ++i) c += mesh.positions[corners[i]];
+        c /= float(count); // (the centre of the quad's four distinct corners, or of the triangle's three)
         glm::vec2 ndc;
         bool in = projectToNdc(viewProj, c, ndc) && inside(ndc);
         for (size_t k = 0; k < mirrors.size() && !in; ++k) // or its mirror image, with symmetry (#51)
             in = !mirrors[k].identity() && projectToNdc(viewProj, mirrors[k].point(c), ndc) && inside(ndc);
-        if (in == hideInside) hidden[t] = 1;
+        if (in == hideInside) {
+            hidden[t] = 1;
+            if (pair) hidden[u] = 1;
+        }
     }
     return unlessAllHidden(std::move(hidden));
 }
@@ -525,6 +542,50 @@ std::vector<uint8_t> hiddenInverted(const Mesh& mesh) {
     return unlessAllHidden(std::move(hidden));
 }
 
+namespace {
+
+// The groups with a triangle (of the kind `visible` says) that has a point in `touching`; `touching` = the points of
+// the triangles of the other kind.
+std::set<uint32_t> groupsTouching(const Mesh& mesh, bool visible, const std::vector<uint8_t>& touching) {
+    std::set<uint32_t> groups;
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
+        if (mesh.triangleHidden(t) == visible) continue;
+        const glm::uvec3& tri = mesh.triangles[t];
+        if (touching[tri.x] || touching[tri.y] || touching[tri.z]) groups.insert(mesh.facegroupAt(t));
+    }
+    return groups;
+}
+
+std::vector<uint8_t> pointsOf(const Mesh& mesh, bool visible) {
+    std::vector<uint8_t> points(mesh.vertexCount(), 0);
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t)
+        if (mesh.triangleHidden(t) != visible)
+            for (uint32_t v : {mesh.triangles[t].x, mesh.triangles[t].y, mesh.triangles[t].z}) points[v] = 1;
+    return points;
+}
+
+} // namespace
+
+std::vector<uint8_t> hiddenGrownByGroups(const Mesh& mesh) {
+    if (!mesh.hasHidden()) return {};
+    const std::set<uint32_t> groups = groupsTouching(mesh, false, pointsOf(mesh, true));
+    std::vector<uint8_t> hidden = currentHidden(mesh);
+    bool changed = false;
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t)
+        if (hidden[t] && groups.count(mesh.facegroupAt(t))) hidden[t] = 0, changed = true;
+    return changed ? hidden : std::vector<uint8_t>{};
+}
+
+std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh) {
+    if (!mesh.hasHidden()) return {};
+    const std::set<uint32_t> groups = groupsTouching(mesh, true, pointsOf(mesh, false));
+    std::vector<uint8_t> hidden = currentHidden(mesh);
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t)
+        if (groups.count(mesh.facegroupAt(t))) hidden[t] = 1;
+    if (hidden == currentHidden(mesh)) return {};
+    return unlessAllHidden(std::move(hidden));
+}
+
 std::vector<uint8_t> hiddenByRect(const Mesh& mesh, const glm::mat4& viewProj, glm::vec2 rectMin, glm::vec2 rectMax,
                                   bool hideInside, const std::vector<SymCopy>& mirrors) {
     const glm::vec2 lo = glm::min(rectMin, rectMax), hi = glm::max(rectMin, rectMax);
@@ -811,6 +872,30 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                      return {false, inside ? "That would hide everything" : "Nothing visible inside the lasso"};
                  commitHidden(doc, hidden, inside ? "Hide Inside" : "Hide Outside");
                  return {true, visibleSummary(doc.mesh)};
+             }});
+
+    reg.add({"facegroup_grow_visible",
+             "Show the whole face groups next to the shown part (one ring a press): isolate a group, then grow to its "
+             "neighbours, step by step. One undo step.",
+             {},
+             [](Document& doc, const Args&) -> CommandResult {
+                 std::vector<uint8_t> hidden = hiddenGrownByGroups(doc.mesh);
+                 if (hidden.empty()) return {false, doc.mesh.hasHidden() ? "No face group touches the shown part" : "Nothing is hidden"};
+                 commitHidden(doc, hidden, "Grow Shown by Face Groups");
+                 return {true, groupSummary(doc.mesh) + ", " + visibleSummary(doc.mesh)};
+             }});
+
+    reg.add({"facegroup_shrink_visible",
+             "Hide the shown face groups that touch the hidden part (one ring a press): takes back what "
+             "facegroup_grow_visible added. One undo step.",
+             {},
+             [](Document& doc, const Args&) -> CommandResult {
+                 std::vector<uint8_t> hidden = hiddenShrunkByGroups(doc.mesh);
+                 if (hidden.empty())
+                     return {false, doc.mesh.hasHidden() ? "That would hide everything (the shown groups all touch the hidden part)"
+                                                         : "Nothing is hidden"};
+                 commitHidden(doc, hidden, "Shrink Shown by Face Groups");
+                 return {true, groupSummary(doc.mesh) + ", " + visibleSummary(doc.mesh)};
              }});
 
     reg.add({"delete_hidden", "Permanently delete the hidden part of the mesh (undoable).", {},

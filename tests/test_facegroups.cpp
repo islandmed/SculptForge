@@ -70,7 +70,8 @@ TEST(facegroup_commands_registered) {
     CommandRegistry reg;
     for (const char* name : {"facegroup_auto_by_normals", "facegroup_by_connectivity", "facegroup_from_mask",
                              "facegroup_clear", "facegroup_merge_visible", "hide_facegroup", "isolate_facegroup",
-                             "show_all", "invert_visibility", "hide_rect", "hide_lasso", "delete_hidden", "facegroup_uv"})
+                             "show_all", "invert_visibility", "hide_rect", "hide_lasso", "delete_hidden", "facegroup_uv",
+                             "facegroup_grow_visible", "facegroup_shrink_visible", "facegroup_reroll", "duplicate_unmasked"})
         CHECK(reg.find(name) != nullptr);
     CHECK(reg.toolSchemaJson().find("\"isolate_facegroup\"") != std::string::npos);
 }
@@ -421,6 +422,85 @@ TEST(facegroup_from_mask_keeps_quads_whole) {
         wrong += (sum >= 0.5f * float(corners.size())) != (d.mesh.facegroupAt(t) == id) ? 1 : 0;
     }
     CHECK(wrong == 0);
+}
+
+// Grow / shrink what is shown by whole neighbouring face groups: on a cube (a group a side) isolate one side, grow to the
+// four around it, then the opposite one; shrink takes each ring back; every press is one undo step and what is shown is
+// always whole groups.
+TEST(facegroup_grow_shrink_visible_by_groups) {
+    Document d = makeDoc(makeCube());
+    CommandRegistry reg;
+    CHECK(!reg.execute(d, "facegroup_grow_visible").ok && !reg.execute(d, "facegroup_shrink_visible").ok); // nothing hidden
+    CHECK(reg.execute(d, "facegroup_auto_by_normals", {{"angle", 30.0}}).ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 6);
+    const uint32_t side = d.mesh.facegroupAt(0);
+    CHECK(reg.execute(d, "isolate_facegroup", {{"group", double(side)}}).ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 1);
+    auto wholeGroups = [&] { // no group is partly shown
+        std::set<uint32_t> shown, hidden;
+        for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) (d.mesh.triangleHidden(t) ? hidden : shown).insert(d.mesh.facegroupAt(t));
+        for (uint32_t g : shown) if (hidden.count(g)) return false;
+        return true;
+    };
+    CHECK(!reg.execute(d, "facegroup_shrink_visible").ok); // the only shown group touches the hidden: would hide everything
+    const size_t depth = d.undo.undoCount();
+    CHECK(reg.execute(d, "facegroup_grow_visible").ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 5 && wholeGroups() && d.undo.undoCount() == depth + 1);
+    CHECK(reg.execute(d, "facegroup_grow_visible").ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 6 && !d.mesh.hasHidden());
+    CHECK(!reg.execute(d, "facegroup_grow_visible").ok); // nothing hidden left
+    CHECK(reg.execute(d, "undo").ok && visibleFaceGroupCount(d.mesh) == 5);
+    CHECK(reg.execute(d, "facegroup_shrink_visible").ok); // the four around touch the hidden opposite side; the first side doesn't
+    CHECK(visibleFaceGroupCount(d.mesh) == 1 && wholeGroups() && !d.mesh.triangleHidden(0));
+    CHECK(reg.execute(d, "undo").ok && visibleFaceGroupCount(d.mesh) == 5);
+}
+
+// Invariant: the hide / keep shapes (Select Lasso, Rectangle) judge a quad as a whole, so the border never cuts one along its
+// diagonal: both triangles of every quad share the decision (hide and keep, with symmetry too), and the decision is the
+// quad's centre (its four distinct corners), as From Mask takes a quad by its corners.
+TEST(visibility_lasso_keeps_quads_whole_invariant) {
+    CommandRegistry reg;
+    const std::string tilted = "-0.9 -0.3  0.2 -0.8  0.85 0.15  0.1 0.9  -0.7 0.55";
+    for (bool inside : {false, true}) {
+        for (const char* tool : {"hide_lasso", "hide_rect"}) {
+            Document d = makeDoc(makeQuadSphere(16));
+            CHECK(d.mesh.hasQuads());
+            const bool lasso = std::string(tool) == "hide_lasso";
+            Args args = lasso ? Args{{"points", tilted}, {"inside", inside}}
+                              : Args{{"x0", -0.55}, {"y0", -0.4}, {"x1", 0.6}, {"y1", 0.7}, {"inside", inside}};
+            CHECK(reg.execute(d, tool, args).ok);
+            int pairs = 0, split = 0, wrong = 0;
+            const AABB b = d.mesh.bounds();
+            for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+                const uint32_t u = d.mesh.quadPartners[t];
+                if (u == Mesh::kNoQuad || u < t) continue;
+                ++pairs;
+                split += d.mesh.triangleHidden(t) != d.mesh.triangleHidden(u) ? 1 : 0;
+                std::set<uint32_t> corners;
+                for (uint32_t k : {t, u})
+                    for (uint32_t v : {d.mesh.triangles[k].x, d.mesh.triangles[k].y, d.mesh.triangles[k].z}) corners.insert(v);
+                glm::vec3 c(0.0f);
+                for (uint32_t v : corners) c += d.mesh.positions[v];
+                c /= float(corners.size());
+                const glm::vec2 n = (glm::vec2(c) - glm::vec2(b.center())) / (glm::vec2(b.extent()) * 0.5f);
+                if (!lasso) { // (the rectangle's edges: skip a centre within rounding of one)
+                    const float e = std::min({std::abs(n.x + 0.55f), std::abs(n.x - 0.6f), std::abs(n.y + 0.4f), std::abs(n.y - 0.7f)});
+                    if (e < 1e-3f) continue;
+                    const bool in = n.x >= -0.55f && n.x <= 0.6f && n.y >= -0.4f && n.y <= 0.7f;
+                    wrong += d.mesh.triangleHidden(t) != (in == inside) ? 1 : 0;
+                }
+            }
+            CHECK(pairs > 0 && hiddenCount(d.mesh) > 0 && hiddenCount(d.mesh) < d.mesh.triangleCount());
+            CHECK(split == 0);
+            CHECK(wrong == 0);
+        }
+    }
+    // A quad with one half already hidden is judged by its visible half alone, and nothing hidden comes back.
+    Document d = makeDoc(makeQuadSphere(16));
+    d.mesh.ensureHidden();
+    d.mesh.hidden[0] = 1;
+    CHECK(reg.execute(d, "hide_lasso", {{"points", tilted}}).ok);
+    CHECK(d.mesh.triangleHidden(0));
 }
 
 // A quad with one half hidden: the visible half still decides (alone), whichever half is the lower triangle.

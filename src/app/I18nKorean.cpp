@@ -1703,6 +1703,10 @@ constexpr Entry kKorean[] = {
     {"Duplicate on drag", "드래그로 복제"},
     {"Duplicate together", "함께 복제"},
     {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "핸들을 드래그할 때마다 마스크되지 않은 부분을 파트 안에 먼저 복사하고(새 페이스 그룹, 원본은 제자리에 마스크된 채로 남음) 복사본을 이동합니다. Ctrl+핸들 드래그는 이 스위치 없이 한 번만 같은 동작을 합니다."},
+    {"Grow by groups", "그룹 단위로 확장"},
+    {"Shrink by groups", "그룹 단위로 축소"},
+    {"Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). One undo step.", "보이는 부분과 맞닿은 페이스 그룹을 통째로 보여 줍니다. 누를 때마다 한 겹씩(그룹 하나를 분리한 뒤 이웃으로 넓힘). 실행 취소 한 단계."},
+    {"Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). One undo step.", "숨겨진 부분과 맞닿은 보이는 페이스 그룹을 숨깁니다. 누를 때마다 한 겹씩('그룹 단위로 확장'이 더한 것을 되돌림). 실행 취소 한 단계."},
     {"Duplicate Part", "파트 복제"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

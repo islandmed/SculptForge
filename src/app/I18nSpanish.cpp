@@ -1722,6 +1722,10 @@ constexpr Entry kSpanish[] = {
     {"Duplicate on drag", "Duplicar al arrastrar"},
     {"Duplicate together", "Duplicar juntas"},
     {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Cada arrastre de un tirador copia primero la parte sin máscara dentro de la Pieza (un grupo de caras nuevo; el original se queda donde estaba, enmascarado) y mueve la copia. Ctrl+arrastrar un tirador hace lo mismo una vez, sin este interruptor."},
+    {"Grow by groups", "Crecer por grupos"},
+    {"Shrink by groups", "Reducir por grupos"},
+    {"Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). One undo step.", "Muestra los grupos de caras completos junto a la parte visible, un anillo por pulsación (aísla un grupo y crece hacia sus vecinos). Un paso de deshacer."},
+    {"Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). One undo step.", "Oculta los grupos de caras visibles que tocan la parte oculta, un anillo por pulsación (deshace lo que añadió Crecer por grupos). Un paso de deshacer."},
     {"Duplicate Part", "Duplicar Pieza"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

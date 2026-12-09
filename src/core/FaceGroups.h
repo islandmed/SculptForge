@@ -67,6 +67,11 @@ std::vector<uint32_t> groupsRerolled(const Mesh& mesh, uint32_t group);
 std::vector<uint8_t> hiddenHideGroup(const Mesh& mesh, uint32_t group);
 std::vector<uint8_t> hiddenIsolateGroup(const Mesh& mesh, uint32_t group);
 std::vector<uint8_t> hiddenInverted(const Mesh& mesh);
+// Grow / shrink what is shown by whole neighbouring face groups, one ring a press: grow shows every group that touches
+// (shares a point with) the shown part; shrink hides every shown group that touches a hidden triangle (so it takes back
+// what grow added). Both return an empty vector when nothing would change, and shrink when it would hide everything.
+std::vector<uint8_t> hiddenGrownByGroups(const Mesh& mesh);
+std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh);
 // Rectangle selection in normalised device coordinates (-1..1, y up) under
 // `viewProj`: triangles whose centre projects inside stay visible and the rest
 // are hidden, or with `hideInside` the inside is hidden instead. Triangles

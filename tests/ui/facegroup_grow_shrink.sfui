@@ -1,0 +1,20 @@
+# Tool > Visibility > Grow by groups / Shrink by groups: isolate one side of a cube, then step through the neighbouring face
+# groups ring by ring (whole groups), one undo step each press.
+run new_sphere subdivisions=1
+run part_append type=cube
+run facegroup_auto_by_normals angle=30
+run isolate_facegroup group=1
+remember hidden isolated
+expect_value hidden > 0
+action visibility.grow_groups
+expect_value hidden < $isolated
+remember hidden ring1
+expect_value hidden > 0
+action visibility.grow_groups
+expect_value hidden == 0
+key ctrl+z
+expect_value hidden == $ring1
+action visibility.shrink_groups
+expect_value hidden == $isolated
+key ctrl+z
+expect_value hidden == $ring1

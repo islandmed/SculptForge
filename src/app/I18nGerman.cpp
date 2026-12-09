@@ -1888,6 +1888,10 @@ constexpr Entry kGerman[] = {
     {"Duplicate on drag", "Beim Ziehen duplizieren"},
     {"Duplicate together", "Zusammen duplizieren"},
     {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Jedes Ziehen eines Griffs kopiert zuerst den nicht maskierten Teil innerhalb des Teils (neue Flächengruppe; das Original bleibt maskiert an seinem Platz) und verschiebt die Kopie. Strg+Ziehen an einem Griff macht dasselbe einmal, ohne diesen Schalter."},
+    {"Grow by groups", "Nach Gruppen erweitern"},
+    {"Shrink by groups", "Nach Gruppen verkleinern"},
+    {"Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). One undo step.", "Zeigt die ganzen Flächengruppen neben dem sichtbaren Teil, ein Ring pro Klick (eine Gruppe isolieren, dann zu den Nachbarn erweitern). Ein Rückgängig-Schritt."},
+    {"Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). One undo step.", "Blendet die sichtbaren Flächengruppen aus, die den ausgeblendeten Teil berühren, ein Ring pro Klick (nimmt zurück, was Nach Gruppen erweitern hinzugefügt hat). Ein Rückgängig-Schritt."},
     {"Duplicate Part", "Teil duplizieren"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

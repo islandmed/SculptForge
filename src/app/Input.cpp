@@ -270,6 +270,14 @@ void App::registerInputActions() {
         "Show only the face group under the cursor; again, with it isolated, shows everything (Blender: toggle "
         "visibility).",
         [this] { hideGroupUnderCursor(true); });
+    add("visibility.grow_groups", "Grow by groups", ICON_LC_PLUS, "Tool > Visibility", "",
+        "Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). "
+        "One undo step.",
+        [this] { runCommand("facegroup_grow_visible"); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.shrink_groups", "Shrink by groups", ICON_LC_MINUS, "Tool > Visibility", "",
+        "Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). "
+        "One undo step.",
+        [this] { runCommand("facegroup_shrink_visible"); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
     add("visibility.show_all", "Show all", ICON_LC_EYE, "Tool > Visibility", "", "Show every hidden part of the mesh.",
         [this] { runCommand("show_all"); });
     // Remove Hidden (the Face Groups panel's button) as an action: a key in the SculptForge style (applyInputStyle) and a

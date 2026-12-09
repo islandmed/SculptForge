@@ -104,7 +104,7 @@ closes back to where you started; drag around a part as if you were drawing roun
 start on the model or on the background.
 
 Both shapes work in screen space: a triangle counts as inside when its centre falls inside the shape as you see
-it, including triangles on the far side of the model. A lasso that crosses itself leaves out the areas it
+it (the two triangles of a quad are judged together by the quad's centre, so the border never cuts a quad along its diagonal), including triangles on the far side of the model. A lasso that crosses itself leaves out the areas it
 encloses twice. You can press or release <kbd>Alt</kbd> while dragging; what counts is whether it is held when
 you let go.
 
@@ -122,6 +122,7 @@ Open **Tool > Visibility**:
 | Control | What it does | Command |
 |---|---|---|
 | **Select Rectangle** / **Select Lasso** / **Select Circle** | The shape <kbd>Ctrl</kbd>+<kbd>Shift</kbd> + drag draws: a rectangle, a free-hand lasso or a circle (sent as a lasso). | `hide_rect` / `hide_lasso` |
+| **Grow by groups** / **Shrink by groups** | Step through the neighbouring face groups: isolate a group, then **Grow by groups** shows every whole group that touches what is shown, one ring a press; **Shrink by groups** hides the shown groups that touch the hidden part, taking back what Grow added (refused when that would hide everything). Each press is one undo step. Available when something is hidden. | `facegroup_grow_visible` / `facegroup_shrink_visible` |
 | **Show all** | Show every hidden part again. Available when something is hidden. | `show_all` |
 | **Invert visible** | Hide what is visible and show what is hidden. | `invert_visibility` |
 | **Remove Hidden** | Permanently remove the hidden triangles from the mesh. Undoable. Also <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> (SculptForge key style) and a button in the right-click [Quick Menu](sculpting.md#the-quick-menu). | `delete_hidden` |
@@ -167,7 +168,7 @@ Group the model, then click **Split groups** in **Tool > Parts**: each face grou
 | `facegroup_auto_by_normals` | `angle` (1-180 degrees, default 30) |
 | `facegroup_by_connectivity`, `facegroup_uv`, `facegroup_from_mask`, `facegroup_merge_visible`, `facegroup_clear` | |
 | `isolate_facegroup`, `hide_facegroup` | `group` (required): the face group id |
-| `show_all`, `invert_visibility`, `delete_hidden` | |
+| `show_all`, `invert_visibility`, `delete_hidden`, `facegroup_grow_visible`, `facegroup_shrink_visible` | |
 | `hide_rect` | `x0 y0 x1 y1` (-1 to 1, y up), `inside`, optional `view_proj` matrix; without a view the rectangle spans the mesh seen from the front |
 | `hide_lasso` | `points` (required): the outline as `"x0 y0 x1 y1 ..."`, at least 3 points in the same -1 to 1 space; `inside`, `view_proj` as for `hide_rect` |
 
