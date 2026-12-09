@@ -9,6 +9,8 @@
 # (and $GITHUB_STEP_SUMMARY) while a success stays quiet there.
 # 12-08: the 240 s timeout killed apt-get mid-dpkg and every retry then died on "dpkg was interrupted": only the download phase of an install
 # is time-limited, the install phase is not, and an interrupted dpkg is repaired (dpkg --configure -a, apt-get -f install -y) before a retry.
+# 12-09: a 404 for the package files (mirror mid-sync) waits and retries on the same mirror: apt-get update + the attempt again, 3 waits at most,
+# then the real apt error is the exit status; the repair's `apt-get -f install -y` runs under the install timeout.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
@@ -36,6 +38,8 @@ case "$STUB_MODE" in
   interrupted) case "$*" in "install -y"*) [ -e "$STUB_REPAIRED" ] || { echo "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem." >&2; exit 100; } ;; esac ;;
   azure) grep -rq azure.archive.ubuntu.com "$APT_RETRY_ETC" && { echo "E: Failed to fetch http://azure.archive.ubuntu.com: Temporary failure resolving" >&2; exit 100; } ;;
   mirrorfile) grep -rq 'mirror+file:' "$APT_RETRY_ETC" && { echo "E: Failed to fetch mirror+file:/etc/apt/apt-mirrors.txt: Temporary failure resolving 'azure.archive.ubuntu.com'" >&2; exit 100; } ;;
+  404twice) case "$*" in install*) [ "$(grep -c . "$STUB_404" 2>/dev/null || echo 0)" -ge 2 ] || { echo x >> "$STUB_404"; echo "E: Failed to fetch http://ports.ubuntu.com/ubuntu-ports/pool/main/d/dbus/dbus_1.12.20-2ubuntu4.3_arm64.deb  404  Not Found [IP: 1.2.3.4 80]" >&2; exit 100; } ;; esac ;;
+  404always) case "$*" in install*) echo "E: Failed to fetch http://ports.ubuntu.com/ubuntu-ports/pool/main/d/dbus/dbus_1.12.20-2ubuntu4.3_arm64.deb  404  Not Found [IP: 1.2.3.4 80]" >&2; exit 100 ;; esac ;;
   down) echo "E: Failed to fetch: Temporary failure resolving" >&2; exit 100 ;;
   missing) echo "E: Unable to locate package nosuchpkg" >&2; exit 100 ;;
 esac
@@ -43,14 +47,14 @@ exit 0
 STUB
 chmod +x "$S/apt-get"
 export APT_RETRY_ETC=$S/apt APT_RETRY_APT_GET=$S/apt-get APT_RETRY_PAUSE=0 STUB_LOG=$S/log
-export APT_RETRY_DPKG=$S/dpkg APT_RETRY_DPKG_DIR=$S/dpkg-state STUB_REPAIRED=$S/repaired STUB_COUNT=$S/count TIMEOUT_LOG=$S/timeouts
+export APT_RETRY_DPKG=$S/dpkg APT_RETRY_DPKG_DIR=$S/dpkg-state STUB_REPAIRED=$S/repaired STUB_COUNT=$S/count STUB_404=$S/count404 APT_RETRY_404_WAIT=0 TIMEOUT_LOG=$S/timeouts
 export PATH=$S/bin:$PATH
 unset APT_RETRY_TIMEOUT APT_RETRY_INSTALL_TIMEOUT
 mkdir -p "$S/dpkg-state/updates"
 reset_sources() {
   printf 'deb http://azure.archive.ubuntu.com/ubuntu/ jammy main\ndeb http://security.ubuntu.com/ubuntu/ jammy-security main\n' > "$S/apt/sources.list"
   printf 'Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: noble\n' > "$S/apt/sources.list.d/ubuntu.sources"
-  : > "$S/log"; : > "$S/timeouts"; rm -f "$S/repaired" "$S/count" "$S/dpkg-state/updates"/*
+  : > "$S/log"; : > "$S/timeouts"; rm -f "$S/repaired" "$S/count" "$S/count404" "$S/dpkg-state/updates"/*
 }
 run() { STUB_MODE=$1 sh "$ROOT/packaging/linux/apt-retry.sh" "${@:2}" >"$S/out" 2>"$S/err"; rc=$?; cat "$S/err" >> "$S/out"; return $rc; }
 
@@ -140,4 +144,25 @@ run ok install -y foo || fail "install with pending dpkg updates failed"
 reset_sources
 run ok install -y foo || fail "a plain install failed"
 grep -q 'dpkg' "$S/log" && fail "a clean dpkg state was 'repaired'"
+
+# 404 twice, then fine: two waits on the same mirror (update before each go), success, no mirror switch
+reset_sources
+run 404twice install -y foo || { cat "$S/out"; fail "install did not survive two 404s"; }
+[ "$(grep -c 'apt-retry: 404 from the mirror' "$S/err")" = 2 ] || { cat "$S/err"; fail "expected exactly 2 logged 404 waits"; }
+grep -q '(2/3)' "$S/err" || fail "the second wait is not numbered"
+[ "$(grep -cx update "$S/log")" = 2 ] || { cat "$S/log"; fail "no apt-get update before each 404 retry"; }
+grep -rq azure "$S/apt/sources.list" || fail "a 404 switched the mirror"
+# 404 always: 3 waits in all, then the real apt error and a failing exit
+reset_sources
+run 404always install -y foo && fail "a mirror that 404s forever reported success"
+[ "$(grep -c 'apt-retry: 404 from the mirror' "$S/err")" = 3 ] || { cat "$S/err"; fail "expected exactly 3 logged 404 waits"; }
+grep -q '404  Not Found' "$S/err" || fail "the real apt error is not on stderr"
+grep -q 'failed on every mirror' "$S/err" || fail "the final failure is not reported"
+# the repair's apt-get -f install -y is under the install timeout
+reset_sources
+run interrupted install -y foo || fail "interrupted install failed"
+grep -q '^1800 .* -f install -y' "$S/timeouts" || { cat "$S/timeouts"; fail "the repair's apt-get -f install -y has no timeout"; }
+reset_sources
+APT_RETRY_INSTALL_TIMEOUT=0 run interrupted install -y foo || fail "interrupted install without a timeout failed"
+grep -q ' -f install -y' "$S/timeouts" && fail "APT_RETRY_INSTALL_TIMEOUT=0 still ran the repair under timeout"
 echo "apt_retry OK"

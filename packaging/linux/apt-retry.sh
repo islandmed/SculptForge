@@ -14,6 +14,11 @@
 #      dead mirror hangs), then the real install under APT_RETRY_INSTALL_TIMEOUT (default 1800, 0 = none; SIGTERM only, never SIGKILL).
 #   6. Before every retry (and at the start when /var/lib/dpkg/updates is not empty) the dpkg state is repaired: dpkg --configure -a, then
 #      apt-get -f install -y, both logged to stderr. "dpkg was interrupted" means repair and retry on the same mirror, never "fail at once".
+# 12-09 (404): ports.ubuntu.com listed dbus 1.12.20-2ubuntu4.3 but answered 404 for the files on every retry (mirror mid-sync after a security
+#   update); switching mirrors can't help on ports.
+#   7. A failed attempt whose log has `Failed to fetch ... 404` waits and retries on the same mirror: sleep APT_RETRY_404_WAIT seconds (default
+#      300), apt-get update, the attempt again; at most 3 waits per run (each logged to stderr), then the normal mirror flow carries on.
+#   8. The `apt-get -f install -y` of the repair runs under the install timeout too (SIGTERM only, still never fatal).
 set -u
 [ "$(id -u)" -eq 0 ] || [ -n "${APT_RETRY_ETC:-}" ] || exec sudo "$0" "$@"   # (APT_RETRY_ETC / APT_RETRY_APT_GET: tests/apt_retry_test.sh)
 etc=${APT_RETRY_ETC:-/etc/apt}
@@ -42,7 +47,8 @@ run() {
 repair() {
   echo "apt-retry: repairing the dpkg state (dpkg --configure -a; apt-get -f install -y)" >&2
   "${APT_RETRY_DPKG:-dpkg}" --configure -a >&2 || :
-  "$aptget" -f install -y >&2 || :
+  secs=${APT_RETRY_INSTALL_TIMEOUT:-1800}
+  if [ "$secs" -gt 0 ] && command -v timeout >/dev/null 2>&1; then timeout "$secs" "$aptget" -f install -y >&2 || :; else "$aptget" -f install -y >&2 || :; fi
 }
 # attempt ARGS...: one go at the requested command. Only the network part is on the short clock; a step that changes system state (dpkg) is not.
 attempt() {
@@ -53,10 +59,19 @@ attempt() {
     *) run "${APT_RETRY_INSTALL_TIMEOUT:-1800}" "$@" ;;
   esac
 }
-# try_mirror ARGS...: attempt; "dpkg was interrupted" gets a repair and one more go on the same mirror
+# try_mirror ARGS...: attempt; "dpkg was interrupted" gets a repair and one more go on the same mirror; a 404 (mirror mid-sync) waits, updates
+# and goes again on the same mirror, up to 3 waits per run (waits_404)
+waits_404=0
 try_mirror() {
   attempt "$@" && return 0
   if grep -q 'dpkg was interrupted' "$log"; then repair; attempt "$@" && return 0; fi
+  while [ "$waits_404" -lt 3 ] && grep -Eq 'Failed to fetch.*404' "$log"; do
+    waits_404=$((waits_404 + 1))
+    echo "apt-retry: 404 from the mirror (mid-sync?); waiting ${APT_RETRY_404_WAIT:-300} s, then apt-get update and retry ($waits_404/3)" >&2
+    sleep "${APT_RETRY_404_WAIT:-300}"
+    if [ "$1" != update ]; then run "${APT_RETRY_TIMEOUT:-240}" update || :; fi
+    attempt "$@" && return 0
+  done
   return 1
 }
 # switch_mirror BASE: point every archive.ubuntu.com / mirrors.ubuntu.com / mirror+file: (apt-mirrors.txt) source at BASE; false when nothing changed.
