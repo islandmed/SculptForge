@@ -10,6 +10,7 @@
 #include "app/Actions.h"
 #include "app/AssetLibrary.h"
 #include "app/AxisGizmo.h"
+#include "app/CrashSummary.h"
 #include "app/OrientationWidget.h"
 #include "app/ScreencastKeys.h"
 #include "app/GizmoAll.h"
@@ -2648,6 +2649,27 @@ private:
     bool offerRestore_ = false;
     bool restoreQuietly_ = false; // the iPad: the autosave was written on the way to the background, restore it without asking
     void restoreAutosave();
+    // The "Welcome back" card after a crash (PanelRecovery.cpp): what was saved, Restore my work / Start fresh, the log, Details.
+    struct RecoveryCard {
+        std::string name;       // the project the autosave holds ("": untitled)
+        int64_t savedAt = 0;    // when it was saved (epoch seconds)
+        unsigned thumb = 0;     // GL texture of its picture (0: none)
+        bool details = false;   // the Details block is open
+        float buttonH = 0.0f;   // the height of the two big buttons (UI tests: >= 44 on a finger screen)
+        bool test = false;      // a UI test's made-up card (UiTest.cpp recovery_card)
+        double openedAt = 0.0;  // ImGui time, for the fade-in
+        double copiedAt = -1e9; // ImGui time of Copy log, for its "Copied" word
+        crashlog::PreviousSession previous; // what the last log says
+    } recovery_;
+    bool recoveryOpenRequested_ = false; // the card opens in the next draw (ImGui::OpenPopup needs a frame)
+    bool renderViewThumbnail(Image& out); // a 256 px picture of the current view (a project's thumbnail, the recovery card's test)
+    bool recoveryKept_ = false; // Start fresh: the old autosave stays until the next save or a normal quit
+    void openRecoveryCard(const std::string& autosave);
+    void closeRecoveryCard();
+    void drawRecoveryCard(const ImVec2& center);
+    void dropKeptAutosave();
+    void showRecoveryCardForTest();
+    std::string autosaveProjectName() const;
     void markBackgroundSaved(); // the iPad: the marker file BackgroundRestore.h reads
     float instancePollTimer_ = 0.0f;
     bool instanceLockWaiting_ = false; // started without the one-copy lock (an update's restart): no prefs or autosave written until it is taken

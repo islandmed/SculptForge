@@ -49,7 +49,6 @@ namespace {
 
 const SDL_DialogFileFilter kProjectFilters[] = {{"SculptForge project", "sfproj"}, {"All files", "*"}};
 constexpr const char* kUnsavedPopup = "Unsaved Changes";
-constexpr const char* kRestorePopup = "Restore Autosave?";
 
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(std::u8string(p.begin(), p.end())); }
 std::string utf8(const std::filesystem::path& p) {
@@ -326,6 +325,7 @@ void App::finishProject() {
     if (!interactive() || prefDir_.empty()) return;
     finishSelfUpdate(); // an update left for Later installs now
     saveProjectPrefs();
+    dropKeptAutosave();
     std::ofstream(fsPath(prefDir_ + "clean_exit"), std::ios::binary | std::ios::trunc) << "SculptForge exited normally\n";
 }
 
@@ -534,6 +534,7 @@ void App::tickProject(float dt) {
         if (autosaveWritten_) { // nothing left to recover
             std::error_code ec;
             std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
+            std::filesystem::remove(fsPath(recovery::infoPath(autosavePath(prefDir_))), ec);
             autosaveWritten_ = false;
             autosaveRevision_ = ~uint64_t(0);
         }
@@ -560,8 +561,10 @@ bool App::autosaveNow() {
     if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
-    if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec))
+    if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec)) {
         std::filesystem::rename(fsPath(autosavePath(prefDir_)), fsPath(autosavePrevPath(prefDir_)), ec);
+        std::filesystem::rename(fsPath(recovery::infoPath(autosavePath(prefDir_))), fsPath(recovery::infoPath(autosavePrevPath(prefDir_))), ec);
+    }
     autosaveTimer_ = 0.0f;
     storeProjectSettings();
     std::string err;
@@ -571,8 +574,29 @@ bool App::autosaveNow() {
     }
     autosaveRevision_ = revision;
     autosaveWritten_ = true;
+    // The project's name rides beside it, so the Welcome back card can say what is saved.
+    std::ofstream(fsPath(recovery::infoPath(autosavePath(prefDir_))), std::ios::binary | std::ios::trunc) << recovery::infoText(autosaveProjectName());
     SDL_Log("Autosaved to %s", autosavePath(prefDir_).c_str());
     return true;
+}
+
+// The name the Welcome back card shows for the autosave: the project's file name, else its Part's (never the default "Sculpt").
+std::string App::autosaveProjectName() const {
+    if (!doc_.path.empty()) return utf8(fsPath(doc_.path).stem());
+    const std::string& part = doc_.activePartInfo().name;
+    return part == "Sculpt" ? std::string() : part;
+}
+
+// "Start fresh" kept the old autosave; the next save or a normal quit lets it go (the session's own autosave is the tick's to remove).
+void App::dropKeptAutosave() {
+    if (!recoveryKept_ || prefDir_.empty()) return;
+    recoveryKept_ = false;
+    std::error_code ec;
+    for (const std::string& f : {autosavePrevPath(prefDir_), autosaveWritten_ ? std::string() : autosavePath(prefDir_)}) {
+        if (f.empty()) continue;
+        std::filesystem::remove(fsPath(f), ec);
+        std::filesystem::remove(fsPath(recovery::infoPath(f)), ec);
+    }
 }
 
 void App::saveProjectAs(bool forceDialog) {
@@ -600,7 +624,10 @@ void App::saveProjectTo(const std::string& path) {
         return;
     }
     runCommand("save_project", {{"path", path}});
-    if (lastCommandOk_) countMemberSave(); // (the 100th save milestone: counted on this computer only)
+    if (lastCommandOk_) {
+        countMemberSave(); // (the 100th save milestone: counted on this computer only)
+        dropKeptAutosave();
+    }
     if (continueAfterSave_) {
         continueAfterSave_ = false;
         auto action = std::move(discardAction_);
@@ -1107,8 +1134,10 @@ void App::drawProjectPopups() {
         restoreQuietly_ = false;
         restoreAutosave();
     }
-    if (offerRestore_) {
-        ImGui::OpenPopup(kRestorePopup);
+    if (offerRestore_) { // the "Welcome back" card (PanelRecovery.cpp)
+        std::error_code existsEc;
+        openRecoveryCard(std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc) ? autosavePath(prefDir_)
+                                                                                                   : autosavePrevPath(prefDir_));
         offerRestore_ = false;
     }
     if (showWhatsNew_ && !supportCard_ && !showWelcome_) { // after the membership card, if it showed
@@ -1116,34 +1145,7 @@ void App::drawProjectPopups() {
         showWhatsNew_ = false;
     }
     drawUpdateBanner();
-    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ui::PushRole(theme::Role::Warning);
-    const bool restoreOpen = ImGui::BeginPopupModal(kRestorePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    ui::PopRole();
-    if (restoreOpen) {
-        ui::RoleStrip(theme::Role::Warning);
-        ImGui::TextUnformatted(tr("SculptForge did not close normally last time."));
-        ImGui::TextUnformatted(tr("Restore the autosaved work?"));
-        if (crashlog::previousCrashed()) {
-            ImGui::Spacing();
-            ImGui::TextDisabled("%s", tr("What happened is in sculptforge-previous.log (Help > Open log folder);"));
-            ImGui::TextDisabled("%s", tr("please attach it if you report the problem."));
-        }
-        ImGui::Spacing();
-        const float w = 110.0f * uiScale_;
-        if (ImGui::Button(tr("Restore"), ImVec2(w, ui::TouchHit(0.0f)))) { // (as tall as Discard: a finger)
-            ImGui::CloseCurrentPopup();
-            restoreAutosave();
-        }
-        ImGui::SameLine();
-        if (ui::DismissButton(tr("Discard"), ImVec2(w, 0))) {
-            ImGui::CloseCurrentPopup();
-            std::error_code ec;
-            std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
-            std::filesystem::remove(fsPath(autosavePrevPath(prefDir_)), ec);
-        }
-        ImGui::EndPopup();
-    }
+    drawRecoveryCard(center);
 }
 
 // --- Update check ---

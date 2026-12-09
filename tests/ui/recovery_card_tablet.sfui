@@ -1,0 +1,21 @@
+# cold
+# The Welcome back card on a finger screen (src/app/PanelRecovery.cpp): touch layout and the system's insets covered, the card inside
+# the safe area and both big buttons at least 44 px tall. CMake runs it upright on a tablet.
+touch_display 820 1180 100
+safe_area 0 24 0 20
+run new_sphere subdivisions=3
+run stroke points="-0.5,0.3,0.9 0,0.5,0.9 0.5,0.3,0.9" brush=Inflate radius=0.25
+wait_idle 5
+recovery_card
+wait_idle 10
+expect_value recovery_card_open == 1
+expect_value recovery_card_outside_px == 0
+expect_value recovery_card_button_px >= 44
+shot recovery-tablet-01
+click "Details##recovery"
+wait_idle 5
+expect_value recovery_card_outside_px == 0
+shot recovery-tablet-02-details
+click "Restore my work##recovery"
+wait_idle 5
+expect_value recovery_card_open == 0

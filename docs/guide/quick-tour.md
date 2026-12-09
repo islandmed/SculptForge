@@ -12,7 +12,10 @@ as the in-app tour: **Help > Quick tour**, or **Quick tour** in the welcome. Eac
 there has a **Show me** button that opens the panel it talks about and flashes it, while the tour waits in a small
 bar at the bottom of the view (**Back to the tour** brings it back).
 
-The pictures are SculptForge in its default look and layout.
+The pictures are SculptForge in its default look and layout. A teal ring on each picture marks the panel the slide is
+about, and the dots under the text show where you are in the twelve. The slides change with a short fade, which is off
+with **Edit > Preferences > Interface > Reduce motion**. On a phone the buttons are a finger tall and stack in full-width
+rows.
 
 The interface is also in Spanish, Traditional Chinese and Simplified Chinese: the welcome's **Language** row (or **Edit > Preferences > Interface > Language**) switches it at once.
 

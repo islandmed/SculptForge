@@ -462,6 +462,7 @@
 //                            stroke in flight ends, fingers let go, the view reframed); expect_value window_w, window_h,
 //                            tray_sheet (a tray is a bottom sheet: upright narrow window), canvas_height_pct, canvas_height
 //   home_indicator PX | off  the shell keeps PX window px clear at the bottom (the iPad's home indicator; the device reads it itself)
+//   recovery_card            the Welcome back card (after a crash) with made-up details and a picture of the view; its buttons touch no files
 //   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
 //   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
 //   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
@@ -1991,6 +1992,16 @@ double Demo::query(const std::string& name, bool& known) const {
                                      double(w->Pos.y + w->Size.y - screen.y), 0.0});
         return std::ceil(out - 0.5); // (rounding noise)
     }
+    if (name == "recovery_card_open" || name == "recovery_card_outside_px" || name == "recovery_card_button_px") {
+        const ImGuiWindow* w = ImGui::FindWindowByName("Welcome back##recovery"); // the Welcome back card (PanelRecovery.cpp)
+        if (name == "recovery_card_button_px") return double(app_.recovery_.buttonH);
+        if (name == "recovery_card_open") return w && w->WasActive ? 1.0 : 0.0;
+        if (!w || !w->WasActive) return -1.0;
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        const double out = std::max({double(-w->Pos.x), double(-w->Pos.y), double(w->Pos.x + w->Size.x - screen.x),
+                                     double(w->Pos.y + w->Size.y - screen.y), 0.0});
+        return std::ceil(out - 0.5);
+    }
     if (name == "featured_shown") return app_.featuredCard() ? 1.0 : 0.0;       // the welcome's featured creator card has an entry
     if (name == "featured_watch_requests") return double(app_.featuredWatchRequests_);
     // Help > Quick tour (QuickTour.cpp): open, the slide (1-based), waiting aside after Show me, the one offer.
@@ -3052,7 +3063,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3132,6 +3143,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"item_notes", StepVerb::ItemNotes},
         {"classic_keys", StepVerb::ClassicKeys},
         {"quick_tour_offers", StepVerb::QuickTourOffers},
+        {"recovery_card", StepVerb::RecoveryCard},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
@@ -5035,6 +5047,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::ClassicKeys: { // the Classic sculpting keys (style 0), as Preferences > Input sets them
         run([this] { app_.setInputStyle(0); });
+        break;
+    }
+    case StepVerb::RecoveryCard: { // recovery_card: the Welcome back card with made-up details (Restore / Start fresh touch no files)
+        run([this] { app_.showRecoveryCardForTest(); });
+        wait(0.3f);
         break;
     }
     case StepVerb::QuickTourOffers: {

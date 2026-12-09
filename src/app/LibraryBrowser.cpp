@@ -1240,6 +1240,22 @@ void App::showStarterMeshes() {
     libraryBrowser_.showFolder(LibraryTab::Tool, library_.starter);
 }
 
+// A 256 px picture of the current view (what a saved project carries as its thumbnail; the recovery card shows it too).
+bool App::renderViewThumbnail(Image& out) {
+    constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
+    GLint fbo = 0, viewport[4] = {};
+    gl::GetIntegerv(kFramebufferBinding, &fbo);
+    gl::GetIntegerv(kViewport, viewport);
+    Camera cam = camera_;
+    cam.aspect = 1.0f;
+    std::string err;
+    out.width = out.height = kProjectThumbnailSize;
+    const bool ok = renderer_.renderToImage(cam, out.width, out.height, renderSettings_, out.rgba, err);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
+    gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    return ok;
+}
+
 void App::initLibraryBrowser() {
     if (const char* base = SDL_GetBasePath()) library_.builtin = findBuiltinAssets(base);
     const bool recording = !options_.recordPath.empty() || !options_.renderPath.empty();
@@ -1305,18 +1321,7 @@ void App::initLibraryBrowser() {
         if (!glContext_ || SDL_GL_GetCurrentContext() != glContext_) return false; // not the UI thread
         // Another document (the mannequins' files): no picture of this view; the Library renders its own mesh.
         if (&doc != &doc_) return false;
-        constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
-        GLint fbo = 0, viewport[4] = {};
-        gl::GetIntegerv(kFramebufferBinding, &fbo);
-        gl::GetIntegerv(kViewport, viewport);
-        Camera cam = camera_;
-        cam.aspect = 1.0f;
-        std::string err;
-        out.width = out.height = kProjectThumbnailSize;
-        const bool ok = renderer_.renderToImage(cam, out.width, out.height, renderSettings_, out.rgba, err);
-        gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
-        gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        return ok;
+        return renderViewThumbnail(out);
     });
 
     registerLibraryActions();

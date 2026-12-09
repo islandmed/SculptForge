@@ -132,6 +132,86 @@ TourSlide slideAt(int k) {
     return kSlides[k];
 }
 
+// ---- Look (owner 12-08, designer pass): one accent, a ring on the panel the slide is about, dots, a short fade. ----
+// The accent is the pop-up role of the tour (teal Learn; Role::New would make it the SculptForge orange): one line.
+constexpr theme::Role kTourRole = theme::Role::Learn;
+constexpr double kFadeSeconds = 0.16; // calm motion: a cross-fade of picture, ring and text; instant with Reduce motion
+
+// The part of each picture the slide explains, in pixels of the 1100 x 634 shot (the ring and the dimming outside it).
+// Look data only: a slide's words and picture belong to the content (tools/guide/make_images.py QUICK_TOUR).
+struct TourRing {
+    const char* image; // the slide's picture
+    float x, y, w, h;
+};
+constexpr float kShotW = 1100.0f, kShotH = 634.0f;
+constexpr TourRing kRings[] = {
+    {"images/quick-tour/01-where.jpg", 334, 86, 572, 234},   // the search box
+    {"images/quick-tour/02-voxel.jpg", 806, 456, 288, 72},   // Voxel Remesh and Resolution
+    {"images/quick-tour/03-dynamic.jpg", 180, 252, 330, 140}, // Dynamic topology and Detail
+    {"images/quick-tour/05-levels.jpg", 806, 28, 288, 180},  // the Levels block
+    {"images/quick-tour/06-masking.jpg", 808, 58, 284, 128}, // the Shapes row
+    {"images/quick-tour/07-cut.jpg", 802, 218, 292, 164},    // the Cut shapes
+    {"images/quick-tour/08-library.jpg", 10, 40, 1044, 182}, // the Library's brush row
+    {"images/quick-tour/09-bake.jpg", 806, 334, 288, 292},   // the Bake panel
+    {"images/quick-tour/10-parts.jpg", 806, 296, 288, 150},  // Boolean, Cutter and Array
+    {"images/quick-tour/11-pose.jpg", 676, 196, 176, 436},   // the skeleton
+    {"images/quick-tour/12-render.jpg", 856, 436, 244, 190}, // Shading, This Part and Glass
+};
+
+const TourRing* ringFor(const char* image) {
+    for (const TourRing& r : kRings)
+        if (std::string(r.image) == image) return &r;
+    return nullptr;
+}
+
+ImVec4 withAlpha(ImVec4 c, float a) {
+    c.w *= a;
+    return c;
+}
+
+// The slide changed: when (ImGui time), for the fade.
+int g_fadeSlide = -1;
+double g_fadeStart = 0.0;
+
+// A dot per slide: done ones soft, the current one a longer pill, the rest faint. Centered in `w` at the cursor.
+void drawDots(int current, int count, float w, float s, const ImVec4& accent) {
+    const float d = 6.0f * s, gap = 6.0f * s, longW = 20.0f * s;
+    const float total = d * (count - 1) + longW + gap * (count - 1);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    float x = std::floor(at.x + std::max(0.0f, (w - total) * 0.5f));
+    const float y = at.y + ImGui::GetFrameHeight() * 0.5f;
+    for (int k = 0; k < count; ++k) {
+        const float dw = k == current ? longW : d;
+        const ImVec4 col = k == current ? accent : k < current ? withAlpha(accent, 0.4f) : ImVec4(1, 1, 1, 0.18f);
+        dl->AddRectFilled(ImVec2(x, y - d * 0.5f), ImVec2(x + dw, y + d * 0.5f), ImGui::GetColorU32(col), d);
+        x += dw + gap;
+    }
+    ImGui::Dummy(ImVec2(w, ImGui::GetFrameHeight()));
+}
+
+// The ring on the picture: `a`..`b` is where the picture is drawn, (x0, y0) the shot pixel at its top left and `k` screen
+// pixels per shot pixel (the picture is zoomed in on the ring). `fade` 0..1 is the cross-fade.
+void drawRing(ImDrawList* dl, const TourRing& r, ImVec2 a, ImVec2 b, float x0, float y0, float k, float s, const ImVec4& ink,
+              float fade, float rounding) {
+    const float pad = 4.0f * s;
+    const ImVec2 r0(std::floor(a.x + (r.x - x0) * k - pad), std::floor(a.y + (r.y - y0) * k - pad));
+    const ImVec2 r1(std::floor(a.x + (r.x + r.w - x0) * k + pad), std::floor(a.y + (r.y + r.h - y0) * k + pad));
+    const ImVec2 c0(std::clamp(r0.x, a.x, b.x), std::clamp(r0.y, a.y, b.y)), c1(std::clamp(r1.x, a.x, b.x), std::clamp(r1.y, a.y, b.y));
+    const ImU32 dim = IM_COL32(7, 10, 10, int(82.0f * fade)); // only outside the ring, 32 %
+    dl->AddRectFilled(a, ImVec2(b.x, c0.y), dim, rounding, ImDrawFlags_RoundCornersTop);
+    dl->AddRectFilled(ImVec2(a.x, c1.y), b, dim, rounding, ImDrawFlags_RoundCornersBottom);
+    dl->AddRectFilled(ImVec2(a.x, c0.y), ImVec2(c0.x, c1.y), dim);
+    dl->AddRectFilled(ImVec2(c1.x, c0.y), ImVec2(b.x, c1.y), dim);
+    const float rr = 6.0f * s;
+    dl->PushClipRect(a, b, true);
+    for (int j = 3; j >= 1; --j) // a soft glow: three wider, fainter outlines
+        dl->AddRect(ImVec2(r0.x - j * 2.0f * s, r0.y - j * 2.0f * s), ImVec2(r1.x + j * 2.0f * s, r1.y + j * 2.0f * s),
+                    ImGui::GetColorU32(withAlpha(ink, 0.10f * fade)), rr + j * 2.0f * s, 0, 2.0f * s);
+    dl->AddRect(r0, r1, ImGui::GetColorU32(withAlpha(ink, fade)), rr, 0, std::max(2.0f, 2.0f * s));
+    dl->PopClipRect();
+}
+
 } // namespace
 
 int App::quickTourSlides() { return slideCount(); }
@@ -258,19 +338,39 @@ void App::drawQuickTour() {
         endNote();
         return;
     }
-    const float w = std::min(680.0f * s, sc.w - std::min(32.0f * s, sc.w * 0.08f)); // (a phone keeps 92 % of its width)
+    // A phone (the window takes the screen's width, see `sc`): buttons a finger tall, one full-width row.
+    const bool narrow = sc.w < 560.0f * s;
+    const bool compact = narrow && sc.h < 560.0f * s; // a phone at a big UI scale: little room, so smaller titles and no spare rows
+    const float w = narrow ? sc.w - 16.0f * s : std::min(760.0f * s, sc.w - 32.0f * s);
     // The top stays put and every slide is as tall (a fixed picture band and text box), so Next doesn't move.
-    ImGui::SetNextWindowPos(ImVec2(sc.x + sc.w * 0.5f, sc.y + std::max(16.0f * s, sc.h * 0.08f)), ImGuiCond_Appearing,
+    ImGui::SetNextWindowPos(ImVec2(sc.x + sc.w * 0.5f, sc.y + (compact ? 6.0f * s : std::max(16.0f * s, sc.h * 0.08f))), narrow ? ImGuiCond_Always : ImGuiCond_Appearing,
                             ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowSize(ImVec2(w, 0.0f), ImGuiCond_Always);
     bool open = true;
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoResize;
-    ui::PushRole(theme::Role::Learn);
+    const float pad = (narrow ? 12.0f : 16.0f) * s;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, theme::rounding(12.0f * s));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, 10.0f * s));
+    ui::PushRole(kTourRole);
     const bool began = ImGui::Begin(tr("New to SculptForge? A quick tour##quicktour"), &open, flags);
     ui::PopRole();
+    ImGui::PopStyleVar(2);
     if (began) {
-        ui::RoleStrip(theme::Role::Learn);
+        ui::RoleStrip(kTourRole);
         ui::TitleCloseHit(&open);
+        // One accent: the tour's role colour (the Plain pop-up look keeps the app's own).
+        const ImVec4 accent = theme::rolePopups ? theme::edge(kTourRole) : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+        const ImVec4 ink = theme::rolePopups ? theme::ink(kTourRole) : accent;
+        // The fade: a new slide eases in over 160 ms (no frames at rest; instant with Reduce motion).
+        if (g_fadeSlide != i) {
+            if (g_fadeSlide >= 0) g_fadeStart = ImGui::GetTime();
+            g_fadeSlide = i;
+        }
+        float fade = 1.0f;
+        if (!ui::ReduceMotion() && !uiConfigDeterministic_ && ImGui::GetTime() - g_fadeStart < kFadeSeconds) { // (UI tests shoot the settled slide)
+            fade = float((ImGui::GetTime() - g_fadeStart) / kFadeSeconds);
+            redrawIn(0.016);
+        }
         // The picture: a screenshot of the part of SculptForge the slide is about, in a band of one height.
         const float iw = ImGui::GetContentRegionAvail().x;
         // The longest slide's text at this width: every slide is as tall, so Next doesn't move, and a short screen (a phone
@@ -284,27 +384,68 @@ void App::drawQuickTour() {
         // screen the text scrolls in its own box instead of pushing Show me and Next off the bottom.
         // (the height around them is measured from the frame before: a wrapped title or an extra button row takes more)
         static float chrome = 0.0f;
-        const float avail = sc.h * 0.96f - std::max(16.0f * s, sc.h * 0.08f) - (chrome > 0.0f ? chrome : 9.0f * line);
-        float band = std::floor(std::max(std::min({iw * 0.577f, 360.0f * s, avail - box}), 0.0f));
+        const float avail = sc.h * 0.96f - (compact ? 6.0f * s : std::max(16.0f * s, sc.h * 0.08f)) - (chrome > 0.0f ? chrome : (narrow ? 16.0f : 11.0f) * line);
+        const float bandWant = std::min(iw * 0.577f, 400.0f * s);
+        // (a phone: the picture keeps at least 70 % of its height and the text scrolls, instead of a strip over a wall of words)
+        float band = std::floor(std::max(std::min(bandWant, std::max(avail - box, narrow ? bandWant * 0.7f : 0.0f)), 0.0f));
+        band = std::min(band, std::max(avail - 3.0f * line, 0.0f));
         if (band < 48.0f * s) band = 0.0f;
-        const float textH = std::max(std::min(box, avail - band), 3.0f * line);
+        const float textH = std::max(std::min(box, avail - band), (compact ? 2.0f : 3.0f) * line);
         const ImVec2 at = ImGui::GetCursorScreenPos();
         ImVec2 size;
         if (const ImTextureID tex = guide_.image(slide.image, &size); tex && size.x > 0.0f && size.y > 0.0f) {
-            const float k = std::min(iw / size.x, band / size.y);
-            const ImVec2 shown(std::floor(size.x * k), std::floor(size.y * k));
-            const ImVec2 a(std::floor(at.x + (iw - shown.x) * 0.5f), std::floor(at.y + (band - shown.y) * 0.5f));
-            ImGui::GetWindowDrawList()->AddImageRounded(tex, a, ImVec2(a.x + shown.x, a.y + shown.y), ImVec2(0, 0), ImVec2(1, 1),
-                                                        IM_COL32_WHITE, theme::rounding(4.0f * s));
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const float round = theme::rounding(8.0f * s);
+            // A tight crop: zoomed in on the ring (the panel the slide explains) as far as the picture's sharpness allows, the
+            // ring fully inside; without a ring, the whole picture filling the band.
+            const TourRing* ring = ringFor(slide.image);
+            const float cover = std::max(iw / size.x, band / size.y);
+            float k = cover;
+            if (ring) k = std::max(cover, std::min({1.15f * s, iw / (ring->w * 1.25f), band / (ring->h * 1.25f)}));
+            const float vw = std::min(iw / k, size.x), vh = std::min(band / k, size.y); // the part of the shot shown
+            const float cx = ring ? (ring->x + ring->w * 0.5f) * size.x / kShotW : size.x * 0.5f;
+            const float cy = ring ? (ring->y + ring->h * 0.5f) * size.y / kShotH : size.y * 0.5f;
+            const float x0 = std::clamp(cx - vw * 0.5f, 0.0f, size.x - vw), y0 = std::clamp(cy - vh * 0.5f, 0.0f, size.y - vh);
+            const ImVec2 a(std::floor(at.x), std::floor(at.y)), b(a.x + std::floor(vw * k), a.y + std::floor(vh * k));
+            dl->AddImageRounded(tex, a, b, ImVec2(x0 / size.x, y0 / size.y), ImVec2((x0 + vw) / size.x, (y0 + vh) / size.y),
+                                ImGui::GetColorU32(ImVec4(1, 1, 1, 0.55f + 0.45f * fade)), round);
+            if (ring) drawRing(dl, *ring, a, b, x0 * kShotW / size.x, y0 * kShotH / size.y, k * size.x / kShotW, s, ink, fade, round);
+        } else if (band > 0.0f) {
+            // No picture for this stop (the closing one): a calm teal panel with a heart, the same height as the others.
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 a(std::floor(at.x), std::floor(at.y)), b(a.x + iw, a.y + band);
+            const float round = theme::rounding(8.0f * s);
+            dl->AddRectFilled(a, b, ImGui::GetColorU32(withAlpha(accent, 0.10f)), round);
+            const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+            for (int g = 3; g >= 1; --g) dl->AddCircleFilled(mid, band * (0.10f + 0.07f * g), ImGui::GetColorU32(withAlpha(accent, 0.05f)), 48);
+            const char* heart = ICON_LC_HEART;
+            const float fs = std::min(band * 0.34f, 72.0f * s);
+            const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(fs, FLT_MAX, 0.0f, heart);
+            dl->AddText(ImGui::GetFont(), fs, ImVec2(mid.x - ts.x * 0.5f, mid.y - ts.y * 0.5f), ImGui::GetColorU32(withAlpha(ink, 0.55f + 0.45f * fade)), heart);
+            dl->AddRect(a, b, ImGui::GetColorU32(withAlpha(accent, 0.45f)), round, 0, std::max(1.0f, s));
         }
         ImGui::Dummy(ImVec2(iw, band));
-        ImGui::Spacing();
-        ImGui::TextDisabled("%d / %d", i + 1, kSlideCount);
-        ImGui::SameLine();
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * s));
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.35f + 0.65f * fade); // the words fade in with the picture
+        ImGui::PushStyleColor(ImGuiCol_Text, ink);
+        if (fontSmall_) ImGui::PushFont(fontSmall_);
+        ImGui::Text("%d / %d", i + 1, kSlideCount);
+        if (fontSmall_) ImGui::PopFont();
+        ImGui::PopStyleColor();
         if (fontBold_) ImGui::PushFont(fontBold_);
-        ImGui::TextWrapped("%s", slide.title);
+        ImGui::SetWindowFontScale(compact ? 1.1f : narrow ? 1.4f : 1.7f);
+        // The longest title sets the room (a phone wraps the long ones), so Next stays where it is on every slide.
+        float titleH = 0.0f;
+        for (int k = 0; k < kSlideCount && !compact; ++k) titleH = std::max(titleH, ImGui::CalcTextSize(kSlides[k].title, nullptr, false, iw).y);
+        const float titleTop = ImGui::GetCursorPosY();
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(slide.title);
+        ImGui::PopTextWrapPos();
+        if (ImGui::GetCursorPosY() < titleTop + titleH) ImGui::Dummy(ImVec2(0.0f, titleTop + titleH - ImGui::GetCursorPosY()));
+        ImGui::SetWindowFontScale(1.0f);
         if (fontBold_) ImGui::PopFont();
-        ImGui::Spacing();
+        ImGui::Dummy(ImVec2(0.0f, 2.0f * s));
+        ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.86f)); // softer than the titles
         ImGui::BeginChild("##quicktour.text", ImVec2(0.0f, textH), false, ImGuiWindowFlags_NoNav);
         ImGui::TextWrapped("%s", slide.text);
         if (last && kSiteMembershipShown) { // (the membership slide)
@@ -312,49 +453,88 @@ void App::drawQuickTour() {
             ImGui::TextDisabled("%s", kSupportUrl + 8); // "sculptforge.app/support.html"
         }
         ImGui::EndChild();
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-        const ImVec4 accent = ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * s));
+        // The footer: pills. Show me is the one filled button (dark ink on the accent), Back is quiet, Next outlined.
         const ImGuiStyle& st = ImGui::GetStyle();
-        // The next button goes beside the last item when it fits the window (w: its width), else on a new row.
-        auto beside = [&](float w) {
-            return ImGui::GetItemRectMax().x + st.ItemSpacing.x + w <= ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        const float btnH = narrow ? (compact ? ui::kMinTouchTarget : std::max(ui::kMinTouchTarget, 30.0f * s)) : ui::TouchHit(0.0f) > 0.0f ? ui::TouchHit(0.0f) : 0.0f;
+        const float padY = std::max(st.FramePadding.y + 2.0f * s, (btnH - ImGui::GetFontSize()) * 0.5f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 99.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(compact ? 4.0f * s : std::max(st.FramePadding.x, 14.0f * s), padY));
+        auto pill = [&](const char* label, bool primary, bool ghost, float width) {
+            int colors = 0;
+            if (primary) {
+                const ImVec4 hov(std::min(accent.x + 0.08f, 1.0f), std::min(accent.y + 0.08f, 1.0f), std::min(accent.z + 0.08f, 1.0f), 1.0f);
+                ImGui::PushStyleColor(ImGuiCol_Button, accent);
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hov);
+                ImGui::PushStyleColor(ImGuiCol_ButtonActive, hov);
+                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.03f, 0.10f, 0.09f, 1.0f));
+                colors = 4;
+            } else if (ghost) {
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+                colors = 1;
+            }
+            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, primary || ghost ? 0.0f : std::max(1.0f, s));
+            ImGui::PushStyleColor(ImGuiCol_Border, withAlpha(ink, 0.55f));
+            const bool hit = ImGui::Button(label, ImVec2(width, 0.0f));
+            ImGui::PopStyleColor(colors + 1);
+            ImGui::PopStyleVar();
+            return hit;
         };
-        if (last && kSiteMembershipShown) {
-            ImGui::PushStyleColor(ImGuiCol_Button, accent);
-            const char* see = tr(ICON_LC_HEART "  See memberships##quicktour");
-            if (ImGui::Button(see, ImVec2(std::min(ImGui::CalcTextSize(see, nullptr, true).x + 2.0f * st.FramePadding.x,
-                                                   ImGui::GetContentRegionAvail().x), 0.0f)))
-                openSupportPage("quick-tour");
-            ImGui::PopStyleColor();
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens sculptforge.app/support.html in your browser."));
-            if (beside(ImGui::CalcTextSize("Maybe later").x + 2.0f * st.FramePadding.x + 24.0f * s)) ImGui::SameLine();
-            if (ui::DismissButton(tr("Maybe later##quicktour"))) closeQuickTour(); // and it never comes back by itself
-        } else if (slide.action) {
-            ImGui::PushStyleColor(ImGuiCol_Button, accent);
-            if (ImGui::Button(tr(ICON_LC_EYE "  Show me##quicktour"))) quickTourShowMe(i);
-            ImGui::PopStyleColor();
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens it in SculptForge; the tour waits at the bottom."));
+        const bool membership = last && kSiteMembershipShown;
+        const bool showMe = !membership && slide.action;
+        const char* nextLabel = last ? "Done##quicktour" : "Next##quicktour";
+        if (narrow) {
+            // A phone: the dots, then a full-width row for the main button, then Back and Next side by side.
+            if (!compact) drawDots(i, kSlideCount, iw, s, ink); // (the "n / N" above says it, when the room is short)
+            if (membership) {
+                if (pill(tr(ICON_LC_HEART "  See memberships##quicktour"), true, false, iw)) openSupportPage("quick-tour");
+            } else if (showMe) {
+                if (pill(tr(ICON_LC_EYE "  Show me##quicktour"), true, false, iw)) quickTourShowMe(i);
+            }
+            const float half = std::floor((iw - st.ItemSpacing.x) * 0.5f);
+            ImGui::BeginDisabled(i == 0);
+            if (pill(tr("Back##quicktour"), false, false, half)) quickTourSlide_ = i - 1;
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (pill(nextLabel, false, false, half)) {
+                if (last) closeQuickTour();
+                else quickTourSlide_ = i + 1;
+            }
+            if (membership && pill(tr("Maybe later##quicktour"), false, true, iw)) closeQuickTour(); // and it never comes back by itself
+        } else {
+            if (membership && kSiteMembershipShown) { // (never in a store build: tests/store_build/check_site_membership.py)
+                if (pill(tr(ICON_LC_HEART "  See memberships##quicktour"), true, false, 0.0f)) openSupportPage("quick-tour");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens sculptforge.app/support.html in your browser."));
+                ImGui::SameLine();
+                if (pill(tr("Maybe later##quicktour"), false, true, 0.0f)) closeQuickTour(); // and it never comes back by itself
+            } else if (showMe) {
+                if (pill(tr(ICON_LC_EYE "  Show me##quicktour"), true, false, 0.0f)) quickTourShowMe(i);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Opens it in SculptForge; the tour waits at the bottom."));
+            }
+            // The dots in the middle (when they fit), Back and Next at the right.
+            const float navW = ImGui::CalcTextSize("Back").x + ImGui::CalcTextSize(last ? "Done" : "Next").x + 4.0f * st.FramePadding.x +
+                               2.0f * st.ItemSpacing.x + 4.0f * s;
+            const float right = ImGui::GetWindowContentRegionMax().x;
+            if (membership || showMe) ImGui::SameLine();
+            const float x0 = ImGui::GetCursorPosX(), x1 = right - navW - st.ItemSpacing.x;
+            if (x1 - x0 >= (13.0f * 6.0f + 20.0f + 6.0f) * s + 2.0f * st.ItemSpacing.x) {
+                drawDots(i, kSlideCount, x1 - x0, s, ink);
+                ImGui::SameLine();
+            }
+            ImGui::SameLine(std::max(ImGui::GetCursorPosX(), right - navW));
+            ImGui::BeginDisabled(i == 0);
+            if (pill(tr("Back##quicktour"), false, true, 0.0f)) quickTourSlide_ = i - 1;
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (pill(nextLabel, false, false, 0.0f)) {
+                if (last) closeQuickTour();
+                else quickTourSlide_ = i + 1;
+            }
         }
-        // Back and Next at the right.
-        const char* next = last ? "Done##quicktour" : "Next##quicktour";
-        const float bw = ImGui::CalcTextSize("Back").x + ImGui::CalcTextSize(last ? "Done" : "Next").x + 4.0f * st.FramePadding.x +
-                         st.ItemSpacing.x;
-        const float contentRight = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
-        if (ImGui::GetItemRectMax().x + st.ItemSpacing.x + bw > contentRight) // (a narrow screen: Back and Next take their own row)
-            ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - bw));
-        else
-            ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - bw));
-        ImGui::BeginDisabled(i == 0);
-        if (ImGui::Button(tr("Back##quicktour"))) quickTourSlide_ = i - 1;
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (ImGui::Button(next)) {
-            if (last) closeQuickTour();
-            else quickTourSlide_ = i + 1;
-        }
-        chrome = ImGui::GetCursorPosY() + st.WindowPadding.y - band - textH; // what the picture and the text box don't take
+        ImGui::PopStyleVar(2);
+        chrome = ImGui::GetCursorPosY() + 10.0f * s - band - textH; // what the picture and the text box don't take
         if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) && ImGui::IsWindowFocused() && !last) quickTourSlide_ = i + 1;
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) && ImGui::IsWindowFocused() && i > 0) quickTourSlide_ = i - 1;
     }
