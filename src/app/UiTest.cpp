@@ -586,6 +586,19 @@
 namespace sf {
 
 namespace {
+
+// Whether a history holds a step that edits something: not one that only added, renamed or deleted a Part (a test asks "was
+// anything sculpted", and building the scene with part_append is not that).
+bool hasEditStep(const UndoStack& s) {
+    for (size_t k = 0; k < s.undoCount(); ++k) {
+        const UndoRecord& r = *s.undoStep(k);
+        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isOrder && !r.mesh &&
+                              r.positions.empty();
+        if (!listStep) return true;
+    }
+    return false;
+}
+
 // Calls f(ndc.x, ndc.y) for every vertex of a shown triangle (visible Parts, triangles not hidden), projected by `vp`;
 // false when one is behind the eye.
 template <class F> bool forShownProjected(const Document& doc, const glm::mat4& vp, F&& f) {
@@ -1656,7 +1669,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.solverBusy() || app_.doc_.sculptor.strokeActive()
                    ? -1.0
                    : double(app_.renderer_.cavityCopyMismatches(app_.doc_.meshKey(app_.doc_.activePart), app_.displayedMesh()));
-    if (name == "can_undo") return app_.doc_.undo.canUndo() ? 1.0 : 0.0;
+    if (name == "can_undo") return hasEditStep(app_.doc_.undo) ? 1.0 : 0.0; // (adding, renaming, deleting a Part aren't edits)
     if (name == "can_redo") return app_.doc_.canRedo() ? 1.0 : 0.0;
     if (name == "typing") return GImGui->TempInputId != 0 && GImGui->TempInputId == GImGui->ActiveId ? 1.0 : 0.0; // a slider's number is being typed
     if (name == "dirty") return app_.doc_.dirty() ? 1.0 : 0.0;
@@ -2077,10 +2090,12 @@ double Demo::query(const std::string& name, bool& known) const {
         return i < doc.partCount() ? double(doc.partUndo(i).undoCount()) : -1.0;
     }
     if (name == "buried_note") return doc.buriedPartNote().empty() ? 0.0 : 1.0; // the active Part sits inside a much denser visible one
-    if (name == "edited_parts") { // Parts with undo history (the active one's lives in doc.undo)
+    if (name == "edited_parts") { // Parts with undo history (the active one's lives in doc.undo); adding, renaming and deleting Parts aren't edits of one
         int n = 0;
-        for (int i = 0; i < doc.partCount(); ++i)
-            n += doc.partUndo(i).canUndo() ? 1 : 0;
+        for (int i = 0; i < doc.partCount(); ++i) {
+            const UndoStack& s = doc.partUndo(i);
+            n += hasEditStep(s) ? 1 : 0;
+        }
         return double(n);
     }
     if (name == "user_brushes")

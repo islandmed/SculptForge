@@ -569,8 +569,8 @@ script: `part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=
 
 ## Delete a Part
 
-Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted, and a
-delete can't be undone.
+Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted. **Undo** brings a
+deleted Part back with its mesh, its place in the list and its folder.
 
 ## Parts in files
 

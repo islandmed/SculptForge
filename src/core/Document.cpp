@@ -144,6 +144,49 @@ bool Document::removePart(int i) {
     return true;
 }
 
+bool Document::removePartUndoable(int i, const std::string& label) {
+    if (partCount() <= 1 || i < 0 || i >= partCount()) return false;
+    if (i == activePart) selectPart(i + 1 < partCount() ? i + 1 : i - 1); // (its data is checked back in before it is taken)
+    auto step = std::make_shared<PartStep>();
+    step->id = parts[size_t(i)].id;
+    step->at = i;
+    step->stashed = std::make_unique<Part>(std::move(parts[size_t(i)])); // (applyPartStep: undo puts it back, redo takes it again)
+    parts.erase(parts.begin() + i);
+    if (activePart > i) --activePart;
+    step->returnTo = activePartInfo().id;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::move(step);
+    undo.push(std::move(r));
+    modified = true;
+    return true;
+}
+
+void Document::renamePart(int i, const std::string& name, const std::string& label) {
+    if (i < 0 || i >= partCount() || parts[size_t(i)].name == name) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(i)].id;
+    r.part->isName = true;
+    r.part->name = parts[size_t(i)].name;
+    parts[size_t(i)].name = name;
+    undo.push(std::move(r));
+    modified = true;
+}
+
+void Document::recordPartAdded(int at, uint32_t returnTo, const std::string& label) {
+    if (at < 0 || at >= partCount()) return;
+    UndoRecord r;
+    r.label = label;
+    r.part = std::make_shared<PartStep>();
+    r.part->id = parts[size_t(at)].id;
+    r.part->at = at;
+    r.part->returnTo = returnTo;
+    undo.push(std::move(r));
+    modified = true;
+}
+
 void Document::movePart(int i, int direction) {
     const int j = i + (direction < 0 ? -1 : 1);
     if (i < 0 || j < 0 || i >= partCount() || j >= partCount()) return;
@@ -207,6 +250,13 @@ bool Document::applyPartStep(PartStep& step) {
         if (i < 0) return false;
         if (step.isTransform) std::swap(parts[size_t(i)].transform, step.transform);
         else std::swap(parts[size_t(i)].array, step.array);
+        modified = true;
+        return true;
+    }
+    if (step.isName) {
+        const int i = partIndex(step.id);
+        if (i < 0) return false;
+        std::swap(parts[size_t(i)].name, step.name);
         modified = true;
         return true;
     }

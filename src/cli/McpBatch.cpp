@@ -283,7 +283,10 @@ Json historyToolList() {
         required.push("commands");
         tools.push(tool("batch",
                         "Run several commands as ONE undo step, all or nothing: if one fails, the scene is put back exactly as "
-                        "it was before the batch. The reply has each command's result. Each command is checked by the studio "
+                        "it was before the batch (every command that is an undo step rolls back; merging or splitting Parts, "
+                        "Part folders and showing or hiding Parts are not: if one ran, the reply says ROLLBACK INCOMPLETE and "
+                        "what is left). "
+                        "The reply has each command's result. Each command is checked by the studio "
                         "policy and the audit log as if called alone. Use it for a sequence that only makes sense whole "
                         "(remesh, then subdivide, then a detail pass).",
                         props, required));

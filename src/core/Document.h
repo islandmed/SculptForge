@@ -134,6 +134,9 @@ struct PartStep {
     // Part active before taking it away.
     std::vector<uint32_t> hid;
     uint32_t returnTo = 0;
+    // With `isName` it instead renamed Part `id` (Document::renamePart): `name` holds the other name (swapped like `transform`).
+    bool isName = false;
+    std::string name;
 };
 
 // Extract's preview (core/ExtractMirror.h): Part `id`, made from the mask of Part `source` as it was at
@@ -271,6 +274,14 @@ struct Document {
     void replaceActiveMesh(Mesh m);
     // Removes Part `i` (never the last one); the active one moves to a neighbour if needed.
     bool removePart(int i);
+    // removePart as one undo step (in the history of the Part that is active afterwards): undo puts the Part back with its
+    // data, its own history, its place in the list and its folder. The step holds the mesh until the history lets it go.
+    bool removePartUndoable(int i, const std::string& label = "Delete Part");
+    // Renames Part `i` to exactly `name` (callers make it unique), as one undo step in the active Part's history.
+    void renamePart(int i, const std::string& name, const std::string& label = "Rename Part");
+    // Records that Part `at` was just added (addPart), as one undo step in the active Part's history: undo takes it away,
+    // redo brings it back. `returnTo`: the Part that was active before, made active again by undo when the new one is.
+    void recordPartAdded(int at, uint32_t returnTo, const std::string& label = "Append Part");
     // Moves Part `i` one place up (-1) or down (+1) in the list.
     void movePart(int i, int direction);
     // Drag-reorder: Part `i` goes just above (or below) Part `target` and joins its folder (or none), one undo step.
@@ -291,6 +302,9 @@ struct Document {
         uint32_t activeId = 0;
         uint64_t revision = 0;
     } awayRedo;
+    // Older ones, when one undo walk (a batch) took several made Parts away: each is the newest again once the one above it
+    // is back (redoOnce). The most recent 64 are kept; each holds its Part.
+    std::vector<AwayRedo> awayRedoBelow;
     // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
     bool canRedo() const { return undo.canRedo() || awayRedoValid(); }
     const std::string& redoLabel() const;

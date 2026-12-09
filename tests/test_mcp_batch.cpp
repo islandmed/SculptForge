@@ -14,6 +14,8 @@
 #include "core/Timeline.h"
 #include "core/UndoBatch.h"
 
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 using namespace sf;
@@ -577,4 +579,220 @@ TEST(mcp_selection_set_hash_is_never_stale) {
     fewer->morphTarget.clear();
     d.mesh.selectionSets = fewer;
     expectRefused(reg, d, "cp", kNotExact);
+}
+
+// #266: part_append, part_rename and part_delete are undo steps, so a batch holding them rolls back and `undo` / `redo` work.
+namespace {
+
+std::string partNames(const Document& d) {
+    std::string s;
+    for (const Part& p : d.parts) s += (s.empty() ? "" : "|") + p.name;
+    return s;
+}
+
+// Three Parts (Sphere, Cube, Cylinder) in a folder each for the second, the first one active.
+Document threeParts(const CommandRegistry& reg) {
+    Document d = sphere(reg);
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"cube"})")));
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"cylinder"})")));
+    CHECK(!failed(call(reg, d, "part_folder_new", R"({"folder":"Props","index":1})")));
+    CHECK(!failed(call(reg, d, "part_select", R"({"index":0})")));
+    return d;
+}
+
+} // namespace
+
+TEST(mcp_undo_and_redo_part_rename) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_rename", R"({"to":"Head"})")));
+    CHECK(d.parts[0].name == "Head");
+    const uint64_t renamed = sceneHash(d, HashScope::Everything);
+    CHECK(renamed != start);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.parts[0].name == "Head" && sceneHash(d, HashScope::Everything) == renamed);
+    // Another Part by name, while the first stays active: the one undo takes it back.
+    CHECK(!failed(call(reg, d, "part_rename", R"({"name":"Cube","to":"Box"})")));
+    CHECK(d.parts[1].name == "Box" && d.activePart == 0);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.parts[1].name == "Cube");
+    // A name already in use is made unique, and the undo still restores the old one exactly.
+    CHECK(!failed(call(reg, d, "part_rename", R"({"index":2,"to":"Cube"})")));
+    CHECK(d.parts[2].name == "Cube 2");
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.parts[2].name == "Cylinder");
+}
+
+TEST(mcp_undo_and_redo_part_append) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    d.selectPart(1);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"torus"})")));
+    CHECK(d.partCount() == 4 && d.activePart == 3);
+    const uint64_t added = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.activePart == 1); // the Part that was active is active again
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.partCount() == 4 && d.activePart == 3 && sceneHash(d, HashScope::Everything) == added);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.partCount() == 3);
+    // Editing the appended Part, then undoing both: the stroke first, then the Part.
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"sphere","name":"Eye"})")));
+    CHECK(!failed(call(reg, d, "mask_all")));
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.partCount() == 4);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.activePart == 1);
+}
+
+TEST(mcp_undo_and_redo_part_append_of_a_file_with_several_objects) {
+    CommandRegistry reg;
+    Document d = sphere(reg);
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_266_two_objects.obj").string();
+    {
+        std::ofstream f(path);
+        f << "o First\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\no Second\nv 0 0 1\nv 1 0 1\nv 0 1 1\nf 4 5 6\n";
+    }
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_append", R"({"path":")" + path + R"("})")));
+    CHECK(d.partCount() == 3);
+    const uint64_t added = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "undo"))); // both objects in one step
+    CHECK(d.partCount() == 1 && sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.partCount() == 3 && sceneHash(d, HashScope::Everything) == added);
+    std::filesystem::remove(path);
+}
+
+TEST(mcp_undo_and_redo_part_delete) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    CHECK(!failed(call(reg, d, "stroke", kStroke))); // the Part has history of its own: it comes back with it
+    CHECK(!failed(call(reg, d, "selection_set_store", R"({"name":"keep"})")));
+    d.selectPart(1);
+    const uint32_t id = d.parts[1].id;
+    const uint32_t folder = d.parts[1].folder;
+    CHECK(folder != 0);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "part_delete", R"({"index":1})")));
+    CHECK(d.partCount() == 2 && d.findPart("Cube") < 0);
+    const uint64_t deleted = sceneHash(d, HashScope::Everything);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && d.parts[1].id == id && d.parts[1].folder == folder);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(d.partCount() == 2 && sceneHash(d, HashScope::Everything) == deleted);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+    // The deleted Part's own history and its selection sets are back.
+    d.selectPart(0);
+    CHECK(!failed(call(reg, d, "part_delete", R"({"index":0})")));
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(d.parts[0].name == "Sphere" && d.partCount() == 3);
+    d.selectPart(0);
+    CHECK(text(call(reg, d, "selection_set_list")).find("keep") != std::string::npos);
+    CHECK(!failed(call(reg, d, "undo"))); // its stroke is still a step
+    // The last Part still can't be deleted.
+    Document one = sphere(reg);
+    CHECK(failed(call(reg, one, "part_delete")));
+}
+
+TEST(mcp_batch_with_part_commands_rolls_back_to_the_exact_scene) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    d.selectPart(1);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    const int active = d.activePart;
+    const size_t depth = d.undo.undoCount();
+    // A Boolean chain, as in the report: cutters appended, then a failing step.
+    const Json r = call(reg, d, "batch",
+                        batchOf({{"part_append", R"({"type":"cube","name":"Cutter"})"},
+                                 {"part_append", R"({"type":"sphere"})"},
+                                 {"part_rename", R"({"index":0,"to":"Body"})"},
+                                 {"part_delete", R"({"name":"Cylinder"})"},
+                                 {"stroke", kBadStroke}}));
+    CHECK(failed(r));
+    CHECK(structured(r)["rolled_back"].asBool() && structured(r)["verified"].asBool());
+    CHECK(text(r).find("ROLLBACK INCOMPLETE") == std::string::npos);
+    CHECK(partNames(d) == names && d.activePart == active);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+    CHECK(d.undo.undoCount() == depth);
+    // The same batch without the failure is one undo step, and one redo.
+    const Json ok = call(reg, d, "batch",
+                         batchOf({{"part_append", R"({"type":"cube","name":"Cutter"})"},
+                                  {"part_append", R"({"type":"sphere"})"},
+                                  {"part_rename", R"({"index":0,"to":"Body"})"},
+                                  {"part_delete", R"({"name":"Cylinder"})"}}));
+    CHECK(!failed(ok));
+    const std::string after = partNames(d);
+    const uint64_t done = sceneHash(d, HashScope::Everything);
+    CHECK(d.partCount() == 4 && d.parts[0].name == "Body" && d.findPart("Cylinder") < 0);
+    CHECK(!failed(call(reg, d, "undo")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+    CHECK(!failed(call(reg, d, "redo")));
+    CHECK(partNames(d) == after && sceneHash(d, HashScope::Everything) == done);
+}
+
+TEST(mcp_batch_rolls_back_a_deleted_active_part_and_an_edit_of_it) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    const Json r = call(reg, d, "batch",
+                        batchOf({{"stroke", kStroke}, {"part_delete", "{}"}, {"stroke", kStroke}, {"part_rename", R"({"to":"X"})"},
+                                 {"part_select", R"({"index":0})"}, {"stroke", kBadStroke}}));
+    CHECK(failed(r) && structured(r)["verified"].asBool());
+    CHECK(partNames(d) == names && d.activePart == 0);
+    CHECK(sceneHash(d, HashScope::Everything) == start);
+}
+
+TEST(mcp_checkpoint_restore_across_a_part_delete_and_rename) {
+    CommandRegistry reg;
+    Document d = threeParts(reg);
+    const std::string names = partNames(d);
+    const uint64_t start = sceneHash(d, HashScope::Everything);
+    save(reg, d, "before");
+    CHECK(!failed(call(reg, d, "part_rename", R"({"to":"Head"})")));
+    CHECK(!failed(call(reg, d, "part_delete", R"({"name":"Cube"})")));
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"cone"})")));
+    CHECK(!failed(call(reg, d, "checkpoint_restore", R"({"name":"before"})")));
+    CHECK(partNames(d) == names && sceneHash(d, HashScope::Everything) == start);
+}
+
+TEST(mcp_a_deleted_part_counts_against_the_undo_budget) {
+    CommandRegistry reg;
+    Document d = sphere(reg);
+    CHECK(!failed(call(reg, d, "part_append", R"({"type":"sphere","segments":6})")));
+    CHECK(!failed(call(reg, d, "subdivide")));
+    const size_t before = d.undo.undoBytes();
+    d.selectPart(1);
+    CHECK(!failed(call(reg, d, "subdivide")));
+    CHECK(!failed(call(reg, d, "subdivide")));
+    CHECK(!failed(call(reg, d, "part_delete", R"({"index":1})")));
+    CHECK(d.undo.undoBytes() > before + d.partMesh(0).triangleCount()); // (the Part's mesh is held by the step)
+}
+
+TEST(mcp_tool_text_does_not_promise_more_than_undo_does) {
+    CommandRegistry reg;
+    Document d;
+    std::string all;
+    Json list;
+    std::string err;
+    CHECK(Json::parse(handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"), list, err));
+    for (const Json& t : list["result"]["tools"].items()) all += t["name"].asString() + ": " + t["description"].asString() + "\n";
+    CHECK(all.find("part_delete: Delete a Part (not undoable)") == std::string::npos);
+    Json init;
+    CHECK(Json::parse(handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":2,"method":"initialize","params":{}})"), init, err));
+    const std::string& how = init["result"]["instructions"].asString();
+    CHECK(how.find("nearly every tool call is one undo step") != std::string::npos);
+    CHECK(how.find("; every tool call is one undo step") == std::string::npos);
 }

@@ -182,7 +182,8 @@ std::string handleMcpMessage(const CommandRegistry& registry, Document& doc, con
                    "A scene can hold several Parts (separate meshes, see part_list): edits apply to the active "
                    "one, exports write every visible one. "
                    "Check each step by eye with viewport_image and by numbers with mesh_info (splat_info for "
-                   "captures); every tool call is one undo step (undo takes it back). " + std::string(kMcpSculptWorkflow) +
+                   "captures); nearly every tool call is one undo step (undo takes it back; merging and splitting Parts, Part "
+                   "folders and showing or hiding Parts are the exceptions). " + std::string(kMcpSculptWorkflow) +
                    " The prompts are ready-made recipes (a creature head, a game-ready asset, rock variations, a "
                    "lesson). File paths are on the user's computer.");
         return reply(id, result).dump();

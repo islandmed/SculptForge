@@ -955,6 +955,8 @@ void registerPartCommands(CommandRegistry& reg) {
                          name = fileStem(path);
                      } else {
                          const int first = doc.partCount();
+                         const uint32_t was = doc.activePartInfo().id;
+                         UndoBatchScope batch(true); // (one undo step for every object, or the MCP batch's own)
                          size_t tris = 0;
                          if (atOrigin) { // the objects keep how they sit to each other; their joint box centres
                              AABB box;
@@ -971,6 +973,7 @@ void registerPartCommands(CommandRegistry& reg) {
                              doc.parts[size_t(added)].glass = scratch.parts[size_t(i)].glass;
                          }
                          doc.selectPart(first);
+                         for (int i = 0; i < scratch.partCount(); ++i) doc.recordPartAdded(first + i, was);
                          return {true, "Appended " + std::to_string(scratch.partCount()) + " Parts from " + path + " (" +
                                            countText(tris) + ")"};
                      }
@@ -1029,8 +1032,10 @@ void registerPartCommands(CommandRegistry& reg) {
                  }
                  if (a.contains("name")) name = argString(a, "name");
                  const size_t tris = m.triangleCount();
+                 const uint32_t was = doc.activePartInfo().id;
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
+                 doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
                  return {true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"};
              }});
@@ -1150,18 +1155,18 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, doc.parts[size_t(i)].name + " is unique now"};
              }});
 
-    reg.add({"part_delete", "Delete a Part (not undoable). The last Part can't be deleted.",
+    reg.add({"part_delete", "Delete a Part. Undoable: undo brings it back with its mesh, place in the list and folder. The last Part can't be deleted.",
              {indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = targetPart(doc, a);
                  if (i < 0) return notFound(a);
                  if (doc.partCount() == 1) return {false, "The scene needs at least one Part"};
                  const std::string name = doc.parts[size_t(i)].name;
-                 doc.removePart(i);
+                 doc.removePartUndoable(i);
                  return {true, "Deleted Part " + name};
              }});
 
-    reg.add({"part_rename", "Rename a Part.",
+    reg.add({"part_rename", "Rename a Part (undoable).",
              {{"to", T::String, "The new name.", true}, indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = targetPart(doc, a);
@@ -1169,8 +1174,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  std::string to = argString(a, "to");
                  if (to.empty()) return {false, "The name can't be empty"};
                  if (doc.parts[size_t(i)].name != to) to = doc.uniquePartName(to);
-                 doc.parts[size_t(i)].name = to;
-                 doc.modified = true;
+                 doc.renamePart(i, to);
                  return {true, "Renamed to " + to};
              }});
 

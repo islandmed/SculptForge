@@ -667,7 +667,7 @@ void App::drawPartsContents() {
     };
     if (deleteIndex >= 0) {
         if (deleteIndex != doc_.activePart) runCommand("part_select", {{"index", double(deleteIndex)}});
-        confirm("Delete Part?", "Delete \"" + doc_.activePartInfo().name + "\"? This can't be undone.", "Delete",
+        confirm("Delete Part?", "Delete \"" + doc_.activePartInfo().name + "\"? Undo brings it back.", "Delete",
                 "part_delete");
     }
     const float third = (ImGui::GetContentRegionAvail().x - 2 * style.ItemSpacing.x) / 3.0f;
@@ -789,7 +789,7 @@ void App::drawPartsContents() {
     ImGui::SameLine();
     ImGui::BeginDisabled(count < 2);
     if (ImGui::Button(tr("Delete..."), ImVec2(third, 0)))
-        confirm("Delete Part?", "Delete \"" + activeName + "\"? This can't be undone.", "Delete", "part_delete");
+        confirm("Delete Part?", "Delete \"" + activeName + "\"? Undo brings it back.", "Delete", "part_delete");
     ui::PinControl("Delete...");
     ImGui::EndDisabled();
     // Linked Duplicates (#94): copies sharing one mesh, each placed on its own.
@@ -1868,7 +1868,7 @@ void App::drawPartPopups() {
         openPartConfirm_ = false;
     }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    // Deleting is the one that can't be undone; merging asks to be sure.
+    // Deleting is the one that loses a Part; merging can't be undone and asks to be sure.
     const theme::Role role = partConfirm_.command == "part_delete" ? theme::Role::Danger : theme::Role::Warning;
     ui::PushRole(role);
     const bool began = ImGui::BeginPopupModal(popup.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
