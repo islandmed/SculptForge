@@ -1,8 +1,7 @@
 {
   "limit": 100,
-  "taken": 26,
+  "taken": 25,
   "names": [
-    "Richard Throgmorton (MakIt3D)",
     "Hameron",
     "macklorange",
     "Hong's Art Lab (hmh426)",
@@ -18,7 +17,6 @@
     "arturodelpozo"
   ],
   "members": [
-    "Richard Throgmorton (MakIt3D)",
     "macklorange",
     "hmh426",
     "Lex",
@@ -37,7 +35,7 @@
     "arturodelpozo",
     "Rubén López Palacio (Ohmio)"
   ],
-  "active": 26,
+  "active": 25,
   "studios": 0,
-  "updated": "2026-12-08T18:13"
+  "updated": "2026-12-08T20:31"
 }
