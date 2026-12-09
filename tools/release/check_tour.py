@@ -105,9 +105,12 @@ def note_problems(root, ids):
 
 def check(root=ROOT):
     root = Path(root)
-    problems = lists_differ(slide_list(root / "tools/release/tour_slides.txt"), cpp_slides(root / "src/app/QuickTour.cpp"),
-                            guide_headings(root / "docs/guide/quick-tour.md"))
-    problems += note_problems(root, {i for i, _ in slide_list(root / "tools/release/tour_slides.txt")})
+    problems = []
+    parts = [root / "tools/release/tour_slides.txt", root / "src/app/QuickTour.cpp", root / "docs/guide/quick-tour.md"]
+    if all(p.exists() for p in parts):  # (the release script's test repository is a cut-down copy without the app sources)
+        problems += lists_differ(slide_list(parts[0]), cpp_slides(parts[1]), guide_headings(parts[2]))
+    if parts[0].exists():
+        problems += note_problems(root, {i for i, _ in slide_list(parts[0])})
     return problems
 
 
