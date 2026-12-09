@@ -1,0 +1,13 @@
+# The quick tour slides a changes note can name (`tour: <id>`): id, a tab, the title in src/app/QuickTour.cpp and docs/guide/quick-tour.md.
+# The closing membership slide is not listed. tools/release/check_tour.py keeps the three in step.
+where	Where things are
+remesh	Voxel and Quad Remesh
+dynamic	Dynamic topology
+levels	Levels, Parts and Face Groups
+masking	Masking
+cut	Cut, Clip and Fill Holes
+brushes	Brushes, alphas and the Library
+parts	Build with Parts
+pose	Pose and reshape
+texturing	Baking and texturing
+render	Render and share

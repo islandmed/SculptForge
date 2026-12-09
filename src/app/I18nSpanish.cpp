@@ -1373,8 +1373,8 @@ constexpr Entry kSpanish[] = {
     {"Later", "Más tarde"},
     {"Skip this version", "Omitir esta versión"},
     {"Become a member", "Hazte miembro"},
-    {"Members get early builds, like SculptForge for Android today.",
-     "Los miembros obtienen versiones anticipadas, como hoy SculptForge para Android."},
+    {"Insiders will get each release about two weeks early, starting with SculptForge 2027.",
+     "Los Insiders recibirán cada versión unas dos semanas antes, a partir de SculptForge 2027."},
     {"Checking", "Comprobando"},
     {"This build gets its updates from your package manager.",
      "Esta compilación se actualiza desde tu gestor de paquetes."},
@@ -1842,11 +1842,8 @@ constexpr Entry kSpanish[] = {
      "Una lección paso a paso para principiantes totales: una cabeza de búho a partir de la esfera inicial, pintada "
      "y renderizada, en unos diez minutos."},
     {"Quick tour", "Recorrido rápido"},
-    {"Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, levels, "
-     "masking, cut, brushes and baking are, each with a Show me button.",
-     "Diez diapositivas breves para escultores que conocen otra app: dónde están el remallado, la topología "
-     "dinámica, la retopología, los niveles, el enmascarado, el corte, los pinceles y el horneado, cada una con un "
-     "botón Muéstrame."},
+    {"Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, texturing and rendering are, each with a Show me button.",
+     "Diapositivas breves para escultores que conocen otra app: dónde están el remallado, la topología dinámica, Piezas, el posado, el texturizado y el renderizado, cada una con un botón Muéstramelo."},
     {"What changed in this version and the ones before it (opens once by itself after an update).",
      "Qué cambió en esta versión y en las anteriores (se abre sola una vez tras actualizar)."},
     {"Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
@@ -1855,8 +1852,8 @@ constexpr Entry kSpanish[] = {
      "al día (Preferencias > Actualizaciones)."},
     {"Version, licence and the open-source components SculptForge is built with.",
      "Versión, licencia y los componentes de código abierto con los que está hecho SculptForge."},
-    {"SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
-     "SculptForge es gratis y seguirá siéndolo. Una membresía añade versiones anticipadas, como hoy SculptForge para Android, Member Requests (una petición al mes, desarrollada primero y acreditada a ti), un voto sobre lo próximo que desarrollemos y tu nombre en los créditos: abre sculptforge.app/support.html en tu navegador. Nada cambia en la app en ningún caso."},
+    {"SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
+     "SculptForge es gratis y seguirá siendo gratis. Una membresía añade cada versión unas dos semanas antes, a partir de SculptForge 2027, Member Requests (una solicitud al mes, implementada primero y acreditada a ti), un voto sobre lo que desarrollaremos a continuación y tu nombre en los créditos: abre sculptforge.app/support.html en tu navegador. Nada en la aplicación cambia en ningún caso."},
     {"The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in your "
      "browser. Bugs still go to Report a problem (GitHub issues).",
      "La comunidad oficial de SculptForge en Discord: preguntas, consejos y trabajos en curso. Abre la invitación en "
@@ -2973,8 +2970,8 @@ constexpr Entry kSpanish[] = {
     {"Pack on", "Paquete activo"},
     {"Off: its items leave the lists until you switch it on again (nothing is deleted).",
      "Desactivado: sus elementos salen de las listas hasta que lo vuelvas a activar (no se borra nada)."},
-    {"Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next.",
-     "Gratis para todos. Los miembros obtienen versiones anticipadas, como hoy SculptForge para Android, y un voto sobre lo próximo."},
+    {"Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next.",
+     "Gratis para todos. Los Insiders recibirán cada versión unas dos semanas antes, a partir de SculptForge 2027, y un voto sobre lo que sigue."},
     {"Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time.", "Mantén Ctrl sobre cualquier control para ver qué hace. Shift+F1 abre la guía en cualquier momento."},
     {"Opens in your browser.", "Se abre en tu navegador."},
     {"Your art is never uploaded or used for training.", "Tu arte nunca se sube ni se usa para entrenar."},
@@ -5442,8 +5439,8 @@ constexpr Entry kSpanish[] = {
      "Toca Ver en RA en el teléfono: la pieza activa (o la escena) aparece sobre tu mesa."},
     {"Target: automatic",
      "Objetivo: automático"},
-    {"Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, brushes and baking, each with a Show me button.",
-     "Diez diapositivas breves: remallado, topología dinámica, retopología, niveles, máscaras, corte, pinceles y horneado, cada una con un botón Muéstramelo."},
+    {"Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, each with a Show me button.",
+     "Diapositivas breves: remallado, topología dinámica, Piezas, posado, texturizado y renderizado, cada una con un botón Muéstramelo."},
     {"Test connection",
      "Probar la conexión"},
     {"Text to 3D (AI)",

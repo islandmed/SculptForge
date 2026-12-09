@@ -1,13 +1,17 @@
-# Help > Quick tour (src/app/QuickTour.cpp, docs/guide/quick-tour.md): ten slides, each "Show me" opens its panel.
+# Help > Quick tour (src/app/QuickTour.cpp, docs/guide/quick-tour.md): twelve slides, each "Show me" opens its panel.
 # The slides' and the guide's pictures come from this run, in the default look and the SculptForge layout:
 #   build/sculptforge --ui-test tests/ui/quick_tour.sfui --ui-out build/quick-tour
 #   python3 tools/guide/make_images.py --quick-tour build/quick-tour
 expect_value look == 1
 expect_value shell_layout == 1
+run bench tabs=true beginner=true
 run new_starter_mesh name=human-head
 camera -25 -6
 key f
 wait_idle 30
+# The Benches first-use note would sit in every picture: dismissed for good.
+expect "Don't show again##hint.benches"
+click "Don't show again##hint.benches"
 
 # Picking the Classic sculpting keys offers the tour once, with a note along the bottom; No thanks is for good.
 expect_value quick_tour_done == 0
@@ -59,7 +63,7 @@ key escape
 click "Back to the tour##quicktour"
 expect_value quick_tour_aside == 0
 
-# 2. Voxel Remesh: Tool > Remesh opens and flashes.
+# 2. Voxel and Quad Remesh: Tool > Remesh opens and flashes.
 click "Next##quicktour"
 expect_value quick_tour_slide == 2
 expect_text Voxel Remesh
@@ -69,6 +73,7 @@ expect_value quick_tour_aside == 1
 expect_value right_tray_open == 1
 wait 1.6
 expect_text Resolution
+expect_text Quad Remesh
 mouse_leave
 wait 0.2
 shot 02-voxel
@@ -93,21 +98,9 @@ shot 03-dynamic
 key escape
 click "Next##quicktour.aside"
 
-# 4. Quad Remesh: Tool > Remesh again, Quad Remesh at its top.
+# 4. Levels, Parts and Face Groups: Tool > Geometry.
 expect_value quick_tour_slide == 4
 shot tour-04
-click "Show me##quicktour"
-wait 1.6
-expect_text Target Quads
-mouse_leave
-wait 0.2
-shot 04-quad
-key escape
-click "Next##quicktour.aside"
-
-# 5. Levels, Parts and Face Groups: Tool > Geometry.
-expect_value quick_tour_slide == 5
-shot tour-05
 click "Show me##quicktour"
 wait 1.6
 expect_text Add Level
@@ -117,9 +110,9 @@ shot 05-levels
 key escape
 click "Next##quicktour.aside"
 
-# 6. Masking: Tool > Masking.
-expect_value quick_tour_slide == 6
-shot tour-06
+# 5. Masking: Tool > Masking.
+expect_value quick_tour_slide == 5
+shot tour-05
 click "Show me##quicktour"
 wait 1.6
 expect_text By cavity
@@ -129,9 +122,9 @@ shot 06-masking
 key escape
 click "Next##quicktour.aside"
 
-# 7. Cut: Tool > Cut.
-expect_value quick_tour_slide == 7
-shot tour-07
+# 6. Cut: Tool > Cut.
+expect_value quick_tour_slide == 6
+shot tour-06
 click "Show me##quicktour"
 wait 1.6
 expect_text Clip
@@ -141,9 +134,9 @@ shot 07-cut
 key escape
 click "Next##quicktour.aside"
 
-# 8. Brushes, alphas and the Library: the Library opens.
-expect_value quick_tour_slide == 8
-shot tour-08
+# 7. Brushes, alphas and the Library: the Library opens.
+expect_value quick_tour_slide == 7
+shot tour-07
 click "Show me##quicktour"
 click "Library/Brush"
 wait 0.5
@@ -154,9 +147,38 @@ key comma
 expect_not "Library/Brush"
 click "Next##quicktour.aside"
 
-# 9. Baking and texturing: Tool > Bake.
+# 8. Build with Parts: Tool > Parts (the shot shows the Boolean row and Array on a few Parts).
+expect_value quick_tour_slide == 8
+shot tour-08
+click "Show me##quicktour"
+wait 1.6
+expect_text Append
+mouse_leave
+wait 0.2
+shot 10-parts
+key escape
+click "Next##quicktour.aside"
+
+# 9. Pose and reshape: the Pose Bench, with a mannequin to pose.
 expect_value quick_tour_slide == 9
 shot tour-09
+run mannequin_insert figure=body-neutral
+click "Show me##quicktour"
+expect_value quick_tour_aside == 1
+action view.frame
+wait 1.6
+expect_text Morph
+mouse_leave
+wait 0.2
+shot 11-pose
+run part_delete
+key escape
+click "Sculpt##bench.sculpt"
+click "Next##quicktour.aside"
+
+# 10. Baking and texturing: Tool > Bake.
+expect_value quick_tour_slide == 10
+shot tour-10
 click "Show me##quicktour"
 wait 1.6
 expect_text Bake
@@ -166,12 +188,26 @@ shot 09-bake
 key escape
 click "Next##quicktour.aside"
 
-# 10. Last: memberships, friendly. See memberships opens the page (the status bar in tests); Maybe later closes.
-expect_value quick_tour_slide == 10
+# 11. Render and share: the Render Bench.
+expect_value quick_tour_slide == 11
+shot tour-11
+click "Show me##quicktour"
+expect_value quick_tour_aside == 1
+wait 1.6
+expect_text Render
+mouse_leave
+wait 0.2
+shot 12-render
+key escape
+click "Sculpt##bench.sculpt"
+click "Next##quicktour.aside"
+
+# 12. Last: memberships, friendly. See memberships opens the page (the status bar in tests); Maybe later closes.
+expect_value quick_tour_slide == 12
 expect_text SculptForge stays free
-expect_text early builds, like SculptForge for Android today
+expect_text "each release about two weeks early"
 expect_no_text "Show me"
-shot tour-10
+shot tour-12
 remember support_requests s0
 click "See memberships##quicktour"
 expect_value support_requests == $s0+1

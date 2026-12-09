@@ -52,6 +52,7 @@ member_request: true
 highlight: Second highlight of the beta
 highlight: Third highlight of the beta
 added: **Beta test feature**: something new to try.
+tour: none (a test fixture)
 testers:
   - Windows, 150% scaling: open the beta test feature and try it.
 ---
@@ -233,6 +234,7 @@ highlight: First highlight of 9.0.1
 highlight: Second highlight of 9.0.1
 highlight: Third highlight of 9.0.1
 fixed: **Promote test**: built once.
+tour: none (a test fixture)
 ---
 EOF
 python3 - <<'EOF'

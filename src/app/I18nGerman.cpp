@@ -1484,8 +1484,8 @@ constexpr Entry kGerman[] = {
     {"Later", "Später"},
     {"Skip this version", "Diese Version überspringen"},
     {"Become a member", "Mitglied werden"},
-    {"Members get early builds, like SculptForge for Android today.",
-     "Mitglieder erhalten Vorabversionen, wie heute SculptForge für Android."},
+    {"Insiders will get each release about two weeks early, starting with SculptForge 2027.",
+     "Insider erhalten jede Version etwa zwei Wochen früher, ab SculptForge 2027."},
     {"Checking", "Prüfen"},
     {"This build gets its updates from your package manager.",
      "Dieser Build erhält seine Updates über deinen Paketmanager."},
@@ -2022,11 +2022,8 @@ constexpr Entry kGerman[] = {
      "Eine Schritt-für-Schritt-Lektion für absolute Anfänger: Ein süßer Eulenkopf aus der "
      "Standardkugel, bemalt und gerendert, in etwa zehn Minuten."},
     {"Quick tour", "Schnelle Tour"},
-    {"Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, levels, "
-     "masking, cut, brushes and baking are, each with a Show me button.",
-     "Zehn kurze Folien für Sculptor, die eine andere App kennen: Wo Remeshing, dynamische Topologie, "
-     "Retopologie, Stufen, Maskierung, Schnitt, Pinsel und Baking zu finden sind, jeweils mit einer "
-     "'Show me'-Schaltfläche."},
+    {"Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, texturing and rendering are, each with a Show me button.",
+     "Kurze Folien für Bildhauer, die eine andere App kennen: wo Remeshing, dynamische Topologie, Teile, Posing, Texturierung und Rendering sind, jeweils mit einer Zeig-es-mir-Schaltfläche."},
     {"What changed in this version and the ones before it (opens once by itself after an update).",
      "Was sich in dieser Version und den Vorgängern geändert hat (öffnet sich nach einem Update "
      "einmal von selbst)."},
@@ -2036,12 +2033,8 @@ constexpr Entry kGerman[] = {
      "auch einmal täglich selbstständig (Voreinstellungen > Updates)."},
     {"Version, licence and the open-source components SculptForge is built with.",
      "Version, Lizenz und die Open-Source-Komponenten, mit denen SculptForge erstellt wurde."},
-    {"SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
-     "SculptForge ist kostenlos und bleibt kostenlos. Eine Mitgliedschaft bietet Vorabversionen, wie "
-     "heute SculptForge für Android, Mitgliedswünsche (ein Wunsch pro Monat, zuerst umgesetzt und dir "
-     "zugeschrieben), eine Abstimmung darüber, was wir als Nächstes entwickeln, sowie deinen Namen in "
-     "den Mitwirkenden: Öffnet sculptforge.app/support.html im Browser. In der App ändert sich "
-     "dadurch nichts."},
+    {"SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
+     "SculptForge ist kostenlos und bleibt kostenlos. Eine Mitgliedschaft bietet jede Version etwa zwei Wochen früher, ab SculptForge 2027, Member Requests (eine Anfrage pro Monat, zuerst umgesetzt und dir zugeschrieben), eine Stimme darüber, was wir als Nächstes entwickeln, und deinen Namen in den Credits: öffnet sculptforge.app/support.html in deinem Browser. In der App ändert sich so oder so nichts."},
     {"The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in your "
      "browser. Bugs still go to Report a problem (GitHub issues).",
      "Die offizielle SculptForge-Community auf Discord: Fragen, Tipps und aktuelle Arbeiten. Öffnet "
@@ -3289,9 +3282,8 @@ constexpr Entry kGerman[] = {
     {"Pack on", "Paket an"},
     {"Off: its items leave the lists until you switch it on again (nothing is deleted).",
      "Aus: Seine Einträge verschwinden aus den Listen, bis du es wieder aktivierst (nichts wird gelöscht)."},
-    {"Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next.",
-     "Kostenlos für alle. Mitglieder erhalten Vorabversionen wie SculptForge für Android bereits "
-     "heute und können über nächste Funktionen abstimmen."},
+    {"Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next.",
+     "Kostenlos für alle. Insider erhalten jede Version etwa zwei Wochen früher, ab SculptForge 2027, und eine Stimme darüber, was als Nächstes kommt."},
     {"Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time.", "Halte Ctrl über einem Bedienelement gedrückt, um dessen Funktion zu sehen. Shift+F1 öffnet "
      "jederzeit die Anleitung."},
     {"Opens in your browser.", "Öffnet im Browser."},
@@ -6021,9 +6013,8 @@ constexpr Entry kGerman[] = {
      "Schreibtisch."},
     {"Target: automatic",
      "Ziel: automatisch"},
-    {"Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, brushes and baking, each with a Show me button.",
-     "Zehn kurze Folien: Remeshing, dynamische Topologie, Retopologie, Stufen, Maskierung, Schnitt, "
-     "Pinsel und Bake, jeweils mit einer Zeig-es-mir-Schaltfläche."},
+    {"Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, each with a Show me button.",
+     "Kurze Folien: Remeshing, dynamische Topologie, Teile, Posing, Texturierung und Rendering, jeweils mit einer Zeig-es-mir-Schaltfläche."},
     {"Test connection",
      "Verbindung testen"},
     {"Text to 3D (AI)",

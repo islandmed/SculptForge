@@ -11,7 +11,7 @@ Member-facing copy: the string literals in src/app/*.cpp and *.h (interface text
 README.md, docs/guide/*.md and website/**/*.html (website/guide is generated from docs/guide at release). Not scanned (history or internal): CHANGELOG.md, docs/guide/whats-new.md
 (release history), changes/ (notes of shipped versions), docs/design/, docs/legal/, docs/releasing.md, code comments, tests/.
 
-What members get instead is worded exactly "Early builds, like SculptForge for Android today". When betas come back, empty
+What members get instead is worded "Insiders will get each release about two weeks early, starting with SculptForge 2027." When betas come back, empty
 tools/ci/betas_allow.txt's reasons that no longer hold and delete this test (CMakeLists.txt: betas_paused; tools/test/impacted.py).
 An allow line is `path<TAB>text that must be on the line<TAB>reason`; a line that matches nothing fails (the list only shrinks).
 """
@@ -81,7 +81,7 @@ def main():
         s = list(src_hits('x = tr("Members get betas early.");\n// a beta in a comment\nint beta = 3;\nauto a = "alphabet";\n'
                           'f("Beta 1"); // "beta" trailing\n'))
         assert [n for n, _ in s] == [1, 5], s
-        assert not list(text_hits("Early builds, like SculptForge for Android today.\nbetamax\n"))
+        assert not list(text_hits("Insiders will get each release about two weeks early.\nbetamax\n"))
         assert [n for n, _ in text_hits("a\nPreview for the Betas.\n")] == [2]
         print("check_betas_paused self-test ok")
         return 0
@@ -91,8 +91,8 @@ def main():
     for s in stale:
         print(s)
     if bad or stale:
-        print("\nMember betas are PAUSED: member-facing copy must not promise them. Word it \"Early builds, like SculptForge for Android\n"
-              "today\", or (history, a feature name that is not a promise) add a line with a reason to tools/ci/betas_allow.txt.\n"
+        print("\nMember betas are PAUSED: member-facing copy must not promise them. Word it \"Insiders will get each release about two\n"
+              "weeks early, starting with SculptForge 2027\", or (history, a feature name that is not a promise) add a line with a reason to tools/ci/betas_allow.txt.\n"
               "Where to change the rule: tools/ci/check_betas_paused.py (this test), tools/ci/betas_allow.txt (exceptions).")
         return 1
     print("betas paused: no member-facing copy promises betas")

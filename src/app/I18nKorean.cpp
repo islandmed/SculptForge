@@ -1350,8 +1350,8 @@ constexpr Entry kKorean[] = {
     {"Later", "나중에"},
     {"Skip this version", "이 버전 건너뛰기"},
     {"Become a member", "멤버 가입"},
-    {"Members get early builds, like SculptForge for Android today.",
-     "회원은 오늘 출시된 SculptForge for Android와 같은 초기 빌드를 이용할 수 있습니다."},
+    {"Insiders will get each release about two weeks early, starting with SculptForge 2027.",
+     "인사이더는 SculptForge 2027부터 각 릴리스를 약 2주 먼저 받을 수 있습니다."},
     {"Checking", "확인 중"},
     {"This build gets its updates from your package manager.",
      "이 빌드는 패키지 관리자를 통해 업데이트를 받습니다."},
@@ -1811,9 +1811,8 @@ constexpr Entry kKorean[] = {
      "about ten minutes.",
      "완전 초보자를 위한 단계별 강의: 기본 구체에서 귀여운 올빼미 머리를 만들어 페인팅하고 렌더링하기까지 약 10분 소요."},
     {"Quick tour", "퀵 투어"},
-    {"Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, levels, "
-     "masking, cut, brushes and baking are, each with a Show me button.",
-     "다른 앱에 익숙한 조각가를 위한 10개의 짧은 슬라이드: 리메싱, 동적 토폴로지, 리토폴로지, 레벨, 마스킹, 컷, 브러시, 베이킹의 위치를 각각 '보기' 버튼과 함께 안내합니다."},
+    {"Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, texturing and rendering are, each with a Show me button.",
+     "다른 앱에 익숙한 스컬프터를 위한 짧은 슬라이드: 리메시, 다이내믹 토폴로지, 파트, 포징, 텍스처링, 렌더링의 위치, 각각 확인하기 버튼 포함."},
     {"What changed in this version and the ones before it (opens once by itself after an update).",
      "이번 버전 및 이전 버전의 변경 사항(업데이트 후 한 번 자동으로 열림)."},
     {"Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
@@ -1821,10 +1820,8 @@ constexpr Entry kKorean[] = {
      "SculptForge 웹사이트에서 최신 버전이 있는지 확인합니다. SculptForge는 하루에 한 번 자동으로 확인하기도 합니다(환경설정 > 업데이트)."},
     {"Version, licence and the open-source components SculptForge is built with.",
      "버전, 라이선스 및 SculptForge를 구성하는 오픈 소스 구성 요소."},
-    {"SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
-     "SculptForge는 무료이며 계속 무료로 유지됩니다. 멤버십에 가입하면 현재의 Android용 SculptForge와 같은 초기 빌드 제공, 멤버 요청(한 달에 한 "
-     "건의 요청을 우선 개발하고 기여자로 표기), 다음 개발 항목에 대한 투표권 및 크레딧에 이름 기재 혜택이 주어집니다: 브라우저에서 "
-     "sculptforge.app/support.html을 엽니다. 가입 여부와 관계없이 앱의 기능은 동일합니다."},
+    {"SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
+     "SculptForge는 무료이며 앞으로도 무료입니다. 멤버십에는 SculptForge 2027부터 각 릴리스 약 2주 선행 제공, Member Requests(월 1회 요청, 우선 구현 및 크레딧 표기), 다음에 만들 기능에 대한 투표권, 크레딧에 이름 등재가 추가됩니다: 브라우저에서 sculptforge.app/support.html 페이지를 엽니다. 어느 쪽이든 앱 내에서는 아무것도 달라지지 않습니다."},
     {"The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in your "
      "browser. Bugs still go to Report a problem (GitHub issues).",
      "Discord의 공식 SculptForge 커뮤니티: 질문, 팁 및 작업 중인 작품 공유. 브라우저에서 초대 링크를 엽니다. 버그는 계속 문제 보고(GitHub 이슈)로 "
@@ -2841,8 +2838,8 @@ constexpr Entry kKorean[] = {
     {"Pack on", "팩 켜기"},
     {"Off: its items leave the lists until you switch it on again (nothing is deleted).",
      "Off: 다시 켤 때까지 목록에서 항목이 제외됩니다(삭제되는 것은 없습니다)."},
-    {"Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next.",
-     "모두에게 무료입니다. 멤버는 오늘 공개된 SculptForge for Android와 같은 초기 빌드를 먼저 이용하고 다음 개발 방향에 투표할 수 있습니다."},
+    {"Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next.",
+     "누구나 무료입니다. 인사이더는 SculptForge 2027부터 각 릴리스를 약 2주 먼저 받을 수 있으며, 다음에 무엇을 만들지에 대한 투표권도 얻습니다."},
     {"Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time.", "컨트롤 위에 마우스를 올리고 Ctrl 키를 누르면 기능을 확인할 수 있습니다. Shift+F1을 누르면 언제든지 가이드가 열립니다."},
     {"Opens in your browser.", "브라우저에서 열립니다."},
     {"Your art is never uploaded or used for training.", "사용자의 작품은 절대 업로드되거나 AI 학습에 사용되지 않습니다."},
@@ -5208,8 +5205,8 @@ constexpr Entry kKorean[] = {
      "휴대폰에서 AR로 보기를 탭하세요: 활성 파트(또는 씬)가 책상 위에 놓입니다."},
     {"Target: automatic",
      "대상: 자동"},
-    {"Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, brushes and baking, each with a Show me button.",
-     "10개의 짧은 슬라이드: 리메싱, 다이내믹 토폴로지, 리토폴로지, 레벨, 마스킹, 자르기, 브러시 및 베이킹(각 슬라이드에 직접 보기 버튼 제공)."},
+    {"Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, each with a Show me button.",
+     "짧은 슬라이드: 리메시, 다이내믹 토폴로지, 파트, 포징, 텍스처링, 렌더링, 각각 확인하기 버튼 포함."},
     {"Test connection",
      "연결 테스트"},
     {"Text to 3D (AI)",

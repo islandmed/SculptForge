@@ -513,6 +513,8 @@ preflight() {
     credits=$(python3 tools/release/check_credits.py 2>&1) || rc=$?
     [ $rc -ne 2 ] || die "$credits" "check the network and gh auth status, then run again"
     [ $rc -eq 0 ] || die "a credited @handle isn't a GitHub account: $credits" "fix the spelling, or for a Discord-only requester write \"thanks name on Discord\" (no @) in that changes/ file and the highlights, commit, run again"
+    # The quick tour: every note that tells users something names the slide it changed (or why none), and the slide list agrees.
+    out=$(python3 -I tools/release/check_tour.py 2>&1) || die "the quick tour is out of step: $out" "edit the slide (src/app/QuickTour.cpp, docs/guide/quick-tour.md) and give the note tour: <slide id> (or tour: none (reason)), commit, push main"
     grep -q '^set(SCULPTFORGE_PRERELEASE "[a-z0-9.]*")$' CMakeLists.txt ||
         die "CMakeLists.txt lost its set(SCULPTFORGE_PRERELEASE \"\") line that step bump sets" "restore it under project() (git log -p CMakeLists.txt), commit"
     python3 -c 'import json, sys; json.load(open(sys.argv[1]))' website/latest.json 2>/dev/null || die "website/latest.json is not valid JSON" "fix it, commit"

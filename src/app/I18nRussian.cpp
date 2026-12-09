@@ -1429,8 +1429,8 @@ constexpr Entry kRussian[] = {
     {"Later", "Позже"},
     {"Skip this version", "Пропустить эту версию"},
     {"Become a member", "Стать участником"},
-    {"Members get early builds, like SculptForge for Android today.",
-     "Участники получают ранние сборки, такие как SculptForge для Android уже сегодня."},
+    {"Insiders will get each release about two weeks early, starting with SculptForge 2027.",
+     "Инсайдеры будут получать каждый релиз примерно на две недели раньше, начиная со SculptForge 2027."},
     {"Checking", "Проверка"},
     {"This build gets its updates from your package manager.",
      "Эта сборка получает обновления через ваш менеджер пакетов."},
@@ -1960,11 +1960,8 @@ constexpr Entry kRussian[] = {
      "Пошаговый урок для начинающих: симпатичная голова совы из стандартной сферы, раскрашенная и "
      "отрендеренная примерно за десять минут."},
     {"Quick tour", "Краткий обзор"},
-    {"Ten short slides for sculptors who know another app: where remeshing, dynamic topology, retopology, levels, "
-     "masking, cut, brushes and baking are, each with a Show me button.",
-     "Десять коротких слайдов для скульпторов, знакомых с другими программами: расположение "
-     "ремешинга, динамической топологии, ретопологии, уровней, маскирования, обрезки, кистей и "
-     "запекания, каждый с кнопкой «Show me»."},
+    {"Short slides for sculptors who know another app: where remeshing, dynamic topology, Parts, posing, texturing and rendering are, each with a Show me button.",
+     "Короткие слайды для скульпторов, знакомых с другим приложением: где находятся ремешинг, динамическая топология, Части, позирование, текстурирование и рендеринг, каждый с кнопкой Показать."},
     {"What changed in this version and the ones before it (opens once by itself after an update).",
      "Что изменилось в этой и предыдущих версиях (открывается автоматически один раз после обновления)."},
     {"Ask the SculptForge website whether a newer version is out. SculptForge also checks by itself once a day "
@@ -1972,11 +1969,8 @@ constexpr Entry kRussian[] = {
      "Проверить на сайте S"},
     {"Version, licence and the open-source components SculptForge is built with.",
      "Version, licence and the open-source components SculptForge is built with."},
-    {"SculptForge is free and stays free. A membership adds early builds, like SculptForge for Android today, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
-     "SculptForge is free and stays free. A membership adds early builds, like SculptForge for "
-     "Android today, Member Requests (one request a month, built first and credited to you), a vote "
-     "on what we build next and your name in the credits: opens sculptforge.app/support.html in your "
-     "browser. Nothing in the app changes either way."},
+    {"SculptForge is free and stays free. A membership adds each release about two weeks early, starting with SculptForge 2027, Member Requests (one request a month, built first and credited to you), a vote on what we build next and your name in the credits: opens sculptforge.app/support.html in your browser. Nothing in the app changes either way.",
+     "SculptForge бесплатен и останется бесплатным. Членство добавляет каждый релиз примерно на две недели раньше, начиная со SculptForge 2027, Member Requests (один запрос в месяц, реализуется первым и с указанием вашего имени), голос за то, что мы сделаем дальше, и ваше имя в титрах: открывает sculptforge.app/support.html в вашем браузере. В приложении в любом случае ничего не меняется."},
     {"The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in your "
      "browser. Bugs still go to Report a problem (GitHub issues).",
      "The official SculptForge community on Discord: questions, tips and work in progress. Opens the "
@@ -3200,9 +3194,8 @@ constexpr Entry kRussian[] = {
     {"Pack on", "Пакет включен"},
     {"Off: its items leave the lists until you switch it on again (nothing is deleted).",
      "Выкл: его элементы удаляются из списков до повторного включения (файлы не удаляются)."},
-    {"Free for everyone. Members get early builds, like SculptForge for Android today, and a vote on what's next.",
-     "Бесплатно для всех. Участники получают ранние сборки, такие как SculptForge для Android, и "
-     "право голоса в развитии проекта."},
+    {"Free for everyone. Insiders will get each release about two weeks early, starting with SculptForge 2027, and a vote on what's next.",
+     "Бесплатно для всех. Инсайдеры будут получать каждый релиз примерно на две недели раньше, начиная со SculptForge 2027, и голос за то, что будет дальше."},
     {"Hold Ctrl over any control to see what it does. Shift+F1 opens the guide any time.", "Наведите курсор с зажатой клавишей Ctrl на любой элемент, чтобы узнать его назначение. Shift+F1 "
      "в любой момент открывает руководство."},
     {"Opens in your browser.", "Открывается в браузере."},
@@ -5877,9 +5870,8 @@ constexpr Entry kRussian[] = {
      "Нажмите «View in AR» на телефоне: активная Часть (или сцена) появится на вашем столе."},
     {"Target: automatic",
      "Цель: авто"},
-    {"Ten short slides: remeshing, dynamic topology, retopology, levels, masking, cut, brushes and baking, each with a Show me button.",
-     "Десять коротких слайдов: ремешинг, динамическая топология, ретопология, уровни, маскирование, "
-     "разрез, кисти и запекание, каждый с кнопкой «Показать»."},
+    {"Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, each with a Show me button.",
+     "Короткие слайды: ремешинг, динамическая топология, Части, позирование, текстурирование и рендеринг, каждый с кнопкой Показать."},
     {"Test connection",
      "Проверить соединение"},
     {"Text to 3D (AI)",

@@ -591,7 +591,7 @@ highlight: See-through strength for X-Ray (requested by a member)
 highlight: Resetting the layout can't wipe your setup any more
 title: Creases stay creases
 line: Voxel Remesh now follows deep, narrow creases (wrinkles, eye bags, folds) all the way down and keeps a closed lip line or fold as one clean seam.
-action: guide:quick-tour.md#voxel-remesh
+action: guide:quick-tour.md#voxel-and-quad-remesh
 title: Controller buttons
 line: In Edit > Preferences > Hotkeys, click the controller button beside an action and press a button on a game controller or SpaceMouse; pie menus and the Quick Menu follow it as they follow a key.
 action: guide:shortcuts.md#controller-buttons
