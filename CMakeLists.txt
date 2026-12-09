@@ -770,6 +770,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelPhone.cpp
     src/app/PanelDeck.cpp
     src/app/PanelProject.cpp
+    src/app/PanelRecovery.cpp
     src/app/PanelUpdate.cpp
     src/app/PanelParts.cpp
     src/app/PrimitiveIcons.cpp
@@ -2102,6 +2103,14 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(touch_phone_cards_360 touch_phone_cards --size 360x780)
     sculptforge_ui_test(touch_phone_cards_landscape touch_phone_cards --size 844x390)
     # The welcome window on a phone: full-width, text at the touch scale, wrapping rows, Close in view.
+    # The Welcome back card after a crash (made up by recovery_card): inside the screen at the shot sizes, and on an upright phone and
+    # tablet inside the safe area with both big buttons a finger tall.
+    sculptforge_ui_test(recovery_card_1440 recovery_card --size 1440x900)
+    sculptforge_ui_test(recovery_card_2880 recovery_card --size 2880x1800)
+    sculptforge_ui_test(recovery_card_touch_390 recovery_card_touch --size 390x844)
+    sculptforge_ui_test(recovery_card_touch_360 recovery_card_touch --size 360x780)
+    sculptforge_ui_test(recovery_card_touch_landscape recovery_card_touch --size 844x390)
+    sculptforge_ui_test(recovery_card_tablet_820 recovery_card_tablet --size 820x1180)
     sculptforge_ui_test(touch_phone_welcome_390 touch_phone_welcome --size 390x844)
     sculptforge_ui_test(touch_phone_welcome_360 touch_phone_welcome --size 360x780)
     sculptforge_ui_test(touch_phone_welcome_landscape touch_phone_welcome --size 844x390)

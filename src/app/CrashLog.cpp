@@ -15,6 +15,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 #include <mutex>
 #include <vector>
 #include <algorithm>
@@ -42,7 +43,7 @@ namespace sf::crashlog {
 
 namespace {
 
-constexpr const char* kClosed = "SculptForge closed normally.";
+constexpr const char* kClosed = kClosedLine;
 constexpr size_t kMaxBytes = 8u << 20; // a runaway log stops growing here (crash notes are still written)
 
 std::mutex g_mutex;
@@ -58,6 +59,9 @@ void* g_sdlDefaultData = nullptr;
 char g_last[256] = "(none yet)";
 std::string g_lastLogged; // action(): the last one written
 std::atomic<bool> g_crashing{false};
+// What a crash note says about the machine, as C strings the handlers read without allocating (setGraphics, start).
+char g_graphics[200] = "";
+unsigned long long g_ramMb = 0;
 
 std::filesystem::path fsPath(const std::string& utf8) {
     return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
@@ -113,12 +117,67 @@ void rawWrite(const char* s) {
     rawWrite(buf + i);
 }
 
+// The resident memory of this process in MB (-1: not known here). Only read()s on a /proc file: safe in a signal handler.
+long long residentMb() {
+#if defined(__linux__)
+    const int fd = ::open("/proc/self/statm", O_RDONLY);
+    if (fd < 0) return -1;
+    char buf[96];
+    const ssize_t n = ::read(fd, buf, sizeof buf - 1);
+    ::close(fd);
+    if (n <= 0) return -1;
+    buf[n] = 0;
+    const char* c = buf;
+    while (*c && *c != ' ') ++c; // size, then resident (pages)
+    while (*c == ' ') ++c;
+    unsigned long long pages = 0;
+    for (; *c >= '0' && *c <= '9'; ++c) pages = pages * 10 + unsigned(*c - '0');
+    const long page = ::sysconf(_SC_PAGESIZE);
+    return page > 0 ? (long long)(pages * (unsigned long long)page >> 20) : -1;
+#else
+    return -1;
+#endif
+}
+
 void crashHeader(const char* what, const char* detail = nullptr) {
     rawWrite("\nCRASH: SculptForge " SCULPTFORGE_VERSION " crashed: ");
     rawWrite(what);
     rawWrite(detail);
     rawWrite("\nCRASH: last thing done: ");
     rawWrite(g_last);
+    rawWrite("\n");
+    // What a person needs first, in one line, then the same as fields (the recovery card reads those): which graphics card,
+    // how much memory was in use, and what the app was doing.
+    const long long mb = residentMb();
+    if (g_graphics[0]) {
+        rawWrite("CRASH: graphics: ");
+        rawWrite(g_graphics);
+        rawWrite("\n");
+    }
+    if (mb >= 0) {
+        rawWrite("CRASH: memory: ");
+        rawWriteNumber((unsigned long long)mb, 10);
+        rawWrite(" MB in use of ");
+        rawWriteNumber(g_ramMb, 10);
+        rawWrite(" MB\n");
+    }
+    rawWrite("CRASH: summary: SculptForge " SCULPTFORGE_VERSION " stopped (");
+    rawWrite(what);
+    rawWrite(detail);
+    rawWrite(") after \"");
+    rawWrite(g_last);
+    rawWrite("\"");
+    if (g_graphics[0]) {
+        rawWrite("; graphics ");
+        rawWrite(g_graphics);
+    }
+    if (mb >= 0) {
+        rawWrite("; memory ");
+        rawWriteNumber((unsigned long long)mb, 10);
+        rawWrite(" of ");
+        rawWriteNumber(g_ramMb, 10);
+        rawWrite(" MB");
+    }
     rawWrite("\n");
 }
 
@@ -250,6 +309,7 @@ void start(const std::string& folder) {
         g_path.clear();
         return;
     }
+    g_ramMb = (unsigned long long)std::max(0, SDL_GetSystemRAM());
     writeLocked(std::string("SculptForge ") + SCULPTFORGE_VERSION + " on " + SDL_GetPlatform() + ", " +
                 std::to_string(SDL_GetNumLogicalCPUCores()) + " CPU threads, " + std::to_string(SDL_GetSystemRAM()) +
                 " MB RAM, SDL " + std::to_string(SDL_MAJOR_VERSION) + "." + std::to_string(SDL_MINOR_VERSION) + "." +
@@ -327,6 +387,11 @@ void stop() {
     g_fd = -1;
 }
 
+void setGraphics(const std::string& renderer, const std::string& version) {
+    std::lock_guard lock(g_mutex);
+    std::snprintf(g_graphics, sizeof g_graphics, "%s%s%s", renderer.c_str(), version.empty() ? "" : ", OpenGL ", version.c_str());
+}
+
 std::string path() {
     std::lock_guard lock(g_mutex);
     return g_path;
@@ -355,6 +420,44 @@ std::string previousPath() {
 bool previousCrashed() {
     std::lock_guard lock(g_mutex);
     return g_previousCrashed;
+}
+
+namespace {
+
+std::string readFile(const std::string& path) {
+    std::ifstream in(fsPath(path), std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), {});
+}
+
+} // namespace
+
+const PreviousSession& previousSession() {
+    static PreviousSession cached;
+    static bool read = false;
+    std::string path;
+    {
+        std::lock_guard lock(g_mutex);
+        path = g_previous;
+        if (read) return cached;
+        read = true;
+    }
+    if (!path.empty()) cached = parsePreviousLog(readFile(path));
+    return cached;
+}
+
+std::string previousTail(int lines) {
+    std::string path;
+    {
+        std::lock_guard lock(g_mutex);
+        path = g_previous;
+    }
+    if (path.empty()) return {};
+    std::string text = readFile(path);
+    size_t keep = text.size(), n = 0;
+    while (keep > 0 && n <= size_t(std::max(1, lines)))
+        if (text[--keep] == '\n') ++n;
+    if (n > size_t(std::max(1, lines))) text.erase(0, keep + 1);
+    return text;
 }
 
 } // namespace sf::crashlog
