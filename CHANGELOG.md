@@ -6,6 +6,116 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.3] - 2026-12-09
+
+### Added
+- **Insert in the brush picker and the Brush palette**: an **Insert** group with each shape (Sphere, Cube, Cylinder,
+  Cone, Torus, Capsule, Pipe, Quad Sphere), **Insert set...** (right-click for a folder) and every built-in set. A
+  tile starts Insert on the model, as under Tool > Parts > Append > Insert on the model; any brush picked afterwards
+  stops it. Typing `kitbash` in the picker, or `insert` or `kitbash` in the Brush palette's filter, finds the tiles
+  (in the picker `insert` still picks Inflate: I N are its classic keys).
+- **Three built-in insert sets**, all designed for SculptForge (no outside meshes): **Eyes** (round, slit, lidded,
+  stalk, bulging and compound eyes), **Ears and fins** (pointed, round, cat and bat ears, a frill and a dorsal fin)
+  and **Hard-surface bits** (hex bolt, rivet, gear, pipe elbow, vent and piston). Each piece is a clean, closed mesh
+  of nearly all quads.
+- **A note when Symmetry is on and the active Part sits off the mirror plane** (a Part appended beside the model,
+  say): a few seconds over the view, once per Part, with a **Center on origin** button. **Edit > Preferences > Hints**
+  turns it off.
+- **Where people come from** on the unlisted stats page (`tools/where-stats.py` keeps `website/stats/where.json`):
+  site visits by country, referrer domain and campaign tag, download clicks by platform, and the app's daily update
+  checks by country. Aggregate counts only, no IPs or personal data.
+- **Still Render** (Render > Materials > Still Render; the Render Bench). Frames of the scene are added up in linear
+  light, each moved by a sub-pixel jitter (clean anti-aliasing) and, with Depth of field, to another point of the lens
+  round the model's centre. Soft shadows come from the active environment: each frame takes 1 to 8 directions sampled
+  in proportion to the light they bring (a window or a sun is sampled often, a dim floor seldom) and compares the
+  frame's depth with a shadow map from each; with Lit Sphere shading the key light is sampled over a small cone
+  instead. **Match view brightness** (on) lifts the picture by the light the shadows took on average, measured on the
+  first frame, so a still is not a dimmed view; the brightest highlights keep most of their punch where the light
+  reaches. Size and shape follow Save Render's choices. A progress window shows the running image with Stop, **Save
+  PNG** and **Save EXR** (linear light, half floats); **Turntable...** renders up to 360 stills at a lower sample
+  count (and without depth of field) into a folder. On demand only. It uses OpenGL 3.3 / OpenGL ES 3.2 like the view,
+  on every platform; a phone or tablet stops at 64 samples and 2 lights a frame. Commands `still_render`,
+  `still_render_stop`, `still_render_save`; headless `--render out.png --still-samples N` (`out.exr` for an EXR,
+  `--still-lights`, `--still-dof`).
+- **Apply Displacement Map** (Tool > Reshape, `displace_map`): the active Part moves along its normals by (texel -
+  midlevel) x strength from a height map sampled through its UVs, as one undo step. 8- and 16-bit PNG, half and float
+  EXR, and TIFF (uncompressed, LZW, Deflate or PackBits; strips or tiles; 8, 16 and 32 bit; BigTIFF); UDIM sets with
+  one map per tile (`<UDIM>` or a tile number in the name); the mask holds and hidden faces stay; a vertex on a UV
+  seam takes the mean of its corners. A mesh with too few triangles for the map is warned about with the number it
+  needs, and a Subdivide first button.
+- **16K and 32K images**: maps are read at their own bit depth in tiles with no full float copy (16K, 16-bit: 512 MB),
+  and one that doesn't fit the free memory is refused with the size it needs. Sculpt > Alpha > Load image now takes
+  images up to 32768 px a side (they were scaled to 2048): the brush samples the full image while the picker and the
+  GPU use a smaller copy. TIFF alphas load too.
+
+### Changed
+- Repo tooling only: an iPad TestFlight run waiting for approval no longer holds up other iPad CI runs. No app change.
+- **After a crash**, the next start opens a calm **Welcome back** card instead of a plain question: what happened in
+  plain words, which project was saved (its name, when and a small picture of it), a big **Restore my work** and a
+  quiet **Start fresh** that keeps the autosave until you next save or quit. **Details** shows the version, graphics
+  card, memory and the last thing SculptForge did; **Show log folder**, **Copy log**, **Report it** and **Ask on
+  Discord** sit beside it. Nothing is sent anywhere. On a phone or an upright tablet the card fills the screen inside
+  its safe area with buttons a finger tall, and Reduce motion turns its fade off. A crash now leaves a short summary
+  in the log: what stopped SculptForge, the last thing it did, your graphics card and driver, and the memory in use.
+- **Founding Members** are now our first 100 yearly members (the first 25 joined before this rule and keep theirs).
+  The membership card and Help > About say so, in every language; Monthly stays a full membership with every perk.
+- **Quick tour** (**Help > Quick tour** and the guide's Quick tour chapter): refreshed for what shipped since 0.12 and
+  now twelve stops, with new pictures. The last stop says what the guide already did: members get each release about
+  two weeks early, starting with SculptForge 2027. **Show me** on a Tool section a Bench had hidden shows the section
+  again on that Bench.
+- A note in `changes/` that tells users something now carries `tour: <slide id>` or `tour: none (reason)`;
+  `tools/release/check_tour.py` (test `tour_check`, and every release's preflight) refuses one without it, so a
+  feature cannot ship without the tour being asked.
+- Repo tooling and the unlisted maintainer stats page only: the hourly download-stats run also keeps SourceForge's
+  daily downloads, countries and operating systems, and the stats page shows them next to the GitHub numbers. No app
+  change.
+- **Quick tour** and the welcome's Quick tour button have a new look: the picture is larger with a glowing ring on the
+  panel each stop is about and the rest softly dimmed, a bigger title, progress dots, round buttons (Show me is the
+  one filled button) and a short fade between stops (instant with Reduce motion). On a phone the buttons are a finger
+  tall in one full-width row.
+- The crash note's memory line is now read with plain file reads only while SculptForge is crashing (the page size is
+  looked up once at start).
+- The membership card and its small member card now say "nothing in the desktop app is ever paywalled" and "every
+  desktop release stays free", in every language: the promise covers the desktop app.
+- The studio guide and the Support page no longer say "there are no exclusive or secret features"; they say what stays
+  private (a studio's assets, settings and network).
+- The Studios page FAQ now says features a studio asks for stay in its private build, general improvements may later
+  reach everyone, anything specific to the studio stays private, and we never name a studio or its requests publicly
+  without its written OK. The line "no exclusive or secret features" is gone.
+
+### Fixed
+- Alt (subtract) now flips a running stroke at once: press Alt in the middle of a stroke and the brush cuts a groove
+  instead of raising a bump, let go and it adds again, with a mouse or a pen. With Lock camera on, an Alt drag that
+  starts beside the model waits for the surface instead of panning. A left-drag that begins over another visible Part,
+  or just off the active one, no longer turns or pans the view: the stroke waits and sculpts once it reaches the
+  active Part.
+- **First-start pop-ups** no longer pile on top of each other (the welcome covered the "Tuned for your machine" card,
+  the big mesh tip sat over the quick tour offer on a phone held sideways). They come one after another (welcome,
+  language, quick tour offer, tier card, new look, big mesh tip, then the membership cards), each a beat after the one
+  before it is closed, inside the safe area and clear of the middle of the view. The quick tour note's "No thanks" is
+  reachable on a phone held upright (it ran off the right edge). On touch screens the "Tuned for your machine" card
+  keeps its "Turned on" list for Preferences > Performance on touch screens, their text is about a quarter larger on
+  tablets, their width is at least 60 % of the screen's short side, every button is at least 44 pt, and on a tablet
+  held upright the welcome, the membership card, What's New and the appeal card are a centred sheet (they were a 12 px
+  strip). The membership card's price lines wrap instead of running off the edge on a phone.
+- The release page says which fixed-name downloads (`sculptforge_maya.zip`, `SculptForge-macos.dmg` and the rest) are
+  the same file as the versioned one, so it is clear which is latest. Fixes #265.
+- **Surface distance** (Move, Elastic Grab): pulling a lip no longer stretches a pinched seam along its rim. The turn
+  onto the wall behind a lip is now charged along the wall, not where the turn rises, so the weights come down over
+  the wall's length instead of in the few edges of the rim; at the worst an edge grows under 5 times at any brush size
+  (6 to 21 times at a half-radius drag before, growing with the brush). The wall below a fifth of the brush radius,
+  the other lip and the grabbed point behave as before; spheres and curves no tighter than the brush measure as
+  before. Requested by _wacom.
+- A damaged EXR file could crash the app when opened as a brush alpha, a Lit Sphere image, a Vector Displacement or a
+  render still. These files are now refused with a message, and two small memory leaks on unreadable EXR files are
+  gone.
+- **Repeat along curve with Symmetry X**: the copies were laid on one curve only and the mirror curve kept the bare
+  tube; now both sides carry the copies (the mirror side is the exact mirror image), live while you edit the curve, on
+  undo and when you switch Symmetry X off, and a curve on the plane still gets one row.
+- **Turn / Twist along** tooltips and guide: Turn is per copy and Twist along is the total over the curve; a positive
+  number turns clockwise looking along the curve, a negative one the other way (the turning itself was right; it is
+  now covered by a test).
+
 ## [0.16.2] - 2026-12-08
 
 ### Added

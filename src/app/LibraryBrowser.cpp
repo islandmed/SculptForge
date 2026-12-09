@@ -254,6 +254,7 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
             case BrushItem::Kind::File:
                 e.kind = AssetKind::BrushFile;
                 break;
+            case BrushItem::Kind::Insert:
             case BrushItem::Kind::Guides: // a tool, not a brush file: only in the pickers
             case BrushItem::Kind::FaceGroup:
                 continue;

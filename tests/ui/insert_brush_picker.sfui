@@ -1,0 +1,70 @@
+# Insert is found where brushes are (a tutorial maker looked for "insert mesh brushes" for kitbashing and used Append): the
+# brush picker (B) has an Insert group, and typing "insert" or "kitbash" finds it. Picking a tile starts Insert on the model.
+run new_sphere subdivisions=4
+key f
+remember triangles base
+key b
+wait_idle 60
+shot insert_picker_all
+key escape
+
+# Typing "kitbash" narrows (typing "insert" in the popup picks Inflate: I then N are its classic keys; the Brush palette's filter takes "insert") the picker to the Insert tiles; Sphere starts Insert (the next drag adds one, mirrored by X symmetry).
+key b
+wait_idle 60
+key k
+key i
+key t
+key b
+key a
+key s
+key h
+wait_idle 60
+shot insert_picker_kitbash
+click "Sphere"
+expect_value insert_mode == 1
+expect_status Insert Sphere: drag on the model to place it. Esc or a brush stops.
+stroke 0.8 0.45 0.86 0.45
+expect_value triangles > $base
+key ctrl+z
+expect_value triangles == $base
+
+# A built-in set from the picker opens the Insert set window on its first piece.
+key b
+wait_idle 60
+key k
+key i
+key t
+key b
+key a
+key s
+key h
+wait_idle 60
+click "Eyes"
+expect_status Insert Round eye (1 of 6)
+wait_idle
+shot insert_picker_eyes
+key escape
+expect_value insert_mode == 0
+
+# Any brush picked from the picker leaves Insert again.
+key b
+wait_idle 60
+key k
+key i
+key t
+key b
+key a
+key s
+key h
+click "Cube"
+expect_value insert_mode == 1
+wait_idle
+key b
+wait_idle 60
+wait_idle 60
+key c
+key l
+key a
+key y
+key enter
+expect_value insert_mode == 0

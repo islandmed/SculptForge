@@ -47,8 +47,8 @@ and how big, and checks a pinned SHA-256 before use) and runs as separate progra
 | [Brush](https://github.com/ArthurBrussee/brush) | 0.3.0 | Apache License 2.0 | Its GitHub release (Windows x64, Linux x64, macOS arm64) |
 | [COLMAP](https://github.com/colmap/colmap) | 4.2.1 | BSD 3-Clause License | Its GitHub release (Windows x64, no CUDA); elsewhere the system's package |
 
-The built-in **Creature bones** insert set (assets/insert-sets/creature-bones.obj.z, embedded) is not third-party:
-its pieces are original SculptForge designs, generated from simple forms by tools/creature-bones (no outside mesh,
+The built-in insert sets **Creature bones**, **Eyes**, **Ears and fins** and **Hard-surface bits** (assets/insert-sets/*.obj.z,
+embedded) are not third-party: their pieces are original SculptForge designs, generated from simple forms by tools/creature-bones (no outside mesh,
 scan, stock model or reference creature was used), under SculptForge's own licence, GPL-3.0-or-later.
 
 ffmpeg, used to read video frames, is never downloaded: SculptForge uses the one on the system, if any. The test

@@ -163,6 +163,9 @@ are in pixels and can also be given per frame. Folders that already contain a CO
 
 - **"COLMAP could not place the cameras"**: too few views overlap, the photos are blurred, or the object is shiny
   or plain. Capture again more slowly, with more texture around the object. The details are in `work/colmap.log`.
+- **"COLMAP could not start its graphics support"** (or a "Qt platform plugin" line in `work/colmap.log`): the downloaded
+  COLMAP can't use the graphics card for its first step. SculptForge then finds the camera positions on the processor
+  instead, which takes a minute or two longer. If even that fails, choose another COLMAP with **Choose COLMAP...**.
 - **"Brush stopped with an error"**: often the graphics card ran out of memory. Try **Fast preview**, close
   other GPU-heavy programs, or update the graphics driver. The details are in `work/brush.log`.
 - **The splat is cloudy or full of floaters**: train **Quality**, then use **Clean floaters**. Shiny and see-through

@@ -39,9 +39,14 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
 // brush the brush. The Alpha picker shows them first while the VDM brush is the brush.
 void drawVdmGrid(App& app, GridMode mode);
 
+// The shapes Insert on the model places (Tool > Parts > Append > Insert on the model, and the picker's Insert group), and a
+// shape's label ("quadsphere" -> "Quad Sphere").
+const std::vector<std::string>& insertShapeTypes();
+std::string insertShapeLabel(const std::string& type);
+
 // One brush of the picker, the Library Brush tab and the shelves.
 struct BrushItem {
-    enum class Kind { Type, Paint, Recipe, File, Guides, FaceGroup } kind = Kind::Type; // Guides: QRemesh Guides (PanelRetopo.cpp); FaceGroup: the Face group brush (PanelFaceGroupBrush.cpp)
+    enum class Kind { Type, Paint, Recipe, File, Guides, FaceGroup, Insert } kind = Kind::Type; // Guides: QRemesh Guides (PanelRetopo.cpp); FaceGroup: the Face group brush (PanelFaceGroupBrush.cpp); Insert: Append > Insert on the model started from the picker (path: "shape:<type>", "set:<path>", "set-file", "set-folder")
     int index = -1;   // BrushType (Type) or doc.brushes index (Recipe)
     std::string name; // shown under the tile
     std::string path; // .sfbrush (File)

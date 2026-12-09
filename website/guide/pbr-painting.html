@@ -138,6 +138,35 @@ The layer&#x27;s own opacity, visibility and lock apply to all its channels.
 <p><span class="path"><span>Render</span><i>&#8250;</i><span>Materials</span><i>&#8250;</i><span>Light</span><i>&#8250;</i><span>Lights</span></span> adds up to four directional lights on top of the environment (and of the material&#x27;s light in the Lit Sphere and studio views): a <strong>Key</strong> (warm, from the upper left in front), a <strong>Fill</strong> (cool and soft, from the right) or a <strong>Rim</strong> (from behind and above, along the silhouette). Each has its own ball to drag the direction on (past the edge sends the light round the back, where it shows as a ring; double-click puts it back where its role starts), a colour, an intensity and a <strong>Shadows</strong> tick: the ticked light is the one the cast shadows come from. Together the lights add one light&#x27;s worth of exposure: a fill shares it with the key rather than piling on, so four lights at their starting intensities look balanced, not washed out; the brightest light&#x27;s intensity is the total they share. In the PBR view they light the material channels with their roughness and metallic; the lights turn with the view, like the material&#x27;s light. None are there until you add one, and they are saved with the project (<code>lights add=key</code>, <code>lights light=1 color=ff8040 intensity=1.5</code>, <code>lights remove=all</code>).</p>
 <figure class="shot"><a href="images/pbr-environment.jpg" class="zoom"><img src="images/pbr-environment.jpg" alt="The environment behind the model: Outdoor Sky with the AgX tone map" width="960" height="676" loading="lazy" decoding="async"></a><figcaption>The environment behind the model: Outdoor Sky with the AgX tone map</figcaption></figure>
 <p>The view stays as fast as Lit Sphere: lighting is precomputed per environment (on a worker thread when you switch), and only the pixels on screen pay for it. A 20.9-million-triangle Part draws in about 8 ms in PBR next to about 6 ms with Lit Sphere on an Apple M1 Pro. The settings are saved with the project (<code>viewport_shading mode=pbr environment=outdoor_sky exposure=0.5 tone_map=agx</code>).</p>
+<h3 id="still-render">Still Render<a class="anchor" href="#still-render" aria-label="Link to this section">#</a></h3>
+<p><span class="path"><span>Render</span><i>&#8250;</i><span>Materials</span><i>&#8250;</i><span>Still Render</span></span> (under Save Render, and in the Render Bench) builds a finished picture from many frames of the view instead of one. Press <strong>Render Still</strong> and a window shows the picture clearing up; press <strong>Stop</strong> when it looks right, then <strong>Save PNG</strong> or <strong>Save EXR</strong>. Nothing runs until you press it, so the view stays as fast as before.</p>
+<ul>
+<li>
+<strong>Clean edges.</strong> Every frame is moved by a fraction of a pixel, so the frames added up give smooth edges and thin hairs without the stair-steps of one frame.
+</li>
+<li>
+<strong>Soft shadows from the environment.</strong> In the PBR view each frame takes a few directions from the environment you picked, more of them from its bright parts (a window or a sun) than from its dim ones, and casts a shadow from each. The shadows fill in as frames are added: sharp where one light dominates, wide and gentle under an overcast sky. In the Lit Sphere view the key light is used instead, over a small cone. <strong>Lights per frame</strong> (1 to 8) is how many directions each frame uses; <strong>Shadows</strong> is how dark they get.
+</li>
+<li>
+<strong>Match view brightness</strong> (on) lifts the picture a little so it is not darker than the view: shadows take light away, and the lift puts back what they took on average. Turn it off to see them exactly as the light leaves them.
+</li>
+<li>
+<strong>Depth of field.</strong> Tick <strong>Depth of field</strong> to blur what is nearer or farther than the focus. <strong>Aperture</strong> is the lens size (larger blurs more) and <strong>Focus</strong> moves the sharp plane from where your line of sight enters the model (-1) to where it leaves it (1); 0 is the middle. A turntable is always rendered without depth of field.
+</li>
+<li>
+<strong>Samples</strong> is how many frames are added up: 16 is a quick look, 64 a good still, 256 for the final. The size and shape are Save Render&#x27;s (<strong>Size</strong> and the <strong>View</strong>, <strong>1:1</strong>, <strong>16:9</strong>... buttons just above).
+</li>
+<li>
+<strong>Save PNG</strong> and <strong>Save EXR</strong> write into your library&#x27;s Images folder. The EXR holds linear light in half floats (it looks dark in a viewer that doesn&#x27;t convert it, which is right), for compositing.
+</li>
+<li>
+<strong>Turntable...</strong> asks for a folder and renders a ring of 36 stills turning once round the model, at 16 samples each, as <code>turntable_000.png</code> and on.
+</li>
+<li>
+Changing the scene while it renders (a stroke, an undo, showing a Part) starts the picture again from the first sample. A phone or tablet stops at 64 samples and 2 lights a frame, to keep the device cool.
+</li>
+</ul>
+<p>Commands: <code>still_render samples=64 lights=4 dof=true aperture=0.4 focus=0.2 width=2000 height=1200</code>, <code>still_render_stop</code>, <code>still_render_save format=exr path=...</code>; from the command line, <code>sculptforge model.sfproj --render out.png --still-samples 64</code> (an <code>.exr</code> name writes an EXR).</p>
 <h2 id="see-one-channel-on-its-own">See one channel on its own<a class="anchor" href="#see-one-channel-on-its-own" aria-label="Link to this section">#</a></h2>
 <p><span class="path"><span>Tool</span><i>&#8250;</i><span>Texture Image</span><i>&#8250;</i><span>Normal view</span></span> opens a list: pick <strong>Solo Roughness</strong> (or any enabled channel) and the model shows just that channel, in grey for roughness, metallic, height, AO and opacity, as colours for the normal (with the height&#x27;s normal in it) and in colour for emissive. Painting updates it live.</p>
 <p>Pick <strong>Normal view</strong> to go back. The viewport doesn&#x27;t yet render the channels together as a lit PBR material; the solo view is how you check them for now.</p>

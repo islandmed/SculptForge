@@ -289,8 +289,9 @@ TEST(insert_mesh_from_set) {
     std::remove(glb.c_str());
 }
 
-// The built-in Creature bones set (#154): no file to pick, every piece inserts as quads, one undo step each.
-TEST(insert_builtin_creature_bones) {
+// The built-in sets (Creature bones #154, Eyes, Ears and fins, Hard-surface bits): no file to pick, every piece inserts as quads, one
+// undo step each.
+TEST(insert_builtin_sets) {
 #if defined(_WIN32)
     const char* var = "APPDATA";
 #else
@@ -310,42 +311,50 @@ TEST(insert_builtin_creature_bones) {
 #endif
     };
     setVar(data.string());
-    CHECK(builtinInsertSets().size() == 1 && std::string(builtinInsertSets()[0].id) == "creature-bones");
-    const std::string set = std::string(kBuiltinInsertSetPrefix) + "creature-bones";
-    std::vector<InsertSetItem> items;
+    const std::vector<std::pair<std::string, std::vector<std::string>>> expected = {
+        {"creature-bones", {"Skull", "Jaw", "Fang", "Blade tooth", "Swept horn", "Spiral horn", "Claw", "Vertebra",
+                            "Tail vertebrae", "Rib", "Limb bone", "Wing bone", "Wing finger"}},
+        {"eyes", {"Round eye", "Slit eye", "Lidded eye", "Eye stalk", "Bulging eye", "Compound eye"}},
+        {"ears-and-fins", {"Pointed ear", "Round ear", "Cat ear", "Bat ear", "Frill", "Dorsal fin"}},
+        {"hard-surface-bits", {"Hex bolt", "Rivet", "Gear", "Pipe elbow", "Vent", "Piston"}}};
+    CHECK(builtinInsertSets().size() == expected.size());
+    for (size_t k = 0; k < expected.size() && k < builtinInsertSets().size(); ++k) CHECK(std::string(builtinInsertSets()[k].id) == expected[k].first);
     std::string err;
-    CHECK(listInsertSet(set, items, err));
-    const std::vector<std::string> names = {"Skull", "Jaw", "Fang", "Blade tooth", "Swept horn", "Spiral horn", "Claw",
-                                            "Vertebra", "Tail vertebrae", "Rib", "Limb bone", "Wing bone",
-                                            "Wing finger"};
-    CHECK(items.size() == names.size());
-    for (size_t i = 0; i < items.size() && i < names.size(); ++i) CHECK(items[i].name == names[i]);
-    std::string file;
-    CHECK(resolveInsertSetPath(set, file, err) && std::filesystem::exists(std::filesystem::path(std::u8string(file.begin(), file.end()))));
-    CHECK(file.find("insert-sets") != std::string::npos);
+    for (const auto& [id, names] : expected) {
+        const std::string set = std::string(kBuiltinInsertSetPrefix) + id;
+        std::vector<InsertSetItem> items;
+        CHECK(listInsertSet(set, items, err));
+        CHECK(items.size() == names.size());
+        for (size_t i = 0; i < items.size() && i < names.size(); ++i) CHECK(items[i].name == names[i]);
+        std::string file;
+        CHECK(resolveInsertSetPath(set, file, err) && std::filesystem::exists(std::filesystem::path(std::u8string(file.begin(), file.end()))));
+        CHECK(file.find("insert-sets") != std::string::npos);
 
-    Document doc;
-    CommandRegistry reg;
-    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
-    const size_t before = doc.mesh.triangleCount();
-    for (size_t i = 0; i < names.size(); ++i) {
-        Mesh piece;
-        std::string name;
-        CHECK(loadInsertSetItem(set, int(i), piece, name, err) && name == names[i]);
-        // clean starting pieces: closed, low-to-mid poly, nearly all quads
-        size_t quads = 0;
-        for (size_t t = 0; t < piece.triangles.size(); ++t)
-            if (piece.hasQuads() && piece.quadPartners[t] != Mesh::kNoQuad) ++quads;
-        CHECK(piece.triangleCount() >= 400 && piece.triangleCount() <= 12000);
-        CHECK(quads >= piece.triangleCount() * 9 / 10);
-        const CommandResult r = reg.execute(doc, "insert_mesh", {{"set", set}, {"index", double(i)}, {"x", 0.0}, {"y", 1.0}, {"z", 0.0}, {"size", 0.4}});
-        CHECK(r.ok && r.message.find(names[i]) != std::string::npos);
-        CHECK(doc.mesh.triangleCount() == before + piece.triangleCount());
-        CHECK(reg.execute(doc, "undo", {}).ok);
-        CHECK(doc.mesh.triangleCount() == before);
+        Document doc;
+        CommandRegistry reg;
+        CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+        const size_t before = doc.mesh.triangleCount();
+        for (size_t i = 0; i < names.size(); ++i) {
+            Mesh piece;
+            std::string name;
+            CHECK(loadInsertSetItem(set, int(i), piece, name, err) && name == names[i]);
+            // clean starting pieces: closed, low-to-mid poly, nearly all quads, standing on y = 0
+            size_t quads = 0;
+            for (size_t t = 0; t < piece.triangles.size(); ++t)
+                if (piece.hasQuads() && piece.quadPartners[t] != Mesh::kNoQuad) ++quads;
+            if (piece.triangleCount() < 400 || piece.triangleCount() > 12000) std::printf("  %s / %s: %zu triangles\n", id.c_str(), name.c_str(), piece.triangleCount());
+            CHECK(piece.triangleCount() >= 400 && piece.triangleCount() <= 12000);
+            CHECK(quads >= piece.triangleCount() * 9 / 10);
+            const CommandResult r = reg.execute(doc, "insert_mesh", {{"set", set}, {"index", double(i)}, {"x", 0.0}, {"y", 1.0}, {"z", 0.0}, {"size", 0.4}});
+            CHECK(r.ok && r.message.find(names[i]) != std::string::npos);
+            CHECK(doc.mesh.triangleCount() == before + piece.triangleCount());
+            CHECK(reg.execute(doc, "undo", {}).ok);
+            CHECK(doc.mesh.triangleCount() == before);
+        }
+        CHECK(reg.execute(doc, "insert_set_items", {{"set", set}}).message.find(std::to_string(names.size() - 1) + ". " + names.back()) != std::string::npos);
     }
-    CHECK(reg.execute(doc, "insert_set_items", {{"set", set}}).message.find("12. Wing finger") != std::string::npos);
-    CHECK(!listInsertSet(std::string(kBuiltinInsertSetPrefix) + "nothing", items, err));
+    std::vector<InsertSetItem> none;
+    CHECK(!listInsertSet(std::string(kBuiltinInsertSetPrefix) + "nothing", none, err));
     setVar(old);
 }
 

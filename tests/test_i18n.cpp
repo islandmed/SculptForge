@@ -495,14 +495,14 @@ TEST(i18n_simplified_chinese_lookup) {
     CHECK(taiwanese == 0);
 }
 
-// The built-in insert sets' names and their pieces' names (from the set's file, so a new piece needs its entry)
+// The built-in insert sets' names, tooltips and their pieces' names (from the set's file, so a new piece needs its entry)
 // are shown through tr() (PanelParts.cpp): each language has them.
 TEST(i18n_builtin_insert_sets_translated) {
     for (const sf::BuiltinInsertSet& b : sf::builtinInsertSets()) {
         std::vector<sf::InsertSetItem> items;
         std::string err;
         CHECK(sf::listInsertSet(std::string(sf::kBuiltinInsertSetPrefix) + b.id, items, err));
-        std::vector<std::string> names{b.name};
+        std::vector<std::string> names{b.name, b.about};
         for (const sf::InsertSetItem& it : items) names.push_back(it.name);
         for (const sf::Language l : {sf::Language::Spanish, sf::Language::TraditionalChinese, sf::Language::SimplifiedChinese,
                                      sf::Language::Japanese, sf::Language::Italian, sf::Language::BrazilianPortuguese,
