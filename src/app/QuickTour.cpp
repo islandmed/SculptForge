@@ -7,13 +7,14 @@
 // and once when the Classic sculpting keys are picked; the last slide is about memberships and never comes back
 // by itself.
 #include "app/App.h"
+#include "app/StoreBilling.h"
 #include "app/Support.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 
 #include <IconsLucide.h>
 #include <imgui.h>
-#include <imgui_internal.h> // (ClosePopupsExceptModals)
+#include <imgui_internal.h> // (ClosePopupsExceptModals, BringWindowToDisplayFront)
 
 #include <algorithm>
 #include <cmath>
@@ -109,18 +110,37 @@ constexpr TourSlide kSlides[] = {
      "and ask for the brushes and alphas they want.",
      nullptr, nullptr},
 };
-// A store build never names the website's membership (Support.h kSiteMembershipShown): its tour ends before that slide.
-constexpr int kSlideCount = int(std::size(kSlides)) - (kSiteMembershipShown ? 0 : 1);
+// A store build never names the website's membership (Support.h kSiteMembershipShown). One that sells through the store
+// (the iPad, Google Play) closes on its free trial instead: the same words the store's own screen says, no price and no way
+// to buy from here. A store build without billing ends before that slide.
+constexpr int kCommonSlides = int(std::size(kSlides)) - 1; // (all but the membership slide)
+bool closesOnTrial() { return !kSiteMembershipShown && storebilling::enabled(); }
+int slideCount() { return kCommonSlides + (kSiteMembershipShown || closesOnTrial() ? 1 : 0); }
+TourSlide slideAt(int k) {
+    k = std::clamp(k, 0, slideCount() - 1);
+    if (k == kCommonSlides && closesOnTrial()) {
+        TourSlide t{"trial", tr("Your first 7 days are free"), "", nullptr, nullptr, nullptr};
+#ifdef __ANDROID__
+        t.text = tr("Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a "
+                    "vote on what we build next. You can manage or cancel it any time in your Google Play account settings.");
+#else
+        t.text = tr("Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a "
+                    "vote on what we build next. You can manage or cancel it any time in your App Store account settings.");
+#endif
+        return t;
+    }
+    return kSlides[k];
+}
 
 } // namespace
 
-int App::quickTourSlides() { return kSlideCount; }
+int App::quickTourSlides() { return slideCount(); }
 
 void App::showQuickTour(int slide) {
     quickTourOpen_ = true;
     quickTourAside_ = false;
     quickTourOffer_ = false;
-    quickTourSlide_ = std::clamp(slide, 0, kSlideCount - 1);
+    quickTourSlide_ = std::clamp(slide, 0, slideCount() - 1);
     showWelcome_ = false;
     if (!quickTourDone_) {
         quickTourDone_ = true; // offered once: from now on only the welcome and the Help menu open it
@@ -138,7 +158,7 @@ void App::closeQuickTour() {
 }
 
 void App::quickTourShowMe(int slide) {
-    const TourSlide& s = kSlides[std::clamp(slide, 0, kSlideCount - 1)];
+    const TourSlide s = slideAt(slide);
     if (!s.action) return;
     quickTourAside_ = true; // out of the way: a small "Back to the tour" bar instead
     if (s.section) {
@@ -190,8 +210,9 @@ void App::drawQuickTour() {
     }
     if (!flashSubpalette_.empty() && ImGui::GetTime() - flashSubpaletteStart_ < 1.6) redrawIn(0.03); // the flash fades
     if (!quickTourOpen_) return;
+    const int kSlideCount = slideCount(); // (at run time: a store build's last slide depends on its billing)
     const int i = std::clamp(quickTourSlide_, 0, kSlideCount - 1);
-    const TourSlide& slide = kSlides[i];
+    const TourSlide slide = slideAt(i);
     const bool last = i == kSlideCount - 1;
     // On a finger screen the 3D view can be a narrow column between the shelves (an upright phone): the slide uses the screen
     // inside its safe area instead (the waiting bar below is first-load-popups' App::beginNote).
@@ -202,6 +223,9 @@ void App::drawQuickTour() {
         const bool began = beginNote("##quicktour_aside", FirstLoadNote::TourOffer, 460.0f, ImGuiWindowFlags_NoTitleBar, nullptr, 0.94f);
         ui::PopRole();
         if (began) {
+            // Always above what Show me opened: a palette that appears after the bar (the bar's Next, then Show me on the next
+            // slide) took the front and hid the way back to the tour.
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
             ui::RoleStrip(theme::Role::Learn);
             ImGui::TextWrapped(tr("Quick tour %d / %d: %s"), i + 1, kSlideCount, slide.title);
             const ImVec2 btn(0.0f, ui::TouchHit(0.0f));
@@ -254,7 +278,7 @@ void App::drawQuickTour() {
         const float line = ImGui::GetTextLineHeightWithSpacing();
         float box = 0.0f;
         for (int k = 0; k < kSlideCount; ++k)
-            box = std::max(box, ImGui::CalcTextSize(kSlides[k].text, nullptr, false, iw).y +
+            box = std::max(box, ImGui::CalcTextSize(slideAt(k).text, nullptr, false, iw).y +
                                     (k == kSlideCount - 1 && kSiteMembershipShown ? line : 0.0f));
         // What is left of the height after the buttons and titles: the picture takes what it can, and on a very short
         // screen the text scrolls in its own box instead of pushing Show me and Next off the bottom.

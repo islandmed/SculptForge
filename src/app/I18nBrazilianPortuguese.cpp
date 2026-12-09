@@ -5144,6 +5144,12 @@ constexpr Entry kPortuguese[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Igualar ao brilho da vista"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "As sombras tiram luz, então uma imagem fixa fica mais escura que a vista. Ativado: o brilho é elevado para que a média da imagem corresponda ao que a vista mostra. Desativado: exatamente como as sombras a deixam."},
+    {"Your first 7 days are free",
+     "Seus primeiros 7 dias são grátis"},
+    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your App Store account settings.",
+     "Experimente tudo grátis por 7 dias. Depois, continue com uma assinatura do SculptForge. Os membros também podem votar no que vamos criar a seguir. Você pode gerenciar ou cancelar a assinatura a qualquer momento nas configurações da sua conta da App Store."},
+    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your Google Play account settings.",
+     "Experimente tudo grátis por 7 dias. Depois, continue com uma assinatura do SculptForge. Os membros também podem votar no que vamos criar a seguir. Você pode gerenciar ou cancelar a assinatura a qualquer momento nas configurações da sua conta do Google Play."},
 };
 
 } // namespace

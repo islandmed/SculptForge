@@ -7811,6 +7811,12 @@ constexpr Entry kKorean[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "뷰 밝기에 맞추기"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "그림자가 빛을 줄이므로 정지 이미지는 뷰보다 어둡습니다. 켜짐: 이미지의 평균 밝기가 뷰에 표시되는 것과 같아지도록 밝기를 높입니다. 꺼짐: 그림자가 남긴 상태 그대로 둡니다."},
+    {"Your first 7 days are free",
+     "첫 7일은 무료예요"},
+    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your App Store account settings.",
+     "7일 동안 모든 기능을 무료로 체험해 보세요. 그 후에는 SculptForge 멤버십으로 계속 이용할 수 있어요. 멤버는 다음에 만들 기능에 투표할 수도 있어요. App Store 계정 설정에서 언제든지 관리하거나 취소할 수 있어요."},
+    {"Try everything free for 7 days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your Google Play account settings.",
+     "7일 동안 모든 기능을 무료로 체험해 보세요. 그 후에는 SculptForge 멤버십으로 계속 이용할 수 있어요. 멤버는 다음에 만들 기능에 투표할 수도 있어요. Google Play 계정 설정에서 언제든지 관리하거나 취소할 수 있어요."},
 };
 
 } // namespace
