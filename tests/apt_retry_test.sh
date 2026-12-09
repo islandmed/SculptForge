@@ -7,16 +7,33 @@
 # everywhere must fail after the last mirror; a missing package must fail at once, without trying the other mirrors.
 # 12-08: the same for the runner images' deb822 `URIs: mirror+file:/etc/apt/apt-mirrors.txt`, and a failed attempt's apt output must reach stderr
 # (and $GITHUB_STEP_SUMMARY) while a success stays quiet there.
+# 12-08: the 240 s timeout killed apt-get mid-dpkg and every retry then died on "dpkg was interrupted": only the download phase of an install
+# is time-limited, the install phase is not, and an interrupted dpkg is repaired (dpkg --configure -a, apt-get -f install -y) before a retry.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 S=$(mktemp -d)
 trap 'rm -rf "$S"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
-mkdir -p "$S/apt/sources.list.d"
+mkdir -p "$S/apt/sources.list.d" "$S/bin"
+# stand-ins: timeout logs its arguments (seconds first) and runs the command; dpkg logs and marks the state repaired
+cat > "$S/bin/timeout" <<'STUB'
+#!/bin/sh
+echo "$*" >> "$TIMEOUT_LOG"
+shift
+exec "$@"
+STUB
+cat > "$S/dpkg" <<'STUB'
+#!/bin/sh
+echo "dpkg $*" >> "$STUB_LOG"
+touch "$STUB_REPAIRED"
+STUB
+chmod +x "$S/bin/timeout" "$S/dpkg"
 cat > "$S/apt-get" <<'STUB'
 #!/bin/sh
 echo "$*" >> "$STUB_LOG"
 case "$STUB_MODE" in
+  slowdl) case "$*" in *--download-only*) [ -e "$STUB_COUNT" ] || { : > "$STUB_COUNT"; exit 124; } ;; esac ;;
+  interrupted) case "$*" in "install -y"*) [ -e "$STUB_REPAIRED" ] || { echo "E: dpkg was interrupted, you must manually run 'sudo dpkg --configure -a' to correct the problem." >&2; exit 100; } ;; esac ;;
   azure) grep -rq azure.archive.ubuntu.com "$APT_RETRY_ETC" && { echo "E: Failed to fetch http://azure.archive.ubuntu.com: Temporary failure resolving" >&2; exit 100; } ;;
   mirrorfile) grep -rq 'mirror+file:' "$APT_RETRY_ETC" && { echo "E: Failed to fetch mirror+file:/etc/apt/apt-mirrors.txt: Temporary failure resolving 'azure.archive.ubuntu.com'" >&2; exit 100; } ;;
   down) echo "E: Failed to fetch: Temporary failure resolving" >&2; exit 100 ;;
@@ -26,10 +43,14 @@ exit 0
 STUB
 chmod +x "$S/apt-get"
 export APT_RETRY_ETC=$S/apt APT_RETRY_APT_GET=$S/apt-get APT_RETRY_PAUSE=0 STUB_LOG=$S/log
+export APT_RETRY_DPKG=$S/dpkg APT_RETRY_DPKG_DIR=$S/dpkg-state STUB_REPAIRED=$S/repaired STUB_COUNT=$S/count TIMEOUT_LOG=$S/timeouts
+export PATH=$S/bin:$PATH
+unset APT_RETRY_TIMEOUT APT_RETRY_INSTALL_TIMEOUT
+mkdir -p "$S/dpkg-state/updates"
 reset_sources() {
   printf 'deb http://azure.archive.ubuntu.com/ubuntu/ jammy main\ndeb http://security.ubuntu.com/ubuntu/ jammy-security main\n' > "$S/apt/sources.list"
   printf 'Types: deb\nURIs: http://azure.archive.ubuntu.com/ubuntu/\nSuites: noble\n' > "$S/apt/sources.list.d/ubuntu.sources"
-  : > "$S/log"
+  : > "$S/log"; : > "$S/timeouts"; rm -f "$S/repaired" "$S/count" "$S/dpkg-state/updates"/*
 }
 run() { STUB_MODE=$1 sh "$ROOT/packaging/linux/apt-retry.sh" "${@:2}" >"$S/out" 2>"$S/err"; rc=$?; cat "$S/err" >> "$S/out"; return $rc; }
 
@@ -77,6 +98,7 @@ GITHUB_STEP_SUMMARY=$S/summary run ok install -y foo || fail "a plain install fa
 reset_sources
 cat > "$S/apt-long" <<'STUB'
 #!/bin/sh
+[ "$1" = -f ] && exit 0   # the repair between mirrors is not part of the tail under test
 i=0; while [ $i -lt 100 ]; do echo "line $i"; i=$((i+1)); done
 exit 100
 STUB
@@ -84,4 +106,38 @@ chmod +x "$S/apt-long"
 APT_RETRY_APT_GET=$S/apt-long run ok update && fail "a failing apt-get reported success"
 grep -q '^line 99$' "$S/err" || fail "the end of the apt output is not on stderr"
 grep -q '^line 50$' "$S/err" && fail "more than the last 40 lines reached stderr"
+# a download that times out: repair, then the retry goes through the next mirror, then the install itself
+reset_sources
+run slowdl install -y foo || { cat "$S/out"; fail "install did not survive a timed-out download"; }
+grep -q 'timed out after 240 s' "$S/err" || fail "the timed-out download was not reported"
+grep -qx 'dpkg --configure -a' "$S/log" || grep -q '^dpkg --configure -a' "$S/log" || fail "no dpkg --configure -a before the retry"
+grep -qx -e '-f install -y' "$S/log" || fail "no apt-get -f install -y before the retry"
+[ "$(grep -c -e '--download-only' "$S/log")" = 2 ] || { cat "$S/log"; fail "the download was not retried exactly once"; }
+[ "$(tail -n 1 "$S/log")" = 'install -y foo' ] || { cat "$S/log"; fail "the real install did not run last"; }
+# the install phase is not under the short timeout (a kill mid-dpkg is what broke the staging CI)
+grep -q '^240 .* install --download-only' "$S/timeouts" || { cat "$S/timeouts"; fail "the download phase is not under the 240 s timeout"; }
+grep -q '^240 .* install -y' "$S/timeouts" && fail "the install phase runs under the 240 s timeout"
+grep -q '^1800 .* install -y foo' "$S/timeouts" || { cat "$S/timeouts"; fail "the install phase has no generous timeout"; }
+grep -q '^240 .* update' "$S/timeouts" || fail "update is not under the 240 s timeout"
+# the install timeout can be turned off
+reset_sources
+APT_RETRY_INSTALL_TIMEOUT=0 run ok install -y foo || fail "install without a timeout failed"
+grep -q ' install -y foo' "$S/timeouts" && fail "APT_RETRY_INSTALL_TIMEOUT=0 still ran the install under timeout"
+
+# "dpkg was interrupted" leads to the repair and a retry (same mirror), never to "fail at once"
+reset_sources
+run interrupted install -y foo || { cat "$S/out"; fail "install did not survive 'dpkg was interrupted'"; }
+grep -q '^dpkg --configure -a' "$S/log" || fail "no repair after 'dpkg was interrupted'"
+grep -qx -e '-f install -y' "$S/log" || fail "no apt-get -f install -y after 'dpkg was interrupted'"
+[ "$(grep -c '^install -y foo' "$S/log")" = 2 ] || { cat "$S/log"; fail "the install was not retried after the repair"; }
+grep -rq azure "$S/apt/sources.list" || fail "an interrupted dpkg switched the mirror"
+
+# leftovers in /var/lib/dpkg/updates are repaired before the first attempt
+reset_sources
+: > "$S/dpkg-state/updates/0001"
+run ok install -y foo || fail "install with pending dpkg updates failed"
+[ "$(head -n 1 "$S/log")" = 'dpkg --configure -a' ] || { cat "$S/log"; fail "pending dpkg updates were not repaired first"; }
+reset_sources
+run ok install -y foo || fail "a plain install failed"
+grep -q 'dpkg' "$S/log" && fail "a clean dpkg state was 'repaired'"
 echo "apt_retry OK"
