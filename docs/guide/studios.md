@@ -180,7 +180,7 @@ Every desktop release stays free for everyone; bug-fix and security releases go 
 [SculptForge Discord](https://discord.gg/gWrYkEmQhH).
 
 **What stays private, and what doesn't.** SculptForge is GPL-3.0, and so is your studio build: its source comes
-with it and is yours to share. There are no exclusive or secret features. What stays private is yours: the
+with it and is yours to share. What stays private is yours: the
 brushes, alphas, settings and files you send are never put in public builds or packs, and your build never reaches
 out of your network.
 
