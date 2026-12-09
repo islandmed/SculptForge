@@ -75,6 +75,10 @@ std::string findToolInDir(const std::string& dir, const std::string& exe);
 // folder that belongs to `colmapExe` when there is one.
 std::vector<std::pair<std::string, std::string>> colmapEnvironment(const std::string& colmapExe);
 
+// True for the COLMAP SculptForge downloaded (Windows): it cannot give GPU feature extraction an OpenGL context, so the
+// camera step runs on the CPU from the start. Any other COLMAP tries the graphics card first.
+bool colmapRunsOnCpuFirst(const std::string& colmapExe);
+
 // The one command that installs ffmpeg on this computer (Windows: winget, macOS: Homebrew, Linux: the distribution's
 // package manager, from the contents of /etc/os-release; "" reads the file).
 std::string ffmpegInstallCommand(const std::string& osRelease = {});

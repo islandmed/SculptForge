@@ -348,6 +348,16 @@ TEST(splat_train_finds_colmap_next_to_its_qt_plugins) {
     CHECK(ai::findToolInDir((bare / "missing").string(), "colmap.exe").empty());
 }
 
+TEST(splat_train_downloaded_colmap_runs_on_the_cpu_from_the_start) {
+    // The download (Windows only) never gets a GPU attempt; a COLMAP anywhere else, or none, does.
+    const ai::ToolDownload* d = ai::colmapDownload();
+    const std::string inTools = (fs::path(ai::splatToolsDir()) / (d ? d->folder : "colmap-x") / "bin" / "colmap.exe").string();
+    CHECK(ai::colmapRunsOnCpuFirst(inTools) == (d != nullptr));
+    CHECK(!ai::colmapRunsOnCpuFirst((fs::path(ai::splatToolsDir()) / "elsewhere" / "colmap.exe").string()));
+    CHECK(!ai::colmapRunsOnCpuFirst((freshDir("sf_colmap_own") / "colmap.exe").string()));
+    CHECK(!ai::colmapRunsOnCpuFirst(""));
+}
+
 TEST(splat_train_job_falls_back_to_cpu_when_colmap_has_no_graphics) {
     // The download's Qt has no OpenGL: GPU attempts die with "no Qt platform plugin". The job must move straight to
     // --use_gpu 0 (not retry the other GPU attempt), run COLMAP with the offscreen platform, and finish.

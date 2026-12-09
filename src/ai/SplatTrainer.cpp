@@ -135,6 +135,19 @@ std::vector<std::pair<std::string, std::string>> colmapEnvironment(const std::st
     return env;
 }
 
+bool colmapRunsOnCpuFirst(const std::string& colmapExe) {
+    // The Windows download is a build without OpenGL for Qt: a GPU attempt dies on "no Qt platform plugin" or
+    // "no OpenGL context", and a launched console-less app can get that as a modal box that waits for a click. Never
+    // start one: this build always runs on the CPU. Any other COLMAP (the member's own, a package) tries the GPU first.
+    const ToolDownload* d = colmapDownload();
+    if (!d || colmapExe.empty()) return false;
+    std::error_code ec;
+    const fs::path tools = fs::weakly_canonical(u8path(splatToolsDir()) / d->folder, ec);
+    const fs::path exe = fs::weakly_canonical(u8path(colmapExe), ec);
+    const fs::path rel = exe.lexically_relative(tools);
+    return !rel.empty() && *rel.begin() != "..";
+}
+
 // --- Settings ---
 
 std::string defaultSplatTrainSettingsPath() { return pathString(u8path(appDataDir()) / "splat_train.json"); }
@@ -596,12 +609,14 @@ bool SplatTrainJob::findPoses(const TrainRequest& r, const std::string& dataset)
                                            "--quality", std::string(preset.steps > 10000 ? "medium" : "low"),
                                            "--single_camera", "1", "--camera_model", "PINHOLE", "--dense", "0"};
     // COLMAP 3.12+ has the global mapper (formerly GLOMAP, much faster); older versions reject the option. GPU feature
-    // extraction needs an OpenGL context through Qt: the Windows download has none ("no Qt platform plugin could be
-    // initialized"), so when an attempt dies that way the ones left use the CPU (--use_gpu 0) at once.
-    const std::vector<std::vector<std::string>> attempts = {{"--mapper", "global"},
-                                                             {},
-                                                             {"--mapper", "global", "--use_gpu", "0"},
-                                                             {"--use_gpu", "0"}};
+    // extraction needs an OpenGL context through Qt, which the Windows download lacks ("no Qt platform plugin could be
+    // initialized"): that build runs on the CPU from the start (colmapRunsOnCpuFirst), and for any other COLMAP an
+    // attempt that dies that way makes the ones left use the CPU (--use_gpu 0) at once.
+    std::vector<std::vector<std::string>> attempts = {{"--mapper", "global"},
+                                                       {},
+                                                       {"--mapper", "global", "--use_gpu", "0"},
+                                                       {"--use_gpu", "0"}};
+    if (colmapRunsOnCpuFirst(r.colmap)) attempts = {attempts[2], attempts[3]};
     const auto env = colmapEnvironment(r.colmap);
     bool ok = false, cpuOnly = false;
     for (const auto& extra : attempts) {
