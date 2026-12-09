@@ -50,9 +50,10 @@ enum class QRemeshMethod { V2 = 0, Legacy = 1 };
 // Target Quads: the lowest the slider, the 50% button, the script and MCP `qremesh` target accept, and the count from which a result is
 // taken as it comes. Below kQRemeshCheckedTarget (a very simple blockout) the result is checked (closed, manifold, no zero-area faces,
 // the source's area) and the target raised in small steps until the layout holds, so a head blockout asked for 40 gets the fewest quads
-// that make a clean shell (a sphere or a box 16).
+// that make a clean shell (a box 16, a sphere 18).
 constexpr int kQRemeshMinTarget = 16;
 constexpr int kQRemeshCheckedTarget = 100;
+constexpr float kQRemeshLowMaxDistance = 9.0f; // the largest distance to the sculpt a low-target result may have, % of its bounding-box diagonal
 constexpr int kQRemeshRaiseCap = 140; // a raised target stops here at the latest (a head blockout needs 60-130 on the way)
 
 struct QRemeshOptions {

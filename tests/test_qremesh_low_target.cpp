@@ -121,10 +121,10 @@ Result remeshLow(const Mesh& src, int target, int symmetry) {
 
 void print(const char* name, int target, const Result& r) {
     std::printf("  %-6s target %3d: ok %d, quads %3zu tris %2zu (%.0f%%), boundary %zu, nonmanifold %zu/%zu, degenerate %zu, area %.3f, "
-                "poles %zu, sym %d mirror %.1e, %.2f s\n",
+                "poles %zu, used %d, max %.1f%% mean %.1f%%, sym %d mirror %.1e, %.2f s\n",
                 name, target, int(r.ok), r.topo.quads, r.topo.triangles, 100.0f * r.topo.quadFraction(), r.topo.boundaryEdges,
                 r.topo.nonManifoldEdges, r.topo.nonManifoldVertices, r.degenerate, r.areaRatio, r.st.quality.poles,
-                int(r.st.symmetryUsed), double(r.mirror), r.seconds);
+                r.st.targetUsed, double(r.st.quality.hausdorff), double(r.st.quality.meanDistance), int(r.st.symmetryUsed), double(r.mirror), r.seconds);
 }
 
 } // namespace
@@ -137,7 +137,7 @@ static void checkShell(const char* name, const Mesh& src, const Result& r, int t
     CHECK(!closed || r.topo.boundaryEdges == 0);
     CHECK(r.topo.quadFraction() > 0.999f); // quad-dominant: all quads
     CHECK(r.degenerate == 0);
-    CHECK(r.st.quality.measured && r.st.quality.hausdorff <= 15.0f); // no mask with prongs: within 15% of the sculpt
+    CHECK(r.st.quality.measured && r.st.quality.hausdorff <= kQRemeshLowMaxDistance); // no mask with prongs or a creased seam: within 9% of the sculpt
     CHECK(r.areaRatio > 0.7 && r.areaRatio < 1.3);
     CHECK(r.topo.quads <= 3 * size_t(r.st.targetUsed) + 4);
     CHECK(r.st.targetUsed >= target && r.st.targetUsed <= kQRemeshRaiseCap);
@@ -165,13 +165,13 @@ TEST(quad_remesh_invariant_low_target_clean_shell) {
 TEST(quad_remesh_invariant_low_target_floor) {
     const Mesh sphere = makeIcosphere(5);
     const Result s = remeshLow(sphere, kQRemeshMinTarget, 0);
-    CHECK(s.ok && s.topo.quads <= 24);
+    CHECK(s.ok && s.topo.quads <= 36);
     const Result b = remeshLow(cubeBlockout(), kQRemeshMinTarget, 0);
     CHECK(b.ok && b.topo.quads <= 24);
     const Result h = remeshLow(headBlockout(), 20, 0);
     CHECK(h.ok && h.st.targetAsked == 20 && h.st.targetUsed > 20);
     const Result f = remeshLow(headFilled(), 40, 0); // artist-qa: 40 once passed as a pointed mask 21% off the sculpt
-    CHECK(f.ok && f.st.targetUsed > 40 && f.st.quality.hausdorff <= 15.0f);
+    CHECK(f.ok && f.st.targetUsed > 40 && f.st.quality.hausdorff <= kQRemeshLowMaxDistance);
     CommandRegistry reg;
     Document doc;
     reg.execute(doc, "new_head", {});

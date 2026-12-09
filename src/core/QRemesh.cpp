@@ -2608,9 +2608,8 @@ double areaOfMesh(const Mesh& m) {
 
 // A result at a very low target is kept only when it is a clean shell: closed when the source is, edge-manifold, no zero-area or
 // non-finite face, about the source's surface area (a layout too coarse for the form folds in on itself or covers a fraction of it)
-// no more than three times the quads asked for, and within kLowTargetMaxDistance of the sculpt (a head asked for 40 quads folded into
-// a pointed mask 21% off it and passed everything else). A head blockout fails these below about 70 quads; a sphere or a box never.
-constexpr float kLowTargetMaxDistance = 15.0f; // the largest distance to the sculpt, % of its bounding-box diagonal (a box for a ball: 12%)
+// no more than three times the quads asked for, and within kQRemeshLowMaxDistance of the sculpt (a head asked for 40 quads folded into
+// a pointed mask 21% off it, another with a crease down the mirror seam 10% off; good ones are 7-9%, a box for a ball 11%). A head blockout fails these below about 70 quads; a sphere or a box never.
 
 bool lowTargetResultIsClean(const Mesh& source, bool sourceClosed, const Mesh& result, int target, const QuadQuality& quality) {
     const TopologyReport t = topologyReport(result);
@@ -2618,7 +2617,7 @@ bool lowTargetResultIsClean(const Mesh& source, bool sourceClosed, const Mesh& r
     if (t.quads > 3 * size_t(target) + 4) return false;
     const double area = areaOfMesh(result), srcArea = areaOfMesh(source);
     if (!(srcArea > 0.0) || !std::isfinite(area) || area < 0.7 * srcArea || area > 1.3 * srcArea) return false;
-    if (!quality.measured || !(quality.hausdorff <= kLowTargetMaxDistance)) return false;
+    if (!quality.measured || !(quality.hausdorff <= kQRemeshLowMaxDistance)) return false;
     const double mean = area / double(std::max<size_t>(result.triangles.size(), 1));
     for (const glm::uvec3& tri : result.triangles) {
         const double a = 0.5 * double(glm::length(glm::cross(result.positions[tri.y] - result.positions[tri.x],
