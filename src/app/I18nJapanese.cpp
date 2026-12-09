@@ -7600,8 +7600,8 @@ constexpr Entry kJapanese[] = {
      "クレジットへの名前の掲載（アプリ内とウェブサイト）"},
     {"Members' requests are built first.",
      "メンバーのリクエストは優先的に開発されます。"},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
-     "年額 $48 または月額 $5：機能投票、優先的に開発されるメンバーリクエスト、クレジットへの名前の掲載。アプリの機能が有料になることは一切ありません。"},
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
+     "年額 $48 または月額 $5：機能投票、優先的に開発されるメンバーリクエスト、クレジットへの名前の掲載。デスクトップアプリの機能が有料になることは一切ありません。"},
     // --- Glass: a Part's own look (core/PartGlass.h, PanelVertexPaint.cpp, Shell.cpp) ---
     {"Glass",
      "ガラス"},

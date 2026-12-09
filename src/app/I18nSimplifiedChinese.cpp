@@ -3111,8 +3111,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "你的名字列入致谢名单，在应用内和网站上"},
     {"Members' requests are built first.",
      "会员的请求会优先开发。"},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
-     "每年 $48 或每月 $5：功能投票、优先开发的 Member Requests，以及致谢名单中的你的名字。应用内的任何内容都不会收费。"},
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
+     "每年 $48 或每月 $5：功能投票、优先开发的 Member Requests，以及致谢名单中的你的名字。桌面应用内的任何内容都不会收费。"},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",

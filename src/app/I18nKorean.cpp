@@ -3265,8 +3265,8 @@ constexpr Entry kKorean[] = {
      "앱과 웹사이트의 크레딧에 회원 이름 기재"},
     {"Members' requests are built first.",
      "멤버의 요청이 우선적으로 제작됩니다."},
-    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the app is ever paywalled.",
-     "연간 $48 또는 월간 $5: 기능 투표, Member Requests 우선 제작, 크레딧에 이름 기재. 앱의 어떤 기능도 유료로 차단되지 않습니다."},
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
+     "연간 $48 또는 월간 $5: 기능 투표, Member Requests 우선 제작, 크레딧에 이름 기재. 데스크톱 앱의 어떤 기능도 유료로 차단되지 않습니다."},
     // --- PanelTexture.cpp (tools/i18n/coverage.py) ---
     {"Paint into the vertices (vertex paint): the colour resolution is the mesh's. Shown when the Part has a texture "
      "(Tool > Texture Image).",
