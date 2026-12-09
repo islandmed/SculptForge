@@ -1884,6 +1884,10 @@ constexpr Entry kGerman[] = {
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "Mache das Teil unter dem Zeiger zu dem, das du sculptest, ohne die Ansicht zu bewegen (jedes "
      "Teil behält seine Maske). Dieselbe Taste wie in Blender; Voreinstellungen > Hotkeys ändert sie."},
+    {"Duplicate folder", "Ordner duplizieren"},
+    {"Duplicate on drag", "Beim Ziehen duplizieren"},
+    {"Duplicate together", "Zusammen duplizieren"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Jedes Ziehen eines Griffs kopiert zuerst den nicht maskierten Teil innerhalb des Teils (neue Flächengruppe; das Original bleibt maskiert an seinem Platz) und verschiebt die Kopie. Strg+Ziehen an einem Griff macht dasselbe einmal, ohne diesen Schalter."},
     {"Duplicate Part", "Teil duplizieren"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

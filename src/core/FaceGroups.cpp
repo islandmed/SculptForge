@@ -419,6 +419,73 @@ std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed) {
     return groups;
 }
 
+std::string duplicateUnmaskedBlocked(const Mesh& mesh) {
+    if (mesh.micro) return "a micro level";
+    if (mesh.multires || mesh.frozen) return "subdivision levels";
+    if (!mesh.paintLayers.empty() || mesh.texture) return "paint layers or a painted texture";
+    if (!mesh.forgespheres.empty() || !mesh.tube.points.empty() || mesh.bridge.active() || mesh.skin) return "a Forge Sphere, Tube, Bridge or rigged Part";
+    return {};
+}
+
+bool duplicateUnmasked(const Mesh& mesh, Mesh& out, uint32_t& group, size_t& count, std::string& error) {
+    if (const std::string why = duplicateUnmaskedBlocked(mesh); !why.empty()) {
+        error = "A copy inside the Part isn't possible with " + why + " (Duplicate Part works)";
+        return false;
+    }
+    const std::vector<uint32_t> masked = trianglesFromMask(mesh);
+    std::vector<uint8_t> keep(mesh.triangleCount(), 0);
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t) keep[t] = mesh.triangleHidden(t) ? 0 : 1;
+    for (uint32_t t : masked) keep[t] = 0;
+    const Mesh piece = extractTriangles(mesh, keep);
+    if (piece.triangleCount() == 0) {
+        error = "Nothing unmasked to copy";
+        return false;
+    }
+    group = nextFaceGroupId(mesh);
+    count = piece.triangleCount();
+    out = mesh;
+    const uint32_t v0 = uint32_t(out.vertexCount()), t0 = uint32_t(out.triangleCount());
+    const size_t nv = piece.vertexCount(), nt = piece.triangleCount();
+    // The originals stay put: fully masked (the copy is unmasked, so a drag moves the copy alone).
+    if (!out.hasMask()) out.mask.assign(v0, 0.0f);
+    for (uint32_t t = 0; t < t0; ++t)
+        if (keep[t])
+            for (uint32_t v : {mesh.triangles[t].x, mesh.triangles[t].y, mesh.triangles[t].z}) out.mask[v] = 1.0f;
+    out.mask.resize(v0 + nv, 0.0f);
+    out.ensureFaceGroups();
+    out.facegroups.resize(t0 + nt, group);
+    out.positions.insert(out.positions.end(), piece.positions.begin(), piece.positions.end());
+    for (const glm::uvec3& t : piece.triangles) out.triangles.push_back(t + glm::uvec3(v0));
+    if (out.hasColors()) out.colors.insert(out.colors.end(), piece.colors.begin(), piece.colors.end());
+    if (out.hasHidden()) out.hidden.resize(t0 + nt, 0);
+    if (out.hasUvs()) out.uvs.insert(out.uvs.end(), piece.uvs.begin(), piece.uvs.end());
+    if (!out.uvFlags.empty()) out.uvFlags.resize(size_t(t0 + nt) * 3, 0);
+    if (!out.creases.empty()) out.creases.resize(size_t(t0 + nt) * 3, 0.0f);
+    if (!out.layers.empty()) {
+        out.base.insert(out.base.end(), piece.base.begin(), piece.base.end());
+        for (size_t i = 0; i < out.layers.size(); ++i)
+            out.layers[i].delta.insert(out.layers[i].delta.end(), piece.layers[i].delta.begin(), piece.layers[i].delta.end());
+    }
+    if (out.hasQuads())
+        for (uint32_t t = 0; t < nt; ++t) {
+            const uint32_t u = piece.hasQuads() ? piece.quadPartners[t] : Mesh::kNoQuad;
+            out.quadPartners.push_back(u == Mesh::kNoQuad ? Mesh::kNoQuad : u + t0);
+        }
+    out.rebuildTopology();
+    out.recomputeAllNormals();
+    return true;
+}
+
+std::vector<uint32_t> groupsRerolled(const Mesh& mesh, uint32_t group) {
+    std::vector<uint32_t> groups = currentGroups(mesh);
+    const uint32_t id = nextFaceGroupId(mesh);
+    bool any = false;
+    for (uint32_t& g : groups)
+        if (g == group) g = id, any = true;
+    if (!any) groups.clear();
+    return groups;
+}
+
 std::vector<uint32_t> groupsMergeVisible(const Mesh& mesh) {
     std::vector<uint32_t> groups = currentGroups(mesh);
     uint32_t id = kUnassigned;
@@ -612,6 +679,34 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                  const uint32_t id = nextFaceGroupId(doc.mesh);
                  commitFaceGroups(doc, groups, "Group from Mask");
                  return {true, "Face Group " + std::to_string(id) + " with " + std::to_string(n) + " masked triangles"};
+             }});
+
+    reg.add({"facegroup_reroll",
+             "Give a face group another colour (it moves to a fresh id, one undo step): what a repeated Ctrl+W does.",
+             {{"group", T::Number, "Face Group id.", true}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const uint32_t group = uint32_t(std::max(0.0, argNumber(a, "group", 0)));
+                 std::vector<uint32_t> groups = groupsRerolled(doc.mesh, group);
+                 if (groups.empty()) return {false, "No face group " + std::to_string(group)};
+                 const uint32_t id = nextFaceGroupId(doc.mesh);
+                 commitFaceGroups(doc, groups, "New Face Group Colour");
+                 return {true, "Face Group " + std::to_string(id)};
+             }});
+
+    reg.add({"duplicate_unmasked",
+             "Copy the unmasked part of the active Part (all of it when nothing is masked) into the same Part, as a "
+             "loose shell in a new face group. The copy stays unmasked and the original is masked, so a Gizmo drag moves "
+             "the copy (Ctrl+drag a Gizmo handle). One undo step.",
+             {},
+             [](Document& doc, const Args&) -> CommandResult {
+                 Mesh out;
+                 uint32_t group = 0;
+                 size_t n = 0;
+                 std::string error;
+                 if (!duplicateUnmasked(doc.mesh, out, group, n, error)) return {false, error};
+                 doc.replaceMeshUndoable(std::move(out), "Duplicate in Part");
+                 return {true, "Copied " + std::to_string(n) + " triangles into Face Group " + std::to_string(group) +
+                                   "; the original stays masked"};
              }});
 
     reg.add({"facegroup_clear", "Remove all face groups (everything returns to one group).", {},

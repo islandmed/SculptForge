@@ -1898,6 +1898,10 @@ constexpr Entry kFrench[] = {
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "Faites de la Pièce sous le pointeur celle que vous sculptez, sans déplacer la vue (chaque Pièce "
      "conserve son masque). La même touche que dans Blender; Préférences > Raccourcis la modifie."},
+    {"Duplicate folder", "Dupliquer le dossier"},
+    {"Duplicate on drag", "Dupliquer en glissant"},
+    {"Duplicate together", "Dupliquer ensemble"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Chaque glissement d'une poignée copie d'abord la partie non masquée dans la Pièce (un nouveau groupe de faces ; l'original reste en place, masqué) et déplace la copie. Ctrl+glisser une poignée fait la même chose une fois, sans cet interrupteur."},
     {"Duplicate Part", "Dupliquer la Pièce"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

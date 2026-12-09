@@ -619,3 +619,57 @@ TEST(part_enclosing_finds_the_head_around_a_point) {
     doc.syncBvh();
     CHECK(partEnclosing(doc, glm::vec3(0.0f, 0.0f, 6.0f), 1) == -1);
 }
+
+// Duplicate Part for several Parts at once and for a whole folder (member requests: blocking out characters and
+// assemblies): the copies sit right below their sources, keep everything the one-Part copy keeps and survive a save and
+// load. (Duplicate Part is not an undo step, as before: Delete takes a copy away.)
+TEST(part_duplicate_several_and_folder) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("Head")}}).ok);
+    for (const char* name : {"EyeL", "EyeR", "Hat"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}, {"name", std::string(name)}}).ok);
+    }
+    CHECK(doc.partCount() == 4);
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("Eyes")}, {"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_set_folder", {{"folder", std::string("Eyes")}, {"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_shading", {{"index", 1.0}, {"mode", std::string("flat")}}).ok);
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name + ",";
+        return s;
+    };
+    CHECK(order() == "Head,EyeL,EyeR,Hat,");
+
+    // Several selected Parts at once: each copy right below its source, the last copy active.
+    CHECK(reg.execute(doc, "part_duplicate", {{"indices", std::string("0,3")}}).ok);
+    CHECK(order() == "Head,Head.01,EyeL,EyeR,Hat,Hat.01,");
+    CHECK(doc.activePartInfo().name == "Hat.01");
+    CHECK(!reg.execute(doc, "part_duplicate", {{"indices", std::string("0,9")}}).ok && doc.partCount() == 6);
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("Head.01")}}).ok);
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("Hat.01")}}).ok);
+    CHECK(order() == "Head,EyeL,EyeR,Hat,");
+
+    // A folder: its Parts in a new folder named after it, kept in order, below the original's; the original is untouched.
+    const uint32_t eyes = doc.partFolders[0].id;
+    CHECK(reg.execute(doc, "part_duplicate", {{"folder", std::string("Eyes")}}).ok);
+    CHECK(doc.partFolders.size() == 2 && doc.partFolders[1].name == "Eyes 2");
+    CHECK(order() == "Head,EyeL,EyeR,EyeL.01,EyeR.01,Hat,");
+    const uint32_t eyes2 = doc.partFolders[1].id;
+    CHECK(doc.parts[1].folder == eyes && doc.parts[2].folder == eyes);
+    CHECK(doc.parts[3].folder == eyes2 && doc.parts[4].folder == eyes2 && doc.parts[5].folder == 0);
+    CHECK(doc.parts[3].shading == Shading::Flat); // what the one-Part copy keeps
+    CHECK(doc.parts[3].data != doc.parts[1].data); // independent meshes, not links
+    CHECK(!reg.execute(doc, "part_duplicate", {{"folder", std::string("Nothing")}}).ok);
+
+    // Save and load keep the copies and their folder.
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_part_duplicate_folder.sfproj").string();
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partCount() == 6 && back.partFolders.size() == 2);
+    CHECK(back.parts[3].name == "EyeL.01" && back.parts[3].folder == back.partFolders[1].id);
+    std::filesystem::remove(path);
+}

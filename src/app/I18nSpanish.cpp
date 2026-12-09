@@ -1718,6 +1718,10 @@ constexpr Entry kSpanish[] = {
     {"Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). "
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "Hace que la Pieza bajo el puntero sea la que esculpes, sin mover la vista (cada Pieza conserva su máscara). La misma tecla que en Blender; se cambia en Preferencias > Atajos de teclado."},
+    {"Duplicate folder", "Duplicar carpeta"},
+    {"Duplicate on drag", "Duplicar al arrastrar"},
+    {"Duplicate together", "Duplicar juntas"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Cada arrastre de un tirador copia primero la parte sin máscara dentro de la Pieza (un grupo de caras nuevo; el original se queda donde estaba, enmascarado) y mueve la copia. Ctrl+arrastrar un tirador hace lo mismo una vez, sin este interruptor."},
     {"Duplicate Part", "Duplicar Pieza"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

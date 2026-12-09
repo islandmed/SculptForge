@@ -45,6 +45,10 @@ groups. So you can isolate one part and regroup just that part.
 
 Each button is one undo step.
 
+<kbd>Ctrl</kbd>+<kbd>W</kbd> is **From mask** and clears the mask. Press it again (nothing masked, nothing else done
+since) and the group it just made gets **another colour**, so you can press until it stands out from its neighbours;
+each press is one undo step. Script: `facegroup_reroll group=N`.
+
 ### Group a region you painted
 
 1. Paint a mask over the region with <kbd>Ctrl</kbd> (see [Masking](masking.md)).

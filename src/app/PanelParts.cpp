@@ -419,8 +419,15 @@ void App::drawPartsContents() {
                 // double-click on the row, so they don't start a rename.)
                 const ImGuiSelectableFlags rowFlags = ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap |
                                                       ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_NoAutoClosePopups;
-                const bool rowPressed = ImGui::Selectable(s.name.c_str(), isActive, rowFlags, ImVec2(0.0f, innerH));
-                if (rowPressed && !isActive) selectIndex = i;
+                const bool marked = partIsMarked(s.id);
+                const bool rowPressed = ImGui::Selectable(s.name.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
+                if (rowPressed && (keyMods() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !isActive) { // Ctrl+click ticks a Part to be copied with the active one
+                    if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
+                    else partMarked_.push_back(s.id);
+                } else if (rowPressed && !isActive) {
+                    selectIndex = i;
+                    partMarked_.clear();
+                }
                 ImGui::PopStyleVar();
                 if (!s.visible) ImGui::PopStyleColor();
                 // #96: drag a Part onto a folder, or between rows to put it there. A finger or the pen starts the drag
@@ -485,6 +492,10 @@ void App::drawPartsContents() {
                         std::snprintf(renameBuffer_, sizeof renameBuffer_, "%s", s.name.c_str());
                     }
                     if (ImGui::MenuItem(tr("Duplicate"), actions_.shortcutText("part.duplicate").c_str())) duplicateIndex = i;
+                    if (!isActive && ImGui::MenuItem(tr("Duplicate together"), nullptr, marked)) { // (touch and pen: no Ctrl+click)
+                        if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
+                        else partMarked_.push_back(s.id);
+                    }
                     if (ImGui::BeginMenu(tr("Folder"))) {
                         if (ImGui::MenuItem(tr("New folder"))) newFolderPart = i;
                         if (!doc_.partFolders.empty()) ImGui::Separator();
@@ -625,7 +636,7 @@ void App::drawPartsContents() {
         const Shading next = now == Shading::Default ? Shading::Smooth : now == Shading::Smooth ? Shading::Flat : Shading::Default;
         runCommand("part_shading", {{"index", double(shadeIndex)}, {"mode", std::string(shadingName(next))}});
     }
-    if (duplicateIndex >= 0) runCommand("part_duplicate", {{"index", double(duplicateIndex)}});
+    if (duplicateIndex >= 0) duplicateParts(duplicateIndex);
     if (booleanIndex >= 0)
         runCommand("part_boolean", {{"index", double(booleanIndex)}, {"mode", std::string(partBooleanName(booleanMode))}});
     if (newFolderPart >= 0) {
@@ -637,6 +648,7 @@ void App::drawPartsContents() {
     else if (fa.part >= 0 && fa.partTo != partFolderName(doc_.parts[size_t(fa.part)].folder))
         runCommand("part_set_folder", {{"index", double(fa.part)}, {"folder", fa.partTo}});
     if (!fa.toggle.empty()) runCommand("part_folder_visibility", {{"folder", fa.toggle}});
+    if (!fa.duplicate.empty()) runCommand("part_duplicate", {{"folder", fa.duplicate}});
     if (!fa.collapse.empty()) runCommand("part_folder_collapse", {{"folder", fa.collapse}});
     if (!fa.rename.empty() && !fa.renameTo.empty() && fa.renameTo != fa.rename)
         runCommand("part_folder_rename", {{"folder", fa.rename}, {"to", fa.renameTo}});
@@ -783,7 +795,7 @@ void App::drawPartsContents() {
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button(tr("Duplicate"), ImVec2(third, 0))) runCommand("part_duplicate");
+    if (ImGui::Button(tr("Duplicate"), ImVec2(third, 0))) duplicateParts();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Copy the active Part (%s)"), actions_.shortcutText("part.duplicate").c_str());
     ui::PinControl("Duplicate");
     ImGui::SameLine();
@@ -1658,6 +1670,17 @@ void App::partDropTarget(const std::string& folder, PartFolderActions& fa) {
 
 // A Part's row as a drop target: the upper half puts the dragged Part above this row, the lower half below it (it joins
 // this row's folder, or none); a line shows where. A folder's own header takes the drop into the folder (partDropTarget).
+void App::duplicateParts(int row) {
+    std::string indices;
+    auto add = [&](int i) { indices += (indices.empty() ? "" : ",") + std::to_string(i); };
+    if (row >= 0 && !partIsMarked(doc_.parts[size_t(row)].id) && row != doc_.activePart) add(row); // (a row's own menu)
+    else
+        for (int i = 0; i < doc_.partCount(); ++i)
+            if (i == doc_.activePart || partIsMarked(doc_.parts[size_t(i)].id)) add(i);
+    partMarked_.clear();
+    runCommand("part_duplicate", {{"indices", indices}});
+}
+
 void App::partReorderTarget(int row, PartFolderActions& fa) {
     if (!ImGui::BeginDragDropTarget()) return;
     const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART", ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
@@ -1755,6 +1778,7 @@ void App::drawPartFolderRow(int fi, float rowH, ImVec2 cellPad, PartFolderAction
             if (ImGui::MenuItem(visible ? tr("Hide its Parts") : tr("Show its Parts"), nullptr, false, members > 0))
                 fa.toggle = f.name;
             if (ImGui::MenuItem(tr("Move with the gizmo"), nullptr, false, shown > 0)) fa.gizmo = f.name;
+            if (ImGui::MenuItem(tr("Duplicate folder"), nullptr, false, members > 0)) fa.duplicate = f.name;
             ImGui::Separator();
             if (ImGui::MenuItem(tr("Remove folder (keep its Parts)"))) fa.remove = f.name;
             ImGui::EndPopup();

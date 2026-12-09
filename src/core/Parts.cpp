@@ -38,6 +38,7 @@
 #include <mutex>
 #include <numeric>
 #include <optional>
+#include <sstream>
 #include <utility>
 #include <vector>
 
@@ -405,6 +406,31 @@ int targetPart(const Document& doc, const Args& a) {
         return i >= 0 && i < doc.partCount() ? i : -1;
     }
     return doc.activePart;
+}
+
+// A copy of Part `i` (layers, attributes and look) at list position `at`, made active; `folder` = the folder it goes into
+// (0: the source's own). Not an undo step, as Duplicate Part never was: Delete takes a copy away.
+int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
+    Mesh copy = doc.partMesh(i);
+    const Part& from = doc.parts[size_t(i)];
+    const Shading shading = from.shading;
+    const PartGlass glass = from.glass;
+    const PartBoolean boolean = from.boolean;
+    const float blend = from.booleanBlend;
+    const uint32_t sourceFolder = from.folder;
+    const glm::mat4 place = from.transform;
+    const AiProvenance ai = from.ai;
+    const std::string name = doc.duplicatePartName(from.name);
+    const int added = doc.addPart(std::move(copy), name, true, at);
+    Part& to = doc.parts[size_t(added)];
+    to.shading = shading;
+    to.glass = glass;
+    to.boolean = boolean; // (a copy of a cutter cuts too)
+    to.booleanBlend = blend;
+    to.folder = folder ? folder : sourceFolder; // (right below it: the folder stays together)
+    to.transform = place;
+    to.ai = ai; // (a copy of an AI-made model is still one)
+    return added;
 }
 
 CommandResult notFound(const Args& a) {
@@ -1095,29 +1121,53 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, out};
              }});
 
-    reg.add({"part_duplicate", "Copy a Part (with its layers and attributes) and make the copy active; the copy is "
-                               "numbered (Head -> Head.01, Head.02, ...).",
-             {indexParam, nameParam},
+    reg.add({"part_duplicate",
+             "Copy a Part (with its layers and attributes) and make the copy active; the copy is numbered (Head -> "
+             "Head.01, Head.02, ...) and sits right below it. `indices` copies several Parts at once; `folder` copies a "
+             "whole folder (its Parts, in the same order) into a new folder named after it. Not undoable (Delete takes a copy away).",
+             {indexParam, nameParam,
+              {"indices", T::String, "Several Parts at once: their indices separated by commas (1,3,4).", false},
+              {"folder", T::String, "A folder to copy with all its Parts into a new folder (Arm -> Arm 2).", false}},
              [](Document& doc, const Args& a) -> CommandResult {
-                 const int i = targetPart(doc, a);
-                 if (i < 0) return notFound(a);
-                 Mesh copy = doc.partMesh(i);
-                 const Shading shading = doc.parts[size_t(i)].shading;
-                 const PartGlass glass = doc.parts[size_t(i)].glass;
-                 const PartBoolean boolean = doc.parts[size_t(i)].boolean;
-                 const float blend = doc.parts[size_t(i)].booleanBlend;
-                 const uint32_t folder = doc.parts[size_t(i)].folder;
-                 const glm::mat4 place = doc.parts[size_t(i)].transform;
-                 const AiProvenance ai = doc.parts[size_t(i)].ai;
-                 const int added = doc.addPart(std::move(copy), doc.duplicatePartName(doc.parts[size_t(i)].name), true, i + 1);
-                 doc.parts[size_t(added)].shading = shading;
-                 doc.parts[size_t(added)].glass = glass;
-                 doc.parts[size_t(added)].boolean = boolean; // (a copy of a cutter cuts too)
-                 doc.parts[size_t(added)].booleanBlend = blend;
-                 doc.parts[size_t(added)].folder = folder; // (right below it: the folder stays together)
-                 doc.parts[size_t(added)].transform = place;
-                 doc.parts[size_t(added)].ai = ai; // (a copy of an AI-made model is still one)
-                 return {true, "Duplicated as " + doc.parts[size_t(added)].name};
+                 std::vector<uint32_t> ids; // by id: the list shifts as the copies come in
+                 uint32_t newFolder = 0;
+                 std::string folderNote;
+                 if (a.contains("folder")) {
+                     const int f = doc.findPartFolder(argString(a, "folder"));
+                     if (f < 0) return {false, "No folder named '" + argString(a, "folder") + "'"};
+                     const PartFolder from = doc.partFolders[size_t(f)];
+                     for (const Part& p : doc.parts)
+                         if (p.folder == from.id) ids.push_back(p.id);
+                     if (ids.empty()) return {false, "The folder " + from.name + " has no Parts to copy"};
+                     newFolder = doc.addPartFolder(from.name);
+                     doc.partFolders[size_t(doc.partFolderIndex(newFolder))].collapsed = from.collapsed;
+                     folderNote = " in the new folder " + doc.partFolders[size_t(doc.partFolderIndex(newFolder))].name;
+                 } else if (a.contains("indices")) {
+                     std::stringstream list(argString(a, "indices"));
+                     for (std::string item; std::getline(list, item, ',');) {
+                         char* end = nullptr;
+                         const long i = std::strtol(item.c_str(), &end, 10);
+                         if (end == item.c_str() || i < 0 || i >= doc.partCount()) return {false, "No such Part: '" + item + "'"};
+                         if (std::find(ids.begin(), ids.end(), doc.parts[size_t(i)].id) == ids.end())
+                             ids.push_back(doc.parts[size_t(i)].id);
+                     }
+                     if (ids.empty()) return {false, "No Parts to copy"};
+                     std::sort(ids.begin(), ids.end(), [&](uint32_t x, uint32_t y) { return doc.partIndex(x) < doc.partIndex(y); });
+                 } else {
+                     const int i = targetPart(doc, a);
+                     if (i < 0) return notFound(a);
+                     ids.push_back(doc.parts[size_t(i)].id);
+                 }
+                 int end = 0; // a folder's copies go below its last Part, together
+                 for (uint32_t id : ids) end = std::max(end, doc.partIndex(id) + 1);
+                 int added = -1;
+                 for (uint32_t id : ids) {
+                     const int i = doc.partIndex(id);
+                     added = duplicateOnePart(doc, i, newFolder ? end : i + 1, newFolder);
+                     if (newFolder) ++end;
+                 }
+                 if (ids.size() == 1) return {true, "Duplicated as " + doc.parts[size_t(added)].name};
+                 return {true, "Duplicated " + std::to_string(ids.size()) + " Parts" + folderNote};
              }});
 
     reg.add({"part_duplicate_linked",

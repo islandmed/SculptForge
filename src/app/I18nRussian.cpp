@@ -1819,6 +1819,10 @@ constexpr Entry kRussian[] = {
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "Сделать Часть под указателем активной для лепки без перемещения вида (каждая Часть сохраняет "
      "свою маску). Та же клавиша, что и в Blender; можно изменить в Настройки > Hotkeys."},
+    {"Duplicate folder", "Дублировать папку"},
+    {"Duplicate on drag", "Дублировать при перетаскивании"},
+    {"Duplicate together", "Дублировать вместе"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Каждое перетаскивание маркера сначала копирует незамаскированную часть внутри Части (новая группа граней; оригинал остается на месте, замаскированным) и перемещает копию. Ctrl+перетаскивание маркера делает то же один раз, без этого переключателя."},
     {"Duplicate Part", "Дублировать Часть"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

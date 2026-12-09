@@ -1699,6 +1699,10 @@ constexpr Entry kKorean[] = {
     {"Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). "
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "뷰를 이동하지 않고 포인터 아래의 파트를 조각 대상으로 설정합니다(각 파트는 자체 마스크를 유지). Blender와 동일한 키이며, 환경설정 > 단축키에서 변경할 수 있습니다."},
+    {"Duplicate folder", "폴더 복제"},
+    {"Duplicate on drag", "드래그로 복제"},
+    {"Duplicate together", "함께 복제"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "핸들을 드래그할 때마다 마스크되지 않은 부분을 파트 안에 먼저 복사하고(새 페이스 그룹, 원본은 제자리에 마스크된 채로 남음) 복사본을 이동합니다. Ctrl+핸들 드래그는 이 스위치 없이 한 번만 같은 동작을 합니다."},
     {"Duplicate Part", "파트 복제"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

@@ -1197,15 +1197,33 @@ void App::drawZIntensitySlider(const char* id) {
 // ---------------------------------------------------------------------------
 
 void App::groupMasked() {
+    const auto remember = [this](uint32_t group) {
+        groupedMasks_.push_back({doc_.activePart, undoTopStep(), group});
+        if (groupedMasks_.size() > 8) groupedMasks_.erase(groupedMasks_.begin()); // (a press, its undo and redo)
+    };
     if (anyMasked(doc_.mesh)) {
+        const uint32_t group = nextFaceGroupId(doc_.mesh);
         runCommand("facegroup_from_mask");
         if (lastCommandOk_) {
             const std::string message = status_;
             runCommand("mask_clear");
             status_ = message;
+            remember(group);
         }
     } else {
-        runCommand("facegroup_merge_visible");
+        // Pressed again with nothing masked and nothing done since (an undo of it included): the same group in another
+        // colour, one undo step. Anything else keeps the old meaning, everything visible in one group.
+        const auto last = std::find_if(groupedMasks_.begin(), groupedMasks_.end(), [this](const GroupedMask& g) {
+            return g.part == doc_.activePart && g.topStep == undoTopStep();
+        });
+        if (last != groupedMasks_.end()) {
+            const uint32_t from = last->group, group = nextFaceGroupId(doc_.mesh);
+            runCommand("facegroup_reroll", {{"group", double(from)}});
+            if (lastCommandOk_) remember(group);
+        } else {
+            groupedMasks_.clear();
+            runCommand("facegroup_merge_visible");
+        }
     }
     if (lastCommandOk_) renderSettings_.showFaceGroups = true; // like the panel's buttons: show the result
 }
