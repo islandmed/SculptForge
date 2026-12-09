@@ -2608,13 +2608,17 @@ double areaOfMesh(const Mesh& m) {
 
 // A result at a very low target is kept only when it is a clean shell: closed when the source is, edge-manifold, no zero-area or
 // non-finite face, about the source's surface area (a layout too coarse for the form folds in on itself or covers a fraction of it)
-// and no more than three times the quads asked for. Below about 70 quads a head blockout fails these; a sphere or a box never does.
-bool lowTargetResultIsClean(const Mesh& source, bool sourceClosed, const Mesh& result, int target) {
+// no more than three times the quads asked for, and within kLowTargetMaxDistance of the sculpt (a head asked for 40 quads folded into
+// a pointed mask 21% off it and passed everything else). A head blockout fails these below about 70 quads; a sphere or a box never.
+constexpr float kLowTargetMaxDistance = 15.0f; // the largest distance to the sculpt, % of its bounding-box diagonal (a box for a ball: 12%)
+
+bool lowTargetResultIsClean(const Mesh& source, bool sourceClosed, const Mesh& result, int target, const QuadQuality& quality) {
     const TopologyReport t = topologyReport(result);
     if (!t.manifold() || (sourceClosed && t.boundaryEdges != 0) || t.triangles != 0) return false;
     if (t.quads > 3 * size_t(target) + 4) return false;
     const double area = areaOfMesh(result), srcArea = areaOfMesh(source);
     if (!(srcArea > 0.0) || !std::isfinite(area) || area < 0.7 * srcArea || area > 1.3 * srcArea) return false;
+    if (!quality.measured || !(quality.hausdorff <= kLowTargetMaxDistance)) return false;
     const double mean = area / double(std::max<size_t>(result.triangles.size(), 1));
     for (const glm::uvec3& tri : result.triangles) {
         const double a = 0.5 * double(glm::length(glm::cross(result.positions[tri.y] - result.positions[tri.x],
@@ -2635,10 +2639,11 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         return ok;
     }
     // Very low target: solve, check the shell, and when the layout does not hold at that count (the integer grid has too few cells
-    // for the form) try again 20% higher, up to kQRemeshCheckedTarget (the long-standing floor), so the result is always clean.
+    // for the form) try again 20% higher, up to kQRemeshRaiseCap, so the result is clean.
     const auto start = std::chrono::steady_clock::now();
     const bool sourceClosed = topologyReport(source).boundaryEdges == 0;
     QRemeshOptions o = opt;
+    o.measureQuality = true; // (the distance to the sculpt decides)
     float reported = 0.0f; // the bar only moves forward across the tries
     const QRemeshProgress forward = progress ? QRemeshProgress([&](float f) {
         reported = std::max(reported, f);
@@ -2654,8 +2659,8 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             error = err;
             return false;
         }
-        const bool last = target >= kQRemeshCheckedTarget;
-        if ((ok && lowTargetResultIsClean(source, sourceClosed, result, target)) || last) {
+        const bool last = target >= kQRemeshRaiseCap;
+        if ((ok && lowTargetResultIsClean(source, sourceClosed, result, target, st.quality)) || last) {
             if (!ok) {
                 error = err;
                 return false;
@@ -2669,7 +2674,7 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             }
             return true;
         }
-        target = std::min(kQRemeshCheckedTarget, std::max(target + 1, int(float(target) * 1.2f)));
+        target = std::min(kQRemeshRaiseCap, std::max(target + 1, int(float(target) * 1.2f)));
     }
 }
 

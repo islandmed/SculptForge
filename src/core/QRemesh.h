@@ -53,6 +53,7 @@ enum class QRemeshMethod { V2 = 0, Legacy = 1 };
 // that make a clean shell (a sphere or a box 16).
 constexpr int kQRemeshMinTarget = 16;
 constexpr int kQRemeshCheckedTarget = 100;
+constexpr int kQRemeshRaiseCap = 140; // a raised target stops here at the latest (a head blockout needs 60-130 on the way)
 
 struct QRemeshOptions {
     QRemeshMethod method = QRemeshMethod::V2;
