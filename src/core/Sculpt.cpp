@@ -1942,6 +1942,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const float tendrilRadius = type == BrushType::Tendril && dyntopo.enabled && !topologyHeld_
                                     ? kTendrilRingEdges * dyntopoEdgeLength(dyntopo, p.radius, strokeDiagonal_)
                                     : 0.0f;
+    const float alphaSpacing = useAlpha ? BrushAlpha::footprintOf(verts_.size(), kAlphaReach) : 0.0f; // (the points' spacing, in stamp radii: a big alpha is read at what it can show)
     const auto offset = [&](size_t i, uint32_t v, const glm::vec3& x) -> glm::vec3 {
         float reachFade = facing ? facing_[i] : 1.0f; // (Contact facing: a function of v's normal before the dab, not of x)
         if (depthReach || tendrilReach) {
@@ -1962,7 +1963,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             if (t > 0.0f) xw = x + (st - x) * (t * t * (3.0f - 2.0f * t));
         }
         const glm::vec3 o = xw - p.center;
-        float f = useAlpha ? p.alpha->stamp(glm::dot(o, right) / r, glm::dot(o, up) / r, p.focal)
+        float f = useAlpha ? p.alpha->stamp(glm::dot(o, right) / r, glm::dot(o, up) / r, p.focal, alphaSpacing)
                            : brushFalloff(brushDistance(p, xw), r, p.focal);
         if (useStencil && f > 0.0f) f *= stencil.weight(x);
         glm::vec3 d(0.0f);
@@ -2677,9 +2678,10 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
     aUp = glm::length(aUp) > 1e-6f ? glm::normalize(aUp) : glm::vec3(0, 1, 0);
     // (a mirror swaps the handedness of a cross: the stamp reflects with the copy instead of turning, #197)
     const glm::vec3 aRight = glm::cross(aUp, -p.viewDir) * m.handedness();
+    const float alphaSpacing = useAlpha ? BrushAlpha::footprintOf(verts_.size(), kAlphaReach) : 0.0f; // (the points' spacing, in stamp radii)
     auto alphaWeight = [&](const glm::vec3& x) {
         const glm::vec3 o = x - p.center;
-        return p.alpha->sample(glm::dot(o, aRight) / p.radius, glm::dot(o, aUp) / p.radius);
+        return p.alpha->sample(glm::dot(o, aRight) / p.radius, glm::dot(o, aUp) / p.radius, alphaSpacing);
     };
     if (p.frontFacesOnly) {
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], p.viewDir) > 0.0f; });

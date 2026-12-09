@@ -185,6 +185,10 @@ add_library(sculptforge_core STATIC
   src/core/Skeleton.cpp
   src/core/Deform.cpp
   src/core/Noise.cpp
+  src/core/DisplaceMap.cpp
+  src/core/BigHeight.cpp
+  src/core/BigImageExr.cpp
+  src/core/BigImageTiff.cpp
   src/core/TransformCommands.cpp
   src/core/Decimate.cpp
   src/core/ViewFigure.cpp
@@ -784,6 +788,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/WhatsNewPopup.cpp
     src/app/PanelDeform.cpp
     src/app/PanelNoise.cpp
+    src/app/PanelDisplace.cpp
     src/app/PanelExtract.cpp
     src/app/PanelMeshCheck.cpp
     src/app/PanelTimeline.cpp
@@ -2409,6 +2414,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Tool > Reshape > Noise (tests/ui/noise_panel.sfui): the window, its preview, Apply, Mask / Unmask by noise, presets.
     sculptforge_ui_test(noise_panel_1440 noise_panel --size 1440x900)
     sculptforge_ui_test(noise_panel_2880 noise_panel --size 2880x1800)
+    # Tool > Reshape > Apply Displacement Map (tests/ui/displace_panel.sfui): the window, Apply as one undo step.
+    sculptforge_ui_test(displace_panel_1440 displace_panel --size 1440x900)
+    sculptforge_ui_test(displace_panel_2880 displace_panel --size 2880x1800)
     # The membership moments' card and the top bar's heart at 1440 and 1024 px (tests/ui/support/support_shots.sfui).
     sculptforge_ui_test(support_shots_1440 support/support_shots --size 1440x900)
     # Help > Support (the welcome screen) and the full membership card at 1440 px: the perk lines fit (100 % and 200 %).
