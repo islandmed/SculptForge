@@ -9,4 +9,4 @@ testers:
   - A 16K (16384 x 16384) 16-bit PNG or TIFF on a 1M-triangle mesh: it loads in seconds and the app stays under 4 GB; the message says how many triangles show all of it.
   - Sculpt > Alpha > Load image... with a 4K or 8K PNG: the stamp keeps its fine detail (single-pixel lines show) at a small brush size.
 ---
-Asked by @uglykidsmuc in #general (12-07). Reviewers: core/DisplaceMap.{h,cpp}, core/BigImageExr.cpp, core/BigImageTiff.cpp (readers behind core/BigImage.h's openBigImage, which texture-16k owns), core/BigHeight.cpp, BrushAlpha::fromBigFile; tests/test_displace_map.cpp (SF_BIG_MAPS=1 adds the 16K map under the 4 GB bar, =32 the 32K one).
+Asked in #general (12-07); thanks uglykidsmuc on Discord. Reviewers: core/DisplaceMap.{h,cpp}, core/BigImageExr.cpp, core/BigImageTiff.cpp (readers behind core/BigImage.h's openBigImage, which texture-16k owns), core/BigHeight.cpp, BrushAlpha::fromBigFile; tests/test_displace_map.cpp (SF_BIG_MAPS=1 adds the 16K map under the 4 GB bar, =32 the 32K one).
