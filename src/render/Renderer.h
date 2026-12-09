@@ -16,6 +16,7 @@
 #include "render/Ghost.h"
 #include "render/Occlusion.h"
 #include "render/ScreenStroke.h"
+#include "render/StillRender.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -298,6 +299,14 @@ public:
     // Offscreen render (4x MSAA) into top-down RGBA8 pixels.
     bool renderToImage(const Camera& camera, int width, int height, const RenderSettings& settings,
                        std::vector<uint8_t>& rgba, std::string& error);
+
+    // Still Render (render/StillRender.h): one accumulation frame, the scene as renderToImage draws it (4x MSAA where the GPU has it),
+    // darkened by the shadows of frame.lights from shadow maps, into top-down RGBA8 pixels. The camera carries the frame's
+    // jitter (Camera::shift) and lens position. False with `error` when the GPU can't make the targets.
+    bool stillFrame(const Camera& camera, int width, int height, const RenderSettings& settings, const StillFrame& frame,
+                    std::vector<uint8_t>& rgba, std::string& error);
+    // Frees the Still Render targets (the shadow maps are the big ones: K x size x size x 4 bytes) once a still is done.
+    void stillRelease();
 
     // Persistent offscreen target (4x MSAA) for recording: draw between these calls.
     bool beginCapture(int width, int height, std::string& error);
@@ -744,6 +753,8 @@ private:
     ScreenStroke screenPass_;
     // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
     OcclusionPass occlusion_;
+    struct StillGl;
+    StillGl* still_ = nullptr; // Still Render's targets and programs (RendererStill.cpp), made on the first frame
     OcclusionParams frameOcclusion_;
     bool frameOcclusionWanted_ = false;
     bool occlusionDrawn_ = false;
