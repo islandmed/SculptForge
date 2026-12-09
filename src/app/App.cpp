@@ -3557,6 +3557,15 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
     firstDab(x, y);
 }
 
+// The direction the running stroke draws in: the live Alt (or the pen's Invert button or eraser) against the toggle, so
+// it flips the moment the key goes down or up. Not for the strokes where Alt means something else once begun: the mask
+// and Face group strokes (they Unmask / Take Back from the start), and the along-normal grabs.
+bool App::strokeInvertLive() const {
+    if (drag_ != Drag::Stroke || strokeMask_ || strokeFaceGroup_ || strokeAlongNormal_ || alongNormalBrush(strokeBrush_))
+        return strokeInvert_;
+    return invertToggle_ != (((inputMods() & SDL_KMOD_ALT) != 0) || (erasing() && eraserAction() == PenAction::Invert));
+}
+
 void App::strokeTo(float x, float y) {
     strokeMovedAt_ = double(SDL_GetTicksNS()) * 1e-9; // (Continuous dabs wait for the pointer to rest)
     if (asyncStroke_) {
@@ -3570,6 +3579,7 @@ void App::strokeTo(float x, float y) {
         strokeAltSmooth_ = true;
         status_ = smoothKeepVolume_ ? "Smooth: plain (Shift let go)" : "Smooth: keeping volume (Shift let go)";
     }
+    strokeInvert_ = strokeInvertLive(); // Alt pressed or let go mid-stroke flips add / subtract from the next dab on
     if (maskClickPending_) { // Ctrl+press on the model: a drag past the click slop paints the mask after all
         if (std::hypot(x - maskClickX_, y - maskClickY_) < 4.0f) return;
         maskClickPending_ = false;
@@ -6247,7 +6257,7 @@ void App::drawBrushCursor() {
     }
     const ImVec2 c(at.x, at.y);
     const SDL_Keymod mod = inputMods();
-    const bool inverted = drag_ == Drag::Stroke ? strokeInvert_
+    const bool inverted = drag_ == Drag::Stroke ? strokeInvertLive()
                                                 : invertToggle_ != (((mod & SDL_KMOD_ALT) != 0) ||
                                                                     (erasing() && eraserAction() == PenAction::Invert));
     const bool masking = drag_ == Drag::Stroke ? strokeMask_ : ctrlDown(mod) && !(mod & SDL_KMOD_SHIFT) && heldSlot() != ModifierSlot::Ctrl;

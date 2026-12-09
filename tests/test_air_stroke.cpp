@@ -10,7 +10,8 @@ using namespace sf;
 TEST(air_stroke_starts) {
     CHECK(airStrokeStarts(true, false, false, false));
     CHECK(!airStrokeStarts(false, false, false, false)); // off by default: a drag on the background turns the view
-    CHECK(!airStrokeStarts(true, true, false, false));   // Alt+drag still pans (Blender / Maya: orbits)
+    CHECK(airStrokeStarts(true, false, false, false));   // Alt (subtract) waits for the surface as well, it doesn't pan
+    CHECK(airStrokeStarts(false, true, false, false));   // over another Part, or just off the active one: always
     CHECK(!airStrokeStarts(true, false, true, false));   // Ctrl+Shift: the hide / show shapes
-    CHECK(!airStrokeStarts(true, false, false, true));   // a LOD preview or a pending Insert
+    CHECK(!airStrokeStarts(true, true, false, true));    // a LOD preview or a pending Insert
 }

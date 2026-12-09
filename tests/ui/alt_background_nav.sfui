@@ -1,0 +1,125 @@
+# Navigation vs strokes at the model's edge: Alt (subtract) never needs the surface under the pointer, a locked camera
+# keeps Alt drags from panning, and a press over another visible Part never turns or pans the view.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4 ; part_rename to=Body
+key f
+zoom 0.56
+camera 0 0
+snapshot
+click "Clay##brush.clay"
+
+# (1) The pen hovers over the background: Alt flips the ring to subtract at once, and back when let go.
+pen_move 0.12 0.5
+wait 0.2
+expect_value brush_ring_inverted == 0
+hold alt
+wait 0.2
+expect_value brush_ring_inverted == 1
+hold none
+wait 0.2
+expect_value brush_ring_inverted == 0
+pen_out
+
+# (1b) Alt pressed or let go after the stroke began flips the direction from the next dab on, with the mouse...
+stroke 0.3 0.5 0.45 0.5 0.4 hold
+expect_value stroke_invert == 0
+hold alt
+mouse_move 0.55 0.5
+wait 0.1
+expect_value stroke_invert == 1
+expect_value brush_ring_inverted == 1
+hold none
+mouse_move 0.65 0.5
+wait 0.1
+expect_value stroke_invert == 0
+release
+key ctrl+z
+
+# ... and with the pen: Alt after the tip touched down, then let go.
+pen_press 0.3 0.5 0.6
+pen_sample 0.4 0.5 0.6
+expect_value stroke_invert == 0
+hold alt
+pen_sample 0.5 0.5 0.6
+wait 0.1
+expect_value stroke_invert == 1
+hold none
+pen_sample 0.6 0.5 0.6
+wait 0.1
+expect_value stroke_invert == 0
+pen_lift
+pen_out
+key ctrl+z
+
+# Alt held before the pen touches the background (Lock camera on): the stroke that reaches the model subtracts.
+key shift+l
+pen_move 0.12 0.5
+hold alt
+pen_drag 0.12 0.5 0.5 0.5
+hold none
+expect_value stroke_invert == 1
+expect_value moved > 0
+pen_out
+key ctrl+z
+key shift+l
+
+# (2) Lock camera on: an Alt drag that starts beside the model waits for the surface and sculpts (subtracting); no pan.
+key shift+l
+expect_value air_strokes == 1
+remember camera_pan pan0
+remember camera_yaw yaw0
+hold alt
+drag_path -0.3 0.5 0.5 0.5
+hold none
+expect_value camera_pan == $pan0
+expect_value camera_yaw == $yaw0
+expect_value moved > 0
+expect_value can_undo == 1
+key ctrl+z
+# ... and one that never reaches the model does nothing.
+hold alt
+drag_path -0.3 -0.3 -0.3 1.3
+hold none
+expect_value camera_pan == $pan0
+expect_value can_undo == 0
+
+# Lock camera off again: Alt+drag on the background pans, as before.
+key shift+l
+expect_value air_strokes == 0
+hold alt
+drag_path -0.3 0.5 -0.3 0.8
+hold none
+expect_value camera_pan != $pan0
+
+# (3) Another visible Part under the press: the view stays, the stroke waits for the active Part.
+camera 0 0
+click "Parts/Append"
+click "Cube"
+run transform translate=3,0,0
+click "Parts/Body"
+expect_value active_part == 0
+key f
+camera 0 0
+shot two_parts
+remember camera_pan pan1
+remember camera_yaw yaw1
+drag 0.82 0.5 0.5 0.5
+expect_value camera_yaw == $yaw1
+expect_value camera_pan == $pan1
+expect_value active_part == 0
+expect_value edited_parts == 1
+key ctrl+z
+# Alt+drag from it: the same, subtracting.
+hold alt
+drag 0.82 0.5 0.5 0.5
+hold none
+expect_value camera_yaw == $yaw1
+expect_value camera_pan == $pan1
+expect_value active_part == 0
+expect_value edited_parts == 1
+key ctrl+z
+# Alt+click on it still selects it.
+hold alt
+click_part Cube
+hold none
+expect_value active_part == 1

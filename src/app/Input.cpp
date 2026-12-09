@@ -1383,11 +1383,13 @@ void App::drawQuickMenu() {
 // ---------------------------------------------------------------------------
 
 // A left press on the background (no surface under it): with the preference on, the stroke waits until the drag
-// reaches the model. Alt+drag still navigates and Ctrl+Shift still draws the hide / show shapes; the mask shapes
-// (MaskLasso, MaskRect) and every other tool took the press before this.
+// reaches the model. Alt (subtract) waits too: it only flips the direction, so a pan needs Lock camera off (or the
+// middle button). Ctrl+Shift still draws the hide / show shapes; the mask shapes (MaskLasso, MaskRect) and every
+// other tool took the press before this. Over another visible Part, or a few points off the active one, the stroke
+// waits whatever the preference says: that press never turns the view or pans it (the brush works on the active
+// Part only, so it sculpts once the drag reaches it).
 bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
-    const SDL_Keymod keys = SDL_GetModState(); // the keyboard itself (blenderMods turns Ctrl into Alt)
-    if (!airStrokeStarts(uiPrefs_.airStrokes, (keys & SDL_KMOD_ALT) != 0, ctrlDown(mod) && (mod & SDL_KMOD_SHIFT),
+    if (!airStrokeStarts(uiPrefs_.airStrokes, !uiPrefs_.airStrokes && pressNearPart(x, y), ctrlDown(mod) && (mod & SDL_KMOD_SHIFT),
                          previewLod_ >= 0 || !insertType_.empty()))
         return false;
     drag_ = Drag::AirStroke;
@@ -1396,6 +1398,18 @@ bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
     airX_ = x;
     airY_ = y;
     return true;
+}
+
+// A press that missed the active Part but is over another visible one, or within kPartPickTolerance of the active one.
+// Only with a Part to sculpt (a hidden one has no surface to wait for).
+bool App::pressNearPart(float x, float y) {
+    if (!doc_.activePartInfo().visible) return false;
+    if (doc_.partCount() > 1 && pickPart(x, y) >= 0) return true;
+    static const float kRing[8][2] = {{1, 0}, {0.7071f, 0.7071f}, {0, 1}, {-0.7071f, 0.7071f}, {-1, 0}, {-0.7071f, -0.7071f}, {0, -1}, {0.7071f, -0.7071f}};
+    RayHit hit;
+    for (const auto& d : kRing)
+        if (pick(x + d[0] * kPartPickTolerance, y + d[1] * kPartPickTolerance, hit)) return true;
+    return false;
 }
 
 // The waiting stroke begins at the first point over the surface, exactly as a press there would: the stroke path,
