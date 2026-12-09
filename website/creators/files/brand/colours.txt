@@ -1,0 +1,16 @@
+SculptForge colours (from docs/brand.md; December 2026)
+
+THE MARK (the orange outline cube on its dark tile; never recolour)
+Brand orange        #F28C3C   RGB 242 140  60   the cube stroke, the site accent
+Accent on light     #B8561A   RGB 184  86  26   orange text on light backgrounds
+Tile, top           #23232A   RGB  35  35  42   tile gradient, top to bottom
+Tile, bottom        #0E0E11   RGB  14  14  17
+
+SURFACES (dark first)
+Night               #0E0E11   RGB  14  14  17   page and sheet ground
+Night, raised       #17171C   RGB  23  23  28   panels
+Line on night       #2B2B33   RGB  43  43  51
+Text on night       #ECECF1   RGB 236 236 241
+Muted text on night #A9A7B0   RGB 169 167 176
+Studio paper        #F3F0E9   RGB 243 240 233   the light (print) versions
+Ink on paper        #141416   RGB  20  20  22
