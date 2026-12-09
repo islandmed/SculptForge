@@ -64,13 +64,12 @@ hold none
 expect_value camera_yaw == $yaw1
 expect_value moved > 0
 
-# Navigation still works: right drag turns, Alt+drag pans.
+# Navigation still works: right drag turns, middle drag pans; Alt+drag from the background waits for the surface
+# (tests/ui/alt_background_nav.sfui).
 button_drag right 0.12 0.5 0.12 0.7
 expect_value camera_pitch != $pitch1
 remember camera_pan pan0
-hold alt
-drag_path -0.3 0.5 -0.3 0.8
-hold none
+button_drag middle 0.12 0.5 0.12 0.8
 expect_value camera_pan != $pan0
 
 # With the pen: a tip drag from the background onto the model sculpts, the view stays.

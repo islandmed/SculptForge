@@ -1965,6 +1965,11 @@ double Demo::query(const std::string& name, bool& known) const {
         const double out = std::max({double(x0 - r.x), double(y0 - r.y), double(r.z - x1), double(r.w - y1), 0.0});
         return std::ceil(out - 0.5);
     }
+    if (name == "stroke_invert") return app_.strokeInvert_ ? 1.0 : 0.0; // the last or running stroke subtracts
+    if (name == "brush_ring_inverted") { // the ring is drawn as a subtract ring (Alt held, or the toggle), wherever the pointer is
+        const SDL_Keymod mod = app_.inputMods();
+        return app_.invertToggle_ != (((mod & SDL_KMOD_ALT) != 0) || (app_.erasing() && app_.eraserAction() == PenAction::Invert)) ? 1.0 : 0.0;
+    }
     if (name == "brush_ring_drawn") return app_.brushRingDrawn_ ? 1.0 : 0.0; // the sculpt view's brush ring (none after a finger lifts)
     if (name == "tooltip_shown") { // a hover tooltip is on screen (none may stay after a finger lifts: a finger has no hover)
         const ImGuiWindow* w = ImGui::FindWindowByName("##Tooltip_00");

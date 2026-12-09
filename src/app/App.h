@@ -294,6 +294,8 @@ private:
     // Preferences > Input > Start strokes off the model (#62): a left press on the background waits as
     // Drag::AirStroke; the stroke begins where the drag first reaches the surface (airStrokeTo, Input.cpp).
     bool airStrokeMouseDown(float x, float y, SDL_Keymod mod);
+    bool strokeInvertLive() const;        // the running stroke's direction from the live Alt
+    bool pressNearPart(float x, float y); // over another visible Part, or just off the active one (AirStroke.h)
     void airStrokeTo(float x, float y);
     void airStrokeRelease();
     void drawAirStrokeIndicator();
