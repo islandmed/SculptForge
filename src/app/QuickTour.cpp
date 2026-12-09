@@ -226,6 +226,7 @@ void App::drawQuickTour() {
             if (tapped(ImGui::Button(tr("Next##quicktour.aside"), btn))) {
                 quickTourSlide_ = std::min(i + 1, kSlideCount - 1);
                 quickTourAside_ = false;
+                if (shell_.narrow) setTrayOpen(true, false); // (as Back to the tour: no palette left open behind the slide)
             }
             sameLineFit(tr("Close##quicktour.aside"));
             if (tapped(ui::DismissButton(tr("Close##quicktour.aside")))) closeQuickTour();
