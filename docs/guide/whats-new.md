@@ -5,6 +5,21 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.3
+
+```features
+date: 2026-12-09
+tagline: Still Render, and a calm Welcome back after a crash.
+highlight: Still Render
+highlight: A calm Welcome back after a crash
+highlight: Apply Displacement Map
+highlight: A fresh Quick tour
+highlight: Insert shapes in the brush picker
+title: Still Render
+line: Render > Materials > Still Render builds a finished picture from many frames of the view: clean edges and smooth light, saved as PNG or EXR.
+action: guide:pbr-painting.md#still-render
+```
+
 ## Version 0.16.2
 
 ```features
