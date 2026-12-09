@@ -143,10 +143,12 @@ the top shelf paints into a texture instead (Auto UV runs first), with paint lay
 
 ![The Render Bench with the materials and lights](images/quick-tour/12-render.jpg)
 
-**Render > Materials > This Part** makes a Part glass, water or diamond that bends the scene behind it. The **Render Bench**
-gathers materials, up to four lights, the background, HDRIs of your own and the turntable. **File > Export** writes OBJ, FBX,
+**Render > Materials > This Part** makes a Part glass, water or diamond that bends the scene behind it, and **Still Render**
+(**Render > Materials**) builds a clean still from many frames, with soft environment shadows and optional depth of field: it
+shows its progress, **Stop** ends it, and it saves PNG or EXR. The **Render Bench** gathers materials, up to four lights, the
+background, HDRIs of your own and the turntable. **File > Export** writes OBJ, FBX,
 glTF, USD and more; bridges send a model to Blender, 3ds Max, Maya or Unreal and back; **File > Export Forge Notes...** writes
-one page a client marks up in any browser. See [Render and materials](pbr-painting.md), [Exporting](exporting.md) and
+one page a client marks up in any browser. See [Render and materials](pbr-painting.md#still-render), [Exporting](exporting.md) and
 [Forge Notes](forge-notes.md).
 
 ## SculptForge stays free

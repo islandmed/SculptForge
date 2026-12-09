@@ -97,10 +97,11 @@ constexpr TourSlide kSlides[] = {
      "Displacement Map (Tool > Reshape) pushes a Part out by a height map read through its UVs.",
      "tool.bake", "ui.palette.tool"},
     {"render", "Render and share", "images/quick-tour/12-render.jpg",
-     "Render > Materials > This Part makes a Part glass, water or diamond that bends the scene behind it. The Render "
-     "Bench gathers materials, up to four lights, the background, HDRIs of your own and the turntable. Export writes "
-     "OBJ, FBX, glTF, USD and more, bridges send a model to Blender, 3ds Max, Maya or Unreal and back, and File > "
-     "Export Forge Notes writes one page a client marks up in any browser.",
+     "Render > Materials > This Part makes a Part glass, water or diamond that bends the scene behind it, and Still "
+     "Render builds a clean still with soft environment shadows and depth of field. The Render Bench gathers "
+     "materials, lights, the background and HDRIs of your own. Export writes OBJ, FBX, glTF, USD and more, bridges send "
+     "a model to Blender, 3ds Max, Maya or Unreal and back, and File > Export Forge Notes writes one page a client "
+     "marks up in any browser.",
      nullptr, "ui.bench.render"},
     {"membership", "SculptForge stays free", "images/wn-first-sculpt.jpg",
      "Everything in this tour is free, and stays free. If SculptForge helps your work, a membership keeps it moving: "
