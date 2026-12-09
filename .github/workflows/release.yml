@@ -454,6 +454,7 @@ jobs:
         run: |
           awk -v h="## [${TAG#v}]" 'index($0, h) == 1 {flag=1;next} /^## \[/{flag=0} flag' CHANGELOG.md > notes.md
           cat packaging/release-notes-footer.md >> notes.md
+          python3 -I tools/release/site_download_names.py --twin-notes dist >> notes.md # which fixed-name file is the same as which versioned one (#265)
       - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -239,12 +239,12 @@ void App::drawSupportCard() {
         PhoneSheet sheet;
         sheet.popup = kPopup;
         sheet.eyebrow = "SCULPTFORGE MEMBERSHIP";
-        sheet.title = "Free and open source. Members keep it moving.";
+        sheet.title = "Members keep it moving.";
         sheet.body = [&] {
             const float rowH = ui::TouchHit(0.0f);
             ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
-            ImGui::TextWrapped("%s", "No ads, no accounts, no telemetry, and nothing is ever paywalled: members pay for time and influence. "
-                                     "Every release stays free for everyone.");
+            ImGui::TextWrapped("%s", "No ads, no accounts, no telemetry, and nothing in the desktop app is ever paywalled: members pay for time and influence. "
+                                     "Every desktop release stays free for everyone.");
             ImGui::PopStyleColor();
             ImGui::Spacing();
             ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
@@ -389,8 +389,8 @@ void App::drawSupportCard() {
     }
     y += 14.0f * k;
     paint.text(bodyFont, 16.5f, ImVec2(a.x + pad, y), tc(body, A),
-               "No ads, no accounts, no telemetry, and nothing is ever paywalled: members pay for time and influence. "
-               "Every release stays free for everyone.",
+               "No ads, no accounts, no telemetry, and nothing in the desktop app is ever paywalled: members pay for time and influence. "
+               "Every desktop release stays free for everyone.",
                colW - pad);
 
     // Close (top right), always visible.
@@ -873,7 +873,7 @@ void App::drawMemberCard() {
             if (bold) ImGui::PopFont();
             ImGui::PushStyleColor(ImGuiCol_Text, theme::textDim);
             ImGui::TextWrapped("%s", tr("$48 a year or $5 a month: the feature vote, Member Requests built first, and your name "
-                                        "in the credits. Nothing in the app is ever paywalled."));
+                                        "in the credits. Nothing in the desktop app is ever paywalled."));
             ImGui::PopStyleColor();
             // The feed's honest line in turn (latest.json's "support"), else the Founding Members' offer.
             const FoundingMembers& founding = foundingMembers();

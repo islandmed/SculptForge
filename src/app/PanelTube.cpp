@@ -482,12 +482,12 @@ void App::drawTubeContents() {
         ImGui::SetNextItemWidth(full);
         ui::SliderInside("##tuberepeatturn", &spec.turn, -180.0f, 180.0f, tr("Turn %.0f\xc2\xb0"));
         ui::HelpText("Repeat turn", nullptr,
-                     "How many degrees each copy is turned about the curve more than the one before: 90 for chain links.",
+                     "How many degrees each copy is turned about the curve more than the one before: positive is clockwise looking along the curve, negative the other way. 90 makes chain links alternate.",
                      kTubePath);
         ImGui::SetNextItemWidth(full);
         ui::SliderInside("##tuberepeattwist", &spec.twist, -720.0f, 720.0f, tr("Twist along %.0f\xc2\xb0"));
         ui::HelpText("Repeat twist", nullptr,
-                     "Turns the copies in over the whole curve: the last one has turned this many degrees more than the first.",
+                     "How many degrees the copies have turned in all from the start to the end of the curve, however many there are (positive is clockwise looking along the curve). Turn is per copy; this is the total.",
                      kTubePath);
         ImGui::SetNextItemWidth(full);
         ui::SliderInside("##tuberepeatscale", &spec.scale, 0.1f, 4.0f, tr("Size %.2f"));
