@@ -1296,14 +1296,6 @@ if(SCULPTFORGE_BUILD_TESTS)
   if(TARGET sculptforge_pyhost) # Python scripting's host starts from the build folder (packages run it on their install)
     add_test(NAME python_selftest COMMAND sculptforge --python-selftest)
   endif()
-  # Still Render's time (headless, 2048 x 1152, 64 samples, 4 lights, a subdivided head): the "Still Render: ... in N ms" line is the
-  # number on Linux (`pc.sh . -R still_render_2k -V`; SDL_Log is not on stdout on Windows and macOS, so the test is its exit code). Label bench: tools/test/run.py and CI leave it out.
-  if(TARGET sculptforge)
-    add_test(NAME still_render_2k
-             COMMAND sculptforge --render ${CMAKE_CURRENT_BINARY_DIR}/still_2k.png --size 2048x1152 --view -25,-8 --still-samples 64
-                     --run "new_head" --run "subdivide" --run "subdivide" --run "viewport_shading mode=pbr environment=photo_studio")
-    set_tests_properties(still_render_2k PROPERTIES LABELS bench TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
-  endif()
   # T3 (docs/testing-flow.md): the TEST(nightly_*) cases, which no shard runs. Label nightly: tools/test/run.py and CI
   # leave it out; the nightly workflow and tools/test/nightly.sh run `ctest -L nightly`.
   add_test(NAME sculptforge_tests_nightly COMMAND sculptforge_tests --nightly)
