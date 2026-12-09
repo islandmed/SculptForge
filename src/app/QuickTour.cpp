@@ -72,14 +72,16 @@ constexpr TourSlide kSlides[] = {
      "everything outside the shape flat onto its outline. Fill Holes (Tool > Geometry) caps every open boundary.",
      "tool.cut", "ui.palette.tool"},
     {"brushes", "Brushes, alphas and the Library", "images/quick-tour/08-library.jpg",
-     "B opens the brush picker; type the first letters of a name to pick one. The Alpha tile picks the stamp shape. "
+     "B opens the brush picker; type the first letters of a name to pick one. Its Insert group (or typing \"kitbash\") "
+     "drops shapes and kitbash sets on the model: drag on the surface. The Alpha tile picks the stamp shape. "
      "The Library (comma) holds starter meshes, brushes, alphas, Lit Spheres and snapshots. Brush along curve (Tool > "
      "Tube) sculpts with any brush along a curve drawn on the model. A pack (.sfpack) brings brushes, alphas and Lit "
      "Spheres in one file; File > Install Pack shows what is inside before anything is installed.",
      nullptr, "@Library"},
     {"parts", "Build with Parts", "images/quick-tour/10-parts.jpg",
      "Tool > Parts > Append adds primitives (gears, stairs, coils and more). The Boolean row combines Parts live, with "
-     "ready-made cutters (Add cutter...) and a Blend slider that rounds the seam. Array repeats a Part as live copies "
+     "ready-made cutters (Add cutter...) and a Blend slider that rounds the seam. Insert on the model drags a shape or a "
+     "piece of a kitbash set (eyes, ears, bones, bolts) onto the surface, mirrored by Symmetry. Array repeats a Part as live copies "
      "in a ring, row, grid or spiral. Tool > Tube draws a curve with a profile and bakes it to a mesh, and the Library "
      "has Mannequins to start a figure from.",
      "tool.part", "ui.palette.tool"},

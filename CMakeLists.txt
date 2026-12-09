@@ -404,10 +404,13 @@ embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp sf::assets
   recipeDiamond ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/diamond.sfmaterial
   recipeFrostedGlass ${CMAKE_CURRENT_SOURCE_DIR}/assets/materials/frosted_glass.sfmaterial)
 target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedRecipes.cpp)
-# The built-in insert sets (core/Parts.h builtinInsertSets): Creature bones (#154), original pieces made by
-# tools/creature-bones/build.sh, a zlib-compressed multi-object OBJ.
+# The built-in insert sets (core/Parts.h builtinInsertSets): Creature bones (#154), Eyes, Ears and fins, Hard-surface bits,
+# original pieces made by tools/creature-bones/build.sh, each a zlib-compressed multi-object OBJ.
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedInsertSets.cpp sf::assets
-  insertSetCreatureBones ${CMAKE_CURRENT_SOURCE_DIR}/assets/insert-sets/creature-bones.obj.z)
+  insertSetCreatureBones ${CMAKE_CURRENT_SOURCE_DIR}/assets/insert-sets/creature-bones.obj.z
+  insertSetEyes ${CMAKE_CURRENT_SOURCE_DIR}/assets/insert-sets/eyes.obj.z
+  insertSetEarsAndFins ${CMAKE_CURRENT_SOURCE_DIR}/assets/insert-sets/ears-and-fins.obj.z
+  insertSetHardSurfaceBits ${CMAKE_CURRENT_SOURCE_DIR}/assets/insert-sets/hard-surface-bits.obj.z)
 target_sources(sculptforge_core PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedInsertSets.cpp)
 # Forge Notes (core/ReviewPack.h): the offline viewer page, its style and its script (CSP-hashed when the page is written).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedReviewViewer.cpp sf::assets
@@ -1804,6 +1807,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/still_render\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_preview\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_brush_picker\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/symmetry_origin_hint\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
@@ -1832,6 +1837,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(insert_mask_2880 insert_mask --size 2880x1800)
     sculptforge_ui_test(insert_preview_1440 insert_preview --size 1440x900)
     sculptforge_ui_test(insert_preview_2880 insert_preview --size 2880x1800)
+    sculptforge_ui_test(insert_brush_picker_1440 insert_brush_picker --size 1440x900)
+    sculptforge_ui_test(insert_brush_picker_2880 insert_brush_picker --size 2880x1800)
+    sculptforge_ui_test(symmetry_origin_hint_1440 symmetry_origin_hint --size 1440x900)
+    sculptforge_ui_test(symmetry_origin_hint_2880 symmetry_origin_hint --size 2880x1800)
     sculptforge_ui_test(mask_shape_visible_only_1440 mask_shape_visible_only --size 1440x900)
     sculptforge_ui_test(mask_shape_visible_only_2880 mask_shape_visible_only --size 2880x1800)
     sculptforge_ui_test(alt_background_nav_1440 alt_background_nav --size 1440x900)

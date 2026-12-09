@@ -108,8 +108,8 @@ Holes](geometry.md#fill-holes).
 
 ![The Library's Brush tab](images/quick-tour/08-library.jpg)
 
-<kbd>B</kbd> opens the brush picker; type the first letters of a name to pick one. The **Alpha** tile picks the stamp
-shape. The **Library** (<kbd>,</kbd>) holds starter meshes, brushes, alphas, Lit Spheres and snapshots. **Brush along curve**
+<kbd>B</kbd> opens the brush picker; type the first letters of a name to pick one. Its **Insert** group (or typing
+`kitbash`) drops shapes and kitbash sets on the model: drag on the surface. The **Alpha** tile picks the stamp shape. The **Library** (<kbd>,</kbd>) holds starter meshes, brushes, alphas, Lit Spheres and snapshots. **Brush along curve**
 (**Tool > Tube**) sculpts with any brush along a curve drawn on the model.
 
 A pack (`.sfpack`) brings brushes, alphas and Lit Spheres in one file; **File > Install Pack** shows what is inside
@@ -120,7 +120,8 @@ before anything is installed. See [Sculpting and brushes](sculpting.md) and [Pac
 ![Tool > Parts with its Append, Boolean and Array rows](images/quick-tour/10-parts.jpg)
 
 **Tool > Parts > Append** adds primitives: boxes, gears, stairs, coils and more. The **Boolean** row combines Parts live, with
-ready-made cutters (**Add cutter...**) and a **Blend** slider that rounds the seam. **Array** repeats a Part as live copies in
+ready-made cutters (**Add cutter...**) and a **Blend** slider that rounds the seam. **Insert on the model** drags a shape or a
+piece of a kitbash set (eyes, ears, bones, bolts) onto the surface, mirrored by Symmetry. **Array** repeats a Part as live copies in
 a ring, row, grid or spiral. **Tool > Tube** draws a curve with a profile and bakes it to a mesh, and the Library has
 **Mannequins** to start a figure from. See [Parts](parts.md), [Tube](tube.md) and [Mannequins](mannequins.md).
 

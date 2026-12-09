@@ -6,6 +6,7 @@
 #include "app/Theme.h"
 #include "app/NativeDialog.h"
 #include "app/Pickers.h"
+#include "app/PrimitiveIcons.h"
 #include "app/TypedNumber.h"
 
 #include "app/App.h"
@@ -447,6 +448,8 @@ std::string BrushItem::id() const {
         return "qremesh_guides";
     case Kind::FaceGroup:
         return "facegroup";
+    case Kind::Insert:
+        return "insert:" + path;
     }
     return {};
 }
@@ -465,6 +468,8 @@ std::string brushActionId(const BrushItem& item) {
         return "brush.qremesh_guides";
     case BrushItem::Kind::FaceGroup:
         return "brush.facegroup";
+    case BrushItem::Kind::Insert:
+        return {}; // not on the bottom shelf
     }
     return {};
 }
@@ -558,6 +563,25 @@ std::vector<BrushItem> PickerUi::brushItems(App& app, bool libraryFiles) {
     guides.description = "quad remesh Guides: draw curves on the model for Quad Remesh's edge loops to follow (a curve "
                          "that ends where it started makes a loop). Alt+click a curve to delete it.";
     items.push_back(std::move(guides));
+    // Insert on the model (Tool > Parts > Append > Insert on the model): each shape and set starts it from here too.
+    const auto insertItem = [&](const std::string& path, const std::string& name, const std::string& description) {
+        BrushItem b;
+        b.kind = BrushItem::Kind::Insert;
+        b.path = path;
+        b.name = name;
+        b.description = description;
+        items.push_back(std::move(b));
+    };
+    for (const std::string& t : insertShapeTypes())
+        insertItem("shape:" + t, insertShapeLabel(t),
+                   "Insert on the model: drag on the surface and a " + insertShapeLabel(t) +
+                       " is added there as a new face group; the drag sets its size and turns it. Esc or any brush stops.");
+    insertItem("set-file", "Insert set...",
+               "Kitbash: choose a model file with several objects, then click one in the Insert set window and drag on the "
+               "model to place it. [ and ] step through the set. Right-click for a folder of models.");
+    for (const BuiltinInsertSet& s : builtinInsertSets())
+        insertItem(std::string("set:") + kBuiltinInsertSetPrefix + s.id, s.name,
+                   std::string(s.about) + ". Pick a piece in the Insert set window, then drag on the model to place it.");
     for (int i = 0; i < int(app.doc_.brushes.size()); ++i) {
         const BrushRecipe& r = app.doc_.brushes[size_t(i)];
         BrushItem b;
@@ -626,6 +650,8 @@ bool PickerUi::isActive(const App& app, const BrushItem& item) {
         return app.guidesMode_ && !app.guidesFold_;
     case BrushItem::Kind::FaceGroup:
         return app.faceGroupMode_;
+    case BrushItem::Kind::Insert:
+        return app.insertTileActive(item.path);
     }
     return false;
 }
@@ -664,6 +690,10 @@ void PickerUi::select(App& app, const BrushItem& item) {
     case BrushItem::Kind::FaceGroup:
         app.setFaceGroupMode(true);
         break;
+    case BrushItem::Kind::Insert:
+        left.clear(); // (picking an Insert tile while inserting just changes what is inserted)
+        app.startInsertTile(item.path);
+        break;
     }
     if (!left.empty()) app.status_ = "Left " + left + ". " + app.status_;
 }
@@ -681,6 +711,7 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
     case BrushItem::Kind::File:
     case BrushItem::Kind::Guides:
     case BrushItem::Kind::FaceGroup:
+    case BrushItem::Kind::Insert:
         return ImTextureID(0);
     }
     return ImTextureID(0);
@@ -700,9 +731,10 @@ void drawBrushGrid(App& app, GridMode mode) {
         SortMenu("brushsort", app.uiPrefs_.brushSort);
     }
     const std::string typed = popup ? s.typed : typedName(paletteFilter);
+    // What typing matches: an Insert tile also answers to "insert" and "kitbash" ("Insert Sphere", "Creature bones kitbash").
     std::vector<std::string> names;
     for (const auto& it : items)
-        names.push_back(it.name);
+        names.push_back(it.kind == BrushItem::Kind::Insert ? "Insert " + it.name + " kitbash" : it.name);
     bool substring = false;
     std::vector<size_t> shown = filterByTyped(names, typed, &substring);
     // The chosen order (A-Z by default): the letter badges and Enter follow it.
@@ -762,6 +794,7 @@ void drawBrushGrid(App& app, GridMode mode) {
     {
         std::array<int, 26> counts{};
         for (const auto& it : items) {
+            if (it.kind == BrushItem::Kind::Insert) continue;
             const std::string n = typedName(it.name);
             if (!n.empty() && n[0] >= 'a' && n[0] <= 'z') ++counts[size_t(n[0] - 'a')];
         }
@@ -806,18 +839,28 @@ void drawBrushGrid(App& app, GridMode mode) {
         const char* glyph = b.kind == BrushItem::Kind::Paint       ? ICON_LC_PAINTBRUSH
                             : b.kind == BrushItem::Kind::Guides    ? ICON_LC_SPLINE
                             : b.kind == BrushItem::Kind::FaceGroup ? ICON_LC_SHAPES
+                            : b.kind == BrushItem::Kind::Insert    ? ICON_LC_BOX
                                                                    : ICON_LC_BRUSH;
-        const bool picked = AssetTile(id.c_str(), tex, glyph, b.name, tile, PickerUi::isActive(app, b),
+        const std::string label = b.kind == BrushItem::Kind::Insert ? std::string(tr(b.name.c_str())) : b.name; // (the shapes and sets are named in the tables)
+        const bool shape = b.kind == BrushItem::Kind::Insert && b.path.rfind("shape:", 0) == 0; // drawn with its own icon below
+        const bool picked = AssetTile(id.c_str(), tex, shape ? nullptr : glyph, label, tile, PickerUi::isActive(app, b),
                                       badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File);
+        if (shape) {
+            const ImVec2 at = ImGui::GetItemRectMin();
+            const float icon = tile * 0.56f;
+            drawPrimitiveIcon(ImGui::GetWindowDrawList(), ImVec2(at.x + (tile - icon) * 0.5f, at.y + (tile - icon) * 0.5f), icon,
+                              b.path.substr(6), ImGui::GetColorU32(ImGuiCol_Text));
+        }
         std::string footer = b.kind == BrushItem::Kind::Recipe
                                  ? brushOriginText(app.doc_.brushes[size_t(b.index)])
                              : b.kind == BrushItem::Kind::File   ? "Library file - pick to load it"
                              : b.kind == BrushItem::Kind::Guides ? "Tool > Geometry > Quad Remesh"
                              : b.kind == BrushItem::Kind::FaceGroup ? "Tool > Face Groups"
+                             : b.kind == BrushItem::Kind::Insert ? "Insert on the model (Tool > Parts)"
                                                                  : "Built-in brush";
         if (b.kind == BrushItem::Kind::Recipe && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             BrushAlpha::prefetch(app.doc_.brushes[size_t(b.index)].alpha); // (a Creature Skin alpha, made by the click)
-        quickInfo(tex, glyph, b.name, b.description, footer);
+        quickInfo(tex, glyph, label, b.description, footer);
         ui::HelpText(b.name.c_str(), nullptr, b.description.c_str(), "Brush");
         if (ImGui::BeginPopupContextItem()) {
             ImGui::TextDisabled("%s", b.name.c_str());
@@ -825,7 +868,10 @@ void drawBrushGrid(App& app, GridMode mode) {
             const std::string action = brushActionId(b);
             auto& shelf = app.layout_.bottomShelf;
             const bool onShelf = std::find(shelf.begin(), shelf.end(), action) != shelf.end();
-            if (ImGui::MenuItem(tr("Add to bottom shelf"), nullptr, false, !onShelf && b.kind != BrushItem::Kind::File)) {
+            if (b.path == "set-file" && ImGui::MenuItem(tr("Insert set from folder...")))
+                app.startInsertTile("set-folder");
+            if (ImGui::MenuItem(tr("Add to bottom shelf"), nullptr, false,
+                                !onShelf && b.kind != BrushItem::Kind::File && b.kind != BrushItem::Kind::Insert)) {
                 shelf.insert(std::find(shelf.begin(), shelf.end(), "widget.add_brush"), action); // before [+]
                 app.status_ = "Added " + b.name + " to the bottom shelf";
             }
@@ -859,7 +905,7 @@ void drawBrushGrid(App& app, GridMode mode) {
             ImGui::EndPopup();
         }
         if (picked) {
-            if (popup && s.addToShelf) {
+            if (popup && s.addToShelf && b.kind != BrushItem::Kind::Insert) {
                 auto& shelf = app.layout_.bottomShelf;
                 const std::string action = brushActionId(b);
                 if (std::find(shelf.begin(), shelf.end(), action) == shelf.end())
@@ -895,6 +941,7 @@ void drawBrushGrid(App& app, GridMode mode) {
              return b.kind == BrushItem::Kind::Type || b.kind == BrushItem::Kind::Paint || b.kind == BrushItem::Kind::Guides ||
                     b.kind == BrushItem::Kind::FaceGroup;
          }},
+        {"Insert", [](const BrushItem& b) { return b.kind == BrushItem::Kind::Insert; }},
         {"Custom", [](const BrushItem& b) { return b.kind == BrushItem::Kind::Recipe && b.pack.empty(); }},
     };
     if (sort == ListSort::Pack) {
@@ -921,6 +968,7 @@ void drawBrushGrid(App& app, GridMode mode) {
         std::vector<size_t> in;
         for (size_t i : shown)
             if (sec.match(items[i])) in.push_back(i);
+        if (sec.title == "Insert") std::sort(in.begin(), in.end()); // the shapes, Insert set..., the built-in sets: not A-Z
         if (in.empty()) continue;
         sectionHeader(sec.title.c_str());
         if (const std::string help = builtinBrushPackHelp(sec.title); !help.empty())

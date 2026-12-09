@@ -1,0 +1,14 @@
+# A Part appended beside the model sits off the X mirror plane: with Symmetry on, a note over the view offers Center on origin
+# (a tutorial maker's appended sphere did not mirror where he expected). The button centres the Part; the note does not return.
+run new_sphere subdivisions=4
+key f
+wait_idle
+expect_value symmetry_off_plane == 0
+run part_append type=sphere
+wait_idle
+wait 0.3
+expect_value symmetry_off_plane == 1
+shot symmetry_origin_hint
+click "Center on origin"
+wait_idle
+expect_value symmetry_off_plane == 0

@@ -4652,6 +4652,7 @@ void App::drawUi() {
         drawViewportHint("lod_preview", banner.c_str(), IM_COL32(255, 190, 120, 255),
                          c.y + c.h - ImGui::GetFrameHeight() - 20.0f * uiScale_);
     }
+    drawSymmetryOriginHint();
     const ImVec2 mouse(mouseX_, mouseY_);
     drawStencilOverlay(); // the Stencil and, in Adjust, its handles (StencilOverlay.cpp)
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
