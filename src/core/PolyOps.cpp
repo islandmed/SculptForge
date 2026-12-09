@@ -9,6 +9,8 @@
 
 #include "core/PolyBevel.h"
 
+#include "core/PolyDissolve.h"
+
 #include "core/PolyInset.h"
 
 #include "core/Document.h"
@@ -216,6 +218,7 @@ void registerBuiltinPolyOps(PolyOpRegistry& reg) {
     registerPolySpanOp(reg);
     registerPolyEdgeLoopOp(reg); // edge_loop (core/PolyEdgeLoop.h)
     registerPolyBevelOp(reg);
+    registerPolyDissolveOp(reg); // dissolve (core/PolyDissolve.h)
 }
 
 Args polyOpArgs(const PolyOp& op, const Args& args) {

@@ -261,6 +261,8 @@ add_library(sculptforge_core STATIC
   src/core/PolyOps.cpp
   src/core/EdgeLoopInsert.cpp
   src/core/PolyEdgeLoop.cpp
+  src/core/PolyDissolve.cpp
+  src/core/PolyRebuild.cpp
   src/core/Uv.cpp
   src/core/UvCommands.cpp
   src/core/UvPack.cpp
