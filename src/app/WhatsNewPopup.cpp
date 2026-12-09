@@ -240,7 +240,7 @@ void App::drawWhatsNew() {
     }
     if (t < 1.0f || pop.closing) redrawIn(0.0); // animated while it opens and closes (then while a card's hover eases)
 
-    if (phoneCards()) { // a phone's window: the sheet (PhoneSheet.h), the same actions through the same handlers
+    if (sheetCards()) { // a phone's window: the sheet (PhoneSheet.h), the same actions through the same handlers
         const whatsnew::Version& v = pop.version;
         bool notes = false, discord = false, membership = false;
         int tried = -1;

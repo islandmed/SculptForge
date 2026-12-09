@@ -147,7 +147,7 @@ void App::tickSupportCardQueue() {
     tickLaunchAppeal(); // (the launch appeal waits for the same boxes: PanelLaunchAppeal.cpp)
     if (!supportCardQueued_ || supportCard_) return;
     if (pleaBlocked()) { supportCardQueued_ = false; return; }
-    if (showWelcome_ || whatsNewOpen() || quickTourOpen_ || hardwareCalibrating() || (hwProfile_ && hwProfile_->tierCard)) return;
+    if (showWelcome_ || whatsNewOpen() || quickTourOpen_ || languageBar_ || quickTourOffer_ || hardwareCalibrating() || (hwProfile_ && hwProfile_->tierCard)) return;
     supportCardQueued_ = false;
     showSupportCard(SupportCardReason::FirstRun);
 }
@@ -232,7 +232,7 @@ void App::drawSupportCard() {
     if (!ImGui::IsPopupOpen(kPopup)) ImGui::OpenPopup(kPopup);
     redrawIn(0.0); // animated while open (60 fps with vsync); nothing is drawn for it once closed
 
-    if (phoneCards()) { // a phone's window: the sheet (PhoneSheet.h), the same choices through the same handlers
+    if (sheetCards()) { // a phone, or a touch screen held upright: the sheet (PhoneSheet.h), the same choices through the same handlers
         const std::string supportPage = supportPageUrl(kSupportSourceTag);
         const bool yearly = kSupportUrlMemberYearly[0] != '\0';
         bool discord = false, terms = false, studio = false;
@@ -248,9 +248,15 @@ void App::drawSupportCard() {
             ImGui::PopStyleColor();
             ImGui::Spacing();
             ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
-            ImGui::TextColored(theme::accentHover, "%s", yearly ? "Member  $48 / year" : "Member  $5 / month");
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::accentHover);
+            ImGui::TextWrapped("%s", yearly ? "Member  $48 / year" : "Member  $5 / month"); // (wrapped: at a finger's text size a line can pass the edge)
+            ImGui::PopStyleColor();
             ImGui::PopFont();
-            if (yearly) ImGui::TextDisabled("%s", "$4 a month, billed yearly");
+            if (yearly) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", "$4 a month, billed yearly");
+                ImGui::PopStyleColor();
+            }
             for (const char* perk : {tr("Member Requests: one a month, built first, credited to you"),
                                      tr("The monthly feature vote: pick what we build next"), tr("The members' channel on Discord"),
                                      tr("Your name in the credits, in the app and on the website")}) {
@@ -259,7 +265,7 @@ void App::drawSupportCard() {
             }
             ImGui::Spacing();
             ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
-            ImGui::TextUnformatted(std::string("Studio  Quote").c_str()); // (the card's words are English as painted)
+            ImGui::TextWrapped("%s", "Studio  Quote"); // (the card's words are English as painted)
             ImGui::PopFont();
             ImGui::TextWrapped("%s", "One quote for the whole studio: any number of artists, each with everything in Member");
             studio = ImGui::Button(std::string("Get a quote##card.studio").c_str(), ImVec2(0.0f, rowH));
@@ -722,7 +728,7 @@ void App::tickMemberCard(float dt) {
                 if (std::exchange(appealOwesUpdate_, false)) memberMoment(MemberMoment::Updated);
             }
             else if (memberCardMayOpen(stroking, backgroundBusy(), supportCard_ || showWelcome_ || quickTourOpen_ || whatsNew_ ||
-                                                                       showWhatsNew_ || ImGui::GetTopMostPopupModal() != nullptr)) {
+                                                                       showWhatsNew_ || firstLoadNotesPending() || ImGui::GetTopMostPopupModal() != nullptr)) {
                 appealPending_ = false;
                 appealOpen_ = true;
                 supportCardPrefs_.appealVersion = appVersionLabel();
@@ -735,7 +741,7 @@ void App::tickMemberCard(float dt) {
         return;
     }
     if (memberMomentPending_ == MemberMoment::None) return;
-    const bool otherCard = supportCard_ || showWelcome_ || quickTourOpen_ || whatsNew_ || showWhatsNew_ ||
+    const bool otherCard = supportCard_ || showWelcome_ || quickTourOpen_ || whatsNew_ || showWhatsNew_ || firstLoadNotesPending() ||
                            ImGui::GetTopMostPopupModal() != nullptr;
     if (!memberCardMayOpen(stroking, backgroundBusy(), otherCard)) return; // (it waits)
     memberCard_ = std::exchange(memberMomentPending_, MemberMoment::None);
@@ -824,16 +830,11 @@ void App::memberSignInFinished(bool member) {
 void App::drawMemberCard() {
     if (memberCard_ == MemberMoment::None && !memberVerifying_) return;
     const float s = uiScale_;
-    const CanvasRect c = phoneCards() ? safeRect() : canvasRect(); // (a phone: the whole window, not the strip between the shelves)
-    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(560.0f * s, c.w - 32.0f * s), 0.0f), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * s, 14.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f * s);
     ui::PushRole(theme::Role::New); // the lifted surface; its edge stays the full orange
     ImGui::PushStyleColor(ImGuiCol_Border, theme::rolePopups ? theme::edge(theme::Role::New) : theme::accent);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
-                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
-    const bool began = ImGui::Begin("##member_card", nullptr, flags);
+    const bool began = beginNote("##member_card", FirstLoadNote::None, 560.0f, ImGuiWindowFlags_NoDecoration, nullptr, -1.0f);
     ImGui::PopStyleColor();
     ui::PopRole();
     ImGui::PopStyleVar(2);
@@ -934,7 +935,7 @@ void App::drawMemberCard() {
             }
         }
     }
-    ImGui::End();
+    endNote();
 }
 
 // The appeal card: the app's own mark, one headline, one line, "Become a member" and "Not now". Bottom centre like the
@@ -942,16 +943,11 @@ void App::drawMemberCard() {
 void App::drawAppealCard() {
     if (!appealOpen_) return;
     const float s = uiScale_;
-    const CanvasRect c = phoneCards() ? safeRect() : canvasRect(); // (a phone: the whole window, not the strip between the shelves)
-    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 16.0f * s), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
-    ImGui::SetNextWindowSize(ImVec2(std::min(560.0f * s, c.w - 32.0f * s), 0.0f), ImGuiCond_Always);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * s, 14.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12.0f * s);
     ui::PushRole(theme::Role::New);
     ImGui::PushStyleColor(ImGuiCol_Border, theme::rolePopups ? theme::edge(theme::Role::New) : theme::accent);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
-                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove;
-    const bool began = ImGui::Begin("##appeal_card", nullptr, flags);
+    const bool began = beginNote("##appeal_card", FirstLoadNote::None, 560.0f, ImGuiWindowFlags_NoDecoration, nullptr, -1.0f);
     ImGui::PopStyleColor();
     ui::PopRole();
     ImGui::PopStyleVar(2);
@@ -989,7 +985,7 @@ void App::drawAppealCard() {
         if (become) openSupportPage("in-app-appeal");
         if (become || notNow) appealOpen_ = false; // (its version was recorded as it showed: once per version)
     }
-    ImGui::End();
+    endNote();
 }
 
 // --- The top bar's heart ---

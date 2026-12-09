@@ -1898,6 +1898,47 @@ double Demo::query(const std::string& name, bool& known) const {
         const AiProvenance& ai = app_.doc_.activePartInfo().ai;
         return ai.empty() ? 0.0 : ai.role == AiProvenance::kSculptingBase ? 2.0 : ai.role == AiProvenance::kReference ? 3.0 : 1.0;
     }
+    // The first-load boxes drawn this frame (FirstLoad.h, PanelFirstLoad.cpp): the welcome and the notes along the bottom.
+    if (name.rfind("first_load_", 0) == 0) {
+        const int frame = ImGui::GetFrameCount();
+        std::vector<const App::NoteBox*> live;
+        for (const App::NoteBox& b : app_.noteBoxes_)
+            if (frame - b.frame <= 1) live.push_back(&b);
+        if (name == "first_load_note") return double(int(app_.firstLoadTurn_)); // 0 none, 1 language, 2 tour offer, 3 tier card, 4 new look, 5 big mesh
+        if (name == "first_load_boxes") return double(live.size());
+        if (name == "first_load_overlaps") { // pairs of boxes on top of each other (more than a few px each way)
+            int n = 0;
+            for (size_t i = 0; i < live.size(); ++i)
+                for (size_t j = i + 1; j < live.size(); ++j) {
+                    const ImVec4 &a = live[i]->rect, &b = live[j]->rect;
+                    if (std::min(a.z, b.z) - std::max(a.x, b.x) > 4.0f && std::min(a.w, b.w) - std::max(a.y, b.y) > 4.0f) ++n;
+                }
+            return double(n);
+        }
+        if (name == "first_load_outside_px") { // how far any box leaves the safe area
+            const CanvasRect safe = app_.safeRect();
+            float worst = 0.0f;
+            for (const App::NoteBox* b : live)
+                worst = std::max({worst, safe.x - b->rect.x, safe.y - b->rect.y, b->rect.z - (safe.x + safe.w), b->rect.w - (safe.y + safe.h)});
+            return std::ceil(double(worst) - 0.5);
+        }
+        if (name == "first_load_centre_covered") { // a note over the middle of the 3D view (the welcome is the one box allowed there)
+            const CanvasRect c = app_.noteRoom(); // (a phone: the whole safe area; a view under 560 px tall (a phone) has no clear middle: 0)
+            const float cx = c.x + c.w * 0.5f, cy = c.y + c.h * 0.5f;
+            int n = 0;
+            if (c.h < 560.0f) return 0.0;
+            for (const App::NoteBox* b : live)
+                if (b->id != "##welcome" && cx >= b->rect.x && cx <= b->rect.z && cy >= b->rect.y && cy <= b->rect.w) ++n;
+            return double(n);
+        }
+        if (name == "first_load_min_width_share") { // the narrowest box's width, % of the screen's short side
+            const ImVec2 view = ImGui::GetIO().DisplaySize;
+            float w = 1e9f;
+            for (const App::NoteBox* b : live) w = std::min(w, b->rect.z - b->rect.x);
+            return live.empty() ? -1.0 : std::round(double(w) / double(std::min(view.x, view.y)) * 100.0);
+        }
+        if (name == "first_load_text_px") return double(ImGui::GetFontSize()) * double(app_.noteTextScale_); // a note's body text on screen
+    }
     if (name == "language_bar_open") return app_.languageBar_ ? 1.0 : 0.0; // the first start's "SculptForge is in..." note
     if (name == "welcome_open") return app_.showWelcome_ ? 1.0 : 0.0;
     // Dismiss controls (X, Close, Got it, Not now, Later...) drawn now: how many, and the smallest side of any hit area (ui::DismissHit

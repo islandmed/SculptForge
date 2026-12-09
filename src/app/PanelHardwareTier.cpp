@@ -318,31 +318,15 @@ void App::drawTierCard() {
     HwProfileUi& hw = *hwProfile_;
     const HardwareProfile& p = hw.profile;
     const float s = uiScale_;
-    const ImGuiViewport* vp = ImGui::GetMainViewport();
-    // Bottom right, over the canvas; it takes no focus and nothing waits for it.
-    // (Inside the 3D view when there is one, so it never covers the trays and shelves.)
-    const CanvasRect& cv = shell_.canvas;
-    // Never wider than the room: on a phone held upright the 3D view is narrower than 400 dp, and the card ran off the
-    // left edge (Pixel 10, 12-05).
-    // A phone's window (phoneCards): the whole width, the list of what is turned on left to Preferences > Performance, so the card
-    // keeps its X and Got it inside the screen (360 x 780: the card was taller than the window).
+    // A note along the bottom of the 3D view like the others (FirstLoad.h: one at a time, inside the safe area); it takes no focus.
+    // A phone's window (phoneCards): the list of what is turned on is left to Preferences > Performance, so the card keeps its X
+    // and Got it inside the screen (360 x 780: the card was taller than the window).
     const bool phone = phoneCards();
-    const CanvasRect safe = safeRect();
-    const float room = phone ? safe.w - 16.0f * s : (cv.w > 0.0f ? cv.w : vp->WorkSize.x) - 32.0f * s;
-    const float w = phone ? room : std::max(160.0f * s, std::min(400.0f * s, room));
-    const ImVec2 corner = phone ? ImVec2(safe.x + safe.w - 8.0f * s, safe.y + safe.h - 8.0f * s)
-                          : cv.w > 0.0f && cv.h > 0.0f ? ImVec2(cv.x + cv.w - 16.0f * s, cv.y + cv.h - 16.0f * s)
-                                                       : ImVec2(vp->WorkPos.x + vp->WorkSize.x - 24.0f * s, vp->WorkPos.y + vp->WorkSize.y - 48.0f * s);
-    ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1.0f, 1.0f));
-    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, phone ? ImVec2(12.0f * s, 12.0f * s) : ImVec2(18.0f * s, 16.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f * s);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
     ImGui::PushStyleColor(ImGuiCol_Border, theme::accent);
-    const bool open = ImGui::Begin("##tiercard", nullptr,
-                                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                       ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing |
-                                       ImGuiWindowFlags_NoNav);
+    const bool open = beginNote("##tiercard", FirstLoadNote::TierCard, 400.0f, ImGuiWindowFlags_NoDecoration, nullptr, -1.0f);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(3);
     if (open) {
@@ -387,7 +371,7 @@ void App::drawTierCard() {
         if (fontBold_) ImGui::PopFont();
         ImGui::LogText("Your machine: %s. Tier: %s", p.detected.machine.c_str(), hwTierDisplayName(hw.tier.hwTier));
         ImGui::Spacing();
-        if (!phone) {
+        if (!phone && !ui::TouchLayout()) { // (fingers: the list is in Preferences > Performance, so the card stays short and clear of the middle of the view)
             ImGui::TextDisabled("%s", tr("Turned on:"));
             for (const std::string& line : tierTurnsOn(hw.tier.hwTier, hw.tier.budgets)) bullet(line);
             ImGui::Spacing();
@@ -423,7 +407,9 @@ void App::drawTierCard() {
 // instead of sitting on top, unable to take a press (Android, ebarranco: Got it did nothing until the card below closed).
 // (A members-only store build's closed gate covers it too: the card waits, hidden, until the gate opens. Its own tap
 // handling runs after the gate's input check, so under the gate it could be seen but never put away: Pixel 10, 12-05.)
-bool App::tierCardCovered() const { return supportCardOpen() || whatsNewOpen() || storeGateBlocking(); }
+bool App::tierCardCovered() const {
+    return supportCardOpen() || whatsNewOpen() || storeGateBlocking() || !noteTurn(FirstLoadNote::TierCard); // (not its turn: FirstLoad.h)
+}
 
 void App::dismissTierCard() {
     if (!hwProfile_ || !hwProfile_->tierCard) return;

@@ -779,6 +779,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelAiLink.cpp
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
+    src/app/PanelFirstLoad.cpp
     src/app/PanelPhoneSheet.cpp
     src/app/PanelStoreMembership.cpp
     src/app/PanelMemberSignin.cpp
@@ -2446,6 +2447,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(featured_creator_1440 featured_creator --size 1440x900)
     sculptforge_ui_test(featured_creator_2880 featured_creator --size 2880x1800)
     # The first start's language: the OS-language decision, the welcome's language row and the "SculptForge is in..." bar (1440 + 2880).
+    # The first-load pop-ups, one at a time in one place (FirstLoad.h); the tier card needs the simulated hardware profile.
+    sculptforge_ui_test(first_load_desktop_1440 first_load_desktop --size 1440x900)
+    sculptforge_ui_test(first_load_desktop_2880 first_load_desktop --size 2880x1800)
+    sculptforge_ui_test(first_load_tablet_landscape first_load_tablet --size 1366x1024)
+    sculptforge_ui_test(first_load_tablet_portrait first_load_tablet --size 1024x1366)
+    sculptforge_ui_test(first_load_phone_390 first_load_phone --size 390x844)
+    sculptforge_ui_test(first_load_phone_360 first_load_phone --size 360x780)
+    sculptforge_ui_test(first_load_phone_landscape first_load_phone --size 844x390)
+    set_tests_properties(ui_first_load_desktop ui_first_load_tablet ui_first_load_phone ui_first_load_desktop_1440 ui_first_load_desktop_2880 ui_first_load_tablet_landscape ui_first_load_tablet_portrait ui_first_load_phone_390 ui_first_load_phone_360 ui_first_load_phone_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     sculptforge_ui_test(first_run_language_1440 first_run_language --size 1440x900)
     sculptforge_ui_test(first_run_language_2880 first_run_language --size 2880x1800)
     # Japanese (日本語): the picker, the kana and kanji from the JP font subset, menus and panels at 1440 and 2880 px.

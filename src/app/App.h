@@ -21,6 +21,7 @@
 #include "app/LibraryBrowser.h"
 #include "app/Pickers.h"
 #include "app/PhoneSheet.h"
+#include "app/FirstLoad.h"
 #include "app/ShellGeometry.h"
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
@@ -408,6 +409,25 @@ private:
     float displayScaleOverride_ = 0.0f;  // UI tests (display_scale): the display's content scale, 0 = the real one
     struct TouchDisplay { int w = 0, h = 0; } touchDisplay_; // UI tests (touch_display): an Android screen's pixel size (0 = not faked)
     bool phoneCards() const;        // a touch layout in a phone-sized window: the first-run cards are a sheet (PhoneSheet.h)
+    bool sheetCards() const;        // the modal cards (membership, What's New, appeal) as a sheet: a phone, or any touch screen held upright (FirstLoad.h)
+    // The first-load pop-ups, one at a time in one place (FirstLoad.h, PanelFirstLoad.cpp): the welcome, then the notes along the
+    // bottom of the view in a fixed order, then the full and small membership cards.
+    FirstLoadState firstLoadState() const;      // what is on screen and what waits, this frame
+    void tickFirstLoad();                       // every frame (drawSupportUi): whose turn it is, and the beat between two notes
+    bool noteTurn(FirstLoadNote n) const { return firstLoadTurn_ == n; }
+    bool firstLoadNotesPending() const;         // a note is still to come (the membership cards wait for them)
+    CanvasRect noteRoom() const;                // the 3D view inside the safe area (a phone: the whole safe area)
+    bool beginNote(const char* name, FirstLoadNote which, float logicalW, ImGuiWindowFlags extra, bool* open = nullptr, float bgAlpha = 0.96f); // bgAlpha < 0: the role surface's own
+    void endNote();                             // End() of a beginNote, restoring its font scale and styles
+    void noteBox(const char* id);               // files the current window's rect for the tests' placement checks
+    struct NoteBox { std::string id; ImVec4 rect; int frame = 0; };
+    std::vector<NoteBox> noteBoxes_;
+    FirstLoadNote firstLoadTurn_ = FirstLoadNote::None;
+    FirstLoadNote firstLoadLast_ = FirstLoadNote::None;
+    double firstLoadBeatUntil_ = 0.0;
+    float noteTextScale_ = 1.0f;                // the current note's own text boost
+    float noteFit_ = 1.0f, noteMaxH_ = 0.0f;    // a note taller than its room shrinks its text until it fits (endNote)
+    std::string noteFitFor_;
     int drawPhoneSheet(const PhoneSheet& sheet); // PanelPhoneSheet.cpp: kPhoneSheetNone, kPhoneSheetClose or the footer button pressed
     bool touchLayout() const;       // fingers are the pointer: Android, iPad, or a UI test faking a touch screen (touch_display): dismiss controls get 44 px hit areas (ui::DismissHit)
     bool touchSizeControls() const; // fingers (Android, or touch_display in a test): the welcome's size row and View > Interface size
