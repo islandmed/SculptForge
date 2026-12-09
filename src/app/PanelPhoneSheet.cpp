@@ -53,7 +53,8 @@ int App::drawPhoneSheet(const PhoneSheet& sheet) {
     const float sheetW = std::min(safe.w - 2.0f * m, 640.0f * s), sheetH = std::min(safe.h - 2.0f * m, 760.0f * s);
     const ImVec2 r0(safe.x + (safe.w - sheetW) * 0.5f, safe.y + (safe.h - sheetH) * 0.5f);
     const ImVec2 r1(r0.x + sheetW, r0.y + sheetH);
-    const float boost = firstLoadTextBoost(touchLayout(), s); // (fingers: the text reads at arm's length)
+    // (fingers: the text reads at arm's length; a phone is at its own, larger scale already and has no room to spare: tablets only)
+    const float boost = std::min(safe.w, safe.h) >= 600.0f ? firstLoadTextBoost(touchLayout(), s) : 1.0f;
     if (boost != 1.0f) ImGui::SetWindowFontScale(boost);
     const float rounding = 14.0f * s, innerW = r1.x - r0.x - 2.0f * pad;
     dl->AddRectFilled(ImVec2(0, 0), view, IM_COL32(6, 6, 8, 204));

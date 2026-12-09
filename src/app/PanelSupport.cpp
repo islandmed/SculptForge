@@ -400,7 +400,7 @@ void App::drawSupportUi() {
         // (a tablet is a sheet too, either way up: its content is taller than the 3D view between the bars at the touch text size, and a
         // finger can't scroll a window that only drags to move; a touch laptop with a mouse keeps its window: touchLayout is the tablet)
         const bool sheet = touchScreen && (std::min(safe.w, safe.h) < 600.0f * uiScale_ || safe.w < safe.h || touchLayout());
-        const float boost = firstLoadTextBoost(touchScreen, uiScale_); // (fingers: the text reads at arm's length)
+        const float boost = std::min(safe.w, safe.h) >= 600.0f ? firstLoadTextBoost(touchScreen, uiScale_) : 1.0f; // (tablets: the text reads at arm's length; a phone is at its own scale)
         const float want = 500.0f * uiScale_ * boost;                   // (the window's own width)
         CanvasRect room = safe;
         if (!sheet && c.w >= want + margin) { // (the 3D view between the shelves, inside the safe area)

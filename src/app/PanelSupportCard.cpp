@@ -248,9 +248,15 @@ void App::drawSupportCard() {
             ImGui::PopStyleColor();
             ImGui::Spacing();
             ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
-            ImGui::TextColored(theme::accentHover, "%s", yearly ? "Member  $48 / year" : "Member  $5 / month");
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::accentHover);
+            ImGui::TextWrapped("%s", yearly ? "Member  $48 / year" : "Member  $5 / month"); // (wrapped: at a finger's text size a line can pass the edge)
+            ImGui::PopStyleColor();
             ImGui::PopFont();
-            if (yearly) ImGui::TextDisabled("%s", "$4 a month, billed yearly");
+            if (yearly) {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", "$4 a month, billed yearly");
+                ImGui::PopStyleColor();
+            }
             for (const char* perk : {tr("Member Requests: one a month, built first, credited to you"),
                                      tr("The monthly feature vote: pick what we build next"), tr("The members' channel on Discord"),
                                      tr("Your name in the credits, in the app and on the website")}) {
@@ -259,7 +265,7 @@ void App::drawSupportCard() {
             }
             ImGui::Spacing();
             ImGui::PushFont(boldFont() ? boldFont() : ImGui::GetFont());
-            ImGui::TextUnformatted(std::string("Studio  Quote").c_str()); // (the card's words are English as painted)
+            ImGui::TextWrapped("%s", "Studio  Quote"); // (the card's words are English as painted)
             ImGui::PopFont();
             ImGui::TextWrapped("%s", "One quote for the whole studio: any number of artists, each with everything in Member");
             studio = ImGui::Button(std::string("Get a quote##card.studio").c_str(), ImVec2(0.0f, rowH));
