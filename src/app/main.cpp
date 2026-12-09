@@ -69,6 +69,9 @@ void usage() {
         "  --run \"<commands>\"     Run commands at start-up (see sculptforge-cli --list)\n"
         "  --render out.png         Render headless and exit (thumbnails, review sheets)\n"
         "  --turntable N            With --render: N frames around the model (out_000.png ...)\n"
+        "  --still-samples N        With --render: Still Render, N frames added up (clean edges, soft shadows from the\n"
+        "                           environment light; out.exr writes an EXR). --still-lights K, --still-shadows S, --still-dof\n"
+        "                           (--still-aperture A, --still-focus F). Pair with --run \"viewport_shading mode=pbr\"\n"
         "  --size WxH               Render size (default 1024x1024)\n"
         "  --measure-idle S         Sit idle, print the frames drawn per second over S seconds, exit\n"
         "                           (SF_CONTINUOUS_REDRAW=1 draws every frame, as before 0.9.5)\n"
@@ -314,6 +317,12 @@ static int runMain(int argc, char** argv) {
         else if (a == "--run") options.script += next() + "\n";
         else if (a == "--render") options.renderPath = next();
         else if (a == "--turntable") options.turntable = std::atoi(next().c_str());
+        else if (a == "--still-samples") options.stillSamples = std::atoi(next().c_str());
+        else if (a == "--still-lights") options.stillLights = std::atoi(next().c_str());
+        else if (a == "--still-shadows") options.stillShadows = float(std::atof(next().c_str()));
+        else if (a == "--still-dof") options.stillDof = true;
+        else if (a == "--still-aperture") options.stillAperture = float(std::atof(next().c_str()));
+        else if (a == "--still-focus") options.stillFocus = float(std::atof(next().c_str()));
         else if (a == "--size") sizeGiven = std::sscanf(next().c_str(), "%dx%d", &options.width, &options.height) == 2;
         else if (a == "--view") std::sscanf(next().c_str(), "%f,%f", &options.yawDegrees, &options.pitchDegrees);
         else if (a == "--zoom") options.zoom = std::max(0.05f, float(std::atof(next().c_str())));

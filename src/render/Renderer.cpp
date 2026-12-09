@@ -1860,6 +1860,7 @@ size_t Renderer::gpuBytes() const {
 void Renderer::shutdown() {
     screenPass_.release();
     occlusion_.release();
+    stillRelease();
     for (auto& s : slots_) freeSlot(s);
     for (Staging& st : persist_) {
         if (st.fence) gl::DeleteSync(st.fence);
