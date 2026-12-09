@@ -115,6 +115,7 @@ struct QRemeshStats {
     size_t guides = 0;           // QRemesh Guides used
     size_t guidesSkipped = 0;    // guides left out: mostly off the surface (the Part moved since)
     double seconds = 0;
+    bool targetNotClean = false; // a raised target hit kQRemeshRaiseCap without a layout that passed the check (the best of the tries is the last)
     int targetAsked = 0, targetUsed = 0; // Target Quads as asked and as used (higher when a very low target did not make a clean layout)
     QRemeshMethod method = QRemeshMethod::V2;
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method

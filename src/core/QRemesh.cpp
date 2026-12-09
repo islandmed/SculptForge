@@ -2659,7 +2659,8 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             return false;
         }
         const bool last = target >= kQRemeshRaiseCap;
-        if ((ok && lowTargetResultIsClean(source, sourceClosed, result, target, st.quality)) || last) {
+        const bool clean = ok && lowTargetResultIsClean(source, sourceClosed, result, target, st.quality);
+        if (clean || last) {
             if (!ok) {
                 error = err;
                 return false;
@@ -2669,6 +2670,7 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
                 *stats = st;
                 stats->targetAsked = asked;
                 stats->targetUsed = target;
+                stats->targetNotClean = !clean;
                 stats->seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
             }
             return true;

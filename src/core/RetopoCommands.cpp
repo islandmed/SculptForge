@@ -68,7 +68,10 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
             std::snprintf(s, sizeof s, "; mirrored across %c", axis);
         sym = s;
     }
-    if (st.targetUsed > st.targetAsked && st.targetAsked > 0)
+    if (st.targetNotClean && st.targetAsked > 0)
+        sym += "; Target Quads " + std::to_string(st.targetAsked) + ": no cleaner layout found up to a Target of " + std::to_string(st.targetUsed) +
+               ", this is the last try (a shape this complex needs a higher target)";
+    else if (st.targetUsed > st.targetAsked && st.targetAsked > 0)
         sym += "; Target Quads " + std::to_string(st.targetAsked) + " raised to " + std::to_string(st.targetUsed) +
                " (this shape needs about that many quads for a clean layout)";
     if (st.fusedPieces) sym += "; fused " + std::to_string(st.fusedPieces) + " overlapping pieces into one surface first";

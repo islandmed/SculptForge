@@ -171,7 +171,7 @@ TEST(quad_remesh_invariant_low_target_floor) {
     const Result h = remeshLow(headBlockout(), 20, 0);
     CHECK(h.ok && h.st.targetAsked == 20 && h.st.targetUsed > 20);
     const Result f = remeshLow(headFilled(), 40, 0); // artist-qa: 40 once passed as a pointed mask 21% off the sculpt
-    CHECK(f.ok && f.st.targetUsed > 40 && f.st.quality.hausdorff <= kQRemeshLowMaxDistance);
+    CHECK(f.ok && f.st.targetUsed > 40 && !f.st.targetNotClean && f.st.quality.hausdorff <= kQRemeshLowMaxDistance);
     CommandRegistry reg;
     Document doc;
     reg.execute(doc, "new_head", {});
