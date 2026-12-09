@@ -197,6 +197,7 @@
     "libraryAtStartup": true,
     "startupSplash": true,
     "fixImportWinding": true,
+    "transferAutoScale": true,
     "libraryFolder": "",
     "cameraNotch": 0,
     "orbitLock": "free",

@@ -29,6 +29,7 @@
 #include "core/Masking.h"
 #include "core/Backdrop.h"
 #include "core/CloseHoles.h"
+#include "core/ShapeTransfer.h"
 #include "core/EdgeLoopInsert.h"
 #include "core/Cut.h"
 #include "core/Multires.h"
@@ -1063,6 +1064,7 @@ CommandRegistry::CommandRegistry() {
     registerMaskingCommands(*this);
     registerCutCommands(*this); // cut (core/Cut.h)
     registerCloseHolesCommands(*this); // close_holes (core/CloseHoles.h)
+    registerShapeTransferCommands(*this); // part_transfer_shape (core/ShapeTransfer.h)
     registerEdgeLoopCommands(*this);   // edge_loop (core/EdgeLoopInsert.h)
     registerBackdropCommands(*this);   // remove_flat_background (core/Backdrop.h)
     registerFaceGroupCommands(*this);

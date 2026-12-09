@@ -5227,6 +5227,13 @@ constexpr Entry kItalian[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Adatta luminosità alla vista"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Le ombre tolgono luce, quindi un'immagine fissa è più scura della vista. Attivo: la luminosità viene aumentata in modo che l'immagine corrisponda in media a ciò che mostra la vista. Disattivo: esattamente come la lasciano le ombre."},
+    {"Auto-scale", "Scala automatica"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "Scala il dettaglio della sorgente alla dimensione di questa Parte, misurata attorno all'area non mascherata"},
+    {"Take the shape of:", "Prendi la forma di:"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "L'area non mascherata della Parte attiva prende la forma della Parte più vicina con gli stessi vertici e triangoli (una copia, un morph, un prima/dopo: Trasferisci forma da Parte... nel pannello Parti sceglie quale), fusa con dolcezza nella superficie mascherata, che resta esattamente com'è. Un solo passo di annullamento."},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "L'area non mascherata prende la forma di un'altra Parte con gli stessi vertici e triangoli (una copia, un morph, un prima/dopo), fusa con dolcezza nella superficie mascherata, che resta esattamente com'è. Un solo passo di annullamento"},
+    {"Transfer Shape", "Trasferisci forma"},
+    {"Transfer shape from Part...", "Trasferisci forma da Parte..."},
 };
 
 } // namespace

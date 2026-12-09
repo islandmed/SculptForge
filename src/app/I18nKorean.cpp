@@ -7894,6 +7894,13 @@ constexpr Entry kKorean[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "뷰 밝기에 맞추기"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "그림자가 빛을 줄이므로 정지 이미지는 뷰보다 어둡습니다. 켜짐: 이미지의 평균 밝기가 뷰에 표시되는 것과 같아지도록 밝기를 높입니다. 꺼짐: 그림자가 남긴 상태 그대로 둡니다."},
+    {"Auto-scale", "자동 크기 조정"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "소스의 디테일을 마스크 없는 영역 주변에서 측정한 이 파트의 크기에 맞춥니다"},
+    {"Take the shape of:", "다음의 형태 가져오기:"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "활성 파트의 마스크 없는 영역이 같은 정점과 삼각형을 가진 가장 가까운 파트(복사본, 모프, 전/후)의 형태를 가져오고, 그대로 유지되는 마스크된 표면에 부드럽게 섞입니다. 파트 패널의 파트에서 형태 전달...로 어느 파트인지 고릅니다. 실행 취소 한 단계."},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "마스크 없는 영역이 같은 정점과 삼각형을 가진 다른 파트(복사본, 모프, 전/후)의 형태를 가져오고, 그대로 유지되는 마스크된 표면에 부드럽게 섞입니다. 실행 취소 한 단계"},
+    {"Transfer Shape", "형태 전달"},
+    {"Transfer shape from Part...", "파트에서 형태 전달..."},
 };
 
 } // namespace

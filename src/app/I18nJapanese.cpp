@@ -8761,6 +8761,13 @@ constexpr Entry kJapanese[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "ビューの明るさに合わせる"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "影によって光が減るため、静止画はビューより暗くなります。オン：画像の平均がビューの表示に合うよう明るさを持ち上げます。オフ：影がかかったままの状態にします。"},
+    {"Auto-scale", "自動スケール"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "ソースのディテールを、マスクされていない領域の周りで測ったこのパーツのサイズに合わせます"},
+    {"Take the shape of:", "この形を取り込む:"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "アクティブなパーツのマスクされていない領域が、同じ頂点と三角形を持つ最も近いパーツ(コピー、モーフ、前/後)の形になり、そのままのマスクされた面へなめらかにつながります。どれを使うかはパーツパネルの「パーツから形を転送...」で選びます。元に戻すは1ステップ。"},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "マスクされていない領域が、同じ頂点と三角形を持つ別のパーツ(コピー、モーフ、前/後)の形になり、そのままのマスクされた面へなめらかにつながります。元に戻すは1ステップ"},
+    {"Transfer Shape", "形を転送"},
+    {"Transfer shape from Part...", "パーツから形を転送..."},
 };
 
 } // namespace

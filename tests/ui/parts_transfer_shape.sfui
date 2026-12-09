@@ -1,0 +1,52 @@
+# Transfer shape from Part...: the unmasked area takes the shape of a copy, the masked area stays, one undo step; a Part that is
+# not the same mesh is refused with the reason.
+run new_sphere subdivisions=4 ; part_rename to=Body
+run part_duplicate ; part_rename to=After ; deform_scale amount=50 axes=y
+run part_select name=Body
+remember mesh_height h
+expect "Parts/Transfer shape from Part..."
+
+# Nothing masked: the whole Part takes the taller shape. One Ctrl+Z puts it back.
+click "Parts/Transfer shape from Part..."
+shot transfer-popup
+click "Parts/After##transfer from After"
+expect_status took the shape of After
+expect_value mesh_height > $h
+key ctrl+z
+expect_value mesh_height == $h
+
+# The bottom half masked: only the top follows (and nothing masked moves).
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+click "Parts/Transfer shape from Part..."
+click "Parts/Auto-scale##transfer"
+click "Parts/Auto-scale##transfer"
+click "Parts/After##transfer from After"
+expect_status took the shape of After
+shot transfer-masked
+key ctrl+z
+expect_value mesh_height == $h
+run mask_clear
+
+# A Part that is not the same mesh is refused and says why (the popup lists it greyed).
+run part_append type=sphere ; part_rename to=Other
+run part_select name=Body
+run_fails part_transfer_shape source=Other
+expect_status different vertex counts
+expect_value mesh_height == $h
+run_fails part_transfer_shape source=Body
+expect_status Part itself
+
+# A big Part solves on a worker (progress, Cancel), and the result lands as one undo step.
+run part_select name=After ; part_delete
+run part_select name=Other ; part_delete
+run new_sphere subdivisions=7 ; part_rename to=Big
+run part_duplicate ; part_rename to=BigAfter ; deform_scale amount=50 axes=y
+run part_select name=Big
+remember mesh_height big
+run mask_rect x0=-1 y0=0 x1=1 y1=1
+run part_transfer_shape source=BigAfter
+wait_value shape_transfer_running == 0 60
+expect_status took the shape of BigAfter
+expect_value mesh_height > $big
+key ctrl+z
+expect_value mesh_height == $big

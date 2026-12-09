@@ -36,6 +36,7 @@ struct UiPrefs {
     float uiScale = 0.0f;       // 0 = follow the display (Automatic); 0.7-3.0 otherwise, applied live (UiScale.h)
     DisplayScales uiScaleByDisplay; // the choice per monitor the window has been on (displayScaleKey): wins over uiScale there
     bool libraryAtStartup = true;
+    bool transferAutoScale = true; // Parts > Transfer shape: scale the source's detail to the target's size (Auto-scale)
     bool fixImportWinding = true; // opening a model turns mixed triangle windings to one per piece (off: as in the file)
     bool startupSplash = true;  // the logo while a slow start-up runs (read early from ui.json: StartupSplash.h)
     std::string libraryFolder;  // "" = Documents/SculptForge

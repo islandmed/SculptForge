@@ -8747,6 +8747,13 @@ constexpr Entry kRussian[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Выровнять яркость по виду"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Тени забирают свет, поэтому статичное изображение темнее вида. Вкл.: яркость повышается так, чтобы в среднем изображение соответствовало тому, что показывает вид. Выкл.: точно так, как его оставляют тени."},
+    {"Auto-scale", "Автомасштаб"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "Масштабирует детали источника под размер этой Части, измеряя вокруг области без маски"},
+    {"Take the shape of:", "Взять форму:"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "Область без маски у активной Части принимает форму ближайшей Части с теми же вершинами и треугольниками (копия, морф, до/после: «Перенести форму из Части...» на панели Частей выбирает, какую), плавно переходя в замаскированную поверхность, которая остаётся ровно как есть. Один шаг отмены."},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "Область без маски принимает форму другой Части с теми же вершинами и треугольниками (копия, морф, до/после), плавно переходя в замаскированную поверхность, которая остаётся ровно как есть. Один шаг отмены"},
+    {"Transfer Shape", "Перенести форму"},
+    {"Transfer shape from Part...", "Перенести форму из Части..."},
 };
 
 } // namespace

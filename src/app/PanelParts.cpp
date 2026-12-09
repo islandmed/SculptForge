@@ -16,6 +16,8 @@
 #include "app/Ui.h"
 #include <IconsLucide.h>
 #include "core/CutterPresets.h"
+#include "core/Deform.h"
+#include "core/PerfTrace.h"
 #include "core/FigurePose.h"
 #include "core/Units.h"
 #include "core/Multires.h"
@@ -939,6 +941,7 @@ void App::drawPartsContents() {
     }
     drawBooleanSection();
     drawArraySection();
+    if (newerMenuRows()) drawTransferShapeSection();
     if (fontSmall_) ImGui::PushFont(fontSmall_);
     ImGui::TextDisabled("%s", tr("Alt+click a Part to select it"));
     if (fontSmall_) ImGui::PopFont();
@@ -1180,6 +1183,150 @@ void App::pollMakeBoolean() {
     clearLods();
     playingLayer_ = -1;
     updateTitle();
+}
+
+// Transfer Shape (core/ShapeTransfer.h) on a big Part: the input is gathered here (one pass over the vertices), the solve runs
+// on a worker with progress and a Cancel, and the Part is only changed if it is still what the job began with.
+CommandResult App::startShapeTransferCommand(const Args& args) {
+    if (shapeTransfer_) return {false, "Transfer Shape is already running"};
+    std::string error;
+    if (!canDeformActivePart(doc_, "Transfer Shape", error)) return {false, error};
+    const int si = shapeTransferSource(doc_, args, error);
+    if (si < 0) return {false, "Transfer Shape: " + error};
+    if (const std::string why = shapeTransferMismatch(doc_.mesh, doc_.partMesh(si)); !why.empty())
+        return {false, "Transfer Shape: " + why};
+    doc_.syncBvh();
+    auto input = std::make_shared<ShapeTransferInput>();
+    if (!buildShapeTransferInput(doc_.mesh, doc_.partMesh(si), *input, error)) return {false, "Transfer Shape: " + error};
+    commandResult_.reset();
+    auto job = std::make_unique<ShapeTransferJob>();
+    job->progress = std::make_shared<std::atomic<float>>(0.0f);
+    job->cancel = std::make_shared<std::atomic<bool>>(false);
+    job->result = std::make_shared<std::vector<glm::vec3>>();
+    job->stats = std::make_shared<ShapeTransferStats>();
+    job->error = std::make_shared<std::string>();
+    job->part = doc_.activePartInfo().id;
+    job->revision = doc_.undo.revision();
+    job->vertices = doc_.mesh.vertexCount();
+    job->source = doc_.parts[size_t(si)].name;
+    job->start = std::chrono::steady_clock::now();
+    std::promise<bool> promise;
+    job->done = promise.get_future();
+    ShapeTransferOptions options;
+    options.autoScale = argBool(args, "auto_scale", uiPrefs_.transferAutoScale);
+    // A detached thread on its own input (as Make Boolean Mesh): Cancel lets the job go at once and the thread stops at its
+    // next step; it owns what it reads and writes.
+    std::thread([promise = std::move(promise), input, options, progress = job->progress, cancel = job->cancel, result = job->result,
+                 stats = job->stats, error = job->error]() mutable {
+        ShapeTransferOptions o = options;
+        o.progress = progress.get();
+        o.cancel = cancel.get();
+        std::vector<glm::vec3> out;
+        ShapeTransferStats st;
+        const bool ok = solveShapeTransfer(*input, o, out, st, *error);
+        if (ok) *result = std::move(out);
+        *stats = st;
+        promise.set_value(ok);
+    }).detach();
+    shapeTransfer_ = std::move(job);
+    status_ = "Transfer Shape: solving " + std::to_string(input->freeVerts.size()) + " vertices in the background...";
+    return {true, status_};
+}
+
+void App::cancelShapeTransfer() {
+    if (!shapeTransfer_) return;
+    shapeTransfer_->cancel->store(true);
+    shapeTransfer_.reset();
+    status_ = "Transfer Shape cancelled";
+    commandResult_ = CommandResult{false, status_};
+    console_.print(Console::Kind::Error, status_);
+    console_.seenStatus(status_);
+}
+
+void App::pollShapeTransfer() {
+    if (!shapeTransfer_) return;
+    if (shapeTransfer_->done.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        status_ = "Transfer Shape: solving " + std::to_string(int(shapeTransfer_->progress->load() * 100.0f)) + "%";
+        return;
+    }
+    if (jobWaitsForStroke()) return; // (the result lands when the stroke ends)
+    const std::unique_ptr<ShapeTransferJob> job = std::move(shapeTransfer_);
+    auto finish = [&](bool ok, const std::string& message) {
+        status_ = message;
+        lastCommandOk_ = ok;
+        commandResult_ = CommandResult{ok, message};
+        console_.print(ok ? Console::Kind::Result : Console::Kind::Error, message);
+        console_.seenStatus(status_);
+        if (!ok) SDL_Log("part_transfer_shape failed: %s", message.c_str());
+    };
+    if (!job->done.get()) {
+        finish(false, "Transfer Shape: " + *job->error);
+        return;
+    }
+    // The Part must still be what it began with: any edit meanwhile makes the result stale, and the Part stays as it is.
+    if (doc_.activePartInfo().id != job->part || doc_.undo.revision() != job->revision || doc_.mesh.vertexCount() != job->vertices) {
+        finish(false, "Transfer Shape skipped: the Part changed while it was solving");
+        return;
+    }
+    const ShapeTransferStats& st = *job->stats;
+    const std::string perf = "part_transfer_shape: " + std::to_string(st.vertices) + " vertices, " + std::to_string(st.solved) +
+                             " solved, " + std::to_string(st.iterations) + " steps, " + std::to_string(int(st.ms)) + " ms (solve), " +
+                             std::to_string(int(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - job->start).count())) +
+                             " ms (with input)";
+    SDL_Log("%s", perf.c_str());
+    perftrace::line(perf);
+    const CommandResult r = commitShapeTransfer(doc_, *job->result, st, job->source);
+    finish(r.ok, r.message);
+    clearLods();
+    playingLayer_ = -1;
+    updateTitle();
+}
+
+// Parts > Transfer shape from Part...: the unmasked area of this Part takes the shape of another Part of the same mesh.
+void App::drawTransferShapeSection() {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    // Only while another Part has this one's vertex and triangle counts (a copy, a morph, a before/after): no row for everyone else.
+    bool candidate = false;
+    for (int i = 0; i < doc_.partCount() && !candidate; ++i)
+        candidate = i != doc_.activePart && doc_.partMesh(i).vertexCount() == doc_.mesh.vertexCount() &&
+                    doc_.partMesh(i).triangleCount() == doc_.mesh.triangleCount();
+    if (!candidate && !shapeTransfer_) return;
+    ImGui::BeginDisabled(doc_.mesh.triangleCount() == 0 || shapeTransfer_);
+    if (ImGui::Button(tr("Transfer shape from Part..."), ImVec2(-1, 0))) ImGui::OpenPopup("##transfer shape");
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr("The unmasked area takes the shape of another Part with the same vertices and "
+                                   "triangles (a copy, a morph, a before/after), blended smoothly into the "
+                                   "masked surface, which stays exactly as it is. One undo step"));
+    ui::PinControl("Transfer shape");
+    if (ImGui::BeginPopup("##transfer shape")) {
+        ui::Checkbox(tr("Auto-scale##transfer"), &uiPrefs_.transferAutoScale);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Scale the source's detail to this Part's size, measured around the unmasked area"));
+        ImGui::Separator();
+        ImGui::TextDisabled("%s", tr("Take the shape of:"));
+        for (int i = 0; i < doc_.partCount(); ++i) {
+            if (i == doc_.activePart) continue;
+            const std::string why = shapeTransferMismatch(doc_.mesh, doc_.partMesh(i));
+            ImGui::BeginDisabled(!why.empty());
+            const std::string label = doc_.parts[size_t(i)].name + "##transfer from " + doc_.parts[size_t(i)].name;
+            if (ImGui::Selectable(label.c_str())) {
+                runCommand("part_transfer_shape", {{"source", doc_.parts[size_t(i)].name}, {"auto_scale", uiPrefs_.transferAutoScale}});
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndDisabled();
+            if (!why.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", why.c_str());
+        }
+        ImGui::EndPopup();
+    }
+    if (shapeTransfer_) { // the solve on its worker: how far it is, and a way out
+        const float done = shapeTransfer_->progress->load();
+        char percent[16];
+        std::snprintf(percent, sizeof percent, "%d%%", int(done * 100.0f));
+        ImGui::ProgressBar(done, ImVec2(ImGui::GetContentRegionAvail().x * 0.6f, 0), percent);
+        ImGui::SameLine(0.0f, style.ItemSpacing.x);
+        if (ImGui::Button(tr("Cancel##shapetransfer"), ImVec2(-1, 0))) cancelShapeTransfer();
+    }
 }
 
 // Boolean (core/PartBoolean.h): Make Boolean Mesh with its options, and the live preview's switch and state.

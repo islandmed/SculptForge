@@ -123,6 +123,7 @@ Json toJson(const UiPrefs& p) {
     j.set("libraryAtStartup", p.libraryAtStartup);
     j.set("startupSplash", p.startupSplash);
     j.set("fixImportWinding", p.fixImportWinding);
+    j.set("transferAutoScale", p.transferAutoScale);
     j.set("libraryFolder", p.libraryFolder);
     j.set("cameraNotch", double(p.cameraNotch));
     j.set("orbitLock", std::string(orbitLockName(p.orbitLock)));
@@ -284,6 +285,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.libraryAtStartup = j["libraryAtStartup"].asBool(p.libraryAtStartup);
     p.startupSplash = j["startupSplash"].asBool(p.startupSplash);
     p.fixImportWinding = j["fixImportWinding"].asBool(p.fixImportWinding);
+    p.transferAutoScale = j["transferAutoScale"].asBool(p.transferAutoScale);
     if (j["libraryFolder"].isString()) p.libraryFolder = j["libraryFolder"].asString();
     p.cameraNotch = std::clamp(int(j["cameraNotch"].asNumber(p.cameraNotch)), 0, 2);
     if (j["turntable"].asBool(false)) p.orbitLock = 1;
@@ -694,6 +696,22 @@ void App::initActions() {
         [this] { return booleanPartIndices(doc_).size() >= 2; },
         "Combine the shown Parts with a Boolean (Add, Subtract or Intersect, set in the Parts list) into a new Part, in "
         "list order. They stay as they are, hidden. One undo step.");
+    // The Part below, else the nearest other Part with the same vertices and triangles (the panel's button asks which).
+    auto transferSource = [this]() -> int {
+        for (int d = 1; d < doc_.partCount(); ++d)
+            for (int i : {doc_.activePart + d, doc_.activePart - d})
+                if (i >= 0 && i < doc_.partCount() && shapeTransferMismatch(doc_.mesh, doc_.partMesh(i)).empty()) return i;
+        return -1;
+    };
+    add("part.transfer_shape", "Transfer Shape", "Tool > Parts", nullptr,
+        [this, transferSource] {
+            if (const int i = transferSource(); i >= 0)
+                runCommand("part_transfer_shape", {{"source", doc_.parts[size_t(i)].name}, {"auto_scale", uiPrefs_.transferAutoScale}});
+        },
+        nullptr, "part_transfer_shape", nullptr, [this, transferSource] { return doc_.partCount() > 1 && transferSource() >= 0; },
+        "The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a "
+        "copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into "
+        "the masked surface, which stays exactly as it is. One undo step.");
     add("part.split_hidden", "Split Hidden", "Tool > Parts", nullptr, [this] { runCommand("part_split_hidden"); }, nullptr,
         "part_split_hidden", nullptr, [this] { return doc_.mesh.hasHidden(); },
         "Move the hidden triangles of the active Part into a new Part just below it, shown. One undo step.");

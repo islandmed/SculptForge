@@ -473,6 +473,31 @@ layers carry over to both sides.
 its base (undo brings the levels back). To delete instead of split, use **Remove Hidden** or **Delete masked** in
 **Tool > Visibility**.
 
+## Transfer shape
+
+**Transfer shape from Part...** (**Tool > Parts**, below Arrays) brings the shape of one Part onto another and keeps
+exactly what you mask. Use it to move a sculpt between two versions of the same mesh: a pose or a sculpt pass made on a
+duplicate goes back onto the original, one area at a time; a before and after are mixed (the nose from today, the cheeks
+from yesterday); a morph target is laid onto a Part.
+
+1. Have two Parts of the **same mesh**: a duplicate, a morph, a before and after (same vertices, same triangles). Select the Part that should change.
+2. **Mask what must stay** (see [Masking](masking.md)). The unmasked area takes the shape of the other Part. A soft mask is a soft blend: the shape changes gradually across it, with no ridge.
+3. Click **Transfer shape from Part...** (the row shows while another Part has this one's vertex and triangle counts) and pick the source. Parts that are not the same mesh are listed greyed, and the tooltip says why (different vertex count, different triangles).
+4. The unmasked area takes the source's shape, blended smoothly into the masked surface. **One undo step.**
+
+| Setting | What it does |
+|---|---|
+| **Auto-scale** (in the source list) | On by default, and remembered. The source's detail is scaled by the ratio of the two Parts' sizes, measured around the unmasked area, so a copy sculpted at another size still lands at this Part's size. Off: the source's detail is taken as it is |
+| Hidden faces | stay as they are, like the mask |
+
+**How it works.** It copies the shape of the surface (how each point sits among its neighbours: curvature and detail), not
+the positions, and solves the unmasked area with the masked surface held in place (differential-coordinate surface
+editing). Only the unmasked area is solved, so a small area on a dense mesh stays fast; big Parts solve in the
+background with a progress bar and **Cancel**. Masked vertices never move, not by a hair. With nothing masked the whole Part takes the source's
+shape (positions follow this Part's centre). An area that already has the source's shape is left alone, and the message says so.
+It works on a Part with sculpt layers (the change lands in the active layer) and does not change symmetry settings.
+A Part that is a Forge Sphere Part, a Tube or has a micro level must be baked first.
+
 ## Extract a shell
 
 **Make Shell**, in **Tool > Parts > Extract**, makes a new Part from the masked part of the active one: a helmet from the
@@ -634,6 +659,7 @@ used.
 | `part_merge_down` / `part_merge_visible` | Merge |
 | `part_split_groups` / `part_split_parts` | Split |
 | `part_split_hidden` / `part_split_masked` / `part_split_unmasked` | Split off into a new Part (undoable; `keep=true` copies and leaves the source as it is) |
+| `part_transfer_shape source=Sculpt-2` | Transfer shape (undoable): the unmasked area takes the shape of Part `source` (or `source_index=`); `auto_scale=false` takes its detail as it is; refuses a source that is not the same mesh and says why |
 | `part_shading mode=flat` | Shade a Part `default` (as the scene), `smooth` or `flat` |
 | `part_glass preset=glass` | Make a Part `water`, `glass` or `diamond` (`none`: ordinary again); `transmission=`, `ior=`, `tint=`, `depth=`, `roughness=` set the look |
 | `material_recipe name=frosted_glass` | Lay a glass look from a Material Recipe: `clear_glass`, `water`, `diamond`, `frosted_glass` |

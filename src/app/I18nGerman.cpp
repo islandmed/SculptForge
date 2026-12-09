@@ -8873,6 +8873,13 @@ constexpr Entry kGerman[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Helligkeit an Ansicht angleichen"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Schatten nehmen Licht weg, daher ist ein Standbild dunkler als die Ansicht. Ein: Die Helligkeit wird angehoben, sodass das Bild im Durchschnitt dem entspricht, was die Ansicht zeigt. Aus: genau so, wie die Schatten es belassen."},
+    {"Auto-scale", "Auto-Skalierung"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "Skaliert das Detail der Quelle auf die Größe dieses Teils, gemessen um den unmaskierten Bereich"},
+    {"Take the shape of:", "Form übernehmen von:"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "Der unmaskierte Bereich des aktiven Teils übernimmt die Form des nächsten Teils mit denselben Punkten und Dreiecken (eine Kopie, ein Morph, ein Vorher/Nachher; Form übertragen von Teil... im Teile-Panel wählt aus), weich in die maskierte Oberfläche überblendet, die genau so bleibt, wie sie ist. Ein Rückgängig-Schritt."},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "Der unmaskierte Bereich übernimmt die Form eines anderen Teils mit denselben Punkten und Dreiecken (eine Kopie, ein Morph, ein Vorher/Nachher), weich in die maskierte Oberfläche überblendet, die genau so bleibt, wie sie ist. Ein Rückgängig-Schritt"},
+    {"Transfer Shape", "Form übertragen"},
+    {"Transfer shape from Part...", "Form übertragen von Teil..."},
 };
 
 } // namespace

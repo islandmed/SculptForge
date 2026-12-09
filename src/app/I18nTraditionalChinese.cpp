@@ -7539,6 +7539,13 @@ constexpr Entry kTraditionalChinese[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "符合視圖亮度"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "陰影會減少光線，因此靜態影像會比視圖更暗。開啟：提升亮度，使影像的平均亮度與視圖所顯示的一致。關閉：完全保留陰影呈現出的原樣。"},
+    {"Auto-scale", "自動縮放"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "將來源的細節縮放到此部件的大小，以未遮罩區域周圍測量"},
+    {"Take the shape of:", "取用其形狀："},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "作用中部件的未遮罩區域取用最近的、頂點和三角形相同的部件（副本、變形、前後版本）的形狀，並平滑融入保持原樣的遮罩表面。用部件面板的「從部件轉移形狀...」選擇來源。一步復原。"},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "未遮罩區域取用另一個頂點和三角形相同的部件（副本、變形、前後版本）的形狀，並平滑融入保持原樣的遮罩表面。一步復原"},
+    {"Transfer Shape", "轉移形狀"},
+    {"Transfer shape from Part...", "從部件轉移形狀..."},
 };
 
 } // namespace

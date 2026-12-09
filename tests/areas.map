@@ -28,6 +28,7 @@ ui_e2e_cloth_*              cloth
 ui_e2e_extract_*            mesh
 ui_e2e_curves_*             mesh
 ui_e2e_voxel_*              mesh
+ui_parts_transfer_shape*    mesh
 ui_e2e_dynamic_*            mesh
 ui_e2e_parts_*              mesh
 ui_e2e_export_*             io
@@ -285,6 +286,7 @@ test_render_clusters        render
 test_video_drivers          render
 test_space_camera           render
 test_close_holes            mesh
+test_shape_transfer         mesh
 test_poly_span              mesh
 test_poly_bevel             mesh
 test_poly_inset             mesh
@@ -457,6 +459,7 @@ src/core/Arrangement*              mesh
 src/core/MeshBoolean*              mesh
 src/core/PartBoolean*              mesh
 src/core/CloseHoles*               mesh
+src/core/ShapeTransfer*            mesh
 src/core/PolySpan*                 mesh
 src/core/PolyBevel*                mesh
 src/core/Tube*                     mesh

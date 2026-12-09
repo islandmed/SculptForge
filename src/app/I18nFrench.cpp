@@ -8993,6 +8993,13 @@ constexpr Entry kFrench[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Même luminosité que la vue"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Les ombres retirent de la lumière, donc une image fixe est plus sombre que la vue. Activé : la luminosité est relevée pour que l'image corresponde en moyenne à ce qu'affiche la vue. Désactivé : exactement telle que les ombres la laissent."},
+    {"Auto-scale", "Échelle auto"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "Met le détail de la source à l'échelle de cette Partie, mesurée autour de la zone non masquée"},
+    {"Take the shape of:", "Prendre la forme de :"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "La zone non masquée de la Partie active prend la forme de la Partie la plus proche qui a les mêmes sommets et triangles (une copie, un morph, un avant/après : Transférer la forme depuis une Partie... dans le panneau Parties choisit laquelle), fondue en douceur dans la surface masquée, qui reste exactement telle quelle. Une seule étape d'annulation."},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "La zone non masquée prend la forme d'une autre Partie qui a les mêmes sommets et triangles (une copie, un morph, un avant/après), fondue en douceur dans la surface masquée, qui reste exactement telle quelle. Une seule étape d'annulation"},
+    {"Transfer Shape", "Transférer la forme"},
+    {"Transfer shape from Part...", "Transférer la forme depuis une Partie..."},
 };
 
 } // namespace

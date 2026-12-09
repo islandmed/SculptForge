@@ -813,6 +813,7 @@ int App::runUiTest(int w, int h, int fps) {
         if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp)
         pollAutoUv();
         pollMakeBoolean();
+        pollShapeTransfer();
         pollDrape(); // (PanelDrape.cpp)
         pollUvEditor();
         pollBake();
@@ -1079,6 +1080,7 @@ int App::runRecording() {
         if (outsideIn) pollUnreal();
         pollAutoUv();
         pollMakeBoolean();
+        pollShapeTransfer();
         pollDrape(); // (PanelDrape.cpp)
         pollUvEditor();
         pollBake();
@@ -1165,7 +1167,7 @@ void wakeMainLoop() {
 bool App::backgroundBusy() const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
     return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
-           running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
+           running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ || shapeTransfer_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
 }
@@ -1670,6 +1672,7 @@ int App::run() {
             if (outsideIn) pollAiLink(); // live mode (PanelAiLink.cpp): an AI tool's next step
             pollAutoUv();
             pollMakeBoolean();
+            pollShapeTransfer();
             pollDrape();
         pollDrape(); // (PanelDrape.cpp)
             pollUvEditor();
@@ -4116,9 +4119,12 @@ void App::runCommand(const std::string& name, const Args& args) {
     const bool generates = (name == "image_to_3d" || name == "text_to_3d") && macros_.runDepth == 0 && commands_.find(name);
     // Make Boolean Mesh with a blend: a worker with progress and Cancel (PanelParts.cpp); a sharp one stays synchronous.
     const bool makesBlended = name == "make_boolean_mesh" && macros_.runDepth == 0 && booleanMakeBlends();
+    // Transfer Shape on a big Part: a worker with progress and Cancel (PanelParts.cpp); a small one stays synchronous.
+    const bool transfersBig = name == "part_transfer_shape" && macros_.runDepth == 0 && doc_.mesh.vertexCount() >= 150000;
     CommandResult r = name == "uv_auto" && macros_.runDepth == 0 ? startAutoUvCommand(args)
                       : generates                               ? startGenerateCommand(name, args)
                       : makesBlended                            ? startMakeBooleanCommand(args)
+                      : transfersBig                            ? startShapeTransferCommand(args)
                                                                 : commands_.execute(doc_, name, withUnit.empty() ? args : withUnit);
     if (perftrace::on()) { // a command that held up the frames (remesh, Add Level, micro, open...)
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - commandStart).count();

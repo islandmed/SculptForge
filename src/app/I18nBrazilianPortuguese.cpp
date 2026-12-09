@@ -5227,6 +5227,13 @@ constexpr Entry kPortuguese[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Igualar ao brilho da vista"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "As sombras tiram luz, então uma imagem fixa fica mais escura que a vista. Ativado: o brilho é elevado para que a média da imagem corresponda ao que a vista mostra. Desativado: exatamente como as sombras a deixam."},
+    {"Auto-scale", "Escala automática"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "Ajusta o detalhe da fonte ao tamanho desta Parte, medido em volta da área sem máscara"},
+    {"Take the shape of:", "Pegar a forma de:"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "A área sem máscara da Parte ativa pega a forma da Parte mais próxima com os mesmos vértices e triângulos (uma cópia, um morph, um antes/depois: Transferir forma da Parte... no painel Partes escolhe qual), misturada suavemente à superfície com máscara, que fica exatamente como está. Um passo de desfazer."},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "A área sem máscara pega a forma de outra Parte com os mesmos vértices e triângulos (uma cópia, um morph, um antes/depois), misturada suavemente à superfície com máscara, que fica exatamente como está. Um passo de desfazer"},
+    {"Transfer Shape", "Transferir forma"},
+    {"Transfer shape from Part...", "Transferir forma da Parte..."},
 };
 
 } // namespace

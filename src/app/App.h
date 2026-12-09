@@ -48,6 +48,7 @@
 #include "core/Pack.h"
 #include "core/Plugin.h"
 #include "core/PartBoolean.h"
+#include "core/ShapeTransfer.h"
 #include "core/Parts.h"
 #include "core/Document.h"
 #include "core/Deform.h"
@@ -1702,7 +1703,7 @@ private:
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
     // link and UI tests wait for it before their next statement, then take its result (once).
-    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_; }
+    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_ || shapeTransfer_; }
     bool takeCommandResult(CommandResult& out) {
         if (!commandResult_) return false;
         out = *std::exchange(commandResult_, std::nullopt);
@@ -2857,6 +2858,26 @@ private:
         std::chrono::steady_clock::time_point start;
     };
     std::unique_ptr<BooleanMakeJob> booleanMake_;
+    // Transfer Shape (core/ShapeTransfer.h) on a big Part solves on a worker, with progress and a Cancel; a change of the
+    // Part meanwhile, or a cancel, leaves it as it is. A small one stays the synchronous command.
+    struct ShapeTransferJob {
+        std::future<bool> done;
+        std::shared_ptr<std::atomic<float>> progress;
+        std::shared_ptr<std::atomic<bool>> cancel;
+        std::shared_ptr<std::vector<glm::vec3>> result;
+        std::shared_ptr<ShapeTransferStats> stats;
+        std::shared_ptr<std::string> error;
+        uint32_t part = 0;        // the target Part (id)
+        uint64_t revision = 0;    // its undo revision when it began
+        size_t vertices = 0;      // it must still have this many
+        std::string source;       // the source Part's name
+        std::chrono::steady_clock::time_point start;
+    };
+    std::unique_ptr<ShapeTransferJob> shapeTransfer_;
+    CommandResult startShapeTransferCommand(const Args& args);
+    void cancelShapeTransfer();
+    void pollShapeTransfer();
+    void drawTransferShapeSection(); // the Parts panel's "Transfer shape from Part..."
     bool booleanMakeBlends() const; // does Make Boolean Mesh blend now (a shown Part above the base has a blend)?
     uint64_t booleanSourcesSignature() const;
     CommandResult startMakeBooleanCommand(const Args& args);

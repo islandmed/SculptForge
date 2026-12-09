@@ -8034,6 +8034,13 @@ constexpr Entry kSpanish[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Igualar brillo de la vista"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Las sombras quitan luz, por lo que una imagen fija es más oscura que la vista. Activado: se eleva el brillo para que el promedio de la imagen coincida con lo que muestra la vista. Desactivado: exactamente como la dejan las sombras."},
+    {"Auto-scale", "Escala automática"},
+    {"Scale the source's detail to this Part's size, measured around the unmasked area", "Escala el detalle de la fuente al tamaño de esta Parte, medido alrededor de la zona sin máscara"},
+    {"Take the shape of:", "Tomar la forma de:"},
+    {"The unmasked area of the active Part takes the shape of the nearest Part with the same vertices and triangles (a copy, a morph, a before/after: the Parts panel's Transfer shape from Part... picks which), blended smoothly into the masked surface, which stays exactly as it is. One undo step.", "La zona sin máscara de la Parte activa toma la forma de la Parte más cercana con los mismos vértices y triángulos (una copia, un morph, un antes/después: Transferir forma desde Parte... del panel Partes elige cuál), fundida con suavidad en la superficie enmascarada, que queda exactamente como está. Un paso de deshacer."},
+    {"The unmasked area takes the shape of another Part with the same vertices and triangles (a copy, a morph, a before/after), blended smoothly into the masked surface, which stays exactly as it is. One undo step", "La zona sin máscara toma la forma de otra Parte con los mismos vértices y triángulos (una copia, un morph, un antes/después), fundida con suavidad en la superficie enmascarada, que queda exactamente como está. Un paso de deshacer"},
+    {"Transfer Shape", "Transferir forma"},
+    {"Transfer shape from Part...", "Transferir forma desde Parte..."},
 };
 
 } // namespace

@@ -227,6 +227,7 @@ add_library(sculptforge_core STATIC
   src/core/MeshBoolean.cpp
   src/core/PartBoolean.cpp
   src/core/CloseHoles.cpp
+  src/core/ShapeTransfer.cpp
   src/core/PolySpan.cpp
   src/core/PolyBevel.cpp
   src/core/PolyInset.cpp
@@ -2520,6 +2521,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(size_popup_small_ring_2880 size_popup_small_ring --size 2880x1800)
     # The Parts / Geometry tools (foirgairwolf on Discord) at a laptop's and a small window's width: rows fit.
     sculptforge_ui_test(parts_split_selection_1440 parts_split_selection --size 1440x900)
+    sculptforge_ui_test(parts_transfer_shape_1440 parts_transfer_shape --size 1440x900)
+    sculptforge_ui_test(parts_transfer_shape_2880 parts_transfer_shape --size 2880x1800)
     sculptforge_ui_test(mesh_check_1440 mesh_check --size 1440x900)
     sculptforge_ui_test(weld_preview_200 sizes/weld_preview_200 --size 2880x1800) # Merge by Distance's dots at 200%
     sculptforge_ui_test(mesh_check_messy_1440 mesh_check_messy --size 1440x900)
