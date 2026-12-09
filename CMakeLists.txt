@@ -263,6 +263,7 @@ add_library(sculptforge_core STATIC
   src/core/PolyEdgeLoop.cpp
   src/core/PolyDissolve.cpp
   src/core/PolyRebuild.cpp
+  src/core/PolyMerge.cpp
   src/core/Uv.cpp
   src/core/UvCommands.cpp
   src/core/UvPack.cpp
