@@ -1204,7 +1204,7 @@ TEST(tube_repeat_turn_is_per_copy_twist_is_total_and_both_are_clockwise) {
 
 // Symmetry X on the curve (a Tube or Curve Part with a mirror copy): the copies are laid along the mirror curve too, each the
 // mirror image of its twin, while the Part follows the curve live (an edit, an undo) and bakes the same way.
-TEST(tube_repeat_symmetry_x_lays_mirrored_copies_on_the_mirror_curve) {
+TEST(tube_repeat_invariant_symmetry_x_lays_mirrored_copies_on_the_mirror_curve) {
     Document doc;
     CommandRegistry reg;
     Mesh bar = makeCube(2, 1.0f); // a bar 0.6 long, 0.2 across
