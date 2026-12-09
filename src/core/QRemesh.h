@@ -47,6 +47,13 @@ struct Document;
 // Legacy: the 0.9 method (Instant Meshes style position field, extracted at twice the spacing and split).
 enum class QRemeshMethod { V2 = 0, Legacy = 1 };
 
+// Target Quads: the lowest the slider, the 50% button, the script and MCP `qremesh` target accept, and the count from which a result is
+// taken as it comes. Below kQRemeshCheckedTarget (a very simple blockout) the result is checked (closed, manifold, no zero-area faces,
+// the source's area) and the target raised in small steps until the layout holds, so a head blockout asked for 40 gets the fewest quads
+// that make a clean shell (a sphere or a box 16).
+constexpr int kQRemeshMinTarget = 16;
+constexpr int kQRemeshCheckedTarget = 100;
+
 struct QRemeshOptions {
     QRemeshMethod method = QRemeshMethod::V2;
     int targetQuads = 5000;  // the classic Target Quads Count (here in polygons, not thousands)
@@ -106,6 +113,7 @@ struct QRemeshStats {
     size_t guides = 0;           // QRemesh Guides used
     size_t guidesSkipped = 0;    // guides left out: mostly off the surface (the Part moved since)
     double seconds = 0;
+    int targetAsked = 0, targetUsed = 0; // Target Quads as asked and as used (higher when a very low target did not make a clean layout)
     QRemeshMethod method = QRemeshMethod::V2;
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)

@@ -17,7 +17,9 @@ expect_help "model's own"
 hold none
 
 # Off-centre: mirrored about the model's middle, not the world's.
-drag_item "QRemesh/##qtarget" -20 0
+double_click "QRemesh/##qtarget"
+type_here 3000
+key enter
 click "QRemesh/Quad Remesh"
 wait_idle 120
 expect_status "mirrored across X = 2.5"
