@@ -967,7 +967,8 @@ void drawBrushGrid(App& app, GridMode mode) {
         const float rowH = tile + ImGui::GetFontSize() + 4.0f + ImGui::GetStyle().ItemSpacing.y;
         ImGui::SetNextWindowSizeConstraints(
             ImVec2(0, 0), ImVec2(FLT_MAX, std::min(rowH * 6.5f, ImGui::GetMainViewport()->Size.y * 0.6f)));
-        ImGui::BeginChild("##brushgrid", ImVec2(columns * (tile + 6.0f), 0), ImGuiChildFlags_AutoResizeY,
+        // (the scrollbar takes its width from the child: the sixth column must still clear it)
+        ImGui::BeginChild("##brushgrid", ImVec2(columns * (tile + 6.0f) + ImGui::GetStyle().ScrollbarSize, 0), ImGuiChildFlags_AutoResizeY,
                           ImGuiWindowFlags_NoBackground);
     }
     for (const Section& sec : sections) {

@@ -91,10 +91,14 @@ constexpr float kTouchDividerW = 30;
 // pill and chevron, at the middle of the edge beside the right shelf (logical px; trayHandleRect).
 constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
 
-// A picker grid's tile edge (brushes, strokes, alphas, materials) in logical px: compact on a narrow window (a phone, a tablet
-// held upright), where 6 columns of the old 64 did not fit 360 px and a finger needs only 44-48.
-constexpr float kPickerTile = 56, kPickerTileNarrow = 48;
-constexpr float pickerTile(float logicalWindowWidth) { return logicalWindowWidth < kNarrowWidth ? kPickerTileNarrow : kPickerTile; }
+// A picker grid's tile edge (brushes, strokes, alphas, materials) in logical px: 56 where the window has the room (64 before),
+// shrinking, never below a finger's 44, until the pop-up's six columns (with its padding and scrollbar) fit a narrow window: 48 on
+// a 360 px phone.
+constexpr float kPickerTile = 56, kPickerTileMin = 44, kPickerOverhead = 34;
+constexpr float pickerTile(float logicalWindowWidth) {
+    const float fit = (logicalWindowWidth - kPickerOverhead) / 6.0f - 6.0f;
+    return float(int(fit < kPickerTileMin ? kPickerTileMin : fit > kPickerTile ? kPickerTile : fit));
+}
 } // namespace shell
 
 // The left shelf's width in logical px: the stored one (UiLayout::leftShelfWidth, 0 = default) between the default for the

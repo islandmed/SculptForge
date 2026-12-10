@@ -1,9 +1,9 @@
 ---
-whats_new: **Smaller brush tiles**: the brush, stroke, alpha and material pickers use smaller tiles (48 px on a phone or an upright tablet, 56 on a computer, 64 before), so more fit on screen and a phone's six columns fit its width.
+whats_new: **Smaller brush tiles**: the brush, stroke, alpha and material pickers use smaller tiles (56 px, 48 on a small phone, 64 before), so more fit on screen and a phone's six columns fit its width.
 whats_new: **More room for the model on a tablet or phone**: a new install on an Android tablet or phone starts with the right tray folded away; a handle with an arrow on its edge opens and folds it with one tap (the choice is kept), and asking for one of its palettes (for example **Tool** in the menu bar) opens it. On a tablet held sideways the model gets about 74 % of the screen instead of 60 %.
 highlight: Smaller brush tiles, more room for the model
 tour: none (sizes only, no new control)
-changed: **Brush tiles**: the brush, stroke, alpha, material and mask-brush pickers' tiles are 48 px (narrow windows: phones, upright tablets) or 56 px, down from 64, so a picker's six columns fit a 360 px phone. The bottom shelf's tile size (Preferences > Interface > Shelf tiles) is unchanged.
+changed: **Brush tiles**: the brush, stroke, alpha, material and mask-brush pickers' tiles are 56 px (48 px on a 360 px phone), down from 64, so a picker's six columns fit a 360 px phone with the sixth clear of the scrollbar. The bottom shelf's tile size (Preferences > Interface > Shelf tiles) is unchanged.
 changed: **Touch layouts (Android tablets and phones)**: on a new install the right tray starts folded away; its edge is a handle (30 px wide on a tablet held sideways; on a phone or an upright tablet a pill with an arrow floats over the canvas edge, so no width is lost) that opens it, a palette asked for from the menu bar opens it, and the layout keeps the choice. A layout saved before keeps its tray as it was.
 changed: **Tool sheet on an upright tablet or phone**: the bottom sheet that holds the right tray now puts its palettes in a centred block at most 420 px wide instead of stretching every button across the screen.
 testers:
