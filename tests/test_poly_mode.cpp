@@ -370,7 +370,10 @@ TEST(poly_selection_normal_is_the_average_normal_of_points_edges_and_faces) {
     // A sphere's point (a whole polygon fan around it): the radial direction; its edge: between its two ends.
     const Mesh ball = makeIcosphere(3);
     PolySelection ps;
+    // (the edge's id and ends are copied now: clear() below drops the selection's topology, and a reference into it would dangle)
     const EdgeTopology& topo = ps.sync(ball);
+    const uint32_t edge0 = topo.cornerEdge[0];
+    const glm::uvec2 ends0 = topo.ends[edge0];
     ps.setElement(ball, PolyElement::Points);
     const uint32_t v = 7;
     ps.setPoint(v, true);
@@ -379,8 +382,8 @@ TEST(poly_selection_normal_is_the_average_normal_of_points_edges_and_faces) {
     ps.clear();
     ps.sync(ball);
     ps.setElement(ball, PolyElement::Edges);
-    ps.setEdge(topo.cornerEdge[0], true);
-    const glm::vec3 mid = glm::normalize(ball.positions[topo.ends[topo.cornerEdge[0]].x] + ball.positions[topo.ends[topo.cornerEdge[0]].y]);
+    ps.setEdge(edge0, true);
+    const glm::vec3 mid = glm::normalize(ball.positions[ends0.x] + ball.positions[ends0.y]);
     CHECK(glm::dot(polySelectionNormal(ps, ball), mid) > 0.98f);
     // Hidden triangles don't count.
     Mesh hid = cube;
