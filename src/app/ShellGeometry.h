@@ -82,6 +82,10 @@ struct BottomShelfSize {
 constexpr BottomShelfSize bottomShelfSize(int tiles) {
     return tiles <= 0 ? BottomShelfSize{60, 54, 44, 58} : tiles == 1 ? BottomShelfSize{78, 72, 44, 78} : BottomShelfSize{96, 90, 44, 96};
 }
+// A picker grid's tile edge (brushes, strokes, alphas, materials) in logical px: compact on a narrow window (a phone, a tablet
+// held upright), where 6 columns of the old 64 did not fit 360 px and a finger needs only 44-48.
+constexpr float kPickerTile = 56, kPickerTileNarrow = 48;
+constexpr float pickerTile(float logicalWindowWidth) { return logicalWindowWidth < kNarrowWidth ? kPickerTileNarrow : kPickerTile; }
 } // namespace shell
 
 // The left shelf's width in logical px: the stored one (UiLayout::leftShelfWidth, 0 = default) between the default for the

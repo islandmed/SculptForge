@@ -678,3 +678,19 @@ TEST(shell_layout_keeps_brush_slot_ids) {
     CHECK(fromJson(j, back, err) && back.brushIds.empty());
     CHECK(toJson(standardLayout()).has("brushIds") == false);
 }
+
+// Brush tiles stay finger-sized and compact (owner 12-09, "the brush icons are too big"): a picker tile is 48 logical px on a narrow
+// window (a phone, a tablet held upright), 56 on a wide one; six columns of it, with the picker's padding, fit a 360 px phone, and
+// the shelf's smallest tile is still a finger's width.
+TEST(shell_picker_tiles_are_compact_on_every_screen) {
+    CHECK(near(shell::pickerTile(360.0f), 48.0f));
+    CHECK(near(shell::pickerTile(1112.0f), 48.0f));
+    CHECK(near(shell::pickerTile(1280.0f), 56.0f));
+    CHECK(near(shell::pickerTile(1920.0f), 56.0f));
+    for (const float W : {360.0f, 390.0f, 412.0f, 820.0f}) {
+        const float tile = shell::pickerTile(W);
+        CHECK(tile >= 44.0f && tile <= 52.0f);
+        CHECK(6.0f * (tile + 6.0f) + 20.0f + 14.0f <= W); // the picker's six columns (Pickers.cpp gridW) fit the window
+    }
+    for (int tiles = 0; tiles <= 2; ++tiles) CHECK(shell::bottomShelfSize(tiles).tileMinW >= 44.0f);
+}
