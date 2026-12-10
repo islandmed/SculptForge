@@ -43,6 +43,7 @@ struct UiPrefs {
     bool appendAtOrigin = false; // Parts > Append puts the new Part's box centre on 0,0,0 (off: beside the visible model on +X, as always)
     bool exportActivePartOnly = false; // File > Active Part only: exports write the active Part, not every visible one (GH #184)
     bool appendLowPoly = false; // Parts > Append makes low-poly cages for Polygon mode (off: the dense sculpting meshes, as always)
+    bool polyAutoGroup = false; // Polygon mode: every op that makes faces gives them a face group of their own (Tool > Polygon > Auto Face group)
     bool showHiddenSelection = true; // Polygon mode draws the selection behind the surface too, dimmer (Tool > Polygon)
     int newerMenuRows = -1;    // the menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts, > Render bridge): -1 = by layout (Classic off, SculptForge on), 0 off, 1 on
     // Preferences > Interface > Units (#148; core/Units.h ids): the unit sizes show in (brush ring, Part size, export

@@ -9,6 +9,9 @@
 
 #include "core/PolyBevel.h"
 
+#include "core/PolyDissolve.h"
+#include "core/PolyMerge.h"
+
 #include "core/PolyInset.h"
 
 #include "core/Document.h"
@@ -216,10 +219,14 @@ void registerBuiltinPolyOps(PolyOpRegistry& reg) {
     registerPolySpanOp(reg);
     registerPolyEdgeLoopOp(reg); // edge_loop (core/PolyEdgeLoop.h)
     registerPolyBevelOp(reg);
+    registerPolyDissolveOp(reg); // dissolve (core/PolyDissolve.h)
+    registerPolyMergeOps(reg);   // merge, collapse (core/PolyMerge.h)
 }
 
 Args polyOpArgs(const PolyOp& op, const Args& args) {
     Args full = args;
+    if (argBool(args, "auto_group", false))
+        for (const std::string& name : op.groupParams) full[name] = true;
     for (const PolyOpParam& p : op.params) {
         auto it = full.find(p.name);
         if (it == full.end()) {

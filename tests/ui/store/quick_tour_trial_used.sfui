@@ -1,0 +1,31 @@
+# A store build's tour for a person whose trial is used up (SF_STORE_FAKE_ENDED: the store's snapshot carries no trial offer): the
+# last stop makes no claim of a free trial, only that the membership goes through the store, and still has no price and no link.
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING, tests/ui/store).
+env SF_STORE_FAKE_ENDED 1
+run new_sphere subdivisions=3
+wait_idle 10
+action help.quick_tour
+wait_idle 10
+expect_value quick_tour_open == 1
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+expect_value quick_tour_slide == 12
+wait 1.2
+expect_text Continue with a SculptForge membership
+expect_no_text days are free
+expect_no_text Your first
+expect_no_text See memberships
+expect_no_text support.html
+expect_no_text US$
+shot quick-tour-trial-used
+click "Done##quicktour"
+expect_value quick_tour_open == 0

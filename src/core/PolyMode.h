@@ -123,6 +123,11 @@ size_t polySelectRect(PolySelection& sel, const Mesh& mesh, const glm::mat4& vie
 // triangle, an open edge or a face already crossed. Ordered along the ring; just `e` on a triangle.
 std::vector<uint32_t> polyEdgeRing(const Mesh& mesh, const EdgeTopology& topo, uint32_t e);
 
+// The average normal of what is selected, area weighted, unit length (zero with nothing selected or hidden): Faces use the
+// selected triangles; Edges and Points the triangles around them. The Transform gizmo takes its axes from it so Move, Scale
+// and Rotate work along a curved or angled surface (Y along the normal).
+glm::vec3 polySelectionNormal(const PolySelection& sel, const Mesh& mesh);
+
 // poly_mode (can the active Part enter, and its counts) and poly_select (core/PolyMode.cpp).
 void registerPolySelectCommands(CommandRegistry& registry);
 

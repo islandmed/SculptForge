@@ -219,16 +219,27 @@ void App::registerGizmoActions() {
         "Put the pivot on the surface: click this, then click the model (or Alt+click the model at any time). With "
         "Surface orientation the axes follow the surface there (Y along the normal).");
     add("gizmo.orient_world", "World", ICON_LC_GLOBE, kPath, "",
-        [this] { gizmo_.orientSurface = false; }, [this] { return !gizmo_.orientSurface; },
+        [this] {
+            gizmo_.orientSurface = false;
+            if (polyMode_) gizmo_.polyLocal = false;
+        },
+        [this] { return !gizmo_.orientSurface && !(polyMode_ && gizmo_.polyLocal); },
         "The gizmo's axes are the world's X, Y and Z.");
     add("gizmo.orient_surface", "Surface", ICON_LC_LOCATE, kPath, "",
         [this] {
+            if (polyMode_) { // the selection's average normal (the default there)
+                gizmo_.polyLocal = true;
+                gizmo_.orientSurface = false;
+                gizmo_.centreKey = ~uint64_t(0);
+                return;
+            }
             gizmo_.orientSurface = true;
             gizmo_.frame = frameFromNormal(gizmo_.surfaceNormal);
         },
-        [this] { return gizmo_.orientSurface; },
+        [this] { return gizmo_.orientSurface || (polyMode_ && gizmo_.polyLocal); },
         "The gizmo's axes follow the surface where the pivot was snapped (Y along the normal) and turn with your "
-        "rotations, for moving a part along itself.");
+        "rotations, for moving a part along itself. In Polygon mode: the average normal of the selected points, edges "
+        "or faces, so Move and Scale work along a curved or angled surface (on by default; World: the world's axes).");
     add("gizmo.use_mask", "Mask", ICON_LC_DROPLET, kPath, "", [this] { gizmo_.useMask = !gizmo_.useMask; },
         [this] { return gizmo_.useMask; },
         "Masked parts stay where they are and partly masked parts move partly (on by default). Off: the whole "
@@ -323,8 +334,22 @@ void App::updateGizmoPivot() {
     // Polygon mode: the selection is what moves (PanelPolygon.cpp), so a new selection is a new centre.
     const bool bySelection = polyMode_ && !doc_.polySelection.empty();
     if (bySelection) key = key * 1099511628211ull ^ (doc_.polySelection.revision * 2654435761ull + 17u);
+    if (bySelection && gizmo_.polyLocal) key ^= 0x5bd1e995ull; // (the axes switch)
     if (key == gizmo_.centreKey && !tubeActive()) return; // (a Tube Part's selection of points is read every time)
     gizmo_.centreKey = key;
+    // Polygon mode's axes: Y along the selection's average normal (in the scene, with the Part's place).
+    gizmo_.selFrameOn = false;
+    if (bySelection && gizmo_.polyLocal) {
+        const glm::vec3 n = polySelectionNormal(doc_.polySelection, doc_.mesh);
+        if (glm::length(n) > 0.5f) {
+            const glm::mat3 lin(doc_.activePartInfo().transform);
+            const glm::vec3 w = glm::determinant(lin) != 0.0f ? glm::transpose(glm::inverse(lin)) * n : n; // (a normal turns with the inverse transpose)
+            if (glm::length(w) > 1e-6f) {
+                gizmo_.selFrame = frameFromNormal(w);
+                gizmo_.selFrameOn = true;
+            }
+        }
+    }
     // A new mask (or another Part) means a new part to move: follow its centre again.
     uint64_t maskKey = doc_.activePartInfo().id;
     const auto& mask = doc_.mesh.mask;
@@ -372,7 +397,7 @@ void App::resetGizmoPivot() {
     gizmo_.frame = glm::mat3(1.0f);
     gizmo_.centreKey = ~uint64_t(0);
     updateGizmoPivot();
-    status_ = "Pivot at the centre, world axes";
+    status_ = polyMode_ && gizmo_.polyLocal ? "Pivot at the centre, axes along the selection" : "Pivot at the centre, world axes";
 }
 
 void App::snapGizmoPivot(const RayHit& hit, int part) {
@@ -386,9 +411,14 @@ void App::snapGizmoPivot(const RayHit& hit, int part) {
     status_ = "Pivot on " + doc_.parts[size_t(part)].name + " at " + vecText(hit.position);
 }
 
+glm::mat3 App::gizmoRestFrame() const {
+    if (gizmo_.orientSurface) return gizmo_.frame;
+    return polyMode_ && gizmo_.polyLocal && gizmo_.selFrameOn && !doc_.polySelection.empty() ? gizmo_.selFrame : glm::mat3(1.0f);
+}
+
 glm::mat3 App::gizmoFrame() const {
     if (drag_ == Drag::Gizmo && !gizmo_.pivotOnly) return gizmo_.startFrame;
-    return gizmo_.orientSurface ? gizmo_.frame : glm::mat3(1.0f);
+    return gizmoRestFrame();
 }
 
 float App::gizmoWorldSize() const {
@@ -686,7 +716,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     gizmo_.handle = h;
     gizmo_.pivotOnly = alt;
     gizmo_.startPivot = gizmo_.pivot;
-    gizmo_.startFrame = gizmo_.orientSurface ? gizmo_.frame : glm::mat3(1.0f);
+    gizmo_.startFrame = gizmoRestFrame();
     gizmo_.startMouse = ImVec2(x, y);
     gizmo_.angle = gizmo_.lastAngle = 0.0f;
     gizmo_.tangent = false;

@@ -1,0 +1,78 @@
+# Polygon mode: the gizmo's axes follow the selection's average normal (World switches that off), Dissolve on an edge loop
+# (quads merge, the cage stays closed, one undo step), Collapse on an edge, and Auto Face group on an Inset.
+# Members' wishes (feature queue rows 400, 401 and 58).
+run new_sphere subdivisions=1
+run part_append type=cube name=Box
+run part_delete index=0
+run qremesh target=600 detect_edges=true keep_groups=true adaptive=0 quality=false
+wait_idle 60
+remember undo_steps base
+remember triangles tris
+key f
+zoom 0.7
+click "Polygon##tool.polygon"
+click "Polygon/Polygon mode"
+expect_value poly_mode == 1
+
+# The side facing us: a face selected, W: the gizmo's Y axis is that side's normal (not the world's up).
+click_part Box 0.5 0.5 1
+expect_value poly_selected == 1
+key w
+expect_value gizmo_mode == 1
+expect_value gizmo_axis_y_y < 0.5
+expect_value gizmo_axis_y_z > 0.9
+shot polygon-gizmo-surface
+# World puts it back on the world's axes; Surface on the normal again (and nothing moved).
+click "Gizmo/World##gizmo.orient_world"
+expect_value gizmo_axis_y_y > 0.99
+shot polygon-gizmo-world
+click "Gizmo/Surface##gizmo.orient_surface"
+expect_value gizmo_axis_y_z > 0.9
+expect_value undo_steps == $base
+
+# Dissolve: select the edge loop round the cage (double-click an edge), then Dissolve: fewer triangles, closed, one step.
+click "Polygon/Edges"
+expect_value poly_element == 1
+click_part Box 0.5 0.5 2
+expect_value poly_selected > 1
+remember poly_selected loop
+click "Polygon/Dissolve"
+expect_status "Dissolved"
+expect_value triangles < $tris
+expect_value open_edges == 0
+expect_value undo_steps == $base+1
+shot polygon-dissolve
+key ctrl+z
+expect_value triangles == $tris
+expect_value undo_steps == $base
+
+# Collapse a face's four edges to a point: three points fewer, still closed.
+click "Polygon/Faces"
+click_part Box 0.3 0.62 1
+expect_value poly_selected == 1
+click "Polygon/Edges"
+expect_value poly_selected == 4
+click "Polygon/Collapse"
+expect_status "Collapsed"
+expect_value open_edges == 0
+expect_value undo_steps == $base+1
+key ctrl+z
+expect_value triangles == $tris
+
+# Auto Face group on: Inset's rim joins a new face group (one more group than before).
+click "Polygon/Faces"
+click_part Box 0.3 0.62 1
+remember groups ngroups
+click "Polygon/Auto Face group"
+click "Polygon/Inset"
+expect_status "Inset"
+expect_value groups == $ngroups+1
+key ctrl+z
+click "Polygon/Auto Face group"
+click_part Box 0.3 0.62 1
+expect_value poly_selected == 1
+click "Polygon/Inset"
+expect_status "Inset"
+expect_value groups == $ngroups
+key ctrl+z
+expect_value undo_steps == $base

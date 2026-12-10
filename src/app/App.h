@@ -3879,6 +3879,7 @@ private:
     bool gizmoEdgeOnRingScreen(int axis, ImVec2& out) const;  // a point on All mode's faded ring about that axis (UI tests)
     std::vector<int> gizmoTargets() const; // Parts a drag transforms (the active one, or All)
     void gizmoAfterUndo(bool redo);        // the gizmo goes back (or forward) with its own steps
+    glm::mat3 gizmoRestFrame() const; // the axes a drag starts from: placed surface, else the selection's normal, else world
     void rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore);
     struct GizmoState {
         GizmoMode mode = GizmoMode::Off;
@@ -3886,6 +3887,9 @@ private:
         bool pivotPlaced = false;   // Alt+drag, snap or a drag moved it: stop following the centre
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
+        bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)
+        glm::mat3 selFrame{1.0f};  // ... that frame in the scene (updateGizmoPivot), identity when not in use
+        bool selFrameOn = false;
         bool useMask = true, all = false, folder = false; // folder: the active Part's folder moves together (#96)
         bool duplicated = false;    // the drag in progress began with a copy (a click that moves nothing takes it back)
         bool duplicate = false;     // every drag copies the unmasked part first (Ctrl+drag does it once; for touch and pen)

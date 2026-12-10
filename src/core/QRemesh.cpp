@@ -2035,8 +2035,8 @@ bool fuseOverlappingPieces(const Mesh& source, int targetQuads, bool keepGroups,
 
 } // namespace
 
-bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error,
-             const QRemeshProgress& progress, QRemeshStats* stats) {
+static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error,
+                        const QRemeshProgress& progress, QRemeshStats* stats) {
     const auto start = std::chrono::steady_clock::now();
     static const bool timing = std::getenv("SF_QREMESH_TIMING") != nullptr; // stage times on stderr
     float lastReported = -1.0f; // (the Cancel checks inside long phases report the same fraction again)
@@ -2068,7 +2068,7 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         error = "Quad Remesh: the Part is empty";
         return false;
     }
-    const int target = std::clamp(opt.targetQuads, 16, 2'000'000);
+    const int target = std::clamp(opt.targetQuads, kQRemeshMinTarget, 2'000'000);
     if (opt.fuseOverlapping) {
         // Fuse Overlapping Pieces: the overlapping pieces become one closed surface (the first fifth of the bar), and
         // that is what gets the quads; mask, paint and groups come through the fused surface.
@@ -2594,6 +2594,90 @@ TopologyReport topologyReport(const Mesh& mesh) {
         if (walked != c.size()) ++r.nonManifoldVertices;
     }
     return r;
+}
+
+
+namespace {
+
+double areaOfMesh(const Mesh& m) {
+    double a = 0.0;
+    for (const glm::uvec3& t : m.triangles)
+        a += 0.5 * double(glm::length(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x])));
+    return a;
+}
+
+// A result at a very low target is kept only when it is a clean shell: closed when the source is, edge-manifold, no zero-area or
+// non-finite face, about the source's surface area (a layout too coarse for the form folds in on itself or covers a fraction of it)
+// no more than three times the quads asked for, and within kQRemeshLowMaxDistance of the sculpt (a head asked for 40 quads folded into
+// a pointed mask 21% off it, another with a crease down the mirror seam 10% off; good ones are 7-9%, a box for a ball 11%). A head blockout fails these below about 70 quads; a sphere or a box never.
+
+bool lowTargetResultIsClean(const Mesh& source, bool sourceClosed, const Mesh& result, int target, const QuadQuality& quality) {
+    const TopologyReport t = topologyReport(result);
+    if (!t.manifold() || (sourceClosed && t.boundaryEdges != 0) || t.triangles != 0) return false;
+    if (t.quads > 3 * size_t(target) + 4) return false;
+    const double area = areaOfMesh(result), srcArea = areaOfMesh(source);
+    if (!(srcArea > 0.0) || !std::isfinite(area) || area < 0.7 * srcArea || area > 1.3 * srcArea) return false;
+    if (!quality.measured || !(quality.hausdorff <= kQRemeshLowMaxDistance)) return false;
+    const double mean = area / double(std::max<size_t>(result.triangles.size(), 1));
+    for (const glm::uvec3& tri : result.triangles) {
+        const double a = 0.5 * double(glm::length(glm::cross(result.positions[tri.y] - result.positions[tri.x],
+                                                             result.positions[tri.z] - result.positions[tri.x])));
+        if (!std::isfinite(a) || a < 1e-4 * mean) return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error, const QRemeshProgress& progress,
+             QRemeshStats* stats) {
+    const int asked = std::clamp(opt.targetQuads, kQRemeshMinTarget, 2'000'000);
+    if (asked >= kQRemeshCheckedTarget) {
+        const bool ok = qremeshOnce(source, opt, out, error, progress, stats);
+        if (ok && stats) stats->targetAsked = stats->targetUsed = asked;
+        return ok;
+    }
+    // Very low target: solve, check the shell, and when the layout does not hold at that count (the integer grid has too few cells
+    // for the form) try again about 8% higher, up to kQRemeshRaiseCap, so the result is clean. The layout is not monotonic in the
+    // target and differs a little between machines (the macOS CI run), so small steps find a clean one on all of them.
+    const auto start = std::chrono::steady_clock::now();
+    const bool sourceClosed = topologyReport(source).boundaryEdges == 0;
+    QRemeshOptions o = opt;
+    o.measureQuality = true; // (the distance to the sculpt decides)
+    float reported = 0.0f; // the bar only moves forward across the tries
+    const QRemeshProgress forward = progress ? QRemeshProgress([&](float f) {
+        reported = std::max(reported, f);
+        return progress(reported);
+    }) : QRemeshProgress();
+    for (int target = asked;;) {
+        o.targetQuads = target;
+        Mesh result;
+        QRemeshStats st;
+        std::string err;
+        const bool ok = qremeshOnce(source, o, result, err, forward, &st);
+        if (!ok && err == "Quad Remesh cancelled") {
+            error = err;
+            return false;
+        }
+        const bool last = target >= kQRemeshRaiseCap;
+        const bool clean = ok && lowTargetResultIsClean(source, sourceClosed, result, target, st.quality);
+        if (clean || last) {
+            if (!ok) {
+                error = err;
+                return false;
+            }
+            out = std::move(result);
+            if (stats) {
+                *stats = st;
+                stats->targetAsked = asked;
+                stats->targetUsed = target;
+                stats->targetNotClean = !clean;
+                stats->seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            }
+            return true;
+        }
+        target = std::min(kQRemeshRaiseCap, target + std::max(1, target / 12)); // integer steps: the same tries on every machine
+    }
 }
 
 } // namespace sf

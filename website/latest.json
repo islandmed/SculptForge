@@ -1,13 +1,9 @@
 {
-  "version": "0.16.3",
+  "version": "0.16.4",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Still Render",
-    "A calm Welcome back after a crash",
-    "Apply Displacement Map",
-    "A fresh Quick tour",
-    "Insert shapes in the brush picker"
+    "Move with symmetry no longer freezes with Front faces only and a big brush"
   ],
   "support": {
     "founding": {

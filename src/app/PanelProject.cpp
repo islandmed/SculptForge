@@ -775,6 +775,7 @@ void App::storeProjectSettings() {
     gizmo.set("pivot", vec3Json(gizmo_.pivot));
     gizmo.set("pivot_placed", gizmo_.pivotPlaced);
     gizmo.set("orient_surface", gizmo_.orientSurface);
+    gizmo.set("poly_local", gizmo_.polyLocal);
     gizmo.set("axis_x", vec3Json(gizmo_.frame[0]));
     gizmo.set("axis_y", vec3Json(gizmo_.frame[1]));
     gizmo.set("use_mask", gizmo_.useMask);
@@ -995,6 +996,7 @@ void App::applyProjectSettings() {
         readVec3(g["pivot"], gizmo_.pivot);
         readBool(g, "pivot_placed", gizmo_.pivotPlaced);
         readBool(g, "orient_surface", gizmo_.orientSurface);
+        readBool(g, "poly_local", gizmo_.polyLocal);
         readVec3(g["axis_x"], x);
         readVec3(g["axis_y"], y);
         if (glm::length(glm::cross(x, y)) > 1e-3f) { // orthonormal again, whatever the file holds
