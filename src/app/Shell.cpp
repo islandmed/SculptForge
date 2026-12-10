@@ -3774,6 +3774,7 @@ void App::drawLeftShelfGrip(const CanvasRect& shelf) {
     store->SetBool(heldId, held);
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && layout_.leftShelfWidth != 0.0f) {
         layout_.leftShelfWidth = 0.0f;
+        store->SetFloat(rawId, base); // (the let-go after this click would otherwise snap the width the press began with back over the reset)
         noteLayoutChanged();
     }
     ui::HelpText("Left shelf width", nullptr, "Drag to make the column wider or narrower (the colour field grows with it). Double-click for the default.",

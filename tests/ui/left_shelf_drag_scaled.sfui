@@ -7,6 +7,12 @@ expect_value left_shelf_stored == 0
 drag_item "##leftshelfgrip" 30 0
 wait_idle 10
 expect_value left_shelf_stored == 128
+double_click "##leftshelfgrip" # (the default again: the let-go after the click must not snap the old width back)
+wait_idle 10
+expect_value left_shelf_stored == 0
+drag_item "##leftshelfgrip" 30 0
+wait_idle 10
+expect_value left_shelf_stored == 128
 drag_item "##leftshelfgrip" -300 0
 wait_idle 10
 expect_value left_shelf_stored == 0
