@@ -148,8 +148,9 @@ waits for the surface too, and <kbd>Alt</kbd> pressed or let go while a stroke r
 subtracting from the next dab on. A left-drag that begins over another visible Part (or a few points off the active
 one) never turns or pans the view, whatever this setting says: it waits the same way. The exception is **X-Ray** (Parts panel): the other Parts are
 see-through then, and a drag that starts on one turns the view as from the background (a reference model laid over the
-Part you sculpt). **Orbit around the pointer** never puts its pivot on a see-through Part.
-With it on, **Orbit around the pointer** also ignores the Parts that are not active: a rotation that starts over
+Part you sculpt). That includes a stroke that begins a few points outside the sculpted Part but on the see-through one:
+it turns the view instead of waiting, so start inside the Part when you work the silhouette. **Orbit around the pointer**
+never puts its pivot on a see-through Part. With Lock camera on, **Orbit around the pointer** also ignores the Parts that are not active: a rotation that starts over
 another Part (a reference model that has to stay in view) turns the view as it would from the background, so that Part
 never moves the pivot.
 
