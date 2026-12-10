@@ -3272,7 +3272,9 @@ void App::drawPaletteDropdown() {
 void App::drawTray(bool right, const CanvasRect& r) {
     const float s = uiScale_;
     std::vector<std::string>& list = right ? layout_.rightTray : layout_.leftTray;
-    if (!beginShellWindow(right ? "##RightTray" : "##LeftTray", r, theme::panelBg, ImVec2(6.0f * s, 6.0f * s), 0)) {
+    // A bottom sheet wider than a phone-sized block: the palettes sit in a centred block, not stretched edge to edge.
+    const float padX = shell_.sheet ? std::max(6.0f * s, (r.w - shell::kSheetContentMaxW * s) * 0.5f) : 6.0f * s;
+    if (!beginShellWindow(right ? "##RightTray" : "##LeftTray", r, theme::panelBg, ImVec2(padX, 6.0f * s), 0)) {
         ImGui::End();
         return;
     }

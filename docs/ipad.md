@@ -34,7 +34,7 @@ and takes screenshots on a base iPad and on the biggest iPad Pro (`tools/ci/ios-
   is every iPad at the touch scale) holds one tray at a time, and one taller than wide by 15 % (`kUprightRatio`,
   `app/ShellGeometry.h`) shows the open tray as a **sheet along the bottom**, full width, with a handle strip above it
   (tap it to close; the other tray's tab stays on the screen edge). The sheet covers the brush row and leaves the 3D view at
-  least 55 % of the window's height. Turning the iPad resizes the drawable and the UI at once (`App::windowTurned`): a stroke
+  least 55 % of the window's height (the palettes sit in a centred block at most 420 px wide, `kSheetContentMaxW`). Turning the iPad resizes the drawable and the UI at once (`App::windowTurned`): a stroke
   in flight ends as a lift would (one undo step), fingers and a held pop-up of the stroke are let go, the starting model is
   framed again while nobody has moved the camera; the model, the undo history and open trays and pop-ups stay. The shell
   keeps clear of the home indicator's band at the bottom (the system's safe area), so a swipe up never lands on a tile.

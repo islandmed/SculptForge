@@ -727,3 +727,18 @@ TEST(shell_touch_layout_folded_tray_gives_the_model_the_room) {
         CHECK(near(h.x, lefty ? phone.canvas.x : phone.canvas.x + phone.canvas.w - h.w));
     }
 }
+
+// An upright iPad's bottom sheet (owner 12-09: "super huge buttons"): covers at most 40 % of the screen (an iPad's: kSheetMaxH), and its palettes sit in a
+// block no wider than kSheetContentMaxW (the tray window's padding; Shell.cpp drawTray).
+TEST(shell_upright_sheet_is_short_and_its_content_is_a_block) {
+    UiLayout l = standardLayout();
+    l.rightTrayOpen = true;
+    l.rightTrayPeek = true;
+    ShellMetrics m;
+    const ShellGeometry g = computeShell(l, 1668, 2388, 1.5f, 0.0f, m); // an iPad 11" held upright
+    CHECK(g.sheet);
+    CHECK(g.rightTray.h <= 0.4f * 2388.0f + 0.01f);
+    CHECK(g.canvas.h >= 0.55f * 2388.0f - 0.01f);
+    const float wide = g.rightTray.w - shell::kSheetContentMaxW * 1.5f; // what the block leaves free, split in two as padding
+    CHECK(wide > 0.0f && wide * 0.5f >= 6.0f * 1.5f);
+}

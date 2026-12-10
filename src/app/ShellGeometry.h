@@ -73,6 +73,9 @@ constexpr float kPhoneTrayMinW = 180;
 // the 3D view, the sheet is at least kSheetMinH tall (else columns), at most kSheetMaxH, with a handle strip of kSheetHandleH
 // above it (a finger's size), logical px.
 constexpr float kUprightRatio = 1.15f, kSheetCanvasShare = 0.55f, kSheetMinH = 110, kSheetMaxH = 460, kSheetHandleH = 18;
+// A bottom sheet wider than this holds its palettes in a block of this width, centred (a tablet held upright would stretch every
+// button across the whole screen), logical px.
+constexpr float kSheetContentMaxW = 420;
 
 // The bottom shelf for a Shelf tiles setting (UiLayout::shelfTiles): its height and its brush tiles' height and
 // width range (tiles shrink to the minimum, the same for every size, before the shelf scrolls), logical px.
