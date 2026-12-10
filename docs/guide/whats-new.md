@@ -11,10 +11,16 @@ three versions in full, then the older ones in groups. Every detail is in the
 date: 2026-12-09
 tagline: Move with symmetry no longer freezes with Front faces only and a big brush.
 highlight: Move with symmetry no longer freezes with Front faces only and a big brush
+highlight: Duplicate several Parts, whole folders, or a piece with the Gizmo (requested by a member)
 title: No more freeze with Move and symmetry
 line: Move with X symmetry, Front faces only and a big brush could freeze SculptForge and fill the memory near the edge of the model. It now stays responsive. Thanks _wacom on Discord for the report.
 action: guide:sculpting.md#auto-masking
 ```
+
+- **Duplicate Parts, folders and pieces**: **Duplicate** (Ctrl+Shift+D) copies every Part you Ctrl+click in the Parts
+  list at once, and a folder's right-click menu has **Duplicate folder** (its Parts in a new folder, same order). With
+  the Gizmo, Ctrl+drag a handle copies the unmasked part inside the same Part, in a new face group; the original stays
+  where it was, masked. Pressing **Ctrl+W** again gives the new face group another colour. *Requested by a member*
 
 ## Version 0.16.3
 

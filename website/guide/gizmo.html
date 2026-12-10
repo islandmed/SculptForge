@@ -104,6 +104,9 @@ The four <strong>white tabs</strong> on the outside scale evenly: drag right or 
 <h2 id="moving-only-part-of-a-part">Moving only part of a Part<a class="anchor" href="#moving-only-part-of-a-part" aria-label="Link to this section">#</a></h2>
 <p>The gizmo respects the <a href="masking.html">mask</a>: masked parts stay where they are, partly masked parts move partly, and hidden parts never move. To move only the head of a figure, mask everything else (or paint the mask on the head and invert it with <kbd>Ctrl</kbd>+click on the background), then drag.</p>
 <p>Turn <strong>Mask</strong> off in the Gizmo panel to move the whole Part whatever the mask.</p>
+<h3 id="copying-a-piece-inside-the-part">Copying a piece inside the Part<a class="anchor" href="#copying-a-piece-inside-the-part" aria-label="Link to this section">#</a></h3>
+<p><kbd>Ctrl</kbd>+drag a handle to copy before you move. The unmasked part (everything, when nothing is masked) is copied inside the same Part as a loose shell in a <strong>new face group</strong>; the original stays where it was and is masked, and the copy stays active, so the drag moves the copy. It is a good way to block out repeated pieces (a row of teeth, plates, a second horn) without a Part for each. A click that moves nothing makes no copy, and each copy and move is its own undo step. Turn on <strong>Duplicate on drag</strong> in the Gizmo panel to copy on every drag instead, for a pen or a finger.</p>
+<p>A Part with subdivision levels, paint layers, a Tube, Forge Spheres or a rig can&#x27;t be copied this way (use <strong>Duplicate</strong> in the Parts list); a Part in a linked copy group neither. Script: <code>duplicate_unmasked</code>.</p>
 <h2 id="posing-a-limb">Posing a limb<a class="anchor" href="#posing-a-limb" aria-label="Link to this section">#</a></h2>
 <ol>
 <li>

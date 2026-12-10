@@ -196,6 +196,9 @@ A download made by SculptForge, in the <code>tools</code> folder of SculptForge&
 <strong>&quot;COLMAP could not place the cameras&quot;</strong>: too few views overlap, the photos are blurred, or the object is shiny or plain. Capture again more slowly, with more texture around the object. The details are in <code>work/colmap.log</code>.
 </li>
 <li>
+<strong>&quot;COLMAP could not start its graphics support&quot;</strong> (or a &quot;Qt platform plugin&quot; line in <code>work/colmap.log</code>): the downloaded COLMAP can&#x27;t use the graphics card for its first step. SculptForge then finds the camera positions on the processor instead, which takes a minute or two longer. If even that fails, choose another COLMAP with <strong>Choose COLMAP...</strong>.
+</li>
+<li>
 <strong>&quot;Brush stopped with an error&quot;</strong>: often the graphics card ran out of memory. Try <strong>Fast preview</strong>, close other GPU-heavy programs, or update the graphics driver. The details are in <code>work/brush.log</code>.
 </li>
 <li>

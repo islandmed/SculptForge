@@ -6,6 +6,45 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.4] - 2026-12-09
+
+### Added
+- **Duplicate several Parts or a folder** (Tool > Parts): Ctrl+click Parts in the list (or right-click a Part >
+  **Duplicate together**, for touch and pen), then **Duplicate** or Ctrl+Shift+D copies them all, each right under its
+  source. Right-click a folder > **Duplicate folder** copies its Parts into a new folder named after it, in the same
+  order. Scripts: `part_duplicate indices=1,3` and `part_duplicate folder=Eyes`. <!-- queue: 1580112955503284366 -->
+  <!-- queue: 1580114443675639828 --> <!-- queue: 1580286930598232155 --> <!-- queue: 1580312251964072097 -->
+- **Gizmo: Ctrl+drag a handle to duplicate** (Tool > Gizmo): the unmasked part (everything, when nothing is masked) is
+  copied inside the same Part as a loose shell in a new face group; the original stays put and masked, the copy stays
+  active and follows the drag. A click that moves nothing makes no copy. **Duplicate on drag** in the Gizmo panel does
+  the same for every drag, for touch and pen. Not for Parts with subdivision levels, paint layers, Tubes, Forge
+  Spheres or a rig. Script: `duplicate_unmasked`.
+- **Ctrl+W again re-rolls the colour** (Tool > Face Groups): with nothing masked and nothing else done since, Ctrl+W
+  gives the group it just made another colour, one undo step each press; the old meaning (everything visible into one
+  group) is unchanged otherwise. Script: `facegroup_reroll group=N`.
+- **Grow / Shrink by groups** (Tool > Visibility): with part of the model hidden (for example one group isolated),
+  **Grow by groups** shows every whole face group that touches the shown part, one ring a press; **Shrink by groups**
+  hides the shown groups that touch the hidden part, taking back what Grow added (refused when it would hide
+  everything). One undo step each. Scripts: `facegroup_grow_visible`, `facegroup_shrink_visible`.
+
+### Changed
+- **Android**: the app gives its freed memory back to the system when it goes to the background and when Android asks
+  apps to trim, so a big sculpt that was undone, closed or replaced no longer keeps its memory while you are in
+  another app.
+
+### Fixed
+- **Select Lasso and Select Rectangle** (Tool > Visibility) judged each triangle on its own, so their border could cut
+  a quad along its diagonal; a quad is now kept or hidden as a whole, by the centre of its four corners, as Face
+  groups > From mask takes it.
+- **Move** with X symmetry and **Front faces only** (also with Auto-masking Back faces at a high Curve, 4.00) no
+  longer freezes the app and fills the memory. Where the brush and its mirror reached the same surface that faced away
+  from you, the weights were so small that the mirror rule's arithmetic ended in NaN, and the next grab never finished
+  (requested by _wacom on Discord).
+- **Scan to splat** on Windows: the downloaded COLMAP no longer stops with "no Qt platform plugin could be
+  initialized". Finding the camera positions now falls back to the processor at once when COLMAP can't use the
+  graphics card, runs COLMAP with its own plugin folder, and a failure that comes from COLMAP's graphics support is
+  named as that instead of "too few overlapping views", with the last lines of its log.
+
 ## [0.16.3] - 2026-12-09
 
 ### Added
