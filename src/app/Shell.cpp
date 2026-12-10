@@ -1097,6 +1097,7 @@ void App::registerShellActions() {
              id == "preferences" ? "Ctrl+," : "", // (Cmd+, on macOS, where apps keep their settings, #111)
              "",
              [this, id] {
+                 if (openTrayHolding(id)) return;
                  if (paletteInShownTray(id)) {
                      flashPalette_ = id;
                      flashStart_ = ImGui::GetTime();
@@ -1384,6 +1385,17 @@ void App::applyPreset(int preset) {
     dropdown_.clear();
     status_ = std::string("Layout: ") + kNames[std::clamp(preset, 0, 2)]; // (the layout saves itself)
     lastCommandOk_ = true;
+}
+
+// A palette that lives in the right tray while that tray is folded away (a touch layout starts that way): asking for it opens the tray.
+bool App::openTrayHolding(const std::string& id) {
+    if (!touchLayout()) return false; // (a desktop or any narrow window without fingers: the drop-down, as before)
+    const std::vector<std::string>& tray = layout_.rightTray;
+    if (std::find(tray.begin(), tray.end(), id) == tray.end() || trayShown(true)) return false;
+    setTrayOpen(true, true);
+    flashPalette_ = id;
+    flashStart_ = ImGui::GetTime();
+    return true;
 }
 
 bool App::paletteInShownTray(const std::string& id) const {
@@ -2080,7 +2092,8 @@ void App::drawPaletteBar(const ShellGeometry& g) {
         const bool switchTo = !dropdown_.empty() && !open && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
                               ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByPopup);
         if (pressed || switchTo) {
-            if (inTray) {
+            if (openTrayHolding(p.id)) { // (its tray opened)
+            } else if (inTray) {
                 flashPalette_ = p.id;
                 flashStart_ = ImGui::GetTime();
             } else if (!open) {
@@ -2147,12 +2160,14 @@ ShellMetrics App::shellMetrics() const {
         m.bare = cleanView_;
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
+        if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         return m;
     }
     ShellMetrics m;
     m.bare = cleanView_;
     m.benchBarH = benchBarHeight();
     m.bottomInset = homeIndicatorInset();
+    if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
     return m;
@@ -3373,7 +3388,12 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     const ImU32 grip = theme::u32(hovered || active ? theme::accent : theme::textDim, hovered || active ? 1.0f : 0.5f);
     if (sheetGrip) // (a pill along the sheet's top edge; a tap closes it)
         dl->AddRectFilled(ImVec2(cx - 16.0f * s, cy - 1.0f * s), ImVec2(cx + 16.0f * s, cy + 1.0f * s), grip, theme::rounding(1.0f * s));
-    else
+    else if (right && !sheetGrip && r.w >= 0.75f * shell::kTouchDividerW * s) { // a touch layout: a pill with a chevron, one tap opens or closes
+        const float pw = r.w - 4.0f * s, ph = 72.0f * s;
+        const ImVec2 a(r.x + (r.w - pw) * 0.5f, cy - ph * 0.5f), b(a.x + pw, a.y + ph);
+        dl->AddRectFilled(a, b, theme::u32(theme::accent, hovered || active ? 1.0f : 0.92f), theme::rounding(6.0f * s)); // (the accent: it must be seen)
+        centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), open != layout_.leftHanded ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
+    } else
         dl->AddRectFilled(ImVec2(cx - 1.0f * s, cy - 16.0f * s), ImVec2(cx + 1.0f * s, cy + 16.0f * s), grip, theme::rounding(1.0f * s));
     ImGui::End();
 }
@@ -3423,6 +3443,35 @@ void App::drawShelfHandles() {
         }
         ImGui::End();
     }
+}
+
+// A narrow touch window (a phone, a tablet held upright) has no width to spare for a tray handle: while the right tray is folded
+// away, a pill with a chevron floats over the middle of the canvas edge, one tap opens it (as a bottom sheet).
+void App::drawTrayHandle() {
+    if (!touchLayout() || !shell_.narrow || shell_.sheet || !shell_.shelves || trayShown(true)) return;
+    const float s = uiScale_;
+    const CanvasRect r = trayHandleRect(shell_.canvas, s, layout_.leftHanded);
+    if (r.w <= 0.0f || r.h <= 0.0f) return;
+    ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
+    ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+    const bool open = ImGui::Begin("##TrayHandle", nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(3);
+    if (open) {
+        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+        if (ImGui::InvisibleButton("##trayhandle", ImVec2(r.w, r.h))) setTrayOpen(true, true);
+        ui::HelpText("Right tray", nullptr, "Click to open or close the tray, drag to resize it. Palettes go in trays from their header icon.", "Shell"); // (the divider's text, already translated)
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+        const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
+        dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.92f), theme::rounding(6.0f * s)); // (the accent: it must be seen)
+        centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), layout_.leftHanded ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
+    }
+    ImGui::End();
 }
 
 // The left shelf's inner edge: drag to widen or narrow the column (the colour field and its swatches grow with it, a

@@ -555,7 +555,14 @@ void App::initUiConfig(bool deterministic) {
     } else { // a new install: the Bench tabs, and Sculpt with its short Tool list (the whole palette is under Mesh and F3)
         benchBeginner_ = true;
         layout_.toolSections = beginnerSculptSections();
+        applyTouchLayoutDefaults();
     }
+}
+
+// A new install on a finger screen (iPad, Android tablet or phone): the right tray starts folded away so the model gets the room (a
+// 30 px handle on its edge opens it; asking for one of its palettes does too; the layout then remembers the choice on this device).
+void App::applyTouchLayoutDefaults() {
+    if (touchLayout()) layout_.rightTrayOpen = false;
 }
 
 void App::addHelpFonts(float scale) {

@@ -694,3 +694,36 @@ TEST(shell_picker_tiles_are_compact_on_every_screen) {
     }
     for (int tiles = 0; tiles <= 2; ++tiles) CHECK(shell::bottomShelfSize(tiles).tileMinW >= 44.0f);
 }
+
+// A touch layout starts with the right tray folded (App::applyTouchLayoutDefaults) and its divider is a finger-sized handle: the
+// model keeps most of an iPad's landscape screen (59.8 % with the tray open), the handle is one tap wide, and the layout file keeps
+// whichever state the person chose.
+TEST(shell_touch_layout_folded_tray_gives_the_model_the_room) {
+    ShellMetrics m;
+    m.rightDividerW = shell::kTouchDividerW;
+    UiLayout l = standardLayout();
+    l.rightTrayOpen = false;
+    const float W = 2388, H = 1668, s = 1.5f; // an iPad 11" held landscape: 1592 x 1112 logical px
+    const ShellGeometry g = computeShell(l, W, H, s, 0.0f, m);
+    CHECK(!g.narrow && near(g.rightTray.w, 0));
+    CHECK(near(g.rightDivider.w, shell::kTouchDividerW * s)); // the handle
+    CHECK(g.rightDivider.w >= 40.0f);                          // a finger's width in px
+    CHECK(g.canvas.w * g.canvas.h >= 0.72f * W * H);
+    l.rightTrayOpen = true; // opened by its handle: the tray comes back, nothing is cut
+    const ShellGeometry open = computeShell(l, W, H, s, 0.0f, m);
+    CHECK(open.rightTray.w > 0.0f && open.canvas.x + open.canvas.w <= open.rightDivider.x + 0.01f);
+    UiLayout back;
+    std::string err;
+    l.rightTrayOpen = false;
+    CHECK(fromJson(toJson(l), back, err) && !back.rightTrayOpen);
+    // A phone (360 px wide: narrow) loses no width to a handle: it floats over the canvas edge (App::drawTrayHandle).
+    const ShellGeometry phone = computeShell(l, 1080, 2400, 3.0f);
+    CHECK(phone.narrow && near(phone.rightDivider.w, shell::kDividerW * 3.0f)); // (the ordinary divider: the handle adds no width)
+    for (const bool lefty : {false, true}) {
+        const CanvasRect h = trayHandleRect(phone.canvas, 3.0f, lefty);
+        CHECK(h.w >= 44.0f && h.h >= 44.0f);                         // a finger's size in px
+        CHECK(h.x >= phone.canvas.x - 0.01f && h.x + h.w <= phone.canvas.x + phone.canvas.w + 0.01f); // over the canvas only
+        CHECK(h.y >= phone.canvas.y && h.y + h.h <= phone.canvas.y + phone.canvas.h);
+        CHECK(near(h.x, lefty ? phone.canvas.x : phone.canvas.x + phone.canvas.w - h.w));
+    }
+}

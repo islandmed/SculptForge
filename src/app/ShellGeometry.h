@@ -82,6 +82,12 @@ struct BottomShelfSize {
 constexpr BottomShelfSize bottomShelfSize(int tiles) {
     return tiles <= 0 ? BottomShelfSize{60, 54, 44, 58} : tiles == 1 ? BottomShelfSize{78, 72, 44, 78} : BottomShelfSize{96, 90, 44, 96};
 }
+// The right tray's divider on a touch layout: a handle a finger can hit (30 logical px = 45 px at the iPad's 1.5 UI scale), logical px.
+constexpr float kTouchDividerW = 30;
+// On a narrow touch window (a phone, a tablet held upright: no width to spare) the handle floats over the canvas edge instead, same
+// pill and chevron, at the middle of the edge beside the right shelf (logical px; trayHandleRect).
+constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
+
 // A picker grid's tile edge (brushes, strokes, alphas, materials) in logical px: compact on a narrow window (a phone, a tablet
 // held upright), where 6 columns of the old 64 did not fit 360 px and a finger needs only 44-48.
 constexpr float kPickerTile = 56, kPickerTileNarrow = 48;
@@ -109,6 +115,7 @@ struct ShellMetrics {
     float grow = 0.0f; // (internal) added to the bars' and shelves' sizes
     float windowW = 0.0f; // (internal) the whole window's width when laying out inside the gaps: narrow and the
                           // tray width follow the window, not the gap-inset span (#107)
+    float rightDividerW = 0.0f; // > 0: the right tray's divider is this wide (the tray's handle on a wide touch layout: kTouchDividerW), else dividerW
     float bottomInset = 0.0f; // window px the system keeps at the bottom (the iPad's home indicator): the shell ends above it
     float windowH = 0.0f; // (internal) the same for the height: a bottom sheet's room follows the window
 };
@@ -117,6 +124,12 @@ ShellMetrics sculptForgeMetrics(float gap); // the SculptForge layout: menus in 
 // `topInset` (window px) keeps everything below a camera notch or other unsafe band at the top.
 ShellGeometry computeShell(const UiLayout& layout, float width, float height, float scale, float topInset = 0.0f,
                            const ShellMetrics& metrics = ShellMetrics());
+
+// The floating tray handle's rectangle on the canvas edge (window px): the right edge, the left one when left-handed.
+inline CanvasRect trayHandleRect(const CanvasRect& canvas, float s, bool leftHanded) {
+    const float w = std::min(shell::kTrayHandleW * s, canvas.w * 0.25f), h = std::min(shell::kTrayHandleH * s, canvas.h * 0.5f);
+    return {leftHanded ? canvas.x : canvas.x + canvas.w - w, canvas.y + (canvas.h - h) * 0.5f, w, h};
+}
 
 // A circled + (the bottom shelf's Add a brush, #150), drawn from its centre, not a font glyph: the circle's centre
 // and the bars' edges land on the pixel grid at every UI scale, so the + sits exactly in the middle. Window px.

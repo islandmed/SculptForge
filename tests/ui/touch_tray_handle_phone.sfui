@@ -1,0 +1,15 @@
+# A new install on a phone (1080x2400 px, 360 logical px wide at 300 %): the right tray starts folded and the model keeps the whole
+# width (no handle column); a pill with a chevron floats over the canvas edge, one tap opens the tray as a bottom sheet.
+run new_sphere subdivisions=3
+touch_display 1080 2400 262 fresh
+ui_scale auto
+wait_idle 30
+expect_value right_tray_open == 0
+expect "##trayhandle"
+remember canvas_width cw0
+shot folded
+touch_tap "##trayhandle"
+wait_idle 30
+expect_value right_tray_open == 1
+expect_value canvas_width <= $cw0
+shot opened

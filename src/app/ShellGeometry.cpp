@@ -176,6 +176,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         const bool rightWanted = l.rightTrayOpen && (!g.narrow || (l.rightTrayPeek && !l.leftTrayOpen));
         const float rw = rightWanted ? std::min(trayWidth(l.rightTrayWidth, logicalW), cap) * s : 0.0f;
         const float dw = m.dividerW * s;
+        const float dwR = m.rightDividerW > 0.0f ? m.rightDividerW * s : dw; // (side by side only: a sheet's tab stays dw)
         // Held upright (taller than wide by 15 %: a phone, an iPad or a tablet turned) a tray is a sheet along the bottom, full
         // width, instead of a column that would leave the model a sliver: it covers the bottom shelf, and the canvas above
         // keeps at least 55 % of the window's height (kSheetCanvasShare). Too short a window for that stays with columns.
@@ -203,9 +204,9 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
             g.leftTray = {0, top, lw, H - top};
             g.leftDivider = {lw, top, dw, H - top};
             g.rightTray = {W - rw, top, rw, H - top};
-            g.rightDivider = {W - rw - dw, top, dw, H - top};
+            g.rightDivider = {W - rw - dwR, top, dwR, H - top};
             left = lw + dw;
-            right = W - rw - dw;
+            right = W - rw - dwR;
         }
     } else {
         g.leftTray = {0, top, 0, H - top};
