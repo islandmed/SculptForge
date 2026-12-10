@@ -1082,7 +1082,7 @@ constexpr Entry kGerman[] = {
     {"Make the menus smaller or larger: Compact, Normal or Large (also the Aa chip beside the left edge of the model, and Preferences > Interface).",
      "Menüs kleiner oder größer machen: Kompakt, Normal oder Groß (auch mit dem Aa-Chip am linken Rand des Modells und unter Voreinstellungen > Benutzeroberfläche)."},
     {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
-     "Macht die Leisten, Kacheln, Texte und Abstände der Menüs gemeinsam kleiner oder größer: Kompakt 85 %, Normal 100 %, Groß 120 % (ein Telefon kommt auf höchstens 110 %). Wird übernommen, wenn Sie den Regler loslassen. Gilt zusätzlich zur UI-Skalierung darunter."},
+     "Macht die Leisten, Kacheln, Texte und Abstände der Menüs gemeinsam kleiner oder größer: Kompakt 85%, Normal 100%, Groß 120% (ein Telefon kommt auf höchstens 110%). Wird übernommen, wenn Sie den Regler loslassen. Gilt zusätzlich zur UI-Skalierung darunter."},
     {"UI scale", "UI-Skalierung"},
     {"Automatic", "Automatisch"},
     {"Rotation", "Drehung"},

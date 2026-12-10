@@ -1079,7 +1079,7 @@ constexpr Entry kRussian[] = {
     {"Make the menus smaller or larger: Compact, Normal or Large (also the Aa chip beside the left edge of the model, and Preferences > Interface).",
      "Сделайте меню меньше или больше: Компактный, Обычный или Крупный (также через значок Aa у левого края модели и в Настройки > Интерфейс)."},
     {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
-     "Вместе уменьшает или увеличивает панели, плитки, текст и отступы меню: Компактный 85 %, Обычный 100 %, Крупный 120 % (на телефоне не более 110 %). Применяется, когда вы отпускаете ползунок. Складывается с масштабом интерфейса ниже."},
+     "Вместе уменьшает или увеличивает панели, плитки, текст и отступы меню: Компактный 85%, Обычный 100%, Крупный 120% (на телефоне не более 110%). Применяется, когда вы отпускаете ползунок. Складывается с масштабом интерфейса ниже."},
     {"UI scale", "Масштаб интерфейса"},
     {"Automatic", "Автоматически"},
     {"Rotation", "Вращение"},

@@ -22,6 +22,10 @@ file/Save  # (same)
 file/Save As...  # (same)
 file/Save Visible Parts As...  # (same)
 generate/generate.ai/(no label)*  # the prompt boxes (text typed each time)
+preferences/preferences.interface/Compact  # Menu size presets: shortcuts for the Menu size slider (the action ui.menu_size is the entry)
+preferences/preferences.interface/Normal  # (same)
+preferences/preferences.interface/Large  # (same)
+preferences/preferences.interface/Reset  # (same: Menu size back to Normal)
 preferences/preferences.hotkeys/##hotkeys_filter  # search box
 preferences/preferences.hotkeys/(no label)*  # the shortcut table's rows: one per action, edited in place
 preferences/preferences.input/##radial.*  # the Radial Menus editor: its rows are a list of slots, not settings
