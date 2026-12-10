@@ -415,6 +415,49 @@ TEST(drag_resize_snaps_to_folded_compact_full) {
     CHECK(snapLeftShelfWidth(100.0f, 1000.0f) == 0.0f || snapLeftShelfWidth(100.0f, 1000.0f) >= 72.0f); // (narrow: inside its cap)
 }
 
+// A shelf or tray folding or opening eases: the regions part way are the blend of the two layouts, a region that is empty at one end
+// grows from a strip on its window edge, so neighbours stay edge to edge the whole way and the ends are exactly the two layouts.
+TEST(shell_blend_folds_edge_to_edge) {
+    UiLayout open = standardLayout();
+    open.rightTrayOpen = true;
+    UiLayout shut = open;
+    shut.rightTrayOpen = false;
+    const float W = 1600.0f, H = 900.0f;
+    const ShellGeometry a = computeShell(open, W, H, 1.0f), b = computeShell(shut, W, H, 1.0f);
+    CHECK(a.rightTray.w > 0.0f && near(b.rightTray.w, 0.0f) && b.canvas.w > a.canvas.w);
+    ShellGeometry g = blendShell(a, b, 0.0f, W, H);
+    CHECK(near(g.canvas.w, a.canvas.w) && near(g.rightTray.w, a.rightTray.w));
+    g = blendShell(a, b, 1.0f, W, H);
+    CHECK(near(g.canvas.w, b.canvas.w) && near(g.rightTray.w, 0.0f));
+    for (const float t : {0.1f, 0.35f, 0.5f, 0.8f}) {
+        g = blendShell(a, b, t, W, H);
+        CHECK(g.canvas.w > a.canvas.w && g.canvas.w < b.canvas.w); // (between the two, never past)
+        CHECK(g.rightTray.w > 0.0f && g.rightTray.w < a.rightTray.w);
+        CHECK(near(g.canvas.x + g.canvas.w, g.rightShelf.x)); // the view stays edge to edge with the rail while the tray goes
+    }
+    // Opening is the same walk backwards; a region empty at the start grows from the window edge it lies against.
+    g = blendShell(b, a, 0.5f, W, H);
+    CHECK(g.rightTray.w > 0.0f && g.rightTray.w < a.rightTray.w && near(g.rightTray.x + g.rightTray.w, W));
+    // An upright phone's sheet: grows and shrinks along its height from the bottom edge.
+    UiLayout phone = standardLayout();
+    phone.leftTrayOpen = true;
+    UiLayout phoneShut = phone;
+    phoneShut.leftTrayOpen = false;
+    const ShellGeometry pa = computeShell(phone, 820.0f, 1180.0f, 1.5f), pb = computeShell(phoneShut, 820.0f, 1180.0f, 1.5f);
+    CHECK(pa.sheet);
+    const ShellGeometry pm = blendShell(pb, pa, 0.5f, 820.0f, 1180.0f);
+    CHECK(pm.leftTray.h > 0.0f && pm.leftTray.h < pa.leftTray.h && near(pm.leftTray.y + pm.leftTray.h, 1180.0f) && near(pm.leftTray.w, 820.0f));
+    // The ease: 0 at 0, 1 at 1, never backwards, never past 1, garbage clamps.
+    CHECK(near(easeOutCubic(0.0f), 0.0f) && near(easeOutCubic(1.0f), 1.0f) && easeOutCubic(0.5f) > 0.5f);
+    CHECK(near(easeOutCubic(-3.0f), 0.0f) && near(easeOutCubic(9.0f), 1.0f));
+    float last = 0.0f;
+    for (int i = 0; i <= 20; ++i) {
+        const float e = easeOutCubic(float(i) / 20.0f);
+        CHECK(e >= last - 1e-6f && e <= 1.0f + 1e-6f);
+        last = e;
+    }
+}
+
 // The sheet's resting height is a step kept in the layout: Full (the default, not stored) or Compact; a drag in progress is not stored.
 TEST(sheet_height_step_geometry_roundtrip_and_garbage) {
     const float s = 1.5f, W = 820.0f, H = 1180.0f;

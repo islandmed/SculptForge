@@ -420,6 +420,7 @@
 //                            touching pen on Windows, #95; the app makes its own)
 //   pen_lost                 SDL drops the pen while it touches (WM_POINTERCAPTURECHANGED): it leaves proximity
 //                            without lifting, and SDL's pen mouse events stop (sdl_pen_mouse stuck)
+//   shell_motion on|off      shelves and trays ease over 0.16 s when they fold (a UI test has it off unless it asks: it samples right after a tap)
 //   mouse_steps on|off       off: the mouse's motion carries its position only, no steps of its own (xrel, yrel 0: a
 //                            warped or relative pointer)
 //   pen_stream ink|huion|kde|kde_pointer|kde_stalled|kde_sparse|right_after|right_first|right_late     ink: the pen's events (and SDL's); huion: the driver also sends mouse events of its own; kde: the pen's lower / upper button is also a right / middle click of the compositor's pointer, which moves with the pen
@@ -3098,7 +3099,7 @@ enum class StepVerb { None,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
-    PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
+    PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
 };
@@ -3229,7 +3230,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_pressure", StepVerb::PenPressure},
         {"sdl_pen_mouse", StepVerb::SdlPenMouse},
         {"pen_lost", StepVerb::PenLost},
-        {"pen_stream", StepVerb::PenStream}, {"mouse_steps", StepVerb::MouseSteps},
+        {"pen_stream", StepVerb::PenStream}, {"mouse_steps", StepVerb::MouseSteps}, {"shell_motion", StepVerb::ShellMotion},
         {"os_mods", StepVerb::OsMods},
         {"stuck_mods", StepVerb::StuckMods},
         {"window_focus", StepVerb::WindowFocus},
@@ -6237,6 +6238,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::MouseSteps: { // mouse_steps on|off
         if (!need(1)) return false;
         run([this, on = w[1] != "off"] { mouseSteps_ = on; });
+        break;
+    }
+    case StepVerb::ShellMotion: { // shell_motion on|off: shelves and trays ease when they fold (off by default in tests: frames are sampled right after a tap)
+        if (!need(1)) return false;
+        run([this, on = w[1] != "off"] { app_.shellMotionInTest_ = on; });
         break;
     }
     case StepVerb::PenStream: {

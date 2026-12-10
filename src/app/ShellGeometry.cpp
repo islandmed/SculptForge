@@ -14,6 +14,46 @@ float trayWidth(float stored, float logicalWindowWidth) {
     return std::clamp(stored, kTrayMinW, kTrayMaxW);
 }
 
+float easeOutCubic(float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float u = 1.0f - t;
+    return 1.0f - u * u * u;
+}
+
+namespace {
+bool emptyRect(const CanvasRect& r) { return !(r.w > 0.0f) || !(r.h > 0.0f); }
+// `r` squeezed to nothing against the window edge it lies against (vertical: along the height, else the width).
+CanvasRect squeezed(const CanvasRect& r, bool vertical, float W, float H) {
+    if (vertical) return {r.x, r.y + r.h * 0.5f > H * 0.5f ? r.y + r.h : r.y, r.w, 0.0f};
+    return {r.x + r.w * 0.5f > W * 0.5f ? r.x + r.w : r.x, r.y, 0.0f, r.h};
+}
+CanvasRect blendRect(const CanvasRect& a, const CanvasRect& b, float t, bool vertical, float W, float H) {
+    if (emptyRect(a) && emptyRect(b)) return b;
+    const CanvasRect from = emptyRect(a) ? squeezed(b, vertical, W, H) : a;
+    const CanvasRect to = emptyRect(b) ? squeezed(a, vertical, W, H) : b;
+    auto mix = [t](float x, float y) { return x + (y - x) * t; };
+    return {mix(from.x, to.x), mix(from.y, to.y), mix(from.w, to.w), mix(from.h, to.h)};
+}
+} // namespace
+
+ShellGeometry blendShell(const ShellGeometry& from, const ShellGeometry& to, float t, float windowW, float windowH) {
+    ShellGeometry g = to;
+    if (!(t < 1.0f)) return g;
+    t = std::max(t, 0.0f);
+    const bool sheet = from.sheet || to.sheet;
+    g.topShelf = blendRect(from.topShelf, to.topShelf, t, true, windowW, windowH);
+    g.bottomShelf = blendRect(from.bottomShelf, to.bottomShelf, t, true, windowW, windowH);
+    g.console = blendRect(from.console, to.console, t, true, windowW, windowH);
+    g.leftShelf = blendRect(from.leftShelf, to.leftShelf, t, false, windowW, windowH);
+    g.rightShelf = blendRect(from.rightShelf, to.rightShelf, t, false, windowW, windowH);
+    g.leftTray = blendRect(from.leftTray, to.leftTray, t, sheet, windowW, windowH);
+    g.rightTray = blendRect(from.rightTray, to.rightTray, t, sheet, windowW, windowH);
+    g.leftDivider = blendRect(from.leftDivider, to.leftDivider, t, sheet, windowW, windowH);
+    g.rightDivider = blendRect(from.rightDivider, to.rightDivider, t, sheet, windowW, windowH);
+    g.canvas = blendRect(from.canvas, to.canvas, t, false, windowW, windowH);
+    return g;
+}
+
 int snapStep(float raw, float compact, float full) {
     if (!(raw >= kFoldShare * compact)) return 0;
     return raw < 0.5f * (compact + full) ? 1 : 2;

@@ -1500,6 +1500,40 @@ void App::drawCanvasFrame() {
     dl->AddRect(ImVec2(c.x - 1.0f, c.y - 1.0f), ImVec2(c.x + c.w + 1.0f, c.y + c.h + 1.0f), theme::u32(theme::canvasBorder));
 }
 
+// A shelf or tray folding or opening (not a window resize, a drag or a theme change) eases there instead of jumping: shell_ becomes the
+// blend of the regions it left and the ones it is going to (blendShell), and the loop keeps drawing until it arrives (owner 12-10,
+// "smooth short fold/unfold"). Reduce motion, a UI test (unless it asks with `shell_motion on`) and the first frame skip it.
+void App::animateShell(const ImVec2& window) {
+    const bool dragging = layout_.sheetDragH > 0.0f || ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * uiScale_);
+    // What counts as a fold: the shelves Tab hid, the trays, the sheet, Customize, the shelves' master switch.
+    const int sig = layout_.shelvesHidden | (layout_.leftTrayOpen ? 16 : 0) | (layout_.rightTrayOpen ? 32 : 0) |
+                    (layout_.rightTrayPeek ? 64 : 0) | (layout_.shelvesVisible ? 128 : 0) | (layout_.sheetStep == 1 ? 256 : 0) |
+                    (layout_.customize ? 512 : 0);
+    const bool motion = !uiPrefs_.reduceMotion && (options_.uiTest.empty() || shellMotionInTest_) && !cleanView_;
+    const bool sameWindow = shellLast_.scale == shell_.scale && shellLast_.canvas.w > 0.0f &&
+                            std::fabs((shellLast_.title.w) - shell_.title.w) < 0.5f;
+    const double now = ImGui::GetTime();
+    if (shellFoldSig_ >= 0 && sig != shellFoldSig_ && motion && sameWindow && !dragging) {
+        shellFrom_ = shellLast_; // (mid-way: from where it is now)
+        shellAnimStart_ = now;
+        shellAnimating_ = true;
+    }
+    shellFoldSig_ = sig;
+    if (shellAnimating_) {
+        const float t = float((now - shellAnimStart_) / double(kShellAnimSeconds));
+        if (!motion || !sameWindow || t >= 1.0f) {
+            shellAnimating_ = false;
+            updateCameraAspect(); // (arrived: the camera follows the final canvas)
+        } else {
+            const ShellGeometry target = shell_;
+            shell_ = blendShell(shellFrom_, target, easeOutCubic(t), window.x, window.y);
+            redrawIn(0.0);
+            updateCameraAspect();
+        }
+    }
+    shellLast_ = shell_;
+}
+
 void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)
@@ -1517,6 +1551,7 @@ void App::drawShell() {
             shell_ = computeShell(layout_, vp->Size.x, vp->Size.y, uiScale_, topInset(), shellMetrics());
         }
     }
+    animateShell(vp->Size);
     {
         const ImVec2 m = ImGui::GetIO().MousePos;
         g_focus = {};

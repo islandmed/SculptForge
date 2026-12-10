@@ -107,6 +107,9 @@ constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
 constexpr float kShelfTabThick = 22, kShelfTabLong = 64;
 // The top of the canvas the History strip's buttons use, which no pill or tab covers (logical px).
 constexpr float kHistoryReserve = 40;
+// An edge swipe on touch: a finger landing within kTouchEdgeZone of the window's side and sliding kTouchEdgeSwipe inward opens the
+// side shelf folded there (logical px).
+constexpr float kTouchEdgeZone = 14, kTouchEdgeSwipe = 24;
 // A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
 constexpr float kPhoneShortSide = 480;
 
@@ -123,6 +126,15 @@ constexpr float pickerTile(float logicalWindowWidth) {
 // The left shelf's width in logical px: the stored one (UiLayout::leftShelfWidth, 0 = default) between the default for the
 // window (88, 72 on a narrow one) and kLeftShelfMaxW, and on a narrow window at most 30 % of it.
 float leftShelfWidth(float stored, float logicalWindowWidth);
+
+// The regions part way between two layouts (a shelf or tray folding or opening): every big region is the straight blend of its
+// two rectangles, t 0 = `from`, 1 = `to`; a region that is empty at one end grows from (or shrinks to) a zero-width strip on the
+// window edge it lies against (a sheet: a zero-height strip on the bottom edge), so neighbours stay edge to edge the whole way.
+// Tabs, pills and flags are `to`'s. `from` and `to` are for the same window.
+ShellGeometry blendShell(const ShellGeometry& from, const ShellGeometry& to, float t, float windowW, float windowH);
+// The ease of the fold / unfold: fast then settling, 0..1 in, 0..1 out.
+float easeOutCubic(float t);
+constexpr float kShellAnimSeconds = 0.16f;
 
 // Where a drag of a tray, a sheet or the left shelf lets go (the grip's snap): 0 Folded, 1 Compact, 2 Full. `raw` is the size the
 // pointer asked for (unclamped); Folded below kFoldShare of Compact, else the nearer of the two.

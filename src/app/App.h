@@ -3428,6 +3428,13 @@ private:
     void pollAlphaFile();
     void rememberImportedAlpha(const std::string& path); // keeps a loaded image alpha in the Alpha picker (UiPrefs::importedAlphas)
     ShellGeometry shell_;      // this frame's regions (drawShell)
+    // A shelf or tray folding or opening eases over kShellAnimSeconds (animateShell): the layout it is leaving, when it started
+    // and what the last frame was (a change mid-way starts from there). Off with Reduce motion; UI tests only with `shell_motion on`.
+    ShellGeometry shellFrom_, shellLast_;
+    double shellAnimStart_ = 0.0;
+    int shellFoldSig_ = -1;
+    bool shellAnimating_ = false, shellMotionInTest_ = false;
+    void animateShell(const ImVec2& window);
     ImFont* fontSmall_ = nullptr, *fontTiny_ = nullptr, *fontIcons_ = nullptr, *fontBold_ = nullptr;
     // JetBrains Mono (the looks' monospace) and the Inter fonts it stands in for while a look uses it.
     ImFont* fontRegular_ = nullptr, *fontMono_ = nullptr, *fontMonoSmall_ = nullptr, *fontMonoTiny_ = nullptr, *fontMonoBold_ = nullptr;
@@ -4725,6 +4732,14 @@ private:
     void touchBrushUpdate();
     bool touchNavigates_ = false;   // this touch began over the 3D view
     bool touchDirect_ = true;       // a touch screen (false: a trackpad)
+    // An edge swipe: a finger that lands on the window's edge where a side shelf is folded and slides inward opens that shelf
+    // (touchEdgeEvent, Touch.cpp); its mouse events stay off the canvas until it lifts, so it never makes a stroke.
+    struct TouchEdge {
+        bool held = false, opened = false;
+        int shelf = 0;
+        float x0 = 0.0f;
+    } touchEdge_;
+    bool touchEdgeEvent(const SDL_Event& e); // true when it is this swipe's (Touch.cpp)
     bool touchSwallowMouse_ = false; // a gesture ran: the finger's mouse events stay off the canvas until it lifts
     // Palm rejection (Preferences > Tablet, TabletSettings::palmRejection): a finger that lands while a pen is in range,
     // or within PalmGuard::kAfterPen of it leaving, is a palm or a resting hand: ignored until it lifts. Every maker's
