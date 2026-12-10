@@ -1824,6 +1824,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
+    if (name == "sculpt_hint_seen") return app_.layout_.sculptHintSeen ? 1.0 : 0.0;
     if (name == "sheet_step") return double(app_.layout_.sheetStep); // the bottom sheet's resting height: 1 Compact, 2 Full
     if (name == "sheet_height") return app_.shell_.sheet ? double((app_.shell_.leftTray.w > 0.0f ? app_.shell_.leftTray.h : app_.shell_.rightTray.h) / std::max(app_.uiScale_, 0.01f)) : 0.0; // logical px
     if (name == "right_tray_width" || name == "left_tray_width") // the stored width (logical px): a drag lets go on 240 or 480

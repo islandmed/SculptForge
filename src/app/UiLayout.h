@@ -30,6 +30,9 @@ struct UiLayout {
     // Tab with the cursor over a shelf hides that shelf alone (the trays stay): bit 1 << ShelfId (1 top, 2 left, 4 right,
     // 8 bottom). Tab again brings them back. Customize Shelves shows every shelf whatever the bits.
     int shelvesHidden = 0;
+    // The second hint, the first time a sculpt starts on a phone with the shelves folded ("Swipe in from the edge..."): said once; a person
+    // who already folded or opened a shelf themselves needs none. Saved only when true.
+    bool sculptHintSeen = false;
     bool handleHintSeen = false; // the one-time "Tap to show the tools" bubble beside a folded shelf's pill has been shown (never again)
     bool leftTrayOpen = false, rightTrayOpen = true;
     bool rightTrayPeek = false; // not saved: on a narrow window the right tray shows only after it was asked for (a tap)

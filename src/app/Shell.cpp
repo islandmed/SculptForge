@@ -3548,6 +3548,7 @@ void App::drawShelfHandles() {
             if (folded) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip or a tray's edge (a shown shelf's tab stays under pop-ups and menus)
             if (ImGui::InvisibleButton(folded ? kFoldedIds[k] : kShownIds[k], ImVec2(r.w, r.h))) {
                 setShelfHidden(k, !folded);
+                layout_.sculptHintSeen = true; // (they found the way themselves: no second hint)
                 if (!layout_.handleHintSeen) {
                     layout_.handleHintSeen = true;
                     noteLayoutChanged();
@@ -3605,6 +3606,31 @@ void App::drawShelfHandles() {
                     const float ty = (a.y + b.y) * 0.5f, tx = onLeft ? bx : bx + bw, dx = onLeft ? -7.0f * s : 7.0f * s;
                     fg->AddTriangleFilled(ImVec2(tx, ty - 5.0f * s), ImVec2(tx, ty + 5.0f * s), ImVec2(tx + dx, ty), col);
                     fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                }
+            }
+            // The second time: the first stroke on a phone while the tools are folded and the first bubble is long gone (said for 6 s, once, never again).
+            if (folded && k == kShelfLeft && touchLayout() && std::min(ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y) / s < shell::kPhoneShortSide) {
+                static double sculptHintAt = 0.0;
+                const double now = ImGui::GetTime();
+                if (sculptHintAt <= 0.0 && drag_ == Drag::Stroke && layout_.handleHintSeen && !layout_.sculptHintSeen) {
+                    sculptHintAt = now;
+                    layout_.sculptHintSeen = true;
+                    noteLayoutChanged();
+                }
+                if (sculptHintAt > 0.0 && now - sculptHintAt < 6.0) {
+                    redrawIn(6.05 - (now - sculptHintAt));
+                    const char* text = tr("Swipe in from the edge to show the tools");
+                    const float pad = 8.0f * s;
+                    const ImVec2 ts = ImGui::CalcTextSize(text);
+                    const float maxW = ImGui::GetIO().DisplaySize.x - b.x - 16.0f * s;
+                    const float bw = std::min(ts.x + 2.0f * pad, std::max(maxW, 80.0f * s)), bh = ts.y + 1.5f * pad;
+                    const float bx = onLeft ? a.x : a.x + (b.x - a.x) - bw, by = b.y + 64.0f * s; // (under the Aa chip: the stroke being made stays visible)
+                    ImDrawList* fg = ImGui::GetForegroundDrawList();
+                    const ImU32 col = theme::u32(theme::accent);
+                    fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), col, theme::rounding(6.0f * s));
+                    fg->PushClipRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), true);
+                    fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                    fg->PopClipRect();
                 }
             }
         }

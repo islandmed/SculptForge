@@ -885,6 +885,7 @@ constexpr Entry kTraditionalChinese[] = {
      "讓選單變小或變大：精簡、標準或大（也可以用模型左邊緣的 Aa 按鈕，或在 Preferences > Interface 中設定）。"},
     {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
      "同時縮小或放大選單的工具架、圖塊、文字和間距：精簡 85%、標準 100%、大 120%（手機最高 110%）。放開滑桿後生效。與下方的介面縮放比例疊加。"},
+    {"Swipe in from the edge to show the tools", "從邊緣向內滑動以顯示工具"},
     {"UI scale", "界面縮放比例"},
     {"Automatic", "自動"},
     {"Rotation", "旋轉"},

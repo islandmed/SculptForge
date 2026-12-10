@@ -81,6 +81,7 @@ Json toJson(const UiLayout& l) {
     j.set("shelvesVisible", l.shelvesVisible);
     if (l.shelvesHidden) j.set("shelvesHidden", double(l.shelvesHidden));
     if (l.handleHintSeen) j.set("handleHintSeen", true);
+    if (l.sculptHintSeen) j.set("sculptHintSeen", true);
     j.set("paletteBarVisible", l.paletteBarVisible);
     j.set("leftHanded", l.leftHanded);
     j.set("leftTrayOpen", l.leftTrayOpen);
@@ -167,6 +168,7 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
     flag("shelvesVisible", out.shelvesVisible);
     out.shelvesHidden = int(j["shelvesHidden"].asNumber(0.0)) & 15;
     out.handleHintSeen = j["handleHintSeen"].asBool(false);
+    out.sculptHintSeen = j["sculptHintSeen"].asBool(false);
     flag("paletteBarVisible", out.paletteBarVisible);
     flag("leftHanded", out.leftHanded);
     flag("leftTrayOpen", out.leftTrayOpen);

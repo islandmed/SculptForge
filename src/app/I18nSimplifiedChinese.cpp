@@ -885,6 +885,7 @@ constexpr Entry kSimplifiedChinese[] = {
      "让菜单变小或变大：紧凑、标准或大（也可以用模型左边缘的 Aa 按钮，或在 Preferences > Interface 中设置）。"},
     {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
      "同时缩小或放大菜单的工具架、图块、文字和间距：紧凑 85%、标准 100%、大 120%（手机最高 110%）。松开滑块后生效。与下方的界面缩放比例叠加。"},
+    {"Swipe in from the edge to show the tools", "从边缘向内滑动以显示工具"},
     {"UI scale", "界面缩放比例"},
     {"Automatic", "自动"},
     {"Rotation", "旋转"},

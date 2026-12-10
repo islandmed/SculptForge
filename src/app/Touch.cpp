@@ -310,7 +310,7 @@ bool App::touchEdgeEvent(const SDL_Event& e) {
         if (!touchEdge_.opened && inward >= shell::kTouchEdgeSwipe * s) {
             touchEdge_.opened = true;
             setShelfHidden(touchEdge_.shelf, false);
-            layout_.handleHintSeen = true; // (it found the way: the bubble has no more to say)
+            layout_.handleHintSeen = layout_.sculptHintSeen = true; // (it found the way: the bubbles have no more to say)
             noteLayoutChanged();
         }
         return true;
