@@ -6,6 +6,7 @@
 // wide windows, and the left-handed mirror; plus the layout JSON round trip.
 #include "TestHarness.h"
 
+#include "app/UiScale.h"
 #include "app/ShellGeometry.h"
 
 #include <algorithm>
@@ -814,10 +815,48 @@ TEST(shell_pills_and_tabs_never_overlap) {
                     r.push_back(g.shelfHandle[k]);
                 }
                 if (w.touch && g.narrow && !g.sheet) r.push_back(trayHandleRectFor(g, w.s, lefty)); // (the floating tray pill)
+                { // the Menu size pop-over opens whole inside the window, with a margin, in its upper half (the pills step aside while it is open)
+                    const CanvasRect& anchor = g.shelfHandle[1].w > 0.0f ? g.shelfHandle[1] : g.shelfTab[1];
+                    if (anchor.w > 0.0f) {
+                        const CanvasRect pop = menuSizePopupRect(anchor, w.w, w.h, w.s);
+                        CHECK(pop.x >= 8.0f * w.s - 0.01f && pop.x + pop.w <= w.w - 8.0f * w.s + 0.01f && pop.y >= 8.0f * w.s - 0.01f && pop.y + pop.h <= w.h + 0.01f);
+                        CHECK(pop.y <= w.h * 0.5f + 0.01f && pop.w >= std::min(300.0f * w.s, w.w - 16.0f * w.s) - 0.01f);
+                    }
+                }
+                const CanvasRect history{g.canvas.x + (lefty ? 0.0f : g.canvas.w - 130.0f * w.s), g.canvas.y, 130.0f * w.s, shell::kHistoryReserve * w.s}; // (the History strip's buttons)
+                if (w.touch) for (int k : {1, 2}) { CHECK(!hit(g.shelfTab[k], history)); CHECK(!hit(g.shelfHandle[k], history)); }
+                if (w.touch && g.narrow && !g.sheet) CHECK(!hit(trayHandleRectFor(g, w.s, lefty), history));
                 for (size_t i = 0; i < r.size(); ++i) {
                     CHECK(r[i].w == 0.0f || std::max(r[i].w, r[i].h) >= 44.0f || !w.touch); // (a finger's length along the edge)
                     CHECK(r[i].w == 0.0f || (r[i].x >= -0.01f && r[i].x + r[i].w <= w.w + 0.01f && r[i].y >= -0.01f && r[i].y + r[i].h <= w.h + 0.01f));
                     for (size_t j = i + 1; j < r.size(); ++j) CHECK(!hit(r[i], r[j]));
                 }
             }
+}
+
+// Menu size (a UiPrefs key, ui.json): sanitizeMenuSize is what the file read gives (Config.cpp), the default (0, not written) for a missing, NaN,
+// negative or huge value; the multiplier keeps the UI scale in its range.
+TEST(prefs_menu_size_old_file_and_garbage) {
+    CHECK(sanitizeMenuSize(0.0) == 0 && sanitizeMenuSize(100.0) == 0); // (an old file, and the default itself)
+    CHECK(sanitizeMenuSize(85.0) == 85 && sanitizeMenuSize(70.0) == 70 && sanitizeMenuSize(130.0) == 130);
+    for (const double bad : {-5.0, 69.0, 131.0, 1e9, -1e9, std::nan(""), HUGE_VAL, -HUGE_VAL}) CHECK(sanitizeMenuSize(bad) == 0);
+    CHECK(near(menuSizedScale(3.0f, 100), 3.0f) && near(menuSizedScale(3.0f, 85), 2.55f) && near(menuSizedScale(3.0f, 110), 3.3f));
+    CHECK(menuSizedScale(0.7f, 70) >= kMinUiScale && menuSizedScale(3.0f, 130) <= kMaxMenuScale + 0.001f);
+}
+
+// The one-time bubble's flag is a layout key: written only when set, an old file has it unset, garbage is unset.
+TEST(layout_handle_hint_seen_round_trip_old_file_and_garbage) {
+    UiLayout l = standardLayout();
+    CHECK(!l.handleHintSeen);
+    CHECK(toJson(l).dump().find("handleHintSeen") == std::string::npos);
+    l.handleHintSeen = true;
+    UiLayout back;
+    std::string err;
+    CHECK(fromJson(toJson(l), back, err) && back.handleHintSeen);
+    UiLayout old;
+    CHECK(fromJson(toJson(standardLayout()), old, err) && !old.handleHintSeen);
+    Json j = toJson(standardLayout());
+    j.set("handleHintSeen", "maybe");
+    UiLayout g;
+    CHECK(fromJson(j, g, err) && !g.handleHintSeen);
 }

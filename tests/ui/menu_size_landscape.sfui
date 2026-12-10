@@ -1,0 +1,22 @@
+# The Menu size pop-over on a phone held sideways (2400x1080 px, 800x360 logical px): it opens whole inside the window, nothing is drawn
+# over it (the pills step aside), the brush row's pill does not sit on it, and a tap on Large lands on the button.
+run new_sphere subdivisions=3
+touch_display 2400 1080 300 fresh
+ui_scale auto
+wait_idle 30
+remember offscreen_items edge0
+touch_tap "##menusizechip"
+wait_idle 10
+expect "Large##menu_size.large"
+expect_value offscreen_items <= $edge0
+shot popover
+touch_tap "Large##menu_size.large"
+wait_idle 40
+expect_value menu_size == 110
+touch_tap "##menusizechip"
+wait_idle 10
+expect_value offscreen_items <= $edge0
+shot popover_large
+touch_tap "Reset##menu_size.reset"
+wait_idle 40
+expect_value menu_size == 100

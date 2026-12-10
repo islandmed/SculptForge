@@ -1940,7 +1940,7 @@ void App::fitWindowToDisplay(const WindowState& saved) {
 // The UI scale (Preferences > Interface > UI scale, #87). Automatic follows the window's display: on Windows
 // (per-monitor DPI v2) and with X11's Xft.dpi that is the content scale, and moving the window to a monitor at another
 // scale sends SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED. Tests and videos size the UI for their frame instead.
-float App::targetUiScale() const {
+float App::baseUiScale() const {
     float automatic = 1.0f;
     if (displayScaleOverride_ > 0.0f) automatic = displayScaleOverride_; // UI tests: display_scale
     else if (!options_.recordPath.empty() || !options_.uiTest.empty()) automatic = float(options_.height) / 900.0f;
@@ -1953,6 +1953,27 @@ float App::targetUiScale() const {
         automatic = touchUiScale(displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f, float(touchDisplay_.w), float(touchDisplay_.h));
     }
     return resolveUiScale(uiScalePreference(), automatic);
+}
+
+// Menu size (owner 12-09, "people should be able to adjust the size of the menus"): the scale the UI is built at times the chosen 70-130 %.
+// A phone (short side under kPhoneShortSide logical px at the base scale) tops out at 110 %.
+bool App::menuSizeIsPhone() const {
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    return std::min(view.x, view.y) / std::max(baseUiScale(), 0.01f) < shell::kPhoneShortSide;
+}
+int App::menuSizeMax() const { return menuSizeIsPhone() ? kMenuSizePhoneMax : kMenuSizeMax; }
+int App::menuSizePct() const {
+    const int pct = uiPrefs_.menuSize > 0 ? uiPrefs_.menuSize : kMenuSizeNormal; // (the default for every screen class: Normal)
+    return std::clamp(pct, kMenuSizeMin, menuSizeMax());
+}
+void App::setMenuSize(int pct) {
+    uiPrefs_.menuSize = pct <= 0 || pct == kMenuSizeNormal ? 0 : std::clamp(pct, kMenuSizeMin, menuSizeMax());
+    requestUiScale();
+}
+float App::targetUiScale() const {
+    const float base = baseUiScale();
+    const int pct = menuSizePct();
+    return menuSizedScale(base, pct);
 }
 
 // The display's name and its size in physical pixels (its mode's size times its pixel density: 3840x2160 for a 4K

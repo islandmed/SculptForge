@@ -9,6 +9,8 @@
 
 #include "app/UiLayout.h"
 
+#include <algorithm>
+
 namespace sf {
 
 // Whether a window saved as full screen opens full screen again (#35). Not on macOS (#41, #85): there full screen is a
@@ -96,6 +98,8 @@ constexpr float kTouchDividerW = 30;
 constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
 // The collapse tab of a shelf and the tab that brings a folded one back: thickness across the edge and length along it, logical px.
 constexpr float kShelfTabThick = 22, kShelfTabLong = 64;
+// The top of the canvas the History strip's buttons use, which no pill or tab covers (logical px).
+constexpr float kHistoryReserve = 40;
 // A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
 constexpr float kPhoneShortSide = 480;
 
@@ -154,7 +158,20 @@ inline CanvasRect trayHandleRectFor(const ShellGeometry& g, float s, bool leftHa
         c.w = std::max(c.w - g.rightShelf.w, 1.0f);
         if (leftHanded) c.x += g.rightShelf.w;
     }
-    return trayHandleRect(c, s, leftHanded);
+    CanvasRect r = trayHandleRect(c, s, leftHanded);
+    const CanvasRect& rail = g.shelfTab[2].w > 0.0f ? g.shelfTab[2] : g.shelfHandle[2]; // (the rail's slot is above: the pill follows it)
+    if (g.overlaySides && rail.w > 0.0f) r.y = rail.y + rail.h + 8.0f * s;
+    return r;
+}
+
+// Where the Menu size pop-over opens (window px): beside the left edge's chip/tab where it fits, else against the nearer window edge, always
+// inside the window with a margin and in its upper half (the brushes stay free). `anchor`: the left shelf's tab or pill; h is the most it may grow.
+inline CanvasRect menuSizePopupRect(const CanvasRect& anchor, float viewW, float viewH, float s) {
+    const float margin = 8.0f * s, w = std::min(300.0f * s, std::max(viewW - 2.0f * margin, 1.0f));
+    const float wantX = anchor.x + anchor.w * 0.5f < viewW * 0.5f ? anchor.x + 44.0f * std::min(s, 1.5f) + margin : anchor.x - w - margin;
+    const float x = std::clamp(wantX, margin, std::max(viewW - w - margin, margin));
+    const float y = std::clamp(anchor.y + anchor.h + 8.0f * s, margin, std::max(viewH * 0.5f, margin));
+    return {x, y, w, std::max(viewH - margin - y, 1.0f)};
 }
 
 // A circled + (the bottom shelf's Add a brush, #150), drawn from its centre, not a font glyph: the circle's centre

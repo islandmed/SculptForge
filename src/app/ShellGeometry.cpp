@@ -251,13 +251,14 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         if (rightW > 0.0f) g.shelfTab[2] = {g.rightShelf.x - thick, c.y + (c.h - alongY) * 0.5f, thick, alongY};
         if (bottomH > 0.0f && !g.sheet) g.shelfTab[3] = {c.x + (c.w - alongX) * 0.5f, g.bottomShelf.y - thick, alongX, thick};
     }
-    if (g.overlaySides) { // the tray's own pill (App::drawTrayHandle) takes the middle of the right edge: the rail's tab and pill sit just above it
+    if (g.overlaySides) { // the right edge's slots, top down: the History strip's buttons, the rail's tab or pill, the tray's own pill (trayHandleRectFor)
+        const float reserve = kHistoryReserve * s, gap = 8.0f * s;
+        const float availH = std::max(g.canvas.h - reserve, 1.0f);
         const float trayH = std::min(kTrayHandleH * s, g.canvas.h * 0.5f);
-        const float bottom = g.canvas.y + g.canvas.h * 0.5f - trayH * 0.5f - 8.0f * s; // (the tray pill's top, less a gap)
         for (CanvasRect* r : {&g.shelfHandle[2], &g.shelfTab[2]})
             if (r->w > 0.0f && r->h > 0.0f) {
-                r->h = std::min(r->h, std::max(bottom - g.canvas.y, 1.0f)); // (a short window: the pill gets what is left above)
-                r->y = bottom - r->h;
+                r->h = std::min(r->h, std::max(availH - trayH - gap, 1.0f)); // (a short window: the pill gets what is left)
+                r->y = g.canvas.y + reserve + (availH - (r->h + gap + trayH)) * 0.5f;
             }
     }
     if (l.leftHanded) { // the mirrored layout: everything swaps sides
