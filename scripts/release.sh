@@ -1775,6 +1775,24 @@ release_signing_note() {
            echo "             say so in the release notes and #announcements (\"the Windows build of $V is not code-signed\"); the next release signs again" ;;
     esac
 }
+# mac_signing_line: the Release run's mac-sign job leaves a notice (check-run annotation "macOS signing"): "macOS: Developer ID +
+# notarized" or "macOS: ad-hoc (no Developer ID secret)"; empty if the job didn't run (yet).
+mac_signing_line() {
+    local run jid
+    run=$(gh run list -R "$REPO" -w release.yml -b "$T" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+    [ -n "$run" ] || return 0
+    jid=$(gh run view "$run" -R "$REPO" --json jobs -q '.jobs[] | select(.name | startswith("macOS Developer ID")) | .databaseId' 2>/dev/null | head -1)
+    [ -z "$jid" ] || gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[] | select(.title == "macOS signing") | .message' 2>/dev/null | head -1
+}
+release_mac_note() {
+    local line
+    line=$(mac_signing_line || true)
+    case "$line" in
+        "macOS: Developer ID + notarized") echo "   macOS:    Developer ID + notarized" ;;
+        "macOS: ad-hoc (no Developer ID secret)") echo "   macOS:    ad-hoc (no Developer ID secret)" ;;
+        *) echo "   macOS:    signing state unknown (see job mac-sign of the Release run of $T)" ;;
+    esac
+}
 step_status() {
     if [ -s "$work/apk-missing" ]; then
         red "   ANDROID APKs MISSING on $INSIDERS_REPO $T: $(tr '\n' ';' < "$work/apk-missing")"
@@ -1802,6 +1820,7 @@ step_status() {
     fi
     echo "   Release:  https://github.com/$REPO/releases/tag/$T"
     release_signing_note
+    release_mac_note
     echo "   Replies:  sfmonitor posts release-replies-$V.md (after reading it). Then update the handoff note."
     # (cadence.md 11-17: the comms start the moment the release is verified, with no relay; never fails the release)
     local todo="release-${V//./}-todo.md" msg="v$V live: run release-${V//./}-todo.md now (reply drafts: $PWD/release-replies-$V.md)"
