@@ -922,14 +922,13 @@ void ShellOverlap::build(const Mesh& mesh) {
     bvh_.build(mesh.positions, mesh.triangles);
 }
 
-bool ShellOverlap::insideAnotherShell(const glm::vec3& p, const glm::vec3& n, uint32_t t, float reach) const {
-    if (piece_.empty() || t >= piece_.size() || !overlapped_[piece_[t]]) return false;
+bool ShellOverlap::inside(const glm::vec3& p, const glm::vec3& n, uint32_t skipTriangle, uint32_t skipPiece, float reach) const {
     // Pieces entered along the ray; a back face of one never entered is a shell `p` is inside.
-    uint32_t entered[8];
+    uint32_t entered[16];
     int nEntered = 0;
     glm::vec3 from = p;
     float left = reach;
-    for (int hits = 0; hits < 8 && left > 0.0f; ++hits) {
+    for (int hits = 0; hits < 32 && left > 0.0f; ++hits) {
         SurfaceHit hit;
         if (!bvh_.raycast(from, n, left, hit)) return false;
         const float step = std::max(hit.distance, 0.0f) + 1e-5f * reach;
@@ -938,9 +937,9 @@ bool ShellOverlap::insideAnotherShell(const glm::vec3& p, const glm::vec3& n, ui
         const uint32_t s = piece_[hit.prim];
         if (!live_[s]) continue;
         const float facing = glm::dot(bvh_.faceNormal(hit.prim), n);
-        if (hit.prim == t || facing == 0.0f) continue;
+        if (hit.prim == skipTriangle || s == skipPiece || facing == 0.0f) continue;
         if (facing < 0.0f) { // a front face: the ray goes into that shell
-            if (nEntered < 8) entered[nEntered++] = s;
+            if (nEntered < 16) entered[nEntered++] = s;
             continue;
         }
         bool matched = false;
@@ -949,6 +948,42 @@ bool ShellOverlap::insideAnotherShell(const glm::vec3& p, const glm::vec3& n, ui
         if (!matched) return true; // leaving a shell that was never entered: `p` is inside it
     }
     return false;
+}
+
+bool ShellOverlap::insideAnotherShell(const glm::vec3& p, const glm::vec3& n, uint32_t t, float reach) const {
+    if (piece_.empty() || t >= piece_.size() || !overlapped_[piece_[t]]) return false;
+    return inside(p, n, t, ~0u, reach);
+}
+
+std::vector<uint8_t> ShellOverlap::buriedTriangles(const Mesh& mesh, float cell, float reach) const {
+    std::vector<uint8_t> buried;
+    if (piece_.empty()) return buried;
+    buried.assign(piece_.size(), 0);
+    const float lift = 0.1f * cell;
+    poolFor(piece_.size(), [&](size_t b, size_t e) {
+        for (size_t t = b; t < e; ++t) {
+            if (!live_[piece_[t]] || !overlapped_[piece_[t]]) continue;
+            const glm::uvec3 tri = mesh.triangles[t];
+            const glm::vec3 &x = mesh.positions[tri.x], &y = mesh.positions[tri.y], &z = mesh.positions[tri.z];
+            const glm::vec3 m = glm::cross(y - x, z - x);
+            const float l = glm::length(m);
+            if (!(l > 0.0f)) continue;
+            const glm::vec3 n = m / l, centre = (x + y + z) / 3.0f;
+            // Buried: points all over the triangle (about 1.5 cells apart, none beyond 16 rows; just inside its corners), each
+            // lifted off the surface, are inside another shell. A triangle that reaches out of the other shell anywhere stays: it is
+            // part of the surface at the crossing.
+            const float longest = std::max({glm::distance(x, y), glm::distance(y, z), glm::distance(z, x)});
+            const int rows = std::clamp(int(std::ceil(longest / (1.5f * cell))), 1, 16);
+            bool all = true;
+            for (int i = 0; i <= rows && all; ++i)
+                for (int j = 0; i + j <= rows && all; ++j) {
+                    const glm::vec3 q = x + (y - x) * (float(i) / float(rows)) + (z - x) * (float(j) / float(rows));
+                    all = inside(centre + (q - centre) * 0.97f + n * lift, n, ~0u, piece_[t], reach);
+                }
+            buried[t] = all;
+        }
+    }, 1 << 10);
+    return buried;
 }
 
 bool orientBySolid(const Mesh& mesh, const glm::vec3& origin, float cell, const std::function<int(const glm::ivec3&)>& solidAt,
@@ -1344,6 +1379,14 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
     const auto& P = mesh.positions;
     const float inv = 1.0f / grid.cell;
     const uint32_t triangles = uint32_t(mesh.triangleCount());
+    // Shells of one Part that overlap (Parts merged while they intersected): see ShellOverlap. Inactive for any other mesh.
+    // (as far as the grid goes: a surface buried at a shallow angle can leave the shell that holds it a long way off the normal)
+    const float overlapReach = glm::length(glm::vec3(dims)) * grid.cell;
+    ShellOverlap overlap;
+    overlap.build(mesh);
+    // The triangles inside another shell aren't part of the union's surface: they measure no distance, so a sample inside the
+    // union is as far from the surface as the union's own surface is (not the buried one next to it).
+    const std::vector<uint8_t> buriedTri = overlap.buriedTriangles(mesh, grid.cell, overlapReach);
     constexpr float kSmall = 1.0f; // (bounding radius in cells) at most: gathered; bigger: splatted
     constexpr uint8_t kNear = 1, kFar = 2, kFar3 = 4;
     auto local = [&](uint32_t t, glm::vec3& a, glm::vec3& b, glm::vec3& c, glm::ivec3& lo, glm::ivec3& hi) {
@@ -1351,6 +1394,7 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
         a = (P[tri.x] - grid.origin) * inv, b = (P[tri.y] - grid.origin) * inv, c = (P[tri.z] - grid.origin) * inv;
         lo = glm::max(glm::ivec3(glm::floor(glm::min(a, glm::min(b, c)) - band)), glm::ivec3(0));
         hi = glm::min(glm::ivec3(glm::ceil(glm::max(a, glm::max(b, c)) + band)), dims - 1);
+        if (!buriedTri.empty() && buriedTri[t]) lo = glm::ivec3(1), hi = glm::ivec3(0); // (none)
     };
     auto sphere = [](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, glm::vec3& centre, float& radius) {
         centre = (a + b + c) / 3.0f;
@@ -1681,11 +1725,6 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
         const float gap = glm::dot(d, m) > 0.0f ? kProbe + e : kProbe - e; // (the probe in the gap, or past the far wall)
         return gap >= kGap;
     };
-    // Shells of one Part that overlap (Parts merged while they intersected): see ShellOverlap. Inactive for any other mesh.
-    // (as far as the grid goes: a surface buried at a shallow angle can leave the shell that holds it a long way off the normal)
-    const float overlapReach = glm::length(glm::vec3(dims)) * grid.cell;
-    ShellOverlap overlap;
-    overlap.build(mesh);
     std::vector<uint8_t> inside(n);
     std::atomic<size_t> opened{0};
     poolFor(size_t(dims.z), [&](size_t zb, size_t ze) {

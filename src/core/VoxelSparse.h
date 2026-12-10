@@ -45,8 +45,13 @@ public:
     bool active() const { return !piece_.empty(); }
     // `p` is outside triangle `t`'s shell (side > 0), `n` that triangle's unit normal, `reach` how far to look (world units).
     bool insideAnotherShell(const glm::vec3& p, const glm::vec3& n, uint32_t t, float reach) const;
+    // Per triangle (empty when inactive): 1 when all of it lies inside another shell, tested at points over it lifted a tenth of a `cell`
+    // off the surface along its normal (so near-coincident surfaces, a duplicate nudged less than that, both stay). Those triangles
+    // aren't part of the union's surface.
+    std::vector<uint8_t> buriedTriangles(const Mesh& mesh, float cell, float reach) const;
 
 private:
+    bool inside(const glm::vec3& p, const glm::vec3& n, uint32_t skipTriangle, uint32_t skipPiece, float reach) const;
     TriangleBVH bvh_;
     std::vector<uint32_t> piece_;      // per triangle: its connected piece (empty: no piece's box overlaps another's)
     std::vector<uint8_t> overlapped_;  // per piece: it is closed and its box overlaps another closed piece's

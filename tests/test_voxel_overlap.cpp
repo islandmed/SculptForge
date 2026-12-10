@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <numeric>
 #include <string>
 #include <vector>
@@ -125,6 +126,18 @@ void checkUnion(const char* name, const Mesh& source, int resolution, bool keepG
     }
 }
 
+// How far the remesh's vertices stray from the union's true surface (`sdf`: signed distance to it, negative inside), in cells: a
+// pit or a ripple along a crossing shows here where volume and genus don't. The surface nets put vertices within a cell of it.
+void checkSurfaceDeviation(const char* name, const Mesh& source, int resolution, bool keepGroups, const std::function<float(const glm::vec3&)>& sdf) {
+    const Mesh out = voxelRemesh(source, resolution, nullptr, {}, false, keepGroups);
+    const glm::vec3 e = source.bounds().extent();
+    const float cell = std::max({e.x, e.y, e.z}) / float(resolution);
+    float worst = 0.0f;
+    for (const glm::vec3& p : out.positions) worst = std::max(worst, std::abs(sdf(p)) / cell);
+    CHECK_MSG(out.triangleCount() > 0 && worst <= 0.75f, std::string(name) + " at " + std::to_string(resolution) + (keepGroups ? ", Keep Face Groups" : "") +
+                                                          ": a vertex " + std::to_string(worst) + " cells from the union's surface");
+}
+
 // Volume of two spheres (radii r1, r2) whose centres are d apart.
 double sphereUnion(double r1, double r2, double d) {
     const double v1 = 4.0 / 3.0 * kPi * r1 * r1 * r1, v2 = 4.0 / 3.0 * kPi * r2 * r2 * r2;
@@ -179,6 +192,46 @@ TEST(voxel_remesh_invariant_overlap_nudged_duplicate_is_one_solid) {
     const double volume = sphereUnion(1.0, 1.0, std::sqrt(0.02 * 0.02 + 0.01 * 0.01));
     for (int resolution : {48, 96})
         for (bool keep : {false, true}) checkUnion("nudged duplicate", a, resolution, keep, volume, 0, 0.04);
+}
+
+// A duplicate nudged and turned (Duplicate, Move, Rotate, Merge down): its own triangulation crosses the first's everywhere.
+// And one exactly on top of the first (Duplicate, Merge down): the same surface twice, which must stay one surface.
+TEST(voxel_remesh_invariant_overlap_surface_stays_on_the_union) {
+    const glm::vec3 c(0.06f, 0.03f, 0.02f);
+    Mesh turned = makeIcosphere(5, 1.0f);
+    const float ca = std::cos(0.21f), sa = std::sin(0.21f); // (12 degrees about Y)
+    for (glm::vec3& p : turned.positions) p = glm::vec3(ca * p.x + sa * p.z, p.y, -sa * p.x + ca * p.z) + c;
+    Mesh a = makeIcosphere(5, 1.0f);
+    a.ensureFaceGroups(1u);
+    addShell(a, turned, 2u);
+    a.rebuildTopology();
+    Mesh same = makeIcosphere(5, 1.0f);
+    same.ensureFaceGroups(1u);
+    addShell(same, makeIcosphere(5, 1.0f), 2u);
+    same.rebuildTopology();
+    for (int resolution : {200, 400})
+        for (bool keep : {false, true}) {
+            checkSurfaceDeviation("turned duplicate", a, resolution, keep,
+                                  [&](const glm::vec3& p) { return std::min(glm::length(p) - 1.0f, glm::length(p - c) - 1.0f); });
+            checkSurfaceDeviation("duplicate on top", same, resolution, keep, [](const glm::vec3& p) { return glm::length(p) - 1.0f; });
+        }
+    checkUnion("duplicate on top", same, 96, false, 4.0 / 3.0 * kPi, 0, 0.04); // (no group check: the two copies are the same surface)
+}
+
+// A box pushed into a sphere: no notches along the crossing at its bottom edge (big flat triangles cross the sphere).
+TEST(voxel_remesh_invariant_overlap_box_edge_crossing_is_clean) {
+    Mesh a = makeIcosphere(5, 1.0f);
+    a.ensureFaceGroups(1u);
+    const glm::vec3 centre(0.4f, 0.1f, 0.2f);
+    addShell(a, moved(makeCube(8, 1.0f), centre, glm::vec3(1.2f)), 2u);
+    a.rebuildTopology();
+    auto sdf = [&](const glm::vec3& p) {
+        const glm::vec3 q = glm::abs(p - centre) - glm::vec3(0.6f);
+        const float box = glm::length(glm::max(q, glm::vec3(0.0f))) + std::min(std::max(q.x, std::max(q.y, q.z)), 0.0f);
+        return std::min(glm::length(p) - 1.0f, box);
+    };
+    for (int resolution : {200, 400})
+        for (bool keep : {false, true}) checkSurfaceDeviation("box in sphere", a, resolution, keep, sdf);
 }
 
 // A flat plate laid across the side of a sphere, its faces nearly tangent to the sphere where it enters: the shells cross at a
