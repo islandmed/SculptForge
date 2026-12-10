@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.4
+
+```features
+date: 2026-12-09
+tagline: Move with symmetry no longer freezes with Front faces only and a big brush.
+highlight: Move with symmetry no longer freezes with Front faces only and a big brush
+title: No more freeze with Move and symmetry
+line: Move with X symmetry, Front faces only and a big brush could freeze SculptForge and fill the memory near the edge of the model. It now stays responsive. Thanks _wacom on Discord for the report.
+action: guide:sculpting.md#auto-masking
+```
+
 ## Version 0.16.3
 
 ```features
