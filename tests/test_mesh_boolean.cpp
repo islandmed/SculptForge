@@ -21,6 +21,7 @@
 #include <chrono>
 #include <thread>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <cstdlib>
 
@@ -271,6 +272,23 @@ TEST(boolean_voxel_invariant_operand_outside_the_first_grid) {
     CHECK(near(meshVolume(out), 512.0 - 8.0, 512.0 * 0.02));
     CHECK(booleanVoxel(big, inner, BooleanOp::Intersect, 128, out, error));
     CHECK(near(meshVolume(out), 8.0, 8.0 * 0.08));
+}
+
+TEST(boolean_voxel_invariant_damaged_or_huge_cutter) {
+    // A cutter far larger or farther than a grid may hold, or with a vertex at infinity or not a number: a clear failure
+    // (the grid would be too big), never a crash, an overflow of the cell counts or a grid of billions of cells.
+    const Mesh big = makeCube(4, 8.0f);
+    Mesh out;
+    std::string error;
+    const Mesh huge = moved(makeCube(2, 2.0e6f), {1.0e6f, 0.0f, 0.0f});
+    CHECK(!booleanVoxel(big, huge, BooleanOp::Subtract, 128, out, error));
+    CHECK(error.find("too big") != std::string::npos);
+    Mesh broken = moved(makeCube(2, 3.0f), {4.0f, 0.0f, 0.0f});
+    broken.positions[0] = glm::vec3(std::numeric_limits<float>::infinity(), 0.0f, 0.0f);
+    broken.positions[1] = glm::vec3(std::nanf(""), 0.0f, 0.0f);
+    error.clear();
+    CHECK(!booleanVoxel(big, broken, BooleanOp::Intersect, 128, out, error));
+    CHECK(!error.empty());
 }
 
 TEST(boolean_face_groups_uvs_and_seams) {
