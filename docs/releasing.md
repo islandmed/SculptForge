@@ -258,7 +258,9 @@ With the secrets, `mac-sign` (after `verify`):
    --wait` (on a failure it prints `notarytool log`), staples it, and checks it the way Gatekeeper does: `spctl -a -vvv -t
    install` on the .dmg and `spctl -a -vvv` on the app both say `Notarized Developer ID`, `codesign --verify --deep --strict`,
    hardened runtime and a secure timestamp present, still universal. Any failure fails the job, and a failed job stops
-   `publish`: nothing ships half signed (re-run the job, or remove the secret to release ad-hoc as before);
+   `publish`: nothing ships half signed (re-run the job, or remove the secret to release ad-hoc as before). This is deliberately
+   fail-closed, unlike Windows (where a SignPath approval not given in time ships unsigned): with the secrets present, a failed
+   signature or notarization stops the release instead of falling back to the ad-hoc .dmg;
 4. attests the signed .dmg (this run, release.yml) and uploads it as `signed-macos-dmg` (never a name `publish` would take as
    a package).
 
