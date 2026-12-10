@@ -2253,6 +2253,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.libraryBrowser_.open() ? double(LibraryBrowser::height(app_.layout_, 1.0f)) : 0.0;
     if (name == "picker_tile") // the brush / stroke / alpha picker tiles' edge, logical px
         return double(shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(app_.uiScale_, 0.01f)));
+    if (name == "sort_overflow") return std::round(double(PickerUi::sortOverflow())); // last Sort button past its window edge, px
     if (name == "library_tile") return double(app_.layout_.libraryTile);
     if (name == "timeline_height") return std::round(double(app_.timelineStripH_ / std::max(app_.uiScale_, 0.01f)));
     // The style's minimum window height in unscaled px (32): switching looks must not scale it again each time.
