@@ -56,6 +56,25 @@ bool rayTriangle(const glm::vec3& o, const glm::vec3& d, const glm::vec3& a, con
     return t > 0.0f;
 }
 
+// rayTriangle that keeps a ray through a shared edge or corner (a grid-aligned vertex straight above another: the two-sided
+// test above can miss every triangle round it): the barycentrics are allowed a hair outside. For the keep-out ray of a grab.
+bool rayTriangleInclusive(const glm::vec3& o, const glm::vec3& d, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, float& t) {
+    constexpr float kEps = 1e-4f;
+    glm::vec3 e1 = b - a, e2 = c - a;
+    glm::vec3 p = glm::cross(d, e2);
+    float det = glm::dot(e1, p);
+    if (std::abs(det) < 1e-12f) return false;
+    float inv = 1.0f / det;
+    glm::vec3 s = o - a;
+    float u = glm::dot(s, p) * inv;
+    if (u < -kEps || u > 1.0f + kEps) return false;
+    glm::vec3 q = glm::cross(s, e1);
+    float v = glm::dot(d, q) * inv;
+    if (v < -kEps || u + v > 1.0f + kEps) return false;
+    t = glm::dot(e2, q) * inv;
+    return t > 0.0f;
+}
+
 } // namespace
 
 void BVH::build(const Mesh& mesh) {
@@ -184,6 +203,49 @@ AABB BVH::leafBox(const Mesh& mesh, const Node& n) const {
 void BVH::recomputeLeaf(const Mesh& mesh, Node& n) {
     n.box = leafBox(mesh, n);
     for (uint32_t i = n.first; i < n.first + n.count; ++i) triLeaf_[triIndices_[i]] = static_cast<uint32_t>(&n - nodes_.data());
+}
+
+bool BVH::raycastObstacles(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, float maxT, const std::vector<uint32_t>& stamp,
+                          uint32_t epoch, RayHit& hit) const {
+    if (nodes_.empty() || !(maxT > 0.0f)) return false;
+    const bool skipHidden = mesh.hasHidden();
+    glm::vec3 safeDir = dir;
+    for (int i = 0; i < 3; ++i)
+        if (std::abs(safeDir[i]) < 1e-20f) safeDir[i] = std::copysign(1e-20f, safeDir[i]);
+    const glm::vec3 invDir = 1.0f / safeDir;
+    float best = maxT;
+    uint32_t bestTri = 0;
+    bool found = false;
+    thread_local std::vector<uint32_t> stack;
+    stack.clear();
+    stack.push_back(0);
+    while (!stack.empty()) {
+        const Node& n = nodes_[stack.back()];
+        stack.pop_back();
+        if (!rayBox(n.box, origin, invDir, best)) continue;
+        if (n.count > 0) {
+            for (uint32_t i = n.first; i < n.first + n.count; ++i) {
+                if (triIndices_[i] >= mesh.triangles.size()) continue;
+                if (skipHidden && mesh.triangleHidden(triIndices_[i])) continue;
+                const auto& t = mesh.triangles[triIndices_[i]];
+                if (stamp[t.x] != epoch || stamp[t.y] != epoch || stamp[t.z] != epoch) continue;
+                float tt;
+                if (rayTriangleInclusive(origin, dir, mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], tt) && tt < best) {
+                    best = tt;
+                    bestTri = triIndices_[i];
+                    found = true;
+                }
+            }
+        } else if (n.first != kNoLeaf) {
+            stack.push_back(n.first);
+            stack.push_back(n.first + 1);
+        }
+    }
+    if (!found) return false;
+    hit.t = best;
+    hit.triangle = bestTri;
+    hit.position = origin + dir * best;
+    return true;
 }
 
 bool BVH::raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const {

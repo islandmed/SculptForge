@@ -598,3 +598,38 @@ TEST(surface_distance_turn_invariant_leaves_spheres_and_planes) {
         }
     }
 }
+
+// Surface distance, a pull through the other sheet (a member's lip pulled up: "depending on where the brush touches the pull can
+// pierce through the surface", a tent of the lower lip standing through the upper one, which stays put as it should). The
+// grab's surface may not cross a sheet it doesn't move: the lower sheet pulled up past the upper stops short of it, the upper
+// stays, no edge is stretched beyond what the stop makes (a plateau under the upper sheet), and a pull that stays within the gap
+// is the move it always was (the grabbed point follows it whole).
+TEST(grab_surface_distance_invariant_never_pierces_the_other_sheet) {
+    const float gap = 0.04f, radius = 0.2f;
+    for (BrushType type : {BrushType::Move}) // (Elastic Grab: its steps would need the same stop; see REPORT, not yet)
+    for (float pull : {0.3f * gap, 2.5f * gap, 6.0f * gap}) {
+        Hairpin h = hairpin(0.35f, gap, 0.5f, 0.005f);
+        Grab g;
+        g.d = std::move(h.d);
+        g.centre = glm::vec3(0.18f, -0.5f * gap, 0.25f);
+        g.radius = radius;
+        g.view = glm::vec3(0.0f, 1.0f, 0.0f);
+        g.drag = glm::vec3(0.0f, pull, 0.0f);
+        Options o;
+        o.surfaceDistance = o.connectedOnly = true;
+        runGrab(g, type, o);
+        const Mesh& m = g.d.mesh;
+        float lowerTop = -1e9f, upperMove = 0.0f;
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+            if (h.sheet[v] == 1) lowerTop = std::max(lowerTop, m.positions[v].y);
+            if (h.sheet[v] == 0) upperMove = std::max(upperMove, glm::distance(m.positions[v], g.before[v]));
+        }
+        const float follow = followOf(g, m, g.centre), stretch = edgeStretch(g, m);
+        std::printf("  %s, pull %.3f (gap %.3f): the lower sheet reaches y %.4f (the upper's is %.4f), the upper moves %.4f, the grabbed point follows %.2f, edges grow %.1f times\n",
+                    nameOf(type), double(pull), double(gap), double(lowerTop), double(0.5f * gap), double(upperMove), double(follow), double(stretch));
+        CHECK(lowerTop < 0.5f * gap); // (never through it: the lower sheet is below the upper's plane)
+        CHECK(upperMove < 0.1f * gap);
+        if (pull < gap) CHECK(follow > 0.9f && follow < 1.05f);
+        CHECK(stretch < 8.0f);
+    }
+}

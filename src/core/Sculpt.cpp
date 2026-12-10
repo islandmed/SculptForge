@@ -3205,6 +3205,8 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabAll_.clear();
     grabLeaves_.clear();
     grabCaptured_ = false;
+    grabKeepOut_ = false;
+    grabCut_.clear();
     grabFrontKeep_ = 1.0f;
     grabTotal_ = glm::vec3(0.0f);
     if (!active_) return;
@@ -3230,7 +3232,10 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
         if (p.surfaceDistance) { // (along the surface: the sphere, then what the surface reaches within the radius)
             brushRegion(mesh, bvh, c, view, p.radius, false, false, verts_, connected_);
+            grabSphere_ = verts_;
             keepWithinSurface(mesh, c, p.radius, verts_, connected_, grabSurface_, p.radius);
+            // (what the sphere holds and the surface doesn't reach: the other lip. A pull stops short of it, see keepOutOfSheets)
+            std::set_difference(grabSphere_.begin(), grabSphere_.end(), verts_.begin(), verts_.end(), std::back_inserter(grabCut_));
         } else
             brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
         if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
@@ -3323,6 +3328,15 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         std::sort(grabLeaves_.begin(), grabLeaves_.end());
         grabLeaves_.erase(std::unique(grabLeaves_.begin(), grabLeaves_.end()), grabLeaves_.end());
     }
+    if (p.surfaceDistance && !grabAll_.empty()) { // (what the grab moves is no wall for it; every other sheet is: see grabMove)
+        if (grabObstacle_.size() < mesh.vertexCount()) grabObstacle_.resize(mesh.vertexCount(), 0), grabSlot_.resize(mesh.vertexCount(), 0);
+        if (++grabObstacleEpoch_ == 0) std::fill(grabObstacle_.begin(), grabObstacle_.end(), 0u), grabObstacleEpoch_ = 1;
+        for (uint32_t v : grabCut_) grabObstacle_[v] = grabObstacleEpoch_;
+        for (uint32_t v : grabAll_) grabObstacle_[v] = 0; // (what any copy moves is no wall)
+        grabBvh_ = &bvh;
+        grabGap_ = kGrabGap * p.radius;
+        grabKeepOut_ = true;
+    }
 }
 
 void Sculptor::grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta) {
@@ -3367,12 +3381,18 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
         size_t begin = 0;
         for (const auto& [end, m] : grabMirrors_) { // one mirror after another: a vertex in two takes both, in order
             const glm::vec3 dm = m * grabTotal_;
+            if (grabKeepOut_) {
+                grabDisp_.resize(end - begin);
+                for (size_t i = begin; i < end; ++i) grabDisp_[i - begin] = (dm * grabWeights_[i]) * std::max(grabInfluence_[i], 0.0f);
+                keepOutOfSheets(mesh, *grabBvh_, std::span(grabVerts_).subspan(begin, end - begin),
+                                std::span(grabStart_).subspan(begin, end - begin), grabDisp_, grabFirst_.data() + begin);
+            }
             poolFor(end - begin, [&](size_t b, size_t e) {
                 for (size_t i = begin + b; i < begin + e; ++i) {
                     const float k = grabInfluence_[i];
                     if (k <= 0.0f) continue;
                     const uint32_t v = grabVerts_[i];
-                    const glm::vec3 dk = (dm * grabWeights_[i]) * k;
+                    const glm::vec3 dk = grabKeepOut_ && grabFirst_[i] ? grabDisp_[i - begin] : (dm * grabWeights_[i]) * k;
                     if (grabFirst_[i]) {
                         mesh.positions[v] = grabStart_[i] + dk;
                         if (layered) target[v] = grabStartTarget_[i] + dk / weight;
@@ -3388,6 +3408,55 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
     timings.kernelMs += lapMs(clock);
     ++timings.dabs;
     timings.vertices += grabAll_.size();
+}
+
+// Surface distance: a grab must not carry its surface through a sheet it doesn't move (the upper lip when the lower is pulled up
+// past it). Each vertex's move `disp` from `start` (the grab's, Move: from the press; Elastic Grab: this step's from where it
+// is) stops `grabGap_` short of the first triangle in its way that is a wall: all three corners obstacles (grabObstacle_ at
+// grabObstacleEpoch_: the vertices the brush's sphere holds that the surface does not reach from the grab point, the other lip;
+// they didn't move, the BVH has them where they were; smooth skin beside the patch is no wall, it is the surface pulled over). Where a neighbour's ray passes the sheet by, its
+// stop would be a step in the move (the pinch): the distance a vertex may go is then at most its neighbour's plus
+// kGrabKeepSlope times the edge between them (a distance transform over the region, the edge as it was at `start`), so the
+// surface held back rises to the move that is free over a few edges and no edge grows more than about 1 + that slope times.
+// `skip` (nullable): vertices another copy moves too (a mirror's overlap) go on as they were.
+void Sculptor::keepOutOfSheets(const Mesh& mesh, const BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> start,
+                               std::span<glm::vec3> disp, const uint8_t* first) {
+    const size_t n = verts.size();
+    std::vector<float>& allowed = grabAllowed_;
+    allowed.resize(n);
+    std::atomic<bool> any{false};
+    poolFor(n, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const float reach = glm::length(disp[i]);
+            allowed[i] = reach;
+            if ((first && !first[i]) || !(reach > 1e-9f)) continue;
+            RayHit hit;
+            if (!bvh.raycastObstacles(mesh, start[i], disp[i] / reach, reach + grabGap_, grabObstacle_, grabObstacleEpoch_, hit)) continue;
+            allowed[i] = std::max(0.0f, hit.t - grabGap_);
+            any.store(true, std::memory_order_relaxed);
+        }
+    }, 256);
+    if (!any.load()) return;
+    for (size_t i = 0; i < n; ++i) grabSlot_[verts[i]] = uint32_t(i);
+    using Item = std::pair<float, uint32_t>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+    for (size_t i = 0; i < n; ++i)
+        if (allowed[i] < glm::length(disp[i])) open.push({allowed[i], uint32_t(i)});
+    while (!open.empty()) {
+        const auto [c, i] = open.top();
+        open.pop();
+        if (c > allowed[i]) continue;
+        for (uint32_t w : mesh.neighbors(verts[i])) {
+            const uint32_t j = grabSlot_[w];
+            if (j >= n || verts[j] != w) continue; // (not in this run)
+            const float nc = c + kGrabKeepSlope * glm::distance(start[i], start[j]);
+            if (nc < allowed[j]) allowed[j] = nc, open.push({nc, j});
+        }
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const float reach = glm::length(disp[i]);
+        if (reach > allowed[i] && reach > 1e-9f) disp[i] *= allowed[i] / reach;
+    }
 }
 
 void Sculptor::captureGrab(Mesh& mesh) {
