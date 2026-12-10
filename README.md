@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.4:</strong> move with symmetry no longer freezes with Front faces only and a big brush (<a href="https://sculptforge.app/guide/sculpting.md#auto-masking">how it works</a>)
+  <strong>New in 0.16.4:</strong> move with symmetry stays responsive again, even with a big brush (<a href="https://sculptforge.app/guide/sculpting.md#auto-masking">how it works</a>)
 </p>
 
 <p align="center">

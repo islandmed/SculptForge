@@ -56,7 +56,7 @@ expect_value whats_new_open == 0
 expect_value guide_open == 1
 expect_guide whats-new.md
 expect_text "Version 0.16.4"
-expect_text "Move with symmetry no longer freezes with Front faces only and a big brush."
+expect_text "Move with symmetry stays responsive again, even with a big brush."
 expect_text "Version 0.16.3"
 expect_text "Still Render, and a calm Welcome back after a crash."
 expect_text "Version 0.16.2"
