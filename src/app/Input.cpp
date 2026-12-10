@@ -270,6 +270,14 @@ void App::registerInputActions() {
         "Show only the face group under the cursor; again, with it isolated, shows everything (Blender: toggle "
         "visibility).",
         [this] { hideGroupUnderCursor(true); });
+    add("visibility.grow_groups", "Grow by groups", ICON_LC_PLUS, "Tool > Visibility", "",
+        "Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). "
+        "One undo step.",
+        [this] { runCommand("facegroup_grow_visible"); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.shrink_groups", "Shrink by groups", ICON_LC_MINUS, "Tool > Visibility", "",
+        "Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). "
+        "One undo step.",
+        [this] { runCommand("facegroup_shrink_visible"); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
     add("visibility.show_all", "Show all", ICON_LC_EYE, "Tool > Visibility", "", "Show every hidden part of the mesh.",
         [this] { runCommand("show_all"); });
     // Remove Hidden (the Face Groups panel's button) as an action: a key in the SculptForge style (applyInputStyle) and a
@@ -1197,15 +1205,33 @@ void App::drawZIntensitySlider(const char* id) {
 // ---------------------------------------------------------------------------
 
 void App::groupMasked() {
+    const auto remember = [this](uint32_t group) {
+        groupedMasks_.push_back({doc_.activePart, undoTopStep(), group});
+        if (groupedMasks_.size() > 8) groupedMasks_.erase(groupedMasks_.begin()); // (a press, its undo and redo)
+    };
     if (anyMasked(doc_.mesh)) {
+        const uint32_t group = nextFaceGroupId(doc_.mesh);
         runCommand("facegroup_from_mask");
         if (lastCommandOk_) {
             const std::string message = status_;
             runCommand("mask_clear");
             status_ = message;
+            remember(group);
         }
     } else {
-        runCommand("facegroup_merge_visible");
+        // Pressed again with nothing masked and nothing done since (an undo of it included): the same group in another
+        // colour, one undo step. Anything else keeps the old meaning, everything visible in one group.
+        const auto last = std::find_if(groupedMasks_.begin(), groupedMasks_.end(), [this](const GroupedMask& g) {
+            return g.part == doc_.activePart && g.topStep == undoTopStep();
+        });
+        if (last != groupedMasks_.end()) {
+            const uint32_t from = last->group, group = nextFaceGroupId(doc_.mesh);
+            runCommand("facegroup_reroll", {{"group", double(from)}});
+            if (lastCommandOk_) remember(group);
+        } else {
+            groupedMasks_.clear();
+            runCommand("facegroup_merge_visible");
+        }
     }
     if (lastCommandOk_) renderSettings_.showFaceGroups = true; // like the panel's buttons: show the result
 }

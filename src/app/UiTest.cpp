@@ -2874,6 +2874,7 @@ double Demo::query(const std::string& name, bool& known) const {
         std::set<uint32_t> ids(m.facegroups.begin(), m.facegroups.end());
         return double(std::max<size_t>(ids.size(), m.triangleCount() ? 1 : 0));
     }
+    if (name == "group_max") return m.facegroups.empty() ? 0.0 : double(*std::max_element(m.facegroups.begin(), m.facegroups.end())); // the newest face group's id (its colour comes from it)
     if (name == "dialogs_requested") return double(dialogs::requested());
     if (name == "dialog_kind") return double(int(dialogs::lastKind()));
     if (name == "render_coverage") return queryRender(name, known); // (UiTestRender.cpp)

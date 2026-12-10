@@ -1522,6 +1522,14 @@ constexpr Entry kTraditionalChinese[] = {
     {"Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). "
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "將指標下的部件設為目前雕刻的部件，視圖不動（每個部件保留各自的遮罩）。與 Blender 的按鍵相同；可在「偏好設定 > 快速鍵」中變更。"},
+    {"Duplicate folder", "複製資料夾"},
+    {"Duplicate on drag", "拖曳時複製"},
+    {"Duplicate together", "一併複製"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "每次拖曳控制點時，先在部件內複製未遮罩的部分（新的面群組；原件留在原處並被遮罩），再移動副本。按住 Ctrl 拖曳控制點可只做一次，不需要此開關。"},
+    {"Grow by groups", "依群組擴大"},
+    {"Shrink by groups", "依群組縮小"},
+    {"Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). One undo step.", "顯示與可見部分相鄰的完整面群組，每按一次擴大一圈（先單獨顯示一個群組，再向鄰近群組擴大）。算一個復原步驟。"},
+    {"Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). One undo step.", "隱藏與隱藏部分相接的可見面群組，每按一次縮小一圈（還原「依群組擴大」加入的部分）。算一個復原步驟。"},
     {"Duplicate Part", "複製部件"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

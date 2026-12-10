@@ -2323,6 +2323,14 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(geometry_groups_2880 geometry_groups --size 2880x1800) # its 200% shot: 1440 px of UI
     sculptforge_ui_test(facegroup_visible_fresh_id_1440 facegroup_visible_fresh_id --size 1440x900) # Ctrl+W on a partly hidden, ungrouped mesh
     sculptforge_ui_test(facegroup_visible_fresh_id_2880 facegroup_visible_fresh_id --size 2880x1800)
+    sculptforge_ui_test(facegroup_grow_shrink_1440 facegroup_grow_shrink --size 1440x900) # Grow / Shrink by groups
+    sculptforge_ui_test(facegroup_grow_shrink_2880 facegroup_grow_shrink --size 2880x1800)
+    sculptforge_ui_test(facegroup_reroll_colour_1440 facegroup_reroll_colour --size 1440x900) # Ctrl+W again re-rolls the group's colour
+    sculptforge_ui_test(facegroup_reroll_colour_2880 facegroup_reroll_colour --size 2880x1800)
+    sculptforge_ui_test(gizmo_copy_drag_1440 gizmo_copy_drag --size 1440x900) # Ctrl+drag a Gizmo handle copies the unmasked part inside the Part
+    sculptforge_ui_test(gizmo_copy_drag_2880 gizmo_copy_drag --size 2880x1800)
+    sculptforge_ui_test(parts_duplicate_several_1440 parts_duplicate_several --size 1440x900) # Duplicate several Parts and a folder
+    sculptforge_ui_test(parts_duplicate_several_2880 parts_duplicate_several --size 2880x1800)
     # From Mask preview (tests/ui/from_mask_preview.sfui): hover the button, the faces it takes are outlined.
     sculptforge_ui_test(from_mask_preview_1440 from_mask_preview --size 1440x900)
     sculptforge_ui_test(from_mask_preview_2880 from_mask_preview --size 2880x1800)

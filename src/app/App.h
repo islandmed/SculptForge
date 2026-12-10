@@ -683,6 +683,16 @@ private:
     std::string status_;
     bool textureNoticeShown_ = false; // the "texture not shown on this GPU" status was given for the Part's texture
     bool lastCommandOk_ = true; // result of the last runCommand (UI tests check it)
+    // Ctrl+W's last groups: the Part, the step on top of its undo stack right after the press (UndoRecord::seq, which an
+    // undo back to it shows again) and the face group id, so Ctrl+W pressed again (no mask, nothing else done since, an
+    // undo of a press included) re-rolls that group's colour instead of merging everything visible.
+    struct GroupedMask {
+        int part;
+        uint64_t topStep;
+        uint32_t group;
+    };
+    uint64_t undoTopStep() const { return doc_.undo.canUndo() ? doc_.undo.undoStep(0)->seq : 0; }
+    std::vector<GroupedMask> groupedMasks_;
     bool showHelp_ = false;
     bool showAbout_ = false;
     std::string legalTitle_, legalText_; // About > License / Third-party notices read from the APK on Android (the text; empty: closed)
@@ -3212,7 +3222,7 @@ private:
     void drawPartsContents();
     // Parts list folders (#96): what a frame's folder rows asked for, run after the list (by folder name).
     struct PartFolderActions {
-        std::string toggle, collapse, remove, gizmo, rename, renameTo;
+        std::string toggle, collapse, remove, gizmo, rename, renameTo, duplicate;
         int part = -1;      // a Part put into folder partTo ("" = out of its folder)
         std::string partTo;
         int reorderTo = -1; // with `part`: it lands beside this Part (above, or below when reorderBelow) instead
@@ -3222,6 +3232,10 @@ private:
     ImVec2 partPressAt_;
     bool partPressMoved_ = false; // the press in progress moved before resting 0.5 s (finger or pen: a scroll, not a Part drag)
     std::string partDragHint_; // what dropping the dragged Part here would do (the target sets it, the drag's tooltip shows it)
+    // Parts ticked with Ctrl+click (or "Duplicate together" in a row's menu) to be copied with the active one at once.
+    std::vector<uint32_t> partMarked_;
+    bool partIsMarked(uint32_t id) const { return std::find(partMarked_.begin(), partMarked_.end(), id) != partMarked_.end(); }
+    void duplicateParts(int row = -1); // Duplicate Part: the ticked Parts and the active one (or just `row`'s Part)
     void partReorderTarget(int row, PartFolderActions& fa);
     void drawPartFolderRow(int folder, float rowH, ImVec2 cellPad, PartFolderActions& fa);
     void partDropTarget(const std::string& folder, PartFolderActions& fa);
@@ -3869,6 +3883,8 @@ private:
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool useMask = true, all = false, folder = false; // folder: the active Part's folder moves together (#96)
+        bool duplicated = false;    // the drag in progress began with a copy (a click that moves nothing takes it back)
+        bool duplicate = false;     // every drag copies the unmasked part first (Ctrl+drag does it once; for touch and pen)
         float falloff = 0.0f;       // fraction of the size (core/MeshTransform.h)
         bool snapNext = false;      // "Pivot to Surface": the next click on the model places the pivot
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;

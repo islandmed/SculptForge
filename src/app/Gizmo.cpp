@@ -11,12 +11,14 @@
 #include "app/App.h"
 #include "app/Ui.h"
 #include "core/FigurePose.h"
+#include "core/UndoBatch.h"
 
 #include <IconsLucide.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace sf {
 
@@ -238,6 +240,10 @@ void App::registerGizmoActions() {
         [this] { uiPrefs_.gizmoArrowsOutside = !uiPrefs_.gizmoArrowsOutside; }, [this] { return uiPrefs_.gizmoArrowsOutside; },
         "All mode: the move arrows' heads stand outside the rings, at the end of each axis, instead of inside them (off by "
         "default). Grabbing follows what is drawn.");
+    add("gizmo.duplicate", "Duplicate on drag", ICON_LC_COPY, kPath, "", [this] { gizmo_.duplicate = !gizmo_.duplicate; },
+        [this] { return gizmo_.duplicate; },
+        "Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays "
+        "where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.");
     add("gizmo.folder", "Folder", ICON_LC_FOLDER, kPath, "", [this] { gizmo_.folder = !gizmo_.folder; },
         [this] { return gizmo_.folder; },
         "Transform the visible Parts in the active Part's folder together (Parts list folders). Each Part gets its "
@@ -620,11 +626,27 @@ bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
 // ---------------------------------------------------------------------------
 
 bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
-    if (!gizmoActive() || ctrlDown(mod)) return false; // Ctrl still masks, as 
-    if (previewLod_ >= 0) clearLods();
+    if (!gizmoActive()) return false;
+    if (previewLod_ >= 0 && !ctrlDown(mod)) clearLods(); // (Ctrl off the handles masks and leaves it)
     updateGizmoPivot();
     const bool alt = (mod & SDL_KMOD_ALT) != 0;
     const GizmoHandle h = gizmoHandleAt(x, y);
+    // Ctrl+drag a handle (or the panel's Duplicate on drag, for touch and pen) copies the unmasked part inside the Part
+    // first and drags the copy; anywhere else Ctrl still masks, as before.
+    bool copy = false;
+    if (ctrlDown(mod) || (gizmo_.duplicate && h != H::None)) {
+        copy = h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask && !skeletonPosing() &&
+               doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2;
+        if (!copy && ctrlDown(mod)) return false;
+        if (previewLod_ >= 0) clearLods();
+    }
+    gizmo_.duplicated = false;
+    if (copy) {
+        runCommand("duplicate_unmasked");
+        if (!lastCommandOk_) return true; // (the status line says why: nothing unmasked, or a mesh that can't take a copy)
+        gizmo_.duplicated = true;
+        updateGizmoPivot();
+    }
     // Pose joints: a click on another joint's dot picks it, even where a ring crosses it (PanelSkeleton.cpp).
     if (!alt && skeletonPosing()) {
         if (const int j = skeletonJointAt(x, y); j >= 0 && (h == H::None || j != skel_.joint)) {
@@ -966,6 +988,7 @@ void App::gizmoRelease() {
             snapGizmoPivot(gizmo_.snapHit, gizmo_.snapPart);
     }
     if (drag_ != Drag::Gizmo) return;
+    const bool copied = std::exchange(gizmo_.duplicated, false);
     const GizmoHandle h = gizmo_.handle;
     const std::string readout = std::move(gizmo_.readout);
     gizmo_.handle = H::None;
@@ -1015,7 +1038,10 @@ void App::gizmoRelease() {
     gizmo_.gpuModel = glm::mat4(1.0f);
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
-    if (moved == 0) return;
+    if (moved == 0) {
+        if (copied && undoOnce(doc_)) status_ = "Nothing moved: no copy made"; // (a click, not a drag)
+        return;
+    }
     // The gizmo moves and turns with what it moved.
     const MeshTransform& t = gizmo_.current;
     const glm::mat3 frameBefore = gizmo_.frame;
@@ -1440,7 +1466,8 @@ void App::drawGizmoContents(bool compact) {
     ui::Segmented(*this, {"gizmo.center_origin", "gizmo.drop_floor"}); // Origin tools
     ui::Segmented(*this, {"gizmo.orient_world", "gizmo.orient_surface"});
     ui::Segmented(*this, {"gizmo.use_mask", "gizmo.folder", "gizmo.all"});
-    if (gizmo_.mode == GizmoMode::All) ui::Segmented(*this, {"gizmo.arrows_outside"}); // (All mode's own look option)
+    if (gizmo_.mode == GizmoMode::All) ui::Segmented(*this, {"gizmo.duplicate", "gizmo.arrows_outside"}); // (All mode's own look option)
+    else ui::Segmented(*this, {"gizmo.duplicate"});
     float pct = gizmo_.falloff * 100.0f;
     ImGui::SetNextItemWidth(-1.0f);
     if (ui::SliderInside("##gizmo_falloff", &pct, 0.0f, 50.0f, "Falloff %.0f%%")) gizmo_.falloff = pct / 100.0f;

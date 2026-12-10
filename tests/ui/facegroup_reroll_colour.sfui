@@ -1,0 +1,32 @@
+# Ctrl+W (Group from Mask) pressed again, with nothing masked and nothing else done since, gives the group it made
+# another colour (its id changes: the colour comes from it): one undo step per press. Anything else done in between
+# (here a mask) keeps Ctrl+W's old meaning.
+run new_sphere subdivisions=4
+camera 0 0
+run mask_rect x0=-1 y0=-1 x1=1 y1=0
+expect_value masked > 100
+key ctrl+w
+expect_value groups == 2
+expect_value masked == 0
+expect_value show_facegroups == 1
+remember group_max first
+shot grouped-first-colour
+
+key ctrl+w
+expect_value groups == 2
+expect_value group_max != $first
+remember group_max second
+key ctrl+w
+expect_value groups == 2
+expect_value group_max != $second
+shot grouped-another-colour
+
+# Each press is one undo step: back through the colours, then redo.
+key ctrl+z
+expect_value group_max == $second
+key ctrl+z
+expect_value group_max == $first
+# After an undo the next press re-rolls again (the group is still the last Ctrl+W's), it does not merge.
+key ctrl+w
+expect_value groups == 2
+expect_value group_max != $first

@@ -16,6 +16,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace sf {
@@ -49,6 +50,16 @@ std::vector<uint32_t> trianglesFromMask(const Mesh& mesh);
 std::vector<uint32_t> groupsFromMask(const Mesh& mesh, size_t* changed = nullptr);
 // Every visible triangle joins the lowest group id among them.
 std::vector<uint32_t> groupsMergeVisible(const Mesh& mesh);
+// Why `duplicateUnmasked` can't work on this mesh (levels, a Tube, a rig...), or empty when it can.
+std::string duplicateUnmaskedBlocked(const Mesh& mesh);
+// The Gizmo's Ctrl+drag copy: the visible unmasked triangles (all of them when nothing is masked) are copied into the
+// same mesh as a loose shell of its own, in a new face group (`group`, `count` triangles). The copy is unmasked and
+// the originals are fully masked, so the drag that follows moves the copy and leaves them where they were. False
+// (`error` says why) when there is nothing to copy or the mesh can't take it.
+bool duplicateUnmasked(const Mesh& mesh, Mesh& out, uint32_t& group, size_t& count, std::string& error);
+// The same triangles under a fresh id: a face group's colour comes from its id, so this is the "another colour" of a
+// repeated Ctrl+W. Empty when `group` has no triangles.
+std::vector<uint32_t> groupsRerolled(const Mesh& mesh, uint32_t group);
 
 // Visibility proposals. They never hide triangles that are already hidden
 // unless stated (invert), and return an empty vector when nothing would be
@@ -56,6 +67,11 @@ std::vector<uint32_t> groupsMergeVisible(const Mesh& mesh);
 std::vector<uint8_t> hiddenHideGroup(const Mesh& mesh, uint32_t group);
 std::vector<uint8_t> hiddenIsolateGroup(const Mesh& mesh, uint32_t group);
 std::vector<uint8_t> hiddenInverted(const Mesh& mesh);
+// Grow / shrink what is shown by whole neighbouring face groups, one ring a press: grow shows every group that touches
+// (shares a point with) the shown part; shrink hides every shown group that touches a hidden triangle (so it takes back
+// what grow added). Both return an empty vector when nothing would change, and shrink when it would hide everything.
+std::vector<uint8_t> hiddenGrownByGroups(const Mesh& mesh);
+std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh);
 // Rectangle selection in normalised device coordinates (-1..1, y up) under
 // `viewProj`: triangles whose centre projects inside stay visible and the rest
 // are hidden, or with `hideInside` the inside is hidden instead. Triangles
