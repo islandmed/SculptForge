@@ -64,6 +64,8 @@ if [ $mode = build ] || [ $mode = warm ]; then
   if [ $mode = build ] && ! python3 -I tools/ci/check_test_hook.py > "$out/output.txt" 2>&1; then failed=test_hook_guard; finish; fi
   # Every wall-clock assert in tests/test_*.cpp honours SF_IOS (tools/ci/check_test_timing.py): the iPad simulator runs them all.
   if [ $mode = build ] && ! python3 -I tools/ci/check_test_timing.py > "$out/output.txt" 2>&1; then failed=test_timing_guard; finish; fi
+  # Every test that runs the app with --ui-test (or another window/GL flag) has the `ui` label (tools/ci/check_ui_labels.py): ctest -LE ui skips it.
+  if [ $mode = build ] && ! python3 -I tools/ci/check_ui_labels.py > "$out/output.txt" 2>&1; then failed=ui_label_guard; finish; fi
   : > "$out/output.txt"
 
   base=$(git merge-base origin/main HEAD 2>/dev/null || echo origin/main)
