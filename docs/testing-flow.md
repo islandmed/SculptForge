@@ -234,6 +234,10 @@ accessors, the variables the hook functions fill, `TestEngineHookItems`, or stat
 function calling a src/ function users run (unless listed test-only with a reason) or reaching anything that changes ImGui or app
 state (an `ImGui::` call that is not a read, a write through the context). A guard needing a flag ImGui hands only to the hook gets
 it by a checked patch in cmake/Dependencies.cmake that keeps the flag on `LastItemData` (as `Inputable`).
+
+Packages, ci.yml and nightly.yml run `ctest -LE ui` on machines with no GL display, so every test that runs the app with `--ui-test`
+(or `--ui-serve`, `--bench-view`, `--measure-*`, `--calibrate-quick`) needs `ui` in its LABELS. The T0 check `ui_label_guard`
+(tools/ci/check_ui_labels.py; `--ref <branch>` checks another ref, `--self-test` runs its fixtures) reads the CMake files and names the file:line of each one without it.
 (fix/touch-pin-slider-drag 11-27: its UI tests passed on state only the hook fills, and it did nothing for users; the Alt+click text box
 guard, the hover rings and My Panel's neighbour test had the same fault.)
 
