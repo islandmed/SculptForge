@@ -196,6 +196,7 @@ Json toJson(const UiPrefs& p) {
     j.set("appendLowPoly", p.appendLowPoly);
     if (p.exportActivePartOnly) j.set("exportActivePartOnly", true); // (off is the default: not written)
     j.set("showHiddenSelection", p.showHiddenSelection);
+    if (p.polyAutoGroup) j.set("polyAutoGroup", true); // (off is the default: not written)
     if (p.newerMenuRows >= 0) j.set("newerMenuRows", p.newerMenuRows != 0); // (unset = by layout)
     lookToJson(p, j);
     j.set("language", p.language);
@@ -364,6 +365,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.appendLowPoly = j["appendLowPoly"].asBool(p.appendLowPoly);
     p.exportActivePartOnly = j["exportActivePartOnly"].asBool(p.exportActivePartOnly);
     p.showHiddenSelection = j["showHiddenSelection"].asBool(p.showHiddenSelection);
+    p.polyAutoGroup = j["polyAutoGroup"].asBool(p.polyAutoGroup);
     if (j["newerMenuRows"].isBool()) p.newerMenuRows = j["newerMenuRows"].asBool() ? 1 : 0;
     // A ui.json from before 0.10.7 names neither: it was stored with the Classic look and the Classic layout,
     // and keeps them (the new-look card offers the new default once, PanelSupport.cpp).

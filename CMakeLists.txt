@@ -261,6 +261,9 @@ add_library(sculptforge_core STATIC
   src/core/PolyOps.cpp
   src/core/EdgeLoopInsert.cpp
   src/core/PolyEdgeLoop.cpp
+  src/core/PolyDissolve.cpp
+  src/core/PolyRebuild.cpp
+  src/core/PolyMerge.cpp
   src/core/Uv.cpp
   src/core/UvCommands.cpp
   src/core/UvPack.cpp
@@ -2139,6 +2142,17 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_store_gate_first_run PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
     endif()
+    # A store build's quick tour closes on the free trial, not the website's membership (tests/ui/store/quick_tour_trial.sfui).
+    if(SCULPTFORGE_STORE_BILLING)
+      add_test(NAME ui_store_quick_tour_trial COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/quick_tour_trial.sfui
+               --size 1280x900 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_quick_tour_trial)
+      set_tests_properties(ui_store_quick_tour_trial PROPERTIES ENVIRONMENT
+                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+      add_test(NAME ui_store_quick_tour_trial_used COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/quick_tour_trial_used.sfui
+               --size 1280x900 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_quick_tour_trial_used)
+      set_tests_properties(ui_store_quick_tour_trial_used PROPERTIES ENVIRONMENT
+                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+    endif()
     # The members' APK's gate (member sign-in alone, the desktop stand-in service), and nothing of the code or the token in the
     # log or the shots (tests/store_build/check_signin_log.py runs tests/ui/store/member_signin_gate.sfui).
     if(SCULPTFORGE_MEMBER_SIGNIN AND NOT SCULPTFORGE_STORE_BILLING)
@@ -2428,6 +2442,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Extrude in Polygon mode (tests/ui/polygon_extrude.sfui): faces as a region, individual, undo, then open border edges.
     sculptforge_ui_test(polygon_extrude_1440 polygon_extrude --size 1440x900)
     sculptforge_ui_test(polygon_extrude_2880 polygon_extrude --size 2880x1800)
+    # Dissolve, Collapse, Auto Face group and the gizmo axes in Polygon mode (tests/ui/polygon_dissolve.sfui).
+    sculptforge_ui_test(polygon_dissolve_1440 polygon_dissolve --size 1440x900)
+    sculptforge_ui_test(polygon_dissolve_2880 polygon_dissolve --size 2880x1800)
     # Span (tests/ui/polygon_span.sfui): the same two sizes.
     sculptforge_ui_test(polygon_span_1440 polygon_span --size 1440x900)
     sculptforge_ui_test(polygon_span_2880 polygon_span --size 2880x1800)

@@ -781,6 +781,7 @@ void registerPolyInsetOp(PolyOpRegistry& reg) {
                  {"depth", "Depth", -0.5, 0.5, 0.0, "How far the inner faces move along their normal, as a fraction of the Part's size (negative: into the surface)"},
                  {"individual", "Each face", 0.0, 1.0, 0.0, "Inset every face by itself instead of the selection as one shape", true},
                  {"rim_group", "Rim group", 0.0, 1.0, 0.0, "The rim joins one new face group instead of its faces' groups", true}};
+    op.groupParams = {"rim_group"};
     op.run = polyInset;
     reg.add(std::move(op));
 }

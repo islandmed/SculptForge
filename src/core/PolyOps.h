@@ -90,6 +90,10 @@ struct PolyOp {
     bool anyElement = false;         // true: the op takes whichever kind is picked (needs is then only the default)
     bool preview = false;            // cheap enough to run live while a slider moves (previewPolyOp)
     std::vector<PolyOpParam> params;
+    // The checkboxes (params) that give the faces this op makes a face group of their own. The `auto_group` argument
+    // (poly_op auto_group=true; Tool > Polygon > Auto Face group) turns them all on, so every op that makes faces does
+    // the same. Ops whose new faces always get a group (Extrude walls, Span) need none.
+    std::vector<std::string> groupParams;
     PolyOpFn run;
 };
 

@@ -24,8 +24,10 @@ hover "QRemesh/##qtarget"
 expect_help "how many quads"
 hold none
 
-# Target Quads about 3000 (drag the slider), keep the original.
-drag_item "QRemesh/##qtarget" -16 0
+# Target Quads 3000 (typed: the slider's drag is in slider_drag.sfui; its low end went down to 16), keep the original.
+double_click "QRemesh/##qtarget"
+type_here 3000
+key enter
 expect_text "Target Quads 3"
 click "QRemesh/Keep Original"
 remember triangles sculpt_tris
@@ -97,7 +99,9 @@ expect_value quads == 0
 drop ../../assets/demo/lion-head.glb
 wait_idle 30
 click "QRemesh/Keep Original"
-drag_item "QRemesh/##qtarget" 6 0
+double_click "QRemesh/##qtarget"
+type_here 5000
+key enter
 expect_text "Target Quads 5"
 click "QRemesh/Quad Remesh"
 wait_idle 120

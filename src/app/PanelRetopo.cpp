@@ -175,7 +175,7 @@ void App::startQRemesh() {
     }
     QRemeshOptions o;
     o.method = retopo_.method == 1 ? QRemeshMethod::Legacy : QRemeshMethod::V2;
-    o.targetQuads = std::clamp(retopo_.target, 16, 2'000'000);
+    o.targetQuads = std::clamp(retopo_.target, kQRemeshMinTarget, 2'000'000);
     o.adaptive = retopo_.adaptive;
     o.keepGroups = retopo_.keepGroups;
     o.detectEdges = retopo_.detectEdges;
@@ -301,7 +301,7 @@ void App::drawGuideStrength(bool compact) {
 void App::drawTargetQuads(bool compact) {
     if (!compact) ImGui::SetNextItemWidth(-1);
     const bool grab = !compact && beginShelfGrab();
-    if (tray::SliderInt(compact ? "##qtarget.shelf" : "##qtarget", &retopo_.target, 100, 200000, "Target Quads %d", ImGuiSliderFlags_Logarithmic))
+    if (tray::SliderInt(compact ? "##qtarget.shelf" : "##qtarget", &retopo_.target, kQRemeshMinTarget, 200000, "Target Quads %d", ImGuiSliderFlags_Logarithmic))
         retopo_.targetSet = true;
     if (grab) endShelfGrab("##qtargetgrab", "widget.target_quads", "Target Quads");
 }
@@ -941,9 +941,9 @@ void App::drawQRemeshContents() {
                  kQRemeshPath);
     const size_t faces = polygonCount();
     // 50% / 200% act on the Target itself, so clicks add up (50k, 25k, 12.5k); until the Target has been set they start
-    // from the Part's polygon count, which is also what 100% sets. Clamped to 100..2M with a note at the limit.
+    // from the Part's polygon count, which is also what 100% sets. Clamped to 16..2M with a note at the limit.
     auto setTarget = [&](double k, bool fromTarget) {
-        constexpr double lo = 100.0, hi = 2'000'000.0;
+        constexpr double lo = double(kQRemeshMinTarget), hi = 2'000'000.0;
         const double from = fromTarget && retopo_.targetSet ? double(retopo_.target) : double(faces);
         const double want = from * k;
         retopo_.target = int(std::clamp(want, lo, hi));

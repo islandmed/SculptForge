@@ -68,6 +68,12 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
             std::snprintf(s, sizeof s, "; mirrored across %c", axis);
         sym = s;
     }
+    if (st.targetNotClean && st.targetAsked > 0)
+        sym += "; Target Quads " + std::to_string(st.targetAsked) + ": no cleaner layout found up to a Target of " + std::to_string(st.targetUsed) +
+               ", this is the last try (a shape this complex needs a higher target)";
+    else if (st.targetUsed > st.targetAsked && st.targetAsked > 0)
+        sym += "; Target Quads " + std::to_string(st.targetAsked) + " raised to " + std::to_string(st.targetUsed) +
+               " (this shape needs about that many quads for a clean layout)";
     if (st.fusedPieces) sym += "; fused " + std::to_string(st.fusedPieces) + " overlapping pieces into one surface first";
     if (st.guides) sym += "; followed " + std::to_string(st.guides) + (st.guides == 1 ? " guide" : " guides");
     if (st.guidesSkipped)
@@ -92,7 +98,7 @@ void registerRetopoCommands(CommandRegistry& reg) {
              "all-quad topology with edge loops that follow the form, close to the target polygon count. Sculpt "
              "layers are baked; mask and vertex paint carry over. Undoable. Use project_all afterwards (from a kept "
              "original) to bring fine detail back onto a divided copy.",
-             {{"target", T::Number, "Target polygon (quad) count, 16-2000000. Default 5000.", false},
+             {{"target", T::Number, "Target polygon (quad) count, 16-2000000. Default 5000. Below 100 a head-like blockout may get a higher count (the status line says so).", false},
               {"method", T::String, "'v2' (default): Quad Remesh 2, a curvature-aligned integer-grid layout with poles only "
                                     "where the form needs them, guides as exact edge loops and a quality report. "
                                     "'legacy': the 0.9 method.", false},
@@ -143,7 +149,7 @@ void registerRetopoCommands(CommandRegistry& reg) {
                  else if (!method.empty() && method != "v2" && method != "V2")
                      return {false, "Quad Remesh: method must be v2 or legacy"};
                  o.measureQuality = argBool(a, "quality", true);
-                 o.targetQuads = int(std::clamp(argNumber(a, "target", 5000), 16.0, 2'000'000.0));
+                 o.targetQuads = int(std::clamp(argNumber(a, "target", 5000), double(kQRemeshMinTarget), 2'000'000.0));
                  o.adaptive = float(std::clamp(argNumber(a, "adaptive", 0.5), 0.0, 1.0));
                  o.keepGroups = argBool(a, "keep_groups", false);
                  o.detectEdges = argBool(a, "detect_edges", true);

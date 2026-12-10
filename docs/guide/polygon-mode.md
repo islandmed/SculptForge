@@ -3,7 +3,7 @@
 > **In short:**
 > - In the **Tool** panel on the right (not the Library's **Tool** tab), **Polygon > Polygon mode** turns a Part into a cage you edit polygon by polygon.
 > - Pick **Points**, **Edges** or **Faces**, select them on the model, and move them with the Gizmo.
-> - **Extrude**, **Inset**, **Bevel**, **Edge loop** and **Span** build on the selection, each as one undo step.
+> - **Extrude**, **Inset**, **Bevel**, **Edge loop**, **Span**, **Dissolve**, **Merge** and **Collapse** build on the selection, each as one undo step.
 
 Sculpting shapes a surface; Polygon mode builds one. It is for low and medium-density meshes: a box, a cylinder, a
 Quad Remesh result, an imported cage. It suits hard-surface blocking, where you want flat sides, clean edges and
@@ -19,6 +19,7 @@ Open the **Tool** panel on the right (not the Library's **Tool** tab, which hold
 - **Points**, **Edges** and **Faces**: what a click selects.
 - **All**, **None**, **Invert**, **Grow**, **Shrink**, **Loop**, **Ring** and **By Group**: selection helpers.
 - A line that counts the selection (*12 faces selected of 600*), and **Show hidden selection**: the selected points, edges and faces on the far side of the model are drawn too, dimmer and thinner than the ones facing you, so a selection reads from the front without orbiting (on by default; unselected ones stay hidden).
+- **Auto Face group**: every operation that makes new faces puts them in one new face group of its own (see *Operations*). Off by default; remembered in the preferences.
 - **Operations**: one button per operation, each with its settings underneath.
 
 Every button is an action you can put on a key or a shelf (**Edit > Preferences > Input**).
@@ -75,6 +76,13 @@ Dynamic topology, an operation that adds faces), drops it. It isn't part of undo
 The [Transform gizmo](gizmo.md) works inside Polygon mode: <kbd>W</kbd> Move, <kbd>E</kbd> Scale and <kbd>R</kbd>
 Rotate move **only the selection**, and the gizmo sits at its centre. Each drag is one undo step and the selection
 stays selected, so you can push a face out, scale it down and push again. Off the handles a drag still box-selects.
+
+**The axes follow the surface.** With points, edges or faces selected, the gizmo's axes point along the selection's
+average normal (Y out of the surface), so Move, Scale and Rotate work along an angled or curved surface instead of the
+world's X, Y and Z: push a face out along its own normal with the Y arrow, slide a loop along the side it sits on. In
+**Tool > Transform > Pivot**, **World** puts the gizmo back on the world axes and **Surface** on the selection's normal
+(the default in Polygon mode, saved with the project). **Reset** keeps whichever is on. Alt+click on the model still
+places a surface frame of your own, which wins until you click **World** or **Surface**.
 <kbd>Q</kbd> (Draw) is back to sculpting: it puts the gizmo away and leaves Polygon mode too.
 
 ## Operations
@@ -87,6 +95,13 @@ nothing has changed until you click the operation's button.
 An operation that needs whole faces tells you so when only some of a face's points are selected: switch to Faces, or
 select whole faces. One that needs something else (edges for **Edge loop**, two borders for **Span**) says so in the
 status line and leaves the Part as it was.
+
+**Auto Face group.** Extrude's side walls and Span's band always get a face group of their own; Inset's rim and Bevel's
+faces have a checkbox for it (**Rim group**, **New face group**). Turn on **Auto Face group** at the top of the
+operations and every operation does it, the same way: the new faces (walls, rim, bevel, band) share one new group, and
+the faces you inset or extrude, which are the original ones moved, keep theirs. The checkboxes are then on and greyed out. It is one
+setting for all of them, off by default, and saved with your preferences; a console or script call can pass
+`auto_group=true` to `poly_op` for the same.
 
 <!-- BEGIN op: extrude -->
 ### Extrude
@@ -186,6 +201,48 @@ new loops stay selected, so a <kbd>W</kbd> drag or a Scale (<kbd>E</kbd>) adjust
 triangle (it is split in two, so a cylinder's cap stays closed) or at a quad the ring already crossed. A Faces or Points
 selection is refused with a pointer to Edges.
 <!-- END op: edge-loop -->
+
+<!-- BEGIN op: dissolve -->
+### Dissolve
+
+**Dissolve** takes the selected edges out and keeps the surface around them: the faces on both sides of each edge
+become one face. Select a whole edge loop (double-click an edge in **Edges**, or **Loop**) and the strip of faces it ran
+through merges; the points the loop leaves with only two edges go too, so a model made of quads comes out as quads. It
+is how you take a ring of detail back out, or remove one edge that is in the way.
+
+| Setting | Does |
+| --- | --- |
+| **Remove leftover points** | On: the points left with only two edges (the straight-through points of a loop) go. Off: they stay as extra corners of the merged faces. |
+
+Faces here have three or four sides, so a merged face with more is cut into quads along the squarest chords (and one
+triangle for an odd count); the status line says how many. Face groups, UVs, creases, paint and the mask carry over; a
+merged face takes the face group of the first face it was made from.
+
+**Tip:** to remove a loop and keep quads, select the whole loop. One edge between two regular quads leaves a six-sided
+face that has no better cut than the edge just dissolved, so Dissolve says nothing would change and leaves the mesh alone.
+
+**Limit:** left alone, and counted in the status line: open border edges and edges shared by more than two faces, UV
+seams (dissolving them would stretch the texture: clear the seam first), edges between a hidden and a shown face, and
+any group of edges that would merge faces into one with a hole in it (select fewer edges). Faces or points selected
+instead of edges are refused with a pointer to Edges.
+<!-- END op: dissolve -->
+
+<!-- BEGIN op: merge -->
+### Merge and Collapse
+
+**Merge** welds all the selected points into one point at their centre: close a gap between two corners, or pull a
+selected edge or face to a single point. **Collapse** does it per group: every connected group of selected points (each
+selected edge, each run of selected faces) shrinks to one point at its own centre, and groups apart stay apart.
+Both work on points, edges and faces. Faces left with fewer than three different corners go, so a quad beside a
+collapsed edge becomes a triangle. The merged point takes the average mask and paint of the points it replaced, and
+stays selected.
+
+**Tip:** Collapse an edge to remove a short edge and its two points in one go; Collapse a selected face to turn it into
+a single corner. To join two separate points, select both and use Merge.
+
+**Limit:** a weld that would double an edge, or pinch a closed model in two where the points are not next to each other,
+is refused and says so; select points that share an edge (or sit on a border) instead.
+<!-- END op: merge -->
 
 <!-- BEGIN op: span -->
 ### Span

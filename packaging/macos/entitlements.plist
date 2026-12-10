@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened-runtime exceptions for the Developer ID build (release.yml job mac-sign; docs/releasing.md "macOS signing
+     and notarization"). Executables only. Nothing else: no sandbox, no network/camera/microphone entitlements.
+       allow-jit                          sandboxed plugins: wasmtime compiles WebAssembly to machine code (core/Plugin.h)
+       allow-unsigned-executable-memory   the bundled CPython: ctypes and libffi closures
+       disable-library-validation         Python scripting loads extension modules a user installed (other signers) -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

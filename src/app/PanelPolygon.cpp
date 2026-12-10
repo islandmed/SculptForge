@@ -266,6 +266,7 @@ void App::polyRunOp(const std::string& id) {
     if (!op) return;
     Args args = polyOpValues_[id];
     args["op"] = id;
+    if (uiPrefs_.polyAutoGroup) args["auto_group"] = true;
     polyOverlay_.previewOk = false;
     polyOverlay_.previewOp.clear();
     runCommand("poly_op", args);
@@ -463,6 +464,11 @@ void App::drawPolygonContents() {
     ui::Checkbox(tr("Show hidden selection"), &uiPrefs_.showHiddenSelection);
     ui::HelpText("Show hidden selection", nullptr,
                  "Draw the selected points, edges and faces on the far side of the model too, dimmer than the visible ones.", kPolyPath);
+    ui::Checkbox(tr("Auto Face group"), &uiPrefs_.polyAutoGroup);
+    ui::HelpText("Auto Face group", nullptr,
+                 "Every operation that makes new faces (Extrude walls, Inset rim, Bevel, Span) puts them in one new face group of "
+                 "its own, so one double-click selects them. Off: each keeps its own setting (Inset's rim and Bevel's New face "
+                 "group checkboxes). Remembered in the preferences.", kPolyPath);
 
     ImGui::Spacing();
     tray::GroupLabel(*this, "Operations");
@@ -477,8 +483,12 @@ void App::drawPolygonContents() {
         bool active = false;
         for (const PolyOpParam& p : op.params) {
             if (p.isBool) {
-                bool b = argBool(vals, p.name, p.value != 0.0);
+                const bool forced = uiPrefs_.polyAutoGroup &&
+                                    std::find(op.groupParams.begin(), op.groupParams.end(), p.name) != op.groupParams.end();
+                bool b = forced || argBool(vals, p.name, p.value != 0.0);
+                ImGui::BeginDisabled(forced); // (Auto Face group decides it)
                 if (ImGui::Checkbox(tr(p.label.c_str()), &b)) vals[p.name] = b;
+                ImGui::EndDisabled();
             } else {
                 float v = float(argNumber(vals, p.name, p.value));
                 const std::string fmt = std::string(tr(p.label.c_str())) + (p.max - p.min >= 10.0 ? " %.0f" : " %.2f");
@@ -492,6 +502,7 @@ void App::drawPolygonContents() {
         if (active && op.preview && polyMode_) {
             previewOp = op.id;
             previewArgs = vals;
+            if (uiPrefs_.polyAutoGroup) previewArgs["auto_group"] = true;
         }
         ImGui::PopID();
     }
