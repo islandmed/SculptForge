@@ -498,7 +498,7 @@
 //                            controller_held (buttons whose press ran an action and are still down)
 //   start_view               the camera as a fresh start has it, then the first frame's fit into the view (a phone's narrow one)
 //   ui_scale PERCENT | auto  Preferences > Interface > UI scale (applied live, #87); display_scale PERCENT: the display's
-//                            content scale changes, with SDL's event (Windows DPI, another monitor); touch_display W H PERCENT | off: an Android screen of W x H px at that density (Automatic takes the touch path); pixel_density PERCENT: the window's pixel density (Retina; expect_value font_density, glyph_texels: x100); logical_width W: the display scale that makes the window W logical px wide (#105)
+//                            content scale changes, with SDL's event (Windows DPI, another monitor); touch_display W H PERCENT [fresh] | off (fresh: the right tray starts folded away, as on a new install): an Android screen of W x H px at that density (Automatic takes the touch path); pixel_density PERCENT: the window's pixel density (Retina; expect_value font_density, glyph_texels: x100); logical_width W: the display scale that makes the window W logical px wide (#105)
 //   expect_value reset_backup_file (1 when ui.reset-backup.json exists), ui_state_hash (layout, shortcuts, radial menus and panel windows in use: remember it, reset, undo, compare), saved_layout (1 after Save my layout)
 //   expect_value ui_scale (percent built now), font_height (default font, px), frame_height, panel_width (right
 //                            shelf, px), title_height, glyphs_missing (glyphs drawn as "?" in the last frame),
@@ -2251,6 +2251,8 @@ double Demo::query(const std::string& name, bool& known) const {
     // Library's thumbnail size: compact by default (@factoberplay).
     if (name == "library_height")
         return app_.libraryBrowser_.open() ? double(LibraryBrowser::height(app_.layout_, 1.0f)) : 0.0;
+    if (name == "picker_tile") // the brush / stroke / alpha picker tiles' edge, logical px
+        return double(shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(app_.uiScale_, 0.01f)));
     if (name == "library_tile") return double(app_.layout_.libraryTile);
     if (name == "timeline_height") return std::round(double(app_.timelineStripH_ / std::max(app_.uiScale_, 0.01f)));
     // The style's minimum window height in unscaled px (32): switching looks must not scale it again each time.
@@ -4961,9 +4963,10 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         const bool off = w[1] == "off";
         if (!off && !need(3)) return false;
-        run([this, off, pw = off ? 0 : int(num(1, 0)), ph = off ? 0 : int(num(2, 0)), d = off ? 0.0f : num(3, 100) / 100.0f] {
+        run([this, off, fresh = !off && w.size() > 4 && w[4] == "fresh", pw = off ? 0 : int(num(1, 0)), ph = off ? 0 : int(num(2, 0)), d = off ? 0.0f : num(3, 100) / 100.0f] {
             app_.touchDisplay_ = {pw, ph};
             app_.displayScaleOverride_ = d;
+            if (fresh) app_.applyTouchLayoutDefaults(); // as a new install on this screen starts
             SDL_Event e{};
             e.type = SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED;
             e.window.windowID = SDL_GetWindowID(app_.window_);

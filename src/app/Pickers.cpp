@@ -6,6 +6,7 @@
 #include "app/Theme.h"
 #include "app/NativeDialog.h"
 #include "app/Pickers.h"
+#include "app/ShellGeometry.h"
 #include "app/PrimitiveIcons.h"
 #include "app/TypedNumber.h"
 
@@ -168,6 +169,11 @@ void tileGrid(int& column, int columns) {
     if (column > 0 && column < columns) ImGui::SameLine(0.0f, 6.0f);
     if (column >= columns) column = 0;
     ++column;
+}
+
+// The picker tiles' edge in px at this UI scale (shell::pickerTile: smaller on a narrow window).
+float pickerTilePx(float scale) {
+    return shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(scale, 0.01f)) * scale;
 }
 
 int columnsFor(float tile, GridMode mode) {
@@ -720,7 +726,7 @@ ImTextureID PickerUi::thumbnail(App& app, const BrushItem& item) {
 void drawBrushGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     const std::vector<BrushItem> items = PickerUi::brushItems(app, true);
 
     if (!popup) {
@@ -961,7 +967,8 @@ void drawBrushGrid(App& app, GridMode mode) {
         const float rowH = tile + ImGui::GetFontSize() + 4.0f + ImGui::GetStyle().ItemSpacing.y;
         ImGui::SetNextWindowSizeConstraints(
             ImVec2(0, 0), ImVec2(FLT_MAX, std::min(rowH * 6.5f, ImGui::GetMainViewport()->Size.y * 0.6f)));
-        ImGui::BeginChild("##brushgrid", ImVec2(columns * (tile + 6.0f), 0), ImGuiChildFlags_AutoResizeY,
+        // (the scrollbar takes its width from the child: the sixth column must still clear it)
+        ImGui::BeginChild("##brushgrid", ImVec2(columns * (tile + 6.0f) + ImGui::GetStyle().ScrollbarSize, 0), ImGuiChildFlags_AutoResizeY,
                           ImGuiWindowFlags_NoBackground);
     }
     for (const Section& sec : sections) {
@@ -987,7 +994,7 @@ void drawBrushGrid(App& app, GridMode mode) {
 // ---------------------------------------------------------------------------
 
 void drawStrokeGrid(App& app, GridMode mode) {
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     static const char* const glyphs[] = {ICON_LC_ELLIPSIS, ICON_LC_SQUARE_DASHED_MOUSE_POINTER, ICON_LC_MOUSE_POINTER_2,
                                          ICON_LC_SPRAY_CAN, ICON_LC_SPLINE_POINTER};
     static const char* const help[] = {
@@ -1020,7 +1027,7 @@ void drawStrokeGrid(App& app, GridMode mode) {
 }
 
 void drawVdmGrid(App& app, GridMode mode) {
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     const int columns = columnsFor(tile, mode);
     sectionHeader("Vector displacement");
     int column = 0;
@@ -1058,7 +1065,7 @@ void drawAlphaGrid(App& app, GridMode mode) {
         ImGui::Dummy(ImVec2(0, 4));
     }
     State& s = st();
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     const BrushAlpha& current = app.doc_.brushAlpha;
     static char filter[64] = "";
     ImGui::SetNextItemWidth(mode == GridMode::Popup ? 200.0f * app.uiScale_ : -SortMenuWidth());
@@ -1286,7 +1293,7 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
 void drawMaterialGrid(App& app, GridMode mode) {
     State& s = st();
     const bool popup = mode == GridMode::Popup;
-    const float tile = 64.0f * app.uiScale_;
+    const float tile = pickerTilePx(app.uiScale_);
     const int columns = columnsFor(tile, mode);
     int column = 0;
     int hovered = -2;
@@ -1478,11 +1485,11 @@ void drawPickers(App& app) {
     }
     if (s.open) {
         const float scale = app.uiScale_;
-        const float gridW = 6 * (64.0f * scale + 6.0f) + 20.0f + ImGui::GetStyle().ScrollbarSize;
+        const float gridW = 6 * (pickerTilePx(scale) + 6.0f) + 20.0f + ImGui::GetStyle().ScrollbarSize;
         if (s.held != 0) { // Ctrl / Ctrl+Shift held: the mask or selection brushes (Brush and Stroke only)
             // Sized from the live list (a new shape adds a column, a narrow window wraps the row), never a fixed count.
             const App::HeldBrush held = s.held == 1 ? App::HeldBrush::Mask : App::HeldBrush::Select;
-            const float tile = 64.0f * scale;
+            const float tile = pickerTilePx(scale);
             const int columns = App::heldBrushColumns(held, tile, ImGui::GetMainViewport()->Size.x - 28.0f);
             if (beginPickerWindow(tr(s.picker == Picker::Brush ? "Brushes##picker" : "Strokes##picker"),
                                   float(columns) * (tile + 6.0f) + 20.0f)) {
@@ -1506,7 +1513,7 @@ void drawPickers(App& app) {
                 ImGui::End();
                 break;
             case Picker::Stroke:
-                if (beginPickerWindow(tr("Strokes##picker"), 4 * (64.0f * scale + 6.0f) + 20.0f)) {
+                if (beginPickerWindow(tr("Strokes##picker"), 4 * (pickerTilePx(scale) + 6.0f) + 20.0f)) {
                     pickerTitle(ICON_LC_SPLINE, tr("Stroke"), nullptr);
                     ImGui::Spacing();
                     drawStrokeGrid(app, GridMode::Popup);

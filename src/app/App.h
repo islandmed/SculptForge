@@ -3038,6 +3038,7 @@ private:
     int menuRectChanges_ = 0;
     std::map<std::string, std::string> menuSection_; // each task menu's last section (palette id)
     void drawShelf(int shelf, const CanvasRect& rect);
+    void drawTrayHandle();                 // a narrow touch window's floating handle that opens the folded right tray (Shell.cpp)
     void drawShelfHandles();               // the tabs that bring back a shelf Tab hid (ShellGeometry::shelfHandle)
     void setShelfHidden(int shelf, bool hidden); // one shelf on its own (shelvesHidden bit), any combination
     void drawShelfItem(int shelf, int index, const std::string& item, bool vertical);
@@ -3051,6 +3052,8 @@ private:
     void leaveTray(const std::string& id); // a palette taken out of its tray by one click: an Undo note puts it back where it was (Shell.cpp)
     void setTrayOpen(bool right, bool open);
     bool trayShown(bool right) const;
+    void applyTouchLayoutDefaults(); // a new install on a finger screen: the right tray starts folded away (Config.cpp)
+    bool openTrayHolding(const std::string& id); // a palette of the folded right tray was asked for: open the tray
     void removePaletteFromTrays(const std::string& id);
     // In a tray that is drawn: below 1280 px the right tray isn't, and its palettes open as drop-downs instead.
     bool paletteInShownTray(const std::string& id) const;

@@ -4642,6 +4642,7 @@ void App::drawUi() {
         drawDisplaceWindow(); // Tool > Reshape > Displacement Map (PanelDisplace.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
         drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
+        drawTrayHandle();
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick

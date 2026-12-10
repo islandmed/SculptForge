@@ -262,7 +262,7 @@ int App::heldBrushColumns(HeldBrush held, float tile, float availW) {
 }
 
 bool App::drawHeldBrushGrid(HeldBrush held, bool strokes, int columns) {
-    const float tile = 64.0f * uiScale_;
+    const float tile = shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(uiScale_, 0.01f)) * uiScale_;
     const HeldBrushItem* current = heldBrushCurrent(held);
     bool picked = false;
     int column = 0;

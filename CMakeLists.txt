@@ -1818,6 +1818,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/part_reorder\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?)\\.sfui$") # (each at its device's size, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
     endif()
@@ -1830,6 +1831,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     endforeach()
     # Member small asks 12-05: right-click Reset to default, Insert > Mask the inserted piece, mask shapes' Visible surface only, the Tool Export button, the tray Undo note.
     # Still Render (12-08): the Material section and the window at both bars.
+    # Brush tiles and the touch layout's folded tray (owner 12-09): a phone, and an iPad 11 inch held landscape.
+    sculptforge_ui_test(brush_tiles_phone brush_tiles_phone --size 1080x2400)
+    sculptforge_ui_test(touch_tray_handle touch_tray_handle --size 2388x1668)
+    sculptforge_ui_test(touch_tray_handle_phone touch_tray_handle_phone --size 1080x2400)
     sculptforge_ui_test(still_render_1440 still_render --size 1440x900)
     sculptforge_ui_test(still_render_2880 still_render --size 2880x1800)
     sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)

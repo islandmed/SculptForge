@@ -678,3 +678,67 @@ TEST(shell_layout_keeps_brush_slot_ids) {
     CHECK(fromJson(j, back, err) && back.brushIds.empty());
     CHECK(toJson(standardLayout()).has("brushIds") == false);
 }
+
+// Brush tiles stay finger-sized and compact (owner 12-09, "the brush icons are too big"): a picker tile is 56 logical px, 48 on a
+// 360 px phone where six columns of 56 do not fit; six columns of it, with the picker's padding, fit a 360 px phone, and
+// the shelf's smallest tile is still a finger's width.
+TEST(shell_picker_tiles_are_compact_on_every_screen) {
+    CHECK(near(shell::pickerTile(360.0f), 48.0f));
+    CHECK(near(shell::pickerTile(1112.0f), 56.0f)); // an upright tablet has the room: no smaller than a desktop's
+    CHECK(near(shell::pickerTile(1280.0f), 56.0f));
+    CHECK(near(shell::pickerTile(1920.0f), 56.0f));
+    for (const float W : {360.0f, 390.0f, 412.0f, 820.0f, 1112.0f, 1920.0f}) {
+        const float tile = shell::pickerTile(W);
+        CHECK(tile >= 44.0f && tile <= 56.0f);
+        CHECK(6.0f * (tile + 6.0f) + shell::kPickerOverhead <= W); // the picker's six columns (Pickers.cpp gridW) fit the window
+    }
+    for (int tiles = 0; tiles <= 2; ++tiles) CHECK(shell::bottomShelfSize(tiles).tileMinW >= 44.0f);
+}
+
+// A touch layout starts with the right tray folded (App::applyTouchLayoutDefaults) and its divider is a finger-sized handle: the
+// model keeps most of an iPad's landscape screen (59.8 % with the tray open), the handle is one tap wide, and the layout file keeps
+// whichever state the person chose.
+TEST(shell_touch_layout_folded_tray_gives_the_model_the_room) {
+    ShellMetrics m;
+    m.rightDividerW = shell::kTouchDividerW;
+    UiLayout l = standardLayout();
+    l.rightTrayOpen = false;
+    const float W = 2388, H = 1668, s = 1.5f; // an iPad 11" held landscape: 1592 x 1112 logical px
+    const ShellGeometry g = computeShell(l, W, H, s, 0.0f, m);
+    CHECK(!g.narrow && near(g.rightTray.w, 0));
+    CHECK(near(g.rightDivider.w, shell::kTouchDividerW * s)); // the handle
+    CHECK(g.rightDivider.w >= 40.0f);                          // a finger's width in px
+    CHECK(g.canvas.w * g.canvas.h >= 0.72f * W * H);
+    l.rightTrayOpen = true; // opened by its handle: the tray comes back, nothing is cut
+    const ShellGeometry open = computeShell(l, W, H, s, 0.0f, m);
+    CHECK(open.rightTray.w > 0.0f && open.canvas.x + open.canvas.w <= open.rightDivider.x + 0.01f);
+    UiLayout back;
+    std::string err;
+    l.rightTrayOpen = false;
+    CHECK(fromJson(toJson(l), back, err) && !back.rightTrayOpen);
+    // A phone (360 px wide: narrow) loses no width to a handle: it floats over the canvas edge (App::drawTrayHandle).
+    const ShellGeometry phone = computeShell(l, 1080, 2400, 3.0f);
+    CHECK(phone.narrow && near(phone.rightDivider.w, shell::kDividerW * 3.0f)); // (the ordinary divider: the handle adds no width)
+    for (const bool lefty : {false, true}) {
+        const CanvasRect h = trayHandleRect(phone.canvas, 3.0f, lefty);
+        CHECK(h.w >= 44.0f && h.h >= 44.0f);                         // a finger's size in px
+        CHECK(h.x >= phone.canvas.x - 0.01f && h.x + h.w <= phone.canvas.x + phone.canvas.w + 0.01f); // over the canvas only
+        CHECK(h.y >= phone.canvas.y && h.y + h.h <= phone.canvas.y + phone.canvas.h);
+        CHECK(near(h.x, lefty ? phone.canvas.x : phone.canvas.x + phone.canvas.w - h.w));
+    }
+}
+
+// An upright iPad's bottom sheet (owner 12-09: "super huge buttons"): covers at most 40 % of the screen (an iPad's: kSheetMaxH), and its palettes sit in a
+// block no wider than kSheetContentMaxW (the tray window's padding; Shell.cpp drawTray).
+TEST(shell_upright_sheet_is_short_and_its_content_is_a_block) {
+    UiLayout l = standardLayout();
+    l.rightTrayOpen = true;
+    l.rightTrayPeek = true;
+    ShellMetrics m;
+    const ShellGeometry g = computeShell(l, 1668, 2388, 1.5f, 0.0f, m); // an iPad 11" held upright
+    CHECK(g.sheet);
+    CHECK(g.rightTray.h <= 0.4f * 2388.0f + 0.01f);
+    CHECK(g.canvas.h >= 0.55f * 2388.0f - 0.01f);
+    const float wide = g.rightTray.w - shell::kSheetContentMaxW * 1.5f; // what the block leaves free, split in two as padding
+    CHECK(wide > 0.0f && wide * 0.5f >= 6.0f * 1.5f);
+}
