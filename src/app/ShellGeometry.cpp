@@ -226,11 +226,13 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     const float rightW = shown(l.rightShelf, 4) ? (kRightShelfW + m.grow) * s : 0.0f;
     g.leftShelf = {left, y0, leftW, y1 - y0};
     g.rightShelf = {right - rightW, y0, rightW, y1 - y0};
-    g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
+    g.overlaySides = m.overlaySides && g.narrow;
+    if (g.overlaySides) g.canvas = {left, y0, std::max(1.0f, span), std::max(1.0f, y1 - y0)}; // (the shelves lie over it)
+    else g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
 
     if (g.shelves && !l.customize) { // a tab on the canvas edge for each shelf Tab hid (not for an emptied one)
         const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};
-        const float thick = 18.0f * s, along = std::min(72.0f * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
+        const float thick = kShelfTabThick * s, along = std::min(72.0f * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
         for (int k = 0; k < 4; ++k) {
             if (!(l.shelvesHidden & (1 << k)) || shelfEmpty(*lists[k])) continue;
             const CanvasRect& c = g.canvas;
@@ -240,10 +242,28 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
             else g.shelfHandle[k] = {c.x + c.w - thick, c.y + (c.h - along) * 0.5f, thick, along};
         }
     }
+    if (g.shelves && !l.customize) { // the collapse tab of each shown shelf, on its inner edge over the canvas
+        const float thick = kShelfTabThick * s, longest = kShelfTabLong * s;
+        const CanvasRect& c = g.canvas;
+        const float alongX = std::min(longest, c.w * 0.5f), alongY = std::min(longest, c.h * 0.5f);
+        if (topH > 0.0f) g.shelfTab[0] = {c.x + (c.w - alongX) * 0.5f, g.topShelf.y + g.topShelf.h, alongX, thick};
+        if (leftW > 0.0f) g.shelfTab[1] = {g.leftShelf.x + g.leftShelf.w, c.y + (c.h - alongY) * 0.5f, thick, alongY};
+        if (rightW > 0.0f) g.shelfTab[2] = {g.rightShelf.x - thick, c.y + (c.h - alongY) * 0.5f, thick, alongY};
+        if (bottomH > 0.0f && !g.sheet) g.shelfTab[3] = {c.x + (c.w - alongX) * 0.5f, g.bottomShelf.y - thick, alongX, thick};
+    }
+    if (g.overlaySides) { // the tray's own pill (App::drawTrayHandle) takes the middle of the right edge: the rail's tab and pill sit just above it
+        const float trayH = std::min(kTrayHandleH * s, g.canvas.h * 0.5f);
+        const float bottom = g.canvas.y + g.canvas.h * 0.5f - trayH * 0.5f - 8.0f * s; // (the tray pill's top, less a gap)
+        for (CanvasRect* r : {&g.shelfHandle[2], &g.shelfTab[2]})
+            if (r->w > 0.0f && r->h > 0.0f) {
+                r->h = std::min(r->h, std::max(bottom - g.canvas.y, 1.0f)); // (a short window: the pill gets what is left above)
+                r->y = bottom - r->h;
+            }
+    }
     if (l.leftHanded) { // the mirrored layout: everything swaps sides
         for (CanvasRect* r : {&g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console, &g.leftDivider,
                               &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas, &g.shelfHandle[0], &g.shelfHandle[1],
-                              &g.shelfHandle[2], &g.shelfHandle[3]})
+                              &g.shelfHandle[2], &g.shelfHandle[3], &g.shelfTab[0], &g.shelfTab[1], &g.shelfTab[2], &g.shelfTab[3]})
             r->x = W - r->x - r->w;
     }
     return g;

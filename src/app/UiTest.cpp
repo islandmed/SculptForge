@@ -1805,6 +1805,23 @@ double Demo::query(const std::string& name, bool& known) const {
         SDL_GetWindowSize(app_.window_, &ww, &wh);
         return 100.0 * double(app_.shell_.canvas.h) / std::max(1.0, double(wh));
     }
+    if (name == "canvas_area_pct") { // the 3D view's share of the window's area
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        return 100.0 * double(app_.shell_.canvas.w) * double(app_.shell_.canvas.h) / std::max(1.0, double(d.x) * double(d.y));
+    }
+    if (name == "shelf_tabs" || name == "shelf_tab_min_px" || name == "shelf_tab_long_px") { // the collapse tabs and folded-shelf pills on screen: how many, the smallest across, the smallest along (px)
+        int n = 0;
+        double minShort = 1e9, minLong = 1e9;
+        for (int k = 0; k < 4; ++k)
+            for (const CanvasRect* r : {&app_.shell_.shelfTab[k], &app_.shell_.shelfHandle[k]})
+                if (r->w > 0.0f && r->h > 0.0f) {
+                    ++n;
+                    minShort = std::min(minShort, double(std::min(r->w, r->h)));
+                    minLong = std::min(minLong, double(std::max(r->w, r->h)));
+                }
+        return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
+    }
+    if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
     if (name == "tray_sheet") return app_.shell_.sheet ? 1.0 : 0.0; // a tray is a sheet along the bottom (upright narrow window)
     if (name == "window_w" || name == "window_h") {
         int ww = 0, wh = 0;

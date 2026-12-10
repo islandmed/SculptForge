@@ -1,0 +1,16 @@
+# A new install on a phone held sideways (2400x1080 px, 800x360 logical px): every shelf starts folded (the strips and rails would
+# leave the model a sliver of height), each with its pill; one tap brings a shelf back, over the canvas for the side ones.
+run new_sphere subdivisions=3
+touch_display 2400 1080 300 fresh
+ui_scale auto
+wait_idle 30
+expect_value shelves_hidden == 15
+expect "##shelfhandle.top"
+expect "##shelfhandle.bottom"
+expect_value canvas_area_pct >= 80
+shot folded
+touch_tap "##shelfhandle.bottom"
+wait_idle 30
+expect_value shelves_hidden == 7
+expect "##shelftab.bottom"
+shot brushes_back

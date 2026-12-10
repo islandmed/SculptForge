@@ -885,6 +885,7 @@ The choice saves itself for the next session, and each project keeps the backgro
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
 - <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
+- Every shelf has a small tab on its inner edge, always visible: one tap (or click) folds the shelf, and the bright pill that takes its place on the edge of the model brings it back. The choice is kept on this device. A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside the pill; on a phone or a tablet held upright the side shelves open over the model instead of pushing it aside.
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on
   Linux it recognises a notched MacBook display); **Always reserve** always keeps a band free at the top,

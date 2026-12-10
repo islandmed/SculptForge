@@ -52,6 +52,10 @@ struct ShellGeometry {
     // A small tab on the canvas edge where a shelf Tab hid used to be (indexed by ShelfId; w 0 = none): click or tap it, or
     // press Tab over it, to bring that shelf back. Pen and touch have no Tab, so this is their way.
     CanvasRect shelfHandle[4];
+    // The collapse tab of each SHOWN shelf (ShellGeometry::shelfTab; w 0 = none): a finger-sized pill on the shelf's inner edge, over the
+    // canvas, one tap folds the shelf (its shelfHandle then takes the same place on the canvas edge).
+    CanvasRect shelfTab[4];
+    bool overlaySides = false;          // narrow touch window: the side shelves lie over the 3D view instead of taking its width
     bool narrow = false;                // < 1280 logical px: one tray at a time, smaller tiles
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
@@ -90,6 +94,10 @@ constexpr float kTouchDividerW = 30;
 // On a narrow touch window (a phone, a tablet held upright: no width to spare) the handle floats over the canvas edge instead, same
 // pill and chevron, at the middle of the edge beside the right shelf (logical px; trayHandleRect).
 constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
+// The collapse tab of a shelf and the tab that brings a folded one back: thickness across the edge and length along it, logical px.
+constexpr float kShelfTabThick = 22, kShelfTabLong = 64;
+// A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
+constexpr float kPhoneShortSide = 480;
 
 // A picker grid's tile edge (brushes, strokes, alphas, materials) in logical px: 56 where the window has the room (64 before),
 // shrinking, never below a finger's 44, until the pop-up's six columns (with its padding and scrollbar) fit a narrow window: 48 on
@@ -122,6 +130,7 @@ struct ShellMetrics {
     float grow = 0.0f; // (internal) added to the bars' and shelves' sizes
     float windowW = 0.0f; // (internal) the whole window's width when laying out inside the gaps: narrow and the
                           // tray width follow the window, not the gap-inset span (#107)
+    bool overlaySides = false; // narrow touch window: the left and right shelves overlay the 3D view (it keeps its width when they open)
     float rightDividerW = 0.0f; // > 0: the right tray's divider is this wide (the tray's handle on a wide touch layout: kTouchDividerW), else dividerW
     float bottomInset = 0.0f; // window px the system keeps at the bottom (the iPad's home indicator): the shell ends above it
     float windowH = 0.0f; // (internal) the same for the height: a bottom sheet's room follows the window
@@ -136,6 +145,16 @@ ShellGeometry computeShell(const UiLayout& layout, float width, float height, fl
 inline CanvasRect trayHandleRect(const CanvasRect& canvas, float s, bool leftHanded) {
     const float w = std::min(shell::kTrayHandleW * s, canvas.w * 0.25f), h = std::min(shell::kTrayHandleH * s, canvas.h * 0.5f);
     return {leftHanded ? canvas.x : canvas.x + canvas.w - w, canvas.y + (canvas.h - h) * 0.5f, w, h};
+}
+
+// The same on a narrow touch window where the right shelf (the rail) lies over the canvas edge: the pill sits beside it, not on it.
+inline CanvasRect trayHandleRectFor(const ShellGeometry& g, float s, bool leftHanded) {
+    CanvasRect c = g.canvas;
+    if (g.overlaySides && g.rightShelf.w > 0.0f) {
+        c.w = std::max(c.w - g.rightShelf.w, 1.0f);
+        if (leftHanded) c.x += g.rightShelf.w;
+    }
+    return trayHandleRect(c, s, leftHanded);
 }
 
 // A circled + (the bottom shelf's Add a brush, #150), drawn from its centre, not a font glyph: the circle's centre

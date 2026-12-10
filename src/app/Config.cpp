@@ -564,7 +564,9 @@ void App::initUiConfig(bool deterministic) {
 // A new install on a finger screen (iPad, Android tablet or phone): the right tray starts folded away so the model gets the room (a
 // 30 px handle on its edge opens it; asking for one of its palettes does too; the layout then remembers the choice on this device).
 void App::applyTouchLayoutDefaults() {
-    if (touchLayout()) layout_.rightTrayOpen = false;
+    if (!touchLayout()) return;
+    layout_.rightTrayOpen = false;
+    touchShelfDefaultsPending_ = true; // (a phone also folds its shelves: Shell.cpp drawShell, once the window's size is known)
 }
 
 void App::addHelpFonts(float scale) {
