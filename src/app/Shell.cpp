@@ -3735,20 +3735,25 @@ void App::drawLeftShelfGrip(const CanvasRect& shelf) {
     ImGuiIO& io = ImGui::GetIO();
     if (hovered || held) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     const float logicalW = io.DisplaySize.x / s;
+    // The width the pointer asked for stays a float while the grip is held (a move of under one pixel a frame, a slow drag or a pen above
+    // 100 % scale would floor away every frame): what is stored follows it whole-pixel, and on let-go it lands on a step.
+    ImGuiStorage* store = ImGui::GetStateStorage();
+    const ImGuiID heldId = ImGui::GetID("##leftshelfgripheld"), rawId = ImGui::GetID("##leftshelfgripraw");
+    const bool wasHeld = store->GetBool(heldId, false);
+    const float base = leftShelfWidth(0.0f, logicalW);
+    if (held && !wasHeld) store->SetFloat(rawId, leftShelfWidth(layout_.leftShelfWidth, logicalW));
     if (held && io.MouseDelta.x != 0.0f) {
-        const float now = leftShelfWidth(layout_.leftShelfWidth, logicalW);
-        const float next = leftShelfWidth(now + (layout_.leftHanded ? -io.MouseDelta.x : io.MouseDelta.x) / s, logicalW);
-        const float stored = next <= leftShelfWidth(0.0f, logicalW) ? 0.0f : std::floor(next);
+        const float raw = leftShelfWidth(store->GetFloat(rawId, base) + (layout_.leftHanded ? -io.MouseDelta.x : io.MouseDelta.x) / s, logicalW);
+        store->SetFloat(rawId, raw);
+        const float stored = raw <= base ? 0.0f : std::floor(raw);
         if (stored != layout_.leftShelfWidth) {
             layout_.leftShelfWidth = stored;
             noteLayoutChanged();
         }
     }
     // Let go: the column lands on the default, the middle or the widest (a drag that ends between them settles on the nearest).
-    ImGuiStorage* store = ImGui::GetStateStorage();
-    const ImGuiID heldId = ImGui::GetID("##leftshelfgripheld");
-    if (!held && store->GetBool(heldId, false)) {
-        const float snapped = snapLeftShelfWidth(leftShelfWidth(layout_.leftShelfWidth, logicalW), logicalW);
+    if (!held && wasHeld) {
+        const float snapped = snapLeftShelfWidth(store->GetFloat(rawId, base), logicalW);
         if (snapped != layout_.leftShelfWidth) {
             layout_.leftShelfWidth = snapped;
             noteLayoutChanged();
