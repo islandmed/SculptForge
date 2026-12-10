@@ -3422,7 +3422,7 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
 // kGrabKeepSlope times the edge between them (a distance transform over the region, the edge as it was at `start`), so the
 // surface held back rises to the move that is free over a few edges and no edge grows more than about 1 + that slope times.
 // The crest where the stop engages, one vertex's hit a hair nearer than its neighbours' (the other lip's rim is not flat), would
-// stand as a row of small teeth: the held-back distance also gives way half-way to its neighbours' mean, twice (never up).
+// stand as a row of small teeth: the held-back distance also gives way half-way to its neighbours' mean, kGrabKeepPasses times (never up).
 void Sculptor::keepOutOfSheets(const Mesh& mesh, const BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> start,
                                std::span<glm::vec3> disp) {
     const size_t n = verts.size();
@@ -3458,7 +3458,7 @@ void Sculptor::keepOutOfSheets(const Mesh& mesh, const BVH& bvh, std::span<const
         }
     }
     thread_local std::vector<float> next;
-    for (int pass = 0; pass < 2; ++pass) {
+    for (int pass = 0; pass < kGrabKeepPasses; ++pass) {
         next = allowed;
         for (size_t i = 0; i < n; ++i) {
             float sum = 0.0f;
