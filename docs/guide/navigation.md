@@ -146,7 +146,12 @@ the silhouette never turn the view by accident. <kbd>Ctrl</kbd> (mask) and <kbd>
 same way, and a <kbd>Ctrl</kbd>+click on the background still inverts the mask. An <kbd>Alt</kbd> (subtract) drag
 waits for the surface too, and <kbd>Alt</kbd> pressed or let go while a stroke runs switches between adding and
 subtracting from the next dab on. A left-drag that begins over another visible Part (or a few points off the active
-one) never turns or pans the view, whatever this setting says: it waits the same way.
+one) never turns or pans the view, whatever this setting says: it waits the same way. The exception is **X-Ray** (Parts panel): the other Parts are
+see-through then, and a drag that starts on one turns the view as from the background (a reference model laid over the
+Part you sculpt). **Orbit around the pointer** never puts its pivot on a see-through Part.
+With it on, **Orbit around the pointer** also ignores the Parts that are not active: a rotation that starts over
+another Part (a reference model that has to stay in view) turns the view as it would from the background, so that Part
+never moves the pivot.
 
 To move the view, right-drag (a pen's lower button is a right click by default), <kbd>Alt</kbd>+drag to pan (with
 Lock camera off),

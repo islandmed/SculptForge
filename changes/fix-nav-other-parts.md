@@ -1,0 +1,9 @@
+---
+member_request: true
+member_credit: arkfromgd
+fixed: A Part drawn see-through with X-Ray no longer counts as the model: a left-drag (mouse or pen) that starts on it turns the view again instead of waiting for a stroke, and a rotation that starts on it never moves the orbit pivot onto it (the pivot stays on the active Part seen through it). With Lock camera on (Shift+L), a rotation that starts over any Part that isn't the active one counts as the background too, so a reference model can stay visible without shifting the pivot. Requested by arkfromgd, _wacom and Fenix.
+testers:
+  - Two Parts, the body active, the other one a reference model laid over it with X-Ray (Parts panel). A left-drag or pen drag that starts on the see-through model turns the view; a stroke that starts on the body still sculpts it, even through the reference. Turn X-Ray off: the same drag from the other Part waits for the body, as before.
+  - Lock camera on (Shift+L): right-drag or middle-drag starting on the other Part turns the view about the model, not about that Part's surface. With Lock camera off it still turns about the point under the pointer.
+---
+Navigation rows 379 and 391 (the left-drag, nearby-start and Alt parts shipped with fix-alt-background-nav): the X-Ray flag (renderSettings_.xray, every non-active Part see-through) makes Input.cpp pressNearPart and notePressOnAnotherPart ignore other Parts, so the press is background (orbit with Lock camera off, wait with it on). App::orbitPivotAt treats a pick on a non-active Part as background (backgroundOrbitPivot) while Lock camera / Start strokes off the model or X-Ray is on; in X-Ray the active Part's own surface under the pointer is still the pivot. No new setting. Tests: tests/ui/orbit_other_parts.sfui, tests/ui/orbit_xray_reference.sfui.
