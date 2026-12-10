@@ -1075,6 +1075,7 @@ constexpr Entry kGerman[] = {
     {"Smaller", "Kleiner"},
     {"Larger", "Größer"},
     {"The size of text and buttons, the same as Preferences > Interface > UI scale.", "Die Größe von Text und Schaltflächen, wie Voreinstellungen > Benutzeroberfläche > UI-Skalierung."},
+    {"Click to show the tools", "Klicken, um die Werkzeuge zu zeigen"},
     {"Tap to show the tools", "Tippen, um die Werkzeuge zu zeigen"},
     {"UI scale", "UI-Skalierung"},
     {"Automatic", "Automatisch"},

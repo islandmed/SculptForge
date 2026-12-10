@@ -147,6 +147,16 @@ inline CanvasRect trayHandleRect(const CanvasRect& canvas, float s, bool leftHan
     return {leftHanded ? canvas.x : canvas.x + canvas.w - w, canvas.y + (canvas.h - h) * 0.5f, w, h};
 }
 
+// The same on a narrow touch window where the right shelf (the rail) lies over the canvas edge: the pill sits beside it, not on it.
+inline CanvasRect trayHandleRectFor(const ShellGeometry& g, float s, bool leftHanded) {
+    CanvasRect c = g.canvas;
+    if (g.overlaySides && g.rightShelf.w > 0.0f) {
+        c.w = std::max(c.w - g.rightShelf.w, 1.0f);
+        if (leftHanded) c.x += g.rightShelf.w;
+    }
+    return trayHandleRect(c, s, leftHanded);
+}
+
 // A circled + (the bottom shelf's Add a brush, #150), drawn from its centre, not a font glyph: the circle's centre
 // and the bars' edges land on the pixel grid at every UI scale, so the + sits exactly in the middle. Window px.
 struct CircledPlus {

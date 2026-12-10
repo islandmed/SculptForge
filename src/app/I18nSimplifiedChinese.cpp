@@ -877,6 +877,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Smaller", "较小"},
     {"Larger", "较大"},
     {"The size of text and buttons, the same as Preferences > Interface > UI scale.", "文字和按钮的大小，与“偏好设置 > 界面 > 界面缩放比例”相同。"},
+    {"Click to show the tools", "点击以显示工具"},
     {"Tap to show the tools", "点按以显示工具"},
     {"UI scale", "界面缩放比例"},
     {"Automatic", "自动"},

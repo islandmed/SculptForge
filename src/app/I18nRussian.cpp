@@ -1072,6 +1072,7 @@ constexpr Entry kRussian[] = {
     {"Smaller", "Меньше"},
     {"Larger", "Больше"},
     {"The size of text and buttons, the same as Preferences > Interface > UI scale.", "Размер текста и кнопок, то же, что Настройки > Интерфейс > Масштаб интерфейса."},
+    {"Click to show the tools", "Щёлкните, чтобы показать инструменты"},
     {"Tap to show the tools", "Нажмите, чтобы показать инструменты"},
     {"UI scale", "Масштаб интерфейса"},
     {"Automatic", "Автоматически"},

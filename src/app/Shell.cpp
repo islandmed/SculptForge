@@ -3427,6 +3427,14 @@ void App::drawShelfHandles() {
     static const char* const kWindows[] = {"##ShelfHandleTop", "##ShelfHandleLeft", "##ShelfHandleRight", "##ShelfHandleBottom"};
     const float s = uiScale_;
     const float midX = ImGui::GetIO().DisplaySize.x * 0.5f;
+    { // a side shelf that comes out over the canvas (a narrow touch window) goes above the History strip, once, when it appears (not every frame: pop-ups stay over it)
+        static int lastHidden = -1;
+        if (shell_.overlaySides)
+            for (const int k : {kShelfLeft, kShelfRight})
+                if (shell_.shelves && !(layout_.shelvesHidden & (1 << k)) && (lastHidden < 0 || (lastHidden & (1 << k))))
+                    if (ImGuiWindow* w = ImGui::FindWindowByName(kShelfWindows[k])) ImGui::BringWindowToDisplayFront(w);
+        lastHidden = layout_.shelvesHidden;
+    }
     for (int k = 0; k < kShelfCount; ++k) {
         const bool folded = shell_.shelfHandle[k].w > 0.0f && shell_.shelfHandle[k].h > 0.0f;
         const CanvasRect& r = folded ? shell_.shelfHandle[k] : shell_.shelfTab[k];
@@ -3478,7 +3486,7 @@ void App::drawShelfHandles() {
                     noteLayoutChanged();
                 } else {
                     redrawIn(20.0 - (now - hintSince) + 0.05);
-                    const char* text = tr("Tap to show the tools");
+                    const char* text = touchLayout() ? tr("Tap to show the tools") : tr("Click to show the tools");
                     const float pad = 8.0f * s;
                     const ImVec2 ts = ImGui::CalcTextSize(text);
                     const float bw = ts.x + 2.0f * pad, bh = ts.y + 1.5f * pad;
@@ -3501,7 +3509,7 @@ void App::drawShelfHandles() {
 void App::drawTrayHandle() {
     if (!touchLayout() || !shell_.narrow || shell_.sheet || !shell_.shelves || trayShown(true)) return;
     const float s = uiScale_;
-    const CanvasRect r = trayHandleRect(shell_.canvas, s, layout_.leftHanded);
+    const CanvasRect r = trayHandleRectFor(shell_, s, layout_.leftHanded);
     if (r.w <= 0.0f || r.h <= 0.0f) return;
     ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
     ImGui::SetNextWindowSize(ImVec2(r.w, r.h));

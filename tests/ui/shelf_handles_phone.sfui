@@ -25,3 +25,18 @@ touch_tap "##shelftab.left"
 wait_idle 30
 expect_value shelves_hidden == 6
 shot folded_again
+# The right rail has a pill of its own, above the tray's (artist-qa 12-10: they were stacked and the rail never came back).
+expect "##trayhandle"
+touch_tap "##shelfhandle.right"
+wait_idle 30
+expect_value shelves_hidden == 2
+expect_value right_tray_open == 0
+expect "##shelftab.right"
+shot rail_back
+touch_tap "##shelftab.right"
+wait_idle 30
+expect_value shelves_hidden == 6
+touch_tap "##trayhandle"
+wait_idle 30
+expect_value right_tray_open == 1
+expect_value shelves_hidden == 6

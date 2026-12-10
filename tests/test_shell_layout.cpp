@@ -787,3 +787,37 @@ TEST(shell_side_shelves_overlay_the_canvas_on_a_narrow_touch_window) {
     wide.overlaySides = true;
     CHECK(!computeShell(standardLayout(), 2360, 1640, 1.0f, 0.0f, wide).overlaySides); // (a wide window docks its shelves)
 }
+
+// artist-qa 12-10: on a phone the folded right rail's pill sat under the tray's pill and the rail could never come back. Every pill and tab
+// on a window has a place of its own (no two rectangles intersect), at the sizes of a 360x800, 412x915 and 390x844 phone, an 820x1180
+// tablet held upright, and a desktop, both ways up, with the rail folded and shown, the tray folded.
+TEST(shell_pills_and_tabs_never_overlap) {
+    struct Win { float w, h, s; bool touch; };
+    const Win wins[] = {{1080, 2400, 3.0f, true}, {1236, 2745, 3.0f, true}, {1170, 2532, 3.0f, true}, {820, 1180, 1.5f, true},
+                        {2400, 1080, 3.0f, true}, {1920, 1080, 1.0f, false}};
+    auto hit = [](const CanvasRect& a, const CanvasRect& b) {
+        return a.w > 0.0f && a.h > 0.0f && b.w > 0.0f && b.h > 0.0f && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    };
+    for (const Win& w : wins)
+        for (const bool lefty : {false, true})
+            for (const int hidden : {0, 2, 4, 6, 15}) {
+                UiLayout l = standardLayout();
+                l.leftHanded = lefty;
+                l.rightTrayOpen = false;
+                l.shelvesHidden = hidden;
+                ShellMetrics m;
+                m.overlaySides = w.touch;
+                const ShellGeometry g = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                std::vector<CanvasRect> r;
+                for (int k = 0; k < 4; ++k) {
+                    r.push_back(g.shelfTab[k]);
+                    r.push_back(g.shelfHandle[k]);
+                }
+                if (w.touch && g.narrow && !g.sheet) r.push_back(trayHandleRectFor(g, w.s, lefty)); // (the floating tray pill)
+                for (size_t i = 0; i < r.size(); ++i) {
+                    CHECK(r[i].w == 0.0f || std::max(r[i].w, r[i].h) >= 44.0f || !w.touch); // (a finger's length along the edge)
+                    CHECK(r[i].w == 0.0f || (r[i].x >= -0.01f && r[i].x + r[i].w <= w.w + 0.01f && r[i].y >= -0.01f && r[i].y + r[i].h <= w.h + 0.01f));
+                    for (size_t j = i + 1; j < r.size(); ++j) CHECK(!hit(r[i], r[j]));
+                }
+            }
+}
