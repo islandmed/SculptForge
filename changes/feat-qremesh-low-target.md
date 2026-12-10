@@ -7,5 +7,5 @@ testers:
   - With Symmetry on, the low-count result is mirrored exactly (X).
 ---
 Requested by _wacom on Discord. The solver itself is unchanged; a low target is checked (closed, manifold, no zero-area faces, the source's
-surface area, within 9% of the sculpt, at most three times the quads asked for) and raised 20% at a time (up to 140) until it passes.
+surface area, within 9% of the sculpt, at most three times the quads asked for) and raised in small steps (up to 140) until it passes.
 Targets of 100 and more are as before. Test: `quad_remesh_invariant_low_target_*`.

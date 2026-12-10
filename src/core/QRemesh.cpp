@@ -2638,7 +2638,8 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         return ok;
     }
     // Very low target: solve, check the shell, and when the layout does not hold at that count (the integer grid has too few cells
-    // for the form) try again 20% higher, up to kQRemeshRaiseCap, so the result is clean.
+    // for the form) try again about 8% higher, up to kQRemeshRaiseCap, so the result is clean. The layout is not monotonic in the
+    // target and differs a little between machines (the macOS CI run), so small steps find a clean one on all of them.
     const auto start = std::chrono::steady_clock::now();
     const bool sourceClosed = topologyReport(source).boundaryEdges == 0;
     QRemeshOptions o = opt;
@@ -2675,7 +2676,7 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
             }
             return true;
         }
-        target = std::min(kQRemeshRaiseCap, std::max(target + 1, int(float(target) * 1.2f)));
+        target = std::min(kQRemeshRaiseCap, target + std::max(1, target / 12)); // integer steps: the same tries on every machine
     }
 }
 

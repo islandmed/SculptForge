@@ -142,9 +142,11 @@ static void checkShell(const char* name, const Mesh& src, const Result& r, int t
     CHECK(r.topo.quads <= 3 * size_t(r.st.targetUsed) + 4);
     CHECK(r.st.targetUsed >= target && r.st.targetUsed <= kQRemeshRaiseCap);
     if (r.st.symmetryUsed) CHECK(r.mirror < 1e-4f);
-    if (!(r.ok && r.topo.manifold() && r.degenerate == 0 && r.areaRatio > 0.7 && r.areaRatio < 1.3))
-        std::printf("  %s target %d FAILED: quads %zu degenerate %zu area %.3f boundary %zu\n", name, target, r.topo.quads, r.degenerate,
-                    r.areaRatio, r.topo.boundaryEdges);
+    if (!(r.ok && r.topo.manifold() && r.degenerate == 0 && r.areaRatio > 0.7 && r.areaRatio < 1.3 && r.st.quality.measured &&
+          r.st.quality.hausdorff <= kQRemeshLowMaxDistance))
+        std::printf("  %s target %d FAILED: used %d notClean %d quads %zu degenerate %zu area %.3f boundary %zu max %.1f%%\n", name, target,
+                    r.st.targetUsed, int(r.st.targetNotClean), r.topo.quads, r.degenerate, r.areaRatio, r.topo.boundaryEdges,
+                    double(r.st.quality.hausdorff));
 }
 
 // Targets from the floor to 99 on a fixture: a clean, closed, quad-only, mirrored shell with about the source's area, within 9% of
