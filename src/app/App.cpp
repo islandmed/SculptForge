@@ -3108,12 +3108,18 @@ void App::orbitBy(float x, float y, float dx, float dy, bool mouse) {
 
 // Orbit around the pointer: the nearest visible Part's surface under (x, y), in world space; none over the background,
 // with the preference off, in demos (their scripted moves turn about the target), or while the mesh is busy
-// (mid-stroke, a preview level).
+// (mid-stroke, a preview level). Another Part under the pointer counts as the background, so a reference model never moves
+// the pivot, when Lock camera is on (Shift+L) or the Parts are in X-Ray (the others are see-through).
 std::optional<glm::vec3> App::orbitPivotAt(float x, float y) {
     if (!uiPrefs_.orbitAtPointer || forceTurntable_ || solverBusy() || previewLod_ >= 0) return std::nullopt;
     doc_.syncBvh();
     RayHit hit;
-    if (pickPart(x, y, &hit) < 0) return backgroundOrbitPivot();
+    const int part = pickPart(x, y, &hit);
+    if (part >= 0 && part != doc_.activePart && (uiPrefs_.airStrokes || renderSettings_.xray)) {
+        if (renderSettings_.xray && pick(x, y, hit)) return hit.position; // (the active Part seen through the others)
+        return backgroundOrbitPivot();
+    }
+    if (part < 0) return backgroundOrbitPivot();
     return hit.position;
 }
 

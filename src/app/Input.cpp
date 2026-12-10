@@ -744,7 +744,7 @@ void App::noteViewInsideAnotherPart() {
 // A press that started no stroke because the pointer is over another Part, not the one being sculpted (brushes work
 // on the active Part only; the press orbits instead). Said once per press, so "the pen can't sculpt" has an answer.
 void App::notePressOnAnotherPart(float x, float y) {
-    if (doc_.partCount() < 2 || !doc_.activePartInfo().visible) return;
+    if (doc_.partCount() < 2 || !doc_.activePartInfo().visible || renderSettings_.xray) return;
     const int other = pickPart(x, y);
     if (other < 0 || other == doc_.activePart) return;
     const uint64_t key = uint64_t(doc_.activePartInfo().id) << 32 | doc_.parts[size_t(other)].id;
@@ -1411,8 +1411,9 @@ void App::drawQuickMenu() {
 // A left press on the background (no surface under it): with the preference on, the stroke waits until the drag
 // reaches the model. Alt (subtract) waits too: it only flips the direction, so a pan needs Lock camera off (or the
 // middle button). Ctrl+Shift still draws the hide / show shapes; the mask shapes (MaskLasso, MaskRect) and every
-// other tool took the press before this. Over another visible Part, or a few points off the active one, the stroke
-// waits whatever the preference says: that press never turns the view or pans it (the brush works on the active
+// other tool took the press before this. Over another visible Part (not in X-Ray, where the others are see-through
+// and the press is background), or a few points off the active one, the stroke waits whatever the preference says: that
+// press never turns the view or pans it (the brush works on the active
 // Part only, so it sculpts once the drag reaches it).
 bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
     if (!airStrokeStarts(uiPrefs_.airStrokes, !uiPrefs_.airStrokes && pressNearPart(x, y), ctrlDown(mod) && (mod & SDL_KMOD_SHIFT),
@@ -1430,7 +1431,7 @@ bool App::airStrokeMouseDown(float x, float y, SDL_Keymod mod) {
 // Only with a Part to sculpt (a hidden one has no surface to wait for).
 bool App::pressNearPart(float x, float y) {
     if (!doc_.activePartInfo().visible) return false;
-    if (doc_.partCount() > 1 && pickPart(x, y) >= 0) return true;
+    if (doc_.partCount() > 1 && !renderSettings_.xray && pickPart(x, y) >= 0) return true; // (X-Ray: the others are see-through, background)
     static const float kRing[8][2] = {{1, 0}, {0.7071f, 0.7071f}, {0, 1}, {-0.7071f, 0.7071f}, {-1, 0}, {-0.7071f, -0.7071f}, {0, -1}, {0.7071f, -0.7071f}};
     RayHit hit;
     for (const auto& d : kRing)
