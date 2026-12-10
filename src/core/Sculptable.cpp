@@ -1359,7 +1359,7 @@ bool finishSculptable(const SplatCloud& cloud, const SculptableOptions& o, Sculp
     }
     if (o.targetQuads > 0) {
         QRemeshOptions q;
-        q.targetQuads = std::clamp(o.targetQuads, 16, 2'000'000);
+        q.targetQuads = std::clamp(o.targetQuads, kQRemeshMinTarget, 2'000'000);
         q.adaptive = std::clamp(o.adaptive, 0.0f, 1.0f);
         q.seed = o.seed;
         // The legacy method for now: on x86 QRemesh 2 flattened part of the test mug's thin handle (0.10.2 CI).

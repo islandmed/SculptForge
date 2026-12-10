@@ -1,6 +1,6 @@
 # Quad Remesh's 50% / 200% buttons act on the Target itself (member request): each click halves or doubles it, so three
 # clicks of 50% from 100000 give 50000, 25000, 12500. Until the Target has been set they start from the Part's polygon
-# count (the first click behaves as it always did), and the target stops at 100 and 2 million with a note.
+# count (the first click behaves as it always did), and the target stops at 16 and 2 million with a note (16: very simple blockouts).
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=5
 click "Geometry##tool.geometry"
@@ -46,12 +46,30 @@ expect_value retopo_target == $tris
 click "QRemesh/50%"
 expect_value retopo_target < $tris
 
-# The limits: the lowest is 100 (with a note), and 200% climbs back from it.
+# The limits: the lowest is 16 (with a note; it was 100), and 200% climbs back from it.
 double_click "QRemesh/##qtarget"
 type_here 150
 key enter
 click "QRemesh/50%"
-expect_value retopo_target == 100
+expect_value retopo_target == 75
+click "QRemesh/50%"
+expect_value retopo_target == 37
+click "QRemesh/50%"
+expect_value retopo_target == 18
+click "QRemesh/50%"
+expect_value retopo_target == 16
 expect_status "lowest"
 click "QRemesh/200%"
-expect_value retopo_target == 200
+expect_value retopo_target == 32
+
+# A very low Target runs: a ball at 20 quads comes out as a few clean quads (not 100), closed, all quads.
+double_click "QRemesh/##qtarget"
+type_here 20
+key enter
+expect_value retopo_target == 20
+click "QRemesh/Quad Remesh"
+wait_idle 60
+expect_status "100% quads"
+expect_value quad_percent == 100
+expect_value quads >= 6
+expect_value quads <= 60
