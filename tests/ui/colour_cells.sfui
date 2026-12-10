@@ -32,10 +32,10 @@ wait_idle 5
 expect_value colour_cell_min >= 20
 shot colours-recent
 
-# Drag the column's inner edge: wider, and the cells still >= 20.
+# Drag the column's inner edge: wider (it lets go on the default 88, the middle 128 or the widest 168), and the cells still >= 20.
 drag_item "##leftshelfgrip" 60 0
 wait_idle 5
-expect_value left_shelf_width >= 140
+expect_value left_shelf_width >= 128
 expect_value colour_cell_min >= 20
 shot colours-wide
 
