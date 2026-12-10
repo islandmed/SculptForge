@@ -399,6 +399,94 @@ TEST(left_shelf_width_default_clamp_and_roundtrip) {
     CHECK(Json::parse(R"({"leftShelfWidth": -40})", bad, err) && fromJson(bad, back, err) && back.leftShelfWidth == 0.0f);
 }
 
+// Dragging a grip lets go on a step: Folded, Compact or Full (a tray's width, a sheet's height), the left shelf on one of three widths.
+TEST(drag_resize_snaps_to_folded_compact_full) {
+    // A tray: 240 Compact, 480 Full; pulled below 80 % of Compact it folds, the middle (360) goes to the nearer.
+    CHECK(snapStep(100.0f, 240.0f, 480.0f) == 0 && snapStep(-50.0f, 240.0f, 480.0f) == 0 && snapStep(191.0f, 240.0f, 480.0f) == 0);
+    CHECK(snapStep(192.0f, 240.0f, 480.0f) == 1 && snapStep(359.0f, 240.0f, 480.0f) == 1);
+    CHECK(snapStep(360.0f, 240.0f, 480.0f) == 2 && snapStep(9999.0f, 240.0f, 480.0f) == 2);
+    CHECK(snapStep(std::nanf(""), 240.0f, 480.0f) == 0); // (garbage folds, it never invents a size)
+    CHECK(trayStepWidth(1) == 240.0f && trayStepWidth(2) == 480.0f);
+    // A sheet: 154 Compact, Full is what the window allows.
+    CHECK(snapStep(60.0f, 154.0f, 330.0f) == 0 && snapStep(200.0f, 154.0f, 330.0f) == 1 && snapStep(260.0f, 154.0f, 330.0f) == 2);
+    // The left shelf: the default, the middle or the widest, never between.
+    CHECK(snapLeftShelfWidth(90.0f, 1600.0f) == 0.0f && snapLeftShelfWidth(0.0f, 1600.0f) == 0.0f);
+    CHECK(snapLeftShelfWidth(125.0f, 1600.0f) == 128.0f && snapLeftShelfWidth(500.0f, 1600.0f) == 168.0f);
+    CHECK(snapLeftShelfWidth(100.0f, 1000.0f) == 0.0f || snapLeftShelfWidth(100.0f, 1000.0f) >= 72.0f); // (narrow: inside its cap)
+}
+
+// A shelf or tray folding or opening eases: the regions part way are the blend of the two layouts, a region that is empty at one end
+// grows from a strip on its window edge, so neighbours stay edge to edge the whole way and the ends are exactly the two layouts.
+TEST(shell_blend_folds_edge_to_edge) {
+    UiLayout open = standardLayout();
+    open.rightTrayOpen = true;
+    UiLayout shut = open;
+    shut.rightTrayOpen = false;
+    const float W = 1600.0f, H = 900.0f;
+    const ShellGeometry a = computeShell(open, W, H, 1.0f), b = computeShell(shut, W, H, 1.0f);
+    CHECK(a.rightTray.w > 0.0f && near(b.rightTray.w, 0.0f) && b.canvas.w > a.canvas.w);
+    ShellGeometry g = blendShell(a, b, 0.0f, W, H);
+    CHECK(near(g.canvas.w, a.canvas.w) && near(g.rightTray.w, a.rightTray.w));
+    g = blendShell(a, b, 1.0f, W, H);
+    CHECK(near(g.canvas.w, b.canvas.w) && near(g.rightTray.w, 0.0f));
+    for (const float t : {0.1f, 0.35f, 0.5f, 0.8f}) {
+        g = blendShell(a, b, t, W, H);
+        CHECK(g.canvas.w > a.canvas.w && g.canvas.w < b.canvas.w); // (between the two, never past)
+        CHECK(g.rightTray.w > 0.0f && g.rightTray.w < a.rightTray.w);
+        CHECK(near(g.canvas.x + g.canvas.w, g.rightShelf.x)); // the view stays edge to edge with the rail while the tray goes
+    }
+    // Opening is the same walk backwards; a region empty at the start grows from the window edge it lies against.
+    g = blendShell(b, a, 0.5f, W, H);
+    CHECK(g.rightTray.w > 0.0f && g.rightTray.w < a.rightTray.w && near(g.rightTray.x + g.rightTray.w, W));
+    // An upright phone's sheet: grows and shrinks along its height from the bottom edge.
+    UiLayout phone = standardLayout();
+    phone.leftTrayOpen = true;
+    UiLayout phoneShut = phone;
+    phoneShut.leftTrayOpen = false;
+    const ShellGeometry pa = computeShell(phone, 820.0f, 1180.0f, 1.5f), pb = computeShell(phoneShut, 820.0f, 1180.0f, 1.5f);
+    CHECK(pa.sheet);
+    const ShellGeometry pm = blendShell(pb, pa, 0.5f, 820.0f, 1180.0f);
+    CHECK(pm.leftTray.h > 0.0f && pm.leftTray.h < pa.leftTray.h && near(pm.leftTray.y + pm.leftTray.h, 1180.0f) && near(pm.leftTray.w, 820.0f));
+    // The ease: 0 at 0, 1 at 1, never backwards, never past 1, garbage clamps.
+    CHECK(near(easeOutCubic(0.0f), 0.0f) && near(easeOutCubic(1.0f), 1.0f) && easeOutCubic(0.5f) > 0.5f);
+    CHECK(near(easeOutCubic(-3.0f), 0.0f) && near(easeOutCubic(9.0f), 1.0f));
+    float last = 0.0f;
+    for (int i = 0; i <= 20; ++i) {
+        const float e = easeOutCubic(float(i) / 20.0f);
+        CHECK(e >= last - 1e-6f && e <= 1.0f + 1e-6f);
+        last = e;
+    }
+}
+
+// The sheet's resting height is a step kept in the layout: Full (the default, not stored) or Compact; a drag in progress is not stored.
+TEST(sheet_height_step_geometry_roundtrip_and_garbage) {
+    const float s = 1.5f, W = 820.0f, H = 1180.0f;
+    UiLayout l = standardLayout();
+    l.leftTrayOpen = true;
+    ShellGeometry full = computeShell(l, W, H, s);
+    CHECK(full.sheet && near(full.leftTray.h, full.sheetFullH) && full.sheetCompactH < full.sheetFullH);
+    l.sheetStep = 1;
+    ShellGeometry compact = computeShell(l, W, H, s);
+    CHECK(near(compact.leftTray.h, shell::kSheetCompactH * s) && compact.canvas.h > full.canvas.h); // (the view gets the room)
+    l.sheetDragH = 200.0f; // (mid-drag: the pointer's height wins, clamped to the sheet's range)
+    CHECK(near(computeShell(l, W, H, s).leftTray.h, 200.0f * s));
+    l.sheetDragH = 9999.0f;
+    CHECK(near(computeShell(l, W, H, s).leftTray.h, full.sheetFullH));
+    l.sheetDragH = 0.0f;
+    // Round trip, the default is not stored, an old file has Full, garbage has Full.
+    std::string err;
+    UiLayout back;
+    CHECK(fromJson(toJson(l), back, err) && back.sheetStep == 1 && back.sheetDragH == 0.0f);
+    UiLayout def = standardLayout();
+    CHECK(!toJson(def).has("sheetStep"));
+    for (const char* text : {R"({})", R"({"sheetStep": 7})", R"({"sheetStep": -1})", R"({"sheetStep": "compact"})", R"({"sheetStep": null})", R"({"sheetStep": 2})"}) {
+        Json j;
+        CHECK(Json::parse(text, j, err) && fromJson(j, back, err) && back.sheetStep == 2);
+    }
+    Json one;
+    CHECK(Json::parse(R"({"sheetStep": 1})", one, err) && fromJson(one, back, err) && back.sheetStep == 1);
+}
+
 // layout, and the standard one is always a way back.
 TEST(layout_from_corrupt_or_odd_json_still_lays_out) {
     const char* const files[] = {

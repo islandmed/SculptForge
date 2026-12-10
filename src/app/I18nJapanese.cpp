@@ -1443,6 +1443,7 @@ constexpr Entry kJapanese[] = {
      "メニューを小さく、または大きくします：コンパクト、標準、大（モデルの左端にある Aa チップや Preferences > Interface からも変更できます）。"},
     {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
      "メニューのシェルフ、タイル、文字、余白をまとめて小さく、または大きくします：コンパクト 85%、標準 100%、大 120%（スマートフォンは最大 110%）。スライダーを離すと適用されます。下の UI スケールに上乗せされます。"},
+    {"Swipe in from the edge to show the tools", "端からスワイプしてツールを表示"},
     {"UI scale",
      "UIスケール"},
     {"Automatic",

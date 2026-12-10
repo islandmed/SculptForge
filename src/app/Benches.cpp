@@ -44,6 +44,7 @@ void keepPersonalLayout(UiLayout& l, const UiLayout& keep) {
     l.leftTrayWidth = keep.leftTrayWidth;
     l.rightTrayWidth = keep.rightTrayWidth;
     l.leftShelfWidth = keep.leftShelfWidth;
+    l.sheetStep = keep.sheetStep;
     l.myPanel = keep.myPanel;
     l.consoleOpen = keep.consoleOpen;
     l.consoleHeight = keep.consoleHeight;

@@ -262,7 +262,10 @@ right tray is open by default and holds the **Tool** palette; the left tray star
   the Classic layout, its name in the accent colour). Clicking the name
   scrolls the tray to the palette and flashes its header.
 - **Open or close a tray**: click its divider, the thin strip with a grip between the tray and the shelves.
-  **Drag** the divider to make the tray wider or narrower (240 to 480 pixels).
+  **Drag** the divider (five dots) to make the tray wider or narrower: dashed lines show where it lets go, Compact (240 pixels)
+  or Full (480 pixels), and a tray dragged narrower than Compact folds away. On a phone or a tablet held upright the tray is a
+  sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The left shelf's
+  edge works the same: drag it to the default, middle or widest column, double-click for the default.
 
 ![The Stroke palette kept in the right tray, under the Tool panel](images/palette-tray.jpg)
 
@@ -885,7 +888,7 @@ The choice saves itself for the next session, and each project keeps the backgro
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
 - <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
-- Every shelf has a small tab on its inner edge, always visible: one tap (or click) folds the shelf, and the bright pill that takes its place on the edge of the model brings it back. The choice is kept on this device. A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside the pill; on a phone or a tablet held upright the side shelves open over the model instead of pushing it aside.
+- Every shelf has a small tab on its inner edge, always visible: one tap (or click) folds the shelf, and the bright pill that takes its place on the edge of the model brings it back. The choice is kept on this device. A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside the pill; on a phone or a tablet held upright the side shelves open over the model instead of pushing it aside. Shelves and trays ease open and shut over a fraction of a second (not with **Reduce motion** on). On a touch screen, slide a finger in from the very edge of the window to open the side shelf folded there; the first time you sculpt on a phone with the tools folded, a note says so once.
 - **Menu size** (**Edit > Preferences > Interface**, the **Aa** chip beside the left edge of the model, or search for "menu size"): Compact 85 %, Normal 100 %, Large 120 % or any size from 70 to 130 % (a phone up to 110 %) scales the shelves, tiles, text and spacing of the menus together, on top of the UI scale; Reset brings Normal back.
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on

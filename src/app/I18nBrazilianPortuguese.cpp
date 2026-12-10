@@ -910,6 +910,7 @@ constexpr Entry kPortuguese[] = {
      "Deixe os menus menores ou maiores: Compacto, Normal ou Grande (também pelo chip Aa junto à borda esquerda do modelo e em Preferências > Interface)."},
     {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
      "Diminui ou aumenta juntos as prateleiras, os blocos, o texto e o espaçamento dos menus: Compacto 85%, Normal 100%, Grande 120% (um telefone chega no máximo a 110%). Aplicado quando você solta o controle deslizante. Soma-se à escala da interface abaixo."},
+    {"Swipe in from the edge to show the tools", "Deslize a partir da borda para mostrar as ferramentas"},
     {"UI scale", "Escala da interface"},
     {"Automatic", "Automático"},
     {"Rotation", "Rotação"},

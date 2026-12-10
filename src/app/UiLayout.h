@@ -30,6 +30,9 @@ struct UiLayout {
     // Tab with the cursor over a shelf hides that shelf alone (the trays stay): bit 1 << ShelfId (1 top, 2 left, 4 right,
     // 8 bottom). Tab again brings them back. Customize Shelves shows every shelf whatever the bits.
     int shelvesHidden = 0;
+    // The second hint, the first time a sculpt starts on a phone with the shelves folded ("Swipe in from the edge..."): said once; a person
+    // who already folded or opened a shelf themselves needs none. Saved only when true.
+    bool sculptHintSeen = false;
     bool handleHintSeen = false; // the one-time "Tap to show the tools" bubble beside a folded shelf's pill has been shown (never again)
     bool leftTrayOpen = false, rightTrayOpen = true;
     bool rightTrayPeek = false; // not saved: on a narrow window the right tray shows only after it was asked for (a tap)
@@ -37,6 +40,10 @@ struct UiLayout {
     // The left shelf's width, logical px: 0 = the default (shell::kLeftShelfW); drag the shelf's inner edge to change it
     // (the colour field and its swatches follow it; shell::leftShelfWidth clamps).
     float leftShelfWidth = 0;
+    // A bottom sheet's resting height (a tray held upright): 2 = Full (the default), 1 = Compact (shell::kSheetCompactH); drag the
+    // sheet's grip, it snaps to one of them or folds. sheetDragH is the height while dragging (logical px, 0 = not dragging; never stored).
+    int sheetStep = 2;
+    float sheetDragH = 0;
     std::vector<std::string> leftTray, rightTray;     // palette ids, top to bottom
     std::vector<std::string> openSubpalettes;         // "tool.part", ...
     // The Tool sections ("tool.part", ...) a tray shows, in the Tool palette's own order; empty = all of them (Benches.h:

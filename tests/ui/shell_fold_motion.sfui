@@ -1,0 +1,27 @@
+# Folding or opening a tray eases over 0.16 s instead of jumping (owner 12-10, "smooth short fold/unfold"): a frame part way has the model
+# between its two widths, the end is exactly the folded layout; with the easing off (Reduce motion, and a UI test's default) it is one jump.
+run new_sphere subdivisions=3
+ui_scale 100
+wait_idle 30
+shell_motion on
+remember canvas_width open_w
+expect_value right_tray_open == 1
+click "##rightdivider"
+wait 0.05
+remember canvas_width mid_w
+expect_value canvas_width > $open_w
+wait 0.5
+remember canvas_width folded_w
+expect_value right_tray_open == 0
+expect_value canvas_width > $mid_w
+shot folded
+click "##rightdivider"
+wait 0.05
+expect_value canvas_width < $folded_w
+expect_value canvas_width > $open_w
+wait 0.5
+expect_value canvas_width == $open_w
+shell_motion off
+click "##rightdivider"
+wait 0.02
+expect_value canvas_width == $folded_w

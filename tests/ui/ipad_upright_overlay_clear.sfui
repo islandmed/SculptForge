@@ -1,0 +1,16 @@
+# An iPad held upright, first look (artist-qa 12-10): the side shelves lie over the model (a touch window under 1280 logical px), so the history
+# strip along the top and the view gizmo sit between them, not under them (the strip ran over the left shelf's first tile and the rail's Undo, the
+# gizmo hid behind the shelf and "Front view" read "ew").
+run new_sphere subdivisions=3
+touch_display 1640 2360 100 fresh
+ui_scale auto
+wait_idle 40
+expect_value shelves_hidden == 0
+expect_value left_shelf_right_px > 0
+remember left_shelf_right_px lsr
+remember right_shelf_left_px rsl
+expect_value timeline_right_px > 0
+expect_value timeline_left_px >= $lsr
+expect_value timeline_right_px <= $rsl
+expect_value gizmo_left_px >= $lsr
+shot ipad_upright

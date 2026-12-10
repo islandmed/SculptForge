@@ -176,7 +176,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -420,6 +420,7 @@
 //                            touching pen on Windows, #95; the app makes its own)
 //   pen_lost                 SDL drops the pen while it touches (WM_POINTERCAPTURECHANGED): it leaves proximity
 //                            without lifting, and SDL's pen mouse events stop (sdl_pen_mouse stuck)
+//   shell_motion on|off      shelves and trays ease over 0.16 s when they fold (a UI test has it off unless it asks: it samples right after a tap)
 //   mouse_steps on|off       off: the mouse's motion carries its position only, no steps of its own (xrel, yrel 0: a
 //                            warped or relative pointer)
 //   pen_stream ink|huion|kde|kde_pointer|kde_stalled|kde_sparse|right_after|right_first|right_late     ink: the pen's events (and SDL's); huion: the driver also sends mouse events of its own; kde: the pen's lower / upper button is also a right / middle click of the compositor's pointer, which moves with the pen
@@ -1823,6 +1824,17 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
+    if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)
+    if (name == "timeline_right_px") return double(app_.timelineStripX_ + app_.timelineStripW_);
+    if (name == "left_shelf_right_px") return app_.shell_.leftShelf.w > 0.0f ? double(app_.shell_.leftShelf.x + app_.shell_.leftShelf.w) : 0.0;
+    if (name == "right_shelf_left_px") return app_.shell_.rightShelf.w > 0.0f ? double(app_.shell_.rightShelf.x) : double(app_.shell_.canvas.x + app_.shell_.canvas.w);
+    if (name == "gizmo_left_px") return double(app_.axisGizmoCentre().x - kAxisGizmoDisc * app_.axisGizmoUnit()); // the corner gizmo's disc
+    if (name == "sculpt_hint_seen") return app_.layout_.sculptHintSeen ? 1.0 : 0.0;
+    if (name == "sheet_step") return double(app_.layout_.sheetStep); // the bottom sheet's resting height: 1 Compact, 2 Full
+    if (name == "sheet_height") return app_.shell_.sheet ? double((app_.shell_.leftTray.w > 0.0f ? app_.shell_.leftTray.h : app_.shell_.rightTray.h) / std::max(app_.uiScale_, 0.01f)) : 0.0; // logical px
+    if (name == "right_tray_width" || name == "left_tray_width") // the stored width (logical px): a drag lets go on 240 or 480
+        return double(name == "right_tray_width" ? app_.layout_.rightTrayWidth : app_.layout_.leftTrayWidth);
+    if (name == "left_shelf_stored") return double(app_.layout_.leftShelfWidth); // stored, 0 = the default
     if (name == "tray_sheet") return app_.shell_.sheet ? 1.0 : 0.0; // a tray is a sheet along the bottom (upright narrow window)
     if (name == "window_w" || name == "window_h") {
         int ww = 0, wh = 0;
@@ -3093,7 +3105,7 @@ enum class StepVerb { None,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
-    PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
+    PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
 };
@@ -3224,7 +3236,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_pressure", StepVerb::PenPressure},
         {"sdl_pen_mouse", StepVerb::SdlPenMouse},
         {"pen_lost", StepVerb::PenLost},
-        {"pen_stream", StepVerb::PenStream}, {"mouse_steps", StepVerb::MouseSteps},
+        {"pen_stream", StepVerb::PenStream}, {"mouse_steps", StepVerb::MouseSteps}, {"shell_motion", StepVerb::ShellMotion},
         {"os_mods", StepVerb::OsMods},
         {"stuck_mods", StepVerb::StuckMods},
         {"window_focus", StepVerb::WindowFocus},
@@ -6232,6 +6244,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::MouseSteps: { // mouse_steps on|off
         if (!need(1)) return false;
         run([this, on = w[1] != "off"] { mouseSteps_ = on; });
+        break;
+    }
+    case StepVerb::ShellMotion: { // shell_motion on|off: shelves and trays ease when they fold (off by default in tests: frames are sampled right after a tap)
+        if (!need(1)) return false;
+        run([this, on = w[1] != "off"] { app_.shellMotionInTest_ = on; });
         break;
     }
     case StepVerb::PenStream: {

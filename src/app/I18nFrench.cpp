@@ -1090,6 +1090,7 @@ constexpr Entry kFrench[] = {
      "Rendez les menus plus petits ou plus grands : Compact, Normal ou Grand (aussi avec la pastille Aa au bord gauche du modèle, et Préférences > Interface)."},
     {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
      "Réduit ou agrandit ensemble les étagères, les tuiles, le texte et les espacements des menus : Compact 85%, Normal 100%, Grand 120% (un téléphone va jusqu'à 110%). Appliqué quand vous relâchez le curseur. S'ajoute à l'échelle de l'interface ci-dessous."},
+    {"Swipe in from the edge to show the tools", "Glissez depuis le bord pour afficher les outils"},
     {"UI scale", "Échelle de l'interface"},
     {"Automatic", "Automatique"},
     {"Rotation", "Rotation"},

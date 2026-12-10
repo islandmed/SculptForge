@@ -1500,6 +1500,52 @@ void App::drawCanvasFrame() {
     dl->AddRect(ImVec2(c.x - 1.0f, c.y - 1.0f), ImVec2(c.x + c.w + 1.0f, c.y + c.h + 1.0f), theme::u32(theme::canvasBorder));
 }
 
+// A shelf or tray folding or opening (not a window resize, a drag or a theme change) eases there instead of jumping: shell_ becomes the
+// blend of the regions it left and the ones it is going to (blendShell), and the loop keeps drawing until it arrives (owner 12-10,
+// "smooth short fold/unfold"). Reduce motion, a UI test (unless it asks with `shell_motion on`) and the first frame skip it.
+void App::animateShell(const ImVec2& window) {
+    const bool dragging = layout_.sheetDragH > 0.0f || ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * uiScale_);
+    // What counts as a fold: the shelves Tab hid, the trays, the sheet, Customize, the shelves' master switch.
+    const int sig = layout_.shelvesHidden | (layout_.leftTrayOpen ? 16 : 0) | (layout_.rightTrayOpen ? 32 : 0) |
+                    (layout_.rightTrayPeek ? 64 : 0) | (layout_.shelvesVisible ? 128 : 0) | (layout_.sheetStep == 1 ? 256 : 0) |
+                    (layout_.customize ? 512 : 0);
+    const bool motion = !uiPrefs_.reduceMotion && (options_.uiTest.empty() || shellMotionInTest_) && !cleanView_;
+    const bool sameWindow = shellLast_.scale == shell_.scale && shellLast_.canvas.w > 0.0f &&
+                            std::fabs((shellLast_.title.w) - shell_.title.w) < 0.5f;
+    const double now = ImGui::GetTime();
+    if (shellFoldSig_ >= 0 && sig != shellFoldSig_ && motion && sameWindow && !dragging) {
+        shellFrom_ = shellLast_; // (mid-way: from where it is now)
+        shellAnimStart_ = now;
+        shellAnimating_ = true;
+    }
+    shellFoldSig_ = sig;
+    if (shellAnimating_) {
+        const float t = float((now - shellAnimStart_) / double(kShellAnimSeconds));
+        if (!motion || !sameWindow || t >= 1.0f) {
+            shellAnimating_ = false;
+            updateCameraAspect(); // (arrived: the camera follows the final canvas)
+        } else {
+            const ShellGeometry target = shell_;
+            shell_ = blendShell(shellFrom_, target, easeOutCubic(t), window.x, window.y);
+            redrawIn(0.0);
+            updateCameraAspect();
+        }
+    }
+    shellLast_ = shell_;
+}
+
+CanvasRect App::clearOfOverlaidShelves(CanvasRect c) const {
+    if (!shell_.overlaySides || !shell_.shelves) return c;
+    float left = c.x, right = c.x + c.w;
+    for (const CanvasRect* r : {&shell_.leftShelf, &shell_.rightShelf}) {
+        if (!(r->w > 0.0f && r->h > 0.0f)) continue;
+        if (r->x + r->w * 0.5f < c.x + c.w * 0.5f) left = std::max(left, r->x + r->w);
+        else right = std::min(right, r->x);
+    }
+    if (right - left < 0.25f * c.w) return c; // (nothing left to sit in: a phone with both shelves out keeps the whole width)
+    return {left, c.y, right - left, c.h};
+}
+
 void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)
@@ -1517,6 +1563,7 @@ void App::drawShell() {
             shell_ = computeShell(layout_, vp->Size.x, vp->Size.y, uiScale_, topInset(), shellMetrics());
         }
     }
+    animateShell(vp->Size);
     {
         const ImVec2 m = ImGui::GetIO().MousePos;
         g_focus = {};
@@ -2199,6 +2246,7 @@ UiLayout relayout(const UiLayout& from, int layoutKind) {
     l.leftTrayWidth = from.leftTrayWidth;
     l.rightTrayWidth = from.rightTrayWidth;
     l.leftShelfWidth = from.leftShelfWidth;
+    l.sheetStep = from.sheetStep;
     l.openSubpalettes = from.openSubpalettes;
     l.consoleOpen = from.consoleOpen;
     l.consoleHeight = from.consoleHeight;
@@ -3383,17 +3431,68 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     ImGui::InvisibleButton(right ? "##rightdivider" : "##leftdivider", ImVec2(r.w, r.h));
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     ImGuiIO& io = ImGui::GetIO();
-    if ((hovered || active) && open && !sheetGrip) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-    if (active && open && !sheetGrip && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * s) && io.MouseDelta.x != 0.0f) {
-        float& width = right ? layout_.rightTrayWidth : layout_.leftTrayWidth;
-        const float logicalW = io.DisplaySize.x / s;
-        width = std::clamp(trayWidth(width, logicalW) + (right ? -io.MouseDelta.x : io.MouseDelta.x) / s, shell::kTrayMinW,
-                           shell::kTrayMaxW);
-        if (width == 300.0f) width = 300.5f; // a deliberate 300 isn't the "grow on wide screens" default
-        noteLayoutChanged();
+    if ((hovered || active) && open) ImGui::SetMouseCursor(sheetGrip ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
+    // Dragging the grip resizes: the tray follows the pointer (its width, a sheet's height), dashed lines mark where it lets go
+    // (Compact, Full; below Compact it folds), and on release it snaps there. `raw` is what the pointer asked for, unclamped.
+    ImGuiStorage* store = ImGui::GetStateStorage();
+    const ImGuiID rawId = ImGui::GetID("##rawsize");
+    float& width = right ? layout_.rightTrayWidth : layout_.leftTrayWidth;
+    const float logicalW = io.DisplaySize.x / s;
+    const float sheetNow = right ? shell_.rightTray.h / s : shell_.leftTray.h / s;
+    bool resizing = false;
+    if (open && ImGui::IsItemActivated()) store->SetFloat(rawId, sheetGrip ? sheetNow : trayWidth(width, logicalW));
+    if (active && open && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * s)) {
+        resizing = true;
+        const float delta = sheetGrip ? -io.MouseDelta.y : (right ? -io.MouseDelta.x : io.MouseDelta.x);
+        if (delta != 0.0f) {
+            const float raw = store->GetFloat(rawId, sheetGrip ? sheetNow : trayWidth(width, logicalW)) + delta / s;
+            store->SetFloat(rawId, raw);
+            if (sheetGrip) layout_.sheetDragH = std::max(raw, 1.0f);
+            else {
+                width = std::clamp(raw, shell::kTrayMinW, shell::kTrayMaxW);
+                if (width == 300.0f) width = 300.5f; // a deliberate 300 isn't the "grow on wide screens" default
+            }
+            noteLayoutChanged();
+        }
     }
-    if (ImGui::IsItemDeactivated() && io.MouseDragMaxDistanceSqr[0] < 9.0f * s * s) {
-        setTrayOpen(right, !open);
+    if (ImGui::IsItemDeactivated()) {
+        if (io.MouseDragMaxDistanceSqr[0] < 9.0f * s * s) {
+            setTrayOpen(right, !open);
+        } else if (open) {
+            const float raw = store->GetFloat(rawId, 0.0f);
+            const int step = sheetGrip ? snapStep(raw, shell_.sheetCompactH / s, shell_.sheetFullH / s)
+                                       : snapStep(raw, shell::kTrayMinW, shell::kTrayMaxW);
+            layout_.sheetDragH = 0.0f;
+            if (step == 0) setTrayOpen(right, false); // (what stays stored is what it reopens to)
+            if (sheetGrip) {
+                if (step != 0) layout_.sheetStep = step;
+            } else
+                width = step == 0 ? shell::kTrayMinW : trayStepWidth(step);
+            noteLayoutChanged();
+        }
+    }
+    if (resizing) { // the snap points, over everything: where the tray's edge (the sheet's top) lands for Compact and Full
+        ImDrawList* fg = ImGui::GetForegroundDrawList();
+        const ImU32 dash = theme::u32(theme::accent, 0.85f);
+        auto dashed = [&](ImVec2 a, ImVec2 b) {
+            const bool horizontal = a.y == b.y;
+            const float len = horizontal ? b.x - a.x : b.y - a.y, step = 12.0f * s, on = 6.0f * s;
+            for (float t = 0.0f; t < len; t += step) {
+                const float e = std::min(t + on, len);
+                fg->AddLine(horizontal ? ImVec2(a.x + t, a.y) : ImVec2(a.x, a.y + t), horizontal ? ImVec2(a.x + e, a.y) : ImVec2(a.x, a.y + e), dash, 1.5f * s);
+            }
+        };
+        if (sheetGrip) {
+            const float bottom = r.y + r.h + (right ? shell_.rightTray.h : shell_.leftTray.h); // (the grip sits right above the sheet)
+            dashed(ImVec2(0.0f, bottom - shell_.sheetCompactH), ImVec2(io.DisplaySize.x, bottom - shell_.sheetCompactH));
+            dashed(ImVec2(0.0f, bottom - shell_.sheetFullH), ImVec2(io.DisplaySize.x, bottom - shell_.sheetFullH));
+        } else {
+            const float top = r.y, bot = r.y + r.h;
+            for (const int st : {1, 2}) {
+                const float x = right ? io.DisplaySize.x - trayStepWidth(st) * s : trayStepWidth(st) * s;
+                dashed(ImVec2(x, top), ImVec2(x, bot));
+            }
+        }
     }
     ui::HelpText(right ? "Right tray" : "Left tray", nullptr,
                  "Click to open or close the tray, drag to resize it. Palettes go in trays from their header icon.",
@@ -3401,15 +3500,20 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float cx = std::floor(r.x + r.w * 0.5f), cy = r.y + r.h * 0.5f;
     const ImU32 grip = theme::u32(hovered || active ? theme::accent : theme::textDim, hovered || active ? 1.0f : 0.5f);
-    if (sheetGrip) // (a pill along the sheet's top edge; a tap closes it)
-        dl->AddRectFilled(ImVec2(cx - 16.0f * s, cy - 1.0f * s), ImVec2(cx + 16.0f * s, cy + 1.0f * s), grip, theme::rounding(1.0f * s));
+    // (five dots: the grip that drags; a plain tap still opens or closes)
+    auto dots = [&](bool horizontal) {
+        for (int i = -2; i <= 2; ++i)
+            dl->AddCircleFilled(horizontal ? ImVec2(cx + 7.0f * i * s, cy) : ImVec2(cx, cy + 7.0f * i * s), 1.6f * s, grip, 8);
+    };
+    if (sheetGrip) // (along the sheet's top edge; a tap closes it, a drag resizes it)
+        dots(true);
     else if (right && !sheetGrip && r.w >= 0.75f * shell::kTouchDividerW * s) { // a touch layout: a pill with a chevron, one tap opens or closes
         const float pw = r.w - 4.0f * s, ph = 72.0f * s;
         const ImVec2 a(r.x + (r.w - pw) * 0.5f, cy - ph * 0.5f), b(a.x + pw, a.y + ph);
         dl->AddRectFilled(a, b, theme::u32(theme::accent, hovered || active ? 1.0f : 0.92f), theme::rounding(6.0f * s)); // (the accent: it must be seen)
         centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), open != layout_.leftHanded ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
     } else
-        dl->AddRectFilled(ImVec2(cx - 1.0f * s, cy - 16.0f * s), ImVec2(cx + 1.0f * s, cy + 16.0f * s), grip, theme::rounding(1.0f * s));
+        dots(false);
     ImGui::End();
 }
 
@@ -3456,6 +3560,7 @@ void App::drawShelfHandles() {
             if (folded) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip or a tray's edge (a shown shelf's tab stays under pop-ups and menus)
             if (ImGui::InvisibleButton(folded ? kFoldedIds[k] : kShownIds[k], ImVec2(r.w, r.h))) {
                 setShelfHidden(k, !folded);
+                layout_.sculptHintSeen = true; // (they found the way themselves: no second hint)
                 if (!layout_.handleHintSeen) {
                     layout_.handleHintSeen = true;
                     noteLayoutChanged();
@@ -3513,6 +3618,31 @@ void App::drawShelfHandles() {
                     const float ty = (a.y + b.y) * 0.5f, tx = onLeft ? bx : bx + bw, dx = onLeft ? -7.0f * s : 7.0f * s;
                     fg->AddTriangleFilled(ImVec2(tx, ty - 5.0f * s), ImVec2(tx, ty + 5.0f * s), ImVec2(tx + dx, ty), col);
                     fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                }
+            }
+            // The second time: the first stroke on a phone while the tools are folded and the first bubble is long gone (said for 6 s, once, never again).
+            if (folded && k == kShelfLeft && touchLayout() && std::min(ImGui::GetIO().DisplaySize.x, ImGui::GetIO().DisplaySize.y) / s < shell::kPhoneShortSide) {
+                static double sculptHintAt = 0.0;
+                const double now = ImGui::GetTime();
+                if (sculptHintAt <= 0.0 && drag_ == Drag::Stroke && layout_.handleHintSeen && !layout_.sculptHintSeen) {
+                    sculptHintAt = now;
+                    layout_.sculptHintSeen = true;
+                    noteLayoutChanged();
+                }
+                if (sculptHintAt > 0.0 && now - sculptHintAt < 6.0) {
+                    redrawIn(6.05 - (now - sculptHintAt));
+                    const char* text = tr("Swipe in from the edge to show the tools");
+                    const float pad = 8.0f * s;
+                    const ImVec2 ts = ImGui::CalcTextSize(text);
+                    const float maxW = ImGui::GetIO().DisplaySize.x - b.x - 16.0f * s;
+                    const float bw = std::min(ts.x + 2.0f * pad, std::max(maxW, 80.0f * s)), bh = ts.y + 1.5f * pad;
+                    const float bx = onLeft ? a.x : a.x + (b.x - a.x) - bw, by = b.y + 64.0f * s; // (under the Aa chip: the stroke being made stays visible)
+                    ImDrawList* fg = ImGui::GetForegroundDrawList();
+                    const ImU32 col = theme::u32(theme::accent);
+                    fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), col, theme::rounding(6.0f * s));
+                    fg->PushClipRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), true);
+                    fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                    fg->PopClipRect();
                 }
             }
         }
@@ -3617,17 +3747,34 @@ void App::drawLeftShelfGrip(const CanvasRect& shelf) {
     ImGuiIO& io = ImGui::GetIO();
     if (hovered || held) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     const float logicalW = io.DisplaySize.x / s;
+    // The width the pointer asked for stays a float while the grip is held (a move of under one pixel a frame, a slow drag or a pen above
+    // 100 % scale would floor away every frame): what is stored follows it whole-pixel, and on let-go it lands on a step.
+    ImGuiStorage* store = ImGui::GetStateStorage();
+    const ImGuiID heldId = ImGui::GetID("##leftshelfgripheld"), rawId = ImGui::GetID("##leftshelfgripraw");
+    const bool wasHeld = store->GetBool(heldId, false);
+    const float base = leftShelfWidth(0.0f, logicalW);
+    if (held && !wasHeld) store->SetFloat(rawId, leftShelfWidth(layout_.leftShelfWidth, logicalW));
     if (held && io.MouseDelta.x != 0.0f) {
-        const float now = leftShelfWidth(layout_.leftShelfWidth, logicalW);
-        const float next = leftShelfWidth(now + (layout_.leftHanded ? -io.MouseDelta.x : io.MouseDelta.x) / s, logicalW);
-        const float stored = next <= leftShelfWidth(0.0f, logicalW) ? 0.0f : std::floor(next);
+        const float raw = leftShelfWidth(store->GetFloat(rawId, base) + (layout_.leftHanded ? -io.MouseDelta.x : io.MouseDelta.x) / s, logicalW);
+        store->SetFloat(rawId, raw);
+        const float stored = raw <= base ? 0.0f : std::floor(raw);
         if (stored != layout_.leftShelfWidth) {
             layout_.leftShelfWidth = stored;
             noteLayoutChanged();
         }
     }
+    // Let go: the column lands on the default, the middle or the widest (a drag that ends between them settles on the nearest).
+    if (!held && wasHeld) {
+        const float snapped = snapLeftShelfWidth(store->GetFloat(rawId, base), logicalW);
+        if (snapped != layout_.leftShelfWidth) {
+            layout_.leftShelfWidth = snapped;
+            noteLayoutChanged();
+        }
+    }
+    store->SetBool(heldId, held);
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && layout_.leftShelfWidth != 0.0f) {
         layout_.leftShelfWidth = 0.0f;
+        store->SetFloat(rawId, base); // (the let-go after this click would otherwise snap the width the press began with back over the reset)
         noteLayoutChanged();
     }
     ui::HelpText("Left shelf width", nullptr, "Drag to make the column wider or narrower (the colour field grows with it). Double-click for the default.",
