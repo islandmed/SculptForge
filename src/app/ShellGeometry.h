@@ -9,6 +9,8 @@
 
 #include "app/UiLayout.h"
 
+#include <algorithm>
+
 namespace sf {
 
 // Whether a window saved as full screen opens full screen again (#35). Not on macOS (#41, #85): there full screen is a
