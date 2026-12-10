@@ -14,6 +14,7 @@ touch_tap "##menusizechip"
 wait_idle 10
 expect "Compact##menu_size.compact"
 expect "Large##menu_size.large"
+expect_not "##trayhandle"
 shot popover
 touch_tap "Compact##menu_size.compact"
 wait_idle 40
@@ -24,6 +25,7 @@ shot compact
 touch_tap "##menusizechip"
 wait_idle 10
 expect_value offscreen_items <= $edge0
+expect_not "##trayhandle"
 shot popover_large_phone
 touch_tap "Large##menu_size.large"
 wait_idle 40
@@ -36,3 +38,6 @@ touch_tap "Reset##menu_size.reset"
 wait_idle 40
 expect_value menu_size == 100
 expect_value ui_scale == 300
+key escape
+wait_idle 10
+expect "##trayhandle" # (closing the pop-over brings the pill back)

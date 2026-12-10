@@ -3570,6 +3570,7 @@ void App::drawShelfHandles() {
 // away, a pill with a chevron floats over the middle of the canvas edge, one tap opens it (as a bottom sheet).
 void App::drawTrayHandle() {
     if (!touchLayout() || !shell_.narrow || shell_.sheet || !shell_.shelves || trayShown(true)) return;
+    if (ImGui::IsPopupOpen("##MenuSizePop")) return; // (its pop-over has the screen: it steps aside like the shelf pills, drawShelfHandles)
     const float s = uiScale_;
     const CanvasRect r = trayHandleRectFor(shell_, s, layout_.leftHanded);
     if (r.w <= 0.0f || r.h <= 0.0f) return;
