@@ -9,10 +9,10 @@ three versions in full, then the older ones in groups. Every detail is in the
 
 ```features
 date: 2026-12-09
-tagline: Move with symmetry no longer freezes with Front faces only and a big brush.
+tagline: Move with symmetry stays responsive again, even with a big brush.
 highlight: Move with symmetry no longer freezes with Front faces only and a big brush
 highlight: Duplicate several Parts, whole folders, or a piece with the Gizmo (requested by a member)
-title: No more freeze with Move and symmetry
+title: Move no longer freezes
 line: Move with X symmetry, Front faces only and a big brush could freeze SculptForge and fill the memory near the edge of the model. It now stays responsive. Thanks _wacom on Discord for the report.
 action: guide:sculpting.md#auto-masking
 ```
