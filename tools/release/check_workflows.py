@@ -59,6 +59,14 @@
     TestFlight runs, 12-07); the input in that job's `if:` (testflight) is in the group too, so a run waiting for the environment
     approval holds only the group of the other gated dispatches (12-08: it kept every dispatch of main pending for 2 h).
 
+  - macOS Developer ID (check_mac_sign; docs/releasing.md "macOS signing and notarization"): the MAC_DEVID_* secrets are
+    read only by release.yml's job mac-sign (and the ASC_* ones there only besides ios.yml's testflight job); the job is in
+    `environment: release` on a GitHub runner, takes no job-level env, is limited to non-beta non-dry runs, and every step
+    except the gate step runs only when the gate found the certificate secret (so without it the job does nothing: simulated
+    for a missing secret below), reads a secret only as a step env var of the same name, never prints it, and removes its
+    keychain in an always() step; publish needs mac-sign and swaps the signed .dmg in (verify_staged.py --replace-dmg) before
+    the version-less copies and the checksums, only when mac-sign signed.
+
 Plain text parsing (no PyYAML): workflows here keep jobs at two spaces and their keys at four.
 """
 import fnmatch
@@ -79,6 +87,10 @@ PLAY_ENV = "play"
 PLAY_JOB = "publish"
 SUMS_JOBS = ("sums", "wheel-sums")  # packages.yml: checksums of attested files, nothing of their own to attest
 ATTEST = re.compile(r"uses:\s*actions/attest-build-provenance@[0-9a-f]{40}\b")
+MAC_JOB = "mac-sign"
+MAC_SECRET = re.compile(r"secrets\.(MAC_DEVID_\w+)")
+MAC_SECRETS = {"MAC_DEVID_P12_B64", "MAC_DEVID_P12_PASSWORD", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"}
+MAC_GATE = "steps.gate.outputs.on == 'true'"
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}(\s+#\s*\S.*)?$")
 
 
@@ -365,7 +377,9 @@ def check_ios(files):
                 envblock = re.search(r"^    env:\s*\n((?:      .*\n|\s*\n)*)", "\n".join(lines) + "\n", re.M)
                 if envblock and re.search(r"\$\{\{[^}]*\b(runner|steps|job)\.", envblock.group(1)):
                     errs.append(f"{name}: job {job}'s job-level env reads the runner/steps/job context (not available there: the workflow fails to parse)")
-        if name != "ios.yml" and IOS_SECRET.search(text):
+        # (release.yml's mac-sign job may read the three App Store Connect API key values: notarytool; check_mac_sign limits it)
+        outside = without_job(text, MAC_JOB) if name == "release.yml" else text
+        if name != "ios.yml" and IOS_SECRET.search(outside):
             errs.append(f"{name}: reads the iPad's upload secrets (only ios.yml's {IOS_JOB} job may)")
     text = files.get("ios.yml")
     if text is None:
@@ -537,6 +551,128 @@ def check_allowlist(files, allowed_text):
     return errs, warns
 
 
+def without_job(text, job):
+    """The workflow text with the lines of job `job` left out."""
+    out, cur, inside = [], None, False
+    for line in text.splitlines():
+        if re.match(r"^jobs:\s*$", line):
+            inside = True
+        elif inside and re.match(r"^\S", line):
+            inside = False
+        m = re.match(r"^  ([\w-]+):\s*$", line) if inside else None
+        if m:
+            cur = m.group(1)
+        if not (inside and cur == job):
+            out.append(line)
+    return "\n".join(out)
+
+
+def steps_of(lines):
+    """The steps of a job's lines: [(text, if-condition or None)]; the `steps:` block, one entry per `- ` at six spaces."""
+    body = "\n".join(lines)
+    m = re.search(r"^    steps:\s*\n(.*)\Z", body, re.M | re.S)
+    out = []
+    for s in re.split(r"\n(?=      - )", m.group(1) if m else ""):
+        s = "\n".join(l for l in s.splitlines() if not l.lstrip().startswith("#"))  # (a comment before the next step is not this step's)
+        if not s.strip():
+            continue
+        c = re.search(r"^      (?:- |  )if:\s*(.*?)\s*$", s, re.M)
+        out.append((s, c.group(1) if c else None))
+    return out
+
+
+def runs_without_secret(cond):
+    """Whether a step with this `if:` still runs when the gate step found no certificate secret (steps.gate.outputs.on is
+    'false'). Only the two forms the job uses are understood; anything else counts as running (the conservative answer)."""
+    if cond is None:
+        return True
+    parts = [x.strip() for x in cond.split("&&")]
+    if "||" in cond:
+        return True
+    return MAC_GATE not in parts and not any(x == "false" for x in parts)
+
+
+def check_mac_sign(files):
+    """Developer ID signing in release.yml (job mac-sign): see the module docstring."""
+    errs = []
+    for name, text in files.items():
+        if name != "release.yml" and MAC_SECRET.search(text):
+            errs.append(f"{name}: reads the Developer ID secrets (only release.yml's {MAC_JOB} job may)")
+    rel = files.get("release.yml")
+    if rel is None:
+        return errs
+    rj = jobs(rel)
+    for job, lines in rj.items():
+        if job != MAC_JOB and any(MAC_SECRET.search(l) for l in lines):
+            errs.append(f"release.yml: job {job} reads the Developer ID secrets (only {MAC_JOB} may)")
+    if MAC_JOB not in rj:
+        return errs
+    lines = rj[MAC_JOB]
+    body = "\n".join(lines)
+    if environment(lines) != "release":
+        errs.append(f"release.yml: job {MAC_JOB} isn't in `environment: release` (tags v* only)")
+    if not any(re.match(r"^    runs-on:\s*macos-[\w.-]+\s*$", l) for l in lines):
+        errs.append(f"release.yml: job {MAC_JOB} must run on a GitHub-hosted `runs-on: macos-N` (never SF_RUNNER_MAC / self-hosted: the certificate)")
+    if re.search(r"^    env:", body, re.M):
+        errs.append(f"release.yml: job {MAC_JOB} has a job-level env (every step would see it; secrets only as step env)")
+    cond = " ".join(l for l in lines if re.match(r"^    if:", l))
+    if "inputs.dry_run != true" not in cond or "!contains(needs.locate.outputs.tag, '-')" not in cond or "needs.verify.result == 'success'" not in cond:
+        errs.append(f"release.yml: job {MAC_JOB} must run only after a successful verify, not for dry runs and not for betas")
+    if not re.search(r"^    needs:.*\bverify\b", body, re.M):
+        errs.append(f"release.yml: job {MAC_JOB} must need verify")
+    if re.search(r":\s*write\b", re.sub(r"^      (id-token|attestations):\s*write.*$", "", body, flags=re.M)):
+        errs.append(f"release.yml: job {MAC_JOB} may write only id-token and attestations (the attestation)")
+    used = set(re.findall(r"secrets\.(\w+)", body))
+    if used - MAC_SECRETS - {"GITHUB_TOKEN"}:
+        errs.append(f"release.yml: job {MAC_JOB} reads {sorted(used - MAC_SECRETS)} (allowed: {sorted(MAC_SECRETS)})")
+    steps = steps_of(lines)
+    gate = [s for s, _ in steps if re.search(r"^      - id:\s*gate\s*$", s, re.M)]
+    if len(gate) != 1 or steps[0][0] != gate[0]:
+        errs.append(f"release.yml: job {MAC_JOB}: the first step must be the only `id: gate` step")
+    elif [l.strip() for l in gate[0].splitlines() if "secrets." in l] != ["HAVE: ${{ secrets.MAC_DEVID_P12_B64 != '' }}"] or "if:" in gate[0]:
+        errs.append(f"release.yml: job {MAC_JOB}: the gate step may only read `HAVE: ${{{{ secrets.MAC_DEVID_P12_B64 != '' }}}}` (the presence of the secret) and has no if")
+    for s, c in steps:
+        if s in gate:
+            continue
+        if runs_without_secret(c):
+            errs.append(f"release.yml: job {MAC_JOB}: step {s.strip().splitlines()[0][:70]!r} still runs without the Developer ID secret (if: {MAC_GATE})")
+        for l in s.splitlines():
+            m = re.search(r"secrets\.(\w+)", l)
+            if not m or m.group(1) == "GITHUB_TOKEN":
+                continue
+            if not re.fullmatch(r"          \w+:\s*\$\{\{\s*secrets\.\w+\s*\}\}", l) or not re.search(r"^        env:\s*$", s, re.M):
+                errs.append(f"release.yml: job {MAC_JOB}: {l.strip()!r}: a secret goes only to a variable of the step's own env: block")
+        if any(re.search(r"(echo|printf|cat)\b.*\$\{?(P12_B64|P12_PASSWORD|ASC_KEY_P8|ASC_KEY_ID|ASC_ISSUER_ID)\b", l) and ">" not in l
+               for l in s.splitlines()):  # (a redirect into a 077 file is how the key reaches notarytool)
+            errs.append(f"release.yml: job {MAC_JOB} prints a secret")
+        if re.search(r"--(key-id|issuer|password|p12|ks-pass)\s+\S*\$\{?(ASC_KEY_ID|ASC_ISSUER_ID|P12_PASSWORD)", s) and "auth=(" not in s:
+            errs.append(f"release.yml: job {MAC_JOB}: a secret on a command line")
+    cleanup = [s for s, c in steps if c and re.fullmatch(r"always\(\)\s*&&\s*" + re.escape(MAC_GATE), c) and "delete-keychain" in s]
+    if not cleanup:
+        errs.append(f"release.yml: job {MAC_JOB} has no `if: always() && {MAC_GATE}` step deleting the temporary keychain")
+    up = re.findall(r"^\s+name:\s*([\w.${} -]+?)\s*(?:#.*)?$", "\n".join(s for s, _ in steps if "upload-artifact" in s), re.M)
+    if not up or any(re.match(r"(linux|flatpak|vfx|macos|windows)", n) for n in up):
+        errs.append(f"release.yml: job {MAC_JOB} uploads an artifact that publish's package pattern would take as a package (name it signed-...)")
+    if "attest-build-provenance" not in body:
+        errs.append(f"release.yml: job {MAC_JOB} doesn't attest the signed .dmg (publish checks it)")
+    # publish takes the signed .dmg: needs mac-sign, tolerates it skipped (no secret), swaps before copies and checksums
+    pub = rj.get("publish", [])
+    pbody = "\n".join(pub)
+    if not re.search(r"^    needs:.*\bmac-sign\b", pbody, re.M) or "needs.mac-sign.result == 'success'" not in pbody \
+            or "needs.mac-sign.result == 'skipped'" not in pbody:
+        errs.append("release.yml: job publish must need mac-sign and run when it succeeded or was skipped (not when it failed)")
+    psteps = steps_of(pub)
+    idx = {k: i for i, (s, _) in enumerate(psteps) for k, pat in (("swap", "--replace-dmg"), ("copies", "Version-less copies"), ("sums", "sha256sum *")) if pat in s}
+    if "swap" not in idx or not idx["swap"] < min(idx.get("copies", 99), idx.get("sums", 99)) or "copies" not in idx or "sums" not in idx:
+        errs.append("release.yml: job publish must swap the signed .dmg in (verify_staged.py --replace-dmg) before the version-less copies and the checksums")
+    for s, c in psteps:
+        if ("signed-macos-dmg" in s or "--replace-dmg" in s) and c != "needs.mac-sign.outputs.signed == 'true'":
+            errs.append("release.yml: job publish: a step of the signed .dmg swap must have `if: needs.mac-sign.outputs.signed == 'true'` (without the secret nothing changes)")
+    if "--replace-dmg" in pbody and "attestations: read" not in pbody:
+        errs.append("release.yml: job publish needs `attestations: read` to check the signed .dmg's attestation")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -571,6 +707,7 @@ def check(files):
         if name not in ("packages.yml", "release.yml") and SIGNPATH in text:
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
+    errs += check_mac_sign(files)
     errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
@@ -744,6 +881,68 @@ jobs:
           GH_TOKEN: ${{ secrets.INSIDERS_REPO_TOKEN }}
         run: gh release create
 """
+MACJOB = """  mac-sign:
+    needs: [locate, build, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    runs-on: macos-15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - id: gate
+        env:
+          HAVE: ${{ secrets.MAC_DEVID_P12_B64 != '' }}
+        run: echo "on=$HAVE" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.on == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.gate.outputs.on == 'true'
+        name: keychain
+        env:
+          P12_B64: ${{ secrets.MAC_DEVID_P12_B64 }}
+          P12_PASSWORD: ${{ secrets.MAC_DEVID_P12_PASSWORD }}
+        run: security import
+      - if: steps.gate.outputs.on == 'true'
+        name: notarize
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          printf '%s\\n' "$ASC_KEY_P8" > key.p8
+          xcrun notarytool submit x.dmg
+      - if: steps.gate.outputs.on == 'true'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - if: steps.gate.outputs.on == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-macos-dmg
+          path: signed/*.dmg
+      - name: Remove the temporary keychain
+        if: always() && steps.gate.outputs.on == 'true'
+        run: security delete-keychain "$KEYCHAIN"
+"""
+GOOD_MAC = GOOD.replace("  publish:\n    needs: [locate, build, verify, smoke]\n    environment: release\n    steps:\n", MACJOB + """  publish:
+    needs: [locate, build, verify, smoke, mac-sign]
+    if: ${{ needs.verify.result == 'success' && (needs.mac-sign.result == 'success' || needs.mac-sign.result == 'skipped') }}
+    environment: release
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+""").replace("""      - env:
+          UPDATE_SIGNING_KEY""", """      - if: needs.mac-sign.outputs.signed == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-macos-dmg
+      - name: Swap in the signed .dmg
+        if: needs.mac-sign.outputs.signed == 'true'
+        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg
+      - name: Version-less copies
+        run: cp a b
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt
+      - env:
+          UPDATE_SIGNING_KEY""")
 PACKAGES = """on:
   push:
     branches: [main, staging]
@@ -1086,6 +1285,34 @@ def self_test():
         "integrations dispatch": ({"release.yml": GOOD, "integrations.yml": INTEGRATIONS.replace(
             "jobs:", "  workflow_dispatch:\njobs:", 1)}, 1),
         "integrations set -x": ({"release.yml": GOOD, "integrations.yml": INTEGRATIONS.replace("run: gh release", "run: set -x; gh release")}, 1),
+        "mac good": ({"release.yml": GOOD_MAC}, 0),
+        "mac: secret in another workflow": ({"release.yml": GOOD_MAC, "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.MAC_DEVID_P12_B64 }}\n"}, 1),
+        "mac: secret in another job": ({"release.yml": GOOD_MAC.replace("  publish-members:\n", "  publish-members:\n    env:\n      K: ${{ secrets.MAC_DEVID_P12_PASSWORD }}\n")}, 1),
+        "mac: ASC secret in another job": ({"release.yml": GOOD_MAC.replace("  publish-members:\n", "  publish-members:\n    env:\n      K: ${{ secrets.ASC_KEY_P8 }}\n")}, 1),
+        "mac: not in release": ({"release.yml": GOOD_MAC.replace("    runs-on: macos-15\n    environment: release\n", "    runs-on: macos-15\n")}, 1),
+        "mac: self-hosted runner": ({"release.yml": GOOD_MAC.replace("runs-on: macos-15", "runs-on: ${{ vars.SF_RUNNER_MAC }}")}, 1),
+        "mac: job env": ({"release.yml": GOOD_MAC.replace("    environment: release\n    permissions:\n      contents: read\n      id-token", "    environment: release\n    env:\n      A: b\n    permissions:\n      contents: read\n      id-token")}, 1),
+        "mac: runs for betas": ({"release.yml": GOOD_MAC.replace(" && !contains(needs.locate.outputs.tag, '-') }}\n    runs-on: macos", " }}\n    runs-on: macos")}, 1),
+        "mac: runs for dry runs": ({"release.yml": GOOD_MAC.replace(" && inputs.dry_run != true", "")}, 1),
+        "mac: other secret": ({"release.yml": GOOD_MAC.replace("ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}", "ASC_KEY_P8: ${{ secrets.UPDATE_SIGNING_KEY }}")}, 1),
+        "mac: can write": ({"release.yml": GOOD_MAC.replace("      contents: read\n      id-token: write", "      contents: write\n      id-token: write")}, 1),
+        "mac: absent secret, checkout still runs": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        uses: actions/checkout", "      - uses: actions/checkout")}, 1),
+        "mac: absent secret, keychain still runs": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        name: keychain", "      - name: keychain")}, 1),
+        "mac: step runs on a different gate": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true'\n        name: notarize", "      - if: steps.gate.outputs.on == 'true' || always()\n        name: notarize")}, 1),
+        "mac: no gate step": ({"release.yml": GOOD_MAC.replace("      - id: gate\n", "      - id: other\n")}, 1),
+        "mac: gate reads the value": ({"release.yml": GOOD_MAC.replace("HAVE: ${{ secrets.MAC_DEVID_P12_B64 != '' }}", "HAVE: ${{ secrets.MAC_DEVID_P12_B64 }}")}, 1),
+        "mac: gate reads another secret": ({"release.yml": GOOD_MAC.replace("        run: echo \"on=$HAVE\"", "          X: ${{ secrets.ASC_KEY_ID }}\n        run: echo \"on=$HAVE\"")}, 1),
+        "mac: secret in run": ({"release.yml": GOOD_MAC.replace("run: security import", "run: security import -P ${{ secrets.MAC_DEVID_P12_PASSWORD }}")}, 1),
+        "mac: secret in with": ({"release.yml": GOOD_MAC.replace("          name: signed-macos-dmg\n          path", "          x: ${{ secrets.ASC_KEY_P8 }}\n          name: signed-macos-dmg\n          path")}, 1),
+        "mac: prints the key": ({"release.yml": GOOD_MAC.replace("          xcrun notarytool submit x.dmg", "          echo \"$ASC_KEY_P8\"\n          xcrun notarytool submit x.dmg")}, 1),
+        "mac: keychain kept": ({"release.yml": GOOD_MAC.replace("        if: always() && steps.gate.outputs.on == 'true'\n", "        if: steps.gate.outputs.on == 'true'\n")}, 1),
+        "mac: artifact taken as a package": ({"release.yml": GOOD_MAC.replace("name: signed-macos-dmg\n          path: signed", "name: macos-signed\n          path: signed")}, 1),
+        "mac: no attestation": ({"release.yml": GOOD_MAC.replace("attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2", "checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1")}, 1),
+        "mac: publish doesn't need it": ({"release.yml": GOOD_MAC.replace("needs: [locate, build, verify, smoke, mac-sign]", "needs: [locate, build, verify, smoke]")}, 1),
+        "mac: publish stops when it is skipped": ({"release.yml": GOOD_MAC.replace(" || needs.mac-sign.result == 'skipped'", "")}, 1),
+        "mac: swap without the gate": ({"release.yml": GOOD_MAC.replace("      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n", "      - name: Swap in the signed .dmg\n")}, 1),
+        "mac: swap after the checksums": ({"release.yml": GOOD_MAC.replace("      - if: needs.mac-sign.outputs.signed == 'true'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          name: signed-macos-dmg\n      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n", "").replace("      - env:\n          UPDATE_SIGNING_KEY", "      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n      - env:\n          UPDATE_SIGNING_KEY")}, 1),
+        "mac: publish can't read attestations": ({"release.yml": GOOD_MAC.replace("      attestations: read\n", "")}, 1),
         "android good": ({"release.yml": GOOD, "android.yml": ANDROID}, 0),
         "android no environment": ({"release.yml": GOOD, "android.yml": ANDROID.replace("    environment: android-release\n", "")}, 1),
         "android other environment": ({"release.yml": GOOD, "android.yml": ANDROID.replace("environment: android-release", "environment: release")}, 1),

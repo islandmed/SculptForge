@@ -130,7 +130,7 @@ Tokens: only `publish` holds a token that can write.
 ## Windows code signing (SignPath Foundation)
 
 Packages are built once and promoted unchanged, so Windows signing happens in packages.yml's Windows job, not at
-promotion (macOS notarization is separate and not done yet). The repository variable **`SIGNING`** switches it on:
+promotion (macOS: "macOS signing and notarization" below). The repository variable **`SIGNING`** switches it on:
 `signpath` signs, anything else (the default) is the unsigned path, unchanged. With it on, on runs for `staging` and
 `v*` tags only (what a release promotes or builds from the tag; main's runs never ask for an approval):
 
@@ -231,6 +231,53 @@ secret, read only by the two signing steps, which run only when `SIGN` is true; 
 `t0/**`; release.yml passes it to the `--rebuild` call of packages.yml). Pinned action, token and gating are enforced by
 check_workflows.py. The intermediate artifacts are named `signing-*` (never `windows*`: job sums and verify take those
 for packages) and kept one day.
+
+## macOS signing and notarization (Developer ID)
+
+Packages are built once and promoted, so the Developer ID signature is put on at promotion, in release.yml's job
+**`mac-sign`** (environment `release`, tags `v*` only, a GitHub-hosted `macos-15` runner, never the self-hosted one):
+packages.yml and the staged packages never see a macOS secret, and cmake/MacSign.cmake stays ad-hoc (CI, staging, every
+branch build). Stable releases only: dry runs and betas skip the job.
+
+**Dormant until the secrets exist.** The job's first step (`gate`) only asks whether `MAC_DEVID_P12_B64` exists; every
+other step runs only if it does. Without it the job does nothing but print the notice `macOS: ad-hoc (no Developer ID
+secret)`, `publish` swaps nothing, and the release is what it was before. The owner adds these **environment secrets of
+`release`** (nobody else reads or handles the values): `MAC_DEVID_P12_B64` (the Developer ID Application certificate with its
+key, as a base64 .p12), `MAC_DEVID_P12_PASSWORD`, and the App Store Connect API key for notarytool: `ASC_KEY_ID`,
+`ASC_ISSUER_ID`, `ASC_KEY_P8` (the same values as in `testflight`; secrets don't copy between environments). The team ID is
+read from the certificate. The .p12 must hold exactly one "Developer ID Application" identity.
+
+With the secrets, `mac-sign` (after `verify`):
+1. checks the staged .dmg is the one `verify` checked (its recorded SHA-256), and imports the certificate into a temporary
+   keychain (random password, masked; the keychain and the key file are removed in a final `always()` step);
+2. copies the volume out and re-signs the app inside-out: every Mach-O file deepest first (libraries, Python extension
+   modules, then executables, which get packaging/macos/entitlements.plist), nested bundles, then the app: `codesign --force
+   --options runtime --timestamp`. Then runs the signed app (CLI and MCP smoke, the UI smoke test): the hardened runtime must
+   not break it;
+3. rebuilds the .dmg (same name, volume name `SculptForge`, same contents, UDZO), signs it, submits it with `notarytool submit
+   --wait` (on a failure it prints `notarytool log`), staples it, and checks it the way Gatekeeper does: `spctl -a -vvv -t
+   install` on the .dmg and `spctl -a -vvv` on the app both say `Notarized Developer ID`, `codesign --verify --deep --strict`,
+   hardened runtime and a secure timestamp present, still universal. Any failure fails the job, and a failed job stops
+   `publish`: nothing ships half signed (re-run the job, or remove the secret to release ad-hoc as before);
+4. attests the signed .dmg (this run, release.yml) and uploads it as `signed-macos-dmg` (never a name `publish` would take as
+   a package).
+
+`publish` then swaps that one file in **before** the version-less copies and `SHA256SUMS.txt`, so the checksums, their
+signature, `SculptForge-macos.dmg`, the Homebrew cask checksum and the site all carry the signed file.
+`tools/release/verify_staged.py --replace-dmg` is the only door: `dist` must still be exactly the recorded files, the new
+file must be named like the one recorded .dmg and have an attestation from release.yml in this run for the tagged commit, and
+afterwards that file's SHA-256 is the only difference from the record. Nothing else is accepted. `tools/release/check_workflows.py`
+(tests `release_workflows`, `release_workflows_self_test`, `release_verify_staged`) keeps the job locked down: the MAC_DEVID_*
+secrets only in this job, secrets only as step env, the gate on every other step (it simulates a missing secret: any step that
+would still run fails the check), cleanup, ordering in `publish`.
+
+The release summary (`release.sh`, step `status`) prints `macOS: Developer ID + notarized` or `macOS: ad-hoc (no Developer
+ID secret)` from the Release run.
+
+Not covered: members' betas (`publish-members`) stay ad-hoc unless the environment `member-release` gets the same secrets and a
+signing job of its own. The entitlements (hardened-runtime exceptions) are `allow-jit` (WebAssembly plugins),
+`allow-unsigned-executable-memory` (the bundled CPython: ctypes) and `disable-library-validation` (extension modules a user
+installs); change them only with a failing signed smoke run in hand. The .mcpb bundle's `sculptforge-cli` is not re-signed.
 
 ## The script
 
