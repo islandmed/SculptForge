@@ -1523,7 +1523,7 @@ def main() -> int:
         if wn:
             write_home(wn, False)
         urls = [SITE, SITE + "brushes.html", SITE + "press.html",
-                SITE + "studios.html", SITE + "ai.html", SITE + "support.html", SITE + "terms.html", SITE + "privacy.html", SITE + "jobs.html", SITE + "queue.html", SITE + "vote.html", SITE + "tutorials.html",
+                SITE + "studios.html", SITE + "ai.html", SITE + "support.html", SITE + "terms.html", SITE + "referrals.html", SITE + "privacy.html", SITE + "jobs.html", SITE + "queue.html", SITE + "vote.html", SITE + "tutorials.html",
                 SITE + "supporters.html", SITE + "why.html", SITE + "how-its-built.html", SITE + "labs/", SITE + "labs/quantum.html", SITE + "code-signing.html",
                 SITE + "performance/", SITE + "llms.txt"] + [f"{SITE}guide/{p.name[:-3]}.html" for p in pages]
         (ROOT / "website" / "sitemap.xml").write_text(

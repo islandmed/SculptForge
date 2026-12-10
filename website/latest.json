@@ -1,19 +1,19 @@
 {
-  "version": "0.16.2",
+  "version": "0.16.3",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "16K textures",
-    "Portrait on the iPad and upright phones",
-    "Insert preview follows the pointer",
-    "Surface distance keeps to the lip you grab",
-    "Finger-sized close buttons on tablets and phones"
+    "Still Render",
+    "A calm Welcome back after a crash",
+    "Apply Displacement Map",
+    "A fresh Quick tour",
+    "Insert shapes in the brush picker"
   ],
   "support": {
     "founding": {
       "taken": 26,
       "limit": 100
     },
-    "member_requests_this_release": 2
+    "member_requests_this_release": 1
   }
 }

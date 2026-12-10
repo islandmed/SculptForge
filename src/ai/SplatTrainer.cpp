@@ -15,7 +15,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <sstream>
+#include <tuple>
+#include <utility>
 
 namespace sf::ai {
 
@@ -63,12 +66,22 @@ float bracketProgress(const std::string& text) {
     }
     return -1.0f;
 }
-std::string toolInDir(const fs::path& dir, const std::string& exe) {
+// COLMAP's own words when Qt or OpenGL fails to start (no platform plugin, no GL context): not a problem with the photos.
+bool graphicsFailure(const std::string& text) {
+    for (const char* k : {"Qt platform plugin", "qt.qpa", "OpenGL", "opengl32", "WGL"})
+        if (text.find(k) != std::string::npos) return true;
+    return false;
+}
+size_t fileSize(const std::string& path) {
     std::error_code ec;
-    if (!fs::is_directory(dir, ec)) return {};
-    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
-        if (it->is_regular_file(ec) && it->path().filename() == u8path(exe)) return pathString(it->path());
-    return {};
+    const auto n = fs::file_size(u8path(path), ec);
+    return ec ? 0 : size_t(n);
+}
+// What a log gained after byte `from` (one attempt's output).
+std::string logSince(const std::string& path, size_t from) {
+    std::string text;
+    if (!readFile(path, text) || from >= text.size()) return {};
+    return text.substr(from);
 }
 std::string firstOnPath(std::initializer_list<const char*> names) {
     for (const char* n : names)
@@ -84,6 +97,56 @@ std::string captureName(const std::string& source) {
 }
 
 } // namespace
+
+// --- Finding the downloaded tools ---
+
+namespace {
+// The folder holding the Qt platform plugins ("platforms/") a program at `exe` finds: beside it, in its plugins folder,
+// or in the plugins folder of the folder above (the layout of COLMAP's Windows zip: bin/colmap.exe, plugins/platforms/).
+std::string qtPluginsFor(const fs::path& exe) {
+    const fs::path bin = exe.parent_path();
+    std::error_code ec;
+    for (const fs::path& base : {bin, bin / "plugins", bin.parent_path() / "plugins", bin.parent_path()})
+        if (fs::is_directory(base / "platforms", ec)) return pathString(base);
+    return {};
+}
+} // namespace
+
+std::string findToolInDir(const std::string& dirPath, const std::string& exe) {
+    const fs::path dir = u8path(dirPath);
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) return {};
+    // Several copies can sit in one download (a GUI build beside a CLI one): the one with its Qt platform plugin
+    // in reach wins, then the shallowest, then the first by name (the directory order is arbitrary).
+    std::vector<fs::path> found;
+    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file(ec) && it->path().filename() == u8path(exe)) found.push_back(it->path());
+    if (found.empty()) return {};
+    auto rank = [](const fs::path& p) { return std::make_tuple(qtPluginsFor(p).empty(), std::distance(p.begin(), p.end()), pathString(p)); };
+    return pathString(*std::min_element(found.begin(), found.end(), [&](const fs::path& a, const fs::path& b) { return rank(a) < rank(b); }));
+}
+
+std::vector<std::pair<std::string, std::string>> colmapEnvironment(const std::string& colmapExe) {
+    // COLMAP 3.x/4.x starts a Qt application even for its command line tools (GPU SIFT needs an OpenGL context). A
+    // member on Windows got "no Qt platform plugin could be initialized": the plugins sit in plugins/ beside bin/, not
+    // where Qt looks. "offscreen" needs no window or display. Set for the child only.
+    std::vector<std::pair<std::string, std::string>> env = {{"QT_QPA_PLATFORM", "offscreen"}};
+    if (const std::string plugins = qtPluginsFor(u8path(colmapExe)); !plugins.empty()) env.emplace_back("QT_PLUGIN_PATH", plugins);
+    return env;
+}
+
+bool colmapRunsOnCpuFirst(const std::string& colmapExe) {
+    // The Windows download is a build without OpenGL for Qt: a GPU attempt dies on "no Qt platform plugin" or
+    // "no OpenGL context", and a launched console-less app can get that as a modal box that waits for a click. Never
+    // start one: this build always runs on the CPU. Any other COLMAP (the member's own, a package) tries the GPU first.
+    const ToolDownload* d = colmapDownload();
+    if (!d || colmapExe.empty()) return false;
+    std::error_code ec;
+    const fs::path tools = fs::weakly_canonical(u8path(splatToolsDir()) / d->folder, ec);
+    const fs::path exe = fs::weakly_canonical(u8path(colmapExe), ec);
+    const fs::path rel = exe.lexically_relative(tools);
+    return !rel.empty() && *rel.begin() != "..";
+}
 
 // --- Settings ---
 
@@ -161,7 +224,7 @@ std::string findBrush(const SplatTrainSettings& settings) {
     if (std::string e = envValue("SCULPTFORGE_BRUSH"); !e.empty()) return findOnPath(e);
     if (!settings.brushPath.empty()) return findOnPath(settings.brushPath);
     if (const ToolDownload* d = brushDownload())
-        if (std::string p = toolInDir(u8path(splatToolsDir()) / d->folder, d->exe); !p.empty()) return p;
+        if (std::string p = findToolInDir(pathString(u8path(splatToolsDir()) / d->folder), d->exe); !p.empty()) return p;
     return firstOnPath({"brush_app", "brush"});
 }
 
@@ -169,7 +232,7 @@ std::string findColmap(const SplatTrainSettings& settings) {
     if (std::string e = envValue("SCULPTFORGE_COLMAP"); !e.empty()) return findOnPath(e);
     if (!settings.colmapPath.empty()) return findOnPath(settings.colmapPath);
     if (const ToolDownload* d = colmapDownload())
-        if (std::string p = toolInDir(u8path(splatToolsDir()) / d->folder, d->exe); !p.empty()) return p;
+        if (std::string p = findToolInDir(pathString(u8path(splatToolsDir()) / d->folder), d->exe); !p.empty()) return p;
     return firstOnPath({"colmap"});
 }
 
@@ -251,7 +314,7 @@ bool downloadTool(const ToolDownload& tool, std::string& exePath, std::string& e
         error = "Unpacking " + std::string(tool.tool) + " failed (tar): " + output;
         return false;
     }
-    exePath = toolInDir(dir, tool.exe);
+    exePath = findToolInDir(pathString(dir), tool.exe);
     if (exePath.empty()) {
         error = std::string(tool.tool) + " unpacked, but " + tool.exe + " is not in it";
         return false;
@@ -545,11 +608,20 @@ bool SplatTrainJob::findPoses(const TrainRequest& r, const std::string& dataset)
                                            "--data_type", "video", // frames in order: sequential matching
                                            "--quality", std::string(preset.steps > 10000 ? "medium" : "low"),
                                            "--single_camera", "1", "--camera_model", "PINHOLE", "--dense", "0"};
-    // COLMAP 3.12+ has the global mapper (formerly GLOMAP, much faster); older versions reject the option, and a
-    // build without a usable GPU may need --use_gpu 0.
-    const std::vector<std::vector<std::string>> attempts = {{"--mapper", "global"}, {}, {"--use_gpu", "0"}};
-    bool ok = false;
+    // COLMAP 3.12+ has the global mapper (formerly GLOMAP, much faster); older versions reject the option. GPU feature
+    // extraction needs an OpenGL context through Qt, which the Windows download lacks ("no Qt platform plugin could be
+    // initialized"): that build runs on the CPU from the start (colmapRunsOnCpuFirst), and for any other COLMAP an
+    // attempt that dies that way makes the ones left use the CPU (--use_gpu 0) at once.
+    std::vector<std::vector<std::string>> attempts = {{"--mapper", "global"},
+                                                       {},
+                                                       {"--mapper", "global", "--use_gpu", "0"},
+                                                       {"--use_gpu", "0"}};
+    if (colmapRunsOnCpuFirst(r.colmap)) attempts = {attempts[2], attempts[3]};
+    const auto env = colmapEnvironment(r.colmap);
+    bool ok = false, cpuOnly = false;
     for (const auto& extra : attempts) {
+        const bool cpu = std::find(extra.begin(), extra.end(), "--use_gpu") != extra.end();
+        if (cpuOnly && !cpu) continue;
         fs::remove_all(ds / "sparse", ec);
         fs::remove(ds / "database.db", ec);
         std::vector<std::string> args = base;
@@ -562,7 +634,8 @@ bool SplatTrainJob::findPoses(const TrainRequest& r, const std::string& dataset)
             for (const auto& a : args) f << ' ' << a;
             f << '\n';
         }
-        if (!p.start(r.colmap, args, log, {}, err)) {
+        const size_t logStart = fileSize(log);
+        if (!p.start(r.colmap, args, log, env, err)) {
             fail(err);
             return false;
         }
@@ -594,10 +667,16 @@ bool SplatTrainJob::findPoses(const TrainRequest& r, const std::string& dataset)
             ok = true;
             break;
         }
+        if (!cpu && graphicsFailure(logSince(log, logStart))) cpuOnly = true;
     }
     if (!ok) {
-        fail("COLMAP could not place the cameras (too few overlapping views, blur, or a shiny/plain object). "
-             "Log: " + log + "\n" + logTail(log, 3));
+        const std::string tail = logTail(log, 3);
+        if (graphicsFailure(tail))
+            fail("COLMAP could not start its graphics support, even without the graphics card. Choose another COLMAP "
+                 "(Choose COLMAP...) or remove the tools folder to download it again. Log: " + log + "\n" + tail);
+        else
+            fail("COLMAP could not place the cameras (too few overlapping views, blur, or a shiny/plain object). "
+                 "Log: " + log + "\n" + tail);
         return false;
     }
     std::vector<CameraView> views;

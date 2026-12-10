@@ -27,6 +27,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <thread>
 #include <vector>
 
@@ -66,6 +67,17 @@ const ToolDownload* colmapDownload(); // nullptr on Linux (install it from the d
 std::string findBrush(const SplatTrainSettings& settings);
 std::string findColmap(const SplatTrainSettings& settings);
 std::string findFfmpeg(const SplatTrainSettings& settings);
+
+// A tool's program inside an unpacked download: the first `exe` found below `dir`, preferring the copy that has the
+// Qt platform plugins in reach (COLMAP's zip), then the shallowest. "" when there is none.
+std::string findToolInDir(const std::string& dir, const std::string& exe);
+// The environment COLMAP runs in (for that child only): Qt's offscreen platform, and QT_PLUGIN_PATH to the plugins
+// folder that belongs to `colmapExe` when there is one.
+std::vector<std::pair<std::string, std::string>> colmapEnvironment(const std::string& colmapExe);
+
+// True for the COLMAP SculptForge downloaded (Windows): it cannot give GPU feature extraction an OpenGL context, so the
+// camera step runs on the CPU from the start. Any other COLMAP tries the graphics card first.
+bool colmapRunsOnCpuFirst(const std::string& colmapExe);
 
 // The one command that installs ffmpeg on this computer (Windows: winget, macOS: Homebrew, Linux: the distribution's
 // package manager, from the contents of /etc/os-release; "" reads the file).

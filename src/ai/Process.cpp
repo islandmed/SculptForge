@@ -263,13 +263,14 @@ bool ChildProcess::spawn(const std::string& program, const std::vector<std::stri
     } else {
         log = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);
     }
-    // The child inherits our environment; the overrides are only tool settings (RUST_LOG), so setting them
-    // on ourselves is harmless and avoids building an environment block. A whole environment (setEnvironment)
-    // is a block of its own, sorted without case as Windows expects.
+    // The child gets its own environment block: ours (or the whole one from setEnvironment) with `env` added or
+    // replacing, sorted without case as Windows expects. Nothing is set on this process, so a variable meant for one
+    // tool (QT_QPA_PLATFORM for COLMAP) never reaches the others.
     std::wstring block;
-    if (hasFullEnv_) {
+    const bool ownBlock = hasFullEnv_ || !env.empty();
+    if (ownBlock) {
         std::vector<std::wstring> entries;
-        for (const std::string& e : fullEnv_) {
+        for (const std::string& e : hasFullEnv_ ? fullEnv_ : currentEnvironment()) {
             const size_t eq = e.find('=');
             bool replaced = false;
             for (const auto& kv : env)
@@ -282,8 +283,6 @@ bool ChildProcess::spawn(const std::string& program, const std::vector<std::stri
         });
         for (const std::wstring& e : entries) block += e + L'\0';
         block += L'\0';
-    } else {
-        for (const auto& [k, v] : env) _wputenv_s(widen(k).c_str(), widen(v).c_str());
     }
     // The child's stdin: our pipe, or NUL (a GUI app has no console stdin to hand on: an invalid handle there
     // fails CreateProcess with ERROR_INVALID_HANDLE).
@@ -311,8 +310,8 @@ bool ChildProcess::spawn(const std::string& program, const std::vector<std::stri
     // (a launcher's real program, a renderer's worker processes) and closing the app ends them all.
     const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE,
                                    CREATE_NO_WINDOW | CREATE_SUSPENDED |
-                                       (hasFullEnv_ ? CREATE_UNICODE_ENVIRONMENT : 0),
-                                   hasFullEnv_ ? block.data() : nullptr, nullptr, &si, &pi);
+                                       (ownBlock ? CREATE_UNICODE_ENVIRONMENT : 0),
+                                   ownBlock ? block.data() : nullptr, nullptr, &si, &pi);
     const DWORD createError = ok ? 0 : GetLastError();
     if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
     if (inRead != INVALID_HANDLE_VALUE) CloseHandle(inRead);
