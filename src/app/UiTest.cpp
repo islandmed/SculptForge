@@ -140,7 +140,7 @@
 //                            last_stroke_x / last_stroke_y (window px of where the last stroke landed; -1: none),
 //                            last_stroke_off_centre_px (the same from the free area's middle; -1: none),
 //                            model_side_clear (px between the model's projected box and the 3D view's nearer side, < 0: cut off),
-//                            quick_tour_outside_px, quick_tour_win_w (the same for the quick tour slide or its waiting bar, and the slide's width), welcome_open (the first-run welcome shown), welcome_outside_px (how far its window sticks out of
+//                            quick_tour_outside_px, quick_tour_win_w (the same for the quick tour slide or its waiting bar, and the slide's width), quick_tour_aside_top (the waiting bar is not under another window), welcome_open (the first-run welcome shown), welcome_outside_px (how far its window sticks out of
 //                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_overflow_px (how far its
 //                            content runs past its right edge), new_look_card_open (the one-time
 //                            "SculptForge has a new look" card),
@@ -2019,6 +2019,19 @@ double Demo::query(const std::string& name, bool& known) const {
         const double out = std::max({double(-w->Pos.x), double(-w->Pos.y), double(w->Pos.x + w->Size.x - screen.x),
                                      double(w->Pos.y + w->Size.y - screen.y), 0.0});
         return std::ceil(out - 0.5);
+    }
+    if (name == "quick_tour_aside_top") { // the waiting bar after Show me is not under another window at its centre: 1 on top, 0 covered, -1 not shown
+        const ImGuiWindow* bar = ImGui::FindWindowByName("##quicktour_aside");
+        if (!bar || !bar->WasActive) return -1.0;
+        const ImVec2 mid(bar->Pos.x + bar->Size.x * 0.5f, bar->Pos.y + bar->Size.y * 0.5f);
+        bool above = false; // (the windows are in drawing order, back to front)
+        for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
+            if (w == bar) { above = true; continue; }
+            if (above && w->WasActive && !w->Hidden && !(w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_NoMouseInputs)) &&
+                mid.x >= w->Pos.x && mid.x < w->Pos.x + w->Size.x && mid.y >= w->Pos.y && mid.y < w->Pos.y + w->Size.y)
+                return 0.0;
+        }
+        return 1.0;
     }
     if (name == "quick_tour_slide") return double(app_.quickTourSlide_ + 1);
     if (name == "quick_tour_aside") return app_.quickTourAside_ ? 1.0 : 0.0;

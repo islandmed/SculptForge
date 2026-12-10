@@ -1,0 +1,30 @@
+# A store build that sells through the store (the iPad, Google Play; here its desktop stand-in) ends the quick tour on the free trial
+# instead of the website's membership: no "See memberships", no support.html, no price (QuickTour.cpp storeCloses). The trial text
+# shows because the store's snapshot offers a trial (the stand-in's does; quick_tour_trial_used.sfui is the person without one).
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING, tests/ui/store).
+run new_sphere subdivisions=3
+wait_idle 10
+action help.quick_tour
+wait_idle 10
+expect_value quick_tour_open == 1
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+expect_value quick_tour_slide == 12
+wait 1.2
+expect_text Your first 7 days are free
+expect_no_text SculptForge stays free
+expect_no_text See memberships
+expect_no_text support.html
+expect_no_text US$
+shot quick-tour-trial
+click "Done##quicktour"
+expect_value quick_tour_open == 0

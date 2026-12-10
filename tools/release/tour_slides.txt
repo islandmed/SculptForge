@@ -1,5 +1,5 @@
 # The quick tour slides a changes note can name (`tour: <id>`): id, a tab, the title in src/app/QuickTour.cpp and docs/guide/quick-tour.md.
-# The closing membership slide is not listed. tools/release/check_tour.py keeps the three in step.
+# The closing slides are not listed (the website membership one, and the one a store build shows in its place). tools/release/check_tour.py keeps the three in step.
 where	Where things are
 remesh	Voxel and Quad Remesh
 dynamic	Dynamic topology

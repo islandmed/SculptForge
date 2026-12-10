@@ -8755,6 +8755,14 @@ constexpr Entry kRussian[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Выровнять яркость по виду"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Тени забирают свет, поэтому статичное изображение темнее вида. Вкл.: яркость повышается так, чтобы в среднем изображение соответствовало тому, что показывает вид. Выкл.: точно так, как его оставляют тени."},
+    {"Your first %d days are free",
+     "Ваши первые %d дней бесплатны"},
+    {"Try everything free for %d days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your %s account settings.",
+     "Попробуйте всё бесплатно в течение %d дней. После этого продолжайте с подпиской SculptForge. Участники также могут голосовать за то, что мы сделаем дальше. Вы можете управлять подпиской или отменить её в любой момент в настройках вашего аккаунта %s."},
+    {"SculptForge membership",
+     "Подписка SculptForge"},
+    {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
+     "Продолжайте с подпиской SculptForge через %s. Участники также могут голосовать за то, что мы сделаем дальше. Вы можете в любой момент управлять подпиской или отменить её там, в настройках вашего аккаунта."},
 };
 
 } // namespace

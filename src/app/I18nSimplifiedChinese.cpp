@@ -7548,6 +7548,14 @@ constexpr Entry kSimplifiedChinese[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "匹配视图亮度"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "阴影会减弱光线，因此静态图像会比视图更暗。开启：提升亮度，使图像的平均亮度与视图所显示的保持一致。关闭：完全保持阴影呈现出的原样。"},
+    {"Your first %d days are free",
+     "你的前 %d 天免费"},
+    {"Try everything free for %d days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your %s account settings.",
+     "免费试用全部功能 %d 天。之后可以继续使用 SculptForge 会员。会员还可以投票决定我们接下来开发什么。你可以随时在 %s 账户设置中管理或取消。"},
+    {"SculptForge membership",
+     "SculptForge 会员"},
+    {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
+     "通过 %s 继续使用 SculptForge 会员。会员还可以投票决定我们接下来开发什么。你可以随时在对应的账户设置中管理或取消。"},
 };
 
 } // namespace

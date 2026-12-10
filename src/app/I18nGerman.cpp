@@ -8881,6 +8881,14 @@ constexpr Entry kGerman[] = {
     // --- Still Render (Material palette) ---
     {"Match view brightness", "Helligkeit an Ansicht angleichen"},
     {"Shadows take light away, so a still is darker than the view. On: it is lifted so the picture averages what the view shows. Off: exactly as the shadows leave it.", "Schatten nehmen Licht weg, daher ist ein Standbild dunkler als die Ansicht. Ein: Die Helligkeit wird angehoben, sodass das Bild im Durchschnitt dem entspricht, was die Ansicht zeigt. Aus: genau so, wie die Schatten es belassen."},
+    {"Your first %d days are free",
+     "Deine ersten %d Tage sind kostenlos"},
+    {"Try everything free for %d days. After that, continue with a SculptForge membership. Members also get a vote on what we build next. You can manage or cancel it any time in your %s account settings.",
+     "Probiere %d Tage lang alles kostenlos aus. Danach geht es mit einer SculptForge-Mitgliedschaft weiter. Mitglieder können außerdem mit abstimmen, was wir als Nächstes entwickeln. Du kannst sie jederzeit in deinen %s-Kontoeinstellungen verwalten oder kündigen."},
+    {"SculptForge membership",
+     "SculptForge-Mitgliedschaft"},
+    {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
+     "Mach mit einer SculptForge-Mitgliedschaft über %s weiter. Mitglieder können außerdem mit abstimmen, was wir als Nächstes entwickeln. Du kannst sie dort jederzeit in deinen Kontoeinstellungen verwalten oder kündigen."},
 };
 
 } // namespace
