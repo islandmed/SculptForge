@@ -136,7 +136,7 @@ double sphereUnion(double r1, double r2, double d) {
 
 // A chest and a shoulder: two spheres of different size, one pushed a third of the way into the other, each in its own face
 // group (Keep Face Groups) and merged into one Part.
-TEST(voxel_remesh_overlap_two_spheres_are_one_solid) {
+TEST(voxel_remesh_invariant_overlap_two_spheres_are_one_solid) {
     Mesh a = makeIcosphere(5, 1.0f);
     a.ensureFaceGroups(1u);
     addShell(a, moved(makeIcosphere(5, 0.7f), {1.1f, 0.0f, 0.0f}), 2u);
@@ -147,7 +147,7 @@ TEST(voxel_remesh_overlap_two_spheres_are_one_solid) {
 }
 
 // A box through a sphere: the box's faces cross the sphere at every angle, its edges and corners poke out of it.
-TEST(voxel_remesh_overlap_box_through_sphere_is_one_solid) {
+TEST(voxel_remesh_invariant_overlap_box_through_sphere_is_one_solid) {
     Mesh a = makeIcosphere(5, 1.0f);
     a.ensureFaceGroups(1u);
     addShell(a, box({-0.5f, -0.5f, -1.5f}, {0.5f, 0.5f, 1.5f}, 8), 2u);
@@ -171,7 +171,7 @@ TEST(voxel_remesh_overlap_box_through_sphere_is_one_solid) {
 
 // A duplicate nudged a little (Duplicate, Move a hair, Merge Down): two near-coincident shells, 0.6 of a voxel apart at the
 // first resolution, so the crossing lines run all over the surface.
-TEST(voxel_remesh_overlap_nudged_duplicate_is_one_solid) {
+TEST(voxel_remesh_invariant_overlap_nudged_duplicate_is_one_solid) {
     Mesh a = makeIcosphere(5, 1.0f);
     a.ensureFaceGroups(1u);
     addShell(a, moved(makeIcosphere(5, 1.0f), {0.02f, 0.01f, 0.0f}), 2u);
@@ -183,7 +183,7 @@ TEST(voxel_remesh_overlap_nudged_duplicate_is_one_solid) {
 
 // A flat plate laid across the side of a sphere, its faces nearly tangent to the sphere where it enters: the shells cross at a
 // shallow angle, so one surface runs a long way just under the other.
-TEST(voxel_remesh_overlap_plate_across_sphere_is_one_solid) {
+TEST(voxel_remesh_invariant_overlap_plate_across_sphere_is_one_solid) {
     Mesh a = makeIcosphere(5, 1.0f);
     a.ensureFaceGroups(1u);
     addShell(a, box({0.55f, -0.9f, -0.9f}, {1.45f, 0.9f, 0.9f}, 10), 2u);
@@ -205,7 +205,7 @@ TEST(voxel_remesh_overlap_plate_across_sphere_is_one_solid) {
 }
 
 // The same on the brick grid (what Resolution above 512 uses; forced here at a small size).
-TEST(voxel_remesh_overlap_nudged_duplicate_on_bricks) {
+TEST(voxel_remesh_invariant_overlap_nudged_duplicate_on_bricks) {
     Mesh a = makeIcosphere(5, 1.0f);
     a.ensureFaceGroups(1u);
     addShell(a, moved(makeIcosphere(5, 1.0f), {0.02f, 0.01f, 0.0f}), 2u);
