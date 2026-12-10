@@ -270,7 +270,9 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
         if (turning) sc.turn[v] = turnOf(v);
         open.push({d0, v});
     }
-    while (!open.empty()) {
+    // (a budget no sane mesh reaches: a vertex improves a few times at most; a distance that can't settle, from a position
+    // that isn't finite, must end the search rather than run until the memory is gone)
+    for (size_t budget = 64 * n + 1024; !open.empty() && budget; --budget) {
         const auto [d, u] = open.top();
         open.pop();
         if (d > sc.dist[u]) continue;
@@ -282,7 +284,7 @@ void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std
                 turn = turnOf(w);
                 nd += kSurfaceTurnSlope * 0.5f * (turnShare(turn) + turnShare(sc.turn[u])) * glm::distance(mesh.positions[u], mesh.positions[w]);
             }
-            if (nd > cap || nd >= sc.dist[w]) continue;
+            if (!(nd <= cap) || !(nd < sc.dist[w])) continue; // (also NaN: it compares lower than nothing)
             sc.dist[w] = nd;
             if (turning) sc.turn[w] = turn;
             open.push({nd, w});
@@ -3176,13 +3178,14 @@ std::unordered_map<uint32_t, float> grabFrontField(const Mesh& mesh, std::span<c
         if (facing <= 0.0f) dist[v] = 0.0f, open.push({0.0f, v}); // (facing away: where the distance is measured from)
     }
     // Along the edges, out to `reach` from the nearest vertex facing away (each vertex settles once, the nearest first).
-    while (!open.empty()) {
+    // (a budget no sane mesh reaches: each vertex improves a few times at most; a loop that can't end must stop, not eat the memory)
+    for (size_t budget = 64 * mesh.vertexCount() + 1024; !open.empty() && budget; --budget) {
         const auto [d, v] = open.top();
         open.pop();
         if (d > dist[v]) continue;
         for (uint32_t w : mesh.neighbors(v)) {
             const float nd = d + glm::distance(mesh.positions[v], mesh.positions[w]);
-            if (nd >= reach) continue;
+            if (!(nd < reach)) continue; // (also a NaN distance: it never compares lower, so a vertex of NaN positions would be pushed for ever)
             auto [it, fresh] = dist.try_emplace(w, nd);
             if (!fresh && it->second <= nd) continue;
             it->second = nd;
@@ -3275,10 +3278,10 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
                 const auto it = front.find(v);
                 if (it != front.end()) k *= std::min(1.0f, it->second / frontScale);
             }
-            if (k <= 0.0f) continue;
+            if (!(k > 0.0f)) continue;
             const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
             float w = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f) * k;
-            if (w <= 0.0f) continue;
+            if (!(w > 0.0f)) continue;
             grabVerts_.push_back(v);
             grabWeights_.push_back(w);
         }
@@ -3298,7 +3301,9 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         // plane (or an axis) the copies share it, and a vertex only one copy reaches keeps all (a mirror out of reach changes
         // nothing). Symmetric: the mirror's vertices combine the same copies the same way. (Ghost.cpp ghostMove, Renderer.cpp.)
         // Each copy's run is sorted, so its slots in grabAll_ are one walk along it.
-        std::vector<float> sum(grabAll_.size(), 0.0f);
+        // (in double: a weight of 1e-10 (Auto-masking's Curve 4 on a vertex turned from the view) has a fourth power under a float's
+        // smallest, 0 / 0 made NaN weights, and the next grab's front field never ended: a freeze that ate the memory)
+        std::vector<double> sum(grabAll_.size(), 0.0);
         const auto walk = [&](auto&& each) {
             size_t begin = 0;
             for (const auto& run : grabMirrors_) {
@@ -3311,12 +3316,12 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
             }
         };
         walk([&](size_t i, size_t slot) {
-            const float w2 = grabWeights_[i] * grabWeights_[i];
+            const double w2 = double(grabWeights_[i]) * double(grabWeights_[i]);
             sum[slot] += w2 * w2;
         });
         walk([&](size_t i, size_t slot) {
-            const float w2 = grabWeights_[i] * grabWeights_[i];
-            grabWeights_[i] *= w2 * w2 / sum[slot];
+            const double w2 = double(grabWeights_[i]) * double(grabWeights_[i]);
+            grabWeights_[i] = sum[slot] > 0.0 ? float(double(grabWeights_[i]) * w2 * w2 / sum[slot]) : 0.0f;
         });
     }
     if (grabMirrors_.size() > 1) {
