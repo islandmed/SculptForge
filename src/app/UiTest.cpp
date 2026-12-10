@@ -176,7 +176,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -1823,6 +1823,11 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
+    if (name == "sheet_step") return double(app_.layout_.sheetStep); // the bottom sheet's resting height: 1 Compact, 2 Full
+    if (name == "sheet_height") return app_.shell_.sheet ? double((app_.shell_.leftTray.w > 0.0f ? app_.shell_.leftTray.h : app_.shell_.rightTray.h) / std::max(app_.uiScale_, 0.01f)) : 0.0; // logical px
+    if (name == "right_tray_width" || name == "left_tray_width") // the stored width (logical px): a drag lets go on 240 or 480
+        return double(name == "right_tray_width" ? app_.layout_.rightTrayWidth : app_.layout_.leftTrayWidth);
+    if (name == "left_shelf_stored") return double(app_.layout_.leftShelfWidth); // stored, 0 = the default
     if (name == "tray_sheet") return app_.shell_.sheet ? 1.0 : 0.0; // a tray is a sheet along the bottom (upright narrow window)
     if (name == "window_w" || name == "window_h") {
         int ww = 0, wh = 0;

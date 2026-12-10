@@ -62,6 +62,9 @@ struct ShellGeometry {
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
     bool shelves = true;                // shelves and trays shown (Tab hides them)
+    // A bottom sheet's two resting heights in px (0 = no sheet): Compact (UiLayout::sheetStep 1) and Full (2); dragging the grip
+    // snaps to one of them, or folds the sheet.
+    float sheetCompactH = 0.0f, sheetFullH = 0.0f;
     float scale = 1.0f;
 };
 
@@ -82,6 +85,10 @@ constexpr float kUprightRatio = 1.15f, kSheetCanvasShare = 0.55f, kSheetMinH = 1
 // A bottom sheet wider than this holds its palettes in a block of this width, centred (a tablet held upright would stretch every
 // button across the whole screen), logical px.
 constexpr float kSheetContentMaxW = 420;
+// A bottom sheet's Compact height (UiLayout::sheetStep 1; Full, step 2, is the height above), logical px.
+constexpr float kSheetCompactH = 154;
+// Dragging a tray or a sheet below this share of its smallest size lets go of it folded.
+constexpr float kFoldShare = 0.8f;
 
 // The bottom shelf for a Shelf tiles setting (UiLayout::shelfTiles): its height and its brush tiles' height and
 // width range (tiles shrink to the minimum, the same for every size, before the shelf scrolls), logical px.
@@ -116,6 +123,13 @@ constexpr float pickerTile(float logicalWindowWidth) {
 // The left shelf's width in logical px: the stored one (UiLayout::leftShelfWidth, 0 = default) between the default for the
 // window (88, 72 on a narrow one) and kLeftShelfMaxW, and on a narrow window at most 30 % of it.
 float leftShelfWidth(float stored, float logicalWindowWidth);
+
+// Where a drag of a tray, a sheet or the left shelf lets go (the grip's snap): 0 Folded, 1 Compact, 2 Full. `raw` is the size the
+// pointer asked for (unclamped); Folded below kFoldShare of Compact, else the nearer of the two.
+int snapStep(float raw, float compact, float full);
+// The tray width (logical px) a step stands for, and the left shelf width (0 = the window's default) a snap lands on.
+float trayStepWidth(int step);
+float snapLeftShelfWidth(float raw, float logicalWindowWidth);
 
 // Effective tray width in logical px: the stored width, except that the standard 300 grows to 320 on
 // windows 1920 logical px wide or more.

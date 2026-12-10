@@ -262,7 +262,10 @@ right tray is open by default and holds the **Tool** palette; the left tray star
   the Classic layout, its name in the accent colour). Clicking the name
   scrolls the tray to the palette and flashes its header.
 - **Open or close a tray**: click its divider, the thin strip with a grip between the tray and the shelves.
-  **Drag** the divider to make the tray wider or narrower (240 to 480 pixels).
+  **Drag** the divider (five dots) to make the tray wider or narrower: dashed lines show where it lets go, Compact (240 pixels)
+  or Full (480 pixels), and a tray dragged narrower than Compact folds away. On a phone or a tablet held upright the tray is a
+  sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The left shelf's
+  edge works the same: drag it to the default, middle or widest column, double-click for the default.
 
 ![The Stroke palette kept in the right tray, under the Tool panel](images/palette-tray.jpg)
 

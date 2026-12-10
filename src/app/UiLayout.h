@@ -37,6 +37,10 @@ struct UiLayout {
     // The left shelf's width, logical px: 0 = the default (shell::kLeftShelfW); drag the shelf's inner edge to change it
     // (the colour field and its swatches follow it; shell::leftShelfWidth clamps).
     float leftShelfWidth = 0;
+    // A bottom sheet's resting height (a tray held upright): 2 = Full (the default), 1 = Compact (shell::kSheetCompactH); drag the
+    // sheet's grip, it snaps to one of them or folds. sheetDragH is the height while dragging (logical px, 0 = not dragging; never stored).
+    int sheetStep = 2;
+    float sheetDragH = 0;
     std::vector<std::string> leftTray, rightTray;     // palette ids, top to bottom
     std::vector<std::string> openSubpalettes;         // "tool.part", ...
     // The Tool sections ("tool.part", ...) a tray shows, in the Tool palette's own order; empty = all of them (Benches.h:

@@ -399,6 +399,51 @@ TEST(left_shelf_width_default_clamp_and_roundtrip) {
     CHECK(Json::parse(R"({"leftShelfWidth": -40})", bad, err) && fromJson(bad, back, err) && back.leftShelfWidth == 0.0f);
 }
 
+// Dragging a grip lets go on a step: Folded, Compact or Full (a tray's width, a sheet's height), the left shelf on one of three widths.
+TEST(drag_resize_snaps_to_folded_compact_full) {
+    // A tray: 240 Compact, 480 Full; pulled below 80 % of Compact it folds, the middle (360) goes to the nearer.
+    CHECK(snapStep(100.0f, 240.0f, 480.0f) == 0 && snapStep(-50.0f, 240.0f, 480.0f) == 0 && snapStep(191.0f, 240.0f, 480.0f) == 0);
+    CHECK(snapStep(192.0f, 240.0f, 480.0f) == 1 && snapStep(359.0f, 240.0f, 480.0f) == 1);
+    CHECK(snapStep(360.0f, 240.0f, 480.0f) == 2 && snapStep(9999.0f, 240.0f, 480.0f) == 2);
+    CHECK(snapStep(std::nanf(""), 240.0f, 480.0f) == 0); // (garbage folds, it never invents a size)
+    CHECK(trayStepWidth(1) == 240.0f && trayStepWidth(2) == 480.0f);
+    // A sheet: 154 Compact, Full is what the window allows.
+    CHECK(snapStep(60.0f, 154.0f, 330.0f) == 0 && snapStep(200.0f, 154.0f, 330.0f) == 1 && snapStep(260.0f, 154.0f, 330.0f) == 2);
+    // The left shelf: the default, the middle or the widest, never between.
+    CHECK(snapLeftShelfWidth(90.0f, 1600.0f) == 0.0f && snapLeftShelfWidth(0.0f, 1600.0f) == 0.0f);
+    CHECK(snapLeftShelfWidth(125.0f, 1600.0f) == 128.0f && snapLeftShelfWidth(500.0f, 1600.0f) == 168.0f);
+    CHECK(snapLeftShelfWidth(100.0f, 1000.0f) == 0.0f || snapLeftShelfWidth(100.0f, 1000.0f) >= 72.0f); // (narrow: inside its cap)
+}
+
+// The sheet's resting height is a step kept in the layout: Full (the default, not stored) or Compact; a drag in progress is not stored.
+TEST(sheet_height_step_geometry_roundtrip_and_garbage) {
+    const float s = 1.5f, W = 820.0f, H = 1180.0f;
+    UiLayout l = standardLayout();
+    l.leftTrayOpen = true;
+    ShellGeometry full = computeShell(l, W, H, s);
+    CHECK(full.sheet && near(full.leftTray.h, full.sheetFullH) && full.sheetCompactH < full.sheetFullH);
+    l.sheetStep = 1;
+    ShellGeometry compact = computeShell(l, W, H, s);
+    CHECK(near(compact.leftTray.h, shell::kSheetCompactH * s) && compact.canvas.h > full.canvas.h); // (the view gets the room)
+    l.sheetDragH = 200.0f; // (mid-drag: the pointer's height wins, clamped to the sheet's range)
+    CHECK(near(computeShell(l, W, H, s).leftTray.h, 200.0f * s));
+    l.sheetDragH = 9999.0f;
+    CHECK(near(computeShell(l, W, H, s).leftTray.h, full.sheetFullH));
+    l.sheetDragH = 0.0f;
+    // Round trip, the default is not stored, an old file has Full, garbage has Full.
+    std::string err;
+    UiLayout back;
+    CHECK(fromJson(toJson(l), back, err) && back.sheetStep == 1 && back.sheetDragH == 0.0f);
+    UiLayout def = standardLayout();
+    CHECK(!toJson(def).has("sheetStep"));
+    for (const char* text : {R"({})", R"({"sheetStep": 7})", R"({"sheetStep": -1})", R"({"sheetStep": "compact"})", R"({"sheetStep": null})", R"({"sheetStep": 2})"}) {
+        Json j;
+        CHECK(Json::parse(text, j, err) && fromJson(j, back, err) && back.sheetStep == 2);
+    }
+    Json one;
+    CHECK(Json::parse(R"({"sheetStep": 1})", one, err) && fromJson(one, back, err) && back.sheetStep == 1);
+}
+
 // layout, and the standard one is always a way back.
 TEST(layout_from_corrupt_or_odd_json_still_lays_out) {
     const char* const files[] = {

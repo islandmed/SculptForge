@@ -1,0 +1,29 @@
+# Dragging a grip resizes and lets go on a step (owner 12-10, "drag the menus to the size you want"): the right tray's width snaps to
+# Compact 240 or Full 480 logical px, dragged below Compact it folds; the left shelf's column lands on the default, the middle or the widest.
+run new_sphere subdivisions=3
+ui_scale 100 # (drags are in pixels: a fixed scale makes the steps the same at 1440 and 2880)
+wait_idle 30
+expect_value ui_scale == 100
+expect_value right_tray_open == 1
+drag_item "##rightdivider" -100 0
+wait_idle 10
+expect_value right_tray_width == 480
+shot full
+drag_item "##rightdivider" 200 0
+wait_idle 10
+expect_value right_tray_width == 240
+expect_value right_tray_open == 1
+shot compact
+drag_item "##rightdivider" 100 0
+wait_idle 10
+expect_value right_tray_open == 0
+# the left shelf's column
+drag_item "##leftshelfgrip" 30 0
+wait_idle 10
+expect_value left_shelf_stored == 128
+drag_item "##leftshelfgrip" 80 0
+wait_idle 10
+expect_value left_shelf_stored == 168
+drag_item "##leftshelfgrip" -150 0
+wait_idle 10
+expect_value left_shelf_stored == 0

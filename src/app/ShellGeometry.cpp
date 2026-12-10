@@ -14,6 +14,23 @@ float trayWidth(float stored, float logicalWindowWidth) {
     return std::clamp(stored, kTrayMinW, kTrayMaxW);
 }
 
+int snapStep(float raw, float compact, float full) {
+    if (!(raw >= kFoldShare * compact)) return 0;
+    return raw < 0.5f * (compact + full) ? 1 : 2;
+}
+
+float trayStepWidth(int step) { return step >= 2 ? kTrayMaxW : kTrayMinW; }
+
+float snapLeftShelfWidth(float raw, float logicalWindowWidth) {
+    const float base = leftShelfWidth(0.0f, logicalWindowWidth), mid = std::floor(0.5f * (base + kLeftShelfMaxW));
+    const float w = leftShelfWidth(raw, logicalWindowWidth);
+    const float cands[3] = {base, mid, std::min(kLeftShelfMaxW, leftShelfWidth(kLeftShelfMaxW, logicalWindowWidth))};
+    float best = cands[0];
+    for (const float c : cands)
+        if (std::fabs(c - w) < std::fabs(best - w)) best = c;
+    return best <= base ? 0.0f : best;
+}
+
 float leftShelfWidth(float stored, float logicalWindowWidth) {
     const bool narrow = logicalWindowWidth < kNarrowWidth;
     const float base = narrow ? kLeftShelfNarrowW : kLeftShelfW;
@@ -187,7 +204,11 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         const bool upright = g.narrow && windowH > kUprightRatio * windowW && sheetMax >= kSheetMinH * s;
         if (upright && (lw > 0.0f || rw > 0.0f)) {
             g.sheet = true;
-            const float sheetH = std::min(sheetMax, kSheetMaxH * s);
+            const float fullH = std::min(sheetMax, kSheetMaxH * s), compactH = std::min(fullH, kSheetCompactH * s);
+            g.sheetFullH = fullH;
+            g.sheetCompactH = compactH;
+            // (a drag in progress: the height the pointer asked for, not stored)
+            const float sheetH = l.sheetDragH > 0.0f ? std::clamp(l.sheetDragH * s, 24.0f * s, fullH) : l.sheetStep == 1 ? compactH : fullH;
             sheetY = H - sheetH;
             const CanvasRect sheet = {0, sheetY, W, sheetH};
             const CanvasRect side = {0, top, dw, std::max(sheetY - handleH - top, 0.0f)}; // (the other tray's tab, on its edge)
