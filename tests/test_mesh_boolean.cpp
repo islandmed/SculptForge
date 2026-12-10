@@ -223,7 +223,7 @@ TEST(boolean_open_and_self_intersecting_input) {
     CHECK(near(meshVolume(out), 16.0 - 2.55, 0.3));
 }
 
-TEST(boolean_voxel_operand_outside_the_first_grid) {
+TEST(boolean_voxel_invariant_operand_outside_the_first_grid) {
     // The voxel grid fits operand a for a Subtract and an Intersect; an operand b that sticks out of a's box must still
     // be solid in the grid (its shell cut at the border let the outside flood in and left a skin about a cell thick).
     const Mesh big = makeCube(4, 8.0f);   // [-4,4]^3, volume 512
@@ -251,6 +251,20 @@ TEST(boolean_voxel_operand_outside_the_first_grid) {
     std::string error;
     CHECK(booleanVoxel(big, longBar, BooleanOp::Subtract, 128, out, error));
     CHECK(near(meshVolume(out), 512.0 - 8.0 * 2.0 * 2.0, 512.0 * 0.02));
+    // A curved base: a cut only takes away (no result vertex lies outside the base's bounds by more than a cell or two), the
+    // volume drops by about the overlap, and the Intersect stays inside both.
+    const Mesh ball = makeIcosphere(4, 4.0f);
+    const Mesh poke = moved(makeCube(2, 3.0f), {4.0f, 0.5f, 0.0f});
+    CHECK(booleanVoxel(ball, poke, BooleanOp::Subtract, 128, out, error));
+    const double ballVol = meshVolume(ball);
+    CHECK(meshVolume(out) < ballVol - 5.0);
+    CHECK(meshVolume(out) > ballVol - 40.0);
+    const AABB ballBox = ball.bounds();
+    for (const glm::vec3& p : out.positions) CHECK(glm::all(glm::lessThanEqual(p, ballBox.max + glm::vec3(0.2f))) && glm::all(glm::greaterThanEqual(p, ballBox.min - glm::vec3(0.2f))));
+    CHECK(booleanVoxel(ball, poke, BooleanOp::Intersect, 128, out, error));
+    CHECK(meshVolume(out) > 4.0);
+    CHECK(meshVolume(out) < 40.0);
+    CHECK(meshVolume(out) + meshVolume(out) < ballVol);
     // b inside a's box: the same as before (a grid that fits a).
     const Mesh inner = moved(makeCube(2, 2.0f), {0.5f, 0.0f, 0.0f});
     CHECK(booleanVoxel(big, inner, BooleanOp::Subtract, 128, out, error));
