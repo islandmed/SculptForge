@@ -1,0 +1,32 @@
+# Boolean Subtract with the voxel fallback when the cutters stick out of the base's box: the base is two cubes merged into one
+# mesh (it runs through itself, so the exact method can't run), three cubes half out of its sides are cut from it; each leaves a
+# solid pocket (the base's volume drops by what overlaps), not a skin around its edges.
+run new_cube
+run part_append type=cube size=0.8
+run center_on_origin
+run transform translate=0.3,0.25,0.2
+run part_select index=0
+run part_merge_down
+expect_value parts == 1
+run part_append type=cube size=0.7
+run center_on_origin
+run transform translate=1.0,0.0,0.0
+run part_boolean mode=subtract
+run part_append type=cube size=0.7
+run center_on_origin
+run transform translate=-1.0,0.4,0.2
+run part_boolean mode=subtract
+run part_append type=cube size=0.7
+run center_on_origin
+run transform translate=0.2,-1.0,-0.3
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+expect_value parts == 4
+wait_value boolean_preview > 0 60
+expect_value boolean_preview_voxel == 1
+orbit 120 -60
+wait 0.5
+shot cut_a
+orbit 120 0
+wait 0.5
+shot cut_b

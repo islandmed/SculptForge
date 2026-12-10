@@ -223,6 +223,56 @@ TEST(boolean_open_and_self_intersecting_input) {
     CHECK(near(meshVolume(out), 16.0 - 2.55, 0.3));
 }
 
+TEST(boolean_voxel_invariant_operand_outside_the_first_grid) {
+    // The voxel grid fits operand a for a Subtract and an Intersect; an operand b that sticks out of a's box must still
+    // be solid in the grid (its shell cut at the border let the outside flood in and left a skin about a cell thick).
+    const Mesh big = makeCube(4, 8.0f);   // [-4,4]^3, volume 512
+    const Mesh c1 = moved(makeCube(2, 3.0f), {4.0f, 0.0f, 0.0f});   // half out of +x: 1.5*3*3 inside
+    const Mesh c2 = moved(makeCube(2, 3.0f), {-4.0f, 1.0f, 1.0f});  // half out of -x
+    const Mesh c3 = moved(makeCube(2, 3.0f), {0.0f, 4.0f, -1.0f});  // half out of +y
+    const Mesh c4 = moved(makeCube(2, 3.0f), {-1.0f, -1.0f, -4.0f}); // half out of -z
+    const Mesh cubes = mergeMeshes({&c1, &c2, &c3, &c4});
+    const double overlap = 4 * 13.5;
+    for (int res : {96, 160}) {
+        Mesh out;
+        std::string error;
+        CHECK(booleanVoxel(big, cubes, BooleanOp::Subtract, res, out, error));
+        CHECK(isWatertight(out));
+        CHECK(near(meshVolume(out), 512.0 - overlap, 512.0 * 0.02));
+        CHECK(booleanVoxel(big, cubes, BooleanOp::Intersect, res, out, error));
+        CHECK(isWatertight(out));
+        CHECK(near(meshVolume(out), overlap, overlap * 0.06));
+    }
+    // Entirely outside the first grid's reach on one side too: a long bar through the whole box, sticking out both ends.
+    const Mesh bar = moved(makeCube(2, 2.0f), {0.0f, 0.0f, 0.0f});
+    Mesh longBar = bar;
+    for (glm::vec3& p : longBar.positions) p.x *= 6.0f; // [-6,6] x [-1,1] x [-1,1]
+    Mesh out;
+    std::string error;
+    CHECK(booleanVoxel(big, longBar, BooleanOp::Subtract, 128, out, error));
+    CHECK(near(meshVolume(out), 512.0 - 8.0 * 2.0 * 2.0, 512.0 * 0.02));
+    // A curved base: a cut only takes away (no result vertex lies outside the base's bounds by more than a cell or two), the
+    // volume drops by about the overlap, and the Intersect stays inside both.
+    const Mesh ball = makeIcosphere(4, 4.0f);
+    const Mesh poke = moved(makeCube(2, 3.0f), {4.0f, 0.5f, 0.0f});
+    CHECK(booleanVoxel(ball, poke, BooleanOp::Subtract, 128, out, error));
+    const double ballVol = meshVolume(ball);
+    CHECK(meshVolume(out) < ballVol - 5.0);
+    CHECK(meshVolume(out) > ballVol - 40.0);
+    const AABB ballBox = ball.bounds();
+    for (const glm::vec3& p : out.positions) CHECK(glm::all(glm::lessThanEqual(p, ballBox.max + glm::vec3(0.2f))) && glm::all(glm::greaterThanEqual(p, ballBox.min - glm::vec3(0.2f))));
+    CHECK(booleanVoxel(ball, poke, BooleanOp::Intersect, 128, out, error));
+    CHECK(meshVolume(out) > 4.0);
+    CHECK(meshVolume(out) < 40.0);
+    CHECK(meshVolume(out) + meshVolume(out) < ballVol);
+    // b inside a's box: the same as before (a grid that fits a).
+    const Mesh inner = moved(makeCube(2, 2.0f), {0.5f, 0.0f, 0.0f});
+    CHECK(booleanVoxel(big, inner, BooleanOp::Subtract, 128, out, error));
+    CHECK(near(meshVolume(out), 512.0 - 8.0, 512.0 * 0.02));
+    CHECK(booleanVoxel(big, inner, BooleanOp::Intersect, 128, out, error));
+    CHECK(near(meshVolume(out), 8.0, 8.0 * 0.08));
+}
+
 TEST(boolean_face_groups_uvs_and_seams) {
     Mesh a = makeCube(4); // one group per side (0..5)
     Mesh b = moved(makeIcosphere(3, 0.7f), {1.0f, 0.0f, 0.0f});
