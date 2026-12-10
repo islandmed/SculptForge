@@ -34,6 +34,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -242,7 +243,17 @@ static int portableSelfTest(const char* value) {
     if (value && *value) std::ofstream(file, std::ios::binary | std::ios::trunc) << value;
     std::ifstream in(file, std::ios::binary);
     const std::string kept((std::istreambuf_iterator<char>(in)), {});
-    std::printf("portable=%d\nread-only=%d\ndata=%s\nvalue=%s\n", loc.portable ? 1 : 0, loc.readOnly ? 1 : 0, dir.c_str(), kept.c_str());
+    char report[2048];
+    std::snprintf(report, sizeof report, "portable=%d\nread-only=%d\ndata=%s\nvalue=%s\n", loc.portable ? 1 : 0, loc.readOnly ? 1 : 0, dir.c_str(),
+                  kept.c_str());
+    // SF_SELFTEST_OUT names a file for the same report: the Windows program has no console (GUI subsystem), and a test
+    // that read its stdout through two process launches saw it empty now and then (retro 104).
+    if (const char* out = std::getenv("SF_SELFTEST_OUT"); out && *out) {
+        std::ofstream f(std::filesystem::path(std::u8string(out, out + std::strlen(out))), std::ios::binary | std::ios::trunc);
+        f << report;
+    }
+    std::fputs(report, stdout);
+    std::fflush(stdout);
     return 0;
 }
 

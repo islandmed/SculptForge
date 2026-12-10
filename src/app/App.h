@@ -3052,6 +3052,7 @@ private:
     void leaveTray(const std::string& id); // a palette taken out of its tray by one click: an Undo note puts it back where it was (Shell.cpp)
     void setTrayOpen(bool right, bool open);
     bool trayShown(bool right) const;
+    bool touchShelfDefaultsPending_ = false; // a new touch install: the first frame folds a phone's shelves (applyTouchLayoutDefaults)
     void applyTouchLayoutDefaults(); // a new install on a finger screen: the right tray starts folded away (Config.cpp)
     bool openTrayHolding(const std::string& id); // a palette of the folded right tray was asked for: open the tray
     void removePaletteFromTrays(const std::string& id);
