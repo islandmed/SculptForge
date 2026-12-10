@@ -978,6 +978,8 @@ void App::registerShellActions() {
                  },
                  [this, k] { return layout_.shelvesVisible && !(layout_.shelvesHidden & (1 << k)); }, nullptr});
     }
+    add({"ui.menu_size", "Menu size", ICON_LC_MENU, "Make the menus smaller or larger: Compact, Normal or Large (also the Aa chip beside the left edge of the model, and Preferences > Interface).",
+         "Preferences", "", "", [this] { menuSizeOpenRequested_ = true; redrawIn(0.0); }, nullptr, nullptr});
     add({"ui.menus", "Menus", ICON_LC_MENU, "Show or hide the palette bar under the title.", "Preferences", "", "",
          [this] {
              layout_.paletteBarVisible = !layout_.paletteBarVisible;
@@ -3470,11 +3472,23 @@ void App::drawShelfHandles() {
                 dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.8f),
                                   theme::rounding(8.0f * s));
                 dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.92f), theme::rounding(6.0f * s));
+                const char* glyph = k == kShelfLeft ? ICON_LC_BRUSH : k == kShelfRight ? ICON_LC_HAND : nullptr; // (what the shelf holds: told apart from the tray's pill)
+                if (glyph && std::max(r.w, r.h) >= 52.0f * s) {
+                    const bool vertical = r.h >= r.w;
+                    const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+                    const float off = (vertical ? r.h : r.w) * 0.22f;
+                    const ImVec2 c1 = vertical ? ImVec2(a.x, mid.y - off - 0.5f * r.w) : ImVec2(mid.x - off - 0.5f * r.h, a.y);
+                    const ImVec2 c2 = vertical ? ImVec2(b.x, mid.y - off + 0.5f * r.w) : ImVec2(mid.x - off + 0.5f * r.h, b.y);
+                    centredText(dl, fontIcons_, c1, c2, theme::u32(theme::textOnAccent), chevron);
+                    const ImVec2 d1 = vertical ? ImVec2(a.x, mid.y + off - 0.5f * r.w) : ImVec2(mid.x + off - 0.5f * r.h, a.y);
+                    const ImVec2 d2 = vertical ? ImVec2(b.x, mid.y + off + 0.5f * r.w) : ImVec2(mid.x + off + 0.5f * r.h, b.y);
+                    centredText(dl, fontIcons_, d1, d2, theme::u32(theme::textOnAccent), glyph);
+                } else
+                    centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), chevron);
+            } else { // the same accent as the folded pill (owner: "obvious"), a touch quieter while the shelf is out
+                dl->AddRectFilled(ImVec2(a.x - 1.5f * s, a.y - 1.5f * s), ImVec2(b.x + 1.5f * s, b.y + 1.5f * s), theme::u32(theme::shellBg, 0.8f), theme::rounding(7.0f * s));
+                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.78f), theme::rounding(6.0f * s));
                 centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), chevron);
-            } else {
-                dl->AddRectFilled(a, b, theme::u32(theme::shellBg, 0.92f), theme::rounding(6.0f * s));
-                dl->AddRect(a, b, theme::u32(hot ? theme::accent : theme::textDim, hot ? 1.0f : 0.6f), theme::rounding(6.0f * s), 0, std::max(1.0f, s * 0.7f));
-                centredText(dl, fontIcons_, a, b, theme::u32(hot ? theme::accent : theme::textBright), chevron);
             }
             // The one-time bubble beside the left shelf's folded pill: said once, gone for good after a tap or a while.
             if (folded && k == kShelfLeft && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
@@ -3502,6 +3516,47 @@ void App::drawShelfHandles() {
         }
         ImGui::End();
     }
+    // The "Aa" chip under the left edge's tab or pill: the Menu size pop-over, one tap away (also the Menu size action, F3 and Preferences).
+    {
+        const CanvasRect& anchor = shell_.shelfHandle[1].w > 0.0f ? shell_.shelfHandle[1] : shell_.shelfTab[1];
+        const float side = std::max(32.0f * s, 44.0f * std::min(s, 1.5f)); // (a finger's size on a touch screen at any scale)
+        if (anchor.w > 0.0f && anchor.h > 0.0f) {
+            const bool onLeft = anchor.x + anchor.w * 0.5f < midX;
+            const CanvasRect chip{onLeft ? anchor.x : anchor.x + anchor.w - side, anchor.y + anchor.h + 8.0f * s, side, side};
+            ImGui::SetNextWindowPos(ImVec2(chip.x, chip.y));
+            ImGui::SetNextWindowSize(ImVec2(chip.w, chip.h));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+            const bool open = ImGui::Begin("##MenuSizeChip", nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar(3);
+            if (open) {
+                if (ImGui::InvisibleButton("##menusizechip", ImVec2(chip.w, chip.h))) menuSizeOpenRequested_ = true;
+                const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                ui::HelpText("Menu size", nullptr, "Make the menus smaller or larger: Compact, Normal or Large (also the Aa chip beside the left edge of the model, and Preferences > Interface).", "Shell");
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const ImVec2 a(chip.x, chip.y), b(chip.x + chip.w, chip.y + chip.h), c((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+                dl->AddCircleFilled(c, chip.w * 0.38f, theme::u32(theme::shellBg, 0.92f));
+                dl->AddCircle(c, chip.w * 0.38f, theme::u32(hot ? theme::accent : theme::textDim, hot ? 1.0f : 0.7f), 0, std::max(1.0f, s * 0.7f));
+                const ImVec2 ts = ImGui::CalcTextSize("Aa");
+                dl->AddText(ImVec2(c.x - ts.x * 0.5f, c.y - ts.y * 0.5f), theme::u32(hot ? theme::accent : theme::textBright), "Aa");
+            }
+            ImGui::End();
+            if (menuSizeOpenRequested_) {
+                menuSizeOpenRequested_ = false;
+                ImGui::SetNextWindowPos(ImVec2(onLeft ? chip.x + chip.w + 8.0f * s : chip.x - 8.0f * s, chip.y), ImGuiCond_Always, ImVec2(onLeft ? 0.0f : 1.0f, 0.0f));
+                ImGui::OpenPopup("##MenuSizePop");
+            }
+        }
+    }
+    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(300.0f * s, ImGui::GetIO().DisplaySize.x * 0.9f), 0.0f), ImVec2(FLT_MAX, FLT_MAX));
+    if (ImGui::BeginPopup("##MenuSizePop")) {
+        ImGui::TextUnformatted(tr("Menu size"));
+        drawMenuSizeControls();
+        ImGui::EndPopup();
+    }
 }
 
 // A narrow touch window (a phone, a tablet held upright) has no width to spare for a tray handle: while the right tray is folded
@@ -3528,7 +3583,12 @@ void App::drawTrayHandle() {
         const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
         const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
         dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.92f), theme::rounding(6.0f * s)); // (the accent: it must be seen)
-        centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), layout_.leftHanded ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
+        { // the chevron, and the panel glyph under it (the rail's pill above carries a hand: two pills on one edge, told apart at a glance)
+            const float off = r.h * 0.22f;
+            centredText(dl, fontIcons_, ImVec2(a.x, (a.y + b.y) * 0.5f - off - 0.5f * r.w), ImVec2(b.x, (a.y + b.y) * 0.5f - off + 0.5f * r.w), theme::u32(theme::textOnAccent),
+                        layout_.leftHanded ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
+            centredText(dl, fontIcons_, ImVec2(a.x, (a.y + b.y) * 0.5f + off - 0.5f * r.w), ImVec2(b.x, (a.y + b.y) * 0.5f + off + 0.5f * r.w), theme::u32(theme::textOnAccent), ICON_LC_PANEL_RIGHT);
+        }
     }
     ImGui::End();
 }

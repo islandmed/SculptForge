@@ -248,6 +248,7 @@ public:
     // setter remembers it for this monitor (uiScaleByDisplay) and as the general choice, and rebuilds the UI live.
     float uiScalePreference() const;
     void setUiScalePreference(float scale);
+    void drawMenuSizeControls();         // Compact / Normal / Large, the slider and Reset (Preferences > Interface and the Aa pop-over; Config.cpp)
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
@@ -441,6 +442,12 @@ private:
     float pixelDensityOverride_ = 0.0f;  // UI tests (pixel_density): the window's pixel density, 0 = the real one
     float fontDensity_ = 1.0f;           // framebuffer px per logical px the font atlas was rasterised at
     float targetFontDensity(float scale) const; // what fontDensity_ should be at UI scale `scale` (the window's display)
+    float baseUiScale() const;           // the scale before Menu size: Preferences' choice or Automatic (Config.cpp)
+    int menuSizePct() const;             // Menu size now, percent
+    bool menuSizeIsPhone() const;        // a phone class window (short side under shell::kPhoneShortSide logical px at the base scale)
+    int menuSizeMax() const;             // its top: 130, a phone's 110
+    void setMenuSize(int pct);           // 0 = back to the default; rebuilds the UI live
+    bool menuSizeOpenRequested_ = false; // the Aa chip or the Menu size action asked for the pop-over
     float targetUiScale() const;         // what uiScale_ should be now (Preferences, the display; Config.cpp)
     void applyUiScale();                 // rebuild fonts and style live when it changed (between frames)
     void buildUiFonts(float scale);

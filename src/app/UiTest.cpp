@@ -1821,6 +1821,7 @@ double Demo::query(const std::string& name, bool& known) const {
                 }
         return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
     }
+    if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
     if (name == "tray_sheet") return app_.shell_.sheet ? 1.0 : 0.0; // a tray is a sheet along the bottom (upright narrow window)
     if (name == "window_w" || name == "window_h") {
