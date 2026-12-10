@@ -1534,6 +1534,18 @@ void App::animateShell(const ImVec2& window) {
     shellLast_ = shell_;
 }
 
+CanvasRect App::clearOfOverlaidShelves(CanvasRect c) const {
+    if (!shell_.overlaySides || !shell_.shelves) return c;
+    float left = c.x, right = c.x + c.w;
+    for (const CanvasRect* r : {&shell_.leftShelf, &shell_.rightShelf}) {
+        if (!(r->w > 0.0f && r->h > 0.0f)) continue;
+        if (r->x + r->w * 0.5f < c.x + c.w * 0.5f) left = std::max(left, r->x + r->w);
+        else right = std::min(right, r->x);
+    }
+    if (right - left < 0.25f * c.w) return c; // (nothing left to sit in: a phone with both shelves out keeps the whole width)
+    return {left, c.y, right - left, c.h};
+}
+
 void App::drawShell() {
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     applyPendingLayoutOp(); // (Revert / Reset / Import asked last frame)

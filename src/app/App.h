@@ -3435,6 +3435,9 @@ private:
     int shellFoldSig_ = -1;
     bool shellAnimating_ = false, shellMotionInTest_ = false;
     void animateShell(const ImVec2& window);
+    // The canvas minus any side shelf that lies over it (a touch window narrower than 1280 logical px: ShellGeometry::overlaySides): what the
+    // timeline strip and the view gizmo sit in, so they never run under a shown shelf (an iPad held upright, first look).
+    CanvasRect clearOfOverlaidShelves(CanvasRect c) const;
     ImFont* fontSmall_ = nullptr, *fontTiny_ = nullptr, *fontIcons_ = nullptr, *fontBold_ = nullptr;
     // JetBrains Mono (the looks' monospace) and the Inter fonts it stands in for while a look uses it.
     ImFont* fontRegular_ = nullptr, *fontMono_ = nullptr, *fontMonoSmall_ = nullptr, *fontMonoTiny_ = nullptr, *fontMonoBold_ = nullptr;
@@ -4780,6 +4783,7 @@ private:
     static float motionResolution();
     void drawTimelineUi();            // once a frame from drawUi: keeps the timeline attached and draws the strip
     float timelineTopInset_ = 0.0f;   // how far down the canvas the strip (or its tab) reaches at the top; 0 at the bottom
+    float timelineStripX_ = 0.0f, timelineStripW_ = 0.0f; // its left edge and width in window pixels (UI tests: it stays clear of an overlaid shelf)
     float timelineStripY_ = -1.0f;    // the strip's (or tab's) top edge in window pixels this frame (-1: not shown)
     float timelineStripH_ = 0.0f;     // and its height (UI tests: timeline_height)
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)

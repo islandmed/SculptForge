@@ -6051,7 +6051,7 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
 glm::vec2 App::axisGizmoCentre() const {
     // Top left of the canvas, below the timeline strip when that is at the top (timelineTopInset_); the disc's edge
     // 10 px from the canvas edges.
-    const CanvasRect canvas = canvasRect();
+    const CanvasRect canvas = clearOfOverlaidShelves(canvasRect());
     const float r = kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_;
     // Draw > Camera > Corner gizmo > Position: the top left (as always), or the top right.
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);

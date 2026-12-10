@@ -1824,6 +1824,11 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
+    if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)
+    if (name == "timeline_right_px") return double(app_.timelineStripX_ + app_.timelineStripW_);
+    if (name == "left_shelf_right_px") return app_.shell_.leftShelf.w > 0.0f ? double(app_.shell_.leftShelf.x + app_.shell_.leftShelf.w) : 0.0;
+    if (name == "right_shelf_left_px") return app_.shell_.rightShelf.w > 0.0f ? double(app_.shell_.rightShelf.x) : double(app_.shell_.canvas.x + app_.shell_.canvas.w);
+    if (name == "gizmo_left_px") return double(app_.axisGizmoCentre().x - kAxisGizmoDisc * app_.axisGizmoUnit()); // the corner gizmo's disc
     if (name == "sculpt_hint_seen") return app_.layout_.sculptHintSeen ? 1.0 : 0.0;
     if (name == "sheet_step") return double(app_.layout_.sheetStep); // the bottom sheet's resting height: 1 Compact, 2 Full
     if (name == "sheet_height") return app_.shell_.sheet ? double((app_.shell_.leftTray.w > 0.0f ? app_.shell_.leftTray.h : app_.shell_.rightTray.h) / std::max(app_.uiScale_, 0.01f)) : 0.0; // logical px
