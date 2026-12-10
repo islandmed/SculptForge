@@ -633,3 +633,67 @@ TEST(grab_surface_distance_invariant_never_pierces_the_other_sheet) {
         CHECK(stretch < 8.0f);
     }
 }
+
+// The stop where two copies reach the same vertices (X symmetry, a press near the mirror plane: a member's pen + symmetry left both
+// mirrored spikes through the upper lip), and a crest that is not flat (a wall whose rim wobbles by a third of an edge and a hair
+// of jitter, as a modelled lip does: the stop's top edge was a row of small teeth). The lower sheet stays under the upper, the
+// upper doesn't move, and the displacement's umbrella along the crest is under a spike (a quarter of an edge).
+TEST(grab_surface_distance_invariant_stop_holds_with_symmetry_and_a_wobbling_rim) {
+    const float gap = 0.04f, radius = 0.2f, edge = 0.005f;
+    for (int sym = 0; sym < 2; ++sym) {
+        Hairpin h = hairpin(0.35f, gap, 0.5f, edge);
+        Mesh& m0 = h.d.mesh;
+        unsigned seed = 7;
+        for (uint32_t v = 0; v < m0.vertexCount(); ++v) {
+            if (h.sheet[v] != 0) continue;
+            seed = seed * 1664525u + 1013904223u;
+            const float jitter = (float(seed >> 8) / float(1 << 24) - 0.5f) * 0.2f * edge;
+            m0.positions[v].y += 0.33f * edge * std::sin(m0.positions[v].z * 60.0f) + jitter; // (the upper sheet: its rim wobbles)
+        }
+        m0.recomputeAllNormals();
+        h.d.bvh.build(m0);
+        Grab g;
+        g.d = std::move(h.d);
+        g.centre = glm::vec3(sym ? 0.03f : 0.18f, -0.5f * gap, 0.25f);
+        g.radius = radius;
+        g.view = glm::vec3(0.0f, 1.0f, 0.0f);
+        g.drag = glm::vec3(0.0f, 4.0f * gap, 0.0f);
+        Options o;
+        o.surfaceDistance = o.connectedOnly = true;
+        o.sym = Symmetry{sym == 1, false, false};
+        runGrab(g, BrushType::Move, o);
+        const Mesh& m = g.d.mesh;
+        float lowerTop = -1e9f, upperMove = 0.0f, worstTooth = 0.0f;
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+            if (h.sheet[v] == 1) lowerTop = std::max(lowerTop, m.positions[v].y);
+            if (h.sheet[v] == 0) upperMove = std::max(upperMove, glm::distance(m.positions[v], g.before[v]));
+        }
+        float upperLow = 1e9f; // (the upper sheet's lowest point; the lower sheet's top edge is checked against the upper's height at its own place)
+        for (uint32_t v = 0; v < m.vertexCount(); ++v)
+            if (h.sheet[v] == 0) upperLow = std::min(upperLow, m.positions[v].y);
+        size_t crossed = 0;
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+            if (h.sheet[v] != 1) continue;
+            float best = 1e9f, upperAt = 0.0f;
+            for (uint32_t u = 0; u < m.vertexCount(); ++u)
+                if (h.sheet[u] == 0) {
+                    const float d = glm::distance(glm::vec2(m.positions[u].x, m.positions[u].z), glm::vec2(m.positions[v].x, m.positions[v].z));
+                    if (d < best) best = d, upperAt = m.positions[u].y;
+                }
+            crossed += m.positions[v].y >= upperAt;
+        }
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) { // the umbrella of the lower sheet's move where it is held (near the top)
+            if (h.sheet[v] != 1 || m.positions[v].y < upperLow - 0.5f * radius * kGrabGap * 4.0f) continue;
+            auto ring = m.neighbors(v);
+            if (ring.empty()) continue;
+            glm::vec3 mean(0.0f);
+            for (uint32_t u : ring) mean += m.positions[u] - g.before[u];
+            worstTooth = std::max(worstTooth, glm::length((m.positions[v] - g.before[v]) - mean / float(ring.size())) / edge);
+        }
+        std::printf("  symmetry %s: the lower sheet reaches y %.4f (the upper's lowest %.4f), the upper moves %.4f, the crest's umbrella %.2f edges\n",
+                    sym ? "X" : "off", double(lowerTop), double(upperLow), double(upperMove), double(worstTooth));
+        CHECK(crossed == 0); // (no point of the lower sheet at or over the upper's height at its place)
+        CHECK(upperMove < 0.1f * gap);
+        CHECK(worstTooth < 0.5f); // (a tooth is over a quarter of an edge: the crest is no worse than half of that again, with a rim that wobbles)
+    }
+}

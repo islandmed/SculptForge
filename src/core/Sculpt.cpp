@@ -3209,7 +3209,6 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabLeaves_.clear();
     grabCaptured_ = false;
     grabKeepOut_ = false;
-    grabCut_.clear();
     grabFrontKeep_ = 1.0f;
     grabTotal_ = glm::vec3(0.0f);
     if (!active_) return;
@@ -3235,10 +3234,7 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         const glm::vec3 c = m.point(p.center), view = m.dir(p.viewDir);
         if (p.surfaceDistance) { // (along the surface: the sphere, then what the surface reaches within the radius)
             brushRegion(mesh, bvh, c, view, p.radius, false, false, verts_, connected_);
-            grabSphere_ = verts_;
             keepWithinSurface(mesh, c, p.radius, verts_, connected_, grabSurface_, p.radius);
-            // (what the sphere holds and the surface doesn't reach: the other lip. A pull stops short of it, see keepOutOfSheets)
-            std::set_difference(grabSphere_.begin(), grabSphere_.end(), verts_.begin(), verts_.end(), std::back_inserter(grabCut_));
         } else
             brushRegion(mesh, bvh, c, view, p.radius, p.connectedOnly, p.viewFalloff, verts_, connected_);
         if (p.visibleOnly) keepVisibleSurface(mesh, bvh, m.identity() ? p : transformed(p, m), p.radius, verts_); // (what the model covers along the view stays put)
@@ -3334,10 +3330,10 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         grabLeaves_.erase(std::unique(grabLeaves_.begin(), grabLeaves_.end()), grabLeaves_.end());
     }
     if (p.surfaceDistance && !grabAll_.empty()) { // (what the grab moves is no wall for it; every other sheet is: see grabMove)
-        if (grabObstacle_.size() < mesh.vertexCount()) grabObstacle_.resize(mesh.vertexCount(), 0), grabSlot_.resize(mesh.vertexCount(), 0);
-        if (++grabObstacleEpoch_ == 0) std::fill(grabObstacle_.begin(), grabObstacle_.end(), 0u), grabObstacleEpoch_ = 1;
-        for (uint32_t v : grabCut_) grabObstacle_[v] = grabObstacleEpoch_;
-        for (uint32_t v : grabAll_) grabObstacle_[v] = 0; // (what any copy moves is no wall)
+        if (grabMover_.size() < mesh.vertexCount()) grabMover_.resize(mesh.vertexCount(), 0), grabSlot_.resize(mesh.vertexCount(), 0);
+        if (++grabMoverEpoch_ == 0) std::fill(grabMover_.begin(), grabMover_.end(), 0u), grabMoverEpoch_ = 1;
+        for (size_t i = 0; i < grabVerts_.size(); ++i) // (what moves with a share is no wall; a trace of one, on the other lip, is)
+            if (grabWeights_[i] >= kGrabMoverShare) grabMover_[grabVerts_[i]] = grabMoverEpoch_;
         grabBvh_ = &bvh;
         grabGap_ = kGrabGap * p.radius;
         grabKeepOut_ = true;
@@ -3388,16 +3384,19 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
             const glm::vec3 dm = m * grabTotal_;
             if (grabKeepOut_) {
                 grabDisp_.resize(end - begin);
-                for (size_t i = begin; i < end; ++i) grabDisp_[i - begin] = (dm * grabWeights_[i]) * std::max(grabInfluence_[i], 0.0f);
-                keepOutOfSheets(mesh, *grabBvh_, std::span(grabVerts_).subspan(begin, end - begin),
-                                std::span(grabStart_).subspan(begin, end - begin), grabDisp_, grabFirst_.data() + begin);
+                grabFrom_.resize(end - begin);
+                for (size_t i = begin; i < end; ++i) { // (a vertex a mirror's run took already goes on from where that left it)
+                    grabDisp_[i - begin] = (dm * grabWeights_[i]) * std::max(grabInfluence_[i], 0.0f);
+                    grabFrom_[i - begin] = grabFirst_[i] ? grabStart_[i] : mesh.positions[grabVerts_[i]];
+                }
+                keepOutOfSheets(mesh, *grabBvh_, std::span(grabVerts_).subspan(begin, end - begin), grabFrom_, grabDisp_);
             }
             poolFor(end - begin, [&](size_t b, size_t e) {
                 for (size_t i = begin + b; i < begin + e; ++i) {
                     const float k = grabInfluence_[i];
                     if (k <= 0.0f) continue;
                     const uint32_t v = grabVerts_[i];
-                    const glm::vec3 dk = grabKeepOut_ && grabFirst_[i] ? grabDisp_[i - begin] : (dm * grabWeights_[i]) * k;
+                    const glm::vec3 dk = grabKeepOut_ ? grabDisp_[i - begin] : (dm * grabWeights_[i]) * k;
                     if (grabFirst_[i]) {
                         mesh.positions[v] = grabStart_[i] + dk;
                         if (layered) target[v] = grabStartTarget_[i] + dk / weight;
@@ -3417,15 +3416,15 @@ void Sculptor::grabMove(Mesh& mesh, const glm::vec3& delta) {
 
 // Surface distance: a grab must not carry its surface through a sheet it doesn't move (the upper lip when the lower is pulled up
 // past it). Each vertex's move `disp` from `start` (the grab's, Move: from the press; Elastic Grab: this step's from where it
-// is) stops `grabGap_` short of the first triangle in its way that is a wall: all three corners obstacles (grabObstacle_ at
-// grabObstacleEpoch_: the vertices the brush's sphere holds that the surface does not reach from the grab point, the other lip;
-// they didn't move, the BVH has them where they were; smooth skin beside the patch is no wall, it is the surface pulled over). Where a neighbour's ray passes the sheet by, its
+// is) stops `grabGap_` short of the first triangle in its way that is a wall: none of its corners moves with a share of kGrabMoverShare or more (grabMover_ at
+// grabMoverEpoch_: see Sculpt.h; the other lip, the wall behind a lip, the skin beside the patch; the BVH has them where they were). Where a neighbour's ray passes the sheet by, its
 // stop would be a step in the move (the pinch): the distance a vertex may go is then at most its neighbour's plus
 // kGrabKeepSlope times the edge between them (a distance transform over the region, the edge as it was at `start`), so the
 // surface held back rises to the move that is free over a few edges and no edge grows more than about 1 + that slope times.
-// `skip` (nullable): vertices another copy moves too (a mirror's overlap) go on as they were.
+// The crest where the stop engages, one vertex's hit a hair nearer than its neighbours' (the other lip's rim is not flat), would
+// stand as a row of small teeth: the held-back distance also gives way half-way to its neighbours' mean, twice (never up).
 void Sculptor::keepOutOfSheets(const Mesh& mesh, const BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> start,
-                               std::span<glm::vec3> disp, const uint8_t* first) {
+                               std::span<glm::vec3> disp) {
     const size_t n = verts.size();
     std::vector<float>& allowed = grabAllowed_;
     allowed.resize(n);
@@ -3434,9 +3433,9 @@ void Sculptor::keepOutOfSheets(const Mesh& mesh, const BVH& bvh, std::span<const
         for (size_t i = b; i < e; ++i) {
             const float reach = glm::length(disp[i]);
             allowed[i] = reach;
-            if ((first && !first[i]) || !(reach > 1e-9f)) continue;
+            if (!(reach > 1e-9f)) continue;
             RayHit hit;
-            if (!bvh.raycastObstacles(mesh, start[i], disp[i] / reach, reach + grabGap_, grabObstacle_, grabObstacleEpoch_, hit)) continue;
+            if (!bvh.raycastAvoiding(mesh, start[i], disp[i] / reach, reach + grabGap_, grabMover_, grabMoverEpoch_, hit)) continue;
             allowed[i] = std::max(0.0f, hit.t - grabGap_);
             any.store(true, std::memory_order_relaxed);
         }
@@ -3457,6 +3456,21 @@ void Sculptor::keepOutOfSheets(const Mesh& mesh, const BVH& bvh, std::span<const
             const float nc = c + kGrabKeepSlope * glm::distance(start[i], start[j]);
             if (nc < allowed[j]) allowed[j] = nc, open.push({nc, j});
         }
+    }
+    thread_local std::vector<float> next;
+    for (int pass = 0; pass < 2; ++pass) {
+        next = allowed;
+        for (size_t i = 0; i < n; ++i) {
+            float sum = 0.0f;
+            int count = 0;
+            for (uint32_t w : mesh.neighbors(verts[i])) {
+                const uint32_t j = grabSlot_[w];
+                if (j >= n || verts[j] != w) continue;
+                sum += allowed[j], ++count;
+            }
+            if (count) next[i] = std::min(allowed[i], 0.5f * (allowed[i] + sum / float(count)));
+        }
+        allowed.swap(next);
     }
     for (size_t i = 0; i < n; ++i) {
         const float reach = glm::length(disp[i]);

@@ -205,7 +205,7 @@ void BVH::recomputeLeaf(const Mesh& mesh, Node& n) {
     for (uint32_t i = n.first; i < n.first + n.count; ++i) triLeaf_[triIndices_[i]] = static_cast<uint32_t>(&n - nodes_.data());
 }
 
-bool BVH::raycastObstacles(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, float maxT, const std::vector<uint32_t>& stamp,
+bool BVH::raycastAvoiding(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, float maxT, const std::vector<uint32_t>& stamp,
                           uint32_t epoch, RayHit& hit) const {
     if (nodes_.empty() || !(maxT > 0.0f)) return false;
     const bool skipHidden = mesh.hasHidden();
@@ -228,7 +228,7 @@ bool BVH::raycastObstacles(const Mesh& mesh, const glm::vec3& origin, const glm:
                 if (triIndices_[i] >= mesh.triangles.size()) continue;
                 if (skipHidden && mesh.triangleHidden(triIndices_[i])) continue;
                 const auto& t = mesh.triangles[triIndices_[i]];
-                if (stamp[t.x] != epoch || stamp[t.y] != epoch || stamp[t.z] != epoch) continue;
+                if (stamp[t.x] == epoch || stamp[t.y] == epoch || stamp[t.z] == epoch) continue;
                 float tt;
                 if (rayTriangleInclusive(origin, dir, mesh.positions[t.x], mesh.positions[t.y], mesh.positions[t.z], tt) && tt < best) {
                     best = tt;

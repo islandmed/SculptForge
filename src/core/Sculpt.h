@@ -214,7 +214,7 @@ void keepConnected(const Mesh& mesh, const glm::vec3& seed, std::vector<uint32_t
 // the distance stays as smooth as the surface, its slope at most 1 + kSurfaceTurnSlope.
 // `seedNormal`: the surface's facing at `seed` (its triangle's corner normals, blended at the point), zero when there is none.
 // Surface distance's grab keeps this share of the brush radius from a sheet it doesn't move (Sculptor::keepOutOfSheets).
-constexpr float kGrabGap = 0.01f, kGrabKeepSlope = 1.5f;
+constexpr float kGrabGap = 0.01f, kGrabKeepSlope = 1.5f, kGrabMoverShare = 0.005f;
 constexpr float kSurfaceEdgeBias = 1.155f;
 constexpr float kSurfaceFold = 0.3f, kSurfaceTurnSlope = 4.0f, kSurfaceTurnSpan = 0.15f;
 void keepWithinSurface(const Mesh& mesh, const glm::vec3& seed, float limit, std::vector<uint32_t>& verts, ConnectedScratch& scratch,
@@ -863,24 +863,24 @@ private:
     std::vector<glm::vec3> grabStart_, grabStartTarget_;
     std::vector<float> grabInfluence_;
     std::vector<uint8_t> grabFirst_;
-    // Surface distance's grab keeps out of the sheets it does not move (grabMove, keepOutOfSheets): the BVH, the obstacles' stamp (a
-    // vertex of a sheet that lies within the brush's sphere but is not reached along the surface: grabObstacle_[v] == grabObstacleEpoch_),
-    // the gap kept, and the slot of a vertex in the run being limited.
+    // Surface distance's grab keeps out of the sheets it does not move (grabMove, keepOutOfSheets): the BVH, the stamp of the vertices
+    // that move with a share of kGrabMoverShare or more (grabMover_[v] == grabMoverEpoch_; a triangle none of whose corners is one
+    // is a wall: the other lip, the wall behind a lip, the skin the pulled surface would stand through), the gap kept, and the slot
+    // of a vertex in the run being limited.
     const BVH* grabBvh_ = nullptr;
     bool grabKeepOut_ = false;
-    std::vector<uint32_t> grabObstacle_, grabSlot_;
-    uint32_t grabObstacleEpoch_ = 0;
+    std::vector<uint32_t> grabMover_, grabSlot_;
+    uint32_t grabMoverEpoch_ = 0;
     float grabGap_ = 0.0f;
     std::vector<float> grabAllowed_;
-    std::vector<uint32_t> grabSphere_, grabCut_;
-    std::vector<glm::vec3> grabDisp_;
+    std::vector<glm::vec3> grabDisp_, grabFrom_;
     std::vector<float> grabSurface_; // beginGrab, Surface distance: each region vertex's distance along the surface from the grab point
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);
     void keepOutOfSheets(const Mesh& mesh, const BVH& bvh, std::span<const uint32_t> verts, std::span<const glm::vec3> start,
-                         std::span<glm::vec3> disp, const uint8_t* first = nullptr);
+                         std::span<glm::vec3> disp);
 
     // Accumulate off (DabParams::accumulate): where each vertex stood when this stroke first reached it (capStamp_ = the stroke that
     // wrote it) and the largest single-dab move it has had since; the stroke keeps it within that of its start. Freed by endStroke.

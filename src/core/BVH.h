@@ -27,10 +27,10 @@ public:
     void build(const Mesh& mesh);
     // Nearest hit along the ray; hidden triangles (Mesh::hidden) are skipped.
     bool raycast(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, RayHit& hit) const;
-    // Nearest hit within `maxT` along the ray (dir unit length) among the triangles whose three corners all have stamp[v] == epoch
-    // (the obstacles of a grab: the sheets near in space but far along the surface); hidden triangles are skipped.
-    bool raycastObstacles(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, float maxT, const std::vector<uint32_t>& stamp,
-                          uint32_t epoch, RayHit& hit) const;
+    // Nearest hit within `maxT` along the ray (dir unit length) among the triangles none of whose corners has stamp[v] == epoch (a
+    // grab's movers: what it moves is no wall for itself); hidden triangles are skipped.
+    bool raycastAvoiding(const Mesh& mesh, const glm::vec3& origin, const glm::vec3& dir, float maxT, const std::vector<uint32_t>& stamp,
+                         uint32_t epoch, RayHit& hit) const;
     // Appends every vertex within `radius` of `center` to `out` (cleared first), in increasing index order.
     // Ignores visibility; brushes use sf::brushVertices, which filters hidden ones.
     void queryVertices(const Mesh& mesh, const glm::vec3& center, float radius, std::vector<uint32_t>& out) const;
