@@ -477,6 +477,9 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
     };
     // (a crease sealed by the wall closing: see the sign pass in Voxel.cpp)
     constexpr float kSealed = 2.5f, kHug = 2.0f, kBack = -0.3f, kProbe = 2.5f, kGap = 1.25f; // (as in Voxel.cpp)
+    const float overlapReach = glm::length(glm::vec3(g.dims)) * cell; // (ShellOverlap: Parts merged while their shells overlap; as far as the grid goes)
+    ShellOverlap overlap;
+    overlap.build(sided);
     std::atomic<size_t> opened{0};
     poolFor(stored, [&](size_t b, size_t e) {
         size_t openedHere = 0;
@@ -509,7 +512,8 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                         }
                     }
                 }
-                inside = buried || glm::dot(p - onSurface, nrm) < 0.0f;
+                inside = buried || glm::dot(p - onSurface, nrm) < 0.0f ||
+                         (len > 0.0f && overlap.active() && overlap.insideAnotherShell(p, nrm / len, uint32_t(nearest[i]), overlapReach));
                 openedHere += sealed && !inside;
             }
             if (inside) flags[i] |= kInside;

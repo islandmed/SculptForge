@@ -4,6 +4,7 @@
 // The voxel remesh's grid steps above resolution 512 (core/VoxelSparse.cpp), shared helpers with core/Voxel.cpp.
 #pragma once
 
+#include "core/SurfaceQuery.h"
 #include "core/Voxel.h"
 
 #include <functional>
@@ -31,6 +32,26 @@ struct CreaseReport {
 // Which side of triangle `t` the point `p` is on, by the triangle's own plane at the point on it nearest to `p`: > 0 outside
 // (the side its normal points to), < 0 inside.
 float sideOfTriangle(const Mesh& mesh, uint32_t t, const glm::vec3& p);
+// Parts merged while their shells overlap (a shoulder pushed into a chest, a nudged duplicate) are several closed shells in one
+// mesh. The nearest triangle's side only says which side of ITS shell a sample is on: a sample just outside one shell can be
+// inside another, and where the other shell's surface is within a few cells the buried-surface probe (the sign pass) misses it,
+// so the sample came out outside: pits and pepper along the crossing. This finds those samples: the shells (connected pieces)
+// (closed ones) whose boxes overlap another's are marked, and for a sample whose nearest triangle is on one of them a short ray out along
+// that triangle's normal says whether it leaves a shell it is inside (a back face met with no front face of the same shell
+// before it). Nothing is built, and every query is false, for a mesh whose pieces don't overlap (the usual one Part).
+class ShellOverlap {
+public:
+    void build(const Mesh& mesh);
+    bool active() const { return !piece_.empty(); }
+    // `p` is outside triangle `t`'s shell (side > 0), `n` that triangle's unit normal, `reach` how far to look (world units).
+    bool insideAnotherShell(const glm::vec3& p, const glm::vec3& n, uint32_t t, float reach) const;
+
+private:
+    TriangleBVH bvh_;
+    std::vector<uint32_t> piece_;      // per triangle: its connected piece (empty: no piece's box overlaps another's)
+    std::vector<uint8_t> overlapped_;  // per piece: it is closed and its box overlaps another closed piece's
+    std::vector<uint8_t> live_;        // per piece: closed (a shell; an open patch has no inside, its hits are ignored)
+};
 // A scan's flipped patches (triangles facing into the solid with the outside right behind them) turned around, so the sign
 // test reads their side the right way; without it the surface there follows the voxels (stair steps, Fenix 0.15.4).
 // `solidAt` (grid sample, any): 1 solid, 0 outside, -1 off the grid. Fills `oriented` (positions and triangles) and returns
