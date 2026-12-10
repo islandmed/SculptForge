@@ -44,6 +44,12 @@ Mesh makeTwoSpheres(int level = 2) {
     return m;
 }
 
+bool groupExistsIn(const Mesh& m, uint32_t group) {
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        if (m.facegroupAt(t) == group) return true;
+    return false;
+}
+
 size_t hiddenCount(const Mesh& m) {
     size_t n = 0;
     for (uint32_t t = 0; t < m.triangleCount(); ++t) n += m.triangleHidden(t) ? 1 : 0;
@@ -64,7 +70,8 @@ TEST(facegroup_commands_registered) {
     CommandRegistry reg;
     for (const char* name : {"facegroup_auto_by_normals", "facegroup_by_connectivity", "facegroup_from_mask",
                              "facegroup_clear", "facegroup_merge_visible", "hide_facegroup", "isolate_facegroup",
-                             "show_all", "invert_visibility", "hide_rect", "hide_lasso", "delete_hidden", "facegroup_uv"})
+                             "show_all", "invert_visibility", "hide_rect", "hide_lasso", "delete_hidden", "facegroup_uv",
+                             "facegroup_grow_visible", "facegroup_shrink_visible", "facegroup_reroll", "duplicate_unmasked"})
         CHECK(reg.find(name) != nullptr);
     CHECK(reg.toolSchemaJson().find("\"isolate_facegroup\"") != std::string::npos);
 }
@@ -216,6 +223,103 @@ TEST(facegroup_from_mask) {
     CHECK(d.mesh.hasMask()); // the mask itself is left alone
 }
 
+// Ctrl+W pressed again re-rolls the colour of the group it made (a colour comes from the group id): the same triangles
+// under a fresh id, one undo step each way, and the other groups stay as they were.
+TEST(facegroup_reroll_colour) {
+    Document d = makeDoc(makeIcosphere(3));
+    CommandRegistry reg;
+    d.mesh.ensureMask();
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = d.mesh.positions[v].y > 0.0f ? 1.0f : 0.0f;
+    CHECK(reg.execute(d, "facegroup_from_mask").ok);
+    const std::vector<uint32_t> before = d.mesh.facegroups;
+    const uint32_t made = 1;
+    CHECK(groupExistsIn(d.mesh, made) && !groupExistsIn(d.mesh, 2));
+    CHECK(!reg.execute(d, "facegroup_reroll", {{"group", 77.0}}).ok); // no such group
+    const size_t depth = d.undo.undoCount();
+    CHECK(reg.execute(d, "facegroup_reroll", {{"group", double(made)}}).ok);
+    CHECK(d.undo.undoCount() == depth + 1); // one undo step
+    CHECK(!groupExistsIn(d.mesh, made) && groupExistsIn(d.mesh, 2));
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) // the same triangles, a new id; the rest untouched
+        CHECK(d.mesh.facegroupAt(t) == (before[t] == made ? 2u : before[t]));
+    CHECK(reg.execute(d, "facegroup_reroll", {{"group", 2.0}}).ok && groupExistsIn(d.mesh, 3)); // and again: another id
+    CHECK(reg.execute(d, "undo").ok && reg.execute(d, "undo").ok);
+    CHECK(d.mesh.facegroups == before);
+    CHECK(reg.execute(d, "redo").ok && groupExistsIn(d.mesh, 2));
+}
+
+// The Gizmo's Ctrl+drag copy: the unmasked part is copied into the same mesh as a loose shell in a new face group; the
+// originals are fully masked and untouched, the copy is unmasked, and a Gizmo drag then moves the copy alone.
+TEST(duplicate_unmasked_copies_inside_the_part) {
+    Document d = makeDoc(makeIcosphere(4));
+    CommandRegistry reg;
+    d.mesh.ensureMask();
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = d.mesh.positions[v].y < -0.2f ? 1.0f : 0.0f;
+    const Mesh before = d.mesh;
+    const std::vector<uint32_t> masked = trianglesFromMask(before);
+    const size_t unmasked = before.triangleCount() - masked.size();
+    CHECK(unmasked > 0 && !masked.empty());
+    CHECK(reg.execute(d, "duplicate_unmasked").ok);
+    const Mesh& m = d.mesh;
+    CHECK(m.triangleCount() == before.triangleCount() + unmasked);
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        for (int k = 0; k < 3; ++k) CHECK(m.triangles[t][k] < m.vertexCount());
+    // The originals: same points, same triangles, same groups; every vertex of a copied triangle is fully masked now.
+    for (size_t v = 0; v < before.vertexCount(); ++v) CHECK(m.positions[v] == before.positions[v]);
+    for (uint32_t t = 0; t < before.triangleCount(); ++t)
+        CHECK(m.triangles[t] == before.triangles[t] && m.facegroupAt(t) == before.facegroupAt(t));
+    std::set<uint32_t> copiedVerts;
+    for (uint32_t t = before.triangleCount(); t < m.triangleCount(); ++t) {
+        CHECK(m.facegroupAt(t) == 1u); // a new face group of its own
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t v = m.triangles[t][k];
+            CHECK(v >= before.vertexCount()); // its own vertices: a loose shell
+            CHECK(m.maskAt(v) == 0.0f);
+            copiedVerts.insert(v);
+        }
+    }
+    CHECK(copiedVerts.size() == m.vertexCount() - before.vertexCount());
+    for (uint32_t t = 0; t < before.triangleCount(); ++t) {
+        const bool inCopy = std::find(masked.begin(), masked.end(), t) == masked.end();
+        if (inCopy)
+            for (int k = 0; k < 3; ++k) CHECK(m.maskAt(before.triangles[t][k]) == 1.0f);
+    }
+    // Dragging what is unmasked now moves the copy and leaves every original point where it was.
+    const Mesh copied = d.mesh;
+    CHECK(reg.execute(d, "transform", {{"translate", std::string("0,0,2")}}).ok);
+    for (size_t v = 0; v < before.vertexCount(); ++v) CHECK(d.mesh.positions[v] == before.positions[v]);
+    for (uint32_t v : copiedVerts) CHECK(std::abs(d.mesh.positions[v].z - copied.positions[v].z - 2.0f) < 1e-5f);
+    // One undo step each: the move, then the copy (back to the exact mesh and mask).
+    CHECK(reg.execute(d, "undo").ok && reg.execute(d, "undo").ok);
+    CHECK(d.mesh.triangleCount() == before.triangleCount() && d.mesh.vertexCount() == before.vertexCount());
+    CHECK(d.mesh.mask == before.mask && d.mesh.facegroups == before.facegroups);
+    CHECK(reg.execute(d, "redo").ok && d.mesh.triangleCount() == before.triangleCount() + unmasked);
+}
+
+TEST(duplicate_unmasked_whole_part_and_refusals) {
+    Document d = makeDoc(makeIcosphere(3));
+    CommandRegistry reg;
+    const size_t tris = d.mesh.triangleCount();
+    CHECK(reg.execute(d, "duplicate_unmasked").ok); // nothing masked: the whole Part is copied
+    CHECK(d.mesh.triangleCount() == 2 * tris);
+    CHECK(d.mesh.maskAt(0) == 1.0f && d.mesh.maskAt(uint32_t(d.mesh.vertexCount() - 1)) == 0.0f);
+    CHECK(reg.execute(d, "mask_all").ok);
+    CHECK(!reg.execute(d, "duplicate_unmasked").ok); // everything masked: nothing to copy
+    CHECK(d.mesh.triangleCount() == 2 * tris);
+    // Hidden triangles are not copied.
+    Document h = makeDoc(makeIcosphere(3));
+    h.mesh.ensureHidden();
+    size_t visible = 0;
+    for (uint32_t t = 0; t < h.mesh.triangleCount(); ++t) {
+        h.mesh.hidden[t] = centroid(h.mesh, t).y > 0.0f ? 1 : 0;
+        visible += h.mesh.hidden[t] ? 0 : 1;
+    }
+    const size_t all = h.mesh.triangleCount();
+    CHECK(visible > 0 && visible < all);
+    CHECK(reg.execute(h, "duplicate_unmasked").ok);
+    CHECK(h.mesh.triangleCount() == all + visible);
+    for (uint32_t t = all; t < h.mesh.triangleCount(); ++t) CHECK(!h.mesh.triangleHidden(t));
+}
+
 // The From Mask preview draws trianglesFromMask: it is exactly the set From Mask regroups (the shared rule), on a sharpened
 // mask, with part of the mesh hidden, and nothing for an unmasked mesh.
 TEST(facegroup_from_mask_preview_list_is_what_it_takes) {
@@ -318,6 +422,85 @@ TEST(facegroup_from_mask_keeps_quads_whole) {
         wrong += (sum >= 0.5f * float(corners.size())) != (d.mesh.facegroupAt(t) == id) ? 1 : 0;
     }
     CHECK(wrong == 0);
+}
+
+// Grow / shrink what is shown by whole neighbouring face groups: on a cube (a group a side) isolate one side, grow to the
+// four around it, then the opposite one; shrink takes each ring back; every press is one undo step and what is shown is
+// always whole groups.
+TEST(facegroup_grow_shrink_visible_by_groups) {
+    Document d = makeDoc(makeCube());
+    CommandRegistry reg;
+    CHECK(!reg.execute(d, "facegroup_grow_visible").ok && !reg.execute(d, "facegroup_shrink_visible").ok); // nothing hidden
+    CHECK(reg.execute(d, "facegroup_auto_by_normals", {{"angle", 30.0}}).ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 6);
+    const uint32_t side = d.mesh.facegroupAt(0);
+    CHECK(reg.execute(d, "isolate_facegroup", {{"group", double(side)}}).ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 1);
+    auto wholeGroups = [&] { // no group is partly shown
+        std::set<uint32_t> shown, hidden;
+        for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) (d.mesh.triangleHidden(t) ? hidden : shown).insert(d.mesh.facegroupAt(t));
+        for (uint32_t g : shown) if (hidden.count(g)) return false;
+        return true;
+    };
+    CHECK(!reg.execute(d, "facegroup_shrink_visible").ok); // the only shown group touches the hidden: would hide everything
+    const size_t depth = d.undo.undoCount();
+    CHECK(reg.execute(d, "facegroup_grow_visible").ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 5 && wholeGroups() && d.undo.undoCount() == depth + 1);
+    CHECK(reg.execute(d, "facegroup_grow_visible").ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 6 && !d.mesh.hasHidden());
+    CHECK(!reg.execute(d, "facegroup_grow_visible").ok); // nothing hidden left
+    CHECK(reg.execute(d, "undo").ok && visibleFaceGroupCount(d.mesh) == 5);
+    CHECK(reg.execute(d, "facegroup_shrink_visible").ok); // the four around touch the hidden opposite side; the first side doesn't
+    CHECK(visibleFaceGroupCount(d.mesh) == 1 && wholeGroups() && !d.mesh.triangleHidden(0));
+    CHECK(reg.execute(d, "undo").ok && visibleFaceGroupCount(d.mesh) == 5);
+}
+
+// Invariant: the hide / keep shapes (Select Lasso, Rectangle) judge a quad as a whole, so the border never cuts one along its
+// diagonal: both triangles of every quad share the decision (hide and keep, with symmetry too), and the decision is the
+// quad's centre (its four distinct corners), as From Mask takes a quad by its corners.
+TEST(visibility_lasso_keeps_quads_whole_invariant) {
+    CommandRegistry reg;
+    const std::string tilted = "-0.9 -0.3  0.2 -0.8  0.85 0.15  0.1 0.9  -0.7 0.55";
+    for (bool inside : {false, true}) {
+        for (const char* tool : {"hide_lasso", "hide_rect"}) {
+            Document d = makeDoc(makeQuadSphere(16));
+            CHECK(d.mesh.hasQuads());
+            const bool lasso = std::string(tool) == "hide_lasso";
+            Args args = lasso ? Args{{"points", tilted}, {"inside", inside}}
+                              : Args{{"x0", -0.55}, {"y0", -0.4}, {"x1", 0.6}, {"y1", 0.7}, {"inside", inside}};
+            CHECK(reg.execute(d, tool, args).ok);
+            int pairs = 0, split = 0, wrong = 0;
+            const AABB b = d.mesh.bounds();
+            for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+                const uint32_t u = d.mesh.quadPartners[t];
+                if (u == Mesh::kNoQuad || u < t) continue;
+                ++pairs;
+                split += d.mesh.triangleHidden(t) != d.mesh.triangleHidden(u) ? 1 : 0;
+                std::set<uint32_t> corners;
+                for (uint32_t k : {t, u})
+                    for (uint32_t v : {d.mesh.triangles[k].x, d.mesh.triangles[k].y, d.mesh.triangles[k].z}) corners.insert(v);
+                glm::vec3 c(0.0f);
+                for (uint32_t v : corners) c += d.mesh.positions[v];
+                c /= float(corners.size());
+                const glm::vec2 n = (glm::vec2(c) - glm::vec2(b.center())) / (glm::vec2(b.extent()) * 0.5f);
+                if (!lasso) { // (the rectangle's edges: skip a centre within rounding of one)
+                    const float e = std::min({std::abs(n.x + 0.55f), std::abs(n.x - 0.6f), std::abs(n.y + 0.4f), std::abs(n.y - 0.7f)});
+                    if (e < 1e-3f) continue;
+                    const bool in = n.x >= -0.55f && n.x <= 0.6f && n.y >= -0.4f && n.y <= 0.7f;
+                    wrong += d.mesh.triangleHidden(t) != (in == inside) ? 1 : 0;
+                }
+            }
+            CHECK(pairs > 0 && hiddenCount(d.mesh) > 0 && hiddenCount(d.mesh) < d.mesh.triangleCount());
+            CHECK(split == 0);
+            CHECK(wrong == 0);
+        }
+    }
+    // A quad with one half already hidden is judged by its visible half alone, and nothing hidden comes back.
+    Document d = makeDoc(makeQuadSphere(16));
+    d.mesh.ensureHidden();
+    d.mesh.hidden[0] = 1;
+    CHECK(reg.execute(d, "hide_lasso", {{"points", tilted}}).ok);
+    CHECK(d.mesh.triangleHidden(0));
 }
 
 // A quad with one half hidden: the visible half still decides (alone), whichever half is the lower triangle.

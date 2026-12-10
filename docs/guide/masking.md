@@ -134,7 +134,7 @@ mask shape is picked:
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | Clear Mask |
 | <kbd>Ctrl</kbd>+<kbd>I</kbd> | Invert Mask |
 | <kbd>Ctrl</kbd>+<kbd>H</kbd> | Show or hide the mask's shading (View Mask) |
-| <kbd>Ctrl</kbd>+<kbd>W</kbd> | Group from Mask: the masked part becomes a new face group and the mask is cleared (see [Face Groups](face-groups.md)) |
+| <kbd>Ctrl</kbd>+<kbd>W</kbd> | Group from Mask: the masked part becomes a new face group and the mask is cleared; press it again for another colour of that group (see [Face Groups](face-groups.md)) |
 
 A drag starts after the cursor moves a few pixels, so a slightly shaky click still inverts. With **Lasso Mask**
 or **Rectangle Mask**, a <kbd>Ctrl</kbd> + drag on the background draws that shape; to clear the mask, draw it away

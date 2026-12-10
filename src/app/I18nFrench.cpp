@@ -1925,6 +1925,14 @@ constexpr Entry kFrench[] = {
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "Faites de la Pièce sous le pointeur celle que vous sculptez, sans déplacer la vue (chaque Pièce "
      "conserve son masque). La même touche que dans Blender; Préférences > Raccourcis la modifie."},
+    {"Duplicate folder", "Dupliquer le dossier"},
+    {"Duplicate on drag", "Dupliquer en glissant"},
+    {"Duplicate together", "Dupliquer ensemble"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "Chaque glissement d'une poignée copie d'abord la partie non masquée dans la Pièce (un nouveau groupe de faces ; l'original reste en place, masqué) et déplace la copie. Ctrl+glisser une poignée fait la même chose une fois, sans cet interrupteur."},
+    {"Grow by groups", "Étendre par groupes"},
+    {"Shrink by groups", "Réduire par groupes"},
+    {"Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). One undo step.", "Affiche les groupes de faces entiers voisins de la partie affichée, un anneau par clic (isolez un groupe, puis étendez à ses voisins). Une étape d'annulation."},
+    {"Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). One undo step.", "Masque les groupes de faces affichés qui touchent la partie masquée, un anneau par clic (annule ce qu'Étendre par groupes a ajouté). Une étape d'annulation."},
     {"Duplicate Part", "Dupliquer la Pièce"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",

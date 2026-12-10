@@ -79,6 +79,17 @@ head and invert it with <kbd>Ctrl</kbd>+click on the background), then drag.
 
 Turn **Mask** off in the Gizmo panel to move the whole Part whatever the mask.
 
+### Copying a piece inside the Part
+
+<kbd>Ctrl</kbd>+drag a handle to copy before you move. The unmasked part (everything, when nothing is masked) is copied
+inside the same Part as a loose shell in a **new face group**; the original stays where it was and is masked, and the
+copy stays active, so the drag moves the copy. It is a good way to block out repeated pieces (a row of teeth, plates,
+a second horn) without a Part for each. A click that moves nothing makes no copy, and each copy and move is its own undo
+step. Turn on **Duplicate on drag** in the Gizmo panel to copy on every drag instead, for a pen or a finger.
+
+A Part with subdivision levels, paint layers, a Tube, Forge Spheres or a rig can't be copied this way (use **Duplicate**
+in the Parts list); a Part in a linked copy group neither. Script: `duplicate_unmasked`.
+
 ## Posing a limb
 
 1. Mask what should stay: for an arm, everything but the arm (<kbd>Ctrl</kbd>+paint, or **Lasso Mask**).

@@ -204,6 +204,8 @@ You can also add files as Parts from elsewhere:
 > **Duplicate Part**) copies the active Part with its layers and attributes, numbers it (`Head` becomes `Head.01`,
 > then `Head.02`; a copy of a copy counts on from the same name) and puts it right under the original. Use it to keep a
 > safe copy before a destructive step such as a remesh.
+> To copy several Parts at once, <kbd>Ctrl</kbd>+click them in the list (or right-click a Part > **Duplicate together**,
+> for touch and pen) and press **Duplicate**: each copy lands right under its source.
 > **Linked Duplicate** instead makes a copy that shares the mesh and changes with it (rivets, legs, columns); see
 > [Linked Duplicates](linked-duplicates.md).
 
@@ -240,6 +242,7 @@ together.
 | Rename it | Double-click the header (or right-click > **Rename**) |
 | Hide or show all its Parts | Click the eye on the header |
 | Move, turn or scale it | Right-click the header > **Move with the gizmo** |
+| Copy it | Right-click the header > **Duplicate folder**: its Parts are copied, in the same order, into a new folder named after it (`Eyes` becomes `Eyes 2`), right below the original |
 | Remove it | Right-click the header > **Remove folder (keep its Parts)** |
 
 A Part that joins a folder moves to just below the folder's last Part, so a folder's Parts stay together. When the
@@ -618,7 +621,7 @@ used.
 | `part_select index=1` | Make a Part active |
 | `part_append type=cube` | Add a primitive (`sphere`, `cube`, `plane`, `cylinder`, `cone`, `torus`, `capsule`, `pipe`, `icosphere`, `quadsphere`); `path=` adds a file; `size=` (0.05-2, default 0.35); `low_poly=true` for the Polygon-mode cage; `segments=`, `rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=` |
 | `part_primitive segments=16` | Change a fresh primitive's settings and rebuild it (`rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=`, `axis=x|y|z`, `preset=lowpoly` or `dense`; `info=true` reports them) |
-| `part_duplicate` | Copy a Part |
+| `part_duplicate` | Copy a Part (or `index=` / `name=`); `indices=1,3,4` copies several at once, `folder=Eyes` a whole folder into a new one |
 | `part_duplicate_linked` / `part_make_unique` | A [linked copy](linked-duplicates.md) sharing the mesh / break the link |
 | `part_array count=8 rule=radial` / `part_array_apply` / `part_array_remove` | An [array](linked-duplicates.md#arrays) of live copies (radial, linear, grid, spiral) / make them Parts (`merge=true`: one mesh) / take it away |
 | `part_delete name=Helmet` | Delete a Part |

@@ -1521,6 +1521,14 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). "
      "The same key as Blender's; Preferences > Hotkeys changes it.",
      "将指针下的部件设为当前雕刻的部件，视图不动（每个部件保留各自的遮罩）。与 Blender 的按键相同；可在“偏好设置 > 快捷键”中更改。"},
+    {"Duplicate folder", "复制文件夹"},
+    {"Duplicate on drag", "拖动时复制"},
+    {"Duplicate together", "一并复制"},
+    {"Each drag of a handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a handle does the same once, without this switch.", "每次拖动控制点时，先在部件内复制未遮罩的部分（新的面组；原件留在原处并被遮罩），再移动副本。按住 Ctrl 拖动控制点可只做一次，不需要此开关。"},
+    {"Grow by groups", "按组扩大"},
+    {"Shrink by groups", "按组缩小"},
+    {"Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). One undo step.", "显示与可见部分相邻的完整面组，每按一次扩大一圈（先单独显示一个组，再向邻近组扩大）。算一个撤销步骤。"},
+    {"Hide the shown face groups that touch the hidden part, one ring a press (takes back what Grow by groups added). One undo step.", "隐藏与隐藏部分相接的可见面组，每按一次缩小一圈（还原“按组扩大”加入的部分）。算一个撤销步骤。"},
     {"Duplicate Part", "复制部件"},
     {"Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's "
      "right-click menu).",
