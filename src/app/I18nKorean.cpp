@@ -1023,6 +1023,7 @@ constexpr Entry kKorean[] = {
     {"Smaller", "더 작게"},
     {"Larger", "더 크게"},
     {"The size of text and buttons, the same as Preferences > Interface > UI scale.", "텍스트와 버튼의 크기입니다. 환경설정 > 인터페이스 > UI 배율과 같습니다."},
+    {"Tap to show the tools", "탭하여 도구 보기"},
     {"UI scale", "UI 배율"},
     {"Automatic", "자동"},
     {"Rotation", "회전"},

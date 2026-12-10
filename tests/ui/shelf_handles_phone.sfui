@@ -1,0 +1,27 @@
+# A new install on a phone (1080x2400 px, 360 logical px at 300 %): the left shelf and the right rail start folded, the brush row
+# stays, and a pill with a chevron on each canvas edge brings a shelf back (a one-time bubble says so). The model keeps nearly the
+# whole width; a tap on the pill opens the shelf OVER the canvas (it keeps its width); the shelf's own tab folds it again.
+run new_sphere subdivisions=3
+touch_display 1080 2400 300 fresh
+ui_scale auto
+wait_idle 30
+expect_value shelves_hidden == 6
+expect "##shelfhandle.left"
+expect "##shelfhandle.right"
+expect_value shelf_tab_long_px >= 44
+expect_value canvas_area_pct >= 70
+expect_value handle_hint_seen == 0
+shot folded_hint
+remember canvas_width cw0
+touch_tap "##shelfhandle.left"
+wait_idle 30
+expect_value shelves_hidden == 4
+expect_value left_shelf_width > 0
+expect_value canvas_width == $cw0
+expect_value handle_hint_seen == 1
+expect "##shelftab.left"
+shot left_open_overlay
+touch_tap "##shelftab.left"
+wait_idle 30
+expect_value shelves_hidden == 6
+shot folded_again

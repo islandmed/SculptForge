@@ -1435,6 +1435,7 @@ constexpr Entry kJapanese[] = {
      "大きく"},
     {"The size of text and buttons, the same as Preferences > Interface > UI scale.",
      "文字とボタンのサイズです。環境設定 > インターフェース > UIスケールと同じです。"},
+    {"Tap to show the tools", "タップしてツールを表示"},
     {"UI scale",
      "UIスケール"},
     {"Automatic",

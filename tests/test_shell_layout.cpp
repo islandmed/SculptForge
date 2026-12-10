@@ -742,3 +742,48 @@ TEST(shell_upright_sheet_is_short_and_its_content_is_a_block) {
     const float wide = g.rightTray.w - shell::kSheetContentMaxW * 1.5f; // what the block leaves free, split in two as padding
     CHECK(wide > 0.0f && wide * 0.5f >= 6.0f * 1.5f);
 }
+
+// Collapse tabs (owner 12-09, "people can SEE that they can collapse the menus"): every shown shelf has a finger-sized tab on its inner
+// edge over the canvas, a folded one has the pill on the canvas edge in the same place, on every window size and mirrored when left handed.
+TEST(shell_every_shown_shelf_has_a_collapse_tab) {
+    for (const bool lefty : {false, true}) {
+        for (const float s : {1.0f, 1.5f, 3.0f}) {
+            UiLayout l = standardLayout();
+            l.leftHanded = lefty;
+            const float W = s == 3.0f ? 1080.0f : 1600.0f * s, H = s == 3.0f ? 2400.0f : 960.0f * s;
+            const ShellGeometry g = computeShell(l, W, H, s);
+            for (int k = 0; k < 4; ++k) {
+                const CanvasRect& t = g.shelfTab[k];
+                CHECK(t.w > 0.0f && t.h > 0.0f);
+                CHECK(std::max(t.w, t.h) >= shell::kShelfTabLong * s * 0.5f - 0.01f); // along the edge: a finger's length
+                CHECK(std::min(t.w, t.h) >= shell::kShelfTabThick * s - 0.01f);
+                CHECK(t.x >= -0.01f && t.x + t.w <= W + 0.01f && t.y >= 0.0f && t.y + t.h <= H + 0.01f); // on screen
+                CHECK(g.shelfHandle[k].w == 0.0f);                                                      // (not folded)
+            }
+            l.shelvesHidden = 2 | 4; // fold the sides: their pills take the canvas edges, the tabs go
+            const ShellGeometry f = computeShell(l, W, H, s);
+            CHECK(f.shelfTab[1].w == 0.0f && f.shelfTab[2].w == 0.0f && f.shelfTab[0].w > 0.0f && f.shelfTab[3].w > 0.0f);
+            CHECK(f.shelfHandle[1].w > 0.0f && f.shelfHandle[2].w > 0.0f);
+            CHECK(f.canvas.w > g.canvas.w);
+        }
+    }
+}
+
+// A narrow touch window (a phone, an upright tablet): the side shelves lie over the 3D view, which keeps its whole width when one opens.
+TEST(shell_side_shelves_overlay_the_canvas_on_a_narrow_touch_window) {
+    UiLayout l = standardLayout();
+    ShellMetrics m;
+    m.overlaySides = true;
+    const ShellGeometry open = computeShell(l, 1080, 2400, 3.0f, 0.0f, m);
+    CHECK(open.narrow && open.overlaySides && open.leftShelf.w > 0.0f && open.rightShelf.w > 0.0f);
+    l.shelvesHidden = 2 | 4;
+    const ShellGeometry folded = computeShell(l, 1080, 2400, 3.0f, 0.0f, m);
+    CHECK(near(open.canvas.w, folded.canvas.w) && near(open.canvas.x, folded.canvas.x)); // (no jump when a shelf opens)
+    CHECK(open.canvas.x < open.leftShelf.x + open.leftShelf.w); // the shelf is over the canvas
+    m.overlaySides = false;
+    const ShellGeometry docked = computeShell(standardLayout(), 1080, 2400, 3.0f, 0.0f, m);
+    CHECK(docked.canvas.w < open.canvas.w); // (a desktop: docked, the canvas gives the width up)
+    ShellMetrics wide;
+    wide.overlaySides = true;
+    CHECK(!computeShell(standardLayout(), 2360, 1640, 1.0f, 0.0f, wide).overlaySides); // (a wide window docks its shelves)
+}

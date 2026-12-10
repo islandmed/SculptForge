@@ -1506,6 +1506,15 @@ void App::drawShell() {
         applyLook();
     }
     shell_ = computeShell(layout_, vp->Size.x, vp->Size.y, uiScale_, topInset(), shellMetrics());
+    if (touchShelfDefaultsPending_) { // a new install on a phone (short side under 480 logical px): the model gets the room, the pills bring the shelves back
+        touchShelfDefaultsPending_ = false;
+        if (std::min(vp->Size.x, vp->Size.y) / uiScale_ < shell::kPhoneShortSide) {
+            layout_.shelvesHidden |= vp->Size.x > vp->Size.y ? 15 : 6; // held sideways every shelf, upright the two sides (the brush row stays)
+            noteLayoutChanged();
+            updateCameraAspect();
+            shell_ = computeShell(layout_, vp->Size.x, vp->Size.y, uiScale_, topInset(), shellMetrics());
+        }
+    }
     {
         const ImVec2 m = ImGui::GetIO().MousePos;
         g_focus = {};
@@ -2160,6 +2169,7 @@ ShellMetrics App::shellMetrics() const {
         m.bare = cleanView_;
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
+        m.overlaySides = touchLayout();
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         return m;
     }
@@ -2167,6 +2177,7 @@ ShellMetrics App::shellMetrics() const {
     m.bare = cleanView_;
     m.benchBarH = benchBarHeight();
     m.bottomInset = homeIndicatorInset();
+    m.overlaySides = touchLayout();
     if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
@@ -3406,15 +3417,19 @@ void App::setShelfHidden(int shelf, bool hidden) {
     updateCameraAspect();
 }
 
-// A small tab on the canvas edge for each shelf Tab hid: click or tap it to bring that shelf back (pen and touch have no Tab).
-// It sits over the canvas edge only, and only while its shelf is hidden.
+// A tab on every shelf, always on screen (owner 12-09, "people should SEE that they can collapse the menus"): on a shown shelf's inner edge
+// it folds the shelf with one tap; once folded, the same pill sits on the canvas edge in an accent colour and brings it back (pen and
+// touch have no Tab). The first time a left shelf is folded away a one-time bubble says what the pill does.
 void App::drawShelfHandles() {
     static const char* const kLabels[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
-    static const char* const kIds[] = {"##shelfhandle.top", "##shelfhandle.left", "##shelfhandle.right", "##shelfhandle.bottom"};
+    static const char* const kFoldedIds[] = {"##shelfhandle.top", "##shelfhandle.left", "##shelfhandle.right", "##shelfhandle.bottom"};
+    static const char* const kShownIds[] = {"##shelftab.top", "##shelftab.left", "##shelftab.right", "##shelftab.bottom"};
     static const char* const kWindows[] = {"##ShelfHandleTop", "##ShelfHandleLeft", "##ShelfHandleRight", "##ShelfHandleBottom"};
     const float s = uiScale_;
+    const float midX = ImGui::GetIO().DisplaySize.x * 0.5f;
     for (int k = 0; k < kShelfCount; ++k) {
-        const CanvasRect& r = shell_.shelfHandle[k];
+        const bool folded = shell_.shelfHandle[k].w > 0.0f && shell_.shelfHandle[k].h > 0.0f;
+        const CanvasRect& r = folded ? shell_.shelfHandle[k] : shell_.shelfTab[k];
         if (r.w <= 0.0f || r.h <= 0.0f) continue;
         ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
         ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
@@ -3426,22 +3441,56 @@ void App::drawShelfHandles() {
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
         if (open) {
-            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip, a tray's edge or a pop-up's backdrop
-            if (ImGui::InvisibleButton(kIds[k], ImVec2(r.w, r.h))) setShelfHidden(k, false);
+            if (folded) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip or a tray's edge (a shown shelf's tab stays under pop-ups and menus)
+            if (ImGui::InvisibleButton(folded ? kFoldedIds[k] : kShownIds[k], ImVec2(r.w, r.h))) {
+                setShelfHidden(k, !folded);
+                if (!layout_.handleHintSeen) {
+                    layout_.handleHintSeen = true;
+                    noteLayoutChanged();
+                }
+            }
             const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
             ui::HelpText(kLabels[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.", "Shell");
             ImDrawList* dl = ImGui::GetWindowDrawList();
-            const bool horizontal = k == kShelfTop || k == kShelfBottom;
-            // A bright pill on a dark halo, a few px in from the edge: grey on the dark canvas read as part of the tray's resize bar
-            // beside it (artist-qa).
-            const float pill = 5.0f * s, gap = 4.0f * s, along = horizontal ? r.w : r.h;
-            const ImVec2 a = horizontal ? ImVec2(r.x, k == kShelfTop ? r.y + gap : r.y + r.h - pill - gap)
-                                        : ImVec2(k == kShelfLeft ? r.x + gap : r.x + r.w - pill - gap, r.y);
-            const ImVec2 b(a.x + (horizontal ? along : pill), a.y + (horizontal ? pill : along));
-            const float halo = 2.0f * s;
-            dl->AddRectFilled(ImVec2(a.x - halo, a.y - halo), ImVec2(b.x + halo, b.y + halo), theme::u32(theme::shellBg, 0.8f),
-                              theme::rounding(3.0f * s));
-            dl->AddRectFilled(a, b, theme::u32(hot ? theme::accent : theme::textBright, hot ? 1.0f : 0.85f), theme::rounding(2.0f * s));
+            const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
+            const bool onLeft = r.x + r.w * 0.5f < midX;
+            // The chevron points where the shelf goes (folded: toward the middle of the canvas, where it comes back from; shown: away).
+            const char* chevron = k == 0 ? (folded ? ICON_LC_CHEVRON_UP : ICON_LC_CHEVRON_DOWN)
+                                  : k == 3 ? (folded ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_UP)
+                                           : ((onLeft == folded) ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
+            if (folded) { // the accent, a dark halo: it must be seen on any canvas
+                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.8f),
+                                  theme::rounding(8.0f * s));
+                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.92f), theme::rounding(6.0f * s));
+                centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), chevron);
+            } else {
+                dl->AddRectFilled(a, b, theme::u32(theme::shellBg, 0.92f), theme::rounding(6.0f * s));
+                dl->AddRect(a, b, theme::u32(hot ? theme::accent : theme::textDim, hot ? 1.0f : 0.6f), theme::rounding(6.0f * s), 0, std::max(1.0f, s * 0.7f));
+                centredText(dl, fontIcons_, a, b, theme::u32(hot ? theme::accent : theme::textBright), chevron);
+            }
+            // The one-time bubble beside the left shelf's folded pill: said once, gone for good after a tap or a while.
+            if (folded && k == kShelfLeft && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+                static double hintSince = 0.0;
+                const double now = ImGui::GetTime();
+                if (hintSince <= 0.0) hintSince = now;
+                if (now - hintSince > 20.0) {
+                    layout_.handleHintSeen = true;
+                    noteLayoutChanged();
+                } else {
+                    redrawIn(20.0 - (now - hintSince) + 0.05);
+                    const char* text = tr("Tap to show the tools");
+                    const float pad = 8.0f * s;
+                    const ImVec2 ts = ImGui::CalcTextSize(text);
+                    const float bw = ts.x + 2.0f * pad, bh = ts.y + 1.5f * pad;
+                    const float bx = onLeft ? b.x + 8.0f * s : a.x - 8.0f * s - bw, by = (a.y + b.y) * 0.5f - bh * 0.5f;
+                    ImDrawList* fg = ImGui::GetForegroundDrawList();
+                    const ImU32 col = theme::u32(theme::accent);
+                    fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), col, theme::rounding(6.0f * s));
+                    const float ty = (a.y + b.y) * 0.5f, tx = onLeft ? bx : bx + bw, dx = onLeft ? -7.0f * s : 7.0f * s;
+                    fg->AddTriangleFilled(ImVec2(tx, ty - 5.0f * s), ImVec2(tx, ty + 5.0f * s), ImVec2(tx + dx, ty), col);
+                    fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                }
+            }
         }
         ImGui::End();
     }
