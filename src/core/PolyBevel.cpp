@@ -1415,6 +1415,7 @@ void registerPolyBevelOp(PolyOpRegistry& reg) {
         {"limit", "Limit width", 0.0, 1.0, 1.0, "Hold the width back so no two cuts meet or cross on an edge.", true},
         {"new_group", "New face group", 0.0, 1.0, 1.0, "The bevel's faces get a face group of their own (off: they join the faces beside them).", true},
     };
+    op.groupParams = {"new_group"};
     op.run = polyBevelOp;
     reg.add(std::move(op));
 }

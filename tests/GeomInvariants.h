@@ -393,6 +393,45 @@ inline std::vector<glm::vec3> centersOf(const std::vector<std::vector<DabParams>
     return c;
 }
 
+// --- Polygon mode topology edits (Dissolve, Merge, Collapse: tests/test_poly_dissolve.cpp, test_poly_merge.cpp) ---
+// The surface area of the triangles.
+inline double meshArea(const Mesh& m) {
+    double a = 0.0;
+    for (const glm::uvec3& t : m.triangles)
+        a += 0.5 * glm::length(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]));
+    return a;
+}
+// Triangles with (nearly) no area: under `tol` of the mean triangle's area.
+inline size_t zeroAreaTriangles(const Mesh& m, double tol = 1e-4) {
+    const double mean = m.triangleCount() ? meshArea(m) / double(m.triangleCount()) : 0.0;
+    size_t n = 0;
+    for (const glm::uvec3& t : m.triangles) {
+        const double a = 0.5 * glm::length(glm::cross(m.positions[t.y] - m.positions[t.x], m.positions[t.z] - m.positions[t.x]));
+        n += a <= mean * tol;
+    }
+    return n;
+}
+// Edge defects of the triangles: edges walked twice the same way or used by more than two triangles (a doubled or flipped
+// edge: non-manifold), and open edges (one triangle: a border or a hole).
+struct EdgeDefects {
+    size_t nonManifold = 0, open = 0;
+};
+inline EdgeDefects edgeDefects(const Mesh& m) {
+    std::unordered_map<uint64_t, int> dir; // directed -> count
+    for (const glm::uvec3& t : m.triangles)
+        for (int k = 0; k < 3; ++k) ++dir[uint64_t(t[k]) << 32 | t[(k + 1) % 3]];
+    EdgeDefects d;
+    for (const auto& [e, n] : dir) {
+        const uint64_t rev = (e << 32) | (e >> 32);
+        const auto it = dir.find(rev);
+        const int back = it == dir.end() ? 0 : it->second;
+        if (n > 1) ++d.nonManifold;
+        else if (back == 0) ++d.open;
+        else if (back > 1) ++d.nonManifold;
+    }
+    return d;
+}
+
 // --- Micro levels (core/Micro.h) ---
 // Every surface point of the base triangles whose centre faces `facing` (cosine above `minCos`; a patch of the sphere).
 struct MicroSnapshot {

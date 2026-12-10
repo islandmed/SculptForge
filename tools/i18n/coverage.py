@@ -78,6 +78,19 @@ DYNAMIC = {
         "Where the selection bends, every face still moves the full distance along its own normal.",
         "Move the whole region along one direction (its average normal) so it keeps its shape.",
         "Edges: the strip stands on the surface instead of extending it."],
+    "core/PolyDissolve.cpp + PolyMerge.cpp op labels and help, Gizmo.cpp Surface help": [
+        "Dissolve", "Merge", "Collapse", "Remove leftover points",
+        "Remove the selected edges and keep the surface: the faces on both sides of each edge become one face, and a whole edge "
+        "loop merges the strip it ran through. Points left with only two edges go too, so a quad mesh stays quads. Borders, UV "
+        "seams and edges that would leave a hole are left alone and counted. One undo step; the merged faces stay selected.",
+        "Weld all the selected points (or the points of the selected edges or faces) into one point at their centre: close a gap, "
+        "join two corners, or pull a whole face or edge to a single corner. Faces left with fewer than three corners go. One "
+        "undo step; the merged point stays selected.",
+        "Shrink each connected group of selected points to one point at its own centre: every selected edge, or every run of "
+        "selected faces, becomes a point; groups apart from each other stay apart (Merge joins them into one). Faces left with "
+        "fewer than three corners go. One undo step.",
+        "Also remove the points the dissolve leaves with only two edges (the straight-through points of a loop). Off: they stay "
+        "as extra corners of the merged faces."],
     "Pickers.cpp sections and core/ListSort.h listSortLabel": ["Built-in", "Custom", "Recent", "Pack"],
     "link/AiLinkSession.cpp and PanelAiLink.cpp confirm reasons (AiDecision::format, shown through tr())": [
         "Connects to the network", "Runs a macro or script", "Runs outside programs (splat training)",

@@ -261,6 +261,9 @@ add_library(sculptforge_core STATIC
   src/core/PolyOps.cpp
   src/core/EdgeLoopInsert.cpp
   src/core/PolyEdgeLoop.cpp
+  src/core/PolyDissolve.cpp
+  src/core/PolyRebuild.cpp
+  src/core/PolyMerge.cpp
   src/core/Uv.cpp
   src/core/UvCommands.cpp
   src/core/UvPack.cpp
@@ -2435,6 +2438,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Extrude in Polygon mode (tests/ui/polygon_extrude.sfui): faces as a region, individual, undo, then open border edges.
     sculptforge_ui_test(polygon_extrude_1440 polygon_extrude --size 1440x900)
     sculptforge_ui_test(polygon_extrude_2880 polygon_extrude --size 2880x1800)
+    # Dissolve, Collapse, Auto Face group and the gizmo axes in Polygon mode (tests/ui/polygon_dissolve.sfui).
+    sculptforge_ui_test(polygon_dissolve_1440 polygon_dissolve --size 1440x900)
+    sculptforge_ui_test(polygon_dissolve_2880 polygon_dissolve --size 2880x1800)
     # Span (tests/ui/polygon_span.sfui): the same two sizes.
     sculptforge_ui_test(polygon_span_1440 polygon_span --size 1440x900)
     sculptforge_ui_test(polygon_span_2880 polygon_span --size 2880x1800)
