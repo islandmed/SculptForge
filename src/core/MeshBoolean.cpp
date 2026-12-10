@@ -1609,22 +1609,33 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
 namespace {
 
 // `grid` grown by whole cells (same cell size, lattice and origin offset) until it holds `box` with `padding` empty cells
-// around it. Returns false when `box` already fits (`wide` untouched); a grown grid that would be too big comes back empty.
-// `shift`: the cells `grid`'s sample (0,0,0) lies from `wide`'s.
+// around it. Returns false when `box` already fits (`wide` untouched); a grown grid that would be too big (or `box` not a
+// number) comes back empty. `shift`: the cells `grid`'s sample (0,0,0) lies from `wide`'s. (The counts are worked out in
+// double before any cast to int: a damaged or huge box must not overflow them.)
 bool widenedGrid(const VoxelGrid& grid, const AABB& box, int padding, VoxelGrid& wide, glm::ivec3& shift) {
-    const glm::vec3 hiEnd = grid.origin + glm::vec3(grid.dims - 1) * grid.cell;
-    const glm::vec3 padded = float(padding) * grid.cell + glm::vec3(1e-3f * grid.cell);
-    const glm::ivec3 lo = glm::max(glm::ivec3(glm::ceil((grid.origin - (box.min - padded)) / grid.cell)), glm::ivec3(0));
-    const glm::ivec3 hi = glm::max(glm::ivec3(glm::ceil(((box.max + padded) - hiEnd) / grid.cell)), glm::ivec3(0));
-    if (lo == glm::ivec3(0) && hi == glm::ivec3(0)) return false;
-    shift = lo;
-    wide.dims = grid.dims + lo + hi;
-    wide.cell = grid.cell;
-    wide.origin = grid.origin - glm::vec3(lo) * grid.cell;
-    if (double(wide.dims.x) * wide.dims.y * wide.dims.z > 400'000'000.0) {
+    const glm::dvec3 hiEnd = glm::dvec3(grid.origin) + glm::dvec3(grid.dims - 1) * double(grid.cell);
+    const double pad = (double(padding) + 1e-3) * double(grid.cell);
+    glm::dvec3 lo, hi;
+    for (int i = 0; i < 3; ++i) {
+        lo[i] = std::ceil((double(grid.origin[i]) - (double(box.min[i]) - pad)) / double(grid.cell));
+        hi[i] = std::ceil(((double(box.max[i]) + pad) - hiEnd[i]) / double(grid.cell));
+        if (!(lo[i] < 1e8) || !(hi[i] < 1e8)) { // (too many cells, or a NaN)
+            wide.dims = glm::ivec3(0);
+            return true;
+        }
+        lo[i] = std::max(lo[i], 0.0);
+        hi[i] = std::max(hi[i], 0.0);
+    }
+    if (lo == glm::dvec3(0.0) && hi == glm::dvec3(0.0)) return false;
+    const glm::dvec3 dims = glm::dvec3(grid.dims) + lo + hi;
+    if (dims.x * dims.y * dims.z > 400'000'000.0) {
         wide.dims = glm::ivec3(0);
         return true;
     }
+    shift = glm::ivec3(lo);
+    wide.dims = glm::ivec3(dims);
+    wide.cell = grid.cell;
+    wide.origin = grid.origin - glm::vec3(shift) * grid.cell;
     wide.values.clear();
     return true;
 }
