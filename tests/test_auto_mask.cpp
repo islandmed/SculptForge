@@ -545,7 +545,7 @@ TEST(auto_mask_curve_invariant_grab_with_mirror_stays_finite) {
                 const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
                 std::printf("  curve %.0f, z %.2f, press %d: %zu non-finite, %.0f ms\n", double(curve), double(z), press, geom::nonFinite(d.mesh), ms);
                 CHECK(geom::nonFinite(d.mesh) == 0);
-                CHECK(ms < 5000.0);
+                CHECK(ms < timeLimit(5000.0));
             }
         }
     }
@@ -560,7 +560,7 @@ TEST(grab_front_field_ends_on_non_finite_positions) {
     const auto t0 = std::chrono::steady_clock::now();
     const auto field = grabFrontField(d.mesh, all, glm::vec3(0, 0, -1), 0.5f);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    CHECK(ms < 2000.0);
+    CHECK(ms < timeLimit(2000.0));
     CHECK(field.size() <= all.size());
 }
 
@@ -575,7 +575,7 @@ TEST(surface_distance_search_ends_on_non_finite_positions) {
     const auto t0 = std::chrono::steady_clock::now();
     keepWithinSurface(d.mesh, glm::vec3(0, 0, 1), 0.5f, verts, scratch, dist);
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-    CHECK(ms < 2000.0);
+    CHECK(ms < timeLimit(2000.0));
     CHECK(verts.size() == dist.size());
     for (float v : dist) CHECK(std::isfinite(v));
 }
