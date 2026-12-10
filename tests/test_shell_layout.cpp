@@ -815,6 +815,14 @@ TEST(shell_pills_and_tabs_never_overlap) {
                     r.push_back(g.shelfHandle[k]);
                 }
                 if (w.touch && g.narrow && !g.sheet) r.push_back(trayHandleRectFor(g, w.s, lefty)); // (the floating tray pill)
+                { // the Menu size pop-over opens whole inside the window, with a margin, in its upper half (the pills step aside while it is open)
+                    const CanvasRect& anchor = g.shelfHandle[1].w > 0.0f ? g.shelfHandle[1] : g.shelfTab[1];
+                    if (anchor.w > 0.0f) {
+                        const CanvasRect pop = menuSizePopupRect(anchor, w.w, w.h, w.s);
+                        CHECK(pop.x >= 8.0f * w.s - 0.01f && pop.x + pop.w <= w.w - 8.0f * w.s + 0.01f && pop.y >= 8.0f * w.s - 0.01f && pop.y + pop.h <= w.h + 0.01f);
+                        CHECK(pop.y <= w.h * 0.5f + 0.01f && pop.w >= std::min(300.0f * w.s, w.w - 16.0f * w.s) - 0.01f);
+                    }
+                }
                 const CanvasRect history{g.canvas.x + (lefty ? 0.0f : g.canvas.w - 130.0f * w.s), g.canvas.y, 130.0f * w.s, shell::kHistoryReserve * w.s}; // (the History strip's buttons)
                 if (w.touch) for (int k : {1, 2}) { CHECK(!hit(g.shelfTab[k], history)); CHECK(!hit(g.shelfHandle[k], history)); }
                 if (w.touch && g.narrow && !g.sheet) CHECK(!hit(trayHandleRectFor(g, w.s, lefty), history));

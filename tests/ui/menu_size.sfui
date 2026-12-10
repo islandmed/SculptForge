@@ -5,6 +5,7 @@ run new_sphere subdivisions=3
 touch_display 1080 2400 300 fresh
 ui_scale auto
 wait_idle 30
+remember offscreen_items edge0
 expect_value menu_size == 100
 expect_value ui_scale == 300
 expect "##menusizechip"
@@ -22,6 +23,8 @@ expect_value canvas_area_pct > 70
 shot compact
 touch_tap "##menusizechip"
 wait_idle 10
+expect_value offscreen_items <= $edge0
+shot popover_large_phone
 touch_tap "Large##menu_size.large"
 wait_idle 40
 expect_value menu_size == 110

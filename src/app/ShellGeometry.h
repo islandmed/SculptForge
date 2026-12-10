@@ -162,6 +162,16 @@ inline CanvasRect trayHandleRectFor(const ShellGeometry& g, float s, bool leftHa
     return r;
 }
 
+// Where the Menu size pop-over opens (window px): beside the left edge's chip/tab where it fits, else against the nearer window edge, always
+// inside the window with a margin and in its upper half (the brushes stay free). `anchor`: the left shelf's tab or pill; h is the most it may grow.
+inline CanvasRect menuSizePopupRect(const CanvasRect& anchor, float viewW, float viewH, float s) {
+    const float margin = 8.0f * s, w = std::min(300.0f * s, std::max(viewW - 2.0f * margin, 1.0f));
+    const float wantX = anchor.x + anchor.w * 0.5f < viewW * 0.5f ? anchor.x + 44.0f * std::min(s, 1.5f) + margin : anchor.x - w - margin;
+    const float x = std::clamp(wantX, margin, std::max(viewW - w - margin, margin));
+    const float y = std::clamp(anchor.y + anchor.h + 8.0f * s, margin, std::max(viewH * 0.5f, margin));
+    return {x, y, w, std::max(viewH - margin - y, 1.0f)};
+}
+
 // A circled + (the bottom shelf's Add a brush, #150), drawn from its centre, not a font glyph: the circle's centre
 // and the bars' edges land on the pixel grid at every UI scale, so the + sits exactly in the middle. Window px.
 struct CircledPlus {

@@ -3437,7 +3437,9 @@ void App::drawShelfHandles() {
                     if (ImGuiWindow* w = ImGui::FindWindowByName(kShelfWindows[k])) ImGui::BringWindowToDisplayFront(w);
         lastHidden = layout_.shelvesHidden;
     }
+    const bool menuSizeOpen = ImGui::IsPopupOpen("##MenuSizePop"); // its pop-over has the screen: the pills and tabs (drawn over everything) step aside
     for (int k = 0; k < kShelfCount; ++k) {
+        if (menuSizeOpen) break;
         const bool folded = shell_.shelfHandle[k].w > 0.0f && shell_.shelfHandle[k].h > 0.0f;
         const CanvasRect& r = folded ? shell_.shelfHandle[k] : shell_.shelfTab[k];
         if (r.w <= 0.0f || r.h <= 0.0f) continue;
@@ -3546,12 +3548,17 @@ void App::drawShelfHandles() {
             ImGui::End();
             if (menuSizeOpenRequested_) {
                 menuSizeOpenRequested_ = false;
-                ImGui::SetNextWindowPos(ImVec2(onLeft ? chip.x + chip.w + 8.0f * s : chip.x - 8.0f * s, chip.y), ImGuiCond_Always, ImVec2(onLeft ? 0.0f : 1.0f, 0.0f));
                 ImGui::OpenPopup("##MenuSizePop");
             }
         }
     }
-    ImGui::SetNextWindowSizeConstraints(ImVec2(std::min(300.0f * s, ImGui::GetIO().DisplaySize.x * 0.9f), 0.0f), ImVec2(FLT_MAX, FLT_MAX));
+    { // inside the window whatever the size (menuSizePopupRect)
+        const ImVec2 view = ImGui::GetIO().DisplaySize;
+        const CanvasRect& anchor = shell_.shelfHandle[1].w > 0.0f ? shell_.shelfHandle[1] : shell_.shelfTab[1];
+        const CanvasRect pop = menuSizePopupRect(anchor, view.x, view.y, s);
+        ImGui::SetNextWindowPos(ImVec2(pop.x, pop.y));
+        ImGui::SetNextWindowSizeConstraints(ImVec2(pop.w, 0.0f), ImVec2(pop.w, pop.h));
+    }
     if (ImGui::BeginPopup("##MenuSizePop")) {
         ImGui::TextUnformatted(tr("Menu size"));
         drawMenuSizeControls();
