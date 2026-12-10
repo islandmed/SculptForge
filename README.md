@@ -88,6 +88,17 @@ The desktop app for Windows, macOS and Linux is free for everyone: nothing in it
 
 <!-- Studio members' logos go here. -->
 
+## Get involved
+
+SculptForge is free for everyone. Here is how to help shape it:
+
+- **[Members](https://sculptforge.app/community#members)** get requests built first and their name in the credits
+- **[Creators](https://sculptforge.app/community#creators)** get a free kit and a feature on our YouTube channel
+- **[Referrals](https://sculptforge.app/community#referrals)**: share your link, earn 20% of a new member's first 12 months
+- **[Ideas](https://sculptforge.app/community#ideas)** go in a public queue, whoever asks
+
+Everything in one place: [sculptforge.app/community](https://sculptforge.app/community).
+
 ## Contributing
 
 Contributions are welcome: bug reports, brushes, docs and code. Read [CONTRIBUTING.md](CONTRIBUTING.md) (outside pull requests need a one-time
