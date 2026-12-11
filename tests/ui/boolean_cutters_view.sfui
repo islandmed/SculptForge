@@ -12,14 +12,17 @@ run part_select index=0
 expect_value boolean_parts == 2
 expect_value boolean_cutters_hidden == 1
 expect_value scene_max_x < 1.5
+expect_value boolean_active_in_result == 1
 key f
 expect_value camera_target_x < 0.3
 expect_value camera_target_x > -0.3
 shot base_active
-# A cutter selected: shown again, and counted in the bounds.
+# A cutter selected: drawn as itself again (not hidden inside the result), and counted in the bounds.
 run part_select index=1
 expect_value boolean_cutters_hidden == 0
+expect_value boolean_active_in_result == 0
 expect_value scene_max_x > 3
+key f
 shot cutter_active
 # The base again: out of the way once more.
 run part_select index=0

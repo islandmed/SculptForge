@@ -383,6 +383,10 @@ std::vector<int> App::hiddenCutters() const {
 bool App::booleanPreviewDrawn(uint32_t partId) const {
     if (!booleanPreview_ || !boolPreview_ || boolPreview_->raw || !boolPreview_->shown.mesh) return false;
     if (partId == boolPreview_->rawPart) return false; // (being moved or sculpted: drawn as it is)
+    if (partId == doc_.activePartInfo().id) { // a cutter picked to work on: drawn as itself, over the result
+        const std::vector<int> cutters = booleanCutterParts(doc_);
+        if (std::find(cutters.begin(), cutters.end(), doc_.activePart) != cutters.end()) return false;
+    }
     const auto& ids = boolPreview_->shown.ids;
     return std::find(ids.begin(), ids.end(), partId) != ids.end();
 }
