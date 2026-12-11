@@ -46,6 +46,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]  # Keep a Changelog's order
 NOTE_KEYS = {"whats_new", "highlight", "testers"} | {s.lower() for s in SECTIONS}  # keys that carry release text
 KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue", "no_test", "tour"}  # no_test: written "no test: <why>" (ready.sh: src/ change without a tests/ change); tour: the quick tour slide it changes (tools/release/check_tour.py)
+TELLS_USERS = ("whats_new", "highlight")  # text users see in What's New / the feed ...
+ENTRY_KEYS = tuple(s.lower() for s in SECTIONS)  # ... which needs a CHANGELOG entry too (0.16.5: a whats_new without one left the section silent)
 BULLET_TAG = "*Requested by a member*"
 HIGHLIGHT_TAG = "(requested by a member)"
 
@@ -107,6 +109,11 @@ def parse(path):
     if any(v.lower() not in ("true", "false") for v in out.get("member_request", [])):
         raise NoteError(f"{path}: member_request must be true or false, got '{' '.join(out['member_request'])}'")
     return out
+
+
+def missing_entry(f):
+    """True when a note tells users something (whats_new / highlight) but has no added/changed/fixed/removed/security line."""
+    return any(f.get(k) for k in TELLS_USERS) and not any(f.get(k) for k in ENTRY_KEYS if k != "deprecated")
 
 
 def member_request(f):
@@ -236,6 +243,12 @@ def run(root, version, mode):
                     if chars:
                         bad.append(f"{path.name}: {key}: characters the app's font can't show: "
                                    + " ".join(f"U+{ord(ch):04X}" for ch in chars))
+        # 0.16.5: changes/feat-qremesh-low-target.md had whats_new but no added:, so the CHANGELOG section never named it
+        # while the launch kit announced it. A note users read about needs its CHANGELOG line (retro 0.16.5).
+        for path, f in frags:
+            if missing_entry(f):
+                bad.append(f"{path.name}: has whats_new/highlight but no added/changed/fixed/removed/security line, so the "
+                           "CHANGELOG would not name it: add the full entry (changes/README.md)")
         for b in bad:
             print(b)
         print(f"{len(frags)} note fragment(s) parse")
@@ -329,6 +342,17 @@ def self_test():
         cjk.write_text("---\nwhats_new: **Español, 繁體中文** labels.\n---\n", encoding="utf-8")
         assert run(t, "0.2.0", "--check") == 1
         cjk.unlink()
+        # a note users read about (whats_new / highlight) without a CHANGELOG entry is refused; with one, or CHANGELOG-only, it passes
+        nb = t / "changes/feat-noentry.md"
+        nb.write_text("---\nwhats_new: **Low target**: Target Quads goes down to 16.\ntour: none (a lower limit)\n---\n")
+        assert missing_entry(parse(nb)) and run(t, "0.2.0", "--check") == 1
+        nb.write_text("---\nhighlight: Target Quads down to 16\n---\n")
+        assert missing_entry(parse(nb)) and run(t, "0.2.0", "--check") == 1
+        nb.write_text("---\nwhats_new: **Low target**: Target Quads goes down to 16.\nadded: **Target Quads** down to 16.\n---\n")
+        assert not missing_entry(parse(nb)) and run(t, "0.2.0", "--check") == 0
+        nb.write_text("---\nadded: **Target Quads** down to 16.\n---\n")
+        assert not missing_entry(parse(nb)) and run(t, "0.2.0", "--check") == 0
+        nb.unlink()
         hl = Path(tmp) / "hl.txt"
         with open(hl, "w") as out:
             saved, sys.stdout = sys.stdout, out

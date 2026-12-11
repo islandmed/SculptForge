@@ -37,4 +37,5 @@ Every key may repeat. A value continues on the next lines indented by two spaces
 `docs/guide/whats-new.md` (release.sh stops if the version has no tagline).
 A change that fixes only part of an issue names it as `part of #N` (`fixed: ... (part of #244)`): the release's issue sweep then asks the reporter
 nothing and leaves the issue open. A plain `#N` means the release fixes it, and the reporter is asked to confirm.
-`ctest -R release_notes` checks that every fragment parses.
+`ctest -R release_notes` checks that every fragment parses, and that a note with `whats_new` or `highlight` also has an
+`added`/`changed`/`fixed`/`removed`/`security` entry (the CHANGELOG must name what What's New and the launch kit announce).
