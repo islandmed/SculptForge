@@ -100,6 +100,7 @@ def main(argv):
         if not path.exists() or path.read_text(encoding="utf-8") != want:
             sys.exit(f"{path.relative_to(ROOT)} is missing or out of date: run tools/android/fastlane_changelog.py {argv[0]}")
         return
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(want, encoding="utf-8")
     print(path.relative_to(ROOT))
 

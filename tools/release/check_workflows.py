@@ -50,7 +50,8 @@
     Identity Federation) and `contents: read` and nothing else, never traces or puts a password on a command line (jarsigner's
     `-storepass:env` / `-keypass:env` only), deletes the keystore in an `if: always()` step, decodes it with umask 077 and checks
     the certificate with scripts/android-play-verify.sh; the workflow is workflow_dispatch only; no other job has any write or
-    `id-token` permission; no `${{ inputs.* }}` inside a `run:` script (inputs reach scripts through env: only).
+    `id-token` permission; the store notes of a tag without a notes file are generated in a job without secrets
+    (`python3 -I tools/android/fastlane_changelog.py`, from the tag's own CHANGELOG.md) and reach publish as an artifact; no `${{ inputs.* }}` inside a `run:` script (inputs reach scripts through env: only).
   - a workflow_dispatch input named *_tag (verify_tag) is in the concurrency group of its workflow and keeps
     cancel-in-progress false while it is set: dispatches run on ref main, so without it every verify and every main push
     shares one group and cancels the others (0.15.0 and 0.14.8 verifies, 11-30).
@@ -485,6 +486,15 @@ def check_play(files):
             errs.append(f"play.yml: {job} does not need the job guard (tag in main, version, confirmation)")
     if PLAY_JOB not in pj:
         errs.append(f"play.yml: no job {PLAY_JOB}")
+    # The store notes of a tag without a notes file are generated from THE TAG's CHANGELOG.md in a job with no secret (retro 120: the
+    # 0.16.5 run died on a missing 16005.txt), never in the job that holds the key, and always with an isolated interpreter.
+    gen = [j for j, lines in pj.items() if "fastlane_changelog.py" in "\n".join(lines)]
+    if PLAY_JOB in gen:
+        errs.append(f"play.yml: {PLAY_JOB} runs tools/android/fastlane_changelog.py (it holds the key: generate the notes in a job without secrets and pass them as an artifact)")
+    if not [j for j in gen if j != PLAY_JOB]:
+        errs.append("play.yml: no job without secrets generates the release notes with tools/android/fastlane_changelog.py (a tag without its changelogs/<code>.txt would stop at the guard)")
+    if re.search(r"python3?\s+(?!-\S*I)[^\n]*fastlane_changelog\.py", text):
+        errs.append("play.yml: fastlane_changelog.py must run as `python3 -I` (isolated, no cwd imports)")
     return errs
 
 
@@ -1116,6 +1126,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - run: echo
+      - name: Release notes
+        run: |
+          python3 -I tools/android/fastlane_changelog.py 1.2.3
+          python3 -I tools/android/fastlane_changelog.py 1.2.3 --lint
   build:
     needs: guard
     runs-on: ubuntu-24.04
@@ -1364,6 +1378,10 @@ def self_test():
             "      - name: Play\n        env:\n", "      - name: Play\n        env:\n          K: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}\n")}, 1),
         "play placeholder provider": ({"release.yml": GOOD, "play.yml": PLAY.replace("projects/123456789012", "projects/PROJECT_NUMBER")}, 1),
         "play placeholder account": ({"release.yml": GOOD, "play.yml": PLAY.replace("play-publisher@sculptforge-store-publish", "SERVICE-ACCOUNT@PROJECT")}, 1),
+        "play notes not generated": ({"release.yml": GOOD, "play.yml": PLAY.replace("fastlane_changelog.py", "x.py")}, 1),
+        "play notes generated with the key": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "        run: python3 scripts/android-play-upload.py", "        run: python3 -I tools/android/fastlane_changelog.py 1.2.3 && python3 scripts/android-play-upload.py")}, 1),
+        "play notes not isolated": ({"release.yml": GOOD, "play.yml": PLAY.replace("python3 -I tools/android/fastlane_changelog.py 1.2.3\n", "python3 tools/android/fastlane_changelog.py 1.2.3\n")}, 1),
         "play unpinned": ({"release.yml": GOOD, "play.yml": PLAY.replace("@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0", "@v3")}, 1),
         "android verify_tag good": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC}, 0),
         "android verify_tag group omits it": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(

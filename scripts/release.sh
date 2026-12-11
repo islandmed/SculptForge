@@ -731,6 +731,10 @@ PY
     python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # the guide, and the home page's What's New area for $V (not a beta's)
     [ -n "$PRE" ] || card_ok || die "website/index.html has no 'new in $V' card after build_site.py" "$card_fix"
     [ ! -f docs/guide/ERRATA.txt ] || git add docs/guide/ERRATA.txt
+    # The Play notes of this release (retro 120: 0.16.5's tag had no changelogs/16005.txt and the Play run stopped at the guard):
+    # made from the CHANGELOG section written above and committed with the other bumped files, so the tag carries them.
+    [ -n "$PRE" ] || { python3 -I tools/android/fastlane_changelog.py "$V" >/dev/null && git add fastlane/metadata/android/en-US/changelogs; } ||
+        die "tools/android/fastlane_changelog.py $V failed (the Play release notes)" "fix the CHANGELOG entry, commit, $(resume bump)"
     git add CMakeLists.txt CITATION.cff packaging/rez/package.py packaging/linux/org.sculptforge.SculptForge.metainfo.xml CHANGELOG.md website/index.html docs/guide/whats-new.md
     git add website/founding.json docs/supporters.txt
     [ ! -f README.md ] || git add README.md # build_site.py rewrites its "New in" line (a sparse test checkout has no README)
@@ -895,6 +899,7 @@ step_check() {
     grep -q "^## \[${V//./\\.}\]" CHANGELOG.md || die "CHANGELOG.md has no '## [$V] - date' section" "$bump"
     STEP=check notes_names_check
     # The Play notes (retro 82: 0.15.8's came out as three bare "• Android" lines): no note line may be only a label.
+    python3 tools/android/fastlane_changelog.py "$V" --check || die "the Play release notes for $V are missing or out of date (fastlane/.../changelogs)" "$bump"
     python3 tools/android/fastlane_changelog.py "$V" --lint || die "the Play release notes for $V have a line with no text" "fix tools/android/fastlane_changelog.py or the CHANGELOG entry, commit, push main"
     grep -qF "<release version=\"$V\"" packaging/linux/org.sculptforge.SculptForge.metainfo.xml || die "metainfo has no <release version=\"$V\">" "$bump"
     grep -qx "version: $V" CITATION.cff || die "CITATION.cff is not at $V" "$bump"

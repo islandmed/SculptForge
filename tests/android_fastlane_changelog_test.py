@@ -4,6 +4,10 @@
 """tools/android/fastlane_changelog.py: an "Android: ..." CHANGELOG entry keeps the text after its label (0.15.8 shipped three bare
 "• Android" lines), and a note line that is only a label fails the check instead of reaching the store."""
 import importlib.util
+import os
+import re
+import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -25,6 +29,27 @@ CHANGELOG = """# Changelog
 
 - Older.
 """
+
+
+def guard_notes(tag_files):
+    """Run play.yml's "Release notes" step (the guard job: no secret) on a checkout of a tag holding CHANGELOG.md and tag_files
+    ({path: text}); returns (exit code, the notes the publish job would get or None)."""
+    wf = (ROOT / ".github" / "workflows" / "play.yml").read_text(encoding="utf-8")
+    step = re.search(r"- name: Release notes\n(?:.*\n)*?        run: \|\n((?:          .*\n|\n)+)", wf)
+    script = "\n".join(l[10:] for l in step.group(1).splitlines())
+    tree = Path(tempfile.mkdtemp(prefix="play-guard."))
+    (tree / "tools" / "android").mkdir(parents=True)
+    shutil.copy(ROOT / "tools" / "android" / "fastlane_changelog.py", tree / "tools" / "android")
+    (tree / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    for p, text in tag_files.items():
+        (tree / p).parent.mkdir(parents=True, exist_ok=True)
+        (tree / p).write_text(text, encoding="utf-8")
+    env = dict(os.environ, TAG="v9.9.9", CODE="9009009", GITHUB_STEP_SUMMARY=str(tree / "summary.md"))
+    r = subprocess.run(["bash", "-c", script], cwd=tree, env=env, capture_output=True, text=True)
+    out = tree / "play-notes" / "9009009.txt"
+    if r.returncode and os.environ.get("SF_TEST_VERBOSE"):
+        print(r.stdout, r.stderr)
+    return r.returncode, out.read_text(encoding="utf-8") if out.exists() else None
 
 
 def main():
@@ -55,6 +80,16 @@ def main():
         expect("lint fails on a bare label", False)
     except SystemExit as e:
         expect("lint names the line", "• Android" in str(e))
+
+    notes = "fastlane/metadata/android/en-US/changelogs/9009009.txt"
+    rc, got = guard_notes({})
+    expect("tag without a notes file: generated", rc == 0 and got is not None and "• Member sign-in" in got and "Everything in SculptForge 9.9.9" in got)
+    rc, got = guard_notes({notes: "• Hand written note\n"})
+    expect("a file in the tag wins", rc == 0 and got == "• Hand written note\n")
+    rc, got = guard_notes({notes: ""})
+    expect("an empty file in the tag fails", rc != 0 and got is None)
+    rc, got = guard_notes({notes: "• Android\n• Fine\n"})
+    expect("a label-only line in the tag's file fails", rc != 0 and got is None)
 
     for f in fails:
         print("FAIL", f)
