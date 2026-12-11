@@ -414,9 +414,9 @@ TEST(brush_settings_paint_blend_is_per_brush) {
     CHECK(store.switchBrush("builtin:Clay", "builtin:Paint", other).paintBlend == uint8_t(BlendMode::Multiply));
 }
 
-// A brush's alpha taken over from the brush before it is not its own (its thumbnail stays the clay ball): the mark is kept
+// Invariant: an alpha taken over from the brush before it is never the brush's own look (its thumbnail stays the clay ball): the mark is kept
 // and read back, goes away when the brush gets a different alpha, and old files have none.
-TEST(brush_settings_inherited_alpha_mark) {
+TEST(brush_settings_inherited_alpha_thumbnail_invariant) {
     BrushToolSettings s;
     CHECK(s.toJson()["alpha_inherited"].isNull() && !s.alphaIsInherited()); // (nothing taken over writes nothing)
     s.alphaName = "photo";
