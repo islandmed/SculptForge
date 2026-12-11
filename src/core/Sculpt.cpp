@@ -1559,6 +1559,24 @@ static float unpackedShare(const Mesh& mesh, uint32_t v, float typical) {
     return std::clamp((shortest / typical - 0.65f) / 0.25f, 0.0f, 1.0f);
 }
 
+// Smooth moves a vertex part of the way to its neighbours' mean, which smooths a shape in proportion to the square of the edge
+// length: on a mesh 10 times finer the same dab did a hundredth of the work (member report: "at 100 on very dense meshes it barely
+// moves"). So on a mesh finer than kSmoothRefEdges edges across the model's diagonal (a sphere of about 100k triangles) the dab runs
+// its step again, (that edge / the mesh's)^2 times: one dab then smooths about as far, in world terms, at every density above it
+// (a coarser mesh is as it was: one step). Not by the brush's radius: a big brush on a light mesh must not smooth it away. The cost
+// is held to kSmoothBudget vertex-steps a dab (a Taubin pair counts two) and kSmoothMaxPasses.
+constexpr float kSmoothRefEdges = 200.0f;
+constexpr int kSmoothMaxPasses = 128;
+constexpr size_t kSmoothBudget = size_t(4) << 20;
+static int smoothPassesFor(float edge, float diagonal, size_t verts, bool keepVolume) {
+    if (!(edge > 0.0f) || !(diagonal > 0.0f) || verts == 0) return 1;
+    const float ratio = diagonal / (kSmoothRefEdges * edge);
+    if (!(ratio > 1.0f)) return 1;
+    const size_t affordable = kSmoothBudget / (verts * (keepVolume ? 2 : 1));
+    const float wanted = std::min(ratio * ratio, float(kSmoothMaxPasses));
+    return int(std::clamp<size_t>(size_t(std::lround(wanted)), 1, std::max<size_t>(1, affordable)));
+}
+
 // Trim on a thin wall (members session 2026-11, phoenix: "Trim tears holes in thin walls"). A Trim dab cuts the skin the
 // viewer sees down to its plane; it never reaches the wall behind it. Two things went wrong on a shell or a thin wing:
 // the far wall, inside the brush's ball, fed the plane (the area normal and centre averaged both walls, so the plane
@@ -1852,7 +1870,14 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     const glm::vec3 strokeDir = strokeLen > 1e-12f ? p.strokeDelta / strokeLen : glm::vec3(0.0f);
     if (type == BrushType::Layer) prepareLayer(mesh, r * 0.08f * std::clamp(p.strength, 0.0f, 1.0f));
     const bool keepVolume = type == BrushType::Smooth && p.keepVolume && !p.groupBorders;
-    if (keepVolume) taubinShrink(mesh);
+    // (dynamic topology: the remesher sets the edge length, and the dab simplifies as it goes: one step)
+    int smoothPasses = 1;
+    if (type == BrushType::Smooth && !p.groupBorders && !dynTopo_.active()) {
+        if (strokeDiagonal_ <= 0.0f) strokeDiagonal_ = glm::length(mesh.bounds().extent()); // (once a stroke)
+        smoothPasses = smoothPassesFor(typicalEdge(mesh, verts_), strokeDiagonal_, verts_.size(), keepVolume);
+    }
+    if (keepVolume && smoothPasses == 1) taubinShrink(mesh);
+    if (smoothPasses > 1) smoothW_.assign(verts_.size(), 0.0f);
     const std::vector<glm::vec3>* morph = type == BrushType::Morph ? morphTarget(mesh) : nullptr;
     if (type == BrushType::Morph && !morph) return;
 
@@ -1983,6 +2008,10 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
             d = (inflateAlongNormals ? nrm[v] : areaNormal) * (sign * s * r * 0.05f * f);
             break;
         case BrushType::Smooth: case BrushType::SmoothPeaks: {
+            if (smoothPasses > 1) { // (smoothIterate takes the weights: the steps follow the loop)
+                smoothW_[i] = std::min(1.0f, s * f) * reachFade;
+                break;
+            }
             if (p.groupBorders && type == BrushType::Smooth) { // along the border, on the tangent plane; junctions and inner vertices stay
                 uint32_t nb[3];
                 if (groupBorderNeighbours(mesh, v, nb) != 2) break;
@@ -2083,6 +2112,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
             for (size_t i = begin; i < end; ++i) scratch_[i] = offset(i, verts_[i], pos[verts_[i]]);
         });
+        if (smoothPasses > 1) smoothIterate(mesh, smoothPasses, keepVolume);
     } else {
         // The new normal from the displaced tangents: t + (offset(x + h t) - offset(x)) / h along two directions
         // on the surface (first order in the brush's slope, exact for a plane); the cavity term each vertex had
@@ -2134,7 +2164,11 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     // pinch, smooth to the eye; relaxing it there made a crossing fold where it did not.)
     if (type == BrushType::Nudge && verts_.size() <= kLimitVerts) limitFolds(mesh, scratch_);
     if (capStroke) capToSingleDab(mesh, scratch_);
-    displaceAll(mesh, verts_, scratch_);
+    if (smoothPasses > 1) { // (the mask is in the weights already: the steps read the neighbours' moved places; a vertex it holds fully isn't recorded)
+        displaceAll(mesh, verts_, scratch_, true, smoothOnes_.data());
+    } else {
+        displaceAll(mesh, verts_, scratch_);
+    }
     if (type == BrushType::Nudge) {
         std::vector<float> w(verts_.size());
         for (size_t i = 0; i < w.size(); ++i)
@@ -2504,6 +2538,84 @@ void Sculptor::taubinShrink(const Mesh& mesh) {
             shrunk_[i] += kTaubinLambda * (avg - pos[v]);
         }
     });
+}
+
+// Smooth's dab run `passes` times (smoothPassesFor): each pass moves every vertex of verts_ by its weight (smoothW_, times its
+// mask's influence) toward its ring's mean (a Taubin pair with `keepVolume`), the neighbours outside the brush where they are.
+// The result, the offset of each from where it began, goes to scratch_.
+void Sculptor::smoothIterate(const Mesh& mesh, int passes, bool keepVolume) {
+    const auto& pos = mesh.positions;
+    const size_t n = verts_.size();
+    shrunkIndex_.resize(n);
+    for (size_t i = 0; i < n; ++i) shrunkIndex_[i] = {verts_[i], uint32_t(i)};
+    std::sort(shrunkIndex_.begin(), shrunkIndex_.end());
+    const auto slotOf = [&](uint32_t v) {
+        const auto at = std::lower_bound(shrunkIndex_.begin(), shrunkIndex_.end(), std::make_pair(v, 0u));
+        return at != shrunkIndex_.end() && at->first == v ? at->second : ~0u;
+    };
+    smoothStart_.assign(n + 1, 0);
+    smoothInv_.resize(n);
+    smoothOnes_.resize(n); // (what displaceAll is given: the weights already carry the mask)
+    smoothOutside_.resize(n);
+    smoothCur_.resize(n);
+    smoothNext_.resize(n);
+    if (keepVolume) smoothQ_.resize(n);
+    // The rings: the count of those inside the brush first, then (after the prefix sum) their slots.
+    poolFor(n, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t v = verts_[i];
+            const auto ring = mesh.polygonNeighbors(v);
+            glm::vec3 outside(0.0f);
+            uint32_t inside = 0;
+            for (uint32_t u : ring) {
+                if (slotOf(u) != ~0u) ++inside;
+                else outside += pos[u];
+            }
+            smoothStart_[i + 1] = inside;
+            smoothOutside_[i] = outside;
+            smoothInv_[i] = ring.empty() ? 0.0f : 1.0f / float(ring.size());
+            smoothCur_[i] = pos[v];
+            const float k = vertexInfluence(mesh, v);
+            smoothOnes_[i] = k > 0.0f ? 1.0f : 0.0f;
+            smoothW_[i] = ring.empty() ? 0.0f : smoothW_[i] * k;
+        }
+    }, 2048);
+    for (size_t i = 1; i <= n; ++i) smoothStart_[i] += smoothStart_[i - 1];
+    smoothRing_.resize(smoothStart_[n]);
+    poolFor(n, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            size_t at = smoothStart_[i];
+            for (uint32_t u : mesh.polygonNeighbors(verts_[i])) {
+                const uint32_t slot = slotOf(u);
+                if (slot != ~0u) smoothRing_[at++] = slot;
+            }
+        }
+    }, 2048);
+    const auto mean = [&](size_t i, const std::vector<glm::vec3>& at) {
+        glm::vec3 sum = smoothOutside_[i];
+        for (uint32_t k = smoothStart_[i]; k < smoothStart_[i + 1]; ++k) sum += at[smoothRing_[k]];
+        return sum * smoothInv_[i];
+    };
+    for (int pass = 0; pass < passes; ++pass) {
+        if (keepVolume) {
+            poolFor(n, [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i) smoothQ_[i] = smoothCur_[i] + kTaubinLambda * (mean(i, smoothCur_) - smoothCur_[i]);
+            }, 2048);
+        }
+        poolFor(n, [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const glm::vec3 x = smoothCur_[i];
+                if (keepVolume) {
+                    const glm::vec3 q = smoothQ_[i];
+                    smoothNext_[i] = x + (q + kTaubinMu * (mean(i, smoothQ_) - q) - x) * smoothW_[i];
+                } else {
+                    smoothNext_[i] = x + (mean(i, smoothCur_) - x) * smoothW_[i];
+                }
+            }
+        }, 2048);
+        smoothCur_.swap(smoothNext_);
+    }
+    for (size_t i = 0; i < n; ++i) scratch_[i] = smoothCur_[i] - pos[verts_[i]];
 }
 
 // The BVH after a mirror's dab moved (some of) the vertices its query returned, verts_ (the kernel ran since

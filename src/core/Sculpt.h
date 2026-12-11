@@ -831,6 +831,12 @@ private:
     void taubinShrink(const Mesh& mesh);
     std::vector<glm::vec3> shrunk_;
     std::vector<std::pair<uint32_t, uint32_t>> shrunkIndex_;
+    // Smooth on a dense mesh: the dab's step run `passes` times over verts_ (smoothPassesFor), from each vertex's weight in
+    // smoothW_ (the falloff times the strength); the ring of each vertex as the slots of those in verts_ and the sum of the rest.
+    void smoothIterate(const Mesh& mesh, int passes, bool keepVolume);
+    std::vector<float> smoothW_, smoothInv_, smoothOnes_;
+    std::vector<glm::vec3> smoothCur_, smoothNext_, smoothQ_, smoothOutside_;
+    std::vector<uint32_t> smoothStart_, smoothRing_;
     std::vector<float> weights_, influence_;
     // Contact facing (DabParams::contactFacing): each of verts_'s weight (the angle gate times the falloff along the surface
     // over the one in space, `reach` radii); keepFacing fills it and drops the vertices at 0.
