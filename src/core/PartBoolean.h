@@ -34,10 +34,6 @@ struct BooleanOperand {
 
 // The Parts that take part, in list order: shown, Boolean not None, with triangles.
 std::vector<int> booleanPartIndices(const Document& doc);
-// The cutters of that Boolean: the Parts after the base whose mode is Subtract or Intersect (the result lies inside the
-// base, so they never add to what the view shows: it leaves them out of the orbit and Frame bounds, and draws them only
-// while a cutter is the active Part). Empty with fewer than two Parts taking part.
-std::vector<int> booleanCutterParts(const Document& doc);
 
 // Copies of those Parts' meshes for combineOperands (positions and triangles, plus face groups, vertex paint and UVs
 // unless `light`: the live preview needs only the shape). Called on the thread that owns the document.

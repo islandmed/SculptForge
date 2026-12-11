@@ -256,16 +256,6 @@ std::vector<int> booleanPartIndices(const Document& doc) {
     return out;
 }
 
-std::vector<int> booleanCutterParts(const Document& doc) {
-    const std::vector<int> all = booleanPartIndices(doc);
-    std::vector<int> out;
-    for (size_t k = 1; k < all.size(); ++k) {
-        const PartBoolean mode = doc.parts[size_t(all[k])].boolean;
-        if (mode == PartBoolean::Subtract || mode == PartBoolean::Intersect) out.push_back(all[k]);
-    }
-    return out;
-}
-
 namespace {
 
 // The triangles of `m` that `keep` says yes to, with their vertices (and the rest of the per-vertex data) compacted.
