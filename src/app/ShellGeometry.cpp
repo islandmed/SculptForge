@@ -293,7 +293,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
 
     if (g.shelves && !l.customize) { // a tab on the canvas edge for each shelf Tab hid (not for an emptied one)
         const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};
-        const float thick = kShelfTabThick * s, along = std::min(72.0f * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
+        const float thick = kShelfTabThick * s, along = std::min(kShelfTabLong * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
         for (int k = 0; k < 4; ++k) {
             if (!(l.shelvesHidden & (1 << k)) || shelfEmpty(*lists[k])) continue;
             const CanvasRect& c = g.canvas;

@@ -104,7 +104,7 @@ constexpr float kTouchDividerW = 30;
 // pill and chevron, at the middle of the edge beside the right shelf (logical px; trayHandleRect).
 constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
 // The collapse tab of a shelf and the tab that brings a folded one back: thickness across the edge and length along it, logical px.
-constexpr float kShelfTabThick = 22, kShelfTabLong = 64;
+constexpr float kShelfTabThick = 28, kShelfTabLong = 80;
 // The top of the canvas the History strip's buttons use, which no pill or tab covers (logical px).
 constexpr float kHistoryReserve = 40;
 // An edge swipe on touch: a finger landing within kTouchEdgeZone of the window's side and sliding kTouchEdgeSwipe inward opens the
