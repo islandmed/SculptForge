@@ -854,7 +854,10 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     uint32_t group = 0;
     if (!subdivLevelCount(doc.mesh)) // (a levelled mesh's piece is a Part of its own: group 1)
         for (uint32_t g : doc.mesh.facegroups) group = std::max(group, g);
-    const bool masked = argBool(a, "mask", false);
+    const bool masked = argBool(a, "mask", false), maskOriginal = argBool(a, "mask_original", false);
+    if (masked && maskOriginal) return {false, "Give mask= or mask_original=, not both"};
+    AABB pieceBox; // (the first piece's, not its copies')
+    for (const glm::vec3& p : pieces.front().positions) pieceBox.expand(p);
     for (Mesh& m : pieces) {
         m.facegroups.assign(m.triangles.size(), group + 1);
         if (masked) m.mask.assign(m.positions.size(), 1.0f); // (the merge keeps it)
@@ -895,14 +898,23 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         doc.modified = true;
         return {true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + "s") +
                           " as the new Part " + name + " (" + std::to_string(tris) + " triangles): " + source +
-                          " has subdivision levels, which stay as they are"};
+                          " has subdivision levels, which stay as they are" +
+                          (maskOriginal ? " (and so does its mask: the piece is a Part of its own)" : "")};
     }
     std::vector<const Mesh*> parts{&doc.mesh, &prim};
     for (const Mesh& c2 : copies) parts.push_back(&c2);
+    const size_t originalVertices = doc.mesh.vertexCount();
     Mesh merged = mergeMeshes(parts);
+    if (maskOriginal) { // the model is masked and the piece (and its copies) is free: it can be sculpted, split or grouped at once
+        merged.mask.resize(merged.vertexCount(), 0.0f);
+        std::fill_n(merged.mask.begin(), originalVertices, 1.0f);
+    }
     doc.replaceMeshUndoable(std::move(merged), "Insert " + label);
-    return {true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + (radial ? "s (radial)" : "s (mirrored)")) +
-                      " (" + std::to_string(tris) + " triangles, face group " + std::to_string(group + 1) + ")"};
+    CommandResult done{true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + (radial ? "s (radial)" : "s (mirrored)")) +
+                                 " (" + std::to_string(tris) + " triangles, face group " + std::to_string(group + 1) + ")" +
+                                 (maskOriginal ? ", the rest masked" : "")};
+    if (pieceBox.valid()) done.placedCentre = pieceBox.center();
+    return done;
 }
 
 // A mesh not yet in the scene, moved as a whole (part_append at_origin): positions, their base when layers keep one.
@@ -1084,7 +1096,8 @@ void registerPartCommands(CommandRegistry& reg) {
         {"size", T::Number, "size in scene units (default 0.2)", false},
         {"twist", T::Number, "turn about the normal in degrees (default 0)", false},
         {"symmetry", T::String, "mirror axes, e.g. \"x\" or \"xz\": a mirrored copy across each plane (#43; default none)", false},
-        {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false}};
+        {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false},
+        {"mask_original", T::Bool, "the opposite: mask the whole model that was there and leave the piece unmasked, so the piece can be sculpted, split or given a face group at once (default false; not with mask). A Part with subdivision levels keeps its mask: the piece is a Part of its own.", false}};
     std::vector<ParamSpec> primitiveParams{{"type", T::String, "sphere, cube, cylinder, cone, torus, capsule, pipe or quadsphere", false}};
     primitiveParams.insert(primitiveParams.end(), placeParams.begin(), placeParams.end());
     reg.add({"insert_primitive",

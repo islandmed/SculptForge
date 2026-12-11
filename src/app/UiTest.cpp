@@ -307,7 +307,8 @@
 //                            claim), brush_type (BrushType
 //                            index, -1 for a custom brush or Paint), last_dab_x / last_dab_y (window pixels), paint_r, recent_colors (the left shelf's recent paint colours)
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
-//                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z,
+//                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z, pivot_placed,
+//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot, unmasked (vertices the mask leaves free),
 //                            center_x / center_y / center_z and size_x / size_y / size_z (active mesh bounds)
 //                            bake_running, baked_maps (maps in the last bake), bake_size, bake_files (files it wrote),
 //                            normal_map_preview (1 when the active Part shows its baked normal map)
@@ -1260,7 +1261,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mask_shape_visible_only") return app_.uiPrefs_.maskShapeVisibleOnly ? 1.0 : 0.0;
     if (name == "mask_shape_tag") return app_.maskShapeTag_;
     if (name == "undo_note") return app_.undoNote_.undo ? 1.0 : 0.0;
-    if (name == "insert_mask") return app_.uiPrefs_.insertMasked ? 1.0 : 0.0;
+    if (name == "insert_mask") return double(app_.uiPrefs_.insertMask);
+    if (name == "insert_pivot") return app_.uiPrefs_.insertPivot ? 1.0 : 0.0;
     if (name == "insert_preview") return app_.uiPrefs_.insertPreview ? 1.0 : 0.0;
     if (name == "insert_preview_ms") return app_.insertPreviewMs_;
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;
@@ -1640,6 +1642,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(glm::length(glm::vec2(app_.mouseX_, app_.mouseY_) - sc.centre) / sc.unit);
     }
     if (name == "gizmo_falloff") return app_.gizmo_.falloff;
+    if (name == "pivot_placed") return app_.gizmo_.pivotPlaced ? 1.0 : 0.0;
     if (name == "pivot_x") return app_.gizmo_.pivot.x;
     if (name == "pivot_y") return app_.gizmo_.pivot.y;
     if (name == "pivot_z") return app_.gizmo_.pivot.z;
@@ -2246,6 +2249,11 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "masked") {
         size_t n = 0;
         for (float v : m.mask) n += v > 0.5f;
+        return double(n);
+    }
+    if (name == "unmasked") { // vertices the mask leaves free (Insert's mask choice)
+        size_t n = 0;
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) n += v >= m.mask.size() || m.mask[v] <= 0.5f;
         return double(n);
     }
     if (name == "masked_pos_x" || name == "masked_neg_x") { // masked vertices on each side of the X = 0 plane (mask strokes with symmetry)

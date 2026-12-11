@@ -701,6 +701,13 @@ void App::drawPartsContents() {
                 ImGui::SetTooltip("%s", tr("New Parts land with the centre of their box on the world origin (0, 0, 0), so symmetry works at "
                                            "once; off: beside the visible model, on +X."));
         }
+        // Pivot on the inserted piece: after Insert on the model the Gizmo (and its rotation) works about the new piece.
+        if (newerMenuRows() || uiPrefs_.insertPivot) {
+            ui::Checkbox(tr("Pivot on the inserted piece"), &uiPrefs_.insertPivot);
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("After Insert on the model the Gizmo's pivot sits at the centre of the new piece, so it moves and "
+                                           "turns about the piece; Undo puts the pivot back. Off: the pivot stays where it was."));
+        }
         ImGui::Separator();
         const Args lowPoly{{"low_poly", uiPrefs_.appendLowPoly}, {"at_origin", uiPrefs_.appendAtOrigin}};
         auto append = [&](const char* type) {
@@ -727,11 +734,18 @@ void App::drawPartsContents() {
             }
         ImGui::Separator();
         if (ImGui::BeginMenu(tr("Insert on the model"))) { // #34: drag on the surface to place it
-            // The piece arrives masked, to sculpt around it without touching it (a member request).
-            ImGui::MenuItem(tr("Mask the inserted piece##insertmask"), nullptr, &uiPrefs_.insertMasked);
+            // One choice: nothing, the piece (0.15.7's option) or the original model (the piece comes free to sculpt, split or group).
+            if (ImGui::MenuItem(tr("Mask nothing##insertmasknone"), nullptr, uiPrefs_.insertMask == 0)) uiPrefs_.insertMask = 0;
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("Insert changes no mask."));
+            if (ImGui::MenuItem(tr("Mask the inserted piece##insertmask"), nullptr, uiPrefs_.insertMask == 1)) uiPrefs_.insertMask = 1;
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tr("The inserted piece is masked, so brushes leave it alone while you sculpt around it. "
                                            "Clear the mask (Tool > Masking) to sculpt it too."));
+            if (ImGui::MenuItem(tr("Mask the original##insertmaskoriginal"), nullptr, uiPrefs_.insertMask == 2)) uiPrefs_.insertMask = 2;
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("The model that was there is masked and the new piece is not, so you can sculpt it, split it or give it "
+                                           "a face group at once. The model's own mask is replaced (Undo brings it back)."));
             ImGui::MenuItem(tr("Show a preview##insertpreview"), nullptr, &uiPrefs_.insertPreview);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tr("A ghost of the piece follows the pointer over the model. It is only a drawing until you let go; Esc drops it."));

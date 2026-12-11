@@ -317,6 +317,19 @@ std::vector<int> App::gizmoTargets() const {
     return out;
 }
 
+// What the Gizmo moves: the active Part, its mask, a Tube's selected points, Polygon mode's selection.
+uint64_t App::gizmoMaskKey() const {
+    uint64_t maskKey = doc_.activePartInfo().id;
+    const auto& mask = doc_.mesh.mask;
+    double sum = 0.0;
+    for (size_t v = 0; v < mask.size(); v += 1 + mask.size() / 65536) sum += double(mask[v]) * double(v % 97 + 1);
+    maskKey = maskKey * 1000003u ^ uint64_t(sum * 1024.0) ^ uint64_t(mask.size()) << 40;
+    if (tubeActive()) // a Tube Part: the gizmo moves its selected points, so a new selection is a new thing to move
+        for (const int i : tubeSelectedPoints()) maskKey = (maskKey ^ uint64_t(i + 1)) * 1099511628211ull;
+    if (polyMode_ && !doc_.polySelection.empty()) maskKey ^= doc_.polySelection.revision * 0x9e3779b97f4a7c15ull;
+    return maskKey;
+}
+
 void App::updateGizmoPivot() {
     if (glm::vec3 c; !gizmo_.all && !gizmo_.folder && skeletonGizmoPivot(c)) { // Pose joints: the selected joint (PanelSkeleton.cpp)
         gizmo_.pivot = c;
@@ -351,14 +364,7 @@ void App::updateGizmoPivot() {
         }
     }
     // A new mask (or another Part) means a new part to move: follow its centre again.
-    uint64_t maskKey = doc_.activePartInfo().id;
-    const auto& mask = doc_.mesh.mask;
-    double sum = 0.0;
-    for (size_t v = 0; v < mask.size(); v += 1 + mask.size() / 65536) sum += double(mask[v]) * double(v % 97 + 1);
-    maskKey = maskKey * 1000003u ^ uint64_t(sum * 1024.0) ^ uint64_t(mask.size()) << 40;
-    if (tubeActive()) // a Tube Part: the gizmo moves its selected points, so a new selection is a new thing to move
-        for (const int i : tubeSelectedPoints()) maskKey = (maskKey ^ uint64_t(i + 1)) * 1099511628211ull;
-    if (bySelection) maskKey ^= doc_.polySelection.revision * 0x9e3779b97f4a7c15ull;
+    const uint64_t maskKey = gizmoMaskKey();
     if (maskKey != gizmo_.maskKey) {
         gizmo_.maskKey = maskKey;
         gizmo_.pivotPlaced = false;
@@ -398,6 +404,13 @@ void App::resetGizmoPivot() {
     gizmo_.centreKey = ~uint64_t(0);
     updateGizmoPivot();
     status_ = polyMode_ && gizmo_.polyLocal ? "Pivot at the centre, axes along the selection" : "Pivot at the centre, world axes";
+}
+
+void App::placeGizmoPivot(const glm::vec3& at) {
+    updateGizmoPivot(); // first: it takes the scene as it is now
+    gizmo_.pivot = at;
+    gizmo_.pivotPlaced = true;
+    gizmo_.maskKey = gizmoMaskKey(); // (a new mask would let go of a pivot placed before it)
 }
 
 void App::snapGizmoPivot(const RayHit& hit, int part) {
@@ -1105,7 +1118,7 @@ void App::gizmoRelease() {
     updateTitle();
 }
 
-void App::rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore) {
+void App::rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore, bool placedBefore) {
     GizmoState::Step st;
     st.part = doc_.activePartInfo().id;
     st.depth = doc_.undo.undoCount();
@@ -1115,6 +1128,7 @@ void App::rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefor
     st.frameAfter = gizmo_.frame;
     st.surfaceBefore = surfaceBefore;
     st.surfaceAfter = gizmo_.orientSurface;
+    st.placedBefore = placedBefore;
     gizmo_.undoSteps.push_back(st);
     gizmo_.redoSteps.clear();
     if (gizmo_.undoSteps.size() > 256) gizmo_.undoSteps.erase(gizmo_.undoSteps.begin());
@@ -1133,7 +1147,9 @@ void App::gizmoAfterUndo(bool redo) {
     gizmo_.pivot = redo ? st.after : st.before;
     gizmo_.frame = redo ? st.frameAfter : st.frameBefore;
     gizmo_.orientSurface = redo ? st.surfaceAfter : st.surfaceBefore;
-    gizmo_.pivotPlaced = true;
+    gizmo_.pivotPlaced = redo || st.placedBefore;
+    if (gizmo_.pivotPlaced) gizmo_.maskKey = gizmoMaskKey(); // (undo may have brought a mask back or taken it away)
+    else gizmo_.centreKey = ~uint64_t(0);                    // the pivot follows the centre again
 }
 
 void App::applyGizmoNumbers() {
