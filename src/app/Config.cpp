@@ -174,7 +174,8 @@ Json toJson(const UiPrefs& p) {
     j.set("surfaceDistance", p.surfaceDistance);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
-    j.set("insertMasked", p.insertMasked);
+    j.set("insertMask", p.insertMask);
+    j.set("insertPivot", p.insertPivot);
     j.set("insertPreview", p.insertPreview);
     j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
@@ -338,7 +339,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.surfaceDistance = j["surfaceDistance"].asBool(p.surfaceDistance);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
-    p.insertMasked = j["insertMasked"].asBool(p.insertMasked);
+    p.insertMask = j["insertMask"].isNumber() ? int(std::clamp(j["insertMask"].asNumber(), 0.0, 2.0))
+                                              : (j["insertMasked"].asBool(false) ? 1 : 0); // (0.15.7's checkbox)
+    p.insertPivot = j["insertPivot"].asBool(p.insertPivot);
     p.insertPreview = j["insertPreview"].asBool(p.insertPreview);
     p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);

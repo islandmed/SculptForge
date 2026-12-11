@@ -3893,8 +3893,10 @@ private:
     void drawGizmo();          // the handles over the canvas, and the Transform gizmo panel
     void drawGizmoPanel();
     void drawGizmoContents(bool compact); // Transform palette > Transform gizmo and the floating panel
+    uint64_t gizmoMaskKey() const;
     void updateGizmoPivot();   // follows the moving part's centre until the pivot is placed
     void resetGizmoPivot();
+    void placeGizmoPivot(const glm::vec3& at); // the pivot there, kept (not following the centre) until a new mask, Part or Reset
     void snapGizmoPivot(const RayHit& hit, int part);
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
     glm::mat3 gizmoFrame() const;
@@ -3909,7 +3911,7 @@ private:
     std::vector<int> gizmoTargets() const; // Parts a drag transforms (the active one, or All)
     void gizmoAfterUndo(bool redo);        // the gizmo goes back (or forward) with its own steps
     glm::mat3 gizmoRestFrame() const; // the axes a drag starts from: placed surface, else the selection's normal, else world
-    void rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore);
+    void rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore, bool placedBefore = true);
     struct GizmoState {
         GizmoMode mode = GizmoMode::Off;
         glm::vec3 pivot{0.0f};
@@ -3969,6 +3971,7 @@ private:
             glm::vec3 before{0.0f}, after{0.0f};
             glm::mat3 frameBefore{1.0f}, frameAfter{1.0f};
             bool surfaceBefore = false, surfaceAfter = false;
+            bool placedBefore = true; // the pivot was placed (else it followed the centre) before the step
         };
         std::vector<Step> undoSteps, redoSteps;
         // Numeric entry (the panel): applied as one transform about the pivot.

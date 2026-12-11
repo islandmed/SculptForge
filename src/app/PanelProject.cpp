@@ -1022,6 +1022,13 @@ void App::applyProjectSettings() {
 void App::afterCommand(const std::string& name, const Args& args, const CommandResult& r) {
     if (!r.ok) return;
     if (name == "undo" || name == "redo") gizmoAfterUndo(name == "redo");
+    if ((name == "insert_primitive" || name == "insert_mesh") && r.placedCentre && argBool(args, "place_pivot", false)) {
+        const glm::vec3 before = gizmo_.pivot;
+        const glm::mat3 frameBefore = gizmo_.frame;
+        const bool surfaceBefore = gizmo_.orientSurface, placedBefore = gizmo_.pivotPlaced;
+        placeGizmoPivot(doc_.parts[size_t(doc_.activePart)].transform * glm::vec4(*r.placedCentre, 1.0f));
+        rememberGizmoStep(before, frameBefore, surfaceBefore, placedBefore);
+    }
     if (name == "uv_pack" || name == "uv_unwrap") uvPackGridUsed(args);
     const std::string path = argString(args, "path", doc_.path);
     const bool project = name == "open_project" || (name == "open" && isProjectPath(path));

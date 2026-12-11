@@ -136,8 +136,11 @@ struct UiPrefs {
     bool contactFacing = false;
     // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
     bool visibleOnly = false;
-    // Append > Insert on the model > Mask the inserted piece: the piece arrives masked, so you sculpt around it without touching it.
-    bool insertMasked = false;
+    // Append > Insert on the model, what is masked: 0 nothing, 1 the inserted piece (so you sculpt around it without touching it),
+    // 2 the original (the piece arrives free to sculpt, split or give a face group). 0.15.7 saved the first as a checkbox, insertMasked.
+    int insertMask = 0;
+    // Append > Pivot on the inserted piece: after an Insert the Gizmo's pivot (and the rotation about it) sits at the new piece's centre.
+    bool insertPivot = false;
     // Append > Insert on the model > Show a preview: a ghost of the piece follows the pointer over the model, sized and turned by the drag.
     bool insertPreview = true;
     // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface
