@@ -187,6 +187,7 @@ TEST(insert_primitive_mask_original_masks_the_model_and_leaves_the_piece_free) {
 
     // insert_mesh takes it too (a Part's copy).
     CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    doc.mesh.mask.assign(doc.mesh.vertexCount(), 1.0f); // (the source Part's own mask must not carry into the free piece)
     CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
     Args copy = {{"part", doc.parts[1].name}, {"x", 1.0}, {"y", 0.0}, {"z", 0.0}, {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0},
                  {"size", 0.3}, {"mask_original", true}};

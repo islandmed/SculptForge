@@ -339,7 +339,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.surfaceDistance = j["surfaceDistance"].asBool(p.surfaceDistance);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
-    p.insertMask = j["insertMask"].isNumber() ? std::clamp(int(j["insertMask"].asNumber()), 0, 2)
+    p.insertMask = j["insertMask"].isNumber() ? int(std::clamp(j["insertMask"].asNumber(), 0.0, 2.0))
                                               : (j["insertMasked"].asBool(false) ? 1 : 0); // (0.15.7's checkbox)
     p.insertPivot = j["insertPivot"].asBool(p.insertPivot);
     p.insertPreview = j["insertPreview"].asBool(p.insertPreview);

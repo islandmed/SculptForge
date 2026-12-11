@@ -12,4 +12,4 @@ testers:
 Insert's mask is `UiPrefs::insertMask` (0 nothing, 1 piece, 2 original; ui.json reads 0.15.7's `insertMasked` once). The pivot is `insertPivot`:
 insert_primitive / insert_mesh return `placedCentre` (the first piece's box centre, not its mirrored copies'), App::afterCommand puts the
 Gizmo pivot there (`place_pivot`, the UI's own argument) and remembers it as a Gizmo undo step. A Part with subdivision levels takes the piece
-as a Part of its own: neither the mask nor the pivot applies. Tests: insert_primitive_mask_original_*, insert_primitive_reports_the_centre_*, ui insert_mask, insert_pivot (+ _classic).
+as a Part of its own: Mask the original and the pivot don't apply. Tests: insert_primitive_mask_original_*, insert_primitive_reports_the_centre_*, ui insert_mask, insert_pivot (+ _classic).

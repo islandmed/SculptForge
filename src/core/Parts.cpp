@@ -906,7 +906,7 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     const size_t originalVertices = doc.mesh.vertexCount();
     Mesh merged = mergeMeshes(parts);
     if (maskOriginal) { // the model is masked and the piece (and its copies) is free: it can be sculpted, split or grouped at once
-        merged.mask.resize(merged.vertexCount(), 0.0f);
+        merged.mask.assign(merged.vertexCount(), 0.0f); // (a masked source Part's piece starts free too)
         std::fill_n(merged.mask.begin(), originalVertices, 1.0f);
     }
     doc.replaceMeshUndoable(std::move(merged), "Insert " + label);
