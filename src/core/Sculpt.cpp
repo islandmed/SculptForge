@@ -2670,28 +2670,25 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 glm::vec3 u = (P[i] - origin) * inv - 0.5f;
                 glm::ivec3 i0 = glm::clamp(glm::ivec3(glm::floor(u)), glm::ivec3(0), dim - 2);
                 const glm::vec3 t = glm::clamp(u - glm::vec3(i0), 0.0f, 1.0f);
-                glm::vec3 sum(0.0f), anySum(0.0f), dirSum(0.0f), anyDirSum(0.0f); // (the cells that face this vertex, and all of them)
-                float count = 0.0f, anyCount = 0.0f;
-                for (int corner = 0; corner < 8; ++corner) {
-                    const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
-                    const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
-                    if (!(g[3] > 0.0f)) continue; // (no points, or normals that cancel: the two layers of a thin shell)
-                    const float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z) * g[3];
-                    anySum += wt * glm::vec3(g[0], g[1], g[2]);
-                    anyDirSum += wt * glm::vec3(g[4], g[5], g[6]);
-                    anyCount += wt;
-                    // (a cell of the other layer of a shell, facing away from this vertex, is no neighbour of it)
-                    const float agree = g[4] * nv.x + g[5] * nv.y + g[6] * nv.z;
-                    if (!(agree > 0.0f)) continue;
-                    sum += (wt * agree) * glm::vec3(g[0], g[1], g[2]);
-                    dirSum += (wt * agree) * glm::vec3(g[4], g[5], g[6]);
-                    count += wt * agree;
-                }
-                if (!(count > 1e-12f)) { // (a spike's tip, whose normal turns away from its own cells: it takes them all)
-                    sum = anySum;
-                    dirSum = anyDirSum;
-                    count = anyCount;
-                }
+                glm::vec3 sum(0.0f), dirSum(0.0f);
+                float count = 0.0f;
+                // The cells that face this vertex; a cell of the other layer of a shell is no neighbour of it. A spike's tip, whose
+                // normal turns away from its own cells, takes them all (the second pass; rare).
+                for (int pass = 0; pass < 2 && !(count > 1e-12f); ++pass)
+                    for (int corner = 0; corner < 8; ++corner) {
+                        const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
+                        const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
+                        if (!(g[3] > 0.0f)) continue; // (no points, or normals that cancel: the two layers of a thin shell)
+                        float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z) * g[3];
+                        if (pass == 0) {
+                            const float agree = g[4] * nv.x + g[5] * nv.y + g[6] * nv.z;
+                            if (!(agree > 0.0f)) continue;
+                            wt *= agree;
+                        }
+                        sum += wt * glm::vec3(g[0], g[1], g[2]);
+                        dirSum += wt * glm::vec3(g[4], g[5], g[6]);
+                        count += wt;
+                    }
                 if (!(count > 1e-12f)) {
                     D[i] = glm::vec3(0.0f);
                     continue;
