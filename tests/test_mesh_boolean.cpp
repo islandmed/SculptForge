@@ -1028,18 +1028,18 @@ void checkInsertedPieceStaysExact(const glm::vec3& at, float size, const char* i
 
 } // namespace
 
-TEST(boolean_insert_into_base_at_a_cutter_stays_exact) {
+TEST(boolean_invariant_insert_into_base_at_a_cutter_stays_exact) {
     checkInsertedPieceStaysExact({0.95f, 0.3f, 0.0f}, 0.2f, "Base", false); // (over the cutter's rim)
     checkInsertedPieceStaysExact({0.95f, 0.3f, 0.0f}, 0.2f, "Base", true);
 }
 
-TEST(boolean_insert_into_cutter_stays_exact) {
+TEST(boolean_invariant_insert_into_cutter_stays_exact) {
     checkInsertedPieceStaysExact({1.0f, 0.3f, 0.0f}, 0.2f, "Cutter", false);
     checkInsertedPieceStaysExact({1.0f, 0.3f, 0.0f}, 0.2f, "Cutter", true);
 }
 
 // Make Boolean Mesh says exact, and a cutter that is hidden takes no part (the base is as it was, never a voxel surface).
-TEST(boolean_insert_at_a_cutter_make_mesh_and_hidden_cutter) {
+TEST(boolean_invariant_insert_at_a_cutter_make_mesh_and_hidden_cutter) {
     InsertScene s = insertScene({0.95f, 0.3f, 0.0f}, 0.2f, "Base");
     Document& doc = s.doc;
     CHECK(booleanPartIndices(doc).size() == 2);
