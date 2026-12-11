@@ -72,6 +72,14 @@ The upload certificate is self-signed on purpose, and `-strict` turns that warni
 compared with the pin (`scripts/android-play-verify.sh`: it must verify as a signed jar, have exactly one signer and match the
 SHA-256 Play Console shows under App signing > Upload key certificate).
 
+## A submission in review is never cancelled
+
+`edits.commit` with no query defaults to `changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT`: it cancels the submission in review and
+sends everything pending. Every commit of `scripts/android-play-upload.py` therefore sends `changesInReviewBehavior=ERROR_IF_IN_REVIEW`
+(check_workflows.py and tests/android_play_upload_test.py fail without it). If anything is in review, Play answers 400
+`CHANGES_ALREADY_IN_REVIEW`: the run exits non-zero ("Play has a submission in review: nothing was sent; it stays in review"), the edit is
+deleted, nothing changes. A Production draft also sends `changesNotSentForReview=true` (it waits for the Console click).
+
 ## Limits to know
 
 - One GitHub account tags and approves, so the approval click is a procedure, not a second person. The real locks are the tag
