@@ -1,0 +1,2 @@
+• The app gives its freed memory back to the system when it goes to the background and when Android asks apps to trim, so a big sculpt that was undone, closed or replaced no longer keeps its memory while you are in another app.
+• Everything in SculptForge 0.16.4: the full list is at sculptforge.app/guide/whats-new.html

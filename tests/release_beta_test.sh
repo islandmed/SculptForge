@@ -30,10 +30,10 @@ tag=$(git -C "$ROOT" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 
 git clone -q --shared --no-checkout "$ROOT" "$S/repo"
 cd "$S/repo"
 git sparse-checkout set --no-cone /.github/workflows/ /.github/allowed-actions.txt /CMakeLists.txt /CHANGELOG.md /CITATION.cff /packaging/ /docs/ /tools/ /website/ \
-    /scripts/ /changes/ /install/ /tests/ui/whats_new.sfui
+    /scripts/ /changes/ /install/ /fastlane/ /tests/ui/whats_new.sfui
 git checkout -q -B main "$(git -C "$ROOT" rev-parse HEAD)"
 # This checkout's uncommitted changes (the tree being tested), then one commit on main.
-paths=(.github/workflows .github/allowed-actions.txt CMakeLists.txt CHANGELOG.md packaging docs tools website scripts changes tests/ui/whats_new.sfui)
+paths=(.github/workflows .github/allowed-actions.txt CMakeLists.txt CHANGELOG.md packaging docs tools website scripts changes fastlane tests/ui/whats_new.sfui)
 (cd "$ROOT" && git diff --name-only HEAD -- "${paths[@]}" && git ls-files --others --exclude-standard -- "${paths[@]}") |
     while read -r f; do
         if [ -e "$ROOT/$f" ]; then mkdir -p "$(dirname "$f")" && cp "$ROOT/$f" "$f"; else rm -f "$f"; fi
@@ -210,6 +210,8 @@ quiet scripts/release.sh 9.0.0 --rebuild --only bump
 grep -qx 'set(SCULPTFORGE_PRERELEASE "")' CMakeLists.txt || fail "stable bump didn't clear the prerelease"
 grep -q '^## \[9.0.0\] - ' CHANGELOG.md || fail "stable bump: no CHANGELOG [9.0.0]"
 grep -qx 'version: 9.0.0' CITATION.cff || fail "stable bump: CITATION.cff not at 9.0.0"
+[ -s fastlane/metadata/android/en-US/changelogs/9000000.txt ] && git ls-files --error-unmatch fastlane/metadata/android/en-US/changelogs/9000000.txt >/dev/null 2>&1 ||
+    fail "stable bump: the Play notes (changelogs/9000000.txt) are not written and committed with the other bumped files"
 grep -qF '<small>new in 9.0.0</small>' website/index.html || fail "stable bump: no home page card"
 quiet scripts/release.sh 9.0.0 --only check
 grep -q 'say 9.0.0 at' "$S/out.log" || fail "stable check after a beta: $(cat "$S/out.log")"

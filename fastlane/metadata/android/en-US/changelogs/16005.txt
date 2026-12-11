@@ -1,0 +1,2 @@
+• Touch layouts (Android tablets and phones)
+• Everything in SculptForge 0.16.5: the full list is at sculptforge.app/guide/whats-new.html
