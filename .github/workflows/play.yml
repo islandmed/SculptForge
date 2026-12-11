@@ -201,6 +201,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check the commit holds (nothing is sent for review, nothing in review is cancelled)
+        run: |
+          python3 -I -c "import sys; sys.path.insert(0, 'tools/release'); import check_workflows as c; e = c.check_play_commit(open('scripts/android-play-upload.py', encoding='utf-8').read()); print(*e, sep=chr(10)); sys.exit(1 if e else 0)"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.track == 'internal' && !inputs.check_only
         with:
