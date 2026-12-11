@@ -21,6 +21,8 @@ remember canvas_edge_right_u ur
 hover_window $ur 0.5
 wait_idle 40
 expect_value grabbers_shown == 1
+mouse_by 1 0
+wait_idle 30
 expect_tooltip none
 expect_value fold_chip_reach_px <= 13
 shot near_one_folded
