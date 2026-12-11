@@ -3527,7 +3527,6 @@ void App::setShelfHidden(int shelf, bool hidden) {
 // it folds the shelf with one tap; once folded, the same pill sits on the canvas edge in an accent colour and brings it back (pen and
 // touch have no Tab). The first time a left shelf is folded away a one-time bubble says what the pill does.
 void App::drawShelfHandles() {
-    static const char* const kLabels[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
     static const char* const kFoldedIds[] = {"##shelfhandle.top", "##shelfhandle.left", "##shelfhandle.right", "##shelfhandle.bottom"};
     static const char* const kShownIds[] = {"##shelftab.top", "##shelftab.left", "##shelftab.right", "##shelftab.bottom"};
     static const char* const kWindows[] = {"##ShelfHandleTop", "##ShelfHandleLeft", "##ShelfHandleRight", "##ShelfHandleBottom"};
@@ -3545,8 +3544,14 @@ void App::drawShelfHandles() {
     for (int k = 0; k < kShelfCount; ++k) {
         if (menuSizeOpen) break;
         const bool folded = shell_.shelfHandle[k].w > 0.0f && shell_.shelfHandle[k].h > 0.0f;
-        const CanvasRect& r = folded ? shell_.shelfHandle[k] : shell_.shelfTab[k];
+        CanvasRect r = folded ? shell_.shelfHandle[k] : shell_.shelfTab[k];
         if (r.w <= 0.0f || r.h <= 0.0f) continue;
+        const bool sideEdge = k == kShelfLeft || k == kShelfRight;
+        if (folded && !touchLayout()) { // on a mouse layout a folded shelf's handle is a chip that says what it does: [arrow  Show panel]
+            const float cw = std::min(ImGui::CalcTextSize(tr("Show panel")).x + 64.0f * s, shell_.canvas.w * 0.9f), ch = 36.0f * s;
+            if (sideEdge) r = {r.x + r.w * 0.5f < midX ? r.x : r.x + r.w - cw, r.y + (r.h - ch) * 0.5f, cw, ch};
+            else r = {shell_.canvas.x + (shell_.canvas.w - cw) * 0.5f, k == kShelfTop ? r.y : r.y + r.h - ch, cw, ch};
+        }
         ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
         ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -3566,16 +3571,57 @@ void App::drawShelfHandles() {
                     noteLayoutChanged();
                 }
             }
+            const bool onLeft = r.x + r.w * 0.5f < midX;
+            // Pulled inward (a click and a drag are one handle: people try to drag first), a folded handle opens its shelf.
+            if (folded && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.0f * s)) {
+                const ImVec2 d = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
+                const float inward = k == kShelfTop ? d.y : k == kShelfBottom ? -d.y : onLeft ? d.x : -d.x;
+                if (inward >= 20.0f * s) {
+                    ImGui::ClearActiveID();
+                    setShelfHidden(k, false);
+                    layout_.sculptHintSeen = layout_.handleHintSeen = true;
+                    noteLayoutChanged();
+                    ImGui::End();
+                    continue;
+                }
+            }
             const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
-            ui::HelpText(kLabels[k], nullptr, "Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.", "Shell");
+            if (folded) ui::HelpText("Show panel", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
+            else ui::HelpText("Hide panel", nullptr, "Folds this panel away to give the model more room. A Show panel button stays on the edge to bring it back.", "Shell");
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
-            const bool onLeft = r.x + r.w * 0.5f < midX;
             // The chevron points where the shelf goes (folded: toward the middle of the canvas, where it comes back from; shown: away).
             const char* chevron = k == 0 ? (folded ? ICON_LC_CHEVRON_UP : ICON_LC_CHEVRON_DOWN)
                                   : k == 3 ? (folded ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_UP)
                                            : ((onLeft == folded) ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
-            if (folded) { // the accent, a dark halo: it must be seen on any canvas
+            if (!touchLayout()) { // a solid accent handle with a light arrow and grip dots; folded: a chip that says what it does
+                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.9f), theme::rounding(9.0f * s));
+                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.95f), theme::rounding(7.0f * s));
+                const ImU32 ink = theme::u32(theme::textOnAccent);
+                const bool vertical = r.h > r.w;
+                const float cell = std::min(r.w, r.h);
+                const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+                auto dots = [&](ImVec2 c) { // three grip dots across the handle
+                    for (int i = -1; i <= 1; ++i)
+                        dl->AddCircleFilled(vertical ? ImVec2(c.x, c.y + 6.0f * s * i) : ImVec2(c.x + 6.0f * s * i, c.y), 1.7f * s, ink, 8);
+                };
+                if (folded && sideEdge) { // [arrow] Show panel
+                    centredText(dl, fontIcons_, a, ImVec2(a.x + cell, b.y), ink, chevron);
+                    const char* text = tr("Show panel");
+                    const ImVec2 ts = ImGui::CalcTextSize(text);
+                    dl->AddText(ImVec2(a.x + cell + (r.w - cell - ts.x) * 0.5f - 2.0f * s, mid.y - ts.y * 0.5f), ink, text);
+                } else if (folded) { // top / bottom: arrow then the words, side by side
+                    const char* text = tr("Show panel");
+                    const ImVec2 ts = ImGui::CalcTextSize(text);
+                    centredText(dl, fontIcons_, ImVec2(mid.x - ts.x * 0.5f - cell * 0.6f, a.y), ImVec2(mid.x - ts.x * 0.5f + cell * 0.2f, b.y), ink, chevron);
+                    dl->AddText(ImVec2(mid.x - ts.x * 0.5f + cell * 0.3f, mid.y - ts.y * 0.5f), ink, text);
+                } else { // shown: grip dots, the arrow, grip dots
+                    const float off = (vertical ? r.h : r.w) * 0.32f;
+                    dots(vertical ? ImVec2(mid.x, mid.y - off) : ImVec2(mid.x - off, mid.y));
+                    dots(vertical ? ImVec2(mid.x, mid.y + off) : ImVec2(mid.x + off, mid.y));
+                    centredText(dl, fontIcons_, ImVec2(mid.x - cell * 0.5f, mid.y - cell * 0.5f), ImVec2(mid.x + cell * 0.5f, mid.y + cell * 0.5f), ink, chevron);
+                }
+            } else if (folded) { // the accent, a dark halo: it must be seen on any canvas
                 dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.8f),
                                   theme::rounding(8.0f * s));
                 dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.92f), theme::rounding(6.0f * s));

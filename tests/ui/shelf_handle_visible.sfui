@@ -1,0 +1,46 @@
+# The fold handle is a big solid control (owner 12-10, "things need to be visible"): the open right bar's handle and the folded one are on
+# screen at least 24 x 56 logical px, one click folds and brings the bar back, a drag inward from the folded handle opens it, and it is kept.
+run new_sphere subdivisions=3
+ui_scale 100
+wait_idle 30
+expect "##shelftab.right"
+expect_value shelf_tab_long_px >= 56
+expect_value shelf_tab_min_px >= 24
+shot open
+click "##shelftab.right"
+wait_idle 10
+expect_value shelves_hidden == 4
+expect "##shelfhandle.right"
+expect_value shelf_tab_min_px >= 24
+expect_value shelf_tab_long_px >= 56
+shot folded
+click "##shelfhandle.right"
+wait_idle 10
+expect_value shelves_hidden == 0
+click "##shelftab.right"
+wait_idle 10
+drag_item "##shelfhandle.right" -60 0
+wait_idle 10
+expect_value shelves_hidden == 0
+click "##shelftab.left"
+wait_idle 10
+expect_value shelves_hidden == 2
+drag_item "##shelfhandle.left" 60 0
+wait_idle 10
+expect_value shelves_hidden == 0
+# Compact menu size: the handle is still there, solid, and brings the bar back
+click "##menusizechip"
+wait_idle 10
+click "Compact##menu_size.compact"
+wait_idle 40
+key escape
+wait_idle 10
+expect_value menu_size == 85
+shot open_compact
+click "##shelftab.right"
+wait_idle 10
+expect_value shelves_hidden == 4
+shot folded_compact
+click "##shelfhandle.right"
+wait_idle 10
+expect_value shelves_hidden == 0
