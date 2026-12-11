@@ -1,15 +1,19 @@
 {
-  "version": "0.16.4",
+  "version": "0.16.5",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Move with symmetry no longer freezes with Front faces only and a big brush"
+    "Fold any menu away, and make the menus smaller or larger",
+    "Voxel Remesh of merged, overlapping Parts gives one clean surface",
+    "Boolean Subtract and Intersect cut solid pockets, even with cutters half outside",
+    "Dissolve, Merge and Collapse in Polygon mode",
+    "Smaller brush tiles, more room for the model"
   ],
   "support": {
     "founding": {
       "taken": 27,
       "limit": 100
     },
-    "member_requests_this_release": 1
+    "member_requests_this_release": 2
   }
 }
