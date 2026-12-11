@@ -45,6 +45,20 @@ inline float automaticUiScale(float displayScale, float pixelDensity, float wind
 // The scales Preferences offers: 70 % (a 4K or 5K monitor at its native resolution, the system scaling the UI too large;
 // Fenix 11-22) to 300 %. Below 70 % the 10.5 px captions fall under 8 px and stop reading.
 constexpr float kMinUiScale = 0.7f, kMaxUiScale = 3.0f;
+// Menu size (Preferences > Interface, the Aa chip): a 70-130 % multiplier on the scale above, a phone's at most 110 % (it is already at
+// 300 % and the model would be left a sliver). The result may pass kMaxUiScale by this much.
+constexpr int kMenuSizeMin = 70, kMenuSizeMax = 130, kMenuSizePhoneMax = 110, kMenuSizeCompact = 85, kMenuSizeNormal = 100, kMenuSizeLarge = 120;
+constexpr float kMaxMenuScale = kMaxUiScale * 1.3f;
+// What ui.json's "menuSize" gives: a number in 70-130 is kept (100 is the default, 0); a missing, NaN, negative or huge one is 0 (the default).
+inline int sanitizeMenuSize(double v) {
+    if (!std::isfinite(v) || v < kMenuSizeMin || v > kMenuSizeMax) return 0;
+    const int pct = int(std::lround(v));
+    return pct == kMenuSizeNormal ? 0 : pct;
+}
+// The scale the UI is built at for a base scale and a Menu size in percent (100 = the base itself).
+inline float menuSizedScale(float base, int pct) {
+    return pct == kMenuSizeNormal ? base : std::clamp(base * float(pct) / 100.0f, kMinUiScale, kMaxMenuScale);
+}
 
 // The scale the UI is built at: the user's choice (0 = Automatic), kept to 70-300 %.
 inline float resolveUiScale(float preference, float automatic) {

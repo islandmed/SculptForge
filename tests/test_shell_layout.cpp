@@ -6,6 +6,7 @@
 // wide windows, and the left-handed mirror; plus the layout JSON round trip.
 #include "TestHarness.h"
 
+#include "app/UiScale.h"
 #include "app/ShellGeometry.h"
 
 #include <algorithm>
@@ -396,6 +397,94 @@ TEST(left_shelf_width_default_clamp_and_roundtrip) {
     CHECK(!toJson(standardLayout()).has("leftShelfWidth")); // (the default is not stored)
     Json bad;
     CHECK(Json::parse(R"({"leftShelfWidth": -40})", bad, err) && fromJson(bad, back, err) && back.leftShelfWidth == 0.0f);
+}
+
+// Dragging a grip lets go on a step: Folded, Compact or Full (a tray's width, a sheet's height), the left shelf on one of three widths.
+TEST(drag_resize_snaps_to_folded_compact_full) {
+    // A tray: 240 Compact, 480 Full; pulled below 80 % of Compact it folds, the middle (360) goes to the nearer.
+    CHECK(snapStep(100.0f, 240.0f, 480.0f) == 0 && snapStep(-50.0f, 240.0f, 480.0f) == 0 && snapStep(191.0f, 240.0f, 480.0f) == 0);
+    CHECK(snapStep(192.0f, 240.0f, 480.0f) == 1 && snapStep(359.0f, 240.0f, 480.0f) == 1);
+    CHECK(snapStep(360.0f, 240.0f, 480.0f) == 2 && snapStep(9999.0f, 240.0f, 480.0f) == 2);
+    CHECK(snapStep(std::nanf(""), 240.0f, 480.0f) == 0); // (garbage folds, it never invents a size)
+    CHECK(trayStepWidth(1) == 240.0f && trayStepWidth(2) == 480.0f);
+    // A sheet: 154 Compact, Full is what the window allows.
+    CHECK(snapStep(60.0f, 154.0f, 330.0f) == 0 && snapStep(200.0f, 154.0f, 330.0f) == 1 && snapStep(260.0f, 154.0f, 330.0f) == 2);
+    // The left shelf: the default, the middle or the widest, never between.
+    CHECK(snapLeftShelfWidth(90.0f, 1600.0f) == 0.0f && snapLeftShelfWidth(0.0f, 1600.0f) == 0.0f);
+    CHECK(snapLeftShelfWidth(125.0f, 1600.0f) == 128.0f && snapLeftShelfWidth(500.0f, 1600.0f) == 168.0f);
+    CHECK(snapLeftShelfWidth(100.0f, 1000.0f) == 0.0f || snapLeftShelfWidth(100.0f, 1000.0f) >= 72.0f); // (narrow: inside its cap)
+}
+
+// A shelf or tray folding or opening eases: the regions part way are the blend of the two layouts, a region that is empty at one end
+// grows from a strip on its window edge, so neighbours stay edge to edge the whole way and the ends are exactly the two layouts.
+TEST(shell_blend_folds_edge_to_edge) {
+    UiLayout open = standardLayout();
+    open.rightTrayOpen = true;
+    UiLayout shut = open;
+    shut.rightTrayOpen = false;
+    const float W = 1600.0f, H = 900.0f;
+    const ShellGeometry a = computeShell(open, W, H, 1.0f), b = computeShell(shut, W, H, 1.0f);
+    CHECK(a.rightTray.w > 0.0f && near(b.rightTray.w, 0.0f) && b.canvas.w > a.canvas.w);
+    ShellGeometry g = blendShell(a, b, 0.0f, W, H);
+    CHECK(near(g.canvas.w, a.canvas.w) && near(g.rightTray.w, a.rightTray.w));
+    g = blendShell(a, b, 1.0f, W, H);
+    CHECK(near(g.canvas.w, b.canvas.w) && near(g.rightTray.w, 0.0f));
+    for (const float t : {0.1f, 0.35f, 0.5f, 0.8f}) {
+        g = blendShell(a, b, t, W, H);
+        CHECK(g.canvas.w > a.canvas.w && g.canvas.w < b.canvas.w); // (between the two, never past)
+        CHECK(g.rightTray.w > 0.0f && g.rightTray.w < a.rightTray.w);
+        CHECK(near(g.canvas.x + g.canvas.w, g.rightShelf.x)); // the view stays edge to edge with the rail while the tray goes
+    }
+    // Opening is the same walk backwards; a region empty at the start grows from the window edge it lies against.
+    g = blendShell(b, a, 0.5f, W, H);
+    CHECK(g.rightTray.w > 0.0f && g.rightTray.w < a.rightTray.w && near(g.rightTray.x + g.rightTray.w, W));
+    // An upright phone's sheet: grows and shrinks along its height from the bottom edge.
+    UiLayout phone = standardLayout();
+    phone.leftTrayOpen = true;
+    UiLayout phoneShut = phone;
+    phoneShut.leftTrayOpen = false;
+    const ShellGeometry pa = computeShell(phone, 820.0f, 1180.0f, 1.5f), pb = computeShell(phoneShut, 820.0f, 1180.0f, 1.5f);
+    CHECK(pa.sheet);
+    const ShellGeometry pm = blendShell(pb, pa, 0.5f, 820.0f, 1180.0f);
+    CHECK(pm.leftTray.h > 0.0f && pm.leftTray.h < pa.leftTray.h && near(pm.leftTray.y + pm.leftTray.h, 1180.0f) && near(pm.leftTray.w, 820.0f));
+    // The ease: 0 at 0, 1 at 1, never backwards, never past 1, garbage clamps.
+    CHECK(near(easeOutCubic(0.0f), 0.0f) && near(easeOutCubic(1.0f), 1.0f) && easeOutCubic(0.5f) > 0.5f);
+    CHECK(near(easeOutCubic(-3.0f), 0.0f) && near(easeOutCubic(9.0f), 1.0f));
+    float last = 0.0f;
+    for (int i = 0; i <= 20; ++i) {
+        const float e = easeOutCubic(float(i) / 20.0f);
+        CHECK(e >= last - 1e-6f && e <= 1.0f + 1e-6f);
+        last = e;
+    }
+}
+
+// The sheet's resting height is a step kept in the layout: Full (the default, not stored) or Compact; a drag in progress is not stored.
+TEST(sheet_height_step_geometry_roundtrip_and_garbage) {
+    const float s = 1.5f, W = 820.0f, H = 1180.0f;
+    UiLayout l = standardLayout();
+    l.leftTrayOpen = true;
+    ShellGeometry full = computeShell(l, W, H, s);
+    CHECK(full.sheet && near(full.leftTray.h, full.sheetFullH) && full.sheetCompactH < full.sheetFullH);
+    l.sheetStep = 1;
+    ShellGeometry compact = computeShell(l, W, H, s);
+    CHECK(near(compact.leftTray.h, shell::kSheetCompactH * s) && compact.canvas.h > full.canvas.h); // (the view gets the room)
+    l.sheetDragH = 200.0f; // (mid-drag: the pointer's height wins, clamped to the sheet's range)
+    CHECK(near(computeShell(l, W, H, s).leftTray.h, 200.0f * s));
+    l.sheetDragH = 9999.0f;
+    CHECK(near(computeShell(l, W, H, s).leftTray.h, full.sheetFullH));
+    l.sheetDragH = 0.0f;
+    // Round trip, the default is not stored, an old file has Full, garbage has Full.
+    std::string err;
+    UiLayout back;
+    CHECK(fromJson(toJson(l), back, err) && back.sheetStep == 1 && back.sheetDragH == 0.0f);
+    UiLayout def = standardLayout();
+    CHECK(!toJson(def).has("sheetStep"));
+    for (const char* text : {R"({})", R"({"sheetStep": 7})", R"({"sheetStep": -1})", R"({"sheetStep": "compact"})", R"({"sheetStep": null})", R"({"sheetStep": 2})"}) {
+        Json j;
+        CHECK(Json::parse(text, j, err) && fromJson(j, back, err) && back.sheetStep == 2);
+    }
+    Json one;
+    CHECK(Json::parse(R"({"sheetStep": 1})", one, err) && fromJson(one, back, err) && back.sheetStep == 1);
 }
 
 // layout, and the standard one is always a way back.
@@ -814,10 +903,48 @@ TEST(shell_pills_and_tabs_never_overlap) {
                     r.push_back(g.shelfHandle[k]);
                 }
                 if (w.touch && g.narrow && !g.sheet) r.push_back(trayHandleRectFor(g, w.s, lefty)); // (the floating tray pill)
+                { // the Menu size pop-over opens whole inside the window, with a margin, in its upper half (the pills step aside while it is open)
+                    const CanvasRect& anchor = g.shelfHandle[1].w > 0.0f ? g.shelfHandle[1] : g.shelfTab[1];
+                    if (anchor.w > 0.0f) {
+                        const CanvasRect pop = menuSizePopupRect(anchor, w.w, w.h, w.s);
+                        CHECK(pop.x >= 8.0f * w.s - 0.01f && pop.x + pop.w <= w.w - 8.0f * w.s + 0.01f && pop.y >= 8.0f * w.s - 0.01f && pop.y + pop.h <= w.h + 0.01f);
+                        CHECK(pop.y <= w.h * 0.5f + 0.01f && pop.w >= std::min(300.0f * w.s, w.w - 16.0f * w.s) - 0.01f);
+                    }
+                }
+                const CanvasRect history{g.canvas.x + (lefty ? 0.0f : g.canvas.w - 130.0f * w.s), g.canvas.y, 130.0f * w.s, shell::kHistoryReserve * w.s}; // (the History strip's buttons)
+                if (w.touch) for (int k : {1, 2}) { CHECK(!hit(g.shelfTab[k], history)); CHECK(!hit(g.shelfHandle[k], history)); }
+                if (w.touch && g.narrow && !g.sheet) CHECK(!hit(trayHandleRectFor(g, w.s, lefty), history));
                 for (size_t i = 0; i < r.size(); ++i) {
                     CHECK(r[i].w == 0.0f || std::max(r[i].w, r[i].h) >= 44.0f || !w.touch); // (a finger's length along the edge)
                     CHECK(r[i].w == 0.0f || (r[i].x >= -0.01f && r[i].x + r[i].w <= w.w + 0.01f && r[i].y >= -0.01f && r[i].y + r[i].h <= w.h + 0.01f));
                     for (size_t j = i + 1; j < r.size(); ++j) CHECK(!hit(r[i], r[j]));
                 }
             }
+}
+
+// Menu size (a UiPrefs key, ui.json): sanitizeMenuSize is what the file read gives (Config.cpp), the default (0, not written) for a missing, NaN,
+// negative or huge value; the multiplier keeps the UI scale in its range.
+TEST(prefs_menu_size_old_file_and_garbage) {
+    CHECK(sanitizeMenuSize(0.0) == 0 && sanitizeMenuSize(100.0) == 0); // (an old file, and the default itself)
+    CHECK(sanitizeMenuSize(85.0) == 85 && sanitizeMenuSize(70.0) == 70 && sanitizeMenuSize(130.0) == 130);
+    for (const double bad : {-5.0, 69.0, 131.0, 1e9, -1e9, std::nan(""), HUGE_VAL, -HUGE_VAL}) CHECK(sanitizeMenuSize(bad) == 0);
+    CHECK(near(menuSizedScale(3.0f, 100), 3.0f) && near(menuSizedScale(3.0f, 85), 2.55f) && near(menuSizedScale(3.0f, 110), 3.3f));
+    CHECK(menuSizedScale(0.7f, 70) >= kMinUiScale && menuSizedScale(3.0f, 130) <= kMaxMenuScale + 0.001f);
+}
+
+// The one-time bubble's flag is a layout key: written only when set, an old file has it unset, garbage is unset.
+TEST(layout_handle_hint_seen_round_trip_old_file_and_garbage) {
+    UiLayout l = standardLayout();
+    CHECK(!l.handleHintSeen);
+    CHECK(toJson(l).dump().find("handleHintSeen") == std::string::npos);
+    l.handleHintSeen = true;
+    UiLayout back;
+    std::string err;
+    CHECK(fromJson(toJson(l), back, err) && back.handleHintSeen);
+    UiLayout old;
+    CHECK(fromJson(toJson(standardLayout()), old, err) && !old.handleHintSeen);
+    Json j = toJson(standardLayout());
+    j.set("handleHintSeen", "maybe");
+    UiLayout g;
+    CHECK(fromJson(j, g, err) && !g.handleHintSeen);
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Parts.h"
 #include "core/PartArray.h"
+#include "core/PartBoolean.h"
 
 #include "core/BrushLibrary.h"
 #include "core/Commands.h"
@@ -415,7 +416,7 @@ int targetPart(const Document& doc, const Args& a) {
 }
 
 // A copy of Part `i` (layers, attributes and look) at list position `at`, made active; `folder` = the folder it goes into
-// (0: the source's own). Not an undo step, as Duplicate Part never was: Delete takes a copy away.
+// (0: the source's own). Not a step itself: part_duplicate pushes one for all its copies.
 int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     Mesh copy = doc.partMesh(i);
     const Part& from = doc.parts[size_t(i)];
@@ -853,7 +854,10 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
     uint32_t group = 0;
     if (!subdivLevelCount(doc.mesh)) // (a levelled mesh's piece is a Part of its own: group 1)
         for (uint32_t g : doc.mesh.facegroups) group = std::max(group, g);
-    const bool masked = argBool(a, "mask", false);
+    const bool masked = argBool(a, "mask", false), maskOriginal = argBool(a, "mask_original", false);
+    if (masked && maskOriginal) return {false, "Give mask= or mask_original=, not both"};
+    AABB pieceBox; // (the first piece's, not its copies')
+    for (const glm::vec3& p : pieces.front().positions) pieceBox.expand(p);
     for (Mesh& m : pieces) {
         m.facegroups.assign(m.triangles.size(), group + 1);
         if (masked) m.mask.assign(m.positions.size(), 1.0f); // (the merge keeps it)
@@ -894,14 +898,23 @@ CommandResult insertPiece(Document& doc, Mesh prim, const Args& a, const std::st
         doc.modified = true;
         return {true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + "s") +
                           " as the new Part " + name + " (" + std::to_string(tris) + " triangles): " + source +
-                          " has subdivision levels, which stay as they are"};
+                          " has subdivision levels, which stay as they are" +
+                          (maskOriginal ? " (and so does its mask: the piece is a Part of its own)" : "")};
     }
     std::vector<const Mesh*> parts{&doc.mesh, &prim};
     for (const Mesh& c2 : copies) parts.push_back(&c2);
+    const size_t originalVertices = doc.mesh.vertexCount();
     Mesh merged = mergeMeshes(parts);
+    if (maskOriginal) { // the model is masked and the piece (and its copies) is free: it can be sculpted, split or grouped at once
+        merged.mask.assign(merged.vertexCount(), 0.0f); // (a masked source Part's piece starts free too)
+        std::fill_n(merged.mask.begin(), originalVertices, 1.0f);
+    }
     doc.replaceMeshUndoable(std::move(merged), "Insert " + label);
-    return {true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + (radial ? "s (radial)" : "s (mirrored)")) +
-                      " (" + std::to_string(tris) + " triangles, face group " + std::to_string(group + 1) + ")"};
+    CommandResult done{true, "Inserted " + (copies.empty() ? "a " + label : std::to_string(copies.size() + 1) + " " + label + (radial ? "s (radial)" : "s (mirrored)")) +
+                                 " (" + std::to_string(tris) + " triangles, face group " + std::to_string(group + 1) + ")" +
+                                 (maskOriginal ? ", the rest masked" : "")};
+    if (pieceBox.valid()) done.placedCentre = pieceBox.center();
+    return done;
 }
 
 // A mesh not yet in the scene, moved as a whole (part_append at_origin): positions, their base when layers keep one.
@@ -1083,7 +1096,8 @@ void registerPartCommands(CommandRegistry& reg) {
         {"size", T::Number, "size in scene units (default 0.2)", false},
         {"twist", T::Number, "turn about the normal in degrees (default 0)", false},
         {"symmetry", T::String, "mirror axes, e.g. \"x\" or \"xz\": a mirrored copy across each plane (#43; default none)", false},
-        {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false}};
+        {"mask", T::Bool, "mask the inserted piece (and its mirrored copies), so you can sculpt around it without touching it (default false)", false},
+        {"mask_original", T::Bool, "the opposite: mask the whole model that was there and leave the piece unmasked, so the piece can be sculpted, split or given a face group at once (default false; not with mask). A Part with subdivision levels keeps its mask: the piece is a Part of its own.", false}};
     std::vector<ParamSpec> primitiveParams{{"type", T::String, "sphere, cube, cylinder, cone, torus, capsule, pipe or quadsphere", false}};
     primitiveParams.insert(primitiveParams.end(), placeParams.begin(), placeParams.end());
     reg.add({"insert_primitive",
@@ -1140,7 +1154,7 @@ void registerPartCommands(CommandRegistry& reg) {
     reg.add({"part_duplicate",
              "Copy a Part (with its layers and attributes) and make the copy active; the copy is numbered (Head -> "
              "Head.01, Head.02, ...) and sits right below it. `indices` copies several Parts at once; `folder` copies a "
-             "whole folder (its Parts, in the same order) into a new folder named after it. Not undoable (Delete takes a copy away).",
+             "whole folder (its Parts, in the same order) into a new folder named after it. One undo step, however many copies.",
              {indexParam, nameParam,
               {"indices", T::String, "Several Parts at once: their indices separated by commas (1,3,4).", false},
               {"folder", T::String, "A folder to copy with all its Parts into a new folder (Arm -> Arm 2).", false}},
@@ -1176,12 +1190,26 @@ void registerPartCommands(CommandRegistry& reg) {
                  }
                  int end = 0; // a folder's copies go below its last Part, together
                  for (uint32_t id : ids) end = std::max(end, doc.partIndex(id) + 1);
+                 const uint32_t returnTo = doc.activePartInfo().id;
                  int added = -1;
+                 std::vector<uint32_t> made;
                  for (uint32_t id : ids) {
                      const int i = doc.partIndex(id);
                      added = duplicateOnePart(doc, i, newFolder ? end : i + 1, newFolder);
+                     made.push_back(doc.parts[size_t(added)].id);
                      if (newFolder) ++end;
                  }
+                 auto step = std::make_shared<PartStep>(); // one step, in the last (active) copy's history: undo takes every copy and the new folder away
+                 step->id = made.back();
+                 step->at = added;
+                 step->returnTo = returnTo;
+                 made.pop_back();
+                 step->copies = std::move(made);
+                 step->folderId = newFolder;
+                 UndoRecord rec;
+                 rec.label = newFolder ? "Duplicate Folder" : ids.size() == 1 ? "Duplicate Part" : "Duplicate Parts";
+                 rec.part = std::move(step);
+                 doc.undo.push(std::move(rec));
                  if (ids.size() == 1) return {true, "Duplicated as " + doc.parts[size_t(added)].name};
                  return {true, "Duplicated " + std::to_string(ids.size()) + " Parts" + folderNote};
              }});
@@ -1547,6 +1575,16 @@ void registerPartCommands(CommandRegistry& reg) {
                  return splitOffPart(doc, TriangleSet::Unmasked, "Split Unmasked", "unmasked", "unmasked",
                                      argBool(a, "keep", false));
              }});
+}
+
+std::vector<int> booleanCutterParts(const Document& doc) {
+    const std::vector<int> all = booleanPartIndices(doc);
+    std::vector<int> out;
+    for (size_t k = 1; k < all.size(); ++k) {
+        const PartBoolean mode = doc.parts[size_t(all[k])].boolean;
+        if (mode == PartBoolean::Subtract || mode == PartBoolean::Intersect) out.push_back(all[k]);
+    }
+    return out;
 }
 
 } // namespace sf

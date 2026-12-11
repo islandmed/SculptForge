@@ -393,6 +393,12 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
 
     // 3. Exact distance within the band, per stored brick, from the triangles that reach it (in index order, as
     // insideDistanceField's slabs).
+    // Shells of one Part that overlap (Parts merged while they intersected): ShellOverlap, as Voxel.cpp's sign pass. The triangles
+    // inside another shell aren't part of the union's surface and measure no distance.
+    const float overlapReach = glm::length(glm::vec3(g.dims)) * cell; // (as far as the grid goes)
+    ShellOverlap overlap;
+    overlap.build(sided);
+    const std::vector<uint8_t> buriedTri = overlap.buriedTriangles(sided, cell, overlapReach);
     std::vector<float> dist2(stored, band * band);
     std::vector<int32_t> nearest(stored, -1);
     {
@@ -400,6 +406,7 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
             localTri(t, a, b, c);
             lo = glm::max(glm::ivec3(glm::floor(glm::min(a, glm::min(b, c)) - band)), glm::ivec3(0));
             hi = glm::min(glm::ivec3(glm::ceil(glm::max(a, glm::max(b, c)) + band)), g.dims - 1);
+            if (!buriedTri.empty() && buriedTri[t]) lo = glm::ivec3(1), hi = glm::ivec3(0); // (none)
         };
         std::vector<uint32_t> start(g.at.size() + 1, 0);
         auto each = [&](uint32_t t, auto&& fn) {
@@ -509,7 +516,8 @@ Mesh sparseVoxelSurface(const Mesh& mesh, int resolution, int padding, float ban
                         }
                     }
                 }
-                inside = buried || glm::dot(p - onSurface, nrm) < 0.0f;
+                inside = buried || glm::dot(p - onSurface, nrm) < 0.0f ||
+                         (len > 0.0f && overlap.active() && overlap.insideAnotherShell(p, nrm / len, uint32_t(nearest[i]), overlapReach));
                 openedHere += sealed && !inside;
             }
             if (inside) flags[i] |= kInside;

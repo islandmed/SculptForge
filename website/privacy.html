@@ -83,6 +83,8 @@
             press Send or Generate. They can be switched off in <strong>Edit &gt; Preferences &gt; AI</strong>. See
             <a href="ai.html">AI tools</a> and
             <a href="https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md">AI services &amp; privacy</a>.</li>
+          <li><strong>Member sign-in</strong>: only if you enter a member code; see
+            <a href="#signin">Member sign-in</a> below.</li>
           <li><strong>Phone capture and the local tools</strong> (such as the splat trainer): downloaded or connected
             only when you start them.</li>
         </ul>
@@ -91,8 +93,30 @@
 
         <h2 id="testflight">iPad test builds (TestFlight)</h2>
         <p>Test builds of the iPad app come through Apple's TestFlight. If you choose to send feedback or a crash report
-          in TestFlight, Apple passes it to us with the details Apple shows you when you send it. The app itself sends
-          nothing.</p>
+          in TestFlight, Apple passes it to us with the details Apple shows you when you send it. Apart from the member
+          sign-in below, the app itself sends nothing.</p>
+
+        <h2 id="signin">Member sign-in (iPad and the members' Android app)</h2>
+        <p>The iPad members' build and the members' Android app (the .apk from the members' page) ask for your member code
+          once. They check it with our sign-in service when the app starts, when it comes back to the front, and every
+          12 hours while it runs.</p>
+        <p>What is sent:</p>
+        <ul>
+          <li>your member code;</li>
+          <li>a hash (a scrambled fingerprint) of a random ID made on your device: the ID itself never leaves it, it is
+            not a hardware ID, and a reinstall makes a new one;</li>
+          <li>the app version, the device's public key and the device type.</li>
+        </ul>
+        <p>It is used to check your membership, and for nothing else: no tracking, no ads.</p>
+        <p>What the service keeps:</p>
+        <ul>
+          <li>a hash of your code (not the code) and your billing customer ID;</li>
+          <li>for each device, up to 3 per membership: the install fingerprint, public key, model and the day it was last
+            used;</li>
+          <li>data that limits guessing, for at most two days.</li>
+        </ul>
+        <p>Device data stays until the device is signed out or the code is replaced, or until you ask us to remove it.
+          The Android app on Google Play has no internet permission and sends nothing.</p>
 
         <h2 id="members">Members</h2>
         <p>Memberships are paid on the website through Stripe, which holds the payment details; we see the email address
@@ -100,6 +124,9 @@
           privacy policy. A name in the credits is shown only if you choose one.</p>
         <p>In the Android app on Google Play, the membership is bought through Google Play's own billing: Google handles the
           payment, and we see no card details.</p>
+        <p>In the iPad app, the membership is bought through the App Store: Apple handles the payment, and we see no card
+          details. Members who joined on the website sign in with their member code instead; see
+          <a href="#signin">Member sign-in</a>.</p>
 
         <h2 id="website">This website</h2>
         <p>The site uses no cookies. Visits are counted anonymously with

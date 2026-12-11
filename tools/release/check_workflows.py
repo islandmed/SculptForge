@@ -17,7 +17,8 @@
     `member-release`; release.yml's publish isn't in `release`; locate doesn't pick the packages with
     tools/release/staged_run.py; a publisher doesn't need job verify or re-check the checksums
     (tools/release/verify_staged.py); packages.yml reads any secret, or a job of it uploads packages without a
-    pinned actions/attest-build-provenance step.
+    pinned actions/attest-build-provenance step, or an attest step has no retry (check_attest_retry: the first
+    `id: attest` continue-on-error, a second try gated on its failure that can fail the job).
   - allow-list (check_allowlist): every `uses:` in .github/workflows/*.yml and .github/actions/*/action.yml is a local
     `./` path, a GitHub-owned action (actions/*, github/*) or a line of .github/allowed-actions.txt (the repo's
     Settings > Actions allow-list, mirrored), and a third-party one is pinned to a full SHA; a `pending-owner:` line
@@ -202,14 +203,16 @@ def check_signing(pk):
             errs.append("packages.yml: job windows has no 'Windows: signed/unsigned' summary and notice (scripts/release.sh --stage prints it)")
         # continue-on-error only on a SignPath request, only for the release policy (the test dry run must fail loudly)
         for st in re.split(r"\n(?=      - )", body):
-            coe = re.findall(r"^\s+continue-on-error:\s*(.*?)\s*(#.*)?$", st, re.M)
+            coe = re.findall(r"^\s+(?:- )?continue-on-error:\s*(.*?)\s*(#.*)?$", st, re.M)
             if not coe:
                 continue
             if st.startswith("      - ") and "signpath/github-action-submit-signing-request@" in st \
                     and coe == [("${{ env.SIGN_TEST != 'true' }}", coe[0][1])]:
                 continue
+            if ATTEST.search(st) and re.search(r"^(?:      - |        )id:\s*attest\s*$", st, re.M) and [c[0] for c in coe] == ["true"]:
+                continue  # the first of an attest pair (check_attest_retry)
             errs.append("packages.yml: job windows may continue-on-error only on a SignPath request step, as "
-                        "${{ env.SIGN_TEST != 'true' }} (a signature that came back and doesn't verify must fail the job)")
+                        "${{ env.SIGN_TEST != 'true' }}, or the first try of an attest (a signature that came back and doesn't verify must fail the job)")
         if re.search(r"name:\s*windows\w", body):
             errs.append("packages.yml: an artifact named windows* is taken for a package (job sums, release.yml)")
     return errs
@@ -673,6 +676,37 @@ def check_mac_sign(files):
     return errs
 
 
+def check_attest_retry(files):
+    """Every job of packages.yml / release.yml that attests does it twice (Sigstore's transparency log answers HTTP 500
+    now and then: three Packages runs failed on it in 12 h): the first `id: attest` with continue-on-error: true, then a
+    second try of the same pinned action with the same subjects, gated on steps.attest.outcome == 'failure' and NOT
+    continue-on-error, so a second failure still fails the job (release provenance must exist; verify_staged.py)."""
+    errs = []
+    for name in ("packages.yml", "release.yml"):
+        for job, lines in jobs(files.get(name, "")).items():
+            att = [(s, c) for s, c in steps_of(lines) if ATTEST.search(s)]
+            if not att:
+                continue
+            where = f"{name}: job {job}"
+            coe = lambda s: re.findall(r"^        continue-on-error:\s*(\S+)", s, re.M)
+            if len(att) != 2:
+                errs.append(f"{where}: attests {len(att)} time(s), want a first try and one retry (check_attest_retry)")
+                continue
+            (a, ca), (b, cb) = att
+            if not re.search(r"^      - (?:if:.*\n        )?id:\s*attest\s*$", a, re.M) or coe(a) != ["true"]:
+                errs.append(f"{where}: the first attest step needs `id: attest` and `continue-on-error: true`")
+            if not cb or not any(x.strip() == "steps.attest.outcome == 'failure'" for x in cb.split("&&")) or "||" in cb:
+                errs.append(f"{where}: the second attest step runs only when `steps.attest.outcome == 'failure'` (joined with &&)")
+            if coe(b):
+                errs.append(f"{where}: the second attest step must not continue-on-error (a second failure fails the job)")
+            sub = lambda s: re.search(r"^        with:\n((?: {10,}.*\n?)+)", s, re.M)
+            if not sub(a) or not sub(b) or sub(a).group(1).strip() != sub(b).group(1).strip():
+                errs.append(f"{where}: the retry attests other files than the first try (same `with:` needed)")
+            if ca and ca not in [x.strip() for x in (cb or "").split("&&")]:
+                errs.append(f"{where}: the retry lost the first try's `if: {ca}`")
+    return errs
+
+
 def check(files):
     """files: {name: text}. Returns the list of problems."""
     errs = []
@@ -708,6 +742,7 @@ def check(files):
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
     errs += check_mac_sign(files)
+    errs += check_attest_retry(files)
     errs += check_ios(files)
     errs += check_play(files)
     errs += check_tag_inputs(files)
@@ -911,7 +946,17 @@ MACJOB = """  mac-sign:
           printf '%s\\n' "$ASC_KEY_P8" > key.p8
           xcrun notarytool submit x.dmg
       - if: steps.gate.outputs.on == 'true'
+        id: attest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-path: signed/*.dmg
+      - if: steps.gate.outputs.on == 'true' && steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.gate.outputs.on == 'true' && steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: signed/*.dmg
       - if: steps.gate.outputs.on == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -943,6 +988,7 @@ GOOD_MAC = GOOD.replace("  publish:\n    needs: [locate, build, verify, smoke]\n
         run: cd dist && sha256sum * > SHA256SUMS.txt
       - env:
           UPDATE_SIGNING_KEY""")
+ATT = "actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2"
 PACKAGES = """on:
   push:
     branches: [main, staging]
@@ -959,7 +1005,17 @@ jobs:
           path: |
             build/*.deb
             build/*.mcpb
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-path: |
+            build/*.deb
+            build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.deb
@@ -999,7 +1055,16 @@ SIGNED = PACKAGES.replace("  sums:", f"""  windows:
           name: windows
           path: |
             build/*.exe
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-path: |
+            build/*.exe
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.exe
@@ -1248,6 +1313,16 @@ def self_test():
         "packages good": ({"release.yml": GOOD, "packages.yml": PACKAGES}, 0),
         "packages unattested": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("attest-build-provenance", "x")}, 1),
         "packages attest unpinned": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("@4d101475d8b20a2381f78447822ac1eab6504dd8", "@v4")}, 1),
+        "attest: no retry": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("      - if: steps.attest.outcome == 'failure'\n        run: sleep 45\n      - if: steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n            build/*.deb\n            build/*.mcpb\n", "")}, 1),
+        "attest: first try fails the job": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("        continue-on-error: true\n", "", 1)}, 1),
+        "attest: retry always runs": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("      - if: steps.attest.outcome == 'failure'\n        uses:", "      - uses:")}, 1),
+        "attest: retry can fail open": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n", "steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        continue-on-error: true\n")}, 1),
+        "attest: retry runs after success": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("steps.attest.outcome == 'failure'\n        uses:", "steps.attest.outcome == 'success'\n        uses:")}, 1),
+        "attest: retry attests other files": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n            build/*.deb\n", "steps.attest.outcome == 'failure'\n        uses: " + ATT + "\n        with:\n          subject-path: |\n")}, 1),
+        "attest: windows retry good": ({"release.yml": GOOD, "packages.yml": SIGNED}, 0),
+        "attest: windows first try fails open elsewhere": ({"release.yml": GOOD, "packages.yml": SIGNED.replace("        continue-on-error: true\n", "        continue-on-error: true\n", 1).replace("      - run: Write-Host", "      - continue-on-error: true\n        run: Write-Host")}, 1),
+        "mac: retry lost the gate": ({"release.yml": GOOD_MAC.replace("      - if: steps.gate.outputs.on == 'true' && steps.attest.outcome == 'failure'\n        uses:", "      - if: steps.attest.outcome == 'failure'\n        uses:")}, 1),
+        "mac: retry good": ({"release.yml": GOOD_MAC}, 0),
         "packages attests less": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("            build/*.mcpb\n  sums:", "  sums:")}, 1),
         "packages secret": ({"release.yml": GOOD, "packages.yml": PACKAGES + "        env: { K: '${{ secrets.X }}' }\n"}, 1),
         "packages paths filter": ({"release.yml": GOOD, "packages.yml": PACKAGES.replace("[main, staging]\n", "[main, staging]\n    paths: ['**', '!website/**']\n")}, 1),

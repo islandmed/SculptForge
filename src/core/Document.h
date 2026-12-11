@@ -134,6 +134,14 @@ struct PartStep {
     // Part active before taking it away.
     std::vector<uint32_t> hid;
     uint32_t returnTo = 0;
+    // Duplicate Part of several Parts or a folder (part_duplicate): Part `id` is the last copy, the active one; the other
+    // copies are in `copies` (their ids; while undone, `moreStashed` holds them with their list positions) and
+    // `folderId` is the new folder (0 = none; `folder` and `folderAt` hold it while undone). One step takes them all.
+    std::vector<uint32_t> copies;
+    std::vector<std::pair<int, Part>> moreStashed;
+    uint32_t folderId = 0;
+    PartFolder folder;
+    int folderAt = 0;
 };
 
 // Extract's preview (core/ExtractMirror.h): Part `id`, made from the mask of Part `source` as it was at
@@ -327,14 +335,15 @@ struct Document {
     // not in use; a source that is itself numbered, "Head.01", counts from its base, so copies of copies never stack;
     // a wider number, "Cube.001", keeps its width).
     std::string duplicatePartName(const std::string& source) const;
-    // Bounds of every visible Part (in the scene: transforms applied).
-    AABB visibleBounds() const;
+    // Bounds of every visible Part (in the scene: transforms applied), without the Parts listed in `skip` (the Boolean's
+    // cutters while the view doesn't draw them: booleanCutterParts, core/Parts.h).
+    AABB visibleBounds(const std::vector<int>& skip = {}) const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
     // The smallest sphere round (about: centred on the bounds' middle) what is SHOWN of Part `i`, or of every visible Part
     // with i < 0: hidden triangles (Isolate, hide by mask or lasso) and hidden Parts leave it out. radius < 0 = nothing shown.
-    // This is what Frame fits to the view.
-    void shownSphere(int i, glm::vec3& centre, float& radius) const;
+    // This is what Frame fits to the view. `skip`: Parts left out of the every-Part fit, as for visibleBounds.
+    void shownSphere(int i, glm::vec3& centre, float& radius, const std::vector<int>& skip = {}) const;
     // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
     // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
     // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).

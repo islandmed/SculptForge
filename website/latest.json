@@ -1,15 +1,15 @@
 {
-  "version": "0.16.4",
+  "version": "0.16.6",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Move with symmetry no longer freezes with Front faces only and a big brush"
+    "Folded panels leave a thin edge grabber, so the model gets all the room",
+    "Duplicate Part is one undo step"
   ],
   "support": {
     "founding": {
-      "taken": 26,
+      "taken": 28,
       "limit": 100
-    },
-    "member_requests_this_release": 1
+    }
   }
 }

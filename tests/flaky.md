@@ -25,3 +25,4 @@ deletes it; remove its lines once fixed.
 - **discord_bursts_send_the_latest**, CI macOS (owner sfmonitor, Discord presence): a timing check
   (tests/test_discord_presence.cpp:537, `got.size() <= 2`) failed once on the macOS runner; the re-run passed.
 | 2026-11-07 | ui_hardware_profile | PC (WSL, RTX 3060) | 52ce3531 |
+| 2026-12-11 | ui_shelf_chips_slim_2880 | PC (WSL, RTX 3060) | 7175ed9e6 |

@@ -1,0 +1,29 @@
+# A bottom sheet (a tray on a phone held upright): dragging its grip up or down lets go on Compact (154 logical px) or Full, and below
+# Compact the sheet folds; the step is kept in the layout (sheet_step), a plain tap still folds it.
+run new_sphere subdivisions=3
+touch_display 1080 2400 300 fresh
+ui_scale auto
+wait_idle 30
+touch_tap "##trayhandle"
+wait_idle 20
+expect_value tray_sheet == 1
+expect_value sheet_step == 2
+remember sheet_height full
+expect_value sheet_height > 154
+shot full
+drag_item "##rightdivider" 0 210
+wait_idle 10
+expect_value sheet_step == 1
+expect_value sheet_height <= 154 # (the tiled look insets the sheet by its gap)
+expect_value sheet_height > 140
+shot compact
+drag_item "##rightdivider" 0 -300
+wait_idle 10
+expect_value sheet_step == 2
+expect_value sheet_height == $full
+drag_item "##rightdivider" 0 210
+wait_idle 10
+drag_item "##rightdivider" 0 270
+wait_idle 10
+expect_value right_tray_open == 0
+expect_value sheet_step == 1

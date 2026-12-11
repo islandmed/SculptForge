@@ -14,6 +14,63 @@ float trayWidth(float stored, float logicalWindowWidth) {
     return std::clamp(stored, kTrayMinW, kTrayMaxW);
 }
 
+float easeOutCubic(float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float u = 1.0f - t;
+    return 1.0f - u * u * u;
+}
+
+namespace {
+bool emptyRect(const CanvasRect& r) { return !(r.w > 0.0f) || !(r.h > 0.0f); }
+// `r` squeezed to nothing against the window edge it lies against (vertical: along the height, else the width).
+CanvasRect squeezed(const CanvasRect& r, bool vertical, float W, float H) {
+    if (vertical) return {r.x, r.y + r.h * 0.5f > H * 0.5f ? r.y + r.h : r.y, r.w, 0.0f};
+    return {r.x + r.w * 0.5f > W * 0.5f ? r.x + r.w : r.x, r.y, 0.0f, r.h};
+}
+CanvasRect blendRect(const CanvasRect& a, const CanvasRect& b, float t, bool vertical, float W, float H) {
+    if (emptyRect(a) && emptyRect(b)) return b;
+    const CanvasRect from = emptyRect(a) ? squeezed(b, vertical, W, H) : a;
+    const CanvasRect to = emptyRect(b) ? squeezed(a, vertical, W, H) : b;
+    auto mix = [t](float x, float y) { return x + (y - x) * t; };
+    return {mix(from.x, to.x), mix(from.y, to.y), mix(from.w, to.w), mix(from.h, to.h)};
+}
+} // namespace
+
+ShellGeometry blendShell(const ShellGeometry& from, const ShellGeometry& to, float t, float windowW, float windowH) {
+    ShellGeometry g = to;
+    if (!(t < 1.0f)) return g;
+    t = std::max(t, 0.0f);
+    const bool sheet = from.sheet || to.sheet;
+    g.topShelf = blendRect(from.topShelf, to.topShelf, t, true, windowW, windowH);
+    g.bottomShelf = blendRect(from.bottomShelf, to.bottomShelf, t, true, windowW, windowH);
+    g.console = blendRect(from.console, to.console, t, true, windowW, windowH);
+    g.leftShelf = blendRect(from.leftShelf, to.leftShelf, t, false, windowW, windowH);
+    g.rightShelf = blendRect(from.rightShelf, to.rightShelf, t, false, windowW, windowH);
+    g.leftTray = blendRect(from.leftTray, to.leftTray, t, sheet, windowW, windowH);
+    g.rightTray = blendRect(from.rightTray, to.rightTray, t, sheet, windowW, windowH);
+    g.leftDivider = blendRect(from.leftDivider, to.leftDivider, t, sheet, windowW, windowH);
+    g.rightDivider = blendRect(from.rightDivider, to.rightDivider, t, sheet, windowW, windowH);
+    g.canvas = blendRect(from.canvas, to.canvas, t, false, windowW, windowH);
+    return g;
+}
+
+int snapStep(float raw, float compact, float full) {
+    if (!(raw >= kFoldShare * compact)) return 0;
+    return raw < 0.5f * (compact + full) ? 1 : 2;
+}
+
+float trayStepWidth(int step) { return step >= 2 ? kTrayMaxW : kTrayMinW; }
+
+float snapLeftShelfWidth(float raw, float logicalWindowWidth) {
+    const float base = leftShelfWidth(0.0f, logicalWindowWidth), mid = std::floor(0.5f * (base + kLeftShelfMaxW));
+    const float w = leftShelfWidth(raw, logicalWindowWidth);
+    const float cands[3] = {base, mid, std::min(kLeftShelfMaxW, leftShelfWidth(kLeftShelfMaxW, logicalWindowWidth))};
+    float best = cands[0];
+    for (const float c : cands)
+        if (std::fabs(c - w) < std::fabs(best - w)) best = c;
+    return best <= base ? 0.0f : best;
+}
+
 float leftShelfWidth(float stored, float logicalWindowWidth) {
     const bool narrow = logicalWindowWidth < kNarrowWidth;
     const float base = narrow ? kLeftShelfNarrowW : kLeftShelfW;
@@ -187,7 +244,11 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         const bool upright = g.narrow && windowH > kUprightRatio * windowW && sheetMax >= kSheetMinH * s;
         if (upright && (lw > 0.0f || rw > 0.0f)) {
             g.sheet = true;
-            const float sheetH = std::min(sheetMax, kSheetMaxH * s);
+            const float fullH = std::min(sheetMax, kSheetMaxH * s), compactH = std::min(fullH, kSheetCompactH * s);
+            g.sheetFullH = fullH;
+            g.sheetCompactH = compactH;
+            // (a drag in progress: the height the pointer asked for, not stored)
+            const float sheetH = l.sheetDragH > 0.0f ? std::clamp(l.sheetDragH * s, 24.0f * s, fullH) : l.sheetStep == 1 ? compactH : fullH;
             sheetY = H - sheetH;
             const CanvasRect sheet = {0, sheetY, W, sheetH};
             const CanvasRect side = {0, top, dw, std::max(sheetY - handleH - top, 0.0f)}; // (the other tray's tab, on its edge)
@@ -232,7 +293,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
 
     if (g.shelves && !l.customize) { // a tab on the canvas edge for each shelf Tab hid (not for an emptied one)
         const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};
-        const float thick = kShelfTabThick * s, along = std::min(72.0f * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
+        const float thick = kShelfTabThick * s, along = std::min(kShelfTabLong * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
         for (int k = 0; k < 4; ++k) {
             if (!(l.shelvesHidden & (1 << k)) || shelfEmpty(*lists[k])) continue;
             const CanvasRect& c = g.canvas;
@@ -251,13 +312,14 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         if (rightW > 0.0f) g.shelfTab[2] = {g.rightShelf.x - thick, c.y + (c.h - alongY) * 0.5f, thick, alongY};
         if (bottomH > 0.0f && !g.sheet) g.shelfTab[3] = {c.x + (c.w - alongX) * 0.5f, g.bottomShelf.y - thick, alongX, thick};
     }
-    if (g.overlaySides) { // the tray's own pill (App::drawTrayHandle) takes the middle of the right edge: the rail's tab and pill sit just above it
+    if (g.overlaySides) { // the right edge's slots, top down: the History strip's buttons, the rail's tab or pill, the tray's own pill (trayHandleRectFor)
+        const float reserve = kHistoryReserve * s, gap = 8.0f * s;
+        const float availH = std::max(g.canvas.h - reserve, 1.0f);
         const float trayH = std::min(kTrayHandleH * s, g.canvas.h * 0.5f);
-        const float bottom = g.canvas.y + g.canvas.h * 0.5f - trayH * 0.5f - 8.0f * s; // (the tray pill's top, less a gap)
         for (CanvasRect* r : {&g.shelfHandle[2], &g.shelfTab[2]})
             if (r->w > 0.0f && r->h > 0.0f) {
-                r->h = std::min(r->h, std::max(bottom - g.canvas.y, 1.0f)); // (a short window: the pill gets what is left above)
-                r->y = bottom - r->h;
+                r->h = std::min(r->h, std::max(availH - trayH - gap, 1.0f)); // (a short window: the pill gets what is left)
+                r->y = g.canvas.y + reserve + (availH - (r->h + gap + trayH)) * 0.5f;
             }
     }
     if (l.leftHanded) { // the mirrored layout: everything swaps sides

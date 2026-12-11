@@ -115,6 +115,7 @@ Json toJson(const UiPrefs& p) {
     j.set("autoCollapseLeft", p.autoCollapseLeft);
     j.set("autoCollapseRight", p.autoCollapseRight);
     j.set("uiScale", double(p.uiScale));
+    if (p.menuSize > 0) j.set("menuSize", double(p.menuSize));
     if (!p.uiScaleByDisplay.empty()) { // per monitor (UiScale.h): {"DELL U2720Q 3840x2160": 0.8, ...}
         Json byDisplay = Json::object();
         for (const auto& [key, scale] : p.uiScaleByDisplay) byDisplay.set(key, double(scale));
@@ -173,7 +174,8 @@ Json toJson(const UiPrefs& p) {
     j.set("surfaceDistance", p.surfaceDistance);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
-    j.set("insertMasked", p.insertMasked);
+    j.set("insertMask", p.insertMask);
+    j.set("insertPivot", p.insertPivot);
     j.set("insertPreview", p.insertPreview);
     j.set("maskShapeVisibleOnly", p.maskShapeVisibleOnly);
     j.set("facingAngle", double(p.facingAngle));
@@ -272,6 +274,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.oneSubpalette = j["oneSubpalette"].asBool(p.oneSubpalette);
     p.autoCollapseLeft = j["autoCollapseLeft"].asBool(p.autoCollapseLeft);
     p.autoCollapseRight = j["autoCollapseRight"].asBool(p.autoCollapseRight);
+    p.menuSize = sanitizeMenuSize(j["menuSize"].asNumber(0.0)); // (the default for a missing, garbage or out-of-range value)
     p.uiScale = std::clamp(float(j["uiScale"].asNumber(p.uiScale)), 0.0f, kMaxUiScale);
     if (p.uiScale > 0.0f) p.uiScale = std::max(p.uiScale, kMinUiScale);
     if (j["uiScaleByDisplay"].isObject()) {
@@ -336,7 +339,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.surfaceDistance = j["surfaceDistance"].asBool(p.surfaceDistance);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
-    p.insertMasked = j["insertMasked"].asBool(p.insertMasked);
+    p.insertMask = j["insertMask"].isNumber() ? int(std::clamp(j["insertMask"].asNumber(), 0.0, 2.0))
+                                              : (j["insertMasked"].asBool(false) ? 1 : 0); // (0.15.7's checkbox)
+    p.insertPivot = j["insertPivot"].asBool(p.insertPivot);
     p.insertPreview = j["insertPreview"].asBool(p.insertPreview);
     p.maskShapeVisibleOnly = j["maskShapeVisibleOnly"].asBool(p.visibleOnly); // (before it: the shapes followed the brush's Visible surface only)
     p.facingAngle = std::clamp(float(j["facingAngle"].asNumber(p.facingAngle)), 30.0f, 180.0f);
@@ -559,6 +564,45 @@ void App::initUiConfig(bool deterministic) {
         layout_.toolSections = beginnerSculptSections();
         applyTouchLayoutDefaults();
     }
+}
+
+// Menu size: Compact / Normal / Large presets, a 70-130 % slider (a phone's tops out at 110 %) and Reset. The presets and Reset apply at once;
+// the slider when it is let go (rebuilding the fonts under a dragged slider would move it from under the finger), a sample line shows the size
+// while it is dragged. Used by Preferences > Interface and the Aa chip's pop-over (Shell.cpp).
+void App::drawMenuSizeControls() {
+    const int cur = menuSizePct(), top = menuSizeMax();
+    const int presets[3] = {kMenuSizeCompact, kMenuSizeNormal, std::min(kMenuSizeLarge, top)};
+    const char* const names[3] = {"Compact##menu_size.compact", "Normal##menu_size.normal", "Large##menu_size.large"};
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float bw = (ImGui::GetContentRegionAvail().x - 2.0f * spacing) / 3.0f;
+    for (int i = 0; i < 3; ++i) {
+        if (i) ImGui::SameLine();
+        const bool on = cur == presets[i];
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(theme::u32(theme::accent, 0.85f)));
+        if (ImGui::Button(tr(names[i]), ImVec2(bw, 0.0f))) setMenuSize(presets[i]);
+        if (on) ImGui::PopStyleColor();
+    }
+    static int pending = -1;
+    int pct = pending >= 0 ? pending : cur;
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    ImGui::SliderInt("##menu_size", &pct, kMenuSizeMin, top, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemActive()) pending = pct;
+    else if (ImGui::IsItemDeactivatedAfterEdit() && pending >= 0) {
+        setMenuSize(std::clamp(int(std::lround(pending / 5.0)) * 5, kMenuSizeMin, top));
+        pending = -1;
+    } else
+        pending = -1;
+    ui::HelpText("Menu size", nullptr,
+                 "Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% "
+                 "(a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
+                 "Preferences > Interface");
+    const float sample = std::clamp(float(pct) / float(std::max(cur, 1)), 0.5f, 2.0f);
+    ImGui::SetWindowFontScale(sample);
+    ImGui::TextDisabled("%s", (std::string(ICON_LC_SEARCH "  ") + tr("Aa Bb 123")).c_str());
+    ImGui::SetWindowFontScale(1.0f);
+    ImGui::BeginDisabled(uiPrefs_.menuSize == 0);
+    if (ImGui::Button(tr("Reset##menu_size.reset"))) setMenuSize(0);
+    ImGui::EndDisabled();
 }
 
 // A new install on a finger screen (iPad, Android tablet or phone): the right tray starts folded away so the model gets the room (a
@@ -2791,6 +2835,9 @@ void drawInterfaceSection(App& app) {
     // fonts while it is dragged would move the slider under the pointer (the tray scales with the UI). The sample line
     // below shows the size while it is dragged. Automatic follows the monitor the window is on; a chosen size is
     // remembered for that monitor (App::setUiScalePreference, uiScaleByDisplay).
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Menu size:"));
+    app.drawMenuSizeControls();
     {
         const float pref = app.uiScalePreference();
         const bool automatic = pref <= 0.0f;

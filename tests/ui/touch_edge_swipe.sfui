@@ -1,0 +1,22 @@
+# A finger that lands on the very edge of the window and slides inward opens the side shelf folded there, like its pill (owner 12-10,
+# "edge-swipe to open on touch"): a new install on a phone starts with both side shelves folded; a swipe from the left edge opens the
+# left one, from the right edge the right one, a slide in the middle of the model opens nothing and a short one is not a swipe.
+run new_sphere subdivisions=3
+touch_display 1080 2400 300 fresh
+ui_scale auto
+wait_idle 30
+expect_value shelves_hidden == 6
+touch_drag_at 0.4 0.5 0.7 0.5
+wait_idle 10
+expect_value shelves_hidden == 6
+touch_drag_at 0.004 0.5 0.02 0.5
+wait_idle 10
+expect_value shelves_hidden == 6
+touch_drag_at 0.004 0.3 0.3 0.3
+wait_idle 10
+expect_value shelves_hidden == 4
+shot left_opened
+touch_drag_at 0.996 0.3 0.7 0.3
+wait_idle 10
+expect_value shelves_hidden == 0
+shot both_opened

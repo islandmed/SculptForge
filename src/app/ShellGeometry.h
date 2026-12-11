@@ -9,6 +9,8 @@
 
 #include "app/UiLayout.h"
 
+#include <algorithm>
+
 namespace sf {
 
 // Whether a window saved as full screen opens full screen again (#35). Not on macOS (#41, #85): there full screen is a
@@ -60,6 +62,9 @@ struct ShellGeometry {
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
     bool shelves = true;                // shelves and trays shown (Tab hides them)
+    // A bottom sheet's two resting heights in px (0 = no sheet): Compact (UiLayout::sheetStep 1) and Full (2); dragging the grip
+    // snaps to one of them, or folds the sheet.
+    float sheetCompactH = 0.0f, sheetFullH = 0.0f;
     float scale = 1.0f;
 };
 
@@ -80,6 +85,10 @@ constexpr float kUprightRatio = 1.15f, kSheetCanvasShare = 0.55f, kSheetMinH = 1
 // A bottom sheet wider than this holds its palettes in a block of this width, centred (a tablet held upright would stretch every
 // button across the whole screen), logical px.
 constexpr float kSheetContentMaxW = 420;
+// A bottom sheet's Compact height (UiLayout::sheetStep 1; Full, step 2, is the height above), logical px.
+constexpr float kSheetCompactH = 154;
+// Dragging a tray or a sheet below this share of its smallest size lets go of it folded.
+constexpr float kFoldShare = 0.8f;
 
 // The bottom shelf for a Shelf tiles setting (UiLayout::shelfTiles): its height and its brush tiles' height and
 // width range (tiles shrink to the minimum, the same for every size, before the shelf scrolls), logical px.
@@ -95,7 +104,12 @@ constexpr float kTouchDividerW = 30;
 // pill and chevron, at the middle of the edge beside the right shelf (logical px; trayHandleRect).
 constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
 // The collapse tab of a shelf and the tab that brings a folded one back: thickness across the edge and length along it, logical px.
-constexpr float kShelfTabThick = 22, kShelfTabLong = 64;
+constexpr float kShelfTabThick = 28, kShelfTabLong = 80;
+// The top of the canvas the History strip's buttons use, which no pill or tab covers (logical px).
+constexpr float kHistoryReserve = 40;
+// An edge swipe on touch: a finger landing within kTouchEdgeZone of the window's side and sliding kTouchEdgeSwipe inward opens the
+// side shelf folded there (logical px).
+constexpr float kTouchEdgeZone = 14, kTouchEdgeSwipe = 24;
 // A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
 constexpr float kPhoneShortSide = 480;
 
@@ -112,6 +126,22 @@ constexpr float pickerTile(float logicalWindowWidth) {
 // The left shelf's width in logical px: the stored one (UiLayout::leftShelfWidth, 0 = default) between the default for the
 // window (88, 72 on a narrow one) and kLeftShelfMaxW, and on a narrow window at most 30 % of it.
 float leftShelfWidth(float stored, float logicalWindowWidth);
+
+// The regions part way between two layouts (a shelf or tray folding or opening): every big region is the straight blend of its
+// two rectangles, t 0 = `from`, 1 = `to`; a region that is empty at one end grows from (or shrinks to) a zero-width strip on the
+// window edge it lies against (a sheet: a zero-height strip on the bottom edge), so neighbours stay edge to edge the whole way.
+// Tabs, pills and flags are `to`'s. `from` and `to` are for the same window.
+ShellGeometry blendShell(const ShellGeometry& from, const ShellGeometry& to, float t, float windowW, float windowH);
+// The ease of the fold / unfold: fast then settling, 0..1 in, 0..1 out.
+float easeOutCubic(float t);
+constexpr float kShellAnimSeconds = 0.16f;
+
+// Where a drag of a tray, a sheet or the left shelf lets go (the grip's snap): 0 Folded, 1 Compact, 2 Full. `raw` is the size the
+// pointer asked for (unclamped); Folded below kFoldShare of Compact, else the nearer of the two.
+int snapStep(float raw, float compact, float full);
+// The tray width (logical px) a step stands for, and the left shelf width (0 = the window's default) a snap lands on.
+float trayStepWidth(int step);
+float snapLeftShelfWidth(float raw, float logicalWindowWidth);
 
 // Effective tray width in logical px: the stored width, except that the standard 300 grows to 320 on
 // windows 1920 logical px wide or more.
@@ -154,7 +184,20 @@ inline CanvasRect trayHandleRectFor(const ShellGeometry& g, float s, bool leftHa
         c.w = std::max(c.w - g.rightShelf.w, 1.0f);
         if (leftHanded) c.x += g.rightShelf.w;
     }
-    return trayHandleRect(c, s, leftHanded);
+    CanvasRect r = trayHandleRect(c, s, leftHanded);
+    const CanvasRect& rail = g.shelfTab[2].w > 0.0f ? g.shelfTab[2] : g.shelfHandle[2]; // (the rail's slot is above: the pill follows it)
+    if (g.overlaySides && rail.w > 0.0f) r.y = rail.y + rail.h + 8.0f * s;
+    return r;
+}
+
+// Where the Menu size pop-over opens (window px): beside the left edge's chip/tab where it fits, else against the nearer window edge, always
+// inside the window with a margin and in its upper half (the brushes stay free). `anchor`: the left shelf's tab or pill; h is the most it may grow.
+inline CanvasRect menuSizePopupRect(const CanvasRect& anchor, float viewW, float viewH, float s) {
+    const float margin = 8.0f * s, w = std::min(300.0f * s, std::max(viewW - 2.0f * margin, 1.0f));
+    const float wantX = anchor.x + anchor.w * 0.5f < viewW * 0.5f ? anchor.x + 44.0f * std::min(s, 1.5f) + margin : anchor.x - w - margin;
+    const float x = std::clamp(wantX, margin, std::max(viewW - w - margin, margin));
+    const float y = std::clamp(anchor.y + anchor.h + 8.0f * s, margin, std::max(viewH * 0.5f, margin));
+    return {x, y, w, std::max(viewH - margin - y, 1.0f)};
 }
 
 // A circled + (the bottom shelf's Add a brush, #150), drawn from its centre, not a font glyph: the circle's centre

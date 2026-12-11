@@ -17,10 +17,12 @@
 #include "core/UndoBatch.h"
 #include "io/ObjIO.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <thread>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <cstdlib>
 
@@ -221,6 +223,73 @@ TEST(boolean_open_and_self_intersecting_input) {
     CHECK(booleanVoxel(a, moved(makeCube(3), {1.0f, 0.5f, 0.3f}), BooleanOp::Union, 128, out, error));
     CHECK(isWatertight(out));
     CHECK(near(meshVolume(out), 16.0 - 2.55, 0.3));
+}
+
+TEST(boolean_voxel_invariant_operand_outside_the_first_grid) {
+    // The voxel grid fits operand a for a Subtract and an Intersect; an operand b that sticks out of a's box must still
+    // be solid in the grid (its shell cut at the border let the outside flood in and left a skin about a cell thick).
+    const Mesh big = makeCube(4, 8.0f);   // [-4,4]^3, volume 512
+    const Mesh c1 = moved(makeCube(2, 3.0f), {4.0f, 0.0f, 0.0f});   // half out of +x: 1.5*3*3 inside
+    const Mesh c2 = moved(makeCube(2, 3.0f), {-4.0f, 1.0f, 1.0f});  // half out of -x
+    const Mesh c3 = moved(makeCube(2, 3.0f), {0.0f, 4.0f, -1.0f});  // half out of +y
+    const Mesh c4 = moved(makeCube(2, 3.0f), {-1.0f, -1.0f, -4.0f}); // half out of -z
+    const Mesh cubes = mergeMeshes({&c1, &c2, &c3, &c4});
+    const double overlap = 4 * 13.5;
+    for (int res : {96, 160}) {
+        Mesh out;
+        std::string error;
+        CHECK(booleanVoxel(big, cubes, BooleanOp::Subtract, res, out, error));
+        CHECK(isWatertight(out));
+        CHECK(near(meshVolume(out), 512.0 - overlap, 512.0 * 0.02));
+        CHECK(booleanVoxel(big, cubes, BooleanOp::Intersect, res, out, error));
+        CHECK(isWatertight(out));
+        CHECK(near(meshVolume(out), overlap, overlap * 0.06));
+    }
+    // Entirely outside the first grid's reach on one side too: a long bar through the whole box, sticking out both ends.
+    const Mesh bar = moved(makeCube(2, 2.0f), {0.0f, 0.0f, 0.0f});
+    Mesh longBar = bar;
+    for (glm::vec3& p : longBar.positions) p.x *= 6.0f; // [-6,6] x [-1,1] x [-1,1]
+    Mesh out;
+    std::string error;
+    CHECK(booleanVoxel(big, longBar, BooleanOp::Subtract, 128, out, error));
+    CHECK(near(meshVolume(out), 512.0 - 8.0 * 2.0 * 2.0, 512.0 * 0.02));
+    // A curved base: a cut only takes away (no result vertex lies outside the base's bounds by more than a cell or two), the
+    // volume drops by about the overlap, and the Intersect stays inside both.
+    const Mesh ball = makeIcosphere(4, 4.0f);
+    const Mesh poke = moved(makeCube(2, 3.0f), {4.0f, 0.5f, 0.0f});
+    CHECK(booleanVoxel(ball, poke, BooleanOp::Subtract, 128, out, error));
+    const double ballVol = meshVolume(ball);
+    CHECK(meshVolume(out) < ballVol - 5.0);
+    CHECK(meshVolume(out) > ballVol - 40.0);
+    const AABB ballBox = ball.bounds();
+    for (const glm::vec3& p : out.positions) CHECK(glm::all(glm::lessThanEqual(p, ballBox.max + glm::vec3(0.2f))) && glm::all(glm::greaterThanEqual(p, ballBox.min - glm::vec3(0.2f))));
+    CHECK(booleanVoxel(ball, poke, BooleanOp::Intersect, 128, out, error));
+    CHECK(meshVolume(out) > 4.0);
+    CHECK(meshVolume(out) < 40.0);
+    CHECK(meshVolume(out) + meshVolume(out) < ballVol);
+    // b inside a's box: the same as before (a grid that fits a).
+    const Mesh inner = moved(makeCube(2, 2.0f), {0.5f, 0.0f, 0.0f});
+    CHECK(booleanVoxel(big, inner, BooleanOp::Subtract, 128, out, error));
+    CHECK(near(meshVolume(out), 512.0 - 8.0, 512.0 * 0.02));
+    CHECK(booleanVoxel(big, inner, BooleanOp::Intersect, 128, out, error));
+    CHECK(near(meshVolume(out), 8.0, 8.0 * 0.08));
+}
+
+TEST(boolean_voxel_invariant_damaged_or_huge_cutter) {
+    // A cutter far larger or farther than a grid may hold, or with a vertex at infinity or not a number: a clear failure
+    // (the grid would be too big), never a crash, an overflow of the cell counts or a grid of billions of cells.
+    const Mesh big = makeCube(4, 8.0f);
+    Mesh out;
+    std::string error;
+    const Mesh huge = moved(makeCube(2, 2.0e6f), {1.0e6f, 0.0f, 0.0f});
+    CHECK(!booleanVoxel(big, huge, BooleanOp::Subtract, 128, out, error));
+    CHECK(error.find("too big") != std::string::npos);
+    Mesh broken = moved(makeCube(2, 3.0f), {4.0f, 0.0f, 0.0f});
+    broken.positions[0] = glm::vec3(std::numeric_limits<float>::infinity(), 0.0f, 0.0f);
+    broken.positions[1] = glm::vec3(std::nanf(""), 0.0f, 0.0f);
+    error.clear();
+    CHECK(!booleanVoxel(big, broken, BooleanOp::Intersect, 128, out, error));
+    CHECK(!error.empty());
 }
 
 TEST(boolean_face_groups_uvs_and_seams) {
@@ -852,4 +921,155 @@ TEST(boolean_invariant_vertices_in_first_use_order) {
             CHECK(inOrder);
             CHECK(next == out.positions.size());
         }
+}
+
+// The view's orbit and Frame bounds (member report 12-10): the cutters of a Boolean (Subtract, Intersect) don't count; Adds
+// do (they are in the result); a cutter that sticks out beyond the base never moves the bounds or the Frame sphere.
+// Two far cutters, one of them picked to work on: only that one counts; the other stays out of the bounds (the base's own
+// with the picked cutter's reach added, never the whole spread).
+TEST(boolean_cutters_bounds_with_one_cutter_picked) {
+    Document doc;
+    doc.setMesh(makeCube(4), "Base");
+    doc.addPart(moved(makeCube(2, 1.0f), {5.0f, 0.0f, 0.0f}), "East", false);
+    doc.addPart(moved(makeCube(2, 1.0f), {-9.0f, 0.0f, 0.0f}), "West", false);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("East")}, {"mode", std::string("subtract")}}).ok);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("West")}, {"mode", std::string("subtract")}}).ok);
+    std::vector<int> skip = booleanCutterParts(doc);
+    CHECK(skip.size() == 2);
+    const AABB base = doc.visibleBounds(skip); // (no cutter picked: the base's own)
+    CHECK(base.min.x > -2.0f && base.max.x < 2.0f);
+    skip.erase(std::remove(skip.begin(), skip.end(), 1), skip.end()); // East picked
+    const AABB east = doc.visibleBounds(skip);
+    CHECK(east.max.x > 5.0f && east.min.x > -2.0f); // (West stays out)
+}
+
+TEST(boolean_cutters_left_out_of_view_bounds) {
+    Document doc;
+    doc.setMesh(makeCube(4), "Base");
+    doc.addPart(moved(makeCube(2, 1.0f), {5.0f, 0.0f, 0.0f}), "Far cutter", false);
+    doc.addPart(moved(makeCube(2, 1.0f), {0.0f, 5.0f, 0.0f}), "Wing", false);
+    CHECK(booleanCutterParts(doc).empty()); // (nobody takes part yet)
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Far cutter")}, {"mode", std::string("subtract")}}).ok);
+    const std::vector<int> cutters = booleanCutterParts(doc);
+    CHECK(cutters.size() == 1 && cutters[0] == 1);
+    const AABB all = doc.visibleBounds();
+    const AABB own = doc.visibleBounds(cutters);
+    CHECK(all.max.x > 5.0f);                 // (every shown Part: the cutter's reach)
+    CHECK(own.max.x < 2.0f && own.min.x > -2.0f); // (the base's own)
+    glm::vec3 centre;
+    float radius = 0.0f;
+    doc.shownSphere(-1, centre, radius);
+    CHECK(centre.x > 1.0f);
+    doc.shownSphere(-1, centre, radius, cutters);
+    CHECK(std::abs(centre.x) < 0.05f && radius < 4.0f);
+    // An Add Part is part of the result: it stays in the bounds. Intersect is a cutter again.
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Wing")}, {"mode", std::string("add")}}).ok);
+    CHECK(booleanCutterParts(doc).size() == 1);
+    CHECK(doc.visibleBounds(booleanCutterParts(doc)).max.y > 5.0f);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Wing")}, {"mode", std::string("intersect")}}).ok);
+    CHECK(booleanCutterParts(doc).size() == 2);
+    // The base alone with a cutter hidden: not a Boolean, nothing left out.
+    doc.parts[1].visible = false;
+    doc.parts[2].visible = false;
+    CHECK(booleanCutterParts(doc).empty());
+}
+
+// A piece inserted into a Part is a shell of its own that runs through the Part's surface. Where a cutter met it, the exact Boolean
+// said "runs through itself" and the voxel fallback remeshed the whole result as blocky voxels. The Part's shells are united first
+// now: the result stays exact, at the base's own resolution, the same surface as base + piece - cutter done by hand.
+namespace {
+
+struct InsertScene {
+    Document doc;
+    size_t baseTriangles = 0;
+};
+
+// Base (Add) with a Subtract ball at (1, 0, 0), then a sphere inserted at `at` (the surface, normal along `at`) into the Part `into`.
+InsertScene insertScene(const glm::vec3& at, float size, const char* into) {
+    InsertScene s;
+    s.doc.setMesh(makeQuadSphere(60, 2.0f), "Base");
+    Mesh cut = makeIcosphere(2, 0.3f);
+    for (glm::vec3& p : cut.positions) p += glm::vec3(1.0f, 0.0f, 0.0f);
+    s.doc.addPart(std::move(cut), "Cutter", false);
+    CHECK(run(s.doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+    CHECK(run(s.doc, "part_boolean", {{"name", std::string("Cutter")}, {"mode", std::string("subtract")}}).ok);
+    s.baseTriangles = s.doc.partMesh(0).triangleCount();
+    s.doc.selectPart(s.doc.findPart(into));
+    const glm::vec3 n = glm::normalize(at);
+    CHECK(run(s.doc, "insert_primitive",
+              {{"type", std::string("sphere")}, {"x", double(at.x)}, {"y", double(at.y)}, {"z", double(at.z)}, {"nx", double(n.x)},
+               {"ny", double(n.y)}, {"nz", double(n.z)}, {"size", double(size)}}).ok);
+    return s;
+}
+
+// The Part's shells united by hand (largest first), as the reference.
+Mesh unitedShells(const Mesh& m) {
+    std::vector<Mesh> shells = splitIntoParts(m);
+    CHECK(shells.size() == 2);
+    Mesh out = shells[0];
+    for (size_t k = 1; k < shells.size(); ++k) {
+        Mesh next;
+        std::string error;
+        CHECK(booleanExact(out, shells[k], BooleanOp::Union, next, error));
+        out = std::move(next);
+    }
+    return out;
+}
+
+void checkInsertedPieceStaysExact(const glm::vec3& at, float size, const char* into, bool preview) {
+    InsertScene s = insertScene(at, size, into);
+    Document& doc = s.doc;
+    CHECK(splitIntoParts(doc.partMesh(doc.findPart(into))).size() == 2); // (the piece is a shell of the Part, running through it)
+    BooleanSceneOptions options;
+    if (preview) { // (the live preview: welded, quick, a coarse voxel fallback; the shapes only)
+        options.weld = true;
+        options.cleanTouching = false;
+        options.voxelResolution = 128;
+    }
+    Mesh out;
+    std::string error;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, preview), options, out, error, &info));
+    CHECK(!info.voxel);
+    CHECK(isWatertight(out));
+    // Not a voxel surface: the base's own triangles (a voxel result at 128 or 256 cells is several times as many), no coarse facets.
+    CHECK(out.triangleCount() > s.baseTriangles * 9 / 10 && out.triangleCount() < s.baseTriangles * 11 / 10);
+    // The same surface as the shells united, then the cutter taken out, by hand.
+    Mesh base = doc.partMesh(0), cutter = doc.partMesh(1);
+    if (std::string(into) == "Base") base = unitedShells(base);
+    else cutter = unitedShells(cutter);
+    Mesh expected;
+    CHECK(booleanExact(base, cutter, BooleanOp::Subtract, expected, error));
+    CHECK(near(meshVolume(out), meshVolume(expected), 1e-4 * std::abs(meshVolume(expected))));
+    CHECK(measureDeviation(out, expected).max < 1e-4f);
+}
+
+} // namespace
+
+TEST(boolean_invariant_insert_into_base_at_a_cutter_stays_exact) {
+    checkInsertedPieceStaysExact({0.95f, 0.3f, 0.0f}, 0.2f, "Base", false); // (over the cutter's rim)
+    checkInsertedPieceStaysExact({0.95f, 0.3f, 0.0f}, 0.2f, "Base", true);
+}
+
+TEST(boolean_invariant_insert_into_cutter_stays_exact) {
+    checkInsertedPieceStaysExact({1.0f, 0.3f, 0.0f}, 0.2f, "Cutter", false);
+    checkInsertedPieceStaysExact({1.0f, 0.3f, 0.0f}, 0.2f, "Cutter", true);
+}
+
+// Make Boolean Mesh says exact, and a cutter that is hidden takes no part (the base is as it was, never a voxel surface).
+TEST(boolean_invariant_insert_at_a_cutter_make_mesh_and_hidden_cutter) {
+    InsertScene s = insertScene({0.95f, 0.3f, 0.0f}, 0.2f, "Base");
+    Document& doc = s.doc;
+    CHECK(booleanPartIndices(doc).size() == 2);
+    doc.parts[1].visible = false; // (hidden: only the base takes part, nothing to combine)
+    CHECK(booleanPartIndices(doc).size() == 1);
+    CHECK(!makeBooleanMesh(doc, BooleanSceneOptions{}).ok);
+    doc.parts[1].visible = true;
+    const CommandResult r = makeBooleanMesh(doc, BooleanSceneOptions{});
+    CHECK(r.ok);
+    CHECK(r.message.find("(exact") != std::string::npos);
+    CHECK(r.message.find("voxel") == std::string::npos);
+    CHECK(doc.partMesh(doc.activePart).triangleCount() < s.baseTriangles * 11 / 10);
 }

@@ -1606,6 +1606,53 @@ bool exactBoolean(const Mesh& a, const Mesh& b, BooleanOp op, const std::vector<
 
 } // namespace
 
+namespace {
+
+// `grid` grown by whole cells (same cell size, lattice and origin offset) until it holds `box` with `padding` empty cells
+// around it. Returns false when `box` already fits (`wide` untouched); a grown grid that would be too big (or `box` not a
+// number) comes back empty. `shift`: the cells `grid`'s sample (0,0,0) lies from `wide`'s. (The counts are worked out in
+// double before any cast to int: a damaged or huge box must not overflow them.)
+bool widenedGrid(const VoxelGrid& grid, const AABB& box, int padding, VoxelGrid& wide, glm::ivec3& shift) {
+    const glm::dvec3 hiEnd = glm::dvec3(grid.origin) + glm::dvec3(grid.dims - 1) * double(grid.cell);
+    const double pad = (double(padding) + 1e-3) * double(grid.cell);
+    glm::dvec3 lo, hi;
+    for (int i = 0; i < 3; ++i) {
+        lo[i] = std::ceil((double(grid.origin[i]) - (double(box.min[i]) - pad)) / double(grid.cell));
+        hi[i] = std::ceil(((double(box.max[i]) + pad) - hiEnd[i]) / double(grid.cell));
+        if (!(lo[i] < 1e8) || !(hi[i] < 1e8)) { // (too many cells, or a NaN)
+            wide.dims = glm::ivec3(0);
+            return true;
+        }
+        lo[i] = std::max(lo[i], 0.0);
+        hi[i] = std::max(hi[i], 0.0);
+    }
+    if (lo == glm::dvec3(0.0) && hi == glm::dvec3(0.0)) return false;
+    const glm::dvec3 dims = glm::dvec3(grid.dims) + lo + hi;
+    if (dims.x * dims.y * dims.z > 400'000'000.0) {
+        wide.dims = glm::ivec3(0);
+        return true;
+    }
+    shift = glm::ivec3(lo);
+    wide.dims = glm::ivec3(dims);
+    wide.cell = grid.cell;
+    wide.origin = grid.origin - glm::vec3(shift) * grid.cell;
+    wide.values.clear();
+    return true;
+}
+
+// The part of `field` (on `wide`) that lies on `grid`.
+std::vector<float> cropField(const std::vector<float>& field, const VoxelGrid& wide, const VoxelGrid& grid, const glm::ivec3& shift) {
+    std::vector<float> out(grid.size());
+    for (int z = 0; z < grid.dims.z; ++z)
+        for (int y = 0; y < grid.dims.y; ++y) {
+            const float* src = &field[wide.index(shift.x, y + shift.y, z + shift.z)];
+            std::copy(src, src + grid.dims.x, out.begin() + std::ptrdiff_t(grid.index(0, y, z)));
+        }
+    return out;
+}
+
+} // namespace
+
 bool booleanVoxel(const Mesh& a, const Mesh& b, BooleanOp op, int resolution, Mesh& out, std::string& error, double blend) {
     if (a.triangleCount() == 0 || b.triangleCount() == 0) {
         error = "Boolean: a Part is empty";
@@ -1638,7 +1685,19 @@ bool booleanVoxel(const Mesh& a, const Mesh& b, BooleanOp op, int resolution, Me
             closeHoles(capped, co, stats, ignored);
         }
         const Mesh& m = open ? capped : (k == 0 ? a : b);
-        VoxelGrid shell = grid;
+        // A Part that sticks out of the result grid (operand b of a Subtract or Intersect, which the grid fits to a) is
+        // voxelized on a grid that holds it whole (same cells, shifted by whole cells), then cropped: on the result grid
+        // its shell would be cut at the border, the outside would flood in through the cut and only a skin would stay solid.
+        VoxelGrid wide;
+        glm::ivec3 shift(0);
+        const bool outside = widenedGrid(grid, m.bounds(), 4, wide, shift);
+        if (outside && !wide.size()) {
+            error = "Boolean: the voxel grid would be too big";
+            return false;
+        }
+        const VoxelGrid& g = outside ? wide : grid;
+        VoxelGrid shell = outside ? VoxelGrid{g.dims, g.origin, g.cell, {}} : g;
+        if (outside) shell.values.assign(shell.size(), 0.0f);
         rasterizeMeshShell(m, shell);
         std::vector<uint8_t> solid = solidifyShell(shell, 0.5f, 1, true);
         // No inside (a sheet), or holes too big to close: the outside floods in and leaves little more than the shell.
@@ -1649,7 +1708,8 @@ bool booleanVoxel(const Mesh& a, const Mesh& b, BooleanOp op, int resolution, Me
                     " Part is open (a sheet, or holes too big to close), so it has no inside to combine. Close its holes first";
             return false;
         }
-        field[k] = insideDistanceField(m, grid, solid, 3.0f + blendCells);
+        field[k] = insideDistanceField(m, g, solid, 3.0f + blendCells);
+        if (outside) field[k] = cropField(field[k], g, grid, shift);
     }
     std::vector<float>& f = field[0];
     for (size_t i = 0; i < f.size(); ++i) {

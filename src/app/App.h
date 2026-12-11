@@ -248,6 +248,7 @@ public:
     // setter remembers it for this monitor (uiScaleByDisplay) and as the general choice, and rebuilds the UI live.
     float uiScalePreference() const;
     void setUiScalePreference(float scale);
+    void drawMenuSizeControls();         // Compact / Normal / Large, the slider and Reset (Preferences > Interface and the Aa pop-over; Config.cpp)
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
@@ -441,6 +442,20 @@ private:
     float pixelDensityOverride_ = 0.0f;  // UI tests (pixel_density): the window's pixel density, 0 = the real one
     float fontDensity_ = 1.0f;           // framebuffer px per logical px the font atlas was rasterised at
     float targetFontDensity(float scale) const; // what fontDensity_ should be at UI scale `scale` (the window's display)
+    float baseUiScale() const;           // the scale before Menu size: Preferences' choice or Automatic (Config.cpp)
+    int menuSizePct() const;             // Menu size now, percent
+    bool menuSizeIsPhone() const;        // a phone class window (short side under shell::kPhoneShortSide logical px at the base scale)
+    int menuSizeMax() const;             // its top: 130, a phone's 110
+    void setMenuSize(int pct);           // 0 = back to the default; rebuilds the UI live
+    bool menuSizeOpenRequested_ = false; // the Aa chip or the Menu size action asked for the pop-over
+    float grabberEase_[6] = {}; // how far each folded-edge grabber has widened under the pointer (0-1; the four shelves, then the right and left tray)
+    bool grabberHot_[6] = {};   // ...and whether the pointer was on it last frame
+    float grabberShow_[6] = {}; // how visible each grabber is (0-1): drawn only while the pointer is near its edge, or for the first-fold cue
+    double grabberNearAt_[6] = {}; // when the pointer was last near that edge (or the grabber held)
+    bool grabberActive_[6] = {};   // the grabber is being pressed or dragged
+    bool grabberDrawn_[6] = {};   // the full grabber was drawn this frame (the hairline at rest does not count)
+    double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: every grabber stays up until then
+    std::vector<CanvasRect> foldChips_; // the folded-edge chips drawn this frame (UI tests read their reach and overlaps)
     float targetUiScale() const;         // what uiScale_ should be now (Preferences, the display; Config.cpp)
     void applyUiScale();                 // rebuild fonts and style live when it changed (between frames)
     void buildUiFonts(float scale);
@@ -2843,6 +2858,10 @@ private:
     BooleanSceneOptions booleanOptions_; // Make Boolean Mesh's options
     void updateBooleanPreview();         // syncScene, before the upload: takes a finished run, starts the next
     bool booleanPreviewDrawn(uint32_t partId) const; // Part `partId` is drawn as part of the shown result
+    // The Boolean's cutter Parts (Part indices) the view leaves out: not drawn, not in the orbit or Frame bounds. All of
+    // them while Preview is on and the active Part is not one of them (the base, or any other Part, is being worked on:
+    // only the result, or the base as it is, shows); none while a cutter is active or Preview is off (BooleanPreview.cpp).
+    std::vector<int> hiddenCutters() const;
     Mesh* booleanPreviewMesh();          // the result to draw (null: none, or the Parts are shown as they are)
     void drawBooleanSection();           // the Parts panel's Boolean row (PanelParts.cpp)
     void drawBooleanBlendSlider();       // the active Part's Boolean blend, under the Boolean row (PanelParts.cpp)
@@ -3421,6 +3440,16 @@ private:
     void pollAlphaFile();
     void rememberImportedAlpha(const std::string& path); // keeps a loaded image alpha in the Alpha picker (UiPrefs::importedAlphas)
     ShellGeometry shell_;      // this frame's regions (drawShell)
+    // A shelf or tray folding or opening eases over kShellAnimSeconds (animateShell): the layout it is leaving, when it started
+    // and what the last frame was (a change mid-way starts from there). Off with Reduce motion; UI tests only with `shell_motion on`.
+    ShellGeometry shellFrom_, shellLast_;
+    double shellAnimStart_ = 0.0;
+    int shellFoldSig_ = -1;
+    bool shellAnimating_ = false, shellMotionInTest_ = false;
+    void animateShell(const ImVec2& window);
+    // The canvas minus any side shelf that lies over it (a touch window narrower than 1280 logical px: ShellGeometry::overlaySides): what the
+    // timeline strip and the view gizmo sit in, so they never run under a shown shelf (an iPad held upright, first look).
+    CanvasRect clearOfOverlaidShelves(CanvasRect c) const;
     ImFont* fontSmall_ = nullptr, *fontTiny_ = nullptr, *fontIcons_ = nullptr, *fontBold_ = nullptr;
     // JetBrains Mono (the looks' monospace) and the Inter fonts it stands in for while a look uses it.
     ImFont* fontRegular_ = nullptr, *fontMono_ = nullptr, *fontMonoSmall_ = nullptr, *fontMonoTiny_ = nullptr, *fontMonoBold_ = nullptr;
@@ -3864,8 +3893,10 @@ private:
     void drawGizmo();          // the handles over the canvas, and the Transform gizmo panel
     void drawGizmoPanel();
     void drawGizmoContents(bool compact); // Transform palette > Transform gizmo and the floating panel
+    uint64_t gizmoMaskKey() const;
     void updateGizmoPivot();   // follows the moving part's centre until the pivot is placed
     void resetGizmoPivot();
+    void placeGizmoPivot(const glm::vec3& at); // the pivot there, kept (not following the centre) until a new mask, Part or Reset
     void snapGizmoPivot(const RayHit& hit, int part);
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
     glm::mat3 gizmoFrame() const;
@@ -3880,7 +3911,7 @@ private:
     std::vector<int> gizmoTargets() const; // Parts a drag transforms (the active one, or All)
     void gizmoAfterUndo(bool redo);        // the gizmo goes back (or forward) with its own steps
     glm::mat3 gizmoRestFrame() const; // the axes a drag starts from: placed surface, else the selection's normal, else world
-    void rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore);
+    void rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore, bool placedBefore = true);
     struct GizmoState {
         GizmoMode mode = GizmoMode::Off;
         glm::vec3 pivot{0.0f};
@@ -3940,6 +3971,7 @@ private:
             glm::vec3 before{0.0f}, after{0.0f};
             glm::mat3 frameBefore{1.0f}, frameAfter{1.0f};
             bool surfaceBefore = false, surfaceAfter = false;
+            bool placedBefore = true; // the pivot was placed (else it followed the centre) before the step
         };
         std::vector<Step> undoSteps, redoSteps;
         // Numeric entry (the panel): applied as one transform about the pivot.
@@ -4718,6 +4750,14 @@ private:
     void touchBrushUpdate();
     bool touchNavigates_ = false;   // this touch began over the 3D view
     bool touchDirect_ = true;       // a touch screen (false: a trackpad)
+    // An edge swipe: a finger that lands on the window's edge where a side shelf is folded and slides inward opens that shelf
+    // (touchEdgeEvent, Touch.cpp); its mouse events stay off the canvas until it lifts, so it never makes a stroke.
+    struct TouchEdge {
+        bool held = false, opened = false;
+        int shelf = 0;
+        float x0 = 0.0f;
+    } touchEdge_;
+    bool touchEdgeEvent(const SDL_Event& e); // true when it is this swipe's (Touch.cpp)
     bool touchSwallowMouse_ = false; // a gesture ran: the finger's mouse events stay off the canvas until it lifts
     // Palm rejection (Preferences > Tablet, TabletSettings::palmRejection): a finger that lands while a pen is in range,
     // or within PalmGuard::kAfterPen of it leaving, is a palm or a resting hand: ignored until it lifts. Every maker's
@@ -4758,6 +4798,7 @@ private:
     static float motionResolution();
     void drawTimelineUi();            // once a frame from drawUi: keeps the timeline attached and draws the strip
     float timelineTopInset_ = 0.0f;   // how far down the canvas the strip (or its tab) reaches at the top; 0 at the bottom
+    float timelineStripX_ = 0.0f, timelineStripW_ = 0.0f; // its left edge and width in window pixels (UI tests: it stays clear of an overlaid shelf)
     float timelineStripY_ = -1.0f;    // the strip's (or tab's) top edge in window pixels this frame (-1: not shown)
     float timelineStripH_ = 0.0f;     // and its height (UI tests: timeline_height)
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)

@@ -368,6 +368,7 @@ void App::drawTimelineUi() {
     // What the strip covers this frame (set where it is drawn below); framing keeps the model clear of it.
     timelineTopInset_ = 0.0f;
     timelineStripY_ = -1.0f;
+    timelineStripW_ = 0.0f;
     timelineStripH_ = 0.0f;
     timelineDrawn_ = true;
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
@@ -447,7 +448,7 @@ void App::drawTimelineUi() {
     // The strip: along the bottom of the canvas, or its top (Preferences > Interface > Timeline position, #63:
     // away from the brush shelf). At the top it sits below the top shelf (the canvas starts there) and what else
     // the canvas shows at its top (the axis gizmo, the update banner) moves down below it (timelineTopInset_).
-    CanvasRect c = wholeCanvasRect();
+    CanvasRect c = clearOfOverlaidShelves(wholeCanvasRect());
     const float sc = uiScale_;
     const bool top = uiPrefs_.timelineTop;
     // The open Library takes the canvas's top (or bottom) edge: the strip moves off it, so it never covers the
@@ -493,6 +494,8 @@ void App::drawTimelineUi() {
     const float stripY = top ? c.y + stripMargin : c.y + c.h - stripMargin - height;
     ImGui::SetNextWindowPos(ImVec2(c.x + margin, stripY), ImGuiCond_Always);
     timelineStripY_ = stripY;
+    timelineStripX_ = c.x + margin;
+    timelineStripW_ = c.w - 2 * margin;
     timelineStripH_ = height;
     if (top) timelineTopInset_ = stripY + height - wholeCanvasRect().y;
     ImGui::SetNextWindowSize(ImVec2(c.w - 2 * margin, height), ImGuiCond_Always);

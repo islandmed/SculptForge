@@ -1940,7 +1940,7 @@ void App::fitWindowToDisplay(const WindowState& saved) {
 // The UI scale (Preferences > Interface > UI scale, #87). Automatic follows the window's display: on Windows
 // (per-monitor DPI v2) and with X11's Xft.dpi that is the content scale, and moving the window to a monitor at another
 // scale sends SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED. Tests and videos size the UI for their frame instead.
-float App::targetUiScale() const {
+float App::baseUiScale() const {
     float automatic = 1.0f;
     if (displayScaleOverride_ > 0.0f) automatic = displayScaleOverride_; // UI tests: display_scale
     else if (!options_.recordPath.empty() || !options_.uiTest.empty()) automatic = float(options_.height) / 900.0f;
@@ -1953,6 +1953,27 @@ float App::targetUiScale() const {
         automatic = touchUiScale(displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f, float(touchDisplay_.w), float(touchDisplay_.h));
     }
     return resolveUiScale(uiScalePreference(), automatic);
+}
+
+// Menu size (owner 12-09, "people should be able to adjust the size of the menus"): the scale the UI is built at times the chosen 70-130 %.
+// A phone (short side under kPhoneShortSide logical px at the base scale) tops out at 110 %.
+bool App::menuSizeIsPhone() const {
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    return std::min(view.x, view.y) / std::max(baseUiScale(), 0.01f) < shell::kPhoneShortSide;
+}
+int App::menuSizeMax() const { return menuSizeIsPhone() ? kMenuSizePhoneMax : kMenuSizeMax; }
+int App::menuSizePct() const {
+    const int pct = uiPrefs_.menuSize > 0 ? uiPrefs_.menuSize : kMenuSizeNormal; // (the default for every screen class: Normal)
+    return std::clamp(pct, kMenuSizeMin, menuSizeMax());
+}
+void App::setMenuSize(int pct) {
+    uiPrefs_.menuSize = pct <= 0 || pct == kMenuSizeNormal ? 0 : std::clamp(pct, kMenuSizeMin, menuSizeMax());
+    requestUiScale();
+}
+float App::targetUiScale() const {
+    const float base = baseUiScale();
+    const int pct = menuSizePct();
+    return menuSizedScale(base, pct);
 }
 
 // The display's name and its size in physical pixels (its mode's size times its pixel density: 3840x2160 for a 4K
@@ -3087,12 +3108,22 @@ void App::orbitBy(float x, float y, float dx, float dy, bool mouse) {
 
 // Orbit around the pointer: the nearest visible Part's surface under (x, y), in world space; none over the background,
 // with the preference off, in demos (their scripted moves turn about the target), or while the mesh is busy
-// (mid-stroke, a preview level).
+// (mid-stroke, a preview level). Another Part under the pointer counts as the background, so a reference model never moves
+// the pivot, when Lock camera is on (Shift+L) or the Parts are in X-Ray (the others are see-through).
 std::optional<glm::vec3> App::orbitPivotAt(float x, float y) {
     if (!uiPrefs_.orbitAtPointer || forceTurntable_ || solverBusy() || previewLod_ >= 0) return std::nullopt;
     doc_.syncBvh();
     RayHit hit;
-    if (pickPart(x, y, &hit) < 0) return backgroundOrbitPivot();
+    int part = pickPart(x, y, &hit);
+    if (part >= 0) { // a cutter the view doesn't draw is not the model: the pointer is over the background
+        const std::vector<int> cutters = hiddenCutters();
+        if (std::find(cutters.begin(), cutters.end(), part) != cutters.end()) part = -1;
+    }
+    if (part >= 0 && part != doc_.activePart && (uiPrefs_.airStrokes || renderSettings_.xray)) {
+        if (renderSettings_.xray && pick(x, y, hit)) return hit.position; // (the active Part seen through the others)
+        return backgroundOrbitPivot();
+    }
+    if (part < 0) return backgroundOrbitPivot();
     return hit.position;
 }
 
@@ -3248,7 +3279,9 @@ void App::onMouseUp() {
                       // the drag's direction on screen turns it about the normal
                       {"twist", insertPx_ > 4.0f ? double(glm::degrees(std::atan2(mouseY_ - insertY_, mouseX_ - insertX_))) : 0.0}};
             args = withSymmetryArgs(std::move(args));
-            if (uiPrefs_.insertMasked) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
+            if (uiPrefs_.insertMask == 1) args["mask"] = true; // (Append > Insert on the model > Mask the inserted piece)
+            else if (uiPrefs_.insertMask == 2) args["mask_original"] = true; // (... > Mask the original)
+            if (uiPrefs_.insertPivot) args["place_pivot"] = true; // (read by afterCommand: the Gizmo's pivot onto the piece)
             if (insertType_ == "mesh") { // your own mesh: a Part's copy, a file or a set's item (insert_mesh)
                 args[insertMeshKey_] = insertMeshValue_;
                 if (insertMeshKey_ == "set") args["index"] = double(insertSet_.index);
@@ -4283,7 +4316,7 @@ bool App::onScreen(const AABB& box) const {
 }
 
 AABB App::sceneBounds() const {
-    AABB b = doc_.visibleBounds(); // every Part that's shown
+    AABB b = doc_.visibleBounds(hiddenCutters()); // every Part that's shown (not the Boolean's cutters while they're not drawn)
     if (!b.valid()) b = doc_.mesh.bounds();
     if (!doc_.splats.empty() && renderSettings_.showSplats) b.expand(doc_.splats.bounds(0.9f));
     return b;
@@ -4445,6 +4478,7 @@ void App::syncScene() {
     updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
+    const std::vector<int> cutters = hiddenCutters(); // (BooleanPreview.cpp)
     for (int i = 0; i < doc_.partCount(); ++i) {
         Part& s = doc_.parts[size_t(i)];
         const bool active = i == doc_.activePart;
@@ -4464,6 +4498,7 @@ void App::syncScene() {
         scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        if (std::find(cutters.begin(), cutters.end(), i) != cutters.end()) scene.back().visible = false; // (cutters stay out of the way of the base's work, even while the result is not shown)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
         if (curveHiddenInView(i)) scene.back().visible = false; // (Hide curve after apply, up close: PanelTube.cpp)
@@ -6030,7 +6065,7 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
 glm::vec2 App::axisGizmoCentre() const {
     // Top left of the canvas, below the timeline strip when that is at the top (timelineTopInset_); the disc's edge
     // 10 px from the canvas edges.
-    const CanvasRect canvas = canvasRect();
+    const CanvasRect canvas = clearOfOverlaidShelves(canvasRect());
     const float r = kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_;
     // Draw > Camera > Corner gizmo > Position: the top left (as always), or the top right.
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);

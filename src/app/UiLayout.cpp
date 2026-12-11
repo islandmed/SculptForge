@@ -81,6 +81,7 @@ Json toJson(const UiLayout& l) {
     j.set("shelvesVisible", l.shelvesVisible);
     if (l.shelvesHidden) j.set("shelvesHidden", double(l.shelvesHidden));
     if (l.handleHintSeen) j.set("handleHintSeen", true);
+    if (l.sculptHintSeen) j.set("sculptHintSeen", true);
     j.set("paletteBarVisible", l.paletteBarVisible);
     j.set("leftHanded", l.leftHanded);
     j.set("leftTrayOpen", l.leftTrayOpen);
@@ -88,6 +89,7 @@ Json toJson(const UiLayout& l) {
     j.set("leftTrayWidth", double(l.leftTrayWidth));
     j.set("rightTrayWidth", double(l.rightTrayWidth));
     if (l.leftShelfWidth > 0.0f) j.set("leftShelfWidth", double(l.leftShelfWidth));
+    if (l.sheetStep == 1) j.set("sheetStep", 1.0);
     j.set("leftTray", stringArray(l.leftTray));
     j.set("rightTray", stringArray(l.rightTray));
     j.set("openSubpalettes", stringArray(l.openSubpalettes));
@@ -166,6 +168,7 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
     flag("shelvesVisible", out.shelvesVisible);
     out.shelvesHidden = int(j["shelvesHidden"].asNumber(0.0)) & 15;
     out.handleHintSeen = j["handleHintSeen"].asBool(false);
+    out.sculptHintSeen = j["sculptHintSeen"].asBool(false);
     flag("paletteBarVisible", out.paletteBarVisible);
     flag("leftHanded", out.leftHanded);
     flag("leftTrayOpen", out.leftTrayOpen);
@@ -174,6 +177,7 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
     number("rightTrayWidth", out.rightTrayWidth);
     number("leftShelfWidth", out.leftShelfWidth);
     if (!(out.leftShelfWidth >= 0.0f) || !std::isfinite(out.leftShelfWidth)) out.leftShelfWidth = 0.0f;
+    out.sheetStep = j["sheetStep"].asNumber(2.0) == 1.0 ? 1 : 2; // (anything else, a number out of range or a string: Full)
     readStrings(j["leftTray"], out.leftTray);
     readStrings(j["rightTray"], out.rightTray);
     readStrings(j["openSubpalettes"], out.openSubpalettes);

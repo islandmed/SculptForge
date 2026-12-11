@@ -221,18 +221,29 @@ bool Document::applyPartStep(PartStep& step) {
         for (uint32_t id : step.hid)
             if (const int k = partIndex(id); k >= 0) parts[size_t(k)].visible = show;
     };
-    if (step.stashed) { // redo: put it back where it was
-        const int at = std::clamp(step.at, 0, partCount());
-        parts.insert(parts.begin() + at, std::move(*step.stashed));
+    if (step.stashed) { // redo: put it back where it was (with the other copies and their folder, lowest place first)
+        if (step.folderId && partFolderIndex(step.folderId) < 0) {
+            partFolders.insert(partFolders.begin() + std::clamp(step.folderAt, 0, int(partFolders.size())), step.folder);
+        }
+        std::vector<std::pair<int, Part>> back = std::move(step.moreStashed);
+        step.moreStashed.clear();
+        back.emplace_back(step.at, std::move(*step.stashed));
         step.stashed.reset();
-        if (at <= activePart) ++activePart;
-        partMesh(at).topologyDirty = true;
+        std::stable_sort(back.begin(), back.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        for (auto& [place, part] : back) {
+            const int at = std::clamp(place, 0, partCount());
+            parts.insert(parts.begin() + at, std::move(part));
+            if (at <= activePart) ++activePart;
+            partMesh(at).topologyDirty = true;
+        }
         showHid(false);
         modified = true;
         return true;
     }
     const int i = partIndex(step.id);
     if (i < 0 || partCount() <= 1) return false;
+    for (uint32_t id : step.copies)
+        if (partIndex(id) < 0) return false; // (one of the copies was deleted since: the step can't take the rest away cleanly)
     if (i == activePart) { // a linked copy (its history is its group's): another Part of the group takes over
         int other = -1;
         for (int k = 0; k < partCount() && other < 0; ++k)
@@ -243,9 +254,27 @@ bool Document::applyPartStep(PartStep& step) {
     }
     showHid(true);
     step.at = i;
+    step.moreStashed.clear();
+    for (uint32_t id : step.copies) step.moreStashed.emplace_back(partIndex(id), Part{}); // (places with every copy in)
     step.stashed = std::make_unique<Part>(std::move(parts[size_t(i)]));
     parts.erase(parts.begin() + i);
     if (activePart > i) --activePart;
+    std::vector<size_t> byPlace(step.moreStashed.size());
+    for (size_t k = 0; k < byPlace.size(); ++k) byPlace[k] = k;
+    std::sort(byPlace.begin(), byPlace.end(), [&](size_t a, size_t b) { return step.moreStashed[a].first > step.moreStashed[b].first; });
+    for (size_t k : byPlace) { // (highest first: the places below don't move)
+        const int at = partIndex(step.copies[k]);
+        step.moreStashed[k].second = std::move(parts[size_t(at)]);
+        parts.erase(parts.begin() + at);
+        if (activePart > at) --activePart;
+    }
+    if (step.folderId) {
+        if (const int f = partFolderIndex(step.folderId); f >= 0) {
+            step.folder = partFolders[size_t(f)];
+            step.folderAt = f;
+            partFolders.erase(partFolders.begin() + f);
+        }
+    }
     modified = true;
     return true;
 }
@@ -391,11 +420,12 @@ template <class F> static void forShownVertices(const Mesh& m, const Part& part,
     }
 }
 
-void Document::shownSphere(int only, glm::vec3& centre, float& radius) const {
+void Document::shownSphere(int only, glm::vec3& centre, float& radius, const std::vector<int>& skip) const {
     AABB box;
     auto parts_ = [&](auto&& f) {
         for (int i = 0; i < partCount(); ++i)
-            if (only < 0 ? parts[size_t(i)].visible : i == only) forShownVertices(partMesh(i), parts[size_t(i)], f);
+            if (only < 0 ? parts[size_t(i)].visible && std::find(skip.begin(), skip.end(), i) == skip.end() : i == only)
+                forShownVertices(partMesh(i), parts[size_t(i)], f);
     };
     parts_([&](const glm::vec3& p) { box.expand(p); });
     centre = glm::vec3(0.0f);
@@ -444,10 +474,10 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
     return {};
 }
 
-AABB Document::visibleBounds() const {
+AABB Document::visibleBounds(const std::vector<int>& skip) const {
     AABB b;
     for (int i = 0; i < partCount(); ++i) {
-        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount()) continue;
+        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount() || std::find(skip.begin(), skip.end(), i) != skip.end()) continue;
         b.expand(partBounds(i));
         // Its array's copies are shown too (core/PartArray.h).
         if (const std::vector<glm::mat4> copies = partArrayCopies(*this, i); !copies.empty()) {

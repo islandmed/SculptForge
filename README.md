@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.4:</strong> move with symmetry stays responsive again, even with a big brush (<a href="https://sculptforge.app/guide/sculpting.md#auto-masking">how it works</a>)
+  <strong>New in 0.16.6:</strong> fold every panel away and keep only a slim grabber on the window edge (<a href="https://sculptforge.app/guide/interface.md#fullscreen-hiding-panels-and-the-camera-notch">how it works</a>)
 </p>
 
 <p align="center">

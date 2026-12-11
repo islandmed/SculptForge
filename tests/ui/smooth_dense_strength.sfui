@@ -1,0 +1,27 @@
+# Smooth on a dense mesh (member report: "Smooth gets weaker as the mesh gets denser; at 100 on very dense meshes it barely
+# moves"): the same Shift-smooth stroke over the same sphere pulls it in about as far at 82,000 triangles as at 1.3 million.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=6
+expect_value smooth_keep_volume == 0
+snapshot
+hold shift
+drag_path 0.3 0.35 0.35 0.35 keep
+drag_path 0.35 0.35 0.7 0.35 0.7 0.65 0.3 0.65 0.3 0.4 keep
+release
+hold none
+expect_value moved_out < 0
+remember moved_out light
+key ctrl+z
+expect_value moved == 0
+
+run new_sphere subdivisions=8
+snapshot
+hold shift
+drag_path 0.3 0.35 0.35 0.35 keep
+drag_path 0.35 0.35 0.7 0.35 0.7 0.65 0.3 0.65 0.3 0.4 keep
+release
+hold none
+remember moved_out dense
+# (16 times the vertices under the stroke: the sum is about 16 times the light mesh's when each moves as far; before the fix each moved about a fiftieth as far, so the sum was below the light mesh's)
+expect_value moved_out < $light*8
+expect_value moved_out > $light*40

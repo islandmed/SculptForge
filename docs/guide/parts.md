@@ -78,12 +78,19 @@ Click **Append** and choose:
   (Command: `part_append at_origin=true`.) With **Symmetry** on and the active Part off the mirror plane (a Part beside the
   model, say), a note over the view says so for a few seconds, with a **Centre on origin** button (**Edit > Preferences > Hints** turns it
   off).
+- **Pivot on the inserted piece**, under Place at origin: on, after **Insert on the model** the Gizmo's pivot (Move,
+  Scale and Rotate work about it) sits at the centre of the new piece, not at the model's centre. Off (the default), the
+  pivot stays as it was. Undo puts the previous pivot back. A saved preference. In the Classic setup the switch shows with
+  **Edit > Preferences > Interface > Show newer menu rows** (once on, it stays).
 - **Insert on the model**: choose a shape, then drag on the active Part's surface to add it there as a new
   face group (the drag sets its size and turns it). With **Symmetry** X, Y or Z on, a mirrored copy goes on the other
   side too, in the same undo step; a shape inserted right on a mirror plane isn't doubled.
-  Tick **Mask the inserted piece** at the top of that menu and the piece (and its mirrored copy) arrives masked, so you
-  can sculpt around it without touching it; clear the mask in **Tool > Masking** to sculpt it too. A saved preference,
-  off at first.
+  The top of that menu has one choice for the mask. **Mask nothing** (the default) leaves the mask alone. **Mask the
+  inserted piece** masks the piece (and its mirrored copy), so you can sculpt around it without touching it; clear the
+  mask in **Tool > Masking** to sculpt it too. **Mask the original** does the opposite: the model that was there is
+  masked and the new piece is free, so you can sculpt it, split it or give it a face group at once (a mask the model
+  had is replaced; Undo brings it back). A saved preference. (Commands: `insert_primitive` and `insert_mesh` take
+  `mask=true` or `mask_original=true`.) A Part with subdivision levels takes the piece as a Part of its own, and its mask stays.
   While a shape (or your own mesh) is chosen, a translucent preview of it follows the pointer over the surface, standing on
   it along the surface normal like the real drop; press and drag and the preview grows and turns with the drag, mirrored
   copies included when Symmetry is on. It is only drawn: nothing is inserted until you let go, and Esc drops the drag

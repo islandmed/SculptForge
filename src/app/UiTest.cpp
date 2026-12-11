@@ -161,7 +161,9 @@
 //                            are), boolean_preview_raw_part (the id of a Part drawn as it is over the last result while
 //                            runs are too slow to follow its edit, else 0), boolean_preview_synced (1 while the base is
 //                            being sculpted and runs are too slow to follow: the last result shows, with the stroke's
-//                            vertices copied into it),
+//                            vertices copied into it), boolean_cutters_hidden (the Boolean's cutter Parts the view leaves out: not
+//                            drawn, not in the orbit and Frame bounds), scene_min_x / scene_max_x (the scene bounds' x range),
+//                            boolean_active_in_result (1 while the active Part is drawn as part of the shown Boolean result, 0 when it draws as itself),
 //                            panel_preview (triangles of the Make panel preview's panel the view shows, 0 none), panel_ms (the last panel update's
 //                            time), panel_updates (panel updates so far), panel_setup_ms (the region, its patch and the hiding at the start of a drag),
 //                            extract_preview (1 while an Extract preview waits for Accept), open_edges (edges of
@@ -176,7 +178,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -305,7 +307,8 @@
 //                            claim), brush_type (BrushType
 //                            index, -1 for a custom brush or Paint), last_dab_x / last_dab_y (window pixels), paint_r, recent_colors (the left shelf's recent paint colours)
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
-//                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z,
+//                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z, pivot_placed,
+//                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot, unmasked (vertices the mask leaves free),
 //                            center_x / center_y / center_z and size_x / size_y / size_z (active mesh bounds)
 //                            bake_running, baked_maps (maps in the last bake), bake_size, bake_files (files it wrote),
 //                            normal_map_preview (1 when the active Part shows its baked normal map)
@@ -420,6 +423,7 @@
 //                            touching pen on Windows, #95; the app makes its own)
 //   pen_lost                 SDL drops the pen while it touches (WM_POINTERCAPTURECHANGED): it leaves proximity
 //                            without lifting, and SDL's pen mouse events stop (sdl_pen_mouse stuck)
+//   shell_motion on|off      shelves and trays ease over 0.16 s when they fold (a UI test has it off unless it asks: it samples right after a tap)
 //   mouse_steps on|off       off: the mouse's motion carries its position only, no steps of its own (xrel, yrel 0: a
 //                            warped or relative pointer)
 //   pen_stream ink|huion|kde|kde_pointer|kde_stalled|kde_sparse|right_after|right_first|right_late     ink: the pen's events (and SDL's); huion: the driver also sends mouse events of its own; kde: the pen's lower / upper button is also a right / middle click of the compositor's pointer, which moves with the pen
@@ -1257,7 +1261,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "mask_shape_visible_only") return app_.uiPrefs_.maskShapeVisibleOnly ? 1.0 : 0.0;
     if (name == "mask_shape_tag") return app_.maskShapeTag_;
     if (name == "undo_note") return app_.undoNote_.undo ? 1.0 : 0.0;
-    if (name == "insert_mask") return app_.uiPrefs_.insertMasked ? 1.0 : 0.0;
+    if (name == "insert_mask") return double(app_.uiPrefs_.insertMask);
+    if (name == "insert_pivot") return app_.uiPrefs_.insertPivot ? 1.0 : 0.0;
     if (name == "insert_preview") return app_.uiPrefs_.insertPreview ? 1.0 : 0.0;
     if (name == "insert_preview_ms") return app_.insertPreviewMs_;
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;
@@ -1637,6 +1642,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(glm::length(glm::vec2(app_.mouseX_, app_.mouseY_) - sc.centre) / sc.unit);
     }
     if (name == "gizmo_falloff") return app_.gizmo_.falloff;
+    if (name == "pivot_placed") return app_.gizmo_.pivotPlaced ? 1.0 : 0.0;
     if (name == "pivot_x") return app_.gizmo_.pivot.x;
     if (name == "pivot_y") return app_.gizmo_.pivot.y;
     if (name == "pivot_z") return app_.gizmo_.pivot.z;
@@ -1821,7 +1827,45 @@ double Demo::query(const std::string& name, bool& known) const {
                 }
         return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
     }
+    if (name == "fold_chips" || name == "fold_chip_reach_px" || name == "fold_chip_overlaps") { // the folded-edge chips drawn last frame: how many, the deepest reach into the model (logical px), pairs that overlap
+        const std::vector<CanvasRect>& cs = app_.foldChips_;
+        double reach = 0.0;
+        int overlaps = 0;
+        for (size_t i = 0; i < cs.size(); ++i) {
+            reach = std::max(reach, double(std::min(cs[i].w, cs[i].h)) / std::max(0.01f, app_.uiScale_));
+            for (size_t j = i + 1; j < cs.size(); ++j)
+                if (cs[i].x < cs[j].x + cs[j].w && cs[j].x < cs[i].x + cs[i].w && cs[i].y < cs[j].y + cs[j].h && cs[j].y < cs[i].y + cs[i].h) ++overlaps;
+        }
+        return name == "fold_chips" ? double(cs.size()) : name == "fold_chip_reach_px" ? reach : double(overlaps);
+    }
+    if (name == "canvas_edge_left_u" || name == "canvas_edge_right_u" || name == "canvas_edge_top_v" || name == "canvas_edge_bottom_v") { // a point just inside the 3D view's edge, as a fraction of the window (hover_window)
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(app_.window_, &ww, &wh);
+        const CanvasRect& c = app_.shell_.canvas;
+        const float in = 8.0f * app_.uiScale_;
+        return name == "canvas_edge_left_u"    ? double(c.x + in) / std::max(1, ww)
+               : name == "canvas_edge_right_u" ? double(c.x + c.w - in) / std::max(1, ww)
+               : name == "canvas_edge_top_v"   ? double(c.y + in) / std::max(1, wh)
+                                               : double(c.y + c.h - in) / std::max(1, wh);
+    }
+    if (name == "grabbers_shown") { // folded-edge grabbers drawn now (visible above half)
+        int n = 0;
+        for (int i = 0; i < 6; ++i) n += app_.grabberDrawn_[i] && app_.grabberShow_[i] > 0.5f ? 1 : 0;
+        return double(n);
+    }
+    if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
+    if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)
+    if (name == "timeline_right_px") return double(app_.timelineStripX_ + app_.timelineStripW_);
+    if (name == "left_shelf_right_px") return app_.shell_.leftShelf.w > 0.0f ? double(app_.shell_.leftShelf.x + app_.shell_.leftShelf.w) : 0.0;
+    if (name == "right_shelf_left_px") return app_.shell_.rightShelf.w > 0.0f ? double(app_.shell_.rightShelf.x) : double(app_.shell_.canvas.x + app_.shell_.canvas.w);
+    if (name == "gizmo_left_px") return double(app_.axisGizmoCentre().x - kAxisGizmoDisc * app_.axisGizmoUnit()); // the corner gizmo's disc
+    if (name == "sculpt_hint_seen") return app_.layout_.sculptHintSeen ? 1.0 : 0.0;
+    if (name == "sheet_step") return double(app_.layout_.sheetStep); // the bottom sheet's resting height: 1 Compact, 2 Full
+    if (name == "sheet_height") return app_.shell_.sheet ? double((app_.shell_.leftTray.w > 0.0f ? app_.shell_.leftTray.h : app_.shell_.rightTray.h) / std::max(app_.uiScale_, 0.01f)) : 0.0; // logical px
+    if (name == "right_tray_width" || name == "left_tray_width") // the stored width (logical px): a drag lets go on 240 or 480
+        return double(name == "right_tray_width" ? app_.layout_.rightTrayWidth : app_.layout_.leftTrayWidth);
+    if (name == "left_shelf_stored") return double(app_.layout_.leftShelfWidth); // stored, 0 = the default
     if (name == "tray_sheet") return app_.shell_.sheet ? 1.0 : 0.0; // a tray is a sheet along the bottom (upright narrow window)
     if (name == "window_w" || name == "window_h") {
         int ww = 0, wh = 0;
@@ -2127,6 +2171,12 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "boolean_preview_voxel") return app_.boolPreview_ && app_.boolPreview_->shown.mesh && app_.boolPreview_->shown.voxel ? 1.0 : 0.0; // the shown result is a voxel one
     if (name == "boolean_parts") return double(booleanPartIndices(doc).size());
+    if (name == "boolean_cutters_hidden") return double(app_.hiddenCutters().size());
+    if (name == "boolean_active_in_result") return app_.booleanPreviewDrawn(doc.activePartInfo().id) ? 1.0 : 0.0;
+    if (name == "scene_min_x" || name == "scene_max_x") {
+        const AABB b = app_.sceneBounds();
+        return !b.valid() ? 0.0 : double(name == "scene_min_x" ? b.min.x : b.max.x);
+    }
     if (name == "boolean_blend") // the active Part's Boolean blend radius (core/BooleanBlend.h)
         return doc.activePart >= 0 && doc.activePart < doc.partCount() ? double(doc.parts[size_t(doc.activePart)].booleanBlend) : -1.0;
     if (name == "boolean_preview_ms") return app_.boolPreview_ ? app_.boolPreview_->lastMs : 0.0; // the last run's time
@@ -2199,6 +2249,11 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "masked") {
         size_t n = 0;
         for (float v : m.mask) n += v > 0.5f;
+        return double(n);
+    }
+    if (name == "unmasked") { // vertices the mask leaves free (Insert's mask choice)
+        size_t n = 0;
+        for (uint32_t v = 0; v < m.vertexCount(); ++v) n += v >= m.mask.size() || m.mask[v] <= 0.5f;
         return double(n);
     }
     if (name == "masked_pos_x" || name == "masked_neg_x") { // masked vertices on each side of the X = 0 plane (mask strokes with symmetry)
@@ -3093,7 +3148,7 @@ enum class StepVerb { None,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
-    PenStream, MouseSteps, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
+    PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
 };
@@ -3224,7 +3279,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"pen_pressure", StepVerb::PenPressure},
         {"sdl_pen_mouse", StepVerb::SdlPenMouse},
         {"pen_lost", StepVerb::PenLost},
-        {"pen_stream", StepVerb::PenStream}, {"mouse_steps", StepVerb::MouseSteps},
+        {"pen_stream", StepVerb::PenStream}, {"mouse_steps", StepVerb::MouseSteps}, {"shell_motion", StepVerb::ShellMotion},
         {"os_mods", StepVerb::OsMods},
         {"stuck_mods", StepVerb::StuckMods},
         {"window_focus", StepVerb::WindowFocus},
@@ -6232,6 +6287,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::MouseSteps: { // mouse_steps on|off
         if (!need(1)) return false;
         run([this, on = w[1] != "off"] { mouseSteps_ = on; });
+        break;
+    }
+    case StepVerb::ShellMotion: { // shell_motion on|off: shelves and trays ease when they fold (off by default in tests: frames are sampled right after a tap)
+        if (!need(1)) return false;
+        run([this, on = w[1] != "off"] { app_.shellMotionInTest_ = on; });
         break;
     }
     case StepVerb::PenStream: {

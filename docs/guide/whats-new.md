@@ -5,6 +5,59 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.6
+
+```features
+date: 2026-12-11
+tagline: Fold every panel away and keep only a slim grabber on the window edge.
+highlight: Folded panels leave a thin edge grabber, so the model gets all the room
+title: A thin edge grabber
+line: A folded shelf or Tool panel now keeps only a slim accent grabber on the window edge, with dots and a small arrow, instead of the wide Show buttons. It widens a little under the pointer and its tooltip says what it brings back; click it, or pull it toward the model, to open the panel.
+action: guide:interface.md#fullscreen-hiding-panels-and-the-camera-notch
+```
+
+## Version 0.16.5
+
+```features
+date: 2026-12-10
+tagline: Every shelf folds away with one tap, and the menus take the size that suits your screen.
+highlight: Fold any menu away, and make the menus smaller or larger
+highlight: Dissolve, Merge and Collapse in Polygon mode
+highlight: Smaller brush tiles, more room for the model
+title: Fold the menus away
+line: Every shelf now has a small tab on its edge: one tap folds it, and a bright pill on the edge of the model brings it back. Menu size (the Aa chip, or Preferences > Interface) makes the shelves, tiles and text Compact, Normal or Large.
+action: guide:interface.md#fullscreen-hiding-panels-and-the-camera-notch
+```
+
+- Repo tooling only.
+- **Polygon mode: Dissolve, Merge and Collapse, and a gizmo that follows the surface**: **Dissolve** removes selected
+  edges and whole edge loops and keeps the surface, **Merge** and **Collapse** weld points, edges or faces to one
+  point, and Move, Scale and Rotate now work along the selection's average normal (**World** switches it off).
+- **Quad Remesh**: **Target Quads** now goes down to 16 (it stopped at 100), for very simple blockout meshes. A box
+  takes 16 quads, a ball about 18; a head or creature blockout needs 60 to 130 for a clean layout, so a lower number
+  is raised until it holds and the status line says so. The **50%** button and scripts (`qremesh`) take the same
+  floor.
+- **Menu size**: **Preferences > Interface > Menu size** (and the **Aa** chip beside the left edge of the model, or
+  typing "menu size" in the search) makes the shelves, tiles, text and spacing of the menus smaller or larger
+  together: Compact 85 %, Normal 100 %, Large 120 % or anything from 70 to 130 % (a phone up to 110 %), with Reset to
+  go back.
+- **Fold the menus away, and see how**: every shelf now has a small tab on its edge, always visible: one tap folds the
+  shelf, and the bright pill that takes its place on the edge of the model brings it back. A new install on a phone
+  starts with the side shelves folded (and, held sideways, the brush row and tool strip too), so the model gets nearly
+  the whole screen, and a one-time bubble says what the pill does.
+- **Drag the menus to the size you want**: the grip of a tray, a bottom sheet or the left shelf lets go on Compact or
+  Full (dashed lines show where) and folds the menu if you pull it narrower than Compact; the choice is kept on this
+  device.
+- **Menus ease, and open with a swipe**: shelves and trays now ease open and shut instead of jumping (not with Reduce
+  motion on), and on a touch screen a finger sliding in from the very edge of the window opens the side shelf folded
+  there; on a phone the first stroke says so once.
+- **Smaller brush tiles**: the brush, stroke, alpha and material pickers use smaller tiles (56 px, 48 on a small
+  phone, 64 before), so more fit on screen and a phone's six columns fit its width.
+- **More room for the model on a tablet or phone**: a new install on an Android tablet or phone starts with the right
+  tray folded away; a handle with an arrow on its edge opens and folds it with one tap (the choice is kept), and
+  asking for one of its palettes (for example **Tool** in the menu bar) opens it. On a tablet held sideways the model
+  gets about 74 % of the screen instead of 60 %.
+
 ## Version 0.16.4
 
 ```features
