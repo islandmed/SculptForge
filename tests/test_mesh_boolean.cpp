@@ -955,3 +955,101 @@ TEST(boolean_cutters_left_out_of_view_bounds) {
     doc.parts[2].visible = false;
     CHECK(booleanCutterParts(doc).empty());
 }
+
+// A piece inserted into a Part is a shell of its own that runs through the Part's surface. Where a cutter met it, the exact Boolean
+// said "runs through itself" and the voxel fallback remeshed the whole result as blocky voxels. The Part's shells are united first
+// now: the result stays exact, at the base's own resolution, the same surface as base + piece - cutter done by hand.
+namespace {
+
+struct InsertScene {
+    Document doc;
+    size_t baseTriangles = 0;
+};
+
+// Base (Add) with a Subtract ball at (1, 0, 0), then a sphere inserted at `at` (the surface, normal along `at`) into the Part `into`.
+InsertScene insertScene(const glm::vec3& at, float size, const char* into) {
+    InsertScene s;
+    s.doc.setMesh(makeQuadSphere(60, 2.0f), "Base");
+    Mesh cut = makeIcosphere(2, 0.3f);
+    for (glm::vec3& p : cut.positions) p += glm::vec3(1.0f, 0.0f, 0.0f);
+    s.doc.addPart(std::move(cut), "Cutter", false);
+    CHECK(run(s.doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+    CHECK(run(s.doc, "part_boolean", {{"name", std::string("Cutter")}, {"mode", std::string("subtract")}}).ok);
+    s.baseTriangles = s.doc.partMesh(0).triangleCount();
+    s.doc.selectPart(s.doc.findPart(into));
+    const glm::vec3 n = glm::normalize(at);
+    CHECK(run(s.doc, "insert_primitive",
+              {{"type", std::string("sphere")}, {"x", double(at.x)}, {"y", double(at.y)}, {"z", double(at.z)}, {"nx", double(n.x)},
+               {"ny", double(n.y)}, {"nz", double(n.z)}, {"size", double(size)}}).ok);
+    return s;
+}
+
+// The Part's shells united by hand (largest first), as the reference.
+Mesh unitedShells(const Mesh& m) {
+    std::vector<Mesh> shells = splitIntoParts(m);
+    CHECK(shells.size() == 2);
+    Mesh out = shells[0];
+    for (size_t k = 1; k < shells.size(); ++k) {
+        Mesh next;
+        std::string error;
+        CHECK(booleanExact(out, shells[k], BooleanOp::Union, next, error));
+        out = std::move(next);
+    }
+    return out;
+}
+
+void checkInsertedPieceStaysExact(const glm::vec3& at, float size, const char* into, bool preview) {
+    InsertScene s = insertScene(at, size, into);
+    Document& doc = s.doc;
+    CHECK(splitIntoParts(doc.partMesh(doc.findPart(into))).size() == 2); // (the piece is a shell of the Part, running through it)
+    BooleanSceneOptions options;
+    if (preview) { // (the live preview: welded, quick, a coarse voxel fallback; the shapes only)
+        options.weld = true;
+        options.cleanTouching = false;
+        options.voxelResolution = 128;
+    }
+    Mesh out;
+    std::string error;
+    BooleanInfo info;
+    CHECK(combineOperands(booleanOperands(doc, preview), options, out, error, &info));
+    CHECK(!info.voxel);
+    CHECK(isWatertight(out));
+    // Not a voxel surface: the base's own triangles (a voxel result at 128 or 256 cells is several times as many), no coarse facets.
+    CHECK(out.triangleCount() > s.baseTriangles * 9 / 10 && out.triangleCount() < s.baseTriangles * 11 / 10);
+    // The same surface as the shells united, then the cutter taken out, by hand.
+    Mesh base = doc.partMesh(0), cutter = doc.partMesh(1);
+    if (std::string(into) == "Base") base = unitedShells(base);
+    else cutter = unitedShells(cutter);
+    Mesh expected;
+    CHECK(booleanExact(base, cutter, BooleanOp::Subtract, expected, error));
+    CHECK(near(meshVolume(out), meshVolume(expected), 1e-4 * std::abs(meshVolume(expected))));
+    CHECK(measureDeviation(out, expected).max < 1e-4f);
+}
+
+} // namespace
+
+TEST(boolean_insert_into_base_at_a_cutter_stays_exact) {
+    checkInsertedPieceStaysExact({0.95f, 0.3f, 0.0f}, 0.2f, "Base", false); // (over the cutter's rim)
+    checkInsertedPieceStaysExact({0.95f, 0.3f, 0.0f}, 0.2f, "Base", true);
+}
+
+TEST(boolean_insert_into_cutter_stays_exact) {
+    checkInsertedPieceStaysExact({1.0f, 0.3f, 0.0f}, 0.2f, "Cutter", false);
+    checkInsertedPieceStaysExact({1.0f, 0.3f, 0.0f}, 0.2f, "Cutter", true);
+}
+
+// Make Boolean Mesh says exact, and a cutter that is hidden takes no part (the base is as it was, never a voxel surface).
+TEST(boolean_insert_at_a_cutter_make_mesh_and_hidden_cutter) {
+    InsertScene s = insertScene({0.95f, 0.3f, 0.0f}, 0.2f, "Base");
+    Document& doc = s.doc;
+    CHECK(booleanPartIndices(doc).size() == 2);
+    doc.parts[1].visible = false; // (hidden: only the base takes part, nothing to combine)
+    CHECK(booleanPartIndices(doc).size() == 1);
+    CHECK(!makeBooleanMesh(doc, BooleanSceneOptions{}).ok);
+    doc.parts[1].visible = true;
+    const CommandResult r = makeBooleanMesh(doc, BooleanSceneOptions{});
+    CHECK(r.ok);
+    CHECK(r.message.find("(exact") != std::string::npos);
+    CHECK(r.message.find("voxel") == std::string::npos);
+    CHECK(doc.partMesh(doc.activePart).triangleCount() < s.baseTriangles * 11 / 10);
+}

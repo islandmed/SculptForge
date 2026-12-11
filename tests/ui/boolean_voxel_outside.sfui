@@ -1,8 +1,8 @@
-# Boolean Subtract with the voxel fallback when the cutters stick out of the base's box: the base is two cubes merged into one
-# mesh (it runs through itself, so the exact method can't run), three cubes half out of its sides are cut from it; each leaves a
+# Boolean Subtract with the voxel fallback when the cutters stick out of the base's box: the base is a cube with a sheet merged into
+# one mesh (an open surface, so the exact method can't run; two cubes that overlap are united exactly now), three cubes half out of its sides are cut from it; each leaves a
 # solid pocket (the base's volume drops by what overlaps), not a skin around its edges.
 run new_cube
-run part_append type=cube size=0.8
+run part_append type=plane size=0.8
 run center_on_origin
 run transform translate=0.3,0.25,0.2
 run part_select index=0
