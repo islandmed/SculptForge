@@ -3585,6 +3585,19 @@ void App::drawShelfHandles() {
                     continue;
                 }
             }
+            // The open handle follows a pull toward its shelf's own edge the same way: a drag folds it (a click does too).
+            if (!folded && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.0f * s)) {
+                const ImVec2 d = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
+                const float outward = k == kShelfTop ? -d.y : k == kShelfBottom ? d.y : onLeft ? -d.x : d.x;
+                if (outward >= 20.0f * s) {
+                    ImGui::ClearActiveID();
+                    setShelfHidden(k, true);
+                    layout_.sculptHintSeen = true;
+                    noteLayoutChanged();
+                    ImGui::End();
+                    continue;
+                }
+            }
             const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
             if (folded) ui::HelpText("Show panel", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
             else ui::HelpText("Hide panel", nullptr, "Folds this panel away to give the model more room. A Show panel button stays on the edge to bring it back.", "Shell");
