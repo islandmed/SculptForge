@@ -468,7 +468,7 @@ void App::drawTubeContents() {
         float k = tubeThickEdit_ > 0.0f ? tubeThickEdit_ : 1.0f;
         ImGui::SetNextItemWidth(full);
         if (ui::SliderInside("##tubethickall", &k, 0.1f, 4.0f, all ? tr("Thickness of all x%.2f") : tr("Thickness of selected x%.2f"),
-                             ImGuiSliderFlags_Logarithmic)) {
+                             ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) { // (a typed 0 or less stays in range)
             tubeThickEdit_ = k;
             if (!tubeLookEditing_ && tubeMatchesMesh(doc_.mesh)) {
                 tubeLookBefore_ = doc_.mesh;
