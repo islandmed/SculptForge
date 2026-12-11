@@ -23,13 +23,14 @@ expect_value shelves_hidden == 13
 expect_not "##drawsize"
 expect_not "Clay##brush.clay"
 expect_not "Undo##edit.undo"
-expect "##shelfhandle.top"
-expect "##shelfhandle.bottom"
-expect "##shelfhandle.right"
+expect_value fold_chips == 3
 expect_value shelves == 1
 shot three-shelves-hidden
 
 # One comes back, by its tab: the other two stay hidden.
+remember canvas_edge_bottom_v vb
+hover_window 0.5 $vb
+wait_idle 30
 click "##shelfhandle.bottom"
 expect_value shelves_hidden == 5
 expect "Clay##brush.clay"
@@ -38,18 +39,21 @@ expect_not "##shelfhandle.bottom"
 shot bottom-shelf-back
 
 # Another by Tab over its tab.
+remember canvas_edge_top_v vt
+hover_window 0.5 $vt
+wait_idle 30
 hover "##shelfhandle.top"
 key tab
 expect_value shelves_hidden == 4
 expect "##drawsize"
-expect "##shelfhandle.right"
+expect_value fold_chips == 1
 
 # The layout keeps it over a restart.
 wait_value ui_config == 1 5
 restart
 wait 0.2
 expect_value shelves_hidden == 4
-expect "##shelfhandle.right"
+expect_value fold_chips == 1
 
 # Preferences > Saving & Layouts lists the four shelves: the right one is off, the others on; tick it to show it.
 click "Preferences##palette.preferences"
@@ -86,6 +90,9 @@ key tab
 hover "##drawsize"
 key tab
 expect_value shelves_hidden == 9
+remember canvas_edge_top_v vt
+hover_window 0.5 $vt
+wait_idle 30
 click "##shelfhandle.top"
 expect_value shelves_hidden == 8
 shot sculptforge-top-back

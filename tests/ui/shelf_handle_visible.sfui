@@ -1,6 +1,6 @@
 # The fold handle on the open right bar is a big solid control (owner 12-10, "things need to be visible"): on screen at least 24 x 56 logical
 # px, one click folds and brings the bar back, a drag inward from the folded edge opens it, and a drag toward the edge folds it. What a
-# folded edge keeps (a thin grabber, no words) is shelf_chips_slim.sfui.
+# folded edge keeps (a hairline, a grabber near it, no words) is shelf_chips_slim.sfui. A grabber is only there with the pointer near its edge.
 run new_sphere subdivisions=3
 ui_scale 100
 wait_idle 30
@@ -11,21 +11,33 @@ shot open
 click "##shelftab.right"
 wait_idle 10
 expect_value shelves_hidden == 4
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 expect "##shelfhandle.right"
 expect_value shelf_tab_min_px >= 24
 expect_value shelf_tab_long_px >= 56
 shot folded
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 click "##shelfhandle.right"
 wait_idle 10
 expect_value shelves_hidden == 0
 click "##shelftab.right"
 wait_idle 10
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 drag_item "##shelfhandle.right" -60 0
 wait_idle 10
 expect_value shelves_hidden == 0
 click "##shelftab.left"
 wait_idle 10
 expect_value shelves_hidden == 2
+remember canvas_edge_left_u ul
+hover_window $ul 0.5
+wait_idle 30
 drag_item "##shelfhandle.left" 60 0
 wait_idle 10
 expect_value shelves_hidden == 0
@@ -33,12 +45,18 @@ expect_value shelves_hidden == 0
 drag_item "##shelftab.right" 60 0
 wait_idle 10
 expect_value shelves_hidden == 4
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 drag_item "##shelfhandle.right" -60 0
 wait_idle 10
 expect_value shelves_hidden == 0
 drag_item "##shelftab.left" -60 0
 wait_idle 10
 expect_value shelves_hidden == 2
+remember canvas_edge_left_u ul
+hover_window $ul 0.5
+wait_idle 30
 click "##shelfhandle.left"
 wait_idle 10
 expect_value shelves_hidden == 0
@@ -47,13 +65,22 @@ expect_value right_tray_open == 1
 click "##rightdivider"
 wait_idle 10
 expect_value right_tray_open == 0
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 expect "##trayshow.right"
 shot tray_folded
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 click "##trayshow.right"
 wait_idle 10
 expect_value right_tray_open == 1
 click "##rightdivider"
 wait_idle 10
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 drag_item "##trayshow.right" -60 0
 wait_idle 10
 expect_value right_tray_open == 1
@@ -62,11 +89,23 @@ wait_idle 10
 click "##shelftab.right"
 wait_idle 10
 expect_value shelves_hidden == 4
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 expect "##trayshow.right"
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 expect "##shelfhandle.right"
 shot both_folded
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 click "##shelfhandle.right"
 wait_idle 10
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 click "##trayshow.right"
 wait_idle 10
 expect_value right_tray_open == 1
@@ -84,14 +123,23 @@ click "##shelftab.right"
 wait_idle 10
 expect_value shelves_hidden == 4
 shot folded_compact
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 click "##shelfhandle.right"
 wait_idle 10
 expect_value shelves_hidden == 0
 click "##rightdivider"
 wait_idle 10
 expect_value right_tray_open == 0
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 expect "##trayshow.right"
 shot tray_folded_compact
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 30
 click "##trayshow.right"
 wait_idle 10
 expect_value right_tray_open == 1

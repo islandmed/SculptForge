@@ -450,6 +450,11 @@ private:
     bool menuSizeOpenRequested_ = false; // the Aa chip or the Menu size action asked for the pop-over
     float grabberEase_[6] = {}; // how far each folded-edge grabber has widened under the pointer (0-1; the four shelves, then the right and left tray)
     bool grabberHot_[6] = {};   // ...and whether the pointer was on it last frame
+    float grabberShow_[6] = {}; // how visible each grabber is (0-1): drawn only while the pointer is near its edge, or for the first-fold cue
+    double grabberNearAt_[6] = {}; // when the pointer was last near that edge (or the grabber held)
+    bool grabberActive_[6] = {};   // the grabber is being pressed or dragged
+    bool grabberDrawn_[6] = {};   // the full grabber was drawn this frame (the hairline at rest does not count)
+    double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: every grabber stays up until then
     std::vector<CanvasRect> foldChips_; // the folded-edge chips drawn this frame (UI tests read their reach and overlaps)
     float targetUiScale() const;         // what uiScale_ should be now (Preferences, the display; Config.cpp)
     void applyUiScale();                 // rebuild fonts and style live when it changed (between frames)

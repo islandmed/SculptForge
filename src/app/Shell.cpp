@@ -954,6 +954,8 @@ void App::registerShellActions() {
              }
              if (layout_.shelvesHidden) {
                  layout_.shelvesHidden = 0;
+                 for (const bool right : {true, false}) // (the Tool panel folded to its grabber comes back with the shelves)
+                     if (!(right ? layout_.rightTray : layout_.leftTray).empty() && !(right ? layout_.rightTrayOpen : layout_.leftTrayOpen)) setTrayOpen(right, true);
              } else {
                  layout_.shelvesVisible = !layout_.shelvesVisible;
              }
@@ -3432,17 +3434,15 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     ImGuiIO& io = ImGui::GetIO();
     if ((hovered || active) && open) ImGui::SetMouseCursor(sheetGrip ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
-    // Dragging the grip resizes: the tray follows the pointer (its width, a sheet's height), dashed lines mark where it lets go
+    // Dragging the grip resizes: the tray follows the pointer (its width, a sheet's height) and lets go at its steps (no lines are drawn over the view: owner 12-10)
     // (Compact, Full; below Compact it folds), and on release it snaps there. `raw` is what the pointer asked for, unclamped.
     ImGuiStorage* store = ImGui::GetStateStorage();
     const ImGuiID rawId = ImGui::GetID("##rawsize");
     float& width = right ? layout_.rightTrayWidth : layout_.leftTrayWidth;
     const float logicalW = io.DisplaySize.x / s;
     const float sheetNow = right ? shell_.rightTray.h / s : shell_.leftTray.h / s;
-    bool resizing = false;
     if (open && ImGui::IsItemActivated()) store->SetFloat(rawId, sheetGrip ? sheetNow : trayWidth(width, logicalW));
     if (active && open && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * s)) {
-        resizing = true;
         const float delta = sheetGrip ? -io.MouseDelta.y : (right ? -io.MouseDelta.x : io.MouseDelta.x);
         if (delta != 0.0f) {
             const float raw = store->GetFloat(rawId, sheetGrip ? sheetNow : trayWidth(width, logicalW)) + delta / s;
@@ -3469,29 +3469,6 @@ void App::drawDivider(bool right, const CanvasRect& r) {
             } else
                 width = step == 0 ? shell::kTrayMinW : trayStepWidth(step);
             noteLayoutChanged();
-        }
-    }
-    if (resizing) { // the snap points, over everything: where the tray's edge (the sheet's top) lands for Compact and Full
-        ImDrawList* fg = ImGui::GetForegroundDrawList();
-        const ImU32 dash = theme::u32(theme::accent, 0.85f);
-        auto dashed = [&](ImVec2 a, ImVec2 b) {
-            const bool horizontal = a.y == b.y;
-            const float len = horizontal ? b.x - a.x : b.y - a.y, step = 12.0f * s, on = 6.0f * s;
-            for (float t = 0.0f; t < len; t += step) {
-                const float e = std::min(t + on, len);
-                fg->AddLine(horizontal ? ImVec2(a.x + t, a.y) : ImVec2(a.x, a.y + t), horizontal ? ImVec2(a.x + e, a.y) : ImVec2(a.x, a.y + e), dash, 1.5f * s);
-            }
-        };
-        if (sheetGrip) {
-            const float bottom = r.y + r.h + (right ? shell_.rightTray.h : shell_.leftTray.h); // (the grip sits right above the sheet)
-            dashed(ImVec2(0.0f, bottom - shell_.sheetCompactH), ImVec2(io.DisplaySize.x, bottom - shell_.sheetCompactH));
-            dashed(ImVec2(0.0f, bottom - shell_.sheetFullH), ImVec2(io.DisplaySize.x, bottom - shell_.sheetFullH));
-        } else {
-            const float top = r.y, bot = r.y + r.h;
-            for (const int st : {1, 2}) {
-                const float x = right ? io.DisplaySize.x - trayStepWidth(st) * s : trayStepWidth(st) * s;
-                dashed(ImVec2(x, top), ImVec2(x, bot));
-            }
         }
     }
     ui::HelpText(right ? "Right tray" : "Left tray", nullptr,
@@ -3524,10 +3501,13 @@ void App::setShelfHidden(int shelf, bool hidden) {
 }
 
 namespace {
-// A folded edge keeps a thin grabber on the window edge (owner 12-10: "thin edge grabber, don't impede the workspace"): about 12 px across,
-// a hand's width long, nothing but dots and an arrow; its words are the tooltip. It widens a little under the pointer.
-float grabberAcross(float s) { return 12.0f * s; }
+// A folded edge keeps a thin grabber on the canvas edge (owner 12-10: "thin edge grabber, don't impede the workspace", "just barely a different
+// colour than the menu", "I don't want to see a show brushes or show tools"): 10 px across, a hand's width long, the panel's own colour a shade
+// lighter, no words. Under the pointer it brightens and widens 2 px.
+float grabberAcross(float s) { return 10.0f * s; }
 float grabberAlong(float s) { return 64.0f * s; }
+// At rest a folded edge shows only a faint hairline (owner chose B, 12-10); one constant each: 0 width = nothing at all.
+constexpr float kGrabberRestWidth = 4.0f, kGrabberRestAlpha = 0.40f;
 } // namespace
 
 // A tab on every shelf, always on screen (owner 12-09, "people should SEE that they can collapse the menus"): on a shown shelf's inner edge
@@ -3549,15 +3529,35 @@ void App::drawShelfHandles() {
     }
     const bool menuSizeOpen = ImGui::IsPopupOpen("##MenuSizePop"); // its pop-over has the screen: the pills and tabs (drawn over everything) step aside
     foldChips_.clear();
-    const float reach = grabberAcross(s), along = grabberAlong(s), chipGap = 10.0f * s, midY = shell_.canvas.y + shell_.canvas.h * 0.5f;
+    const float reach = grabberAcross(s), along = grabberAlong(s), chipGap = 10.0f * s, zoneOut = 6.0f * s, midY = shell_.canvas.y + shell_.canvas.h * 0.5f;
     float leftStackBottom = 0.0f; // (the lowest grabber on the left edge: the Aa chip sits under it)
-    { // the grabbers widen softly under the pointer (grabberHot_ is last frame's hover; reduceMotion: at once)
-        const float step = ImGui::GetIO().DeltaTime / 0.12f;
+    { // each grabber is drawn only while the pointer is near its edge (or for the one-time cue after the first fold): it fades in and out;
+      // under the pointer it also widens (grabberHot_ is last frame's hover; reduceMotion: no easing)
+        const ImGuiIO& io = ImGui::GetIO();
+        const double now = ImGui::GetTime();
+        const CanvasRect& c = shell_.canvas;
+        const float zone = 20.0f * s, easeStep = io.DeltaTime / 0.12f, fadeOutStep = io.DeltaTime / 0.15f;
+        const bool buttons = ImGui::IsMouseDown(0) || ImGui::IsMouseDown(1) || ImGui::IsMouseDown(2); // (a stroke or an orbit near the edge does not reveal it)
         for (int i = 0; i < 6; ++i) {
             const float to = grabberHot_[i] ? 1.0f : 0.0f, was = grabberEase_[i];
-            grabberEase_[i] = uiPrefs_.reduceMotion ? to : to > was ? std::min(to, was + step) : std::max(to, was - step);
+            grabberEase_[i] = uiPrefs_.reduceMotion ? to : to > was ? std::min(to, was + easeStep) : std::max(to, was - easeStep);
             if (grabberEase_[i] != to) redrawIn(0.016);
+            grabberDrawn_[i] = false;
             grabberHot_[i] = false; // (set again below by each grabber that is drawn and under the pointer)
+            const int side = i < 4 ? (i == kShelfTop ? 2 : i == kShelfLeft ? 0 : i == kShelfRight ? 1 : 3) : ((i == 4) != layout_.leftHanded ? 1 : 0);
+            const CanvasRect zr = side == 0   ? CanvasRect{c.x - zoneOut, c.y, zone + zoneOut, c.h}
+                                  : side == 1 ? CanvasRect{c.x + c.w - zone, c.y, zone + zoneOut, c.h}
+                                  : side == 2 ? CanvasRect{c.x, c.y - zoneOut, c.w, zone + zoneOut}
+                                              : CanvasRect{c.x, c.y + c.h - zone, c.w, zone + zoneOut};
+            const ImVec2 m = io.MousePos;
+            const bool inZone = ImGui::IsMousePosValid(&m) && m.x >= zr.x && m.x < zr.x + zr.w && m.y >= zr.y && m.y < zr.y + zr.h;
+            if (grabberActive_[i] || (inZone && !buttons)) grabberNearAt_[i] = now;
+            grabberActive_[i] = false;
+            const bool want = now - grabberNearAt_[i] < 0.4 || now < grabberCueUntil_; // (it stays a moment after the pointer leaves)
+            const float target = want ? 1.0f : 0.0f, shown = grabberShow_[i];
+            grabberShow_[i] = uiPrefs_.reduceMotion ? target : target > shown ? std::min(target, shown + easeStep) : std::max(target, shown - fadeOutStep);
+            if (grabberShow_[i] != target) redrawIn(0.016);
+            else if (want) redrawIn(std::max(0.02, std::max(0.4 - (now - grabberNearAt_[i]), grabberCueUntil_ - now) + 0.02));
         }
     }
     auto trayShown = [&](bool right) { // a folded tray leaves a grabber of its own on a mouse layout
@@ -3578,41 +3578,60 @@ void App::drawShelfHandles() {
         }
         return 0.0f;
     };
-    // The grabber: a solid accent bar hugging the window edge, dots either side of a small arrow (a side bar's long way runs along the edge).
-    auto drawGrabber = [&](ImDrawList* dl, const CanvasRect& r, int side, bool hot) { // side: 0 left edge, 1 right, 2 top, 3 bottom
+    // The grabber: a quiet bar on the canvas edge, the shell's own colour a shade lighter (a shade darker on a light panel); brighter under the pointer.
+    auto shade = [&](float lift) { // the shell's colour moved toward white (toward black on a light panel)
+        const ImVec4 panel = theme::shellBg;
+        const float lum = 0.2126f * panel.x + 0.7152f * panel.y + 0.0722f * panel.z, to = lum > 0.5f ? 0.0f : 1.0f;
+        return ImVec4(panel.x + (to - panel.x) * lift, panel.y + (to - panel.y) * lift, panel.z + (to - panel.z) * lift, 1.0f);
+    };
+    auto drawHairline = [&](const CanvasRect& r, int side) { // the resting grabber: a faint line on the canvas edge, nothing in the way
+        if (kGrabberRestWidth <= 0.0f) return;
+        const float w = kGrabberRestWidth * s;
+        const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
+        const ImVec2 p0 = side == 0 ? a : side == 1 ? ImVec2(b.x - w, a.y) : side == 2 ? a : ImVec2(a.x, b.y - w);
+        const ImVec2 p1 = side < 2 ? ImVec2(p0.x + w, b.y) : ImVec2(b.x, p0.y + w);
+        ImGui::GetBackgroundDrawList()->AddRectFilled(p0, p1, theme::u32(shade(0.35f), kGrabberRestAlpha), theme::rounding(1.0f * s));
+    };
+    auto drawGrabber = [&](ImDrawList* dl, const CanvasRect& r, int side, bool hot, float alpha) { // side: 0 left edge, 1 right, 2 top, 3 bottom
         const bool vert = side < 2;
         const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h), mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
         const ImDrawFlags corners = side == 0 ? ImDrawFlags_RoundCornersRight : side == 1 ? ImDrawFlags_RoundCornersLeft : side == 2 ? ImDrawFlags_RoundCornersBottom : ImDrawFlags_RoundCornersTop;
-        dl->AddRectFilled(ImVec2(a.x - 1.5f * s, a.y - 1.5f * s), ImVec2(b.x + 1.5f * s, b.y + 1.5f * s), theme::u32(theme::shellBg, 0.85f), theme::rounding(7.0f * s), corners);
-        dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.85f), theme::rounding(6.0f * s), corners);
-        const float off = (vert ? r.h : r.w) * 0.3f;
-        const ImU32 ink = theme::u32(theme::textOnAccent, 0.8f);
-        for (const float d : {-1.0f, 1.0f}) // (two dots each side of the arrow)
-            for (const float e : {off, off * 0.62f})
-                dl->AddCircleFilled(vert ? ImVec2(mid.x, mid.y + d * e) : ImVec2(mid.x + d * e, mid.y), 1.4f * s, ink, 8);
-        const ImVec2 dir = side == 0 ? ImVec2(1, 0) : side == 1 ? ImVec2(-1, 0) : side == 2 ? ImVec2(0, 1) : ImVec2(0, -1); // (toward the middle of the model: where the panel comes from)
-        const float c = 3.2f * s;
-        const ImVec2 wing(-dir.y * c, dir.x * c), tip(mid.x + dir.x * c * 0.5f, mid.y + dir.y * c * 0.5f), back(mid.x - dir.x * c * 0.5f, mid.y - dir.y * c * 0.5f);
-        const ImVec2 pts[3] = {ImVec2(back.x + wing.x, back.y + wing.y), tip, ImVec2(back.x - wing.x, back.y - wing.y)};
-        dl->AddPolyline(pts, 3, theme::u32(theme::textOnAccent), ImDrawFlags_None, std::max(1.5f, 1.7f * s));
+        dl->AddRectFilled(a, b, theme::u32(shade(hot ? 0.34f : 0.21f), alpha), theme::rounding(3.0f * s), corners);
+        const ImU32 dot = theme::u32(shade(hot ? 0.5f : 0.34f), 0.9f * alpha);
+        for (const float d : {-1.0f, 0.0f, 1.0f}) // (three faint dots along the grabber)
+            dl->AddCircleFilled(vert ? ImVec2(mid.x, mid.y + d * 7.0f * s) : ImVec2(mid.x + d * 7.0f * s, mid.y), 1.1f * s, dot, 8);
     };
     for (int k = 0; k < kShelfCount; ++k) {
         if (menuSizeOpen) break;
         const bool folded = shell_.shelfHandle[k].w > 0.0f && shell_.shelfHandle[k].h > 0.0f;
-        CanvasRect r = folded ? shell_.shelfHandle[k] : shell_.shelfTab[k];
+        CanvasRect r = folded ? shell_.shelfHandle[k] : shell_.shelfTab[k], bar = r; // (r is the window and its hit area; bar is what is drawn)
         if (r.w <= 0.0f || r.h <= 0.0f) continue;
         const bool sideEdge = k == kShelfLeft || k == kShelfRight;
+        if (!folded && !touchLayout()) { // an open shelf's handle is the same quiet grabber on its inner edge: a hairline at rest, thin when the pointer is near
+            const float w = grabberShow_[k] < 0.02f ? kGrabberRestWidth * s : reach + 2.0f * s * grabberEase_[k];
+            const float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
+            if (sideEdge) bar = {k == kShelfLeft ? r.x : r.x + r.w - w, cy - along * 0.5f, w, along};
+            else bar = {cx - along * 0.5f, k == kShelfTop ? r.y : r.y + r.h - w, along, w};
+            r = bar;
+        }
         if (folded && !touchLayout()) { // on a mouse layout a folded shelf's handle is a thin grabber on the edge
-            const float across = reach + 4.0f * s * grabberEase_[k]; // (a little wider under the pointer)
+            const float across = reach + 2.0f * s * grabberEase_[k]; // (a little wider under the pointer)
             if (sideEdge) {
                 const bool atLeft = r.x + r.w * 0.5f < midX;
                 const float len = railLenOn(atLeft), trayLen = trayLenOn(atLeft);
                 const float top = midY - (len + (trayLen > 0.0f ? trayLen + chipGap : 0.0f)) * 0.5f; // (a tray's grabber sits under it)
-                r = {atLeft ? shell_.canvas.x : shell_.canvas.x + shell_.canvas.w - across, top, across, len}; // (the same edge as the tray's grabber)
-            } else
-                r = {shell_.canvas.x + (shell_.canvas.w - along) * 0.5f, k == kShelfTop ? r.y : r.y + r.h - across, along, across};
-            foldChips_.push_back(r);
-            if (r.x + r.w * 0.5f < midX && sideEdge) leftStackBottom = std::max(leftStackBottom, r.y + r.h);
+                bar = {atLeft ? shell_.canvas.x : shell_.canvas.x + shell_.canvas.w - across, top, across, len}; // (the same edge as the tray's grabber)
+                r = bar; // (the hit area is the grabber itself: nothing else on the edge, the Tool panel's divider included, is covered)
+            } else {
+                bar = {shell_.canvas.x + (shell_.canvas.w - along) * 0.5f, k == kShelfTop ? r.y : r.y + r.h - across, along, across};
+                r = bar;
+            }
+            foldChips_.push_back(bar);
+            if (bar.x + bar.w * 0.5f < midX && sideEdge) leftStackBottom = std::max(leftStackBottom, bar.y + bar.h);
+            if (grabberShow_[k] < 0.02f) { // (a hairline, and nothing in the way, until the pointer comes near the edge)
+                drawHairline(bar, k == kShelfTop ? 2 : k == kShelfBottom ? 3 : bar.x + bar.w * 0.5f < midX ? 0 : 1);
+                continue;
+            }
         }
         ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
         ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
@@ -3625,7 +3644,12 @@ void App::drawShelfHandles() {
         ImGui::PopStyleVar(3);
         if (open) {
             if (folded) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow()); // over the Timeline strip or a tray's edge (a shown shelf's tab stays under pop-ups and menus)
-            if (ImGui::InvisibleButton(folded ? kFoldedIds[k] : kShownIds[k], ImVec2(r.w, r.h))) {
+            const bool quiet = !touchLayout(); // (a grabber on a mouse layout: no keyboard focus ring, nothing orange)
+            if (quiet) ImGui::PushItemFlag(ImGuiItemFlags_NoNav | ImGuiItemFlags_NoTabStop, true);
+            const bool clicked = ImGui::InvisibleButton(folded ? kFoldedIds[k] : kShownIds[k], ImVec2(r.w, r.h));
+            if (quiet) ImGui::PopItemFlag();
+            if (clicked) {
+                if (!folded && !layout_.handleHintSeen) grabberCueUntil_ = ImGui::GetTime() + 2.0; // (the first fold: the grabber stays up a moment, once)
                 setShelfHidden(k, !folded);
                 layout_.sculptHintSeen = true; // (they found the way themselves: no second hint)
                 if (!layout_.handleHintSeen) {
@@ -3653,6 +3677,8 @@ void App::drawShelfHandles() {
                 const float outward = k == kShelfTop ? -d.y : k == kShelfBottom ? d.y : onLeft ? -d.x : d.x;
                 if (outward >= 20.0f * s) {
                     ImGui::ClearActiveID();
+                    if (!layout_.handleHintSeen) grabberCueUntil_ = ImGui::GetTime() + 2.0;
+                    layout_.handleHintSeen = true;
                     setShelfHidden(k, true);
                     layout_.sculptHintSeen = true;
                     noteLayoutChanged();
@@ -3670,24 +3696,15 @@ void App::drawShelfHandles() {
             const char* chevron = k == 0 ? (folded ? ICON_LC_CHEVRON_UP : ICON_LC_CHEVRON_DOWN)
                                   : k == 3 ? (folded ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_UP)
                                            : ((onLeft == folded) ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
-            if (!touchLayout() && folded) { // a thin grabber
+            if (!touchLayout()) { // a thin grabber (folded: only while the pointer is near; open: a hairline until it is)
                 grabberHot_[k] = hot;
-                drawGrabber(dl, r, k == kShelfTop ? 2 : k == kShelfBottom ? 3 : onLeft ? 0 : 1, hot);
-            } else if (!touchLayout()) { // the open handle: a solid accent handle with a light arrow and grip dots
-                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.9f), theme::rounding(9.0f * s));
-                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.9f), theme::rounding(7.0f * s));
-                const ImU32 ink = theme::u32(theme::textOnAccent);
-                const bool vertical = r.h > r.w;
-                const float cell = std::min(r.w, r.h);
-                const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-                auto dots = [&](ImVec2 c) { // three grip dots across the handle
-                    for (int i = -1; i <= 1; ++i)
-                        dl->AddCircleFilled(vertical ? ImVec2(c.x, c.y + 6.0f * s * i) : ImVec2(c.x + 6.0f * s * i, c.y), 1.7f * s, ink, 8);
-                };
-                const float off = (vertical ? r.h : r.w) * 0.32f; // grip dots, the arrow, grip dots
-                dots(vertical ? ImVec2(mid.x, mid.y - off) : ImVec2(mid.x - off, mid.y));
-                dots(vertical ? ImVec2(mid.x, mid.y + off) : ImVec2(mid.x + off, mid.y));
-                centredText(dl, fontIcons_, ImVec2(mid.x - cell * 0.5f, mid.y - cell * 0.5f), ImVec2(mid.x + cell * 0.5f, mid.y + cell * 0.5f), ink, chevron);
+                grabberActive_[k] = ImGui::IsItemActive();
+                const int gside = k == kShelfTop ? 2 : k == kShelfBottom ? 3 : onLeft ? 0 : 1;
+                if (grabberShow_[k] < 0.02f) drawHairline(bar, gside);
+                else {
+                    grabberDrawn_[k] = true;
+                    drawGrabber(dl, bar, gside, hot, grabberShow_[k]);
+                }
             } else if (folded) { // the accent, a dark halo: it must be seen on any canvas
                 dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.8f),
                                   theme::rounding(8.0f * s));
@@ -3711,7 +3728,7 @@ void App::drawShelfHandles() {
                 centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), chevron);
             }
             // The one-time bubble beside the left shelf's folded pill: said once, gone for good after a tap or a while.
-            if (folded && k == kShelfLeft && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+            if (folded && k == kShelfLeft && touchLayout() && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) { // (a mouse layout has the first-fold cue instead)
                 static double hintSince = 0.0;
                 const double now = ImGui::GetTime();
                 if (hintSince <= 0.0) hintSince = now;
@@ -3771,10 +3788,14 @@ void App::drawShelfHandles() {
         // (under the rail's folded chip; or just under its open tab, which reaches 40 px each side of the middle)
         const float railTab = shell_.shelfTab[atRight ? kShelfRight : kShelfLeft].w > 0.0f ? 44.0f * s : 0.0f;
         const float y = railLen > 0.0f ? midY - (railLen + chipGap + len) * 0.5f + railLen + chipGap : railTab > 0.0f ? midY + railTab : midY - len * 0.5f;
-        const float across = reach + 4.0f * s * grabberEase_[right ? 4 : 5];
-        const CanvasRect r{atRight ? c.x + c.w - across : c.x, y, across, len};
-        foldChips_.push_back(r);
-        if (!atRight) leftStackBottom = std::max(leftStackBottom, r.y + r.h);
+        const float across = reach + 2.0f * s * grabberEase_[right ? 4 : 5];
+        const CanvasRect bar{atRight ? c.x + c.w - across : c.x, y, across, len}, r = bar;
+        foldChips_.push_back(bar);
+        if (!atRight) leftStackBottom = std::max(leftStackBottom, bar.y + bar.h);
+        if (grabberShow_[right ? 4 : 5] < 0.02f) {
+            drawHairline(bar, atRight ? 1 : 0);
+            continue;
+        }
         ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
         ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -3786,7 +3807,9 @@ void App::drawShelfHandles() {
         ImGui::PopStyleVar(3);
         if (open) {
             ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+            ImGui::PushItemFlag(ImGuiItemFlags_NoNav | ImGuiItemFlags_NoTabStop, true); // (no keyboard focus ring on the grabber: nothing orange)
             bool back = ImGui::InvisibleButton(right ? "##trayshow.right" : "##trayshow.left", ImVec2(r.w, r.h));
+            ImGui::PopItemFlag();
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.0f * s)) {
                 const float dx = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x;
                 if ((atRight ? -dx : dx) >= 20.0f * s) back = true;
@@ -3799,7 +3822,9 @@ void App::drawShelfHandles() {
                 if (right) ui::HelpText("Show Tool panel", nullptr, "Brings the Tool panel back: click it, or drag it toward the middle of the model.", "Shell");
                 else ui::HelpText("Show panel", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
                 grabberHot_[right ? 4 : 5] = hot;
-                drawGrabber(ImGui::GetWindowDrawList(), r, atRight ? 1 : 0, hot);
+                grabberActive_[right ? 4 : 5] = ImGui::IsItemActive();
+                grabberDrawn_[right ? 4 : 5] = true;
+                drawGrabber(ImGui::GetWindowDrawList(), bar, atRight ? 1 : 0, hot, grabberShow_[right ? 4 : 5]);
             }
         }
         ImGui::End();

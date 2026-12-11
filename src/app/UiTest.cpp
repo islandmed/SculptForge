@@ -1833,6 +1833,21 @@ double Demo::query(const std::string& name, bool& known) const {
         }
         return name == "fold_chips" ? double(cs.size()) : name == "fold_chip_reach_px" ? reach : double(overlaps);
     }
+    if (name == "canvas_edge_left_u" || name == "canvas_edge_right_u" || name == "canvas_edge_top_v" || name == "canvas_edge_bottom_v") { // a point just inside the 3D view's edge, as a fraction of the window (hover_window)
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(app_.window_, &ww, &wh);
+        const CanvasRect& c = app_.shell_.canvas;
+        const float in = 8.0f * app_.uiScale_;
+        return name == "canvas_edge_left_u"    ? double(c.x + in) / std::max(1, ww)
+               : name == "canvas_edge_right_u" ? double(c.x + c.w - in) / std::max(1, ww)
+               : name == "canvas_edge_top_v"   ? double(c.y + in) / std::max(1, wh)
+                                               : double(c.y + c.h - in) / std::max(1, wh);
+    }
+    if (name == "grabbers_shown") { // folded-edge grabbers drawn now (visible above half)
+        int n = 0;
+        for (int i = 0; i < 6; ++i) n += app_.grabberDrawn_[i] && app_.grabberShow_[i] > 0.5f ? 1 : 0;
+        return double(n);
+    }
     if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
     if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)

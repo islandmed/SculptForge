@@ -1,5 +1,4 @@
-# The thin folded-edge grabbers in the Classic layout (owner 12-10): the same slim bars, on every edge that was folded, none on another,
-# and a pull inward still opens the panel; at Normal and Compact menu size.
+# The same hairline-then-grabber behaviour in the Classic layout (owner chose B, 12-10), at Normal and Compact menu size.
 run new_sphere subdivisions=3
 run ui_look look=classic layout=classic
 wait_idle 30
@@ -10,18 +9,32 @@ hover "Clay##brush.clay"
 key tab
 hover "Undo##edit.undo"
 key tab
-wait_idle 10
+wait_real 3
+hover_window 0.5 0.5
+wait_idle 20
 expect_value shelves_hidden == 13
 expect_value fold_chips == 3
 expect_value fold_chip_overlaps == 0
-expect_value fold_chip_reach_px <= 18
-shot one_edge_folded
+expect_value grabbers_shown == 0
+shot rest_edges_folded
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 40
+expect_value grabbers_shown == 1
+shot near_right
+hover_window 0.5 0.5
+wait_real 1
 click "##shelftab.left"
 wait_idle 10
+hover_window 0.5 0.5
+wait_real 1
 expect_value shelves_hidden == 15
 expect_value fold_chips == 4
 expect_value fold_chip_overlaps == 0
-shot all_folded
+shot all_folded_rest
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 40
 drag_item "##shelfhandle.right" -60 0
 wait_idle 10
 expect_value shelves_hidden == 11
@@ -31,7 +44,9 @@ click "Compact##menu_size.compact"
 wait_idle 40
 key escape
 wait_idle 10
+hover_window 0.5 0.5
+wait_real 1
 expect_value fold_chips == 3
 expect_value fold_chip_overlaps == 0
-expect_value fold_chip_reach_px <= 18
-shot all_folded_compact
+expect_value grabbers_shown == 0
+shot rest_compact
