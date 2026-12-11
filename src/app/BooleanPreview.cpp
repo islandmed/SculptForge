@@ -373,6 +373,13 @@ Mesh* App::booleanPreviewMesh() {
     return boolPreview_->shown.mesh.get();
 }
 
+std::vector<int> App::hiddenCutters() const {
+    if (!booleanPreview_) return {};
+    std::vector<int> cutters = booleanCutterParts(doc_);
+    if (std::find(cutters.begin(), cutters.end(), doc_.activePart) != cutters.end()) return {};
+    return cutters;
+}
+
 bool App::booleanPreviewDrawn(uint32_t partId) const {
     if (!booleanPreview_ || !boolPreview_ || boolPreview_->raw || !boolPreview_->shown.mesh) return false;
     if (partId == boolPreview_->rawPart) return false; // (being moved or sculpted: drawn as it is)

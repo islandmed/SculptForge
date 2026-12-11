@@ -921,3 +921,37 @@ TEST(boolean_invariant_vertices_in_first_use_order) {
             CHECK(next == out.positions.size());
         }
 }
+
+// The view's orbit and Frame bounds (member report 12-10): the cutters of a Boolean (Subtract, Intersect) don't count; Adds
+// do (they are in the result); a cutter that sticks out beyond the base never moves the bounds or the Frame sphere.
+TEST(boolean_cutters_left_out_of_view_bounds) {
+    Document doc;
+    doc.setMesh(makeCube(4), "Base");
+    doc.addPart(moved(makeCube(2, 1.0f), {5.0f, 0.0f, 0.0f}), "Far cutter", false);
+    doc.addPart(moved(makeCube(2, 1.0f), {0.0f, 5.0f, 0.0f}), "Wing", false);
+    CHECK(booleanCutterParts(doc).empty()); // (nobody takes part yet)
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Far cutter")}, {"mode", std::string("subtract")}}).ok);
+    const std::vector<int> cutters = booleanCutterParts(doc);
+    CHECK(cutters.size() == 1 && cutters[0] == 1);
+    const AABB all = doc.visibleBounds();
+    const AABB own = doc.visibleBounds(cutters);
+    CHECK(all.max.x > 5.0f);                 // (every shown Part: the cutter's reach)
+    CHECK(own.max.x < 2.0f && own.min.x > -2.0f); // (the base's own)
+    glm::vec3 centre;
+    float radius = 0.0f;
+    doc.shownSphere(-1, centre, radius);
+    CHECK(centre.x > 1.0f);
+    doc.shownSphere(-1, centre, radius, cutters);
+    CHECK(std::abs(centre.x) < 0.05f && radius < 4.0f);
+    // An Add Part is part of the result: it stays in the bounds. Intersect is a cutter again.
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Wing")}, {"mode", std::string("add")}}).ok);
+    CHECK(booleanCutterParts(doc).size() == 1);
+    CHECK(doc.visibleBounds(booleanCutterParts(doc)).max.y > 5.0f);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Wing")}, {"mode", std::string("intersect")}}).ok);
+    CHECK(booleanCutterParts(doc).size() == 2);
+    // The base alone with a cutter hidden: not a Boolean, nothing left out.
+    doc.parts[1].visible = false;
+    doc.parts[2].visible = false;
+    CHECK(booleanCutterParts(doc).empty());
+}

@@ -3114,7 +3114,11 @@ std::optional<glm::vec3> App::orbitPivotAt(float x, float y) {
     if (!uiPrefs_.orbitAtPointer || forceTurntable_ || solverBusy() || previewLod_ >= 0) return std::nullopt;
     doc_.syncBvh();
     RayHit hit;
-    const int part = pickPart(x, y, &hit);
+    int part = pickPart(x, y, &hit);
+    if (part >= 0) { // a cutter the view doesn't draw is not the model: the pointer is over the background
+        const std::vector<int> cutters = hiddenCutters();
+        if (std::find(cutters.begin(), cutters.end(), part) != cutters.end()) part = -1;
+    }
     if (part >= 0 && part != doc_.activePart && (uiPrefs_.airStrokes || renderSettings_.xray)) {
         if (renderSettings_.xray && pick(x, y, hit)) return hit.position; // (the active Part seen through the others)
         return backgroundOrbitPivot();
@@ -4310,7 +4314,7 @@ bool App::onScreen(const AABB& box) const {
 }
 
 AABB App::sceneBounds() const {
-    AABB b = doc_.visibleBounds(); // every Part that's shown
+    AABB b = doc_.visibleBounds(hiddenCutters()); // every Part that's shown (not the Boolean's cutters while they're not drawn)
     if (!b.valid()) b = doc_.mesh.bounds();
     if (!doc_.splats.empty() && renderSettings_.showSplats) b.expand(doc_.splats.bounds(0.9f));
     return b;
@@ -4472,6 +4476,7 @@ void App::syncScene() {
     updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
+    const std::vector<int> cutters = hiddenCutters(); // (BooleanPreview.cpp)
     for (int i = 0; i < doc_.partCount(); ++i) {
         Part& s = doc_.parts[size_t(i)];
         const bool active = i == doc_.activePart;
@@ -4491,6 +4496,7 @@ void App::syncScene() {
         scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)
+        if (std::find(cutters.begin(), cutters.end(), i) != cutters.end()) scene.back().visible = false; // (cutters stay out of the way of the base's work, even while the result is not shown)
         if (tubeCarve && active) scene.back().visible = false;                         // (so does the cut being drawn)
         if (noisePreview && active) scene.back().visible = false;                      // (and the noise preview)
         if (curveHiddenInView(i)) scene.back().visible = false; // (Hide curve after apply, up close: PanelTube.cpp)
