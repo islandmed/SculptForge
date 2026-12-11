@@ -5607,6 +5607,7 @@ constexpr Entry kRussian[] = {
      "ID модели"},
     {"More starter meshes",
      "Больше начальных сеток"},
+    {"The rest of the tool row: it did not fit this window's width.", "Остальная часть панели инструментов: она не поместилась по ширине этого окна."},
     {"More",
      "Еще"},
     {"Motion proxy from (M triangles)",

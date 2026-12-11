@@ -5715,6 +5715,7 @@ constexpr Entry kJapanese[] = {
      "モデルID"},
     {"More starter meshes",
      "その他のスターターメッシュ"},
+    {"The rest of the tool row: it did not fit this window's width.", "ツール行の残り:このウィンドウの幅に収まりませんでした。"},
     {"More",
      "その他"},
     {"Motion proxy from (M triangles)",
