@@ -491,6 +491,24 @@ def check_play(files):
     return errs
 
 
+PLAY_UPLOAD = "scripts/android-play-upload.py"
+
+
+def check_play_commit(text, name=PLAY_UPLOAD):
+    """edits.commit with no changesInReviewBehavior defaults to CANCEL_IN_REVIEW_AND_SUBMIT: it cancels the submission that is in review
+    (Play production 15008, 12-06). The one commit call must carry ERROR_IF_IN_REVIEW and no code may ask for the cancelling value."""
+    code = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
+    commits = [l for l in code if ":commit" in l and "call(" in l]
+    errs = []
+    if len(commits) != 1 or "?" not in commits[0]:
+        errs.append(f"{name}: must have exactly one edits:commit call, and its URL must carry the query (changesInReviewBehavior)")
+    if not any(re.search(r"=\s*[\"']changesInReviewBehavior=ERROR_IF_IN_REVIEW\b", l) for l in code):
+        errs.append(f"{name}: the commit must send changesInReviewBehavior=ERROR_IF_IN_REVIEW (the default cancels the submission in review)")
+    if any("CANCEL_IN_REVIEW_AND_SUBMIT" in l and "default" not in l for l in code):
+        errs.append(f"{name}: never CANCEL_IN_REVIEW_AND_SUBMIT")
+    return errs
+
+
 PLAY_WIF_DOC = "docs/design/android-play-ci.md"
 PLAY_WIF_TERMS = ("assertion.environment", "assertion.repository_id", "assertion.repository_owner_id")
 
@@ -1597,7 +1615,18 @@ def self_test():
         "wif doc old sub": (doc_good + " or assertion.sub == 'repo:islandmed/SculptForge:environment:play'", 1),
         "wif doc immutable sub": (doc_good + " or assertion.sub == 'repo:islandmed@1/SculptForge@2:environment:play'", 0),
     }
-    bad = [f"{k}: {check_play_docs(t)}" for k, (t, n) in doc_cases.items() if bool(check_play_docs(t)) != bool(n)]
+    commit_good = ('        q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW" + x\n'
+                   '        call("POST", f"{self.api}/edits/{self.id}:commit?{q}", t, b"")\n')
+    commit_cases = {
+        "commit good": (commit_good, 0),
+        "commit no param": (commit_good.replace("changesInReviewBehavior=ERROR_IF_IN_REVIEW", "x=1"), 1),
+        "commit bare url": (commit_good.replace("?{q}", ""), 1),
+        "commit second call": (commit_good + '        call("POST", f"{a}:commit", t)\n', 1),
+        "commit cancelling": (commit_good + '        q = "changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT"\n', 1),
+        "commit cancelling in a comment": (commit_good + '        # CANCEL_IN_REVIEW_AND_SUBMIT\n', 0),
+    }
+    bad = [f"{k}: {check_play_commit(t)}" for k, (t, n) in commit_cases.items() if bool(check_play_commit(t)) != bool(n)]
+    bad += [f"{k}: {check_play_docs(t)}" for k, (t, n) in doc_cases.items() if bool(check_play_docs(t)) != bool(n)]
     bad += [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
            if tuple(map(bool, map(len, check_allowlist(f, a)))) != (bool(e), bool(w))]
     bad += [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
@@ -1627,6 +1656,8 @@ def main():
             print(w)
     doc = gh.parent / PLAY_WIF_DOC
     errs += check_play_docs(doc.read_text(encoding="utf-8")) if doc.is_file() else [f"{PLAY_WIF_DOC} is missing"]
+    up = gh.parent / PLAY_UPLOAD
+    errs += check_play_commit(up.read_text(encoding="utf-8")) if up.is_file() else [f"{PLAY_UPLOAD} is missing"]
     for e in errs:
         print(e)
     if not errs:

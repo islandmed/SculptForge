@@ -24,9 +24,11 @@ spec.loader.exec_module(up)
 
 class Fake(BaseHTTPRequestHandler):
     log = []
+    queries = []
     tracks = {}
     bundle_code = 15008
     fail_upload = False
+    in_review = False  # (a submission is in review: edits.commit with ERROR_IF_IN_REVIEW answers 400 CHANGES_ALREADY_IN_REVIEW)
     draft_app = False  # (an app with no published release: Play refuses anything but a draft Production release)
 
     def log_message(self, *a):
@@ -43,6 +45,7 @@ class Fake(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n)
         Fake.log.append((self.command, self.path.split("?")[0], body))
+        Fake.queries.append((self.command, self.path.split("?")[0], self.path.partition("?")[2]))
         assert self.headers.get("Authorization") == "Bearer " + TOKEN
         p = self.path.split("?")[0]
         if p.endswith("/edits") and self.command == "POST":
@@ -65,6 +68,12 @@ class Fake(BaseHTTPRequestHandler):
                 return self.reply(400, {"error": {"status": "INVALID_ARGUMENT", "message": msg}})
             Fake.tracks[m.group(1)] = json.loads(body)
             return self.reply(200, json.loads(body))
+        if p.endswith(":commit") and "changesInReviewBehavior=ERROR_IF_IN_REVIEW" not in self.path:
+            Fake.cancelled = True  # (the API default: it would cancel the submission in review)
+        if p.endswith(":commit") and Fake.in_review and "changesInReviewBehavior=ERROR_IF_IN_REVIEW" in self.path:
+            return self.reply(400, {"error": {"code": 400, "status": "FAILED_PRECONDITION",
+                                              "message": "You already have changes in review. Cancel this review or wait for it to complete before you try again.",
+                                              "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "CHANGES_ALREADY_IN_REVIEW"}]}})
         if p.endswith(":commit") or self.command == "DELETE":
             return self.reply(200, {})
         return self.reply(404, {})
@@ -82,6 +91,10 @@ def run(argv):
 
 def sent(method, tail):
     return [b for m, p, b in Fake.log if m == method and p.endswith(tail)]
+
+
+def commit_queries():
+    return [q for m, p, q in Fake.queries if m == "POST" and p.endswith(":commit")]
 
 
 def main():
@@ -102,6 +115,9 @@ def main():
 
     def reset():
         Fake.log.clear()
+        Fake.queries.clear()
+        Fake.cancelled = False
+        Fake.in_review = False
         Fake.tracks = {}
         Fake.bundle_code = 15008
         Fake.fail_upload = False
@@ -172,6 +188,38 @@ def main():
     expect("draft production accepted", rc == 0 and r.get("status") == "draft" and "userFraction" not in r and r.get("versionCodes") == ["15008"]
            and r["releaseNotes"][0]["text"] == "Android: faster brushes." and len(sent("POST", ":commit")) == 1 and "Send for review" in out
            and not sent("POST", "/bundles"))
+
+    # a commit never leaves changesInReviewBehavior unset (the default cancels the submission in review): internal, production, draft
+    reset()
+    run(["internal", "--aab", str(aab), "--version-code", "15008", "--notes", str(notes)])
+    expect("internal commit params", commit_queries() == ["changesInReviewBehavior=ERROR_IF_IN_REVIEW"] and not Fake.cancelled)
+    reset()
+    Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["15008"], "status": "completed"}]}
+    run(["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "20"])
+    expect("production commit params", commit_queries() == ["changesInReviewBehavior=ERROR_IF_IN_REVIEW"] and not Fake.cancelled)
+    reset()
+    Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["15008"], "status": "completed"}]}
+    run(["production", "--version-code", "15008", "--notes", str(notes), "--status", "draft"])
+    expect("production draft commit params", commit_queries() == ["changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"]
+           and not Fake.cancelled)
+
+    # 15008 in review: every lane exits non-zero with the plain message, deletes the edit, changes nothing
+    for name, argv in (("internal", ["internal", "--aab", str(aab), "--version-code", "15008", "--notes", str(notes)]),
+                       ("production", ["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "20"]),
+                       ("production draft", ["production", "--version-code", "15008", "--notes", str(notes), "--status", "draft"])):
+        reset()
+        Fake.in_review = True
+        Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["15008"], "status": "completed"}]}
+        rc, out, err = run(argv)
+        expect(f"in review refused ({name})", rc == 1 and "Play has a submission in review: nothing was sent; it stays in review" in err
+               and "done" not in out and "now " not in out and len(commit_queries()) == 1 and not Fake.cancelled and sent("DELETE", "/edits/E1"))
+
+    # no commit path can omit the parameter: one commit call site, and its URL carries it; code never names the cancelling value
+    code = [l for l in (ROOT / "scripts" / "android-play-upload.py").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#")]
+    commits = [l for l in code if ":commit" in l and "call(" in l]
+    expect("one commit call site with the param", len(commits) == 1 and "?{q}" in commits[0]
+           and any(l.strip().startswith('q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"') for l in code))
+    expect("never the cancelling value in code", not any("CANCEL_IN_REVIEW_AND_SUBMIT" in l for l in code if "default" not in l))
 
     reset()
     rc, out, _ = run(["check"])
