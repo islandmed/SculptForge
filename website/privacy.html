@@ -98,14 +98,25 @@
 
         <h2 id="signin">Member sign-in (iPad and the members' Android app)</h2>
         <p>The iPad members' build and the members' Android app (the .apk from the members' page) ask for your member code
-          once. They send the code, a scrambled fingerprint (a hash) of a random ID made on your device when the app first
-          starts (the ID itself never leaves the device, it is not a hardware ID, and a reinstall makes a new one), the app version, the device's public key and the device type to our sign-in service,
-          to check your membership. Nothing else goes out, and nothing is used for tracking or ads. The app asks again
-          when it starts, when it comes back to the front, and every 12 hours while it runs. The sign-in service keeps a
-          hash of your code (not the code), your billing customer ID, and for each device (up to 3 per membership) the
-          install fingerprint, public key, device model and the day it was last used. That stays until the device is signed out or
-          the code is replaced, or until you ask us to remove it. The limit-check data that stops guessing is kept for at
-          most two days. The version of the Android app on Google Play has no internet permission and sends nothing.</p>
+          once. They check it with our sign-in service when the app starts, when it comes back to the front, and every
+          12 hours while it runs.</p>
+        <p>What is sent:</p>
+        <ul>
+          <li>your member code;</li>
+          <li>a hash (a scrambled fingerprint) of a random ID made on your device: the ID itself never leaves it, it is
+            not a hardware ID, and a reinstall makes a new one;</li>
+          <li>the app version, the device's public key and the device type.</li>
+        </ul>
+        <p>It is used to check your membership, and for nothing else: no tracking, no ads.</p>
+        <p>What the service keeps:</p>
+        <ul>
+          <li>a hash of your code (not the code) and your billing customer ID;</li>
+          <li>for each device, up to 3 per membership: the install fingerprint, public key, model and the day it was last
+            used;</li>
+          <li>data that limits guessing, for at most two days.</li>
+        </ul>
+        <p>Device data stays until the device is signed out or the code is replaced, or until you ask us to remove it.
+          The Android app on Google Play has no internet permission and sends nothing.</p>
 
         <h2 id="members">Members</h2>
         <p>Memberships are paid on the website through Stripe, which holds the payment details; we see the email address
