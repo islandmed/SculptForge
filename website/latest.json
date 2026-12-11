@@ -1,15 +1,19 @@
 {
-  "version": "0.16.6",
+  "version": "0.16.7",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Folded panels leave a thin edge grabber, so the model gets all the room",
-    "Duplicate Part is one undo step"
+    "Smooth is as strong on a dense mesh as on a light one",
+    "Boolean: an inserted piece stays exact, and Frame leaves the other cutters out",
+    "On macOS with a drawing tablet plugged in, clicks work right after the app opens",
+    "Insert on the model can mask the original and leave the new piece free",
+    "A custom brush's shelf tile stays the clay ball after a first stroke with an image alpha"
   ],
   "support": {
     "founding": {
       "taken": 28,
       "limit": 100
-    }
+    },
+    "member_requests_this_release": 2
   }
 }
