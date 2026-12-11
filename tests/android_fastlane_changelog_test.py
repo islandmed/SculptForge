@@ -40,6 +40,11 @@ def find_bash():
     return shutil.which("bash")
 
 
+def write_lf(path, text):  # (Path.write_text(newline=) needs Python 3.10; the VFX platform builds run 3.9)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 def guard_notes(bash, tag_files):
     """Run play.yml's "Release notes" step (the guard job: no secret) on a checkout of a tag holding CHANGELOG.md and tag_files
     ({path: text}); returns (exit code, the notes the publish job would get or None, the step's output)."""
@@ -50,10 +55,10 @@ def guard_notes(bash, tag_files):
     tree = Path(tempfile.mkdtemp(prefix="play-guard."))
     (tree / "tools" / "android").mkdir(parents=True)
     shutil.copy(ROOT / "tools" / "android" / "fastlane_changelog.py", tree / "tools" / "android")
-    (tree / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8", newline="\n")
+    write_lf(tree / "CHANGELOG.md", CHANGELOG)
     for p, text in tag_files.items():
         (tree / p).parent.mkdir(parents=True, exist_ok=True)
-        (tree / p).write_text(text, encoding="utf-8", newline="\n")
+        write_lf(tree / p, text)
     env = dict(os.environ, TAG="v9.9.9", CODE="9009009", GITHUB_STEP_SUMMARY=(tree / "summary.md").as_posix())
     r = subprocess.run([bash, "-c", script], cwd=tree, env=env, capture_output=True)
     out = tree / "play-notes" / "9009009.txt"

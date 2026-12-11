@@ -101,7 +101,8 @@ def main(argv):
             sys.exit(f"{path.relative_to(ROOT)} is missing or out of date: run tools/android/fastlane_changelog.py {argv[0]}")
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(want, encoding="utf-8", newline="\n")  # (LF on Windows too: the store file and release.sh --check)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:  # (LF on Windows too: the store file and release.sh --check; Path.write_text(newline=) is 3.10+)
+        f.write(want)
     print(path.relative_to(ROOT))
 
 
