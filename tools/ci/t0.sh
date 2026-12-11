@@ -60,6 +60,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
     fi
     rm -rf "$gsite"
   fi
+  stage=guard # (retro 113: the red names the check that failed, e.g. test_timing_guard, not "marks")
   # Production code never reads what only the ImGui test hook fills (tools/ci/check_test_hook.py): seconds, no build.
   if [ $mode = build ] && ! python3 -I tools/ci/check_test_hook.py > "$out/output.txt" 2>&1; then failed=test_hook_guard; finish; fi
   # Every wall-clock assert in tests/test_*.cpp honours SF_IOS (tools/ci/check_test_timing.py): the iPad simulator runs them all.
