@@ -41,6 +41,35 @@ expect_value shelves_hidden == 2
 click "##shelfhandle.left"
 wait_idle 10
 expect_value shelves_hidden == 0
+# The Tool tray (the big right panel) folded: a solid chip stays on the edge, below the rail's; a click or a pull inward brings the tray back
+expect_value right_tray_open == 1
+click "##rightdivider"
+wait_idle 10
+expect_value right_tray_open == 0
+expect "##trayshow.right"
+shot tray_folded
+click "##trayshow.right"
+wait_idle 10
+expect_value right_tray_open == 1
+click "##rightdivider"
+wait_idle 10
+drag_item "##trayshow.right" -60 0
+wait_idle 10
+expect_value right_tray_open == 1
+click "##rightdivider"
+wait_idle 10
+click "##shelftab.right"
+wait_idle 10
+expect_value shelves_hidden == 4
+expect "##trayshow.right"
+expect "##shelfhandle.right"
+shot both_folded
+click "##shelfhandle.right"
+wait_idle 10
+click "##trayshow.right"
+wait_idle 10
+expect_value right_tray_open == 1
+expect_value shelves_hidden == 0
 # Compact menu size: the handle is still there, solid, and brings the bar back
 click "##menusizechip"
 wait_idle 10

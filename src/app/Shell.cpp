@@ -3548,7 +3548,7 @@ void App::drawShelfHandles() {
         if (r.w <= 0.0f || r.h <= 0.0f) continue;
         const bool sideEdge = k == kShelfLeft || k == kShelfRight;
         if (folded && !touchLayout()) { // on a mouse layout a folded shelf's handle is a chip that says what it does: [arrow  Show panel]
-            const float cw = std::min(ImGui::CalcTextSize(tr("Show panel")).x + 64.0f * s, shell_.canvas.w * 0.9f), ch = 36.0f * s;
+            const float cw = std::min(ImGui::CalcTextSize(sideEdge ? tr("Show tools") : tr("Show panel")).x + 64.0f * s, shell_.canvas.w * 0.9f), ch = 36.0f * s;
             if (sideEdge) r = {r.x + r.w * 0.5f < midX ? r.x : r.x + r.w - cw, r.y + (r.h - ch) * 0.5f, cw, ch};
             else r = {shell_.canvas.x + (shell_.canvas.w - cw) * 0.5f, k == kShelfTop ? r.y : r.y + r.h - ch, cw, ch};
         }
@@ -3599,7 +3599,8 @@ void App::drawShelfHandles() {
                 }
             }
             const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
-            if (folded) ui::HelpText("Show panel", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
+            if (folded && sideEdge) ui::HelpText("Show tools", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
+            else if (folded) ui::HelpText("Show panel", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
             else ui::HelpText("Hide panel", nullptr, "Folds this panel away to give the model more room. A Show panel button stays on the edge to bring it back.", "Shell");
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
@@ -3620,11 +3621,11 @@ void App::drawShelfHandles() {
                 };
                 if (folded && sideEdge) { // [arrow] Show panel
                     centredText(dl, fontIcons_, a, ImVec2(a.x + cell, b.y), ink, chevron);
-                    const char* text = tr("Show panel");
+                    const char* text = sideEdge ? tr("Show tools") : tr("Show panel");
                     const ImVec2 ts = ImGui::CalcTextSize(text);
                     dl->AddText(ImVec2(a.x + cell + (r.w - cell - ts.x) * 0.5f - 2.0f * s, mid.y - ts.y * 0.5f), ink, text);
                 } else if (folded) { // top / bottom: arrow then the words, side by side
-                    const char* text = tr("Show panel");
+                    const char* text = sideEdge ? tr("Show tools") : tr("Show panel");
                     const ImVec2 ts = ImGui::CalcTextSize(text);
                     centredText(dl, fontIcons_, ImVec2(mid.x - ts.x * 0.5f - cell * 0.6f, a.y), ImVec2(mid.x - ts.x * 0.5f + cell * 0.2f, b.y), ink, chevron);
                     dl->AddText(ImVec2(mid.x - ts.x * 0.5f + cell * 0.3f, mid.y - ts.y * 0.5f), ink, text);
@@ -3703,6 +3704,54 @@ void App::drawShelfHandles() {
                     fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
                     fg->PopClipRect();
                 }
+            }
+        }
+        ImGui::End();
+    }
+    // A folded tray (the Tool panel) leaves a chip of its own on the canvas edge, below the rail's: click or pull it inward and the tray is back
+    // (all it had left was the faint dotted divider). Touch layouts have their pill.
+    for (const bool right : {true, false}) {
+        const std::vector<std::string>& palettes = right ? layout_.rightTray : layout_.leftTray;
+        if (menuSizeOpen || touchLayout() || !shell_.shelves || layout_.customize || shell_.canvas.w <= 0.0f || palettes.empty() ||
+            (right ? layout_.rightTrayOpen : layout_.leftTrayOpen))
+            continue;
+        const bool atRight = right != layout_.leftHanded; // (the side its tray lives on)
+        const char* text = right ? tr("Show Tool panel") : tr("Show panel");
+        const float cw = std::min(ImGui::CalcTextSize(text).x + 64.0f * s, shell_.canvas.w * 0.9f), ch = 36.0f * s;
+        const CanvasRect& c = shell_.canvas;
+        const CanvasRect r{atRight ? c.x + c.w - cw : c.x, c.y + (c.h - ch) * 0.5f + 52.0f * s, cw, ch}; // (under the rail's tab or chip)
+        ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
+        ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
+        const bool open = ImGui::Begin(right ? "##TrayShowRight" : "##TrayShowLeft", nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
+        if (open) {
+            ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+            bool back = ImGui::InvisibleButton(right ? "##trayshow.right" : "##trayshow.left", ImVec2(r.w, r.h));
+            if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.0f * s)) {
+                const float dx = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x;
+                if ((atRight ? -dx : dx) >= 20.0f * s) back = true;
+            }
+            if (back) {
+                ImGui::ClearActiveID();
+                setTrayOpen(right, true);
+            } else {
+                const bool hot = ImGui::IsItemHovered() || ImGui::IsItemActive();
+                if (right) ui::HelpText("Show Tool panel", nullptr, "Brings the Tool panel back: click it, or drag it toward the middle of the model.", "Shell");
+                else ui::HelpText("Show panel", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
+                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.9f), theme::rounding(9.0f * s));
+                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.95f), theme::rounding(7.0f * s));
+                const ImU32 ink = theme::u32(theme::textOnAccent);
+                const float arrowX = atRight ? a.x : b.x - ch;
+                centredText(dl, fontIcons_, ImVec2(arrowX, a.y), ImVec2(arrowX + ch, b.y), ink, atRight ? ICON_LC_CHEVRON_LEFT : ICON_LC_CHEVRON_RIGHT);
+                const ImVec2 ts = ImGui::CalcTextSize(text);
+                dl->AddText(ImVec2((atRight ? a.x + ch : a.x) + (r.w - ch - ts.x) * 0.5f, (a.y + b.y) * 0.5f - ts.y * 0.5f), ink, text);
             }
         }
         ImGui::End();
