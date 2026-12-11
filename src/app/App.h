@@ -448,6 +448,9 @@ private:
     int menuSizeMax() const;             // its top: 130, a phone's 110
     void setMenuSize(int pct);           // 0 = back to the default; rebuilds the UI live
     bool menuSizeOpenRequested_ = false; // the Aa chip or the Menu size action asked for the pop-over
+    float grabberEase_[6] = {}; // how far each folded-edge grabber has widened under the pointer (0-1; the four shelves, then the right and left tray)
+    bool grabberHot_[6] = {};   // ...and whether the pointer was on it last frame
+    std::vector<CanvasRect> foldChips_; // the folded-edge chips drawn this frame (UI tests read their reach and overlaps)
     float targetUiScale() const;         // what uiScale_ should be now (Preferences, the display; Config.cpp)
     void applyUiScale();                 // rebuild fonts and style live when it changed (between frames)
     void buildUiFonts(float scale);

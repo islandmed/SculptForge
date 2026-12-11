@@ -1822,6 +1822,17 @@ double Demo::query(const std::string& name, bool& known) const {
                 }
         return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
     }
+    if (name == "fold_chips" || name == "fold_chip_reach_px" || name == "fold_chip_overlaps") { // the folded-edge chips drawn last frame: how many, the deepest reach into the model (logical px), pairs that overlap
+        const std::vector<CanvasRect>& cs = app_.foldChips_;
+        double reach = 0.0;
+        int overlaps = 0;
+        for (size_t i = 0; i < cs.size(); ++i) {
+            reach = std::max(reach, double(std::min(cs[i].w, cs[i].h)) / std::max(0.01f, app_.uiScale_));
+            for (size_t j = i + 1; j < cs.size(); ++j)
+                if (cs[i].x < cs[j].x + cs[j].w && cs[j].x < cs[i].x + cs[i].w && cs[i].y < cs[j].y + cs[j].h && cs[j].y < cs[i].y + cs[i].h) ++overlaps;
+        }
+        return name == "fold_chips" ? double(cs.size()) : name == "fold_chip_reach_px" ? reach : double(overlaps);
+    }
     if (name == "menu_size") return double(app_.menuSizePct());
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
     if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)

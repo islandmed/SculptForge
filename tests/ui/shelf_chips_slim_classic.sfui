@@ -1,0 +1,37 @@
+# The thin folded-edge grabbers in the Classic layout (owner 12-10): the same slim bars, on every edge that was folded, none on another,
+# and a pull inward still opens the panel; at Normal and Compact menu size.
+run new_sphere subdivisions=3
+run ui_look look=classic layout=classic
+wait_idle 30
+shot open
+hover "##drawsize"
+key tab
+hover "Clay##brush.clay"
+key tab
+hover "Undo##edit.undo"
+key tab
+wait_idle 10
+expect_value shelves_hidden == 13
+expect_value fold_chips == 3
+expect_value fold_chip_overlaps == 0
+expect_value fold_chip_reach_px <= 18
+shot one_edge_folded
+click "##shelftab.left"
+wait_idle 10
+expect_value shelves_hidden == 15
+expect_value fold_chips == 4
+expect_value fold_chip_overlaps == 0
+shot all_folded
+drag_item "##shelfhandle.right" -60 0
+wait_idle 10
+expect_value shelves_hidden == 11
+click "##menusizechip"
+wait_idle 10
+click "Compact##menu_size.compact"
+wait_idle 40
+key escape
+wait_idle 10
+expect_value fold_chips == 3
+expect_value fold_chip_overlaps == 0
+expect_value fold_chip_reach_px <= 18
+shot all_folded_compact
