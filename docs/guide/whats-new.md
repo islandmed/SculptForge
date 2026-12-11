@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.5
+
+```features
+date: 2026-12-10
+tagline: Every shelf folds away with one tap, and the menus take the size that suits your screen.
+highlight: Fold any menu away, and make the menus smaller or larger
+title: Fold the menus away
+line: Every shelf now has a small tab on its edge: one tap folds it, and a bright pill on the edge of the model brings it back. Menu size (the Aa chip, or Preferences > Interface) makes the shelves, tiles and text Compact, Normal or Large.
+action: guide:interface.md#fullscreen-hiding-panels-and-the-camera-notch
+```
+
 ## Version 0.16.4
 
 ```features
