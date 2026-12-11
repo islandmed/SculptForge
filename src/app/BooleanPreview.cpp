@@ -376,7 +376,9 @@ Mesh* App::booleanPreviewMesh() {
 std::vector<int> App::hiddenCutters() const {
     if (!booleanPreview_) return {};
     std::vector<int> cutters = booleanCutterParts(doc_);
-    if (std::find(cutters.begin(), cutters.end(), doc_.activePart) != cutters.end()) return {};
+    // Only the cutter picked to work on counts (and draws as itself); the others stay out of the way, so a far cutter
+    // does not stretch Frame and the orbit while its neighbour is selected.
+    cutters.erase(std::remove(cutters.begin(), cutters.end(), doc_.activePart), cutters.end());
     return cutters;
 }
 
