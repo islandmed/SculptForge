@@ -56,3 +56,6 @@ ui_e2e_voxel_remesh                                                34  45.4 s al
 ui_key_nav_loop                                                    20  24.4 s alone on the PC in the 0.12.6 stage: drives the real app loop (--measure-key-nav); shorten its holds
 bench_pack_run                                                     50  49.3 s on the PC in the 0.13.7 stage: two full pack runs (normal + floor) at 1 s each; split normal/floor if it grows
 ci_no_revert                                                       20  150.9 s on the Windows runner in the 0.13.13 stage (no_revert.py --self-test builds git repos): share one fixture repo across cases
+sculptforge_tests: voxel_remesh_invariant_overlap_surface_stays_on_the_union  40  25.8-40.3 s on the PC (0.16.5/0.16.6 stages, since voxel-remesh-overlap 5cbef278): a smaller grid resolution for the invariant, then delete this line
+sculptforge_tests: skeleton_subdivision_levels_invariant_dense_sphere         24  21-32 s on the PC in the 0.16.5/0.16.6 stages: one subdivision level fewer on the dense sphere
+sculptforge_tests: dyn_handle_invariant_a_thin_slab_keeps_its_topology        24  21-32 s on the PC in the 0.16.5/0.16.6 stages: fewer dyn steps or a coarser slab
