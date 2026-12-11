@@ -1,0 +1,34 @@
+# The Boolean's cutters stay out of the way of the base (member report 12-10): while the base (or any Part but a cutter) is
+# active the view draws no cutter Part, and the orbit and Frame bounds are the base's own (a big cutter sticking out beyond
+# it does not move the view's centre). A cutter selected, or Preview off, brings them back.
+run new_sphere subdivisions=5
+run part_append type=cube size=1.0
+run center_on_origin
+run transform translate=3,0,0
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+wait_value boolean_preview > 0 30
+run part_select index=0
+expect_value boolean_parts == 2
+expect_value boolean_cutters_hidden == 1
+expect_value scene_max_x < 1.5
+expect_value boolean_active_in_result == 1
+key f
+expect_value camera_target_x < 0.3
+expect_value camera_target_x > -0.3
+shot base_active
+# A cutter selected: drawn as itself again (not hidden inside the result), and counted in the bounds.
+run part_select index=1
+expect_value boolean_cutters_hidden == 0
+expect_value boolean_active_in_result == 0
+expect_value scene_max_x > 3
+key f
+shot cutter_active
+# The base again: out of the way once more.
+run part_select index=0
+expect_value boolean_cutters_hidden == 1
+expect_value scene_max_x < 1.5
+# Preview off: the Parts show as they are, the cutter included.
+click "Preview##boolean"
+expect_value boolean_cutters_hidden == 0
+expect_value scene_max_x > 3

@@ -1279,8 +1279,9 @@ void App::forEachShownPoint(int part, const std::function<void(const glm::vec3&)
             for (uint32_t v = 0; v < m.positions.size(); ++v) put(v);
         }
     };
+    const std::vector<int> cutters = part < 0 ? hiddenCutters() : std::vector<int>();
     for (int i = 0; i < doc_.partCount(); ++i) {
-        if (part >= 0 ? i != part : !doc_.parts[size_t(i)].visible) continue;
+        if (part >= 0 ? i != part : !doc_.parts[size_t(i)].visible || std::find(cutters.begin(), cutters.end(), i) != cutters.end()) continue;
         const Mesh& m = doc_.partMesh(i);
         if (!m.vertexCount()) continue;
         addMesh(m, doc_.parts[size_t(i)].transform, doc_.parts[size_t(i)].moved());
@@ -1305,7 +1306,7 @@ bool App::frameSilhouette(int part) {
 void App::frameShown(int part, bool tight) {
     glm::vec3 centre;
     float radius;
-    doc_.shownSphere(part, centre, radius);
+    doc_.shownSphere(part, centre, radius, hiddenCutters());
     if (part < 0 && !doc_.splats.empty() && renderSettings_.showSplats) { // the splats' main body too
         const AABB s = doc_.splats.bounds(0.9f);
         if (s.valid()) {

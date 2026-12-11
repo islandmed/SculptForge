@@ -335,14 +335,15 @@ struct Document {
     // not in use; a source that is itself numbered, "Head.01", counts from its base, so copies of copies never stack;
     // a wider number, "Cube.001", keeps its width).
     std::string duplicatePartName(const std::string& source) const;
-    // Bounds of every visible Part (in the scene: transforms applied).
-    AABB visibleBounds() const;
+    // Bounds of every visible Part (in the scene: transforms applied), without the Parts listed in `skip` (the Boolean's
+    // cutters while the view doesn't draw them: booleanCutterParts, core/Parts.h).
+    AABB visibleBounds(const std::vector<int>& skip = {}) const;
     // Bounds of Part `i` in the scene (its transform applied).
     AABB partBounds(int i) const;
     // The smallest sphere round (about: centred on the bounds' middle) what is SHOWN of Part `i`, or of every visible Part
     // with i < 0: hidden triangles (Isolate, hide by mask or lasso) and hidden Parts leave it out. radius < 0 = nothing shown.
-    // This is what Frame fits to the view.
-    void shownSphere(int i, glm::vec3& centre, float& radius) const;
+    // This is what Frame fits to the view. `skip`: Parts left out of the every-Part fit, as for visibleBounds.
+    void shownSphere(int i, glm::vec3& centre, float& radius, const std::vector<int>& skip = {}) const;
     // The note for a stroke on the active Part when it sits inside a visible Part with 20x or more its triangles (after
     // a bake, say), where the stroke pokes through the dense surface as a coarse bump; "" when there is no such Part.
     // From bounds and counts only; `otherId`: the dense Part's id (the caller shows the note once per pair).

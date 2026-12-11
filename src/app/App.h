@@ -2858,6 +2858,10 @@ private:
     BooleanSceneOptions booleanOptions_; // Make Boolean Mesh's options
     void updateBooleanPreview();         // syncScene, before the upload: takes a finished run, starts the next
     bool booleanPreviewDrawn(uint32_t partId) const; // Part `partId` is drawn as part of the shown result
+    // The Boolean's cutter Parts (Part indices) the view leaves out: not drawn, not in the orbit or Frame bounds. All of
+    // them while Preview is on and the active Part is not one of them (the base, or any other Part, is being worked on:
+    // only the result, or the base as it is, shows); none while a cutter is active or Preview is off (BooleanPreview.cpp).
+    std::vector<int> hiddenCutters() const;
     Mesh* booleanPreviewMesh();          // the result to draw (null: none, or the Parts are shown as they are)
     void drawBooleanSection();           // the Parts panel's Boolean row (PanelParts.cpp)
     void drawBooleanBlendSlider();       // the active Part's Boolean blend, under the Boolean row (PanelParts.cpp)

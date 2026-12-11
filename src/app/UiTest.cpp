@@ -161,7 +161,9 @@
 //                            are), boolean_preview_raw_part (the id of a Part drawn as it is over the last result while
 //                            runs are too slow to follow its edit, else 0), boolean_preview_synced (1 while the base is
 //                            being sculpted and runs are too slow to follow: the last result shows, with the stroke's
-//                            vertices copied into it),
+//                            vertices copied into it), boolean_cutters_hidden (the Boolean's cutter Parts the view leaves out: not
+//                            drawn, not in the orbit and Frame bounds), scene_min_x / scene_max_x (the scene bounds' x range),
+//                            boolean_active_in_result (1 while the active Part is drawn as part of the shown Boolean result, 0 when it draws as itself),
 //                            panel_preview (triangles of the Make panel preview's panel the view shows, 0 none), panel_ms (the last panel update's
 //                            time), panel_updates (panel updates so far), panel_setup_ms (the region, its patch and the hiding at the start of a drag),
 //                            extract_preview (1 while an Extract preview waits for Accept), open_edges (edges of
@@ -2166,6 +2168,12 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "boolean_preview_voxel") return app_.boolPreview_ && app_.boolPreview_->shown.mesh && app_.boolPreview_->shown.voxel ? 1.0 : 0.0; // the shown result is a voxel one
     if (name == "boolean_parts") return double(booleanPartIndices(doc).size());
+    if (name == "boolean_cutters_hidden") return double(app_.hiddenCutters().size());
+    if (name == "boolean_active_in_result") return app_.booleanPreviewDrawn(doc.activePartInfo().id) ? 1.0 : 0.0;
+    if (name == "scene_min_x" || name == "scene_max_x") {
+        const AABB b = app_.sceneBounds();
+        return !b.valid() ? 0.0 : double(name == "scene_min_x" ? b.min.x : b.max.x);
+    }
     if (name == "boolean_blend") // the active Part's Boolean blend radius (core/BooleanBlend.h)
         return doc.activePart >= 0 && doc.activePart < doc.partCount() ? double(doc.parts[size_t(doc.activePart)].booleanBlend) : -1.0;
     if (name == "boolean_preview_ms") return app_.boolPreview_ ? app_.boolPreview_->lastMs : 0.0; // the last run's time

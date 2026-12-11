@@ -420,11 +420,12 @@ template <class F> static void forShownVertices(const Mesh& m, const Part& part,
     }
 }
 
-void Document::shownSphere(int only, glm::vec3& centre, float& radius) const {
+void Document::shownSphere(int only, glm::vec3& centre, float& radius, const std::vector<int>& skip) const {
     AABB box;
     auto parts_ = [&](auto&& f) {
         for (int i = 0; i < partCount(); ++i)
-            if (only < 0 ? parts[size_t(i)].visible : i == only) forShownVertices(partMesh(i), parts[size_t(i)], f);
+            if (only < 0 ? parts[size_t(i)].visible && std::find(skip.begin(), skip.end(), i) == skip.end() : i == only)
+                forShownVertices(partMesh(i), parts[size_t(i)], f);
     };
     parts_([&](const glm::vec3& p) { box.expand(p); });
     centre = glm::vec3(0.0f);
@@ -473,10 +474,10 @@ std::string Document::buriedPartNote(uint32_t* otherId) const {
     return {};
 }
 
-AABB Document::visibleBounds() const {
+AABB Document::visibleBounds(const std::vector<int>& skip) const {
     AABB b;
     for (int i = 0; i < partCount(); ++i) {
-        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount()) continue;
+        if (!parts[size_t(i)].visible || !partMesh(i).vertexCount() || std::find(skip.begin(), skip.end(), i) != skip.end()) continue;
         b.expand(partBounds(i));
         // Its array's copies are shown too (core/PartArray.h).
         if (const std::vector<glm::mat4> copies = partArrayCopies(*this, i); !copies.empty()) {

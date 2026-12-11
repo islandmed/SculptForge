@@ -31,6 +31,11 @@ Mesh placedMesh(const Mesh& mesh, const glm::mat4& transform);
 // Part `i`'s mesh where it is in the scene: the mesh itself when it isn't moved, else a placed copy in `scratch`.
 const Mesh& partPlacedMesh(const Document& doc, int i, Mesh& scratch);
 
+// The cutters of the scene's Boolean: the Parts after the base whose mode is Subtract or Intersect (the result lies inside the
+// base, so they never add to what the view shows: it leaves them out of the orbit and Frame bounds, and draws them only
+// while a cutter is the active Part). Empty with fewer than two Parts taking part (booleanPartIndices, core/PartBoolean.h).
+std::vector<int> booleanCutterParts(const Document& doc);
+
 // Pointer travel (window points: a Retina screen needs no scaling) that turns an Alt+click on a Part into a drag. A
 // trackpad click wobbles a few points, which made a click look like a drag (and start a stroke) on macOS.
 constexpr float kPartClickSlop = 6.0f;

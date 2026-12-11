@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Parts.h"
 #include "core/PartArray.h"
+#include "core/PartBoolean.h"
 
 #include "core/BrushLibrary.h"
 #include "core/Commands.h"
@@ -1561,6 +1562,16 @@ void registerPartCommands(CommandRegistry& reg) {
                  return splitOffPart(doc, TriangleSet::Unmasked, "Split Unmasked", "unmasked", "unmasked",
                                      argBool(a, "keep", false));
              }});
+}
+
+std::vector<int> booleanCutterParts(const Document& doc) {
+    const std::vector<int> all = booleanPartIndices(doc);
+    std::vector<int> out;
+    for (size_t k = 1; k < all.size(); ++k) {
+        const PartBoolean mode = doc.parts[size_t(all[k])].boolean;
+        if (mode == PartBoolean::Subtract || mode == PartBoolean::Intersect) out.push_back(all[k]);
+    }
+    return out;
 }
 
 } // namespace sf
