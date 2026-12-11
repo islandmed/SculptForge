@@ -51,7 +51,7 @@ std::array<double, 3> denseProfile(int subdivisions, bool keepVolume, float stre
 
 } // namespace
 
-TEST(smooth_strength_does_not_fall_with_mesh_density) {
+TEST(smooth_invariant_strength_does_not_fall_with_mesh_density) {
     // 40k, 164k and 655k vertices (about a 100k-triangle mesh, and meshes 2x and 4x finer in edge): the same brush.
     const std::array<double, 3> coarse = denseProfile(6, false, 1.0f);
     for (int dense : {7, 8}) {
@@ -68,7 +68,7 @@ TEST(smooth_strength_does_not_fall_with_mesh_density) {
     }
 }
 
-TEST(smooth_half_strength_is_half_as_far_on_a_dense_mesh) {
+TEST(smooth_invariant_half_strength_is_half_as_far_on_a_dense_mesh) {
     // The strength still scales the result: half of it smooths about half as far, at the same density.
     const std::array<double, 3> full = denseProfile(7, false, 1.0f);
     const std::array<double, 3> half = denseProfile(7, false, 0.5f);
@@ -105,7 +105,7 @@ double rippleTaken(int subdivisions, bool keepVolume) {
     return was > 0.0 ? 1.0 - std::sqrt(now / was) : 0.0;
 }
 
-TEST(smooth_takes_out_as_much_ripple_on_a_dense_mesh) {
+TEST(smooth_invariant_takes_out_as_much_ripple_on_a_dense_mesh) {
     const double coarse = rippleTaken(6, false), fine = rippleTaken(8, false);
     std::printf("ripple taken by one dab: ico6 %.3f, ico8 %.3f\n", coarse, fine);
     std::fflush(stdout);
@@ -114,7 +114,7 @@ TEST(smooth_takes_out_as_much_ripple_on_a_dense_mesh) {
     CHECK(fine < 2.0 * coarse);
 }
 
-TEST(smooth_keep_volume_still_keeps_the_volume_on_a_dense_mesh) {
+TEST(smooth_invariant_keep_volume_still_keeps_the_volume_on_a_dense_mesh) {
     // The Taubin pair (Brush > Smooth > Keep volume) is taken with the same world step: it must still hold the form
     // (the pull inward stays a small share of the plain smooth's) and not blow up.
     const std::array<double, 3> plain = denseProfile(8, false, 1.0f);
@@ -127,7 +127,7 @@ TEST(smooth_keep_volume_still_keeps_the_volume_on_a_dense_mesh) {
     }
 }
 
-TEST(smooth_on_a_dense_mesh_leaves_the_masked_half_alone_and_unrecorded) {
+TEST(smooth_invariant_on_a_dense_mesh_leaves_the_masked_half_alone_and_unrecorded) {
     Document d = makeDoc(makeIcosphere(8)); // (several steps a dab)
     d.mesh.ensureMask();
     for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = d.mesh.positions[v].x > 0.0f ? 1.0f : 0.0f;
@@ -148,7 +148,7 @@ TEST(smooth_on_a_dense_mesh_leaves_the_masked_half_alone_and_unrecorded) {
     for (uint32_t v : r.positions.indices) CHECK(d.mesh.mask[v] < 1.0f);
 }
 
-TEST(smooth_dab_cost_on_a_very_dense_mesh_stays_bounded) {
+TEST(smooth_invariant_dab_cost_on_a_very_dense_mesh_stays_bounded) {
     // 2.6M vertices, a brush of 0.4 of the radius (about 0.5M vertices): the step is one pass over the dab's points whatever the density, so a dab
     // costs a few times a Standard dab, never a hundred times.
     Document d = makeDoc(makeIcosphere(9));
@@ -172,7 +172,7 @@ TEST(smooth_dab_cost_on_a_very_dense_mesh_stays_bounded) {
     CHECK(smooth < 400.0 + 20.0 * standard);
 }
 
-TEST(smooth_on_a_dense_thin_shell_does_not_push_one_layer_through_the_other) {
+TEST(smooth_invariant_on_a_dense_thin_shell_does_not_push_one_layer_through_the_other) {
     // Two spheres 0.012 and 0.02 apart (a shell of one to two grid cells' thickness, as Make Shell leaves): the dab's grid holds both
     // layers in the same cells, and a vertex must not take the other layer's points for its neighbours (artist-qa: dark pinholes).
     for (float thickness : {0.012f, 0.02f}) {
