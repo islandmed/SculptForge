@@ -61,7 +61,7 @@ TEST(smooth_strength_does_not_fall_with_mesh_density) {
                         fine[ring] / std::max(coarse[ring], 1e-30));
             std::fflush(stdout);
             CHECK(coarse[ring] > 0.0);
-            // (about the same, on main it is 0.06 and 0.02: the pass count is a whole number and capped, so a margin each way)
+            // (about the same; on main it is 0.06 and 0.02: a margin each way for the grid's cell size)
             CHECK(fine[ring] > 0.5 * coarse[ring]);
             CHECK(fine[ring] < 1.6 * coarse[ring]);
         }
@@ -115,7 +115,7 @@ TEST(smooth_takes_out_as_much_ripple_on_a_dense_mesh) {
 }
 
 TEST(smooth_keep_volume_still_keeps_the_volume_on_a_dense_mesh) {
-    // The Taubin pair (Brush > Smooth > Keep volume) runs its steps the same number of times: it must still hold the form
+    // The Taubin pair (Brush > Smooth > Keep volume) is taken with the same world step: it must still hold the form
     // (the pull inward stays a small share of the plain smooth's) and not blow up.
     const std::array<double, 3> plain = denseProfile(8, false, 1.0f);
     const std::array<double, 3> kept = denseProfile(8, true, 1.0f);
@@ -149,7 +149,7 @@ TEST(smooth_on_a_dense_mesh_leaves_the_masked_half_alone_and_unrecorded) {
 }
 
 TEST(smooth_dab_cost_on_a_very_dense_mesh_stays_bounded) {
-    // 2.6M vertices, a brush of 0.4 of the radius (about 0.5M vertices): the passes are held to the vertex-step budget, so a dab
+    // 2.6M vertices, a brush of 0.4 of the radius (about 0.5M vertices): the step is one pass over the dab's points whatever the density, so a dab
     // costs a few times a Standard dab, never a hundred times.
     Document d = makeDoc(makeIcosphere(9));
     DabParams p;
