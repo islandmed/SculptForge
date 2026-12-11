@@ -490,7 +490,12 @@ set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/ti
 # --- Bring-your-own-AI (brush assistant). HTTPS via WinHTTP or libcurl. ---
 add_library(sculptforge_ai STATIC src/ai/Http.cpp src/ai/HttpWorkers.cpp src/ai/AiPolicy.cpp src/ai/Providers.cpp src/ai/Consent.cpp src/ai/Secrets.cpp src/ai/Oidc.cpp src/ai/BrushAssistant.cpp src/ai/Generator3D.cpp
   src/ai/ImageTo3DService.cpp src/ai/Hyper3D.cpp src/ai/GlbFetch.cpp src/ai/ArtCraft.cpp src/ai/SpaceHealth.cpp src/ai/Tripo.cpp src/ai/GradioClient.cpp src/ai/ComfyUI.cpp src/ai/AiCommands.cpp src/ai/BrushGalleryClient.cpp src/link/Socket.cpp
-  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp)
+  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp src/ai/RenderBlender.cpp)
+# Eevee in the render bridge (ai/RenderBlender.h): the script the app writes into each job folder and runs in the user's own
+# Blender, embedded so it is only ever OUR text (never read from a user folder).
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedBlenderScript.cpp sf::assets
+  sfRenderPy ${CMAKE_CURRENT_SOURCE_DIR}/src/ai/blender/sf_render.py)
+target_sources(sculptforge_ai PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedBlenderScript.cpp)
 target_include_directories(sculptforge_ai PRIVATE third_party/tinyexr) # (the render bridge reads EXR stills)
 # Lets a build run from its tree find the bundled ComfyUI workflows (integrations/comfyui/workflows).
 if(NOT ANDROID) # (an APK runs nowhere near its source tree; the path in the library would also differ between two build folders)
@@ -2049,6 +2054,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(render_lights_balance_2880 render_lights_balance --size 2880x1800)
     sculptforge_ui_test(render_bridge_1440 render_bridge --size 1440x900) # File > Render with... (the Render window)
     sculptforge_ui_test(render_bridge_2880 render_bridge --size 2880x1620)
+    sculptforge_ui_test(render_eevee_1440 render_eevee --size 1440x900) # Eevee in the Render window
+    sculptforge_ui_test(render_eevee_2880 render_eevee --size 2880x1620)
     # Heavy-mesh and benchmark scripts (tests/perf/*.sfui, e.g. 33M-triangle precision): nightly only (T3).
     file(GLOB SCULPTFORGE_PERF_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/perf/*.sfui)
     foreach(script ${SCULPTFORGE_PERF_TESTS})

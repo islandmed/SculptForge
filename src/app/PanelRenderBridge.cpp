@@ -7,11 +7,14 @@
 // responsive; Stop ends it), shows the still, keeps it in the Renders folder and opens it in the image editor chosen
 // in Preferences > Render bridge. Nothing runs until a helper is set up: a found usdrecord is only offered, and a
 // helper whose file changed since it was confirmed asks again. A studio policy can turn it all off.
+// The same window offers Eevee through the artist's own Blender (ai/RenderBlender.h; opt-in, confirmed once, SHA-pinned):
+// a hero still, or a turntable of frames that plays here as a loop, in one of three looks (studio, rim, outdoor).
 #include "app/App.h"
 #include "app/NativeDialog.h"
 #include "app/OpenUrl.h"
 #include "app/Ui.h"
 
+#include "ai/RenderBlender.h"
 #include "ai/RenderBridge.h"
 #include "core/ManagedPolicy.h"
 #include "core/Parts.h"
@@ -20,6 +23,7 @@
 #include <IconsLucide.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <filesystem>
 #include <future>
@@ -31,6 +35,7 @@ namespace sf {
 namespace {
 
 namespace rb = renderbridge;
+namespace bl = renderbridge::blender;
 namespace fs = std::filesystem;
 constexpr const char* kPath = "File > Render with";
 
@@ -41,7 +46,7 @@ std::string utf8(const fs::path& p) {
 }
 
 // Native dialog answers (any thread).
-enum class Pick { Helper, Editor, Folder, SaveAs };
+enum class Pick { Helper, Editor, Folder, SaveAs, Blender };
 std::mutex g_pickMutex;
 std::vector<std::pair<Pick, std::string>> g_picked;
 void SDLCALL onPicked(void* userdata, const char* const* files, int) {
@@ -75,6 +80,26 @@ struct RenderBridgeUi {
     bool renderAfterConfirm = false;
     bool renderAfterProbe = false;
     rb::Job job;
+    // Eevee through Blender: what it said about itself (--version, on a worker, after it was confirmed), the prompt for a
+    // Blender waiting for the user's yes, the job, and the turntable's frames being kept and previewed.
+    bl::Info binfo;
+    bool bprobed = false;
+    std::future<bl::Info> bprobing;
+    std::string bconfirmPath;
+    bool bconfirmChanged = false;
+    bool bRenderAfterConfirm = false;
+    bool bRenderAfterProbe = false;
+    bl::Job bjob;
+    bl::FrameStrip strip;
+    bool lastEevee = false;   // the last render was Eevee's
+    bool turntable = false;   // ... and a turntable
+    bool keptIsFolder = false;
+    int playShown = -1;       // the preview frame in the texture
+    rb::State state() const { return lastEevee ? bjob.state() : job.state(); }
+    bool anyRunning() const {
+        return job.state() == rb::State::Running || bjob.state() == rb::State::Running || strip.running();
+    }
+    bool eevee() const { return settings.backend == "eevee"; }
     std::string message;      // the last outcome, shown in the window
     std::string kept;         // the finished still in the Renders folder
     std::string shown;        // the image the texture shows
@@ -87,7 +112,31 @@ struct RenderBridgeUi {
     std::string rendersDir() const { return settings.rendersDir.empty() ? rb::defaultRendersDir() : settings.rendersDir; }
 };
 
-bool App::renderBridgeSetUp() const { return renderBridge_ && !renderBridge_->settings.helper.empty(); }
+namespace {
+
+// The window's image: `image` (at most 2048 on a side, whatever the GPU takes) as the texture; the window shapes itself by
+// `shapeW` x `shapeH`.
+void showImage(RenderBridgeUi& ui, const Image& image, int shapeW, int shapeH) {
+    const Image shown = image.downscaled(2048); // (fits any GPU's texture limit; the file keeps every pixel)
+    if (!ui.texture) gl::GenTextures(1, &ui.texture);
+    gl::BindTexture(GL_TEXTURE_2D, ui.texture);
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), shown.width, shown.height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                   shown.rgba.data());
+    gl::BindTexture(GL_TEXTURE_2D, 0);
+    ui.texW = shapeW;
+    ui.texH = shapeH;
+}
+
+} // namespace
+
+bool App::renderBridgeSetUp() const {
+    return renderBridge_ && (!renderBridge_->settings.helper.empty() || !renderBridge_->settings.blender.empty());
+}
 
 void App::registerRenderBridgeUi() {
     renderBridge_ = std::make_shared<RenderBridgeUi>();
@@ -103,17 +152,40 @@ void App::registerRenderBridgeUi() {
                    "Render a still of the visible Parts from the current view with a Hydra render delegate, through "
                    "the render helper set up in Preferences > Render bridge (OpenUSD's usdrecord). Runs in the "
                    "background; the still shows in the Render window, is kept in the Renders folder and opens in the "
-                   "image editor when that is on. A studio policy can turn this off.",
+                   "image editor when that is on. backend=eevee renders with the Blender set up in Preferences > Render "
+                   "bridge instead: mode=still (a hero still) or mode=turntable (frames, kept in a folder in the Renders "
+                   "folder), in the look studio, rim or outdoor. A studio policy can turn this off.",
                    {{"renderer", T::String, "A renderer the helper lists. Default: the one chosen in the Render window.", false},
+                    {"backend", T::String, "hydra (a render helper's renderers, default) or eevee (Blender).", false},
+                    {"look", T::String, "Eevee lighting: studio, rim or outdoor.", false},
+                    {"mode", T::String, "Eevee: still (default) or turntable.", false},
+                    {"frames", T::Number, "Eevee turntable frames (2-120). Default 36.", false},
                     {"width", T::Number, "Width in pixels (16-16384).", false},
                     {"height", T::Number, "Height in pixels (16-16384).", false},
                     {"format", T::String, "png or exr.", false},
                     {"light", T::Bool, "The studio light (key, fill, rim, dome).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        RenderBridgeUi& ui = *renderBridge_;
+                       if (a.count("backend")) {
+                           const std::string b = argString(a, "backend");
+                           if (b != "hydra" && b != "eevee") return {false, "backend must be hydra or eevee"};
+                           ui.settings.backend = b;
+                       }
+                       if (a.count("look")) {
+                           bl::Look look;
+                           if (!bl::parseLook(argString(a, "look"), look)) return {false, "look must be studio, rim or outdoor"};
+                           ui.settings.look = bl::lookId(look);
+                       }
+                       if (a.count("frames")) ui.settings.frames = std::clamp(int(argNumber(a, "frames", 36)), 2, bl::kMaxFrames);
+                       if (ui.eevee()) {
+                           const std::string m = argString(a, "mode", "still");
+                           if (m != "still" && m != "turntable") return {false, "mode must be still or turntable"};
+                           ui.turntable = m == "turntable";
+                       }
                        if (a.count("renderer")) ui.settings.renderer = argString(a, "renderer");
-                       if (a.count("width")) ui.settings.width = std::clamp(int(argNumber(a, "width", 1920)), 16, 16384);
-                       if (a.count("height")) ui.settings.height = std::clamp(int(argNumber(a, "height", 1080)), 16, 16384);
+                       const int maxSide = ui.eevee() ? bl::kMaxSide : 16384; // (Eevee renders are at most 4096 a side)
+                       if (a.count("width")) ui.settings.width = std::clamp(int(argNumber(a, "width", 1920)), 16, maxSide);
+                       if (a.count("height")) ui.settings.height = std::clamp(int(argNumber(a, "height", 1080)), 16, maxSide);
                        if (a.count("width") || a.count("height")) ui.settings.matchView = false;
                        if (a.count("format")) {
                            const std::string f = argString(a, "format");
@@ -126,6 +198,11 @@ void App::registerRenderBridgeUi() {
     commands_.add({"render_bridge_cancel", "Stop the render that is running (Render with...).", {},
                    [this](Document&, const Args&) -> CommandResult {
                        RenderBridgeUi& ui = *renderBridge_;
+                       if (ui.bjob.state() == rb::State::Running) {
+                           ui.bjob.cancel();
+                           ui.message = "Render stopped";
+                           return {true, "Render stopped"};
+                       }
                        if (ui.job.state() != rb::State::Running) return {true, "No render is running"};
                        ui.job.cancel();
                        ui.message = "Render stopped";
@@ -155,16 +232,53 @@ void App::registerRenderBridgeUi() {
         "find), then see it here, keep it and open it in your image editor.",
         "render_bridge");
     add("render.start", "Render", ICON_LC_APERTURE, [this] { runCommand("render_bridge"); },
-        [this] { return policy::renderBridgeAllowed() && renderBridge_->job.state() != rb::State::Running; },
+        [this] { return policy::renderBridgeAllowed() && !renderBridge_->anyRunning(); },
         "Render the visible Parts from the current view with the chosen renderer.", "render_bridge");
     add("render.stop", "Stop", ICON_LC_X, [this] { runCommand("render_bridge_cancel"); },
-        [this] { return renderBridge_->job.state() == rb::State::Running; }, "Stop the render.", "render_bridge_cancel");
+        [this] { return renderBridge_->job.state() == rb::State::Running || renderBridge_->bjob.state() == rb::State::Running; },
+        "Stop the render.", "render_bridge_cancel");
+    add("render.eevee_still", "Hero Still", ICON_LC_APERTURE,
+        [this] { runCommand("render_bridge", {{"backend", std::string("eevee")}, {"mode", std::string("still")}}); },
+        [this] { return policy::renderBridgeAllowed() && !renderBridge_->anyRunning(); },
+        "One still of this view with Eevee, in the look you picked (it saves a PNG in the Renders folder).", "render_bridge");
+    add("render.eevee_turntable", "Turntable", ICON_LC_ROTATE_3D,
+        [this] { runCommand("render_bridge", {{"backend", std::string("eevee")}, {"mode", std::string("turntable")}}); },
+        [this] { return policy::renderBridgeAllowed() && !renderBridge_->anyRunning(); },
+        "A turn around the model with Eevee, in the look you picked: the frames are saved in a folder in the Renders "
+        "folder and play here as a loop.",
+        "render_bridge");
+    add("render.use_eevee", "Use Eevee (Blender)", ICON_LC_APERTURE,
+        [this] {
+            renderBridge_->settings.backend = "eevee";
+            renderBridge_->save();
+        },
+        allowed, "Render with Eevee through your own Blender 3.6 or newer: a hero still or a turntable.", "");
+    add("render.use_hydra", "Back to Renderers", ICON_LC_UNDO_2,
+        [this] {
+            renderBridge_->settings.backend = "hydra";
+            renderBridge_->save();
+        },
+        [this] { return renderBridge_->eevee() && !renderBridge_->anyRunning(); },
+        "Go back to the renderers your render helper finds.", "");
+    add("render.choose_blender", "Choose Blender...", nullptr,
+        [this] { dialogs::openFile(onPicked, pickTag(Pick::Blender), window_, nullptr, 0, nullptr, false); }, allowed,
+        "Choose your Blender (3.6 or newer). It runs as its own program, headless, only to render; nothing runs "
+        "until you choose it.",
+        "");
+    add("render.use_found_blender", "Use Found", nullptr,
+        [this] {
+            RenderBridgeUi& ui = *renderBridge_;
+            ui.bconfirmPath = bl::foundBlender();
+            ui.bconfirmChanged = false;
+        },
+        [] { return policy::renderBridgeAllowed() && !bl::foundBlender().empty(); },
+        "Use the Blender found on your computer (you confirm it before it runs).", "");
     add("render.open_editor", "Open in Image Editor", ICON_LC_IMAGE, [this] { openRenderInEditor(); },
-        [this] { return !renderBridge_->kept.empty(); },
+        [this] { return !renderBridge_->kept.empty() && !renderBridge_->keptIsFolder; },
         "Open the still in the image editor chosen in Preferences > Render bridge (else your system's default).", "");
     add("render.show_folder", "Show Folder", ICON_LC_FOLDER_OPEN,
         [this] {
-            const std::string dir = renderBridge_->rendersDir();
+            const std::string dir = renderBridge_->keptIsFolder ? renderBridge_->kept : renderBridge_->rendersDir();
             std::string url = dir.rfind('/', 0) == 0 ? "file://" : "file:///";
             url += dir;
             if (!dialogs::openUrl(url.c_str())) status_ = "Renders are kept in " + dir;
@@ -176,7 +290,8 @@ void App::registerRenderBridgeUi() {
             static const SDL_DialogFileFilter png[] = {{"PNG image", "png"}}, exr_[] = {{"OpenEXR image", "exr"}};
             dialogs::saveFile(onPicked, pickTag(Pick::SaveAs), window_, exr ? exr_ : png, 1, nullptr);
         },
-        [this] { return !renderBridge_->kept.empty(); }, "Save a copy of the still somewhere else.", "");
+        [this] { return !renderBridge_->kept.empty() && !renderBridge_->keptIsFolder; }, "Save a copy of the still somewhere else.",
+        "");
     add("render.choose_helper", "Choose Helper...", nullptr,
         [this] { dialogs::openFile(onPicked, pickTag(Pick::Helper), window_, nullptr, 0, nullptr, false); }, allowed,
         "Choose the program that renders: OpenUSD's usdrecord (from your USD install, a USD Python bundle or your "
@@ -210,8 +325,70 @@ CommandResult App::startRenderBridge() {
     RenderBridgeUi& ui = *renderBridge_;
     std::string why;
     if (!policy::renderBridgeAllowed(&why)) return {false, why};
-    if (ui.job.state() == rb::State::Running) return {false, "A render is already running - Stop it first"};
+    if (ui.anyRunning()) return {false, "A render is already running - Stop it first"};
     ui.open = true;
+    if (ui.eevee()) { // Eevee through Blender: confirmed once (SHA-256), then asked what it is, then rendered
+        if (ui.settings.blender.empty()) {
+            ui.message = "Set up Blender first (Choose Blender... in the Render window)";
+            return {false, ui.message};
+        }
+        if (!ui.settings.blenderTrusted()) { // changed (or never confirmed): the user says yes again before it runs
+            ui.bconfirmPath = ui.settings.blender;
+            ui.bconfirmChanged = true;
+            ui.bRenderAfterConfirm = true;
+            return {true, "Blender changed since you confirmed it - confirm it to render"};
+        }
+        if (!ui.bprobed) {
+            if (!ui.bprobing.valid())
+                ui.bprobing = std::async(std::launch::async, [path = ui.settings.blender, sha = ui.settings.blenderSha256,
+                                                              env = userEnvironment()] { return bl::probe(path, sha, env); });
+            ui.bRenderAfterProbe = true;
+            return {true, "Asking Blender for its version, then rendering"};
+        }
+        if (!ui.binfo.ok) {
+            ui.message = ui.binfo.error;
+            return {false, ui.message};
+        }
+        bl::Request req;
+        if (!bl::parseLook(ui.settings.look, req.look)) req.look = bl::Look::Studio;
+        req.mode = ui.turntable ? bl::Mode::Turntable : bl::Mode::Still;
+        req.frames = ui.settings.frames;
+        const CanvasRect c = canvasRect();
+        req.width = std::clamp(ui.settings.width, 16, bl::kMaxSide);
+        req.height = ui.settings.matchView && c.w > 0 && c.h > 0
+                         ? std::clamp(int(std::lround(req.width * c.h / c.w)), 16, bl::kMaxSide)
+                         : std::clamp(ui.settings.height, 16, bl::kMaxSide);
+        req.view.cameraToWorld = glm::inverse(camera_.view());
+        req.view.fovY = camera_.fovY;
+        req.view.ortho = camera_.ortho;
+        req.view.orthoHalfHeight = camera_.distance * std::tan(camera_.fovY * 0.5f);
+        req.view.shift = camera_.shift;
+        req.view.nearClip = camera_.distance * 0.01f;
+        req.view.farClip = camera_.distance * 100.0f;
+        const auto objects = visiblePartObjects(doc_, true);
+        AABB box;
+        for (const MeshObjectRef& o : objects) {
+            const AABB b = o.mesh->bounds();
+            for (int k = 0; k < 8; ++k)
+                box.expand(glm::vec3(o.transform * glm::vec4(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y,
+                                                             k & 4 ? b.max.z : b.min.z, 1.0f)));
+        }
+        if (!objects.empty()) {
+            req.boxMin = box.min;
+            req.boxMax = box.max;
+        }
+        std::string err;
+        if (!ui.bjob.start(ui.settings.blender, ui.settings.blenderSha256, ui.binfo, req, objects, doc_.assetName(),
+                           userEnvironment(), err)) {
+            ui.message = err;
+            return {false, err};
+        }
+        ui.lastEevee = true;
+        ui.message.clear();
+        return {true, std::string("Rendering ") + (ui.turntable ? "a turntable" : "a hero still") + " with Eevee (" +
+                          bl::lookLabel(req.look) + ")"};
+    }
+    ui.lastEevee = false;
     if (ui.settings.helper.empty()) {
         ui.message = "Set up a render helper first (Preferences > Render bridge)";
         return {false, ui.message};
@@ -311,6 +488,21 @@ void App::pollRenderBridge() {
             status_ = "Render helper: " + abs;
             break;
         }
+        case Pick::Blender: { // chosen in a file dialog: the choice is the confirmation, its fingerprint is kept
+            std::error_code ec;
+            const std::string abs = bl::resolveProgram(utf8(fs::absolute(fsPath(path), ec)));
+            ui.settings.blender = abs;
+            ui.settings.blenderSha256 = rb::fileFingerprint(abs);
+            ui.settings.backend = "eevee";
+            ui.save();
+            ui.bprobed = false;
+            ui.message.clear();
+            ui.bprobing = std::async(std::launch::async, [abs, sha = ui.settings.blenderSha256, env = userEnvironment()] {
+                return bl::probe(abs, sha, env);
+            });
+            status_ = "Blender: " + abs;
+            break;
+        }
         case Pick::Editor:
             ui.settings.editor = path;
             ui.save();
@@ -341,6 +533,16 @@ void App::pollRenderBridge() {
             if (ui.info.ok) runCommand("render_bridge");
         }
     }
+    if (ui.bprobing.valid() && ui.bprobing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        ui.binfo = ui.bprobing.get();
+        ui.bprobed = true;
+        if (!ui.binfo.ok) ui.message = ui.binfo.error;
+        if (ui.bRenderAfterProbe) {
+            ui.bRenderAfterProbe = false;
+            if (ui.binfo.ok) startRenderBridge();
+        }
+    }
+    pollEevee();
     if (ui.job.state() != rb::State::Running) return;
     const rb::State st = ui.job.poll();
     if (st == rb::State::Running) return;
@@ -359,19 +561,9 @@ void App::pollRenderBridge() {
     }
     ui.kept = rb::keepRender(ui.job.image(), ui.rendersDir(), doc_.assetName(), err);
     if (ui.kept.empty()) ui.kept = ui.job.image(); // (still shown and openable from the job folder)
-    const Image shown = image.downscaled(2048); // (fits any GPU's texture limit; the file keeps every pixel)
-    if (!ui.texture) gl::GenTextures(1, &ui.texture);
-    gl::BindTexture(GL_TEXTURE_2D, ui.texture);
-    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), shown.width, shown.height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-                   shown.rgba.data());
-    gl::BindTexture(GL_TEXTURE_2D, 0);
-    ui.texW = image.width;
-    ui.texH = image.height;
+    showImage(ui, image, image.width, image.height);
+    ui.keptIsFolder = false;
+    ui.playShown = -1;
     ui.shown = ui.kept;
     char secs[32];
     std::snprintf(secs, sizeof secs, "%.1f", ui.job.elapsedSeconds());
@@ -380,18 +572,86 @@ void App::pollRenderBridge() {
     if (ui.settings.openInEditor) openRenderInEditor();
 }
 
+// Eevee: the job's end (a still is read once, safely, shown and kept; a turntable's frames go to the strip, which keeps them
+// in a folder and previews them one at a time), then the turntable's loop.
+void App::pollEevee() {
+    RenderBridgeUi& ui = *renderBridge_;
+    if (ui.bjob.state() == rb::State::Running) {
+        const rb::State st = ui.bjob.poll();
+        if (st == rb::State::Failed) {
+            ui.message = ui.bjob.error();
+            status_ = "Render failed (see the Render window)";
+        } else if (st == rb::State::Done && ui.bjob.mode() == bl::Mode::Still) {
+            std::string bytes, err;
+            Image image;
+            if (!bl::readJobFile(ui.bjob.still(), bytes, err) || !bl::decodeJobImage(bytes, image, err)) {
+                ui.message = err;
+                status_ = "Render failed: " + err;
+                return;
+            }
+            ui.kept = rb::keepRenderBytes(bytes, ".png", ui.rendersDir(), doc_.assetName(), err);
+            if (ui.kept.empty()) {
+                ui.message = err;
+                status_ = "Couldn't keep the render: " + err;
+                return;
+            }
+            showImage(ui, image, image.width, image.height);
+            ui.keptIsFolder = false;
+            ui.playShown = -1;
+            ui.shown = ui.kept;
+            char secs[32];
+            std::snprintf(secs, sizeof secs, "%.1f", ui.bjob.elapsedSeconds());
+            ui.message = "Saved " + ui.kept;
+            status_ = "Rendered in " + std::string(secs) + " s: " + ui.kept;
+            if (ui.settings.openInEditor) openRenderInEditor();
+        } else if (st == rb::State::Done) { // a turntable
+            ui.strip.start(ui.bjob.frames(), ui.rendersDir(), doc_.assetName());
+            ui.kept = ui.strip.folder();
+            ui.keptIsFolder = true;
+            ui.playShown = -1;
+            ui.shown.clear();
+            ui.message = ui.kept.empty() ? ui.strip.error() : "Saving " + std::to_string(ui.bjob.frames().size()) + " frames in " + ui.kept;
+            status_ = ui.message;
+        }
+    }
+    if (!ui.keptIsFolder || ui.kept.empty()) return;
+    const int n = ui.strip.ready();
+    if (n > 0 && ui.open) { // the loop: 12 frames a second over the previews made so far
+        const int index = int(double(SDL_GetTicksNS()) * 1e-9 * 12.0) % n;
+        if (index != ui.playShown) {
+            if (const auto f = ui.strip.frame(index)) {
+                showImage(ui, *f, f->width, f->height);
+                ui.playShown = index;
+                ui.shown = ui.kept;
+            }
+        }
+        redrawIn(1.0 / 12.0);
+    }
+    if (!ui.strip.running() && ui.message.rfind("Saving", 0) == 0) {
+        const std::string err = ui.strip.error();
+        ui.message = err.empty() ? "Saved " + std::to_string(ui.strip.ready()) + " frames in " + ui.kept : err;
+        status_ = err.empty() ? ui.message : "Frames not saved: " + err;
+    }
+}
+
 void App::shutdownRenderBridge() {
     if (renderBridge_ && renderBridge_->texture) gl::DeleteTextures(1, &renderBridge_->texture);
     if (renderBridge_) renderBridge_->texture = 0;
 }
 
-bool App::renderBridgeBusy() const { return renderBridge_ && renderBridge_->job.state() == rb::State::Running; }
+bool App::renderBridgeBusy() const { return renderBridge_ && renderBridge_->anyRunning(); }
 
 double App::renderBridgeTestValue(const std::string& name) {
     const double none = std::numeric_limits<double>::quiet_NaN();
     if (!renderBridge_) return none;
     RenderBridgeUi& ui = *renderBridge_;
-    if (name == "render_bridge_state") return double(int(ui.job.state())); // 0 idle, 1 running, 2 done, 3 failed, 4 stopped
+    if (name == "render_bridge_state") return double(int(ui.state())); // 0 idle, 1 running, 2 done, 3 failed, 4 stopped
+    if (name == "render_bridge_eevee") return ui.eevee() ? 1.0 : 0.0;
+    if (name == "render_bridge_blender_ready") return ui.settings.blenderTrusted() ? 1.0 : 0.0;
+    if (name == "render_bridge_blender_version") return ui.binfo.ok ? double(ui.binfo.version.major * 100 + ui.binfo.version.minor) : 0.0;
+    if (name == "render_bridge_blender_confirm") return ui.bconfirmPath.empty() ? 0.0 : 1.0;
+    if (name == "render_bridge_frames") return double(ui.strip.ready());
+    if (name == "render_bridge_frames_done") return double(ui.bjob.framesDone());
     if (name == "render_bridge_window") return ui.open ? 1.0 : 0.0;
     if (name == "render_bridge_confirm") return ui.confirmPath.empty() ? 0.0 : 1.0;
     if (name == "render_bridge_ready") return ui.settings.helperTrusted() ? 1.0 : 0.0;
@@ -424,6 +684,12 @@ void App::drawRenderBridgePrefs() {
     ui::ActionButton(*this, "render.choose_helper", ImVec2((avail - gap) * 0.5f, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "render.use_found", ImVec2(-1, 0));
+    pathRow("Blender (for Eevee)", ui.settings.blender, "not set up");
+    if (!ui.settings.blender.empty() && !ui.settings.blenderTrusted())
+        ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.4f, 1.0f), "%s", tr("Changed since you confirmed it"));
+    ui::ActionButton(*this, "render.choose_blender", ImVec2((avail - gap) * 0.5f, 0));
+    ImGui::SameLine();
+    ui::ActionButton(*this, "render.use_found_blender", ImVec2(-1, 0));
     pathRow("Image editor", ui.settings.editor, "system default");
     ui::ActionButton(*this, "render.choose_editor", ImVec2((avail - gap) * 0.5f, 0));
     ImGui::SameLine();
@@ -440,6 +706,54 @@ void App::drawRenderBridgeOverlay() {
     if (!policy::renderBridgeAllowed()) {
         ui.open = false;
         ui.confirmPath.clear();
+        ui.bconfirmPath.clear();
+    }
+    // The Blender prompt: nothing runs until the user says yes to this exact file.
+    if (!ui.bconfirmPath.empty()) {
+        ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h * 0.4f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowSize(ImVec2(460 * s, 0), ImGuiCond_Always);
+        if (ImGui::Begin("##render_blender_confirm", nullptr,
+                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove)) {
+            ImGui::TextUnformatted(tr(ui.bconfirmChanged ? "Blender changed" : "Use this Blender?"));
+            ImGui::Spacing();
+            ImGui::TextWrapped("%s", ui.bconfirmPath.c_str());
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", tr(ui.bconfirmChanged
+                                            ? "This file is different from the one you confirmed (an update, or something "
+                                              "replaced it). SculptForge runs it only if you say so."
+                                            : "SculptForge runs this program as a separate process, without a window, only "
+                                              "to render with Eevee. It starts with Blender's factory settings: none of "
+                                              "your add-ons or scripts. Only use one you trust."));
+            ImGui::PopStyleColor();
+            ImGui::Spacing();
+            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            if (ImGui::Button(tr("Use This Blender##render"), ImVec2(half, 0))) {
+                const std::string path = ui.bconfirmPath;
+                ui.settings.blender = path;
+                ui.settings.blenderSha256 = rb::fileFingerprint(path);
+                ui.settings.backend = "eevee";
+                ui.save();
+                ui.bconfirmPath.clear();
+                ui.bprobed = false;
+                ui.message.clear();
+                if (ui.bRenderAfterConfirm) {
+                    ui.bRenderAfterConfirm = false;
+                    startRenderBridge();
+                } else {
+                    ui.bprobing = std::async(std::launch::async, [path, sha = ui.settings.blenderSha256, env = userEnvironment()] {
+                        return bl::probe(path, sha, env);
+                    });
+                }
+                status_ = "Blender: " + path;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Cancel##blender_confirm"), ImVec2(-1, 0))) {
+                ui.bconfirmPath.clear();
+                ui.bRenderAfterConfirm = false;
+            }
+        }
+        ImGui::End();
     }
     // The helper prompt: nothing runs until the user says yes to this exact file.
     if (!ui.confirmPath.empty()) {
@@ -486,14 +800,16 @@ void App::drawRenderBridgeOverlay() {
     }
     if (!ui.open) return;
     ImGui::SetNextWindowSize(ImVec2(420.0f * s, 0.0f), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(380.0f * s, 0.0f), ImVec2(460.0f * s, FLT_MAX)); // (full-width rows never grow it)
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w - 440.0f * s, c.y + 50.0f * s), ImGuiCond_Appearing);
     if (!ImGui::Begin(tr("Render##render_bridge"), &ui.open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::End();
         return;
     }
-    const bool running = ui.job.state() == rb::State::Running;
+    const bool running = ui.job.state() == rb::State::Running || ui.bjob.state() == rb::State::Running;
+    const bool busy = ui.anyRunning();
     const float avail = ImGui::GetContentRegionAvail().x, gap = ImGui::GetStyle().ItemSpacing.x;
-    if (ui.settings.helper.empty()) {
+    if (!ui.eevee() && ui.settings.helper.empty()) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + avail);
         ImGui::TextUnformatted(tr("Renders go through a render helper you already have: OpenUSD's usdrecord, with any "
                                   "Hydra renderer your USD install finds. Choose it once:"));
@@ -501,35 +817,74 @@ void App::drawRenderBridgeOverlay() {
         ui::ActionButton(*this, "render.choose_helper", ImVec2((avail - gap) * 0.5f, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "render.use_found", ImVec2(-1, 0));
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + avail);
+        ImGui::TextDisabled("%s", tr("Or, with Blender 3.6 or newer on this computer: a hero still or a turntable with Eevee."));
+        ImGui::PopTextWrapPos();
+        ui::ActionButton(*this, "render.use_eevee", ImVec2(-1, 0), ui::Look::IconLabel);
     } else {
-        ImGui::BeginDisabled(running);
-        // Renderer: what the helper lists ("" = its default).
+        ImGui::BeginDisabled(busy);
+        // Renderer: what the helper lists ("" = its default), and Eevee through Blender.
         if (!ui.probed && !ui.probing.valid() && ui.settings.helperTrusted())
             ui.probing = std::async(std::launch::async, [path = ui.settings.helper, env = userEnvironment()] {
                 return rb::probe(path, env);
             });
-        const std::string current = ui.settings.renderer.empty() ? std::string(tr("Default")) : ui.settings.renderer;
+        if (ui.eevee() && !ui.bprobed && !ui.bprobing.valid() && ui.settings.blenderTrusted())
+            ui.bprobing = std::async(std::launch::async, [path = ui.settings.blender, sha = ui.settings.blenderSha256,
+                                                          env = userEnvironment()] { return bl::probe(path, sha, env); });
+        const std::string current = ui.eevee()                      ? std::string(tr("Eevee (Blender)"))
+                                    : ui.settings.renderer.empty() ? std::string(tr("Default"))
+                                                                   : ui.settings.renderer;
         ImGui::SetNextItemWidth(-1);
         if (ImGui::BeginCombo("##renderer", current.c_str())) {
-            if (ImGui::Selectable(tr("Default##renderer"), ui.settings.renderer.empty())) {
+            if (ImGui::Selectable(tr("Default##renderer"), !ui.eevee() && ui.settings.renderer.empty())) {
                 ui.settings.renderer.clear();
+                ui.settings.backend = "hydra";
                 ui.save();
             }
             for (const std::string& n : ui.info.renderers)
-                if (ImGui::Selectable(n.c_str(), n == ui.settings.renderer)) {
+                if (ImGui::Selectable(n.c_str(), !ui.eevee() && n == ui.settings.renderer)) {
                     ui.settings.renderer = n;
+                    ui.settings.backend = "hydra";
                     ui.save();
                 }
+            ImGui::Separator();
+            if (ImGui::Selectable(tr("Eevee (Blender)##renderer"), ui.eevee())) {
+                ui.settings.backend = "eevee";
+                ui.save();
+            }
             ImGui::EndCombo();
         }
         ui::HelpText("Renderer", nullptr,
-                     "The Hydra renderers your render helper finds (its own plugin paths). Default is the helper's own "
-                     "(the fast preview renderer that comes with OpenUSD).",
+                     "The Hydra renderers your render helper finds (its own plugin paths), or Eevee through your own Blender "
+                     "(3.6 or newer: a hero still or a turntable). Default is the helper's own (the fast preview renderer "
+                     "that comes with OpenUSD).",
                      kPath);
-        if (ui.probing.valid()) ImGui::TextDisabled("%s", tr("Looking for renderers..."));
+        if (ui.probing.valid() && !ui.eevee()) ImGui::TextDisabled("%s", tr("Looking for renderers..."));
+        if (ui.eevee()) {
+            if (ui.settings.blender.empty()) {
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + avail);
+                ImGui::TextUnformatted(tr("Eevee renders through your own Blender (3.6 or newer), started without a window "
+                                          "only to render. Choose it once:"));
+                ImGui::PopTextWrapPos();
+            } else {
+                ImGui::TextUnformatted(tr("Blender"));
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", ui.binfo.ok ? ui.binfo.version.str().c_str() : utf8(fsPath(ui.settings.blender).filename()).c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ui.settings.blender.c_str());
+                if (!ui.settings.blenderTrusted())
+                    ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.4f, 1.0f), "%s", tr("Changed since you confirmed it"));
+                else if (ui.bprobing.valid())
+                    ImGui::TextDisabled("%s", tr("Asking Blender which version it is..."));
+            }
+            ui::ActionButton(*this, "render.choose_blender", ImVec2((avail - gap) * 0.5f, 0));
+            ImGui::SameLine();
+            ui::ActionButton(*this, "render.use_found_blender", ImVec2(-1, 0));
+        }
         // Size: width, then the height (from the view's shape, or typed).
+        const int maxSide = ui.eevee() ? bl::kMaxSide : 16384;
         ImGui::SetNextItemWidth((avail - gap) * 0.5f);
-        if (ImGui::InputInt("##rwidth", &ui.settings.width, 0)) ui.settings.width = std::clamp(ui.settings.width, 16, 16384);
+        if (ImGui::InputInt("##rwidth", &ui.settings.width, 0)) ui.settings.width = std::clamp(ui.settings.width, 16, maxSide);
         if (ImGui::IsItemDeactivatedAfterEdit()) ui.save();
         ui::HelpText("Width", nullptr, "Width of the still in pixels.", kPath);
         ImGui::SameLine();
@@ -537,24 +892,46 @@ void App::drawRenderBridgeOverlay() {
         ImGui::SetNextItemWidth(-1);
         int height = ui.settings.height;
         const CanvasRect cv = canvasRect();
-        if (ui.settings.matchView && cv.w > 0) height = std::clamp(int(std::lround(ui.settings.width * cv.h / cv.w)), 16, 16384);
-        if (ImGui::InputInt("##rheight", &height, 0)) ui.settings.height = std::clamp(height, 16, 16384);
+        if (ui.settings.matchView && cv.w > 0) height = std::clamp(int(std::lround(ui.settings.width * cv.h / cv.w)), 16, maxSide);
+        if (ImGui::InputInt("##rheight", &height, 0)) ui.settings.height = std::clamp(height, 16, maxSide);
         if (ImGui::IsItemDeactivatedAfterEdit()) ui.save();
         ImGui::EndDisabled();
         ui::HelpText("Height", nullptr, "Height of the still in pixels (from the view's shape while Match view is on).", kPath);
         if (ImGui::Checkbox(tr("Match view##render"), &ui.settings.matchView)) ui.save();
         ui::HelpText("Match view", nullptr, "The still has the viewport's shape; off: the width and height you type.", kPath);
-        ImGui::SameLine();
-        if (ImGui::Checkbox(tr("Studio light##render"), &ui.settings.studioLight)) ui.save();
-        ui::HelpText("Studio light", nullptr,
-                     "Key, fill and rim lights that turn with the camera, and a soft white sky. Off: the renderer's own "
-                     "camera light.",
-                     kPath);
-        bool exr = ui.settings.format == "exr";
-        if (ImGui::RadioButton(tr("PNG##render"), !exr)) ui.settings.format = "png", ui.save();
-        ImGui::SameLine();
-        if (ImGui::RadioButton(tr("EXR##render"), exr)) ui.settings.format = "exr", ui.save();
-        ui::HelpText("Format", nullptr, "PNG for previews; EXR (linear, high dynamic range) for compositing.", kPath);
+        if (ui.eevee()) {
+            // Look: three lighting presets (Blender renders: key/fill/rim lights, dark rim lights, sun and sky).
+            ImGui::TextUnformatted(tr("Look"));
+            for (const bl::Look l : {bl::Look::Studio, bl::Look::Rim, bl::Look::Outdoor}) {
+                ImGui::SameLine();
+                const std::string label = std::string(tr(bl::lookLabel(l))) + "##look";
+                if (ImGui::RadioButton(label.c_str(), ui.settings.look == bl::lookId(l))) {
+                    ui.settings.look = bl::lookId(l);
+                    ui.save();
+                }
+            }
+            ui::HelpText("Look", nullptr,
+                         "Studio: soft key, fill and rim lights on a light grey room. Rim: a dark room with two strong back "
+                         "lights. Outdoor: sun and sky.",
+                         kPath);
+            ImGui::SetNextItemWidth(-1);
+            if (ImGui::SliderInt("##rframes", &ui.settings.frames, 2, bl::kMaxFrames, tr("Turntable: %d frames"))) {
+                ui.settings.frames = std::clamp(ui.settings.frames, 2, bl::kMaxFrames);
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit()) ui.save();
+            ui::HelpText("Turntable frames", nullptr, "How many frames one turn around the model has (2 to 120).", kPath);
+        } else {
+            if (ImGui::Checkbox(tr("Studio light##render"), &ui.settings.studioLight)) ui.save();
+            ui::HelpText("Studio light", nullptr,
+                         "Key, fill and rim lights that turn with the camera, and a soft white sky. Off: the renderer's own "
+                         "camera light.",
+                         kPath);
+            bool exr = ui.settings.format == "exr";
+            if (ImGui::RadioButton(tr("PNG##render"), !exr)) ui.settings.format = "png", ui.save();
+            ImGui::SameLine();
+            if (ImGui::RadioButton(tr("EXR##render"), exr)) ui.settings.format = "exr", ui.save();
+            ui::HelpText("Format", nullptr, "PNG for previews; EXR (linear, high dynamic range) for compositing.", kPath);
+        }
         ImGui::SameLine();
         if (ImGui::Checkbox(tr("Open in editor when done##render"), &ui.settings.openInEditor)) ui.save();
         ui::HelpText("Open in editor when done", nullptr,
@@ -562,17 +939,29 @@ void App::drawRenderBridgeOverlay() {
         ImGui::EndDisabled();
         if (running) {
             char line[64];
-            const int t = int(ui.job.elapsedSeconds());
+            const int t = int(ui.job.state() == rb::State::Running ? ui.job.elapsedSeconds() : ui.bjob.elapsedSeconds());
             std::snprintf(line, sizeof line, tr("Rendering %d:%02d"), t / 60, t % 60);
             ImGui::TextUnformatted(line);
             ImGui::SameLine(avail * 0.6f);
             ui::ActionButton(*this, "render.stop", ImVec2(-1, 0), ui::Look::IconLabel);
+            if (ui.bjob.state() == rb::State::Running && ui.bjob.mode() == bl::Mode::Turntable) {
+                char frame[48];
+                std::snprintf(frame, sizeof frame, tr("Frame %d / %d"), ui.bjob.framesDone(), ui.bjob.framesExpected());
+                ImGui::ProgressBar(float(ui.bjob.framesDone()) / float(std::max(1, ui.bjob.framesExpected())), ImVec2(-1, 0), frame);
+            }
+        } else if (ui.eevee()) {
+            ImGui::BeginDisabled(busy);
+            ui::ActionButton(*this, "render.eevee_still", ImVec2((avail - gap) * 0.5f, 0), ui::Look::IconLabel);
+            ImGui::SameLine();
+            ui::ActionButton(*this, "render.eevee_turntable", ImVec2(-1, 0), ui::Look::IconLabel);
+            ImGui::EndDisabled();
+            ui::ActionButton(*this, "render.use_hydra", ImVec2(-1, 0), ui::Look::IconLabel);
         } else {
             ui::ActionButton(*this, "render.start", ImVec2(-1, 0), ui::Look::IconLabel);
         }
     }
     if (!ui.message.empty()) {
-        const bool good = ui.job.state() == rb::State::Done || ui.job.state() == rb::State::Cancelled;
+        const bool good = ui.state() == rb::State::Done || ui.state() == rb::State::Cancelled || ui.state() == rb::State::Idle;
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + avail);
         if (good) ImGui::TextDisabled("%s", ui.message.c_str());
         else ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.4f, 1.0f), "%s", ui.message.c_str());
@@ -583,6 +972,11 @@ void App::drawRenderBridgeOverlay() {
         const float iw = h * float(ui.texW) / float(ui.texH);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (w - iw) * 0.5f);
         ImGui::Image(ImTextureID(uintptr_t(ui.texture)), ImVec2(iw, h));
+        if (ui.keptIsFolder && ui.playShown >= 0) {
+            char frame[64];
+            std::snprintf(frame, sizeof frame, tr("Turntable, frame %d / %d"), ui.playShown + 1, ui.strip.total());
+            ImGui::TextDisabled("%s", frame);
+        }
         ui::ActionButton(*this, "render.open_editor", ImVec2(-1, 0), ui::Look::IconLabel);
         ui::ActionButton(*this, "render.show_folder", ImVec2((avail - gap) * 0.5f, 0), ui::Look::IconLabel);
         ImGui::SameLine();

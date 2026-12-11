@@ -103,7 +103,8 @@ constexpr TourSlide kSlides[] = {
     {"render", "Render and share", "images/quick-tour/12-render.jpg",
      "Render > Materials > This Part makes a Part glass, water or diamond that bends the scene behind it, and Still "
      "Render builds a clean still with soft environment shadows and depth of field. The Render Bench gathers "
-     "materials, lights, the background and HDRIs of your own. Export writes OBJ, FBX, glTF, USD and more, bridges send "
+     "materials, lights, the background and HDRIs of your own. File > Render with... makes a hero still or a turntable "
+     "with Eevee when Blender is installed. Export writes OBJ, FBX, glTF, USD and more, bridges send "
      "a model to Blender, 3ds Max, Maya or Unreal and back, and File > Export Forge Notes writes one page a client "
      "marks up in any browser.",
      nullptr, "ui.bench.render"},

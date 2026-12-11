@@ -1817,6 +1817,7 @@ private:
     CommandResult startRenderBridge();
     void openRenderInEditor();
     void pollRenderBridge();
+    void pollEevee(); // Eevee's job, the turntable's frames and their loop (PanelRenderBridge.cpp)
     void drawRenderBridgeOverlay(); // the Render window, the helper prompt
     void drawRenderBridgePrefs();
     void shutdownRenderBridge();    // (the still's texture, while the GL context is current)
