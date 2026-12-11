@@ -135,7 +135,7 @@ accounts does not cover it. If he says yes, it is built on a follow-up branch an
 
 In `fastlane/metadata/android/en-US/` (single source). Category: **Art & Design**. Tags: 3D, sculpting, art, drawing tools.
 Contact: the support address from the website (email needs JavaScript there: use the shared mailbox the company sets up) and
-`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-05): free to download, 7-day free trial, then Member $5 a month or
+`https://sculptforge.app/`. No "alternative to", no other product's name. Price copy (owner 12-11: no "free" beside Android; the listing says "7-day trial, then Member" and that nothing is charged during it): 7-day trial, then Member $5 a month or
 $48 a year, billed through Google Play; open source stays a stated fact (GPL v3 or later), not a price claim. The line about members who
 joined on the site signing in waits for the member sign-in (slice 3).
 

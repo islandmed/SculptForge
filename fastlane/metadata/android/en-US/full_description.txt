@@ -1,7 +1,7 @@
 SculptForge is a 3D sculpting app for tablets and phones, made for sculpting with a stylus or your fingers. It is the same sculpting engine as the desktop app for Windows, macOS and Linux.
 
-<b>Free to download, 7-day free trial</b>
-Try everything for 7 days at no charge. After the trial, SculptForge on Android is for members: Member is $5 a month or $48 a year, billed through Google Play, and you can cancel any time in Play. Prices are shown in your own currency at checkout.
+<b>7-day trial, then Member</b>
+Start with a 7-day trial and use everything; you are not charged during it. After the trial, SculptForge on Android is for members: Member is $5 a month or $48 a year, billed through Google Play, and you can cancel any time in Play. Prices are shown in your own currency at checkout.
 
 <b>What it does today</b>
 • Opens on a starter mesh and sculpts it with the desktop app's brushes, with pen pressure
@@ -19,3 +19,5 @@ Try everything for 7 days at no charge. After the trial, SculptForge on Android 
 The Android app is the same sculpting engine as the desktop app, with a layout made for touch still to come. Some desktop tools are left out for now (plugins, the live face feed and tools that run other programs). Tell us what you need most.
 
 SculptForge is open source, licensed under the GNU GPL v3 or later. The desktop version, the user guide and the community are at sculptforge.app.
+
+Featured art by noir_kun._ and fxrtst.
