@@ -2239,6 +2239,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The Boolean's cutters out of the base's view: not drawn, not in the Frame bounds (tests/ui/boolean_cutters_view.sfui), at the review sizes.
     sculptforge_ui_test(boolean_cutters_view_1440 boolean_cutters_view --size 1440x900)
     sculptforge_ui_test(boolean_cutters_view_2880 boolean_cutters_view --size 2880x1800)
+    # A piece inserted into the base where a cutter meets it: the preview stays exact (tests/ui/boolean_insert_at_cutter.sfui).
+    sculptforge_ui_test(boolean_insert_at_cutter_1440 boolean_insert_at_cutter --size 1440x900)
+    sculptforge_ui_test(boolean_insert_at_cutter_2880 boolean_insert_at_cutter --size 2880x1800)
     # Cutter presets: Add cutter... on the Boolean row, a drag on the model places a Subtract Part (tests/ui/cutter_presets.sfui).
     sculptforge_ui_test(cutter_presets_1440 cutter_presets --size 1440x900)
     sculptforge_ui_test(cutter_presets_2880 cutter_presets --size 2880x1800)

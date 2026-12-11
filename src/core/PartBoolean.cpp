@@ -11,6 +11,7 @@
 #include "core/Tube.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -175,6 +176,23 @@ std::vector<CutterStep> cutterSteps(const std::vector<BooleanOperand>& operands)
     return steps;
 }
 
+// `m` added to `out` as its own shell (face groups kept; `colors` / `uvs`: the result has them, so a mesh without gets white / zero).
+void appendSideBySide(Mesh& out, const Mesh& m, bool colors, bool uvs) {
+    const uint32_t first = uint32_t(out.positions.size());
+    out.positions.insert(out.positions.end(), m.positions.begin(), m.positions.end());
+    appendQuads(out, out.triangles.size(), m);
+    for (const glm::uvec3& t : m.triangles) out.triangles.push_back(t + glm::uvec3(first));
+    for (size_t t = 0; t < m.triangleCount(); ++t) out.facegroups.push_back(m.facegroupAt(uint32_t(t)));
+    if (colors) {
+        if (m.hasColors()) out.colors.insert(out.colors.end(), m.colors.begin(), m.colors.end());
+        else out.colors.resize(out.positions.size(), glm::vec3(1.0f));
+    }
+    if (uvs) {
+        if (m.hasUvs()) out.uvs.insert(out.uvs.end(), m.uvs.begin(), m.uvs.end());
+        else out.uvs.resize(out.triangles.size() * 3, glm::vec2(0.0f));
+    }
+}
+
 // One step's cutter: its members' meshes, the ones whose boxes meet joined (Union), then all side by side. A lone member
 // is moved out; a set is copied, so a set that fails to join leaves its members for a step each.
 // `cuts` (a mixed step): per triangle of `out`, 1 where it is a Subtract's.
@@ -225,21 +243,8 @@ bool stepCutter(std::vector<BooleanOperand>& operands, const CutterStep& step, c
     }
     out = Mesh{};
     for (size_t c = 0; c < clusters.size(); ++c) {
-        const Mesh& m = clusters[c];
-        if (step.mixed) cuts.insert(cuts.end(), m.triangleCount(), modes[c] == PartBoolean::Subtract ? 1 : 0);
-        const uint32_t first = uint32_t(out.positions.size());
-        out.positions.insert(out.positions.end(), m.positions.begin(), m.positions.end());
-        appendQuads(out, out.triangles.size(), m);
-        for (const glm::uvec3& t : m.triangles) out.triangles.push_back(t + glm::uvec3(first));
-        for (size_t t = 0; t < m.triangleCount(); ++t) out.facegroups.push_back(m.facegroupAt(uint32_t(t)));
-        if (colors) {
-            if (m.hasColors()) out.colors.insert(out.colors.end(), m.colors.begin(), m.colors.end());
-            else out.colors.resize(out.positions.size(), glm::vec3(1.0f));
-        }
-        if (uvs) {
-            if (m.hasUvs()) out.uvs.insert(out.uvs.end(), m.uvs.begin(), m.uvs.end());
-            else out.uvs.resize(out.triangles.size() * 3, glm::vec2(0.0f));
-        }
+        if (step.mixed) cuts.insert(cuts.end(), clusters[c].triangleCount(), modes[c] == PartBoolean::Subtract ? 1 : 0);
+        appendSideBySide(out, clusters[c], colors, uvs);
     }
     if (out.hasQuads()) out.quadPartners.resize(out.triangles.size(), Mesh::kNoQuad);
     return true;
@@ -340,6 +345,66 @@ bool solidifyTube(Mesh& m, float feature, float scale) {
     m = std::move(solid);
     return true;
 }
+
+// A Part made of closed shells that run through each other (an inserted piece merged into its Part, two meshes joined without a
+// Boolean) has no clear inside where they cross, so the exact Boolean can't tell which side of it a cutter is on and the voxel path
+// would remesh the whole result. The shells whose boxes meet are united exactly first (a Union does not care which way they overlap),
+// so the Part is the one solid it looks like. False, `m` unchanged, when it is one piece, a shell isn't closed or is inside out
+// (a cavity), or a Union fails: the caller's fallback then runs as before.
+bool joinOverlappingShells(Mesh& m, const BooleanSceneOptions& options, const std::atomic<bool>* cancel) {
+    constexpr size_t kMaxShells = 256; // (each overlap is a Union of its own: a scatter of hundreds is not an insert)
+    std::vector<Mesh> shells = splitIntoParts(m);
+    if (shells.size() < 2 || shells.size() > kMaxShells) return false;
+    auto meet = [](const AABB& a, const AABB& b) {
+        return a.min.x <= b.max.x && b.min.x <= a.max.x && a.min.y <= b.max.y && b.min.y <= a.max.y && a.min.z <= b.max.z &&
+               b.min.z <= a.max.z;
+    };
+    for (const Mesh& shell : shells)
+        if (!arrange::closedMesh(shell) || !(meshVolume(shell) > 0.0)) return false;
+    BooleanOptions o = options;
+    o.weld = true; // (one closed solid)
+    o.voxelFallback = false;
+    o.blend = 0.0;
+    o.firstClosed = false;
+    o.finish = false;
+    o.cancel = cancel;
+    std::vector<Mesh> solids; // the shells that meet are one each; these don't
+    std::vector<AABB> boxes;
+    bool joined = false;
+    for (Mesh& shell : shells) {
+        AABB b = shell.bounds();
+        for (bool again = true; again;) {
+            again = false;
+            for (size_t c = 0; c < solids.size(); ++c) {
+                if (!meet(boxes[c], b)) continue;
+                Mesh u;
+                std::string error;
+                if (!booleanExact(solids[c], shell, BooleanOp::Union, u, error, o)) return false;
+                b.expand(boxes[c]);
+                shell = std::move(u);
+                solids.erase(solids.begin() + std::ptrdiff_t(c));
+                boxes.erase(boxes.begin() + std::ptrdiff_t(c));
+                joined = again = true;
+                break;
+            }
+        }
+        solids.push_back(std::move(shell));
+        boxes.push_back(b);
+    }
+    if (!joined) return false; // (the shells are apart: nothing runs through anything)
+    bool colors = false, uvs = false;
+    for (const Mesh& s : solids) {
+        colors |= s.hasColors();
+        uvs |= s.hasUvs();
+    }
+    Mesh out;
+    for (const Mesh& s : solids) appendSideBySide(out, s, colors, uvs);
+    if (out.hasQuads()) out.quadPartners.resize(out.triangles.size(), Mesh::kNoQuad);
+    m = std::move(out);
+    return true;
+}
+
+bool selfCrossing(const std::string& why) { return why.find("runs through itself") != std::string::npos; }
 
 } // namespace
 
@@ -464,7 +529,27 @@ bool combineOperands(std::vector<BooleanOperand> operands, const BooleanSceneOpt
                 continue;
             }
         }
-        if (!booleanMeshes(current, cutter, opFor(step.mode), result, why, o, &last)) {
+        // Exact first. A Part that runs through itself (shells that overlap) is made one solid and the step runs again: the voxel path
+        // remeshes everything, so it is the last resort, not the answer to one piece that overlaps another.
+        BooleanSceneOptions exactOnly = o;
+        exactOnly.voxelFallback = false;
+        bool done = booleanMeshes(current, cutter, opFor(step.mode), result, why, exactOnly, &last);
+        if (!done && !last.cancelled && selfCrossing(why)) {
+            const bool a = joinOverlappingShells(current, options, options.cancel);
+            const bool b = joinOverlappingShells(cutter, options, options.cancel);
+            if (a || b) done = booleanMeshes(current, cutter, opFor(step.mode), result, why, exactOnly, &last);
+        }
+        if (!done && !last.cancelled && o.voxelFallback && why.find("leave") == std::string::npos) {
+            std::string voxelError;
+            if (booleanVoxel(current, cutter, opFor(step.mode), o.voxelResolution, result, voxelError, o.blend)) {
+                last.voxel = true;
+                last.exactError = why;
+                done = true;
+            } else {
+                why = voxelError + " (" + why + ")";
+            }
+        }
+        if (!done) {
             error = last.cancelled ? why : why + " (at " + at + ")";
             if (info) *info = last;
             return false;
