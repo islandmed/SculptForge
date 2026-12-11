@@ -107,7 +107,7 @@ What makes a run promotable (tools/release/staged_run.py, used by release.sh ste
 
 Before anything is published (release.yml `verify`, tools/release/verify_staged.py): the downloaded files are exactly
 those packages.yml's job `sums` recorded, each with the recorded SHA-256, and each has a GitHub artifact attestation
-(actions/attest-build-provenance in every build job) that `gh attestation verify` accepts for packages.yml, the
+(actions/attest-build-provenance in every build job, tried twice: Sigstore's transparency log sometimes answers HTTP 500, and a second failure fails the job) that `gh attestation verify` accepts for packages.yml, the
 commit that run built, that run and, promoted, its branch (`refs/heads/staging` or `refs/heads/main`) and a push. `publish` re-checks the checksums of the files it
 uploads. Any mismatch stops the release.
 

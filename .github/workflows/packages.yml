@@ -14,7 +14,8 @@ name: Packages
 # Integrity: the release promotes only artifacts of a successful run of THIS workflow triggered by a maintainer's push
 # to `staging` or `main` for the tagged commit or one with the same key (tools/release/staged_run.py, in release.yml and
 # scripts/release.sh; release.yml recomputes both keys from git). Every package gets a GitHub
-# artifact attestation (job permissions id-token/attestations: write, nothing else) and job sums records their SHA-256;
+# artifact attestation (job permissions id-token/attestations: write, nothing else; tried twice, since Sigstore's log answers
+# HTTP 500 now and then, and a second failure fails the job; a job reusing an earlier run builds and attests nothing) and job sums records their SHA-256;
 # release.yml checks both before publishing (tools/release/verify_staged.py). Artifacts are kept 14 days.
 # Compiler caches are restored here but saved only by branch runs (pushes to main or staging, maintainers' own
 # dispatches): never from a tag (a release that calls this builds from main's cache and writes nothing) and
@@ -193,7 +194,20 @@ jobs:
             build/*.AppImage
             build/*.AppImage.zsync
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.deb
+            build/*.tar.gz
+            build/*.AppImage
+            build/*.AppImage.zsync
+            build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.deb
@@ -255,7 +269,15 @@ jobs:
           name: flatpak-${{ matrix.arch }}
           path: dist/*.flatpak
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: dist/*.flatpak
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*.flatpak
 
@@ -356,7 +378,17 @@ jobs:
             build/*.rpm
             build/*.tar.gz
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.rpm
+            build/*.tar.gz
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.rpm
@@ -433,7 +465,17 @@ jobs:
             build/*.dmg
             build/*.mcpb
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.dmg
+            build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.dmg
@@ -702,7 +744,18 @@ jobs:
             build/*.zip
             build/*.mcpb
           retention-days: 14
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: |
+            build/*.exe
+            build/*.zip
+            build/*.mcpb
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             build/*.exe
@@ -754,7 +807,15 @@ jobs:
           ls -l wheelhouse
           n=$(ls wheelhouse/sculptforge-$v-cp31[234]-*.whl | wc -l | tr -d " ") # (BSD wc pads with spaces)
           [ "$n" = 3 ] || { echo "::error::expected 3 wheels of sculptforge $v, found $n"; exit 1; }
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true # Sigstore's transparency log answers HTTP 500 now and then: one more try below, and that one fails the job
+        with:
+          subject-path: wheelhouse/*.whl
+      - if: steps.attest.outcome == 'failure'
+        run: sleep 45
+      - if: steps.attest.outcome == 'failure'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: wheelhouse/*.whl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
