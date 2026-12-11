@@ -58,13 +58,15 @@ BrushToolSettings App::liveBrushSettings() const {
     s.pressureStrength = penStrength_;
     s.autoMask = autoMask_;
     s.accumulate = accumulate_;
+    s.inheritedAlpha = inheritedAlpha_;
     return s;
 }
 
 bool App::thumbnailLook(const std::string& key, BrushToolSettings& out) const {
     if (key == brushSettingsKey_) out = liveBrushSettings();
     else if (!brushSettings_.peek(key, out)) return false;
-    return hasAlphaLook(out);
+    // An alpha the brush only took over from the last one (a photo, a viewport capture) is not its own: the tile stays the clay ball.
+    return hasAlphaLook(out) && !out.alphaIsInherited();
 }
 
 ImTextureID App::brushThumbnail(int brushType) {
@@ -105,6 +107,7 @@ void App::regenerateRecipeThumbnail(const BrushRecipe& recipe) {
 void App::applyBrushSettings(const BrushToolSettings& in) {
     BrushToolSettings s = in;
     s.clamp();
+    inheritedAlpha_ = s.inheritedAlpha;
     radiusPx_ = s.radiusPx;
     strength_ = s.strength;
     focalShift_ = s.focal;
@@ -172,6 +175,8 @@ void App::syncBrushSettings() {
         next.alphaInvert = plain.alphaInvert;
         next.alphaOptions = plain.alphaOptions;
     }
+    // A brush not used yet strokes with the alpha on, but that alpha is not its own: its thumbnail keeps the plain ball.
+    if (firstUse) next.inheritedAlpha = hasAlphaLook(next) ? next.alphaIdentity() : std::string();
     if (firstUse) recipeAlpha(next); // a brush-pack brush starts with its own alpha (or none), not the last brush's
     if (firstUse) recipePenPressure(next);
     applyBrushSettings(next);
@@ -201,6 +206,7 @@ void App::recipeAlpha(BrushToolSettings& s) const {
         s.alphaPath.clear();
         s.alphaInvert = false;
         s.alphaOptions.tileX = s.alphaOptions.tileY = 1;
+        s.inheritedAlpha.clear(); // (the brush's own, whatever was on before)
     }
     s.alphaOptions.followStroke = r.alphaFollow;
     s.alphaOptions.angle = r.alphaAngle;
