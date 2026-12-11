@@ -1,19 +1,15 @@
 {
-  "version": "0.16.5",
+  "version": "0.16.6",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Fold any menu away, and make the menus smaller or larger",
-    "Voxel Remesh of merged, overlapping Parts gives one clean surface",
-    "Boolean Subtract and Intersect cut solid pockets, even with cutters half outside",
-    "Dissolve, Merge and Collapse in Polygon mode",
-    "Smaller brush tiles, more room for the model"
+    "Folded panels leave a thin edge grabber, so the model gets all the room",
+    "Duplicate Part is one undo step"
   ],
   "support": {
     "founding": {
       "taken": 28,
       "limit": 100
-    },
-    "member_requests_this_release": 2
+    }
   }
 }
