@@ -171,3 +171,43 @@ TEST(smooth_dab_cost_on_a_very_dense_mesh_stays_bounded) {
     std::fflush(stdout);
     CHECK(smooth < 400.0 + 20.0 * standard);
 }
+
+TEST(smooth_on_a_dense_thin_shell_does_not_push_one_layer_through_the_other) {
+    // Two spheres 0.012 and 0.02 apart (a shell of one to two grid cells' thickness, as Make Shell leaves): the dab's grid holds both
+    // layers in the same cells, and a vertex must not take the other layer's points for its neighbours (artist-qa: dark pinholes).
+    for (float thickness : {0.012f, 0.02f}) {
+        Mesh shell = makeIcosphere(7);
+        const Mesh inner = makeIcosphere(7, 1.0f - thickness);
+        const uint32_t outerCount = uint32_t(shell.positions.size());
+        for (const glm::vec3& q : inner.positions) shell.positions.push_back(q);
+        for (const glm::uvec3& t : inner.triangles) shell.triangles.push_back(glm::uvec3(t.x, t.z, t.y) + glm::uvec3(outerCount)); // (turned inside out)
+        shell.rebuildTopology();
+        shell.recomputeAllNormals();
+        Document d = makeDoc(std::move(shell));
+        const glm::vec3 centre(0.0f, 0.0f, 1.0f);
+        CHECK(d.sculptor.beginStroke(d.mesh, "Smooth"));
+        for (int k = 0; k < 8; ++k) {
+            DabParams p;
+            p.center = glm::normalize(centre + glm::vec3(0.02f * float(k % 3 - 1), 0.02f * float(k % 2), 0.0f));
+            p.viewDir = -p.center;
+            p.radius = 0.25f;
+            p.strength = 1.0f;
+            d.sculptor.dab(d.mesh, d.bvh, BrushType::Smooth, p, kNoSym);
+        }
+        d.undo.push(d.sculptor.endStroke());
+        float outerMin = 1e9f, innerMax = -1e9f;
+        double outerMean = 0.0, innerMean = 0.0, outerN = 0.0, innerN = 0.0;
+        for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+            if (glm::distance(glm::normalize(d.mesh.positions[v]), centre) > 0.2f) continue;
+            const float r = glm::length(d.mesh.positions[v]);
+            if (v < outerCount) outerMin = std::min(outerMin, r), outerMean += r, outerN += 1.0;
+            else innerMax = std::max(innerMax, r), innerMean += r, innerN += 1.0;
+        }
+        std::printf("thin shell %.3f: outer min %.4f (mean %.4f), inner max %.4f (mean %.4f)\n", thickness, outerMin,
+                    outerMean / std::max(outerN, 1.0), innerMax, innerMean / std::max(innerN, 1.0));
+        std::fflush(stdout);
+        CHECK(outerMin - innerMax > 0.7f * thickness);            // (the layers stay apart: no pinholes)
+        CHECK(std::abs(outerMean / outerN - 1.0) < 0.5 * thickness); // (and neither is carried toward the other)
+        CHECK(std::abs(innerMean / innerN - (1.0f - thickness)) < 0.5 * thickness);
+    }
+}

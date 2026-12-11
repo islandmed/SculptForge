@@ -2642,13 +2642,15 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                             }
                             for (int k = 0; k < 7; ++k) d[k] = 0.25f * s[k - std::ptrdiff_t(off)] + 0.5f * s[k] + 0.25f * s[k + off];
                             d[7] = 0.0f;
-                            if (axis == 2) { // (the last pass: the field the vertices read, the centre of the points and its weight)
+                            if (axis == 2) { // (the last pass: the field the vertices read: the centre of the points, its weight and mean normal)
                                 const float count = d[6];
                                 if (count > 1e-6f) {
                                     const float inv1 = 1.0f / count;
-                                    const float alike = std::sqrt(d[3] * d[3] + d[4] * d[4] + d[5] * d[5]) * inv1; // (1: the normals agree, 0: they cancel)
-                                    const float weight = std::clamp((alike - 0.5f) / 0.3f, 0.0f, 1.0f) * count;
-                                    d[0] *= inv1, d[1] *= inv1, d[2] *= inv1, d[3] = weight;
+                                    const float nx = d[3] * inv1, ny = d[4] * inv1, nz = d[5] * inv1;
+                                    const float alike = std::sqrt(nx * nx + ny * ny + nz * nz); // (1: the normals agree, 0: they cancel)
+                                    d[0] *= inv1, d[1] *= inv1, d[2] *= inv1;
+                                    d[3] = std::clamp((alike - 0.8f) / 0.15f, 0.0f, 1.0f) * count;
+                                    d[4] = nx, d[5] = ny, d[6] = nz;
                                 } else {
                                     d[3] = 0.0f;
                                 }
@@ -2674,7 +2676,10 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                     const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
                     const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
                     if (!(g[3] > 0.0f)) continue; // (no points, or normals that cancel: the two layers of a thin shell)
-                    const float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z) * g[3];
+                    // (a cell of the other layer of a shell, facing away from this vertex, is no neighbour of it)
+                    const float agree = g[4] * nv.x + g[5] * nv.y + g[6] * nv.z;
+                    if (!(agree > 0.25f)) continue;
+                    const float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z) * g[3] * agree;
                     sum += wt * glm::vec3(g[0], g[1], g[2]);
                     count += wt;
                 }
@@ -2683,7 +2688,8 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                     continue;
                 }
                 const glm::vec3 centre = origin + sum / count;
-                D[i] = nv * glm::dot(centre - P[i], nv);
+                // (no more than three quarters of a cell in a dab, about what a light mesh moves: a thin part is never carried through itself)
+                D[i] = nv * std::clamp(glm::dot(centre - P[i], nv), -0.75f * c, 0.75f * c);
             }
         }, 2048);
     };
