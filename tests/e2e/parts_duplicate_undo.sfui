@@ -1,0 +1,51 @@
+# e2e: Duplicate Part is an undo step. The Parts panel's Duplicate button (one Part, then several ticked ones) and the
+# row menu's Duplicate folder each take back with ONE Ctrl+Z (the Part count and the active Part as before), Ctrl+Shift+Z
+# brings the copies back.
+run new_sphere subdivisions=2
+click "Parts/Append"
+click "Cube"
+click "Parts/Append"
+click "Sphere"
+expect_value parts == 3
+run part_select index=0
+remember parts parts_before
+remember active_part active_before
+
+# One Part through the panel's button.
+click "Parts/Duplicate"
+expect_value parts == 4
+expect_value active_part == 1
+key ctrl+z
+expect_value parts == $parts_before
+expect_value active_part == $active_before
+key ctrl+shift+z
+expect_value parts == 4
+expect_value active_part == 1
+key ctrl+z
+expect_value parts == $parts_before
+expect_value active_part == $active_before
+
+# Several Parts (the command the ticked rows run), a folder: one step each.
+run part_duplicate indices=0,1,2
+expect_value parts == 6
+key ctrl+z
+expect_value parts == $parts_before
+expect_value active_part == $active_before
+key ctrl+shift+z
+expect_value parts == 6
+key ctrl+z
+expect_value parts == $parts_before
+run part_folder_new folder=Group index=1
+run part_set_folder folder=Group index=2
+run part_select index=0
+remember active_part active_before
+run part_duplicate folder=Group
+expect_value parts == 5
+key ctrl+z
+expect_value parts == $parts_before
+expect_value active_part == $active_before
+key ctrl+shift+z
+expect_value parts == 5
+key ctrl+z
+expect_value parts == $parts_before
+snapshot

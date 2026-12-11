@@ -415,7 +415,7 @@ int targetPart(const Document& doc, const Args& a) {
 }
 
 // A copy of Part `i` (layers, attributes and look) at list position `at`, made active; `folder` = the folder it goes into
-// (0: the source's own). Not an undo step, as Duplicate Part never was: Delete takes a copy away.
+// (0: the source's own). Not a step itself: part_duplicate pushes one for all its copies.
 int duplicateOnePart(Document& doc, int i, int at, uint32_t folder) {
     Mesh copy = doc.partMesh(i);
     const Part& from = doc.parts[size_t(i)];
@@ -1140,7 +1140,7 @@ void registerPartCommands(CommandRegistry& reg) {
     reg.add({"part_duplicate",
              "Copy a Part (with its layers and attributes) and make the copy active; the copy is numbered (Head -> "
              "Head.01, Head.02, ...) and sits right below it. `indices` copies several Parts at once; `folder` copies a "
-             "whole folder (its Parts, in the same order) into a new folder named after it. Not undoable (Delete takes a copy away).",
+             "whole folder (its Parts, in the same order) into a new folder named after it. One undo step, however many copies.",
              {indexParam, nameParam,
               {"indices", T::String, "Several Parts at once: their indices separated by commas (1,3,4).", false},
               {"folder", T::String, "A folder to copy with all its Parts into a new folder (Arm -> Arm 2).", false}},
@@ -1176,12 +1176,26 @@ void registerPartCommands(CommandRegistry& reg) {
                  }
                  int end = 0; // a folder's copies go below its last Part, together
                  for (uint32_t id : ids) end = std::max(end, doc.partIndex(id) + 1);
+                 const uint32_t returnTo = doc.activePartInfo().id;
                  int added = -1;
+                 std::vector<uint32_t> made;
                  for (uint32_t id : ids) {
                      const int i = doc.partIndex(id);
                      added = duplicateOnePart(doc, i, newFolder ? end : i + 1, newFolder);
+                     made.push_back(doc.parts[size_t(added)].id);
                      if (newFolder) ++end;
                  }
+                 auto step = std::make_shared<PartStep>(); // one step, in the last (active) copy's history: undo takes every copy and the new folder away
+                 step->id = made.back();
+                 step->at = added;
+                 step->returnTo = returnTo;
+                 made.pop_back();
+                 step->copies = std::move(made);
+                 step->folderId = newFolder;
+                 UndoRecord rec;
+                 rec.label = newFolder ? "Duplicate Folder" : ids.size() == 1 ? "Duplicate Part" : "Duplicate Parts";
+                 rec.part = std::move(step);
+                 doc.undo.push(std::move(rec));
                  if (ids.size() == 1) return {true, "Duplicated as " + doc.parts[size_t(added)].name};
                  return {true, "Duplicated " + std::to_string(ids.size()) + " Parts" + folderNote};
              }});
