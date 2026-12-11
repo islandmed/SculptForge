@@ -3548,7 +3548,7 @@ void App::drawShelfHandles() {
         if (r.w <= 0.0f || r.h <= 0.0f) continue;
         const bool sideEdge = k == kShelfLeft || k == kShelfRight;
         if (folded && !touchLayout()) { // on a mouse layout a folded shelf's handle is a chip that says what it does: [arrow  Show panel]
-            const float cw = std::min(ImGui::CalcTextSize(sideEdge ? tr("Show tools") : tr("Show panel")).x + 64.0f * s, shell_.canvas.w * 0.9f), ch = 36.0f * s;
+            const float cw = std::min(ImGui::CalcTextSize(sideEdge ? tr("Show tools") : tr("Show panel")).x + 56.0f * s, shell_.canvas.w * 0.9f), ch = 28.0f * s;
             if (sideEdge) r = {r.x + r.w * 0.5f < midX ? r.x : r.x + r.w - cw, r.y + (r.h - ch) * 0.5f, cw, ch};
             else r = {shell_.canvas.x + (shell_.canvas.w - cw) * 0.5f, k == kShelfTop ? r.y : r.y + r.h - ch, cw, ch};
         }
@@ -3609,8 +3609,10 @@ void App::drawShelfHandles() {
                                   : k == 3 ? (folded ? ICON_LC_CHEVRON_DOWN : ICON_LC_CHEVRON_UP)
                                            : ((onLeft == folded) ? ICON_LC_CHEVRON_RIGHT : ICON_LC_CHEVRON_LEFT);
             if (!touchLayout()) { // a solid accent handle with a light arrow and grip dots; folded: a chip that says what it does
-                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.9f), theme::rounding(9.0f * s));
-                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.95f), theme::rounding(7.0f * s));
+                const ImDrawFlags corners = !folded ? ImDrawFlags_RoundCornersAll : !sideEdge ? (k == kShelfTop ? ImDrawFlags_RoundCornersBottom : ImDrawFlags_RoundCornersTop)
+                                                                                           : onLeft ? ImDrawFlags_RoundCornersRight : ImDrawFlags_RoundCornersLeft; // (a folded chip hugs its edge)
+                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.9f), theme::rounding(9.0f * s), corners);
+                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.9f), theme::rounding(7.0f * s), corners);
                 const ImU32 ink = theme::u32(theme::textOnAccent);
                 const bool vertical = r.h > r.w;
                 const float cell = std::min(r.w, r.h);
@@ -3717,9 +3719,9 @@ void App::drawShelfHandles() {
             continue;
         const bool atRight = right != layout_.leftHanded; // (the side its tray lives on)
         const char* text = right ? tr("Show Tool panel") : tr("Show panel");
-        const float cw = std::min(ImGui::CalcTextSize(text).x + 64.0f * s, shell_.canvas.w * 0.9f), ch = 36.0f * s;
+        const float cw = std::min(ImGui::CalcTextSize(text).x + 56.0f * s, shell_.canvas.w * 0.9f), ch = 28.0f * s;
         const CanvasRect& c = shell_.canvas;
-        const CanvasRect r{atRight ? c.x + c.w - cw : c.x, c.y + (c.h - ch) * 0.5f + 52.0f * s, cw, ch}; // (under the rail's tab or chip)
+        const CanvasRect r{atRight ? c.x + c.w - cw : c.x, c.y + c.h * 0.5f + 44.0f * s, cw, ch}; // (just under the rail's tab; its chip is above)
         ImGui::SetNextWindowPos(ImVec2(r.x, r.y));
         ImGui::SetNextWindowSize(ImVec2(r.w, r.h));
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
@@ -3745,8 +3747,9 @@ void App::drawShelfHandles() {
                 else ui::HelpText("Show panel", nullptr, "Brings this panel back: click it, or drag it toward the middle of the model.", "Shell");
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const ImVec2 a(r.x, r.y), b(r.x + r.w, r.y + r.h);
-                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.9f), theme::rounding(9.0f * s));
-                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.95f), theme::rounding(7.0f * s));
+                const ImDrawFlags corners = atRight ? ImDrawFlags_RoundCornersLeft : ImDrawFlags_RoundCornersRight;
+                dl->AddRectFilled(ImVec2(a.x - 2.0f * s, a.y - 2.0f * s), ImVec2(b.x + 2.0f * s, b.y + 2.0f * s), theme::u32(theme::shellBg, 0.9f), theme::rounding(9.0f * s), corners);
+                dl->AddRectFilled(a, b, theme::u32(theme::accent, hot ? 1.0f : 0.9f), theme::rounding(7.0f * s), corners);
                 const ImU32 ink = theme::u32(theme::textOnAccent);
                 const float arrowX = atRight ? a.x : b.x - ch;
                 centredText(dl, fontIcons_, ImVec2(arrowX, a.y), ImVec2(arrowX + ch, b.y), ink, atRight ? ICON_LC_CHEVRON_LEFT : ICON_LC_CHEVRON_RIGHT);
