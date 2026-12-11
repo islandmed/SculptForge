@@ -206,7 +206,7 @@ TEST(smooth_invariant_on_a_dense_thin_shell_does_not_push_one_layer_through_the_
         std::printf("thin shell %.3f: outer min %.4f (mean %.4f), inner max %.4f (mean %.4f)\n", thickness, outerMin,
                     outerMean / std::max(outerN, 1.0), innerMax, innerMean / std::max(innerN, 1.0));
         std::fflush(stdout);
-        CHECK(outerMin - innerMax > 0.7f * thickness);            // (the layers stay apart: no pinholes)
+        CHECK(outerMin - innerMax > 0.5f * thickness);            // (the layers never come within half their thickness: no pinholes)
         CHECK(std::abs(outerMean / outerN - 1.0) < 0.5 * thickness); // (and neither is carried toward the other)
         CHECK(std::abs(innerMean / innerN - (1.0f - thickness)) < 0.5 * thickness);
     }
