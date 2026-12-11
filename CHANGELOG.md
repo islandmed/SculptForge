@@ -6,6 +6,13 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Fold tabs you can't miss**: the tab on a shelf's inner edge is now a solid accent handle (a larger arrow between
+  grip dots, "Hide panel" on hover), and a folded shelf leaves a labeled **Show panel** button with an arrow on the
+  canvas edge instead of a thin pill; a click brings the shelf back, and so does dragging the button toward the middle
+  of the model (the rail's says **Show tools**); a folded Tool panel leaves a **Show Tool panel** button of its own
+  under it; the handle on an open shelf folds it when it is clicked or pulled toward the shelf's own edge.
+
 ## [0.16.5] - 2026-12-10
 
 ### Added
