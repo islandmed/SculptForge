@@ -86,3 +86,11 @@ shot folded_compact
 click "##shelfhandle.right"
 wait_idle 10
 expect_value shelves_hidden == 0
+click "##rightdivider"
+wait_idle 10
+expect_value right_tray_open == 0
+expect "##trayshow.right"
+shot tray_folded_compact
+click "##trayshow.right"
+wait_idle 10
+expect_value right_tray_open == 1
