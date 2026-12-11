@@ -413,3 +413,33 @@ TEST(brush_settings_paint_blend_is_per_brush) {
     CHECK(other.paintBlend == 0);
     CHECK(store.switchBrush("builtin:Clay", "builtin:Paint", other).paintBlend == uint8_t(BlendMode::Multiply));
 }
+
+// A brush's alpha taken over from the brush before it is not its own (its thumbnail stays the clay ball): the mark is kept
+// and read back, goes away when the brush gets a different alpha, and old files have none.
+TEST(brush_settings_inherited_alpha_mark) {
+    BrushToolSettings s;
+    CHECK(s.toJson()["alpha_inherited"].isNull() && !s.alphaIsInherited()); // (nothing taken over writes nothing)
+    s.alphaName = "photo";
+    s.alphaPath = "/a/photo.png";
+    s.inheritedAlpha = s.alphaIdentity();
+    CHECK(s.alphaIsInherited());
+    BrushSettingsStore store;
+    store.store("custom:Slab", s);
+    BrushSettingsStore again;
+    again.applyJson(store.toJson());
+    BrushToolSettings got;
+    CHECK(again.savedFor("custom:Slab", got) && got.alphaIsInherited());
+    got.alphaName = "scales"; // an alpha of its own: shown
+    got.alphaPath.clear();
+    CHECK(!got.alphaIsInherited());
+    got.alphaName = "photo";
+    got.alphaPath = "/a/photo.png";
+    got.alphaInvert = true; // (the same file inverted is another look)
+    CHECK(!got.alphaIsInherited());
+    Json j;
+    std::string err;
+    CHECK(Json::parse(R"({"alpha":"photo","alpha_path":"/a/photo.png"})", j, err));
+    BrushToolSettings old;
+    old.applyJson(j);
+    CHECK(!old.alphaIsInherited());
+}

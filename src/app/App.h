@@ -4126,6 +4126,7 @@ private:
     // snapped to 45 degree steps on screen. Returns the point to draw towards.
     glm::vec2 constrainStroke(float x, float y);
     float smoothStrength_ = 0.5f; // Smooth's own Intensity (Shift+stroke, or the Smooth brush)
+    std::string inheritedAlpha_; // the live brush's alpha taken over from the brush before it (BrushToolSettings::inheritedAlpha)
     bool accumulate_ = true; // Brush > Accumulate (this brush's own, kept in BrushToolSettings; off: DabParams::accumulate)
     bool smoothKeepVolume_ = false; // Brush > Smooth keeps volume: a Taubin smooth instead of the plain one (#40)
     bool smoothGroupBorders_ = false; // Brush > Smooth face group borders only: straightens the borders (#81)

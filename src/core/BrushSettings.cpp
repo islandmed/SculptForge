@@ -53,6 +53,7 @@ Json BrushToolSettings::toJson() const {
     j.set("alpha", alphaName);
     if (!alphaPath.empty()) j.set("alpha_path", alphaPath);
     if (alphaInvert) j.set("alpha_invert", true);
+    if (!inheritedAlpha.empty()) j.set("alpha_inherited", inheritedAlpha); // (only when set: other entries stay as they were)
     const AlphaOptions& a = alphaOptions;
     j.set("alpha_follow_stroke", a.followStroke); // (always: the VDM brush's default is on)
     if (a.angle != 0.0f) j.set("alpha_angle", double(a.angle));
@@ -86,6 +87,7 @@ void BrushToolSettings::applyJson(const Json& j) {
         alphaPath = j["alpha_path"].isString() ? j["alpha_path"].asString() : std::string();
         alphaInvert = j["alpha_invert"].asBool(false);
     }
+    if (j["alpha_inherited"].isString()) inheritedAlpha = j["alpha_inherited"].asString();
     AlphaOptions& a = alphaOptions;
     a.followStroke = j["alpha_follow_stroke"].asBool(a.followStroke);
     readFloat(j, "alpha_angle", a.angle);
