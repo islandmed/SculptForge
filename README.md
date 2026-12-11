@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.5:</strong> every shelf folds away with one tap, and the menus take the size that suits your screen (<a href="https://sculptforge.app/guide/interface.md#fullscreen-hiding-panels-and-the-camera-notch">how it works</a>)
+  <strong>New in 0.16.6:</strong> fold every panel away and keep only a slim grabber on the window edge (<a href="https://sculptforge.app/guide/interface.md#fullscreen-hiding-panels-and-the-camera-notch">how it works</a>)
 </p>
 
 <p align="center">

@@ -6,12 +6,32 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.6] - 2026-12-11
+
 ### Added
 - **Fold tabs you can't miss**: the tab on a shelf's inner edge is now a solid accent handle (a larger arrow between
   grip dots, "Hide panel" on hover), and a folded shelf leaves a labeled **Show panel** button with an arrow on the
   canvas edge instead of a thin pill; a click brings the shelf back, and so does dragging the button toward the middle
   of the model (the rail's says **Show tools**); a folded Tool panel leaves a **Show Tool panel** button of its own
   under it; the handle on an open shelf folds it when it is clicked or pulled toward the shelf's own edge.
+
+### Changed
+- **Panel handles stay out of your way**: the handle of an open shelf or bar on either side is now a faint hairline on
+  the edge of the model, and a folded shelf or Tool panel leaves the same hairline; move the pointer to that edge and
+  a thin grabber (about 10 px, the panel's own colour a shade lighter, never your accent colour) fades in, and a click
+  or a pull toward the middle of the model brings the panel back. The first time you fold a panel the grabber stays up
+  for a moment to show where it is. No words are drawn on the model, and dragging a tray's edge no longer draws dashed
+  snap lines across the window (it still snaps).
+
+### Fixed
+- **Boolean** cutters stay out of your way while you work on the base: with Preview on, the cutter Parts (Subtract,
+  Intersect) are no longer drawn on top of the base when it is sculpted (the view used to switch to the raw Parts
+  while a heavy base was being edited, so big grey slabs covered the result), and Frame and orbiting turn about the
+  base's own bounds, not the cutters' (a cutter sticking out beyond the base pulled the view off it). Select a cutter,
+  or turn Preview off, and they show again.
+- **Duplicate Part** (the Parts panel, its row menu, **Duplicate folder**) is one undo step now: Ctrl+Z takes the copy
+  (or every copy of a several-Part or folder duplicate, and the new folder) away and puts the active Part back,
+  Ctrl+Shift+Z brings it back. Duplicate Part did not undo before.
 
 ## [0.16.5] - 2026-12-10
 
