@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -31,25 +32,37 @@ CHANGELOG = """# Changelog
 """
 
 
-def guard_notes(tag_files):
+def find_bash():
+    """A bash that understands the step's script: Git for Windows' on a Windows runner (PATH's bash.exe there can be WSL's)."""
+    for c in (r"C:\\Program Files\\Git\\bin\\bash.exe", r"C:\\Program Files\\Git\\usr\\bin\\bash.exe"):
+        if os.name == "nt" and os.path.exists(c):
+            return c
+    return shutil.which("bash")
+
+
+def guard_notes(bash, tag_files):
     """Run play.yml's "Release notes" step (the guard job: no secret) on a checkout of a tag holding CHANGELOG.md and tag_files
-    ({path: text}); returns (exit code, the notes the publish job would get or None)."""
+    ({path: text}); returns (exit code, the notes the publish job would get or None, the step's output)."""
     wf = (ROOT / ".github" / "workflows" / "play.yml").read_text(encoding="utf-8")
     step = re.search(r"- name: Release notes\n(?:.*\n)*?        run: \|\n((?:          .*\n|\n)+)", wf)
-    script = "\n".join(l[10:] for l in step.group(1).splitlines())
+    # (the runner's `python3` is this interpreter here: Windows has no python3 on PATH; slashes keep Git bash's paths whole)
+    script = "\n".join(l[10:] for l in step.group(1).splitlines()).replace("python3 -I", f'"{Path(sys.executable).as_posix()}" -I')
     tree = Path(tempfile.mkdtemp(prefix="play-guard."))
     (tree / "tools" / "android").mkdir(parents=True)
     shutil.copy(ROOT / "tools" / "android" / "fastlane_changelog.py", tree / "tools" / "android")
-    (tree / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    (tree / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8", newline="\n")
     for p, text in tag_files.items():
         (tree / p).parent.mkdir(parents=True, exist_ok=True)
-        (tree / p).write_text(text, encoding="utf-8")
-    env = dict(os.environ, TAG="v9.9.9", CODE="9009009", GITHUB_STEP_SUMMARY=str(tree / "summary.md"))
-    r = subprocess.run(["bash", "-c", script], cwd=tree, env=env, capture_output=True, text=True)
+        (tree / p).write_text(text, encoding="utf-8", newline="\n")
+    env = dict(os.environ, TAG="v9.9.9", CODE="9009009", GITHUB_STEP_SUMMARY=(tree / "summary.md").as_posix())
+    r = subprocess.run([bash, "-c", script], cwd=tree, env=env, capture_output=True, text=True, encoding="utf-8")
     out = tree / "play-notes" / "9009009.txt"
+    got = out.read_bytes().decode("utf-8") if out.exists() else None
+    log = r.stdout + r.stderr
     if r.returncode and os.environ.get("SF_TEST_VERBOSE"):
-        print(r.stdout, r.stderr)
-    return r.returncode, out.read_text(encoding="utf-8") if out.exists() else None
+        print(log)
+    shutil.rmtree(tree, ignore_errors=True)
+    return r.returncode, got, log
 
 
 def main():
@@ -82,14 +95,20 @@ def main():
         expect("lint names the line", "• Android" in str(e))
 
     notes = "fastlane/metadata/android/en-US/changelogs/9009009.txt"
-    rc, got = guard_notes({})
-    expect("tag without a notes file: generated", rc == 0 and got is not None and "• Member sign-in" in got and "Everything in SculptForge 9.9.9" in got)
-    rc, got = guard_notes({notes: "• Hand written note\n"})
-    expect("a file in the tag wins", rc == 0 and got == "• Hand written note\n")
-    rc, got = guard_notes({notes: ""})
-    expect("an empty file in the tag fails", rc != 0 and got is None)
-    rc, got = guard_notes({notes: "• Android\n• Fine\n"})
-    expect("a label-only line in the tag's file fails", rc != 0 and got is None)
+    bash = find_bash()
+    if bash is None:
+        print("android_fastlane_changelog: no bash, the guard step cases are skipped")
+    else:
+        rc, got, log = guard_notes(bash, {})
+        expect(f"tag without a notes file: generated ({log.strip()[-300:]})",
+               rc == 0 and got is not None and "• Member sign-in" in got and "Everything in SculptForge 9.9.9" in got)
+        rc, got, log = guard_notes(bash, {notes: "• Hand written note\n"})
+        expect(f"a file in the tag wins ({log.strip()[-300:]})", rc == 0 and got == "• Hand written note\n")
+        rc, got, log = guard_notes(bash, {notes: ""})
+        expect(f"an empty file in the tag fails ({log.strip()[-300:]})", rc != 0 and got is None and "is empty" in log)
+        rc, got, log = guard_notes(bash, {notes: "• Android\n• Fine\n"})
+        expect(f"a label-only line in the tag's file fails ({log.strip()[-300:]})",
+               rc != 0 and got is None and "no text after the label" in log)
 
     for f in fails:
         print("FAIL", f)
