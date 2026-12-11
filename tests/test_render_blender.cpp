@@ -152,8 +152,11 @@ TEST(render_blender_finds_installs_newest_first) {
     d.applications = (home / "no-apps").string();
     const std::vector<std::string> c = bl::candidatePaths(d);
     auto at = [&](const std::string& tail) {
-        for (size_t i = 0; i < c.size(); ++i)
-            if (c[i].find(tail) != std::string::npos) return int(i);
+        for (size_t i = 0; i < c.size(); ++i) {
+            std::string path = c[i];
+            std::replace(path.begin(), path.end(), '\\', '/'); // (Windows' separators)
+            if (path.find(tail) != std::string::npos) return int(i);
+        }
         return -1;
     };
     CHECK(at("blender-4.4.0") >= 0 && at("blender-4.4.0") < at("blender-4.2.1") && at("blender-4.2.1") < at("blender-3.6.5"));
