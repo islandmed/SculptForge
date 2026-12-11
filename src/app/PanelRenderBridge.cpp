@@ -968,7 +968,13 @@ void App::drawRenderBridgeOverlay() {
         ImGui::PopTextWrapPos();
     }
     if (ui.texture && ui.texW > 0 && ui.texH > 0) {
-        const float w = avail, h = std::min(w * float(ui.texH) / float(ui.texW), 480.0f * s);
+        // The picture takes what is left of the screen under it, less the rows of buttons below it, so the window stays on the
+        // display and Open in Image Editor, Show Folder and Save As are never pushed off the bottom (1440x900 at Normal size).
+        const ImGuiViewport* screen = ImGui::GetMainViewport();
+        const float below = 3.0f * (ImGui::GetFrameHeightWithSpacing() + 2.0f * s) + 2.0f * ImGui::GetTextLineHeightWithSpacing() +
+                            ImGui::GetStyle().WindowPadding.y + 12.0f * s;
+        const float room = screen->Pos.y + screen->Size.y - ImGui::GetCursorScreenPos().y - below;
+        const float w = avail, h = std::min({w * float(ui.texH) / float(ui.texW), 480.0f * s, std::max(room, 64.0f * s)});
         const float iw = h * float(ui.texW) / float(ui.texH);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (w - iw) * 0.5f);
         ImGui::Image(ImTextureID(uintptr_t(ui.texture)), ImVec2(iw, h));
