@@ -134,6 +134,14 @@ struct PartStep {
     // Part active before taking it away.
     std::vector<uint32_t> hid;
     uint32_t returnTo = 0;
+    // Duplicate Part of several Parts or a folder (part_duplicate): Part `id` is the last copy, the active one; the other
+    // copies are in `copies` (their ids; while undone, `moreStashed` holds them with their list positions) and
+    // `folderId` is the new folder (0 = none; `folder` and `folderAt` hold it while undone). One step takes them all.
+    std::vector<uint32_t> copies;
+    std::vector<std::pair<int, Part>> moreStashed;
+    uint32_t folderId = 0;
+    PartFolder folder;
+    int folderAt = 0;
 };
 
 // Extract's preview (core/ExtractMirror.h): Part `id`, made from the mask of Part `source` as it was at

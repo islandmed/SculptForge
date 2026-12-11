@@ -622,7 +622,7 @@ TEST(part_enclosing_finds_the_head_around_a_point) {
 
 // Duplicate Part for several Parts at once and for a whole folder (member requests: blocking out characters and
 // assemblies): the copies sit right below their sources, keep everything the one-Part copy keeps and survive a save and
-// load. (Duplicate Part is not an undo step, as before: Delete takes a copy away.)
+// load.
 TEST(part_duplicate_several_and_folder) {
     Document doc;
     CommandRegistry reg;
@@ -672,4 +672,57 @@ TEST(part_duplicate_several_and_folder) {
     CHECK(back.partCount() == 6 && back.partFolders.size() == 2);
     CHECK(back.parts[3].name == "EyeL.01" && back.parts[3].folder == back.partFolders[1].id);
     std::filesystem::remove(path);
+}
+
+// Duplicate Part, several Parts and a folder are each ONE undo step (redo too): undo leaves the scene exactly as it was
+// (Part count, ids, names, order, folders, the active Part); redo brings every copy back.
+TEST(part_duplicate_is_one_undo_step) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("Head")}}).ok);
+    for (const char* name : {"EyeL", "EyeR", "Hat"})
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}, {"name", std::string(name)}}).ok);
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("Eyes")}, {"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_set_folder", {{"folder", std::string("Eyes")}, {"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    // (Part id:name:folder in list order, the folders, the active Part's id: what "exactly as before" means)
+    auto scene = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += std::to_string(p.id) + ":" + p.name + ":" + std::to_string(p.folder) + ",";
+        s += "|";
+        for (const PartFolder& f : doc.partFolders) s += std::to_string(f.id) + ":" + f.name + ",";
+        return s + "|" + std::to_string(doc.activePartInfo().id);
+    };
+    const std::string start = scene();
+
+    struct Case {
+        const char* what;
+        Args args;
+        size_t parts;
+    };
+    const Case cases[] = {{"one Part", {{"index", 3.0}}, 5},
+                          {"three Parts", {{"indices", std::string("0,2,3")}}, 7},
+                          {"a folder", {{"folder", std::string("Eyes")}}, 6}};
+    for (const Case& c : cases) {
+        CHECK(reg.execute(doc, "part_duplicate", c.args).ok);
+        CHECK(doc.parts.size() == c.parts);
+        const std::string made = scene();
+        CHECK(made != start);
+        CHECK(reg.execute(doc, "undo").ok); // one Ctrl+Z
+        CHECK(scene() == start);
+        CHECK(reg.execute(doc, "redo").ok);
+        CHECK(scene() == made);
+        CHECK(reg.execute(doc, "undo").ok);
+        CHECK(scene() == start);
+    }
+
+    // The steps stack: duplicate twice, undo twice (redo brings back the newest undone one).
+    CHECK(reg.execute(doc, "part_duplicate", {{"index", 0.0}}).ok);
+    const std::string one = scene();
+    CHECK(reg.execute(doc, "part_duplicate", {{"folder", std::string("Eyes")}}).ok);
+    const std::string two = scene();
+    CHECK(reg.execute(doc, "undo").ok && scene() == one);
+    CHECK(reg.execute(doc, "undo").ok && scene() == start);
+    CHECK(reg.execute(doc, "redo").ok && scene() == one);
 }
