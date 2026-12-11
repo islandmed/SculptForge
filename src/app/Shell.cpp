@@ -3648,6 +3648,7 @@ void App::drawShelfHandles() {
             if (quiet) ImGui::PushItemFlag(ImGuiItemFlags_NoNav | ImGuiItemFlags_NoTabStop, true);
             const bool clicked = ImGui::InvisibleButton(folded ? kFoldedIds[k] : kShownIds[k], ImVec2(r.w, r.h));
             if (quiet) ImGui::PopItemFlag();
+            if (quiet) ui::NoHoverRing(ImGui::GetItemID()); // (the look's accent hover ring would put an orange frame on the quiet grabber)
             if (clicked) {
                 if (!folded && !layout_.handleHintSeen) grabberCueUntil_ = ImGui::GetTime() + 2.0; // (the first fold: the grabber stays up a moment, once)
                 setShelfHidden(k, !folded);
@@ -3810,6 +3811,7 @@ void App::drawShelfHandles() {
             ImGui::PushItemFlag(ImGuiItemFlags_NoNav | ImGuiItemFlags_NoTabStop, true); // (no keyboard focus ring on the grabber: nothing orange)
             bool back = ImGui::InvisibleButton(right ? "##trayshow.right" : "##trayshow.left", ImVec2(r.w, r.h));
             ImGui::PopItemFlag();
+            ui::NoHoverRing(ImGui::GetItemID());
             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.0f * s)) {
                 const float dx = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x;
                 if ((atRight ? -dx : dx) >= 20.0f * s) back = true;
