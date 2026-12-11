@@ -3,6 +3,7 @@
 #include "app/Theme.h"
 #include "app/NativeDialog.h"
 #include "app/LibraryBrowser.h"
+#include "app/ShellGeometry.h"
 
 #include "app/App.h"
 #include "app/Pickers.h"
@@ -43,10 +44,9 @@ namespace fs = std::filesystem;
 
 constexpr const char* kStarterFolder = "Starter meshes"; // the Tool tab's folder of core/StarterMeshes.h
 constexpr const char* kMannequinFolder = "Mannequins";   // ... and of core/Mannequins.h
-constexpr float kLabel = 22.0f;  // label under it
-constexpr float kGap = 8.0f;     // between tiles
-constexpr float kHeader = 26.0f; // tab row
-constexpr float kBottom = 10.0f; // below the tiles: the scrollbar's room
+constexpr float kLabel = shell::kLibraryLabel;   // label under it
+constexpr float kGap = 8.0f;                     // between tiles
+constexpr float kHeader = shell::kLibraryHeader; // tab row
 ImU32 kAccent() { return theme::ink(IM_COL32(240, 136, 46, 255)); } // (white in Monochrome)
 constexpr ImU32 kStripBg = IM_COL32(20, 20, 22, 250); // #141416 at 98%
 constexpr ImU32 kHeaderLine = IM_COL32(46, 46, 50, 255);
@@ -128,10 +128,7 @@ void SDLCALL onFolderChosen(void* userdata, const char* const* files, int) {
 
 } // namespace
 
-float LibraryBrowser::height(const UiLayout& layout, float scale) {
-    const float tile = std::clamp(layout.libraryTile, kLibraryTileMin, kLibraryTileMax);
-    return (kHeader + float(std::clamp(layout.libraryRows, 1, 4)) * (tile + kLabel + 4.0f) + kBottom) * scale;
-}
+float LibraryBrowser::height(const UiLayout& layout, float scale) { return libraryStripHeight(layout.libraryRows, layout.libraryTile) * scale; }
 
 void LibraryBrowser::show(LibraryTab tab) {
     open_ = true;
@@ -787,8 +784,6 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     // Right side: [Save now] on the QuickSave tab, filter, rows, open folder, fixes & suggestions, close. Narrow canvases
     // get icon-only buttons and a shorter filter first.
     const bool quickTab = place_.tab == LibraryTab::QuickSave;
-    const float rowsW = 4 * (ImGui::GetFrameHeight() + 2.0f);
-    const float closeW = ImGui::GetFrameHeight();
     const float right = origin.x + width;
     ImGui::SameLine();
     const float leftEnd = ImGui::GetCursorScreenPos().x;
@@ -805,11 +800,11 @@ void LibraryBrowser::drawHeader(App& app, float width) {
         const float feedbackW =
             buttonW(compactFeedback ? ICON_LC_MESSAGE_SQUARE_PLUS : ICON_LC_MESSAGE_SQUARE_PLUS "  Fixes & suggestions");
         const float sortW = buttonW("Sort: Recent") + 8.0f * scale;
-        return saveW + filterW + sortW + rowsW + folderW + feedbackW + 4 * 8.0f * scale;
+        return saveW + filterW + sortW + folderW + feedbackW + 3 * 8.0f * scale;
     };
-    // The close button is pinned to the right edge (#80: on a 720p screen the group ran past it and hid it); the
-    // rest gets what is left between the tabs and it, clipped if even the compact group doesn't fit.
-    const float groupRight = right - closeW - 8.0f * scale;
+    // The group gets what is left between the tabs and the right edge, clipped if even the compact group doesn't fit (no close
+    // button: the strip's edge toward the model closes it, owner 12-11; Esc and comma too).
+    const float groupRight = right;
     const float room = groupRight - leftEnd - 8.0f;
     if (room < groupW()) compact = true;
     // A shorter filter before an icon-only "Fixes & suggestions" (it is the startup screen's way to reach us).
@@ -828,24 +823,6 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     ui::HelpText("Filter", nullptr, "Show only the items whose names contain this text.", "Library");
     ImGui::SameLine(0, 8 * scale);
     SortMenu("lbsort", app.uiPrefs_.librarySort, false);
-    ImGui::SameLine(0, 8 * scale);
-    for (int r = 1; r <= 4; ++r) {
-        const bool on = app.layout_.libraryRows == r;
-        char label[16];
-        std::snprintf(label, sizeof label, "%d##lbrows", r);
-        const bool darkInk = on && theme::look.monochrome; // (a white fill takes dark text)
-        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::ColorConvertU32ToFloat4(kAccent()));
-        if (darkInk) { // (hovered or pressed it stays a light fill, so the dark text still reads)
-            ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, theme::accentHover);
-        }
-        if (ImGui::Button(label, ImVec2(ImGui::GetFrameHeight(), 0))) app.layout_.libraryRows = r;
-        if (darkInk) ImGui::PopStyleColor(3);
-        if (on) ImGui::PopStyleColor();
-        ui::HelpText("Rows", nullptr, "How many rows of thumbnails the Library shows (1-4).", "Library");
-        ImGui::SameLine(0, 2);
-    }
     ImGui::SameLine(0, 8 * scale);
     // The phone link (PanelPhone.cpp): scans, photos and splats from the phone land in the library's Captures.
     if (ImGui::Button(ICON_LC_SMARTPHONE "###From phone")) app.actions_.find("file.capture_phone")->run();
@@ -866,10 +843,6 @@ void LibraryBrowser::drawHeader(App& app, float width) {
     }
     ui::HelpAction(app, "help.feedback");
     ImGui::PopClipRect();
-    ImGui::SameLine();
-    ImGui::SetCursorScreenPos(ImVec2(right - closeW, origin.y));
-    if (ui::GlyphButton("##lbclose", ICON_LC_X, ImVec2(closeW, closeW))) open_ = false;
-    ui::HelpTextKey(app, "Close Library", "ui.library", "Hide the Library (comma toggles it; Esc closes it).", "Library");
 
     const float y = origin.y + kHeader * scale - 2.0f;
     dl->AddLine(ImVec2(origin.x - 8, y), ImVec2(right + 8, y), kHeaderLine, 1.0f);
@@ -945,7 +918,6 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
     if (place_.tab == LibraryTab::Packs) { // a list, not tiles (PanelPacks.cpp)
         app.drawPacksTab(float(rows) * (tileLogical + kLabel + 4.0f) * scale + 8.0f * scale);
         ImGui::End();
-        drawResizeHandle(app, wp, ws);
         return;
     }
 
@@ -1132,7 +1104,6 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
         }
     }
     ImGui::End();
-    drawResizeHandle(app, wp, ws);
 
     // A tile dragged out of the strip follows the cursor; releasing it over the canvas loads it.
     if (tileDrag_) {
@@ -1149,49 +1120,6 @@ void LibraryBrowser::draw(App& app, const CanvasRect& canvas) {
             activate(app, dragEntry_, (SDL_GetModState() & SDL_KMOD_SHIFT) != 0);
         pressing_ = tileDrag_ = false;
     }
-}
-
-// The strip's edge toward the canvas: drag it to make the thumbnails (and so the strip) bigger or smaller
-// (@factoberplay). A thin window of its own across the edge, so the canvas never takes the press as a stroke.
-void LibraryBrowser::drawResizeHandle(App& app, ImVec2 pos, ImVec2 size) {
-    UiLayout& layout = app.layout_;
-    const float scale = app.uiScale_, band = 8.0f * scale;
-    const float edge = layout.libraryBottom ? pos.y : pos.y + size.y;
-    ImGui::SetNextWindowPos(ImVec2(pos.x, edge - band * 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(size.x, band));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
-    const bool visible = ImGui::Begin("##lbresize", nullptr,
-                                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                          ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground |
-                                          ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav);
-    ImGui::PopStyleVar(2);
-    if (visible) {
-        ImGui::SetCursorScreenPos(ImVec2(pos.x, edge - band * 0.5f));
-        ImGui::InvisibleButton("Library size##lbresize", ImVec2(size.x, band));
-        const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
-        const ImGuiIO& io = ImGui::GetIO();
-        if (ImGui::IsItemActivated()) {
-            resizing_ = true;
-            resizeY_ = io.MouseClickedPos[ImGuiMouseButton_Left].y; // where the press was, not where the pointer is now
-            resizeTile_ = layout.libraryTile;
-        }
-        if (resizing_ && (active || ImGui::IsItemDeactivated())) { // (the release frame too: its motion counts)
-            // The strip's edge follows the pointer: the extra height goes to every row's thumbnails.
-            const float dy = (io.MousePos.y - resizeY_) * (layout.libraryBottom ? -1.0f : 1.0f);
-            layout.libraryTile = std::round(std::clamp(resizeTile_ + dy / scale / float(std::max(layout.libraryRows, 1)),
-                                                       kLibraryTileMin, kLibraryTileMax));
-        }
-        if (!active) resizing_ = false;
-        if (hovered || active) {
-            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-            const float w = 36.0f * scale, cx = pos.x + size.x * 0.5f;
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(cx - w * 0.5f, edge - 1.5f * scale), ImVec2(cx + w * 0.5f, edge + 1.5f * scale),
-                                                      active ? kAccent() : IM_COL32(120, 120, 128, 255), 2.0f * scale);
-        }
-        ui::HelpText("Library size", nullptr, "Drag to make the Library's thumbnails bigger or smaller.", "Library");
-    }
-    ImGui::End();
 }
 
 bool LibraryBrowser::takeDrop(App& app, float x, float y, const std::string& path) {

@@ -18,12 +18,15 @@ drag_item "##rightdivider" 100 0
 wait_idle 10
 expect_value right_tray_open == 0
 # the left shelf's column
-drag_item "##leftshelfgrip" 30 0
+drag_item "##edge.left" 30 0
 wait_idle 10
 expect_value left_shelf_stored == 128
-drag_item "##leftshelfgrip" 80 0
+drag_item "##edge.left" 80 0
 wait_idle 10
 expect_value left_shelf_stored == 168
-drag_item "##leftshelfgrip" -150 0
+drag_item "##edge.left" -90 0
 wait_idle 10
 expect_value left_shelf_stored == 0
+drag_item "##edge.left" -80 0           # (past its fold point: the column folds, keeping its width for next time)
+wait_idle 10
+expect_value shelves_hidden == 2

@@ -24,7 +24,7 @@ expect_value grabbers_shown == 1
 shot near_right
 hover_window 0.5 0.5
 wait_real 1
-click "##shelftab.left"
+click "##edge.left"
 wait_idle 10
 hover_window 0.5 0.5
 wait_real 1
@@ -35,15 +35,11 @@ shot all_folded_rest
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
 wait_idle 40
-drag_item "##shelfhandle.right" -60 0
+drag_item "##edge.right" -60 0
 wait_idle 10
 expect_value shelves_hidden == 11
-click "##menusizechip"
-wait_idle 10
-click "Compact##menu_size.compact"
+menu_size 85
 wait_idle 40
-key escape
-wait_idle 10
 hover_window 0.5 0.5
 wait_real 1
 expect_value fold_chips == 3

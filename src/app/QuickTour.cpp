@@ -42,8 +42,9 @@ constexpr TourSlide kSlides[] = {
      "The menus along the top are sorted by task: Sculpt, Paint, Mesh, View and Render. The right tray holds the Tool "
      "palette: Parts, Geometry, Remesh, Masking, Cut, Bake and more. Benches, the tabs under the menu bar (Ctrl+1 to "
      "Ctrl+5), switch the trays and shelves to a stage of your work, and a right-click opens the Quick Menu. Lost? "
-     "Press F3 and type what you are after in your own words. On a tablet or phone a tray opens as a sheet along the "
-     "bottom.",
+     "Press F3 and type what you are after in your own words. Every shelf, tray and the Library has a thin line on its "
+     "edge toward the model: click it to open or close the panel, drag it to resize. On a tablet or phone a tray opens "
+     "as a sheet along the bottom.",
      nullptr, "ui.command_palette"},
     {"remesh", "Voxel and Quad Remesh", "images/quick-tour/02-voxel.jpg",
      "Voxel Remesh is the fast one for blocking out: pull shapes far out or merge pieces, then rebuild one even surface "

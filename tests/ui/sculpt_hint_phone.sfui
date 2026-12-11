@@ -1,5 +1,5 @@
 # The second hint (owner 12-10, "again the first time a sculpt starts on a phone, never nagging"): on a new phone install the first bubble
-# ("Tap to show the tools") goes after 20 s; the first stroke after that says "Swipe in from the edge to show the tools" once, saved,
+# ("Tap to show the tools") goes after 20 s; the first stroke after that says it once more, saved,
 # and never again. A person who opens a shelf themselves never sees it.
 run new_sphere subdivisions=3
 touch_display 1080 2400 300 fresh

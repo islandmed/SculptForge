@@ -42,10 +42,19 @@ inline float automaticUiScale(float displayScale, float pixelDensity, float wind
     return s > 0.0f && std::isfinite(s) ? s : 1.0f;
 }
 
+// Automatic on a desktop also follows the display's class (ebarranco's 720 / 1080 / 2K / 4K, 12-11): `logicalShortSide` is the
+// display's short side in pixels over the scale above (a 4K panel at the system's 100 % is 2160; at 150 %, 1440). A 720p/768p
+// screen gets the compact arrangement, 1080p the standard one, larger classes a larger one. Touch layouts keep touchUiScale.
+inline float displayClassFactor(float logicalShortSide) {
+    if (!(logicalShortSide > 0.0f) || !std::isfinite(logicalShortSide)) return 1.0f; // (unknown: as before)
+    return logicalShortSide <= 800.0f ? 0.85f : logicalShortSide <= 1200.0f ? 1.0f : logicalShortSide <= 1600.0f ? 1.1f
+           : logicalShortSide <= 2400.0f ? 1.5f : 2.0f;
+}
+
 // The scales Preferences offers: 70 % (a 4K or 5K monitor at its native resolution, the system scaling the UI too large;
 // Fenix 11-22) to 300 %. Below 70 % the 10.5 px captions fall under 8 px and stop reading.
 constexpr float kMinUiScale = 0.7f, kMaxUiScale = 3.0f;
-// Menu size (Preferences > Interface, the Aa chip): a 70-130 % multiplier on the scale above, a phone's at most 110 % (it is already at
+// Menu size (Preferences > Interface): a 70-130 % multiplier on the scale above, a phone's at most 110 % (it is already at
 // 300 % and the model would be left a sliver). The result may pass kMaxUiScale by this much.
 constexpr int kMenuSizeMin = 70, kMenuSizeMax = 130, kMenuSizePhoneMax = 110, kMenuSizeCompact = 85, kMenuSizeNormal = 100, kMenuSizeLarge = 120;
 constexpr float kMaxMenuScale = kMaxUiScale * 1.3f;

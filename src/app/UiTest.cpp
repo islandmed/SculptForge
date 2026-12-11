@@ -468,7 +468,7 @@
 //                            tray_sheet (a tray is a bottom sheet: upright narrow window), canvas_height_pct, canvas_height
 //   home_indicator PX | off  the shell keeps PX window px clear at the bottom (the iPad's home indicator; the device reads it itself)
 //   recovery_card            the Welcome back card (after a crash) with made-up details and a picture of the view; its buttons touch no files
-//   safe_area L T R B        window px the system covers (camera cut-out, bars, gesture area); `safe_area off` clears them
+//   safe_area L T R B [GL GR] window px the system covers (camera cut-out, bars, gesture area; GL GR: Android's Back-swipe margins); `safe_area off` clears them
 //   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
 //   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
 //   expect_value dismiss_controls / dismiss_reachable / dismiss_min_px / dismiss_outside_px (the dismiss controls drawn now, how many lie whole in the window, the smallest side
@@ -501,7 +501,7 @@
 //   expect_value controller_connected (gamepads the app opened), controller_buttons (buttons bound),
 //                            controller_held (buttons whose press ran an action and are still down)
 //   start_view               the camera as a fresh start has it, then the first frame's fit into the view (a phone's narrow one)
-//   ui_scale PERCENT | auto  Preferences > Interface > UI scale (applied live, #87); display_scale PERCENT: the display's
+//   ui_scale PERCENT | auto  Preferences > Interface > UI scale (applied live, #87); menu_size PERCENT: its Menu size (0 = Normal); display_scale PERCENT: the display's
 //                            content scale changes, with SDL's event (Windows DPI, another monitor); touch_display W H PERCENT [fresh] | off (fresh: the right tray starts folded away, as on a new install): an Android screen of W x H px at that density (Automatic takes the touch path); pixel_density PERCENT: the window's pixel density (Retina; expect_value font_density, glyph_texels: x100); logical_width W: the display scale that makes the window W logical px wide (#105)
 //   expect_value reset_backup_file (1 when ui.reset-backup.json exists), ui_state_hash (layout, shortcuts, radial menus and panel windows in use: remember it, reset, undo, compare), saved_layout (1 after Save my layout)
 //   expect_value ui_scale (percent built now), font_height (default font, px), frame_height, panel_width (right
@@ -1815,17 +1815,41 @@ double Demo::query(const std::string& name, bool& known) const {
         const ImVec2 d = ImGui::GetIO().DisplaySize;
         return 100.0 * double(app_.shell_.canvas.w) * double(app_.shell_.canvas.h) / std::max(1.0, double(d.x) * double(d.y));
     }
-    if (name == "shelf_tabs" || name == "shelf_tab_min_px" || name == "shelf_tab_long_px") { // the collapse tabs and folded-shelf pills on screen: how many, the smallest across, the smallest along (px)
+    if (name == "shelf_tabs" || name == "shelf_tab_min_px" || name == "shelf_tab_long_px") { // the shelves' edge lines: how many, the smallest press zone across, the shortest along (px)
         int n = 0;
         double minShort = 1e9, minLong = 1e9;
-        for (int k = 0; k < 4; ++k)
-            for (const CanvasRect* r : {&app_.shell_.shelfTab[k], &app_.shell_.shelfHandle[k]})
-                if (r->w > 0.0f && r->h > 0.0f) {
-                    ++n;
-                    minShort = std::min(minShort, double(std::min(r->w, r->h)));
-                    minLong = std::min(minLong, double(std::max(r->w, r->h)));
-                }
+        for (int id = kEdgeTopShelf; id <= kEdgeBottomShelf; ++id) // (the shelves' lines)
+            if (const EdgeSlot& e = app_.shell_.edge[id]; e.present) {
+                ++n;
+                minShort = std::min(minShort, double(e.side < 2 ? e.hit.w : e.hit.h));
+                minLong = std::min(minLong, double(e.side < 2 ? e.hit.h : e.hit.w));
+            }
         return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
+    }
+    { // edge.<name>.present / .open / .dotted / .x / .y / .w / .h (the line, window px) / .hit_x / .hit_y / .hit_w / .hit_h / .u / .v (the zone's middle as a window fraction)
+        static const char* const kNames[] = {"top", "left", "right", "bottom", "lefttray", "righttray", "library"};
+        if (name.rfind("edge.", 0) == 0) {
+            const size_t dot = name.find('.', 5);
+            const std::string which = name.substr(5, dot == std::string::npos ? std::string::npos : dot - 5), field = dot == std::string::npos ? "present" : name.substr(dot + 1);
+            for (int id = 0; id < kEdgeCount; ++id)
+                if (which == kNames[id]) {
+                    const EdgeSlot& e = app_.shell_.edge[id];
+                    const ImVec2 d = ImGui::GetIO().DisplaySize;
+                    if (field == "present") return e.present ? 1.0 : 0.0;
+                    if (field == "open") return e.open ? 1.0 : 0.0;
+                    if (field == "dotted") return e.dotted ? 1.0 : 0.0;
+                    if (field == "x") return e.line.x;
+                    if (field == "y") return e.line.y;
+                    if (field == "w") return e.line.w;
+                    if (field == "h") return e.line.h;
+                    if (field == "hit_x") return e.hit.x;
+                    if (field == "hit_y") return e.hit.y;
+                    if (field == "hit_w") return e.hit.w;
+                    if (field == "hit_h") return e.hit.h;
+                    if (field == "u") return double(e.hit.x + e.hit.w * 0.5f) / std::max(1.0f, d.x);
+                    if (field == "v") return double(e.hit.y + e.hit.h * 0.5f) / std::max(1.0f, d.y);
+                }
+        }
     }
     if (name == "fold_chips" || name == "fold_chip_reach_px" || name == "fold_chip_overlaps") { // the folded-edge chips drawn last frame: how many, the deepest reach into the model (logical px), pairs that overlap
         const std::vector<CanvasRect>& cs = app_.foldChips_;
@@ -1848,9 +1872,9 @@ double Demo::query(const std::string& name, bool& known) const {
                : name == "canvas_edge_top_v"   ? double(c.y + in) / std::max(1, wh)
                                                : double(c.y + c.h - in) / std::max(1, wh);
     }
-    if (name == "grabbers_shown") { // folded-edge grabbers drawn now (visible above half)
+    if (name == "grabbers_shown") { // edge lines drawn hot now (under the pointer, held, or the first-fold cue)
         int n = 0;
-        for (int i = 0; i < 6; ++i) n += app_.grabberDrawn_[i] && app_.grabberShow_[i] > 0.5f ? 1 : 0;
+        for (const App::EdgeLook& l : app_.edgeLook_) n += l.drawn ? 1 : 0;
         return double(n);
     }
     if (name == "menu_size") return double(app_.menuSizePct());
@@ -2326,6 +2350,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "picker_tile") // the brush / stroke / alpha picker tiles' edge, logical px
         return double(shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(app_.uiScale_, 0.01f)));
     if (name == "library_tile") return double(app_.layout_.libraryTile);
+    if (name == "library_rows") return double(app_.layout_.libraryRows);
     if (name == "timeline_height") return std::round(double(app_.timelineStripH_ / std::max(app_.uiScale_, 0.01f)));
     // The style's minimum window height in unscaled px (32): switching looks must not scale it again each time.
     if (name == "ui_scale") return std::round(double(app_.uiScale_) * 100.0); // percent, as built now (#87)
@@ -3141,7 +3166,7 @@ enum class StepVerb { None,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
-    AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
+    AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
@@ -3210,6 +3235,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"ai_client", StepVerb::AiClient}, {"deck_message", StepVerb::DeckMessage},
         {"phone_upload", StepVerb::PhoneUpload}, {"phone_face", StepVerb::PhoneUpload}, {"phone_request", StepVerb::PhoneUpload},
         {"ui_scale", StepVerb::UiScale},
+        {"menu_size", StepVerb::MenuSize},
         {"display_scale", StepVerb::DisplayScale},
         {"touch_display", StepVerb::TouchDisplay},
         {"pixel_density", StepVerb::PixelDensity},
@@ -3343,9 +3369,11 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(1)) return false;
         const bool off = w[1] == "off";
         if (!off && !need(4)) return false;
-        run([this, off, l = num(1, 0), t = num(2, 0), r = num(3, 0), b = num(4, 0)] {
+        run([this, off, l = num(1, 0), t = num(2, 0), r = num(3, 0), b = num(4, 0), gl = w.size() > 5 ? num(5, 0) : 0.0f,
+             gr = w.size() > 6 ? num(6, 0) : 0.0f] {
             app_.safeInsetsTest_ = !off;
             app_.safeInsetsTestValue_ = off ? App::SafeInsets{} : App::SafeInsets{l, t, r, b};
+            app_.gestureInsetsTestValue_ = off ? App::SafeInsets{} : App::SafeInsets{gl, 0.0f, gr, 0.0f}; // (Android's Back-swipe margins)
         });
         wait(0.2f);
         return true;
@@ -5011,6 +5039,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.uiPrefs_.uiScale = v; // a test's ui.json stays as the Classic golden has it: classic_defaults.sfui)
             app_.requestUiScale();
         });
+        wait(0.2f);
+        break;
+    }
+    case StepVerb::MenuSize: { // menu_size 85 | 0: Preferences > Interface > Menu size (Compact 85, Normal 100 or 0, Large 120)
+        if (!need(1)) return false;
+        run([this, v = int(num(1, 0))] { app_.setMenuSize(v); });
         wait(0.2f);
         break;
     }
