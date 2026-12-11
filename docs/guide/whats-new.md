@@ -16,6 +16,9 @@ line: Smooth used to do less and less as a mesh got denser, so Intensity 100 bar
 action: guide:sculpting.md#smooths-own-intensity
 ```
 
+- **Insert on the model** can mask the original and leave the new piece free, and **Append** can put the Gizmo's pivot
+  on the inserted piece. *Requested by a member*
+
 ## Version 0.16.6
 
 ```features
