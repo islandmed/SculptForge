@@ -1284,6 +1284,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     target_compile_options(sculptforge_tests_no_payment_links PRIVATE /utf-8)
   endif()
   add_test(NAME no_payment_links COMMAND sculptforge_tests_no_payment_links)
+  add_test(NAME sdl_cocoa_pen COMMAND ${CMAKE_COMMAND} -DSF_SRC=${CMAKE_CURRENT_SOURCE_DIR}
+           -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/sdl-cocoa-pen -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/sdl_cocoa_pen.cmake)
   add_test(NAME build_stamp COMMAND ${CMAKE_COMMAND} -DSF_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildStamp.cmake
            -DSF_WORK=${CMAKE_CURRENT_BINARY_DIR}/test-tmp/build-stamp -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/build_stamp_test.cmake)
   if(SCULPTFORGE_BUILD_APP) # the binary reports the version, plus "dev <commit>" only when this is a dev build
