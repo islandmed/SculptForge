@@ -3639,7 +3639,7 @@ void App::drawShelfHandles() {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-        const bool open = ImGui::Begin(kWindows[k], nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        const bool open = ImGui::Begin(kWindows[k], nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | (touchLayout() ? 0 : ImGuiWindowFlags_NoNav)); // (a mouse grabber never takes keyboard focus: no orange focus ring)
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
         if (open) {
@@ -3802,7 +3802,7 @@ void App::drawShelfHandles() {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 0));
-        const bool open = ImGui::Begin(right ? "##TrayShowRight" : "##TrayShowLeft", nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        const bool open = ImGui::Begin(right ? "##TrayShowRight" : "##TrayShowLeft", nullptr, kShellFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav);
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(3);
         if (open) {
