@@ -55,10 +55,11 @@ def guard_notes(bash, tag_files):
         (tree / p).parent.mkdir(parents=True, exist_ok=True)
         (tree / p).write_text(text, encoding="utf-8", newline="\n")
     env = dict(os.environ, TAG="v9.9.9", CODE="9009009", GITHUB_STEP_SUMMARY=(tree / "summary.md").as_posix())
-    r = subprocess.run([bash, "-c", script], cwd=tree, env=env, capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run([bash, "-c", script], cwd=tree, env=env, capture_output=True)
     out = tree / "play-notes" / "9009009.txt"
     got = out.read_bytes().decode("utf-8") if out.exists() else None
-    log = r.stdout + r.stderr
+    # (bytes: `python -I` ignores PYTHONUTF8, so a Windows console codepage prints the bullet as one byte)
+    log = (r.stdout + r.stderr).decode("utf-8", errors="replace")
     if r.returncode and os.environ.get("SF_TEST_VERBOSE"):
         print(log)
     shutil.rmtree(tree, ignore_errors=True)
