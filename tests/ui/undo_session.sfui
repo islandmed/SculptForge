@@ -90,7 +90,7 @@ expect_value parts == 2
 expect_value timeline_steps == 0
 snapshot
 stroke 0.40 0.40 0.60 0.60
-expect_value timeline_steps == 1
+expect_value timeline_steps == 2 # (the copy's own history: Duplicate Part, then the stroke)
 run part_select index=0
 expect_value timeline_steps == $steps0
 snapshot
@@ -98,13 +98,13 @@ stroke 0.30 0.50 0.50 0.55
 key ctrl+z
 expect_value moved == 0
 run part_select index=1
-expect_value timeline_steps == 1
+expect_value timeline_steps == 2
 snapshot
 key ctrl+z
 expect_value moved > 0
-expect_value timeline_cursor == 0
-key ctrl+shift+z
 expect_value timeline_cursor == 1
+key ctrl+shift+z
+expect_value timeline_cursor == 2
 run part_select index=0
 key ctrl+z
 expect_value timeline_cursor == $steps0-1
