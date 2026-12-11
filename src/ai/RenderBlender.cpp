@@ -297,7 +297,7 @@ bool readJobFile(const std::string& path, std::string& bytes, std::string& error
     BY_HANDLE_FILE_INFORMATION info{};
     const bool plain = GetFileInformationByHandle(h, &info) &&
                        !(info.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE));
-    const unsigned long long size = (unsigned long long(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
+    const unsigned long long size = (static_cast<unsigned long long>(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
     if (!plain || size > maxBytes) {
         CloseHandle(h);
         return (error = plain ? "The render file is too large: " + path : "Not a plain file (refused): " + path, false);
@@ -646,9 +646,9 @@ void FrameStrip::start(std::vector<std::string> frames, std::string dir, std::st
                 const double k = double(side) / longSide, pixels = double(full.width) * double(full.height) * k * k;
                 if (pixels > budget) side = std::max(96, int(double(side) * std::sqrt(budget / pixels)));
             }
-            auto small = std::make_shared<const Image>(full.downscaled(side));
+            auto preview = std::make_shared<const Image>(full.downscaled(side));
             std::lock_guard lock(mutex_);
-            previews_[i] = std::move(small);
+            previews_[i] = std::move(preview);
         }
         running_.store(false);
     });

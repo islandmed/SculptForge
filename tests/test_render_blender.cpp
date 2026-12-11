@@ -72,7 +72,17 @@ void clearJobDir() {
 #ifdef SF_TEST_DATA_DIR
 std::string fakeBlender(const char* name = "fake_blender") { return (fs::path(SF_TEST_DATA_DIR) / "render_bridge" / name).string(); }
 fs::path scriptFile() { return fs::path(SF_TEST_DATA_DIR) / ".." / ".." / "src" / "ai" / "blender" / "sf_render.py"; }
+// The stand-in is a Python script; Windows refuses a script as Blender by design (only a .exe runs), so those runs are POSIX only
+// (the pure pieces above them run everywhere).
 bool canRunFake() {
+#if defined(_WIN32)
+    return false;
+#else
+    return !ai::findOnPath("python3").empty();
+#endif
+}
+// sf_render.py's plain-Python checks run wherever a Python is.
+bool canRunPython() {
 #if defined(_WIN32)
     return !ai::findOnPath("python").empty();
 #else
@@ -240,7 +250,7 @@ TEST(render_blender_script_is_ours) {
 
 #ifdef SF_TEST_DATA_DIR
 TEST(render_blender_script_checks_in_plain_python) {
-    if (!canRunFake()) {
+    if (!canRunPython()) {
         std::printf("  render_blender_script_checks_in_plain_python: skipped (no Python 3)\n");
         return;
     }
