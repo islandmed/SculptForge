@@ -17,6 +17,7 @@
 #include "core/UndoBatch.h"
 #include "io/ObjIO.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -924,6 +925,25 @@ TEST(boolean_invariant_vertices_in_first_use_order) {
 
 // The view's orbit and Frame bounds (member report 12-10): the cutters of a Boolean (Subtract, Intersect) don't count; Adds
 // do (they are in the result); a cutter that sticks out beyond the base never moves the bounds or the Frame sphere.
+// Two far cutters, one of them picked to work on: only that one counts; the other stays out of the bounds (the base's own
+// with the picked cutter's reach added, never the whole spread).
+TEST(boolean_cutters_bounds_with_one_cutter_picked) {
+    Document doc;
+    doc.setMesh(makeCube(4), "Base");
+    doc.addPart(moved(makeCube(2, 1.0f), {5.0f, 0.0f, 0.0f}), "East", false);
+    doc.addPart(moved(makeCube(2, 1.0f), {-9.0f, 0.0f, 0.0f}), "West", false);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("East")}, {"mode", std::string("subtract")}}).ok);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("West")}, {"mode", std::string("subtract")}}).ok);
+    std::vector<int> skip = booleanCutterParts(doc);
+    CHECK(skip.size() == 2);
+    const AABB base = doc.visibleBounds(skip); // (no cutter picked: the base's own)
+    CHECK(base.min.x > -2.0f && base.max.x < 2.0f);
+    skip.erase(std::remove(skip.begin(), skip.end(), 1), skip.end()); // East picked
+    const AABB east = doc.visibleBounds(skip);
+    CHECK(east.max.x > 5.0f && east.min.x > -2.0f); // (West stays out)
+}
+
 TEST(boolean_cutters_left_out_of_view_bounds) {
     Document doc;
     doc.setMesh(makeCube(4), "Base");

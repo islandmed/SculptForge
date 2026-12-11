@@ -32,3 +32,31 @@ expect_value scene_max_x < 1.5
 click "Preview##boolean"
 expect_value boolean_cutters_hidden == 0
 expect_value scene_max_x > 3
+
+# Two cutters: the one selected counts, the other stays out (a far cutter must not stretch Frame or the orbit while its
+# neighbour is picked; _wacom, 0.16.6 follow-up). Preview back on first.
+click "Preview##boolean"
+run part_append type=cube size=1.0
+run center_on_origin
+run transform translate=-9,0,0
+run part_boolean mode=subtract
+wait_value boolean_preview > 0 30
+run part_select index=0
+expect_value boolean_parts == 3
+expect_value boolean_cutters_hidden == 2
+expect_value scene_max_x < 1.5
+expect_value scene_min_x > -1.5
+run part_select index=1
+expect_value boolean_cutters_hidden == 1
+expect_value scene_max_x > 3
+expect_value scene_min_x > -1.5
+key f
+expect_value camera_target_x > 0.5
+shot east_cutter_active
+run part_select index=2
+expect_value boolean_cutters_hidden == 1
+expect_value scene_min_x < -6
+expect_value scene_max_x < 1.5
+shot west_cutter_active
+run part_select index=0
+expect_value scene_min_x > -1.5
