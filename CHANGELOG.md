@@ -6,6 +6,82 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.5] - 2026-12-10
+
+### Added
+- **Dissolve** (Tool > Polygon, `poly_op op=dissolve`): the selected edges go and the faces on both sides become one;
+  a whole selected edge loop merges the strip it ran through, and the points left with only two edges go with it, so a
+  quad mesh stays quads. A merged face with more than four sides is cut into quads (and one triangle for an odd
+  count). Open borders, UV seams, edges between a hidden and a shown face and edges that would leave a face with a
+  hole are left alone and counted in the status line. One undo step; face groups, UVs, creases, paint and mask carry
+  over.
+- **Merge** and **Collapse** (Tool > Polygon, `poly_op op=merge` / `op=collapse`) for points, edges and faces: Merge
+  welds all the selected points into one point at their centre, Collapse shrinks each connected group (every selected
+  edge, every run of selected faces) to its own centre. Faces left with fewer than three corners go; a weld that would
+  double an edge or pinch the model is refused with the reason. The merged point takes the average mask and paint.
+- **Gizmo axes in Polygon mode**: with a selection, the Transform gizmo's axes follow the selection's average normal
+  (Y along it) for points, edges and faces, so Move, Scale and Rotate work along an angled or curved surface. The
+  **World** and **Surface** buttons in Tool > Transform > Pivot switch it (Surface is the default in Polygon mode;
+  saved with the project). Alt+click on the model still places a surface frame as before.
+- **Auto Face group** (Tool > Polygon, `poly_op auto_group=true`): one checkbox that gives the faces every Polygon
+  operation makes (Extrude walls, Inset rim, Bevel faces, Span band) one new face group of their own, the same way for
+  all of them; the per-operation Rim group and New face group boxes are then on. Off by default, saved in the
+  preferences.
+- **Collapse tabs**: each shelf (tool strip, left shelf, right rail, brush row) shows a finger-sized tab on its inner
+  edge, on every platform and layout; a tap folds the shelf, and its pill on the canvas edge brings it back. The
+  choice is kept on this device. On a phone or a tablet held upright the left and right shelves open over the model
+  instead of pushing it aside, so it never jumps. A new install on a phone starts with the left shelf and right rail
+  folded (held sideways: all four shelves) and shows "Tap to show the tools" once.
+- **Menu size** (Preferences > Interface, the Aa chip, the search): a 70-130 % multiplier on the UI scale (a phone's
+  top is 110 %), Compact / Normal / Large presets, a slider applied when it is let go and Reset; saved in the
+  preferences (menuSize, written only when it is not 100 %). The tabs and pills of every shelf use the accent colour;
+  the left shelf's pill carries a brush, the right rail's a hand and the tray's a panel, so they are told apart at a
+  glance; no pill or tab covers the History strip's buttons.
+- **Drag-resize snaps**: a tray's width (Compact 240 or Full 480 logical px), a bottom sheet's height (Compact 154 or
+  Full, UiLayout sheetStep, written only when Compact) and the left shelf's width (default, middle or widest) snap on
+  release; below Compact a tray or sheet folds. The grips are five dots, dashed lines mark the snap points while
+  dragging.
+- **Fold animation, edge swipe and the second hint**: a shelf, tray or sheet folding or opening eases over 0.16 s
+  (UiPrefs reduceMotion off; a window resize or a drag is not animated); on a touch layout a finger landing within 14
+  logical px of the window's side and sliding 24 px inward opens the side shelf folded there (a tap on the pill is
+  unchanged); the first stroke on a phone with the tools folded shows "Swipe in from the edge to show the tools" for
+  six seconds, once (UiLayout sculptHintSeen, written only when set; a person who folded or opened a shelf themselves
+  never sees it).
+
+### Changed
+- **Boolean** on Parts the exact method can't run on (the voxel fallback): a Part that is damaged (a point at infinity
+  or not a number) or far too big or too far away for a voxel grid now stops with "the voxel grid would be too big"
+  instead of working with wrong cell counts.
+- **Brush tiles**: the brush, stroke, alpha, material and mask-brush pickers' tiles are 56 px (48 px on a 360 px
+  phone), down from 64, so a picker's six columns fit a 360 px phone with the sixth clear of the scrollbar. The bottom
+  shelf's tile size (Preferences > Interface > Shelf tiles) is unchanged.
+- **Touch layouts (Android tablets and phones)**: on a new install the right tray starts folded away; its edge is a
+  handle (30 px wide on a tablet held sideways; on a phone or an upright tablet a pill with an arrow floats over the
+  canvas edge, so no width is lost) that opens it, a palette asked for from the menu bar opens it, and the layout
+  keeps the choice. A layout saved before keeps its tray as it was.
+- **Tool sheet on an upright tablet or phone**: the bottom sheet that holds the right tray now puts its palettes in a
+  centred block at most 420 px wide instead of stretching every button across the screen.
+- **Command line**: `sculptforge --portable-selftest` also writes its report to the file named by the
+  `SF_SELFTEST_OUT` environment variable, for scripts that cannot read the Windows program's output (it has no
+  console).
+
+### Fixed
+- **Quick tour** on a phone: after the waiting bar's Next, **Show me** on the next stop opened the palette over the
+  bar; the bar now stays on top, so Back to the tour is always in reach.
+- **Boolean** Subtract and Intersect on Parts the exact method can't run on (the result is made with the voxel
+  fallback): a Part that sticks out of the other's bounding box, for example cubes cut into the side of a shirt, took
+  away only a thin skin around its edges instead of its whole volume; Subtract now removes what overlaps and Intersect
+  keeps it.
+- A Part drawn see-through with X-Ray no longer counts as the model: a left-drag (mouse or pen) that starts on it
+  turns the view again instead of waiting for a stroke, and a rotation that starts on it never moves the orbit pivot
+  onto it (the pivot stays on the active Part seen through it). With Lock camera on (Shift+L), a rotation that starts
+  over any Part that isn't the active one counts as the background too, so a reference model can stay visible without
+  shifting the pivot. Requested by arkfromgd, _wacom and Fenix.
+- **Voxel Remesh** of a Part made by merging Parts whose shells overlap (a shoulder pushed into a chest, a duplicate
+  nudged a little, then Merge down) leaves far fewer pits, pepper-like specks and holes along the crossings: the union
+  of the overlapping volumes is the solid, so the result is one closed surface, with or without Keep Face Groups, at
+  any Resolution (a faint ripple of under a voxel can remain where two surfaces cross at a shallow angle).
+
 ## [0.16.4] - 2026-12-09
 
 ### Added
