@@ -2298,6 +2298,11 @@ private:
     std::vector<int> tubeSelectedPoints() const;            // the selected points of the active Tube Part, sorted (may be empty)
     void tubeToggleSelect(int point);                       // Shift+click: in or out of the selection
     void tubeClearSelection();
+    void tubeSetSelection(std::vector<int> points);        // exactly these points of the active Tube Part (empty: none)
+    void tubeKeepOnSurface(TubeShape& s, const std::vector<int>& which); // Keep on surface: these points onto the surface
+    void tubeSelectInLasso();                              // Ctrl+Shift+drag: the points inside the loop
+    void tubeSelectByStep(bool grow);                      // the selection one point wider / narrower along the curve
+    void tubeSelectPart(uint32_t id, const char* why);     // Edit curve / Edit source: that Part becomes the active one
     // The Transform gizmo on a Tube or Curve Part edits its points (the selected ones, or all), not the mesh, so the
     // Part stays editable: begin at the press (false: not a Tube Part, or its mesh no longer fits its points), apply the
     // drag's transform (positions about the pivot; scale changes the radii too), end as one undo step.
@@ -2308,6 +2313,9 @@ private:
     bool tubeGizmoPivot(glm::vec3& out) const; // the selection's centre (all points when none is selected)
     bool tubeDraw_ = false;
     bool tubePoints_ = false;      // Draw Tube places points: each click adds one to the curve being built
+    bool tubeKeepSnapped_ = false; // curve points stay on the surface of the other Parts as they are moved
+    float tubeThickEdit_ = -1.0f;  // the Thickness slider while held (a factor on the selected points' radii), else -1
+    bool tubeLockView_ = false;    // ... and a drag places the point where it is let go (off: a drag turns the view, a click places)
     uint32_t tubePolyPart_ = 0;    // ... the Part those clicks extend (its id; 0: the next click starts a new one)
     std::vector<int> tubeMultiSel_; // points selected with Shift+click (with tubeSelected_), of the Part tubeSelPart_
     uint32_t tubeSelPart_ = 0;
@@ -2451,6 +2459,8 @@ private:
         bool resize = false;
         bool select = false;        // Shift held: let go without moving toggles the point's selection
         bool placing = false;       // Points style: a click adds a point where the button is let go
+        bool lasso = false;         // Ctrl+Shift+drag: a loop that selects the points inside it
+        std::vector<ImVec2> path;   // ... its outline on screen
         TubeShape start, preview; // the curve when the drag began, and now
         Mesh before;
         glm::vec3 grab{0.0f};

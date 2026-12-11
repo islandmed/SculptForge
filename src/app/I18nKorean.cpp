@@ -7965,6 +7965,27 @@ constexpr Entry kKorean[] = {
      "SculptForge 멤버십"},
     {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
      "%s를 통해 SculptForge 멤버십으로 계속 이용해 보세요. 멤버는 다음에 만들 기능에 투표할 수도 있어요. 해당 계정 설정에서 언제든지 관리하거나 취소할 수 있어요."},
+    // --- Tube / curve polish ---
+    {"%s is repeated along %s as %s. This Part is the %s: edit the curve or the source, the result follows.", "%s이(가) %s을(를) 따라 %s(으)로 반복됩니다. 이 파트는 %s입니다: 커브나 원본을 편집하면 결과도 함께 변경됩니다."},
+    {"A curve's points stay on the surface of the other visible Parts while you move them (the gizmo and a dragged dot). Off: they go where you put them.", "커브의 점을 이동할 때(기즈모 및 드래그한 점) 표시된 다른 파트의 표면에 유지됩니다. 끔: 놓은 위치로 이동합니다."},
+    {"Add the point on each side of the selected ones.", "선택한 점 양옆의 점을 선택에 추가합니다."},
+    {"Click to place points one by one: each click adds a point to the curve being built, on the model where Snap to surfaces finds it. Drag to turn the view between points (Lock view off). Enter, Next line, Esc or Draw Tube off ends the line; the next click starts a new one.", "클릭하여 점을 하나씩 배치합니다: 클릭할 때마다 표면에 스냅으로 찾은 모델 위치에 그리는 중인 커브의 점이 추가됩니다. 점 사이에서 드래그하면 뷰를 회전합니다(뷰 잠금 끔). Enter, 다음 선, Esc 또는 튜브 그리기를 끄면 선이 끝나며, 다음 클릭으로 새 선을 시작합니다."},
+    {"Edit the curve", "커브 편집"},
+    {"Edit the source", "원본 편집"},
+    {"Edit the source Part", "원본 파트 편집"},
+    {"Keep on surface", "표면에 유지"},
+    {"Lock view", "뷰 잠금"},
+    {"Points: a drag places the point where you let go and the view stays still. Off (the default): a click places a point and a drag turns the view, so you can go round the model while you place points.", "점: 드래그하면 손을 뗀 위치에 점이 배치되고 뷰는 고정됩니다. 끔(기본값): 클릭하면 점이 배치되고 드래그하면 뷰가 회전하므로 모델을 둘러보며 점을 배치할 수 있습니다."},
+    {"Scales the radius of the selected points by one factor (every point when none is selected), so the differences between them stay. Shift+click or Ctrl+Shift+drag a loop selects several.", "선택한 점의 반경을 같은 배율로 조절하여(선택한 점이 없으면 전체 점) 점 간 차이를 유지합니다. Shift+클릭 또는 Ctrl+Shift+드래그로 둘러싸 여러 점을 선택합니다."},
+    {"Select all", "모두 선택"},
+    {"Select every point of this curve or tube (orange). Ctrl+Shift+drag a loop around dots selects those.", "이 커브 또는 튜브의 모든 점(주황색)을 선택합니다. 점 주위를 Ctrl+Shift+드래그로 둘러싸면 해당 점을 선택합니다."},
+    {"Select the Part being repeated so you can sculpt it. The copies along the curve follow the source while you edit it; come back to the curve from the source's Tube panel.", "반복되는 파트를 선택해 스컬핑할 수 있습니다. 편집하는 동안 커브를 따른 복제본이 원본을 따라 바뀌며, 원본의 튜브 패널에서 커브로 돌아올 수 있습니다."},
+    {"Select the result", "결과 선택"},
+    {"Take the outer points off the selection (a run of points gets two shorter).", "바깥쪽 점을 선택에서 제외합니다(연속된 점이 두 개 짧아집니다)."},
+    {"Thickness of all x%.2f", "전체 두께 x%.2f"},
+    {"Thickness of selected x%.2f", "선택 두께 x%.2f"},
+    {"result", "결과"},
+    {"source", "원본"},
 };
 
 } // namespace

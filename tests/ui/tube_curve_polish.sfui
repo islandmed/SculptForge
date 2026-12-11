@@ -1,0 +1,81 @@
+# Tube/curve polish (Tool > Tube): Points style turns the view on a drag and places on a click (Lock view brings back the
+# old drag-to-place), Select all / Grow / Shrink on a curve's points, a Ctrl+Shift loop, Thickness for several points
+# (one undo step), and Keep on surface. Requested by _wacom on Discord.
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+click "Tube/Curve"
+click "Tube/Straight"
+action tube.style_points
+click "Tube/Draw Tube"
+expect_value tube_lock_view == 0
+view_drag 0.40 0.35 0.40 0.35
+view_drag 0.50 0.30 0.50 0.30
+view_drag 0.58 0.42 0.58 0.42
+view_drag 0.50 0.55 0.50 0.55
+view_drag 0.62 0.62 0.62 0.62
+expect_value tube_points == 5
+# A drag turns the view and adds no point.
+remember camera_yaw yaw0
+view_drag 0.20 0.80 0.45 0.80
+expect_value camera_yaw != $yaw0
+expect_value tube_points == 5
+# A click still places one.
+view_drag 0.70 0.70 0.70 0.70
+expect_value tube_points == 6
+# Lock view: a drag places the point where it is let go and the view stays.
+action tube.lock_view
+expect_value tube_lock_view == 1
+remember camera_yaw yaw1
+view_drag 0.20 0.80 0.45 0.80
+expect_value camera_yaw == $yaw1
+expect_value tube_points == 7
+action tube.lock_view
+key enter
+click "Tube/Draw Tube"
+expect_value tube_draw == 0
+# Select all, Shrink and Grow along the curve.
+action tube.select_all
+expect_value tube_selected_count == 7
+action tube.select_shrink
+expect_value tube_selected_count == 7
+drag_tube_point 3 0 0
+expect_value tube_selected_count == 1
+action tube.select_grow
+expect_value tube_selected_count == 3
+action tube.select_grow
+expect_value tube_selected_count == 5
+action tube.select_shrink
+expect_value tube_selected_count == 3
+action tube.select_shrink
+expect_value tube_selected_count == 1
+action tube.select_shrink
+expect_value tube_selected_count == 0
+# Thickness: every selected point's radius by one factor, one undo step.
+action tube.select_all
+remember tube_last_radius_x1000 r0
+drag_item "Tube/##tubethickall" 60 0
+wait 0.2
+expect_value tube_last_radius_x1000 != $r0
+expect_status "Tube thickness"
+shot thickness
+key ctrl+z
+expect_value tube_last_radius_x1000 == $r0
+# Keep on surface is a toggle (off at first).
+action tube.keep_snapped
+action tube.keep_snapped
+# Freehand: the curve just drawn is the active Part, so a Shape change acts on it at once and Repeat along curve is on the
+# panel (it used to stay unselected until it was picked in Parts).
+run part_select index=0
+expect_value tube_curve == 0
+click "Tube/Curve"
+click "Tube/Draw Tube"
+expect_value tube_draw == 1
+action tube.style_freehand
+drag_path 0.30 0.40 0.55 0.20 0.80 0.45 1.05 0.25 1.30 0.50 S=1.2
+wait 0.2
+expect_value tube_curve == 1
+expect_value active_part == 1
+expect_text "Repeat a Part along the curve"
+click "Tube/Square"
+expect_value tube_profile == 1

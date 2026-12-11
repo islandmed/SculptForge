@@ -229,6 +229,27 @@ TEST(tube_parse_points) {
     CHECK(!parseTubePoints("  ", 0.1f, p, err));
 }
 
+TEST(tube_set_point_radius_scale_keeps_differences) {
+    const auto near = [](float a, float b) { return std::abs(a - b) <= 1e-5f * std::max(1.0f, std::abs(b)); };
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.2 2,0,0,0.4 3,0,0,0.2")}, {"radius", 0.1}}).ok);
+    doc.selectPart(1);
+    const TubeShape before = doc.mesh.tube;
+    // Several selected points: only those scale, each by the same factor, so the differences between them stay.
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", std::string("1 2")}, {"radius_scale", 2.0}}).ok);
+    const auto& p = doc.mesh.tube.points;
+    CHECK(near(p[0].radius, before.points[0].radius) && near(p[3].radius, before.points[3].radius));
+    CHECK(near(p[1].radius, 2.0f * before.points[1].radius) && near(p[2].radius, 2.0f * before.points[2].radius));
+    CHECK(near(p[2].radius / p[1].radius, before.points[2].radius / before.points[1].radius));
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && near(doc.mesh.tube.points[1].radius, before.points[1].radius));
+    // No indices: the whole tube, as tube_set's radius_scale does.
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 0.5}}).ok);
+    for (size_t i = 0; i < before.points.size(); ++i) CHECK(near(doc.mesh.tube.points[i].radius, 0.5f * before.points[i].radius));
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("1 9")}, {"radius_scale", 2.0}}).ok);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("1")}, {"radius_scale", 0.0}}).ok);
+}
+
 TEST(tube_commands_and_undo) {
     Document doc;
     CommandRegistry reg;

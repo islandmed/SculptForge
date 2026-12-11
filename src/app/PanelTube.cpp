@@ -94,7 +94,11 @@ void App::registerTubeUiActions() {
         "Drag to draw: the stroke becomes the tube or curve, smoothed and simplified into points.");
     add("tube.style_points", "Points", [this] { tubePoints_ = true; }, nullptr, [this] { return tubePoints_; },
         "Click to place points one by one: each click adds a point to the curve being built, on the model where Snap "
-        "to surfaces finds it. Enter, Next line, Esc or Draw Tube off ends the line; the next click starts a new one.");
+        "to surfaces finds it. Drag to turn the view between points (Lock view off). Enter, Next line, Esc or Draw Tube off "
+        "ends the line; the next click starts a new one.");
+    add("tube.lock_view", "Lock view", [this] { tubeLockView_ = !tubeLockView_; }, nullptr, [this] { return tubeLockView_; },
+        "Points: a drag places the point where you let go and the view stays still. Off (the default): a click places a "
+        "point and a drag turns the view, so you can go round the model while you place points.");
     add("tube.next_line", "Next line", [this] { tubeFinishLine("Next line"); }, [this] { return tubePolyPart_ != 0; }, nullptr,
         "End the curve being built: the next click starts a new one (Enter does the same).");
     const auto line = [this](bool straight) {
@@ -112,6 +116,20 @@ void App::registerTubeUiActions() {
         "Straight spans between the points with sharp corners, a polyline (for new tubes and curves, and the active "
         "one). Switching keeps the points.",
         "tube_set");
+    add("tube.keep_snapped", "Keep on surface", [this] { tubeKeepSnapped_ = !tubeKeepSnapped_; }, nullptr,
+        [this] { return tubeKeepSnapped_; },
+        "A curve's points stay on the surface of the other visible Parts while you move them (the gizmo and a dragged dot). "
+        "Off: they go where you put them.");
+    add("tube.select_all", "Select all", [this] {
+            std::vector<int> all;
+            for (size_t i = 0; i < doc_.mesh.tube.points.size(); ++i) all.push_back(int(i));
+            tubeSetSelection(all);
+        },
+        [this] { return tubeActive(); }, nullptr, "Select every point of this curve or tube (orange). Ctrl+Shift+drag a loop around dots selects those.");
+    add("tube.select_grow", "Grow", [this] { tubeSelectByStep(true); }, [this] { return tubeSelection() >= 0; }, nullptr,
+        "Add the point on each side of the selected ones.");
+    add("tube.select_shrink", "Shrink", [this] { tubeSelectByStep(false); }, [this] { return tubeSelection() >= 0; }, nullptr,
+        "Take the outer points off the selection (a run of points gets two shorter).");
     add("tube.snap_points", "Snap points to surface",
         [this] {
             Args a;
@@ -341,6 +359,7 @@ void App::drawTubeContents() {
     ImGui::TextDisabled("%s", tr("Draw"));
     ImGui::SameLine();
     ui::Segmented(*this, {"tube.style_freehand", "tube.style_points"});
+    if (tubePoints_) ui::ActionButton(*this, "tube.lock_view", ImVec2(full, 0));
     if (tubeDraw_ && tubePoints_ && tubePolyPart_ != 0) ui::ActionButton(*this, "tube.next_line", ImVec2(full, 0));
     tray::GroupLabel(*this, "Stroke");
     ImGui::SetNextItemWidth(full);
@@ -385,6 +404,29 @@ void App::drawTubeContents() {
     ui::Segmented(*this, {"tube.line_smooth", "tube.line_straight"});
     if (!tubeActive()) drawCurveBrushControls(full);
     if (!tubeActive()) {
+        const Part& me = doc_.activePartInfo();
+        int result = me.repeat.curve ? doc_.activePart : -1; // the Repeat result this Part is, or is the source of
+        for (int i = 0; i < doc_.partCount() && result < 0; ++i)
+            if (doc_.parts[size_t(i)].repeat.curve && doc_.parts[size_t(i)].repeat.source == me.id) result = i;
+        const int curve = result >= 0 ? doc_.partIndex(doc_.parts[size_t(result)].repeat.curve) : -1;
+        const int source = result >= 0 ? doc_.partIndex(doc_.parts[size_t(result)].repeat.source) : -1;
+        if (curve >= 0 && source >= 0) { // the three Parts are one click apart
+            tray::GroupLabel(*this, "Repeat along curve");
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled(tr("%s is repeated along %s as %s. This Part is the %s: edit the curve or the source, the result follows."),
+                                doc_.parts[size_t(source)].name.c_str(), doc_.parts[size_t(curve)].name.c_str(),
+                                doc_.parts[size_t(result)].name.c_str(), result == doc_.activePart ? tr("result") : tr("source"));
+            ImGui::PopTextWrapPos();
+            const float half = (full - style.ItemSpacing.x) * 0.5f;
+            if (ImGui::Button(tr("Edit the curve"), ImVec2(half, 0))) tubeSelectPart(doc_.parts[size_t(curve)].id, "repeat curve");
+            ImGui::SameLine();
+            ImGui::BeginDisabled(source == doc_.activePart);
+            if (ImGui::Button(tr("Edit the source"), ImVec2(-1, 0))) tubeSelectPart(doc_.parts[size_t(source)].id, "repeat source");
+            ImGui::EndDisabled();
+            ImGui::BeginDisabled(result == doc_.activePart);
+            if (ImGui::Button(tr("Select the result"), ImVec2(full, 0))) tubeSelectPart(doc_.parts[size_t(result)].id, "repeat result");
+            ImGui::EndDisabled();
+        }
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextDisabled("%s", tr("Select a Tube Part to edit its points."));
         ImGui::PopTextWrapPos();
@@ -413,6 +455,61 @@ void App::drawTubeContents() {
             tubeRadiusEdit_ = -1.0f;
         }
     }
+    {   // Selecting points: all, wider, narrower (a loop with Ctrl+Shift+drag)
+        const float third = (full - 2.0f * style.ItemSpacing.x) / 3.0f;
+        ui::ActionButton(*this, "tube.select_all", ImVec2(third, 0));
+        ImGui::SameLine();
+        ui::ActionButton(*this, "tube.select_grow", ImVec2(third, 0));
+        ImGui::SameLine();
+        ui::ActionButton(*this, "tube.select_shrink", ImVec2(-1, 0));
+    }
+    if (selectedPoints.size() != 1) { // Thickness: the selected points' radii (all of them with none selected), as one factor
+        const bool all = selectedPoints.empty();
+        float k = tubeThickEdit_ > 0.0f ? tubeThickEdit_ : 1.0f;
+        ImGui::SetNextItemWidth(full);
+        if (ui::SliderInside("##tubethickall", &k, 0.1f, 4.0f, all ? tr("Thickness of all x%.2f") : tr("Thickness of selected x%.2f"),
+                             ImGuiSliderFlags_Logarithmic)) {
+            tubeThickEdit_ = k;
+            if (!tubeLookEditing_ && tubeMatchesMesh(doc_.mesh)) {
+                tubeLookBefore_ = doc_.mesh;
+                tubeLookEditing_ = true;
+            }
+            if (tubeLookEditing_) { // (the sweep as it will be, coarse while the slider is held)
+                TubeShape s = tubeLookBefore_.tube;
+                const std::vector<int> which = all ? std::vector<int>() : selectedPoints;
+                for (size_t i = 0; i < s.points.size(); ++i)
+                    if (all || std::binary_search(which.begin(), which.end(), int(i))) s.points[i].radius = std::max(s.points[i].radius * k, 1e-5f);
+                if (tubeValidate(s).empty()) {
+                    Mesh m = tubeMesh(s, kTubePreviewTriangles);
+                    if (m.triangleCount() > 0) {
+                        doc_.mesh = std::move(m);
+                        doc_.mesh.topologyDirty = true;
+                        doc_.bvhDirty = true;
+                    }
+                }
+            }
+        }
+        if (ImGui::IsItemDeactivated() && tubeThickEdit_ > 0.0f) {
+            const float factor = tubeThickEdit_;
+            tubeThickEdit_ = -1.0f;
+            if (tubeLookEditing_) {
+                doc_.mesh = std::move(tubeLookBefore_);
+                tubeLookBefore_ = {};
+                tubeLookEditing_ = false;
+                doc_.mesh.topologyDirty = true;
+                doc_.bvhDirty = true;
+            }
+            if (std::abs(factor - 1.0f) > 1e-4f) {
+                Args a{{"radius_scale", double(factor)}};
+                if (!all) a["indices"] = indicesText(selectedPoints);
+                runCommand("tube_set_point", a);
+            }
+        }
+        ui::HelpText("Thickness", nullptr,
+                     "Scales the radius of the selected points by one factor (every point when none is selected), so the differences "
+                     "between them stay. Shift+click or Ctrl+Shift+drag a loop selects several.",
+                     kTubePath);
+    }
     {   // Resample: exactly this many evenly spaced points along the curve (one undo step when let go)
         float n = tubeResampleEdit_ > 0.0f ? tubeResampleEdit_ : float(t.points.size());
         ImGui::SetNextItemWidth(full);
@@ -439,6 +536,7 @@ void App::drawTubeContents() {
     ImGui::SameLine();
     ui::ActionButton(*this, "tube.fit", ImVec2(-1, 0));
     ui::ActionButton(*this, "tube.snap_points", ImVec2(full, 0));
+    ui::ActionButton(*this, "tube.keep_snapped", ImVec2(full, 0));
     ui::ActionButton(*this, "tube.cut", ImVec2(full, 0));
     if (!t.curve && doc_.activePartInfo().boolean == PartBoolean::Subtract && boolPreview_ && boolPreview_->shown.mesh && boolPreview_->shown.voxel) {
         ImGui::PushTextWrapPos(0.0f);
@@ -468,6 +566,13 @@ void App::drawTubeContents() {
                      "The Part whose copies are laid along the curve: a chain link, a bead, a scale. Its longest side "
                      "follows the curve.",
                      kTubePath);
+        ImGui::BeginDisabled(picked < 0);
+        if (ImGui::Button(tr("Edit the source Part"), ImVec2(full, 0))) tubeSelectPart(tubeRepeatPart_, "repeat source");
+        ImGui::EndDisabled();
+        ui::HelpText("Edit the source Part", nullptr,
+                     "Select the Part being repeated so you can sculpt it. The copies along the curve follow the source while "
+                     "you edit it; come back to the curve from the source's Tube panel.",
+                     kTubePath);
         // A Repeat Part already made from this curve and piece keeps following it: the sliders retune it as they move.
         int following = -1;
         for (int i = 0; i < doc_.partCount() && picked >= 0; ++i)
@@ -490,10 +595,10 @@ void App::drawTubeContents() {
                      "How many degrees the copies have turned in all from the start to the end of the curve, however many there are (positive is clockwise looking along the curve). Turn is per copy; this is the total.",
                      kTubePath);
         ImGui::SetNextItemWidth(full);
-        ui::SliderInside("##tuberepeatscale", &spec.scale, 0.1f, 4.0f, tr("Size %.2f"));
+        ui::SliderInside("##tuberepeatscale", &spec.scale, 0.01f, 4.0f, tr("Size %.2f"), ImGuiSliderFlags_Logarithmic); // (a small Part: drag down to 0.01; typing allows up to 100)
         ui::HelpText("Repeat size", nullptr, "The size of the copies, 1 is the Part as it is.", kTubePath);
         ImGui::SetNextItemWidth(full);
-        ui::SliderInside("##tuberepeatend", &spec.endScale, 0.05f, 4.0f, tr("Size at the end %.2f"));
+        ui::SliderInside("##tuberepeatend", &spec.endScale, 0.01f, 4.0f, tr("Size at the end %.2f"), ImGuiSliderFlags_Logarithmic);
         ui::HelpText("Repeat size at the end", nullptr,
                      "The size at the end of the curve as a multiple of the size at its start: below 1 tapers the copies, above 1 grows them.",
                      kTubePath);
@@ -512,6 +617,7 @@ void App::drawTubeContents() {
             ImGui::PushTextWrapPos(0.0f);
             ImGui::TextDisabled("%s", tr("This Part follows the curve while you edit it."));
             ImGui::PopTextWrapPos();
+            if (ImGui::Button(tr("Select the result"), ImVec2(full, 0))) tubeSelectPart(doc_.parts[size_t(following)].id, "repeat result");
             if (ImGui::Button(tr("Stop following"), ImVec2(full, 0))) runCommand("tube_repeat_stop", {{"part", std::to_string(following)}});
         } else {
             ImGui::BeginDisabled(picked < 0);
@@ -882,8 +988,17 @@ bool App::tubeMouseDown(float x, float y, SDL_Keymod mod) {
     const SDL_Keymod keys = SDL_GetModState(); // the keyboard itself
     if (tubeActive() && gizmoActive() && gizmoHandleAt(x, y) != GizmoHandle::None) return false; // the gizmo's handle comes first
     int part = -1;
-    const int point = tubeGrabsPoints(keys) ? tubePointAt(x, y, &part) : -1;
     TubeDrag& d = tubeDrag_;
+    if (tubeActive() && ctrlDown(keys) && (keys & SDL_KMOD_SHIFT) && !(keys & SDL_KMOD_ALT)) { // Ctrl+Shift+drag: a loop selects the points inside
+        d = {};
+        d.lasso = true;
+        d.path = {ImVec2(x, y)};
+        d.x = x;
+        d.y = y;
+        drag_ = Drag::Tube;
+        return true;
+    }
+    const int point = tubeGrabsPoints(keys) ? tubePointAt(x, y, &part) : -1;
     if (point >= 0) {
         if (part != doc_.activePart) {
             if (!tubeActive()) tubeReturnPart_ = doc_.activePart; // a brush or Esc goes back to it
@@ -963,7 +1078,21 @@ bool App::tubeMouseDown(float x, float y, SDL_Keymod mod) {
 
 void App::tubeDragTo(float x, float y) {
     TubeDrag& d = tubeDrag_;
-    if (d.placing) return;
+    if (d.lasso) {
+        if (std::abs(x - d.path.back().x) + std::abs(y - d.path.back().y) >= 3.0f * uiScale_) d.path.push_back(ImVec2(x, y));
+        return;
+    }
+    if (d.placing) {
+        // A drag past a click's slop turns the view instead (the drag carries on as an orbit); a click still places.
+        if (!tubeLockView_ && std::abs(x - d.x) + std::abs(y - d.y) >= 6.0f * uiScale_) {
+            const float px = d.x, py = d.y;
+            d = {};
+            drag_ = Drag::Orbit;
+            orbitPivotPicked_ = false;
+            orbitBy(x, y, x - px, y - py, !(lastInputPen_ || wintabPen_));
+        }
+        return;
+    }
     glm::vec3 o, dir;
     canvasRay(x, y, o, dir);
     if (d.drawing) {
@@ -999,7 +1128,7 @@ void App::tubeDragTo(float x, float y) {
     } else {
         p.position = planeHit(o, dir, p.position, tubeViewDir()) + d.grab;
         RayHit hit; // Snap to surfaces: a curve's point dragged over another Part lands on it (a tube's moves freely, as before)
-        if (tubeSnap_ && s.curve && tubeDragSnap(x, y, hit)) p.position = hit.position;
+        if ((tubeSnap_ || tubeKeepSnapped_) && s.curve && tubeDragSnap(x, y, hit)) p.position = hit.position;
     }
     Mesh m = tubeMesh(s, kTubePreviewTriangles); // (coarser while dragging a long or thin tube)
     if (m.triangleCount() == 0) return; // (too long or fine to sweep: the last good shape stays)
@@ -1072,6 +1201,11 @@ Mesh* App::tubeCarvePreviewMesh() {
 
 void App::tubeRelease() {
     TubeDrag& d = tubeDrag_;
+    if (d.lasso) {
+        tubeSelectInLasso();
+        d = {};
+        return;
+    }
     if (d.placing) {
         d = {};
         tubePolyClick(mouseX_, mouseY_);
@@ -1081,12 +1215,23 @@ void App::tubeRelease() {
         TubeShape s = tubeStrokeShape(d);
         if (!s.points.empty()) {
             int edited = -1;
-            const CommandResult r = tubeSubtract_ && !tubeCurve_ ? tubeSubtract(doc_, s, &edited)
-                                  : tubeAdd(doc_, s, tubeMerge_ && !tubeCurve_, tubeCurve_ ? "Curve" : "Tube", &edited);
+            const bool merge = tubeMerge_ && !tubeCurve_, carve = tubeSubtract_ && !tubeCurve_;
+            const int before = doc_.activePart;
+            // A new Curve Part becomes the active one, as Points style makes it: the Shape sliders and Repeat along curve work
+            // on what was just drawn (it stayed unselected, and they acted on the Part before it). A Tube stroke leaves the
+            // active Part alone, so sculpting goes on.
+            const bool select = tubeCurve_ && !merge && !carve;
+            const CommandResult r = carve ? tubeSubtract(doc_, s, &edited)
+                                  : tubeAdd(doc_, s, merge, tubeCurve_ ? "Curve" : "Tube", &edited, select);
             status_ = r.message;
             if (r.ok) {
                 tubeAnchor_ = s.points.back().position;
                 tubeHaveAnchor_ = true;
+                if (select && edited >= 0) {
+                    if (doc_.partMesh(before).tube.empty()) tubeReturnPart_ = before; // (sculpted before: a brush or Esc goes back to it)
+                    partSelected("tube point");
+                    status_ = r.message;
+                }
             }
         }
     } else if (d.changed) {
@@ -1247,6 +1392,65 @@ void App::tubeClearSelection() {
     tubeSelected_ = -1;
 }
 
+void App::tubeSetSelection(std::vector<int> points) {
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    tubeSelPart_ = doc_.activePartInfo().id;
+    tubeMultiSel_ = points;
+    tubeSelected_ = points.empty() ? -1 : points.back();
+    status_ = points.empty() ? "Tube: no point selected; the gizmo moves the whole curve"
+                             : "Tube: " + std::to_string(points.size()) + (points.size() == 1 ? " point" : " points") +
+                                   " selected; Move, Scale and Rotate (W, E, R) work on them";
+}
+
+void App::tubeSelectByStep(bool grow) {
+    const std::vector<int> sel = tubeSelectedPoints();
+    const int n = int(doc_.mesh.tube.points.size());
+    std::vector<int> out;
+    const auto in = [&](int i) { return i < 0 || i >= n || std::binary_search(sel.begin(), sel.end(), i); }; // (past an end: as if selected)
+    for (int i = 0; i < n; ++i) {
+        const bool here = std::binary_search(sel.begin(), sel.end(), i);
+        const bool beside = (i > 0 && std::binary_search(sel.begin(), sel.end(), i - 1)) || (i + 1 < n && std::binary_search(sel.begin(), sel.end(), i + 1));
+        if (grow ? (here || beside) : (here && in(i - 1) && in(i + 1)))
+            out.push_back(i);
+    }
+    tubeSetSelection(out);
+}
+
+void App::tubeSelectInLasso() {
+    const std::vector<ImVec2>& path = tubeDrag_.path;
+    if (path.size() < 3) return;
+    std::vector<int> in;
+    const TubeShape& t = doc_.mesh.tube;
+    for (size_t k = 0; k < t.points.size(); ++k) {
+        ImVec2 p;
+        if (!gizmoProject(t.points[k].position, p)) continue;
+        bool inside = false; // (even-odd rule)
+        for (size_t a = 0, b = path.size() - 1; a < path.size(); b = a++)
+            if ((path[a].y > p.y) != (path[b].y > p.y) &&
+                p.x < (path[b].x - path[a].x) * (p.y - path[a].y) / (path[b].y - path[a].y) + path[a].x)
+                inside = !inside;
+        if (inside) in.push_back(int(k));
+    }
+    tubeSetSelection(in);
+}
+
+void App::tubeSelectPart(uint32_t id, const char* why) {
+    const int i = id ? doc_.partIndex(id) : -1;
+    if (i < 0 || i == doc_.activePart) return;
+    runCommand("part_select", {{"index", double(i)}});
+    partSelected(why);
+}
+
+void App::tubeKeepOnSurface(TubeShape& s, const std::vector<int>& which) {
+    for (const int i : which) {
+        if (i < 0 || size_t(i) >= s.points.size()) continue;
+        TubePoint& p = s.points[size_t(i)];
+        glm::vec3 on, nrm;
+        if (tubeClosestSurface(doc_, p.position, 0.0f, on, nrm)) p.position = on + nrm * ((s.curve ? 0.0f : 0.5f) * p.radius);
+    }
+}
+
 bool App::tubeGizmoBegin() {
     flushCurveReapply(); // (the last release's stroke first: each release is its own step)
     tubeGizmo_ = {};
@@ -1275,6 +1479,7 @@ void App::tubeGizmoApply(const MeshTransform& t) {
         p.position = glm::vec3(m * glm::vec4(p.position, 1.0f));
         p.radius = std::max(p.radius * k, 1e-5f);
     }
+    if (tubeKeepSnapped_ && s.curve && tubeGizmo_.points.size() <= 200) tubeKeepOnSurface(s, tubeGizmo_.points); // (a longer run waits for the release)
     Mesh mesh = tubeMesh(s, kTubePreviewTriangles); // (coarser while dragging a long or thin tube)
     if (mesh.triangleCount() == 0) return;          // (too long or fine to sweep: the last good shape stays)
     doc_.mesh = std::move(mesh);
@@ -1289,6 +1494,7 @@ bool App::tubeGizmoEnd(const char* label) {
     tubeGizmo_ = {};
     if (!g.on || !g.changed) return false;
     doc_.mesh = std::move(g.before);
+    if (tubeKeepSnapped_ && g.preview.curve) tubeKeepOnSurface(g.preview, g.points);
     Mesh full = tubeMesh(g.preview); // (full density)
     doc_.mesh.topologyDirty = true;
     doc_.bvhDirty = true;
@@ -1366,6 +1572,30 @@ void App::drawTubeOverlay() {
     const float s = uiScale_;
     dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
     const TubeDrag& d = tubeDrag_;
+    if (drag_ == Drag::Tube && d.lasso && d.path.size() > 1) { // the loop being drawn
+        dl->AddPolyline(d.path.data(), int(d.path.size()), theme::u32(theme::accent), ImDrawFlags_Closed, 1.5f * s);
+    }
+    {   // A Curve Part moving shows the tube it will make: point dragged, gizmo, Thickness slider.
+        const TubeShape* ghost = nullptr;
+        if (tubeActive() && doc_.mesh.tube.curve) {
+            if (drag_ == Drag::Tube && d.changed) ghost = &d.preview;
+            else if (tubeGizmo_.on && tubeGizmo_.changed) ghost = &tubeGizmo_.preview;
+            else if (tubeThickEdit_ > 0.0f) ghost = &doc_.mesh.tube;
+        }
+        if (ghost && ghost->points.size() >= 2 && tubeValidate(*ghost).empty()) {
+            float length = 0.0f;
+            for (size_t k = 1; k < ghost->points.size(); ++k) length += glm::distance(ghost->points[k - 1].position, ghost->points[k].position);
+            const glm::mat4 view = camera_.view();
+            const glm::vec3 right = glm::normalize(glm::vec3(view[0][0], view[1][0], view[2][0]));
+            const std::vector<TubeSample> line = tubeCenterline(*ghost, std::max(tubeEdgeLength(*ghost), length / 300.0f));
+            const ImU32 fill = IM_COL32(205, 170, 140, 90);
+            for (const TubeSample& smp : line) {
+                ImVec2 c, e;
+                if (!gizmoProject(smp.position, c) || !gizmoProject(smp.position + right * smp.radius, e)) continue;
+                dl->AddCircleFilled(c, std::max(std::hypot(e.x - c.x, e.y - c.y), 1.0f), fill, 20);
+            }
+        }
+    }
     if (drag_ == Drag::Tube && d.drawing) { // the trail: the tube's silhouette as the pen moves
         const ImU32 fill = IM_COL32(205, 170, 140, 150), edge = theme::u32(theme::accent);
         for (const ImVec4& p : d.screen) dl->AddCircleFilled(ImVec2(p.x, p.y), std::max(p.z, 1.0f), fill, 20);
