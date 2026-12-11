@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.6
+
+```features
+date: 2026-12-11
+tagline: Fold every panel away and keep only a slim grabber on the window edge.
+highlight: Folded panels leave a thin edge grabber, so the model gets all the room
+title: A thin edge grabber
+line: A folded shelf or Tool panel now keeps only a slim accent grabber on the window edge, with dots and a small arrow, instead of the wide Show buttons. It widens a little under the pointer and its tooltip says what it brings back; click it, or pull it toward the model, to open the panel.
+action: guide:interface.md#fullscreen-hiding-panels-and-the-camera-notch
+```
+
 ## Version 0.16.5
 
 ```features
