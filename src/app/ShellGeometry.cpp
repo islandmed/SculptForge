@@ -333,6 +333,12 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         if (rightW > 0.0f) g.shelfTab[2] = {g.rightShelf.x - thick, sideC.y + (sideC.h - alongY) * 0.5f, thick, alongY};
         if (bottomH > 0.0f && !g.sheet) g.shelfTab[3] = {c.x + (c.w - alongX) * 0.5f, g.bottomShelf.y - thick, alongX, thick};
     }
+    if (g.overlaySides && g.shelves && m.libraryH > 0.0f) { // the top (bottom) shelf's tab or pill sat on the open Library's header: it moves to the strip's far edge
+        const float lib = std::min(m.libraryH, 0.5f * g.canvas.h);
+        const int k = l.libraryBottom ? 3 : 0;
+        for (CanvasRect* r : {&g.shelfHandle[k], &g.shelfTab[k]})
+            if (r->w > 0.0f && r->h > 0.0f) r->y += l.libraryBottom ? -lib : lib;
+    }
     if (g.overlaySides) { // the right edge's slots, top down: the History strip's buttons, the rail's tab or pill, the tray's own pill (trayHandleRectFor)
         const float reserve = kHistoryReserve * s, gap = 8.0f * s;
         const float availH = std::max(sideC.h - reserve, 1.0f);

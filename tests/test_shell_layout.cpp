@@ -915,6 +915,13 @@ TEST(shell_overlaid_side_shelves_clear_the_open_library_strip) {
                         CHECK(t.w > 0.0f && t.y >= r.y - 0.01f && t.y + t.h <= r.y + r.h + 0.01f);
                     }
                 }
+                { // the top (bottom) shelf's tab is off the Library's header too
+                    const CanvasRect& t = bottom ? g.shelfTab[3] : g.shelfTab[0];
+                    if (t.w > 0.0f) {
+                        if (bottom) CHECK(t.y + t.h <= g.canvas.y + g.canvas.h - m.libraryH + 0.01f);
+                        else CHECK(t.y >= g.canvas.y + m.libraryH - 0.01f);
+                    }
+                }
                 m.libraryH = 0.0f; // closed: what was open is back
                 const ShellGeometry back = computeShell(l, w.w, w.h, w.s, 0.0f, m);
                 CHECK(!back.libraryFolded && near(back.leftShelf.y, none.leftShelf.y) && back.leftShelf.w > 0.0f && back.rightShelf.w > 0.0f);
