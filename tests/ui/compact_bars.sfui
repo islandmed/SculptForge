@@ -30,7 +30,7 @@ shot full-100
 click "###timeline.compact"
 expect_value timeline_height == 26
 
-# Drag the Library's edge (its dotted line toward the model): taller, then rows are added, then back to one row; the timeline follows the edge.
+# Drag the Library's edge (its line toward the model): taller, then rows are added, then back to one row; the timeline follows the edge.
 drag_item "##edge.library" 0 40
 expect_value library_rows == 1
 expect_value library_tile > 90

@@ -343,13 +343,14 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
     const float libH = em.libraryH > 0.0f ? std::min(em.libraryH, c.h) : 0.0f;
     const bool libTop = libH > 0.0f && !l.libraryBottom, libBottom = libH > 0.0f && l.libraryBottom;
     // Splits [from, to] into the shelf's half and the drawer's half (`shelfFirst`: the shelf's is the one nearer `from`).
+    const float halfGapMin = edgeHalfGapMin(s), halfGap = std::max(kEdgeHalfGap * s, halfGapMin);
     auto halves = [&](float from, float to, bool shelfFirst, float& s0, float& s1, float& d0, float& d1) {
-        const float mid = 0.5f * (from + to), gp = std::clamp(to - from - 2.0f * minHalf, 2.0f * s, gap); // (short: the gap gives way first)
+        const float mid = 0.5f * (from + to), gp = std::clamp(to - from - 2.0f * minHalf, halfGapMin, halfGap); // (short: the gap gives way, never under halfGapMin)
         const float a0 = from, a1 = mid - 0.5f * gp, b0 = mid + 0.5f * gp, b1 = to;
         if (shelfFirst) s0 = a0, s1 = a1, d0 = b0, d1 = b1;
         else s0 = b0, s1 = b1, d0 = a0, d1 = a1;
     };
-    // The side edges: each side's shelf (upper half, solid) and the tray of the same name (lower half, dotted).
+    // The side edges: each side's shelf (upper half) and the tray of the same name (lower half).
     for (const bool leftName : {true, false}) {
         const int shelfId = leftName ? kEdgeLeftShelf : kEdgeRightShelf, trayId = leftName ? kEdgeLeftTray : kEdgeRightTray;
         const CanvasRect& shelf = leftName ? g.leftShelf : g.rightShelf;
@@ -373,22 +374,22 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
                                                         {std::min(c.y + c.h, yMax) - corner, hi}};
         for (const CanvasRect& v : em.avoid) // (the corner gizmo takes its own presses)
             if (v.w > 0.0f && v.h > 0.0f && v.x < x + a && v.x + v.w > x - a) blocked.push_back({v.y - gap, v.y + v.h + gap});
-        const float need = 2.0f * minHalf + gap; // (fixed halves: "upper = shelf" holds even with no tray)
+        const float need = 2.0f * minHalf + halfGapMin; // (fixed halves: "upper = shelf" holds even with no tray)
         if (hi - lo < need) lo = std::max(c.y, yMin) + (libTop ? libH + a : 0.0f), hi = std::min(c.y + c.h, yMax) - (libBottom ? libH + a : 0.0f); // (a tiny model: the margins go too)
         float y0 = lo, y1 = lo;
         spanClear(lo, hi, blocked, need, y0, y1);
         float s0, s1, d0, d1;
         halves(y0, y1, true, s0, s1, d0, d1);
         const float out = shelfOpen ? a / 3.0f : 0.0f; // (an open shelf's padding takes a third of the zone: the model keeps the rest)
-        auto put = [&](int id, float from, float to, bool present, bool open, bool dotted) {
+        auto put = [&](int id, float from, float to, bool present, bool open) {
             EdgeSlot& e = g.edge[id];
             if (!present || to - from < 1.0f) return;
-            e.present = true, e.open = open, e.dotted = dotted, e.side = onLeft ? 0 : 1;
+            e.present = true, e.open = open, e.side = onLeft ? 0 : 1;
             e.line = {onLeft ? x : x - rw, from, rw, to - from};
             e.hit = {onLeft ? x - out : x - a + out, from, a, to - from};
         };
-        put(shelfId, s0, s1, shelfHas, shelfOpen, false);
-        put(trayId, d0, d1, trayHas, trayOpen, true);
+        put(shelfId, s0, s1, shelfHas, shelfOpen);
+        put(trayId, d0, d1, trayHas, trayOpen);
     }
     // The top and bottom edges: the shelf (the left half; the right one when left-handed) and the Library when it lives there.
     for (const bool top : {true, false}) {
@@ -415,7 +416,7 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
                 if (v.w > 0.0f && v.h > 0.0f && v.y < zy1 && v.y + v.h > zy0) blocked.push_back({v.x - gap, v.x + v.w + gap});
         }
         float x0 = lo, x1 = lo;
-        spanClear(lo, hi, blocked, 2.0f * minHalf + gap, x0, x1);
+        spanClear(lo, hi, blocked, 2.0f * minHalf + halfGapMin, x0, x1);
         float s0, s1, d0, d1;
         halves(x0, x1, !l.leftHanded, s0, s1, d0, d1);
         // The edge: the canvas's, or the open Library's when it lives here (the shelf and the Library share it then, artist-qa 12-11:
@@ -434,15 +435,15 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
                 outD = 0.0f, inD = a;
             }
         }
-        auto put = [&](int id, float from, float to, bool open, bool dotted) {
+        auto put = [&](int id, float from, float to, bool open) {
             if (to - from < 1.0f) return;
             EdgeSlot& e = g.edge[id];
-            e.present = true, e.open = open, e.dotted = dotted, e.side = top ? 2 : 3;
+            e.present = true, e.open = open, e.side = top ? 2 : 3;
             e.line = {from, top ? y : y - rw, to - from, rw};
             e.hit = {from, top ? y - outD : y - inD, to - from, outD + inD};
         };
-        if (shelfHas) put(shelfId, s0, s1, shelfOpen, false);
-        if (libHere) put(kEdgeLibrary, d0, d1, libOpenHere, true);
+        if (shelfHas) put(shelfId, s0, s1, shelfOpen);
+        if (libHere) put(kEdgeLibrary, d0, d1, libOpenHere);
     }
 }
 

@@ -1827,8 +1827,21 @@ double Demo::query(const std::string& name, bool& known) const {
             }
         return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
     }
-    { // edge.<name>.present / .open / .dotted / .x / .y / .w / .h (the line, window px) / .hit_x / .hit_y / .hit_w / .hit_h / .u / .v (the zone's middle as a window fraction)
+    { // edge.<name>.present / .open / .x / .y / .w / .h (the line, window px) / .hit_x / .hit_y / .hit_w / .hit_h / .u / .v (the zone's middle as a window fraction)
         static const char* const kNames[] = {"top", "left", "right", "bottom", "lefttray", "righttray", "library"};
+        if (name == "edge_gap_min_px") { // the smallest gap between two halves on one edge (all solid: they read as two by it); -1 none shared
+            double best = -1.0;
+            for (int i = 0; i < kEdgeCount; ++i)
+                for (int j = i + 1; j < kEdgeCount; ++j) {
+                    const EdgeSlot &e = app_.shell_.edge[i], &f = app_.shell_.edge[j];
+                    if (!e.present || !f.present || e.side != f.side) continue;
+                    const bool v = e.side < 2;
+                    const float a0 = v ? e.line.y : e.line.x, a1 = a0 + (v ? e.line.h : e.line.w), b0 = v ? f.line.y : f.line.x, b1 = b0 + (v ? f.line.h : f.line.w);
+                    const double gap = std::max(a0, b0) - std::min(a1, b1);
+                    if (best < 0.0 || gap < best) best = gap;
+                }
+            return best;
+        }
         if (name.rfind("edge.", 0) == 0) {
             const size_t dot = name.find('.', 5);
             const std::string which = name.substr(5, dot == std::string::npos ? std::string::npos : dot - 5), field = dot == std::string::npos ? "present" : name.substr(dot + 1);
@@ -1838,7 +1851,6 @@ double Demo::query(const std::string& name, bool& known) const {
                     const ImVec2 d = ImGui::GetIO().DisplaySize;
                     if (field == "present") return e.present ? 1.0 : 0.0;
                     if (field == "open") return e.open ? 1.0 : 0.0;
-                    if (field == "dotted") return e.dotted ? 1.0 : 0.0;
                     if (field == "x") return e.line.x;
                     if (field == "y") return e.line.y;
                     if (field == "w") return e.line.w;
