@@ -30,6 +30,7 @@ class Fake(BaseHTTPRequestHandler):
     fail_upload = False
     in_review = False  # (a submission is in review: edits.commit with ERROR_IF_IN_REVIEW answers 400 CHANGES_ALREADY_IN_REVIEW)
     draft_app = False  # (an app with no published release: Play refuses anything but a draft Production release)
+    auto_send = False  # (draft app + Managed publishing: Play 400s any commit that sets changesNotSentForReview)
 
     def log_message(self, *a):
         pass
@@ -56,6 +57,11 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(200, {"versionCode": Fake.bundle_code})
         if "/deobfuscationFiles/" in p:
             return self.reply(200, {})
+        if p.endswith("/tracks") and self.command == "GET":
+            return self.reply(200, {"tracks": list(Fake.tracks.values())})
+        if p.endswith(":commit") and Fake.auto_send and "changesNotSentForReview" in self.path:
+            return self.reply(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                                              "message": "Changes are sent for review automatically. The query parameter changesNotSentForReview must not be set."}})
         m = re.search(r"/tracks/(\w+)$", p)
         if m and self.command == "GET":
             t = Fake.tracks.get(m.group(1))
@@ -125,6 +131,7 @@ def main():
         Fake.bundle_code = 15008
         Fake.fail_upload = False
         Fake.draft_app = False
+        Fake.auto_send = False
 
     # a hostile test base is ignored (the token stays with Google)
     os.environ["SF_PLAY_TEST_BASE"] = "http://evil.example:1"
@@ -206,6 +213,50 @@ def main():
     run(["production", "--version-code", "15008", "--notes", str(notes), "--status", "draft"])
     expect("production draft commit params", commit_queries() == [BOTH] and not Fake.cancelled)
 
+    # a draft app with Managed publishing answers the hold with 400 "Changes are sent for review automatically" (runs 16009, 16010)
+    NOHOLD = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+    argv_int = ["internal", "--aab", str(aab), "--version-code", "16010", "--notes", str(notes)]
+    reset()
+    Fake.auto_send = True
+    Fake.bundle_code = 16010
+    rc, out, err = run(argv_int)
+    expect("auto-send: second commit without the hold, once", rc == 0 and commit_queries() == [BOTH, NOHOLD] and not Fake.cancelled
+           and "draft app, Play sends edits itself; production/beta/alpha empty, committing internal 16010 without the hold" in out
+           and not sent("DELETE", "/edits/E1") and Fake.tracks["internal"]["releases"][0]["versionCodes"] == ["16010"])
+
+    reset()
+    Fake.auto_send = True
+    Fake.bundle_code = 16010
+    Fake.tracks["production"] = {"track": "production", "releases": [{"versionCodes": ["15008"], "status": "draft"}]}
+    rc, out, err = run(argv_int)
+    expect("auto-send: production holds 15008 -> refused, edit discarded, no flagless commit",
+           rc == 1 and "production" in err and "15008" in err and commit_queries() == [BOTH] and sent("DELETE", "/edits/E1") and "without the hold" not in out)
+
+    reset()
+    Fake.auto_send = True
+    Fake.bundle_code = 16010
+    Fake.tracks["beta"] = {"track": "beta", "releases": [{"versionCodes": ["14000"], "status": "completed"}]}
+    rc, _, err = run(argv_int)
+    expect("auto-send: any other track refused", rc == 1 and "beta" in err and commit_queries() == [BOTH] and sent("DELETE", "/edits/E1"))
+
+    reset()
+    Fake.auto_send = True
+    Fake.bundle_code = 16010
+    rc, out, err = run(["internal", "--aab", str(aab), "--version-code", "16010", "--notes", str(notes), "--status", "draft"])
+    expect("auto-send: internal draft status also falls back", rc == 0 and commit_queries() == [BOTH, NOHOLD])
+
+    reset()
+    Fake.auto_send = True
+    Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["16010"], "status": "completed"}]}
+    for argv in (["production", "--version-code", "16010", "--notes", str(notes), "--rollout", "20"],
+                 ["production", "--version-code", "16010", "--notes", str(notes), "--status", "draft"]):
+        Fake.log.clear()
+        Fake.queries.clear()
+        Fake.tracks.pop("production", None)
+        rc, out, err = run(argv)
+        expect("auto-send: production never retries", rc == 1 and commit_queries() == [BOTH] and "Play Console" in err
+               and sent("DELETE", "/edits/E1") and "status=draft" not in err)
+
     # 15008 in review: every lane exits non-zero with the plain message, deletes the edit, changes nothing
     for name, argv in (("internal", ["internal", "--aab", str(aab), "--version-code", "15008", "--notes", str(notes)]),
                        ("production", ["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "20"]),
@@ -217,10 +268,14 @@ def main():
         expect(f"in review refused ({name})", rc == 1 and "Play has a submission in review: nothing was sent; it stays in review" in err
                and "done" not in out and "now " not in out and len(commit_queries()) == 1 and not Fake.cancelled and sent("DELETE", "/edits/E1"))
 
-    # no commit path can omit the parameter: one commit call site, and its URL carries it; code never names the cancelling value
+    # no commit path can omit the parameter: the hold's one call site carries it, the one guarded fallback names ERROR_IF_IN_REVIEW only;
+    # code never names the cancelling value
     code = [l for l in (ROOT / "scripts" / "android-play-upload.py").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#")]
     commits = [l for l in code if ":commit" in l and "call(" in l]
-    expect("one commit call site with the param", len(commits) == 1 and "?{q}" in commits[0])
+    expect("commit call sites: the hold, and the guarded fallback", len(commits) == 2 and sum("?{q}" in l for l in commits) == 1
+           and sum("?{q_unheld}" in l for l in commits) == 1)
+    expect("fallback is guarded and internal-only", any('q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"' in l for l in code)
+           and sum("e.commit_unheld()" in l for l in code) == 1)
     expect("both params in the one commit query", any('q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"' in l for l in code)
            and not any("hold_for_console" in l for l in code))
     expect("never the cancelling value in code", not any("CANCEL_IN_REVIEW_AND_SUBMIT" in l for l in code if "default" not in l))
