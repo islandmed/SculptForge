@@ -24,6 +24,7 @@ wait 1.2
 expect_no_text SculptForge on this device is for members.
 expect_text Pick a look:
 expect_value welcome_outside_px == 0
+expect_value welcome_bars_covered_px == 0   # (a tablet: the menu bar and the brush shelf stay in view, artist-qa 12-12)
 expect_value welcome_overflow_px == 0
 expect_value welcome_x_hidden_px == 0
 expect_value welcome_close_hidden_px == 0

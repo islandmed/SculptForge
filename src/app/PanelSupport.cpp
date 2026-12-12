@@ -406,7 +406,10 @@ void App::drawSupportUi() {
         const float boost = std::min(safe.w, safe.h) >= 600.0f ? firstLoadTextBoost(touchScreen, uiScale_) : 1.0f; // (tablets: the text reads at arm's length; a phone is at its own scale)
         const float want = 500.0f * uiScale_ * boost;                   // (the window's own width)
         CanvasRect room = safe;
-        if (!sheet && c.w >= want + margin) { // (the 3D view between the shelves, inside the safe area)
+        // (a tablet's sheet sits in the 3D view too: on the whole screen an 11-inch iPad sideways had its title over the menu bar
+        // and its Close row over the brush shelf, artist-qa 12-12; a phone's 3D view is too narrow, its sheet takes the screen)
+        const bool phone = std::min(safe.w, safe.h) < 600.0f * uiScale_;
+        if ((sheet ? !phone : c.w >= want + margin)) { // (the 3D view between the shelves, inside the safe area)
             const float x0 = std::max(c.x, safe.x), y0 = std::max(c.y, safe.y);
             room = {x0, y0, std::max(std::min(c.x + c.w, safe.x + safe.w) - x0, 1.0f), std::max(std::min(c.y + c.h, safe.y + safe.h) - y0, 1.0f)};
         }
