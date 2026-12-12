@@ -3498,6 +3498,7 @@ private:
     bool topShelfPaired_ = true; // Intensity is on the row beside Size (not behind More)
     bool topShelfTight_ = false; // everything that can fold has: the Size slider drops its mm, the sliders take their least width
     float topShelfTightNeed_ = 0.0f;
+    float topShelfMoreW_ = 0.0f; // the More pop-over's width last frame (it is kept inside the screen by it)
     bool topShelfInMore_ = false; // drawing the More pop-over's items (labeled, not icons alone)
     // The right shelf too tall for the window (1024x768, 1600x960 at 150 %): its view toggles (Turntable, Ortho,
     // Floor, Flat) fold into one View button with a pop-over, until the window is tall enough again.

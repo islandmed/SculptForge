@@ -4079,9 +4079,12 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         ImGui::PopStyleVar();
         moreRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
         ui::HelpText("More", nullptr, "The rest of the tool row: it did not fit this window's width.", "Shell");
-        ImGui::SetNextWindowPos(ImVec2(std::min(moreRect.Max.x, ImGui::GetMainViewport()->Pos.x + ImGui::GetMainViewport()->Size.x - 8.0f * s),
-                                       moreRect.Max.y + 2.0f * s),
-                                ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+        { // right edge under the button, but never past either side of the screen: its width is last frame's (0 on the first)
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const float lo = vp->Pos.x + 8.0f * s, hi = vp->Pos.x + vp->Size.x - 8.0f * s;
+            ImGui::SetNextWindowPos(ImVec2(std::min(std::max(moreRect.Max.x, lo + topShelfMoreW_), hi), moreRect.Max.y + 2.0f * s),
+                                    ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+        }
         if (ImGui::BeginPopup("##shelfmore")) {
             const float tail = topShelfTailW_;
             topShelfTailW_ = 0.0f;
@@ -4089,9 +4092,9 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f * s, 4.0f * s));
             bool first = true; // a row per group (a separator starts the next one): a phone's popover is as narrow as its window
             for (int i : moreItems) {
-                if (list[size_t(i)] == "sep") {
-                    first = true;
-                    continue;
+                if (list[size_t(i)] == "sep" || list[size_t(i)] == "widget.draw_size" || list[size_t(i)] == "widget.strength") {
+                    first = true; // (a slider has its own row)
+                    if (list[size_t(i)] == "sep") continue;
                 }
                 if (!first) ImGui::SameLine(0.0f, 4.0f * s);
                 first = false;
@@ -4100,6 +4103,10 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             ImGui::PopStyleVar();
             topShelfInMore_ = false;
             topShelfTailW_ = tail;
+            if (std::abs(ImGui::GetWindowWidth() - topShelfMoreW_) > 0.5f) {
+                topShelfMoreW_ = ImGui::GetWindowWidth();
+                redrawIn(0.0); // (the position above follows the width)
+            }
             ImGui::EndPopup();
         }
     }
@@ -4356,7 +4363,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
         const char* longest = item == "widget.draw_size" ? (topShelfTight_ ? "Size 800 px" : "Size 800 px  8888 mm") : "Intensity 100";
         const float least = std::max(topShelfTight_ ? 90.0f * s : 120.0f * s, ImGui::CalcTextSize(longest).x + 2.0f * 8.0f * s + 4.0f * s);
         ImGui::SetNextItemWidth(vertical ? 180.0f * s
-                                         : topShelfInMore_ ? std::max(170.0f * s, least)
+                                         : topShelfInMore_ ? std::min(std::max(170.0f * s, least), ImGui::GetMainViewport()->Size.x - 32.0f * s)
                                          : std::clamp(item == "widget.draw_size" && topShelfPaired_ ? avail * 0.5f : avail, least, std::max(180.0f * s, least)));
         if (item == "widget.draw_size") {
             drawSizeSlider("##drawsize", "Draw",

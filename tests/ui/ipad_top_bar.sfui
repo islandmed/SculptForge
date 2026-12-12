@@ -1,7 +1,7 @@
 # A full-screen iPad (and Android) app has no window to minimise or close: the top bar draws no "—" and "X" there (store-shots 12-11, the
 # simulator's 13-inch iPad showed them), and the tool row under it fits its width without cutting a label: the sliders keep room for
 # their readout ("Size 60 px  276 mm"), and what still does not fit goes behind a labeled More button (never cut off).
-# touch_display fakes the iPad's screen at 200 %: CMake runs it at 2064x2752 (1032 pt wide), 11-inch and a phone.
+# touch_display fakes the iPad's screen at 200 %: CMake runs it at 2064x2752 (1032 pt wide) and 11-inch, both ways up; the phone and tablet are android_top_bar_*.sfui.
 run ui_look look=classic layout=sculptforge
 run new_sphere subdivisions=3
 touch_display 2064 2752 200
@@ -18,5 +18,7 @@ shot ipad_top_bar
 click "More##shelf.more"
 wait 0.5
 expect_text "Dynamic"
+expect_value "item_x:Add##draw.raise" >= 0 # (the pop-over, or the row itself, starts on screen)
+expect_value "item_x:Dynamic##draw.dynamic" >= 0
 expect_value clipped_labels == 0
 shot ipad_top_bar_more
