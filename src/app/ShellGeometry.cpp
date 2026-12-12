@@ -217,8 +217,9 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     const float top = inset + g.title.h + barH + benchH;
 
     // An empty shelf takes no room outside Customize Shelves (#139).
+    int hiddenBits = l.shelvesHidden; // (+ the side shelves the open Library folds on a short window: libraryFolded)
     auto shown = [&](const std::vector<std::string>& items, int bit) {
-        return g.shelves && (l.customize || (!shelfEmpty(items) && !(l.shelvesHidden & bit)));
+        return g.shelves && (l.customize || (!shelfEmpty(items) && !(hiddenBits & bit)));
     };
     const float topH = shown(l.topShelf, 1) ? (m.topShelfH + m.grow) * s : 0.0f;
     float bottomH = shown(l.bottomShelf, 8) ? (bottomShelfSize(l.shelfTiles).shelfH + m.grow) * s : 0.0f;
@@ -283,11 +284,18 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     g.console = {left, std::min(g.bottomShelf.y, sheetY) - consoleH, span, consoleH};
 
     const float y0 = top + topH, y1 = std::max(y0, g.sheet ? std::min(sheetY, g.console.y) : g.console.y);
+    // A short overlay window (a phone held sideways: 360 logical px high) has no room for a shelf under the open Library strip: both side
+    // shelves fold while it is open (their edge pills stay, and bring the shelf back by closing the Library); closing it restores them.
+    g.overlaySides = m.overlaySides && g.narrow;
+    if (g.overlaySides && g.shelves && !l.customize && m.libraryH > 0.0f && (y1 - y0) - m.libraryH < kOverlayShelfMinH * s &&
+        ((shown(l.leftShelf, 2)) || shown(l.rightShelf, 4))) {
+        g.libraryFolded = true;
+        hiddenBits |= 2 | 4;
+    }
     const float leftW = shown(l.leftShelf, 2) ? (leftShelfWidth(l.leftShelfWidth, logicalW) + m.grow) * s : 0.0f;
     const float rightW = shown(l.rightShelf, 4) ? (kRightShelfW + m.grow) * s : 0.0f;
     g.leftShelf = {left, y0, leftW, y1 - y0};
     g.rightShelf = {right - rightW, y0, rightW, y1 - y0};
-    g.overlaySides = m.overlaySides && g.narrow;
     if (g.overlaySides) {
         g.canvas = {left, y0, std::max(1.0f, span), std::max(1.0f, y1 - y0)}; // (the shelves lie over it)
         if (m.libraryH > 0.0f) // the open Library lies over the 3D view too: the side shelves start below it (or end above it), not under it
@@ -308,7 +316,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};
         const float thick = kShelfTabThick * s, along = std::min(kShelfTabLong * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
         for (int k = 0; k < 4; ++k) {
-            if (!(l.shelvesHidden & (1 << k)) || shelfEmpty(*lists[k])) continue;
+            if (!(hiddenBits & (1 << k)) || shelfEmpty(*lists[k])) continue;
             const CanvasRect& c = g.canvas;
             if (k == 0) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y, along, thick};
             else if (k == 3) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y + c.h - thick, along, thick};

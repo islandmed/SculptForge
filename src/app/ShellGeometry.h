@@ -58,6 +58,7 @@ struct ShellGeometry {
     // canvas, one tap folds the shelf (its shelfHandle then takes the same place on the canvas edge).
     CanvasRect shelfTab[4];
     bool overlaySides = false;          // narrow touch window: the side shelves lie over the 3D view instead of taking its width
+    bool libraryFolded = false;         // overlay window too short for a shelf under the open Library: the side shelves fold while it is open (closing it restores them)
     bool narrow = false;                // < 1280 logical px: one tray at a time, smaller tiles
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
@@ -107,6 +108,9 @@ constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
 constexpr float kShelfTabThick = 28, kShelfTabLong = 80;
 // The top of the canvas the History strip's buttons use, which no pill or tab covers (logical px).
 constexpr float kHistoryReserve = 40;
+// An overlaid side shelf under the open Library needs at least this much height (logical px: its tiles and the rail's buttons whole), else the
+// side shelves fold while the Library is open.
+constexpr float kOverlayShelfMinH = 240;
 // An edge swipe on touch: a finger landing within kTouchEdgeZone of the window's side and sliding kTouchEdgeSwipe inward opens the
 // side shelf folded there (logical px).
 constexpr float kTouchEdgeZone = 14, kTouchEdgeSwipe = 24;

@@ -878,10 +878,11 @@ TEST(shell_side_shelves_overlay_the_canvas_on_a_narrow_touch_window) {
 }
 
 // artist-qa 12-11: on a phone the open Library strip covered the tops of the open side shelf and the rail. With the strip's height in the
-// metrics the shelves start below it (or end above it when the Library is at the bottom); a window that docks its shelves is unchanged.
+// metrics the shelves start below it (or end above it when the Library is at the bottom); a phone held sideways has no room for a shelf
+// under it, so both side shelves fold while it is open (pills stay) and come back when it closes. A window that docks its shelves is unchanged.
 TEST(shell_overlaid_side_shelves_clear_the_open_library_strip) {
-    struct Win { float w, h, s; };
-    for (const Win& w : {Win{1080, 2400, 3.0f}, Win{2400, 1080, 3.0f}})
+    struct Win { float w, h, s; bool folds; };
+    for (const Win& w : {Win{1080, 2400, 3.0f, false}, Win{2400, 1080, 3.0f, true}})
         for (const bool bottom : {false, true})
             for (const bool lefty : {false, true}) {
                 UiLayout l = standardLayout();
@@ -890,24 +891,36 @@ TEST(shell_overlaid_side_shelves_clear_the_open_library_strip) {
                 ShellMetrics m;
                 m.overlaySides = true;
                 const ShellGeometry none = computeShell(l, w.w, w.h, w.s, 0.0f, m);
-                m.libraryH = 160.0f * w.s * 0.5f;
+                CHECK(!none.libraryFolded && none.leftShelf.w > 0.0f && none.rightShelf.w > 0.0f);
+                m.libraryH = 126.0f * w.s; // (one row of 64 px tiles)
                 const ShellGeometry g = computeShell(l, w.w, w.h, w.s, 0.0f, m);
-                CHECK(g.overlaySides && g.leftShelf.w > 0.0f && g.rightShelf.w > 0.0f);
-                for (const CanvasRect* r : {&g.leftShelf, &g.rightShelf}) {
-                    if (bottom) CHECK(r->y + r->h <= g.canvas.y + g.canvas.h - m.libraryH + 0.01f); // (the strip is under them)
-                    else CHECK(r->y >= g.canvas.y + m.libraryH - 0.01f);                            // (the strip is over the canvas's top)
-                    CHECK(r->h > 0.0f);
-                }
-                { // the side tabs sit on their shelves, in the space the strip leaves (not under it)
+                CHECK(g.overlaySides && g.libraryFolded == w.folds);
+                CHECK(near(g.canvas.y, none.canvas.y) && near(g.canvas.h, none.canvas.h)); // (the 3D view itself does not move)
+                if (w.folds) { // folded: no shelf, a pill each below (above) the strip, none of the old tabs
+                    CHECK(g.leftShelf.w == 0.0f && g.rightShelf.w == 0.0f && g.shelfTab[1].w == 0.0f && g.shelfTab[2].w == 0.0f);
+                    for (int k : {1, 2}) {
+                        const CanvasRect& h = g.shelfHandle[k];
+                        CHECK(h.w > 0.0f && h.h > 0.0f);
+                        if (bottom) CHECK(h.y + h.h <= g.canvas.y + g.canvas.h - m.libraryH + 0.01f);
+                        else CHECK(h.y >= g.canvas.y + m.libraryH - 0.01f);
+                    }
+                } else { // upright: the shelves start below (end above) the strip, whole, their tabs on them
+                    CHECK(g.leftShelf.w > 0.0f && g.rightShelf.w > 0.0f);
                     const CanvasRect* shelf[2] = {&g.leftShelf, &g.rightShelf};
                     for (int k = 1; k <= 2; ++k) {
+                        const CanvasRect& r = *shelf[k - 1];
+                        if (bottom) CHECK(r.y + r.h <= g.canvas.y + g.canvas.h - m.libraryH + 0.01f);
+                        else CHECK(r.y >= g.canvas.y + m.libraryH - 0.01f);
                         const CanvasRect& t = g.shelfTab[k];
-                        CHECK(t.w > 0.0f && t.y >= shelf[k - 1]->y - 0.01f && t.y + t.h <= shelf[k - 1]->y + shelf[k - 1]->h + 0.01f);
+                        CHECK(t.w > 0.0f && t.y >= r.y - 0.01f && t.y + t.h <= r.y + r.h + 0.01f);
                     }
                 }
-                CHECK(near(g.canvas.y, none.canvas.y) && near(g.canvas.h, none.canvas.h)); // (the 3D view itself does not move)
-                m.libraryH = 0.0f; // closed: as before
-                CHECK(near(computeShell(l, w.w, w.h, w.s, 0.0f, m).leftShelf.y, none.leftShelf.y));
+                m.libraryH = 0.0f; // closed: what was open is back
+                const ShellGeometry back = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                CHECK(!back.libraryFolded && near(back.leftShelf.y, none.leftShelf.y) && back.leftShelf.w > 0.0f && back.rightShelf.w > 0.0f);
+                l.shelvesHidden = 2 | 4; // folded by the person: nothing for the Library to fold
+                m.libraryH = 126.0f * w.s;
+                CHECK(!computeShell(l, w.w, w.h, w.s, 0.0f, m).libraryFolded);
             }
     UiLayout d = standardLayout();
     ShellMetrics docked; // a desktop docks the shelves beside the view: the Library strip is over the view only

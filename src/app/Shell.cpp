@@ -3499,6 +3499,10 @@ void App::drawDivider(bool right, const CanvasRect& r) {
 
 void App::setShelfHidden(int shelf, bool hidden) {
     const int bit = 1 << shelf;
+    if (!hidden && shell_.libraryFolded && (shelf == kShelfLeft || shelf == kShelfRight) && !(layout_.shelvesHidden & bit) && libraryBrowser_.open()) {
+        libraryBrowser_.toggle(); // (the open Library folded the shelf: its pill brings it back by closing the Library, which restores what was open)
+        return;
+    }
     layout_.shelvesHidden = hidden ? (layout_.shelvesHidden | bit) : (layout_.shelvesHidden & ~bit);
     updateCameraAspect();
 }
