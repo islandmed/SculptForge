@@ -41,6 +41,11 @@ tool/tool.part/*  # the Part list: a row per Part (drag to reorder, eye / shade 
 preferences/preferences.ai/AI services & privacy  # opens a web page, not a setting
 preferences/preferences.ai/Copy path  # a copy helper beside a path
 preferences/preferences.ai/(no label)*  # a text box (the path or key being typed)
+preferences/preferences.ai/Allow  # Online AI services: one per service row, a consent answer (Revoke beside it), not a setting to pin
+preferences/preferences.ai/Revoke  # (same)
+preferences/preferences.ai/Hugging Face token  # a key field (pasted, kept in the keychain), not a setting
+preferences/preferences.ai/Remove key*  # removes that key (beside the field)
+preferences/preferences.ai/Get a free token*  # opens a web page, not a setting
 preferences/preferences.support/Show the memberships  # opens a window
 preferences/preferences.support/##member_key.prefs  # a text box (the member key being pasted)
 preferences/preferences.support/Use key  # checks the pasted member key: a one-time step, never a shelf button

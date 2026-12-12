@@ -45,9 +45,11 @@ way (see [IT deployment](guide/studios.md#it-deployment)).
 
 Before the first request to a service on someone else's computer (Pollinations, each Hugging Face Space family,
 fal.ai, Meshy, Hyper3D, Tripo, a remote OpenAI-compatible server or ComfyUI), the panel shows what is sent, to which host and
-who pays; nothing is sent until **Allow**, which is remembered per service (`sendAllowed` in `ai.json`) and can be
-revoked in **Preferences > AI > Online AI services**. Scripts, `sculptforge-cli` and AI tools get the same refusal
-until it is allowed in the app. Servers on this computer never ask. A studio policy's `ai.providers` / `ai.endpoints`
+who pays (with the list price for a paid Generate 3D service); nothing is sent until **Allow and generate** / **Allow
+and create**, which is remembered per service (`sendAllowed` in `ai.json`) and can be allowed ahead of time or revoked
+in **Preferences > AI > Online AI services**. A live AI tool's **Allow this AI step?** dialog shows the same host and
+payer, and its Allow remembers the service too. Scripts and `sculptforge-cli` get the same refusal until it is
+allowed in the app; the refusal names those buttons. Servers on this computer never ask. A studio policy's `ai.providers` / `ai.endpoints`
 pre-allow what they list and forbid the rest.
 
 Keys are stored in your operating system's keychain (macOS Keychain, Windows Credential Manager, or the Secret
