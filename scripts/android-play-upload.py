@@ -16,6 +16,11 @@ Standard library only (no dependency to pin). Every change is one "edit": it is 
 Every commit, internal and production, says changesInReviewBehavior=ERROR_IF_IN_REVIEW (the API default would cancel a submission in
 review: never unset it) and changesNotSentForReview=true (the changes wait for "Send for review" in Console: nothing is sent by the API).
 The docs show no conflict between the two; if Play ever rejects the pair the run fails with nothing sent and the edit deleted.
+One exception, mode `internal` only: a draft app (never had a reviewed release, Managed publishing on) answers HTTP 400 "Changes are sent
+for review automatically. The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Then, once, after
+guard_draft_app (production, beta, alpha and every other non-internal track are empty; internal holds exactly this version code, all on the
+same edit) the edit is committed with ERROR_IF_IN_REVIEW alone: Play itself keeps the changes of a draft app out of review until Console.
+Mode `production` never falls back: the first Production release goes through Console.
 """
 import argparse
 import json
@@ -43,6 +48,13 @@ class Fail(Exception):
 
 class InReview(Fail):
     pass
+
+
+class AutoSend(Fail):
+    pass
+
+
+AUTO_SEND = "Changes are sent for review automatically"  # (the 400 a draft app gives to changesNotSentForReview)
 
 
 def call(method, url, token, body=None, ctype="application/json", tries=1, timeout=900):
@@ -108,7 +120,24 @@ class Edit:
         except Fail as e:
             if "CHANGES_ALREADY_IN_REVIEW" in str(e) or "already have changes in review" in str(e):
                 raise InReview("Play has a submission in review: nothing was sent; it stays in review") from e
+            if "HTTP 400" in str(e) and AUTO_SEND in str(e):
+                raise AutoSend(str(e)) from e
             raise
+
+    def commit_unheld(self):
+        # The one commit without the hold: only run_internal calls it, only after guard_draft_app. Still ERROR_IF_IN_REVIEW.
+        q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+        call("POST", f"{self.api}/edits/{self.id}:commit?{q_unheld}", self.token, b"", tries=1)
+
+    def list_tracks(self):
+        found = {}
+        # (any failure, a 404 too, refuses: without the listing a custom closed track could hold a release unseen)
+        for t in call("GET", f"{self.api}/edits/{self.id}/tracks", self.token, tries=3).get("tracks", []):
+            found[t.get("track", "")] = t
+        for name in ("production", "beta", "alpha"):  # (never trust the listing alone for the tracks that matter)
+            if name not in found:
+                found[name] = self.get_track(name)
+        return found
 
     def discard(self):
         try:
@@ -130,6 +159,18 @@ def notes_text(path):
     if "<" in text or ">" in text:
         raise Fail(f"{path} has angle brackets (Play refuses them in release notes)")
     return text
+
+
+def guard_draft_app(e, code):
+    """Before the commit without the hold: Play must have nothing but this internal release to send. Refuses (Fail, the caller deletes the
+    edit) when any other track holds a release, or when internal does not hold exactly `code`."""
+    for name, t in sorted(e.list_tracks().items()):
+        if name != "internal" and t.get("releases"):
+            raise Fail(f"track {name} holds version codes {codes(t)}: not committing without the hold (Play would send them for review); "
+                       "nothing was sent, the edit was discarded")
+    held = codes(e.get_track("internal"))
+    if held != [code]:
+        raise Fail(f"internal holds version codes {held} in this edit, not exactly {code}: nothing was sent, the edit was discarded")
 
 
 def release(code, notes, status, fraction=None):
@@ -167,7 +208,15 @@ def run_internal(token, a):
             except Fail as err:  # (symbols help crash reports; they never hold a release back)
                 print(f"::warning::native debug symbols not uploaded: {err}")
         e.put_track("internal", release(got, notes, a.status))
-        e.commit()
+        try:
+            e.commit()
+        except AutoSend:
+            if a.mode == "internal":
+                guard_draft_app(e, got)
+                print(f"play: draft app, Play sends edits itself; production/beta/alpha empty, committing internal {got} without the hold")
+                e.commit_unheld()
+            else:
+                raise
     except BaseException:
         e.discard()
         raise
@@ -191,7 +240,11 @@ def run_production(token, a):
             e.put_track("production", release(a.version_code, notes, "completed"))
         else:
             e.put_track("production", release(a.version_code, notes, "inProgress", a.rollout / 100.0))
-        e.commit()
+        try:
+            e.commit()
+        except AutoSend as err:
+            raise Fail(f"{err}: Play sends this edit itself, so production is never committed without the hold; "
+                       "the first production release goes through Play Console") from err
     except BaseException:
         e.discard()
         raise

@@ -81,6 +81,13 @@ sends everything pending. Every commit of `scripts/android-play-upload.py`, on e
 deleted); otherwise the changes wait in Play Console until the owner clicks **Send for review**. `check_play_commit` (check_workflows.py,
 also the first step of play.yml's `publish`, before any upload) and tests/android_play_upload_test.py fail without both params.
 
+A draft app (no reviewed release yet) with Managed publishing on answers that pair with 400 "Changes are sent for review automatically.
+The query parameter changesNotSentForReview must not be set." (runs 16009, 16010). Mode `internal` alone then retries ONCE with
+`changesInReviewBehavior=ERROR_IF_IN_REVIEW` only, after `guard_draft_app` on the same edit: production, beta, alpha and any other
+non-internal track hold no release, and internal holds exactly the uploaded version code; otherwise it exits 1 naming the track and codes
+and deletes the edit. Mode `production` never falls back (the first Production release goes through Play Console). `check_play_commit`
+allows that one flagless URL only as `e.commit_unheld()` under `if a.mode == "internal":` right after `guard_draft_app(...)`.
+
 ## Limits to know
 
 - One GitHub account tags and approves, so the approval click is a procedure, not a second person. The real locks are the tag
