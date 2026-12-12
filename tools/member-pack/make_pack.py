@@ -732,7 +732,7 @@ def contact_sheet(tiles, cols=6):
 
 
 def lit_range(grid):
-    """(lowest, highest) luminance inside the sphere's disc: a matcap that reads on a small screen spans a wide range."""
+    """(lowest, highest) luminance inside the sphere's disc: a Lit Sphere that reads on a small screen spans a wide range."""
     lums = []
     for j in range(0, L, 2):
         for i in range(0, L, 2):
