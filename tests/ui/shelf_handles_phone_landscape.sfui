@@ -5,12 +5,12 @@ touch_display 2400 1080 300 fresh
 ui_scale auto
 wait_idle 30
 expect_value shelves_hidden == 15
-expect "##shelfhandle.top"
-expect "##shelfhandle.bottom"
+expect "##edge.top"
+expect "##edge.bottom"
 expect_value canvas_area_pct >= 80
 shot folded
-touch_tap "##shelfhandle.bottom"
+touch_tap "##edge.bottom"
 wait_idle 30
 expect_value shelves_hidden == 7
-expect "##shelftab.bottom"
+expect "##edge.bottom"
 shot brushes_back

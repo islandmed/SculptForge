@@ -467,6 +467,7 @@ void App::drawTimelineUi() {
         if (ImGui::Begin("##timeline_tab", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                                         ImGuiWindowFlags_NoNav)) {
+            ui::KeepUnderFloatingWindows(); // a floating window (the User Guide) is over the tab, never the tab over its header
             const std::string label = std::string(ICON_LC_HISTORY " Timeline  ") + std::to_string(t->cursor()) + "/" +
                                       std::to_string(t->path().size() - 1);
             if (ImGui::SmallButton(label.c_str())) {
@@ -509,6 +510,7 @@ void App::drawTimelineUi() {
         ImGui::End();
         return;
     }
+    ui::KeepUnderFloatingWindows(); // under the User Guide, the palettes and the other floating windows, however it was made or clicked
     const auto& path = t->path();
     const size_t n = path.size();
     timelineSpans_.clear(); // (UI tests check that nothing in the strip's row overlaps)

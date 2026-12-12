@@ -4,26 +4,20 @@ run new_sphere subdivisions=3
 ui_scale 107
 wait_idle 30
 expect_value left_shelf_stored == 0
-drag_item "##leftshelfgrip" 30 0
+drag_item "##edge.left" 30 0
 wait_idle 10
 expect_value left_shelf_stored == 128
-double_click "##leftshelfgrip" # (the default again: the let-go after the click must not snap the old width back)
-wait_idle 10
-expect_value left_shelf_stored == 0
-drag_item "##leftshelfgrip" 30 0
-wait_idle 10
-expect_value left_shelf_stored == 128
-drag_item "##leftshelfgrip" -300 0
+drag_item "##edge.left" -45 0
 wait_idle 10
 expect_value left_shelf_stored == 0
 ui_scale 150 # (960 logical px: a narrow window, its steps are 72 / 120 / 168)
 wait_idle 30
-drag_item "##leftshelfgrip" 45 0
+drag_item "##edge.left" 45 0
 wait_idle 10
 expect_value left_shelf_stored == 120
-drag_item "##leftshelfgrip" 130 0
+drag_item "##edge.left" 130 0
 wait_idle 10
 expect_value left_shelf_stored == 168
-drag_item "##leftshelfgrip" -400 0
+drag_item "##edge.left" -150 0
 wait_idle 10
 expect_value left_shelf_stored == 0

@@ -5,26 +5,26 @@ touch_display 1640 2360 100 fresh
 ui_scale auto
 wait_idle 30
 expect_value shelves_hidden == 0
-expect "##shelftab.left"
-expect "##shelftab.right"
-expect "##shelftab.bottom"
+expect "##edge.left"
+expect "##edge.right"
+expect "##edge.bottom"
 expect_value shelf_tab_long_px >= 44
 expect_value shelf_tab_min_px >= 24
 shot tabs
-touch_tap "##shelftab.left"
+touch_tap "##edge.left"
 wait_idle 30
 expect_value shelves_hidden == 2
-expect "##shelfhandle.left"
-touch_tap "##shelfhandle.left"
+expect "##edge.left"
+touch_tap "##edge.left"
 wait_idle 30
 expect_value shelves_hidden == 0
 # Fold the right rail on this upright tablet: its pill and the tray's are two different places; the pill brings back the rail, not the tray.
-touch_tap "##shelftab.right"
+touch_tap "##edge.right"
 wait_idle 30
 expect_value shelves_hidden == 4
-expect "##shelfhandle.right"
-expect "##trayhandle"
-touch_tap "##shelfhandle.right"
+expect "##edge.right"
+expect "##edge.righttray"
+touch_tap "##edge.right"
 wait_idle 30
 expect_value shelves_hidden == 0
 expect_value right_tray_open == 0

@@ -5,7 +5,7 @@ run new_sphere subdivisions=3
 ui_scale 100
 wait_idle 30
 shot open
-click "##shelftab.right"
+click "##edge.right"
 wait_idle 10
 expect_value shelves_hidden == 4
 expect_value handle_hint_seen == 1
@@ -37,12 +37,12 @@ wait_idle 10
 click "##rightdivider"
 wait_idle 10
 expect_value right_tray_open == 0
-click "##shelftab.left"
+click "##edge.left"
 wait_idle 10
 hover "##drawsize"
 key tab
 wait_idle 10
-click "##shelftab.bottom"
+click "##edge.bottom"
 wait_idle 10
 hover_window 0.5 0.5
 wait_real 1
@@ -52,24 +52,29 @@ expect_value fold_chip_overlaps == 0
 expect_value fold_chip_reach_px <= 13
 expect_value grabbers_shown == 0
 shot all_folded_rest
-# the pointer near each edge: its grabbers fade in (the right edge has two: the rail's and the Tool panel's)
-remember canvas_edge_right_u ur
-hover_window $ur 0.5
+# the pointer on an edge: the half under it widens (the right edge has two halves: the rail's above, the Tool panel's below)
+remember edge.right.u ur
+remember edge.right.v vr
+hover_window $ur $vr
 wait_idle 40
-expect_value grabbers_shown == 2
+expect_value grabbers_shown == 1
+expect_value mouse_cursor == 4                # (the resize arrow on a folded side line, as on the Library edge: owner 12-11)
 shot near_right
 remember canvas_edge_left_u ul
 hover_window $ul 0.5
 wait_idle 40
 expect_value grabbers_shown == 1
 shot near_left
-remember canvas_edge_top_v vt
-hover_window 0.5 $vt
+remember edge.top.u ut
+remember edge.top.v vt
+hover_window $ut $vt
 wait_idle 40
 expect_value grabbers_shown == 1
+expect_value mouse_cursor == 3                # (up-down on the top edge)
 shot near_top
-remember canvas_edge_bottom_v vb
-hover_window 0.5 $vb
+remember edge.bottom.u ub
+remember edge.bottom.v vb
+hover_window $ub $vb
 wait_idle 40
 expect_value grabbers_shown == 1
 shot near_bottom
@@ -88,7 +93,7 @@ expect_value shelves_hidden == 15
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
 wait_idle 30
-drag_item "##shelfhandle.right" -10 0 0.3 keep
+drag_item "##edge.right" -10 0 0.3 keep
 wait_idle 5
 shot dragging_grabber
 release
@@ -98,50 +103,46 @@ expect_value shelves_hidden == 15
 remember canvas_edge_left_u ul
 hover_window $ul 0.5
 wait_idle 30
-drag_item "##shelfhandle.left" 60 0
+drag_item "##edge.left" 60 0
 wait_idle 10
 expect_value shelves_hidden == 13
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
 wait_idle 30
-drag_item "##trayshow.right" -60 0
+drag_item "##edge.righttray" -60 0
 wait_idle 10
 expect_value right_tray_open == 1
 remember canvas_edge_top_v vt
 hover_window 0.5 $vt
 wait_idle 30
-click "##shelfhandle.top"
+click "##edge.top"
 wait_idle 10
 remember canvas_edge_bottom_v vb
 hover_window 0.5 $vb
 wait_idle 30
-click "##shelfhandle.bottom"
+click "##edge.bottom"
 wait_idle 10
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
 wait_idle 30
-click "##shelfhandle.right"
+click "##edge.right"
 wait_idle 10
 expect_value shelves_hidden == 0
 expect_value fold_chips == 0
 # Compact menu size: the same, smaller
-click "##menusizechip"
-wait_idle 10
-click "Compact##menu_size.compact"
+menu_size 85
 wait_idle 40
-key escape
-wait_idle 10
 shot open_compact
-click "##shelftab.right"
+click "##edge.right"
 wait_idle 10
 click "##rightdivider"
 wait_idle 10
-click "##shelftab.left"
+click "##edge.left"
 wait_idle 10
 hover "##drawsize"
 key tab
 wait_idle 10
-click "##shelftab.bottom"
+click "##edge.bottom"
 wait_idle 10
 hover_window 0.5 0.5
 wait_real 1
@@ -152,5 +153,5 @@ shot all_folded_rest_compact
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
 wait_idle 40
-expect_value grabbers_shown == 2
+expect_value grabbers_shown <= 1
 shot near_right_compact

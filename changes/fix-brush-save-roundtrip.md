@@ -1,0 +1,6 @@
+---
+fixed: A custom brush you tuned no longer goes back to older values when you open an older project. Projects keep a copy of your brushes; opening one used to put its copy over your brush of the same name, so the sliders (Auto smooth, Hardness, Tip sharpness...) looked reset after a restart, and the next slider touch saved the old values over your brush. Now your brush wins, the project's copy is added next to it as "NAME (project)", and the status bar says so. A brush the project carries that you don't have still arrives as before, and an identical copy adds nothing. Brushes already overwritten this way can't be brought back: tune them again.
+testers:
+  - Any OS: make a brush, save a project, then change the brush's Auto smooth and Hardness in Brush Lab. Restart, open that project: the brush keeps the new values, a second brush "NAME (project)" has the old ones, and the status bar mentions it.
+---
+Member report (free bug lane, internal). Cause: Project.cpp put every embedded brush that differed from the loaded one over it (the brush showed as "project"); the library file was fine until the next edit, which wrote the old copy over it. Every value through the library, a .sfbrush file and a brush code round-trips (tests/test_brush_roundtrip.cpp). Not changed: a built-in brush that an older project carries with other values still comes from the project.

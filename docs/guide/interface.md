@@ -264,8 +264,8 @@ right tray is open by default and holds the **Tool** palette; the left tray star
 - **Open or close a tray**: click its divider, the thin strip with a grip between the tray and the shelves.
   **Drag** the divider (five dots) to make the tray wider or narrower: dashed lines show where it lets go, Compact (240 pixels)
   or Full (480 pixels), and a tray dragged narrower than Compact folds away. On a phone or a tablet held upright the tray is a
-  sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The left shelf's
-  edge works the same: drag it to the default, middle or widest column, double-click for the default.
+  sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The tray's
+  line on the edge of the model (the dotted lower half, see Edges below) does the same as its divider.
 
 ![The Stroke palette kept in the right tray, under the Tool panel](images/palette-tray.jpg)
 
@@ -504,8 +504,10 @@ Menu](sculpting.md#the-quick-menu)).
 ## The Library
 
 The Library is a strip of thumbnails across the top of the canvas for browsing everything you can load. Press
-<kbd>,</kbd> (comma) or click **Library** on the top shelf to show or hide it. It opens on its own at
-start-up (see [Preferences](#interface-preferences)).
+<kbd>,</kbd> (comma) or click **Library** on the top shelf to show or hide it. Its edge toward the model is a
+dotted line: click it to close the Library, drag it to make the strip taller or shorter (it settles on one to four rows of
+thumbnails). Closed, the Library leaves the same dotted line on its edge of the model: click it, or drag it out, to open it.
+<kbd>Esc</kbd> closes it too. It opens on its own at start-up (see [Preferences](#interface-preferences)).
 
 ![The Library on the Tool tab](images/library.jpg)
 
@@ -888,8 +890,17 @@ The choice saves itself for the next session, and each project keeps the backgro
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
 - <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
-- Every shelf has a small tab on its inner edge, always visible: one tap (or click) folds the shelf, and the bright pill that takes its place on the edge of the model brings it back. The choice is kept on this device. A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside the pill; on a phone or a tablet held upright the side shelves open over the model instead of pushing it aside. Shelves and trays ease open and shut over a fraction of a second (not with **Reduce motion** on). On a touch screen, slide a finger in from the very edge of the window to open the side shelf folded there; the first time you sculpt on a phone with the tools folded, a note says so once.
-- **Menu size** (**Edit > Preferences > Interface**, the **Aa** chip beside the left edge of the model, or search for "menu size"): Compact 85 %, Normal 100 %, Large 120 % or any size from 70 to 130 % (a phone up to 110 %) scales the shelves, tiles, text and spacing of the menus together, on top of the UI scale; Reset brings Normal back.
+- **Edges**: every shelf, tray and the Library has a thin line on its edge toward the model, open or folded.
+  Click (or tap) the line to open or close that panel; drag it to resize the panel, and it settles on its nearest size when you
+  let go (dragged small enough, it folds). A shelf and the tray on the same side share that edge: the upper half, a solid
+  line, is the shelf; the lower half, a dotted line, is the tray. On the top edge the left half is the top shelf and the right
+  half the Library (mirrored when left-handed). The line widens under the pointer; on a touch screen it is always drawn a
+  little wider and takes a finger anywhere near it, but a swipe in from the very edge of the screen stays the system's (Back,
+  Home). A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside
+  the line; on a phone or a tablet held upright the side shelves open over the model instead of pushing it aside. Shelves and
+  trays ease open and shut over a fraction of a second (not with **Reduce motion** on).
+- **Menu size** (**Edit > Preferences > Interface**, or search for "menu size"; Automatic picks a size for the screen: compact
+  on a 720p or 768p screen, standard at 1080p, larger at 1440p and on a 4K screen at 100 % system scaling): Compact 85 %, Normal 100 %, Large 120 % or any size from 70 to 130 % (a phone up to 110 %) scales the shelves, tiles, text and spacing of the menus together, on top of the UI scale; Reset brings Normal back.
 - On MacBooks with a camera notch, SculptForge keeps the interface below the notch when it fills the screen
   and fills the band beside the notch with the shell colour. **Automatic** asks macOS for the safe area (on
   Linux it recognises a notched MacBook display); **Always reserve** always keeps a band free at the top,

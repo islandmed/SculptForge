@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 namespace sf {
 
@@ -166,8 +168,6 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
             if (r.h > 0.0f) r.y += half, r.h = std::max(1.0f, r.h - 2.0f * half);
         };
         shift(g.notchBand);
-        for (CanvasRect& h : g.shelfHandle)
-            if (h.w > 0.0f) shift(h); // (on the canvas edge, which is inset by half the gap on each side)
         for (CanvasRect* r : {&g.title, &g.paletteBar, &g.benchBar, &g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console,
                               &g.leftTray, &g.rightTray, &g.canvas})
             inset(*r);
@@ -193,8 +193,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         }
         if (l.leftHanded)
             for (CanvasRect* r : {&g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console, &g.leftDivider,
-                                  &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas, &g.shelfHandle[0], &g.shelfHandle[1],
-                                  &g.shelfHandle[2], &g.shelfHandle[3]})
+                                  &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas})
                 r->x = W - r->x - r->w;
         return g;
     }
@@ -291,44 +290,159 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     if (g.overlaySides) g.canvas = {left, y0, std::max(1.0f, span), std::max(1.0f, y1 - y0)}; // (the shelves lie over it)
     else g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
 
-    if (g.shelves && !l.customize) { // a tab on the canvas edge for each shelf Tab hid (not for an emptied one)
-        const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};
-        const float thick = kShelfTabThick * s, along = std::min(kShelfTabLong * s, std::max(0.0f, std::min(g.canvas.w, g.canvas.h) * 0.5f));
-        for (int k = 0; k < 4; ++k) {
-            if (!(l.shelvesHidden & (1 << k)) || shelfEmpty(*lists[k])) continue;
-            const CanvasRect& c = g.canvas;
-            if (k == 0) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y, along, thick};
-            else if (k == 3) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y + c.h - thick, along, thick};
-            else if (k == 1) g.shelfHandle[k] = {c.x, c.y + (c.h - along) * 0.5f, thick, along};
-            else g.shelfHandle[k] = {c.x + c.w - thick, c.y + (c.h - along) * 0.5f, thick, along};
-        }
-    }
-    if (g.shelves && !l.customize) { // the collapse tab of each shown shelf, on its inner edge over the canvas
-        const float thick = kShelfTabThick * s, longest = kShelfTabLong * s;
-        const CanvasRect& c = g.canvas;
-        const float alongX = std::min(longest, c.w * 0.5f), alongY = std::min(longest, c.h * 0.5f);
-        if (topH > 0.0f) g.shelfTab[0] = {c.x + (c.w - alongX) * 0.5f, g.topShelf.y + g.topShelf.h, alongX, thick};
-        if (leftW > 0.0f) g.shelfTab[1] = {g.leftShelf.x + g.leftShelf.w, c.y + (c.h - alongY) * 0.5f, thick, alongY};
-        if (rightW > 0.0f) g.shelfTab[2] = {g.rightShelf.x - thick, c.y + (c.h - alongY) * 0.5f, thick, alongY};
-        if (bottomH > 0.0f && !g.sheet) g.shelfTab[3] = {c.x + (c.w - alongX) * 0.5f, g.bottomShelf.y - thick, alongX, thick};
-    }
-    if (g.overlaySides) { // the right edge's slots, top down: the History strip's buttons, the rail's tab or pill, the tray's own pill (trayHandleRectFor)
-        const float reserve = kHistoryReserve * s, gap = 8.0f * s;
-        const float availH = std::max(g.canvas.h - reserve, 1.0f);
-        const float trayH = std::min(kTrayHandleH * s, g.canvas.h * 0.5f);
-        for (CanvasRect* r : {&g.shelfHandle[2], &g.shelfTab[2]})
-            if (r->w > 0.0f && r->h > 0.0f) {
-                r->h = std::min(r->h, std::max(availH - trayH - gap, 1.0f)); // (a short window: the pill gets what is left)
-                r->y = g.canvas.y + reserve + (availH - (r->h + gap + trayH)) * 0.5f;
-            }
-    }
     if (l.leftHanded) { // the mirrored layout: everything swaps sides
         for (CanvasRect* r : {&g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console, &g.leftDivider,
-                              &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas, &g.shelfHandle[0], &g.shelfHandle[1],
-                              &g.shelfHandle[2], &g.shelfHandle[3], &g.shelfTab[0], &g.shelfTab[1], &g.shelfTab[2], &g.shelfTab[3]})
+                              &g.rightDivider, &g.leftTray, &g.rightTray, &g.canvas})
             r->x = W - r->x - r->w;
     }
     return g;
+}
+
+namespace {
+// The longest stretch of [lo, hi] clear of `blocked`; shorter than `need`, it grows about its middle to `need` (over the reserves,
+// inside [lo, hi]), so a line is always there to press.
+void spanClear(float lo, float hi, std::vector<std::pair<float, float>> blocked, float need, float& y0, float& y1) {
+    std::sort(blocked.begin(), blocked.end());
+    float best0 = lo, best1 = lo, at = lo;
+    for (const auto& [b0, b1] : blocked) {
+        if (b0 > at && std::min(b0, hi) - at > best1 - best0) best0 = at, best1 = std::min(b0, hi);
+        at = std::max(at, b1);
+    }
+    if (hi - at > best1 - best0) best0 = at, best1 = hi;
+    if (best1 - best0 < need) {
+        const float mid = 0.5f * (best0 + best1), len = std::min(need, hi - lo);
+        best0 = std::clamp(mid - 0.5f * len, lo, hi - len);
+        best1 = best0 + len;
+    }
+    y0 = best0, y1 = best1;
+}
+} // namespace
+
+void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
+    for (EdgeSlot& e : g.edge) e = EdgeSlot{};
+    const CanvasRect& c = g.canvas;
+    if (!g.shelves || l.customize || c.w <= 0.0f || c.h <= 0.0f) return;
+    const float s = g.scale, a = em.hitAcross, rw = em.restW, gap = kEdgeSplitGap * s, minHalf = kEdgeMinHalf * s, corner = kEdgeCorner * s;
+    const float W = em.windowW > 0.0f ? em.windowW : c.x + c.w, H = em.windowH > 0.0f ? em.windowH : c.y + c.h;
+    const float xMin = em.insetL, xMax = W - em.insetR, yMin = em.insetT, yMax = H - em.insetB; // (nothing of ours in the system's margins)
+    const float libH = em.libraryH > 0.0f ? std::min(em.libraryH, c.h) : 0.0f;
+    const bool libTop = libH > 0.0f && !l.libraryBottom, libBottom = libH > 0.0f && l.libraryBottom;
+    // Splits [from, to] into the shelf's half and the drawer's half (`shelfFirst`: the shelf's is the one nearer `from`).
+    auto halves = [&](float from, float to, bool shelfFirst, float& s0, float& s1, float& d0, float& d1) {
+        const float mid = 0.5f * (from + to), gp = std::clamp(to - from - 2.0f * minHalf, 2.0f * s, gap); // (short: the gap gives way first)
+        const float a0 = from, a1 = mid - 0.5f * gp, b0 = mid + 0.5f * gp, b1 = to;
+        if (shelfFirst) s0 = a0, s1 = a1, d0 = b0, d1 = b1;
+        else s0 = b0, s1 = b1, d0 = a0, d1 = a1;
+    };
+    // The side edges: each side's shelf (upper half, solid) and the tray of the same name (lower half, dotted).
+    for (const bool leftName : {true, false}) {
+        const int shelfId = leftName ? kEdgeLeftShelf : kEdgeRightShelf, trayId = leftName ? kEdgeLeftTray : kEdgeRightTray;
+        const CanvasRect& shelf = leftName ? g.leftShelf : g.rightShelf;
+        const CanvasRect& tray = leftName ? g.leftTray : g.rightTray;
+        const bool onLeft = leftName != l.leftHanded; // (the screen side: the mirror swaps them)
+        const bool shelfHas = !shelfEmpty(leftName ? l.leftShelf : l.rightShelf);
+        const bool shelfOpen = shelfHas && shelf.w > 0.0f;
+        const bool trayOpen = tray.w > 0.0f && tray.h > 0.0f;
+        const bool trayHas = !(leftName ? l.leftTray : l.rightTray).empty() && !(g.sheet && trayOpen); // (an open sheet: its grip is the handle)
+        float x = shelfOpen ? (onLeft ? shelf.x + shelf.w : shelf.x) : (onLeft ? c.x : c.x + c.w);
+        x = onLeft ? std::max(x, xMin) : std::min(x, xMax);
+        // The edge's span: its longest stretch clear of the History buttons' corner, the corner gizmo and the corner margins. Every line
+        // that has a panel is always there (owner 12-11: a way back is always on screen): when that stretch is too short, the
+        // reserves give way until each half is kEdgeMinHalf long (the gizmo's corner last), never the line.
+        float lo = std::max(c.y, yMin) + 0.5f * corner, hi = std::min(c.y + c.h, yMax) - 0.5f * corner;
+        if (libTop) lo = std::max(lo, c.y + libH + a);
+        if (libBottom) hi = std::min(hi, c.y + c.h - libH - a);
+        if (em.topBand1 > em.topBand0) lo = std::max(lo, em.topBand1 + gap); // (clear of the History strip)
+        if (em.bottomBand1 > em.bottomBand0) hi = std::min(hi, em.bottomBand0 - gap);
+        std::vector<std::pair<float, float>> blocked = {{lo, std::max(c.y, yMin) + std::max(corner, kHistoryReserve * s)},
+                                                        {std::min(c.y + c.h, yMax) - corner, hi}};
+        for (const CanvasRect& v : em.avoid) // (the corner gizmo takes its own presses)
+            if (v.w > 0.0f && v.h > 0.0f && v.x < x + a && v.x + v.w > x - a) blocked.push_back({v.y - gap, v.y + v.h + gap});
+        const float need = 2.0f * minHalf + gap; // (fixed halves: "upper = shelf" holds even with no tray)
+        if (hi - lo < need) lo = std::max(c.y, yMin) + (libTop ? libH + a : 0.0f), hi = std::min(c.y + c.h, yMax) - (libBottom ? libH + a : 0.0f); // (a tiny model: the margins go too)
+        float y0 = lo, y1 = lo;
+        spanClear(lo, hi, blocked, need, y0, y1);
+        float s0, s1, d0, d1;
+        halves(y0, y1, true, s0, s1, d0, d1);
+        const float out = shelfOpen ? a / 3.0f : 0.0f; // (an open shelf's padding takes a third of the zone: the model keeps the rest)
+        auto put = [&](int id, float from, float to, bool present, bool open, bool dotted) {
+            EdgeSlot& e = g.edge[id];
+            if (!present || to - from < 1.0f) return;
+            e.present = true, e.open = open, e.dotted = dotted, e.side = onLeft ? 0 : 1;
+            e.line = {onLeft ? x : x - rw, from, rw, to - from};
+            e.hit = {onLeft ? x - out : x - a + out, from, a, to - from};
+        };
+        put(shelfId, s0, s1, shelfHas, shelfOpen, false);
+        put(trayId, d0, d1, trayHas, trayOpen, true);
+    }
+    // The top and bottom edges: the shelf (the left half; the right one when left-handed) and the Library when it lives there.
+    for (const bool top : {true, false}) {
+        const int shelfId = top ? kEdgeTopShelf : kEdgeBottomShelf;
+        const CanvasRect& shelf = top ? g.topShelf : g.bottomShelf;
+        const bool shelfHas = !shelfEmpty(top ? l.topShelf : l.bottomShelf) && !(!top && g.sheet);
+        const bool shelfOpen = shelfHas && shelf.h > 0.0f;
+        const bool libHere = top != l.libraryBottom, libOpenHere = libHere && libH > 0.0f;
+        float lo = std::max(c.x, xMin) + 0.5f * corner, hi = std::min(c.x + c.w, xMax) - 0.5f * corner;
+        for (const int sideId : {kEdgeLeftShelf, kEdgeRightShelf, kEdgeLeftTray, kEdgeRightTray}) { // (past the side lines' zones: an open shelf's lies over the model)
+            const EdgeSlot& e = g.edge[sideId];
+            if (!e.present) continue;
+            if (e.side == 0) lo = std::max(lo, e.hit.x + e.hit.w + gap);
+            else hi = std::min(hi, e.hit.x - gap);
+        }
+        std::vector<std::pair<float, float>> blocked = {{lo, std::max(c.x, xMin) + std::max(corner, a)}, {std::min(c.x + c.w, xMax) - std::max(corner, a), hi}};
+        if (top) { // (the History buttons' corner)
+            if (l.leftHanded) blocked.push_back({c.x, c.x + kEdgeHistoryW * s});
+            else blocked.push_back({c.x + c.w - kEdgeHistoryW * s, c.x + c.w});
+        }
+        { // (nor over the corner gizmo)
+            const float y = top ? std::max(c.y, yMin) : std::min(c.y + c.h, yMax), zy0 = y - a, zy1 = y + a;
+            for (const CanvasRect& v : em.avoid)
+                if (v.w > 0.0f && v.h > 0.0f && v.y < zy1 && v.y + v.h > zy0) blocked.push_back({v.x - gap, v.x + v.w + gap});
+        }
+        float x0 = lo, x1 = lo;
+        spanClear(lo, hi, blocked, 2.0f * minHalf + gap, x0, x1);
+        float s0, s1, d0, d1;
+        halves(x0, x1, !l.leftHanded, s0, s1, d0, d1);
+        // The edge: the canvas's, or the open Library's when it lives here (the shelf and the Library share it then, artist-qa 12-11:
+        // a shelf line on the Library's tab row took its presses). A History strip lying along it: the line goes past the strip
+        // (it takes its own presses), or, on the open Library's edge, the zone stays out of it.
+        float y = top ? std::max(c.y, yMin) : std::min(c.y + c.h, yMax);
+        if (libOpenHere) y = top ? c.y + libH : c.y + c.h - libH;
+        float outD = shelfOpen || libOpenHere ? a / 3.0f : 0.0f, inD = a - outD; // (zone depth past the edge, and into the model)
+        const float b0 = top ? em.topBand0 : em.bottomBand0, b1 = top ? em.topBand1 : em.bottomBand1;
+        if (b1 > b0 && (top ? b0 < y + a : b1 > y - a)) {
+            if (libOpenHere) {
+                inD = std::max(1.0f, top ? b0 - y - 1.0f : y - b1 - 1.0f);
+                outD = std::max(outD, a - inD);
+            } else {
+                y = top ? b1 + 2.0f * s : b0 - 2.0f * s;
+                outD = 0.0f, inD = a;
+            }
+        }
+        auto put = [&](int id, float from, float to, bool open, bool dotted) {
+            if (to - from < 1.0f) return;
+            EdgeSlot& e = g.edge[id];
+            e.present = true, e.open = open, e.dotted = dotted, e.side = top ? 2 : 3;
+            e.line = {from, top ? y : y - rw, to - from, rw};
+            e.hit = {from, top ? y - outD : y - inD, to - from, outD + inD};
+        };
+        if (shelfHas) put(shelfId, s0, s1, shelfOpen, false);
+        if (libHere) put(kEdgeLibrary, d0, d1, libOpenHere, true);
+    }
+}
+
+LibraryFit libraryFit(float h, float startTile) {
+    LibraryFit f;
+    const float t0 = std::clamp(startTile, kLibraryTileMin, kLibraryTileMax);
+    f.tile = t0;
+    if (!(h >= kFoldShare * libraryStripHeight(1, kLibraryTileMin))) {
+        f.closed = true;
+        return f;
+    }
+    const float avail = h - kLibraryHeader - kLibraryBottom, extra = kLibraryLabel + 4.0f;
+    f.rows = std::clamp(int(std::lround(avail / (t0 + extra))), 1, 4);
+    f.tile = std::round(std::clamp(avail / float(f.rows) - extra, kLibraryTileMin, kLibraryTileMax));
+    return f;
 }
 
 } // namespace sf
