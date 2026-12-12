@@ -254,3 +254,77 @@ TEST(brush_roundtrip_project_copies_stay_quiet_and_resolve) {
     fs::remove(older);
     fs::remove(other);
 }
+
+namespace {
+bool validUtf8(const std::string& s) {
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const size_t len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+        if (len == 0 || i + len > s.size()) return false;
+        for (size_t k = 1; k < len; ++k)
+            if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return false;
+        i += len;
+    }
+    return true;
+}
+} // namespace
+
+// Opening the same project twice adds nothing the second time; a name the artist already uses is never taken over; a long
+// name with a multi-byte letter at the cut stays valid UTF-8 and keeps its whole suffix.
+TEST(brush_roundtrip_project_copy_names) {
+    Lib lib("names");
+    Document doc;
+    loadBrushLibrary(doc, lib.paths());
+    std::string err;
+    fs::create_directories(lib.root);
+    BrushRecipe v1;
+    v1.name = "Mine";
+    v1.smooth = 0.1f;
+    int index = installBrush(doc, v1, err, false, lib.paths());
+    BrushRecipe own;
+    own.name = "Mine (project)"; // the artist's own brush with the name a project copy would take
+    own.smooth = 0.5f;
+    installBrush(doc, own, err, false, lib.paths());
+    const std::string path = (lib.root / "twice.sfproj").string();
+    doc.activeBrush = index;
+    CHECK(saveProject(path, doc, err));
+    doc.brushes[size_t(index)].smooth = 0.9f;
+    CHECK(saveBrushToLibrary(doc, index, err, false, lib.paths()));
+
+    Document next;
+    loadBrushLibrary(next, lib.paths());
+    CHECK(loadProject(path, next, err));
+    CHECK(find(next, "Mine (project)") && find(next, "Mine (project)")->smooth == 0.5f); // (the artist's own, untouched)
+    CHECK(find(next, "Mine (project 2)") && find(next, "Mine (project 2)")->smooth == 0.1f);
+    const size_t after = next.brushes.size();
+    next.takeNotice();
+    CHECK(loadProject(path, next, err)); // the same project again
+    CHECK(next.brushes.size() == after);
+    CHECK(next.notice.find("(project") == std::string::npos);
+    CHECK(next.brushes[size_t(next.activeBrush)].name == "Mine" && next.brushes[size_t(next.activeBrush)].smooth == 0.9f);
+    fs::remove(path);
+
+    // A 60-byte name with a two-byte letter across the cut (byte 54).
+    BrushRecipe longName;
+    longName.name = std::string(53, 'a') + "\xC3\xA9" + "bbbbb";
+    CHECK(longName.name.size() == 60);
+    longName.smooth = 0.2f;
+    Document d2;
+    loadBrushLibrary(d2, lib.paths());
+    index = installBrush(d2, longName, err, false, lib.paths());
+    d2.activeBrush = index;
+    CHECK(saveProject(path, d2, err));
+    d2.brushes[size_t(index)].smooth = 0.7f;
+    CHECK(saveBrushToLibrary(d2, index, err, false, lib.paths()));
+    Document d3;
+    loadBrushLibrary(d3, lib.paths());
+    CHECK(loadProject(path, d3, err));
+    int copies = 0;
+    for (const auto& b : d3.brushes)
+        if (b.name.size() >= 10 && b.name.compare(b.name.size() - 10, 10, " (project)") == 0 && b.name.rfind(std::string(53, 'a'), 0) == 0) {
+            ++copies;
+            CHECK(validUtf8(b.name) && b.name.size() <= 64);
+        }
+    CHECK(copies == 1);
+    fs::remove(path);
+}
