@@ -28,6 +28,7 @@ struct CloseHolesOptions {
 struct CloseHolesStats {
     size_t holes = 0;     // boundary loops found
     size_t filled = 0;    // loops capped
+    size_t loose = 0;     // loops left alone: a cap would repeat a triangle the Part has (a loose triangle)
     size_t skipped = 0;   // loops over maxEdges, or through a vertex shared by two loops in a way that can't be capped
     size_t triangles = 0; // triangles added
     size_t openEdges = 0;        // open edges no loop could be walked through (a non-manifold edge cuts the walk)

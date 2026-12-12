@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <numeric>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -489,10 +490,34 @@ bool closeHoles(Mesh& mesh, const CloseHolesOptions& options, CloseHolesStats& s
             for (int k = 0; k < 3; ++k)
                 if (onLoop.count(t[k]) && onLoop.count(t[(k + 1) % 3])) joined.insert(undirected(t[k], t[(k + 1) % 3]));
     }
+    // A loop of three open edges is a loose triangle when the Part has that triangle: its cap would be the same triangle turned
+    // round (Find Problems finds it as a duplicate, Fix all deletes it, Fill Holes makes it again). Those loops are left alone.
+    std::set<std::array<uint32_t, 3>> threeLoops;
+    for (const std::vector<uint32_t>& loop : loops)
+        if (loop.size() == 3) {
+            std::array<uint32_t, 3> key{loop[0], loop[1], loop[2]};
+            std::sort(key.begin(), key.end());
+            threeLoops.insert(key);
+        }
+    std::set<std::array<uint32_t, 3>> looseTriangles;
+    if (!threeLoops.empty())
+        for (const glm::uvec3& t : mesh.triangles) {
+            std::array<uint32_t, 3> key{t.x, t.y, t.z};
+            std::sort(key.begin(), key.end());
+            if (threeLoops.count(key)) looseTriangles.insert(key);
+        }
     for (const std::vector<uint32_t>& loop : loops) {
         if (options.maxEdges && loop.size() > options.maxEdges) {
             ++stats.skipped;
             continue;
+        }
+        if (loop.size() == 3) {
+            std::array<uint32_t, 3> key{loop[0], loop[1], loop[2]};
+            std::sort(key.begin(), key.end());
+            if (looseTriangles.count(key)) {
+                ++stats.loose;
+                continue;
+            }
         }
         // The patch runs the other way round: its triangles hold the open edges b -> a.
         Patch patch;
@@ -595,13 +620,19 @@ void registerCloseHolesCommands(CommandRegistry& registry) {
                  return {true, "Fill Holes: no hole to close; " + (tangled.empty() ? std::to_string(s.openEdges) + " open edges form no loop" : tangled) +
                                    pitsNote};
              }
+             const std::string looseNote = s.loose == 0 ? std::string()
+                                                        : std::to_string(s.loose) + (s.loose == 1 ? " loose triangle" : " loose triangles") +
+                                                              " left (a cap would only repeat " + (s.loose == 1 ? "it" : "them") + ")";
+             if (s.filled == 0 && s.skipped == 0)
+                 return {true, "Fill Holes: nothing to cap: " + looseNote + pitsNote};
              if (s.filled == 0)
                  return {true, "Fill Holes: " + std::to_string(s.holes) + " hole" + (s.holes == 1 ? "" : "s") +
-                                   ", none small enough to close (max_edges)" + pitsNote};
+                                   ", none small enough to close (max_edges)" + (looseNote.empty() ? "" : "; " + looseNote) + pitsNote};
              doc.replaceMeshUndoable(std::move(m), "Fill Holes");
              std::string msg = "Fill Holes: closed " + std::to_string(s.filled) + " hole" + (s.filled == 1 ? "" : "s") +
                                " (+" + std::to_string(s.triangles) + " triangles)";
              if (s.skipped) msg += ", left " + std::to_string(s.skipped) + " bigger one" + (s.skipped == 1 ? "" : "s") + " (max_edges)";
+             if (s.loose) msg += "; " + looseNote;
              if (s.openEdges) msg += "; " + std::to_string(s.openEdges) + " open edges left, no loop through them" + (tangled.empty() ? "" : ": " + tangled);
              return {true, msg + pitsNote};
          }});

@@ -7,6 +7,7 @@
 #include "core/CloseHoles.h"
 #include "core/Commands.h"
 #include "core/Cut.h"
+#include "core/MeshCheck.h"
 #include "core/Primitives.h"
 
 #include <chrono>
@@ -239,7 +240,7 @@ TEST(close_holes_mixed_winding_shell_still_finds_holes) {
     std::string error;
     Mesh m = open;
     CHECK(closeHoles(m, {}, st, error));
-    CHECK(st.filled == st.holes - st.skipped);
+    CHECK(st.filled == st.holes - st.skipped - st.loose);
 }
 
 TEST(close_holes_non_manifold_edges_are_reported) {
@@ -280,7 +281,10 @@ TEST(close_holes_invariant_caps_stay_on_the_surface_with_mixed_winding) {
     CloseHolesStats st;
     std::string error;
     CHECK(closeHoles(open, {}, st, error));
-    CHECK(st.holes == holes && st.filled == holes && st.skipped == 0);
+    // (a triangle the holes left standing alone is not capped: its cap would be the triangle again, turned round)
+    std::printf("  filled %zu, loose %zu of %zu loops\n", st.filled, st.loose, holes);
+    CHECK(st.holes == holes && st.filled + st.loose == holes && st.loose <= 2 && st.skipped == 0);
+    CHECK(checkMesh(open).count[size_t(MeshIssue::Duplicate)] == checkMesh(before).count[size_t(MeshIssue::Duplicate)]);
     for (size_t v = 0; v < before.vertexCount(); ++v) CHECK(open.positions[v] == before.positions[v]);
     for (size_t t = 0; t < before.triangleCount(); ++t) CHECK(open.triangles[t] == before.triangles[t]);
     float worst = 0.0f;
