@@ -36,4 +36,19 @@ if sed -n '/^step_site()/,/^}/p' "$R" | grep -q 'wait_live'; then fail "step_sit
 sed -n '/^step_sitelive()/,/^}/p' "$R" | grep -q 'wait_live https://sculptforge.app/latest.json' || fail "step_sitelive does not wait for the live feed"
 # the beta list is unchanged: nothing public
 grep -q '^\[ -z "\$PRE" \] || STEPS=(bump check ci tag release status)$' "$R" || fail "the beta step list changed"
+# --hotfix (docs/releasing.md "Hotfix"): the promote merges the hotfix into main right after the tag and before anything that commits to main
+# (prep, site, ...); the stage skips only the PC suite and never lets the queue move main.
+hot=$(grep -m1 '^        STEPS=(bump check ci tag merge ' "$R" | sed -n 's/^ *STEPS=(\(.*\))$/\1/p')
+[ -n "$hot" ] || fail "no hotfix promote step list (bump check ci tag merge ...)"
+hpos() { local i=0 s; for s in $hot; do i=$((i + 1)); [ "$s" = "$1" ] && { echo $i; return; }; done; fail "step $1 is not in the hotfix steps: $hot"; }
+[ "$(hpos tag)" -lt "$(hpos merge)" ] && [ "$(hpos merge)" -lt "$(hpos prep)" ] || fail "hotfix: merge must run after tag and before prep: $hot"
+for s in site aur brew scoop winget omarchy replies sitelive social ideas status; do [ "$(hpos merge)" -lt "$(hpos "$s")" ] || fail "hotfix: $s runs before merge"; done
+stage=$(sed -n '/^step_stage()/,/^}/p' "$R")
+grep -q 'hotfix_check' <<<"$stage" && grep -q 'SF_T0_FULL=1' <<<"$stage" || fail "step_stage: a hotfix runs the allowlist check and T0 full"
+grep -q 'with="" hot=(--hotfix)' <<<"$stage" || fail "step_stage: a hotfix skips the PC suite (with=\"\") and passes --hotfix to the queue"
+MQ=$ROOT/scripts/merge-queue.sh
+l_ret=$(grep -n 'if \[ -n "\$hotfix" \]; then' "$MQ" | tail -1 | cut -d: -f1)
+l_push=$(grep -n 'git push -q origin "\$sha:refs/heads/main"' "$MQ" | tail -1 | cut -d: -f1)
+[ -n "$l_ret" ] && [ -n "$l_push" ] && [ "$l_ret" -lt "$l_push" ] || fail "merge-queue.sh staging --hotfix must return before it pushes main"
+sed -n "$l_ret,$((l_ret + 4))p" "$MQ" | grep -q 'return 0' || fail "merge-queue.sh staging --hotfix: no return before the main push"
 echo "release_overlap: ok"

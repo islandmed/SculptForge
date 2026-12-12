@@ -1528,6 +1528,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The public gallery repository matches tools/brush-gallery/repo (the live compare is in release.sh: network).
     add_test(NAME gallery_published_self_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/brush-gallery/check_published.py --self-test)
     # Credited @handles are GitHub accounts (the live check is in release.sh's preflight: network).
+    # Which diffs may go out as a hotfix without the PC suite (tools/release/hotfix_eligible.py: allowlist, DENY wins).
+    add_test(NAME hotfix_eligible_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/hotfix_eligible.py --self-test)
     add_test(NAME credits_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_credits.py --self-test)
     # The Claude Desktop bundle and its MCP registry entry (tools/release/build_mcpb.py, mcp_server_json.py): packed
     # from the built CLI and its server run from the unpacked bundle, as packages.yml does on every OS.
@@ -1562,6 +1564,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(release_card PROPERTIES TIMEOUT 60)
       add_test(NAME release_overlap COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_overlap_test.sh)
       set_tests_properties(release_overlap PROPERTIES TIMEOUT 60)
+      # scripts/release.sh --hotfix (docs/releasing.md "Hotfix"): refusals (minor bump, sha not on main, ineligible diff, conflict), the picks, the merge into main.
+      add_test(NAME release_hotfix COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_hotfix_test.sh)
+      set_tests_properties(release_hotfix PROPERTIES TIMEOUT 120)
     endif()
     add_test(NAME discord_announce COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/discord_announce_test.py)
     # The members' beta step creates the release in the insiders repository with --target (its checkout has the tag, that repository not).
