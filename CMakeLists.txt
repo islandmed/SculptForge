@@ -2728,11 +2728,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(guide_spacemouse_probe_1440 guide_spacemouse_probe --size 1440x900) # the guide's macOS probe section
     sculptforge_ui_test(guide_spacemouse_probe_2880 guide_spacemouse_probe --size 2880x1800)
     # The mode matrix probes every registry action (tests/ui/mode_matrix.sfui): 3-10 min on a loaded CI runner in one
-    # process, the longest test of every app T0, so it runs as four shards side by side (SF_MODE_MATRIX_SHARD), first.
-    foreach(k RANGE 3)
-      sculptforge_ui_test(mode_matrix_${k}of4 mode_matrix)
-      set_tests_properties(ui_mode_matrix_${k}of4 PROPERTIES TIMEOUT 600 COST 500)
-      set_property(TEST ui_mode_matrix_${k}of4 APPEND PROPERTY ENVIRONMENT SF_UI_TIMEOUT=590 SF_MODE_MATRIX_SHARD=${k}/4)
+    # process, the longest test of every app T0, so it runs as eight shards side by side (SF_MODE_MATRIX_SHARD), first.
+    # (Eight, not four: a mode costs nine cases, so a shard with ten of them took twice a shard with five.)
+    foreach(k RANGE 7)
+      sculptforge_ui_test(mode_matrix_${k}of8 mode_matrix)
+      set_tests_properties(ui_mode_matrix_${k}of8 PROPERTIES TIMEOUT 600 COST 500)
+      set_property(TEST ui_mode_matrix_${k}of8 APPEND PROPERTY ENVIRONMENT SF_UI_TIMEOUT=590 SF_MODE_MATRIX_SHARD=${k}/8)
     endforeach()
     # Seeded user-action fuzz, many seeds (tests/ui/monkey.sfui runs a few in T0): nightly only (T3).
     sculptforge_ui_test(monkey_many nightly/monkey_many)

@@ -547,9 +547,11 @@ int Demo::openEdges() const {
 }
 
 // The set-up every generated case starts from: a small sphere, the Standard brush, nothing latched.
-// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar)
+// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar;
+// splat_clear: Sculpt to Splats left its cloud in the document, and every case after it ran 3x slower on a software GL
+// runner: shard 3 of the matrix took 128-185 s on ARM64 CI, the others 14-45 s)
 static const std::vector<std::string> kReset = {"release", "hold none", "key escape", "unlatch", "wait_idle 120", "run new_sphere subdivisions=3",
-                                                "action brush.standard", "action tool.draw", "unlatch", "reset_sliders", "wait 0.1"};
+                                                "run splat_clear", "action brush.standard", "action tool.draw", "unlatch", "reset_sliders", "wait 0.1"};
 
 // tests/ui/mode_matrix_known.txt: "ID | EXIT | the fix task" per line. Those cases' failures are logged as KNOWN, not
 // failed; one that passes now (or whose action is no longer a mode) fails, so the line goes when the fix lands.
@@ -689,6 +691,7 @@ bool Demo::buildModeMatrix(int line, const std::vector<std::string>& args, std::
         };
         auto enabled = [this, id, dialogsBefore, windowsBefore, action = en.action] {
             const Action* x = app_.actions_.find(id);
+            SDL_Log("mode_matrix: t=%.1f s: %s", double(SDL_GetTicks()) / 1000.0, id.c_str()); // (an entry's cost = the next one's t minus this)
             isMode_[id] = false;
             *dialogsBefore = dialogs::requested();
             windowsBefore->clear();

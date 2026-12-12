@@ -283,7 +283,7 @@ A mode that won't let go (Draw Tube or Append > Insert taking every drag after a
 app for the person using it, and a hand-written test only covers the modes someone thought of. Two generated UI tests
 cover the class (src/app/UiTestModes.cpp); both run in T0 whenever the app changes (tools/test/impacted.py SMOKE).
 
-- **`ui_mode_matrix_0of4` .. `_3of4`** (tests/ui/mode_matrix.sfui in four shards side by side, `SF_MODE_MATRIX_SHARD=K/N`; about 30 s in all): every action in the registry is run on a small sphere.
+- **`ui_mode_matrix_0of8` .. `_7of8`** (tests/ui/mode_matrix.sfui in eight shards side by side, `SF_MODE_MATRIX_SHARD=K/N`; each under 15 s): every action in the registry is run on a small sphere.
   One that then latches something (`App::latchedForTest()`: a mode a drag goes to, input still captured, an overlay or
   modal) or stops a plain stroke from sculpting is a **mode**, and each way out is tried from it: Esc, a brush on the
   shelf, Draw, Move, Scale, Rotate, a palette action, undo. Afterwards the tool is the one picked, a plain stroke

@@ -534,9 +534,13 @@ ui_first_sculpt
 ui_idle_redraw
 ui_undo_session
 ui_parts_files
-ui_mode_matrix_0of4
-ui_mode_matrix_1of4
-ui_mode_matrix_2of4
-ui_mode_matrix_3of4
+ui_mode_matrix_0of8
+ui_mode_matrix_1of8
+ui_mode_matrix_2of8
+ui_mode_matrix_3of8
+ui_mode_matrix_4of8
+ui_mode_matrix_5of8
+ui_mode_matrix_6of8
+ui_mode_matrix_7of8
 ui_monkey
 release_smoke
