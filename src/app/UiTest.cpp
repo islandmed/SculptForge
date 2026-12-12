@@ -178,7 +178,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -1936,6 +1936,30 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(past.size());
     }
     if (name == "library_open") return app_.libraryBrowser_.open() ? 1.0 : 0.0;
+    if (name == "timeline_covers_windows") { // floating windows (not the shell) the Timeline strip or its tab is drawn over
+        const ImGuiContext& g = *GImGui;
+        int n = 0;
+        for (const char* tn : {"##timeline", "##timeline_tab"}) {
+            const ImGuiWindow* tw = ImGui::FindWindowByName(tn);
+            if (!tw || !tw->Active || tw->Hidden) continue;
+            for (int i = 0; i < g.Windows.Size; ++i) {
+                const ImGuiWindow* w = g.Windows[i];
+                if (w == tw || !w->Active || w->Hidden) continue;
+                if (w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup | ImGuiWindowFlags_Tooltip |
+                                ImGuiWindowFlags_NoMouseInputs | ImGuiWindowFlags_NoBringToFrontOnFocus))
+                    continue;
+                if (std::strncmp(w->Name, "##timeline", 10) == 0 || !w->Rect().Overlaps(tw->Rect())) continue;
+                int ti = -1;
+                for (int j = 0; j < g.Windows.Size; ++j)
+                    if (g.Windows[j] == tw) ti = j;
+                if (i < ti) {
+                    std::fprintf(stderr, "timeline_covers_windows: %s\n", w->Name);
+                    ++n;
+                }
+            }
+        }
+        return double(n);
+    }
     if (name == "guide_open") return app_.guide_.isOpen() ? 1.0 : 0.0;
     if (name == "guide_role_edge") return app_.guide_.roleShown() ? 1.0 : 0.0; // the guide window drew its Learn edge + strip
     if (name == "guide_load_failed") return app_.guide_.loadFailed() ? 1.0 : 0.0; // "Chapter ... not found" in the window

@@ -2702,6 +2702,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(phone_sheet_portrait_390 hidpi/phone_sheet_portrait_small --size 390x844)
     set_tests_properties(ui_phone_sheet_portrait_1080 ui_phone_sheet_portrait_390 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
     sculptforge_ui_test(user_guide_1080 user_guide --size 1920x1080)
+    sculptforge_ui_test(timeline_under_windows_1080 timeline_under_windows --size 1920x1080) # the Timeline strip never over a floating window
+    sculptforge_ui_test(timeline_under_windows_720 timeline_under_windows --size 1280x720)
+    sculptforge_ui_test(timeline_under_windows_1440 timeline_under_windows --size 1440x900)
+    sculptforge_ui_test(timeline_under_windows_2880 timeline_under_windows --size 2880x1800)
     sculptforge_ui_test(guide_spacemouse_probe_1440 guide_spacemouse_probe --size 1440x900) # the guide's macOS probe section
     sculptforge_ui_test(guide_spacemouse_probe_2880 guide_spacemouse_probe --size 2880x1800)
     # The mode matrix probes every registry action (tests/ui/mode_matrix.sfui): 3-10 min on a loaded CI runner in one

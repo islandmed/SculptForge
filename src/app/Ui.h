@@ -131,6 +131,10 @@ bool HoverAnimating();
 // null. For a press before ImGui's next frame: its hover is a frame behind, and the press of a pointer that jumps
 // there (a pen landing, a tap, a click in the same batch of events as the move) must not reach the canvas (#161).
 const char* FloatingWindowAt(ImVec2 p);
+// The window being drawn (call right after its Begin) goes just above the shell's frames and strips and under every floating
+// window (a card, a panel, the User Guide): a strip over the canvas (the Timeline) must never cover a window's header, whichever
+// of them was made, shown or clicked last (ImGui puts a new or clicked window on top of the list).
+void KeepUnderFloatingWindows();
 // A text field has the keyboard (an InputText, a slider's typed number, the command palette's search): no app shortcut
 // may fire, whatever its key (Ctrl+A selects the field's text, B types a B). Live: ImGui's io.WantTextInput only
 // updates at the start of the next frame, and a key that arrives right after the click that opened the field is
