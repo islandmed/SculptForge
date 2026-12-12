@@ -6,6 +6,8 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.10] - 2026-12-12
+
 ### Changed
 - **Edges**: one solid line per panel. Every shelf, tray and the Library now draws the same plain line on its edge
   toward the model; where two panels share an edge (a shelf and its tray, the top shelf and the Library), a small gap
@@ -15,6 +17,9 @@ All notable changes to SculptForge are listed here. The format follows
   unit, Intensity) and, when the window is still too narrow, the last items (Add / Sub, Dynamic, symmetry) fold behind
   a labeled **More** button instead of being cut off. The brush shelf fades at an edge that has more brushes to scroll
   to.
+- Repo tooling only: the mode-matrix UI test clears splats between cases (Sculpt to Splats had left its cloud in the
+  document and slowed every later case 3x on software-GL runners) and runs as eight shards instead of four. No app
+  change.
 
 ### Fixed
 - A project's copy of a brush you already have now keeps its "NAME (project)" label whole when the name is long or
@@ -22,6 +27,22 @@ All notable changes to SculptForge are listed here. The format follows
   another "(project)" copy of a brush that is already there.
 - **First-start hint on phones**: the one-time "Tap to show the tools" bubble slides clear of the corner axes and the
   view's name ("Front view") instead of covering them.
+- **Boolean** orbit: with Preview on, turning the view with a drag that starts over a cut now turns about the surface
+  you see there (the floor of the cut). It used to turn about the middle of the model, so the cut seemed to swing
+  away; the same goes for Alt+middle click "centre on the pointer". A picked cutter, Preview off and a shown cutter
+  work as before.
+- **Edges**: a panel alone on its edge now has a line along the whole edge, not half of it (the brushes shelf when the
+  Library lives at the top, a side shelf with an empty tray). With the Timeline at the bottom (or the top) of the
+  model, the line stays on the shelf's own edge under the Timeline and its tab instead of floating above them, and a
+  click on the Timeline or its tab is still the Timeline's. (Reported by ebarranco)
+- **Quad Remesh** from the console, a script or an AI tool (the `qremesh` command) no longer freezes the window for
+  the whole run: on a big Part (about 600k triangles) it took minutes with the window not answering, and quitting it
+  then left nothing in the log. It now runs in the background like the Quad Remesh button, with progress, **Cancel**
+  and the status line, and the Part stays as it was when it fails or is cancelled. A failure inside the remesh (no
+  memory, a failed check) is reported as an error instead of ending the app, and the log now says when a command has
+  held the window for more than 10 seconds ("still running after N s").
+- **Welcome window on iPad and Android**: it waits for the first-start screens, then its X, Close and Membership
+  buttons work with a tap (they were covered and did nothing).
 
 ## [0.16.9] - 2026-12-11
 
