@@ -13,6 +13,7 @@
 #include "core/SurfaceQuery.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1762,8 +1763,11 @@ bool parseIndices(const std::string& text, const TubeShape& s, std::vector<int>&
     std::string tok;
     while (in >> tok) {
         char* stop = nullptr;
+        errno = 0;
         const long v = std::strtol(tok.c_str(), &stop, 10);
-        if (stop != tok.c_str() + tok.size() || !validPoint(s, int(v))) {
+        // (range-check before the int cast: a huge token must not wrap into a valid index)
+        const bool inRange = errno == 0 && v >= 0 && v < long(s.points.size());
+        if (stop != tok.c_str() + tok.size() || !inRange || !validPoint(s, int(v))) {
             error = "indices must be from 0 to " + std::to_string(s.points.size() - 1) + " (\"" + tok + "\")";
             return false;
         }
