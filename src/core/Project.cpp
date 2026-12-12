@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Project.h"
+#include "core/BrushLibrary.h"
 #include "core/FileReplace.h"
 #include "core/LegacyNames.h"
 #include "core/FocusDetail.h"
@@ -1688,6 +1689,8 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Selection sets left out (unreadable): ") + skippedSets;
     if (staleSets) doc.notice += (doc.notice.empty() ? "" : "; ") + staleSelectionSetsNote(staleSets, false);
     if (!r.skipped.empty()) doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Left out (unreadable): ") + r.skipped;
+    int differingBrushes = 0;
+    std::string firstDiffering;
     for (const auto& b : manifest["brushes"].items()) {
         if (!b.isObject()) continue;
         // Brushes the library already has, unchanged, stay library brushes; the rest are the project's own.
@@ -1697,9 +1700,26 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             return have.name == recipe.name && have.toJson().dump() == json;
         });
         if (known) continue;
+        // The artist's own library brush of that name wins: a project saved before they tuned it must not put its older
+        // copy over it (the next slider touch would write that copy over the library file). The project's copy stays,
+        // next to it, as "NAME (project)".
+        const bool shadowsOwn = std::any_of(doc.brushes.begin(), doc.brushes.end(), [&](const BrushRecipe& have) {
+            return have.name == recipe.name && isUserLibraryBrush(have);
+        });
+        if (shadowsOwn) {
+            constexpr const char* kSuffix = " (project)";
+            const std::string ownName = recipe.name;
+            recipe.name = ownName.substr(0, 64 - std::strlen(kSuffix)) + kSuffix; // (clamp() keeps 64 letters: the suffix must survive it)
+            ++differingBrushes;
+            if (differingBrushes == 1) firstDiffering = ownName;
+        }
         recipe.origin.source = BrushSource::Project;
         doc.addBrush(std::move(recipe));
     }
+    if (differingBrushes > 0)
+        doc.notice += (doc.notice.empty() ? "" : "; ") +
+                      (differingBrushes == 1 ? "This project's copy of the brush '" + firstDiffering + "' differs from yours: yours is kept, the project's is '" + firstDiffering + " (project)'"
+                                             : "This project's copies of " + std::to_string(differingBrushes) + " brushes differ from yours: yours are kept, the project's are named 'NAME (project)'");
     doc.activeBrush = -1;
     const std::string& activeBrush = manifest["active_brush"].asString();
     for (size_t i = 0; i < doc.brushes.size() && !activeBrush.empty(); ++i)
