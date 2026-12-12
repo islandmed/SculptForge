@@ -35,7 +35,7 @@ import tempfile
 READERS_OK = re.compile(r"^src/app/(Demo\.(cpp|h)|UiTest\w*\.(cpp|h)|UiServe\.cpp|BenchTake\.cpp)$")
 # Demo.h: what writes the table (called from production code on purpose: no-ops with the hook off) and what reads it.
 DEMO_WRITERS = {"beginFrame", "pushScope", "popScope", "noteClippedLabel"}
-DEMO_OTHER = {"names", "kNoCase", "size_t"}  # static, but no part of the item table (scripts list, a constant)
+DEMO_OTHER = {"names", "kNoCase", "size_t", "topLayerViolations"}  # static, but no part of the item table (scripts list, a constant, the last top-layer scan: ImGui windows, read by UiTest only)
 DEMO_READERS = {"findItem", "similarItems", "offscreenItems", "pastRightEdge", "clippedLabels", "scopeItems", "scopeItemsInOrder"}
 # Status flags Dear ImGui adds to the ItemInfo hook call only (imgui_widgets.cpp: `StatusFlags | ImGuiItemStatusFlags_X`).
 HOOK_ONLY_FLAGS = ("Checkable", "Checked", "Inputable", "Openable", "Opened")

@@ -1,0 +1,6 @@
+# The simulator layer (tools/flows/sim): the command palette's field with the real keyboard.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+wait 0.5
+real_input on
+state_log {STATE} command_palette_open left_tray_open right_tray_open shelves_visible @##search touch_fingers cursor_x cursor_y real_events real_last_event window_hidden window_focus
