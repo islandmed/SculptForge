@@ -1314,7 +1314,7 @@ private:
     float worldSyncedPx_ = 0.0f; // radiusPx_ as worldSize sync last set it (a different value: the user set it)
     float cursorWorldPerPx_ = 0.0f; // at the surface under the pointer (0: not seen yet)
     void syncWorldSize();           // every frame, outside strokes
-    std::string drawSizeLabel() const; // "Size %.1f px  0.42 mm" (an ImGui slider format; the Units preference)
+    std::string drawSizeLabel(bool world = true) const; // "Size %.1f px  0.42 mm" (an ImGui slider format; the Units preference)
     std::string drawSizeStatus() const; // "Size 3.5 px (0.42 mm)"
     void drawPrecisionCursor(ImDrawList* dl, ImVec2 cursor, float radius, ImU32 col);
     void drawPrecisionOptions(); // the Stroke picker: Steady Stroke, its radius and catch-up, Precision Intensity
@@ -1322,7 +1322,7 @@ private:
     bool haveCursorSurface_ = false;
     float sizeReadoutPx_ = 0.0f;   // the size readout by the brush shows for a moment after a change
     double sizeReadoutUntil_ = 0.0;
-    void drawSizeSlider(const char* id, const char* helpPath, const char* help);
+    void drawSizeSlider(const char* id, const char* helpPath, const char* help, bool world = true); // (world: the mm after the px; the top shelf drops it when tight)
     // While a Size slider drags (top shelf, Draw palette, quick menu; ABHITAR on Discord): the brush ring at the new
     // size, live, on the canvas where the cursor last lay on the model (else its centre), fading out after release.
     void drawSizeSliderRing();
@@ -3511,6 +3511,16 @@ private:
     // The top shelf when its row doesn't fit (#105: 1280 logical px at Windows' 200 %): the sliders leave room for the
     // items after them (topShelfTailW_, measured last frame), then the icon buttons drop their labels.
     bool topShelfCompact_ = false;
+    // Still too wide with icons alone (an iPad's 1032 pt): this many of its last items sit behind a "More" button
+    // (topShelfFoldNeed_[n]: the logical width the row needed with n folded, to unfold again only when it is there).
+    static constexpr int kTopFoldMax = 24;
+    int topShelfFold_ = 0;
+    float topShelfFoldNeed_[kTopFoldMax] = {};
+    bool topShelfPaired_ = true; // Intensity is on the row beside Size (not behind More)
+    bool topShelfTight_ = false; // everything that can fold has: the Size slider drops its mm, the sliders take their least width
+    float topShelfTightNeed_ = 0.0f;
+    float topShelfMoreW_ = 0.0f; // the More pop-over's width last frame (it is kept inside the screen by it)
+    bool topShelfInMore_ = false; // drawing the More pop-over's items (labeled, not icons alone)
     // The right shelf too tall for the window (1024x768, 1600x960 at 150 %): its view toggles (Turntable, Ortho,
     // Floor, Flat) fold into one View button with a pop-over, until the window is tall enough again.
     bool rightShelfFolded_ = false;
