@@ -307,6 +307,10 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
+    if (revealSection_ == id) { // an action asked for this section (Menu size: Preferences > Interface): scrolled to its header, once
+        ImGui::SetScrollHereY(0.0f);
+        revealSection_.clear();
+    }
     if (g_headerAnchor.window == ImGui::GetCurrentWindow()->ID && g_headerAnchor.id == id) { // the frame after the click
         const float shift = p.y - g_headerAnchor.y;
         if (std::fabs(shift) > 0.5f) ImGui::SetScrollY(ImGui::GetScrollY() + shift); // (clamped to [0, ScrollMax] next frame)

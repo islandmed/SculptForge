@@ -280,52 +280,7 @@ bool App::palmMouseEvent(const SDL_Event& e) {
     return false;
 }
 
-// An edge swipe (owner 12-10, "edge-swipe to open on touch"): a finger lands in the outer strip of the window (kTouchEdgeZone logical
-// px) on the side where a shelf is folded and slides inward kTouchEdgeSwipe px: that shelf opens, like its pill. A tap on the pill
-// itself is not a swipe. Pens and mice never come here (SDL_TOUCH_MOUSEID only).
-bool App::touchEdgeEvent(const SDL_Event& e) {
-    const float s = uiScale_;
-    switch (e.type) {
-    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-        if (e.button.which != SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT) return false;
-        touchEdge_ = {};
-        if (!touchLayout() || !shell_.shelves || layout_.customize || touchSwallowMouse_ || touch_.gesture() ||
-            ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
-            return false;
-        const float W = ImGui::GetIO().DisplaySize.x, x = e.button.x, y = e.button.y;
-        const bool left = x < shell::kTouchEdgeZone * s, right = x > W - shell::kTouchEdgeZone * s;
-        if (!left && !right) return false;
-        for (const int k : {kShelfLeft, kShelfRight}) {
-            const CanvasRect& h = shell_.shelfHandle[k]; // (a folded shelf's pill; w 0 = the shelf is shown)
-            if (!(h.w > 0.0f && h.h > 0.0f) || h.contains(x, y)) continue;
-            if ((h.x + h.w * 0.5f < W * 0.5f) != left) continue;
-            touchEdge_ = {true, false, k, x};
-            return true; // (held back from the canvas: a swipe is not a stroke)
-        }
-        return false;
-    }
-    case SDL_EVENT_MOUSE_MOTION: {
-        if (e.motion.which != SDL_TOUCH_MOUSEID || !touchEdge_.held) return false;
-        const float inward = (touchEdge_.x0 < ImGui::GetIO().DisplaySize.x * 0.5f) ? e.motion.x - touchEdge_.x0 : touchEdge_.x0 - e.motion.x;
-        if (!touchEdge_.opened && inward >= shell::kTouchEdgeSwipe * s) {
-            touchEdge_.opened = true;
-            setShelfHidden(touchEdge_.shelf, false);
-            layout_.handleHintSeen = layout_.sculptHintSeen = true; // (it found the way: the bubbles have no more to say)
-            noteLayoutChanged();
-        }
-        return true;
-    }
-    case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (e.button.which != SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT || !touchEdge_.held) return false;
-        touchEdge_ = {};
-        return true;
-    default:
-        return false;
-    }
-}
-
 bool App::touchMouseEvent(const SDL_Event& e) {
-    if (touchEdgeEvent(e)) return true;
     switch (e.type) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (e.button.which != SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT) return false;

@@ -42,6 +42,15 @@ struct WindowFit {
 WindowFit fitWindow(WindowRect window, bool stored, bool placed, float storedScale, const WindowRect& usable,
                     const WindowBorders& borders, float scale);
 
+enum EdgeId { kEdgeTopShelf = 0, kEdgeLeftShelf, kEdgeRightShelf, kEdgeBottomShelf, kEdgeLeftTray, kEdgeRightTray, kEdgeLibrary, kEdgeCount };
+struct EdgeSlot {
+    CanvasRect line;      // the line at rest (window px), on the model's side of the edge
+    CanvasRect hit;       // where a press takes it
+    int side = 0;         // the edge of the model it lies on: 0 left, 1 right, 2 top, 3 bottom (inward = toward the model)
+    bool present = false; // drawn and pressable
+    bool open = false;    // its panel is open (a press folds it, a drag resizes it)
+    bool dotted = false;  // a tray or the Library (a shelf: solid)
+};
 struct ShellGeometry {
     CanvasRect notchBand;               // h 0 unless the top of the window is unsafe (camera notch)
     CanvasRect title, paletteBar;
@@ -51,12 +60,6 @@ struct ShellGeometry {
     CanvasRect leftDivider, rightDivider; // w 0 when the shelves are hidden
     CanvasRect leftTray, rightTray;     // w 0 when closed
     CanvasRect canvas;                  // the 3D view
-    // A small tab on the canvas edge where a shelf Tab hid used to be (indexed by ShelfId; w 0 = none): click or tap it, or
-    // press Tab over it, to bring that shelf back. Pen and touch have no Tab, so this is their way.
-    CanvasRect shelfHandle[4];
-    // The collapse tab of each SHOWN shelf (ShellGeometry::shelfTab; w 0 = none): a finger-sized pill on the shelf's inner edge, over the
-    // canvas, one tap folds the shelf (its shelfHandle then takes the same place on the canvas edge).
-    CanvasRect shelfTab[4];
     bool overlaySides = false;          // narrow touch window: the side shelves lie over the 3D view instead of taking its width
     bool narrow = false;                // < 1280 logical px: one tray at a time, smaller tiles
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
@@ -66,6 +69,7 @@ struct ShellGeometry {
     // snaps to one of them, or folds the sheet.
     float sheetCompactH = 0.0f, sheetFullH = 0.0f;
     float scale = 1.0f;
+    EdgeSlot edge[kEdgeCount];          // the edge lines (computeEdges; present false until it runs)
 };
 
 // Logical sizes at scale 1 (docs/ui-design.md §2.1).
@@ -100,16 +104,8 @@ constexpr BottomShelfSize bottomShelfSize(int tiles) {
 }
 // The right tray's divider on a touch layout: a handle a finger can hit (30 logical px = 45 px at the iPad's 1.5 UI scale), logical px.
 constexpr float kTouchDividerW = 30;
-// On a narrow touch window (a phone, a tablet held upright: no width to spare) the handle floats over the canvas edge instead, same
-// pill and chevron, at the middle of the edge beside the right shelf (logical px; trayHandleRect).
-constexpr float kTrayHandleW = 22, kTrayHandleH = 80;
-// The collapse tab of a shelf and the tab that brings a folded one back: thickness across the edge and length along it, logical px.
-constexpr float kShelfTabThick = 28, kShelfTabLong = 80;
-// The top of the canvas the History strip's buttons use, which no pill or tab covers (logical px).
+// The top of the canvas the History strip's buttons use, which no side edge line covers (logical px).
 constexpr float kHistoryReserve = 40;
-// An edge swipe on touch: a finger landing within kTouchEdgeZone of the window's side and sliding kTouchEdgeSwipe inward opens the
-// side shelf folded there (logical px).
-constexpr float kTouchEdgeZone = 14, kTouchEdgeSwipe = 24;
 // A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
 constexpr float kPhoneShortSide = 480;
 
@@ -171,34 +167,54 @@ ShellMetrics sculptForgeMetrics(float gap); // the SculptForge layout: menus in 
 ShellGeometry computeShell(const UiLayout& layout, float width, float height, float scale, float topInset = 0.0f,
                            const ShellMetrics& metrics = ShellMetrics());
 
-// The floating tray handle's rectangle on the canvas edge (window px): the right edge, the left one when left-handed.
-inline CanvasRect trayHandleRect(const CanvasRect& canvas, float s, bool leftHanded) {
-    const float w = std::min(shell::kTrayHandleW * s, canvas.w * 0.25f), h = std::min(shell::kTrayHandleH * s, canvas.h * 0.5f);
-    return {leftHanded ? canvas.x : canvas.x + canvas.w - w, canvas.y + (canvas.h - h) * 0.5f, w, h};
+// The edges (owner 12-11, the edge language): every shelf, tray and the Library has a thin line on its own edge toward the model. A
+// click or tap on it opens or closes that panel, a drag resizes it (snapping on release). Two panels whose lines land on the same
+// edge share it, split in two: the shelf takes the first half (upper on a side edge; left on the top and bottom, right when
+// left-handed), drawn solid; the tray or the Library the second half, dotted. A half whose panel does not exist draws nothing, and
+// the other half does not grow into it. No pills, no words.
+// What the edges need besides the shell (window px).
+struct EdgeMetrics {
+    float restW = 4.0f;     // the line's width at rest
+    float hitAcross = 10.0f; // a press zone's depth across the edge
+    float insetL = 0.0f, insetR = 0.0f, insetT = 0.0f, insetB = 0.0f; // the system's (safe area, gesture margins): no line or zone in them
+    float libraryH = 0.0f;  // the open Library strip's height (0: closed)
+    float windowW = 0.0f, windowH = 0.0f; // the window (the insets are from its edges)
+    float topBand0 = 0.0f, topBand1 = 0.0f, bottomBand0 = 0.0f, bottomBand1 = 0.0f; // the History strip along the top or bottom edge (y from, to; equal: none)
+    CanvasRect avoid[2];   // what lies on the model's edge and takes its own presses (the corner gizmo): no line or zone over it (w 0: none)
+};
+namespace shell {
+// Each end of an edge keeps this clear (a top or bottom line also keeps a side zone's depth clear: no two zones meet in a corner), the halves this gap apart; a half shorter than
+// kEdgeMinHalf never happens: the reserves give way first (owner 12-11, a way back is always on screen); logical px. kEdgeHistoryW: the History strip's
+// buttons at the top of the model on the right (left when left-handed), which no top-edge zone covers.
+constexpr float kEdgeCorner = 16, kEdgeSplitGap = 8, kEdgeMinHalf = 28, kEdgeHistoryW = 130;
+// Line widths (logical px): at rest and under the pointer / pressed; a touch layout's are wider (no hover to find them).
+constexpr float kEdgeRestW = 4, kEdgeHotW = 10, kEdgeTouchRestW = 6, kEdgeTouchHotW = 12;
+// Press zones across the edge (logical px): a mouse's, a pen's on a touch layout; a finger's is 44 pt / 48 dp (edgeFingerHit).
+constexpr float kEdgeMouseHit = 10, kEdgePenHit = 20;
+// The Library strip: its tab row, a thumbnail's label, the room under the tiles (logical px; LibraryBrowser.cpp).
+constexpr float kLibraryHeader = 26, kLibraryLabel = 22, kLibraryBottom = 10;
+} // namespace shell
+// A finger's press zone across an edge in window px: 44 pt on an iPad (`pxPerPt` window px per point), 48 dp on Android (`pxPerDp`),
+// never under 30 logical px.
+inline float edgeFingerHit(float s, float pxPerPt, float pxPerDp) {
+    return std::max({30.0f * s, 44.0f * std::max(pxPerPt, 0.0f), 48.0f * std::max(pxPerDp, 0.0f)});
 }
+// Fills g.edge for the layout (call after computeShell; the Library's state is the layout's).
+void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em);
 
-// The same on a narrow touch window where the right shelf (the rail) lies over the canvas edge: the pill sits beside it, not on it.
-inline CanvasRect trayHandleRectFor(const ShellGeometry& g, float s, bool leftHanded) {
-    CanvasRect c = g.canvas;
-    if (g.overlaySides && g.rightShelf.w > 0.0f) {
-        c.w = std::max(c.w - g.rightShelf.w, 1.0f);
-        if (leftHanded) c.x += g.rightShelf.w;
-    }
-    CanvasRect r = trayHandleRect(c, s, leftHanded);
-    const CanvasRect& rail = g.shelfTab[2].w > 0.0f ? g.shelfTab[2] : g.shelfHandle[2]; // (the rail's slot is above: the pill follows it)
-    if (g.overlaySides && rail.w > 0.0f) r.y = rail.y + rail.h + 8.0f * s;
-    return r;
+// The Library strip's height in logical px for its rows and thumbnail size.
+inline float libraryStripHeight(int rows, float tile) {
+    return shell::kLibraryHeader + float(std::clamp(rows, 1, 4)) * (std::clamp(tile, kLibraryTileMin, kLibraryTileMax) + shell::kLibraryLabel + 4.0f) +
+           shell::kLibraryBottom;
 }
-
-// Where the Menu size pop-over opens (window px): beside the left edge's chip/tab where it fits, else against the nearer window edge, always
-// inside the window with a margin and in its upper half (the brushes stay free). `anchor`: the left shelf's tab or pill; h is the most it may grow.
-inline CanvasRect menuSizePopupRect(const CanvasRect& anchor, float viewW, float viewH, float s) {
-    const float margin = 8.0f * s, w = std::min(300.0f * s, std::max(viewW - 2.0f * margin, 1.0f));
-    const float wantX = anchor.x + anchor.w * 0.5f < viewW * 0.5f ? anchor.x + 44.0f * std::min(s, 1.5f) + margin : anchor.x - w - margin;
-    const float x = std::clamp(wantX, margin, std::max(viewW - w - margin, margin));
-    const float y = std::clamp(anchor.y + anchor.h + 8.0f * s, margin, std::max(viewH * 0.5f, margin));
-    return {x, y, w, std::max(viewH - margin - y, 1.0f)};
-}
+// Where a dragged Library edge lands (logical px): the rows that fit `h` at about the thumbnail size the drag started with, the
+// thumbnails filling them; below kFoldShare of the smallest strip it closes (the stored rows and size stay).
+struct LibraryFit {
+    int rows = 1;
+    float tile = 64.0f;
+    bool closed = false;
+};
+LibraryFit libraryFit(float h, float startTile);
 
 // A circled + (the bottom shelf's Add a brush, #150), drawn from its centre, not a font glyph: the circle's centre
 // and the bars' edges land on the pixel grid at every UI scale, so the + sits exactly in the middle. Window px.

@@ -74,10 +74,12 @@ expect "Library/Skin Pores"
 expect_status Brush: Sharp Crease
 
 # More rows, then back through the history to the Material tab.
-click "Library/3"
+drag_item "##edge.library" 0 200             # (its edge: taller, more rows)
 wait_idle 60
+expect_value library_rows >= 3
 shot library-3-rows
-click "Library/1"
+drag_item "##edge.library" 0 -200
+expect_value library_rows == 1
 click "Library/###Back"
 expect "Library/Chrome"
 

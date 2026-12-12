@@ -1,0 +1,13 @@
+---
+whats_new: **One edge for every panel**: each shelf, tray and the Library keeps a thin line on its edge toward the model. Click it to open or close the panel, drag it to resize; a shelf and a tray on one side share the edge (solid half for the shelf, dotted half for the tray). The size of the menus now follows your screen by itself.
+highlight: Click an edge to open or close a panel, drag it to resize
+tour: where
+changed: **Edges**: every shelf, tray and the Library now has the same thin line on its edge toward the model, open or folded, with no boxes on top. Click (or tap) it to open or close that panel; drag it to resize the panel, which settles on its nearest size when you let go and folds when dragged small enough. A folded side shelf and its tray share one edge: the upper half, a solid line, brings the shelf back, the lower half, a dotted line, the tray. The top edge carries the top shelf (left half) and the closed Library (right half). The Library's close button and its 1-4 row buttons are gone: its edge closes it, and dragging the edge sets the rows and thumbnail size together (Rows stays in Preferences > Library). On tablets and phones the line is a little wider and takes a finger anywhere near it (44 pt on iPad, 48 dp on Android), the orange pills are gone, and a swipe in from the very edge of the screen is left to the system (Back, Home) instead of opening a shelf. (Suggested by ebarranco)
+changed: **Menu size follows the screen**: the Aa chip beside the model is gone. Automatic now picks the size from the display: compact on 720p and 768p screens, standard at 1080p, larger at 1440p and on a 4K screen at 100 % system scaling. Menu size stays in Preferences > Interface (also the Menu size search); a size you chose before is kept.
+testers:
+  - Desktop 1920x1080 and 1280x720: fold every shelf (Tab over each) and the Tool panel; each edge shows a thin line (upper solid, lower dotted on the sides). Click each half: only its own panel comes back. Drag the dotted half inward: the Tool panel opens and follows, and snaps to Compact or Full.
+  - Library (comma): click its lower edge, it closes; click the dotted line on the top edge, it opens; drag its edge down: more rows; drag it nearly shut: it closes.
+  - iPad and Android phone/tablet: tap and drag the lines with a finger and with the Pencil; a swipe from the bare screen edge does nothing in the app (Back still works on Android gesture navigation). No orange pills anywhere.
+---
+Design: the edge language (owner 12-11). Code: ShellGeometry computeEdges (pure, unit tested), Shell.cpp drawEdges (one click/drag state machine for all
+seven edges), LibraryBrowser header (no close, no rows), UiScale displayClassFactor, Android gesture insets via JNI (read-only).

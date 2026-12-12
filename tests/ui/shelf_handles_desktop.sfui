@@ -5,12 +5,12 @@ wait_idle 20
 expect_value shelves_hidden == 0
 expect_value shelf_tabs == 4
 shot tabs
-click "##shelftab.left"
+click "##edge.left"
 wait_idle 20
 expect_value shelves_hidden == 2
 expect_value left_shelf_width == 0
-expect "##shelfhandle.left"
+expect "##edge.left"
 shot left_folded
-click "##shelfhandle.left"
+click "##edge.left"
 wait_idle 20
 expect_value shelves_hidden == 0

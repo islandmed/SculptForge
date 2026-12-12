@@ -5,10 +5,10 @@ touch_display 1080 2400 262 fresh
 ui_scale auto
 wait_idle 30
 expect_value right_tray_open == 0
-expect "##trayhandle"
+expect "##edge.righttray"
 remember canvas_width cw0
 shot folded
-touch_tap "##trayhandle"
+touch_tap "##edge.righttray"
 wait_idle 30
 expect_value right_tray_open == 1
 expect_value canvas_width <= $cw0

@@ -1,7 +1,7 @@
 # Compact bars (@factoberplay, YouTube): the Library strip and the Sculpt Timeline under it took too much of the
 # viewport's height. Compact by default: 64 px thumbnails and a 26 px tab row (was 96 and 28), and a one-row
 # timeline (count, track, icon buttons; was a header row over the track). Together they reclaim over 30% of the
-# 228 logical px they took before (162 + 10 gap + 56); dragging the Library's edge sizes its thumbnails.
+# 228 logical px they took before (162 + 10 gap + 56); dragging the Library's edge sizes its rows and thumbnails.
 run new_sphere subdivisions=4
 stroke 0.35 0.40 0.60 0.45
 stroke 0.35 0.50 0.60 0.55
@@ -30,22 +30,24 @@ shot full-100
 click "###timeline.compact"
 expect_value timeline_height == 26
 
-# Drag the Library's edge: bigger thumbnails, then smaller, held within 48-128 (the timeline follows the edge).
-drag_item "Library size##lbresize" 0 40
+# Drag the Library's edge (its dotted line toward the model): taller, then rows are added, then back to one row; the timeline follows the edge.
+drag_item "##edge.library" 0 40
+expect_value library_rows == 1
 expect_value library_tile > 90
-drag_item "Library size##lbresize" 0 400
-expect_value library_tile == 128
-expect_value library_height == 190
-drag_item "Library size##lbresize" 0 -400
-expect_value library_tile == 48
-expect_value library_height == 110
+drag_item "##edge.library" 0 400
+expect_value library_rows == 4
+drag_item "##edge.library" 0 -400
+expect_value library_rows == 1
+expect_value library_height <= 170
 expect_value timeline_height == 26
+expect_value library_open == 1
 shot library-small
 
 # Larger UI scales keep the same logical sizes (the layout scales, nothing clips).
+remember library_height lib0
 ui_scale 150
 wait_idle 10
-expect_value library_height == 110
+expect_value library_height == $lib0
 expect_value timeline_height == 26
 shot compact-150
 ui_scale 200

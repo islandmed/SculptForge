@@ -1948,6 +1948,13 @@ float App::baseUiScale() const {
         int pw = 0, ph = 0;
         SDL_GetWindowSizeInPixels(window_, &pw, &ph);
         automatic = automaticUiScale(SDL_GetWindowDisplayScale(window_), SDL_GetWindowPixelDensity(window_), float(pw), float(ph));
+#if !defined(__ANDROID__) && !defined(SF_IOS)
+        if (const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_))) { // the display's class (displayClassFactor)
+            const float shortPx = float(std::min(mode->w, mode->h)) * (mode->pixel_density > 0.0f ? mode->pixel_density : 1.0f);
+            const float content = SDL_GetWindowDisplayScale(window_);
+            automatic *= displayClassFactor(shortPx / (content > 0.0f ? content : 1.0f));
+        }
+#endif
     }
     if (touchDisplay_.w > 0) { // UI tests (touch_display): an Android device's density and pixel size, whatever the window is
         automatic = touchUiScale(displayScaleOverride_ > 0.0f ? displayScaleOverride_ : 1.0f, float(touchDisplay_.w), float(touchDisplay_.h));
@@ -4676,8 +4683,7 @@ void App::drawUi() {
         drawNoiseWindow(); // Tool > Reshape > Noise > Make Noise (PanelNoise.cpp)
         drawDisplaceWindow(); // Tool > Reshape > Displacement Map (PanelDisplace.cpp)
         drawTimelineUi();  // the Sculpt Timeline strip, timelapse, proof mode HUD (PanelTimeline.cpp, ProofMode.cpp)
-        drawShelfHandles(); // after the strips: the top tab lies over the canvas top, where the Timeline's header is
-        drawTrayHandle();
+        drawEdges(); // after the strips (the History strip's buttons stay over the top edge: Shell.cpp)
     }
     pollAlphaFile();
     BrushAlpha::finishCreature(doc_.brushAlpha, false); // a Creature Skin alpha made in the background since the pick

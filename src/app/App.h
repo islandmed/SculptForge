@@ -248,7 +248,7 @@ public:
     // setter remembers it for this monitor (uiScaleByDisplay) and as the general choice, and rebuilds the UI live.
     float uiScalePreference() const;
     void setUiScalePreference(float scale);
-    void drawMenuSizeControls();         // Compact / Normal / Large, the slider and Reset (Preferences > Interface and the Aa pop-over; Config.cpp)
+    void drawMenuSizeControls();         // Compact / Normal / Large, the slider and Reset (Preferences > Interface; Config.cpp)
     float uiScale() const { return uiScale_; } // the scale the UI is built at now (0.7-3.0)
     std::string displayScaleKey() const; // the window's display (name + pixel size), "" without a window
 
@@ -447,15 +447,21 @@ private:
     bool menuSizeIsPhone() const;        // a phone class window (short side under shell::kPhoneShortSide logical px at the base scale)
     int menuSizeMax() const;             // its top: 130, a phone's 110
     void setMenuSize(int pct);           // 0 = back to the default; rebuilds the UI live
-    bool menuSizeOpenRequested_ = false; // the Aa chip or the Menu size action asked for the pop-over
-    float grabberEase_[6] = {}; // how far each folded-edge grabber has widened under the pointer (0-1; the four shelves, then the right and left tray)
-    bool grabberHot_[6] = {};   // ...and whether the pointer was on it last frame
-    float grabberShow_[6] = {}; // how visible each grabber is (0-1): drawn only while the pointer is near its edge, or for the first-fold cue
-    double grabberNearAt_[6] = {}; // when the pointer was last near that edge (or the grabber held)
-    bool grabberActive_[6] = {};   // the grabber is being pressed or dragged
-    bool grabberDrawn_[6] = {};   // the full grabber was drawn this frame (the hairline at rest does not count)
-    double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: every grabber stays up until then
-    std::vector<CanvasRect> foldChips_; // the folded-edge chips drawn this frame (UI tests read their reach and overlaps)
+    // The edges (Shell.cpp drawEdges, ShellGeometry.h computeEdges): how each line looks, and the press or drag on one now.
+    struct EdgeLook {
+        float ease = 0.0f;  // 0 at rest .. 1 hot (wider, brighter)
+        bool drawn = false; // drawn hot this frame (UI tests: grabbers_shown)
+    } edgeLook_[kEdgeCount];
+    struct EdgeDrag {
+        int id = -1;
+        bool dragging = false, cancelled = false, startOpen = false;
+        float start = 0.0f;     // the panel's size when the press began (logical px; 0 folded)
+        float startTile = 64.0f; // the Library's thumbnails and rows then
+        int startRows = 2;
+    } edgeDrag_;
+    double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: that line stays wide until then
+    int edgeCue_ = -1;             // ...the line it is
+    std::vector<CanvasRect> foldChips_; // the folded panels' line zones this frame (UI tests read their reach and overlaps)
     float targetUiScale() const;         // what uiScale_ should be now (Preferences, the display; Config.cpp)
     void applyUiScale();                 // rebuild fonts and style live when it changed (between frames)
     void buildUiFonts(float scale);
@@ -2946,6 +2952,8 @@ private:
     CanvasRect safeRect() const; // the window inside those insets
     bool safeInsetsTest_ = false;
     SafeInsets safeInsetsTestValue_;
+    SafeInsets gestureInsets() const;      // Android's gesture margins (Back swipes from the left and right edges; Shell.cpp)
+    SafeInsets gestureInsetsTestValue_;    // UI tests: `safe_area L T R B GL GR`
     // Android's Back (SDLK_AC_BACK): closes the topmost card or window and answers true; false: nothing open, the system's
     // Back (leave the app) goes on. androidBackWanted() is the same question, for SDL's trap-the-button hint.
     bool androidBack();
@@ -3067,8 +3075,11 @@ private:
     int menuRectChanges_ = 0;
     std::map<std::string, std::string> menuSection_; // each task menu's last section (palette id)
     void drawShelf(int shelf, const CanvasRect& rect);
-    void drawTrayHandle();                 // a narrow touch window's floating handle that opens the folded right tray (Shell.cpp)
-    void drawShelfHandles();               // the tabs that bring back a shelf Tab hid (ShellGeometry::shelfHandle)
+    void drawEdges();                      // every panel's edge line: click to open or close, drag to resize (Shell.cpp)
+    EdgeMetrics edgeMetrics() const;       // what computeEdges needs from the window and the input
+    float edgeSize(int id) const;          // the size a drag on that edge works in (logical px)
+    void setEdgeOpen(int id, bool open);   // opens or folds the panel an edge stands for
+    void edgeDragTo(int id, float raw, bool release);
     void setShelfHidden(int shelf, bool hidden); // one shelf on its own (shelvesHidden bit), any combination
     void drawShelfItem(int shelf, int index, const std::string& item, bool vertical);
     bool shelfItemShown(int shelf, const std::string& item) const;
@@ -3175,7 +3186,6 @@ private:
     void drawAlphaTile(const char* id, ImVec2 size);
     void drawMaterialTile(const char* id, ImVec2 size);
     void drawColorWidget(float width, float fit = 1.0f);
-    void drawLeftShelfGrip(const CanvasRect& shelf);
     // Palettes.cpp: every palette body, also used by the trays and drop-downs.
     bool subpalette(const char* id, const char* title); // Tool sub-palette header; true while open
     void drawPalette_Alpha();
@@ -3481,6 +3491,7 @@ private:
     float decimateRatio_ = 0.5f;
     bool decimateKeepMasked_ = false; // Decimate's Keep Masked (#43)
     std::string flashPalette_; // a tray palette that was clicked in the bar: scrolled to and flashed
+    std::string revealSection_; // a palette section an action asked for (subpalette id): scrolled to once it is drawn
     double flashStart_ = 0.0;
     std::vector<std::string> collapsedPalettes_; // tray palettes showing only their header
     void autoCollapseTray(bool right, const std::string& keep);
@@ -4761,14 +4772,6 @@ private:
     void touchBrushUpdate();
     bool touchNavigates_ = false;   // this touch began over the 3D view
     bool touchDirect_ = true;       // a touch screen (false: a trackpad)
-    // An edge swipe: a finger that lands on the window's edge where a side shelf is folded and slides inward opens that shelf
-    // (touchEdgeEvent, Touch.cpp); its mouse events stay off the canvas until it lifts, so it never makes a stroke.
-    struct TouchEdge {
-        bool held = false, opened = false;
-        int shelf = 0;
-        float x0 = 0.0f;
-    } touchEdge_;
-    bool touchEdgeEvent(const SDL_Event& e); // true when it is this swipe's (Touch.cpp)
     bool touchSwallowMouse_ = false; // a gesture ran: the finger's mouse events stay off the canvas until it lifts
     // Palm rejection (Preferences > Tablet, TabletSettings::palmRejection): a finger that lands while a pen is in range,
     // or within PalmGuard::kAfterPen of it leaving, is a palm or a resting hand: ignored until it lifts. Every maker's

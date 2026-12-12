@@ -4,7 +4,7 @@ run new_sphere subdivisions=3
 touch_display 1080 2400 300 fresh
 ui_scale auto
 wait_idle 30
-touch_tap "##trayhandle"
+touch_tap "##edge.righttray"
 wait_idle 20
 expect_value tray_sheet == 1
 expect_value sheet_step == 2

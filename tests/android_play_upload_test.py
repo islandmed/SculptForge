@@ -93,6 +93,9 @@ def sent(method, tail):
     return [b for m, p, b in Fake.log if m == method and p.endswith(tail)]
 
 
+BOTH = "changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"  # (every commit, any track: never cancel a review, never send one)
+
+
 def commit_queries():
     return [q for m, p, q in Fake.queries if m == "POST" and p.endswith(":commit")]
 
@@ -189,19 +192,19 @@ def main():
            and r["releaseNotes"][0]["text"] == "Android: faster brushes." and len(sent("POST", ":commit")) == 1 and "Send for review" in out
            and not sent("POST", "/bundles"))
 
-    # a commit never leaves changesInReviewBehavior unset (the default cancels the submission in review): internal, production, draft
+    # a commit never leaves either param unset (changesInReviewBehavior defaults to cancelling the submission in review): internal,
+    # production staged / full, production draft
     reset()
     run(["internal", "--aab", str(aab), "--version-code", "15008", "--notes", str(notes)])
-    expect("internal commit params", commit_queries() == ["changesInReviewBehavior=ERROR_IF_IN_REVIEW"] and not Fake.cancelled)
+    expect("internal commit params", commit_queries() == [BOTH] and not Fake.cancelled)
     reset()
     Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["15008"], "status": "completed"}]}
     run(["production", "--version-code", "15008", "--notes", str(notes), "--rollout", "20"])
-    expect("production commit params", commit_queries() == ["changesInReviewBehavior=ERROR_IF_IN_REVIEW"] and not Fake.cancelled)
+    expect("production commit params", commit_queries() == [BOTH] and not Fake.cancelled)
     reset()
     Fake.tracks["internal"] = {"track": "internal", "releases": [{"versionCodes": ["15008"], "status": "completed"}]}
     run(["production", "--version-code", "15008", "--notes", str(notes), "--status", "draft"])
-    expect("production draft commit params", commit_queries() == ["changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"]
-           and not Fake.cancelled)
+    expect("production draft commit params", commit_queries() == [BOTH] and not Fake.cancelled)
 
     # 15008 in review: every lane exits non-zero with the plain message, deletes the edit, changes nothing
     for name, argv in (("internal", ["internal", "--aab", str(aab), "--version-code", "15008", "--notes", str(notes)]),
@@ -217,8 +220,9 @@ def main():
     # no commit path can omit the parameter: one commit call site, and its URL carries it; code never names the cancelling value
     code = [l for l in (ROOT / "scripts" / "android-play-upload.py").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#")]
     commits = [l for l in code if ":commit" in l and "call(" in l]
-    expect("one commit call site with the param", len(commits) == 1 and "?{q}" in commits[0]
-           and any(l.strip().startswith('q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"') for l in code))
+    expect("one commit call site with the param", len(commits) == 1 and "?{q}" in commits[0])
+    expect("both params in the one commit query", any('q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"' in l for l in code)
+           and not any("hold_for_console" in l for l in code))
     expect("never the cancelling value in code", not any("CANCEL_IN_REVIEW_AND_SUBMIT" in l for l in code if "default" not in l))
 
     reset()

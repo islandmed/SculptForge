@@ -6,7 +6,7 @@ expect_value library_open == 1
 click "Library/Brush"
 wait_idle 60
 shot library-brush
-click "Library/##lbclose"
+click "##edge.library"                   # (a click on the strip's edge closes it)
 expect_value library_open == 0
 
 key ,
@@ -29,7 +29,7 @@ key ,
 expect_value library_open == 1
 wait_idle 30
 shot library-150
-click "Library/##lbclose"
+click "##edge.library"                   # (a click on the strip's edge closes it)
 expect_value library_open == 0
 run ui_look layout=classic
 ui_scale 150
@@ -38,5 +38,5 @@ key ,
 expect_value library_open == 1
 wait_idle 30
 shot library-classic-150
-click "Library/##lbclose"
+click "##edge.library"                   # (a click on the strip's edge closes it)
 expect_value library_open == 0

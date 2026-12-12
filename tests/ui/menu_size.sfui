@@ -1,43 +1,30 @@
 # Menu size (owner 12-09, "people should be able to adjust the size of the menus"): Compact / Normal / Large in Preferences > Interface
-# and from the Aa chip beside the left edge of the model; the whole UI rebuilds at the chosen size, Reset brings Normal back, and the
-# search finds it by "size" or "menu". A phone tops out at 110 %.
+# (no chip on the model any more, owner 12-11: Automatic picks the size; Preferences changes it); the whole UI rebuilds at the chosen
+# size, Reset brings Normal back. A phone tops out at 110 %.
 run new_sphere subdivisions=3
 touch_display 1080 2400 300 fresh
 ui_scale auto
 wait_idle 30
-remember offscreen_items edge0
 expect_value menu_size == 100
 expect_value ui_scale == 300
-expect "##menusizechip"
-shot normal
-touch_tap "##menusizechip"
+expect_not "##menusizechip"
+action ui.menu_size
 wait_idle 10
 expect "Compact##menu_size.compact"
 expect "Large##menu_size.large"
-expect_not "##trayhandle"
-shot popover
+shot preferences
 touch_tap "Compact##menu_size.compact"
 wait_idle 40
 expect_value menu_size == 85
 expect_value ui_scale == 255
 expect_value canvas_area_pct > 70
 shot compact
-touch_tap "##menusizechip"
-wait_idle 10
-expect_value offscreen_items <= $edge0
-expect_not "##trayhandle"
-shot popover_large_phone
 touch_tap "Large##menu_size.large"
 wait_idle 40
 expect_value menu_size == 110
 expect_value ui_scale == 330
-shot large_phone_top
-touch_tap "##menusizechip"
-wait_idle 10
+shot large_phone
 touch_tap "Reset##menu_size.reset"
 wait_idle 40
 expect_value menu_size == 100
 expect_value ui_scale == 300
-key escape
-wait_idle 10
-expect "##trayhandle" # (closing the pop-over brings the pill back)

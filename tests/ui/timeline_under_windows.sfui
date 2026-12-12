@@ -1,0 +1,39 @@
+# The Timeline strip never draws over a floating window (the User Guide's title, buttons and search were cut and dimmed
+# under it, 12-11): the guide opens above the strip at its default place, and still is after a click on the strip.
+# CMake runs it at 1920x1080, 1280x720, 1440x900 and 2880x1800.
+run new_sphere subdivisions=3
+stroke 0.35 0.40 0.60 0.45
+expect_value timeline_top == 1
+key shift+f1
+wait 0.5
+expect_value guide_open == 1
+expect_value timeline_covers_windows == 0
+shot guide-over-timeline
+# A click on the strip must not bring it over the guide either.
+drag_item "##track" -2000 0
+wait 0.3
+expect_value timeline_covers_windows == 0
+shot after-strip-click
+
+# The strip opened AFTER the guide (the guide up first, e.g. What's New after an update, the strip's first open later):
+# a window made later is on top in the window list unless the strip is kept under the floating windows.
+action view.timeline
+wait 0.3
+expect_value timeline_covers_windows == 0
+action view.timeline
+wait 0.3
+expect_value timeline_covers_windows == 0
+shot strip-reopened
+key escape
+key shift+f1
+wait 0.3
+expect_value guide_open == 0
+action view.timeline
+restart
+key shift+f1
+wait 0.5
+expect_value guide_open == 1
+action view.timeline
+wait 0.3
+expect_value timeline_covers_windows == 0
+shot strip-after-restart
