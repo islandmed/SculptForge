@@ -61,6 +61,7 @@ struct ShellGeometry {
     CanvasRect leftTray, rightTray;     // w 0 when closed
     CanvasRect canvas;                  // the 3D view
     bool overlaySides = false;          // narrow touch window: the side shelves lie over the 3D view instead of taking its width
+    bool libraryFolded = false;         // overlay window too short for a shelf under the open Library: the side shelves fold while it is open (closing it restores them)
     bool narrow = false;                // < 1280 logical px: one tray at a time, smaller tiles
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
@@ -106,6 +107,9 @@ constexpr BottomShelfSize bottomShelfSize(int tiles) {
 constexpr float kTouchDividerW = 30;
 // The top of the canvas the History strip's buttons use, which no side edge line covers (logical px).
 constexpr float kHistoryReserve = 40;
+// An overlaid side shelf under the open Library needs at least this much height (logical px: its tiles and the rail's buttons whole), else the
+// side shelves fold while the Library is open.
+constexpr float kOverlayShelfMinH = 240;
 // A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
 constexpr float kPhoneShortSide = 480;
 
@@ -160,6 +164,7 @@ struct ShellMetrics {
     float rightDividerW = 0.0f; // > 0: the right tray's divider is this wide (the tray's handle on a wide touch layout: kTouchDividerW), else dividerW
     float bottomInset = 0.0f; // window px the system keeps at the bottom (the iPad's home indicator): the shell ends above it
     float windowH = 0.0f; // (internal) the same for the height: a bottom sheet's room follows the window
+    float libraryH = 0.0f; // window px of the open Library strip: side shelves that overlay the 3D view start below it (or end above it)
 };
 ShellMetrics sculptForgeMetrics(float gap); // the SculptForge layout: menus in the status bar, a one-row tool shelf
 

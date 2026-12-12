@@ -2238,6 +2238,7 @@ ShellMetrics App::shellMetrics() const {
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
+        if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         return m;
     }
@@ -2246,6 +2247,7 @@ ShellMetrics App::shellMetrics() const {
     m.benchBarH = benchBarHeight();
     m.bottomInset = homeIndicatorInset();
     m.overlaySides = touchLayout();
+    if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
     if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
@@ -3508,7 +3510,13 @@ void App::drawDivider(bool right, const CanvasRect& r) {
 
 void App::setShelfHidden(int shelf, bool hidden) {
     const int bit = 1 << shelf;
+    if (!hidden && shell_.libraryFolded && (shelf == kShelfLeft || shelf == kShelfRight) && !(layout_.shelvesHidden & bit) && libraryBrowser_.open()) {
+        libraryBrowser_.toggle(); // (the open Library folded the shelf: its edge line brings it back by closing the Library, which restores what was open)
+        return;
+    }
     layout_.shelvesHidden = hidden ? (layout_.shelvesHidden | bit) : (layout_.shelvesHidden & ~bit);
+    if (!hidden && (shelf == kShelfLeft || shelf == kShelfRight) && libraryBrowser_.open() && shellGeometry().libraryFolded)
+        libraryBrowser_.toggle(); // (a shelf the person opens while the Library is up on a short window: the Library would fold it at once, so it closes instead)
     updateCameraAspect();
 }
 
@@ -3847,7 +3855,7 @@ void App::drawEdges() {
         }
         dl->PopClipRect();
         // The one-time bubble beside the folded left shelf's line on a touch screen: said once, gone for good after a tap or a while.
-        if (id == kEdgeLeftShelf && !e.open && touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+        if (id == kEdgeLeftShelf && !e.open && touch && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
             static double hintSince = 0.0;
             if (hintSince <= 0.0) hintSince = now;
             if (now - hintSince > 20.0) {
