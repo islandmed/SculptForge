@@ -1448,6 +1448,7 @@ int App::run() {
             if (SDL_WaitEvent(&e)) onEvent(e);
             continue;
         }
+        fitViewToWindow();
         // The simulator job (tools/ci/ios-sim-shots.sh) turns the iPad once, 20 s in: SF_IOS_TURN=portrait|landscape.
         if (static bool turned = false; !turned && SDL_GetTicks() > 20000) {
             turned = true;
@@ -2061,6 +2062,15 @@ void App::windowTurned() {
     redrawIn(0.0);
 }
 
+#ifdef SF_IOS
+// The owner's iPad after minimising and coming back (IMG_0006): SDL had put its view at the portrait shape (1024x1366 pt) in the
+// top-left of the landscape window, black to the right and the 3D view cut at the bottom (IosDocumentPicker.mm iosFitViewToWindow).
+// Checked every frame and event: the view's size is the UIWindow's again, and the layout follows it like after a turn.
+void App::fitViewToWindow() {
+    if (window_ && !windowHidden_ && !inBackground_ && dialogs::iosFitViewToWindow(window_)) windowTurned();
+}
+#endif
+
 void App::requestUiScale() {
     uiScaleDirty_ = true;
     redrawIn(0.0);
@@ -2273,6 +2283,7 @@ void App::saveForBackground() {
 void App::handleEvent(const SDL_Event& event) {
 #ifdef SF_IOS
     windowVisibilityEvent(event);
+    fitViewToWindow(); // (the keyboard, a return from the app switcher, a turn: SDL may leave its view at a swapped size)
 #endif
     if (dropPenMouseEvent(event)) return; // the pen's mouse events are made here, not by SDL (#95, Tablet.cpp)
     // A pen motion's mouse motion waits for the pressure that follows it (flushPenMotion, Tablet.cpp).

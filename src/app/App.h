@@ -4774,6 +4774,7 @@ private:
     float homeIndicatorInset() const;
     float homeIndicatorTest_ = -1.0f;         // UI tests (home_indicator): the band the shell keeps clear at the bottom (-1: the system's)
     int testWindowW_ = 0, testWindowH_ = 0;   // UI tests (window_size): the frame's size after the window "turned"
+    void fitViewToWindow();                    // (iOS) SDL's view back to the UIWindow's size after a minimise left it swapped
     void windowTurned();                       // the window changed shape (a turned iPad or tablet): strokes, pop-up holds, fingers end; framebuffer and UI scale re-read
     void touchApply(const TwoFingerStep& step);
     TouchGesture touch_;
