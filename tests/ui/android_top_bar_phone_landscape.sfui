@@ -18,5 +18,6 @@ expect_text "Dynamic"
 expect_value offscreen_items <= $off0
 expect_value "item_x:Add##draw.raise" >= 0 # (the pop-over starts on screen: its first buttons, whole)
 expect_value "item_x:Dynamic##draw.dynamic" >= 0
+expect_clear "R##transform.symmetry_radial" "##trayhandle" # (the edge pill is drawn over everything: the pop-over keeps clear of it)
 expect_value clipped_labels == 0
 shot phone_landscape_more

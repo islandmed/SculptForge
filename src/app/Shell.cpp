@@ -4081,7 +4081,20 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         ui::HelpText("More", nullptr, "The rest of the tool row: it did not fit this window's width.", "Shell");
         { // right edge under the button, but never past either side of the screen: its width is last frame's (0 on the first)
             const ImGuiViewport* vp = ImGui::GetMainViewport();
-            const float lo = vp->Pos.x + 8.0f * s, hi = vp->Pos.x + vp->Size.x - 8.0f * s;
+            float lo = vp->Pos.x + 8.0f * s, hi = vp->Pos.x + vp->Size.x - 8.0f * s;
+            if (shell_.overlaySides) { // a narrow touch window: the pills and tabs lie over the canvas edges (drawn over everything): keep clear of them
+                const float mid = vp->Pos.x + vp->Size.x * 0.5f;
+                auto clear = [&](const CanvasRect& r) {
+                    if (r.w <= 0.0f || r.h <= 0.0f) return;
+                    if (r.x + r.w * 0.5f > mid) hi = std::min(hi, r.x - 4.0f * s);
+                    else lo = std::max(lo, r.x + r.w + 4.0f * s);
+                };
+                for (int k : {1, 2}) {
+                    clear(shell_.shelfTab[k]);
+                    clear(shell_.shelfHandle[k]);
+                }
+                clear(trayHandleRectFor(shell_, s, layout_.leftHanded));
+            }
             ImGui::SetNextWindowPos(ImVec2(std::min(std::max(moreRect.Max.x, lo + topShelfMoreW_), hi), moreRect.Max.y + 2.0f * s),
                                     ImGuiCond_Always, ImVec2(1.0f, 0.0f));
         }
