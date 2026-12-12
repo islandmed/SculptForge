@@ -307,10 +307,16 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     } else g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
 
     CanvasRect sideC = g.canvas; // what the side tabs centre in: the canvas, less the open Library strip the overlaid shelves start below
-    if (g.overlaySides && m.libraryH > 0.0f) {
-        const float lib = std::min(m.libraryH, 0.5f * sideC.h);
+    if (g.overlaySides && m.libraryH > 0.0f) { // (the strip is drawn at its whole height, or the whole canvas when that is shorter)
+        const float lib = std::min(m.libraryH, std::max(sideC.h - 1.0f, 0.0f));
         if (!l.libraryBottom) sideC.y += lib;
         sideC.h -= lib;
+    }
+    CanvasRect leftC = sideC; // the left pill's room: the History strip (the top of the free canvas) is above it, as the right rail's slot already is
+    if (g.overlaySides && m.libraryH > 0.0f) {
+        const float hist = std::min(kHistoryReserve * s, std::max(leftC.h - 1.0f, 0.0f));
+        leftC.y += hist;
+        leftC.h -= hist;
     }
     if (g.shelves && !l.customize) { // a tab on the canvas edge for each shelf Tab hid (not for an emptied one)
         const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};
@@ -320,8 +326,8 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
             const CanvasRect& c = g.canvas;
             if (k == 0) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y, along, thick};
             else if (k == 3) g.shelfHandle[k] = {c.x + (c.w - along) * 0.5f, c.y + c.h - thick, along, thick};
-            else if (k == 1) g.shelfHandle[k] = {c.x, sideC.y + (sideC.h - along) * 0.5f, thick, along};
-            else g.shelfHandle[k] = {c.x + c.w - thick, sideC.y + (sideC.h - along) * 0.5f, thick, along};
+            else if (k == 1) { const float a = std::min(along, leftC.h * 0.5f); g.shelfHandle[k] = {c.x, leftC.y + (leftC.h - a) * 0.5f, thick, a}; }
+            else { const float a = std::min(along, sideC.h * 0.5f); g.shelfHandle[k] = {c.x + c.w - thick, sideC.y + (sideC.h - a) * 0.5f, thick, a}; }
         }
     }
     if (g.shelves && !l.customize) { // the collapse tab of each shown shelf, on its inner edge over the canvas
@@ -329,12 +335,12 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
         const CanvasRect& c = g.canvas;
         const float alongX = std::min(longest, c.w * 0.5f), alongY = std::min(longest, sideC.h * 0.5f);
         if (topH > 0.0f) g.shelfTab[0] = {c.x + (c.w - alongX) * 0.5f, g.topShelf.y + g.topShelf.h, alongX, thick};
-        if (leftW > 0.0f) g.shelfTab[1] = {g.leftShelf.x + g.leftShelf.w, sideC.y + (sideC.h - alongY) * 0.5f, thick, alongY};
+        if (leftW > 0.0f) g.shelfTab[1] = {g.leftShelf.x + g.leftShelf.w, leftC.y + (leftC.h - std::min(alongY, leftC.h * 0.5f)) * 0.5f, thick, std::min(alongY, leftC.h * 0.5f)};
         if (rightW > 0.0f) g.shelfTab[2] = {g.rightShelf.x - thick, sideC.y + (sideC.h - alongY) * 0.5f, thick, alongY};
         if (bottomH > 0.0f && !g.sheet) g.shelfTab[3] = {c.x + (c.w - alongX) * 0.5f, g.bottomShelf.y - thick, alongX, thick};
     }
     if (g.overlaySides && g.shelves && m.libraryH > 0.0f) { // the top (bottom) shelf's tab or pill sat on the open Library's header: it moves to the strip's far edge
-        const float lib = std::min(m.libraryH, 0.5f * g.canvas.h);
+        const float lib = std::min(m.libraryH, std::max(g.canvas.h - 1.0f, 0.0f));
         const int k = l.libraryBottom ? 3 : 0;
         for (CanvasRect* r : {&g.shelfHandle[k], &g.shelfTab[k]})
             if (r->w > 0.0f && r->h > 0.0f) r->y += l.libraryBottom ? -lib : lib;

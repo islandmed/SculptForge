@@ -3736,7 +3736,7 @@ void App::drawShelfHandles() {
                 centredText(dl, fontIcons_, a, b, theme::u32(theme::textOnAccent), chevron);
             }
             // The one-time bubble beside the left shelf's folded pill: said once, gone for good after a tap or a while.
-            if (folded && k == kShelfLeft && touchLayout() && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) { // (a mouse layout has the first-fold cue instead)
+            if (folded && k == kShelfLeft && touchLayout() && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) { // (a mouse layout has the first-fold cue instead)
                 static double hintSince = 0.0;
                 const double now = ImGui::GetTime();
                 if (hintSince <= 0.0) hintSince = now;

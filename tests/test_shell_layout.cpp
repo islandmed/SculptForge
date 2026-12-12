@@ -898,9 +898,14 @@ TEST(shell_overlaid_side_shelves_clear_the_open_library_strip) {
                 CHECK(near(g.canvas.y, none.canvas.y) && near(g.canvas.h, none.canvas.h)); // (the 3D view itself does not move)
                 if (w.folds) { // folded: no shelf, a pill each below (above) the strip, none of the old tabs
                     CHECK(g.leftShelf.w == 0.0f && g.rightShelf.w == 0.0f && g.shelfTab[1].w == 0.0f && g.shelfTab[2].w == 0.0f);
+                    const float freeTop = bottom ? g.canvas.y : g.canvas.y + m.libraryH; // (the History strip is the top of what the Library leaves)
+                    const CanvasRect history{g.canvas.x, freeTop, g.canvas.w, shell::kHistoryReserve * w.s};
+                    const CanvasRect strip{g.canvas.x, bottom ? g.canvas.y + g.canvas.h - m.libraryH : g.canvas.y, g.canvas.w, m.libraryH};
+                    auto hit = [](const CanvasRect& a, const CanvasRect& b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; };
                     for (int k : {1, 2}) {
                         const CanvasRect& h = g.shelfHandle[k];
                         CHECK(h.w > 0.0f && h.h > 0.0f);
+                        CHECK(!hit(h, history) && !hit(h, strip)); // (neither on the History counter nor on the Library)
                         if (bottom) CHECK(h.y + h.h <= g.canvas.y + g.canvas.h - m.libraryH + 0.01f);
                         else CHECK(h.y >= g.canvas.y + m.libraryH - 0.01f);
                     }
