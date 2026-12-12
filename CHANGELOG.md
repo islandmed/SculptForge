@@ -6,6 +6,35 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.8] - 2026-12-11
+
+### Changed
+- **Edges**: every shelf, tray and the Library now has the same thin line on its edge toward the model, open or
+  folded, with no boxes on top. Click (or tap) it to open or close that panel; drag it to resize the panel, which
+  settles on its nearest size when you let go and folds when dragged small enough. A folded side shelf and its tray
+  share one edge: the upper half, a solid line, brings the shelf back, the lower half, a dotted line, the tray. The
+  top edge carries the top shelf (left half) and the closed Library (right half). The Library's close button and its
+  1-4 row buttons are gone: its edge closes it, and dragging the edge sets the rows and thumbnail size together (Rows
+  stays in Preferences > Library). On tablets and phones the line is a little wider and takes a finger anywhere near
+  it (44 pt on iPad, 48 dp on Android), the orange pills are gone, and a swipe in from the very edge of the screen is
+  left to the system (Back, Home) instead of opening a shelf. (Suggested by ebarranco)
+- **Menu size follows the screen**: the Aa chip beside the model is gone. Automatic now picks the size from the
+  display: compact on 720p and 768p screens, standard at 1080p, larger at 1440p and on a 4K screen at 100 % system
+  scaling. Menu size stays in Preferences > Interface (also the Menu size search); a size you chose before is kept.
+- Development checks: a failing guard in the automatic pre-merge test run now reports which check failed, and code
+  changes are checked on Windows and macOS before they are accepted.
+
+### Fixed
+- A custom brush you tuned no longer goes back to older values when you open an older project. Projects keep a copy of
+  your brushes; opening one used to put its copy over your brush of the same name, so the sliders (Auto smooth,
+  Hardness, Tip sharpness...) looked reset after a restart, and the next slider touch saved the old values over your
+  brush. Now your brush wins, the project's copy is added next to it as "NAME (project)", and the status bar says so.
+  A brush the project carries that you don't have still arrives as before, and an identical copy adds nothing. Brushes
+  already overwritten this way can't be brought back: tune them again.
+- The Sculpt Timeline strip (and its tab) no longer draws over a floating window: it covered the User Guide's title,
+  back and forward buttons, search box and "Open in browser" so they looked cut and dimmed. Floating windows now
+  always open and stay above the strip, whichever was shown first.
+
 ## [0.16.7] - 2026-12-11
 
 ### Added

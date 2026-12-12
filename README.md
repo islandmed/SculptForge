@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.7:</strong> one dab smooths the same distance at a hundred thousand or ten million triangles (<a href="https://sculptforge.app/guide/sculpting.md#smooths-own-intensity">how it works</a>)
+  <strong>New in 0.16.8:</strong> every shelf, tray and the Library keeps a thin line on its edge toward the model (<a href="https://sculptforge.app/guide/interface.md#the-shelves">how it works</a>)
 </p>
 
 <p align="center">
