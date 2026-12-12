@@ -3501,7 +3501,7 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     };
     if (sheetGrip) // (along the sheet's top edge; a tap closes it, a drag resizes it)
         dots(true);
-    else if (open) // (an open tray's own edge; folded, its dotted line on the model's edge is the handle: no second grip beside it, artist-qa 12-11)
+    else if (open) // (an open tray's own edge; folded, its line on the model's edge is the handle: no second grip beside it, artist-qa 12-11)
         dots(false);
     ImGui::End();
 }
@@ -3514,7 +3514,7 @@ void App::setShelfHidden(int shelf, bool hidden) {
 
 // The edges (owner 12-11, the edge language; ShellGeometry.h computeEdges): every shelf, tray and the Library keeps a thin line on its
 // own edge toward the model, open or folded. Click or tap it: the panel opens or closes. Drag it: the panel follows and snaps on
-// release (below its fold point it folds). Solid = a shelf, dotted = a tray or the Library; the panel's own shade, never the accent,
+// release (below its fold point it folds). All solid (owner 12-11), two halves apart by a gap; the panel's own shade, never the accent,
 // no words, no tooltip ("the edge will imply that you can move it", owner 12-10). A touch layout has no hover: its lines are always
 // drawn a little wider and their press zones are a finger's (44 pt / 48 dp, inward of the system's gesture margins).
 EdgeMetrics App::edgeMetrics() const {
@@ -3836,15 +3836,7 @@ void App::drawEdges() {
         const float x0 = e.side == 1 ? e.line.x + e.line.w - w : e.line.x, y0 = e.side == 3 ? e.line.y + e.line.h - w : e.line.y;
         const ImVec2 a(x0, y0), b(vertical ? x0 + w : e.line.x + e.line.w, vertical ? e.line.y + e.line.h : y0 + w);
         const float r = std::min(w * 0.5f, 2.0f * s);
-        if (!e.dotted)
-            dl->AddRectFilled(a, b, col, r);
-        else { // dotted: 5 on, 4 off along the edge
-            const float on = 5.0f * s, step = 9.0f * s, len = vertical ? b.y - a.y : b.x - a.x;
-            for (float t = 0.0f; t < len; t += step) {
-                const float t1 = std::min(t + on, len);
-                dl->AddRectFilled(vertical ? ImVec2(a.x, a.y + t) : ImVec2(a.x + t, a.y), vertical ? ImVec2(b.x, a.y + t1) : ImVec2(a.x + t1, b.y), col, r);
-            }
-        }
+        dl->AddRectFilled(a, b, col, r);
         dl->PopClipRect();
         // The one-time bubble beside the folded left shelf's line on a touch screen: said once, gone for good after a tap or a while.
         if (id == kEdgeLeftShelf && !e.open && touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {

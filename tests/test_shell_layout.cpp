@@ -848,7 +848,8 @@ TEST(layout_handle_hint_seen_round_trip_old_file_and_garbage) {
 }
 
 // The edges (owner 12-11, the edge language): every panel's line on its own edge toward the model; a shelf and the tray (or the Library)
-// on one edge share it, split in two: the shelf's half first (upper; left on top/bottom, right when left-handed), solid; the drawer's dotted.
+// on one edge share it, split in two: the shelf's half first (upper; left on top/bottom, right when left-handed), the drawer's second;
+// both solid (owner 12-11: "just make them all solid"), apart by a visible gap so they read as two.
 namespace {
 EdgeMetrics deskEdges(float W, float H, float s = 1.0f) {
     EdgeMetrics em;
@@ -878,13 +879,12 @@ TEST(edges_all_open_and_all_folded) {
         for (int id = 0; id < kEdgeCount; ++id) {
             CHECK(g.edge[id].present);
             CHECK(g.edge[id].open == (id != kEdgeLibrary)); // (the Library starts closed)
-            CHECK(g.edge[id].dotted == (id == kEdgeLeftTray || id == kEdgeRightTray || id == kEdgeLibrary));
         }
         // Side edges: the shelf's half is the upper one, the tray's the lower, the gap between; on the shelf's inner edge.
         for (const auto& [shelf, tray] : {std::pair{kEdgeLeftShelf, kEdgeLeftTray}, std::pair{kEdgeRightShelf, kEdgeRightTray}}) {
             const EdgeSlot &a = g.edge[shelf], &b = g.edge[tray];
             CHECK(a.side == b.side && a.side < 2);
-            CHECK(a.line.y + a.line.h + shell::kEdgeSplitGap - 0.01f <= b.line.y);
+            CHECK(a.line.y + a.line.h + shell::kEdgeHalfGap - 0.01f <= b.line.y); // (room: the full gap)
             CHECK(near(a.line.h, b.line.h));
             CHECK(near(a.line.x, b.line.x) && near(a.line.w, shell::kEdgeRestW));
             CHECK(!overlaps(a.hit, b.hit));
@@ -944,7 +944,7 @@ TEST(edges_library_open_at_the_top_and_bottom) {
         em.libraryH = libraryStripHeight(2, 64);
         computeEdges(g, l, em);
         const EdgeSlot& lib = g.edge[kEdgeLibrary];
-        CHECK(lib.present && lib.open && lib.dotted && lib.side == (bottom ? 3 : 2));
+        CHECK(lib.present && lib.open && lib.side == (bottom ? 3 : 2));
         CHECK(lib.line.w > 0.3f * g.canvas.w); // (its half of the strip's own edge)
         const float edgeY = bottom ? g.canvas.y + g.canvas.h - em.libraryH : g.canvas.y + em.libraryH;
         CHECK(lib.hit.y < edgeY && lib.hit.y + lib.hit.h > edgeY);
@@ -998,6 +998,13 @@ TEST(edges_touch_zones_and_system_margins) {
                         CHECK(!overlaps(e.hit, em.avoid[0]));
                     }
                     for (int j = i + 1; j < kEdgeCount; ++j) CHECK(!overlaps(e.hit, g.edge[j].hit));
+                    for (int j = i + 1; j < kEdgeCount; ++j) { // (two solid halves on one edge: never closer than the gap's floor)
+                        const EdgeSlot& f = g.edge[j];
+                        if (!f.present || f.side != e.side) continue;
+                        const bool v = e.side < 2;
+                        const float a0 = v ? e.line.y : e.line.x, a1 = a0 + (v ? e.line.h : e.line.w), b0 = v ? f.line.y : f.line.x, b1 = b0 + (v ? f.line.h : f.line.w);
+                        CHECK(std::max(a0, b0) - std::min(a1, b1) >= shell::edgeHalfGapMin(w.s) - 0.01f);
+                    }
                 }
                 for (const auto& [id, has] : {std::pair{kEdgeLeftShelf, !shelfEmpty(l.leftShelf)}, std::pair{kEdgeRightShelf, !shelfEmpty(l.rightShelf)},
                                               std::pair{kEdgeTopShelf, !shelfEmpty(l.topShelf)}, std::pair{kEdgeRightTray, !l.rightTray.empty() && !g.sheet}}) {

@@ -52,6 +52,8 @@ expect_value fold_chip_overlaps == 0
 expect_value fold_chip_reach_px <= 13
 expect_value grabbers_shown == 0
 shot all_folded_rest
+# all solid (owner 12-11: "just make them all solid"): a shelf's half and its tray's (or the Library's) on one edge stay apart by a gap that never shrinks below 8 px
+expect_value edge_gap_min_px >= 8
 # the pointer on an edge: the half under it widens (the right edge has two halves: the rail's above, the Tool panel's below)
 remember edge.right.u ur
 remember edge.right.v vr
@@ -149,6 +151,7 @@ wait_real 1
 expect_value fold_chips == 5
 expect_value fold_chip_overlaps == 0
 expect_value grabbers_shown == 0
+expect_value edge_gap_min_px >= 8
 shot all_folded_rest_compact
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
