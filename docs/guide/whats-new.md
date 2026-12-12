@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.8
+
+```features
+date: 2026-12-11
+tagline: Every shelf, tray and the Library keeps a thin line on its edge toward the model.
+highlight: One edge for every panel: click it to open or close, drag it to resize
+title: One edge for every panel
+line: Each shelf, tray and the Library now has the same thin line on its edge toward the model, open or folded, with no boxes on top. Click or tap it to open or close the panel, drag it to resize; a shelf and a tray on one side share the edge. The menu size now follows your screen by itself.
+action: guide:interface.md#the-shelves
+```
+
 ## Version 0.16.7
 
 ```features
