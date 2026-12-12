@@ -1,13 +1,13 @@
 {
-    "version": "0.16.11",
+    "version": "0.16.12",
     "description": "Open source digital sculpting: brushes, remeshing, layers, painting and a command-line tool.",
     "homepage": "https://sculptforge.app",
     "license": "GPL-3.0-or-later",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/islandmed/SculptForge/releases/download/v0.16.11/SculptForge-0.16.11-windows-x86_64.zip",
-            "hash": "9eb2250e123f60864d6294c784ca3feb50394f831bed501d2df23201e3ec1c8c",
-            "extract_dir": "SculptForge-0.16.11-windows-x86_64"
+            "url": "https://github.com/islandmed/SculptForge/releases/download/v0.16.12/SculptForge-0.16.12-windows-x86_64.zip",
+            "hash": "1da2c290cc8306a70c968bf3b50280840657d7c9d481bf019c37c43d4a556cb3",
+            "extract_dir": "SculptForge-0.16.12-windows-x86_64"
         }
     },
     "bin": [
