@@ -359,6 +359,7 @@ constexpr Entry kItalian[] = {
     {"This Part has subdivision levels, so strokes don't remesh it. Freeze Levels keeps the level shown as one plain mesh (Ctrl+Z brings the levels back).", "Questa Parte ha livelli di suddivisione, quindi i tratti non ne rifanno la mesh. Congela livelli mantiene il livello mostrato come una singola mesh semplice (Ctrl+Z ripristina i livelli)."},
     {"Undo", "Annulla"},
     {"Redo", "Ripeti"},
+    {"Paste", "Incolla"},
     {"Paste brush", "Incolla pennello"},
     {"New Sphere", "Nuova sfera"},
     {"New Plane", "Nuovo piano"},

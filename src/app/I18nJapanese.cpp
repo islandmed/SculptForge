@@ -650,6 +650,7 @@ constexpr Entry kJapanese[] = {
      "元に戻す"},
     {"Redo",
      "やり直し"},
+    {"Paste", "貼り付け"},
     {"Paste brush",
      "ブラシを貼り付け"},
     {"New Sphere",

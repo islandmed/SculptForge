@@ -793,7 +793,7 @@ void App::drawPalette_Generate() {
         actionRow(*this, {"ui.generate3d"});
         hint(*this, "Image or text to a sculptable 3D model: Hugging Face (free), fal.ai, Meshy, your ComfyUI server, your own "
              "command, or an offline blockout.");
-    } else {
+    } else if (ai::aiAvailable()) { // (a build with no AI at all says nothing about it)
         hint(*this, "AI features are off (Preferences > AI): Relief, Inflate and Stamp work offline.");
     }
     tray::GroupLabel(*this, "From an image");
@@ -925,7 +925,7 @@ void App::drawPalette_Preferences() {
     if (subpalette("preferences.ai", "AI")) {
         tray::Section section;
         drawAiPrefs(); // the switch (PanelAi.cpp)
-        drawAiStudioPrefs(); // what the studio's policy manages, the studio sign-in, the audit log (PanelAi.cpp)
+        if (ai::aiAvailable()) drawAiStudioPrefs(); // what the studio's policy manages, the studio sign-in, the audit log (PanelAi.cpp)
         if (ai::aiEnabled()) {
             ImGui::SeparatorText(tr("Provider"));
             drawAiSettings(); // the brush provider: presets, endpoint, key (keychain)

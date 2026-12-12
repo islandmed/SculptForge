@@ -6,6 +6,7 @@
 // canvas, the left and right trays with their dividers, customize-mode drag
 // and drop, layout presets, and the actions behind all of it.
 #include "app/App.h"
+#include "ai/Http.h"
 #include "app/NativeDialog.h"
 #include "io/BridgeProtocol.h"
 
@@ -684,8 +685,9 @@ void App::registerShellActions() {
     }
     registerAiActions(); // AI Brush, Generate 3D: only while AI is on (PanelAi.cpp)
     registerPolicyTestCommand(); // (UI tests only)
-    flag("ui.brush_gallery", "Community brushes", ICON_LC_GLOBE, "Brush", "", &showBrushGallery_,
-         "Browse, search and install brushes other sculptors shared.");
+    if (ai::httpTransportAvailable()) // (the iPad and Android apps have no transport for it: no dead button, ai/Http.h)
+        flag("ui.brush_gallery", "Community brushes", ICON_LC_GLOBE, "Brush", "", &showBrushGallery_,
+             "Browse, search and install brushes other sculptors shared.");
 
     // View (right shelf, Render palette). Frame keeps F; its short label fits the right shelf.
     add({"view.frame", "Frame", ICON_LC_SCAN, "Fit the whole model in the view. Classic sculpting keys, with several Parts: F frames the active Part, F twice quickly frames the whole scene.", "Transform", "F", "",
