@@ -138,11 +138,12 @@ setting is then locked. See [Studios](studios.md#environment-variables).
 
 Your sculpt never does. An AI feature sends only the request below, only when you press its button. The first time a
 service on someone else's computer would receive anything, the panel says what is sent, to which address and who pays,
-and nothing goes until you press **Allow** (asked once per service).
+and nothing goes until you press **Allow and generate** (**Allow and create** in the AI Brush), asked once per service.
 
 **Use local instead** switches to a model on this computer when one is running (Ollama or LM Studio for brushes,
 ComfyUI for 3D); otherwise **Set up local** shows how. **Edit > Preferences > AI > Online AI services** lists each
-service as **Allowed** or **Asks first**, with **Revoke**. Models on this computer (`localhost`, `127.0.0.1`) never
+service as **Allowed** or **Asks first**, with **Revoke** or **Allow**. An AI tool's **Allow this AI step?** dialog
+shows the same host and who pays, and allowing the step allows the service too. Models on this computer (`localhost`, `127.0.0.1`) never
 ask.
 
 | You use | Sent | To | Who pays |

@@ -1832,7 +1832,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(ipad_top_bar|android_top_bar_(phone|phone_landscape|tablet))\\.sfui$") # (each at an iPad's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone)\\.sfui$") # (each at its device's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone|hint_under_window_phone)\\.sfui$") # (each at its device's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/picker_sort_header(_desktop)?\\.sfui$") # (at a tablet's and the desktop sizes, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -2365,6 +2365,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-use notice for online AI services (tests/ui/ai_consent.sfui, 100% and 200% inside).
     sculptforge_ui_test(ai_consent_1440 ai_consent --size 1440x900)
     sculptforge_ui_test(ai_consent_2880 ai_consent --size 2880x1800) # its 200% shots: 1440 px of UI
+    # Generate 3D's first run with a paid service: key on paste, one confirm, the Part lands, undo (tests/ui/generate_first_run*.sfui).
+    sculptforge_ui_test(generate_first_run_1440 generate_first_run --size 1440x900)
+    sculptforge_ui_test(generate_first_run_2880 generate_first_run --size 2880x1800)
+    sculptforge_ui_test(generate_first_run_tablet_landscape generate_first_run_tablet --size 1366x1024)
+    sculptforge_ui_test(generate_first_run_tablet_portrait generate_first_run_tablet --size 1024x1366)
+    sculptforge_ui_test(generate_first_run_phone_390 generate_first_run_phone --size 390x844)
+    sculptforge_ui_test(hint_under_window_phone_1080 hint_under_window_phone --size 1080x2400)
     # The status line after an AI tool replaced the scene fits whole (tests/ui/ai_status_line.sfui).
     sculptforge_ui_test(ai_status_line_1440 ai_status_line --size 1440x900)
     sculptforge_ui_test(ai_status_line_2880 ai_status_line --size 2880x1800)

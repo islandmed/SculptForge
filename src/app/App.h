@@ -365,6 +365,13 @@ private:
     void drawUi();
     void drawBrushLab();
     void drawImageTo3D();
+    // Generate 3D's key field: applies (memory + keychain) on paste, Enter or leaving it, then shows "Key saved (...abcd)"
+    // with Remove key, or Get a key when there is none (PanelGenerate3D.cpp).
+    void drawGenerateKey(const char* label, char* buf, size_t size, std::string& applied, const char* account,
+                         const std::string& resolved, const char* envVar, const char* keyUrl, bool optional = false);
+    // Generate 3D's choices (service, models, command, server) into ai.json as they change; never the keys.
+    void saveGenerateSettings();
+    void drawResultOptions(); // what a pick becomes (sculpting base or reference) and the remesh knobs, under Options
     void drawComfyUi();
     std::string comfyDefaultWorkflow(bool text);
     void setComfyWorkflow(const std::string& path, bool text);
@@ -459,6 +466,7 @@ private:
         float startTile = 64.0f; // the Library's thumbnails and rows then
         int startRows = 2;
     } edgeDrag_;
+    bool handleHintDrawn_ = false; // the first-time "Tap to show the tools" bubble was drawn this frame (the UI test reads it)
     double grabberCueUntil_ = 0.0; // the one-time cue after the first fold: that line stays wide until then
     int edgeCue_ = -1;             // ...the line it is
     std::vector<CanvasRect> foldChips_; // the folded panels' line zones this frame (UI tests read their reach and overlaps)
@@ -968,10 +976,13 @@ private:
     void drawSendNotice(SendPanel panel);
     void drawAiSendPrefs(); // Preferences > AI: each online service, allowed or asks first, with Revoke
     void rememberSend(const std::string& id, bool allow); // aiSettings_ and ai.json (only that list)
+    static std::string sendPayerText(const ai::SendTarget& target); // "Pays", translated, with the list price
     struct SendNotice {
         ai::SendTarget target;
         SendPanel panel = SendPanel::BrushLab;
         std::function<void()> retry;
+        int scrollFrames = 3; // brought into view as it opens (a short screen: the panel scrolls to its buttons; the
+                              // auto-sized panel settles its height over the first frames)
     };
     std::optional<SendNotice> sendNotice_;
     std::future<std::string> localProbe_; // the local server found for "Use local instead" ("ollama:<model>", ...)
@@ -1058,6 +1069,7 @@ private:
     std::string startError_;
     bool showImageTo3D_ = false;
     bool textMode_ = false;
+    bool selectImageTab_ = false; // an image arrived while From text showed: Generate 3D switches to From image
     char textPrompt_[512] = "";
     Image refImage_;
     std::string refImagePath_;

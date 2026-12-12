@@ -68,6 +68,8 @@ ImVec2 OnScreen(ImVec2 centre, float visual);
 float TouchHit(float visual);
 // A button that puts something away: ImGui::Button (or SmallButton) on a mouse layout; on fingers at least 44 x 44.
 bool DismissButton(const char* label, ImVec2 size = {}, bool small = false);
+// The one step a panel is for (Generate, Allow and generate): an ImGui::Button in the accent colour.
+bool AccentButton(const char* label, ImVec2 size = {});
 // An invisible button of `visual` px (at least 44 on fingers) centred on `centre`, over a control the caller draws itself (a
 // card's round X, a footer pill). Check ImGui::IsItemHovered / IsItemClicked right after, as with InvisibleButton.
 bool DismissHit(const char* id, ImVec2 centre, ImVec2 visual);

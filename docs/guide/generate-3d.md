@@ -46,22 +46,43 @@ you haven't touched (the starting sphere) is replaced by it.
 
 ## Generate from an image
 
-1. On the **From image** tab, click **Choose image...** (or drop a file onto the window). A preview and the
-   image size appear.
-2. Pick a service in the drop-down under **Full 3D model (AI reconstruction)**. The default is **Hugging Face
-   - free models**.
-3. Set the service's options (model, token or key, see below).
-4. Set **Candidates** (1 to 3): how many shapes to make at once. Free and local services start at 3. Paid
-   services (fal.ai, Meshy, Hyper3D, Tripo) start at 1, because each candidate is one generation billed to your key;
-   above 1 the window says how many are billed.
-5. Leave **Remove flat background** on (the default) to drop the flat plane a picture's background often
-   becomes: a thin wall behind or a ground under the subject that covers most of the model's bounds. A relief
-   or a coin on its own is kept. The status line says when a plane was removed. It also cuts a plain backdrop (a flat
-   colour, a vignette, a rounded icon plate) out of the picture before it is sent, so the models don't build the
-   backdrop too. A picture with a busy background gets the tip "Best results: a single object on a plain or
-   transparent background."
-6. Click **Generate 3D model**. A progress bar shows the queue position and progress ("1 of 3 ready" with
-   several candidates); **Cancel** stops the job.
+1. On the **From image** tab, drop an image onto the box that says **Drop an image here** (or anywhere on the
+   window), or click the box to choose a file. A preview and the image size appear; **Change image...** picks
+   another. Dropping an image while **From text** shows switches to **From image**.
+2. Pick a **Service**. The default is **Hugging Face - free models**.
+3. Choose the service's **Model** and paste its key (see below). A key applies as soon as you paste it or press
+   <kbd>Enter</kbd>: the panel says **Key saved (...)** with its last four characters, and **Remove key** takes it
+   away. There is no separate Save step; the service and model you choose are kept for next time too.
+4. The line above the button says where your image goes and what it costs, for example "Sends to queue.fal.run.
+   You: $0.25-0.35 a generation (list price), billed to your fal.ai key."
+5. Click **Generate 3D model**. The first time for each service, the panel asks once: it shows what is sent, to
+   which host and who pays, with **Allow and generate**, **Use local instead** and **Cancel**. See
+   [Allowing a service](#allowing-a-service).
+6. A progress bar shows the queue position and progress ("1 of 3 ready" with several candidates), the time so far
+   and, for a paid service, the price of a generation. **Cancel** stops the job.
+
+**Options** (folded under the button) holds what a first run doesn't need:
+
+- **Model id** (fal.ai): any fal model id the list doesn't have.
+- **Candidates** (1 to 3): how many shapes to make at once. Free and local services start at 3. Paid services
+  (fal.ai, Meshy, Hyper3D, Tripo) start at 1, because each candidate is one generation billed to your key; above 1
+  the window says how many are billed.
+- **Remove flat background** (on by default) drops the flat plane a picture's background often becomes: a thin wall
+  behind or a ground under the subject that covers most of the model's bounds. A relief or a coin on its own is
+  kept. The status line says when a plane was removed. It also cuts a plain backdrop (a flat colour, a vignette, a
+  rounded icon plate) out of the picture before it is sent, so the models don't build the backdrop too. A picture
+  with a busy background gets the tip "Best results: a single object on a plain or transparent background."
+- **The model you pick becomes**: **Sculpting base** or **Reference** (see below), with the remesh settings under
+  **Advanced**.
+
+### Allowing a service
+
+Nothing goes to a service on someone else's computer until you allow it once. **Allow and generate** in the panel
+remembers the service and starts the generation. You can also allow (or revoke) each service ahead of time in
+**Edit > Preferences > AI > Online AI services**, with the **Allow** and **Revoke** buttons on each row. When an AI
+tool you connected asks to generate, its **Allow this AI step?** dialog shows the same host and price, and **Allow
+and generate** there allows the service as well. A script or AI tool that tries to send before then gets "Not sent:
+... is not allowed yet", which names these buttons.
 
 ### Pick the strongest form
 
@@ -194,13 +215,13 @@ When a paid service can't be reached, the free models take over if you have allo
 - **Meshy**: paste your key from meshy.ai (API settings) into **API key**, or set `MESHY_API_KEY`.
 - **Hyper3D Rodin (direct)**: Rodin Gen-2.5 on Hyper3D's own service, from an image or a description. Choose
   a **Tier** (Extreme Low is the fastest; Extreme High costs more credits) and paste your key from the API
-  dashboard at hyper3d.ai into **API key**, then **Save settings**: the key goes into the system keychain. It
+  dashboard at hyper3d.ai into **API key**: the key goes into the system keychain. It
   stays off until you add a key. Your image or description goes to Hyper3D (api.hyper3d.com) and nowhere else,
   and SculptForge asks for the shape only (GLB, no materials). Basic API access (Creator plans) covers Extreme
   Low and Low; the other tiers need Full access.
 
 - **Tripo (direct)**: Tripo v3.1 on Tripo's own service, from an image or a description, asked for the shape only
-  (the cheaper tier). Paste your key from developers.tripo3d.ai into **API key**, then **Save settings**: the key goes
+  (the cheaper tier). Paste your key from developers.tripo3d.ai into **API key**: the key goes
   into the system keychain. It stays off until you add a key, and your image or description goes to Tripo
   (openapi.tripo3d.ai) and nowhere else.
 
@@ -282,11 +303,11 @@ Keep API keys in environment variables that your script reads, not in the comman
 is instant and needs no network, but it is a puffy blockout, not a reconstruction: fine for simple shapes, not
 for characters.
 
-## Save your settings
+## Your settings and keys
 
-**Save settings** (the small button under **Generate 3D model**) stores the service, model, keys, token,
-ComfyUI address and generator command in your `ai.json` settings file, so they are set the next time you start
-SculptForge. Keys in `ai.json` are readable only by your user account. See
+Generate 3D keeps what you choose (service, model, ComfyUI address, generator command) in your `ai.json` settings
+file as you change it, so it is set the next time you start SculptForge. Keys and tokens go into the system keychain
+the moment you paste them, never into `ai.json`; **Remove key** deletes one. See
 [where settings live](troubleshooting.md#where-settings-live).
 
 ## Quick shapes from an image (offline)
@@ -371,7 +392,7 @@ Without `service=`, commands use the settings you saved in the app. See
 - With ComfyUI, the picture goes only to the server address you entered.
 - Before the first request to a hosted service (each Hugging Face Space family, fal.ai, Meshy, Hyper3D, Tripo, or a
   ComfyUI on another computer), the panel says what is sent, where, and who pays, and nothing goes until you press
-  **Allow**. See [What leaves your computer](interface.md#what-leaves-your-computer).
+  **Allow and generate** (or **Allow** in Edit > Preferences > AI). See [What leaves your computer](interface.md#what-leaves-your-computer).
 
 The full table of what is sent where is in `docs/ai-services.md` in the SculptForge repository.
 

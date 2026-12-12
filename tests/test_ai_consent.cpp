@@ -243,3 +243,43 @@ TEST(ai_consent_preferences_list_every_online_service) {
         CHECK(has(id));
     for (const SendTarget& t : all) CHECK(!t.local && !t.label.empty());
 }
+
+TEST(ai_consent_command_target_matches_what_the_command_sends) {
+    // The live AI tool's dialog shows commandTarget and its Allow remembers it: it must be the very target the command's own
+    // gate checks, or the step is refused right after the yes (owner 12-11 on 0.16.8: fal.ai refused after "Allow").
+    ConsentState restore;
+    AiSettings s = freeSettings();
+    SendTarget t;
+    CHECK(commandTarget("image_to_3d", {{"path", std::string("x.png")}, {"service", std::string("fal")}}, s, t));
+    CHECK(t.id == "queue.fal.run" && t.label == "fal.ai" && t.host == "queue.fal.run");
+    CHECK(t.price == "$0.25-0.35"); // fal's default model, TRELLIS.2, at its list price
+    AiSettings fal = s;
+    fal.generatorService = "fal";
+    CHECK(t.id == generateTarget(fal, false).id);
+    CHECK(commandTarget("image_to_3d", {{"service", std::string("fal")}, {"model", std::string("fal-ai/hyper3d/rodin/v2.5")}}, s, t));
+    CHECK(t.price == "$0.40");
+    CHECK(commandTarget("text_to_3d", {{"prompt", std::string("a fox")}, {"service", std::string("tripo")}}, s, t));
+    CHECK(t.label == "Tripo" && t.price == "~$0.10");
+    CHECK(commandTarget("image_to_3d", {{"path", std::string("x.png")}}, s, t)); // the saved service: the free Spaces
+    CHECK(t.id.rfind("hf-", 0) == 0 && t.price.empty());
+    CHECK(commandTarget("brush_ai", {{"prompt", std::string("bark")}}, s, t) && t.id == "text.pollinations.ai");
+    CHECK(commandTarget("comfyui_check", {{"url", std::string("http://127.0.0.1:8188")}}, s, t) && t.local);
+    CHECK(!commandTarget("new_sphere", {}, s, t));
+
+    // Allowed through it, the command goes past the gate (the stub stands in for the service: nothing is sent).
+    allowSend(s, t.id = "queue.fal.run");
+    fal.sendAllowed = s.sendAllowed;
+    fal.falKey = "test-key";
+    setGeneratorStubForTests([](int, const std::string&) { return GeneratorResult{false, {}, "stub reached"}; });
+    CHECK(generate3D(fal, "missing.png", "out").error == "stub reached");
+}
+
+TEST(ai_consent_refusal_names_the_buttons) {
+    AiSettings s = freeSettings();
+    s.generatorService = "fal";
+    const std::string e = notAllowedError(generateTarget(s, false));
+    CHECK(e.rfind(kSendNotAllowed, 0) == 0);
+    CHECK(e.find("fal.ai (queue.fal.run)") != std::string::npos);
+    CHECK(e.find("Preferences > AI > Online AI services > Allow") != std::string::npos);
+    CHECK(e.find("Generate 3D model") != std::string::npos);
+}

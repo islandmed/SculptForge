@@ -5175,11 +5175,20 @@ bool App::beginPanel(const char* name, bool* open, float width) {
     // never taller than the screen (they scroll instead), and never off its bottom edge.
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const float margin = 6.0f * uiScale_;
-    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, std::max(100.0f, vp->WorkSize.y - 2 * margin)));
+    width = std::min(width, std::max(100.0f, vp->WorkSize.x - 2 * margin)); // (a phone: never wider than the screen)
+    // Never over the bars below the canvas (the brush shelf, the timeline): the panel ends at the canvas and scrolls.
+    const CanvasRect canvas = wholeCanvasRect();
+    const float bottom = std::min(vp->WorkPos.y + vp->WorkSize.y, vp->Pos.y + canvas.y + canvas.h) - margin;
+    const float top = std::max(vp->WorkPos.y, vp->Pos.y + canvas.y) + margin; // (nor over the menu and top bars)
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, std::max(100.0f, bottom - top)));
     const bool visible = ImGui::Begin(name, open, ImGuiWindowFlags_AlwaysAutoResize);
     const ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-    const float bottom = vp->WorkPos.y + vp->WorkSize.y - margin;
-    if (pos.y + size.y > bottom) ImGui::SetWindowPos(ImVec2(pos.x, std::max(vp->WorkPos.y + margin, bottom - size.y)));
+    const float left = vp->WorkPos.x + margin, right = vp->WorkPos.x + vp->WorkSize.x - margin;
+    ImVec2 at = pos;
+    if (pos.y + size.y > bottom) at.y = std::max(top, bottom - size.y);
+    if (pos.x + size.x > right) at.x = right - size.x; // ...nor off a side (its title bar, close button and controls stay reachable)
+    if (at.x < left) at.x = left;
+    if (at.x != pos.x || at.y != pos.y) ImGui::SetWindowPos(at);
     return visible;
 }
 
@@ -5448,6 +5457,7 @@ bool App::loadReferenceImage(const std::string& path) {
     }
     refImage_ = std::move(img);
     refImagePath_ = path;
+    if (textMode_) selectImageTab_ = true; // (Generate 3D shows the picture it now has)
     { // does Generate 3D get a clean subject from this picture? (transparent, or a plain backdrop it can cut out)
         bool cut = false;
         refImage_.withoutPlainBackground(&cut);
@@ -5508,22 +5518,14 @@ void App::storeAiKeys() {
 }
 
 void App::drawAiPrefsSection() {
-    ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##hftoken", tr("Hugging Face token (hf_...)"), hfToken_, sizeof hfToken_, ImGuiInputTextFlags_Password);
+    // The same field as Generate 3D's (one buffer): it applies on paste or Enter and says when the token is saved.
+    ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("Hugging Face token")).x - ImGui::GetStyle().ItemInnerSpacing.x);
+    drawGenerateKey(tr("Hugging Face token"), hfToken_, sizeof hfToken_, aiSettings_.hfToken, ai::secrets::kHuggingFace,
+                    aiSettings_.resolvedHfToken(), "HF_TOKEN", "https://huggingface.co/settings/tokens", true);
     ui::HelpText("Hugging Face token", nullptr,
                  "Free at huggingface.co/settings/tokens (read access). Raises the free daily allowance in "
                  "Generate 3D, and TRELLIS.2 needs it. Empty = the HF_TOKEN environment variable.",
                  "Preferences > AI");
-    if (ImGui::Button(tr("Save##hftoken"), ImVec2(-1, 0))) {
-        // Saves the token into the settings as they are on disk, so other unsaved panel edits stay unsaved.
-        aiSettings_.hfToken = hfToken_;
-        ai::AiSettings saved = aiSettingsPath_.empty() ? aiSettings_ : ai::AiSettings::load(aiSettingsPath_);
-        saved.hfToken = hfToken_;
-        std::string err;
-        status_ = !aiSettingsPath_.empty() && saved.save(aiSettingsPath_, err) ? "Hugging Face token saved"
-                                                                               : "Save failed " + err;
-        storeAiKeys();
-    }
 }
 
 std::string App::comfyDefaultWorkflow(bool text) {
@@ -5625,6 +5627,19 @@ void App::drawComfyUi() {
                      "the first mesh it saves is imported. See docs/comfyui.md."));
 }
 
+namespace {
+// "TRELLIS.2 (Microsoft) - detailed, needs a key" -> {"TRELLIS.2 (Microsoft)", "Detailed, needs a key"}: a combo shows the
+// model's name whole, the rest goes on a line under it (a narrow panel cut the label mid-word).
+std::pair<std::string, std::string> splitModelLabel(const std::string& label) {
+    size_t dash = label.find(" - "), skip = 3;
+    if (const size_t colon = label.find(": "); colon != std::string::npos && colon < dash) dash = colon, skip = 2; // (es: "...: gratis")
+    if (dash == std::string::npos) return {label, {}};
+    std::string detail = label.substr(dash + skip);
+    if (!detail.empty() && detail[0] >= 'a' && detail[0] <= 'z') detail[0] = char(detail[0] - 'a' + 'A');
+    return {label.substr(0, dash), detail};
+}
+} // namespace
+
 void App::drawImageTo3D() {
     const float scale = uiScale_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -5635,67 +5650,91 @@ void App::drawImageTo3D() {
         ImGui::End();
         return;
     }
+    auto hint = [](const char* text) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", text);
+        ImGui::PopStyleColor();
+    };
+    auto hunyuanLine = [&hint] { // one line; the whole licence note on hover (and once in a pop-up before the first run)
+        hint(tr("Hunyuan3D licence: not for use in the EU, UK or South Korea."));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tr(ai::kHunyuanLicenceNote));
+    };
+    // The panel's fields are the settings: what is chosen applies at once, and is saved as it changes (keys into the
+    // keychain, the rest into ai.json). There is no separate Save step.
+    aiSettings_.falModel = falModel_;
+    aiSettings_.generatorCommand = generatorCommand_;
+    aiSettings_.comfyUrl = comfyUrl_;
+    bool changed = false;
+
+    // 1. What to start from: a picture (dropped anywhere on the window, or chosen) or a description.
     if (ImGui::BeginTabBar("##source")) {
         const bool wasText = textMode_;
-        if (ImGui::BeginTabItem(tr("From image"))) {
+        const bool selectImage = std::exchange(selectImageTab_, false); // (an image was dropped while From text showed)
+        if (ImGui::BeginTabItem(tr("From image"), nullptr, selectImage ? ImGuiTabItemFlags_SetSelected : 0)) {
             textMode_ = false;
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem(tr("From text"))) {
-            textMode_ = true;
+            textMode_ = !selectImage;
             ImGui::EndTabItem();
         }
         if (textMode_ != wasText) comfyWorkflowError_.clear(); // it was about the other tab's workflow
         ImGui::EndTabBar();
     }
+    auto chooseImage = [this] {
+        sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::OpenImage)], window_, kImageFilters, 2, nullptr, false);
+    };
     if (textMode_) {
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextMultiline("##textprompt", textPrompt_, sizeof textPrompt_, ImVec2(-1, ImGui::GetTextLineHeight() * 3.5f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", tr("Describe one object: \"a stylised dragon head with curled horns\", \"a cartoon fox sitting\"."));
-        ImGui::PopStyleColor();
+        ImGui::InputTextWithHint("##textprompt", tr("Describe one object: \"a cartoon fox sitting\""), textPrompt_, sizeof textPrompt_,
+                                 ImGuiInputTextFlags_None);
+    } else if (refImage_.empty()) {
+        // The drop zone: a big target that says both ways in (drop onto it or anywhere on the window; click to choose).
+        const ImVec2 size(ImGui::GetContentRegionAvail().x, 72 * scale);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("##dropzone", size)) chooseImage();
+        ui::PinControl("Choose image...");
+        const bool hot = ImGui::IsItemHovered();
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        const ImU32 edge = ImGui::GetColorU32(hot ? ImGuiCol_CheckMark : ImGuiCol_Border);
+        dl->AddRectFilled(at, ImVec2(at.x + size.x, at.y + size.y), ImGui::GetColorU32(hot ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg),
+                          6 * scale);
+        dl->AddRect(at, ImVec2(at.x + size.x, at.y + size.y), edge, 6 * scale, 0, 1.5f * scale);
+        const char* line1 = tr("Drop an image here");
+        const char* line2 = tr("or click to choose a file");
+        const float lh = ImGui::GetTextLineHeight();
+        const ImVec2 s1 = ImGui::CalcTextSize(line1), s2 = ImGui::CalcTextSize(line2);
+        const float top = at.y + (size.y - 2 * lh - 4 * scale) * 0.5f;
+        dl->AddText(ImVec2(at.x + (size.x - s1.x) * 0.5f, top), ImGui::GetColorU32(ImGuiCol_Text), line1);
+        dl->AddText(ImVec2(at.x + (size.x - s2.x) * 0.5f, top + lh + 4 * scale), ImGui::GetColorU32(ImGuiCol_TextDisabled), line2);
+        if (hot) ImGui::SetTooltip("%s", tr("A sketch, concept, photo or render: one object on a plain background works best."));
     } else {
-        if (ImGui::Button(tr(refImage_.empty() ? "Choose image..." : "Change image..."), ImVec2(-1, 0)))
-            sf::dialogs::openFile(onFileChosen, &dialogRequests_[int(FileAction::OpenImage)], window_, kImageFilters, 2,
-                                   nullptr, false);
-        if (refImage_.empty()) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            ImGui::TextWrapped("%s", tr("Or drop a sketch, concept, logo, photo or height map onto the window."));
-            ImGui::PopStyleColor();
-            ImGui::End();
-            return;
-        }
         const float thumbW = ImGui::GetContentRegionAvail().x;
-        const float thumbH = std::min(thumbW / refImage_.aspect(), 180.0f * scale);
+        const float thumbH = std::min({thumbW / refImage_.aspect(), 140.0f * scale, vp->WorkSize.y * 0.18f}); // (a phone: room for the rest)
         const float drawW = thumbH * refImage_.aspect();
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (thumbW - drawW) * 0.5f);
         ImGui::Image(ImTextureID(uintptr_t(refTexture_)), ImVec2(drawW, thumbH));
         auto fileName = std::filesystem::path(std::u8string(refImagePath_.begin(), refImagePath_.end())).filename().u8string();
         ImGui::TextDisabled("%s  (%dx%d)", std::string(fileName.begin(), fileName.end()).c_str(), refImage_.width,
                             refImage_.height);
+        if (ImGui::SmallButton(tr("Change image..."))) chooseImage();
+        ui::PinControl("Choose image...");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tr("Or drop another image onto the window"));
         if (refImageBusyBackground_) { // (before anything is sent)
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.75f, 0.45f, 1.0f));
             ImGui::TextWrapped("%s", tr("Best results: a single object on a plain or transparent background."));
             ImGui::PopStyleColor();
         }
     }
+    ImGui::Spacing();
 
-    auto hint = [](const char* text) {
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TextWrapped("%s", text);
-        ImGui::PopStyleColor();
-    };
     // The label column fits this language's longest label ("ID del modelo", "Token de HF"), at most 40% of the panel.
     float labelW = 0;
-    for (const char* l : {"Resolution", "Candidates", "Model", "Model id", "HF token", "API key", "Thickness", "Detail", "Depth"})
+    for (const char* l : {"Service", "Resolution", "Candidates", "Model", "Model id", "HF token", "API key", "Tier", "Thickness", "Detail"})
         labelW = std::max(labelW, ImGui::CalcTextSize(tr(l)).x);
     labelW = std::min(labelW, ImGui::GetContentRegionAvail().x * 0.4f) + ImGui::GetStyle().ItemInnerSpacing.x;
 
-    ImGui::SeparatorText(tr(textMode_ ? "Text to 3D (AI)" : "Full 3D model (AI reconstruction)"));
-    hint(tr(textMode_ ? "Builds a whole model from the description with a generative 3D model, then makes it sculptable."
-                   : "Builds the whole model - limbs, face, back - from one picture with a reconstruction model, then "
-                     "makes it sculptable. Characters on a transparent background work best."));
-    drawRecommendedModels(); // PanelGenerate3D.cpp
+    // 2. Where it runs: the service, its model, its key.
     const char* services[] = {tr("Hugging Face - free models"), tr("fal.ai - paid, your key"), tr("Meshy - paid, your key"),
                               tr("Hyper3D Rodin (direct) - paid, your key"), tr("Tripo (direct) - paid, your key"),
                               tr("ComfyUI - your server"),
@@ -5705,21 +5744,32 @@ void App::drawImageTo3D() {
     int service = 0;
     for (int i = 0; i < kServices; ++i)
         if (aiSettings_.generatorService == serviceIds[i]) service = i;
-    ImGui::SetNextItemWidth(-1);
-    if (ImGui::Combo("##service", &service, services, kServices)) aiSettings_.generatorService = serviceIds[service];
+    ImGui::PushItemWidth(-labelW);
+    // The list says "fal.ai - paid, your key"; the closed combo only the service's name (the line above Generate says the rest).
+    if (ImGui::BeginCombo("##service", splitModelLabel(services[service]).first.c_str())) {
+        for (int i = 0; i < kServices; ++i)
+            if (ImGui::Selectable(services[i], i == service) && i != service) {
+                aiSettings_.generatorService = serviceIds[i];
+                service = i;
+                changed = true;
+            }
+        ImGui::EndCombo();
+    }
     ui::PinControl("Image to 3D service");
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::TextUnformatted(tr("Service")); // (beside it, as the other fields' labels; the id stays ##service)
     const std::string serviceId = serviceIds[service];
     if (std::string why; serviceId != "inflate" && !policy::aiProviderAllowed(serviceId, &why)) { // (studio policy)
         ui::ManagedBadge();
         hint(why.c_str());
     }
-    ImGui::PushItemWidth(-labelW);
     if (serviceId == "huggingface") {
         const auto& presets = ai::hfPresets();
         const char* preview = tr(presets[0].label);
         for (const auto& p : presets)
             if (aiSettings_.hfModel == p.id) preview = tr(p.label);
-        if (ImGui::BeginCombo(tr("Model"), preview)) {
+        const auto [name, detail] = splitModelLabel(preview); // the combo shows the name; what it costs goes under it
+        if (ImGui::BeginCombo(tr("Model"), name.c_str())) {
             for (const auto& p : presets) {
                 // A Space the feed reports switched off is greyed with the reason, not offered to hang on.
                 const ai::health::Entry hs = ai::health::of(p.id);
@@ -5731,46 +5781,46 @@ void App::drawImageTo3D() {
                 if (ImGui::Selectable((label + "##" + p.id).c_str(), aiSettings_.hfModel == p.id)) {
                     aiSettings_.hfModel = p.id;
                     aiSettings_.hfModelChosen = true;
+                    changed = true;
                 }
                 if (off) ImGui::EndDisabled();
             }
             ImGui::EndCombo();
         }
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr(ai::kHunyuanLicenceNote));
-        const bool hasToken = hfToken_[0] || !ai::AiSettings{}.resolvedHfToken().empty(); // field, else HF_TOKEN
+        if (!detail.empty()) hint(detail.c_str());
+        const bool hasToken = hfToken_[0] || !aiSettings_.resolvedHfToken().empty(); // field, keychain or HF_TOKEN
         if (std::string note; ai::resolveHfPreset(aiSettings_, textMode_, &note).id != aiSettings_.hfModel && !note.empty() &&
                               ai::health::of(aiSettings_.hfModel).state == ai::health::State::Off)
             hint(note.c_str()); // (the chosen Space is switched off: this one runs instead)
-        if (ai::hunyuanModel(aiSettings_.hfModel)) hint(tr(ai::kHunyuanLicenceNote));
+        if (ai::hunyuanModel(ai::resolveHfPreset(aiSettings_, textMode_).id)) hunyuanLine();
         if (aiSettings_.hfModel == "trellis-2" && !hasToken)
             hint(tr("TRELLIS.2 needs a Hugging Face PRO token; without one it stops and asks you to pick another model."));
-        ImGui::InputText(tr("HF token"), hfToken_, sizeof hfToken_, ImGuiInputTextFlags_Password);
-        hint(tr(hasToken
-                 ? "Runs on Hugging Face's shared GPUs with your account's free daily allowance."
-                 : "Runs free on Hugging Face's shared GPUs with a small daily allowance. A free token "
-                   "(huggingface.co/settings/tokens, read access) raises it; TRELLIS.2 needs one."));
+        drawGenerateKey(tr("HF token"), hfToken_, sizeof hfToken_, aiSettings_.hfToken, ai::secrets::kHuggingFace,
+                        aiSettings_.resolvedHfToken(), "HF_TOKEN", "https://huggingface.co/settings/tokens", true);
     } else if (serviceId == "fal") {
         const auto& models = ai::falModels();
         const char* preview = falModel_;
         for (const auto& m : models)
             if (std::string(falModel_) == m.id) preview = tr(m.label);
-        if (ImGui::BeginCombo(tr("Model"), preview)) {
+        const auto [name, detail] = splitModelLabel(preview);
+        if (ImGui::BeginCombo(tr("Model"), name.c_str())) {
             for (const auto& m : models)
-                if (ImGui::Selectable(tr(m.label), std::string(falModel_) == m.id))
+                if (ImGui::Selectable(tr(m.label), std::string(falModel_) == m.id)) {
                     std::snprintf(falModel_, sizeof falModel_, "%s", m.id);
+                    aiSettings_.falModel = falModel_;
+                    changed = true;
+                }
             ImGui::EndCombo();
         }
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", tr(ai::kHunyuanLicenceNote));
-        ImGui::InputText(tr("Model id"), falModel_, sizeof falModel_);
+        if (!detail.empty()) hint(detail.c_str());
         if (textMode_ && !ai::rodinModel(falModel_)) hint(tr("From text, Hunyuan3D 3.1 Rapid runs. Choose a Rodin model to use Rodin for text."));
         if (ai::hunyuanModel(textMode_ ? ai::falTextModel(falModel_) : std::string(falModel_)))
-            hint(tr(ai::kHunyuanLicenceNote));
-        ImGui::InputText(tr("API key"), falKey_, sizeof falKey_, ImGuiInputTextFlags_Password);
-        if (!falKey_[0]) hint(std::getenv("FAL_KEY") ? tr("Using FAL_KEY from the environment.") : tr("Get a key at fal.ai/dashboard/keys"));
+            hunyuanLine();
+        drawGenerateKey(tr("API key"), falKey_, sizeof falKey_, aiSettings_.falKey, ai::secrets::kFal, aiSettings_.resolvedFalKey(),
+                        "FAL_KEY", "https://fal.ai/dashboard/keys");
     } else if (serviceId == "meshy") {
-        ImGui::InputText(tr("API key"), meshyKey_, sizeof meshyKey_, ImGuiInputTextFlags_Password);
-        if (!meshyKey_[0])
-            hint(std::getenv("MESHY_API_KEY") ? tr("Using MESHY_API_KEY from the environment.") : tr("Get a key at meshy.ai (API settings)"));
+        drawGenerateKey(tr("API key"), meshyKey_, sizeof meshyKey_, aiSettings_.meshyKey, ai::secrets::kMeshy,
+                        aiSettings_.resolvedMeshyKey(), "MESHY_API_KEY", "https://www.meshy.ai/settings/api");
     } else if (serviceId == "hyper3d") {
         const auto& tiers = ai::hyper3d::tiers();
         const std::string tier = ai::hyper3d::resolvedTier(aiSettings_.hyper3dTier);
@@ -5779,16 +5829,16 @@ void App::drawImageTo3D() {
             if (tier == t.id) preview = tr(t.label);
         if (ImGui::BeginCombo(tr("Tier"), preview)) {
             for (const auto& t : tiers)
-                if (ImGui::Selectable(tr(t.label), tier == t.id)) aiSettings_.hyper3dTier = t.id;
+                if (ImGui::Selectable(tr(t.label), tier == t.id)) {
+                    aiSettings_.hyper3dTier = t.id;
+                    changed = true;
+                }
             ImGui::EndCombo();
         }
-        ImGui::InputText(tr("API key##hyper3d"), hyper3dKey_, sizeof hyper3dKey_, ImGuiInputTextFlags_Password);
-        if (!hyper3dKey_[0])
-            hint(aiSettings_.resolvedHyper3dKey().empty()
-                     ? tr("Off until you add your own key: hyper3d.ai > API dashboard (a Creator plan or higher).")
-                     : tr("Using your key from the system keychain."));
-        hint(tr("Sends your image or description to Hyper3D (api.hyper3d.com), which builds the model. Each generation "
-                "is billed to your Hyper3D account. Basic API access covers Extreme Low and Low."));
+        drawGenerateKey(tr("API key##hyper3d"), hyper3dKey_, sizeof hyper3dKey_, aiSettings_.hyper3dKey, ai::secrets::kHyper3d,
+                        aiSettings_.resolvedHyper3dKey(), nullptr, "https://hyper3d.ai/api-dashboard");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
+            ImGui::SetTooltip("%s", tr("Basic API access covers Extreme Low and Low (a Creator plan or higher)."));
     } else if (serviceId == "tripo") {
         const auto& models = ai::tripo::models();
         const std::string model = ai::tripo::resolvedModel(aiSettings_.tripoModel);
@@ -5797,46 +5847,58 @@ void App::drawImageTo3D() {
             if (model == m.id) preview = tr(m.label);
         if (ImGui::BeginCombo(tr("Model"), preview)) {
             for (const auto& m : models)
-                if (ImGui::Selectable(tr(m.label), model == m.id)) aiSettings_.tripoModel = m.id;
+                if (ImGui::Selectable(tr(m.label), model == m.id)) {
+                    aiSettings_.tripoModel = m.id;
+                    changed = true;
+                }
             ImGui::EndCombo();
         }
-        ImGui::InputText(tr("API key##tripo"), tripoKey_, sizeof tripoKey_, ImGuiInputTextFlags_Password);
-        if (!tripoKey_[0])
-            hint(aiSettings_.resolvedTripoKey().empty() ? tr("Off until you add your own key from your Tripo account (developers.tripo3d.ai).")
-                                                        : tr("Using your key from the system keychain."));
-        hint(tr("Sends your image or description to Tripo (openapi.tripo3d.ai), which builds the shape. About $0.20 a picture "
-                "and $0.10 a description, billed to your Tripo account."));
+        drawGenerateKey(tr("API key##tripo"), tripoKey_, sizeof tripoKey_, aiSettings_.tripoKey, ai::secrets::kTripo,
+                        aiSettings_.resolvedTripoKey(), nullptr, ai::tripo::kKeyUrl);
     } else if (serviceId == "comfyui") {
+        ImGui::PopItemWidth();
         drawComfyUi();
+        ImGui::PushItemWidth(-labelW);
     } else if (serviceId == "command") {
         hint(tr("Any local model or script: {input} = image, {output} = .glb/.obj to write. See docs/generators.md."));
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextMultiline("##generator", generatorCommand_, sizeof generatorCommand_,
                                   ImVec2(-1, ImGui::GetTextLineHeight() * 4));
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
     } else {
         hint(tr("Offline and instant, but only a puffy blockout of the outline - not a real reconstruction."));
     }
-    if (serviceId != "inflate") {
-        // Candidates: several shapes side by side to pick from. Billed services start at one (each is a generation
-        // on the user's key); the free and local ones at three.
-        const bool paid = serviceId == "fal" || serviceId == "meshy" || serviceId == "hyper3d" || serviceId == "tripo";
-        int& count = paid ? paidCandidateCount_ : candidateCount_;
-        ImGui::SliderInt(tr("Candidates"), &count, 1, 3);
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-            ImGui::SetTooltip("%s", tr("How many shapes to make at once, shown side by side so you can pick the strongest "
-                                       "form before you spend time sculpting it."));
-        if (count > 1 && paid) {
-            char billed[160];
-            std::snprintf(billed, sizeof billed, tr("Each candidate is one generation on your key: %d are billed."), count);
-            hint(billed);
-        }
-        ImGui::Checkbox(tr("Remove flat background"), &removeBackground_);
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-            ImGui::SetTooltip("%s", tr("Drops the flat plane a picture's background often becomes (a wall behind or ground under "
-                              "the subject) before the model lands. A relief or coin on its own is kept. Undo brings "
-                              "a removed plane back."));
-    }
     ImGui::PopItemWidth();
+    if (changed) saveGenerateSettings();
+
+    // 3. Generate: one line on where it goes and what it costs, then the button (the first time per service it asks once).
+    ImGui::Spacing();
+    const ai::SendTarget target = ai::generateTarget(aiSettings_, textMode_);
+    const bool keyMissing = ai::generateKeyMissing(aiSettings_);
+    const int count = candidateCountForService();
+    if (keyMissing) {
+        char line[200];
+        std::snprintf(line, sizeof line, tr("Paste your %s key above to generate."), target.label.c_str());
+        hint(line);
+    } else if (serviceId != "inflate" && serviceId != "command") {
+        std::string line;
+        if (target.local) line = tr("Runs on this computer: nothing is sent.");
+        else {
+            char buf[320];
+            if (!target.price.empty())
+                std::snprintf(buf, sizeof buf, tr("Sends to %s: %s a generation (list price) on your %s key."), target.host.c_str(),
+                              target.price.c_str(), target.label.c_str());
+            else std::snprintf(buf, sizeof buf, tr("Sends to %s. %s."), target.host.c_str(), sendPayerText(target).c_str());
+            line = buf;
+            if (count > 1 && !target.price.empty()) {
+                std::snprintf(buf, sizeof buf, tr(" %d candidates: %d generations."), count, count);
+                line += buf;
+            }
+            if (!ai::sendAllowed(aiSettings_, target)) line += std::string(" ") + tr("Asks once before the first send.");
+        }
+        hint(line.c_str());
+    }
+    const bool haveInput = textMode_ ? textPrompt_[0] != '\0' : !refImagePath_.empty();
     if (pendingGenerator_.valid() || pendingBase_.valid()) {
         generatorTime_ += ImGui::GetIO().DeltaTime;
         int pct = generatorProgress_ ? generatorProgress_->percent.load() : -1;
@@ -5854,6 +5916,18 @@ void App::drawImageTo3D() {
         }
         ImGui::ProgressBar(pct >= 0 ? float(pct) / 100.0f : -1.0f * float(ImGui::GetTime()), ImVec2(-1, 0),
                            pendingGenerator_.valid() && candidateProgress_.size() > 1 ? text.c_str() : tr(text.c_str()));
+        char elapsed[96];
+        std::snprintf(elapsed, sizeof elapsed, "%d:%02d", int(generatorTime_) / 60, int(generatorTime_) % 60);
+        if (pendingGenerator_.valid() && !target.price.empty()) {
+            char cost[200];
+            std::snprintf(cost, sizeof cost, tr("%s elapsed. %s a generation on your %s key."), elapsed, target.price.c_str(),
+                          target.label.c_str());
+            hint(cost);
+        } else {
+            char line[96];
+            std::snprintf(line, sizeof line, tr("%s elapsed."), elapsed);
+            hint(line);
+        }
         if (ImGui::Button(tr("Cancel"), ImVec2(-1, 0))) {
             if (generatorProgress_) generatorProgress_->cancel = true;
             for (const auto& p : candidateProgress_) p->cancel = true;
@@ -5875,8 +5949,12 @@ void App::drawImageTo3D() {
             textOffPresets_.erase(offKey);
             generatorError_.clear();
         }
-    } else if (ImGui::Button(tr("Generate 3D model"), ImVec2(-1, 0))) {
-        startGenerator();
+    } else {
+        ImGui::BeginDisabled(!haveInput);
+        if (ui::AccentButton(tr("Generate 3D model"), ImVec2(-1, 0))) startGenerator();
+        ImGui::EndDisabled();
+        if (!haveInput && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", tr(textMode_ ? "Describe the model first" : "Drop or choose an image first"));
     }
     if (!generatorError_.empty() && !pendingGenerator_.valid()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.45f, 0.40f, 1.0f));
@@ -5895,29 +5973,50 @@ void App::drawImageTo3D() {
     if (licenceOpen) {
         ui::RoleStrip(theme::Role::Warning);
         ImGui::TextWrapped("%s", tr(ai::kHunyuanLicenceNote));
-        ImGui::TextDisabled("%s", tr("This stays in the Model tooltip."));
         if (ImGui::Button(tr("OK"), ImVec2(-1, 0))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
-    if (ImGui::SmallButton(tr("Save settings"))) {
-        aiSettings_.generatorCommand = generatorCommand_;
-        aiSettings_.falKey = falKey_;
-        aiSettings_.falModel = falModel_;
-        aiSettings_.meshyKey = meshyKey_;
-        aiSettings_.hyper3dKey = hyper3dKey_;
-        aiSettings_.tripoKey = tripoKey_;
-        aiSettings_.hfToken = hfToken_;
-        aiSettings_.comfyUrl = comfyUrl_;
-        std::string err;
-        status_ = !aiSettingsPath_.empty() && aiSettings_.save(aiSettingsPath_, err) ? "Image to 3D settings saved"
-                                                                                        : "Save failed " + err;
-        storeAiKeys();
-    }
-    ui::PinControl("Save settings");
     drawGeneratedCandidates(); // PanelGenerate3D.cpp
     if (serviceId != "inflate") drawSculptingBase();
 
-    if (textMode_) {
+    // 4. Folded until wanted: the knobs a first run doesn't need, and the list of models with their prices.
+    ImGui::Spacing();
+    if (serviceId != "inflate" && ImGui::TreeNodeEx(tr("Options##generate"), 0)) {
+        ImGui::PushItemWidth(-labelW);
+        if (serviceId == "fal") {
+            ImGui::InputText(tr("Model id"), falModel_, sizeof falModel_);
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                aiSettings_.falModel = falModel_;
+                saveGenerateSettings();
+            }
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip("%s", tr("Any fal.ai image-to-3D model id, for a model the list doesn't have."));
+        }
+        // Candidates: several shapes side by side to pick from. Billed services start at one (each is a generation
+        // on the user's key); the free and local ones at three.
+        const bool paid = serviceId == "fal" || serviceId == "meshy" || serviceId == "hyper3d" || serviceId == "tripo";
+        int& n = paid ? paidCandidateCount_ : candidateCount_;
+        ImGui::SliderInt(tr("Candidates"), &n, 1, 3);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("How many shapes to make at once, shown side by side so you can pick the strongest "
+                                       "form before you spend time sculpting it."));
+        if (n > 1 && paid) {
+            char billed[160];
+            std::snprintf(billed, sizeof billed, tr("Each candidate is one generation on your key: %d are billed."), n);
+            hint(billed);
+        }
+        ImGui::PopItemWidth();
+        ImGui::Checkbox(tr("Remove flat background"), &removeBackground_);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Drops the flat plane a picture's background often becomes (a wall behind or ground under "
+                              "the subject) before the model lands. A relief or coin on its own is kept. Undo brings "
+                              "a removed plane back."));
+        drawResultOptions(); // PanelGenerate3D.cpp
+        ImGui::TreePop();
+    }
+    drawRecommendedModels(); // PanelGenerate3D.cpp
+
+    if (textMode_ || refImage_.empty()) {
         ImGui::End();
         return;
     }

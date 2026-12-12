@@ -230,7 +230,7 @@ GeneratorResult run(const AiSettings& s, const std::string& imagePath, const std
     if (!aiRequestAllowed("tripo", std::string(kApiBase) + "/generation/image-to-model", result.error)) return result;
     const std::string key = s.resolvedTripoKey();
     if (key.empty()) {
-        result.error = "Add your Tripo API key (developers.tripo3d.ai > API keys) in Generate 3D";
+        result.error = "Add your Tripo API key: paste it into Generate 3D > API key (get one at developers.tripo3d.ai > API keys)";
         return result;
     }
     if (std::string why; audit::required() && !audit::writable(&why)) {

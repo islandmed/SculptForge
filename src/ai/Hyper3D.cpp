@@ -254,7 +254,7 @@ GeneratorResult run(const AiSettings& s, const std::string& imagePath, const std
     if (!aiRequestAllowed("hyper3d", std::string(kApiBase) + "/rodin", result.error)) return result;
     const std::string key = s.resolvedHyper3dKey();
     if (key.empty()) {
-        result.error = "Add your Hyper3D API key (hyper3d.ai > API dashboard) in Generate 3D";
+        result.error = "Add your Hyper3D API key: paste it into Generate 3D > API key (get one at hyper3d.ai > API dashboard)";
         return result;
     }
     if (std::string why; audit::required() && !audit::writable(&why)) {

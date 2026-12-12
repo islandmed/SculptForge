@@ -1891,6 +1891,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "menu_size") return double(app_.menuSizePct());
+    if (name == "handle_hint_drawn") return app_.handleHintDrawn_ ? 1.0 : 0.0;
     if (name == "handle_hint_seen") return app_.layout_.handleHintSeen ? 1.0 : 0.0;
     if (name == "timeline_left_px") return double(app_.timelineStripX_); // the open history strip's edges (px; 0 / 0 when it is not the open strip)
     if (name == "timeline_right_px") return double(app_.timelineStripX_ + app_.timelineStripW_);

@@ -719,6 +719,15 @@ DismissStats DismissFrameStats() {
     return {l->count, l->inside, l->minSide, l->outside, l->last};
 }
 
+bool AccentButton(const char* label, ImVec2 size) {
+    ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
+    const bool pressed = ImGui::Button(label, size);
+    ImGui::PopStyleColor(3);
+    return pressed;
+}
+
 bool DismissButton(const char* label, ImVec2 size, bool small) {
     bool clicked;
     if (!g_touchLayout) {

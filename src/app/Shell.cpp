@@ -3747,6 +3747,15 @@ void App::drawEdges() {
             by = lineY >= gizmo.y + 0.5f * gizmo.h ? gizmo.y + gizmo.h + 4.0f * s : gizmo.y - bh - 4.0f * s; // (the line below it: under it; above it: over it)
         return by;
     };
+    handleHintDrawn_ = false;
+    // The bubbles are drawn over everything: skip one while a titled window (a panel such as Generate 3D) lies under its rect.
+    auto windowCovers = [](float bx, float by, float bw, float bh) {
+        for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+            if (w->WasActive && !w->Hidden && !(w->Flags & (ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_Popup)) &&
+                w->Name[0] != '#' && bx < w->Pos.x + w->Size.x && bx + bw > w->Pos.x && by < w->Pos.y + w->Size.y && by + bh > w->Pos.y)
+                return true;
+        return false;
+    };
     if (edgeDrag_.id >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
         edgeDrag_ = {}; // (its edge went away under it: a sheet opened, Clean view)
     { // a side shelf that comes out over the canvas (a narrow touch window) goes above the History strip, once, when it appears
@@ -3874,12 +3883,15 @@ void App::drawEdges() {
                 const float bx = onLeft ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw;
                 const float by = clearOfGizmo(bx, bw, my - bh * 0.5f, bh, my);
                 const float ay = std::clamp(my, by + 7.0f * s, by + bh - 7.0f * s); // (the arrow stays on the bubble's side, pointing along to the line)
-                ImDrawList* fg = ImGui::GetForegroundDrawList();
-                const ImU32 bc = theme::u32(theme::accent);
-                fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bc, theme::rounding(6.0f * s));
-                const float tx = onLeft ? bx : bx + bw, dx = onLeft ? -7.0f * s : 7.0f * s;
-                fg->AddTriangleFilled(ImVec2(tx, ay - 5.0f * s), ImVec2(tx, ay + 5.0f * s), ImVec2(tx + dx, ay), bc);
-                fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                if (!windowCovers(bx, by, bw, bh)) {
+                    handleHintDrawn_ = true;
+                    ImDrawList* fg = ImGui::GetForegroundDrawList();
+                    const ImU32 bc = theme::u32(theme::accent);
+                    fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bc, theme::rounding(6.0f * s));
+                    const float tx = onLeft ? bx : bx + bw, dx = onLeft ? -7.0f * s : 7.0f * s;
+                    fg->AddTriangleFilled(ImVec2(tx, ay - 5.0f * s), ImVec2(tx, ay + 5.0f * s), ImVec2(tx + dx, ay), bc);
+                    fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                }
             }
         }
         // The second time: the first stroke on a phone while the tools are folded and the first bubble is long gone (said for 6 s, once, never again).
@@ -3898,11 +3910,13 @@ void App::drawEdges() {
                 const float bw = std::min(ts.x + 2.0f * pad, std::max(io.DisplaySize.x - e.hit.x - 16.0f * s, 80.0f * s)), bh = ts.y + 1.5f * pad;
                 const float bx = e.side == 0 ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw;
                 const float lineY = e.line.y + e.line.h * 0.5f, by = clearOfGizmo(bx, bw, lineY - bh * 0.5f, bh, lineY);
-                ImDrawList* fg = ImGui::GetForegroundDrawList();
-                fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), theme::u32(theme::accent), theme::rounding(6.0f * s));
-                fg->PushClipRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), true);
-                fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
-                fg->PopClipRect();
+                if (!windowCovers(bx, by, bw, bh)) {
+                    ImDrawList* fg = ImGui::GetForegroundDrawList();
+                    fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), theme::u32(theme::accent), theme::rounding(6.0f * s));
+                    fg->PushClipRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), true);
+                    fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                    fg->PopClipRect();
+                }
             }
         }
         ImGui::End();

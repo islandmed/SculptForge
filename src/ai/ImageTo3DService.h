@@ -70,6 +70,9 @@ struct RecommendedModel {
     bool text;           // also text to 3D
 };
 const std::vector<RecommendedModel>& recommendedModels();
+// The list price of one generation with these settings ("$0.25-0.35", "~$0.20"), from the Recommended list; "" for a free
+// or local service, or a model the list doesn't price.
+std::string generationPrice(const AiSettings& settings, bool text);
 // When those prices were read from the providers' public pricing pages (Tripo: 20 credits an image, 10 a text, at about
 // $0.01 a credit; fal: the model pages). The panel shows it: "List prices as of 2026-11-13".
 inline constexpr const char* kPricesChecked = "2026-11-13";

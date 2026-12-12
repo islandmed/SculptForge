@@ -3,7 +3,9 @@
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar
 drop ../../assets/demo/teddy-sketch.png
 wait_for "Generate 3D" 5
-expect_text Hunyuan3D 2.1 (Tencent) - free, no token
+expect_text Hunyuan3D 2.1 (Tencent)
+expect_text Free, no token
+click "Generate 3D/Options##generate"           # the result choice and the remesh knobs are folded under Options
 expect_text About 32768 quads, then 1 subdivision level
 shot generate-defaults
 expect_value generate_candidates == 0
