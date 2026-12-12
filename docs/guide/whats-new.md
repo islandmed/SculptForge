@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.10
+
+```features
+date: 2026-12-12
+tagline: On tablets and phones, the Welcome window waits for the first-start screens, and its buttons work with a tap.
+highlight: The Welcome window's buttons work with a tap on tablets and phones
+title: Welcome, with a tap
+line: On a tablet or a phone, the Welcome window used to open under the first-start screens, so its X, Close and Membership buttons did nothing. Now it waits for them and sits between the bars, and every button works with a tap.
+action: guide:welcome.md
+```
+
 ## Version 0.16.9
 
 ```features

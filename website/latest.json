@@ -1,12 +1,13 @@
 {
-  "version": "0.16.8",
+  "version": "0.16.9",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "One edge for every panel: click it to open or close, drag it to resize",
-    "The menu size follows your screen by itself",
-    "A custom brush you tuned no longer resets when you open an older project",
-    "The Sculpt Timeline no longer draws over a floating window"
+    "The open Library no longer covers the side shelf and rail on phones",
+    "On a tablet held upright, the brush picker's Sort button is whole again",
+    "Curves and tubes are smoother to draw and edit",
+    "Edges: one solid line per panel",
+    "Android and tablet top bars no longer show desktop window buttons"
   ],
   "support": {
     "founding": {

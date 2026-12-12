@@ -1733,7 +1733,7 @@ private:
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
     // link and UI tests wait for it before their next statement, then take its result (once).
-    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_; }
+    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_ || (qremesh_ && qremesh_->command); }
     bool takeCommandResult(CommandResult& out) {
         if (!commandResult_) return false;
         out = *std::exchange(commandResult_, std::nullopt);
@@ -2076,8 +2076,15 @@ private:
         bool keepOriginal = false;
         Args args;             // the equivalent qremesh command, for the console
         std::shared_ptr<std::string> textureNote; // what happened to a painted texture (Keep Texture)
+        // Started by the qremesh command (console, script, AI tool): its result goes to commandResult_ (commandRunning).
+        bool command = false;
+        uint64_t revision = 0; // the Part's history when it began: an edit meanwhile makes the result stale
+        std::shared_ptr<QRemeshCommandPlan> plan;
+        std::shared_ptr<QRemeshCommandResult> commandOut;
     };
     std::unique_ptr<QRemeshJob> qremesh_;
+    CommandResult startQRemeshCommand(const Args& args); // runCommand's qremesh (macros keep the synchronous one)
+    void cancelQRemesh();                                // the panel's Cancel, and a command's
     struct RetopoSettings {
         int method = 0; // 0 = QRemesh 2 (QRemeshMethod::V2), 1 = Legacy
         int target = 5000;
@@ -2833,6 +2840,10 @@ private:
     // Index of the nearest visible Part under the cursor (-1: none); builds stale BVHs on the way.
     int pickPart(float x, float y, RayHit* hit = nullptr);
     int pickPartNear(float x, float y, RayHit* hit = nullptr); // ... and a Part a few points off the pointer
+    // The camera's pick (orbit pivot, centre on the pointer): the surface the view DRAWS under the pointer. The Boolean's
+    // cutters it leaves out never count, and where the Preview result stands in for its Parts the result's surface does (the
+    // floor of a cut, not the base it was cut from). The Part index (the result: its base), -1 for the background.
+    int pickShown(float x, float y, RayHit* hit = nullptr);
     void partClickMove(float x, float y); // Alt press on another Part: dragging turns it into a stroke
     void partClickRelease();              // ... and releasing without dragging selects it
     int partClickTarget_ = -1;
@@ -4823,6 +4834,7 @@ private:
     void drawTimelineUi();            // once a frame from drawUi: keeps the timeline attached and draws the strip
     float timelineTopInset_ = 0.0f;   // how far down the canvas the strip (or its tab) reaches at the top; 0 at the bottom
     float timelineStripX_ = 0.0f, timelineStripW_ = 0.0f; // its left edge and width in window pixels (UI tests: it stays clear of an overlaid shelf)
+    float timelineBandX0_ = 0.0f, timelineBandX1_ = 0.0f; // what the strip or its Timeline tab covers across the canvas (window px; the edges keep their presses off it)
     float timelineStripY_ = -1.0f;    // the strip's (or tab's) top edge in window pixels this frame (-1: not shown)
     float timelineStripH_ = 0.0f;     // and its height (UI tests: timeline_height)
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)

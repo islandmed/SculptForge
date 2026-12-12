@@ -141,7 +141,7 @@
 //                            last_stroke_off_centre_px (the same from the free area's middle; -1: none),
 //                            model_side_clear (px between the model's projected box and the 3D view's nearer side, < 0: cut off),
 //                            quick_tour_outside_px, quick_tour_win_w (the same for the quick tour slide or its waiting bar, and the slide's width), quick_tour_aside_top (the waiting bar is not under another window), welcome_open (the first-run welcome shown), welcome_outside_px (how far its window sticks out of
-//                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_overflow_px (how far its
+//                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_bars_covered_px (a tablet: how far it covers the menu bar or shelves), welcome_overflow_px (how far its
 //                            content runs past its right edge), new_look_card_open (the one-time
 //                            "SculptForge has a new look" card),
 //                            generate_candidates (Generate 3D's, waiting for a pick), generated_part (the pick's Part
@@ -1827,8 +1827,19 @@ double Demo::query(const std::string& name, bool& known) const {
             }
         return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
     }
-    { // edge.<name>.present / .open / .x / .y / .w / .h (the line, window px) / .hit_x / .hit_y / .hit_w / .hit_h / .u / .v (the zone's middle as a window fraction)
+    { // edge.<name>.present / .open / .span_pct / .off_edge_px / .x / .y / .w / .h (the line, window px) / .hit_x / .hit_y / .hit_w / .hit_h / .u / .v (the zone's middle as a window fraction)
         static const char* const kNames[] = {"top", "left", "right", "bottom", "lefttray", "righttray", "library"};
+        if (name == "timeline_edge_gap_px") { // between the Timeline strip (or its tab) and the line on its edge of the model; -1: no line there
+            double best = -1.0;
+            const float y0 = app_.timelineStripY_, y1 = y0 + app_.timelineStripH_;
+            if (app_.timelineStripH_ > 0.0f)
+                for (const EdgeSlot& e : app_.shell_.edge) {
+                    if (!e.present || e.side < 2) continue;
+                    const double gap = e.side == 2 ? y0 - (e.line.y + e.line.h) : e.line.y - y1;
+                    if (std::abs(gap) < 200.0 && (best < 0.0 || gap < best)) best = gap; // (the edge it lies along)
+                }
+            return best;
+        }
         if (name == "edge_gap_min_px") { // the smallest gap between two halves on one edge (all solid: they read as two by it); -1 none shared
             double best = -1.0;
             for (int i = 0; i < kEdgeCount; ++i)
@@ -1851,6 +1862,13 @@ double Demo::query(const std::string& name, bool& known) const {
                     const ImVec2 d = ImGui::GetIO().DisplaySize;
                     if (field == "present") return e.present ? 1.0 : 0.0;
                     if (field == "open") return e.open ? 1.0 : 0.0;
+                    const CanvasRect& cv = app_.shell_.canvas;
+                    if (field == "span_pct") return e.side < 2 ? 100.0 * e.line.h / std::max(cv.h, 1.0f) : 100.0 * e.line.w / std::max(cv.w, 1.0f); // (its length, % of the model's edge)
+                    if (field == "off_edge_px") { // how far the line lies from the model's own edge (0: on it; an open shelf's edge counts as on it)
+                        if (e.side == 2) return std::abs(e.line.y - cv.y);
+                        if (e.side == 3) return std::abs(e.line.y + e.line.h - (cv.y + cv.h));
+                        return 0.0;
+                    }
                     if (field == "x") return e.line.x;
                     if (field == "y") return e.line.y;
                     if (field == "w") return e.line.w;
@@ -2107,6 +2125,15 @@ double Demo::query(const std::string& name, bool& known) const {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
         if (!w || !w->WasActive) return -1.0;
         return std::floor(double(ImGui::GetFontSize() * w->FontWindowScale) + 0.5);
+    }
+    if (name == "welcome_bars_covered_px") { // a tablet: how far the welcome reaches over the menu bar or the shelves (0: inside the 3D view)
+        const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
+        if (!w || !w->WasActive) return -1.0;
+        const CanvasRect safe = app_.safeRect(), c = app_.canvasRect();
+        if (std::min(safe.w, safe.h) < 600.0f * app_.uiScale_) return 0.0; // (a phone's sheet takes the whole screen)
+        const float x0 = std::max(c.x, safe.x), y0 = std::max(c.y, safe.y), x1 = std::min(c.x + c.w, safe.x + safe.w), y1 = std::min(c.y + c.h, safe.y + safe.h);
+        const double out = std::max({double(x0 - w->Pos.x), double(y0 - w->Pos.y), double(w->Pos.x + w->Size.x - x1), double(w->Pos.y + w->Size.y - y1), 0.0});
+        return std::ceil(out - 0.5);
     }
     if (name == "welcome_outside_px" || name == "welcome_overflow_px") {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");

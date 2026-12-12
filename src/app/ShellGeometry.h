@@ -175,8 +175,10 @@ ShellGeometry computeShell(const UiLayout& layout, float width, float height, fl
 // click or tap on it opens or closes that panel, a drag resizes it (snapping on release). Two panels whose lines land on the same
 // edge share it, split in two: the shelf takes the first half (upper on a side edge; left on the top and bottom, right when
 // left-handed); the tray or the Library the second half. Both are solid (owner 12-11: "just make them all solid"), a small gap
-// between them so they read as two. A half whose panel does not exist draws nothing, and the other half does not grow into it. No
-// pills, no words.
+// between them so they read as two. A panel alone on its edge (no tray there, the Library on the other edge) takes the whole edge
+// (ebarranco 12-12: a lone half looked broken). The History strip along the top or bottom: the line stays on that edge, its press
+// zone keeps off the strip (and off the Timeline tab: around it, or short of a full strip), nothing floats over the model. No pills,
+// no words.
 // What the edges need besides the shell (window px).
 struct EdgeMetrics {
     float restW = 4.0f;     // the line's width at rest
@@ -185,6 +187,7 @@ struct EdgeMetrics {
     float libraryH = 0.0f;  // the open Library strip's height (0: closed)
     float windowW = 0.0f, windowH = 0.0f; // the window (the insets are from its edges)
     float topBand0 = 0.0f, topBand1 = 0.0f, bottomBand0 = 0.0f, bottomBand1 = 0.0f; // the History strip along the top or bottom edge (y from, to; equal: none)
+    float bandX0 = 0.0f, bandX1 = 0.0f; // across: what the strip (or its Timeline tab) covers (equal: the whole width)
     CanvasRect avoid[2];   // what lies on the model's edge and takes its own presses (the corner gizmo): no line or zone over it (w 0: none)
 };
 namespace shell {
@@ -198,6 +201,9 @@ constexpr float kEdgeHalfGap = 12, kEdgeHalfGapMin = 6, kEdgeHalfGapMinPx = 8;
 inline float edgeHalfGapMin(float s) { return std::max(kEdgeHalfGapMin * s, kEdgeHalfGapMinPx); }
 // Line widths (logical px): at rest and under the pointer / pressed; a touch layout's are wider (no hover to find them).
 constexpr float kEdgeRestW = 4, kEdgeHotW = 10, kEdgeTouchRestW = 6, kEdgeTouchHotW = 12;
+// How far what sits along a model's edge (the Timeline strip and its tab) keeps from the edge: the line's width and the gap the two
+// halves keep, so it never rests on the line (artist-qa 12-12: the tab on the line read as two controls stacked).
+inline float edgeClearance(float s, bool touch) { return (touch ? kEdgeTouchRestW : kEdgeRestW) * s + std::max(kEdgeHalfGap * s, edgeHalfGapMin(s)); }
 // Press zones across the edge (logical px): a mouse's, a pen's on a touch layout; a finger's is 44 pt / 48 dp (edgeFingerHit).
 constexpr float kEdgeMouseHit = 10, kEdgePenHit = 20;
 // The Library strip: its tab row, a thumbnail's label, the room under the tiles (logical px; LibraryBrowser.cpp).

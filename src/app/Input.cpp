@@ -764,7 +764,7 @@ void App::centreViewOnPointer(float x, float y) {
     doc_.syncBvh();
     RayHit hit;
     glm::vec3 point;
-    if (pickPart(x, y, &hit) >= 0) point = hit.position; // any visible Part, where the pointer is
+    if (pickShown(x, y, &hit) >= 0) point = hit.position; // any shown Part, where the pointer is
     else { // the background: the point on the view plane through the orbit target (a pan to it, nothing else)
         glm::vec3 origin, dir;
         canvasRay(x, y, origin, dir);

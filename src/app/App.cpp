@@ -3121,11 +3121,7 @@ std::optional<glm::vec3> App::orbitPivotAt(float x, float y) {
     if (!uiPrefs_.orbitAtPointer || forceTurntable_ || solverBusy() || previewLod_ >= 0) return std::nullopt;
     doc_.syncBvh();
     RayHit hit;
-    int part = pickPart(x, y, &hit);
-    if (part >= 0) { // a cutter the view doesn't draw is not the model: the pointer is over the background
-        const std::vector<int> cutters = hiddenCutters();
-        if (std::find(cutters.begin(), cutters.end(), part) != cutters.end()) part = -1;
-    }
+    const int part = pickShown(x, y, &hit); // (what the view draws: not a hidden cutter, the Boolean result's own surface)
     if (part >= 0 && part != doc_.activePart && (uiPrefs_.airStrokes || renderSettings_.xray)) {
         if (renderSettings_.xray && pick(x, y, hit)) return hit.position; // (the active Part seen through the others)
         return backgroundOrbitPivot();
@@ -3142,7 +3138,7 @@ std::optional<glm::vec3> App::backgroundOrbitPivot() {
     if (c.w <= 0.0f || c.h <= 0.0f) return std::nullopt;
     const float cx = c.x + c.w * 0.5f * (1.0f + camera_.shift.x), cy = c.y + c.h * 0.5f * (1.0f - camera_.shift.y);
     RayHit middle;
-    if (pickPart(cx, cy, &middle) >= 0) return std::nullopt;
+    if (pickShown(cx, cy, &middle) >= 0) return std::nullopt;
     const glm::mat4 vp = camera_.projection() * camera_.view();
     auto onScreen = [&](const glm::vec3& p, glm::vec2& out) {
         const glm::vec4 h = vp * glm::vec4(p, 1.0f);
@@ -4161,7 +4157,12 @@ void App::runCommand(const std::string& name, const Args& args) {
     const bool generates = (name == "image_to_3d" || name == "text_to_3d") && macros_.runDepth == 0 && commands_.find(name);
     // Make Boolean Mesh with a blend: a worker with progress and Cancel (PanelParts.cpp); a sharp one stays synchronous.
     const bool makesBlended = name == "make_boolean_mesh" && macros_.runDepth == 0 && booleanMakeBlends();
+    // Quad Remesh on a 600k-triangle Part takes minutes: on a worker with progress and Cancel, never a frozen window (12-12:
+    // the live qremesh froze the app for five minutes and it was force-quit). A macro keeps the synchronous command.
+    const bool remeshes = name == "qremesh" && macros_.runDepth == 0 && commands_.find(name);
+    const crashlog::Busy holdsWindow; // (the log says so when a command keeps the window for long)
     CommandResult r = name == "uv_auto" && macros_.runDepth == 0 ? startAutoUvCommand(args)
+                      : remeshes                                ? startQRemeshCommand(args)
                       : generates                               ? startGenerateCommand(name, args)
                       : makesBlended                            ? startMakeBooleanCommand(args)
                                                                 : commands_.execute(doc_, name, withUnit.empty() ? args : withUnit);

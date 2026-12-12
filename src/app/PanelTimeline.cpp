@@ -370,6 +370,7 @@ void App::drawTimelineUi() {
     timelineStripY_ = -1.0f;
     timelineStripW_ = 0.0f;
     timelineStripH_ = 0.0f;
+    timelineBandX0_ = timelineBandX1_ = 0.0f;
     timelineDrawn_ = true;
     if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
     TimelineUiState& s = *timelineUi_;
@@ -461,8 +462,9 @@ void App::drawTimelineUi() {
     if (c.w < 200 || c.h < 150 || hideUi_) return;
     const float margin = 10 * sc;
     if (!s.visible) {
-        if (top) ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + 4 * sc), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
-        else ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - 4 * sc), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
+        const float off = shell::edgeClearance(sc, touchLayout()); // (clear of the edge's line, never resting on it)
+        if (top) ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + off), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+        else ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, c.y + c.h - off), ImGuiCond_Always, ImVec2(0.5f, 1.0f));
         ImGui::SetNextWindowBgAlpha(0.85f);
         if (ImGui::Begin("##timeline_tab", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
@@ -477,6 +479,7 @@ void App::drawTimelineUi() {
             ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip.", "Edit");
             timelineStripY_ = ImGui::GetWindowPos().y;
             timelineStripH_ = ImGui::GetWindowSize().y;
+            timelineBandX0_ = ImGui::GetWindowPos().x, timelineBandX1_ = timelineBandX0_ + ImGui::GetWindowSize().x;
             if (top) timelineTopInset_ = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y - wholeCanvasRect().y;
         }
         ImGui::End();
@@ -491,13 +494,14 @@ void App::drawTimelineUi() {
     const float padY = (compact ? 3 : 5) * sc;
     const float height = compact ? 2 * padY + trackH + float(lanes) * (laneH + laneGap)
                                  : 30 * sc + trackH + float(lanes) * (laneH + laneGap);
-    const float stripMargin = (compact ? 6 : 10) * sc;
+    const float stripMargin = std::max((compact ? 6 : 10) * sc, shell::edgeClearance(sc, touchLayout())); // (clear of the edge's line)
     const float stripY = top ? c.y + stripMargin : c.y + c.h - stripMargin - height;
     ImGui::SetNextWindowPos(ImVec2(c.x + margin, stripY), ImGuiCond_Always);
     timelineStripY_ = stripY;
     timelineStripX_ = c.x + margin;
     timelineStripW_ = c.w - 2 * margin;
     timelineStripH_ = height;
+    timelineBandX0_ = c.x + margin, timelineBandX1_ = c.x + c.w - margin;
     if (top) timelineTopInset_ = stripY + height - wholeCanvasRect().y;
     ImGui::SetNextWindowSize(ImVec2(c.w - 2 * margin, height), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.88f);
