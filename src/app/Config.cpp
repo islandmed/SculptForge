@@ -568,9 +568,13 @@ void App::initUiConfig(bool deterministic) {
 
 // Menu size: Compact / Normal / Large presets, a 70-130 % slider (a phone's tops out at 110 %) and Reset. The presets and Reset apply at once;
 // the slider when it is let go (rebuilding the fonts under a dragged slider would move it from under the finger), a sample line shows the size
-// while it is dragged. Used by Preferences > Interface and the Aa chip's pop-over (Shell.cpp).
+// while it is dragged. Used by Preferences > Interface.
 void App::drawMenuSizeControls() {
     const int cur = menuSizePct(), top = menuSizeMax();
+    if (revealSection_ == "menu_size") { // the Menu size action asked for it: scrolled into view
+        ImGui::SetScrollHereY(0.3f);
+        revealSection_.clear();
+    }
     const int presets[3] = {kMenuSizeCompact, kMenuSizeNormal, std::min(kMenuSizeLarge, top)};
     const char* const names[3] = {"Compact##menu_size.compact", "Normal##menu_size.normal", "Large##menu_size.large"};
     const float spacing = ImGui::GetStyle().ItemSpacing.x;

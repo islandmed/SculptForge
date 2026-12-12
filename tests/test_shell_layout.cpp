@@ -113,30 +113,6 @@ TEST(shell_tab_over_a_shelf_hides_that_shelf_only) {
     CHECK(fromJson(toJson(l), back, err) && back.shelvesHidden == (2 | 8));
 }
 
-TEST(shell_hidden_shelf_gets_a_tab_on_the_canvas_edge) {
-    const ShellGeometry all = computeShell(standardLayout(), 1600, 960, 1.0f);
-    for (const CanvasRect& h : all.shelfHandle) CHECK(h.w == 0.0f && h.h == 0.0f); // nothing hidden, no tabs
-    UiLayout l = standardLayout();
-    l.shelvesHidden = 1 | 2 | 8; // any combination: three shelves, the right one stays
-    ShellGeometry g = computeShell(l, 1600, 960, 1.0f);
-    CHECK(g.shelfHandle[0].w > 0.0f && g.shelfHandle[1].w > 0.0f && g.shelfHandle[3].w > 0.0f);
-    CHECK(g.shelfHandle[2].w == 0.0f && g.rightShelf.w > 0.0f);
-    // Each tab lies inside the canvas, on the edge its shelf was on.
-    CHECK(g.shelfHandle[0].y == g.canvas.y && g.shelfHandle[1].x == g.canvas.x);
-    CHECK(g.shelfHandle[3].y + g.shelfHandle[3].h == g.canvas.y + g.canvas.h);
-    for (int k : {0, 1, 3}) CHECK(g.canvas.contains(g.shelfHandle[k].x + 1.0f, g.shelfHandle[k].y + 1.0f));
-    l.shelvesHidden = 4; // the right shelf: the tab is on the canvas' right edge
-    g = computeShell(l, 1600, 960, 1.0f);
-    CHECK(g.shelfHandle[2].x + g.shelfHandle[2].w == g.canvas.x + g.canvas.w);
-    l.leftHanded = true; // mirrored: the right shelf is on the left
-    g = computeShell(l, 1600, 960, 1.0f);
-    CHECK(g.shelfHandle[2].x == g.canvas.x);
-    l.customize = true; // Customize Shelves shows every shelf, no tabs
-    CHECK(computeShell(l, 1600, 960, 1.0f).shelfHandle[2].w == 0.0f);
-    l.customize = false;
-    l.shelvesVisible = false; // Tab over the canvas hid everything: no tabs either
-    CHECK(computeShell(l, 1600, 960, 1.0f).shelfHandle[2].w == 0.0f);
-}
 
 TEST(shell_hidden_shelves_console_and_trays) {
     UiLayout l = standardLayout();
@@ -805,16 +781,9 @@ TEST(shell_touch_layout_folded_tray_gives_the_model_the_room) {
     std::string err;
     l.rightTrayOpen = false;
     CHECK(fromJson(toJson(l), back, err) && !back.rightTrayOpen);
-    // A phone (360 px wide: narrow) loses no width to a handle: it floats over the canvas edge (App::drawTrayHandle).
+    // A phone (360 px wide: narrow) loses no width to a handle: its edge line lies over the canvas edge (computeEdges).
     const ShellGeometry phone = computeShell(l, 1080, 2400, 3.0f);
     CHECK(phone.narrow && near(phone.rightDivider.w, shell::kDividerW * 3.0f)); // (the ordinary divider: the handle adds no width)
-    for (const bool lefty : {false, true}) {
-        const CanvasRect h = trayHandleRect(phone.canvas, 3.0f, lefty);
-        CHECK(h.w >= 44.0f && h.h >= 44.0f);                         // a finger's size in px
-        CHECK(h.x >= phone.canvas.x - 0.01f && h.x + h.w <= phone.canvas.x + phone.canvas.w + 0.01f); // over the canvas only
-        CHECK(h.y >= phone.canvas.y && h.y + h.h <= phone.canvas.y + phone.canvas.h);
-        CHECK(near(h.x, lefty ? phone.canvas.x : phone.canvas.x + phone.canvas.w - h.w));
-    }
 }
 
 // An upright iPad's bottom sheet (owner 12-09: "super huge buttons"): covers at most 40 % of the screen (an iPad's: kSheetMaxH), and its palettes sit in a
@@ -830,32 +799,6 @@ TEST(shell_upright_sheet_is_short_and_its_content_is_a_block) {
     CHECK(g.canvas.h >= 0.55f * 2388.0f - 0.01f);
     const float wide = g.rightTray.w - shell::kSheetContentMaxW * 1.5f; // what the block leaves free, split in two as padding
     CHECK(wide > 0.0f && wide * 0.5f >= 6.0f * 1.5f);
-}
-
-// Collapse tabs (owner 12-09, "people can SEE that they can collapse the menus"): every shown shelf has a finger-sized tab on its inner
-// edge over the canvas, a folded one has the pill on the canvas edge in the same place, on every window size and mirrored when left handed.
-TEST(shell_every_shown_shelf_has_a_collapse_tab) {
-    for (const bool lefty : {false, true}) {
-        for (const float s : {1.0f, 1.5f, 3.0f}) {
-            UiLayout l = standardLayout();
-            l.leftHanded = lefty;
-            const float W = s == 3.0f ? 1080.0f : 1600.0f * s, H = s == 3.0f ? 2400.0f : 960.0f * s;
-            const ShellGeometry g = computeShell(l, W, H, s);
-            for (int k = 0; k < 4; ++k) {
-                const CanvasRect& t = g.shelfTab[k];
-                CHECK(t.w > 0.0f && t.h > 0.0f);
-                CHECK(std::max(t.w, t.h) >= shell::kShelfTabLong * s * 0.5f - 0.01f); // along the edge: a finger's length
-                CHECK(std::min(t.w, t.h) >= shell::kShelfTabThick * s - 0.01f);
-                CHECK(t.x >= -0.01f && t.x + t.w <= W + 0.01f && t.y >= 0.0f && t.y + t.h <= H + 0.01f); // on screen
-                CHECK(g.shelfHandle[k].w == 0.0f);                                                      // (not folded)
-            }
-            l.shelvesHidden = 2 | 4; // fold the sides: their pills take the canvas edges, the tabs go
-            const ShellGeometry f = computeShell(l, W, H, s);
-            CHECK(f.shelfTab[1].w == 0.0f && f.shelfTab[2].w == 0.0f && f.shelfTab[0].w > 0.0f && f.shelfTab[3].w > 0.0f);
-            CHECK(f.shelfHandle[1].w > 0.0f && f.shelfHandle[2].w > 0.0f);
-            CHECK(f.canvas.w > g.canvas.w);
-        }
-    }
 }
 
 // A narrow touch window (a phone, an upright tablet): the side shelves lie over the 3D view, which keeps its whole width when one opens.
@@ -875,51 +818,6 @@ TEST(shell_side_shelves_overlay_the_canvas_on_a_narrow_touch_window) {
     ShellMetrics wide;
     wide.overlaySides = true;
     CHECK(!computeShell(standardLayout(), 2360, 1640, 1.0f, 0.0f, wide).overlaySides); // (a wide window docks its shelves)
-}
-
-// artist-qa 12-10: on a phone the folded right rail's pill sat under the tray's pill and the rail could never come back. Every pill and tab
-// on a window has a place of its own (no two rectangles intersect), at the sizes of a 360x800, 412x915 and 390x844 phone, an 820x1180
-// tablet held upright, and a desktop, both ways up, with the rail folded and shown, the tray folded.
-TEST(shell_pills_and_tabs_never_overlap) {
-    struct Win { float w, h, s; bool touch; };
-    const Win wins[] = {{1080, 2400, 3.0f, true}, {1236, 2745, 3.0f, true}, {1170, 2532, 3.0f, true}, {820, 1180, 1.5f, true},
-                        {2400, 1080, 3.0f, true}, {1920, 1080, 1.0f, false}};
-    auto hit = [](const CanvasRect& a, const CanvasRect& b) {
-        return a.w > 0.0f && a.h > 0.0f && b.w > 0.0f && b.h > 0.0f && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    };
-    for (const Win& w : wins)
-        for (const bool lefty : {false, true})
-            for (const int hidden : {0, 2, 4, 6, 15}) {
-                UiLayout l = standardLayout();
-                l.leftHanded = lefty;
-                l.rightTrayOpen = false;
-                l.shelvesHidden = hidden;
-                ShellMetrics m;
-                m.overlaySides = w.touch;
-                const ShellGeometry g = computeShell(l, w.w, w.h, w.s, 0.0f, m);
-                std::vector<CanvasRect> r;
-                for (int k = 0; k < 4; ++k) {
-                    r.push_back(g.shelfTab[k]);
-                    r.push_back(g.shelfHandle[k]);
-                }
-                if (w.touch && g.narrow && !g.sheet) r.push_back(trayHandleRectFor(g, w.s, lefty)); // (the floating tray pill)
-                { // the Menu size pop-over opens whole inside the window, with a margin, in its upper half (the pills step aside while it is open)
-                    const CanvasRect& anchor = g.shelfHandle[1].w > 0.0f ? g.shelfHandle[1] : g.shelfTab[1];
-                    if (anchor.w > 0.0f) {
-                        const CanvasRect pop = menuSizePopupRect(anchor, w.w, w.h, w.s);
-                        CHECK(pop.x >= 8.0f * w.s - 0.01f && pop.x + pop.w <= w.w - 8.0f * w.s + 0.01f && pop.y >= 8.0f * w.s - 0.01f && pop.y + pop.h <= w.h + 0.01f);
-                        CHECK(pop.y <= w.h * 0.5f + 0.01f && pop.w >= std::min(300.0f * w.s, w.w - 16.0f * w.s) - 0.01f);
-                    }
-                }
-                const CanvasRect history{g.canvas.x + (lefty ? 0.0f : g.canvas.w - 130.0f * w.s), g.canvas.y, 130.0f * w.s, shell::kHistoryReserve * w.s}; // (the History strip's buttons)
-                if (w.touch) for (int k : {1, 2}) { CHECK(!hit(g.shelfTab[k], history)); CHECK(!hit(g.shelfHandle[k], history)); }
-                if (w.touch && g.narrow && !g.sheet) CHECK(!hit(trayHandleRectFor(g, w.s, lefty), history));
-                for (size_t i = 0; i < r.size(); ++i) {
-                    CHECK(r[i].w == 0.0f || std::max(r[i].w, r[i].h) >= 44.0f || !w.touch); // (a finger's length along the edge)
-                    CHECK(r[i].w == 0.0f || (r[i].x >= -0.01f && r[i].x + r[i].w <= w.w + 0.01f && r[i].y >= -0.01f && r[i].y + r[i].h <= w.h + 0.01f));
-                    for (size_t j = i + 1; j < r.size(); ++j) CHECK(!hit(r[i], r[j]));
-                }
-            }
 }
 
 // Menu size (a UiPrefs key, ui.json): sanitizeMenuSize is what the file read gives (Config.cpp), the default (0, not written) for a missing, NaN,
@@ -947,4 +845,243 @@ TEST(layout_handle_hint_seen_round_trip_old_file_and_garbage) {
     j.set("handleHintSeen", "maybe");
     UiLayout g;
     CHECK(fromJson(j, g, err) && !g.handleHintSeen);
+}
+
+// The edges (owner 12-11, the edge language): every panel's line on its own edge toward the model; a shelf and the tray (or the Library)
+// on one edge share it, split in two: the shelf's half first (upper; left on top/bottom, right when left-handed), solid; the drawer's dotted.
+namespace {
+EdgeMetrics deskEdges(float W, float H, float s = 1.0f) {
+    EdgeMetrics em;
+    em.restW = shell::kEdgeRestW * s;
+    em.hitAcross = shell::kEdgeMouseHit * s;
+    em.windowW = W, em.windowH = H;
+    return em;
+}
+bool overlaps(const CanvasRect& a, const CanvasRect& b) {
+    return a.w > 0.0f && a.h > 0.0f && b.w > 0.0f && b.h > 0.0f && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+UiLayout withTrays() {
+    UiLayout l = standardLayout();
+    if (l.leftTray.empty()) l.leftTray = {"tool"};
+    if (l.rightTray.empty()) l.rightTray = {"tool"};
+    return l;
+}
+} // namespace
+
+TEST(edges_all_open_and_all_folded) {
+    for (const bool lefty : {false, true}) {
+        UiLayout l = withTrays();
+        l.leftHanded = lefty;
+        l.leftTrayOpen = l.rightTrayOpen = true;
+        ShellGeometry g = computeShell(l, 1920, 1080, 1.0f);
+        computeEdges(g, l, deskEdges(1920, 1080));
+        for (int id = 0; id < kEdgeCount; ++id) {
+            CHECK(g.edge[id].present);
+            CHECK(g.edge[id].open == (id != kEdgeLibrary)); // (the Library starts closed)
+            CHECK(g.edge[id].dotted == (id == kEdgeLeftTray || id == kEdgeRightTray || id == kEdgeLibrary));
+        }
+        // Side edges: the shelf's half is the upper one, the tray's the lower, the gap between; on the shelf's inner edge.
+        for (const auto& [shelf, tray] : {std::pair{kEdgeLeftShelf, kEdgeLeftTray}, std::pair{kEdgeRightShelf, kEdgeRightTray}}) {
+            const EdgeSlot &a = g.edge[shelf], &b = g.edge[tray];
+            CHECK(a.side == b.side && a.side < 2);
+            CHECK(a.line.y + a.line.h + shell::kEdgeSplitGap - 0.01f <= b.line.y);
+            CHECK(near(a.line.h, b.line.h));
+            CHECK(near(a.line.x, b.line.x) && near(a.line.w, shell::kEdgeRestW));
+            CHECK(!overlaps(a.hit, b.hit));
+        }
+        CHECK(g.edge[kEdgeLeftShelf].side == (lefty ? 1 : 0));
+        const CanvasRect& rail = g.rightShelf; // the rail's inner edge carries its line (and the Tool tray's)
+        const float inner = lefty ? rail.x + rail.w : rail.x;
+        CHECK(near(lefty ? g.edge[kEdgeRightShelf].line.x : g.edge[kEdgeRightShelf].line.x + g.edge[kEdgeRightShelf].line.w, inner));
+        // Top: the top shelf's half leads (left; right when left-handed), the Library's follows.
+        const EdgeSlot &top = g.edge[kEdgeTopShelf], &lib = g.edge[kEdgeLibrary];
+        CHECK(top.side == 2 && lib.side == 2 && near(top.line.y, g.canvas.y));
+        CHECK(lefty ? top.line.x > lib.line.x : top.line.x < lib.line.x);
+        // Every zone on screen, none overlapping another, every line at least kEdgeMinHalf long.
+        for (int i = 0; i < kEdgeCount; ++i) {
+            const EdgeSlot& e = g.edge[i];
+            CHECK(std::max(e.line.w, e.line.h) >= shell::kEdgeMinHalf - 0.01f);
+            CHECK(e.hit.x >= -0.01f && e.hit.y >= -0.01f && e.hit.x + e.hit.w <= 1920.01f && e.hit.y + e.hit.h <= 1080.01f);
+            for (int j = i + 1; j < kEdgeCount; ++j) CHECK(!overlaps(g.edge[i].hit, g.edge[j].hit));
+        }
+        // All folded: the same edges, now on the canvas edges, closed; the model gets the window.
+        l.shelvesHidden = 15;
+        l.leftTrayOpen = l.rightTrayOpen = false;
+        const ShellGeometry open = g;
+        g = computeShell(l, 1920, 1080, 1.0f);
+        computeEdges(g, l, deskEdges(1920, 1080));
+        CHECK(g.canvas.w > open.canvas.w && g.canvas.h > open.canvas.h);
+        for (int id = 0; id < kEdgeCount; ++id) CHECK(g.edge[id].present && !g.edge[id].open);
+        CHECK(near(g.edge[kEdgeLeftShelf].line.x, lefty ? g.canvas.x + g.canvas.w - shell::kEdgeRestW : g.canvas.x));
+        CHECK(near(g.edge[kEdgeBottomShelf].line.y + g.edge[kEdgeBottomShelf].line.h, g.canvas.y + g.canvas.h));
+        for (int id = 0; id < kEdgeCount; ++id) CHECK(g.canvas.contains(g.edge[id].hit.x + 1.0f, g.edge[id].hit.y + 1.0f)); // (zones lie on the model)
+    }
+}
+
+TEST(edges_fixed_halves_and_absent_panels) {
+    UiLayout l = withTrays();
+    l.leftTray.clear(); // no palettes in the left tray: its half is not drawn, the shelf's does not grow into it
+    ShellGeometry g = computeShell(l, 1600, 960, 1.0f);
+    computeEdges(g, l, deskEdges(1600, 960));
+    CHECK(!g.edge[kEdgeLeftTray].present && g.edge[kEdgeLeftShelf].present);
+    CHECK(near(g.edge[kEdgeLeftShelf].line.h, g.edge[kEdgeRightShelf].line.h));
+    l.customize = true; // Customize Shelves and Tab's hide-all: no lines
+    computeEdges(g, l, deskEdges(1600, 960));
+    for (const EdgeSlot& e : g.edge) CHECK(!e.present);
+    l.customize = false;
+    l.shelvesVisible = false;
+    g = computeShell(l, 1600, 960, 1.0f);
+    computeEdges(g, l, deskEdges(1600, 960));
+    for (const EdgeSlot& e : g.edge) CHECK(!e.present);
+}
+
+TEST(edges_library_open_at_the_top_and_bottom) {
+    for (const bool bottom : {false, true}) {
+        UiLayout l = withTrays();
+        l.libraryBottom = bottom;
+        ShellGeometry g = computeShell(l, 1920, 1080, 1.0f);
+        EdgeMetrics em = deskEdges(1920, 1080);
+        em.libraryH = libraryStripHeight(2, 64);
+        computeEdges(g, l, em);
+        const EdgeSlot& lib = g.edge[kEdgeLibrary];
+        CHECK(lib.present && lib.open && lib.dotted && lib.side == (bottom ? 3 : 2));
+        CHECK(lib.line.w > 0.3f * g.canvas.w); // (its half of the strip's own edge)
+        const float edgeY = bottom ? g.canvas.y + g.canvas.h - em.libraryH : g.canvas.y + em.libraryH;
+        CHECK(lib.hit.y < edgeY && lib.hit.y + lib.hit.h > edgeY);
+        const EdgeSlot& shelf = g.edge[bottom ? kEdgeBottomShelf : kEdgeTopShelf]; // (the shelf shares the open Library's edge: never on its tab row)
+        CHECK(shelf.present && near(shelf.hit.y, lib.hit.y) && near(shelf.hit.h, lib.hit.h));
+        CHECK(shelf.line.x < lib.line.x);
+        CHECK(!overlaps(shelf.hit, lib.hit));
+        for (const int side : {kEdgeLeftShelf, kEdgeRightTray}) CHECK(!overlaps(g.edge[side].hit, lib.hit)); // (side lines start past the strip)
+    }
+}
+
+// Touch (owner 12-11: "take into account touch on pads and phones"): the same lines, a finger's zone (44 pt on an iPad, 48 dp on
+// Android), clear of the system's safe area and Back-swipe margins and of the History buttons; a phone's halves never collide.
+TEST(edges_touch_zones_and_system_margins) {
+    CHECK(edgeFingerHit(1.5f, 1.0f, 0.0f) >= 44.0f);          // iPad: window px are points
+    CHECK(edgeFingerHit(4.125f, 0.0f, 2.75f) >= 48.0f * 2.75f); // a 20:9 phone at density 2.75
+    CHECK(edgeFingerHit(2.0f, 0.0f, 1.6f) >= 48.0f * 1.6f);     // a 12-inch tablet
+    struct Win { float w, h, s, dp; };
+    const Win wins[] = {{1080, 2400, 4.125f, 2.75f}, {2400, 1080, 4.125f, 2.75f}, {1920, 1200, 2.25f, 1.5f}, {1200, 1920, 2.25f, 1.5f},
+                        {2752, 2064, 1.5f, 0.0f}, {2064, 2752, 1.5f, 0.0f}, {2388, 1668, 1.5f, 0.0f}};
+    for (const Win& w : wins)
+        for (const bool lefty : {false, true})
+            for (const int hidden : {0, 6, 15}) {
+                UiLayout l = withTrays();
+                l.leftHanded = lefty;
+                l.shelvesHidden = hidden;
+                l.rightTrayOpen = false;
+                ShellMetrics m;
+                m.overlaySides = true;
+                const ShellGeometry base = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                ShellGeometry g = base;
+                EdgeMetrics em;
+                em.restW = shell::kEdgeTouchRestW * w.s;
+                em.hitAcross = w.dp > 0.0f ? edgeFingerHit(w.s, 0.0f, w.dp) : edgeFingerHit(w.s, 1.0f, 0.0f);
+                em.windowW = w.w, em.windowH = w.h;
+                em.insetL = em.insetR = 24.0f * std::max(w.dp, 1.0f); // (gesture navigation's Back margins)
+                const float gr = 47.0f * w.s * 0.5f; // the corner gizmo in the model's top-left corner (owner 12-11: nothing stacked on it)
+                em.avoid[0] = {lefty ? g.canvas.x + g.canvas.w - 4.0f * w.s - 2.0f * gr : g.canvas.x + 4.0f * w.s, g.canvas.y + 40.0f * w.s, 2.0f * gr, 2.0f * gr + 20.0f * w.s}; // (mirrored when left-handed)
+                computeEdges(g, l, em);
+                const CanvasRect history{g.canvas.x + (lefty ? 0.0f : g.canvas.w - shell::kEdgeHistoryW * w.s), g.canvas.y, shell::kEdgeHistoryW * w.s,
+                                         shell::kHistoryReserve * w.s};
+                for (int i = 0; i < kEdgeCount; ++i) {
+                    const EdgeSlot& e = g.edge[i];
+                    if (!e.present) continue;
+                    CHECK((e.side < 2 ? e.hit.w : e.hit.h) >= 44.0f - 0.01f);
+                    CHECK(e.hit.x >= em.insetL - 0.01f && e.hit.x + e.hit.w <= w.w - em.insetR + 0.01f); // (never in the Back-swipe margin)
+                    CHECK(e.line.x >= em.insetL - 0.01f && e.line.x + e.line.w <= w.w - em.insetR + 0.01f);
+                    CHECK(e.hit.y >= -0.01f && e.hit.y + e.hit.h <= w.h + 0.01f);
+                    if (std::max(e.line.w, e.line.h) > shell::kEdgeMinHalf * w.s + 1.0f) { // (grown to the minimum, a line may reach over a reserve)
+                        CHECK(!overlaps(e.hit, history));
+                        CHECK(!overlaps(e.hit, em.avoid[0]));
+                    }
+                    for (int j = i + 1; j < kEdgeCount; ++j) CHECK(!overlaps(e.hit, g.edge[j].hit));
+                }
+                for (const auto& [id, has] : {std::pair{kEdgeLeftShelf, !shelfEmpty(l.leftShelf)}, std::pair{kEdgeRightShelf, !shelfEmpty(l.rightShelf)},
+                                              std::pair{kEdgeTopShelf, !shelfEmpty(l.topShelf)}, std::pair{kEdgeRightTray, !l.rightTray.empty() && !g.sheet}}) {
+                    CHECK(g.edge[id].present || !has); // (every panel has its way back, always)
+                    if (g.edge[id].present) CHECK(std::max(g.edge[id].line.w, g.edge[id].line.h) >= shell::kEdgeMinHalf * w.s - 0.5f);
+                }
+            }
+}
+
+TEST(edges_library_fit_rows_by_drag) {
+    for (int rows = 1; rows <= 4; ++rows)
+        for (const float tile : {48.0f, 64.0f, 96.0f, 128.0f}) {
+            const LibraryFit f = libraryFit(libraryStripHeight(rows, tile), tile); // a strip's own height lands on itself
+            CHECK(!f.closed && f.rows == rows && near(f.tile, tile));
+        }
+    CHECK(libraryFit(10.0f, 64.0f).closed);                                    // dragged to nothing: closed
+    CHECK(!libraryFit(libraryStripHeight(1, kLibraryTileMin), 64.0f).closed);  // the smallest strip stays open
+    const LibraryFit tall = libraryFit(2000.0f, 64.0f);
+    CHECK(tall.rows == 4 && near(tall.tile, kLibraryTileMax));
+    float last = 0.0f; // taller is never shorter: a drag's strip follows the pointer
+    for (float h = 120.0f; h < 600.0f; h += 7.0f) {
+        const LibraryFit f = libraryFit(h, 64.0f);
+        const float got = f.closed ? 0.0f : libraryStripHeight(f.rows, f.tile);
+        CHECK(got + 60.0f >= last);
+        last = std::max(last, got);
+    }
+}
+
+// Automatic size by display class (ebarranco 12-11: 720 / 1080 / 2K / 4K): a 768p laptop compact, 1080p as before, bigger classes bigger.
+TEST(ui_scale_display_class) {
+    CHECK(near(displayClassFactor(768.0f), 0.85f));
+    CHECK(near(displayClassFactor(720.0f), 0.85f));
+    CHECK(near(displayClassFactor(1080.0f), 1.0f));
+    CHECK(near(displayClassFactor(1200.0f), 1.0f));
+    CHECK(near(displayClassFactor(1440.0f), 1.1f));    // 2K, or a 4K at 150 %
+    CHECK(near(displayClassFactor(2160.0f), 1.5f));    // a 4K at the system's 100 %
+    CHECK(near(displayClassFactor(2880.0f), 2.0f));    // 5K
+    for (const float bad : {0.0f, -5.0f, std::nanf("")}) CHECK(near(displayClassFactor(bad), 1.0f));
+}
+
+// A phone held sideways with the corner gizmo moved to the right (Preferences): the folded rail keeps a line of at least kEdgeMinHalf;
+// the reserves give way, the line never goes (input-26 12-11, the owner's always-visible way back).
+TEST(edges_phone_landscape_gizmo_right_keeps_the_rail) {
+    for (const int hidden : {0, 4, 6, 15}) {
+        UiLayout l = withTrays();
+        l.shelvesHidden = hidden;
+        l.rightTrayOpen = false;
+        ShellMetrics m;
+        m.overlaySides = true;
+        const float s = 4.125f;
+        ShellGeometry g = computeShell(l, 2400, 1080, s, 0.0f, m);
+        EdgeMetrics em;
+        em.restW = shell::kEdgeTouchRestW * s;
+        em.hitAcross = edgeFingerHit(s, 0.0f, 2.75f);
+        em.windowW = 2400, em.windowH = 1080;
+        em.insetL = em.insetR = 66.0f;
+        const float gr = 47.0f * s * 0.5f;
+        em.avoid[0] = {g.canvas.x + g.canvas.w - 4.0f * s - 2.0f * gr, g.canvas.y + 10.0f * s, 2.0f * gr, 2.0f * gr + 20.0f * s};
+        computeEdges(g, l, em);
+        for (const int id : {kEdgeRightShelf, kEdgeRightTray, kEdgeLeftShelf}) {
+            CHECK(g.edge[id].present);
+            CHECK(g.edge[id].line.h >= shell::kEdgeMinHalf * s - 0.5f);
+            CHECK(g.edge[id].hit.y >= -0.01f && g.edge[id].hit.y + g.edge[id].hit.h <= 1080.01f);
+        }
+        CHECK(!overlaps(g.edge[kEdgeRightShelf].hit, g.edge[kEdgeRightTray].hit));
+    }
+}
+
+// The History strip along the top (artist-qa 12-11: on an iPad upright the top line's zone lay under it and it took the taps): the top
+// line goes past it, the side lines start below it; on the open Library's edge the zone stays out of it.
+TEST(edges_clear_of_the_history_strip) {
+    for (const bool libOpen : {false, true}) {
+        UiLayout l = withTrays();
+        l.shelvesHidden = 1;
+        ShellGeometry g = computeShell(l, 2064, 2752, 1.5f);
+        EdgeMetrics em;
+        em.restW = shell::kEdgeTouchRestW * 1.5f;
+        em.hitAcross = edgeFingerHit(1.5f, 1.0f, 0.0f);
+        em.windowW = 2064, em.windowH = 2752;
+        em.libraryH = libOpen ? libraryStripHeight(2, 64) * 1.5f : 0.0f;
+        em.topBand0 = g.canvas.y + em.libraryH + 9.0f, em.topBand1 = em.topBand0 + 39.0f; // (the compact strip under the Library)
+        computeEdges(g, l, em);
+        const CanvasRect strip{g.canvas.x + 9.0f, em.topBand0, g.canvas.w - 18.0f, em.topBand1 - em.topBand0};
+        for (const EdgeSlot& e : g.edge) CHECK(!e.present || !overlaps(e.hit, strip));
+        CHECK(g.edge[kEdgeTopShelf].present && g.edge[kEdgeLibrary].present);
+    }
 }

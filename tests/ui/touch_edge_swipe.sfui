@@ -1,22 +1,28 @@
-# A finger that lands on the very edge of the window and slides inward opens the side shelf folded there, like its pill (owner 12-10,
-# "edge-swipe to open on touch"): a new install on a phone starts with both side shelves folded; a swipe from the left edge opens the
-# left one, from the right edge the right one, a slide in the middle of the model opens nothing and a short one is not a swipe.
+# Touch edges (owner 12-11: "only the line/zone triggers, never a bare screen-edge swipe"): a new install on a phone starts with both side
+# shelves folded. A swipe in from the very edge of the screen opens nothing (it is the system's: Back, the app switcher); a drag that
+# starts on a shelf's edge line (its finger-wide zone) and slides inward opens that shelf, a slide in the middle of the model opens
+# nothing, and a drag along the line is not a pull.
 run new_sphere subdivisions=3
 touch_display 1080 2400 300 fresh
 ui_scale auto
 wait_idle 30
 expect_value shelves_hidden == 6
+expect_value edge.left.present == 1
+expect_value edge.left.hit_w >= 144
 touch_drag_at 0.4 0.5 0.7 0.5
-wait_idle 10
-expect_value shelves_hidden == 6
-touch_drag_at 0.004 0.5 0.02 0.5
 wait_idle 10
 expect_value shelves_hidden == 6
 touch_drag_at 0.004 0.3 0.3 0.3
 wait_idle 10
+expect_value shelves_hidden == 6
+touch_drag_at 0.06 0.4 0.06 0.5
+wait_idle 10
+expect_value shelves_hidden == 6
+touch_drag_at 0.06 0.4 0.3 0.4
+wait_idle 10
 expect_value shelves_hidden == 4
 shot left_opened
-touch_drag_at 0.996 0.3 0.7 0.3
+touch_drag_at 0.94 0.3 0.7 0.3
 wait_idle 10
 expect_value shelves_hidden == 0
 shot both_opened

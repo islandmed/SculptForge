@@ -31,18 +31,18 @@ shot three-shelves-hidden
 remember canvas_edge_bottom_v vb
 hover_window 0.5 $vb
 wait_idle 30
-click "##shelfhandle.bottom"
+click "##edge.bottom"
 expect_value shelves_hidden == 5
 expect "Clay##brush.clay"
 expect_not "##drawsize"
-expect_not "##shelfhandle.bottom"
+expect "##edge.bottom"                    # (its line stays on its edge, open or folded)
 shot bottom-shelf-back
 
 # Another by Tab over its tab.
 remember canvas_edge_top_v vt
 hover_window 0.5 $vt
 wait_idle 30
-hover "##shelfhandle.top"
+hover "##edge.top"
 key tab
 expect_value shelves_hidden == 4
 expect "##drawsize"
@@ -78,7 +78,7 @@ expect_value shelves_hidden == 0
 expect_value shelves == 1
 key tab
 expect_value shelves == 0
-expect_not "##shelfhandle.bottom"
+expect_not "##edge.bottom"
 key tab
 expect_value shelves == 1
 expect "Clay##brush.clay"
@@ -93,7 +93,7 @@ expect_value shelves_hidden == 9
 remember canvas_edge_top_v vt
 hover_window 0.5 $vt
 wait_idle 30
-click "##shelfhandle.top"
+click "##edge.top"
 expect_value shelves_hidden == 8
 shot sculptforge-top-back
 hover_window 0.5 0.5

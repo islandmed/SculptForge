@@ -30,7 +30,9 @@ more.
 The shelves around the view hold the brush, its size and strength, and the brush, stroke, alpha and material tiles.
 **Benches**, the tabs under the menu bar (<kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>5</kbd>), switch the trays
 and shelves to a stage of your work: Sculpt, Paint, Pose, Topology or Render. Every tool stays in the menus and the search.
-A right-click (or <kbd>Space</kbd>) in the view opens the **Quick Menu**. See [The interface](interface.md).
+A right-click (or <kbd>Space</kbd>) in the view opens the **Quick Menu**. Every shelf, tray and the Library has a thin line
+on its edge toward the model: click it to open or close the panel, drag it to resize (upper half solid for a shelf, lower
+half dotted for a tray). See [The interface](interface.md).
 
 On a tablet or phone a tray opens as a sheet along the bottom, and a long-press on a control offers to put it on a shelf.
 
