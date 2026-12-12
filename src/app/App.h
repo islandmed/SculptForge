@@ -4223,6 +4223,7 @@ private:
     // and pie menus. A macro shows its whole command list and asks before it first runs (again after it changed).
 public:
     void drawPacksTab(float height);                // Library > Packs (Library.cpp)
+    void drawMemberPackShelf();                     // its top shelf: the Monthly Member Pack (PanelPacks.cpp)
     double packsTestValue(const std::string& name) const; // NaN: not a pack value (UiTest.cpp)
     void packDialogAnswered(std::string path);      // thread-safe: a pack or macro file dialog's answer
     void reviewPackFile(const std::string& path);   // File > Install Pack, a dropped .sfpack: the review screen
@@ -4331,6 +4332,7 @@ private:
         std::string reviewError, reviewPath;
         bool reviewOpen = false;
         std::string expanded; // the pack id whose details show
+        bool shelfOpen = true; // the Member Pack shelf (this session; the labeled Hide / Show button flips it)
         bool newOpen = false;
         char id[65] = "", name[65] = "", version[33] = "1.0", author[65] = "", license[65] = "CC-BY-4.0";
         char description[1001] = "";

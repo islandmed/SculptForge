@@ -61,6 +61,24 @@ Open the Library (<kbd>,</kbd>) and click **Packs**. Each installed pack has a r
 Start SculptForge with `--no-packs` to leave every pack out for one session (safe mode), for example to check
 whether a problem comes from a pack. `sculptforge-cli --no-packs` does the same for scripts.
 
+## The Monthly Member Pack
+
+Members get a new pack every month: brushes, alphas, Lit Spheres and Material Recipes made by SculptForge, with the
+credit and the license (CC-BY-4.0: use them in your own work, commercial work included, and credit "SculptForge") shown
+in the install review. Open **Library > Packs**: the **Member Pack** shelf is at the top.
+
+- **Not a member yet:** the shelf says *Members get a new pack each month* and shows how to join. Nothing in the pack
+  is needed for sculpting: every brush, tool and export stays free for everyone.
+- **A member:** the shelf says where to get this month's pack (the members' channel) and has **Install Pack...**; the
+  review shows what is inside first, like any pack. Once installed, the shelf shows the pack's card and one button
+  per kind (**Brushes**, **Alphas**, **Lit Spheres**, **Materials**) that opens that Library tab, where the items are
+  tagged *(Member Pack 1)*.
+- **Hide** folds the shelf and **Show Member Pack** brings it back; the pack itself stays installed (switch it off or
+  remove it in the list below, like any pack).
+
+A members' pack is marked **Member pack** in the review and the list; the file itself has no lock (see the
+[pack format](https://github.com/islandmed/SculptForge/blob/main/docs/pack-format.md)).
+
 ## Make a pack
 
 **Library > Packs > New Pack...** lists what you made yourself: brushes in your library, images in your

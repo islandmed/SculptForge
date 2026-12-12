@@ -1,0 +1,48 @@
+# The Member Pack shelf (top of Library > Packs): anyone who is not a member sees a labeled, friendly "Members get a new pack
+# each month" card with a way to join (never a dead button); a member without the pack sees how to get it and a working
+# Install Pack... button; a member with the monthly pack installed (an insider-channel pack whose id starts member-pack-)
+# sees its card; and the shelf folds and unfolds with a labeled Hide / Show Member Pack button. Keys are the throwaway pair's
+# (tests/test_member_key.cpp), never ours.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+expect_value packs_installed == 0
+expect_value plea_blocked == 0
+run pack_create folder="$SCRIPT_DIR/data/packs/demo" path="$LIBRARY/MemberPackDemo.sfpack" id=member-pack-1 name="Member Pack 1" author="SculptForge" license=CC0-1.0 channel=insider
+
+# Not a member: the card, and the way to join.
+action pack.library
+wait_idle 30
+expect_value member_shelf == 1
+expect_text Members get a new pack each month
+expect "Library/See membership###shelf.join"
+expect "Library/I'm already a member###shelf.already"
+shot member_pack_not_member
+
+# The way back: Hide folds it, Show Member Pack brings it back.
+click "Library/Hide###shelf.toggle"
+expect_value member_shelf == 0
+expect_text Show Member Pack
+shot member_pack_folded
+click "Library/Show Member Pack###shelf.toggle"
+expect_value member_shelf == 1
+
+# A member without the pack: how to get it, and Install Pack... works.
+member_key test_key=c62eb702325b2e633ca8876460d2bcc9b8fe4601a7a62694d4d831dc3450a448
+member_key stored=SFMK-AD34TJR1-1NT6AWVM-5NPPAVB2-CNS2TDTA-0799V4J3-9FF8YXBZ-73GFNWFE-579H2Q31-XNTYWFZC-7R9H6BMG-B4V16JRR-SAEK1FVX-TT9MW4N1-8QAQ1Z8B-DF7AV2PT-XGXCFW4H-1XC9Z089
+wait_idle 30
+expect_value member_shelf == 2
+expect_text This month's pack is in the members' channel
+expect "Library/Install Pack..."
+shot member_pack_member_no_pack
+
+# The pack installed: its card, with the Library buttons.
+run pack_install path="$LIBRARY/MemberPackDemo.sfpack"
+click "Install##packreview"
+wait_idle 30
+expect_value packs_installed == 1
+expect_value member_shelf == 3
+expect_text Member Pack 1 1.0
+expect_text Made by SculptForge
+shot member_pack_installed
+click "Library/Brushes (1)###go.Brushes"
+expect_value library_open == 1

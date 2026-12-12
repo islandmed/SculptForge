@@ -12,6 +12,8 @@ Every desktop release stays free for everyone; bug-fix and security releases go 
 
 - **Early builds**: the next version before everyone else (from SculptForge 2027, each release about two weeks early)
 - **A vote** on what gets built next.
+- **A Monthly Member Pack**: a new pack of brushes, alphas and materials made by SculptForge, with the artist's credit, in
+  **Library > Packs > Member Pack** ([Packs and macros](packs-and-macros.md#the-monthly-member-pack)).
 - **Member Requests**: one request a month, built first and credited to you. Bugs are always free, and every idea
   goes in the public [feature queue](https://sculptforge.app/queue.html).
 - **Your name in the credits**, in **Help > About**.

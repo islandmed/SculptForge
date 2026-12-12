@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -113,6 +114,13 @@ void App::registerPackActions() {
     add("pack.library", "Packs", ICON_LC_PACKAGE, "Library",
         "Library > Packs: the installed packs. Switch one off or remove it, apply its keymap, add its pie menus.",
         [this] { libraryBrowser_.show(LibraryTab::Packs); });
+    add("pack.member", "Member Pack", ICON_LC_GIFT, "Library",
+        "Library > Packs > Member Pack: the Monthly Member Pack, brushes, alphas and materials made by SculptForge, "
+        "for members.",
+        [this] {
+            packs_.shelfOpen = true;
+            libraryBrowser_.show(LibraryTab::Packs);
+        });
     add("macro.record", "Record Macro", ICON_LC_CIRCLE_DOT, "Library > Packs",
         "Start recording: the commands you run (menus, buttons, the console) are kept as a macro until you press it "
         "again. Files inside the project folder are kept as relative paths, any other file is asked for when the "
@@ -382,12 +390,114 @@ void App::drawPackReview() {
 }
 
 // ---------------------------------------------------------------------------
+// The Member Pack shelf (top of Library > Packs)
+// ---------------------------------------------------------------------------
+
+namespace {
+
+constexpr const char* kMemberPackPrefix = "member-pack-"; // the monthly packs' ids (tools/member-pack/make_pack.py)
+
+// The newest installed monthly pack (highest number in its id), or null.
+const InstalledPack* newestMemberPack(const std::vector<InstalledPack>& installed) {
+    const InstalledPack* best = nullptr;
+    auto number = [](const std::string& id) { return std::atoi(id.c_str() + std::strlen(kMemberPackPrefix)); };
+    for (const InstalledPack& p : installed)
+        if (p.manifest.channel == "insider" && p.manifest.id.rfind(kMemberPackPrefix, 0) == 0 &&
+            (!best || number(p.manifest.id) > number(best->manifest.id)))
+            best = &p;
+    return best;
+}
+
+} // namespace
+
+// One shelf with three states, never a dead button: the pack's card (installed), "get it" with the working
+// Install Pack... button (a member without it), and "Members get a new pack each month" with the way to join (anyone
+// else; a store build, which sells the membership itself, names no website link). The shelf folds with a labeled
+// Hide / Show button. Core sculpting is never behind it: the pack is extra, and the one-time unlock has none of it.
+void App::drawMemberPackShelf() {
+    const float s = uiScale_;
+    const InstalledPack* pack = newestMemberPack(packs_.installed);
+    const bool member = pleaBlocked(); // a member (verified, signed in for member builds), Studio, or a members-only store build
+    ImGui::PushID("##memberpack");
+    ImGui::PushStyleColor(ImGuiCol_Text, kInsider());
+    ImGui::TextUnformatted(ICON_LC_GIFT "  ");
+    ImGui::PopStyleColor();
+    ImGui::SameLine(0, 0);
+    ImGui::TextUnformatted(tr("Member Pack"));
+    ImGui::SameLine(0, 10 * s);
+    ImGui::TextColored(ImColor(kInsider()), "%s", member ? tr("Members") : tr("A new one every month"));
+    ImGui::SameLine(0, 14 * s);
+    if (ImGui::SmallButton((std::string(packs_.shelfOpen ? ICON_LC_CHEVRON_UP "  " : ICON_LC_CHEVRON_DOWN "  ") +
+                            (packs_.shelfOpen ? tr("Hide") : tr("Show Member Pack")) + "###shelf.toggle").c_str()))
+        packs_.shelfOpen = !packs_.shelfOpen;
+    ui::HelpText("Member Pack shelf", nullptr,
+                 "Hides or shows this shelf. The pack stays installed and its items stay in the Library lists.",
+                 "Library > Packs");
+    if (packs_.shelfOpen) {
+        ImGui::Indent(12 * s);
+        if (pack) {
+            const PackManifest& m = pack->manifest;
+            const float side = 104.0f * s;
+            const ImTextureID tex = m.preview.empty() ? ImTextureID(0) : thumbs_.file(pack->dir + "/" + m.preview);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            if (tex) ImGui::Image(tex, ImVec2(side, side));
+            else ImGui::Dummy(ImVec2(side, side));
+            ImGui::GetWindowDrawList()->AddRect(at, ImVec2(at.x + side, at.y + side), IM_COL32(255, 255, 255, 40), 4.0f * s);
+            ImGui::SameLine(0, 12 * s);
+            ImGui::BeginGroup();
+            ImGui::TextUnformatted((m.name + " " + m.version).c_str());
+            std::array<int, kPackItemTypes> counts{};
+            for (const PackItem& it : m.contents) ++counts[size_t(it.type)];
+            ImGui::TextDisabled(tr("Made by %s  -  %s  -  %s"), m.author.c_str(), m.license.c_str(), packCountsText(counts).c_str());
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 460.0f * s);
+            if (!m.description.empty()) ImGui::TextWrapped("%s", m.description.c_str());
+            ImGui::PopTextWrapPos();
+            struct Go { const char* label; LibraryTab tab; PackItemType type; };
+            for (const Go& g : {Go{"Brushes", LibraryTab::Brush, PackItemType::Brush},
+                                Go{"Alphas", LibraryTab::Alpha, PackItemType::Alpha},
+                                Go{"Lit Spheres", LibraryTab::Material, PackItemType::LitSphere},
+                                Go{"Materials", LibraryTab::Material, PackItemType::Material}}) {
+                if (counts[size_t(g.type)] == 0) continue;
+                if (ImGui::Button((std::string(tr(g.label)) + " (" + std::to_string(counts[size_t(g.type)]) + ")###go." + g.label).c_str()))
+                    libraryBrowser_.show(g.tab);
+                ImGui::SameLine();
+            }
+            ImGui::NewLine();
+            ImGui::TextDisabled("%s", tr("Click a Library tab's item to use it. Off or remove the pack in the list below."));
+            ImGui::EndGroup();
+        } else if (member) {
+            ImGui::TextWrapped("%s", tr("This month's pack is in the members' channel. Download the .sfpack, then click Install Pack... "
+                                        "(or drop the file on the window): a review shows what is inside before anything is installed."));
+            ui::ActionButton(*this, "pack.install", ImVec2(0, 0), ui::Look::IconLabel);
+        } else {
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 560.0f * s);
+            ImGui::TextWrapped("%s", tr("Members get a new pack each month: brushes, alphas and materials made by SculptForge, with the "
+                                        "artist's credit. Sculpting itself stays free for everyone."));
+            ImGui::PopTextWrapPos();
+            if (kSiteMembershipShown) {
+                if (ImGui::Button(tr("See membership###shelf.join"))) openSupportLink(supportPageUrl(kSupportSourceTag).c_str());
+                ImGui::SameLine();
+                if (ImGui::Button(tr("I'm already a member###shelf.already"))) verifyMember();
+                ui::HelpText("I'm already a member", nullptr,
+                             "Signs in with GitHub, as member builds do (Preferences > Updates).", "Library > Packs");
+            } else {
+                ImGui::TextDisabled("%s", tr("It comes with the membership you hold in this app."));
+            }
+        }
+        ImGui::Unindent(12 * s);
+    }
+    ImGui::Separator();
+    ImGui::PopID();
+}
+
+// ---------------------------------------------------------------------------
 // Library > Packs
 // ---------------------------------------------------------------------------
 
 void App::drawPacksTab(float height) {
     const float s = uiScale_;
     ImGui::BeginChild("##packs", ImVec2(0, height), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    drawMemberPackShelf();
     ui::ActionButton(*this, "pack.install", ImVec2(0, 0), ui::Look::IconLabel);
     ImGui::SameLine();
     ui::ActionButton(*this, "pack.new", ImVec2(0, 0), ui::Look::IconLabel);
@@ -915,6 +1025,9 @@ double App::packsTestValue(const std::string& name) const {
     if (name == "packs_enabled")
         return double(std::count_if(packs_.installed.begin(), packs_.installed.end(), [](const InstalledPack& p) { return p.enabled; }));
     if (name == "packs_safe_mode") return packsSafeMode() ? 1.0 : 0.0;
+    // The Member Pack shelf: 0 folded, 1 the "members get a new pack each month" card, 2 a member without the pack yet, 3 the pack.
+    if (name == "member_shelf")
+        return !packs_.shelfOpen ? 0.0 : newestMemberPack(packs_.installed) ? 3.0 : pleaBlocked() ? 2.0 : 1.0;
     if (name == "pack_review_open") return packs_.reviewOpen ? 1.0 : 0.0;
     if (name == "pack_review_ok") return packs_.review ? 1.0 : 0.0;
     if (name.rfind("pack_review_", 0) == 0) { // pack_review_brush, pack_review_macro ...: the review's counts
