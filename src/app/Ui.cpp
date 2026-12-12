@@ -220,6 +220,23 @@ const char* FloatingWindowAt(ImVec2 p) {
     return nullptr;
 }
 
+void KeepUnderFloatingWindows() {
+    ImGuiContext& g = *GImGui;
+    ImGuiWindow* self = ImGui::GetCurrentWindow();
+    int at = -1, shellTop = -1; // our place in the list; the last window of the shell (it never comes to the front: ImGui's flag)
+    for (int i = 0; i < g.Windows.Size; ++i) {
+        const ImGuiWindow* w = g.Windows[i];
+        if (w == self) at = i;
+        else if ((w->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus) && !(w->Flags & ImGuiWindowFlags_ChildWindow)) shellTop = i;
+    }
+    const int want = at < shellTop ? at : shellTop + 1; // already under the shell's top: leave it; else just over it
+    if (at < 0 || at == want) return;
+    if (want < at) { // the windows between move one place to the front
+        for (int i = at; i > want; --i) g.Windows[i] = g.Windows[i - 1];
+        g.Windows[want] = self;
+    }
+}
+
 void SetNextItemOrigin(int shelf, int index) {
     g_nextShelf = shelf;
     g_nextIndex = index;
