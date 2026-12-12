@@ -1679,6 +1679,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # T0's test jobs: the split by measured duration and the merged verdict (t0.yml, tools/ci/t0.sh).
     add_test(NAME ci_shard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/shard.py --self-test)
     add_test(NAME ci_verdict COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/verdict.py --self-test)
+    # The stage's CI leaves out its Linux x86_64 test shards only on the tree of a green full T0 (ci.yml step t0).
+    add_test(NAME ci_t0_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_reuse.py --self-test)
     add_test(NAME test_impact COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/impacted.py --self-test)
     add_test(NAME test_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/run.py --self-test)
     # Areas (tests/areas.map, docs/testing-flow.md): the picker's self-test, and every test in exactly one area.

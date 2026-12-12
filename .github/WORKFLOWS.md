@@ -8,7 +8,7 @@ requests. New here? You only need the first two rows.
 
 | Path | What it is |
 |---|---|
-| `workflows/ci.yml` | **CI**, on every push and pull request: the trademark check (`tools/check_marks.py`), then build and test on Linux x86_64 and ARM64, macOS and Windows (tests split into shards; UI tests with screenshots on all three, a Mac-relevant subset on macOS), the Blender add-on, the VFX Reference Platform builds and the oldest supported Linux. The `result` jobs (one per platform) turn all of those into one pass or fail |
+| `workflows/ci.yml` | **CI**, on every push and pull request: the trademark check (`tools/check_marks.py`), then build and test on Linux x86_64 and ARM64, macOS and Windows (tests split into shards; UI tests with screenshots on all three, a Mac-relevant subset on macOS; on the staging batch the Linux x86_64 shards are skipped when a full green T0 ran on the identical tree, `tools/ci/t0_reuse.py`), the Blender add-on, the VFX Reference Platform builds and the oldest supported Linux. The `result` jobs (one per platform) turn all of those into one pass or fail |
 | `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md` | The forms for bugs, feature requests and benchmark results, and the pull request checklist. [CONTRIBUTING.md](../CONTRIBUTING.md) explains what to put in them |
 | `dependabot.yml` | Monthly updates of the GitHub Actions versions we use |
 

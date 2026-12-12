@@ -74,6 +74,22 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   to 15 GB on the 16 GB runner and the kernel's OOM kill ended the job (exit 143, no artifact). The log prints memory and
   tests done every minute, and on a SIGTERM what held the memory. `[t0 full]` in the tip commit's subject forces every
   test, the proof that a full run completes.
+- **The stage reuses a full T0** (ci-trim, 12-12): `result.json` has `full: true` when the run was green on every test (`[t0 full]`, or a
+  change that picks everything; never the push tier). On a full `workflow_dispatch` of ci.yml (the merge queue's staging batch) the
+  `Changes` job's step `t0` (`tools/ci/t0_reuse.py`) looks for a finished t0.yml run on a `t0/<branch>` ref (not `t0/push/`, at most 72 h
+  old, this repository) whose head commit has the SAME TREE as the staged commit, and whose `t0-result` is green, full, ready tier and
+  that run's own sha. Found: the two `Linux x86_64` test shards drop out of the build matrix and the stage output prints
+  `T0: reused T0 <run id> for tree <hash>: shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped`. Not found, or one byte different:
+  `T0: no T0 reused ... every job runs (why)`. Never dropped: ARM64, macOS, Windows, the VFX legs, Blender, Oldest Linux, Trademarks,
+  packaging (T0 is Linux x86_64 only). To get a reusable run, run the batch's T0 on its final tree before staging:
+  `SF_T0_FULL=1 ~/Work/.sf/t0-ci.sh <batch worktree>` (the same tree under a `[t0 full]` commit). The rule is checked by
+  `tools/release/check_workflows.py` (the step runs only on a full dispatch, can't be continue-on-error, the matrix stays whole) and
+  `tools/ci/t0_reuse.py --self-test` (same tree reuses; a different tree, a red, partial, push-tier, old, expired, foreign or
+  other-sha run reuses nothing). Difference to know: T0 runs the UI tests on SDL's offscreen driver, ci.yml's shards under Xvfb.
+- **Branch Windows + macOS CI starts by itself** (ci-trim, 12-12): a green READY-tier T0 of a committed sha that touches `src/`, `tests/` or a
+  shader makes `t0-ci.sh` call `winci.sh auto`: one `ci.yml` dispatch for that sha (deduped by sha and by existing runs; none for the push
+  tier, uncommitted work or `SF_T0_NO_WINCI=1`), after `stage-queued.sh` says no release job is starved. It runs on the `t0/<branch>` ref,
+  which stays on origin until that run is done. `ready.sh` still requires the green run.
 - **Always green**: the job is `continue-on-error` and the script never fails, so a red T0 emails nobody. The verdict
   is the run summary and the artifact `t0-result` (`result.json`: green/red, stage, failed tests; `failed.txt`:
   LastTestsFailed + FAILED lines; `output.txt`: `ctest --output-on-failure` on the failed tests).
