@@ -1,0 +1,490 @@
+{
+"generated": "2026-12-12",
+"max_age_days": 90,
+"regions": [
+"North America",
+"Latin America",
+"UK/Ireland",
+"Europe",
+"Middle East/Africa",
+"India",
+"Greater China",
+"Japan",
+"Korea",
+"Southeast Asia",
+"Oceania"
+],
+"sectors": {
+"games": "Games",
+"film-vfx": "Film & VFX",
+"animation": "Animation",
+"collectibles": "Collectibles & toys",
+"3d-printing": "3D printing",
+"jewelry": "Jewelry",
+"medical-dental": "Medical & dental",
+"product-viz": "Product visualization",
+"ar-vr": "AR/VR & 3D tech",
+"advertising": "Advertising & CGI",
+"archviz": "Architectural visualization",
+"outsourcing": "Outsourcing"
+},
+"roles_types": {
+"character": "Character & creature",
+"environment": "Environment",
+"prop": "Props & hard surface",
+"print": "Sculptor, figures & print",
+"cad": "Jewelry & dental CAD",
+"generalist": "3D artist & modeler"
+},
+"studios": 83,
+"roles": [
+{
+"id": "greenhouse:2k:8226910003",
+"title": "Lead Level Artist",
+"studio": "2K",
+"location": "Montréal, Quebec, Canada",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-11",
+"url": "https://job-boards.greenhouse.io/2k/jobs/8226910003",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:2k:8226911003",
+"title": "Lead Level Artist",
+"studio": "2K",
+"location": "Novato, California, United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-11",
+"url": "https://job-boards.greenhouse.io/2k/jobs/8226911003",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:2k:8225685003",
+"title": "Senior Environment Artist",
+"studio": "2K",
+"location": "San Mateo, California, United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-10",
+"url": "https://job-boards.greenhouse.io/2k/jobs/8225685003",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "lever-eu:quanticdream:cd146889-1f17-4bfe-b306-f891792af9b2",
+"title": "Artiste 3D – Modélisation organique (Organic 3D Artist) (F/H/NB)",
+"studio": "Quantic Dream",
+"location": "Paris, Ile de France",
+"regions": [
+"Europe"
+],
+"remote": false,
+"posted": "2026-12-09",
+"url": "https://jobs.eu.lever.co/quanticdream/cd146889-1f17-4bfe-b306-f891792af9b2",
+"sector": "games",
+"role": "generalist",
+"contract": true,
+"new": false
+},
+{
+"id": "greenhouse:epicgames:6286042004",
+"title": "Lead Character Artist",
+"studio": "Epic Games",
+"location": "Multiple Locations",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-09",
+"url": "https://epicgames.com/careers/jobs/6286042004?gh_jid=6286042004",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:epicgames:6284369004",
+"title": "Lead Character Artist",
+"studio": "Epic Games",
+"location": "Cary, North Carolina, United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-12-09",
+"url": "https://epicgames.com/careers/jobs/6284369004?gh_jid=6284369004",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:tripledotstudios:4981131101",
+"title": "3D Artist",
+"studio": "Tripledot Studios",
+"location": "Warsaw",
+"regions": [
+"Europe"
+],
+"remote": false,
+"posted": "2026-12-02",
+"url": "https://job-boards.eu.greenhouse.io/tripledotstudios/jobs/4981131101",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:tripledotstudios:4981130101",
+"title": "3D Artist",
+"studio": "Tripledot Studios",
+"location": "Minsk",
+"regions": [
+"UK/Ireland"
+],
+"remote": false,
+"posted": "2026-12-02",
+"url": "https://job-boards.eu.greenhouse.io/tripledotstudios/jobs/4981130101",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:sonyinteractiveentertainmentglobal:6277058004",
+"title": "Senior Technical 3D Designer",
+"studio": "Sony Interactive Entertainment",
+"location": "Malaysia, Petaling Jaya",
+"regions": [
+"Southeast Asia"
+],
+"remote": false,
+"posted": "2026-12-02",
+"url": "https://job-boards.greenhouse.io/sonyinteractiveentertainmentglobal/jobs/6277058004",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "lever-eu:kwalee:312b2fbe-a688-4497-9ad0-ab1989c20ecc",
+"title": "Junior 3D Game Artist",
+"studio": "Kwalee",
+"location": "Bengaluru, Karnataka",
+"regions": [
+"India"
+],
+"remote": false,
+"posted": "2026-12-01",
+"url": "https://jobs.eu.lever.co/kwalee/312b2fbe-a688-4497-9ad0-ab1989c20ecc",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "lever:neowiz:905b13a3-4d12-43ad-833f-3cd641be2968",
+"title": "[NOUGH Studio] P의 거짓 차기작 3D 캐릭터 모델러",
+"studio": "NEOWIZ",
+"location": "",
+"regions": [
+"Korea"
+],
+"remote": false,
+"posted": "2026-11-27",
+"url": "https://jobs.lever.co/neowiz/905b13a3-4d12-43ad-833f-3cd641be2968",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "ashby:voodoo:ca5d376f-2d8f-46b3-bf3d-1cfe1945dc68",
+"title": "3D美术设计师 - Puzzle 游戏 - 中国",
+"studio": "Voodoo",
+"location": "Beijing; Chengdu",
+"regions": [
+"Greater China"
+],
+"remote": false,
+"posted": "2026-11-24",
+"url": "https://jobs.ashbyhq.com/voodoo/ca5d376f-2d8f-46b3-bf3d-1cfe1945dc68",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "teamtailor:sharkmob:1ecf6c89-d6f6-41b8-b889-5c0c1f95c8d8",
+"title": "Senior Environment Artist",
+"studio": "Sharkmob",
+"location": "Malmö, Sweden",
+"regions": [
+"Europe"
+],
+"remote": false,
+"posted": "2026-11-23",
+"url": "https://career.sharkmob.com/jobs/8779857-senior-environment-artist",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "ashby:voodoo:87ee72b6-7d8b-472b-90e9-30cdb3d131b2",
+"title": "3D Game Artist - Puzzle Games",
+"studio": "Voodoo",
+"location": "Istanbul",
+"regions": [
+"Middle East/Africa"
+],
+"remote": false,
+"posted": "2026-11-19",
+"url": "https://jobs.ashbyhq.com/voodoo/87ee72b6-7d8b-472b-90e9-30cdb3d131b2",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:riotgames:8368573",
+"title": "Senior 3D Environment Artist - VALORANT, Maps",
+"studio": "Riot Games",
+"location": "Los Angeles, USA; Mercer Island, USA",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-11-17",
+"url": "https://www.riotgames.com/en/work-with-us/job/8368573?gh_jid=8368573",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:visualconcepts:7865962003",
+"title": "3D Artist",
+"studio": "Visual Concepts",
+"location": "Shanghai, China",
+"regions": [
+"Greater China"
+],
+"remote": false,
+"posted": "2026-11-11",
+"url": "https://job-boards.greenhouse.io/visualconcepts/jobs/7865962003",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "teamtailor:fatshark:2fd6bd15-00c1-4c81-b185-2d62736c71d4",
+"title": "Level Artist",
+"studio": "Fatshark",
+"location": "Stockholm, Sweden",
+"regions": [
+"Europe"
+],
+"remote": false,
+"posted": "2026-11-09",
+"url": "https://jobs.fatsharkgames.com/jobs/8690856-level-artist",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:2k:8046872003",
+"title": "Senior 3D Artist",
+"studio": "2K",
+"location": "Lunenburg, Nova Scotia, Canada; Nova Scotia, Canada",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-11-09",
+"url": "https://job-boards.greenhouse.io/2k/jobs/8046872003",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:naughtydog:6240876004",
+"title": "Senior Environment Artist Texture",
+"studio": "Naughty Dog",
+"location": "United States, Santa Monica, CA",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-11-04",
+"url": "https://job-boards.greenhouse.io/naughtydog/jobs/6240876004",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "lever-eu:frontier:d81e0934-8f97-4f45-b89f-e6d7c3916b35",
+"title": "Graduate Character Artist",
+"studio": "Frontier Developments",
+"location": "Cambridge / Hybrid",
+"regions": [
+"UK/Ireland"
+],
+"remote": false,
+"posted": "2026-11-04",
+"url": "https://jobs.eu.lever.co/frontier/d81e0934-8f97-4f45-b89f-e6d7c3916b35",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:sonyinteractiveentertainmentglobal:6237080004",
+"title": "Senior 3D Designer",
+"studio": "Sony Interactive Entertainment",
+"location": "Malaysia, Petaling Jaya",
+"regions": [
+"Southeast Asia"
+],
+"remote": false,
+"posted": "2026-10-28",
+"url": "https://job-boards.greenhouse.io/sonyinteractiveentertainmentglobal/jobs/6237080004",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:epicgames:6224462004",
+"title": "Senior Character Artist",
+"studio": "Epic Games",
+"location": "Cary, North Carolina, United States",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-10-22",
+"url": "https://epicgames.com/careers/jobs/6224462004?gh_jid=6224462004",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:epicgames:6224464004",
+"title": "Senior Character Artist",
+"studio": "Epic Games",
+"location": "Multiple Locations",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-10-22",
+"url": "https://epicgames.com/careers/jobs/6224464004?gh_jid=6224464004",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:riotgames:7271195",
+"title": "3D Environment Artist - Unpublished R&D Product (Contract)",
+"studio": "Riot Games",
+"location": "Guangzhou, China",
+"regions": [
+"Greater China"
+],
+"remote": false,
+"posted": "2026-10-15",
+"url": "https://www.riotgames.com/en/work-with-us/job/7271195?gh_jid=7271195",
+"sector": "games",
+"role": "environment",
+"contract": true,
+"new": false
+},
+{
+"id": "greenhouse:riotgames:8282210",
+"title": "3D Character Artist (Contract)",
+"studio": "Riot Games",
+"location": "Guangzhou, China",
+"regions": [
+"Greater China"
+],
+"remote": false,
+"posted": "2026-10-15",
+"url": "https://www.riotgames.com/en/work-with-us/job/8282210?gh_jid=8282210",
+"sector": "games",
+"role": "character",
+"contract": true,
+"new": false
+},
+{
+"id": "greenhouse:riotgames:8279690",
+"title": "3D Character Artist - Unpublished R&D Product",
+"studio": "Riot Games",
+"location": "Shanghai, China",
+"regions": [
+"Greater China"
+],
+"remote": false,
+"posted": "2026-10-14",
+"url": "https://www.riotgames.com/en/work-with-us/job/8279690?gh_jid=8279690",
+"sector": "games",
+"role": "character",
+"contract": false,
+"new": false
+},
+{
+"id": "greenhouse:riotgames:8187663",
+"title": "Principal 3D Environment Artist - Unpublished R&D Product",
+"studio": "Riot Games",
+"location": "Los Angeles, USA",
+"regions": [
+"North America"
+],
+"remote": false,
+"posted": "2026-10-12",
+"url": "https://www.riotgames.com/en/work-with-us/job/8187663?gh_jid=8187663",
+"sector": "games",
+"role": "environment",
+"contract": false,
+"new": false
+},
+{
+"id": "ashby:voodoo:f8231db6-ec7c-47ad-86ae-7ba48b01f94e",
+"title": "3D Game Artist - Core - Puzzle Unit",
+"studio": "Voodoo",
+"location": "Paris",
+"regions": [
+"Europe"
+],
+"remote": true,
+"posted": "2026-10-06",
+"url": "https://jobs.ashbyhq.com/voodoo/f8231db6-ec7c-47ad-86ae-7ba48b01f94e",
+"sector": "games",
+"role": "generalist",
+"contract": false,
+"new": false
+}
+]
+}
