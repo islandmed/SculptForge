@@ -9,6 +9,7 @@
 #include "app/NativeDialog.h"
 #include "io/BridgeProtocol.h"
 
+#include "app/AxisGizmo.h"
 #include "app/BrandMark.h"
 #include "app/Demo.h"
 #include "app/Shell.h"
@@ -3449,7 +3450,7 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     ImGui::InvisibleButton(right ? "##rightdivider" : "##leftdivider", ImVec2(r.w, r.h));
     const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
     ImGuiIO& io = ImGui::GetIO();
-    if ((hovered || active) && open) ImGui::SetMouseCursor(sheetGrip ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW);
+    if (hovered || active) ImGui::SetMouseCursor(sheetGrip ? ImGuiMouseCursor_ResizeNS : ImGuiMouseCursor_ResizeEW); // (open or folded: a drag works on both, owner 12-11)
     // Dragging the grip resizes: the tray follows the pointer (its width, a sheet's height) and lets go at its steps (no lines are drawn over the view: owner 12-10)
     // (Compact, Full; below Compact it folds), and on release it snaps there. `raw` is what the pointer asked for, unclamped.
     ImGuiStorage* store = ImGui::GetStateStorage();
@@ -3500,7 +3501,7 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     };
     if (sheetGrip) // (along the sheet's top edge; a tap closes it, a drag resizes it)
         dots(true);
-    else // (a wide touch layout's divider is a finger wide: the same dots, no pill: the edge language, owner 12-11)
+    else if (open) // (an open tray's own edge; folded, its dotted line on the model's edge is the handle: no second grip beside it, artist-qa 12-11)
         dots(false);
     ImGui::End();
 }
@@ -3538,6 +3539,15 @@ EdgeMetrics App::edgeMetrics() const {
         em.insetL = std::max(in.l, g.l), em.insetR = std::max(in.r, g.r), em.insetT = in.t, em.insetB = in.b;
     }
     em.windowW = io.DisplaySize.x, em.windowH = io.DisplaySize.y;
+    if (timelineStripH_ > 0.0f && !cleanView_) { // the History strip along the top or the bottom of the model
+        if (timelineTopInset_ > 0.0f) em.topBand0 = timelineStripY_, em.topBand1 = timelineStripY_ + timelineStripH_;
+        else em.bottomBand0 = timelineStripY_, em.bottomBand1 = timelineStripY_ + timelineStripH_;
+    }
+    if (uiPrefs_.showAxes && !cleanView_) { // the corner gizmo's disc and the view's name under it
+        const glm::vec2 c = axisGizmoCentre();
+        const float r = kAxisGizmoDisc * axisGizmoUnit() + 4.0f * s;
+        em.avoid[0] = {c.x - r, c.y - r, 2.0f * r, 2.0f * r + ImGui::GetFontSize() + 6.0f * s};
+    }
     if (libraryBrowser_.open() && !cleanView_) em.libraryH = std::min(LibraryBrowser::height(layout_, s), shell_.canvas.h);
     return em;
 }
@@ -3732,7 +3742,7 @@ void App::drawEdges() {
     const bool buttons = ImGui::IsMouseDown(0) || ImGui::IsMouseDown(1) || ImGui::IsMouseDown(2); // (a stroke or an orbit near an edge does not light it)
     const bool cue = now < grabberCueUntil_;
     if (cue) redrawIn(std::max(0.02, grabberCueUntil_ - now + 0.02));
-    ImGuiWindow* timeline = ImGui::FindWindowByName("##timeline");
+    ImGuiWindow* library = ImGui::FindWindowByName(tr("Library")); // (the lines keep clear of the History strip: computeEdges)
     // The line's colour: the shell's own, a shade lighter (a shade darker on a light panel); brighter when hot.
     auto shade = [&](float lift) {
         const ImVec4 panel = theme::shellBg;
@@ -3762,7 +3772,15 @@ void App::drawEdges() {
             ImGui::End();
             continue;
         }
-        if (timeline && timeline->Active) ImGui::BringWindowToDisplayBehind(ImGui::GetCurrentWindow(), timeline); // (the History strip's buttons win)
+        if (library && library->Active) { // just above the Library strip (its own edge reaches into it), below what came later (palettes, pop-ups)
+            ImGuiContext& gc = *ImGui::GetCurrentContext();
+            ImGuiWindow* self = ImGui::GetCurrentWindow();
+            const int li = ImGui::FindWindowDisplayIndex(library), ei = ImGui::FindWindowDisplayIndex(self);
+            if (li >= 0 && ei >= 0 && ei < li) {
+                gc.Windows.erase(gc.Windows.Data + ei);
+                gc.Windows.insert(gc.Windows.Data + li, self); // (the Library moved down one: this lands right after it)
+            }
+        }
         ImGui::PushItemFlag(ImGuiItemFlags_NoNav | ImGuiItemFlags_NoTabStop, true); // (no keyboard focus ring: nothing orange)
         ImGui::InvisibleButton(kIds[id], ImVec2(e.hit.w, e.hit.h));
         ImGui::PopItemFlag();
@@ -3806,7 +3824,7 @@ void App::drawEdges() {
         look.ease = uiPrefs_.reduceMotion ? to : to > look.ease ? std::min(to, look.ease + io.DeltaTime / 0.12f) : std::max(to, look.ease - io.DeltaTime / 0.15f);
         if (look.ease != to) redrawIn(0.016);
         look.drawn = look.ease > 0.5f;
-        if (hovered || active) ImGui::SetMouseCursor(e.open ? (vertical ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS) : ImGuiMouseCursor_Hand);
+        if (hovered || active) ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS); // (the resize arrow, open or folded: a drag works on both, owner 12-11)
         // The line: at rest its quiet width; hot, wider and brighter. Drawn over the whole window (it may lie past this window's edge).
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->PushClipRectFullScreen();

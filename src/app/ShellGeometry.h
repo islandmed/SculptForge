@@ -179,12 +179,14 @@ struct EdgeMetrics {
     float insetL = 0.0f, insetR = 0.0f, insetT = 0.0f, insetB = 0.0f; // the system's (safe area, gesture margins): no line or zone in them
     float libraryH = 0.0f;  // the open Library strip's height (0: closed)
     float windowW = 0.0f, windowH = 0.0f; // the window (the insets are from its edges)
+    float topBand0 = 0.0f, topBand1 = 0.0f, bottomBand0 = 0.0f, bottomBand1 = 0.0f; // the History strip along the top or bottom edge (y from, to; equal: none)
+    CanvasRect avoid[2];   // what lies on the model's edge and takes its own presses (the corner gizmo): no line or zone over it (w 0: none)
 };
 namespace shell {
 // Each end of an edge keeps this clear (a top or bottom line also keeps a side zone's depth clear: no two zones meet in a corner), the halves this gap apart; a half shorter than
-// kEdgeMinHalf is not drawn (a tiny window: its panel stays in the View menu); logical px. kEdgeHistoryW: the History strip's
+// kEdgeMinHalf never happens: the reserves give way first (owner 12-11, a way back is always on screen); logical px. kEdgeHistoryW: the History strip's
 // buttons at the top of the model on the right (left when left-handed), which no top-edge zone covers.
-constexpr float kEdgeCorner = 16, kEdgeSplitGap = 8, kEdgeMinHalf = 24, kEdgeHistoryW = 130;
+constexpr float kEdgeCorner = 16, kEdgeSplitGap = 8, kEdgeMinHalf = 28, kEdgeHistoryW = 130;
 // Line widths (logical px): at rest and under the pointer / pressed; a touch layout's are wider (no hover to find them).
 constexpr float kEdgeRestW = 4, kEdgeHotW = 10, kEdgeTouchRestW = 6, kEdgeTouchHotW = 12;
 // Press zones across the edge (logical px): a mouse's, a pen's on a touch layout; a finger's is 44 pt / 48 dp (edgeFingerHit).

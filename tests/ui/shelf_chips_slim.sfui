@@ -58,6 +58,7 @@ remember edge.right.v vr
 hover_window $ur $vr
 wait_idle 40
 expect_value grabbers_shown == 1
+expect_value mouse_cursor == 4                # (the resize arrow on a folded side line, as on the Library edge: owner 12-11)
 shot near_right
 remember canvas_edge_left_u ul
 hover_window $ul 0.5
@@ -69,6 +70,7 @@ remember edge.top.v vt
 hover_window $ut $vt
 wait_idle 40
 expect_value grabbers_shown == 1
+expect_value mouse_cursor == 3                # (up-down on the top edge)
 shot near_top
 remember edge.bottom.u ub
 remember edge.bottom.v vb

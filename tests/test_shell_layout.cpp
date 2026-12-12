@@ -945,11 +945,12 @@ TEST(edges_library_open_at_the_top_and_bottom) {
         computeEdges(g, l, em);
         const EdgeSlot& lib = g.edge[kEdgeLibrary];
         CHECK(lib.present && lib.open && lib.dotted && lib.side == (bottom ? 3 : 2));
-        CHECK(lib.line.w > 0.8f * g.canvas.w); // the strip's own edge, its whole width
+        CHECK(lib.line.w > 0.3f * g.canvas.w); // (its half of the strip's own edge)
         const float edgeY = bottom ? g.canvas.y + g.canvas.h - em.libraryH : g.canvas.y + em.libraryH;
         CHECK(lib.hit.y < edgeY && lib.hit.y + lib.hit.h > edgeY);
-        const EdgeSlot& shelf = g.edge[bottom ? kEdgeBottomShelf : kEdgeTopShelf];
-        CHECK(shelf.present && shelf.hit.h <= shell::kEdgeMouseHit + 0.01f);
+        const EdgeSlot& shelf = g.edge[bottom ? kEdgeBottomShelf : kEdgeTopShelf]; // (the shelf shares the open Library's edge: never on its tab row)
+        CHECK(shelf.present && near(shelf.hit.y, lib.hit.y) && near(shelf.hit.h, lib.hit.h));
+        CHECK(shelf.line.x < lib.line.x);
         CHECK(!overlaps(shelf.hit, lib.hit));
         for (const int side : {kEdgeLeftShelf, kEdgeRightTray}) CHECK(!overlaps(g.edge[side].hit, lib.hit)); // (side lines start past the strip)
     }
@@ -980,6 +981,8 @@ TEST(edges_touch_zones_and_system_margins) {
                 em.hitAcross = w.dp > 0.0f ? edgeFingerHit(w.s, 0.0f, w.dp) : edgeFingerHit(w.s, 1.0f, 0.0f);
                 em.windowW = w.w, em.windowH = w.h;
                 em.insetL = em.insetR = 24.0f * std::max(w.dp, 1.0f); // (gesture navigation's Back margins)
+                const float gr = 47.0f * w.s * 0.5f; // the corner gizmo in the model's top-left corner (owner 12-11: nothing stacked on it)
+                em.avoid[0] = {lefty ? g.canvas.x + g.canvas.w - 4.0f * w.s - 2.0f * gr : g.canvas.x + 4.0f * w.s, g.canvas.y + 40.0f * w.s, 2.0f * gr, 2.0f * gr + 20.0f * w.s}; // (mirrored when left-handed)
                 computeEdges(g, l, em);
                 const CanvasRect history{g.canvas.x + (lefty ? 0.0f : g.canvas.w - shell::kEdgeHistoryW * w.s), g.canvas.y, shell::kEdgeHistoryW * w.s,
                                          shell::kHistoryReserve * w.s};
@@ -990,10 +993,17 @@ TEST(edges_touch_zones_and_system_margins) {
                     CHECK(e.hit.x >= em.insetL - 0.01f && e.hit.x + e.hit.w <= w.w - em.insetR + 0.01f); // (never in the Back-swipe margin)
                     CHECK(e.line.x >= em.insetL - 0.01f && e.line.x + e.line.w <= w.w - em.insetR + 0.01f);
                     CHECK(e.hit.y >= -0.01f && e.hit.y + e.hit.h <= w.h + 0.01f);
-                    CHECK(!overlaps(e.hit, history));
+                    if (std::max(e.line.w, e.line.h) > shell::kEdgeMinHalf * w.s + 1.0f) { // (grown to the minimum, a line may reach over a reserve)
+                        CHECK(!overlaps(e.hit, history));
+                        CHECK(!overlaps(e.hit, em.avoid[0]));
+                    }
                     for (int j = i + 1; j < kEdgeCount; ++j) CHECK(!overlaps(e.hit, g.edge[j].hit));
                 }
-                CHECK(g.edge[kEdgeRightShelf].present || shelfEmpty(l.rightShelf)); // (the rail can always come back)
+                for (const auto& [id, has] : {std::pair{kEdgeLeftShelf, !shelfEmpty(l.leftShelf)}, std::pair{kEdgeRightShelf, !shelfEmpty(l.rightShelf)},
+                                              std::pair{kEdgeTopShelf, !shelfEmpty(l.topShelf)}, std::pair{kEdgeRightTray, !l.rightTray.empty() && !g.sheet}}) {
+                    CHECK(g.edge[id].present || !has); // (every panel has its way back, always)
+                    if (g.edge[id].present) CHECK(std::max(g.edge[id].line.w, g.edge[id].line.h) >= shell::kEdgeMinHalf * w.s - 0.5f);
+                }
             }
 }
 
@@ -1026,4 +1036,52 @@ TEST(ui_scale_display_class) {
     CHECK(near(displayClassFactor(2160.0f), 1.5f));    // a 4K at the system's 100 %
     CHECK(near(displayClassFactor(2880.0f), 2.0f));    // 5K
     for (const float bad : {0.0f, -5.0f, std::nanf("")}) CHECK(near(displayClassFactor(bad), 1.0f));
+}
+
+// A phone held sideways with the corner gizmo moved to the right (Preferences): the folded rail keeps a line of at least kEdgeMinHalf;
+// the reserves give way, the line never goes (input-26 12-11, the owner's always-visible way back).
+TEST(edges_phone_landscape_gizmo_right_keeps_the_rail) {
+    for (const int hidden : {0, 4, 6, 15}) {
+        UiLayout l = withTrays();
+        l.shelvesHidden = hidden;
+        l.rightTrayOpen = false;
+        ShellMetrics m;
+        m.overlaySides = true;
+        const float s = 4.125f;
+        ShellGeometry g = computeShell(l, 2400, 1080, s, 0.0f, m);
+        EdgeMetrics em;
+        em.restW = shell::kEdgeTouchRestW * s;
+        em.hitAcross = edgeFingerHit(s, 0.0f, 2.75f);
+        em.windowW = 2400, em.windowH = 1080;
+        em.insetL = em.insetR = 66.0f;
+        const float gr = 47.0f * s * 0.5f;
+        em.avoid[0] = {g.canvas.x + g.canvas.w - 4.0f * s - 2.0f * gr, g.canvas.y + 10.0f * s, 2.0f * gr, 2.0f * gr + 20.0f * s};
+        computeEdges(g, l, em);
+        for (const int id : {kEdgeRightShelf, kEdgeRightTray, kEdgeLeftShelf}) {
+            CHECK(g.edge[id].present);
+            CHECK(g.edge[id].line.h >= shell::kEdgeMinHalf * s - 0.5f);
+            CHECK(g.edge[id].hit.y >= -0.01f && g.edge[id].hit.y + g.edge[id].hit.h <= 1080.01f);
+        }
+        CHECK(!overlaps(g.edge[kEdgeRightShelf].hit, g.edge[kEdgeRightTray].hit));
+    }
+}
+
+// The History strip along the top (artist-qa 12-11: on an iPad upright the top line's zone lay under it and it took the taps): the top
+// line goes past it, the side lines start below it; on the open Library's edge the zone stays out of it.
+TEST(edges_clear_of_the_history_strip) {
+    for (const bool libOpen : {false, true}) {
+        UiLayout l = withTrays();
+        l.shelvesHidden = 1;
+        ShellGeometry g = computeShell(l, 2064, 2752, 1.5f);
+        EdgeMetrics em;
+        em.restW = shell::kEdgeTouchRestW * 1.5f;
+        em.hitAcross = edgeFingerHit(1.5f, 1.0f, 0.0f);
+        em.windowW = 2064, em.windowH = 2752;
+        em.libraryH = libOpen ? libraryStripHeight(2, 64) * 1.5f : 0.0f;
+        em.topBand0 = g.canvas.y + em.libraryH + 9.0f, em.topBand1 = em.topBand0 + 39.0f; // (the compact strip under the Library)
+        computeEdges(g, l, em);
+        const CanvasRect strip{g.canvas.x + 9.0f, em.topBand0, g.canvas.w - 18.0f, em.topBand1 - em.topBand0};
+        for (const EdgeSlot& e : g.edge) CHECK(!e.present || !overlaps(e.hit, strip));
+        CHECK(g.edge[kEdgeTopShelf].present && g.edge[kEdgeLibrary].present);
+    }
 }

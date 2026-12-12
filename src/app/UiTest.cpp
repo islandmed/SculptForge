@@ -2914,6 +2914,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "soft_cursor") return app_.penSoftCursor() ? 1.0 : 0.0; // Mouse mode: the app draws the arrow
     if (name == "ui_mouse_x") return ImGui::GetIO().MousePos.x; // where the panels see the pointer
     if (name == "ui_mouse_y") return ImGui::GetIO().MousePos.y;
+    if (name == "mouse_cursor") return double(ImGui::GetMouseCursor()); // ImGuiMouseCursor_: 0 arrow, 3 resize NS, 4 resize EW, 7 hand
     if (name == "cursor_x") return app_.mouseX_;
     if (name == "cursor_y") return app_.mouseY_;
     if (name == "pen_x") return penAt_.x; // where the pen last was (window px): the brush ring is there (#216)
