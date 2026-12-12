@@ -5298,6 +5298,27 @@ constexpr Entry kItalian[] = {
      "Abbonamento SculptForge"},
     {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
      "Continua con un abbonamento SculptForge tramite %s. I membri possono anche votare su cosa realizzeremo in seguito. Puoi gestirlo o annullarlo in qualsiasi momento lì, nelle impostazioni del tuo account."},
+    // --- Tube / curve polish ---
+    {"%s is repeated along %s as %s. This Part is the %s: edit the curve or the source, the result follows.", "%s si ripete lungo %s come %s. Questa Parte funge da %s: modifica la curva o la sorgente, il risultato segue."},
+    {"A curve's points stay on the surface of the other visible Parts while you move them (the gizmo and a dragged dot). Off: they go where you put them.", "I punti della curva restano sulla superficie delle altre Parti visibili mentre li sposti (con il gizmo o trascinando un punto). Disattivato: vanno dove li posizioni."},
+    {"Add the point on each side of the selected ones.", "Aggiunge il punto su ciascun lato di quelli selezionati."},
+    {"Click to place points one by one: each click adds a point to the curve being built, on the model where Snap to surfaces finds it. Drag to turn the view between points (Lock view off). Enter, Next line, Esc or Draw Tube off ends the line; the next click starts a new one.", "Fai clic per posizionare i punti uno alla volta: ogni clic aggiunge un punto alla curva in corso, sul modello dove Aggancia alle superfici lo rileva. Trascina per ruotare la vista tra i punti (Blocca vista disattivato). Enter, Linea successiva, Esc o disattivare Disegna tubo termina la linea; il clic successivo ne inizia una nuova."},
+    {"Edit the curve", "Modifica la curva"},
+    {"Edit the source", "Modifica la sorgente"},
+    {"Edit the source Part", "Modifica la Parte sorgente"},
+    {"Keep on surface", "Mantieni sulla superficie"},
+    {"Lock view", "Blocca vista"},
+    {"Points: a drag places the point where you let go and the view stays still. Off (the default): a click places a point and a drag turns the view, so you can go round the model while you place points.", "Punti: un trascinamento posiziona il punto dove rilasci e la vista resta ferma. Disattivato (predefinito): un clic posiziona un punto e un trascinamento ruota la vista, così puoi girare attorno al modello mentre posizioni i punti."},
+    {"Scales the radius of the selected points by one factor (every point when none is selected), so the differences between them stay. Shift+click or Ctrl+Shift+drag a loop selects several.", "Scala il raggio dei punti selezionati dello stesso fattore (tutti i punti se nessuno è selezionato), così restano le differenze tra loro. Shift+clic o Ctrl+Shift+trascina un lazo per selezionarne diversi."},
+    {"Select all", "Seleziona tutto"},
+    {"Select every point of this curve or tube (orange). Ctrl+Shift+drag a loop around dots selects those.", "Seleziona tutti i punti di questa curva o di questo tubo (arancione). Ctrl+Shift+trascina un lazo attorno ai punti per selezionarli."},
+    {"Select the Part being repeated so you can sculpt it. The copies along the curve follow the source while you edit it; come back to the curve from the source's Tube panel.", "Seleziona la Parte ripetuta così puoi scolpirla. Le copie lungo la curva seguono la sorgente mentre la modifichi; torna alla curva dal pannello Tubo della sorgente."},
+    {"Select the result", "Seleziona il risultato"},
+    {"Take the outer points off the selection (a run of points gets two shorter).", "Rimuove i punti esterni dalla selezione (una sequenza di punti si accorcia di due)."},
+    {"Thickness of all x%.2f", "Spessore di tutti x%.2f"},
+    {"Thickness of selected x%.2f", "Spessore dei selezionati x%.2f"},
+    {"result", "risultato"},
+    {"source", "sorgente"},
 };
 
 } // namespace

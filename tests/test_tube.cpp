@@ -229,6 +229,61 @@ TEST(tube_parse_points) {
     CHECK(!parseTubePoints("  ", 0.1f, p, err));
 }
 
+TEST(tube_set_point_radius_scale_keeps_differences) {
+    const auto near = [](float a, float b) { return std::abs(a - b) <= 1e-5f * std::max(1.0f, std::abs(b)); };
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.2 2,0,0,0.4 3,0,0,0.2")}, {"radius", 0.1}}).ok);
+    doc.selectPart(1);
+    const TubeShape before = doc.mesh.tube;
+    // Several selected points: only those scale, each by the same factor, so the differences between them stay.
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", std::string("1 2")}, {"radius_scale", 2.0}}).ok);
+    const auto& p = doc.mesh.tube.points;
+    CHECK(near(p[0].radius, before.points[0].radius) && near(p[3].radius, before.points[3].radius));
+    CHECK(near(p[1].radius, 2.0f * before.points[1].radius) && near(p[2].radius, 2.0f * before.points[2].radius));
+    CHECK(near(p[2].radius / p[1].radius, before.points[2].radius / before.points[1].radius));
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && near(doc.mesh.tube.points[1].radius, before.points[1].radius));
+    // No indices: the whole tube, as tube_set's radius_scale does.
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 0.5}}).ok);
+    for (size_t i = 0; i < before.points.size(); ++i) CHECK(near(doc.mesh.tube.points[i].radius, 0.5f * before.points[i].radius));
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("1 9")}, {"radius_scale", 2.0}}).ok);
+    CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("1")}, {"radius_scale", 0.0}}).ok);
+}
+
+TEST(tube_invariant_thickness_keeps_the_centerline_and_the_volume_in_range_on_a_curved_tube) {
+    // The promise behind Thickness: the line does not move, the mesh stays finite and closed, a factor of 1 is the
+    // identity, a factor and its inverse round-trip, and a thicker tube encloses more (between r^2 and r^3 growth).
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.10 1,0.6,0,0.15 2,1.0,0.5,0.25 3,0.8,1.2,0.15 4,0.2,1.6,0.10 5,-0.5,1.5,0.20")},
+                                        {"radius", 0.1}, {"curve", false}}).ok);
+    doc.selectPart(1);
+    const Mesh base = doc.mesh;
+    const TubeShape shape = doc.mesh.tube;
+    const double v0 = meshVolume(base);
+    CHECK(v0 > 0.0);
+    const auto sameCenterline = [&](const TubeShape& t) {
+        for (size_t i = 0; i < shape.points.size(); ++i)
+            if (glm::distance(t.points[i].position, shape.points[i].position) > 1e-6f) return false;
+        return t.points.size() == shape.points.size();
+    };
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 1.0}}).ok);
+    CHECK(sameCenterline(doc.mesh.tube) && doc.mesh.vertexCount() == base.vertexCount());
+    for (size_t i = 0; i < base.vertexCount(); ++i)
+        if (glm::distance(doc.mesh.positions[i], base.positions[i]) > 1e-5f) { CHECK(false); break; }
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 2.0}}).ok);
+    CHECK(sameCenterline(doc.mesh.tube));
+    CHECK(doc.mesh.triangleCount() > 0);
+    size_t bad = 0;
+    for (const glm::vec3& v : doc.mesh.positions)
+        if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) ++bad;
+    CHECK(bad == 0);
+    const double ratio = meshVolume(doc.mesh) / v0;
+    CHECK(ratio > 3.5 && ratio < 8.5);
+    CHECK(reg.execute(doc, "tube_set_point", {{"radius_scale", 0.5}}).ok); // (the sweep's segment count follows the radius, so the round trip is by volume and line)
+    CHECK(sameCenterline(doc.mesh.tube) && std::abs(meshVolume(doc.mesh) / v0 - 1.0) < 0.02);
+}
+
 TEST(tube_commands_and_undo) {
     Document doc;
     CommandRegistry reg;

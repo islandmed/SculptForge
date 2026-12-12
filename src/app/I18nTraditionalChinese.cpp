@@ -7610,6 +7610,27 @@ constexpr Entry kTraditionalChinese[] = {
      "SculptForge 會員"},
     {"Continue with a SculptForge membership through %s. Members also get a vote on what we build next. You can manage or cancel it any time in your account settings there.",
      "透過 %s 繼續使用 SculptForge 會員。會員還可以投票決定我們接下來要開發什麼。你可以隨時在對應的帳號設定中管理或取消。"},
+    // --- Tube / curve polish ---
+    {"%s is repeated along %s as %s. This Part is the %s: edit the curve or the source, the result follows.", "%s 沿著 %s 重複排列為 %s。此部件為%s：編輯曲線或來源，結果會隨之更新。"},
+    {"A curve's points stay on the surface of the other visible Parts while you move them (the gizmo and a dragged dot). Off: they go where you put them.", "移動曲線點時（無論使用操作軸或拖曳點），保持貼附於其他可見部件的表面。關閉：移至您放置的位置。"},
+    {"Add the point on each side of the selected ones.", "將已選取點兩側相鄰的點加入選取。"},
+    {"Click to place points one by one: each click adds a point to the curve being built, on the model where Snap to surfaces finds it. Drag to turn the view between points (Lock view off). Enter, Next line, Esc or Draw Tube off ends the line; the next click starts a new one.", "點擊以逐一放點：每次點擊會在建立中的曲線新增一點，位於「貼齊表面」在模型上偵測的位置。放點之間可拖曳旋轉視角（關閉「鎖定視角」時）。按 Enter、「下一條線」、Esc 或關閉「繪製管體」可結束目前線段；下次點擊將開始新線段。"},
+    {"Edit the curve", "編輯曲線"},
+    {"Edit the source", "編輯來源"},
+    {"Edit the source Part", "編輯來源部件"},
+    {"Keep on surface", "保持在表面上"},
+    {"Lock view", "鎖定視角"},
+    {"Points: a drag places the point where you let go and the view stays still. Off (the default): a click places a point and a drag turns the view, so you can go round the model while you place points.", "點模式：拖曳時會在放開的位置放點，視角保持不動。關閉（預設）：點擊放點、拖曳旋轉視角，方便邊環繞模型邊放點。"},
+    {"Scales the radius of the selected points by one factor (every point when none is selected), so the differences between them stay. Shift+click or Ctrl+Shift+drag a loop selects several.", "以單一倍率縮放已選取點的半徑（未選取時套用至全部點），保留各點間的差異。Shift+點擊或 Ctrl+Shift+拖曳圈選可選取多個點。"},
+    {"Select all", "全選"},
+    {"Select every point of this curve or tube (orange). Ctrl+Shift+drag a loop around dots selects those.", "選取此曲線或管體的所有點（橘色）。Ctrl+Shift+拖曳圈選可選取圈內的點。"},
+    {"Select the Part being repeated so you can sculpt it. The copies along the curve follow the source while you edit it; come back to the curve from the source's Tube panel.", "選取重複排列的部件以便雕刻。編輯來源時，沿曲線排列的副本會隨之更新；可從來源的「管體」面板返回曲線。"},
+    {"Select the result", "選取結果"},
+    {"Take the outer points off the selection (a run of points gets two shorter).", "從選取中移除最外側的點（連續選取的點列會縮短兩點）。"},
+    {"Thickness of all x%.2f", "全部粗細 x%.2f"},
+    {"Thickness of selected x%.2f", "已選粗細 x%.2f"},
+    {"result", "結果"},
+    {"source", "來源"},
 };
 
 } // namespace

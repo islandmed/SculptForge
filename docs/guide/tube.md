@@ -122,6 +122,11 @@ studs, stitches, rivets, fence posts. Add the Part you want repeated first (a si
 With **Symmetry X** on for the curve (a Tube or Curve Part with its mirror copy), the copies are laid along the mirror curve
 too, each the mirror image of its twin; a curve on the plane has no mirror copy and gets one row.
 
+Three Parts take part: the curve, the source and the result. In **Tool > Tube**, **Edit the source Part** (on the curve)
+selects the Part being repeated; on the result or the source the panel names all three and **Edit the curve**,
+**Edit the source** and **Select the result** jump between them. Edit the curve or the source, never the result: it follows
+both, and sculpting it ends the link.
+
 The Part's longest side lies along the curve. The copies become one new Part named "<Part> Repeat" (the curve and the
 original are untouched, and undo removes it), which you can sculpt, move or merge. **While you edit the curve the copies
 follow it**: drag a point, change its radius, insert or delete one, undo, and the chain is laid again at once. With the
@@ -215,6 +220,10 @@ line from its last point follows the pointer to show the span the next click add
 when **Snap to surfaces** is on; clicks beside it use the Depth rule, like a stroke. <kbd>Enter</kbd>, **Next line**,
 <kbd>Esc</kbd> or Draw Tube off ends the line, and the next click starts a new one. Each click is one undo step.
 
+A click places a point and **a drag turns the view**, so you can go round the model, even behind it, while you place the
+points of one curve. Switch on **Lock view** for the other way: a drag places the point where you let go and the view
+stays still.
+
 **Line** sets what passes through the points: **Straight** keeps every corner (a polyline: frames, chain runs,
 piping, fence lines), **Smooth** curves through the same points. Switch whenever you like, for the curve you have
 selected or the next one you draw: the points never move, only the line between them, so a polyline sketched with a
@@ -265,6 +274,13 @@ Part show, but a plain drag always draws a new tube, even over a dot: hold <kbd>
 - **Drag** a dot to move it across the screen (<kbd>Shift</kbd>+drag while Draw Tube is on); the tube follows as you drag.
   A curve's dot dragged over another Part lands on its surface while Snap to surfaces is on.
 - <kbd>Shift</kbd>+click dots to select several, then move, turn or scale them with the gizmo (above).
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag a loop round dots selects the ones inside it. **Select all** takes every point,
+  **Grow** adds the point on each side of the selection and **Shrink** takes the outer ones off.
+- **Thickness** scales the radius of the selected points by one factor (every point when none is selected), so the
+  differences between them stay. It shows the new shape while you hold the slider, as one undo step.
+- **Keep on surface** (off at first) keeps a curve's points on the other Parts while you move them with the gizmo or a
+  dragged dot; **Snap points to surface** puts them there once.
+- A Curve Part shows the tube it will make, as a pale shape along the line, while you move its points or hold Thickness.
 - <kbd>Ctrl</kbd>+drag a dot up or right to make the tube thicker there, down or left to make it thinner.
 - <kbd>Alt</kbd>+click a dot to delete it.
 - The dot you last dragged is selected (orange): **Radius** sets its thickness exactly, **Insert Point** adds a
