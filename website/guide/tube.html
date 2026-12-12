@@ -136,6 +136,7 @@ Drag anywhere in the view: on the model, off it, or from one into the other. A t
 </li>
 </ul>
 <p>With <strong>Symmetry X</strong> on for the curve (a Tube or Curve Part with its mirror copy), the copies are laid along the mirror curve too, each the mirror image of its twin; a curve on the plane has no mirror copy and gets one row.</p>
+<p>Three Parts take part: the curve, the source and the result. In <span class="path"><span>Tool</span><i>&#8250;</i><span>Tube</span></span>, <strong>Edit the source Part</strong> (on the curve) selects the Part being repeated; on the result or the source the panel names all three and <strong>Edit the curve</strong>, <strong>Edit the source</strong> and <strong>Select the result</strong> jump between them. Edit the curve or the source, never the result: it follows both, and sculpting it ends the link.</p>
 <p>The Part&#x27;s longest side lies along the curve. The copies become one new Part named &quot;&lt;Part&gt; Repeat&quot; (the curve and the original are untouched, and undo removes it), which you can sculpt, move or merge. <strong>While you edit the curve the copies follow it</strong>: drag a point, change its radius, insert or delete one, undo, and the chain is laid again at once. With the curve selected and the same Part picked, the sliders retune the copies the same way. <strong>Stop following</strong> keeps them as they are; so does sculpting the copies, or deleting the curve or the Part. A saved project keeps the copies as a plain Part. A repeat is capped at 5000 copies and 4 million triangles; raise the spacing or use a lighter Part when it says so.</p>
 <h2 id="bridge-two-curves">Bridge two curves<a class="anchor" href="#bridge-two-curves" aria-label="Link to this section">#</a></h2>
 <p><strong>Bridge curves</strong> joins two curves with a strip of quads: a ribbon between two edge lines, a panel between two rails, a skin over the gap between two lips. Draw or make two Curve Parts (or use Tube Parts), select one, and in <span class="path"><span>Tool</span><i>&#8250;</i><span>Tube</span></span>, under <strong>Bridge to another curve</strong>, pick the other curve and press <strong>Bridge curves</strong>. The strip becomes a new Part named &quot;Bridge&quot; and the curve you were editing stays selected.</p>
@@ -180,6 +181,7 @@ Press <strong>Apply ... along curve</strong>. Each dab lands on the surface wher
 </ul>
 <h3 id="point-by-point-polylines">Point by point: polylines<a class="anchor" href="#point-by-point-polylines" aria-label="Link to this section">#</a></h3>
 <p>Set <strong>Draw</strong> to <strong>Points</strong> and, with <strong>Draw Tube</strong> on, each click adds a point to the curve (or tube) being built: a line from its last point follows the pointer to show the span the next click adds. Clicks on the model land on it when <strong>Snap to surfaces</strong> is on; clicks beside it use the Depth rule, like a stroke. <kbd>Enter</kbd>, <strong>Next line</strong>, <kbd>Esc</kbd> or Draw Tube off ends the line, and the next click starts a new one. Each click is one undo step.</p>
+<p>A click places a point and <strong>a drag turns the view</strong>, so you can go round the model, even behind it, while you place the points of one curve. Switch on <strong>Lock view</strong> for the other way: a drag places the point where you let go and the view stays still.</p>
 <p><strong>Line</strong> sets what passes through the points: <strong>Straight</strong> keeps every corner (a polyline: frames, chain runs, piping, fence lines), <strong>Smooth</strong> curves through the same points. Switch whenever you like, for the curve you have selected or the next one you draw: the points never move, only the line between them, so a polyline sketched with a few clicks becomes a flowing curve, and back. Resample, Tube from curve and Repeat along curve follow whichever line the curve has.</p>
 <h3 id="select-points-move-them-with-the-gizmo">Select points, move them with the gizmo<a class="anchor" href="#select-points-move-them-with-the-gizmo" aria-label="Link to this section">#</a></h3>
 <p><kbd>Shift</kbd>+click a dot to select it (orange), and more dots to select several; <kbd>Shift</kbd>+click again to let one go. <strong>Move</strong>, <strong>Scale</strong> and <strong>Rotate</strong> (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>) then work on the selected points instead of the whole mesh: the gizmo sits on their centre, an arrow drag moves them along an axis, a ring turns them about the centre, a ball scales their spread and their thickness. One selected point: Move places it exactly, Scale sets its thickness. No selection: the gizmo moves the whole curve. The tube follows live, each drag is one undo step, and the points stay editable afterwards (the Transform panel&#x27;s numbers work the same way).</p>
@@ -197,7 +199,16 @@ Press <strong>Apply ... along curve</strong>. Each dab lands on the surface wher
 <strong>Drag</strong> a dot to move it across the screen (<kbd>Shift</kbd>+drag while Draw Tube is on); the tube follows as you drag. A curve&#x27;s dot dragged over another Part lands on its surface while Snap to surfaces is on.
 </li>
 <li>
-<kbd>Shift</kbd>+click dots to select several, then move, turn or scale them with the gizmo (above).
+<kbd>Shift</kbd>+click dots to select several, then move, turn or scale them with the gizmo (above). <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag a loop round dots selects the ones inside it. <strong>Select all</strong> takes every point, <strong>Grow</strong> adds the point on each side of the selection and <strong>Shrink</strong> takes the outer ones off.
+</li>
+<li>
+<strong>Thickness</strong> scales the radius of the selected points by one factor (every point when none is selected), so the differences between them stay. It shows the new shape while you hold the slider, as one undo step.
+</li>
+<li>
+<strong>Keep on surface</strong> (off at first) keeps a curve&#x27;s points on the other Parts while you move them with the gizmo or a dragged dot; <strong>Snap points to surface</strong> puts them there once.
+</li>
+<li>
+A Curve Part shows the tube it will make, as a pale shape along the line, while you move its points or hold Thickness.
 </li>
 <li>
 <kbd>Ctrl</kbd>+drag a dot up or right to make the tube thicker there, down or left to make it thinner.

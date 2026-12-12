@@ -6,6 +6,34 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.9] - 2026-12-11
+
+### Added
+- **Draw Tube > Points** turns the view when you drag and places a point when you click (Lock view brings back
+  drag-to-place). Requested by _wacom on Discord.
+- **Curve points**: Select all, Grow and Shrink (Tool > Tube), a Ctrl+Shift+drag loop that selects the points inside
+  it, and **Keep on surface** (off at first) that holds a curve's points on the other Parts while the gizmo or a
+  dragged dot moves them. Requested by _wacom on Discord.
+- **Repeat along curve**: Edit the source Part, Edit the curve and Select the result in Tool > Tube, and a line that
+  says which Part is which. Requested by _wacom on Discord.
+- **Tube**: Thickness scales the radius of the selected points (or every point) by one factor, keeping the differences
+  between them (command tube_set_point with indices and radius_scale); a Curve Part shows the tube it will make while
+  you move its points or hold Thickness. Requested by _wacom on Discord.
+- **Repeat along curve**: the Size and Size at the end sliders drag down to 0.01 (logarithmic) instead of stopping at
+  0.1; typing still goes up to 100. Requested by _wacom on Discord.
+
+### Fixed
+- **Draw Tube > Freehand**: the stroke just drawn is now the selected Part, so the Shape sliders update it live and
+  Repeat along curve is there at once, as Points style always did (it used to stay unselected until you picked it in
+  Parts). Requested by _wacom on Discord.
+- **Library strip on phones**: with the Library open on a phone held upright, the left shelf and the right rail now
+  start below the strip, so the Standard tile, Undo/Redo, Dots and Frame stay reachable. Held sideways there is no
+  room for them under the strip: both side shelves fold while the Library is open (their edge lines stay, and pressing
+  one closes the Library and brings the shelf back), and closing the Library restores what was open. Desktop and
+  tablet layouts are unchanged.
+- **Brush picker header**: on a tablet held upright, or any narrow window, the Sort button sits first in the header
+  and keeps its full label; the "Type a letter..." hint is the part that is cut.
+
 ## [0.16.8] - 2026-12-11
 
 ### Changed
