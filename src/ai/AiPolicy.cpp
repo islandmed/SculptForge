@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/AiPolicy.h"
 
+#include "ai/Http.h"
+
 #include "core/ManagedPolicy.h"
 #include "core/NetworkPolicy.h"
 
@@ -25,6 +27,8 @@ bool managedOn() { return policy::current().ai == policy::Lock::On; }
 
 void setStudioAiAllowed(bool on) { gStudioAllows = on; }
 
+bool aiAvailable() { return httpTransportAvailable(); }
+
 AiOverride aiEnvOverride() {
     const char* v = std::getenv("SF_AI");
     if (!v) return AiOverride::None;
@@ -38,13 +42,13 @@ AiOverride aiEnvOverride() {
 void setAiForcedOff(bool off) { gForcedOff = off; }
 
 bool aiPolicyLocked() {
-    return gForcedOff || studioOff() || managedOff() || managedOn() || aiEnvOverride() != AiOverride::None;
+    return !aiAvailable() || gForcedOff || studioOff() || managedOff() || managedOn() || aiEnvOverride() != AiOverride::None;
 }
 
 bool aiManaged() { return managedOff() || managedOn(); }
 
 bool aiFeaturesAllowed(bool saved) {
-    if (gForcedOff || studioOff() || managedOff()) return false;
+    if (!aiAvailable() || gForcedOff || studioOff() || managedOff()) return false;
     if (managedOn()) return true; // the studio's policy wins over SF_AI and the saved choice
     switch (aiEnvOverride()) {
     case AiOverride::Off: return false;
@@ -58,6 +62,7 @@ void setAiEnabled(bool on) { gEnabled = on; }
 bool aiEnabled() { return gEnabled; }
 
 std::string aiOffError() {
+    if (!aiAvailable()) return kAiUnavailable;
     if (managedOff()) return "AI features are turned off by your studio's policy";
     if (studioOff()) return "AI features are off in this studio build";
     return aiPolicyLocked() ? "AI features are turned off on this computer (SF_AI=off or --no-ai)"

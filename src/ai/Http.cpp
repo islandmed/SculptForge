@@ -37,7 +37,7 @@ constexpr const char* kNoHttp = "This build of SculptForge has no HTTP support (
 #endif
 #endif
 std::atomic<uint64_t> gRequests{0};
-std::atomic<bool> gAborted{false}, gTestOffline{false};
+std::atomic<bool> gAborted{false}, gTestOffline{false}, gTestNoTransport{false};
 thread_local const std::atomic<bool>* tCancel = nullptr; // (this thread's owner, ai/HttpWorkers.h)
 
 // Quitting (every request), or this thread's owner stopping (its requests only).
@@ -52,6 +52,16 @@ bool networkGuard() {
 bool refused(const std::string& url, HttpResponse& r) { return !requestAllowed(url, r.error); }
 #if defined(SF_HTTP_WINHTTP)
 void closeOpenRequests(const std::atomic<bool>* owner); // (below)
+#endif
+}
+
+void setHttpTransportMissingForTests(bool missing) { gTestNoTransport = missing; }
+
+bool httpTransportAvailable() {
+#if defined(SF_HTTP_WINHTTP) || defined(SF_HAVE_CURL)
+    return !gTestNoTransport;
+#else
+    return false;
 #endif
 }
 

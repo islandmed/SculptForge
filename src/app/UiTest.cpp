@@ -520,6 +520,7 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "app/App.h"
+#include "app/SoftKeyboard.h"
 #include "app/BooleanPreview.h"
 #include "app/Python.h"
 #include "app/OsModifiers.h"
@@ -2014,6 +2015,21 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "discord_presence") return app_.discordPrefs_.enabled ? 1.0 : 0.0;
     if (name == "discord_mode") return double(int(app_.discordMode())); // what would be sent: 0 Idle, 1 Sculpting, 2 Painting
     if (name == "discord_options_note") return app_.discordPrefs_.optionsNote ? 1.0 : 0.0;
+    if (name == "brushlab_prompt_len") return double(std::strlen(app_.chatInput_)); // Brush Lab's prompt (ui::PasteButton)
+    if (name == "brushlab_top") { // the Brush Lab window's top, window px (App::liftFieldOverKeyboard)
+        const ImGuiWindow* w = ImGui::FindWindowByName("Brush Lab");
+        return w && w->Active ? double(w->Pos.y) : -1.0;
+    }
+    if (name == "field_over_keyboard") { // 1 while the focused field is under the on-screen keyboard (SoftKeyboard.h)
+        const ImGuiContext& g = *GImGui;
+        const float top = softkb::keyboardTop(app_.window_);
+        return g.PlatformImeData.WantVisible && top > 0.0f &&
+                       g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight > top ? 1.0 : 0.0;
+    }
+    if (name == "field_bottom") { // the focused field's bottom, window px; -1 with none (SoftKeyboard.h)
+        const ImGuiContext& g = *GImGui;
+        return g.PlatformImeData.WantVisible ? double(g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight) : -1.0;
+    }
     if (name == "http_requests") return double(ai::httpRequestCount()); // every request this process started
     if (name == "generate_candidates") return double(app_.candidates_.size()); // Generate 3D's, waiting for a pick
     if (name == "generated_part") return double(app_.doc_.partIndex(app_.generatedPart_)); // the pick's Part (-1 none)

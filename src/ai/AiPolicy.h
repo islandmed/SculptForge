@@ -24,6 +24,10 @@ AiOverride aiEnvOverride();
 void setAiForcedOff(bool off); // --no-ai: as SF_AI=off for this process
 // Studio mode locks AI off unless its profile says "ai": true (core/StudioProfile.h).
 void setStudioAiAllowed(bool on);
+// False on a build with no HTTP transport (the iPad and Android apps: no libcurl there, ai/Http.h): every AI service
+// would fail, so AI is off and locked, and nothing AI is shown (no entry point that can only fail; App Store review).
+bool aiAvailable();
+inline constexpr const char* kAiUnavailable = "AI features aren't available in this version of SculptForge yet";
 // True when the environment, --no-ai, studio mode or a studio's policy decides, so the saved choice can't change it.
 bool aiPolicyLocked();
 // True when a studio's policy file (core/ManagedPolicy.h) decides: the UI says "Managed by your studio".

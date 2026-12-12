@@ -370,6 +370,7 @@ constexpr Entry kTraditionalChinese[] = {
     // --- Edit, File, Help ---
     {"Undo", "復原"},
     {"Redo", "重做"},
+    {"Paste", "貼上"},
     {"Paste brush", "貼上筆刷"},
     {"New Sphere", "新增球體"},
     {"New Plane", "新增平面"},

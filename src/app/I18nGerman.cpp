@@ -424,6 +424,7 @@ constexpr Entry kGerman[] = {
     // --- Edit, File, Help ---
     {"Undo", "Rückgängig"},
     {"Redo", "Wiederholen"},
+    {"Paste", "Einfügen"},
     {"Paste brush", "Pinsel einfügen"},
     {"New Sphere", "Neue Kugel"},
     {"New Plane", "Neue Plane"},

@@ -11,6 +11,7 @@
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/UiLayout.h"
+#include "app/SoftKeyboard.h"
 #include "core/ManagedPolicy.h"
 
 #include <IconsLucide.h>
@@ -717,6 +718,25 @@ DismissStats DismissFrameStats() {
     if (g_dismiss.frame == f) l = &g_dismissDone;
     if (l->frame < f - 2) return {};
     return {l->count, l->inside, l->minSide, l->outside, l->last};
+}
+
+float PasteButtonWidth(const char* label) {
+    if (!g_touchLayout) return 0.0f;
+    const float w = ImGui::CalcTextSize(tr(label), nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    return std::max(w, kMinTouchTarget);
+}
+
+bool PasteButton(const char* label, char* buf, size_t size, bool multiline) {
+    if (!g_touchLayout || !buf || size == 0) return false;
+    if (!ImGui::Button(tr(label), ImVec2(PasteButtonWidth(label), std::max(ImGui::GetFrameHeight(), kMinTouchTarget))))
+        return false;
+    char* clip = SDL_GetClipboardText(); // (iPadOS asks the person first: "Allow Paste")
+    const std::string text = clip ? clip : "";
+    SDL_free(clip);
+    if (text.empty()) return false;
+    const std::string out = softkb::withPasted(buf, text, size, multiline);
+    std::memcpy(buf, out.c_str(), out.size() + 1);
+    return true;
 }
 
 bool DismissButton(const char* label, ImVec2 size, bool small) {

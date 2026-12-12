@@ -421,6 +421,7 @@ constexpr Entry kRussian[] = {
     // --- Edit, File, Help ---
     {"Undo", "Отменить"},
     {"Redo", "Повторить"},
+    {"Paste", "Вставить"},
     {"Paste brush", "Вставить кисть"},
     {"New Sphere", "Новая сфера"},
     {"New Plane", "Новая плоскость"},

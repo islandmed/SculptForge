@@ -363,6 +363,7 @@ private:
     void syncScene(); // uploads every Part (the active one as displayedMesh()) and the splats to the renderer
 
     void drawUi();
+    void liftFieldOverKeyboard(); // (SoftKeyboard.h)
     void drawBrushLab();
     void drawImageTo3D();
     void drawComfyUi();

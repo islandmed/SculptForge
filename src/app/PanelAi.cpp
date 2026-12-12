@@ -12,6 +12,7 @@
 #include "app/Ui.h"
 
 #include "ai/Http.h"
+#include "app/SoftKeyboard.h"
 #include "ai/AiCommands.h"
 #include "ai/Oidc.h"
 #include "ai/SpaceHealth.h"
@@ -22,6 +23,9 @@
 #include <imgui.h>
 
 #include <atomic>
+#include <imgui_internal.h>
+
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -34,6 +38,35 @@ void App::registerPolicyTestCommand() {
     // if IT had deployed it, for tests/ui/studio_policy.sfui. The next script starts without one.
     if (options_.uiTest.empty()) return;
     policy::resetPolicyForTests();
+    // The iPad's and Android's state (no HTTP transport, ai/Http.h): AI and Community brushes hidden (tests/ui/ai_no_transport.sfui).
+    commands_.add({"ui_no_http", "UI tests: act as a build with no HTTP transport (the iPad and Android apps).", {},
+                   [this](Document&, const Args&) -> CommandResult {
+                       ai::setHttpTransportMissingForTests(true);
+                       applyAiFeatures(false, false);
+                       actions_.removePrefix("ui.brush_gallery");
+                       actions_.removePrefix("prefs.ai_");
+                       actions_.removePrefix("ai.live_disconnect");
+                       showBrushGallery_ = false;
+                       return {true, ai::kAiUnavailable};
+                   }});
+    // An on-screen keyboard over the window's bottom, as iPadOS reports one (tests/ui/brush_lab_touch_keyboard.sfui).
+    commands_.add({"ui_soft_keyboard", "UI tests: an on-screen keyboard covering this share of the window's height (%; 0 = none), or over_field px of the focused field.",
+                   {{"cover", ParamSpec::Type::Number, "Percent of the window's height, from the bottom.", false},
+                    {"over_field", ParamSpec::Type::Number, "Instead: px of the focused field the keyboard covers.", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       if (const float over = float(argNumber(a, "over_field", 0.0)); over > 0.0f) {
+                           const ImGuiContext& g = *GImGui;
+                           if (!g.PlatformImeData.WantVisible) return {false, "no field has the keyboard"};
+                           softkb::setTestKeyboardTop(g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight - over);
+                           return {true, "soft keyboard set"};
+                       }
+                       int w = 0, h = 0;
+                       SDL_GetWindowSizeInPixels(window_, &w, &h);
+                       if (testWindowH_ > 0) h = testWindowH_;
+                       const float cover = std::clamp(float(argNumber(a, "cover", 0.0)), 0.0f, 90.0f);
+                       softkb::setTestKeyboardTop(cover > 0.0f ? float(h) * (1.0f - cover / 100.0f) : 0.0f);
+                       return {true, "soft keyboard set"};
+                   }});
     commands_.add({"ui_policy", "UI tests: apply a studio policy (policy.json text; \"\" removes it).",
                    {{"json", ParamSpec::Type::String, "The policy file's text.", true}},
                    [this](Document&, const Args& a) -> CommandResult {
@@ -75,6 +108,7 @@ void App::registerPolicyTestCommand() {
 }
 
 void App::registerAiActions() {
+    if (!ai::aiAvailable()) return; // (no transport: no AI switch to find either; Preferences > AI says why)
     // The switch itself: always there, so the command palette finds "AI" to turn it back on.
     Action sw;
     sw.id = "prefs.ai_features";
@@ -186,6 +220,10 @@ void App::applyAiFeatures(bool on, bool save) {
 }
 
 void App::drawAiPrefs() {
+    if (!ai::aiAvailable()) { // (the iPad and Android apps: no way to reach an AI service yet, so nothing to set)
+        ImGui::TextWrapped("%s.", tr(ai::kAiUnavailable));
+        return;
+    }
     const bool locked = ai::aiPolicyLocked();
     bool on = ai::aiEnabled();
     ImGui::BeginDisabled(locked);

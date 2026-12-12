@@ -812,6 +812,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/HidProbe.cpp
     src/app/Controller.cpp
     src/app/Touch.cpp
+    src/app/SoftKeyboard.cpp
     src/app/Input.cpp
     src/app/FlyNav.cpp
     src/app/RadialMenu.cpp
@@ -914,10 +915,11 @@ if(SCULPTFORGE_BUILD_APP)
       set_source_files_properties(packaging/ios/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     endif()
     target_sources(sculptforge PRIVATE src/app/IosDocumentPicker.mm) # (Open: the system's document picker)
+    target_sources(sculptforge PRIVATE src/app/IosKeyboard.mm) # (the on-screen keyboard's top; no Scribble on SDL's text field)
     # Apple's privacy manifest (App Store upload): no tracking, nothing collected, the two API reasons the code has
     target_sources(sculptforge PRIVATE packaging/ios/PrivacyInfo.xcprivacy)
     set_source_files_properties(packaging/ios/PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    set_source_files_properties(src/app/IosDocumentPicker.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+    set_source_files_properties(src/app/IosDocumentPicker.mm src/app/IosKeyboard.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
     target_link_libraries(sculptforge PRIVATE "-framework OpenGLES" "-framework UIKit" "-framework QuartzCore"
                                               "-framework UniformTypeIdentifiers")
   elseif(APPLE)
@@ -2566,6 +2568,16 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-load pop-ups, one at a time in one place (FirstLoad.h); the tier card needs the simulated hardware profile.
     sculptforge_ui_test(first_load_desktop_1440 first_load_desktop --size 1440x900)
     sculptforge_ui_test(first_load_desktop_2880 first_load_desktop --size 2880x1800)
+    # iPad Brush Lab (owner 12-12): Paste on the prompt, the on-screen keyboard flips no panel (app/SoftKeyboard.h), both ways up + review sizes.
+    sculptforge_ui_test(brush_lab_touch_keyboard_ipad_landscape brush_lab_touch_keyboard --size 2752x2064)
+    sculptforge_ui_test(brush_lab_touch_keyboard_ipad_portrait brush_lab_touch_keyboard --size 2064x2752)
+    sculptforge_ui_test(brush_lab_touch_keyboard_1440 brush_lab_touch_keyboard --size 1440x900)
+    sculptforge_ui_test(brush_lab_touch_keyboard_2880 brush_lab_touch_keyboard --size 2880x1800)
+    # A build with no HTTP transport (the iPad and Android apps) shows nothing AI (ai/AiPolicy.h aiAvailable): phone, tablet, review.
+    sculptforge_ui_test(ai_no_transport_phone_390 ai_no_transport_phone --size 390x844)
+    sculptforge_ui_test(ai_no_transport_tablet ai_no_transport --size 1366x1024)
+    sculptforge_ui_test(ai_no_transport_1440 ai_no_transport --size 1440x900)
+    sculptforge_ui_test(ai_no_transport_2880 ai_no_transport --size 2880x1800)
     sculptforge_ui_test(first_load_tablet_landscape first_load_tablet --size 1366x1024)
     sculptforge_ui_test(first_load_tablet_portrait first_load_tablet --size 1024x1366)
     sculptforge_ui_test(first_load_phone_390 first_load_phone --size 390x844)

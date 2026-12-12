@@ -405,6 +405,7 @@ constexpr Entry kKorean[] = {
     // --- Edit, File, Help ---
     {"Undo", "실행 취소"},
     {"Redo", "다시 실행"},
+    {"Paste", "붙여넣기"},
     {"Paste brush", "브러시 붙여넣기"},
     {"New Sphere", "새 구체"},
     {"New Plane", "새 평면"},

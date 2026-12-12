@@ -11,6 +11,7 @@
 #include "core/ExitWatchdog.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
+#include "app/SoftKeyboard.h"
 #include "ai/Http.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
@@ -410,6 +411,7 @@ bool App::init(const AppOptions& options) {
     }
     applyLook(); // Preferences > Interface > Look (after the fonts it may switch to)
     ImGui_ImplSDL3_InitForOpenGL(window_, glContext_);
+    softkb::install(ImGui::GetPlatformIO()); // iPadOS: the keyboard starts and stops with a field's focus only (SoftKeyboard.h)
 #ifdef SF_GLES
     ImGui_ImplOpenGL3_Init("#version 300 es");
 #else
@@ -859,6 +861,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::NewFrame();
         ImGui::LogToBuffer(0); // capture every drawn string (0: don't auto-open tree nodes)
         drawUi();
+        liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         drawHardwareProfileOverlay();
         if (ImGuiContext* g = ImGui::GetCurrentContext()) demo_->setFrameText(g->LogBuffer.c_str());
         ImGui::LogFinish();
@@ -1102,6 +1105,7 @@ int App::runRecording() {
         io.DeltaTime = dt;
         ImGui::NewFrame();
         drawUi();
+        liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         demo_->drawOverlay();
         ImGui::Render();
         whatsNewAfterRender();
@@ -1741,6 +1745,7 @@ int App::run() {
                 a->run();
             }
         drawUi();
+        liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         drawHardwareProfileOverlay();
         ImGui::Render();
         logUiDrop(fbW, fbH);
@@ -2058,6 +2063,22 @@ void App::windowTurned() {
     logWindowGeometry();
     updateCameraAspect(); // (the turned view's shape, before the model is framed into it)
     fitStartView(true);
+    redrawIn(0.0);
+}
+
+// A floating window whose focused field the on-screen keyboard covers goes up until the field is clear of it (SDL no longer
+// slides the whole view, which moved the safe area and made the shell flip panels: SoftKeyboard.h). Panels of the shell stay.
+void App::liftFieldOverKeyboard() {
+    const ImGuiContext& g = *GImGui;
+    if (!g.PlatformImeData.WantVisible || !g.ActiveIdWindow) return;
+    const float top = softkb::keyboardTop(window_);
+    if (top <= 0.0f) return;
+    ImGuiWindow* w = g.ActiveIdWindow->RootWindow;
+    if (!w || (w->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus)) return;
+    const float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    const float lift = softkb::liftFor(bottom, top, 12.0f * uiScale_, w->Pos.y, safeInsets().t);
+    if (lift < 0.5f) return;
+    ImGui::SetWindowPos(w, ImVec2(w->Pos.x, w->Pos.y - lift));
     redrawIn(0.0);
 }
 
@@ -5396,10 +5417,16 @@ void App::drawBrushLab() {
 
     // Input
     const char* sendLabel = "Create";
+    const char* pasteLabel = "Paste##brushlab.prompt"; // (fingers: SDL's field on the iPad has no system Paste, ui::PasteButton)
+    const float pasteW = ui::PasteButtonWidth(pasteLabel);
     ImGui::SetNextItemWidth(-ImGui::CalcTextSize(sendLabel).x - ImGui::GetStyle().FramePadding.x * 2 -
-                            ImGui::GetStyle().ItemSpacing.x);
+                            ImGui::GetStyle().ItemSpacing.x - (pasteW > 0.0f ? pasteW + ImGui::GetStyle().ItemSpacing.x : 0.0f));
     bool submit = ImGui::InputTextWithHint("##prompt", tr("e.g. bark of an old oak tree"), chatInput_, sizeof chatInput_,
                                            ImGuiInputTextFlags_EnterReturnsTrue);
+    if (pasteW > 0.0f) {
+        ImGui::SameLine();
+        ui::PasteButton(pasteLabel, chatInput_, sizeof chatInput_);
+    }
     ImGui::SameLine();
     ImGui::BeginDisabled(pendingBrush_.valid());
     submit |= ImGui::Button(sendLabel);
@@ -5651,6 +5678,7 @@ void App::drawImageTo3D() {
     if (textMode_) {
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextMultiline("##textprompt", textPrompt_, sizeof textPrompt_, ImVec2(-1, ImGui::GetTextLineHeight() * 3.5f));
+        ui::PasteButton("Paste##generate.prompt", textPrompt_, sizeof textPrompt_, true); // (fingers only: ui::PasteButton)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("%s", tr("Describe one object: \"a stylised dragon head with curled horns\", \"a cartoon fox sitting\"."));
         ImGui::PopStyleColor();

@@ -1,0 +1,39 @@
+# ai_no_transport.sfui at a phone's size (390x844): the shelves, the welcome and the command palette show nothing AI (the
+# palettes' Generate and Preferences sections are checked at tablet and desktop sizes there).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+wait 0.3
+run ui_no_http
+wait 0.3
+expect_value ai_enabled == 0
+expect_value http_requests == 0
+expect_not "AI Brush"
+expect_no_text "AI Brush"
+expect_no_text "Generate 3D"
+expect_no_text "Brush Lab"
+expect_no_text "Community brushes"
+run_fails brush_ai prompt=sharp
+run_fails text_to_3d prompt=dragon
+shot 1_shelves
+
+# The welcome: no AI row.
+action help.welcome
+wait 0.3
+expect_value welcome_open == 1
+expect_no_text "AI features:"
+expect_not "On##welcome.ai"
+expect_no_text "Your art is never uploaded or used for training"
+shot 2_welcome
+key escape
+wait 0.2
+
+# The command palette has no AI switch or tool.
+key f3
+type "##Command palette" "enable ai"
+expect_no_text "Preferences > AI"
+type "##Command palette" "brush ai"
+expect_no_text "Design a brush"
+type "##Command palette" "community"
+expect_no_text "Community brushes"
+key esc
+expect_value http_requests == 0

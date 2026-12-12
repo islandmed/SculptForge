@@ -19,6 +19,11 @@ struct HttpResponse {
     std::string error; // transport error description
 };
 
+// False when this build has no transport (SCULPTFORGE_HTTP=OFF, or no libcurl: the iPad and Android apps), so every
+// request fails: the AI features are then hidden (ai/AiPolicy.h aiAvailable).
+bool httpTransportAvailable();
+void setHttpTransportMissingForTests(bool missing); // (UI tests: the iPad's and Android's state on the desktop)
+
 // `method` is "GET" or "POST"; `headers` are "Name: value" strings. Redirects
 // are followed (result files are usually served from a CDN).
 HttpResponse httpRequest(const std::string& method, const std::string& url, const std::vector<std::string>& headers,

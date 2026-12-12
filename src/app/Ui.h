@@ -66,6 +66,11 @@ void DrawCloseGlyph(ImDrawList* drawList, ImVec2 centre, float half, ImU32 col, 
 ImVec2 OnScreen(ImVec2 centre, float visual);
 // A hit area of `visual` px on a mouse layout, at least kMinTouchTarget on a finger layout.
 float TouchHit(float visual);
+// Paste for a text field on finger layouts (iPadOS: SDL's text field refuses the system's Paste, app/SoftKeyboard.h): a labeled
+// button that adds the clipboard's text to `buf` (`size` bytes); nothing is drawn on a mouse layout (Ctrl+V works there).
+// `label` carries the field's id ("Paste##brushlab.prompt"). True when it pasted. PasteButtonWidth: 0 on a mouse layout.
+bool PasteButton(const char* label, char* buf, size_t size, bool multiline = false);
+float PasteButtonWidth(const char* label);
 // A button that puts something away: ImGui::Button (or SmallButton) on a mouse layout; on fingers at least 44 x 44.
 bool DismissButton(const char* label, ImVec2 size = {}, bool small = false);
 // An invisible button of `visual` px (at least 44 on fingers) centred on `centre`, over a control the caller draws itself (a

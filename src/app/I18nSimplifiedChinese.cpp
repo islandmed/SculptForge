@@ -370,6 +370,7 @@ constexpr Entry kSimplifiedChinese[] = {
     // --- Edit, File, Help ---
     {"Undo", "撤销"},
     {"Redo", "重做"},
+    {"Paste", "粘贴"},
     {"Paste brush", "粘贴笔刷"},
     {"New Sphere", "添加球体"},
     {"New Plane", "添加平面"},

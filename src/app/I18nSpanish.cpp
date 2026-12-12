@@ -403,6 +403,7 @@ constexpr Entry kSpanish[] = {
     // --- Edit, File, Help ---
     {"Undo", "Deshacer"},
     {"Redo", "Rehacer"},
+    {"Paste", "Pegar"},
     {"Paste brush", "Pegar pincel"},
     {"New Sphere", "Nueva esfera"},
     {"New Plane", "Nuevo plano"},

@@ -428,6 +428,7 @@ constexpr Entry kFrench[] = {
     // --- Edit, File, Help ---
     {"Undo", "Annuler"},
     {"Redo", "Rétablir"},
+    {"Paste", "Coller"},
     {"Paste brush", "Coller le pinceau"},
     {"New Sphere", "Nouvelle sphère"},
     {"New Plane", "Nouveau plan"},
