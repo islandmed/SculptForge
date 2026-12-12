@@ -6,14 +6,51 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.16.6] - 2026-12-11
+## [0.16.7] - 2026-12-11
 
 ### Added
-- **Fold tabs you can't miss**: the tab on a shelf's inner edge is now a solid accent handle (a larger arrow between
-  grip dots, "Hide panel" on hover), and a folded shelf leaves a labeled **Show panel** button with an arrow on the
-  canvas edge instead of a thin pill; a click brings the shelf back, and so does dragging the button toward the middle
-  of the model (the rail's says **Show tools**); a folded Tool panel leaves a **Show Tool panel** button of its own
-  under it; the handle on an open shelf folds it when it is clicked or pulled toward the shelf's own edge.
+- **Mask the original** (Append > Insert on the model): the mask setting there is now one choice, Mask nothing, Mask
+  the inserted piece (the option from before) or Mask the original. With Mask the original the model that was there is
+  masked and the new piece (and its mirrored copy) is not, so you can sculpt it, split it or give it a face group at
+  once. The model's own mask is replaced; Undo brings it back. A saved preference: an earlier setting with Mask the
+  inserted piece on stays on. The `insert_primitive` and `insert_mesh` commands take `mask_original=true`. (Requested
+  by _wacom)
+- **Pivot on the inserted piece** (Append menu, beside Place at origin): after Insert on the model the Gizmo's pivot,
+  and the rotation about it, sits at the centre of the new piece. Off at first, so nothing changes until you turn it
+  on. Undo puts the previous pivot back. In the Classic setup the row shows with Show newer menu rows (once on, it
+  stays). (Requested by _wacom)
+- **Quad Remesh**: **Target Quads** goes down to 16 (it stopped at 100), for very simple blockout meshes. A box or a
+  ball takes 16 quads; a head or creature blockout needs about 70 for a clean layout, so a lower number is raised
+  until it holds and the status line says so. The **50%** button and scripts (`qremesh`) take the same floor.
+  Requested by _wacom on Discord (shipped in 0.16.5 without a CHANGELOG entry).
+
+### Changed
+- Google Play listing wording updated.
+- The GitHub new-issue page now links to the Get involved page (members, creators, referrals, ideas) first.
+- **Android**: a release that reaches Google Play no longer stops for want of its store release-notes file; the notes
+  are made from the release's own changelog, and every release now carries that file.
+
+### Fixed
+- **Boolean**: a piece you insert into a Part (Append > Insert on the model, or a Part joined to another) where a
+  cutter meets it no longer turns the whole result into a blocky voxel surface. The piece and the Part it overlaps are
+  united exactly first, so the preview and Make Boolean Mesh stay exact and keep the Part's own resolution, with the
+  preview on or off and the cutter shown or hidden. Only a Part that is open, or one single shell that folds through
+  itself, still falls back to voxels, as before.
+- **Boolean** result framing: with Preview on and one cutter selected, the other cutters now stay out of Frame (F) and
+  the orbit's bounds too (selecting one cutter used to bring every cutter back, so a far one still pulled the view off
+  the result). The selected cutter still counts; select the base and all of them are left out.
+- A custom brush's tile on the shelf no longer turns into a picture. Use a brush for the first time while an image
+  alpha is on (a photo or an "Alpha from viewport" capture) and the brush strokes with that alpha as before, but its
+  tile now stays the clay ball instead of showing the picture. A brush's tile still shows an alpha you pick for that
+  brush.
+- **macOS with a drawing tablet plugged in:** the app and its start-up window no longer ignore mouse clicks for
+  seconds after opening (until the tablet was unplugged and plugged back in). A click the tablet's driver tags as a
+  tablet event now counts as a mouse click when no pen has come into range yet. Thanks @RutKTK (#275).
+- **Smooth** is as strong on a very dense mesh as on a light one: one dab smooths about the same distance at 100,000
+  and at 10 million triangles (it used to do less and less as the edges got shorter, so Intensity 100 barely moved a
+  dense sculpt). Meshes the brush already smoothed well are unchanged.
+
+## [0.16.6] - 2026-12-11
 
 ### Changed
 - **Panel handles stay out of your way**: the handle of an open shelf or bar on either side is now a faint hairline on

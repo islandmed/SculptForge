@@ -60,6 +60,11 @@ def read_text(path):
 
 def merge(out, plan_dir, shard_dirs):
     plan = read_json(f"{plan_dir}/plan.json")
+    if plan is None and read_json(f"{os.path.dirname(plan_dir.rstrip('/'))}/plan.json") is not None:
+        # retro 113 (12-09): download-artifact with a `pattern` that matches ONE artifact (a build that ended the run early)
+        # unpacked it into parts/ itself, not parts/t0-plan/: no plan.json, no t0-result, t0-ci said "unknown" for a real red.
+        plan_dir = os.path.dirname(plan_dir.rstrip("/"))
+        plan = read_json(f"{plan_dir}/plan.json")
     if plan is None:
         print("verdict.py: the build job left no plan.json: no verdict")
         return 0
@@ -71,7 +76,7 @@ def merge(out, plan_dir, shard_dirs):
             print("verdict.py: the plan says the run ended early but has no result.json: no verdict")
             return 0
         for name in os.listdir(plan_dir):
-            if name not in ("plan.json",) and os.path.isfile(f"{plan_dir}/{name}"):
+            if name not in ("plan.json",) and os.path.isfile(f"{plan_dir}/{name}"):  # (result.json, summary.md, output.txt, failed.txt)
                 shutil.copy(f"{plan_dir}/{name}", f"{out}/{name}")
         r["total_s"] = elapsed
         json.dump(r, open(f"{out}/result.json", "w"), indent=1)
@@ -165,6 +170,17 @@ def self_test():
         finish(pl, "red", "build", "x", 5, 0, 5, "b" * 40, "", "ready")
         merge(o, pl, [])
         assert json.load(open(f"{o}/result.json"))["stage"] == "build"
+        # retro 113: a forced build-step failure (test_timing_guard) whose t0-plan artifact was unpacked flat into parts/
+        flat, o2 = f"{d}/parts", f"{d}/out2"
+        os.makedirs(f"{flat}/t0-plan-missing")
+        json.dump({"early": True, "started": time.time()}, open(f"{flat}/plan.json", "w"))
+        finish(flat, "red", "guard", "", 0, 0, 3, "b" * 40, "test_timing_guard", "ready")
+        open(f"{flat}/output.txt", "w").write("tests/test_x.cpp:12: raw ms assert without SF_IOS\n")
+        json.dump({"early": True, "started": time.time()}, open(f"{flat}/plan.json", "w"))
+        merge(o2, f"{flat}/t0-plan", [f"{flat}/t0-shard-0"])
+        r = json.load(open(f"{o2}/result.json"))
+        assert r["result"] == "red" and r["failed"] == ["test_timing_guard"] and r["stage"] == "guard", r
+        assert "raw ms assert" in open(f"{o2}/output.txt").read() and "test_timing_guard" in open(f"{o2}/summary.md").read()
     print("verdict.py self-test ok")
     return 0
 

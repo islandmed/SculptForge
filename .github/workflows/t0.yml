@@ -214,6 +214,11 @@ jobs:
           path: parts
       - name: Verdict (never fails; the verdict is the summary and t0-result)
         run: |
+          # retro 113: a `pattern` that matches ONE artifact (the build job ended the run red, so only t0-plan exists) is unpacked
+          # into parts/ itself; give it its folder so verdict.py finds plan.json + result.json (verdict.py also copes).
+          if [ -f parts/plan.json ] && [ ! -d parts/t0-plan ]; then
+            mkdir parts/t0-plan && find parts -maxdepth 1 -type f -exec mv {} parts/t0-plan/ \;
+          fi
           bash tools/ci/t0.sh --verdict t0-result parts/t0-plan parts/t0-shard-* parts/t0-iwyu
           [ -f t0-result/summary.md ] && cat t0-result/summary.md >> "$GITHUB_STEP_SUMMARY"
           ls -l t0-result

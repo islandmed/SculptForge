@@ -51,7 +51,8 @@
     Identity Federation) and `contents: read` and nothing else, never traces or puts a password on a command line (jarsigner's
     `-storepass:env` / `-keypass:env` only), deletes the keystore in an `if: always()` step, decodes it with umask 077 and checks
     the certificate with scripts/android-play-verify.sh; the workflow is workflow_dispatch only; no other job has any write or
-    `id-token` permission; no `${{ inputs.* }}` inside a `run:` script (inputs reach scripts through env: only).
+    `id-token` permission; the store notes of a tag without a notes file are generated in a job without secrets
+    (`python3 -I tools/android/fastlane_changelog.py`, from the tag's own CHANGELOG.md) and reach publish as an artifact; no `${{ inputs.* }}` inside a `run:` script (inputs reach scripts through env: only).
   - a workflow_dispatch input named *_tag (verify_tag) is in the concurrency group of its workflow and keeps
     cancel-in-progress false while it is set: dispatches run on ref main, so without it every verify and every main push
     shares one group and cancels the others (0.15.0 and 0.14.8 verifies, 11-30).
@@ -477,6 +478,8 @@ def check_play(files):
             errs.append(f"play.yml: {job} has no real PLAY_PROVIDER (projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>)")
         if not sa or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com", sa.group(1)):
             errs.append(f"play.yml: {job} has no real PLAY_SERVICE_ACCOUNT (name@project.iam.gserviceaccount.com)")
+        if "check_play_commit" not in body:
+            errs.append(f"play.yml: {job} does not run check_play_commit before any upload (the commit must hold: no cancel, nothing sent for review)")
         if "android-play-verify.sh" not in body:
             errs.append(f"play.yml: {job} does not check the certificate against the pin (scripts/android-play-verify.sh)")
         if "umask 077" not in body:
@@ -488,6 +491,35 @@ def check_play(files):
             errs.append(f"play.yml: {job} does not need the job guard (tag in main, version, confirmation)")
     if PLAY_JOB not in pj:
         errs.append(f"play.yml: no job {PLAY_JOB}")
+    # The store notes of a tag without a notes file are generated from THE TAG's CHANGELOG.md in a job with no secret (retro 120: the
+    # 0.16.5 run died on a missing 16005.txt), never in the job that holds the key, and always with an isolated interpreter.
+    gen = [j for j, lines in pj.items() if "fastlane_changelog.py" in "\n".join(lines)]
+    if PLAY_JOB in gen:
+        errs.append(f"play.yml: {PLAY_JOB} runs tools/android/fastlane_changelog.py (it holds the key: generate the notes in a job without secrets and pass them as an artifact)")
+    if not [j for j in gen if j != PLAY_JOB]:
+        errs.append("play.yml: no job without secrets generates the release notes with tools/android/fastlane_changelog.py (a tag without its changelogs/<code>.txt would stop at the guard)")
+    if re.search(r"python3?\s+(?!-\S*I)[^\n]*fastlane_changelog\.py", text):
+        errs.append("play.yml: fastlane_changelog.py must run as `python3 -I` (isolated, no cwd imports)")
+    return errs
+
+
+PLAY_UPLOAD = "scripts/android-play-upload.py"
+
+
+def check_play_commit(text, name=PLAY_UPLOAD):
+    """edits.commit with no changesInReviewBehavior defaults to CANCEL_IN_REVIEW_AND_SUBMIT: it cancels the submission that is in review
+    (Play production 15008, 12-06). The one commit call must carry ERROR_IF_IN_REVIEW and changesNotSentForReview=true (nothing goes to
+    review except by the owner's Console click, on every track, no conditional) and no code may ask for the cancelling value."""
+    code = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
+    commits = [l for l in code if ":commit" in l and "call(" in l]
+    errs = []
+    if len(commits) != 1 or "?" not in commits[0]:
+        errs.append(f"{name}: must have exactly one edits:commit call, and its URL must carry the query (changesInReviewBehavior)")
+    if not any(re.search(r"=\s*[\"']changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true[\"']\s*$", l) for l in code):
+        errs.append(f"{name}: the commit's query must be exactly changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true "
+                    "(the default cancels the submission in review; nothing is sent except by the owner's Console click; no conditional part)")
+    if any("CANCEL_IN_REVIEW_AND_SUBMIT" in l and "default" not in l for l in code):
+        errs.append(f"{name}: never CANCEL_IN_REVIEW_AND_SUBMIT")
     return errs
 
 
@@ -1181,6 +1213,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - run: echo
+      - name: Release notes
+        run: |
+          python3 -I tools/android/fastlane_changelog.py 1.2.3
+          python3 -I tools/android/fastlane_changelog.py 1.2.3 --lint
   build:
     needs: guard
     runs-on: ubuntu-24.04
@@ -1209,6 +1245,8 @@ jobs:
       - name: Delete the keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/android-upload.jks"
+      - name: Check the commit holds
+        run: python3 -I -c "import check_workflows; check_workflows.check_play_commit(x)"
       - name: Check the certificate
         if: inputs.track == 'internal'
         run: scripts/android-play-verify.sh signed/*.aab
@@ -1431,6 +1469,7 @@ def self_test():
         "play set -x": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          set -euxo pipefail\n          umask 077\n")}, 1),
         "play prints a password": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          umask 077\n          echo $ANDROID_UPLOAD_KEY_PASSWORD\n")}, 1),
         "play keystore kept": ({"release.yml": GOOD, "play.yml": PLAY.replace("        if: always()\n", "")}, 1),
+        "play no commit-hold check": ({"release.yml": GOOD, "play.yml": PLAY.replace("check_play_commit", "ls")}, 1),
         "play no certificate check": ({"release.yml": GOOD, "play.yml": PLAY.replace("android-play-verify.sh", "ls")}, 1),
         "play no umask": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "")}, 1),
         "play without the guard": ({"release.yml": GOOD, "play.yml": PLAY.replace("needs: [guard, build]", "needs: [build]")}, 1),
@@ -1439,6 +1478,10 @@ def self_test():
             "      - name: Play\n        env:\n", "      - name: Play\n        env:\n          K: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}\n")}, 1),
         "play placeholder provider": ({"release.yml": GOOD, "play.yml": PLAY.replace("projects/123456789012", "projects/PROJECT_NUMBER")}, 1),
         "play placeholder account": ({"release.yml": GOOD, "play.yml": PLAY.replace("play-publisher@sculptforge-store-publish", "SERVICE-ACCOUNT@PROJECT")}, 1),
+        "play notes not generated": ({"release.yml": GOOD, "play.yml": PLAY.replace("fastlane_changelog.py", "x.py")}, 1),
+        "play notes generated with the key": ({"release.yml": GOOD, "play.yml": PLAY.replace(
+            "        run: python3 scripts/android-play-upload.py", "        run: python3 -I tools/android/fastlane_changelog.py 1.2.3 && python3 scripts/android-play-upload.py")}, 1),
+        "play notes not isolated": ({"release.yml": GOOD, "play.yml": PLAY.replace("python3 -I tools/android/fastlane_changelog.py 1.2.3\n", "python3 tools/android/fastlane_changelog.py 1.2.3\n")}, 1),
         "play unpinned": ({"release.yml": GOOD, "play.yml": PLAY.replace("@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0", "@v3")}, 1),
         "android verify_tag good": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC}, 0),
         "android verify_tag group omits it": ({"release.yml": GOOD, "android.yml": ANDROID.replace("permissions:", ANDROID_DISPATCH + "permissions:", 1) + ANDROID_CONC.replace(
@@ -1597,7 +1640,21 @@ def self_test():
         "wif doc old sub": (doc_good + " or assertion.sub == 'repo:islandmed/SculptForge:environment:play'", 1),
         "wif doc immutable sub": (doc_good + " or assertion.sub == 'repo:islandmed@1/SculptForge@2:environment:play'", 0),
     }
-    bad = [f"{k}: {check_play_docs(t)}" for k, (t, n) in doc_cases.items() if bool(check_play_docs(t)) != bool(n)]
+    commit_good = ('        q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"\n'
+                   '        call("POST", f"{self.api}/edits/{self.id}:commit?{q}", t, b"")\n')
+    commit_cases = {
+        "commit good": (commit_good, 0),
+        "commit no param": (commit_good.replace("changesInReviewBehavior=ERROR_IF_IN_REVIEW", "x=1"), 1),
+        "commit no hold": (commit_good.replace("&changesNotSentForReview=true", ""), 1),
+        "commit hold conditional": (commit_good.replace('true"', 'true" if x else ""').replace("ERROR_IF_IN_REVIEW&changes", "ERROR_IF_IN_REVIEW\" + (\"&changes"), 1),
+        "commit hold false": (commit_good.replace("true", "false"), 1),
+        "commit bare url": (commit_good.replace("?{q}", ""), 1),
+        "commit second call": (commit_good + '        call("POST", f"{a}:commit", t)\n', 1),
+        "commit cancelling": (commit_good + '        q = "changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT"\n', 1),
+        "commit cancelling in a comment": (commit_good + '        # CANCEL_IN_REVIEW_AND_SUBMIT\n', 0),
+    }
+    bad = [f"{k}: {check_play_commit(t)}" for k, (t, n) in commit_cases.items() if bool(check_play_commit(t)) != bool(n)]
+    bad += [f"{k}: {check_play_docs(t)}" for k, (t, n) in doc_cases.items() if bool(check_play_docs(t)) != bool(n)]
     bad += [f"{k}: {check_allowlist(f, a)}" for k, (f, a, e, w) in allow_cases.items()
            if tuple(map(bool, map(len, check_allowlist(f, a)))) != (bool(e), bool(w))]
     bad += [f"{k}: {check(f)}" for k, (f, n) in cases.items() if bool(check(f)) != bool(n)]
@@ -1627,6 +1684,8 @@ def main():
             print(w)
     doc = gh.parent / PLAY_WIF_DOC
     errs += check_play_docs(doc.read_text(encoding="utf-8")) if doc.is_file() else [f"{PLAY_WIF_DOC} is missing"]
+    up = gh.parent / PLAY_UPLOAD
+    errs += check_play_commit(up.read_text(encoding="utf-8")) if up.is_file() else [f"{PLAY_UPLOAD} is missing"]
     for e in errs:
         print(e)
     if not errs:

@@ -5,6 +5,20 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.7
+
+```features
+date: 2026-12-11
+tagline: One dab smooths the same distance at a hundred thousand or ten million triangles.
+highlight: Smooth is as strong on a dense mesh as on a light one
+title: Smooth that keeps up
+line: Smooth used to do less and less as a mesh got denser, so Intensity 100 barely moved a sculpt of several million triangles. Now one dab smooths about the same distance on a dense mesh as on a light one, and meshes it already smoothed well are unchanged.
+action: guide:sculpting.md#smooths-own-intensity
+```
+
+- **Insert on the model** can mask the original and leave the new piece free, and **Append** can put the Gizmo's pivot
+  on the inserted piece. *Requested by a member*
+
 ## Version 0.16.6
 
 ```features

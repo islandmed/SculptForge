@@ -13,6 +13,9 @@ The first Production release of an app that has none published yet must be --sta
 The OAuth access token comes from the environment (PLAY_ACCESS_TOKEN: play.yml mints it for the service account with Workload
 Identity Federation, so no key file exists). Nothing here prints it, and an HTTP error shows Google's message only, never a header.
 Standard library only (no dependency to pin). Every change is one "edit": it is committed once at the end, deleted on any failure.
+Every commit, internal and production, says changesInReviewBehavior=ERROR_IF_IN_REVIEW (the API default would cancel a submission in
+review: never unset it) and changesNotSentForReview=true (the changes wait for "Send for review" in Console: nothing is sent by the API).
+The docs show no conflict between the two; if Play ever rejects the pair the run fails with nothing sent and the edit deleted.
 """
 import argparse
 import json
@@ -38,6 +41,10 @@ class Fail(Exception):
     pass
 
 
+class InReview(Fail):
+    pass
+
+
 def call(method, url, token, body=None, ctype="application/json", tries=1, timeout=900):
     data = None
     if body is not None:
@@ -56,6 +63,9 @@ def call(method, url, token, body=None, ctype="application/json", tries=1, timeo
             try:
                 err = json.loads(raw).get("error", {})
                 msg = f"{err.get('status', '')}: {err.get('message', '')}".strip(": ")
+                for d in err.get("details", []):
+                    if isinstance(d, dict) and d.get("reason"):
+                        msg += f" [{d['reason']}]"
             except ValueError:
                 msg = raw[:200]
             if e.code in (429, 500, 502, 503, 504) and attempt < tries:
@@ -89,7 +99,16 @@ class Edit:
                     {"track": track, "releases": [release]}, tries=1)
 
     def commit(self):
-        call("POST", f"{self.api}/edits/{self.id}:commit", self.token, b"", tries=1)
+        # edits.commit with no query defaults to changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT: it would cancel a submission that is
+        # in review. Every commit, on every track, says ERROR_IF_IN_REVIEW (a refusal sends nothing and leaves the edit valid; the caller
+        # deletes it) and changesNotSentForReview=true: nothing goes to review except by the owner's "Send for review" click in Play Console.
+        q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"
+        try:
+            call("POST", f"{self.api}/edits/{self.id}:commit?{q}", self.token, b"", tries=1)
+        except Fail as e:
+            if "CHANGES_ALREADY_IN_REVIEW" in str(e) or "already have changes in review" in str(e):
+                raise InReview("Play has a submission in review: nothing was sent; it stays in review") from e
+            raise
 
     def discard(self):
         try:

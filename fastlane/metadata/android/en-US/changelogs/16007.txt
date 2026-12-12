@@ -1,0 +1,2 @@
+• A release that reaches Google Play no longer stops for want of its store release-notes file; the notes are made from the release's own changelog, and every release now carries that file.
+• Everything in SculptForge 0.16.7: the full list is at sculptforge.app/guide/whats-new.html
