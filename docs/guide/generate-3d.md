@@ -53,13 +53,13 @@ you haven't touched (the starting sphere) is replaced by it.
 3. Choose the service's **Model** and paste its key (see below). A key applies as soon as you paste it or press
    <kbd>Enter</kbd>: the panel says **Key saved (...)** with its last four characters, and **Remove key** takes it
    away. There is no separate Save step; the service and model you choose are kept for next time too.
-4. The line above the button says where your image goes and what it costs, for example "Sends to queue.fal.run.
-   You: $0.25-0.35 a generation (list price), billed to your fal.ai key."
+4. The line above the button says where your image goes and who pays, for example "Sends to queue.fal.run.
+   fal.ai bills your fal.ai key." Prices are on the service's own pricing page (fal.ai/pricing for fal.ai).
 5. Click **Generate 3D model**. The first time for each service, the panel asks once: it shows what is sent, to
    which host and who pays, with **Allow and generate**, **Use local instead** and **Cancel**. See
    [Allowing a service](#allowing-a-service).
-6. A progress bar shows the queue position and progress ("1 of 3 ready" with several candidates), the time so far
-   and, for a paid service, the price of a generation. **Cancel** stops the job.
+6. A progress bar shows the queue position and progress ("1 of 3 ready" with several candidates), the time so far.
+   **Cancel** stops the job.
 
 **Options** (folded under the button) holds what a first run doesn't need:
 
@@ -80,7 +80,7 @@ you haven't touched (the starting sphere) is replaced by it.
 Nothing goes to a service on someone else's computer until you allow it once. **Allow and generate** in the panel
 remembers the service and starts the generation. You can also allow (or revoke) each service ahead of time in
 **Edit > Preferences > AI > Online AI services**, with the **Allow** and **Revoke** buttons on each row. When an AI
-tool you connected asks to generate, its **Allow this AI step?** dialog shows the same host and price, and **Allow
+tool you connected asks to generate, its **Allow this AI step?** dialog shows the same host and who pays, and **Allow
 and generate** there allows the service as well. A script or AI tool that tries to send before then gets "Not sent:
 ... is not allowed yet", which names these buttons.
 

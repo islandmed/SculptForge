@@ -45,7 +45,7 @@ way (see [IT deployment](guide/studios.md#it-deployment)).
 
 Before the first request to a service on someone else's computer (Pollinations, each Hugging Face Space family,
 fal.ai, Meshy, Hyper3D, Tripo, a remote OpenAI-compatible server or ComfyUI), the panel shows what is sent, to which host and
-who pays (with the list price for a paid Generate 3D service); nothing is sent until **Allow and generate** / **Allow
+who pays (a paid Generate 3D service bills your own key; its pricing is on the service's pricing page); nothing is sent until **Allow and generate** / **Allow
 and create**, which is remembered per service (`sendAllowed` in `ai.json`) and can be allowed ahead of time or revoked
 in **Preferences > AI > Online AI services**. A live AI tool's **Allow this AI step?** dialog shows the same host and
 payer, and its Allow remembers the service too. Scripts and `sculptforge-cli` get the same refusal until it is
