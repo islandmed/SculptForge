@@ -1,5 +1,5 @@
 ---
 tour: none (test harness only, nothing users see)
+changed: Repo tooling only: a scripted iPad flow suite (taps, typing, keyboard-sized windows, asserting state), a UI-test check that no dialog comes up under a modal, and the iPad-simulator test project. No app change.
 ---
-Internal: scripted iPad flow suite (tests/flows, tools/flows/run.py), a top-layer rule the UI-test runner can check on every step (SF_UI_TOPLAYER=1),
-`state_log` / `real_input` test steps and the simulator-layer XCUITest project. Nothing changes in the app for a user. No release-note entry.
+Reviewers: the app code touched is test-only (UiTest steps and values, Demo's top-layer scan, a real_input flag the UI-test loop reads); nothing runs outside --ui-test.
