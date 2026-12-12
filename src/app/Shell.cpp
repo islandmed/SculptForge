@@ -3525,13 +3525,14 @@ void App::setFocusMode(bool on) {
     if (on == layout_.focusMode) return;
     layout_.focusMode = on;
     updateCameraAspect();
+    std::string key = "Shift+Tab";
+    const std::vector<Chord> chords = parseChords(actions_.shortcutText("ui.focus_mode"));
+    if (!chords.empty()) key = chordText(chords.front());
+    std::string hint = tr("Press %s to bring the panels back");
+    if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
+    if (!on && status_ == hint) status_.clear(); // (the panels are back: the menu bar's copy of the note must not outlive it, artist-qa 12-12)
     if (on && !layout_.focusHintSeen) { // once: say how to get the panels back (the menu bar and View > Show all panels stay too)
         layout_.focusHintSeen = true;
-        std::string key = "Shift+Tab";
-        const std::vector<Chord> chords = parseChords(actions_.shortcutText("ui.focus_mode"));
-        if (!chords.empty()) key = chordText(chords.front());
-        std::string hint = tr("Press %s to bring the panels back");
-        if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
         toastInViewport(hint, 2.5);
         noteLayoutChanged();
     }

@@ -35,6 +35,16 @@ expect_value toast_texts > $toasts0
 remember toast_texts toasts1
 shot 02-focus
 
+# The note also sits in the menu bar's status line; it goes when the panels come back (it must not outlive them, artist-qa 12-12).
+expect_value status_empty == 0
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+expect_value status_empty == 1
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+
 # The pointer on every edge brings no edge line back.
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
