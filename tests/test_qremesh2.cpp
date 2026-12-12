@@ -14,6 +14,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include "core/Commands.h"
+#include "core/MeshCheck.h"
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
 #include "core/SurfaceQuery.h"
@@ -528,7 +529,7 @@ Mesh damagedSphere() {
 }
 } // namespace
 
-TEST(qremesh_damaged_part_with_fill_holes_answers_and_stays_editable) {
+TEST(qremesh_invariant_damaged_part_with_fill_holes_answers_and_stays_on_the_surface) {
     CommandRegistry reg;
     Document doc = makeDoc(damagedSphere());
     const size_t before = doc.mesh.triangleCount();
@@ -540,7 +541,15 @@ TEST(qremesh_damaged_part_with_fill_holes_answers_and_stays_editable) {
     // The duplicates go first: kept in, their false non-manifold edges made the grid map take 24 s here (0.4 s without them).
     CHECK(r.message.find("duplicate triangles first") != std::string::npos);
     CHECK(seconds < timeLimit(10.0));
-    if (r.ok) CHECK(doc.mesh.triangleCount() > 0 && doc.partCount() == 2);
+    if (r.ok) {
+        CHECK(doc.mesh.triangleCount() > 0 && doc.partCount() == 2);
+        // The promise: the quads lie on the sphere the damaged Part came from (no vertex off the surface, nothing non-finite),
+        // and no triangle repeats another.
+        float worst = 0.0f;
+        for (const glm::vec3& p : doc.mesh.positions) worst = std::max(worst, std::abs(glm::length(p) - 1.0f));
+        CHECK(worst < 0.15f); // (a flat cap over the cut-open patch is 0.1 off the sphere at most)
+        CHECK(checkMesh(doc.mesh).count[size_t(MeshIssue::Duplicate)] == 0);
+    }
     else CHECK(doc.mesh.triangleCount() == before); // a failure leaves the Part as it was
     CHECK(reg.execute(doc, "undo", {}).ok || !r.ok);
 }
