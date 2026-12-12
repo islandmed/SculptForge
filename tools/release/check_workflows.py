@@ -94,6 +94,7 @@ PLAY_JOB = "publish"
 SUMS_JOBS = ("sums", "wheel-sums")  # packages.yml: checksums of attested files, nothing of their own to attest
 ATTEST = re.compile(r"uses:\s*actions/attest-build-provenance@[0-9a-f]{40}\b")
 MAC_JOB = "mac-sign"
+MAC_GATE_JOB = "mac-gate"  # the ubuntu job that asks whether the secrets exist, so mac-sign needs no macOS runner when they do not
 MAC_SECRET = re.compile(r"secrets\.(MAC_DEVID_\w+)")
 MAC_SECRETS = {"MAC_DEVID_P12_B64", "MAC_DEVID_P12_PASSWORD", "ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8"}
 MAC_GATE = "steps.gate.outputs.on == 'true'"
@@ -448,6 +449,31 @@ def check_ios(files):
             errs.append(f"ios.yml: {job} does not run scripts/ios-testflight.sh --check before the upload")
     if IOS_JOB not in jobs(text):
         errs.append(f"ios.yml: no job {IOS_JOB}")
+    errs += check_ios_runs(text, on)
+    return errs
+
+
+def check_ios_runs(text, on):
+    """ios.yml holds three macOS runners per run for up to an hour: it must not start for a site-only push, must cancel a
+    superseded push run, and must skip the release bump commit's push (the tag's run builds the same tree)."""
+    errs = []
+    push = re.search(r"^  push:\s*\n((?:    .*\n|\s*\n)*)", on, re.M)
+    if not push or not re.search(r"^    tags:", push.group(1), re.M):
+        errs.append("ios.yml: no push of tags v* (the release's run stays)")
+    plist = re.search(r"^    paths:\s*\n((?:      - .*\n)+)", push.group(1) if push else "", re.M)
+    if not plist:
+        errs.append("ios.yml: the push has no `paths:` list (a site-only push would hold three macOS runners for an hour)")
+    elif re.search(r"website|README|docs/|\*\*/\*\.md|^      - '\*\*'", plist.group(1), re.M | re.I):
+        errs.append("ios.yml: the paths: list names the website, README or docs (those pushes must not start the iPad build)")
+    if re.search(r"^\s+paths-ignore:", on, re.M):
+        errs.append("ios.yml: paths-ignore beside paths: GitHub rejects both on one event")
+    conc = re.search(r"^concurrency:\s*\n((?:  .*\n)+)", text, re.M)
+    if not conc or not re.search(r"^  cancel-in-progress:.*event_name != 'workflow_dispatch'", conc.group(1), re.M):
+        errs.append("ios.yml: concurrency must cancel a superseded push run (cancel-in-progress: event_name != 'workflow_dispatch'; a TestFlight dispatch never cancels)")
+    for job in ("simulator", "store-simulator", "device"):
+        body = "\n".join(jobs(text).get(job, []))
+        if "startsWith(github.event.head_commit.message, 'Release ')" not in body or "startsWith(github.ref, 'refs/heads/')" not in body:
+            errs.append(f"ios.yml: job {job} must skip the release bump commit's push to a branch (`if: ${{{{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && startsWith(github.event.head_commit.message, 'Release ')) }}}}`: the tag's run builds the same tree)")
     return errs
 
 
@@ -653,6 +679,73 @@ def runs_without_secret(cond):
     return MAC_GATE not in parts and not any(x == "false" for x in parts)
 
 
+def check_mac_smoke(files):
+    """The macOS .dmg smoke test runs in packages.yml (job macos-smoke, in the run that builds the .dmg); release.yml only checks
+    its result on ubuntu (job smoke-mac), so the promote has no macOS runner on its critical path. Applies where release.yml has
+    the smoke job."""
+    rel = files.get("release.yml")
+    if rel is None or "smoke" not in jobs(rel):
+        return []
+    errs = []
+    rj = jobs(rel)
+    if re.search(r"macos", "\n".join(l for l in rj["smoke"] if not l.lstrip().startswith("#")), re.I):  # (the comments before the next job belong to this one)
+        errs.append("release.yml: job smoke has a macOS entry or step (the .dmg smoke runs in packages.yml's job macos-smoke; release.yml's smoke-mac checks its result)")
+    lines = rj.get("smoke-mac")
+    if lines is None:
+        errs.append("release.yml: no job smoke-mac (the check that packages.yml's macOS .dmg smoke passed in the Packages run)")
+    else:
+        body = "\n".join(lines)
+        if not any(re.match(r"^    runs-on:\s*ubuntu-[\w.-]+\s*$", l) for l in lines):
+            errs.append("release.yml: job smoke-mac must run on `runs-on: ubuntu-N` (a macOS runner is what it saves)")
+        if "/actions/runs/" not in body or "macOS .dmg smoke" not in body or "!= success" not in body:
+            errs.append("release.yml: job smoke-mac must fail unless the Packages run's `macOS .dmg smoke` job concluded success (gh api .../actions/runs/RUN/jobs)")
+    pub = "\n".join(rj.get("publish", []))
+    if not re.search(r"^    needs:.*\bsmoke-mac\b", pub, re.M) or "needs.smoke-mac.result == 'success'" not in pub:
+        errs.append("release.yml: job publish must need smoke-mac and run only when it succeeded")
+    pk = files.get("packages.yml")
+    if pk is not None:
+        ms = jobs(pk).get("macos-smoke")
+        if ms is None:
+            errs.append("packages.yml: no job macos-smoke (the release's macOS .dmg smoke test; release.yml's smoke-mac checks it)")
+        else:
+            body = "\n".join(ms)
+            if not re.search(r"^    name:\s*macOS \.dmg smoke\s*$", body, re.M) or not re.search(r"^    needs:\s*macos\s*$", body, re.M):
+                errs.append("packages.yml: job macos-smoke must be named `macOS .dmg smoke` (smoke-mac looks for it) and need macos")
+            if "needs.macos.result == 'success'" not in body or "release_smoke.py" not in body or "release_smoke.sfui" not in body \
+                    or "hdiutil attach" not in body or "codesign --verify" not in body:
+                errs.append("packages.yml: job macos-smoke must run only after macos succeeded and smoke the built .dmg (hdiutil attach, codesign --verify, release_smoke.py, release_smoke.sfui)")
+    return errs
+
+
+def check_mac_gate(rj):
+    """release.yml job mac-gate: the secrets' presence asked on ubuntu (mac-sign then needs a macOS runner only when they exist)."""
+    errs = []
+    if MAC_GATE_JOB not in rj:
+        return [f"release.yml: job {MAC_GATE_JOB} is missing (it tells {MAC_JOB} whether the Developer ID secrets exist, on ubuntu)"]
+    lines = rj[MAC_GATE_JOB]
+    body = "\n".join(lines)
+    if environment(lines) != "release":
+        errs.append(f"release.yml: job {MAC_GATE_JOB} isn't in `environment: release` (that is where the secrets are)")
+    if not any(re.match(r"^    runs-on:\s*ubuntu-[\w.-]+\s*$", l) for l in lines):
+        errs.append(f"release.yml: job {MAC_GATE_JOB} must run on a GitHub-hosted `runs-on: ubuntu-N` (a macOS runner is what it saves)")
+    if not any(re.match(r"^    permissions:\s*\{\}\s*$", l) for l in lines):
+        errs.append(f"release.yml: job {MAC_GATE_JOB} must have `permissions: {{}}` (it reads nothing and writes nothing)")
+    if re.search(r"^    env:", body, re.M):
+        errs.append(f"release.yml: job {MAC_GATE_JOB} has a job-level env (secrets only as step env)")
+    cond = " ".join(l for l in lines if re.match(r"^    if:", l))
+    if "inputs.dry_run != true" not in cond or "!contains(needs.locate.outputs.tag, '-')" not in cond:
+        errs.append(f"release.yml: job {MAC_GATE_JOB} must not run for dry runs and betas (mac-sign does not either)")
+    steps = steps_of(lines)
+    if len(steps) != 1 or "uses:" in steps[0][0] or not re.search(r"^      - id:\s*gate\s*$", steps[0][0], re.M):
+        errs.append(f"release.yml: job {MAC_GATE_JOB} must be the one `id: gate` run step (no checkout, no action)")
+    elif [l.strip() for l in steps[0][0].splitlines() if "secrets." in l] != ["HAVE: ${{ secrets.MAC_DEVID_P12_B64 != '' }}"] \
+            or "if:" in steps[0][0] or not re.search(r"^        run: echo \"on=\$HAVE\" >> \"\$GITHUB_OUTPUT\"\s*$", steps[0][0], re.M):
+        errs.append(f"release.yml: job {MAC_GATE_JOB}: the step may only read `HAVE: ${{{{ secrets.MAC_DEVID_P12_B64 != '' }}}}` (the presence) and write `on=$HAVE` to the output")
+    if not re.search(r"^      on:\s*\$\{\{\s*steps\.gate\.outputs\.on\s*\}\}\s*$", body, re.M):
+        errs.append(f"release.yml: job {MAC_GATE_JOB} must output `on: ${{{{ steps.gate.outputs.on }}}}`")
+    return errs
+
+
 def check_mac_sign(files):
     """Developer ID signing in release.yml (job mac-sign): see the module docstring."""
     errs = []
@@ -664,10 +757,11 @@ def check_mac_sign(files):
         return errs
     rj = jobs(rel)
     for job, lines in rj.items():
-        if job != MAC_JOB and any(MAC_SECRET.search(l) for l in lines):
-            errs.append(f"release.yml: job {job} reads the Developer ID secrets (only {MAC_JOB} may)")
+        if job not in (MAC_JOB, MAC_GATE_JOB) and any(MAC_SECRET.search(l) for l in lines):
+            errs.append(f"release.yml: job {job} reads the Developer ID secrets (only {MAC_JOB} and {MAC_GATE_JOB} may)")
     if MAC_JOB not in rj:
         return errs
+    errs += check_mac_gate(rj)
     lines = rj[MAC_JOB]
     body = "\n".join(lines)
     if environment(lines) != "release":
@@ -681,6 +775,8 @@ def check_mac_sign(files):
         errs.append(f"release.yml: job {MAC_JOB} must run only after a successful verify, not for dry runs and not for betas")
     if not re.search(r"^    needs:.*\bverify\b", body, re.M):
         errs.append(f"release.yml: job {MAC_JOB} must need verify")
+    if not re.search(r"^    needs:.*\b" + MAC_GATE_JOB + r"\b", body, re.M) or "needs.mac-gate.outputs.on == 'true'" not in cond:
+        errs.append(f"release.yml: job {MAC_JOB} must need {MAC_GATE_JOB} and run only when `needs.mac-gate.outputs.on == 'true'` (no macOS runner while signing is dormant)")
     if re.search(r":\s*write\b", re.sub(r"^      (id-token|attestations):\s*write.*$", "", body, flags=re.M)):
         errs.append(f"release.yml: job {MAC_JOB} may write only id-token and attestations (the attestation)")
     used = set(re.findall(r"secrets\.(\w+)", body))
@@ -722,6 +818,9 @@ def check_mac_sign(files):
     if not re.search(r"^    needs:.*\bmac-sign\b", pbody, re.M) or "needs.mac-sign.result == 'success'" not in pbody \
             or "needs.mac-sign.result == 'skipped'" not in pbody:
         errs.append("release.yml: job publish must need mac-sign and run when it succeeded or was skipped (not when it failed)")
+    if not re.search(r"^    needs:.*\bmac-gate\b", pbody, re.M) or "needs.mac-gate.result == 'success'" not in pbody \
+            or "needs.mac-gate.result == 'skipped'" not in pbody:
+        errs.append("release.yml: job publish must need mac-gate and run when it succeeded or was skipped (a failed gate would skip mac-sign and ship the ad-hoc .dmg unnoticed)")
     psteps = steps_of(pub)
     idx = {k: i for i, (s, _) in enumerate(psteps) for k, pat in (("swap", "--replace-dmg"), ("copies", "Version-less copies"), ("sums", "sha256sum *")) if pat in s}
     if "swap" not in idx or not idx["swap"] < min(idx.get("copies", 99), idx.get("sums", 99)) or "copies" not in idx or "sums" not in idx:
@@ -800,6 +899,7 @@ def check(files):
             errs.append(f"{name}: reads SIGNPATH_API_TOKEN (only packages.yml's Windows job and release.yml's call of it may)")
     errs += check_android(files)
     errs += check_mac_sign(files)
+    errs += check_mac_smoke(files)
     errs += check_attest_retry(files)
     errs += check_ios(files)
     errs += check_play(files)
@@ -976,9 +1076,23 @@ jobs:
           GH_TOKEN: ${{ secrets.INSIDERS_REPO_TOKEN }}
         run: gh release create
 """
-MACJOB = """  mac-sign:
-    needs: [locate, build, verify]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+MACJOB = """  mac-gate:
+    needs: locate
+    if: ${{ !cancelled() && needs.locate.result == 'success' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions: {}
+    outputs:
+      on: ${{ steps.gate.outputs.on }}
+    steps:
+      - id: gate
+        name: Developer ID secrets present?
+        env:
+          HAVE: ${{ secrets.MAC_DEVID_P12_B64 != '' }}
+        run: echo "on=$HAVE" >> "$GITHUB_OUTPUT"
+  mac-sign:
+    needs: [locate, build, verify, mac-gate]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.mac-gate.outputs.on == 'true' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: macos-15
     environment: release
     permissions:
@@ -1026,9 +1140,23 @@ MACJOB = """  mac-sign:
         if: always() && steps.gate.outputs.on == 'true'
         run: security delete-keychain "$KEYCHAIN"
 """
+SMOKEJOBS = """  smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: python3 tests/release_smoke.py
+  smoke-mac:
+    name: macOS .dmg smoke passed in the Packages run
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          res=$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.name | endswith("macOS .dmg smoke")) | .conclusion')
+          [ "$res" != success ] && exit 1
+"""
+GOOD_SMOKE = GOOD.replace("  publish:\n    needs: [locate, build, verify, smoke]\n    environment: release\n",
+                          SMOKEJOBS + "  publish:\n    needs: [locate, build, verify, smoke, smoke-mac]\n    if: ${{ needs.smoke-mac.result == 'success' }}\n    environment: release\n")
 GOOD_MAC = GOOD.replace("  publish:\n    needs: [locate, build, verify, smoke]\n    environment: release\n    steps:\n", MACJOB + """  publish:
-    needs: [locate, build, verify, smoke, mac-sign]
-    if: ${{ needs.verify.result == 'success' && (needs.mac-sign.result == 'success' || needs.mac-sign.result == 'skipped') }}
+    needs: [locate, build, verify, smoke, mac-gate, mac-sign]
+    if: ${{ needs.verify.result == 'success' && (needs.mac-gate.result == 'success' || needs.mac-gate.result == 'skipped') && (needs.mac-sign.result == 'success' || needs.mac-sign.result == 'skipped') }}
     environment: release
     permissions:
       contents: write
@@ -1086,6 +1214,17 @@ jobs:
 """
 
 
+PK_SMOKE = PACKAGES + """  macos-smoke:
+    name: macOS .dmg smoke
+    needs: macos
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    steps:
+      - run: |
+          hdiutil attach pkg/*.dmg
+          codesign --verify --deep SculptForge.app
+          python3 tests/release_smoke.py --cli x
+          sculptforge --ui-test tests/ui/release_smoke.sfui
+"""
 SIGN_IF = "if: env.SIGN == 'true'"
 SP_USES = "signpath/github-action-submit-signing-request@f6d04783b4569d051e0c80105fe66e82819d0092 # v3.0"
 # packages.yml with the Windows job as it signs (SIGNING=signpath): the one place the token may be read
@@ -1368,16 +1507,28 @@ jobs:
 """
 
 
+IOS_SKIP = "    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && startsWith(github.event.head_commit.message, 'Release ')) }}\n"
 IOS = """name: iPad
 on:
   push:
+    branches: [main, staging]
+    tags: ['v*']
+    paths:
+      - 'packaging/ios/**'
+      - 'CMakeLists.txt'
   workflow_dispatch:
 concurrency:
   group: ios-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 jobs:
   simulator:
-    runs-on: macos-15
+""" + IOS_SKIP + """    runs-on: macos-15
+    steps: []
+  store-simulator:
+""" + IOS_SKIP + """    runs-on: macos-15
+    steps: []
+  device:
+""" + IOS_SKIP + """    runs-on: macos-15
     steps: []
   testflight:
     needs: [simulator]
@@ -1459,6 +1610,25 @@ def self_test():
         "mac: secret in another workflow": ({"release.yml": GOOD_MAC, "x.yml": "jobs:\n  a:\n    env:\n      K: ${{ secrets.MAC_DEVID_P12_B64 }}\n"}, 1),
         "mac: secret in another job": ({"release.yml": GOOD_MAC.replace("  publish-members:\n", "  publish-members:\n    env:\n      K: ${{ secrets.MAC_DEVID_P12_PASSWORD }}\n")}, 1),
         "mac: ASC secret in another job": ({"release.yml": GOOD_MAC.replace("  publish-members:\n", "  publish-members:\n    env:\n      K: ${{ secrets.ASC_KEY_P8 }}\n")}, 1),
+        "mac: no gate job": ({"release.yml": GOOD_MAC.replace("  mac-gate:\n", "  mac-gate-x:\n")}, 1),
+        "mac: gate on a macOS runner": ({"release.yml": GOOD_MAC.replace("    runs-on: ubuntu-24.04\n    environment: release\n    permissions: {}\n", "    runs-on: macos-15\n    environment: release\n    permissions: {}\n")}, 1),
+        "mac: gate outside the environment": ({"release.yml": GOOD_MAC.replace("    runs-on: ubuntu-24.04\n    environment: release\n    permissions: {}\n", "    runs-on: ubuntu-24.04\n    permissions: {}\n")}, 1),
+        "mac: gate can read the repo": ({"release.yml": GOOD_MAC.replace("    environment: release\n    permissions: {}\n", "    environment: release\n    permissions:\n      contents: read\n")}, 1),
+        "mac: gate reads another secret": ({"release.yml": GOOD_MAC.replace("    permissions: {}\n    outputs:\n      on:", "    permissions: {}\n    outputs:\n      on:").replace("      - id: gate\n        name: Developer ID secrets present?\n        env:\n          HAVE:", "      - id: gate\n        name: Developer ID secrets present?\n        env:\n          X: ${{ secrets.ASC_KEY_ID }}\n          HAVE:")}, 1),
+        "mac: gate checks out": ({"release.yml": GOOD_MAC.replace("    steps:\n      - id: gate\n        name: Developer ID secrets present?", "    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n      - id: gate\n        name: Developer ID secrets present?")}, 1),
+        "mac: sign doesn't need the gate": ({"release.yml": GOOD_MAC.replace("needs: [locate, build, verify, mac-gate]", "needs: [locate, build, verify]")}, 1),
+        "mac: sign runs without the gate's yes": ({"release.yml": GOOD_MAC.replace(" && needs.mac-gate.outputs.on == 'true'", "")}, 1),
+        "smoke good": ({"release.yml": GOOD_SMOKE, "packages.yml": PK_SMOKE}, 0),
+        "smoke: macOS entry in release.yml's smoke": ({"release.yml": GOOD_SMOKE.replace("  smoke:\n    runs-on: ubuntu-24.04\n", "  smoke:\n    runs-on: macos-15\n"), "packages.yml": PK_SMOKE}, 1),
+        "smoke: no smoke-mac job": ({"release.yml": GOOD_SMOKE.replace("  smoke-mac:\n", "  smoke-mac-x:\n"), "packages.yml": PK_SMOKE}, 1),
+        "smoke: smoke-mac on macOS": ({"release.yml": GOOD_SMOKE.replace("    name: macOS .dmg smoke passed in the Packages run\n    runs-on: ubuntu-24.04\n", "    name: macOS .dmg smoke passed in the Packages run\n    runs-on: macos-15\n"), "packages.yml": PK_SMOKE}, 1),
+        "smoke: smoke-mac doesn't fail": ({"release.yml": GOOD_SMOKE.replace('[ "$res" != success ] && exit 1', "true"), "packages.yml": PK_SMOKE}, 1),
+        "smoke: publish doesn't need smoke-mac": ({"release.yml": GOOD_SMOKE.replace("verify, smoke, smoke-mac]", "verify, smoke]"), "packages.yml": PK_SMOKE}, 1),
+        "smoke: publish runs when it failed": ({"release.yml": GOOD_SMOKE.replace("needs.smoke-mac.result == 'success'", "true"), "packages.yml": PK_SMOKE}, 1),
+        "smoke: packages.yml has no macos-smoke": ({"release.yml": GOOD_SMOKE, "packages.yml": PACKAGES}, 1),
+        "smoke: macos-smoke renamed": ({"release.yml": GOOD_SMOKE, "packages.yml": PK_SMOKE.replace("name: macOS .dmg smoke", "name: mac check")}, 1),
+        "smoke: macos-smoke runs after a failed build": ({"release.yml": GOOD_SMOKE, "packages.yml": PK_SMOKE.replace("needs.macos.result == 'success'", "true")}, 1),
+        "smoke: macos-smoke tests nothing": ({"release.yml": GOOD_SMOKE, "packages.yml": PK_SMOKE.replace("release_smoke.py", "x.py")}, 1),
         "mac: not in release": ({"release.yml": GOOD_MAC.replace("    runs-on: macos-15\n    environment: release\n", "    runs-on: macos-15\n")}, 1),
         "mac: self-hosted runner": ({"release.yml": GOOD_MAC.replace("runs-on: macos-15", "runs-on: ${{ vars.SF_RUNNER_MAC }}")}, 1),
         "mac: job env": ({"release.yml": GOOD_MAC.replace("    environment: release\n    permissions:\n      contents: read\n      id-token", "    environment: release\n    env:\n      A: b\n    permissions:\n      contents: read\n      id-token")}, 1),
@@ -1478,7 +1648,9 @@ def self_test():
         "mac: keychain kept": ({"release.yml": GOOD_MAC.replace("        if: always() && steps.gate.outputs.on == 'true'\n", "        if: steps.gate.outputs.on == 'true'\n")}, 1),
         "mac: artifact taken as a package": ({"release.yml": GOOD_MAC.replace("name: signed-macos-dmg\n          path: signed", "name: macos-signed\n          path: signed")}, 1),
         "mac: no attestation": ({"release.yml": GOOD_MAC.replace("attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2", "checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1")}, 1),
-        "mac: publish doesn't need it": ({"release.yml": GOOD_MAC.replace("needs: [locate, build, verify, smoke, mac-sign]", "needs: [locate, build, verify, smoke]")}, 1),
+        "mac: publish doesn't need it": ({"release.yml": GOOD_MAC.replace("needs: [locate, build, verify, smoke, mac-gate, mac-sign]", "needs: [locate, build, verify, smoke]")}, 1),
+        "mac: publish ignores a failed gate": ({"release.yml": GOOD_MAC.replace(" && (needs.mac-gate.result == 'success' || needs.mac-gate.result == 'skipped')", "")}, 1),
+        "mac: publish doesn't need the gate": ({"release.yml": GOOD_MAC.replace("smoke, mac-gate, mac-sign]", "smoke, mac-sign]")}, 1),
         "mac: publish stops when it is skipped": ({"release.yml": GOOD_MAC.replace(" || needs.mac-sign.result == 'skipped'", "")}, 1),
         "mac: swap without the gate": ({"release.yml": GOOD_MAC.replace("      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n", "      - name: Swap in the signed .dmg\n")}, 1),
         "mac: swap after the checksums": ({"release.yml": GOOD_MAC.replace("      - if: needs.mac-sign.outputs.signed == 'true'\n        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2\n        with:\n          name: signed-macos-dmg\n      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n", "").replace("      - env:\n          UPDATE_SIGNING_KEY", "      - name: Swap in the signed .dmg\n        if: needs.mac-sign.outputs.signed == 'true'\n        run: python3 tools/release/verify_staged.py dist sums --replace-dmg signed/x.dmg\n      - env:\n          UPDATE_SIGNING_KEY")}, 1),
@@ -1646,11 +1818,18 @@ def self_test():
         "nightly set -x": ({"release.yml": GOOD, "nightly.yml": NIGHTLY.replace("run: build/", "run: set -x; build/")}, 1),
         "nightly not recorded": ({"release.yml": GOOD, "nightly.yml": NIGHTLY, "ci-status.yml": CI_STATUS.replace(", Nightly", "")}, 1),
         "ios good": ({"release.yml": GOOD, "ios.yml": IOS}, 0),
+        "ios: no tag push": ({"release.yml": GOOD, "ios.yml": IOS.replace("    tags: ['v*']\n", "")}, 1),
+        "ios: no paths filter": ({"release.yml": GOOD, "ios.yml": IOS.replace("    paths:\n      - 'packaging/ios/**'\n      - 'CMakeLists.txt'\n", "")}, 1),
+        "ios: the website starts it": ({"release.yml": GOOD, "ios.yml": IOS.replace("      - 'CMakeLists.txt'\n", "      - 'website/**'\n")}, 1),
+        "ios: README starts it": ({"release.yml": GOOD, "ios.yml": IOS.replace("      - 'CMakeLists.txt'\n", "      - 'README.md'\n")}, 1),
+        "ios: paths-ignore": ({"release.yml": GOOD, "ios.yml": IOS.replace("    paths:\n", "    paths-ignore:\n      - 'website/**'\n    paths:\n")}, 1),
+        "ios: a superseded push is not cancelled": ({"release.yml": GOOD, "ios.yml": IOS.replace("cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}", "cancel-in-progress: false")}, 1),
+        "ios: the bump commit runs": ({"release.yml": GOOD, "ios.yml": IOS.replace(IOS_SKIP, "", 1)}, 1),
         "ios push cancels dispatch": ({"release.yml": GOOD, "ios.yml": IOS.replace("${{ github.event_name != 'workflow_dispatch' }}", "true")}, 1),
         "ios cancel ignores event": ({"release.yml": GOOD, "ios.yml": IOS.replace("${{ github.event_name != 'workflow_dispatch' }}", "${{ github.ref != 'refs/heads/main' }}")}, 1),
         "ios shared group": ({"release.yml": GOOD, "ios.yml": IOS.replace("ios-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}", "ios-${{ github.ref }}-${{ inputs.testflight }}")}, 1),
         "ios waiting testflight holds the shared group": ({"release.yml": GOOD, "ios.yml": IOS.replace("-${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'tf' || 'ci' }}", "")}, 1),
-        "ios dispatch never cancels": ({"release.yml": GOOD, "ios.yml": IOS.replace("${{ github.event_name != 'workflow_dispatch' }}", "false")}, 0),
+        "ios dispatch never cancels": ({"release.yml": GOOD, "ios.yml": IOS.replace("${{ github.event_name != 'workflow_dispatch' }}", "false")}, 1),  # (no cancel at all is safe for dispatches but holds three macOS runners for a superseded push: ios_runs)
         "ios job env reads runner": ({"release.yml": GOOD, "ios.yml": IOS.replace("    environment: testflight\n", "    environment: testflight\n    env:\n      K: ${{ runner.temp }}/k\n")}, 1),
         "ios on pull requests": ({"release.yml": GOOD, "ios.yml": IOS.replace("  push:\n", "  pull_request:\n")}, 1),
         "ios outside its environment": ({"release.yml": GOOD, "ios.yml": IOS.replace("    environment: testflight\n", "")}, 1),

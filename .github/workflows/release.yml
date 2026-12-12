@@ -17,6 +17,7 @@ name: Release
 #   smoke    every package installed or unpacked on a fresh runner: the app opens a model and sculpts
 #            (tests/ui/release_smoke.sfui), sculptforge-cli opens, sculpts, saves and reopens and its MCP server answers
 #            (tests/release_smoke.py), also through the AppImage (AppRun --cli) and each unpacked .mcpb bundle.
+#            The macOS .dmg's smoke runs in packages.yml (job macos-smoke); job smoke-mac checks here that it passed.
 #   mac-sign (dormant until the Developer ID secrets exist in `release`) the verified .dmg re-signed with Developer ID,
 #            notarized and stapled; publish swaps that one file in. Betas and dry runs skip it.
 #   publish  only after verify and every smoke test passed (environment `release`, the only holder of
@@ -248,7 +249,6 @@ jobs:
       matrix:
         include:
           - { name: Windows installer and .zip, kind: windows, artifact: windows, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: macOS .dmg, kind: macos, artifact: macos, os: "${{ vars.SF_RUNNER_MAC || 'macos-15' }}" }
           - { name: Linux x86_64 .deb and AppImage, kind: linux, artifact: linux-x86_64, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}" }
           - { name: Linux arm64 .deb and AppImage, kind: linux, artifact: linux-arm64, os: "${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}" }
           - { name: .rpm (Rocky Linux 9), kind: rpm, artifact: vfx-vfx2026-x86_64, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}", image: 'rockylinux:9' }
@@ -297,18 +297,6 @@ jobs:
           Expand-Archive mcpb.zip -DestinationPath mcpb
           python tests/release_smoke.py --mcp-only --cli "$PWD\mcpb\server\sculptforge-cli.exe"
           if ($LASTEXITCODE -ne 0) { throw "the .mcpb bundle's server failed" }
-      - name: macOS .dmg
-        if: matrix.kind == 'macos'
-        run: |
-          mnt=$(mktemp -d)
-          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" pkg/*.dmg
-          cp -R "$mnt/SculptForge.app" "$RUNNER_TEMP/"
-          hdiutil detach "$mnt"
-          app="$RUNNER_TEMP/SculptForge.app/Contents/MacOS"
-          codesign --verify --deep "$RUNNER_TEMP/SculptForge.app"
-          python3 tests/release_smoke.py --cli "$app/sculptforge-cli" --out smoke
-          unzip -q pkg/*.mcpb -d mcpb && python3 tests/release_smoke.py --mcp-only --cli mcpb/server/sculptforge-cli
-          "$app/sculptforge" --ui-test "$PWD/tests/ui/release_smoke.sfui" --ui-out "$PWD/shots"
       - name: Linux .deb and AppImage
         if: matrix.kind == 'linux'
         run: |
@@ -353,10 +341,57 @@ jobs:
   # publish swaps exactly that one file in before it writes SHA256SUMS.txt (verify_staged.py --replace-dmg). Signing at
   # release time keeps the build once: packages.yml and the staged packages never see a macOS secret. GitHub's own runner
   # (never SF_RUNNER_MAC): the certificate must not reach a self-hosted machine. Betas stay ad-hoc (publish-members).
+  # The macOS .dmg's smoke test (mount, codesign --verify, the CLI and MCP server, the .mcpb, the app opening a model and sculpting) runs
+  # in packages.yml's job macos-smoke, in the Packages run that built the .dmg (staged: on staging, before the release; --rebuild: the
+  # Build job above). Here only its result is checked, on ubuntu: a macOS runner can queue 30+ minutes behind iPad and branch CI
+  # (0.16.8) and the promote waited for it. The .dmg it tested is the ad-hoc one; mac-sign (dormant until the Developer ID secrets
+  # exist) checks the signed one itself. A run without that job (packages.yml from before it) cannot be promoted: stage again.
+  smoke-mac:
+    name: macOS .dmg smoke passed in the Packages run
+    needs: [locate, build]
+    if: ${{ !cancelled() && needs.locate.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ needs.locate.outputs.run-id || github.run_id }}
+        run: |
+          res=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --paginate \
+                  --jq '.jobs[] | select(.name | endswith("macOS .dmg smoke")) | .conclusion')
+          if [ "$res" != success ]; then
+            echo "::error::run $RUN: the macOS .dmg smoke job is '${res:-missing}', not success. A Packages run from before that job existed cannot be promoted: stage the release again (scripts/release.sh X.Y.Z --stage)."
+            exit 1
+          fi
+          echo "run $RUN: the macOS .dmg smoke passed"
+
+  # mac-gate: whether the Developer ID secrets exist, asked on an ubuntu runner (a macOS runner can queue 30+ minutes behind iPad and
+  # branch CI, 0.16.8: mac-sign waited 32 min to find them absent and publish waited for mac-sign). Same environment (that is where
+  # the secrets live); it reads only whether the first one exists, runs nothing else, writes nothing. mac-sign runs only when it says yes.
+  mac-gate:
+    name: Developer ID secrets present?
+    needs: locate
+    if: ${{ !cancelled() && needs.locate.result == 'success' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      on: ${{ steps.gate.outputs.on }}
+    steps:
+      - id: gate
+        name: Developer ID secrets present?
+        env:
+          HAVE: ${{ secrets.MAC_DEVID_P12_B64 != '' }}
+        run: echo "on=$HAVE" >> "$GITHUB_OUTPUT"
+
   mac-sign:
     name: macOS Developer ID signing and notarization
-    needs: [locate, build, verify]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    needs: [locate, build, verify, mac-gate]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.mac-gate.outputs.on == 'true' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: macos-15
     environment: release
     timeout-minutes: 90
@@ -585,8 +620,8 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [locate, build, verify, smoke, mac-sign]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.smoke.result == 'success' && (needs.mac-sign.result == 'success' || needs.mac-sign.result == 'skipped') && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    needs: [locate, build, verify, smoke, smoke-mac, mac-gate, mac-sign]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.smoke.result == 'success' && needs.smoke-mac.result == 'success' && (needs.mac-gate.result == 'success' || needs.mac-gate.result == 'skipped') && (needs.mac-sign.result == 'success' || needs.mac-sign.result == 'skipped') && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: ubuntu-24.04
     environment: release # UPDATE_SIGNING_KEY lives only here (and in member-release): deployments from tags v* only
     permissions:
