@@ -11,6 +11,8 @@
 // (1.3M, 5.2M and 21M triangles; SF_BENCH_SIZES=1,5,21 picks) with the peak memory of each run.
 #include "TestHarness.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include "core/Commands.h"
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
@@ -503,4 +505,101 @@ TEST(qremesh2_large_inputs) {
             CHECK(r.st.seconds < (m.triangleCount() > 10'000'000 ? 120.0 : 30.0)); // timing-ok: the test returns early without SF_BENCH_LIMITS
         }
     }
+}
+
+// 12-12 crash report (a 592k-triangle AI mesh after Delete Masked, mesh_fix all and close_holes twice: a cut-open Part with
+// duplicated triangles, where the cap of a duplicate is a duplicate again, then qremesh fill_holes=true): the same defects
+// on a small sphere. The command must answer (done or an error), never take the app with it, and the Part must stay editable.
+namespace {
+Mesh damagedSphere() {
+    Mesh m = makeIcosphere(5);
+    std::vector<glm::uvec3> kept;
+    for (size_t i = 0; i < m.triangles.size(); ++i) {
+        const glm::uvec3 t = m.triangles[i];
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        if (c.z > 0.9f || (c.x > 0.8f && std::abs(c.y) < 0.15f)) continue; // two cut-open patches
+        kept.push_back(t);
+        if (i % 97 == 0) kept.push_back(t); // duplicated triangles (non-manifold edges)
+        if (i % 211 == 0) kept.push_back({t.z, t.y, t.x}); // and flipped copies
+    }
+    m.triangles = kept;
+    m.rebuildTopology();
+    return m;
+}
+} // namespace
+
+TEST(qremesh_damaged_part_with_fill_holes_answers_and_stays_editable) {
+    CommandRegistry reg;
+    Document doc = makeDoc(damagedSphere());
+    const size_t before = doc.mesh.triangleCount();
+    const auto start = std::chrono::steady_clock::now();
+    CommandResult r = reg.execute(doc, "qremesh", {{"target", 800.0}, {"fill_holes", true}, {"keep_original", true}, {"quality", false}});
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("  %.1f s: %s\n", seconds, r.message.c_str());
+    CHECK(!r.message.empty());
+    // The duplicates go first: kept in, their false non-manifold edges made the grid map take 24 s here (0.4 s without them).
+    CHECK(r.message.find("duplicate triangles first") != std::string::npos);
+    CHECK(seconds < timeLimit(10.0));
+    if (r.ok) CHECK(doc.mesh.triangleCount() > 0 && doc.partCount() == 2);
+    else CHECK(doc.mesh.triangleCount() == before); // a failure leaves the Part as it was
+    CHECK(reg.execute(doc, "undo", {}).ok || !r.ok);
+}
+
+TEST(qremesh_command_steps_match_the_command_and_fail_safe) {
+    CommandRegistry reg;
+    Document a = makeDoc(makeIcosphere(4));
+    Document b = makeDoc(makeIcosphere(4));
+    const Args args{{"target", 600.0}, {"quality", false}};
+    CHECK(reg.execute(a, "qremesh", args).ok);
+    // The same in three steps, as the app's worker runs it: plan (copies the Part), run (no Document), finish (one undo step).
+    QRemeshCommandPlan plan;
+    std::string error;
+    CHECK(planQRemeshCommand(b, args, plan, error));
+    QRemeshCommandResult done;
+    float last = 0.0f;
+    CHECK(runQRemeshCommand(plan, done, error, [&](float f) { last = f; return true; }));
+    CHECK(last > 0.0f);
+    const size_t untouched = b.mesh.triangleCount();
+    CHECK(finishQRemeshCommand(b, plan, std::move(done)).ok);
+    CHECK(b.mesh.triangleCount() == a.mesh.triangleCount());
+    CHECK(b.mesh.triangleCount() != untouched);
+    CHECK(b.undo.canUndo());
+
+    // Cancel: an error and nothing to apply.
+    Document c = makeDoc(makeIcosphere(4));
+    CHECK(planQRemeshCommand(c, args, plan, error));
+    QRemeshCommandResult cancelled;
+    CHECK(!runQRemeshCommand(plan, cancelled, error, [](float) { return false; }));
+    CHECK(!error.empty());
+    CHECK(c.mesh.triangleCount() == untouched);
+
+    // A failure inside (here: the progress hook throws, as a bad_alloc deep in a solver would) is the command's error.
+    CHECK(planQRemeshCommand(c, args, plan, error));
+    QRemeshCommandResult failed;
+    error.clear();
+    CHECK(!runQRemeshCommand(plan, failed, error, [](float) -> bool { throw std::bad_alloc(); }));
+    CHECK(error.find("unchanged") != std::string::npos);
+    CHECK(c.mesh.triangleCount() == untouched);
+
+    // Everything masked: refused up front, before any copy.
+    Document d = makeDoc(makeIcosphere(3));
+    d.mesh.mask.assign(d.mesh.vertexCount(), 1.0f);
+    CHECK(!planQRemeshCommand(d, {{"keep_masked", true}}, plan, error));
+}
+
+// ASan, 12-12: applyQRemesh read the active Part's transform through a reference into doc.parts after addPart had grown (and
+// freed) the vector: the hidden "Original" got whatever the freed memory held. Its place and name come from the Part as it was.
+TEST(qremesh_keep_original_copies_the_parts_place_and_name) {
+    CommandRegistry reg;
+    Document doc = makeDoc(makeIcosphere(3));
+    for (int i = 0; i < 5; ++i) doc.addPart(makeIcosphere(2), "Filler " + std::to_string(i), false); // (a vector that must grow on insert)
+    doc.activePart = 0;
+    doc.parts[0].name = "Hamster";
+    const glm::mat4 place = glm::translate(glm::mat4(1.0f), glm::vec3(2.0f, -1.0f, 0.5f));
+    doc.parts[0].transform = place;
+    CHECK(reg.execute(doc, "qremesh", {{"target", 300.0}, {"keep_original", true}, {"quality", false}}).ok);
+    CHECK(doc.partCount() == 7);
+    CHECK(doc.parts[1].name == "Hamster Original");
+    CHECK(!doc.parts[1].visible);
+    CHECK(doc.parts[1].transform == place);
 }

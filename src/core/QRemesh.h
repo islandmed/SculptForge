@@ -29,6 +29,7 @@
 // apart don't merge) and hard edges keep their loops and corners.
 #pragma once
 
+#include "core/Commands.h"
 #include "core/Mesh.h"
 #include "core/QRemeshGuides.h"
 
@@ -150,6 +151,31 @@ TopologyReport topologyReport(const Mesh& mesh);
 std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QRemeshStats& stats);
 // The quality report as text for the status line ("" when empty).
 std::string qualitySummary(const QuadQuality& quality);
+
+
+// The qremesh command in three steps, so a host can run the middle one on a worker (the app does, for the console, scripts
+// and AI tools: a 600k-triangle Part takes minutes and the window must stay alive, with progress and Cancel).
+// plan: reads the arguments and copies the Part (call it on the thread that owns the Document); run: the heavy work on the
+// copy, touching no Document and never throwing (a failure is `error`, the Part untouched); finish: applies the result as
+// one undo step and returns the status message.
+// Deletes the triangles that repeat another's three points (either winding) from the working copy `mesh`; the note for the status
+// line ("" when there were none). Quad Remesh does it first (never with Keep Masked: the kept triangles are numbered).
+std::string dropDuplicateTrianglesFirst(Mesh& mesh);
+
+struct QRemeshCommandPlan {
+    Mesh source;                 // the Part as it was asked (Fill Holes First closes it in place during run)
+    QRemeshOptions options;
+    std::vector<uint8_t> keep;   // Keep Masked: triangles that stay as they are
+    bool keeping = false, fillHoles = false, keepOriginal = false, keepTexture = true;
+};
+struct QRemeshCommandResult {
+    Mesh out;
+    QRemeshStats stats;
+    std::string notes; // holes, texture, UVs and Keep Masked, for the status line
+};
+bool planQRemeshCommand(const Document& doc, const Args& args, QRemeshCommandPlan& plan, std::string& error);
+bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& result, std::string& error, const QRemeshProgress& progress = {});
+CommandResult finishQRemeshCommand(Document& doc, const QRemeshCommandPlan& plan, QRemeshCommandResult&& result);
 
 // qremesh (core/RetopoCommands.cpp) and project_all (core/Projection.h).
 void registerRetopoCommands(CommandRegistry& registry);
