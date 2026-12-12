@@ -146,11 +146,13 @@ namespace {
 
 // The nearest visible Part along one ray (index, -1 for none), `skip` left out; its hit in scene space. With
 // `hidden` the Parts that are hidden count instead (to tell "nothing there" from "that Part is hidden").
-int nearestPartOnRay(Document& doc, const glm::vec3& origin, const glm::vec3& dir, int skip, RayHit& nearest, bool hidden = false) {
+int nearestPartOnRay(Document& doc, const glm::vec3& origin, const glm::vec3& dir, int skip, RayHit& nearest, bool hidden = false,
+                     const std::vector<int>* alsoSkip = nullptr) {
     int best = -1;
     for (int i = 0; i < doc.partCount(); ++i) {
         Part& s = doc.parts[size_t(i)];
         if (s.visible == hidden || i == skip) continue;
+        if (alsoSkip && std::find(alsoSkip->begin(), alsoSkip->end(), i) != alsoSkip->end()) continue;
         // In the Part's own space (a linked copy's transform): the ray goes there, the hit comes back.
         const glm::mat4 inv = s.moved() ? glm::inverse(s.transform) : glm::mat4(1.0f);
         const glm::vec3 o = glm::vec3(inv * glm::vec4(origin, 1.0f)), d = glm::mat3(inv) * dir;
@@ -169,6 +171,10 @@ int nearestPartOnRay(Document& doc, const glm::vec3& origin, const glm::vec3& di
 }
 
 } // namespace
+
+int nearestPartOnRayExcept(Document& doc, const glm::vec3& origin, const glm::vec3& dir, const std::vector<int>& skip, RayHit& nearest) {
+    return nearestPartOnRay(doc, origin, dir, -1, nearest, false, &skip);
+}
 
 int pickPartAt(Document& doc, const PartRayFn& rayAt, float x, float y, float tolerance, int active, RayHit* out) {
     glm::vec3 origin, dir;
