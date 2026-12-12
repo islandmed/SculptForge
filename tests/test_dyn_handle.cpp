@@ -15,6 +15,7 @@
 #include "core/Dyntopo.h"
 #include "core/Primitives.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -32,29 +33,51 @@ struct Topo {
     bool operator==(const Topo& o) const { return chi == o.chi && loops == o.loops && manifold == o.manifold; }
 };
 
+// (Sorted vectors, not maps: this runs after every stroke on meshes of up to 80k triangles, and the maps were most of the
+// 20-30 s these cases took on the PC. The checks are the same.)
 Topo topology(const Mesh& m) {
     Topo r;
-    std::map<std::pair<uint32_t, uint32_t>, int> edges; // undirected edge -> triangle count
-    std::map<std::pair<uint32_t, uint32_t>, int> directed;
-    std::set<uint32_t> used;
+    const size_t tris = m.triangles.size();
+    std::vector<uint64_t> directed; // a << 32 | b for every triangle edge a -> b, sorted
+    std::vector<uint64_t> edges;    // the same edge as min << 32 | max, sorted
+    directed.reserve(tris * 3);
+    edges.reserve(tris * 3);
+    std::vector<uint8_t> used(m.positions.size(), 0);
     for (const glm::uvec3& t : m.triangles)
         for (int c = 0; c < 3; ++c) {
-            const uint32_t a = t[c], b = t[(c + 1) % 3];
-            used.insert(a);
-            ++edges[{std::min(a, b), std::max(a, b)}];
-            if (++directed[{a, b}] > 1) r.manifold = false;
+            const uint64_t a = t[c], b = t[(c + 1) % 3];
+            used[a] = 1;
+            directed.push_back(a << 32 | b);
+            edges.push_back(std::min(a, b) << 32 | std::max(a, b));
         }
-    for (const auto& [e, n] : edges)
-        if (n > 2) r.manifold = false;
-    r.chi = long(used.size()) - long(edges.size()) + long(m.triangles.size());
+    std::sort(directed.begin(), directed.end());
+    std::sort(edges.begin(), edges.end());
+    if (std::adjacent_find(directed.begin(), directed.end()) != directed.end()) r.manifold = false; // an edge used twice the same way
+    size_t uniqueEdges = 0;
+    for (size_t i = 0; i < edges.size();) {
+        size_t j = i;
+        while (j < edges.size() && edges[j] == edges[i]) ++j;
+        if (j - i > 2) r.manifold = false;
+        ++uniqueEdges;
+        i = j;
+    }
+    r.chi = long(std::count(used.begin(), used.end(), uint8_t(1))) - long(uniqueEdges) + long(tris);
     // Vertex fans: the triangles around a vertex, joined through the edges they share at it, must be one piece.
-    std::map<uint32_t, std::vector<uint32_t>> around;
-    for (uint32_t t = 0; t < m.triangles.size(); ++t)
-        for (int c = 0; c < 3; ++c) around[m.triangles[t][c]].push_back(t);
-    for (const auto& [v, ts] : around) {
-        std::vector<int> comp(ts.size(), -1);
+    std::vector<uint32_t> first(m.positions.size() + 1, 0), fill;
+    for (const glm::uvec3& t : m.triangles)
+        for (int c = 0; c < 3; ++c) ++first[t[c] + 1];
+    for (size_t v = 0; v < m.positions.size(); ++v) first[v + 1] += first[v];
+    std::vector<uint32_t> around(first.back());
+    fill.assign(first.begin(), first.end() - 1);
+    for (uint32_t t = 0; t < tris; ++t)
+        for (int c = 0; c < 3; ++c) around[fill[m.triangles[t][c]]++] = t;
+    for (uint32_t v = 0; v < m.positions.size(); ++v) {
+        const uint32_t* ts = around.data() + first[v];
+        const size_t n = first[v + 1] - first[v];
+        if (n == 0) continue;
+        std::vector<int> comp(n, -1);
         int pieces = 0;
-        for (size_t s = 0; s < ts.size(); ++s) {
+        for (size_t s = 0; s < n; ++s) {
             if (comp[s] >= 0) continue;
             ++pieces;
             std::vector<size_t> todo{s};
@@ -62,7 +85,7 @@ Topo topology(const Mesh& m) {
             while (!todo.empty()) {
                 const size_t i = todo.back();
                 todo.pop_back();
-                for (size_t j = 0; j < ts.size(); ++j) {
+                for (size_t j = 0; j < n; ++j) {
                     if (comp[j] >= 0) continue;
                     int shared = 0;
                     for (int a = 0; a < 3; ++a)
@@ -75,8 +98,10 @@ Topo topology(const Mesh& m) {
     }
     // Boundary loops: boundary edges (one triangle) joined at their vertices.
     std::map<uint32_t, std::vector<uint32_t>> next;
-    for (const auto& [e, n] : directed)
-        if (!directed.count({e.second, e.first})) next[e.first].push_back(e.second);
+    for (const uint64_t e : directed) {
+        const uint32_t a = uint32_t(e >> 32), b = uint32_t(e & 0xffffffffu);
+        if (!std::binary_search(directed.begin(), directed.end(), uint64_t(b) << 32 | a)) next[a].push_back(b);
+    }
     std::set<uint32_t> seen;
     for (const auto& [v, to] : next) {
         if (seen.count(v)) continue;
@@ -150,14 +175,17 @@ int seeds() {
 } // namespace
 
 // A closed slab thinner than an edge: its two sheets are within reach of each other's collapses and flips.
-TEST(dyn_handle_invariant_a_thin_slab_keeps_its_topology) {
-    for (int seed = 1; seed <= seeds(); ++seed) {
+// (In two cases, seeds 1-2 and 3 on, that run in different test processes: the seeds took 12 s together on the laptop.)
+static void thinSlabSeeds(int from, int to) {
+    for (int seed = from; seed <= to; ++seed) {
         Document d = makeDoc(scaled(makeIcosphere(4, 1.0f), glm::vec3(1.0f, 1.0f, 0.06f)));
         const Topo start = topology(d.mesh);
         CHECK(start.chi == 2 && start.loops == 0 && start.manifold);
         CHECK(session(d, start, uint32_t(seed), 14, 1.2f) < 0);
     }
 }
+TEST(dyn_handle_invariant_a_thin_slab_keeps_its_topology) { thinSlabSeeds(1, std::min(2, seeds())); }
+TEST(dyn_handle_invariant_a_thin_slab_keeps_its_topology_b) { thinSlabSeeds(3, seeds()); }
 
 // A closed rod thinner than an edge: a bridge between two forms.
 TEST(dyn_handle_invariant_a_thin_rod_keeps_its_topology) {

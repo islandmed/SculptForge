@@ -486,10 +486,20 @@ TEST(skeleton_pose_dense_mesh_timing) {
 
 namespace {
 
+Document icosphereDoc(int level) {
+    Mesh sphere = makeIcosphere(level);
+    BVH bvh;
+    bvh.build(sphere);
+    Document d;
+    d.setMesh(std::move(sphere), "Sculpt", &bvh);
+    return d;
+}
+
 // The dense sphere (1.3M triangles) skinned to three joints: Root at the centre holding the middle band, arm_l at x =
 // 0.4 holding x > 0.25 and arm_r at x = -0.4 holding x < -0.25, blended smoothly over 0.3 between them.
-Document skinnedSphere() {
-    Document d = sf::geom::denseSphere();
+// `level`: the icosphere's (8 = the shared dense sphere; the levels test takes 7, one Divide of which is the 1.3M triangles).
+Document skinnedSphere(int level = 8) {
+    Document d = level == 8 ? sf::geom::denseSphere() : icosphereDoc(level);
     auto skel = std::make_shared<Skeleton>();
     skel->name = "Sphere";
     skel->joints.push_back({"Root", "Root", -1, glm::mat4(1.0f), glm::mat4(1.0f)});
@@ -607,7 +617,7 @@ TEST(skeleton_follows_the_subdivision_levels) {
 // symmetry keeps a mirror-symmetric mesh mirror-symmetric, and Reset pose is bit-identical, at the new level and back on
 // the coarse one.
 TEST(skeleton_subdivision_levels_invariant_dense_sphere) {
-    Document d = skinnedSphere();
+    Document d = skinnedSphere(7); // (level 8 divided once is 5.2M triangles: 22-35 s on the PC; level 7 divided is the 1.3M of the dense sphere)
     const size_t coarse = d.mesh.vertexCount();
     CHECK(run(d, "subdiv_divide").ok);
     CHECK(d.mesh.vertexCount() > coarse && skinFits(d.mesh));

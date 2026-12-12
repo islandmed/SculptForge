@@ -43,8 +43,9 @@ TEST(auto_uv_unwraps_clean_spheres_at_any_size) {
 }
 
 TEST(auto_uv_dense_sphere_in_small_units_has_charts) {
-    // The member's case at a size a unit test can afford: about 82k triangles at radius 0.01.
-    Mesh m = sphereOfRadius(6, 0.01f);
+    // The member's case at a size a unit test can afford: about 20k triangles at radius 0.01 (82k took 9 s alone, 20 s on the
+    // loaded PC; the small sizes already failed at 5k triangles, see the case above).
+    Mesh m = sphereOfRadius(5, 0.01f);
     AutoUvResult r;
     std::string error;
     CHECK(computeAutoUv(m, r, error));

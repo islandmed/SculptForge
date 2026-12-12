@@ -152,18 +152,25 @@ static void checkShell(const char* name, const Mesh& src, const Result& r, int t
 // Targets from the floor to 99 on a fixture: a clean, closed, quad-only, mirrored shell with about the source's area, within 9% of
 // the sculpt, at the target or (head) the lowest count that holds. (100 and up is as it was before: taken as it comes; the filled
 // head's 104 quads at 100 are a known weak layout.) Heads take a spread of targets (each try is a quad remesh of 4k triangles).
-static void sweepLowTargets(const char* name, const Mesh& mesh, int step) {
-    for (int target = kQRemeshMinTarget; target < kQRemeshCheckedTarget; target += step) {
+// `first` (0 .. step - 1) starts the sweep that many targets up: a sweep split in parts (one case each, so they run in different
+// test processes) covers the same targets as the whole one.
+static void sweepLowTargets(const char* name, const Mesh& mesh, int step, int first = 0) {
+    for (int target = kQRemeshMinTarget + first; target < kQRemeshCheckedTarget; target += step) {
         const Result r = remeshLow(mesh, target, 0);
         checkShell(name, mesh, r, target);
         CHECK(r.st.symmetryUsed);
     }
 }
 
-TEST(quad_remesh_invariant_low_target_clean_shell_sphere) { sweepLowTargets("sphere", makeIcosphere(5), 1); }
+// (The sphere and the filled head are swept in three cases each: one case took 26-38 s on the PC under load.)
+TEST(quad_remesh_invariant_low_target_clean_shell_sphere) { sweepLowTargets("sphere", makeIcosphere(5), 3, 0); }
+TEST(quad_remesh_invariant_low_target_clean_shell_sphere_b) { sweepLowTargets("sphere", makeIcosphere(5), 3, 1); }
+TEST(quad_remesh_invariant_low_target_clean_shell_sphere_c) { sweepLowTargets("sphere", makeIcosphere(5), 3, 2); }
 TEST(quad_remesh_invariant_low_target_clean_shell_box) { sweepLowTargets("box", cubeBlockout(), 1); }
 TEST(quad_remesh_invariant_low_target_clean_shell_head) { sweepLowTargets("head", headBlockout(), 5); }
-TEST(quad_remesh_invariant_low_target_clean_shell_filled_head) { sweepLowTargets("filled", headFilled(), 7); }
+TEST(quad_remesh_invariant_low_target_clean_shell_filled_head) { sweepLowTargets("filled", headFilled(), 21, 0); }
+TEST(quad_remesh_invariant_low_target_clean_shell_filled_head_b) { sweepLowTargets("filled", headFilled(), 21, 7); }
+TEST(quad_remesh_invariant_low_target_clean_shell_filled_head_c) { sweepLowTargets("filled", headFilled(), 21, 14); }
 
 // The floor itself: a ball and a box really take 16-ish quads (not silently 100), and a head asked for 20 says it was raised.
 TEST(quad_remesh_invariant_low_target_floor) {

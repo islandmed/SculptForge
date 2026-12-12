@@ -209,7 +209,9 @@ TEST(voxel_remesh_invariant_overlap_surface_stays_on_the_union) {
     same.ensureFaceGroups(1u);
     addShell(same, makeIcosphere(5, 1.0f), 2u);
     same.rebuildTopology();
-    for (int resolution : {200, 400})
+    // (128 and 256, not 200 and 400: the cell is still 2.4x and 4.8x smaller than the icosphere's edge (0.038), so its triangles
+    // cross many cells as before, for about a quarter of the voxels)
+    for (int resolution : {128, 256})
         for (bool keep : {false, true}) {
             checkSurfaceDeviation("turned duplicate", a, resolution, keep,
                                   [&](const glm::vec3& p) { return std::min(glm::length(p) - 1.0f, glm::length(p - c) - 1.0f); });

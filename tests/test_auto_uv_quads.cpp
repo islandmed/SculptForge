@@ -117,11 +117,11 @@ TEST(auto_uv_keeps_lumpy_quads_whole) {
         AutoUvResult r;
         const Mesh m = unwrapped(base, r);
         const size_t pairs = m.quadCount();
-        const size_t whole = quadsWithOneUvPerCorner(m);
-        std::printf("  %zu quads: %zu whole, OBJ writes %zu, %d islands, %d left split\n", pairs, whole, objQuads(m), r.charts, r.splitQuads);
+        const size_t whole = quadsWithOneUvPerCorner(m), written = objQuads(m); // (one OBJ round trip, not two)
+        std::printf("  %zu quads: %zu whole, OBJ writes %zu, %d islands, %d left split\n", pairs, whole, written, r.charts, r.splitQuads);
         CHECK(pairs > 0);
         CHECK(whole == pairs - size_t(r.splitQuads));
-        CHECK(objQuads(m) == whole);
+        CHECK(written == whole);
         CHECK(r.splitQuads * 500 <= int(pairs) + 1);
     }
 }
