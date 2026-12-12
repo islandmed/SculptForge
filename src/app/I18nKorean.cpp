@@ -4960,6 +4960,7 @@ constexpr Entry kKorean[] = {
      "모델 ID"},
     {"More starter meshes",
      "시작 메시 더 보기"},
+    {"The rest of the tool row: it did not fit this window's width.", "도구 줄의 나머지: 이 창의 너비에 맞지 않았습니다."},
     {"More",
      "더 보기"},
     {"Motion proxy from (M triangles)",

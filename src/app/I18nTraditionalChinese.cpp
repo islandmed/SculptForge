@@ -4752,6 +4752,7 @@ constexpr Entry kTraditionalChinese[] = {
      "模型 ID"},
     {"More starter meshes",
      "更多起始網格"},
+    {"The rest of the tool row: it did not fit this window's width.", "工具列的其餘部分:這個視窗的寬度放不下。"},
     {"More",
      "更多"},
     {"Motion proxy from (M triangles)",
