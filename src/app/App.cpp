@@ -2338,7 +2338,14 @@ void App::dispatchEvent(const SDL_Event& event) {
     pressSpent_ = closePopupsOnPressOutside(e); // a press outside open menus and popups acts, not only closes them (Shell.cpp)
     if (e.type == SDL_EVENT_MOUSE_MOTION) ui::NotePointerPen(e.motion.which == SDL_PEN_MOUSEID);
     else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) ui::NotePointerPen(e.button.which == SDL_PEN_MOUSEID);
-    {
+    // Focus mode's key (Shift+Tab) is the app's, not ImGui's: forwarded, it would also move keyboard focus into an open pop-up's text field
+    // and a second press would navigate instead of bringing the panels back. In a text field it stays text navigation (onKey skips it there too).
+    const bool focusModeKey = e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_TAB && !ui::TextFieldFocused() &&
+                              [&] {
+                                  const Action* a = actions_.actionForChord(chordFromEvent(e.key.key, SDL_Keymod(e.key.mod)));
+                                  return a && a->id == "ui.focus_mode" && (!a->enabled || a->enabled());
+                              }();
+    if (!focusModeKey) {
         const MacCtrlClickGuard leftStaysLeft(e); // (Ctrl+click is no right click for ImGui either: MacCtrlClick.h)
         ImGui_ImplSDL3_ProcessEvent(&e);
     }

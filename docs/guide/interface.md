@@ -889,6 +889,7 @@ The choice saves itself for the next session, and each project keeps the backgro
   a game controller's [bound buttons](shortcuts.md#controller-buttons) work as usual; a note says the key for a moment. A job that runs in the background (Quad Remesh, Quick Remesh, Auto UV, a bake) shows its status line in a note at the top of the 3D view (Quad Remesh its percentage), then its result. Press the key again, <kbd>Esc</kbd> (when nothing else is using it) or
   <kbd>F11</kbd>, and the window and layout come back as they were. Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button to give it another key.
 - In the Classic layout, **Menus** in the title strip hides the palette bar; click it again to bring it back.
+- <kbd>Shift</kbd>+<kbd>Tab</kbd> (or **View > Hide all panels**) hides every shelf, tray and edge grabber at once and leaves the menu bar; a note says how to come back the first time. The same key, <kbd>Tab</kbd> or **View > Show all panels** brings them back exactly as they were, each shelf with its own folded state. It is never kept for the next start. Desktop only.
 - <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
 - **Edges**: every shelf, tray and the Library has a thin line on its edge toward the model, open or folded.
   Click (or tap) the line to open or close that panel; drag it to resize the panel, and it settles on its nearest size when you

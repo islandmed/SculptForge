@@ -70,6 +70,10 @@ struct UiLayout {
     std::map<std::string, std::string> brushIds;
     int shelfTiles = 1; // bottom shelf brush tiles: 0 small, 1 medium, 2 large (shell::bottomShelfSize)
     bool customize = false; // runtime only, never stored
+    // Focus mode (Shift+Tab, View > Hide all panels): every shelf, tray and edge grabber out of the way, the menu bar stays; the same key
+    // brings them back as they were (shelvesHidden and the trays are never touched). Runtime only: a new session never starts with it on.
+    bool focusMode = false;
+    bool focusHintSeen = false; // the one-time "Press Shift+Tab to bring the panels back" note was shown (saved only when true)
 };
 
 // One My Panel entry: a button (an action), a whole section of a palette or one control of one. Empty id = not an entry.

@@ -3070,6 +3070,7 @@ private:
     float edgeSize(int id) const;          // the size a drag on that edge works in (logical px)
     void setEdgeOpen(int id, bool open);   // opens or folds the panel an edge stands for
     void edgeDragTo(int id, float raw, bool release);
+    void setFocusMode(bool on);            // Shift+Tab / View > Hide all panels: every shelf, tray and edge out of sight, menu bar stays
     void setShelfHidden(int shelf, bool hidden); // one shelf on its own (shelvesHidden bit), any combination
     void drawShelfItem(int shelf, int index, const std::string& item, bool vertical);
     bool shelfItemShown(int shelf, const std::string& item) const;

@@ -1,0 +1,121 @@
+# Focus mode (a member's ask in #general: "hide the buttons that hide the shelves"): Shift+Tab, or View > Hide all panels, puts every
+# shelf, tray and edge line out of sight at once (the menu bar stays); the same key, Tab, or View > Show all panels brings
+# everything back exactly as it was, each shelf with its own folded state. Not saved: a new session never starts in it.
+run new_sphere subdivisions=3
+ui_scale 100
+wait_idle 30
+
+# A mixed state first: the right shelf folded (a hairline left on its edge), the others open.
+click "##edge.right"
+wait_idle 10
+expect_value shelves_hidden == 4
+wait_real 3
+hover_window 0.5 0.5
+wait_idle 20
+remember canvas_width cw0
+remember title_height th0
+remember right_tray rt0
+remember left_tray lt0
+remember toast_texts toasts0
+expect_value focus_mode == 0
+expect_value fold_chips == 1
+shot 01-before
+
+# Shift+Tab: no shelf, tray or grabber; the canvas takes the room; the menu bar stays; the once-only note says how to come back.
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+expect_value checked@ui.focus_mode == 1
+expect_value fold_chips == 0
+expect_value grabbers_shown == 0
+expect_value title_height == $th0
+expect_value shelves_hidden == 4
+expect_value focus_hint_seen == 1
+expect_value toast_texts > $toasts0
+remember toast_texts toasts1
+shot 02-focus
+
+# The pointer on every edge brings no edge line back.
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 40
+expect_value grabbers_shown == 0
+hover_window 0.5 0.5
+wait_idle 10
+
+# Sculpting still works, undo too.
+stroke 0.45 0.5 0.55 0.5
+expect_value can_undo == 1
+key ctrl+z
+
+# Shift+Tab again: everything as it was (the right shelf is still folded, the other panels back).
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+expect_value shelves_hidden == 4
+expect_value canvas_width == $cw0
+expect_value right_tray == $rt0
+expect_value left_tray == $lt0
+expect_value fold_chips == 1
+shot 03-back
+
+# The note is once only.
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+expect_value toast_texts == $toasts1
+# Tab brings the panels back too (the key that always did it).
+key tab
+wait_idle 20
+expect_value focus_mode == 0
+expect_value shelves_hidden == 4
+expect_value canvas_width == $cw0
+
+# The menu route, with the menu bar still there in focus mode: View > Hide all panels, View > Show all panels.
+click "View##menu.view"
+click "Hide all panels##ui.focus_mode"
+wait_idle 20
+expect_value focus_mode == 1
+expect_value fold_chips == 0
+wait_idle 10
+shot 04-menu    # (the menu stays open: Show all panels is right there)
+click "Show all panels##ui.focus_mode_off"
+wait_idle 20
+expect_value focus_mode == 0
+expect_value shelves_hidden == 4
+expect_value canvas_width == $cw0
+expect_value fold_chips == 1
+
+# No key clash: nothing else claims Shift+Tab.
+expect_value shortcut_conflicts == 0
+
+key escape
+hover_window 0.5 0.5
+wait_idle 10
+
+# Every input style keeps Shift+Tab for it (no clash with Classic sculpting, Blender or Maya keys) and it still toggles.
+input_style classic
+expect_value shortcut_conflicts == 0
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+input_style blender
+expect_value shortcut_conflicts == 0
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+input_style maya
+expect_value shortcut_conflicts == 0
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+input_style sculptforge

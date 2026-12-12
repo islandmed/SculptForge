@@ -39,6 +39,8 @@ const std::vector<std::string>& beginnerSculptSections() {
 // What belongs to the person, not to a Bench: it follows them from Bench to Bench.
 void keepPersonalLayout(UiLayout& l, const UiLayout& keep) {
     l.shelvesVisible = keep.shelvesVisible;
+    l.focusMode = keep.focusMode;
+    l.focusHintSeen = keep.focusHintSeen;
     l.paletteBarVisible = keep.paletteBarVisible;
     l.leftHanded = keep.leftHanded;
     l.leftTrayWidth = keep.leftTrayWidth;

@@ -1,0 +1,24 @@
+# Focus mode in the Classic layout: Shift+Tab hides every shelf, tray and edge and brings them back as they were.
+run new_sphere subdivisions=3
+run ui_look look=classic layout=classic
+ui_scale 100
+wait_idle 30
+remember canvas_width cw0
+remember right_tray rt0
+remember left_tray lt0
+remember shelves_hidden sh0
+shot 01-before
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+expect_value fold_chips == 0
+shot 02-focus
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+expect_value canvas_width == $cw0
+expect_value right_tray == $rt0
+expect_value left_tray == $lt0
+expect_value shelves_hidden == $sh0
+shot 03-back
+expect_value shortcut_conflicts == 0

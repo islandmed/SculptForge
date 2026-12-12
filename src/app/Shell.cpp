@@ -945,6 +945,10 @@ void App::registerShellActions() {
          [this] {
              // Over a shelf: that shelf alone goes, in any combination with the others. Over the line where one went: that
              // shelf comes back. Anywhere else: what shelf-by-shelf presses hid comes back, else everything hides (as before).
+             if (layout_.focusMode) { // (Tab in a clean workspace: the panels come back, as the one key that always did)
+                 setFocusMode(false);
+                 return;
+             }
              const ImVec2 m = ImGui::GetIO().MousePos;
              const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
              static const int kShelfEdges[] = {kEdgeTopShelf, kEdgeLeftShelf, kEdgeRightShelf, kEdgeBottomShelf};
@@ -970,6 +974,14 @@ void App::registerShellActions() {
              updateCameraAspect();
          },
          [this] { return layout_.shelvesVisible; }, nullptr});
+    // Focus mode: every shelf, tray and edge grabber out of sight at once, the menu bar stays; the same key (or View > Show all panels)
+    // brings them all back as they were (each shelf's own folded state is never touched). Desktop only; a new session never starts in it.
+    add({"ui.focus_mode", "Hide all panels", ICON_LC_MAXIMIZE,
+         "Hide every shelf, tray and edge grabber for a clean workspace; the menu bar stays. The same key (or View > Show all panels) brings them back as they were.",
+         "Render", "Shift+Tab", "", [this] { setFocusMode(!layout_.focusMode); }, [this] { return layout_.focusMode; },
+         [this] { return !touchLayout(); }});
+    add({"ui.focus_mode_off", "Show all panels", ICON_LC_MAXIMIZE, "Bring every shelf, tray and edge grabber back as they were (Shift+Tab does the same).",
+         "Render", "", "", [this] { setFocusMode(false); }, nullptr, [this] { return layout_.focusMode; }});
     // Each shelf on its own (Preferences > Saving & Layouts, the tabs on the canvas edge): any combination, saved with the layout.
     {
         static const char* const kNames[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
@@ -1420,6 +1432,7 @@ bool App::openTrayHolding(const std::string& id) {
 }
 
 bool App::paletteInShownTray(const std::string& id) const {
+    if (!shell_.shelves) return false; // (every tray hidden, as in focus mode: the menu opens the palette in its drop-down, the way back stays reachable)
     return std::count(layout_.leftTray.begin(), layout_.leftTray.end(), id) ||
            ((!shell_.narrow || (layout_.rightTrayPeek && !layout_.leftTrayOpen)) &&
             std::count(layout_.rightTray.begin(), layout_.rightTray.end(), id));
@@ -3504,6 +3517,25 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     else if (open) // (an open tray's own edge; folded, its dotted line on the model's edge is the handle: no second grip beside it, artist-qa 12-11)
         dots(false);
     ImGui::End();
+}
+
+// Focus mode (ui.focus_mode): the shell draws no shelf, tray or grabber while layout_.focusMode is on (ShellGeometry: shelves = false);
+// shelvesHidden, the trays and every shelf's own state stay as they were, so leaving puts everything back exactly.
+void App::setFocusMode(bool on) {
+    if (on == layout_.focusMode) return;
+    layout_.focusMode = on;
+    updateCameraAspect();
+    if (on && !layout_.focusHintSeen) { // once: say how to get the panels back (the menu bar and View > Show all panels stay too)
+        layout_.focusHintSeen = true;
+        std::string key = "Shift+Tab";
+        const std::vector<Chord> chords = parseChords(actions_.shortcutText("ui.focus_mode"));
+        if (!chords.empty()) key = chordText(chords.front());
+        std::string hint = tr("Press %s to bring the panels back");
+        if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
+        toastInViewport(hint, 2.5);
+        noteLayoutChanged();
+    }
+    redrawIn(0.0);
 }
 
 void App::setShelfHidden(int shelf, bool hidden) {

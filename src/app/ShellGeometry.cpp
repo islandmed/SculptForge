@@ -204,7 +204,7 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     const float windowW = m.windowW > 0.0f ? m.windowW : W;
     const float logicalW = s > 0.0f ? windowW / s : windowW;
     g.narrow = logicalW < kNarrowWidth;
-    g.shelves = l.shelvesVisible;
+    g.shelves = l.shelvesVisible && !l.focusMode;
 
     const float inset = std::clamp(topInset, 0.0f, H * 0.25f);
     g.notchBand = {0, 0, W, inset};
