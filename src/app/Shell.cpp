@@ -3728,6 +3728,14 @@ void App::drawEdges() {
     ImGuiIO& io = ImGui::GetIO();
     const bool touch = touchLayout();
     computeEdges(shell_, layout_, edgeMetrics());
+    // The one-time bubbles sit beside a line, centred on it; the corner gizmo (its disc and the view's name under it) may lie in their way
+    // (a fresh phone: the cue covered "Front view"): the bubble slides along the line's side to clear it, its arrow still on the line.
+    const CanvasRect gizmo = edgeMetrics().avoid[0];
+    auto clearOfGizmo = [&gizmo, s](float bx, float bw, float by, float bh, float lineY) {
+        if (gizmo.w > 0.0f && gizmo.h > 0.0f && bx < gizmo.x + gizmo.w && bx + bw > gizmo.x && by < gizmo.y + gizmo.h && by + bh > gizmo.y)
+            by = lineY >= gizmo.y + 0.5f * gizmo.h ? gizmo.y + gizmo.h + 4.0f * s : gizmo.y - bh - 4.0f * s; // (the line below it: under it; above it: over it)
+        return by;
+    };
     if (edgeDrag_.id >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
         edgeDrag_ = {}; // (its edge went away under it: a sheet opened, Clean view)
     { // a side shelf that comes out over the canvas (a narrow touch window) goes above the History strip, once, when it appears
@@ -3860,12 +3868,14 @@ void App::drawEdges() {
                 const ImVec2 ts = ImGui::CalcTextSize(text);
                 const bool onLeft = e.side == 0;
                 const float bw = ts.x + 2.0f * pad, bh = ts.y + 1.5f * pad, my = e.line.y + e.line.h * 0.5f;
-                const float bx = onLeft ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw, by = my - bh * 0.5f;
+                const float bx = onLeft ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw;
+                const float by = clearOfGizmo(bx, bw, my - bh * 0.5f, bh, my);
+                const float ay = std::clamp(my, by + 7.0f * s, by + bh - 7.0f * s); // (the arrow stays on the bubble's side, pointing along to the line)
                 ImDrawList* fg = ImGui::GetForegroundDrawList();
                 const ImU32 bc = theme::u32(theme::accent);
                 fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bc, theme::rounding(6.0f * s));
                 const float tx = onLeft ? bx : bx + bw, dx = onLeft ? -7.0f * s : 7.0f * s;
-                fg->AddTriangleFilled(ImVec2(tx, my - 5.0f * s), ImVec2(tx, my + 5.0f * s), ImVec2(tx + dx, my), bc);
+                fg->AddTriangleFilled(ImVec2(tx, ay - 5.0f * s), ImVec2(tx, ay + 5.0f * s), ImVec2(tx + dx, ay), bc);
                 fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
             }
         }
@@ -3883,7 +3893,8 @@ void App::drawEdges() {
                 const float pad = 8.0f * s;
                 const ImVec2 ts = ImGui::CalcTextSize(text);
                 const float bw = std::min(ts.x + 2.0f * pad, std::max(io.DisplaySize.x - e.hit.x - 16.0f * s, 80.0f * s)), bh = ts.y + 1.5f * pad;
-                const float bx = e.side == 0 ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw, by = e.line.y + e.line.h * 0.5f - bh * 0.5f;
+                const float bx = e.side == 0 ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw;
+                const float lineY = e.line.y + e.line.h * 0.5f, by = clearOfGizmo(bx, bw, lineY - bh * 0.5f, bh, lineY);
                 ImDrawList* fg = ImGui::GetForegroundDrawList();
                 fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), theme::u32(theme::accent), theme::rounding(6.0f * s));
                 fg->PushClipRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), true);
