@@ -344,7 +344,11 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
     const bool libTop = libH > 0.0f && !l.libraryBottom, libBottom = libH > 0.0f && l.libraryBottom;
     // Splits [from, to] into the shelf's half and the drawer's half (`shelfFirst`: the shelf's is the one nearer `from`).
     const float halfGapMin = edgeHalfGapMin(s), halfGap = std::max(kEdgeHalfGap * s, halfGapMin);
-    auto halves = [&](float from, float to, bool shelfFirst, float& s0, float& s1, float& d0, float& d1) {
+    auto halves = [&](float from, float to, bool shelfFirst, bool both, float& s0, float& s1, float& d0, float& d1) {
+        if (!both) { // (alone on its edge: the whole of it, whichever it is)
+            s0 = d0 = from, s1 = d1 = to;
+            return;
+        }
         const float mid = 0.5f * (from + to), gp = std::clamp(to - from - 2.0f * minHalf, halfGapMin, halfGap); // (short: the gap gives way, never under halfGapMin)
         const float a0 = from, a1 = mid - 0.5f * gp, b0 = mid + 0.5f * gp, b1 = to;
         if (shelfFirst) s0 = a0, s1 = a1, d0 = b0, d1 = b1;
@@ -379,7 +383,7 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
         float y0 = lo, y1 = lo;
         spanClear(lo, hi, blocked, need, y0, y1);
         float s0, s1, d0, d1;
-        halves(y0, y1, true, s0, s1, d0, d1);
+        halves(y0, y1, true, shelfHas && trayHas, s0, s1, d0, d1);
         const float out = shelfOpen ? a / 3.0f : 0.0f; // (an open shelf's padding takes a third of the zone: the model keeps the rest)
         auto put = [&](int id, float from, float to, bool present, bool open) {
             EdgeSlot& e = g.edge[id];
@@ -387,6 +391,19 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
             e.present = true, e.open = open, e.side = onLeft ? 0 : 1;
             e.line = {onLeft ? x : x - rw, from, rw, to - from};
             e.hit = {onLeft ? x - out : x - a + out, from, a, to - from};
+            // (a short model: the History strip may lie beside the line; the zone stops short of it, the rest goes outward)
+            for (const bool topBand : {true, false}) {
+                const float b0 = topBand ? em.topBand0 : em.bottomBand0, b1 = topBand ? em.topBand1 : em.bottomBand1;
+                if (!(b1 > b0) || b1 <= from || b0 >= to) continue;
+                const float sx0 = em.bandX1 > em.bandX0 ? em.bandX0 : c.x, sx1 = em.bandX1 > em.bandX0 ? em.bandX1 : c.x + c.w;
+                if (onLeft && e.hit.x + e.hit.w > sx0 && e.hit.x < sx1) {
+                    const float end = std::max(x + 1.0f, sx0 - 1.0f), start = std::max(0.0f, std::min(e.hit.x, end - a));
+                    e.hit.x = start, e.hit.w = end - start;
+                } else if (!onLeft && e.hit.x < sx1 && e.hit.x + e.hit.w > sx0) {
+                    const float start = std::min(x - 1.0f, sx1 + 1.0f), end = std::min(W, std::max(e.hit.x + e.hit.w, start + a));
+                    e.hit.x = start, e.hit.w = end - start;
+                }
+            }
         };
         put(shelfId, s0, s1, shelfHas, shelfOpen);
         put(trayId, d0, d1, trayHas, trayOpen);
@@ -418,21 +435,24 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
         float x0 = lo, x1 = lo;
         spanClear(lo, hi, blocked, 2.0f * minHalf + halfGapMin, x0, x1);
         float s0, s1, d0, d1;
-        halves(x0, x1, !l.leftHanded, s0, s1, d0, d1);
+        halves(x0, x1, !l.leftHanded, shelfHas && libHere, s0, s1, d0, d1);
         // The edge: the canvas's, or the open Library's when it lives here (the shelf and the Library share it then, artist-qa 12-11:
         // a shelf line on the Library's tab row took its presses). A History strip lying along it: the line goes past the strip
         // (it takes its own presses), or, on the open Library's edge, the zone stays out of it.
         float y = top ? std::max(c.y, yMin) : std::min(c.y + c.h, yMax);
         if (libOpenHere) y = top ? c.y + libH : c.y + c.h - libH;
         float outD = shelfOpen || libOpenHere ? a / 3.0f : 0.0f, inD = a - outD; // (zone depth past the edge, and into the model)
+        // The History strip along this edge: the line stays put; the zone goes around the Timeline tab (narrow), or stops short of a
+        // strip across the model (ebarranco 12-12: the line moved past the strip floated over the model, half wide).
         const float b0 = top ? em.topBand0 : em.bottomBand0, b1 = top ? em.topBand1 : em.bottomBand1;
+        float cut0 = 0.0f, cut1 = 0.0f; // (across: the tab's stretch, kept out of the zone)
         if (b1 > b0 && (top ? b0 < y + a : b1 > y - a)) {
-            if (libOpenHere) {
+            const bool narrow = em.bandX1 > em.bandX0 && em.bandX1 - em.bandX0 < 0.5f * (x1 - x0);
+            if (narrow && !libOpenHere)
+                cut0 = em.bandX0 - gap, cut1 = em.bandX1 + gap;
+            else {
                 inD = std::max(1.0f, top ? b0 - y - 1.0f : y - b1 - 1.0f);
                 outD = std::max(outD, a - inD);
-            } else {
-                y = top ? b1 + 2.0f * s : b0 - 2.0f * s;
-                outD = 0.0f, inD = a;
             }
         }
         auto put = [&](int id, float from, float to, bool open) {
@@ -440,7 +460,20 @@ void computeEdges(ShellGeometry& g, const UiLayout& l, const EdgeMetrics& em) {
             EdgeSlot& e = g.edge[id];
             e.present = true, e.open = open, e.side = top ? 2 : 3;
             e.line = {from, top ? y : y - rw, to - from, rw};
-            e.hit = {from, top ? y - outD : y - inD, to - from, outD + inD};
+            float h0 = from, h1 = to, iD = inD, oD = outD; // (the zone: the line's stretch, less the tab's; the longer piece)
+            if (cut1 > cut0 && cut0 < to && cut1 > from) {
+                const float left = cut0 - from, right = to - cut1;
+                if (std::max(left, right) >= minHalf) {
+                    if (left >= right) h1 = cut0;
+                    else h0 = cut1;
+                } else { // (no room beside it: short of it instead)
+                    iD = std::max(1.0f, top ? b0 - y - 1.0f : y - b1 - 1.0f);
+                    oD = std::max(oD, a - iD);
+                }
+            }
+            float z0 = top ? y - oD : y - iD, z1 = top ? y + iD : y + oD;
+            z0 = std::max(z0, 0.0f), z1 = std::min(z1, H); // (on screen)
+            e.hit = {h0, z0, h1 - h0, z1 - z0};
         };
         if (shelfHas) put(shelfId, s0, s1, shelfOpen);
         if (libHere) put(kEdgeLibrary, d0, d1, libOpenHere);
