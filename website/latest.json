@@ -1,19 +1,17 @@
 {
-  "version": "0.16.7",
+  "version": "0.16.8",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Smooth is as strong on a dense mesh as on a light one",
-    "Boolean: an inserted piece stays exact, and Frame leaves the other cutters out",
-    "On macOS with a drawing tablet plugged in, clicks work right after the app opens",
-    "Insert on the model can mask the original and leave the new piece free",
-    "A custom brush's shelf tile stays the clay ball after a first stroke with an image alpha"
+    "One edge for every panel: click it to open or close, drag it to resize",
+    "The menu size follows your screen by itself",
+    "A custom brush you tuned no longer resets when you open an older project",
+    "The Sculpt Timeline no longer draws over a floating window"
   ],
   "support": {
     "founding": {
       "taken": 28,
       "limit": 100
-    },
-    "member_requests_this_release": 2
+    }
   }
 }
