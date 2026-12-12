@@ -16,6 +16,9 @@ line: On iPad held sideways, leaving the app and coming back could leave the pic
 action: guide:welcome.md
 ```
 
+- **iPad**: after you leave the app and come back, it fills the whole screen again; before, it could be drawn too
+  narrow and cut off at the bottom, with black on the right.
+
 ## Version 0.16.11
 
 ```features
