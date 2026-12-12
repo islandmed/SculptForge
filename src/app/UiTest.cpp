@@ -1634,6 +1634,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "last_dab_x") return app_.lastDabScreen_.x;
     if (name == "last_dab_y") return app_.lastDabScreen_.y;
     if (name == "eyedropper_armed") return app_.eyedropperArmed_ ? 1.0 : 0.0; // the Color shelf's Eyedropper button
+    if (name == "eyedropper_dragging") return app_.drag_ == App::Drag::Eyedropper ? 1.0 : 0.0; // the press-drag is live (the loupe shows)
     if (name == "recent_colors") return double(app_.recentColors_.size()); // the left shelf's recent colours
     if (name == "paint_r") return std::round(255.0f * linearToSrgb(app_.doc_.paintColor).x);
     if (name == "gizmo_mode") return double(int(app_.gizmo_.mode));

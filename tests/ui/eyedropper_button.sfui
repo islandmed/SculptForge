@@ -48,4 +48,14 @@ mouse_move 0.50 0.50
 click_here
 expect_value paint_r == 200
 expect_value eyedropper_armed == 0
+expect_value eyedropper_armed == 0
+
+# A press-drag (a finger): the colour follows it and letting go on the model takes it (more in eyedropper_touch_ipad).
+run set_color color=1e3cc8
+click "Eyedropper##color.eyedropper"
+mouse_move 0.50 0.50 # (the pointer leaves the shelf a frame before the finger lands)
+wait 0.2
+touch_drag_at 0.30 0.20 0.41 0.52
+expect_value paint_r == 200
+expect_value eyedropper_armed == 0
 shot eyedropper

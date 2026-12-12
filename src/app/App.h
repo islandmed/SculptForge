@@ -263,7 +263,7 @@ public:
 private:
     enum class Drag { None, Stroke, Orbit, Pan, Zoom, Roll, MaskCanvas, PartClick, Select, Gizmo, Guide, Sculptable, ForgeSphere, Insert, Capture,
                       AirStroke, UvTool, SizeScrub, QuickRemesh, RefreshTopology, Gradient, Stencil, Tube, Reference,
-                      NavWidget }; // AirStroke: a stroke begun off the model, waiting to reach it (#62); NavWidget: a press on the orientation widget, a click until it moves
+                      NavWidget, Eyedropper }; // Eyedropper: the armed Eyedropper's press-drag, live until let go; AirStroke: a stroke begun off the model, waiting to reach it (#62); NavWidget: a press on the orientation widget, a click until it moves
 
     void handleEvent(const SDL_Event& e); // the pen's mouse events first (penMouseEvents), then dispatchEvent
     void dispatchEvent(const SDL_Event& e);
@@ -1646,9 +1646,19 @@ private:
     void saveHdriPrefs() const;
     std::string hdriNote_; // why the last Add HDRI... was refused, shown under the Environment list until the next pick
     void paintAt(const DabParams& p);
-    bool pickColorUnderCursor(); // true when it took a colour (or a Face group)
+    bool pickColorUnderCursor(bool live = false); // true when it took a colour (or a Face group); live: a drag's preview, no status or toast
     bool eyedropperArmed_ = false; // the Eyedropper button: the next press on the canvas picks there (touch, pen, mouse), then it disarms
     void setEyedropper(bool on);
+    // The Eyedropper's press-drag: the colour under the pointer shows live (swatch + a loupe above the finger), letting go
+    // commits it; Esc, or letting go off the model, puts the previous colour back (PanelVertexPaint.cpp).
+    glm::vec3 eyedropperPrevColor_{1.0f};
+    BrushMaterial eyedropperPrevMaterial_;
+    bool eyedropperLive_ = false; // the pointer is over a Part: the loupe shows its colour
+    void eyedropperPress(float x, float y);
+    void eyedropperMove();
+    void eyedropperRelease();
+    void eyedropperCancel();
+    void drawEyedropperLoupe();
     // First paint stroke on a mesh without vertex paint: undo swaps this paint stack (no colours) back in, so the
     // attribute goes away again.
     std::unique_ptr<PaintStackUndo> paintSnapshot_;

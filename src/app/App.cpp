@@ -2740,7 +2740,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (button == SDL_BUTTON_LEFT) {
         if (cornerGizmoMouseDown(x, y)) return; // the axis gizmo's ends snap to a side view (#43); the orientation widget (CornerGizmo.cpp)
         if (eyedropperArmed_) { // the Eyedropper button: this press picks (a miss keeps it armed), the brush stays as it was
-            eyedropperArmed_ = !pickColorUnderCursor();
+            eyedropperPress(x, y); // a press-drag: the colour shows live, letting go commits it
             rightClick_.pending = false;
             return;
         }
@@ -3018,6 +3018,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         break;
     case Drag::Tube: tubeDragTo(x, y); break;
     case Drag::AirStroke: airStrokeTo(x, y); break;
+    case Drag::Eyedropper: eyedropperMove(); break;
     case Drag::QuickRemesh: break; // (remeshes when let go)
     case Drag::RefreshTopology: refreshTopologyTo(x, y); break; // (the drag key held, on the model: PanelRetopo.cpp)
     case Drag::SizeScrub:
@@ -3229,6 +3230,7 @@ void App::onMouseUp() {
     orbitPivotPicked_ = false;
     orbitPivot_.reset();
     panFromAlt_ = false;
+    if (drag_ == Drag::Eyedropper) eyedropperRelease(); // commits the colour under the pointer
     if (drag_ == Drag::NavWidget) navWidgetRelease(); // the orientation widget: a click (turn there) or a double-click (frame)
     if (drag_ == Drag::Select) selectionMouseUp();
     if (drag_ == Drag::QuickRemesh) quickRemesh(RemeshTrigger::Quick);
@@ -3355,6 +3357,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         return;
     }
     if (key == SDLK_ESCAPE && eyedropperArmed_) { // the Eyedropper off
+        eyedropperCancel();
         eyedropperArmed_ = false;
         status_ = "Eyedropper off";
         return;
@@ -4765,8 +4768,10 @@ void App::drawUi() {
         (!gradient_.armed || ctrlDown(inputMods()) || (inputMods() & SDL_KMOD_SHIFT)) && // (nor while a Line Gradient takes the drags)
         aiLinkStateValue() != 2 && aiLinkStateValue() != 4 && // (nor over a live-mode question: it is drawn above windows)
         (!ringOff || drag_ == Drag::Stroke || ctrlDown(inputMods())) &&
-        (drag_ == Drag::Stroke || !overViewNavigator(mouse.x, mouse.y))) // (nor over the corner axes: a click there navigates)
+        (drag_ == Drag::Stroke || !overViewNavigator(mouse.x, mouse.y)) && // (nor over the corner axes: a click there navigates)
+        drag_ != Drag::Eyedropper) // (the loupe is the cursor then)
         drawBrushCursor(), brushRingDrawn_ = true;
+    drawEyedropperLoupe();
     drawSizeSliderRing(); // a Size slider dragging (Precision.cpp)
     drawSelectionOverlay();
     drawBrushLibraryPopups();
