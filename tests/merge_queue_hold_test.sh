@@ -53,14 +53,15 @@ on_main() { git -C "$S/origin.git" cat-file -e "main:$1" 2>/dev/null; }
 # 1. hold-main free: taken for the CI window, the fake site push is refused, the batch lands, the hold is lifted
 stage one success
 [ $rc = 0 ] && on_main one.txt || { cat "$S/out" >&2; fail "the batch did not land (a site push moved main under it?)"; }
-[ "$(cat "$Q/held")" = held ] || fail "the site push during the CI window found main free: $(cat "$Q/held")"
+held_always() { [ -s "$Q/held" ] && ! grep -qv '^held$' "$Q/held"; } # (every `run view` call sees the hold: the status polls and the T0 note's jobs read)
+held_always || fail "the site push during the CI window found main free: $(cat "$Q/held")"
 [ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main is left after the landing: $(cat "$SF_HOLD_MAIN")"
 
 # 2. red CI: nothing lands and the hold is lifted all the same
 stage two failure
 [ $rc != 0 ] || fail "a red CI landed"
 on_main two.txt && fail "a red batch is on main"
-[ "$(cat "$Q/held")" = held ] || fail "main was not held during the red run"
+held_always || fail "main was not held during the red run"
 [ ! -e "$SF_HOLD_MAIN" ] || fail "hold-main is left after a red landing: $(cat "$SF_HOLD_MAIN")"
 
 # 3. a hold someone else set (release.sh --stage, by hand): kept byte for byte, before and after a landing that goes through
