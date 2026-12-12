@@ -2222,6 +2222,7 @@ ShellMetrics App::shellMetrics() const {
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
+        if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         return m;
     }
@@ -2230,6 +2231,7 @@ ShellMetrics App::shellMetrics() const {
     m.benchBarH = benchBarHeight();
     m.bottomInset = homeIndicatorInset();
     m.overlaySides = touchLayout();
+    if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
     if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers

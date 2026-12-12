@@ -288,8 +288,15 @@ ShellGeometry computeShell(const UiLayout& l, float W, float H, float s, float t
     g.leftShelf = {left, y0, leftW, y1 - y0};
     g.rightShelf = {right - rightW, y0, rightW, y1 - y0};
     g.overlaySides = m.overlaySides && g.narrow;
-    if (g.overlaySides) g.canvas = {left, y0, std::max(1.0f, span), std::max(1.0f, y1 - y0)}; // (the shelves lie over it)
-    else g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
+    if (g.overlaySides) {
+        g.canvas = {left, y0, std::max(1.0f, span), std::max(1.0f, y1 - y0)}; // (the shelves lie over it)
+        if (m.libraryH > 0.0f) // the open Library lies over the 3D view too: the side shelves start below it (or end above it), not under it
+            for (CanvasRect* r : {&g.leftShelf, &g.rightShelf}) {
+                const float lib = std::min(m.libraryH, 0.5f * r->h);
+                if (!l.libraryBottom) r->y += lib;
+                r->h = std::max(r->h - lib, 1.0f);
+            }
+    } else g.canvas = {left + leftW, y0, std::max(1.0f, span - leftW - rightW), std::max(1.0f, y1 - y0)};
 
     if (g.shelves && !l.customize) { // a tab on the canvas edge for each shelf Tab hid (not for an emptied one)
         const std::vector<std::string>* lists[4] = {&l.topShelf, &l.leftShelf, &l.rightShelf, &l.bottomShelf};

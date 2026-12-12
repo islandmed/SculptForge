@@ -164,6 +164,7 @@ struct ShellMetrics {
     float rightDividerW = 0.0f; // > 0: the right tray's divider is this wide (the tray's handle on a wide touch layout: kTouchDividerW), else dividerW
     float bottomInset = 0.0f; // window px the system keeps at the bottom (the iPad's home indicator): the shell ends above it
     float windowH = 0.0f; // (internal) the same for the height: a bottom sheet's room follows the window
+    float libraryH = 0.0f; // window px of the open Library strip: side shelves that overlay the 3D view start below it (or end above it)
 };
 ShellMetrics sculptForgeMetrics(float gap); // the SculptForge layout: menus in the status bar, a one-row tool shelf
 

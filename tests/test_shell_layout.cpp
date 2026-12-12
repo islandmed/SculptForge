@@ -877,6 +877,37 @@ TEST(shell_side_shelves_overlay_the_canvas_on_a_narrow_touch_window) {
     CHECK(!computeShell(standardLayout(), 2360, 1640, 1.0f, 0.0f, wide).overlaySides); // (a wide window docks its shelves)
 }
 
+// artist-qa 12-11: on a phone the open Library strip covered the tops of the open side shelf and the rail. With the strip's height in the
+// metrics the shelves start below it (or end above it when the Library is at the bottom); a window that docks its shelves is unchanged.
+TEST(shell_overlaid_side_shelves_clear_the_open_library_strip) {
+    struct Win { float w, h, s; };
+    for (const Win& w : {Win{1080, 2400, 3.0f}, Win{2400, 1080, 3.0f}})
+        for (const bool bottom : {false, true})
+            for (const bool lefty : {false, true}) {
+                UiLayout l = standardLayout();
+                l.leftHanded = lefty;
+                l.libraryBottom = bottom;
+                ShellMetrics m;
+                m.overlaySides = true;
+                const ShellGeometry none = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                m.libraryH = 160.0f * w.s * 0.5f;
+                const ShellGeometry g = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                CHECK(g.overlaySides && g.leftShelf.w > 0.0f && g.rightShelf.w > 0.0f);
+                for (const CanvasRect* r : {&g.leftShelf, &g.rightShelf}) {
+                    if (bottom) CHECK(r->y + r->h <= g.canvas.y + g.canvas.h - m.libraryH + 0.01f); // (the strip is under them)
+                    else CHECK(r->y >= g.canvas.y + m.libraryH - 0.01f);                            // (the strip is over the canvas's top)
+                    CHECK(r->h > 0.0f);
+                }
+                CHECK(near(g.canvas.y, none.canvas.y) && near(g.canvas.h, none.canvas.h)); // (the 3D view itself does not move)
+                m.libraryH = 0.0f; // closed: as before
+                CHECK(near(computeShell(l, w.w, w.h, w.s, 0.0f, m).leftShelf.y, none.leftShelf.y));
+            }
+    UiLayout d = standardLayout();
+    ShellMetrics docked; // a desktop docks the shelves beside the view: the Library strip is over the view only
+    docked.libraryH = 200.0f;
+    CHECK(near(computeShell(d, 1920, 1080, 1.0f, 0.0f, docked).leftShelf.y, computeShell(d, 1920, 1080, 1.0f).leftShelf.y));
+}
+
 // artist-qa 12-10: on a phone the folded right rail's pill sat under the tray's pill and the rail could never come back. Every pill and tab
 // on a window has a place of its own (no two rectangles intersect), at the sizes of a 360x800, 412x915 and 390x844 phone, an 820x1180
 // tablet held upright, and a desktop, both ways up, with the rail folded and shown, the tray folded.
