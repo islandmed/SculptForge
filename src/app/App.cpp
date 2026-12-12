@@ -5212,8 +5212,10 @@ bool App::beginPanel(const char* name, bool* open, float width) {
     width = std::min(width, std::max(100.0f, vp->WorkSize.x - 2 * margin)); // (a phone: never wider than the screen)
     // Never over the bars below the canvas (the brush shelf, the timeline): the panel ends at the canvas and scrolls.
     const CanvasRect canvas = wholeCanvasRect();
-    const float bottom = std::min(vp->WorkPos.y + vp->WorkSize.y, vp->Pos.y + canvas.y + canvas.h) - margin;
     const float top = std::max(vp->WorkPos.y, vp->Pos.y + canvas.y) + margin; // (nor over the menu and top bars)
+    // (a squeezed canvas, a touch window at a big scale: never less than 60% of the screen, or the panel's own controls scroll away)
+    const float bottom = std::min(vp->WorkPos.y + vp->WorkSize.y,
+                                  std::max(vp->Pos.y + canvas.y + canvas.h, top + 0.6f * vp->WorkSize.y)) - margin;
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0), ImVec2(width, std::max(100.0f, bottom - top)));
     const bool visible = ImGui::Begin(name, open, ImGuiWindowFlags_AlwaysAutoResize);
     const ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
