@@ -1,6 +1,7 @@
 # Tests over the 20 s budget (tools/test/run.py, docs/testing-flow.md), measured on the PC (RTX 3060, WSL, ctest -j10,
 # full suite, 2026-11-04). A listed test passes up to 1.5x its seconds here; an unlisted one over 20 s fails the run.
 # Make it fast (wait on events, a smaller mesh or texture, split it) or label it nightly, then delete its line.
+# A unit case of sculptforge_tests is listed as "sculptforge_tests: <case>"; splitting a sweep over several cases (one process each) counts.
 # name                                                          seconds  plan
 ui_uv_editor                                                       40  packs < 1 s now (fix/uv-pack-speed); left: the lion's Least Stretch unwrap (10 s, line 30) and UI steps: a smaller model for T1, the lion nightly
 marks                                                              21  the whole tree incl. binaries since fix/marks-normalize (19-20 s on the laptop): cache results by file hash like check_marks_media, or scan only changed files in T0
