@@ -108,11 +108,20 @@ struct Settings {
     bool studioLight = true;
     bool openInEditor = false;
     bool matchView = true;     // the size follows the viewport's shape (height from width)
+    // Eevee through the user's own Blender (ai/RenderBlender.h): the program the user confirmed and its fingerprint, and
+    // the last choices in the Render window. backend is "hydra" or "eevee".
+    std::string blender;
+    std::string blenderSha256;
+    std::string backend = "hydra";
+    std::string look = "studio"; // studio | rim | outdoor
+    int frames = 36;             // turntable frames (2-120)
 
     static Settings load(const std::string& path);
     bool save(const std::string& path) const;
     // The helper is set and its file is the one the user confirmed.
     bool helperTrusted() const;
+    // The same for Blender: set, and its file is the one the user confirmed.
+    bool blenderTrusted() const;
 };
 std::string defaultSettingsPath();
 std::string defaultRendersDir(); // ~/Pictures/SculptForge Renders (the platform's pictures folder), else <data>/Renders
@@ -151,10 +160,19 @@ private:
 
 // Copies a finished still into `dir` as "<name>_0001.<ext>" (the first free number). Returns the new path, "" + error.
 std::string keepRender(const std::string& image, const std::string& dir, const std::string& name, std::string& error);
+// The same for an image already read into memory (the Eevee still: read once, safely, then written; never re-opened by path).
+std::string keepRenderBytes(const std::string& bytes, const std::string& ext, const std::string& dir, const std::string& name,
+                            std::string& error);
+// A fresh job folder under jobRoot() (0700; the newest few older ones are kept, the rest deleted). "" + `error` when it can't.
+std::string makeJobFolder(std::string& error);
+// Writes `bytes` to `path` (parents created); false when it can't.
+bool writeFileBytes(const std::string& path, const std::string& bytes);
 
 // render_bridge and render_bridge_renderers for sculptforge-cli: renders in the foreground with the saved settings,
 // from framedView of the visible Parts. `overrideHelper` is --render-helper PATH (the user's choice for that run, no
-// confirmation needed); "" = the helper confirmed in the app.
-void registerCommands(CommandRegistry& registry, std::function<Settings()> settings, std::string overrideHelper = {});
+// confirmation needed); "" = the helper confirmed in the app. backend=eevee goes through Blender (ai/RenderBlender.h),
+// `overrideBlender` being --blender PATH likewise.
+void registerCommands(CommandRegistry& registry, std::function<Settings()> settings, std::string overrideHelper = {},
+                      std::string overrideBlender = {});
 
 } // namespace sf::renderbridge
