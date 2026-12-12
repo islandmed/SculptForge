@@ -185,6 +185,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 |---|---|---|
 | Clean view | <kbd>Shift</kbd>+<kbd>F11</kbd> | Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back). |
 | Fullscreen | <kbd>F11</kbd> | Fill the screen with SculptForge (again: back to a window). |
+| Hide all panels | <kbd>Shift</kbd>+<kbd>Tab</kbd> | Hide every shelf, tray and edge grabber for a clean workspace; the menu bar stays. The same key (or View > Show all panels) brings them back as they were. |
 | Mask | <kbd>Ctrl</kbd>+<kbd>H</kbd> | Show or hide the mask (masked areas drawn darker). Hiding it keeps the mask: masked areas stay protected from brushes until you clear it. |
 | Unlit | <kbd>Alt</kbd>+<kbd>L</kbd> | Unlit view (on): the base colour alone, with no lighting, Lit Sphere or PBR shading, so painted colour reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still draw. Saved with the project. |
 | Wireframe | <kbd>Shift</kbd>+<kbd>F</kbd> | Show the mesh's polygons (quads and triangles) over the surface. |

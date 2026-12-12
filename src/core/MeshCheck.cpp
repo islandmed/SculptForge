@@ -903,6 +903,7 @@ bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOpt
     cap.newGroup = options.newGroup;
     if (!closeHoles(m, cap, capped, error)) capped = {};
     const size_t added = m.triangleCount() - first;
+    stats.loose = capped.loose; // (loose triangles: Fill Holes leaves them, their cap would only repeat them)
     std::vector<uint8_t> drop(m.triangleCount(), 0);
     size_t dropped = 0;
     if (added) {
@@ -934,7 +935,7 @@ bool fixHoles(const Mesh& mesh, Mesh& out, HoleFixStats& stats, const HoleFixOpt
             if (caps.find(i) == i) dropped += bad[i]; // (one per cap: its root)
             drop[first + i] = bad[caps.find(i)];
         }
-        stats.loose = dropped;
+        stats.loose += dropped;
         stats.closed = capped.filled > dropped ? capped.filled - dropped : 0;
         if (dropped) m = withoutTriangles(m, drop);
         if (stats.closed) changed = true;

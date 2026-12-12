@@ -1,0 +1,20 @@
+# The desktop side of picker_choice_closes.sfui (owner 12-12: "When I click an alpha the menu doesn't close"): a click on an alpha in the
+# Alpha picker, or on a stroke in the Stroke picker, closes the popup. CMake runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=3
+wait_idle 30
+click "##tile.alpha"
+wait_idle 30
+expect_value picker_open == 1
+shot alpha_open
+click "Square##alpha0"
+wait_idle 30
+expect_value alpha_index > 0
+expect_value picker_open == 0
+shot alpha_closed
+click "##tile.stroke"
+wait_idle 30
+expect_value picker_open == 1
+click "Spray##stroke"
+wait_idle 30
+expect_value picker_open == 0
