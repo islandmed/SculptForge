@@ -25,7 +25,11 @@
 #   (the home page's What's New area is written by tools/guide/build_site.py from docs/guide/whats-new.md: the
 #   version's ```features block, its tagline and pictures; CARD is no longer used)
 #
-# Steps: bump check ci tag release site aur brew scoop winget omarchy replies social ideas status (--stage: bump stage)
+# Steps: bump check ci tag prep release site aur brew scoop winget omarchy replies sitelive social ideas status (--stage: bump stage)
+# prep runs beside the Release build (the tag started it): what needs the tag but none of its assets (AUR PKGBUILD from the source
+# tarball, the Omarchy PR bump, the reply drafts, the release card). Anything that points users at a download (the feed and home
+# page, AUR/Homebrew/Scoop/winget publishing, the social post) still waits for the published assets; sitelive (the Website
+# deploy of the feed, ~10 minutes) runs after the package steps, before the social post.
 # bump sets every version file and rebuilds the guide (--stage: committed in the batch; --rebuild: pushed to main;
 # promoting: only checks main already has it); check then verifies everything the later steps need, so a release
 # either stops in seconds before the tag or runs through to the end.
@@ -55,7 +59,7 @@ AUR_REPO=ssh://aur@aur.archlinux.org/sculptforge.git
 # (ScoopInstaller/Extras, once it accepts the manifest, updates itself from checkver/autoupdate).
 SCOOP_BUCKET=islandmed/scoop-sculptforge
 OMARCHY_PR=1800
-STEPS=(bump check ci tag release site aur brew scoop winget omarchy replies social ideas status)
+STEPS=(bump check ci tag prep release site aur brew scoop winget omarchy replies sitelive social ideas status)
 
 red() { printf '\033[1;31m%s\033[0m\n' "$*" >&2; }
 say() { printf '\033[1m== %s\033[0m\n' "$*"; }
@@ -991,6 +995,24 @@ PY
     return 0
 }
 
+# prep: runs the moment the tag is pushed, while release.yml builds and publishes (22-37 min): everything that needs the tag but
+# none of the release's assets. The release card goes to main (its Website run deploys the guide from the new tag early); the
+# AUR PKGBUILD, the Omarchy PR bump and the reply drafts use the source tarball and the CHANGELOG. Each is soft here: a flake in
+# one never holds the wait for the Release run, and its own step later does the same work again and stops loudly if it still fails.
+# Nothing here points users at a download: no feed, no home page text, no AUR/Homebrew/Scoop/winget publish, no social post.
+step_prep() {
+    on_main
+    release_card
+    if ! git diff --cached --quiet; then
+        commit -m "Website: release card for $V"
+        push_main
+        ok "pushed the release card"
+    fi
+    (aur_prepare) || red "   prep: the AUR PKGBUILD failed (step aur retries it after the release)"
+    (omarchy_prepare) || red "   prep: the Omarchy PR bump failed (step omarchy retries it after the release)"
+    (replies_draft) || red "   prep: the reply drafts failed (step replies retries them after the release)"
+}
+
 step_release() {
     local assets
     assets=$(gh release view "$T" -R "$RELEASE_REPO" --json assets -q '.assets[].name' 2>/dev/null || true)
@@ -1444,6 +1466,11 @@ PY
         push_main
         ok "pushed the release card"
     fi
+    ok "the feed commit is on main: the Website run deploys it (step sitelive waits for it, after the package steps)"
+}
+# sitelive: the Website deploy of the feed commit (queued + run, about 10 minutes) is waited for after the package steps, which need
+# the assets but not the live site; the social post (step social) needs it live.
+step_sitelive() {
     # The Website workflow deploys main's site and the newest tag's guide. Its run for the feed commit can sit queued
     # longer than any fixed wait (0.11.7: past 10 minutes), so wait for that run, then check what visitors get.
     website_run "$(git log -1 --format=%H -- website/latest.json)"
@@ -1455,14 +1482,14 @@ PY
     ok "the live guide shows Version $V"
 }
 
-step_aur() {
-    release_ready
+# aur_prepare: the PKGBUILD for this tag (source tarball checksum: no release asset), committed to main. step prep runs it
+# beside the Release build; step aur runs it again (nothing to do) and publishes.
+aur_prepare() {
     on_main
     local sum
     sum=$(tarball_sha)
     if grep -q "^pkgver=$V\$" packaging/arch/PKGBUILD && grep -qF "'$sum'" packaging/arch/PKGBUILD; then
         ok "packaging/arch/PKGBUILD already builds $V ($sum)"
-        aur_push
         return
     fi
     python3 - "$V" "$sum" <<'PY'
@@ -1482,6 +1509,10 @@ PY
     commit -m "AUR PKGBUILD builds $V"
     push_main
     ok "PKGBUILD at $V, source checksum $sum (computed here)"
+}
+step_aur() {
+    release_ready
+    aur_prepare
     aur_push
 }
 
@@ -1698,8 +1729,8 @@ winget_new_pr() {
 }
 # winget end
 
-step_omarchy() {
-    release_ready
+# omarchy_prepare: the PR bump builds from the source tarball (no release asset): step prep runs it beside the Release build.
+omarchy_prepare() {
     local state branch owner path=pkgbuilds/omasculpt/PKGBUILD sum pr
     pr=$(gh pr view "$OMARCHY_PR" -R omacom/omarchy-pkgs --json state,headRepositoryOwner,headRefName \
         -q '.state + " " + .headRepositoryOwner.login + " " + .headRefName' 2>/dev/null || true)
@@ -1726,9 +1757,13 @@ PY
         die "pushing to $owner/omarchy-pkgs $branch failed" "check gh auth status, then run again"
     ok "Omarchy PR #$OMARCHY_PR builds $V (author $AUTHOR_EMAIL)"
 }
-
-step_replies() {
+step_omarchy() {
     release_ready
+    omarchy_prepare
+}
+
+# replies_draft: drafts only (sfmonitor reads and posts them after the release): step prep writes them beside the Release build.
+replies_draft() {
     local out="release-replies-$V.md"
     awk -v h="## [$V]" 'index($0, h) == 1 {f = 1; next} /^## \[/ {f = 0} f' CHANGELOG.md > "$work/section"
     # Whole entries, the reporter's @handle, a REVIEW line where the entry may not cover the issue; issues that
@@ -1736,6 +1771,12 @@ step_replies() {
     python3 tools/release/reply_drafts.py "$V" "$work/section" "$REPO" "$T" > "$out" 2> "$work/drafts" ||
         die "couldn't write the reply drafts" "python3 tools/release/reply_drafts.py --self-test"
     ok "$(cat "$work/drafts") in $out: sfmonitor posts these (it reads them first)"
+    : > "$work/replies-done"
+}
+step_replies() {
+    release_ready
+    if [ -f "$work/replies-done" ] && [ -s "release-replies-$V.md" ]; then ok "the reply drafts were written by step prep: release-replies-$V.md"; return; fi
+    replies_draft
 }
 
 # One approved bust-card post for X/Bluesky/Facebook/Instagram the same hour, handed to the "input" session (~/Work/.sf/social/lockstep.py reads
