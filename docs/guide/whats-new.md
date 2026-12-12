@@ -25,6 +25,8 @@ action: guide:interface.md#the-library
 - **Library on phones**: the open Library no longer covers the tops of the side shelf and the rail.
 - **Brush picker on a tablet held upright**: the "Sort: A-Z" button in the picker's header is whole again (it was cut
   to "S"); the hint beside it gives way instead.
+- **Phone first start**: the one-time "Tap to show the tools" hint no longer covers the view's name under the corner
+  axes.
 
 ## Version 0.16.8
 

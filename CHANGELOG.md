@@ -10,6 +10,18 @@ All notable changes to SculptForge are listed here. The format follows
 - **Edges**: one solid line per panel. Every shelf, tray and the Library now draws the same plain line on its edge
   toward the model; where two panels share an edge (a shelf and its tray, the top shelf and the Library), a small gap
   keeps their two halves apart. Click it to open or close the panel, drag it to resize, as before.
+- **Android and tablet top bars**: the full-screen app no longer draws the desktop minimise and close buttons (there
+  is no window to minimise or close). The tool row under it keeps room for its readouts (Size in px and in the model's
+  unit, Intensity) and, when the window is still too narrow, the last items (Add / Sub, Dynamic, symmetry) fold behind
+  a labeled **More** button instead of being cut off. The brush shelf fades at an edge that has more brushes to scroll
+  to.
+
+### Fixed
+- A project's copy of a brush you already have now keeps its "NAME (project)" label whole when the name is long or
+  uses non-English letters (it no longer cuts a letter in half), and opening the same project again no longer adds
+  another "(project)" copy of a brush that is already there.
+- **First-start hint on phones**: the one-time "Tap to show the tools" bubble slides clear of the corner axes and the
+  view's name ("Front view") instead of covering them.
 
 ## [0.16.9] - 2026-12-11
 
