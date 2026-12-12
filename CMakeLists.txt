@@ -2200,6 +2200,19 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_store_quick_tour_trial_used PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
     endif()
+    # The iPad flow suite (tests/flows/README.md): scripts that drive the app and assert its state; every step also checks the top-layer
+    # rule (SF_UI_TOPLAYER: no dialog comes up under a modal). tests/ui/flows is not in the default glob. The rest of the manifest
+    # (tests/flows/ipad.tsv) runs through tools/flows/run.py, nightly and before a store submit (~/Work/.sf/ipad-flows).
+    if(Python3_EXECUTABLE)
+      add_test(NAME ui_flows_run_py_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/flows/run.py --self-test)
+      set_tests_properties(ui_flows_run_py_self_test PROPERTIES LABELS flow TIMEOUT 60)
+    endif()
+    sculptforge_ui_test(flow_typing_letters_ipad_landscape flows/typing_letters_stable --size 2752x2064)
+    sculptforge_ui_test(flow_typing_letters_ipad_portrait flows/typing_letters_stable --size 2064x2752)
+    foreach(t flow_typing_letters_ipad_landscape flow_typing_letters_ipad_portrait)
+      set_tests_properties(ui_${t} PROPERTIES LABELS "ui;flow")
+      set_property(TEST ui_${t} APPEND PROPERTY ENVIRONMENT_MODIFICATION "SF_UI_TOPLAYER=set:1")
+    endforeach()
     # The members' APK's gate (member sign-in alone, the desktop stand-in service), and nothing of the code or the token in the
     # log or the shots (tests/store_build/check_signin_log.py runs tests/ui/store/member_signin_gate.sfui).
     if(SCULPTFORGE_MEMBER_SIGNIN AND NOT SCULPTFORGE_STORE_BILLING)

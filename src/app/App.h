@@ -411,6 +411,8 @@ private:
     int runRecording(); // also runs UI tests (options_.uiTest)
     int runUiTest(int width, int height, int fps);
     std::unique_ptr<Demo> demo_;
+    unsigned uiTestRealEvents_ = 0, uiTestLastEvent_ = 0; // (what real_input let in: a count, and the last SDL event type)
+    bool uiTestRealInput_ = false; // `real_input on` (UiTest.cpp): a --ui-test run also takes the device's own touches, pen and keys (the simulator layer, tools/flows/sim)
     float uiScale_ = 1.0f; // UI layout scale (fonts are rasterised at this scale)
     bool uiScaleDirty_ = false;          // the UI scale may have changed: applyUiScale before the next frame
     float displayScaleOverride_ = 0.0f;  // UI tests (display_scale): the display's content scale, 0 = the real one

@@ -337,6 +337,10 @@
 //   python_startup           run the Run at start-up scripts again, as at a launch (app/Python.h)
 //   python_startup append TEXT  the same, adding the line TEXT to each script between its check and its run
 //   print VALUE              write VALUE's current value to the log (benchmarks: frame_ms)
+//   state_log FILE V|@LABEL...  (never ends) write the values, and each @LABEL's centre as a fraction of the window, into FILE as they change:
+//                            what the simulator layer's XCUITest (tools/flows/sim) reads while it taps for real
+//   real_input on|off        a --ui-test run also takes the device's own touches, pen and keys (off: only the script's); simulator layer only
+//   top_layer_violations     (a value) dialogs that came up with or under a modal; SF_UI_TOPLAYER=1 fails the step instead (every frame)
 //   shot NAME                save a screenshot NAME.png (to --ui-out)
 //   expect_guide FILE        the User Guide shows FILE ("masking.md", "index.md")
 //   Modes and the monkey (UiTestModes.cpp): expect_latched, expect_sculpts, expect_status_not, unlatch, try_action,
@@ -1943,6 +1947,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(cut.size());
     }
     if (name == "id_conflicts") return double(idConflictsSeen_.size()); // items that shared an ID in this run (named in the log)
+    if (name == "top_layer_violations") { // windows drawn above a modal (they take no input); names them (SF_UI_TOPLAYER=1 fails every step on one)
+        const std::vector<std::string> bad = Demo::topLayerViolations();
+        for (const std::string& b : bad) std::fprintf(stderr, "top layer: %s\n", b.c_str());
+        return double(bad.size());
+    }
     if (name == "offscreen_items") { // items drawn past the window's edge last frame (#105); names them in the log
         const std::vector<std::string> off = Demo::offscreenItems();
         for (const std::string& o : off) std::fprintf(stderr, "offscreen: %s\n", o.c_str());
@@ -2386,6 +2395,11 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.libraryBrowser_.open() ? double(LibraryBrowser::height(app_.layout_, 1.0f)) : 0.0;
     if (name == "picker_tile") // the brush / stroke / alpha picker tiles' edge, logical px
         return double(shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(app_.uiScale_, 0.01f)));
+    if (name == "real_events") return double(app_.uiTestRealEvents_); // events `real_input on` let in
+    if (name == "real_last_event") return double(app_.uiTestLastEvent_); // the last one's SDL type
+    if (name == "window_focus") return app_.window_ ? double(SDL_GetWindowFlags(app_.window_) & (SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_MOUSE_FOCUS) ? 1 : 0) + (SDL_GetKeyboardFocus() == app_.window_ ? 2.0 : 0.0) : -1.0; // 1 flag, +2 keyboard focus
+    if (name == "window_hidden") return app_.window_ && (SDL_GetWindowFlags(app_.window_) & SDL_WINDOW_HIDDEN) ? 1.0 : 0.0;
+    if (name == "picker_open") return pickerOpen() ? 1.0 : 0.0; // a brush / stroke / alpha / material picker is showing
     if (name == "sort_overflow") return std::round(double(PickerUi::sortOverflow())); // last Sort button past its window edge, px
     if (name == "library_tile") return double(app_.layout_.libraryTile);
     if (name == "library_rows") return double(app_.layout_.libraryRows);
@@ -3209,7 +3223,7 @@ enum class StepVerb { None,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
-    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
+    Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, StateLog, RealInput, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
@@ -3329,7 +3343,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"snapshot", StepVerb::Snapshot},
         {"interactive_strokes", StepVerb::InteractiveStrokes},
         {"mark_view", StepVerb::MarkView},
-        {"print", StepVerb::Print},
+        {"print", StepVerb::Print}, {"state_log", StepVerb::StateLog}, {"real_input", StepVerb::RealInput},
         {"remember", StepVerb::Remember},
         {"remember_min", StepVerb::RememberMin},
         {"remember_max", StepVerb::RememberMax},
@@ -6137,6 +6151,70 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         });
         break;
     }
+    case StepVerb::RealInput: { // real_input on|off: the device's own events reach the app too (default off: the script provides all input)
+        if (!need(1)) return false;
+        run([this, on = w[1] != "off"] {
+            app_.uiTestRealInput_ = on;
+            if (on && app_.window_) { // (a test's window is hidden: no touch reaches a hidden window)
+                SDL_ShowWindow(app_.window_);
+                SDL_RaiseWindow(app_.window_);
+            }
+        });
+        break;
+    }
+    case StepVerb::StateLog: { // state_log FILE NAME|@LABEL...: the simulator layer's eyes (tools/flows/sim): never ends; see below
+        if (!need(2)) return false;
+        std::vector<std::string> names(w.begin() + 2, w.end());
+        for (const std::string& n : names) {
+            bool known = n[0] == '@';
+            if (!known) query(n, known);
+            if (!known) {
+                error = "unknown value '" + n + "'";
+                return false;
+            }
+        }
+        // The app under XCUITest (real taps, a real keyboard) has nobody to ask: this step writes what a flow asserts into FILE
+        // (written whole, then renamed) whenever one of the values changes and twice a second otherwise, and the test reads it.
+        // "NAME=value" for a query, "@LABEL=x,y,visible" for an item's centre as a fraction of the window (where to tap), "window=W,H".
+        // Test-only (--ui-test): a script names the file, nothing listens.
+        auto last = std::make_shared<std::string>();
+        auto lastAt = std::make_shared<Uint64>(0);
+        steps_.push_back([this, file = w[1], names, last, lastAt](float) {
+            std::string out;
+            char buf[160];
+            const ImVec2 disp = ImGui::GetIO().DisplaySize;
+            std::snprintf(buf, sizeof buf, "window=%g,%g\n", disp.x, disp.y);
+            out += buf;
+            for (const std::string& n : names) {
+                if (n[0] == '@') {
+                    ImVec2 c;
+                    bool visible = false;
+                    const bool found = findItem(n.substr(1), c, &visible);
+                    std::snprintf(buf, sizeof buf, "=%.4f,%.4f,%d\n", found && disp.x > 0 ? c.x / disp.x : -1.0f,
+                                  found && disp.y > 0 ? c.y / disp.y : -1.0f, int(found && visible));
+                    out += n + buf;
+                } else {
+                    bool k = false;
+                    const double v = query(n, k);
+                    std::snprintf(buf, sizeof buf, "=%g\n", v);
+                    out += n + buf;
+                }
+            }
+            const Uint64 now = SDL_GetTicksNS();
+            if (out != *last || now - *lastAt > 500000000ull) {
+                *last = out;
+                *lastAt = now;
+                const std::string tmp = file + ".tmp";
+                if (FILE* f = std::fopen(tmp.c_str(), "wb")) {
+                    std::fwrite(out.data(), 1, out.size(), f);
+                    std::fclose(f);
+                    std::rename(tmp.c_str(), file.c_str());
+                }
+            }
+            return false; // (the script ends when the test terminates the app)
+        });
+        break;
+    }
     case StepVerb::RememberMax: { // remember_max NAME N: $NAME = the higher of N and what $NAME already holds
         if (!need(2)) return false;
         rememberedNames_.insert(w[1]);
@@ -7327,7 +7405,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
         lineText_ = line;
         if (take_) { // a benchmark take: only what a person does in real time
             const std::string& verb = words[0];
-            static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
+            static const std::set<std::string> skipped = {"shot", "snapshot", "remember", "remember_items", "print", "state_log", "dump_shortcuts", "dump_ui", "audit_pins", "sweep_ids"};
             if (skipped.count(verb) || verb.rfind("expect", 0) == 0) {
                 SDL_Log("%s:%d: '%s' skipped (a take checks and shoots nothing)", scriptName_.c_str(), n, verb.c_str());
                 continue;

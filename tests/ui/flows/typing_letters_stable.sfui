@@ -1,0 +1,79 @@
+# Typing in a text field is typing, not shortcuts, and the layout holds when the on-screen keyboard shrinks the window (owner 12-12,
+# iPad TestFlight: "panels just open and close on themselves" while typing; a screenshot test never saw it). iPadOS sends each letter as a
+# key press AND its text (the harness's `type` sets the field's whole text, so the presses come first). The command palette's field and the Alpha palette's filter are the fields;
+# no tray, shelf or palette flips, the model is untouched, and a window shortened by the keyboard and restored changes nothing.
+# A guard (passes on v0.16.9 too: the Brush Lab flow is the bug's regression). CMake: tests/flows/ipad.tsv at the iPad sizes.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+touch_display 2752 2064 200
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.3
+remember left_tray_open left0
+remember right_tray_open right0
+remember shelves_visible shelves0
+remember canvas_width cw0
+remember canvas_height ch0
+remember undo_steps undo0
+remember window_w ww0
+remember window_h wh0
+
+# 1. The command palette's field: a key press for each letter that is a shortcut (g f p m x b s), then the text they spell.
+key f3
+wait 0.3
+expect_value command_palette_open == 1
+key g
+key f
+key p
+key m
+key x
+key b
+key s
+type "##Command palette" gfpmxbs
+wait 0.3
+expect_value command_palette_open == 1
+# (the letters went into the field:)
+expect_text gfpmxbs
+expect_value left_tray_open == $left0
+expect_value right_tray_open == $right0
+expect_value shelves_visible == $shelves0
+expect_value canvas_width == $cw0
+expect_value canvas_height == $ch0
+expect_value undo_steps == $undo0
+shot 1_palette_typed
+
+# 2. The keyboard comes up: the window is shorter by its height, then taller again. Nothing opens, closes or moves for good.
+window_size $ww0 1100
+wait 0.4
+expect_value command_palette_open == 1
+expect_value left_tray_open == $left0
+expect_value right_tray_open == $right0
+expect_value shelves_visible == $shelves0
+shot 2_keyboard_up
+window_size $ww0 $wh0
+wait 0.4
+expect_value command_palette_open == 1
+expect_value canvas_width == $cw0
+expect_value canvas_height == $ch0
+shot 3_keyboard_down
+key escape
+wait 0.3
+expect_value command_palette_open == 0
+
+# 3. The Alpha palette's filter: letters in it filter, they never open or close a panel.
+click "Alpha##palette.alpha"
+wait 0.3
+click "##alphafilter"
+key q
+key w
+key e
+key r
+type "##alphafilter" qwer
+wait 0.3
+expect_text qwer
+expect_value left_tray_open == $left0
+expect_value right_tray_open == $right0
+expect_value shelves_visible == $shelves0
+expect_value canvas_width == $cw0
+expect_value undo_steps == $undo0
+shot 4_alpha_filter

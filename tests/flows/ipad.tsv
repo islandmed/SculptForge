@@ -1,0 +1,7 @@
+# The iPad flow suite (tests/flows/README.md): scripts that DRIVE the app and assert state. tools/flows/run.py reads this.
+# id	script	sizes	env	bug ('-' = a plain guard; else the owner's iPad TestFlight bug 12-12 it must catch: it FAILS on v0.16.9)
+# Every flow runs on the store stand-in build (cmake -DSCULPTFORGE_STORE_BILLING=ON -DSCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF) with the
+# top-layer rule on (SF_UI_TOPLAYER=1): no dialog may come up under a modal.
+typing_letters_stable	tests/ui/flows/typing_letters_stable.sfui	2752x2064,2064x2752	-	-
+# Rows of the fix branches' flows and of welcome_buttons_act / popup_close_inputs wait for those fixes to be in main (they FAIL on v0.16.9 by design);
+# the rows, with the bug each catches, are in ~/Work/.sf/ipad-flows/pending-rows.tsv and go in here when the fixes merge.

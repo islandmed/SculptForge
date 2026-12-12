@@ -42,6 +42,7 @@ public:
     bool load(const std::string& name, std::string& error);
 
     void reportIdConflicts(); // (Demo.cpp)
+    void reportTopLayer();    // SF_UI_TOPLAYER=1: fails the step whose frame breaks the top-layer rule below (Demo.cpp)
     void update(float dt);   // before the UI is built: plays the timeline
     void drawOverlay();      // inside the ImGui frame: captions and cursor
     bool finished() const { return step_ >= steps_.size(); }
@@ -61,6 +62,10 @@ public:
     static void pushScope(const char* name);
     static void popScope();
     static std::vector<std::string> similarItems(const std::string& label); // for test failure messages
+    // The top-layer rule (craft.md 1: one top input owner): a modal takes every tap, so a dialog that comes up with it or under it
+    // is visible and dead (the Welcome under the members-only gate, owner 12-12). Lists "W came up under M" for each, now. Checked on
+    // every frame (so after every step) when SF_UI_TOPLAYER=1; the `top_layer_violations` query counts them.
+    static std::vector<std::string> topLayerViolations();
     static std::vector<std::string> offscreenItems(); // items drawn past the window's edge last frame ("window/label")
     // Items in WINDOW (its name before "##") that ran past its inner right edge last frame, scrollable or not.
     static std::vector<std::string> pastRightEdge(const std::string& window);
@@ -183,6 +188,7 @@ private:
     size_t step_ = 0;
     float stepTime_ = 0.0f;
     // SF_UI_PROFILE=1 (docs/testing-flow.md): the real time each script line took, printed when the script ends.
+    std::set<std::string> topLayerSeen_;      // the top-layer violations already reported in this run
     std::set<std::string> idConflictsSeen_;   // the ID conflicts already reported in this run (reportIdConflicts)
     std::vector<int> stepLines_;              // the script line each step came from
     std::vector<std::string> scriptLines_;    // the script's lines, for the report

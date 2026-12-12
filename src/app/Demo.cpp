@@ -296,6 +296,69 @@ void Demo::reportIdConflicts() {
              "two items share an ID (add ##suffix to one label, or PushID a scope): " + names);
 }
 
+// Windows that came up at the same time as a modal, or after it, and are not part of it: their buttons are visible (dimmed) and
+// dead, the modal takes every tap. Floating panels that were already open before the modal stay (a confirm over them is fine).
+// Only titled windows count (the shell's shelves and trays have none), and tooltips and NoInputs overlays never do.
+static std::vector<std::string> scanTopLayer() { // once per frame (Demo::update); topLayerViolations() returns the last scan
+    static std::map<std::string, int> since; // titled window -> the frame it came up (erased when it goes away)
+    static int modalSince = -1;
+    std::vector<std::string> out;
+    ImGuiContext* g = ImGui::GetCurrentContext();
+    if (!g) return out;
+    ImGuiWindow* modal = ImGui::GetTopMostAndVisiblePopupModal();
+    std::set<std::string> now;
+    for (ImGuiWindow* w : g->Windows) {
+        if (!w->Active || w->Hidden || w->ParentWindow || w == modal) continue;
+        if (w->Flags & (ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_ChildWindow | ImGuiWindowFlags_Popup)) continue;
+        now.insert(w->Name);
+        since.emplace(w->Name, g->FrameCount);
+    }
+    for (auto it = since.begin(); it != since.end();) it = now.count(it->first) ? std::next(it) : since.erase(it);
+    static std::map<std::string, int> frames;
+    if (!modal) {
+        modalSince = -1;
+        frames.clear();
+        return out;
+    }
+    if (modalSince < 0) modalSince = g->FrameCount;
+    // (A dialog that opens as the modal closes, a "Read more" that hands over to the guide, overlaps it for a few frames: only a
+    // window that stays under the modal for a dozen frames in a row is dead.)
+    std::set<std::string> flagged;
+    for (const auto& [name, frame] : since)
+        if (frame >= modalSince - 1) {
+            const std::string key = name + " came up under " + modal->Name;
+            flagged.insert(key);
+            if (++frames[key] >= 12) out.push_back(key); // (What's New's "Read more" hands over to the guide in 4 frames)
+        }
+    for (auto it = frames.begin(); it != frames.end();) it = flagged.count(it->first) ? std::next(it) : frames.erase(it);
+    return out;
+}
+
+static std::vector<std::string>& lastTopLayer() {
+    static std::vector<std::string> last;
+    return last;
+}
+
+std::vector<std::string> Demo::topLayerViolations() { return lastTopLayer(); }
+
+void Demo::reportTopLayer() {
+    lastTopLayer() = scanTopLayer();
+    static const bool on = [] {
+        const char* e = std::getenv("SF_UI_TOPLAYER");
+        return e && *e && *e != '0';
+    }();
+    if (!on) return;
+    std::string names;
+    for (const std::string& v : topLayerViolations()) {
+        if (!topLayerSeen_.insert(v).second) continue;
+        std::fprintf(stderr, "top layer: %s\n", v.c_str());
+        names += (names.empty() ? "" : ", ") + v;
+    }
+    if (!names.empty())
+        fail(step_ < stepLines_.size() ? stepLines_[step_] : 0,
+             "a dialog came up with or under a modal: visible, dead (one top layer: let it wait): " + names);
+}
+
 void Demo::update(float dt) {
     clock_ += dt;
     if (ImGuiWindow* w = ImGui::FindWindowByName("Brush Lab"); w && std::getenv("SF_DEMO_TRACE"))
@@ -303,6 +366,7 @@ void Demo::update(float dt) {
                 mouse_.y, int(buttonDown_));
     stride_ = 1;
     reportIdConflicts();
+    reportTopLayer();
     if (penResting_) penRestNoise(); // (UiTest.cpp)
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
     {

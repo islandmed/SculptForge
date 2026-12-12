@@ -787,9 +787,18 @@ int App::runUiTest(int w, int h, int fps) {
         }
         lap(frameMs[3]);
         SDL_Event e;
-        while (SDL_PollEvent(&e)) // the script provides all input (its SpaceMouse is a virtual joystick)
+        // The script provides all input (its SpaceMouse is a virtual joystick). `real_input on`: the device's own events too, and the
+        // loop waits a few ms for them like the app's own loop does (the iPad's touches only come in while the run loop sleeps).
+        bool more = uiTestRealInput_ ? SDL_WaitEventTimeout(&e, 8) : SDL_PollEvent(&e);
+        for (; more; more = SDL_PollEvent(&e)) {
             if (e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type < SDL_EVENT_GAMEPAD_AXIS_MOTION) spaceMouseEvent(e);
             else if (e.type >= SDL_EVENT_GAMEPAD_AXIS_MOTION && e.type <= SDL_EVENT_GAMEPAD_REMAPPED) controllerEvent(e);
+            else if (uiTestRealInput_) {
+                ++uiTestRealEvents_;
+                uiTestLastEvent_ = e.type;
+                handleEvent(e);
+            }
+        }
         if (demo_->finished()) {
             if (finalFrame) break;
             finalFrame = true; // one more frame, for a failure screenshot
