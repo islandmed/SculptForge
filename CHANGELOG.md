@@ -6,6 +6,11 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Edges**: one solid line per panel. Every shelf, tray and the Library now draws the same plain line on its edge
+  toward the model; where two panels share an edge (a shelf and its tray, the top shelf and the Library), a small gap
+  keeps their two halves apart. Click it to open or close the panel, drag it to resize, as before.
+
 ## [0.16.9] - 2026-12-11
 
 ### Added
