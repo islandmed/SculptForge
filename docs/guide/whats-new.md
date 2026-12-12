@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.11
+
+```features
+date: 2026-12-12
+tagline: On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.
+highlight: Typing on iPad no longer makes the panels jump
+title: Steady typing on iPad
+line: On iPad, each letter typed in a search or a rename used to restart the on-screen keyboard and lay the panels out again. Now the keyboard stays up, nothing moves, and a floating window moves up just enough to stay in view. A pen tap on a text field brings the keyboard too.
+action: guide:interface.md#the-library
+```
+
 ## Version 0.16.10
 
 ```features
