@@ -18,6 +18,8 @@
 #                                           while CMD runs here (e.g. '~/Work/.sf/pc.sh .', T1), and when both pass main
 #                                           fast-forwards to exactly that commit. CI's run on main then reuses the
 #                                           staging result (ci.yml, job Changes) instead of building it all again.
+#                                           When the commit's TREE is the tree of a green full T0 (t0.yml), staging's CI skips
+#                                           its Linux x86_64 test shards and the output says "T0: reused T0 <run> for tree ...".
 #                                           The release packages (packages.yml) are built on the push to staging,
 #                                           beside CI; main's Packages run reuses them, and a release batch that
 #                                           carries the bump (scripts/release.sh X.Y.Z --stage) gets the packages
@@ -78,6 +80,7 @@ wait_ci() { # wait_ci <branch>: dispatches the full CI on the branch, waits, ret
     [ -n "$id" ] || die "no CI run started for $branch"
     echo "   CI: https://github.com/$REPO/actions/runs/$id" >&2
     ci_finished "$id" || { echo unknown; return; }
+    t0_reuse_note "$id"
     [ "$CI_CONCLUSION" = success ] && { echo success; return; }
     # scripts/release.sh --stage exports infra_retry: a setup-step or test-step failure gets one rerun of its failed jobs (logged;
     # a test that passes on it goes to flaky.md). Otherwise, or red again: failure.
@@ -86,6 +89,17 @@ wait_ci() { # wait_ci <branch>: dispatches the full CI on the branch, waits, ret
         [ "$CI_CONCLUSION" = success ] && { echo success; return; }
     fi
     echo failure
+}
+
+# t0_reuse_note <run>: the stage output says what the run did about T0 (ci.yml step t0, tools/ci/t0_reuse.py): "reused T0 <run id> for
+# tree <hash>: shards Linux x86_64 (1/2), ... skipped", or why nothing was reused. Read from the notice annotation of the run's
+# Changes job (two API reads); nothing printed when it can't be read: the run's own result is what counts.
+t0_reuse_note() {
+    local jid msg
+    jid=$(gh run view "$1" -R "$REPO" --json jobs -q '[.jobs[] | select(.name == "Changes")][0].databaseId // empty' 2>/dev/null) || return 0
+    [ -n "$jid" ] || return 0
+    msg=$(gh api "repos/$REPO/check-runs/$jid/annotations" -q '.[].message' 2>/dev/null | grep -E '^(reused T0|no T0 reused)' | head -1) || true
+    [ -z "$msg" ] || echo "   T0: $msg" >&2
 }
 
 # ci_finished <run>: waits until the run has FINISHED and sets CI_CONCLUSION from `gh run view --json status,conclusion`. A watch

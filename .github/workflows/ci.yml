@@ -54,10 +54,24 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       full: ${{ steps.diff.outputs.full }}
+      matrix: ${{ steps.t0.outputs.matrix || steps.diff.outputs.matrix }}
+      t0_run: ${{ steps.t0.outputs.t0_run }}
+    env:
+      # The build matrix, as JSON (it is filtered by tools/ci/t0_reuse.py below, so it is data here, not a `strategy` literal).
+      MATRIX: >-
+        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"macOS","key":"macos","shard":1,"shards":1,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
+        {"name":"Windows","key":"windows","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push'
-        with: { fetch-depth: 20 } # the pushed range, for the paperwork check below
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        with: { fetch-depth: 20 } # the pushed range, for the paperwork check below; a dispatch: the commit's tree, for the T0 reuse below
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
@@ -69,6 +83,7 @@ jobs:
           FULL: ${{ github.ref == 'refs/heads/main' || inputs.full == true || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
           echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
+          printf 'matrix={"include":%s}\n' "$MATRIX" | tee -a "$GITHUB_OUTPUT" # (the whole matrix; the step below may drop jobs)
           base=$BASE
           [ "$EVENT" = push ] && base=$BEFORE
           code=true
@@ -128,7 +143,17 @@ jobs:
             fi
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
-
+      # The stage reuses T0 (tools/ci/t0_reuse.py): when this commit's TREE is the tree of a recent green FULL T0 run (t0.yml, artifact
+      # t0-result), its Linux x86_64 test shards ran there already, on the same build: those jobs are left out of the matrix and the
+      # notice says so ("reused T0 <run> for tree <hash>: shards ... skipped", printed by merge-queue.sh). Only a full dispatch
+      # (the merge queue's staging batch): never a push or a pull request. A tree one byte different runs everything. Everything T0
+      # does not cover (ARM64, macOS, Windows, VFX, Blender, sanitizers, oldest Linux, packaging) always runs.
+      - id: t0
+        if: github.event_name == 'workflow_dispatch' && inputs.full == true && steps.diff.outputs.code == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I tools/ci/t0_reuse.py
 
   # Trademark gate (docs/legal/trademarks.md): every tracked file and path, on every push and pull request, docs-only
   # ones too. Seconds; no build.
@@ -154,17 +179,7 @@ jobs:
     timeout-minutes: 60 # (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops here, not after GitHub's 6 hours)
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: Linux x86_64, key: linux-x86_64, shard: 1, shards: 2, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}" }
-          - { name: Linux x86_64, key: linux-x86_64, shard: 2, shards: 2, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}" }
-          - { name: Linux ARM64, key: linux-arm64, shard: 1, shards: 2, os: "${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}" }
-          - { name: Linux ARM64, key: linux-arm64, shard: 2, shards: 2, os: "${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}" }
-          - { name: macOS, key: macos, shard: 1, shards: 1, os: "${{ vars.SF_RUNNER_MAC || 'macos-15' }}" }
-          - { name: Windows, key: windows, shard: 1, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 2, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 3, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 4, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -521,6 +536,8 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ needs.changes.result }} ${{ needs.marks.result }} ${{ needs.build.result }} ${{ needs.oldest-linux.result }} ${{ needs.blender-addon.result }} ${{ needs.vfx-platform.result }}
+          T0_RUN: ${{ needs.changes.outputs.t0_run }}
         run: |
           echo "changes, marks, build, oldest-linux, blender-addon, vfx-platform: $RESULTS"
+          [ -z "$T0_RUN" ] || echo "Linux x86_64's test shards: the full green T0 run $T0_RUN on this tree (tools/ci/t0_reuse.py), not run again here"
           for r in $RESULTS; do case $r in success|skipped) ;; *) exit 1 ;; esac; done

@@ -19,6 +19,8 @@ n() { local c=0; [ -f "$GH_STATE/$1.n" ] && c=$(cat "$GH_STATE/$1.n"); echo $((c
 case "$*" in
   "run list"*) if [ "$(n list)" = 1 ]; then :; else echo 777; fi ;;
   "workflow run"*) ;;
+  "run view"*"--json jobs"*) [ -f "$GH_STATE/annot" ] && echo 4242 ;;
+  "api repos/"*"check-runs/4242/annotations"*) cat "$GH_STATE/annot" ;;
   "run watch"*) echo "HTTP 502: Bad Gateway" >&2; exit 1 ;;
   "run view"*"--json status,conclusion"*)
      i=$(n view); l=$(sed -n "${i}p" "$GH_STATE/view"); [ -n "$l" ] || l=$(tail -1 "$GH_STATE/view")
@@ -55,4 +57,15 @@ infra_retry() { printf '%s\n' "in_progress " "completed success" > "$GH_STATE/vi
 [ "$(run "completed failure")" = success ] || fail "a green rerun was not success"
 infra_retry() { printf '%s\n' "completed failure" > "$GH_STATE/view"; rm -f "$GH_STATE/view.n"; return 0; }
 [ "$(run "completed failure")" = failure ] || fail "a red rerun was not failure"
+# 6. the stage output says what the run did about T0 (ci.yml step t0): the notice of the Changes job, read from its annotations
+rm -f "$GH_STATE"/*; printf '%s\n' "completed success" > "$GH_STATE/view"
+printf '%s\n' 'reused T0 4711 for tree abc123: shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped (full green T0 of t0/release/0.17.0)' 'something else' > "$GH_STATE/annot"
+out=$(wait_ci staging 2>"$S/err"); [ "$out" = success ] || fail "the T0 note changed the verdict: '$out'"
+grep -q '^   T0: reused T0 4711 for tree abc123: shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped' "$S/err" || fail "no 'reused T0' line in the stage output: $(cat "$S/err")"
+rm -f "$GH_STATE"/*.n; printf '%s\n' 'no T0 reused for tree abc123: every job runs (no finished T0 run on a t0/ ref has this tree)' > "$GH_STATE/annot"
+out=$(wait_ci staging 2>"$S/err"); [ "$out" = success ] || fail "the T0 note changed the verdict: '$out'"
+grep -q '^   T0: no T0 reused for tree abc123: every job runs' "$S/err" || fail "no 'no T0 reused' line in the stage output: $(cat "$S/err")"
+rm -f "$GH_STATE"/annot "$GH_STATE"/*.n
+out=$(wait_ci staging 2>"$S/err"); [ "$out" = success ] || fail "no annotations changed the verdict: '$out'"
+grep -q 'T0:' "$S/err" && fail "a T0 line without an annotation"
 echo "merge-queue wait_ci: ok"

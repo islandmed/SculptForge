@@ -300,14 +300,16 @@ The home page's What's New area (between the `whats-new` markers in website/inde
 | check | gate 2 and every precondition of the later steps, on a clean, up-to-date main, with gh logged in as islandmed | never (read-only) |
 | ci | waits for CI on main's commit and for staging's Packages run, and checks it is promotable (--rebuild: CI only) | the tag exists |
 | tag | checks main is the staged commit with a promotable run, asks, then tags it and pushes the tag (this publishes) | the tag is on GitHub |
+| prep | right after the tag, beside the Release build: what needs the tag but none of its assets. Release card to main, the AUR PKGBUILD (source tarball checksum), the Omarchy PR bump and the reply drafts. Soft: a failure here only prints; the later step does it again and stops if it still fails. Never the feed, home page text, AUR/Homebrew/Scoop/winget publishing or the social post | each part already done |
 | release | waits for the Release run, then checks the assets and SHA256SUMS.txt | the release has SHA256SUMS.txt |
-| site | update feed (version + your highlights), home page version text, pushes; then waits for the live feed (10 min) and guide (5 min) | latest.json says X.Y.Z |
+| site | update feed (version + your highlights), home page version text, pushes (only once the assets are published). The Website deploy is not waited for here: the package steps run beside it | latest.json says X.Y.Z |
 | aur | packaging/arch/PKGBUILD: pkgver and the source checksum, computed by downloading the tag's tarball, and `.SRCINFO`; then, once `~/Work/.sf/aur-publish` exists (packaging/arch/SUBMIT.md), pushes both to the AUR | already at X.Y.Z with that checksum (and the AUR at X.Y.Z) |
 | brew | Homebrew cask through tools/publish/setup-channels.sh, after checking the .dmg's checksum here | the cask is at X.Y.Z |
 | scoop | packaging/scoop/sculptforge.json: version, url, checksum of the portable .zip (checked against SHA256SUMS.txt), pushed to main; then a copy to the islandmed/scoop-sculptforge bucket once that repository exists (ScoopInstaller/Extras updates itself from checkver once it accepts the manifest) | the manifest and the bucket are at X.Y.Z |
 | winget | packaging/winget (installer, locale, version manifests) rendered for X.Y.Z by `tools/release/winget_manifest.py` (installer URL, checksum from SHA256SUMS.txt, release date), pushed to main; then to microsoft/winget-pkgs through the islandmed fork (sparse blobless clone in `~/Work/.sf/winget`, normal push): while the first PR (#464465) is open, one "Replace A with X.Y.Z" commit on its branch and a new title; once merged, a branch sculptforge-X.Y.Z off upstream master and a PR of its own (skipped when winget-pkgs or a PR has it). `SF_WINGET_DRY=1` renders into `~/Work/.sf/winget/dry/X.Y.Z` and diffs, changing nothing | never fails the release: prints `winget: why` + the manual command, and status lists it |
 | omarchy | bumps the PKGBUILD on our branch of omacom/omarchy-pkgs#1800 (author islandmed noreply) | the PR is at X.Y.Z |
-| replies | writes `release-replies-X.Y.Z.md`: a draft per issue named in the CHANGELOG section; posts nothing | never |
+| replies | writes `release-replies-X.Y.Z.md`: a draft per issue named in the CHANGELOG section; posts nothing (step prep already wrote it: this step keeps it) | never |
+| sitelive | waits for the Website run of the feed commit, then for the live feed (10 min) and guide (5 min); runs after the package steps, before the social post | the feed and guide are live |
 | ideas | moves the ideas this release ships to Shipped (`~/Work/.sf/ship-sync.py X.Y.Z`: the queue file, the queue page's Shipped section, the idea's Discord post) from the CHANGELOG's `queue:` tokens and `#N`; never blocks | never |
 | status | winget PR state (from step winget), links, reminders | never |
 
@@ -335,7 +337,7 @@ them as collaborators, never `push`, `maintain` or `admin`. Org settings: base p
 or fork repositories. Check with `gh api orgs/sculptforge/teams/insiders/members --jq '.[].login'` and
 `gh api orgs/sculptforge/teams/insiders/repos --jq '.[]|.full_name+" "+.role_name'` (only `sculptforge-insiders read`).
 
-Steps for a beta: `bump check ci tag release status`.
+Steps for a beta: `bump check ci tag release status` (no `prep`, no `sitelive`).
 
 - **bump** writes the note fragments into CHANGELOG `[Unreleased]` and What's New `0.12.0` (date stays `unreleased`), and
   saves their testers bullets to `release-testers-0.12.0-beta.1.md` first. It sets CMakeLists.txt to

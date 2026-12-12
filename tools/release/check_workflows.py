@@ -37,6 +37,10 @@
     secret, can write, has a job without timeout-minutes or over 60, saves a cache from a run not on main, or has shell
     tracing; ci-status.yml doesn't record its runs (results come through the ci-status branch, never a poll); ci.yml's
     build job has no timeout-minutes or one over 60.
+  - ci.yml's T0 reuse (tools/ci/t0_reuse.py: the stage's Linux x86_64 shards stand on a green full T0 of the identical tree): the
+    step runs only on a full workflow_dispatch (never a push or pull request), can't be continue-on-error (a failed lookup fails the
+    job, never skips tests), and the build matrix is the one the changes job filtered (fromJSON of its `matrix` output) with
+    every platform still listed (ARM64, macOS, Windows are never T0's).
   - Android release signing (android.yml): ANDROID_KEYSTORE_B64 / ANDROID_KEY_PASSWORD are read only by the job
     android-release-sign, which runs in `environment: android-release`, only on `refs/tags/v*` (an `if:` as well), can't
     write, never traces or puts the password on a command line, deletes the keystore in an `if: always()` step, and
@@ -231,6 +235,28 @@ def job_cap(lines):
     if not got[0].isdigit() or int(got[0]) > JOB_CAP_MINUTES:
         return [f"timeout-minutes {got[0]} (at most {JOB_CAP_MINUTES})"]
     return []
+
+
+def check_t0_reuse(ci):
+    """ci.yml's T0 reuse: the step that may drop the Linux x86_64 shards from the build matrix (tools/ci/t0_reuse.py)."""
+    errs = []
+    steps = [(t, c) for t, c in steps_of(jobs(ci).get("changes", [])) if "t0_reuse.py" in t]
+    if len(steps) != 1:
+        return [f"ci.yml: exactly one step of job changes runs tools/ci/t0_reuse.py (found {len(steps)})"]
+    text, cond = steps[0]
+    if cond is None or "github.event_name == 'workflow_dispatch'" not in cond or "inputs.full == true" not in cond or "||" in cond:
+        errs.append("ci.yml: the T0 reuse step must run only `if: github.event_name == 'workflow_dispatch' && inputs.full == true ...` "
+                    "(the staging batch's dispatch; never a push or a pull request, no ||)")
+    if re.search(r"^\s+continue-on-error:", text, re.M):
+        errs.append("ci.yml: the T0 reuse step is continue-on-error (a failing lookup must fail the job, never skip tests)")
+    if not re.search(r"^      matrix:\s*\$\{\{\s*fromJSON\(needs\.changes\.outputs\.matrix\)\s*\}\}\s*$", "\n".join(jobs(ci).get("build", [])), re.M):
+        errs.append("ci.yml: job build's matrix must be fromJSON(needs.changes.outputs.matrix) (the list the T0 reuse step filtered)")
+    for key in ("linux-x86_64", "linux-arm64", "macos", "windows"):
+        if f'"key":"{key}"' not in ci:
+            errs.append(f"ci.yml: the build matrix lost the {key} jobs (only a full green T0 may drop Linux x86_64's, in tools/ci/t0_reuse.py)")
+    if "secrets." in text:
+        errs.append("ci.yml: the T0 reuse step reads a secret")
+    return errs
 
 
 def check_scheduled(name, text):
@@ -855,6 +881,8 @@ def check(files):
     ci = files.get("ci.yml")
     if ci is not None and "build" in jobs(ci):
         errs += [f"ci.yml: job build: {e}" for e in job_cap(jobs(ci)["build"])]
+    if ci is not None and "t0_reuse.py" in ci:
+        errs += check_t0_reuse(ci)
     cs = files.get("ci-status.yml")
     if cs is not None and nt is not None:
         names = re.search(r"^\s+workflows:\s*\[(.*)\]", cs, re.M)
@@ -1183,6 +1211,35 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 45
+    steps:
+      - run: true
+"""
+
+CI_T0 = """on:
+  workflow_dispatch:
+    inputs:
+      full:
+        type: boolean
+permissions:
+  contents: read
+jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    env:
+      MATRIX: >-
+        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":2},{"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":1},
+        {"name":"macOS","key":"macos","shard":1,"shards":1},{"name":"Windows","key":"windows","shard":1,"shards":1}]
+    steps:
+      - id: diff
+        run: echo
+      - id: t0
+        if: github.event_name == 'workflow_dispatch' && inputs.full == true && steps.diff.outputs.code == 'true'
+        run: python3 -I tools/ci/t0_reuse.py
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     steps:
       - run: true
 """
@@ -1607,6 +1664,17 @@ def self_test():
         "ci build capped": ({"release.yml": GOOD, "ci.yml": CI_BUILD}, 0),
         "ci build uncapped": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("    timeout-minutes: 45\n", "")}, 1),
         "ci build cap too long": ({"release.yml": GOOD, "ci.yml": CI_BUILD.replace("timeout-minutes: 45", "timeout-minutes: 90")}, 1),
+        "ci t0 reuse good": ({"release.yml": GOOD, "ci.yml": CI_T0}, 0),
+        "ci t0 reuse on pushes": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("github.event_name == 'workflow_dispatch' && ", "")}, 1),
+        "ci t0 reuse not full only": ({"release.yml": GOOD, "ci.yml": CI_T0.replace(" && inputs.full == true", "")}, 1),
+        "ci t0 reuse or": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("inputs.full == true &&", "inputs.full == true || github.event_name == 'pull_request' &&")}, 1),
+        "ci t0 reuse no condition": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("        if: github.event_name == 'workflow_dispatch' && inputs.full == true && steps.diff.outputs.code == 'true'\n", "")}, 1),
+        "ci t0 reuse continue-on-error": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("        run: python3 -I tools/ci/t0_reuse.py", "        continue-on-error: true\n        run: python3 -I tools/ci/t0_reuse.py")}, 1),
+        "ci t0 reuse static matrix": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}", "matrix:\n        include: []")}, 1),
+        "ci t0 reuse lost windows": ({"release.yml": GOOD, "ci.yml": CI_T0.replace('"key":"windows"', '"key":"win"')}, 1),
+        "ci t0 reuse lost x86": ({"release.yml": GOOD, "ci.yml": CI_T0.replace('"key":"linux-x86_64"', '"key":"x"')}, 1),
+        "ci t0 reuse secret": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("        run: python3", "        env: { K: '${{ secrets.X }}' }\n        run: python3")}, 1),
+        "ci t0 reuse twice": ({"release.yml": GOOD, "ci.yml": CI_T0.replace("  build:", "      - run: python3 tools/ci/t0_reuse.py\n  build:")}, 1),
     }
     ALLOW = "# live setting\npypa/cibuildwheel@*\nsignpath/github-action-submit-signing-request@*\n"
     PEND = ALLOW + "pending-owner: google-github-actions/auth@" + "7c6bc770dae815cd3e89ee6cdf493a5fab2cc093\n"
