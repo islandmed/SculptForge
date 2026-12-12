@@ -1733,7 +1733,7 @@ private:
     void pollAutoUv();
     // A command that runs on a worker (uv_auto): it returned at once and its result comes later. The console, the AI
     // link and UI tests wait for it before their next statement, then take its result (once).
-    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_; }
+    bool commandRunning() const { return (autoUv_ && autoUv_->command) || generateCommand_ || booleanMake_ || (qremesh_ && qremesh_->command); }
     bool takeCommandResult(CommandResult& out) {
         if (!commandResult_) return false;
         out = *std::exchange(commandResult_, std::nullopt);
@@ -2076,8 +2076,15 @@ private:
         bool keepOriginal = false;
         Args args;             // the equivalent qremesh command, for the console
         std::shared_ptr<std::string> textureNote; // what happened to a painted texture (Keep Texture)
+        // Started by the qremesh command (console, script, AI tool): its result goes to commandResult_ (commandRunning).
+        bool command = false;
+        uint64_t revision = 0; // the Part's history when it began: an edit meanwhile makes the result stale
+        std::shared_ptr<QRemeshCommandPlan> plan;
+        std::shared_ptr<QRemeshCommandResult> commandOut;
     };
     std::unique_ptr<QRemeshJob> qremesh_;
+    CommandResult startQRemeshCommand(const Args& args); // runCommand's qremesh (macros keep the synchronous one)
+    void cancelQRemesh();                                // the panel's Cancel, and a command's
     struct RetopoSettings {
         int method = 0; // 0 = QRemesh 2 (QRemeshMethod::V2), 1 = Legacy
         int target = 5000;

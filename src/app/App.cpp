@@ -4161,7 +4161,12 @@ void App::runCommand(const std::string& name, const Args& args) {
     const bool generates = (name == "image_to_3d" || name == "text_to_3d") && macros_.runDepth == 0 && commands_.find(name);
     // Make Boolean Mesh with a blend: a worker with progress and Cancel (PanelParts.cpp); a sharp one stays synchronous.
     const bool makesBlended = name == "make_boolean_mesh" && macros_.runDepth == 0 && booleanMakeBlends();
+    // Quad Remesh on a 600k-triangle Part takes minutes: on a worker with progress and Cancel, never a frozen window (12-12:
+    // the live qremesh froze the app for five minutes and it was force-quit). A macro keeps the synchronous command.
+    const bool remeshes = name == "qremesh" && macros_.runDepth == 0 && commands_.find(name);
+    const crashlog::Busy holdsWindow; // (the log says so when a command keeps the window for long)
     CommandResult r = name == "uv_auto" && macros_.runDepth == 0 ? startAutoUvCommand(args)
+                      : remeshes                                ? startQRemeshCommand(args)
                       : generates                               ? startGenerateCommand(name, args)
                       : makesBlended                            ? startMakeBooleanCommand(args)
                                                                 : commands_.execute(doc_, name, withUnit.empty() ? args : withUnit);

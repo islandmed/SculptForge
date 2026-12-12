@@ -22,6 +22,16 @@ void note(const std::string& line);
 // Something about to be done (a command): logged before it runs, so even a crash no handler sees leaves it as the
 // log's last line, and named by a crash note. A repeat of the last one isn't written again.
 void action(const std::string& what);
+// A command that holds the window (the frame waits for it): while one of these lives, the log says so every so often
+// ("still running ... after N s") and when the window is free again. A run that ends with no crash note, such as a Force Quit
+// after minutes of a frozen window (12-12: qremesh on 592k triangles), then shows in the log as that, not as nothing.
+class Busy {
+public:
+    Busy();
+    ~Busy();
+    Busy(const Busy&) = delete;
+    Busy& operator=(const Busy&) = delete;
+};
 // For --crash-test: no system crash dialog after the note (Windows Error Reporting would wait for a click), and on
 // Linux no core dump (systemd-coredump would keep one and notify the desktop on every test run).
 void quietSystemCrashDialog();
