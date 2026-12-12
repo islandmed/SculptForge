@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.8 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.9 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -1826,8 +1826,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/part_reorder\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(ipad_top_bar|android_top_bar_(phone|phone_landscape|tablet))\\.sfui$") # (each at an iPad's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone)\\.sfui$") # (each at its device's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/picker_sort_header(_desktop)?\\.sfui$") # (at a tablet's and the desktop sizes, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
     endif()
@@ -1843,6 +1845,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Brush tiles and the touch layout's folded tray (owner 12-09): a phone, and an iPad 11 inch held landscape.
     sculptforge_ui_test(brush_tiles_phone brush_tiles_phone --size 1080x2400)
     sculptforge_ui_test(touch_tray_handle touch_tray_handle --size 2388x1668)
+    sculptforge_ui_test(picker_sort_header picker_sort_header --size 1668x2388)
+    sculptforge_ui_test(picker_sort_header_1440 picker_sort_header_desktop --size 1440x900)
+    sculptforge_ui_test(picker_sort_header_2880 picker_sort_header_desktop --size 2880x1800)
     sculptforge_ui_test(touch_tray_handle_phone touch_tray_handle_phone --size 1080x2400)
     # Collapse tabs on every shelf (owner 12-09, "make sure people can SEE that they can collapse the menus"): a phone both ways up, a tablet.
     sculptforge_ui_test(shelf_handles_phone shelf_handles_phone --size 1080x2400)
@@ -1950,6 +1955,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(quickmenu_symmetry_2880 quickmenu_symmetry --size 2880x1800)
     sculptforge_ui_test(curve_edit_1440 curve_edit --size 1440x900) # standalone curves: Points, Straight / Smooth, gizmo on points
     sculptforge_ui_test(curve_edit_2880 curve_edit --size 2880x1800)
+    sculptforge_ui_test(tube_curve_polish_1440 tube_curve_polish --size 1440x900) # Points turns the view, select all / grow / shrink, Thickness
+    sculptforge_ui_test(tube_curve_polish_2880 tube_curve_polish --size 2880x1800)
     sculptforge_ui_test(screencast_keys_1440 screencast_keys --size 1440x900) # Screencast keys: the stack of pressed keys, text fields hidden
     sculptforge_ui_test(screencast_keys_2880 screencast_keys --size 2880x1800)
     sculptforge_ui_test(curve_from_edges_1440 curve_from_edges --size 1440x900) # curves part 3: Curve from Edges, Fit Smooth
@@ -2619,6 +2626,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # UI scale (#87) at 1600x900, where Automatic in a test is exactly 100 %; label "dpi": release.sh step check runs them before the tag.
     sculptforge_ui_test(ui_scale_900 ui_scale --size 1600x900)
     set_tests_properties(ui_ui_scale_900 PROPERTIES LABELS "ui;dpi" TIMEOUT 300)
+    # The iPad's top bar (no window buttons; the tool row fits): 13-inch both ways up (1032 / 1376 pt wide) and 11-inch (834 / 1194 pt).
+    sculptforge_ui_test(ipad_top_bar_13_portrait ipad_top_bar --size 2064x2752)
+    sculptforge_ui_test(ipad_top_bar_13_landscape ipad_top_bar --size 2752x2064)
+    sculptforge_ui_test(ipad_top_bar_11_portrait ipad_top_bar --size 1668x2388)
+    sculptforge_ui_test(ipad_top_bar_11_landscape ipad_top_bar --size 2388x1668)
+    # Android at its own densities (touch_display): a 20:9 phone both ways up and a 10-inch tablet; the More pop-over stays on screen.
+    sculptforge_ui_test(android_top_bar_phone android_top_bar_phone --size 1080x2400)
+    sculptforge_ui_test(android_top_bar_phone_landscape android_top_bar_phone_landscape --size 2400x1080)
+    sculptforge_ui_test(android_top_bar_tablet android_top_bar_tablet --size 1600x2560)
     # Android screens (touch_display): a 12.1in tablet in landscape and upright, and a phone; Automatic fits, the size row works.
     sculptforge_ui_test(android_ui_scale_2560 android_ui_scale --size 2560x1600)
     sculptforge_ui_test(android_ui_scale_portrait_1600 android_ui_scale_portrait --size 1600x2560)

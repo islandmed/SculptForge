@@ -848,7 +848,8 @@ TEST(layout_handle_hint_seen_round_trip_old_file_and_garbage) {
 }
 
 // The edges (owner 12-11, the edge language): every panel's line on its own edge toward the model; a shelf and the tray (or the Library)
-// on one edge share it, split in two: the shelf's half first (upper; left on top/bottom, right when left-handed), solid; the drawer's dotted.
+// on one edge share it, split in two: the shelf's half first (upper; left on top/bottom, right when left-handed), the drawer's second;
+// both solid (owner 12-11: "just make them all solid"), apart by a visible gap so they read as two.
 namespace {
 EdgeMetrics deskEdges(float W, float H, float s = 1.0f) {
     EdgeMetrics em;
@@ -868,6 +869,56 @@ UiLayout withTrays() {
 }
 } // namespace
 
+// artist-qa 12-11: on a phone the open Library strip covered the tops of the open side shelf and the rail. Upright, the shelves start below
+// the strip (end above it when the Library is at the bottom); held sideways there is no room for a shelf under it, so both side shelves fold
+// while it is open (their edge lines stay, off the strip) and come back when it closes. A window that docks its shelves is unchanged.
+TEST(shell_overlaid_side_shelves_clear_the_open_library_strip) {
+    struct Win { float w, h, s; bool folds; };
+    for (const Win& w : {Win{1080, 2400, 3.0f, false}, Win{2400, 1080, 3.0f, true}})
+        for (const bool bottom : {false, true})
+            for (const bool lefty : {false, true}) {
+                UiLayout l = standardLayout();
+                l.leftHanded = lefty;
+                l.libraryBottom = bottom;
+                ShellMetrics m;
+                m.overlaySides = true;
+                const ShellGeometry none = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                CHECK(!none.libraryFolded && none.leftShelf.w > 0.0f && none.rightShelf.w > 0.0f);
+                m.libraryH = 126.0f * w.s; // (one row of 64 px tiles)
+                ShellGeometry g = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                CHECK(g.overlaySides && g.libraryFolded == w.folds);
+                CHECK(near(g.canvas.y, none.canvas.y) && near(g.canvas.h, none.canvas.h)); // (the 3D view itself does not move)
+                const CanvasRect strip{g.canvas.x, bottom ? g.canvas.y + g.canvas.h - m.libraryH : g.canvas.y, g.canvas.w, m.libraryH};
+                if (w.folds) {
+                    CHECK(g.leftShelf.w == 0.0f && g.rightShelf.w == 0.0f);
+                    EdgeMetrics em = deskEdges(w.w, w.h, w.s);
+                    em.libraryH = m.libraryH;
+                    computeEdges(g, l, em);
+                    for (const int id : {kEdgeLeftShelf, kEdgeRightShelf}) { // (a line each: the way back, closed, off the strip)
+                        CHECK(g.edge[id].present && !g.edge[id].open);
+                        CHECK(!overlaps(g.edge[id].line, strip) && !overlaps(g.edge[id].hit, strip));
+                    }
+                } else {
+                    CHECK(g.leftShelf.w > 0.0f && g.rightShelf.w > 0.0f);
+                    for (const CanvasRect* r : {&g.leftShelf, &g.rightShelf}) {
+                        CHECK(!overlaps(*r, strip) && r->h > 0.0f);
+                        if (bottom) CHECK(r->y + r->h <= strip.y + 0.01f);
+                        else CHECK(r->y >= strip.y + strip.h - 0.01f);
+                    }
+                }
+                m.libraryH = 0.0f; // closed: what was open is back
+                const ShellGeometry back = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                CHECK(!back.libraryFolded && near(back.leftShelf.y, none.leftShelf.y) && back.leftShelf.w > 0.0f && back.rightShelf.w > 0.0f);
+                l.shelvesHidden = 2 | 4; // folded by the person: nothing for the Library to fold
+                m.libraryH = 126.0f * w.s;
+                CHECK(!computeShell(l, w.w, w.h, w.s, 0.0f, m).libraryFolded);
+            }
+    UiLayout d = standardLayout();
+    ShellMetrics docked; // a desktop docks the shelves beside the view: the Library strip is over the view only
+    docked.libraryH = 200.0f;
+    CHECK(near(computeShell(d, 1920, 1080, 1.0f, 0.0f, docked).leftShelf.y, computeShell(d, 1920, 1080, 1.0f).leftShelf.y));
+}
+
 TEST(edges_all_open_and_all_folded) {
     for (const bool lefty : {false, true}) {
         UiLayout l = withTrays();
@@ -878,13 +929,12 @@ TEST(edges_all_open_and_all_folded) {
         for (int id = 0; id < kEdgeCount; ++id) {
             CHECK(g.edge[id].present);
             CHECK(g.edge[id].open == (id != kEdgeLibrary)); // (the Library starts closed)
-            CHECK(g.edge[id].dotted == (id == kEdgeLeftTray || id == kEdgeRightTray || id == kEdgeLibrary));
         }
         // Side edges: the shelf's half is the upper one, the tray's the lower, the gap between; on the shelf's inner edge.
         for (const auto& [shelf, tray] : {std::pair{kEdgeLeftShelf, kEdgeLeftTray}, std::pair{kEdgeRightShelf, kEdgeRightTray}}) {
             const EdgeSlot &a = g.edge[shelf], &b = g.edge[tray];
             CHECK(a.side == b.side && a.side < 2);
-            CHECK(a.line.y + a.line.h + shell::kEdgeSplitGap - 0.01f <= b.line.y);
+            CHECK(a.line.y + a.line.h + shell::kEdgeHalfGap - 0.01f <= b.line.y); // (room: the full gap)
             CHECK(near(a.line.h, b.line.h));
             CHECK(near(a.line.x, b.line.x) && near(a.line.w, shell::kEdgeRestW));
             CHECK(!overlaps(a.hit, b.hit));
@@ -944,7 +994,7 @@ TEST(edges_library_open_at_the_top_and_bottom) {
         em.libraryH = libraryStripHeight(2, 64);
         computeEdges(g, l, em);
         const EdgeSlot& lib = g.edge[kEdgeLibrary];
-        CHECK(lib.present && lib.open && lib.dotted && lib.side == (bottom ? 3 : 2));
+        CHECK(lib.present && lib.open && lib.side == (bottom ? 3 : 2));
         CHECK(lib.line.w > 0.3f * g.canvas.w); // (its half of the strip's own edge)
         const float edgeY = bottom ? g.canvas.y + g.canvas.h - em.libraryH : g.canvas.y + em.libraryH;
         CHECK(lib.hit.y < edgeY && lib.hit.y + lib.hit.h > edgeY);
@@ -998,6 +1048,13 @@ TEST(edges_touch_zones_and_system_margins) {
                         CHECK(!overlaps(e.hit, em.avoid[0]));
                     }
                     for (int j = i + 1; j < kEdgeCount; ++j) CHECK(!overlaps(e.hit, g.edge[j].hit));
+                    for (int j = i + 1; j < kEdgeCount; ++j) { // (two solid halves on one edge: never closer than the gap's floor)
+                        const EdgeSlot& f = g.edge[j];
+                        if (!f.present || f.side != e.side) continue;
+                        const bool v = e.side < 2;
+                        const float a0 = v ? e.line.y : e.line.x, a1 = a0 + (v ? e.line.h : e.line.w), b0 = v ? f.line.y : f.line.x, b1 = b0 + (v ? f.line.h : f.line.w);
+                        CHECK(std::max(a0, b0) - std::min(a1, b1) >= shell::edgeHalfGapMin(w.s) - 0.01f);
+                    }
                 }
                 for (const auto& [id, has] : {std::pair{kEdgeLeftShelf, !shelfEmpty(l.leftShelf)}, std::pair{kEdgeRightShelf, !shelfEmpty(l.rightShelf)},
                                               std::pair{kEdgeTopShelf, !shelfEmpty(l.topShelf)}, std::pair{kEdgeRightTray, !l.rightTray.empty() && !g.sheet}}) {

@@ -69,6 +69,7 @@ struct PickerUi {
     // The open slider's knob (its current value) in window coordinates, as last drawn; false when none is open.
     static bool sliderKnob(ImVec2& knob);
     static bool sliderGrabsPress(); // a press now takes the knob of a pop-up whose bar sits below a small ring (it starts no stroke)
+    static float sortOverflow(); // UI tests: how far the last Sort button ended past its window's right edge (<= 0: whole)
     static bool sliderRect(ImVec2& lo, ImVec2& hi); // the S / U / I / O pop-up's window, as drawn (UI tests: size_popup_*)
     // While Size (S) or Falloff (O) is open (#138): where it opened (window coordinates), which, and the value it is
     // setting: the number being typed (not applied before Enter), else the current one. Size and Falloff show a ring;

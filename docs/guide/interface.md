@@ -265,7 +265,7 @@ right tray is open by default and holds the **Tool** palette; the left tray star
   **Drag** the divider (five dots) to make the tray wider or narrower: dashed lines show where it lets go, Compact (240 pixels)
   or Full (480 pixels), and a tray dragged narrower than Compact folds away. On a phone or a tablet held upright the tray is a
   sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The tray's
-  line on the edge of the model (the dotted lower half, see Edges below) does the same as its divider.
+  line on the edge of the model (the lower half, see Edges below) does the same as its divider.
 
 ![The Stroke palette kept in the right tray, under the Tool panel](images/palette-tray.jpg)
 
@@ -505,8 +505,8 @@ Menu](sculpting.md#the-quick-menu)).
 
 The Library is a strip of thumbnails across the top of the canvas for browsing everything you can load. Press
 <kbd>,</kbd> (comma) or click **Library** on the top shelf to show or hide it. Its edge toward the model is a
-dotted line: click it to close the Library, drag it to make the strip taller or shorter (it settles on one to four rows of
-thumbnails). Closed, the Library leaves the same dotted line on its edge of the model: click it, or drag it out, to open it.
+thin line: click it to close the Library, drag it to make the strip taller or shorter (it settles on one to four rows of
+thumbnails). Closed, the Library leaves the same line on its edge of the model: click it, or drag it out, to open it.
 <kbd>Esc</kbd> closes it too. It opens on its own at start-up (see [Preferences](#interface-preferences)).
 
 ![The Library on the Tool tab](images/library.jpg)
@@ -893,8 +893,8 @@ The choice saves itself for the next session, and each project keeps the backgro
 - <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
 - **Edges**: every shelf, tray and the Library has a thin line on its edge toward the model, open or folded.
   Click (or tap) the line to open or close that panel; drag it to resize the panel, and it settles on its nearest size when you
-  let go (dragged small enough, it folds). A shelf and the tray on the same side share that edge: the upper half, a solid
-  line, is the shelf; the lower half, a dotted line, is the tray. On the top edge the left half is the top shelf and the right
+  let go (dragged small enough, it folds). A shelf and the tray on the same side share that edge, split by a small gap: the
+  upper half is the shelf, the lower half the tray. On the top edge the left half is the top shelf and the right
   half the Library (mirrored when left-handed). The line widens under the pointer; on a touch screen it is always drawn a
   little wider and takes a finger anywhere near it, but a swipe in from the very edge of the screen stays the system's (Back,
   Home). A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside

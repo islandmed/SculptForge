@@ -88,6 +88,15 @@ bool validAttachmentName(const std::string& name) {
     });
 }
 
+// "NAME (project)" for a project's copy of a brush of the artist's (n = 1; "(project 2)"... when that name is taken), cut at
+// 64 bytes like every brush name, never in the middle of a UTF-8 letter, and the suffix always whole.
+std::string projectCopyName(const std::string& name, int n) {
+    const std::string suffix = n <= 1 ? " (project)" : " (project " + std::to_string(n) + ")";
+    size_t keep = std::min(name.size(), size_t(64) - suffix.size());
+    while (keep > 0 && keep < name.size() && (static_cast<unsigned char>(name[keep]) & 0xC0) == 0x80) --keep;
+    return name.substr(0, keep) + suffix;
+}
+
 bool isCoreKey(const std::string& key) {
     return std::any_of(std::begin(kCoreKeys), std::end(kCoreKeys), [&](const char* k) { return key == k; });
 }
@@ -1702,14 +1711,24 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         if (known) continue;
         // The artist's own library brush of that name wins: a project saved before they tuned it must not put its older
         // copy over it (the next slider touch would write that copy over the library file). The project's copy stays,
-        // next to it, as "NAME (project)".
+        // next to it, as "NAME (project)"; the library brush is the one active after the open.
         const bool shadowsOwn = std::any_of(doc.brushes.begin(), doc.brushes.end(), [&](const BrushRecipe& have) {
             return have.name == recipe.name && isUserLibraryBrush(have);
         });
         if (shadowsOwn) {
-            constexpr const char* kSuffix = " (project)";
             const std::string ownName = recipe.name;
-            recipe.name = ownName.substr(0, 64 - std::strlen(kSuffix)) + kSuffix; // (clamp() keeps 64 letters: the suffix must survive it)
+            // A name of the artist's own is never taken over (they may have saved a copy under it); one of an earlier open
+            // of this project is updated, or left alone when identical (opening the same project twice adds nothing).
+            bool present = false;
+            for (int n = 1; n < 100 && !present; ++n) {
+                recipe.name = projectCopyName(ownName, n);
+                const auto it = std::find_if(doc.brushes.begin(), doc.brushes.end(), [&](const BrushRecipe& have) { return have.name == recipe.name; });
+                if (it == doc.brushes.end()) break;
+                if (isUserLibraryBrush(*it)) continue;
+                present = it->toJson().dump() == recipe.toJson().dump();
+                break;
+            }
+            if (present) continue;
             ++differingBrushes;
             if (differingBrushes == 1) firstDiffering = ownName;
         }
@@ -1718,8 +1737,8 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     }
     if (differingBrushes > 0)
         doc.notice += (doc.notice.empty() ? "" : "; ") +
-                      (differingBrushes == 1 ? "This project's copy of the brush '" + firstDiffering + "' differs from yours: yours is kept, the project's is '" + firstDiffering + " (project)'"
-                                             : "This project's copies of " + std::to_string(differingBrushes) + " brushes differ from yours: yours are kept, the project's are named 'NAME (project)'");
+                      (differingBrushes == 1 ? "This project's copy of the brush '" + firstDiffering + "' differs from yours: yours is kept and stays active, the project's is '" + firstDiffering + " (project)'"
+                                             : "This project's copies of " + std::to_string(differingBrushes) + " brushes differ from yours: yours are kept and stay active, the project's are named 'NAME (project)'");
     doc.activeBrush = -1;
     const std::string& activeBrush = manifest["active_brush"].asString();
     for (size_t i = 0; i < doc.brushes.size() && !activeBrush.empty(); ++i)

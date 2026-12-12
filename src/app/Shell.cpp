@@ -1684,14 +1684,16 @@ void App::drawTitleStrip(const ShellGeometry& g) {
     bool heart = supportHeartShown(); // Help > Support SculptForge (a member's badge); no room needed for it
     const float heartW = buttonH;
     float searchW = 150.0f * s;
-    const float windowButtonW = buttonH + 6.0f * s; // minimise and close, at the far right
+    // Minimise and close, at the far right: only in a desktop window (iPad and Android apps are full screen: no window).
+    const bool windowButtons = !touchLayout();
+    const float windowButtonW = windowButtons ? buttonH + 6.0f * s : 0.0f;
     const bool mayaLink = mayaLink_ != nullptr; // the Maya Live link is on: its ember chip turns it off
     const std::string linkLabel = std::string(ICON_LC_RADIO " ") + tr("Live link on") + "##mayalink.chip";
     std::string name = doc_.path.empty() ? std::string(tr("Untitled"))
                                          : fileNameUtf8(doc_.path);
     if (doc_.dirty()) name += " *";
     auto rightWidth = [&] {
-        float w = searchW + buttonW(tr(ICON_LC_MENU " Menus")) + 8.0f * s + 10.0f * s + 2.0f * windowButtonW + 2.0f * s;
+        float w = searchW + buttonW(tr(ICON_LC_MENU " Menus")) + 8.0f * s + 10.0f * s + (windowButtons ? 2.0f * windowButtonW + 2.0f * s : 0.0f);
         if (presets) w += 3.0f * (buttonH + 2.0f * s) + 10.0f * s;
         if (heart) w += heartW + 8.0f * s;
         if (quickSave) w += buttonW(tr("Save Snapshot")) + 8.0f * s;
@@ -1892,9 +1894,9 @@ void App::drawTitleStrip(const ShellGeometry& g) {
         }
         ui::HelpTextKey(*this, "Search", "ui.command_palette", "Find any command, brush or material by name and run it.", "Title");
     }
-    // Window controls: minimise, and close (asks to save changes first).
+    // Window controls: minimise, and close (asks to save changes first). None on a full-screen touch app.
     ImGui::SameLine(0.0f, 10.0f * s);
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < (windowButtons ? 2 : 0); ++k) {
         const bool close = k == 1;
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const bool clicked = ImGui::InvisibleButton(close ? "Close##window" : "Minimize##window", ImVec2(windowButtonW, buttonH));
@@ -2251,6 +2253,7 @@ ShellMetrics App::shellMetrics() const {
         m.benchBarH = benchBarHeight();
         m.bottomInset = homeIndicatorInset();
         m.overlaySides = touchLayout();
+        if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
         if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
         return m;
     }
@@ -2259,6 +2262,7 @@ ShellMetrics App::shellMetrics() const {
     m.benchBarH = benchBarHeight();
     m.bottomInset = homeIndicatorInset();
     m.overlaySides = touchLayout();
+    if (libraryBrowser_.open() && !cleanView_) m.libraryH = LibraryBrowser::height(layout_, uiScale_); // (overlaid side shelves start below it)
     if (touchLayout() && !shell_.narrow) m.rightDividerW = shell::kTouchDividerW; // (a narrow window: the handle floats over the canvas, drawTrayHandle)
     m.gap = gap;
     if (gap > 0.0f) m.dividerW = 0.0f; // the gaps beside the trays are the dividers
@@ -2493,10 +2497,11 @@ void App::drawStatusBar(const ShellGeometry& g) {
 
     // Right side, measured first: window controls, search, the layout presets as workspaces, then the modules.
     const float buttonH = h - 2.0f * inset - 8.0f * s;
-    const float winW = buttonH + 8.0f * s;
+    const bool windowButtons = !touchLayout(); // (a full-screen iPad or Android app has no window to minimise or close)
+    const float winW = windowButtons ? buttonH + 8.0f * s : 0.0f;
     float right = o.x + g.title.w - 6.0f * s - inset;
-    const float closeX = right - 2.0f * winW - 2.0f * s;
-    right = closeX - 10.0f * s;
+    const float closeX = windowButtons ? right - 2.0f * winW - 2.0f * s : right;
+    right = windowButtons ? closeX - 10.0f * s : closeX;
     const float wsW = buttonH + 4.0f * s;
     // The Maya Live link is on: its ember chip, left of the workspaces; it turns the link off (always shown while on:
     // the rest gives way first).
@@ -2539,7 +2544,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     if (showPresets) right = presetsX - 14.0f * s;
     barSpans_.clear(); // (UI tests check that nothing overlaps)
     barSpans_.push_back({o.x + 12.0f * s, brandEnd});
-    barSpans_.push_back({closeX, closeX + 2.0f * winW + 2.0f * s});
+    if (windowButtons) barSpans_.push_back({closeX, closeX + 2.0f * winW + 2.0f * s});
     barSpans_.push_back({searchX, searchX + searchW});
     if (showPresets) barSpans_.push_back({presetsX, presetsX + 3.0f * wsW + 2.0f * s});
     const float boltX = right - boltW;
@@ -2976,7 +2981,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
     }
 
     // Window controls: minimise, and close (asks to save changes first).
-    for (int k = 0; k < 2; ++k) {
+    for (int k = 0; k < (windowButtons ? 2 : 0); ++k) {
         const bool close = k == 1;
         ImGui::SetCursorScreenPos(ImVec2(closeX + float(k) * (winW + 2.0f * s), o.y + (h - buttonH) * 0.5f));
         const bool clicked = ImGui::InvisibleButton(close ? "Close##window" : "Minimize##window", ImVec2(winW, buttonH));
@@ -3514,7 +3519,7 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     };
     if (sheetGrip) // (along the sheet's top edge; a tap closes it, a drag resizes it)
         dots(true);
-    else if (open) // (an open tray's own edge; folded, its dotted line on the model's edge is the handle: no second grip beside it, artist-qa 12-11)
+    else if (open) // (an open tray's own edge; folded, its line on the model's edge is the handle: no second grip beside it, artist-qa 12-11)
         dots(false);
     ImGui::End();
 }
@@ -3541,13 +3546,19 @@ void App::setFocusMode(bool on) {
 
 void App::setShelfHidden(int shelf, bool hidden) {
     const int bit = 1 << shelf;
+    if (!hidden && shell_.libraryFolded && (shelf == kShelfLeft || shelf == kShelfRight) && !(layout_.shelvesHidden & bit) && libraryBrowser_.open()) {
+        libraryBrowser_.toggle(); // (the open Library folded the shelf: its edge line brings it back by closing the Library, which restores what was open)
+        return;
+    }
     layout_.shelvesHidden = hidden ? (layout_.shelvesHidden | bit) : (layout_.shelvesHidden & ~bit);
+    if (!hidden && (shelf == kShelfLeft || shelf == kShelfRight) && libraryBrowser_.open() && shellGeometry().libraryFolded)
+        libraryBrowser_.toggle(); // (a shelf the person opens while the Library is up on a short window: the Library would fold it at once, so it closes instead)
     updateCameraAspect();
 }
 
 // The edges (owner 12-11, the edge language; ShellGeometry.h computeEdges): every shelf, tray and the Library keeps a thin line on its
 // own edge toward the model, open or folded. Click or tap it: the panel opens or closes. Drag it: the panel follows and snaps on
-// release (below its fold point it folds). Solid = a shelf, dotted = a tray or the Library; the panel's own shade, never the accent,
+// release (below its fold point it folds). All solid (owner 12-11), two halves apart by a gap; the panel's own shade, never the accent,
 // no words, no tooltip ("the edge will imply that you can move it", owner 12-10). A touch layout has no hover: its lines are always
 // drawn a little wider and their press zones are a finger's (44 pt / 48 dp, inward of the system's gesture margins).
 EdgeMetrics App::edgeMetrics() const {
@@ -3761,6 +3772,14 @@ void App::drawEdges() {
     ImGuiIO& io = ImGui::GetIO();
     const bool touch = touchLayout();
     computeEdges(shell_, layout_, edgeMetrics());
+    // The one-time bubbles sit beside a line, centred on it; the corner gizmo (its disc and the view's name under it) may lie in their way
+    // (a fresh phone: the cue covered "Front view"): the bubble slides along the line's side to clear it, its arrow still on the line.
+    const CanvasRect gizmo = edgeMetrics().avoid[0];
+    auto clearOfGizmo = [&gizmo, s](float bx, float bw, float by, float bh, float lineY) {
+        if (gizmo.w > 0.0f && gizmo.h > 0.0f && bx < gizmo.x + gizmo.w && bx + bw > gizmo.x && by < gizmo.y + gizmo.h && by + bh > gizmo.y)
+            by = lineY >= gizmo.y + 0.5f * gizmo.h ? gizmo.y + gizmo.h + 4.0f * s : gizmo.y - bh - 4.0f * s; // (the line below it: under it; above it: over it)
+        return by;
+    };
     if (edgeDrag_.id >= 0 && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left))
         edgeDrag_ = {}; // (its edge went away under it: a sheet opened, Clean view)
     { // a side shelf that comes out over the canvas (a narrow touch window) goes above the History strip, once, when it appears
@@ -3869,18 +3888,10 @@ void App::drawEdges() {
         const float x0 = e.side == 1 ? e.line.x + e.line.w - w : e.line.x, y0 = e.side == 3 ? e.line.y + e.line.h - w : e.line.y;
         const ImVec2 a(x0, y0), b(vertical ? x0 + w : e.line.x + e.line.w, vertical ? e.line.y + e.line.h : y0 + w);
         const float r = std::min(w * 0.5f, 2.0f * s);
-        if (!e.dotted)
-            dl->AddRectFilled(a, b, col, r);
-        else { // dotted: 5 on, 4 off along the edge
-            const float on = 5.0f * s, step = 9.0f * s, len = vertical ? b.y - a.y : b.x - a.x;
-            for (float t = 0.0f; t < len; t += step) {
-                const float t1 = std::min(t + on, len);
-                dl->AddRectFilled(vertical ? ImVec2(a.x, a.y + t) : ImVec2(a.x + t, a.y), vertical ? ImVec2(b.x, a.y + t1) : ImVec2(a.x + t1, b.y), col, r);
-            }
-        }
+        dl->AddRectFilled(a, b, col, r);
         dl->PopClipRect();
         // The one-time bubble beside the folded left shelf's line on a touch screen: said once, gone for good after a tap or a while.
-        if (id == kEdgeLeftShelf && !e.open && touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+        if (id == kEdgeLeftShelf && !e.open && touch && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
             static double hintSince = 0.0;
             if (hintSince <= 0.0) hintSince = now;
             if (now - hintSince > 20.0) {
@@ -3893,12 +3904,14 @@ void App::drawEdges() {
                 const ImVec2 ts = ImGui::CalcTextSize(text);
                 const bool onLeft = e.side == 0;
                 const float bw = ts.x + 2.0f * pad, bh = ts.y + 1.5f * pad, my = e.line.y + e.line.h * 0.5f;
-                const float bx = onLeft ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw, by = my - bh * 0.5f;
+                const float bx = onLeft ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw;
+                const float by = clearOfGizmo(bx, bw, my - bh * 0.5f, bh, my);
+                const float ay = std::clamp(my, by + 7.0f * s, by + bh - 7.0f * s); // (the arrow stays on the bubble's side, pointing along to the line)
                 ImDrawList* fg = ImGui::GetForegroundDrawList();
                 const ImU32 bc = theme::u32(theme::accent);
                 fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bc, theme::rounding(6.0f * s));
                 const float tx = onLeft ? bx : bx + bw, dx = onLeft ? -7.0f * s : 7.0f * s;
-                fg->AddTriangleFilled(ImVec2(tx, my - 5.0f * s), ImVec2(tx, my + 5.0f * s), ImVec2(tx + dx, my), bc);
+                fg->AddTriangleFilled(ImVec2(tx, ay - 5.0f * s), ImVec2(tx, ay + 5.0f * s), ImVec2(tx + dx, ay), bc);
                 fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
             }
         }
@@ -3916,7 +3929,8 @@ void App::drawEdges() {
                 const float pad = 8.0f * s;
                 const ImVec2 ts = ImGui::CalcTextSize(text);
                 const float bw = std::min(ts.x + 2.0f * pad, std::max(io.DisplaySize.x - e.hit.x - 16.0f * s, 80.0f * s)), bh = ts.y + 1.5f * pad;
-                const float bx = e.side == 0 ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw, by = e.line.y + e.line.h * 0.5f - bh * 0.5f;
+                const float bx = e.side == 0 ? e.hit.x + e.hit.w + 8.0f * s : e.hit.x - 8.0f * s - bw;
+                const float lineY = e.line.y + e.line.h * 0.5f, by = clearOfGizmo(bx, bw, lineY - bh * 0.5f, bh, lineY);
                 ImDrawList* fg = ImGui::GetForegroundDrawList();
                 fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), theme::u32(theme::accent), theme::rounding(6.0f * s));
                 fg->PushClipRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), true);
@@ -3962,6 +3976,35 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     int prevShown = -1; // the last item drawn on this line (contextual items may be skipped)
     const bool folded = shelf == kShelfRight && rightShelfFolded_ && !layout_.customize;
     bool foldShown = false;
+    // A one-row top shelf too narrow even with its icons alone (an iPad's 1032 pt): the last items go behind a labeled More
+    // button, never cut off. The sliders and everything up to Intensity always stay (topShelfFold_, settled after the layout).
+    const bool foldable = shelf == kShelfTop && !layout_.customize && std::find(list.begin(), list.end(), "row") == list.end();
+    int shownCount = 0, keepCount = 0, foldFrom = int(list.size());
+    if (foldable) {
+        int toolsEnd = 0, groupEnd = 0; // after the transform tools; after the first group (the mode buttons)
+        for (int i = 0; i < int(list.size()); ++i) {
+            if (!shelfItemShown(shelf, list[size_t(i)])) continue;
+            ++shownCount;
+            if (toolsEnd == 0 && list[size_t(i)] == "tool.gizmo_all") toolsEnd = shownCount;
+            if (groupEnd == 0 && shownCount > 1 && list[size_t(i)] == "sep") groupEnd = shownCount - 1;
+        }
+        // The mode and the tools stay; on a shelf without the tools (a Bench's) the first group does, and the rest can fold.
+        keepCount = toolsEnd ? toolsEnd : groupEnd ? groupEnd : std::min(2, shownCount);
+        const int fold = std::min(topShelfFold_, shownCount - keepCount);
+        if (fold > 0) {
+            int n = 0;
+            for (int i = 0; i < int(list.size()); ++i)
+                if (shelfItemShown(shelf, list[size_t(i)]) && ++n == shownCount - fold + 1) {
+                    foldFrom = i;
+                    while (foldFrom > 0 && list[size_t(foldFrom - 1)] == "sep") --foldFrom; // (no separator left hanging at the end)
+                    break;
+                }
+        }
+    }
+    topShelfPaired_ = true;
+    std::vector<int> moreItems;
+    for (int i = foldFrom; i < int(list.size()); ++i)
+        if (list[size_t(i)] == "widget.strength") topShelfPaired_ = false; // (Intensity behind More: Size has the row's width alone)
     for (int i = 0; i < int(list.size()); ++i) {
         const std::string& item = list[size_t(i)];
         if (item == "row") {
@@ -3978,6 +4021,10 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             continue;
         }
         if (!shelfItemShown(shelf, item)) continue;
+        if (i >= foldFrom) {
+            moreItems.push_back(i);
+            continue;
+        }
         if (!vertical && !lineStart && prevShown >= 0) {
             const std::string& prev = list[size_t(prevShown)];
             ImGui::SameLine(0.0f, prev == "sep" || item == "sep" ? 0.0f : segmentPair(prev, item) ? 1.0f * s : 4.0f * s);
@@ -3991,6 +4038,46 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         drawShelfItem(shelf, i, item, vertical);
         rects.push_back(ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()));
         indices.push_back(i);
+    }
+    ImRect moreRect(ImVec2(0, 0), ImVec2(0, 0));
+    if (!moreItems.empty()) { // the folded items' button: the shelf's last, labeled, a pop-over with them in a row
+        ImGui::SameLine(0.0f, 4.0f * s);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f * s, (26.0f * s - ImGui::GetFontSize()) * 0.5f));
+        const std::string moreLabel = std::string(ICON_LC_ELLIPSIS " ") + tr("More") + "##shelf.more";
+        if (ImGui::Button(moreLabel.c_str(), ImVec2(0.0f, 26.0f * s))) ImGui::OpenPopup("##shelfmore");
+        ImGui::PopStyleVar();
+        moreRect = ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+        ui::HelpText("More", nullptr, "The rest of the tool row: it did not fit this window's width.", "Shell");
+        { // right edge under the button, but never past either side of the screen: its width is last frame's (0 on the first)
+            const ImGuiViewport* vp = ImGui::GetMainViewport();
+            const float lo = vp->Pos.x + 8.0f * s, hi = vp->Pos.x + vp->Size.x - 8.0f * s;
+            ImGui::SetNextWindowPos(ImVec2(std::min(std::max(moreRect.Max.x, lo + topShelfMoreW_), hi), moreRect.Max.y + 2.0f * s),
+                                    ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+        }
+        if (ImGui::BeginPopup("##shelfmore")) {
+            const float tail = topShelfTailW_;
+            topShelfTailW_ = 0.0f;
+            topShelfInMore_ = true;
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f * s, 4.0f * s));
+            bool first = true; // a row per group (a separator starts the next one): a phone's popover is as narrow as its window
+            for (int i : moreItems) {
+                if (list[size_t(i)] == "sep" || list[size_t(i)] == "widget.draw_size" || list[size_t(i)] == "widget.strength") {
+                    first = true; // (a slider has its own row)
+                    if (list[size_t(i)] == "sep") continue;
+                }
+                if (!first) ImGui::SameLine(0.0f, 4.0f * s);
+                first = false;
+                drawShelfItem(shelf, i, list[size_t(i)], vertical);
+            }
+            ImGui::PopStyleVar();
+            topShelfInMore_ = false;
+            topShelfTailW_ = tail;
+            if (std::abs(ImGui::GetWindowWidth() - topShelfMoreW_) > 0.5f) {
+                topShelfMoreW_ = ImGui::GetWindowWidth();
+                redrawIn(0.0); // (the position above follows the width)
+            }
+            ImGui::EndPopup();
+        }
     }
     ImGui::PopStyleVar();
     // Controls their palette hides now: looked for again twice a second, after the layout, so nothing on the shelf moves for it.
@@ -4014,20 +4101,47 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         float tail = 0.0f, right = rects[0].Max.x;
         for (size_t k = 0; k < rects.size(); ++k) {
             right = std::max(right, rects[k].Max.x);
-            if (list[size_t(indices[k])] == "widget.strength") {
+            if (list[size_t(indices[k])] == (topShelfPaired_ ? "widget.strength" : "widget.draw_size")) {
                 tail = 0.0f;
                 for (size_t j = k + 1; j < rects.size() && std::abs(rects[j].Min.y - rects[k].Min.y) < 1.0f; ++j)
                     tail = rects[j].Max.x - rects[k].Max.x;
+                if (moreRect.Max.x > 0.0f) tail = std::max(tail, moreRect.Max.x - rects[k].Max.x);
             }
         }
+        if (moreRect.Max.x > 0.0f) right = std::max(right, moreRect.Max.x);
         topShelfTailW_ = tail;
         const float needed = right - r.x + pad.x;
+        const bool compactBefore = topShelfCompact_, tightBefore = topShelfTight_;
+        const int foldBefore = topShelfFold_;
         if (!topShelfCompact_ && needed > r.w + 1.0f) {
             topShelfCompact_ = true;
             topShelfFullW_ = needed / s; // logical px: the UI scale may change before the shelf widens
         } else if (topShelfCompact_ && r.w / s >= topShelfFullW_) {
             topShelfCompact_ = false;
         }
+        if (foldable) { // still too wide with icons alone: one more item behind More; back out when the width it took is there again
+            const int fold = std::min(topShelfFold_, shownCount - keepCount);
+            if (needed > r.w + 1.0f) topShelfFoldNeed_[std::min(fold, kTopFoldMax - 1)] = needed / s;
+            if (!topShelfCompact_) {
+                topShelfFold_ = 0;
+                topShelfTight_ = false;
+            } else if (needed > r.w + 1.0f && fold < std::min(shownCount - keepCount, kTopFoldMax - 1)) {
+                topShelfFold_ = fold + 1;
+            } else if (needed > r.w + 1.0f && !topShelfTight_) { // all of it folded and still too wide: the sliders at their least
+                topShelfTight_ = true;
+                topShelfTightNeed_ = needed / s;
+                topShelfFold_ = fold;
+            } else if (topShelfTight_ && r.w / s >= topShelfTightNeed_) {
+                topShelfTight_ = false;
+                topShelfFold_ = fold;
+            } else if (fold > 0 && !topShelfTight_ && r.w / s >= topShelfFoldNeed_[fold - 1]) {
+                topShelfFold_ = fold - 1;
+            } else {
+                topShelfFold_ = fold;
+            }
+        }
+        // (the real app draws only when something changed: each step of the fit is a frame of its own, so ask for the next)
+        if (topShelfCompact_ != compactBefore || topShelfTight_ != tightBefore || topShelfFold_ != foldBefore) redrawIn(0.0);
     }
 
     // A side shelf taller than its column (the brush tiles and the colour picker at 150 % on a 1080p screen): its
@@ -4083,6 +4197,15 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     if ((shelf == kShelfBottom || vertical) && ImGui::IsWindowHovered() && ImGui::GetIO().MouseWheel != 0.0f) {
         if (vertical) ImGui::SetScrollY(ImGui::GetScrollY() - ImGui::GetIO().MouseWheel * 60.0f * s);
         else ImGui::SetScrollX(ImGui::GetScrollX() - ImGui::GetIO().MouseWheel * 60.0f * s);
+    }
+    if (shelf == kShelfBottom && window->ScrollMax.x > 1.0f) {
+        // More tiles than fit: a short fade at each edge that has more behind it says the row scrolls (a tile cut at the edge is
+        // not a bug; on a finger there is no wheel to hint at it).
+        const float fade = 22.0f * s, x = window->Scroll.x;
+        const ImU32 solid = theme::u32(theme::shellBg), clear = theme::u32(theme::shellBg, 0.0f);
+        const ImVec2 lo = window->InnerRect.Min, hi = window->InnerRect.Max;
+        if (x < window->ScrollMax.x - 1.0f) dl->AddRectFilledMultiColor(ImVec2(hi.x - fade, lo.y), hi, clear, solid, solid, clear);
+        if (x > 1.0f) dl->AddRectFilledMultiColor(lo, ImVec2(lo.x + fade, hi.y), solid, clear, clear, solid);
     }
     if (layout_.customize)
         dashedRect(dl, ImVec2(r.x + 2.0f, r.y + 2.0f), ImVec2(r.x + r.w - 2.0f, r.y + r.h - 2.0f), theme::u32(theme::accent, 0.6f),
@@ -4202,14 +4325,20 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     } else if (item == "widget.draw_size" || item == "widget.strength") {
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f * s, (rowH - ImGui::GetFontSize()) * 0.5f));
         // 180 px each, narrower when the row is full (e.g. with the contextual Vertex / Texture buttons at 1600 px).
+        // Never narrower than the longest readout they show ("Size 800 px  1355 m", "Intensity 100"): a label cut mid-word loses
+        // its unit, and a width that follows the readout would make the row jump as the pointer moves over the mesh.
         const float avail = ImGui::GetContentRegionAvail().x - (item == "widget.draw_size" ? 4.0f * s : 0.0f) - topShelfTailW_;
+        const char* longest = item == "widget.draw_size" ? (topShelfTight_ ? "Size 800 px" : "Size 800 px  8888 mm") : "Intensity 100";
+        const float least = std::max(topShelfTight_ ? 90.0f * s : 120.0f * s, ImGui::CalcTextSize(longest).x + 2.0f * 8.0f * s + 4.0f * s);
         ImGui::SetNextItemWidth(vertical ? 180.0f * s
-                                         : std::clamp(item == "widget.draw_size" ? avail * 0.5f : avail, 120.0f * s, 180.0f * s));
+                                         : topShelfInMore_ ? std::min(std::max(170.0f * s, least), ImGui::GetMainViewport()->Size.x - 32.0f * s)
+                                         : std::clamp(item == "widget.draw_size" && topShelfPaired_ ? avail * 0.5f : avail, least, std::max(180.0f * s, least)));
         if (item == "widget.draw_size") {
             drawSizeSlider("##drawsize", "Draw",
                            "Brush radius in screen pixels (0.5 to 800), and in mm on the surface under the cursor. [ and ] "
                            "change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; "
-                           "Ctrl+click to type.");
+                           "Ctrl+click to type.",
+                           !topShelfTight_);
         } else {
             drawZIntensitySlider("##strength");
         }
@@ -4452,7 +4581,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
         }
     } else if (const Action* a = actions_.find(item == "brush.paint" ? std::string("draw.paint") : item)) {
         const ui::Look look = shelf != kShelfTop ? ui::Look::Tile
-                              : a->icon          ? (topShelfCompact_ ? ui::Look::Icon : ui::Look::IconLabel)
+                              : a->icon          ? (topShelfCompact_ && !topShelfInMore_ ? ui::Look::Icon : ui::Look::IconLabel)
                                                  : ui::Look::Label;
         const ImVec2 size = shelf == kShelfTop      ? ImVec2(look == ui::Look::Icon ? rowH : 0.0f, rowH)
                             : shelf == kShelfRight  ? ImVec2(fitW(44.0f * s), std::floor(40.0f * s * shelfFit_[shelf]))

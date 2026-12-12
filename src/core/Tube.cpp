@@ -1866,13 +1866,26 @@ void registerTubeCommands(CommandRegistry& reg) {
                  }
                  return {true, out};
              }});
-    reg.add({"tube_set_point", "Move and/or resize a control point of the active Tube Part.",
-             {{"index", T::Number, "Point index (0 = the start).", true},
+    reg.add({"tube_set_point", "Move and/or resize a control point of the active Tube Part, or resize several at once (indices + radius_scale).",
+             {{"index", T::Number, "Point index (0 = the start).", false},
               {"position", T::String, "New position \"x,y,z\" (default: unchanged).", false},
-              {"radius", T::Number, "New radius (default: unchanged).", false}},
+              {"radius", T::Number, "New radius (default: unchanged).", false},
+              {"indices", T::String, "Several points, \"1 3 5\", for radius_scale.", false},
+              {"radius_scale", T::Number, "Multiply the radius of every point in `indices` by this (the differences between them stay).", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  TubeShape s = doc.mesh.tube;
                  if (s.empty()) return {false, kNotTube};
+                 if (a.contains("indices") || a.contains("radius_scale")) {
+                     std::vector<int> which;
+                     std::string err;
+                     if (a.contains("indices") && !parseIndices(argString(a, "indices"), s, which, err)) return {false, "Tube: " + err};
+                     if (!a.contains("indices"))
+                         for (size_t i = 0; i < s.points.size(); ++i) which.push_back(int(i));
+                     const float k = float(argNumber(a, "radius_scale", 1.0));
+                     if (!(k > 0.0f) || !std::isfinite(k)) return {false, "radius_scale must be above 0"};
+                     for (const int i : which) s.points[size_t(i)].radius = std::max(s.points[size_t(i)].radius * k, 1e-5f);
+                     return tubeEdit(doc, std::move(s), "Tube thickness");
+                 }
                  const int i = int(argNumber(a, "index", -1));
                  if (!validPoint(s, i)) return {false, "index must be from 0 to " + std::to_string(s.points.size() - 1)};
                  TubePoint& p = s.points[size_t(i)];

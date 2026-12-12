@@ -1,0 +1,9 @@
+# The brush picker's header on a desktop window (run at 1440x900 and at 2880x1800 = 200 %): the whole "Sort: A-Z" button shows
+# next to the hint. The picker is shot.
+run new_sphere subdivisions=3
+wait_idle 30
+key b
+wait_idle 60
+expect_value sort_overflow <= 0
+shot picker
+key escape

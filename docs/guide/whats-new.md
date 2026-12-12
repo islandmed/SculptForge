@@ -5,6 +5,29 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.9
+
+```features
+date: 2026-12-11
+tagline: With the Library open on a phone, the side shelf and the rail start below it.
+highlight: The open Library no longer covers the side shelf and rail on phones
+highlight: Curves and tubes: turn the view while placing points, select and thicken several points
+title: Library clear on phones
+line: On a phone, the open Library used to cover the tops of the left shelf and the right rail. Now they start below it, held upright or sideways, so every tool stays in reach while you browse.
+action: guide:interface.md#the-library
+```
+
+- **Curves and tubes, smoother to draw and edit.** Placing points no longer locks the view: drag to turn it, click to
+  place a point. Select all, Grow, Shrink and a Ctrl+Shift loop pick a curve's points; Thickness scales the selected
+  points' radii (or all of them) at once; Keep on surface holds a curve's points on the model while you move them; a
+  Curve shows the tube it will make while you move its points; and Repeat along curve has buttons to jump between the
+  curve, the source Part and the result.
+- **Library on phones**: the open Library no longer covers the tops of the side shelf and the rail.
+- **Brush picker on a tablet held upright**: the "Sort: A-Z" button in the picker's header is whole again (it was cut
+  to "S"); the hint beside it gives way instead.
+- **Phone first start**: the one-time "Tap to show the tools" hint no longer covers the view's name under the corner
+  axes.
+
 ## Version 0.16.8
 
 ```features

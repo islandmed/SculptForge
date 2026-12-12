@@ -196,7 +196,19 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   `tests/flaky.md` (by pc.sh, t0.sh and t1.sh), and doesn't fail the run. A test listed there twice gets the label
   `flaky`, and a failure then never blocks a release. Its owner fixes it or deletes it.
 - **Budget**: a test slower than `--budget` seconds fails the run. For the `sculptforge_tests` shards, each TEST
-  case counts on its own. The default is 20 s on the PC's GPU; CI sets `SF_TEST_BUDGET=150` for software OpenGL on
+  case counts on its own.
+  A test over budget in the parallel run (full `-j10` load) is run once more **alone** on the same build, a ctest entry
+  or one shard case alike. It fails only if it is also over budget alone (a known-slow test: over 1.5× its listed
+  seconds). Over only under load prints `::warning::over budget under load only: test, loaded s, alone s` and adds a row
+  (date, test, loaded s, alone s) to `~/Work/.sf/state/budget-warnings.tsv` (`--budget-warnings`,
+  `$SF_BUDGET_WARNINGS`; written only where that folder exists) for whoever fixes that flake next. One re-run per test,
+  and more than 8 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
+  budget itself, so the gate is no looser (0.16.8: one unit case ran 20.9 s against 20 s under load and the 60 min stage reran).
+  **Stage still red on budget only?** `t1.sh` (`--result` of run.py) logs that commit in `~/Work/.sf/t1/red.tsv` and prints
+  the rerun: `~/Work/.sf/t1.sh --only-tests a,case:NAME [worktree]` runs just those tests, alone, on the PC (seconds:
+  `run.py --only` / `$SF_RUN_ONLY`, no other test) and, green, logs the commit in `t1/green.tsv`, which
+  `release.sh --stage` resumes from like any green full run. It is refused unless the tree is clean and the last full
+  run of this exact commit was red on exactly those tests and nothing failed. The default is 20 s on the PC's GPU; CI sets `SF_TEST_BUDGET=150` for software OpenGL on
   4-core runners. `tests/slow_tests.txt` lists the tests over budget today, with their PC seconds and a plan for
   each. A listed test may grow to 1.5× its seconds (scaled by budget ÷ 20 on CI), so the list can only shrink. A
   slow test should wait on events rather than fixed frames, use a smaller mesh or texture, be split, or be labelled

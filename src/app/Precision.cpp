@@ -85,9 +85,9 @@ const LengthUnit& App::lengthUnit() const {
     return u ? *u : millimetres();
 }
 
-std::string App::drawSizeLabel() const {
+std::string App::drawSizeLabel(bool world) const {
     std::string s = radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px";
-    if (cursorWorldPerPx_ > 0.0f) s += "  " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
+    if (world && cursorWorldPerPx_ > 0.0f) s += "  " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
     return s;
 }
 
@@ -99,8 +99,8 @@ std::string App::drawSizeStatus() const {
     return s;
 }
 
-void App::drawSizeSlider(const char* id, const char* helpPath, const char* help) {
-    ui::SliderInside(id, &radiusPx_, kMinDrawSizePx, kMaxDrawSizePx, drawSizeLabel().c_str(),
+void App::drawSizeSlider(const char* id, const char* helpPath, const char* help, bool world) {
+    ui::SliderInside(id, &radiusPx_, kMinDrawSizePx, kMaxDrawSizePx, drawSizeLabel(world).c_str(),
                     ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp); // (a typed number stays in 0.5-800)
     if (ImGui::IsItemActivated()) { // where the ring shows: the surface point last under the cursor, if still in view
         const CanvasRect c = canvasRect();

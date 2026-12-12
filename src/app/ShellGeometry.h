@@ -49,7 +49,6 @@ struct EdgeSlot {
     int side = 0;         // the edge of the model it lies on: 0 left, 1 right, 2 top, 3 bottom (inward = toward the model)
     bool present = false; // drawn and pressable
     bool open = false;    // its panel is open (a press folds it, a drag resizes it)
-    bool dotted = false;  // a tray or the Library (a shelf: solid)
 };
 struct ShellGeometry {
     CanvasRect notchBand;               // h 0 unless the top of the window is unsafe (camera notch)
@@ -61,6 +60,7 @@ struct ShellGeometry {
     CanvasRect leftTray, rightTray;     // w 0 when closed
     CanvasRect canvas;                  // the 3D view
     bool overlaySides = false;          // narrow touch window: the side shelves lie over the 3D view instead of taking its width
+    bool libraryFolded = false;         // overlay window too short for a shelf under the open Library: the side shelves fold while it is open (closing it restores them)
     bool narrow = false;                // < 1280 logical px: one tray at a time, smaller tiles
     bool sheet = false;                 // upright and narrow with a tray open: the tray is a sheet along the bottom (full width,
                                         // its handle strip above it, the bottom shelf under it); the other tray's tab stays on its edge
@@ -106,6 +106,9 @@ constexpr BottomShelfSize bottomShelfSize(int tiles) {
 constexpr float kTouchDividerW = 30;
 // The top of the canvas the History strip's buttons use, which no side edge line covers (logical px).
 constexpr float kHistoryReserve = 40;
+// An overlaid side shelf under the open Library needs at least this much height (logical px: its tiles and the rail's buttons whole), else the
+// side shelves fold while the Library is open.
+constexpr float kOverlayShelfMinH = 240;
 // A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
 constexpr float kPhoneShortSide = 480;
 
@@ -160,6 +163,7 @@ struct ShellMetrics {
     float rightDividerW = 0.0f; // > 0: the right tray's divider is this wide (the tray's handle on a wide touch layout: kTouchDividerW), else dividerW
     float bottomInset = 0.0f; // window px the system keeps at the bottom (the iPad's home indicator): the shell ends above it
     float windowH = 0.0f; // (internal) the same for the height: a bottom sheet's room follows the window
+    float libraryH = 0.0f; // window px of the open Library strip: side shelves that overlay the 3D view start below it (or end above it)
 };
 ShellMetrics sculptForgeMetrics(float gap); // the SculptForge layout: menus in the status bar, a one-row tool shelf
 
@@ -170,8 +174,9 @@ ShellGeometry computeShell(const UiLayout& layout, float width, float height, fl
 // The edges (owner 12-11, the edge language): every shelf, tray and the Library has a thin line on its own edge toward the model. A
 // click or tap on it opens or closes that panel, a drag resizes it (snapping on release). Two panels whose lines land on the same
 // edge share it, split in two: the shelf takes the first half (upper on a side edge; left on the top and bottom, right when
-// left-handed), drawn solid; the tray or the Library the second half, dotted. A half whose panel does not exist draws nothing, and
-// the other half does not grow into it. No pills, no words.
+// left-handed); the tray or the Library the second half. Both are solid (owner 12-11: "just make them all solid"), a small gap
+// between them so they read as two. A half whose panel does not exist draws nothing, and the other half does not grow into it. No
+// pills, no words.
 // What the edges need besides the shell (window px).
 struct EdgeMetrics {
     float restW = 4.0f;     // the line's width at rest
@@ -187,6 +192,10 @@ namespace shell {
 // kEdgeMinHalf never happens: the reserves give way first (owner 12-11, a way back is always on screen); logical px. kEdgeHistoryW: the History strip's
 // buttons at the top of the model on the right (left when left-handed), which no top-edge zone covers.
 constexpr float kEdgeCorner = 16, kEdgeSplitGap = 8, kEdgeMinHalf = 28, kEdgeHistoryW = 130;
+// The gap between the two halves of a shared edge: both solid, it alone tells them apart (artist-qa 12-11: 4 px at 720p read as one
+// line). kEdgeHalfGap x scale; on a short edge it gives way only down to edgeHalfGapMin (6 x scale, never under 8 window px).
+constexpr float kEdgeHalfGap = 12, kEdgeHalfGapMin = 6, kEdgeHalfGapMinPx = 8;
+inline float edgeHalfGapMin(float s) { return std::max(kEdgeHalfGapMin * s, kEdgeHalfGapMinPx); }
 // Line widths (logical px): at rest and under the pointer / pressed; a touch layout's are wider (no hover to find them).
 constexpr float kEdgeRestW = 4, kEdgeHotW = 10, kEdgeTouchRestW = 6, kEdgeTouchHotW = 12;
 // Press zones across the edge (logical px): a mouse's, a pen's on a touch layout; a finger's is 44 pt / 48 dp (edgeFingerHit).

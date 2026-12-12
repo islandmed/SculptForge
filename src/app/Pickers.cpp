@@ -385,11 +385,17 @@ int builtinBrushPackRank(const std::string& pack) {
     return it == packs.end() ? -1 : int(it - packs.begin());
 }
 
+static float& sortButtonOverflow() { // how far the last Sort button ends past its window's right edge (test hook)
+    static float v = 0.0f;
+    return v;
+}
+
 bool SortMenu(const char* id, std::string& pref, bool packs) {
     const ListSort cur = listSortFromId(pref);
     char label[64];
     std::snprintf(label, sizeof label, tr("Sort: %s##%s"), tr(listSortLabel(cur)), id);
     if (ImGui::SmallButton(label)) ImGui::OpenPopup(id);
+    sortButtonOverflow() = ImGui::GetItemRectMax().x - (ImGui::GetWindowPos().x + ImGui::GetWindowSize().x);
     ui::HelpText("Sort", nullptr,
                  packs ? "The order of this list: A-Z (the default), the most recently used first, or grouped by pack."
                        : "The order of this list: A-Z (the default) or the most recently changed first.",
@@ -782,9 +788,10 @@ void drawBrushGrid(App& app, GridMode mode) {
     if (popup) {
         // What was typed, or how to type.
         if (typed.empty()) {
-            ImGui::TextDisabled("%s", tr("Type a letter to narrow the brushes, then press its orange key"));
-            ImGui::SameLine();
+            // Sort first: on a narrow window the hint is the part that gets cut, never the button.
             SortMenu("brushsortpop", app.uiPrefs_.brushSort);
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", tr("Type a letter to narrow the brushes, then press its orange key"));
         } else {
             std::string shownTyped = typed;
             for (auto& c : shownTyped)
@@ -1767,6 +1774,8 @@ bool PickerUi::sliderPreview(const App& app, ImVec2& at, Slider& which, float& v
     }
     return true;
 }
+
+float PickerUi::sortOverflow() { return sortButtonOverflow(); }
 
 bool PickerUi::sliderRect(ImVec2& lo, ImVec2& hi) {
     const State& s = st();

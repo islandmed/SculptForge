@@ -1314,7 +1314,7 @@ private:
     float worldSyncedPx_ = 0.0f; // radiusPx_ as worldSize sync last set it (a different value: the user set it)
     float cursorWorldPerPx_ = 0.0f; // at the surface under the pointer (0: not seen yet)
     void syncWorldSize();           // every frame, outside strokes
-    std::string drawSizeLabel() const; // "Size %.1f px  0.42 mm" (an ImGui slider format; the Units preference)
+    std::string drawSizeLabel(bool world = true) const; // "Size %.1f px  0.42 mm" (an ImGui slider format; the Units preference)
     std::string drawSizeStatus() const; // "Size 3.5 px (0.42 mm)"
     void drawPrecisionCursor(ImDrawList* dl, ImVec2 cursor, float radius, ImU32 col);
     void drawPrecisionOptions(); // the Stroke picker: Steady Stroke, its radius and catch-up, Precision Intensity
@@ -1322,7 +1322,7 @@ private:
     bool haveCursorSurface_ = false;
     float sizeReadoutPx_ = 0.0f;   // the size readout by the brush shows for a moment after a change
     double sizeReadoutUntil_ = 0.0;
-    void drawSizeSlider(const char* id, const char* helpPath, const char* help);
+    void drawSizeSlider(const char* id, const char* helpPath, const char* help, bool world = true); // (world: the mm after the px; the top shelf drops it when tight)
     // While a Size slider drags (top shelf, Draw palette, quick menu; ABHITAR on Discord): the brush ring at the new
     // size, live, on the canvas where the cursor last lay on the model (else its centre), fading out after release.
     void drawSizeSliderRing();
@@ -2304,6 +2304,11 @@ private:
     std::vector<int> tubeSelectedPoints() const;            // the selected points of the active Tube Part, sorted (may be empty)
     void tubeToggleSelect(int point);                       // Shift+click: in or out of the selection
     void tubeClearSelection();
+    void tubeSetSelection(std::vector<int> points);        // exactly these points of the active Tube Part (empty: none)
+    void tubeKeepOnSurface(TubeShape& s, const std::vector<int>& which); // Keep on surface: these points onto the surface
+    void tubeSelectInLasso();                              // Ctrl+Shift+drag: the points inside the loop
+    void tubeSelectByStep(bool grow);                      // the selection one point wider / narrower along the curve
+    void tubeSelectPart(uint32_t id, const char* why);     // Edit curve / Edit source: that Part becomes the active one
     // The Transform gizmo on a Tube or Curve Part edits its points (the selected ones, or all), not the mesh, so the
     // Part stays editable: begin at the press (false: not a Tube Part, or its mesh no longer fits its points), apply the
     // drag's transform (positions about the pivot; scale changes the radii too), end as one undo step.
@@ -2314,6 +2319,9 @@ private:
     bool tubeGizmoPivot(glm::vec3& out) const; // the selection's centre (all points when none is selected)
     bool tubeDraw_ = false;
     bool tubePoints_ = false;      // Draw Tube places points: each click adds one to the curve being built
+    bool tubeKeepSnapped_ = false; // curve points stay on the surface of the other Parts as they are moved
+    float tubeThickEdit_ = -1.0f;  // the Thickness slider while held (a factor on the selected points' radii), else -1
+    bool tubeLockView_ = false;    // ... and a drag places the point where it is let go (off: a drag turns the view, a click places)
     uint32_t tubePolyPart_ = 0;    // ... the Part those clicks extend (its id; 0: the next click starts a new one)
     std::vector<int> tubeMultiSel_; // points selected with Shift+click (with tubeSelected_), of the Part tubeSelPart_
     uint32_t tubeSelPart_ = 0;
@@ -2457,6 +2465,8 @@ private:
         bool resize = false;
         bool select = false;        // Shift held: let go without moving toggles the point's selection
         bool placing = false;       // Points style: a click adds a point where the button is let go
+        bool lasso = false;         // Ctrl+Shift+drag: a loop that selects the points inside it
+        std::vector<ImVec2> path;   // ... its outline on screen
         TubeShape start, preview; // the curve when the drag began, and now
         Mesh before;
         glm::vec3 grab{0.0f};
@@ -3502,6 +3512,16 @@ private:
     // The top shelf when its row doesn't fit (#105: 1280 logical px at Windows' 200 %): the sliders leave room for the
     // items after them (topShelfTailW_, measured last frame), then the icon buttons drop their labels.
     bool topShelfCompact_ = false;
+    // Still too wide with icons alone (an iPad's 1032 pt): this many of its last items sit behind a "More" button
+    // (topShelfFoldNeed_[n]: the logical width the row needed with n folded, to unfold again only when it is there).
+    static constexpr int kTopFoldMax = 24;
+    int topShelfFold_ = 0;
+    float topShelfFoldNeed_[kTopFoldMax] = {};
+    bool topShelfPaired_ = true; // Intensity is on the row beside Size (not behind More)
+    bool topShelfTight_ = false; // everything that can fold has: the Size slider drops its mm, the sliders take their least width
+    float topShelfTightNeed_ = 0.0f;
+    float topShelfMoreW_ = 0.0f; // the More pop-over's width last frame (it is kept inside the screen by it)
+    bool topShelfInMore_ = false; // drawing the More pop-over's items (labeled, not icons alone)
     // The right shelf too tall for the window (1024x768, 1600x960 at 150 %): its view toggles (Turntable, Ortho,
     // Floor, Flat) fold into one View button with a pop-over, until the window is tall enough again.
     bool rightShelfFolded_ = false;
