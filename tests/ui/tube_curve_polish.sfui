@@ -54,6 +54,10 @@ expect_value tube_selected_count == 0
 # Thickness: every selected point's radius by one factor, one undo step.
 action tube.select_all
 remember tube_last_radius_x1000 r0
+# A plain press on it (no drag) changes nothing: it is a drag field, it does not jump to the value under the pointer.
+drag_item "Tube/##tubethickall" 0 0
+wait 0.2
+expect_value tube_last_radius_x1000 == $r0
 drag_item "Tube/##tubethickall" 60 0
 wait 0.2
 expect_value tube_last_radius_x1000 != $r0

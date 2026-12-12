@@ -15,4 +15,4 @@ testers:
   - Turn on Keep on surface over a model, then move the curve's points with the gizmo: they stay on the surface.
   - Repeat a Part along a curve, then select the result: the Tube panel names the curve, source and result and each button selects that Part.
 ---
-Reviewers: PanelTube.cpp (Points drag to orbit, lasso, selection helpers, Thickness slider, curve ghost in drawTubeOverlay, Repeat jump buttons), core/Tube.cpp (tube_set_point indices + radius_scale), tests/test_tube.cpp, tests/ui/tube_curve_polish.sfui.
+Reviewers: PanelTube.cpp (Points drag to orbit, lasso, selection helpers, Thickness drag field, curve ghost in drawTubeOverlay, Repeat jump buttons), core/Tube.cpp (tube_set_point indices + radius_scale), tests/test_tube.cpp, tests/ui/tube_curve_polish.sfui.

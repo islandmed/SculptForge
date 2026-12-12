@@ -467,8 +467,10 @@ void App::drawTubeContents() {
         const bool all = selectedPoints.empty();
         float k = tubeThickEdit_ > 0.0f ? tubeThickEdit_ : 1.0f;
         ImGui::SetNextItemWidth(full);
-        if (ui::SliderInside("##tubethickall", &k, 0.1f, 4.0f, all ? tr("Thickness of all x%.2f") : tr("Thickness of selected x%.2f"),
-                             ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) { // (a typed 0 or less stays in range)
+        // A drag field, not a slider: a click or the typing double-click must not jump to the value under the pointer
+        // (a slider would scale the tube at once); a typed value stays in range.
+        if (ImGui::DragFloat("##tubethickall", &k, 0.01f, 0.1f, 4.0f, all ? tr("Thickness of all x%.2f") : tr("Thickness of selected x%.2f"),
+                             ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
             tubeThickEdit_ = k;
             if (!tubeLookEditing_ && tubeMatchesMesh(doc_.mesh)) {
                 tubeLookBefore_ = doc_.mesh;
@@ -1128,7 +1130,11 @@ void App::tubeDragTo(float x, float y) {
     } else {
         p.position = planeHit(o, dir, p.position, tubeViewDir()) + d.grab;
         RayHit hit; // Snap to surfaces: a curve's point dragged over another Part lands on it (a tube's moves freely, as before)
-        if ((tubeSnap_ || tubeKeepSnapped_) && s.curve && tubeDragSnap(x, y, hit)) p.position = hit.position;
+        if ((tubeSnap_ || tubeKeepSnapped_) && s.curve) {
+            glm::vec3 on, nrm;
+            if (tubeDragSnap(x, y, hit)) p.position = hit.position;
+            else if (tubeKeepSnapped_ && tubeClosestSurface(doc_, p.position, 0.0f, on, nrm)) p.position = on; // (past the silhouette: the nearest surface point)
+        }
     }
     Mesh m = tubeMesh(s, kTubePreviewTriangles); // (coarser while dragging a long or thin tube)
     if (m.triangleCount() == 0) return; // (too long or fine to sweep: the last good shape stays)
