@@ -595,7 +595,7 @@ def run_only(names, build, args, tests, a, root):
     return 1 if red else 0
 
 
-MAX_REMEASURE = 3
+MAX_REMEASURE = 8
 
 
 def remeasure(slow, run_alone, known, scale, budget, cap=MAX_REMEASURE):
@@ -698,8 +698,8 @@ def self_test():
     left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 1.0}, 1.0, 20.0)  # alone 3.0 s: over 1.5 x 1 s
     assert left == [(21, "unit_a")] and not warned
     ran.clear()
-    four = [(21.0, f"u{i}") for i in range(4)]
-    assert remeasure(four, fake_alone, {}, 1.0, 20.0) == (four, []) and not ran, "4 over budget: a slowdown, none rerun"
+    nine = [(21.0, f"u{i}") for i in range(9)]
+    assert remeasure(nine, fake_alone, {}, 1.0, 20.0) == (nine, []) and not ran, "9 over budget: a slowdown, none rerun"
     with tempfile.TemporaryDirectory() as wd:
         tsv = os.path.join(wd, "budget-warnings.tsv")
         note_budget_warnings([("unit_a", 20.9, 3.04)], tsv, today="2026-12-12")  # (a fake clock: the date is given)

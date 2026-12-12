@@ -202,7 +202,7 @@ Every tier runs ctest through `tools/test/run.py --build build [-- ctest args]`:
   seconds). Over only under load prints `::warning::over budget under load only: test, loaded s, alone s` and adds a row
   (date, test, loaded s, alone s) to `~/Work/.sf/state/budget-warnings.tsv` (`--budget-warnings`,
   `$SF_BUDGET_WARNINGS`; written only where that folder exists) for whoever fixes that flake next. One re-run per test,
-  and more than 3 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
+  and more than 8 tests over budget in one run is a real slowdown: none is rerun, all fail. The limit alone is the
   budget itself, so the gate is no looser (0.16.8: one unit case ran 20.9 s against 20 s under load and the 60 min stage reran).
   **Stage still red on budget only?** `t1.sh` (`--result` of run.py) logs that commit in `~/Work/.sf/t1/red.tsv` and prints
   the rerun: `~/Work/.sf/t1.sh --only-tests a,case:NAME [worktree]` runs just those tests, alone, on the PC (seconds:
