@@ -141,7 +141,7 @@
 //                            last_stroke_off_centre_px (the same from the free area's middle; -1: none),
 //                            model_side_clear (px between the model's projected box and the 3D view's nearer side, < 0: cut off),
 //                            quick_tour_outside_px, quick_tour_win_w (the same for the quick tour slide or its waiting bar, and the slide's width), quick_tour_aside_top (the waiting bar is not under another window), welcome_open (the first-run welcome shown), welcome_outside_px (how far its window sticks out of
-//                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_overflow_px (how far its
+//                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_bars_covered_px (a tablet: how far it covers the menu bar or shelves), welcome_overflow_px (how far its
 //                            content runs past its right edge), new_look_card_open (the one-time
 //                            "SculptForge has a new look" card),
 //                            generate_candidates (Generate 3D's, waiting for a pick), generated_part (the pick's Part
@@ -2107,6 +2107,15 @@ double Demo::query(const std::string& name, bool& known) const {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
         if (!w || !w->WasActive) return -1.0;
         return std::floor(double(ImGui::GetFontSize() * w->FontWindowScale) + 0.5);
+    }
+    if (name == "welcome_bars_covered_px") { // a tablet: how far the welcome reaches over the menu bar or the shelves (0: inside the 3D view)
+        const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
+        if (!w || !w->WasActive) return -1.0;
+        const CanvasRect safe = app_.safeRect(), c = app_.canvasRect();
+        if (std::min(safe.w, safe.h) < 600.0f * app_.uiScale_) return 0.0; // (a phone's sheet takes the whole screen)
+        const float x0 = std::max(c.x, safe.x), y0 = std::max(c.y, safe.y), x1 = std::min(c.x + c.w, safe.x + safe.w), y1 = std::min(c.y + c.h, safe.y + safe.h);
+        const double out = std::max({double(x0 - w->Pos.x), double(y0 - w->Pos.y), double(w->Pos.x + w->Size.x - x1), double(w->Pos.y + w->Size.y - y1), 0.0});
+        return std::ceil(out - 0.5);
     }
     if (name == "welcome_outside_px" || name == "welcome_overflow_px") {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
