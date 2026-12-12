@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.9
+
+```features
+date: 2026-12-11
+tagline: With the Library open on a phone, the side shelf and the rail start below it.
+highlight: The open Library no longer covers the side shelf and rail on phones
+title: Library clear on phones
+line: On a phone, the open Library used to cover the tops of the left shelf and the right rail. Now they start below it, held upright or sideways, so every tool stays in reach while you browse.
+action: guide:interface.md#the-library
+```
+
 ## Version 0.16.8
 
 ```features
