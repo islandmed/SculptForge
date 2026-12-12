@@ -19,8 +19,9 @@ struct HttpResponse {
     std::string error; // transport error description
 };
 
-// False when this build has no transport (SCULPTFORGE_HTTP=OFF, or no libcurl: the iPad and Android apps), so every
-// request fails: the AI features are then hidden (ai/AiPolicy.h aiAvailable).
+// False on the iPad and Android apps, which have no transport (no libcurl there), so every request would fail: the AI
+// features are then hidden (ai/AiPolicy.h aiAvailable). A desktop build without libcurl says true: its features stay and
+// report that HTTP is unavailable, as before (and the UI tests on such a machine see the same app as everywhere).
 bool httpTransportAvailable();
 void setHttpTransportMissingForTests(bool missing); // (UI tests: the iPad's and Android's state on the desktop)
 

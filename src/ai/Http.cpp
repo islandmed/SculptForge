@@ -58,10 +58,13 @@ void closeOpenRequests(const std::atomic<bool>* owner); // (below)
 void setHttpTransportMissingForTests(bool missing) { gTestNoTransport = missing; }
 
 bool httpTransportAvailable() {
+    if (gTestNoTransport) return false;
 #if defined(SF_HTTP_WINHTTP) || defined(SF_HAVE_CURL)
-    return !gTestNoTransport;
+    return true;
+#elif defined(SF_IOS) || defined(__ANDROID__)
+    return false; // the iPad and Android apps: no transport there, so what needs one is hidden
 #else
-    return false;
+    return true; // a desktop build without libcurl (a dev or test machine): the features stay and say why they fail (kNoHttp)
 #endif
 }
 
