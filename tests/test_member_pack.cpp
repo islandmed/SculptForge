@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <set>
@@ -104,8 +105,11 @@ TEST(member_pack_reads_like_an_install_holds_what_it_promises_and_installs) {
                 if (glm::length(n) > 1e-12f && glm::dot(glm::normalize(n), glm::normalize(a + bb + c)) < -0.5f) ++folded;
             }
             CHECK(lift >= 0.0045f && lift <= 0.25f && moved >= 200 && folded == 0);
-            if (b.name == "Forge Chisel") CHECK(rise < 0.0005f); // cut only: nothing rises above the ball
-            (void)sink;
+            if (b.name == "Forge Chisel") { // cut only: nothing rises above the ball
+                std::printf("  Forge Chisel: rise %.5f, sink %.4f\n", rise, sink);
+                CHECK(rise < 0.0005f);
+                CHECK(sink > 0.0045f);
+            }
         } else if (f.name.rfind("materials/", 0) == 0) {
             MaterialRecipe m;
             const std::string text(f.data.begin(), f.data.end());

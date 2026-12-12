@@ -515,7 +515,7 @@ def brush(name, description, tags, **kw):
 
 BRUSHES = [
     brush("Forge Chisel", "Cuts a crisp, flat-bottomed groove for panel lines and carved edges.",
-          ["hard surface", "carve"], depth=-0.6, plane="flatten", planeAmount=0.85, hardness=0.95, tipSharpness=0.7,
+          ["hard surface", "carve"], depth=-0.6, plane="scrape", planeAmount=0.85, hardness=0.95, tipSharpness=0.7,
           spacing=0.12, smooth=0.1, pressureCurve=1.2),
     brush("Forge Pebble Press", "Presses small rounded pebbles into the surface for gravel and rough ground.",
           ["stone", "environment"], depth=0.45, hardness=0.7, pattern="noise", patternScale=0.18, patternAmount=0.95,
@@ -538,7 +538,7 @@ BRUSHES = [
           spacing=0.25),
 ]
 BRUSH_USES = {
-    "Forge Chisel": "recipe of the built-in brush engine: flatten plane, hard tip, crisp edge",
+    "Forge Chisel": "recipe of the built-in brush engine: scrape plane (cuts, never fills), hard tip",
     "Forge Pebble Press": "recipe of the built-in brush engine: noise pattern, jittered dabs",
     "Forge Wind Drag": "recipe of the built-in brush engine: drag, ridge pattern",
     "Forge Pore Stamp": "recipe of the built-in brush engine: pore pattern, jittered dabs, cavity mask",
