@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace sf {
@@ -131,6 +132,15 @@ void coarseGroups(CoarseLevels& levels, const Mesh& mesh);
 // After face group edits to the triangles `tris`: their corners' cells (and their parents up the levels) take the triangle's
 // group. Returns the cells changed, sorted; empty when the groups aren't built (coarseGroups first).
 std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& levels, const Mesh& mesh, const std::vector<uint32_t>& tris);
+
+// The coarse level every visible cluster draws at when the frame is over `budget` triangles: the finest whose triangles
+// fit. A cluster without that level (a thin shell, an edit waiting: `dirty`) draws in full whatever level is picked, so
+// the totals need not fall level by level and may never reach the budget (a figure's belts, visor and pads are such
+// clusters); then the coarsest level was no cheaper than a finer one, but drew the whole body as big facets with the
+// full-detail pieces poking through it (the model flipping between faceted and smooth after a Quad Remesh, 0.16.11).
+// None fitting: the finest level within a tenth of the cheapest total. `drawIndices` per cluster (what it draws in full).
+int coarsePickLevel(const CoarseLevels& levels, std::span<const uint32_t> visible, std::span<const int32_t> drawIndices,
+                    std::span<const uint8_t> dirty, size_t budget);
 
 // A frame of a mesh that may draw at its coarse levels (over the triangle budget, levels built, no edit waiting for
 // them): what it draws. The view moving: coarse. Still: full detail once it has been still kStillDelay seconds and one
