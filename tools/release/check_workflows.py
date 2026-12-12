@@ -478,6 +478,8 @@ def check_play(files):
             errs.append(f"play.yml: {job} has no real PLAY_PROVIDER (projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>)")
         if not sa or not re.fullmatch(r"[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com", sa.group(1)):
             errs.append(f"play.yml: {job} has no real PLAY_SERVICE_ACCOUNT (name@project.iam.gserviceaccount.com)")
+        if "check_play_commit" not in body:
+            errs.append(f"play.yml: {job} does not run check_play_commit before any upload (the commit must hold: no cancel, nothing sent for review)")
         if "android-play-verify.sh" not in body:
             errs.append(f"play.yml: {job} does not check the certificate against the pin (scripts/android-play-verify.sh)")
         if "umask 077" not in body:
@@ -506,14 +508,16 @@ PLAY_UPLOAD = "scripts/android-play-upload.py"
 
 def check_play_commit(text, name=PLAY_UPLOAD):
     """edits.commit with no changesInReviewBehavior defaults to CANCEL_IN_REVIEW_AND_SUBMIT: it cancels the submission that is in review
-    (Play production 15008, 12-06). The one commit call must carry ERROR_IF_IN_REVIEW and no code may ask for the cancelling value."""
+    (Play production 15008, 12-06). The one commit call must carry ERROR_IF_IN_REVIEW and changesNotSentForReview=true (nothing goes to
+    review except by the owner's Console click, on every track, no conditional) and no code may ask for the cancelling value."""
     code = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
     commits = [l for l in code if ":commit" in l and "call(" in l]
     errs = []
     if len(commits) != 1 or "?" not in commits[0]:
         errs.append(f"{name}: must have exactly one edits:commit call, and its URL must carry the query (changesInReviewBehavior)")
-    if not any(re.search(r"=\s*[\"']changesInReviewBehavior=ERROR_IF_IN_REVIEW\b", l) for l in code):
-        errs.append(f"{name}: the commit must send changesInReviewBehavior=ERROR_IF_IN_REVIEW (the default cancels the submission in review)")
+    if not any(re.search(r"=\s*[\"']changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true[\"']\s*$", l) for l in code):
+        errs.append(f"{name}: the commit's query must be exactly changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true "
+                    "(the default cancels the submission in review; nothing is sent except by the owner's Console click; no conditional part)")
     if any("CANCEL_IN_REVIEW_AND_SUBMIT" in l and "default" not in l for l in code):
         errs.append(f"{name}: never CANCEL_IN_REVIEW_AND_SUBMIT")
     return errs
@@ -1241,6 +1245,8 @@ jobs:
       - name: Delete the keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/android-upload.jks"
+      - name: Check the commit holds
+        run: python3 -I -c "import check_workflows; check_workflows.check_play_commit(x)"
       - name: Check the certificate
         if: inputs.track == 'internal'
         run: scripts/android-play-verify.sh signed/*.aab
@@ -1463,6 +1469,7 @@ def self_test():
         "play set -x": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          set -euxo pipefail\n          umask 077\n")}, 1),
         "play prints a password": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "          umask 077\n          echo $ANDROID_UPLOAD_KEY_PASSWORD\n")}, 1),
         "play keystore kept": ({"release.yml": GOOD, "play.yml": PLAY.replace("        if: always()\n", "")}, 1),
+        "play no commit-hold check": ({"release.yml": GOOD, "play.yml": PLAY.replace("check_play_commit", "ls")}, 1),
         "play no certificate check": ({"release.yml": GOOD, "play.yml": PLAY.replace("android-play-verify.sh", "ls")}, 1),
         "play no umask": ({"release.yml": GOOD, "play.yml": PLAY.replace("          umask 077\n", "")}, 1),
         "play without the guard": ({"release.yml": GOOD, "play.yml": PLAY.replace("needs: [guard, build]", "needs: [build]")}, 1),
@@ -1633,11 +1640,14 @@ def self_test():
         "wif doc old sub": (doc_good + " or assertion.sub == 'repo:islandmed/SculptForge:environment:play'", 1),
         "wif doc immutable sub": (doc_good + " or assertion.sub == 'repo:islandmed@1/SculptForge@2:environment:play'", 0),
     }
-    commit_good = ('        q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW" + x\n'
+    commit_good = ('        q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"\n'
                    '        call("POST", f"{self.api}/edits/{self.id}:commit?{q}", t, b"")\n')
     commit_cases = {
         "commit good": (commit_good, 0),
         "commit no param": (commit_good.replace("changesInReviewBehavior=ERROR_IF_IN_REVIEW", "x=1"), 1),
+        "commit no hold": (commit_good.replace("&changesNotSentForReview=true", ""), 1),
+        "commit hold conditional": (commit_good.replace('true"', 'true" if x else ""').replace("ERROR_IF_IN_REVIEW&changes", "ERROR_IF_IN_REVIEW\" + (\"&changes"), 1),
+        "commit hold false": (commit_good.replace("true", "false"), 1),
         "commit bare url": (commit_good.replace("?{q}", ""), 1),
         "commit second call": (commit_good + '        call("POST", f"{a}:commit", t)\n', 1),
         "commit cancelling": (commit_good + '        q = "changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT"\n', 1),
