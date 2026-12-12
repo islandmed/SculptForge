@@ -17,7 +17,7 @@
 // doesn't answer, the last confirmed membership holds for kOfflineGraceSeconds, and not at all once the clock reads more than
 // kClockSlackSeconds before the latest time this device has seen.
 //
-// The gate (CMake SCULPTFORGE_STORE_GATE, a members-only build) opens at once when someone becomes a member, and closes
+// The gate (CMake SCULPTFORGE_STORE_GATE, a store build that needs a membership or the app unlock) opens at once when someone becomes a member, and closes
 // only at a decision point (the app starting or coming back to the front) on a store answer given after it: never in the
 // middle of a session. Locked, the app still opens, shows, saves and exports the person's own files.
 #pragma once
@@ -38,6 +38,10 @@ inline bool isMemberProduct(std::string_view id) {
     return id == kProductMonthly || id == kProductYearly || id == kAppleProductMonthly || id == kAppleProductYearly;
 }
 inline bool isYearlyProduct(std::string_view id) { return id == kProductYearly || id == kAppleProductYearly; }
+// The one-time app unlock (a non-consumable on the App Store, a managed one-time product on Google Play; the same id on both):
+// the app itself and nothing else. It is not a membership: no betas, votes, requests or credits come with it (isMember never
+// counts it), it never expires and the store never takes it back except by a refund.
+inline constexpr const char* kUnlockProduct = "app_unlock";
 
 inline constexpr size_t kSnapshotMax = 4096;            // bytes; a longer snapshot is refused as a whole
 inline constexpr size_t kValueMax = 48;                 // bytes per value (price text, error text), cut on a UTF-8 boundary
@@ -61,6 +65,8 @@ struct Snapshot {
     bool pending = false;        // a purchase waits for payment (not a member yet)
     std::string priceMonthly;    // the store's own text, e.g. "US$4.99" ("" until the store answered)
     std::string priceYearly;
+    std::string priceUnlock;     // the unlock's price text ("" until the store answered, or when the store doesn't sell it yet)
+    bool unlock = false;         // a verified, purchased app unlock (only when purchases == Ok)
     std::string trialMonthly;    // a free-trial offer's length as ISO 8601 ("P7D"), "" for none (or used up)
     std::string trialYearly;
     Flow flow = Flow::Idle;
@@ -91,6 +97,7 @@ struct Cache {
     int64_t highestSeen = 0;
     std::string product;
     bool ended = false;          // was a member here, and the store's answer no longer lists it
+    bool unlocked = false;       // the store listed the app unlock (kept until a store answer no longer lists it: no expiry)
 };
 
 // Folds the store's latest answer in at `now`. True when the cache changed (worth saving).
@@ -100,11 +107,17 @@ bool clockBehind(const Cache& c, int64_t now);
 // A member now: the store's answer when it answered, else the remembered one inside the offline grace.
 bool isMember(const Cache& c, const Snapshot& s, int64_t now);
 
+// The app unlock is owned now: the store's answer when it answered, else the remembered one (no grace limit: a purchase
+// doesn't lapse, so an offline device keeps working; the next store answer settles it).
+bool isUnlocked(const Cache& c, const Snapshot& s);
+// Someone who may use the app: a member (isMember) or an unlock owner.
+bool mayUseApp(const Cache& c, const Snapshot& s, int64_t now);
+
 // A free-trial length the store gives as ISO 8601 ("P7D", "P1W", "P14D") in days; 0 for none or anything else.
 int trialDays(std::string_view iso);
 
 // --- The members-only gate ---
-enum class Gate { Checking, Member, Locked };
+enum class Gate { Checking, Member, Locked }; // (Member: let in: a member, an unlock owner or a signed-in member)
 // What the gate would say from this answer alone: Member, Locked (the store said no, or can't be asked and nothing is
 // remembered), or Checking (still waiting for the store; `waitedOut`: long enough, decide from what is known).
 // `signedIn`: a member through member sign-in (core/MemberToken.h, a valid token now) counts like a store membership.

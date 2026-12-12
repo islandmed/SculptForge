@@ -2200,6 +2200,17 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_store_quick_tour_trial_used PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
     endif()
+    # The one-time app unlock next to the membership (tests/ui/store/unlock_*.sfui; the same flows are in tests/flows/ipad.tsv once the
+    # flow suite is in main): the gate's two options, buying, owning, both, Restore purchases, offline from the remembered entitlement.
+    if(SCULPTFORGE_STORE_BILLING)
+      foreach(flow unlock_gate_options unlock_buy unlock_owned unlock_member_only unlock_both unlock_restore unlock_restore_member
+                   unlock_offline_nothing unlock_not_sold)
+        add_test(NAME ui_store_${flow} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/${flow}.sfui
+                 --size 1280x900 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_${flow})
+        set_tests_properties(ui_store_${flow} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
+                             "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+      endforeach()
+    endif()
     # The members' APK's gate (member sign-in alone, the desktop stand-in service), and nothing of the code or the token in the
     # log or the shots (tests/store_build/check_signin_log.py runs tests/ui/store/member_signin_gate.sfui).
     if(SCULPTFORGE_MEMBER_SIGNIN AND NOT SCULPTFORGE_STORE_BILLING)

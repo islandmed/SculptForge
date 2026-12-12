@@ -59,6 +59,10 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
             s.gen = ok ? uint32_t(n) : 0;
         } else if (k == "member") {
             s.member = flag(v);
+        } else if (k == "unlock") {
+            s.unlock = flag(v);
+        } else if (k == "price.unlock") {
+            s.priceUnlock = cleanValue(v);
         } else if (k == "product") {
             s.product = isMemberProduct(v) ? std::string(v) : std::string();
         } else if (k == "renewing") {
@@ -92,7 +96,7 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
         }
     }
     if (s.member && s.product.empty()) s.member = false; // (a membership is always one of our two products)
-    if (s.purchases != Query::Ok) s.member = false;
+    if (s.purchases != Query::Ok) s.member = s.unlock = false;
     out = std::move(s);
     return "";
 }
@@ -111,8 +115,10 @@ bool observe(Cache& c, const Snapshot& s, int64_t now) {
             c.confirmedAt = 0;
             c.product.clear();
         }
+        c.unlocked = s.unlock; // (the store answered: it lists the unlock or it doesn't)
     }
     return c.confirmedAt != before.confirmedAt || c.product != before.product || c.ended != before.ended ||
+           c.unlocked != before.unlocked ||
            (c.highestSeen - before.highestSeen) >= 3600; // (the high-water mark is saved at most hourly)
 }
 
@@ -124,6 +130,10 @@ bool isMember(const Cache& c, const Snapshot& s, int64_t now) {
     if (c.confirmedAt <= 0 || clockBehind(c, now)) return false;
     return now - c.confirmedAt <= kOfflineGraceSeconds && now >= c.confirmedAt - kClockSlackSeconds;
 }
+
+bool isUnlocked(const Cache& c, const Snapshot& s) { return s.purchases == Query::Ok ? s.unlock : c.unlocked; }
+
+bool mayUseApp(const Cache& c, const Snapshot& s, int64_t now) { return isMember(c, s, now) || isUnlocked(c, s); }
 
 int trialDays(std::string_view iso) {
     if (iso.size() < 3 || iso.size() > 5 || iso[0] != 'P') return 0;
@@ -168,6 +178,7 @@ std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
     int64_t floor = 0;
     struct Txn { std::string product; int64_t expires = 0; bool renews = false; };
     std::vector<Txn> counted;
+    bool unlock = false;
     size_t seen = 0;
     size_t at = 10;
     while (at < raw.size()) {
@@ -178,7 +189,7 @@ std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
         const size_t eq = line.find('=');
         if (eq == std::string_view::npos) continue;
         const std::string_view k = line.substr(0, eq), v = line.substr(eq + 1);
-        if (k == "member" || k == "product" || k == "renewing" || k == "floor") continue; // (only this fold says who is a member)
+        if (k == "member" || k == "product" || k == "renewing" || k == "floor" || k == "unlock") continue; // (only this fold says who is a member)
         if (k == "signed") {
             int64_t n = 0;
             if (number(v, n)) floor = std::max(floor, n);
@@ -196,12 +207,17 @@ std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
         const bool verified = f[1] == "1", renews = f[4] == "1", upgraded = f[5] == "1", own = f[6] == "1";
         const bool grace = f[3] == "grace";
         const int64_t t = std::max(now, floor);
+        if (f[0] == kUnlockProduct) { // the one-time unlock: verified, ours (not family-shared), "owned" (a refund says "revoked")
+            if (verified && own && f[3] == "owned") unlock = true;
+            continue;
+        }
         if (!verified || upgraded || !own || !isMemberProduct(f[0])) continue;
         if (f[3] == "subscribed" ? expires <= t : !(grace && t < expires + kAppleGraceMaxSeconds)) continue;
         counted.push_back({std::string(f[0]), expires, renews});
     }
     std::string text = "sfstore 1\n" + pass;
     if (floor > 0) text += "floor=" + std::to_string(floor) + "\n";
+    if (unlock) text += "unlock=1\n";
     if (!counted.empty()) {
         const Txn* best = &counted[0];
         for (const Txn& t : counted)
@@ -214,7 +230,7 @@ std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out) {
 }
 
 Gate gateNow(const Snapshot& s, const Cache& c, int64_t now, bool waitedOut, bool signedIn) {
-    if (signedIn || isMember(c, s, now)) return Gate::Member;
+    if (signedIn || mayUseApp(c, s, now)) return Gate::Member;
     if (s.purchases == Query::Ok) return Gate::Locked; // the store answered: no membership
     if (s.keyMissing || s.billing == Billing::Unavailable || s.purchases == Query::Error || waitedOut)
         return Gate::Locked; // can't be asked, and nothing remembered (the window says why)

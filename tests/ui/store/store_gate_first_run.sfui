@@ -6,13 +6,13 @@
 run new_sphere subdivisions=3
 env SF_STORE_FAKE_GATE 1
 wait 1.0
-expect_text SculptForge on this device is for members.
+expect_text SculptForge on this device needs a membership or the one-time app unlock.
 expect_value tier_card == 1
 expect_no_text Tuned for your machine
 shot gate-phone
 touch_tap "Start the free trial, then US$4.99 a month##store.monthly"
 wait 1.2
-expect_no_text SculptForge on this device is for members.
+expect_no_text SculptForge on this device needs a membership or the one-time app unlock.
 expect_text Tuned for your machine
 shot card-phone
 touch_tap "Got it"

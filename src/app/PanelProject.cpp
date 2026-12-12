@@ -169,6 +169,7 @@ void App::initProject() {
         if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
             storeCache_.product = prefs["store_member_product"].asString();
         storeCache_.ended = prefs["store_member_ended"].asBool(false);
+        storeCache_.unlocked = prefs["store_app_unlocked"].asBool(false);
         // Member sign-in's token (core/MemberToken.h): counts only once it verifies for this install (tickMemberSignin).
         if (prefs["signin_token"].isString() && prefs["signin_token"].asString().size() <= membertoken::kAnswerMax)
             signinToken_.token = prefs["signin_token"].asString();
@@ -362,6 +363,7 @@ void App::saveProjectPrefs() {
     if (storeCache_.highestSeen > 0) prefs.set("store_clock_seen", double(storeCache_.highestSeen));
     if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
     if (storeCache_.ended) prefs.set("store_member_ended", true);
+    if (storeCache_.unlocked) prefs.set("store_app_unlocked", true);
     if (!signinToken_.token.empty()) prefs.set("signin_token", signinToken_.token); // (signed, bound to this install: not secret)
     if (signinToken_.iat > 0) prefs.set("signin_iat", double(signinToken_.iat));
     if (signinToken_.highestSeen > 0) prefs.set("signin_clock_seen", double(signinToken_.highestSeen));

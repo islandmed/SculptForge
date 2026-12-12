@@ -4,7 +4,21 @@
 
   ],
   "products" : [
-
+    {
+      "displayPrice" : "9.99",
+      "familyShareable" : false,
+      "internalID" : "21500031",
+      "localizations" : [
+        {
+          "description" : "One-time app unlock. Membership is separate.",
+          "displayName" : "Unlock the app",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "app_unlock",
+      "referenceName" : "App unlock",
+      "type" : "NonConsumable"
+    }
   ],
   "settings" : {
     "_applicationInternalID" : "",

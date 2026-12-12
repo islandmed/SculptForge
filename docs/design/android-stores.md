@@ -221,6 +221,15 @@ How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/a
 - **Not done here:** server-side receipt checks (none in v1), the App Store (StoreKit 2, after Apple's enrolment), and a sign-in
   for website members (a separate, reviewed design).
 
+### The one-time app unlock (Play)
+
+A managed (one-time) product `app_unlock`, never consumed, bought through Play Billing (`PlayBilling.buyUnlock`). The app asks
+Play twice per refresh (subscriptions, then one-time products) and counts a purchase only when it is PURCHASED and its signature,
+package and product check out; an answer is whole only when both queries answered (else `purchases=error` and the app keeps what
+it remembered). The unlock opens the app, it is not a membership (no betas, votes, requests or credits), it has no expiry offline,
+and its price text is Play's. The button shows only while Play returns the product. Console: In-app products > Create product
+`app_unlock` (managed, active, price set by the owner there; nothing about it is stored in this repository).
+
 ### Owner: setting up the products in Play Console (the company account)
 
 1. **Payments profile:** Play Console > Settings > Payments profile: the company's legal name, bank account and tax forms

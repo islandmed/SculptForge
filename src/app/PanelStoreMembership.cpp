@@ -54,6 +54,9 @@ bool inputEvent(Uint32 type) {
 bool App::membershipBuild() const { return storebilling::enabled() || membersignin::enabled(); }
 bool App::membershipGateOn() const { return storebilling::gateOn() || membersignin::signinOnly(); }
 
+// The app unlock is owned (the store's answer, else what this device remembers): the app opens, but it is no membership.
+bool App::storeUnlocked() const { return storebilling::enabled() && store::isUnlocked(storeCache_, storeSnap_); }
+
 bool App::storeMember() const {
     return (storebilling::enabled() && store::isMember(storeCache_, storeSnap_, memberClock())) || signinMember();
 }
@@ -117,10 +120,11 @@ void App::tickStoreBilling(int64_t now, double t) {
         storeNextPoll_ = t + 0.5;
         store::Snapshot s;
         if (store::parseSnapshot(storebilling::state(), s).empty()) {
-            const bool wasMember = storeMember();
+            const bool wasMember = storeMember(), wasUnlocked = storeUnlocked();
             storeSnap_ = std::move(s);
             if (store::observe(storeCache_, storeSnap_, now)) saveProjectPrefs();
             if (!wasMember && storeMember() && storeSnap_.flow == store::Flow::Done) status_ = tr("Thank you for becoming a member!");
+            else if (!wasUnlocked && storeUnlocked() && storeSnap_.flow == store::Flow::Done) status_ = tr("Thank you! SculptForge is unlocked.");
         }
     }
 }
@@ -165,7 +169,7 @@ void App::drawStorePlans(bool gate) {
     } else if (s.pending) {
         ImGui::TextWrapped(tr("Your payment is waiting to be completed in %s. SculptForge opens as soon as it goes through."),
                            storeName());
-    } else if (s.priceMonthly.empty() && s.priceYearly.empty()) {
+    } else if (s.priceMonthly.empty() && s.priceYearly.empty() && s.priceUnlock.empty()) {
         ImGui::TextDisabled(tr("Asking %s for the prices..."), storeName());
     } else {
         ImGui::BeginDisabled(s.flow == store::Flow::Open);
@@ -184,16 +188,33 @@ void App::drawStorePlans(bool gate) {
             if (ImGui::Button(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buy(yearly))
                 status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
         }
+        if (!s.priceMonthly.empty() || !s.priceYearly.empty()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", tr("Membership supports the project and gets betas, votes and requests."));
+            ImGui::PopTextWrapPos();
+        }
+        // The one-time app unlock: its own price from the store; shown only while the store sells it and it isn't owned.
+        if (!s.priceUnlock.empty() && !storeUnlocked()) {
+            ImGui::Separator(); // (two clear options: the membership above, the app alone below)
+            char label[200];
+            std::snprintf(label, sizeof label, tr("Unlock the app, one time: %s##store.unlock"), s.priceUnlock.c_str());
+            if (ImGui::Button(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buyUnlock())
+                status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("%s", tr("The unlock is just the app."));
+            ImGui::PopTextWrapPos();
+        }
         ImGui::EndDisabled();
         if (s.flow == store::Flow::Error && !s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
     }
+    ImGui::Spacing();
     if (ImGui::Button(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
         storebilling::restore(); // (the App Store syncs with the account first)
         storeForeground(); // (also a decision point: what the store says now counts)
         status_ = std::string(storeName()) + ": " + tr("asking for your purchases again");
     }
     ui::HelpText("Restore purchases", nullptr,
-                 "Already a member on this store account (another device, a reinstall)? This asks the store again.",
+                 "Bought a membership or the app unlock on this store account (another device, a reinstall)? This asks the store again.",
                  gate ? "Membership screen" : "Help > Membership");
     drawStoreTerms();
 }
@@ -248,6 +269,10 @@ void App::drawStoreMembershipPrefs() {
         ui::HelpText("Manage subscription", nullptr, "Opens your subscriptions in the store: cancel, change the plan or the payment card.",
                      "Help > Membership");
         return;
+    }
+    if (storeUnlocked()) { // the app unlock: no membership, and the plans stay on offer below
+        ImGui::TextWrapped("%s", tr("SculptForge is unlocked on this device. Thank you!"));
+        ImGui::Spacing();
     }
     ImGui::TextWrapped("%s", tr("A membership funds SculptForge's development: new tools, fixes and the apps on every device."));
     ImGui::Spacing();
@@ -319,7 +344,10 @@ void App::drawStoreGate() {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members. Sign in with the member code from your welcome "
                                     "mail."));
     } else {
-        ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
+        if (snap.priceUnlock.empty())
+            ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
+        else
+            ImGui::TextWrapped("%s", tr("SculptForge on this device needs a membership or the one-time app unlock."));
         if (days > 0)
 #ifdef SF_IOS
             ImGui::TextWrapped(tr("Try it free for %d days. After the trial the plan you pick renews at the price on its button. "

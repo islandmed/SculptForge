@@ -353,3 +353,65 @@ TEST(apple_fold_a_store_error_keeps_a_fresh_membership_and_no_answer_shows_the_p
     const Snapshot silent = folded(apple("billing=ready\npurchases=unknown\n"));
     CHECK(gateNow(silent, Cache{}, kNow, true) == Gate::Locked);
 }
+
+// --- The one-time app unlock (kUnlockProduct): the app and nothing else ---
+TEST(unlock_snapshot_needs_an_answer_and_is_not_a_membership) {
+    const Snapshot s = parsed(snap("billing=ready\npurchases=ok\nunlock=1\nprice.unlock=US$12.34\n"));
+    CHECK(s.unlock && s.priceUnlock == "US$12.34" && !s.member);
+    CHECK(!isMember(Cache{}, s, kNow) && isUnlocked(Cache{}, s) && mayUseApp(Cache{}, s, kNow)); // (perks stay with members)
+    CHECK(!parsed(snap("billing=ready\npurchases=error\nunlock=1\n")).unlock); // (no store answer: the line says nothing)
+    CHECK(!parsed(snap("purchases=ok\nunlock=0\n")).unlock);
+}
+
+TEST(unlock_gate_opens_for_an_unlock_alone_a_membership_alone_and_both) {
+    const Snapshot none = parsed(snap("billing=ready\npurchases=ok\ngen=1\n"));
+    const Snapshot unlockOnly = parsed(snap("billing=ready\npurchases=ok\ngen=1\nunlock=1\n"));
+    const Snapshot memberOnly = parsed(snap(std::string("billing=ready\npurchases=ok\ngen=1\nmember=1\nproduct=") + kProductYearly + "\n"));
+    const Snapshot both = parsed(snap(std::string("billing=ready\npurchases=ok\ngen=1\nunlock=1\nmember=1\nproduct=") + kProductYearly + "\n"));
+    CHECK(gateNow(none, Cache{}, kNow, false) == Gate::Locked);
+    CHECK(gateNow(unlockOnly, Cache{}, kNow, false) == Gate::Member);
+    CHECK(gateNow(memberOnly, Cache{}, kNow, false) == Gate::Member);
+    CHECK(gateNow(both, Cache{}, kNow, false) == Gate::Member);
+    CHECK(!isMember(Cache{}, unlockOnly, kNow) && isMember(Cache{}, both, kNow));
+}
+
+TEST(unlock_is_remembered_with_no_expiry_and_cleared_by_a_store_answer) {
+    Cache c;
+    CHECK(observe(c, parsed(snap("billing=ready\npurchases=ok\ngen=1\nunlock=1\n")), kNow) && c.unlocked);
+    // Offline for a year (and the store down): the remembered unlock keeps the app open, a membership's grace would not.
+    const Snapshot down = parsed(snap("billing=unavailable\npurchases=error\ngen=2\n"));
+    CHECK(gateNow(down, c, kNow + 365 * kDay, false) == Gate::Member);
+    CHECK(isUnlocked(c, down) && !isMember(c, down, kNow + 365 * kDay));
+    // Nothing remembered and the store can't be asked: the paywall, never a free app.
+    CHECK(gateNow(down, Cache{}, kNow, false) == Gate::Locked);
+    // The store answers and no longer lists it (a refund): the memory goes with it.
+    CHECK(observe(c, parsed(snap("billing=ready\npurchases=ok\ngen=3\n")), kNow + kDay) && !c.unlocked);
+    // A clock turned back can't change what is remembered.
+    Cache c2;
+    observe(c2, parsed(snap("purchases=ok\nunlock=1\n")), kNow);
+    observe(c2, parsed(snap("purchases=ok\n")), kNow - 30 * kDay);
+    CHECK(c2.unlocked);
+}
+
+TEST(unlock_gate_closes_only_at_a_decision_point_and_never_on_a_buyer) {
+    GateLatch g;
+    Cache c;
+    CHECK(gateUpdate(g, parsed(snap("billing=ready\npurchases=ok\ngen=1\nunlock=1\n")), c, kNow, false) && g.state == Gate::Member);
+    observe(c, parsed(snap("purchases=ok\ngen=1\nunlock=1\n")), kNow);
+    // The store is unreachable at the next start: the buyer stays in.
+    gateResume(g, 1);
+    gateUpdate(g, parsed(snap("billing=unavailable\npurchases=error\ngen=2\n")), c, kNow + kDay, false);
+    CHECK(g.state == Gate::Member);
+}
+
+TEST(apple_fold_the_unlock_transaction) {
+    const Snapshot s = folded(apple("billing=ready\npurchases=ok\ngen=1\nprice.unlock=$29.99\n" + txn(kUnlockProduct, true, 0, "owned")));
+    CHECK(s.unlock && !s.member && s.priceUnlock == "$29.99");
+    CHECK(!folded(apple("purchases=ok\n" + txn(kUnlockProduct, true, 0, "revoked"))).unlock);          // refunded
+    CHECK(!folded(apple("purchases=ok\n" + txn(kUnlockProduct, false, 0, "owned"))).unlock);           // unverified: fails closed
+    CHECK(!folded(apple("purchases=ok\n" + txn(kUnlockProduct, true, 0, "owned", true, false, false))).unlock); // family-shared
+    CHECK(!folded(apple("purchases=ok\nunlock=1\n")).unlock);                                           // the glue can't claim it
+    const Snapshot both = folded(apple("purchases=ok\n" + txn(kUnlockProduct, true, 0, "owned") + txn(kAm, true, kNow + kDay, "subscribed")));
+    CHECK(both.unlock && both.member && both.product == kAppleProductMonthly);
+    CHECK(!isMemberProduct(kUnlockProduct)); // (a membership product list never holds it)
+}

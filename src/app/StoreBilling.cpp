@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <mutex>
+#include <string>
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h> // (TARGET_OS_SIMULATOR for the demo plans below)
@@ -42,6 +43,7 @@ void start() {}
 void refresh() {}
 void restore() {}
 bool buy(bool) { return false; }
+bool buyUnlock() { return false; }
 void manage() {}
 std::string state() { return ""; }
 
@@ -115,6 +117,14 @@ bool buy(bool yearly) {
     return ok && !c.env->ExceptionCheck();
 }
 
+bool buyUnlock() {
+    Call c;
+    jmethodID m = c.method("buyUnlock", "(Landroid/app/Activity;)Z");
+    if (!m) return false;
+    const bool ok = c.env->CallStaticBooleanMethod(c.cls, m, c.activity);
+    return ok && !c.env->ExceptionCheck();
+}
+
 void manage() {
     Call c;
     if (jmethodID m = c.method("manage", "(Landroid/app/Activity;)V")) c.env->CallStaticVoidMethod(c.cls, m, c.activity);
@@ -146,6 +156,7 @@ void sf_iap_start(void);
 void sf_iap_refresh(void);
 void sf_iap_restore(void);
 int sf_iap_buy(int yearly);
+int sf_iap_buy_unlock(void);
 void sf_iap_manage(void);
 long sf_iap_state(char* buffer, long capacity);
 }
@@ -156,6 +167,7 @@ void start() { sf_iap_start(); }
 void refresh() { sf_iap_refresh(); }
 void restore() { sf_iap_restore(); }
 bool buy(bool yearly) { return sf_iap_buy(yearly ? 1 : 0) != 0; }
+bool buyUnlock() { return sf_iap_buy_unlock() != 0; }
 void manage() { sf_iap_manage(); }
 
 std::string state() {
@@ -170,7 +182,7 @@ std::string state() {
     // A device build has no such hook at all (cto 12-08): it is compiled for the simulator only.
 #if TARGET_OS_SIMULATOR
     if (std::getenv("SF_STORE_DEMO_PLANS"))
-        out += "billing=ready\nprice.monthly=$5.00\nprice.yearly=$48.00\ntrial.monthly=P7D\ntrial.yearly=P7D\n";
+        out += "billing=ready\nprice.monthly=$5.00\nprice.yearly=$48.00\nprice.unlock=$9.99\ntrial.monthly=P7D\ntrial.yearly=P7D\n";
 #endif
     return out;
 }
@@ -179,7 +191,14 @@ std::string state() {
 
 namespace {
 std::mutex mu;
-bool member = std::getenv("SF_STORE_FAKE_MEMBER") != nullptr;
+bool envOn(const char* name) { return std::getenv(name) != nullptr; }
+bool restorableIs(const char* what) { // SF_STORE_FAKE_RESTORABLE=member|unlock|both
+    const char* v = std::getenv("SF_STORE_FAKE_RESTORABLE");
+    return v && (std::string(v) == what || std::string(v) == "both");
+}
+// What the stand-in account bought here, and whether Restore has asked (a restorable purchase is listed from then on).
+bool boughtMember = false, boughtUnlock = false; // (the switches are read when asked: a script sets them after the app started)
+bool restored = false;
 const char* product = store::kProductYearly;
 const char* flow = "idle";
 unsigned gen = 0;
@@ -195,11 +214,23 @@ void refresh() {
     std::lock_guard<std::mutex> lock(mu);
     ++gen;
 }
-void restore() { refresh(); }
+void restore() {
+    std::lock_guard<std::mutex> lock(mu);
+    restored = true;
+    ++gen;
+}
 bool buy(bool yearly) {
     std::lock_guard<std::mutex> lock(mu);
-    member = true;
+    boughtMember = true;
     product = yearly ? store::kProductYearly : store::kProductMonthly;
+    flow = "done";
+    ++gen;
+    return true;
+}
+bool buyUnlock() {
+    std::lock_guard<std::mutex> lock(mu);
+    if (envOn("SF_STORE_FAKE_NO_UNLOCK")) return false;
+    boughtUnlock = true;
     flow = "done";
     ++gen;
     return true;
@@ -207,12 +238,14 @@ bool buy(bool yearly) {
 void manage() {}
 std::string state() {
     std::lock_guard<std::mutex> lock(mu);
-    std::string s = "sfstore 1\nbilling=ready\nprice.monthly=US$4.99\nprice.yearly=US$47.99\nflow=";
-    s += flow;
-    s += "\n";
+    std::string s = "sfstore 1\nbilling=ready\nprice.monthly=US$4.99\nprice.yearly=US$47.99\n";
+    if (!envOn("SF_STORE_FAKE_NO_UNLOCK")) s += "price.unlock=US$12.34\n"; // (a stand-in number, not a real price)
+    s += std::string("flow=") + flow + "\n";
     if (!std::getenv("SF_STORE_FAKE_ENDED")) s += "trial.monthly=P7D\ntrial.yearly=P7D\n"; // (a trial is once per person)
+    if (envOn("SF_STORE_FAKE_OFFLINE")) return s + "purchases=error\ngen=" + std::to_string(gen) + "\nerror=offline\n"; // (no answer)
     if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
-    if (member) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
+    if (boughtMember || envOn("SF_STORE_FAKE_MEMBER") || (restored && restorableIs("member"))) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
+    if (boughtUnlock || envOn("SF_STORE_FAKE_UNLOCK") || (restored && restorableIs("unlock"))) s += "unlock=1\n";
     return s;
 }
 

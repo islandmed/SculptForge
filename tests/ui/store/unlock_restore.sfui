@@ -1,0 +1,15 @@
+# Store build, the one-time app unlock (core/StoreMembership.h kUnlockProduct; tests/flows/ipad.tsv). Billing builds only (CMakeLists.txt:
+# SCULPTFORGE_STORE_BILLING; the desktop stand-in store, app/StoreBilling.cpp: SF_STORE_FAKE_* switches, a placeholder price).
+# Restore purchases (a reinstall, a new iPad): the account owns the unlock but the app doesn't list it until the labeled button asks
+# the store again; a finger tap on it opens the app.
+env SF_STORE_FAKE_GATE 1
+env SF_STORE_FAKE_RESTORABLE unlock
+run new_sphere subdivisions=3
+wait 1.2
+expect_value store_gate == 1
+expect_value store_unlocked == 0
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_value store_gate == 0
+expect_value store_unlocked == 1
+expect_value store_member == 0

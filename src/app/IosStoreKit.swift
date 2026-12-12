@@ -18,6 +18,8 @@ import UIKit
 
 private let monthlyID = "app.sculptforge.ipad.member.monthly"
 private let yearlyID = "app.sculptforge.ipad.member.yearly"
+// The one-time app unlock (a non-consumable): the app and nothing else, no membership (core/StoreMembership.h kUnlockProduct).
+private let unlockID = "app_unlock"
 
 private let lock = NSLock()
 private var started = false
@@ -81,12 +83,15 @@ private func stateName(_ state: Product.SubscriptionInfo.RenewalState) -> String
 private func txnLine(_ t: Transaction, verified: Bool, state: String, renews: Bool) -> String {
     let revoked = t.revocationDate != nil
     let own = t.ownershipType == .purchased // (a family-shared one is never ours: sharing is off)
+    if t.productID == unlockID { // the unlock never expires: "owned" until a refund says "revoked"
+        return "txn=\(t.productID),\(verified ? 1 : 0),0,\(revoked ? "revoked" : "owned"),0,0,\(own ? 1 : 0)"
+    }
     return "txn=\(t.productID),\(verified ? 1 : 0),\(epoch(t.expirationDate)),\(revoked ? "revoked" : state),\(renews ? 1 : 0),\(t.isUpgraded ? 1 : 0),\(own ? 1 : 0)"
 }
 
 private func loadProducts() async {
     do {
-        let found = try await Product.products(for: [monthlyID, yearlyID])
+        let found = try await Product.products(for: [monthlyID, yearlyID, unlockID])
         var newPrices: [String: String] = [:]
         var newTrials: [String: String] = [:]
         var byID: [String: Product] = [:]
@@ -154,7 +159,7 @@ private func queryEntitlements() async {
             noteSigned(t)
             if seen.insert(t.id).inserted {
                 let live = t.revocationDate == nil && (t.expirationDate ?? .distantFuture) > Date()
-                lines.append(txnLine(t, verified: true, state: live ? "subscribed" : "expired", renews: true))
+                lines.append(txnLine(t, verified: true, state: live ? "subscribed" : "expired", renews: true)) // (the unlock's line ignores `state`)
             }
         case .unverified:
             sawUnverified = true
@@ -224,7 +229,10 @@ public func sf_iap_restore() {
 
 @_cdecl("sf_iap_buy")
 public func sf_iap_buy(_ yearly: Int32) -> Int32 {
-    let id = yearly != 0 ? yearlyID : monthlyID
+    return startPurchase(yearly != 0 ? yearlyID : monthlyID)
+}
+
+private func startPurchase(_ id: String) -> Int32 {
     guard let product = locked({ products[id] }) else { return 0 }
     locked { flow = "open"; errorText = "" }
     Task {
@@ -253,6 +261,12 @@ public func sf_iap_buy(_ yearly: Int32) -> Int32 {
     return 1
 }
 
+// The one-time unlock's purchase window (the same flow states as a plan's).
+@_cdecl("sf_iap_buy_unlock")
+public func sf_iap_buy_unlock() -> Int32 {
+    return startPurchase(unlockID)
+}
+
 @_cdecl("sf_iap_manage")
 public func sf_iap_manage() {
     Task { @MainActor in
@@ -273,6 +287,7 @@ public func sf_iap_state(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int
         if signedFloor > 0 { s += "signed=\(signedFloor)\n" }
         if let p = prices[monthlyID] { s += "price.monthly=\(p)\n" }
         if let p = prices[yearlyID] { s += "price.yearly=\(p)\n" }
+        if let p = prices[unlockID] { s += "price.unlock=\(p)\n" }
         if let t = trials[monthlyID] { s += "trial.monthly=\(t)\n" }
         if let t = trials[yearlyID] { s += "trial.yearly=\(t)\n" }
         for line in txnLines.prefix(16) { s += line + "\n" }

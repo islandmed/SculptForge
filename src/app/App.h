@@ -823,6 +823,7 @@ private:
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
+    bool storeUnlocked() const;                  // the one-time app unlock is owned (the app, no membership)
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
     bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
     bool storeGateBlocking() const;              // closed, or the start's first answer still awaited

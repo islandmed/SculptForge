@@ -80,6 +80,12 @@ member code only (the App Review fallback: the subscription is then the only way
 - **Offline:** the last confirmed membership holds 14 days (core/StoreMembership.h); a clock turned back is refused, and the
   newest time the App Store itself signed floors the clock, so setting it back can't stretch the 14 days. A StoreKit error at
   the start keeps a recent membership; a first start with no answer and nothing remembered shows the membership screen.
+- **The app unlock** (`app_unlock`, a non-consumable in App Store Connect, family sharing off): one purchase that opens the app, no
+  membership (core/StoreMembership.h `isUnlocked`; the gate lets in a member OR an unlock owner). `appleSnapshot` counts a verified,
+  own (not family-shared) transaction in the state `owned` (a refund says `revoked`); it never expires, so the remembered unlock
+  (project.json `store_app_unlocked`) holds offline with no limit and is cleared only by a store answer that no longer lists it.
+  The screen shows the unlock button only while StoreKit returns the product (its price is the store's), so a store that
+  doesn't sell it yet shows no dead control.
 - **The membership screen** (App Review): the plans with the store's price and period, the trial line, **Restore Purchases**
   (`AppStore.sync()`), the subscription terms (price, period, auto-renewal, how to cancel), **Manage Subscription**
   (`AppStore.showManageSubscriptions`), **Privacy Policy** and **Terms of Use** links. No cheaper website price, no link to
