@@ -131,12 +131,9 @@ class Edit:
 
     def list_tracks(self):
         found = {}
-        try:
-            for t in call("GET", f"{self.api}/edits/{self.id}/tracks", self.token, tries=3).get("tracks", []):
-                found[t.get("track", "")] = t
-        except Fail as e:
-            if "HTTP 404" not in str(e):
-                raise
+        # (any failure, a 404 too, refuses: without the listing a custom closed track could hold a release unseen)
+        for t in call("GET", f"{self.api}/edits/{self.id}/tracks", self.token, tries=3).get("tracks", []):
+            found[t.get("track", "")] = t
         for name in ("production", "beta", "alpha"):  # (never trust the listing alone for the tracks that matter)
             if name not in found:
                 found[name] = self.get_track(name)

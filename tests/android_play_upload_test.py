@@ -30,6 +30,7 @@ class Fake(BaseHTTPRequestHandler):
     fail_upload = False
     in_review = False  # (a submission is in review: edits.commit with ERROR_IF_IN_REVIEW answers 400 CHANGES_ALREADY_IN_REVIEW)
     draft_app = False  # (an app with no published release: Play refuses anything but a draft Production release)
+    list_404 = False  # (the tracks listing is missing: the guard must refuse, not check only production/beta/alpha)
     auto_send = False  # (draft app + Managed publishing: Play 400s any commit that sets changesNotSentForReview)
 
     def log_message(self, *a):
@@ -57,6 +58,8 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(200, {"versionCode": Fake.bundle_code})
         if "/deobfuscationFiles/" in p:
             return self.reply(200, {})
+        if p.endswith("/tracks") and self.command == "GET" and Fake.list_404:
+            return self.reply(404, {"error": {"status": "NOT_FOUND", "message": "Not found"}})
         if p.endswith("/tracks") and self.command == "GET":
             return self.reply(200, {"tracks": list(Fake.tracks.values())})
         if p.endswith(":commit") and Fake.auto_send and "changesNotSentForReview" in self.path:
@@ -132,6 +135,7 @@ def main():
         Fake.fail_upload = False
         Fake.draft_app = False
         Fake.auto_send = False
+        Fake.list_404 = False
 
     # a hostile test base is ignored (the token stays with Google)
     os.environ["SF_PLAY_TEST_BASE"] = "http://evil.example:1"
@@ -238,6 +242,14 @@ def main():
     Fake.tracks["beta"] = {"track": "beta", "releases": [{"versionCodes": ["14000"], "status": "completed"}]}
     rc, _, err = run(argv_int)
     expect("auto-send: any other track refused", rc == 1 and "beta" in err and commit_queries() == [BOTH] and sent("DELETE", "/edits/E1"))
+
+    reset()
+    Fake.auto_send = True
+    Fake.list_404 = True
+    Fake.bundle_code = 16010
+    rc, out, err = run(argv_int)
+    expect("auto-send: tracks listing 404 -> refused, edit discarded, no flagless commit",
+           rc == 1 and "HTTP 404" in err and commit_queries() == [BOTH] and sent("DELETE", "/edits/E1") and "without the hold" not in out)
 
     reset()
     Fake.auto_send = True
