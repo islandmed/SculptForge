@@ -7,6 +7,7 @@
 #include "app/I18n.h"
 #include "ai/AiPolicy.h"
 #include "ai/Http.h"
+#include "app/SoftKeyboard.h"
 #include "core/Bake.h"
 #include "core/LayerStack.h"
 #include "core/LitSphere.h"
@@ -104,6 +105,8 @@ void resetGlobals() {
     setPacksRoot("");
     setUserMacroDir("");
     ai::setAiForcedOff(false);
+    ai::setHttpTransportMissingForTests(false); // (a script's ui_no_http)
+    softkb::setTestKeyboardTop(0.0f);           // (and its ui_soft_keyboard)
     ai::setAiEnabled(true);
     ai::resetHttpRequestCount();
     clearCustomLitSpheres();

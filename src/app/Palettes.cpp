@@ -793,7 +793,7 @@ void App::drawPalette_Generate() {
         actionRow(*this, {"ui.generate3d"});
         hint(*this, "Image or text to a sculptable 3D model: Hugging Face (free), fal.ai, Meshy, your ComfyUI server, your own "
              "command, or an offline blockout.");
-    } else {
+    } else if (ai::aiAvailable()) { // (a build with no AI at all says nothing about it)
         hint(*this, "AI features are off (Preferences > AI): Relief, Inflate and Stamp work offline.");
     }
     tray::GroupLabel(*this, "From an image");
@@ -925,7 +925,7 @@ void App::drawPalette_Preferences() {
     if (subpalette("preferences.ai", "AI")) {
         tray::Section section;
         drawAiPrefs(); // the switch (PanelAi.cpp)
-        drawAiStudioPrefs(); // what the studio's policy manages, the studio sign-in, the audit log (PanelAi.cpp)
+        if (ai::aiAvailable()) drawAiStudioPrefs(); // what the studio's policy manages, the studio sign-in, the audit log (PanelAi.cpp)
         if (ai::aiEnabled()) {
             ImGui::SeparatorText(tr("Provider"));
             drawAiSettings(); // the brush provider: presets, endpoint, key (keychain)
@@ -1009,6 +1009,10 @@ void App::drawPalette_Render() {
     drawFrozenViewsSection(); // View > Frozen views (ReferenceImages.cpp)
     actionRow(*this, {"view.frame", "view.fullscreen"});
     actionRow(*this, {"view.clean"});
+    if (!touchLayout()) { // View > Hide all panels, and (in focus mode, the menu bar still there) Show all panels
+        ui::ActionButton(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode", ImVec2(-1, 0), ui::Look::IconLabel);
+        ui::HelpAction(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode");
+    }
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
     // Benches (View > Benches, PanelBenches.cpp): in Classic this is where they are; Ctrl+1 to Ctrl+5 switch from anywhere.
     tray::GroupLabel(*this, "Benches");

@@ -1,0 +1,55 @@
+# Focus mode (Shift+Tab) open and hidden, dark and on a light panel, Normal and Compact menu size: the contact sheet for the review.
+run new_sphere subdivisions=3
+ui_scale 100
+wait_idle 30
+shot open_dark
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+shot hidden_dark
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+click "##edge.right"
+wait_idle 10
+wait_real 3
+hover_window 0.5 0.5
+wait_idle 10
+shot mixed_open_dark
+key shift+tab
+wait_idle 20
+expect_value fold_chips == 0
+expect_value shelves_hidden == 4
+key shift+tab
+wait_idle 20
+expect_value fold_chips == 1
+shot mixed_back_dark
+
+# A light panel colour.
+run ui_look look=forge custom=true accent=d9731a panel=e6e6ea text=1c1c22 layout=sculptforge
+wait_idle 20
+shot open_light
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+shot hidden_light
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
+
+# Compact menu size (Preferences > Interface).
+action ui.menu_size
+wait_idle 10
+click "Compact##menu_size.compact"
+wait_idle 40
+key escape
+hover_window 0.5 0.5
+wait_idle 10
+shot open_light_compact
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 1
+shot hidden_light_compact
+key shift+tab
+wait_idle 20
+expect_value focus_mode == 0
