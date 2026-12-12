@@ -2817,6 +2817,10 @@ private:
     // Index of the nearest visible Part under the cursor (-1: none); builds stale BVHs on the way.
     int pickPart(float x, float y, RayHit* hit = nullptr);
     int pickPartNear(float x, float y, RayHit* hit = nullptr); // ... and a Part a few points off the pointer
+    // The camera's pick (orbit pivot, centre on the pointer): the surface the view DRAWS under the pointer. The Boolean's
+    // cutters it leaves out never count, and where the Preview result stands in for its Parts the result's surface does (the
+    // floor of a cut, not the base it was cut from). The Part index (the result: its base), -1 for the background.
+    int pickShown(float x, float y, RayHit* hit = nullptr);
     void partClickMove(float x, float y); // Alt press on another Part: dragging turns it into a stroke
     void partClickRelease();              // ... and releasing without dragging selects it
     int partClickTarget_ = -1;

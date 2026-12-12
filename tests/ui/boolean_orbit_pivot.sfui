@@ -1,0 +1,91 @@
+# The orbit turns about what the view DRAWS (member report 12-11, 0.16.7 follow-up): a sphere with a cube cutter sunk into its
+# front, Preview on. The cutter is not drawn while the sphere is worked on, so a rotation that starts over the cut turns about
+# the floor of the cut (the Preview result's surface): not about the cutter's hidden face, not about the sphere that was cut
+# away, and not about the target. Cutter picked, Preview off, a hidden cutter and an Add Part after the cutter: each turns
+# about what shows. The pointer is at the view's middle, the cut is the sphere's front (z 0.4 floor, 1.0 sphere, 1.4 cutter).
+run ui_look look=classic layout=classic
+input_style maya
+run new_sphere subdivisions=5
+run part_append type=cube size=0.5
+run center_on_origin
+run transform translate=0,0,0.9
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+wait_value boolean_preview > 0 30
+run part_select index=0
+expect_value boolean_cutters_hidden == 1
+key f
+camera 0 0
+wait 0.3
+mouse_move 0.5 0.5
+remember camera_distance d0
+
+# 1. Base picked, Preview on: about the floor of the cut.
+remember camera_yaw y0
+hold alt
+stroke 0.5 0.5 0.56 0.5
+hold none
+expect_value camera_yaw != $y0
+expect_value camera_target_z > 0.3
+expect_value camera_target_z < 0.55
+shot pivot_floor_of_cut
+
+# 2. The cutter picked: it is drawn as itself, so its face is what the pointer is over.
+run part_select index=1
+expect_value boolean_cutters_hidden == 0
+key f
+camera 0 0
+wait 0.3
+mouse_move 0.5 0.5
+hold alt
+stroke 0.5 0.5 0.56 0.5
+hold none
+expect_value camera_target_z > 1.2
+shot pivot_cutter_picked
+
+# 3. Preview off: the Parts show as they are (the cutter's face in front).
+run part_select index=0
+click "Preview##boolean"
+key f
+camera 0 0
+wait 0.3
+mouse_move 0.5 0.5
+hold alt
+stroke 0.5 0.5 0.56 0.5
+hold none
+expect_value camera_target_z > 1.2
+click "Preview##boolean"
+
+# 4. The cutter hidden: no Boolean takes part, the sphere shows whole.
+run part_visibility index=1 visible=0
+wait 0.3
+key f
+camera 0 0
+wait 0.3
+mouse_move 0.5 0.5
+hold alt
+stroke 0.5 0.5 0.56 0.5
+hold none
+expect_value camera_target_z > 0.85
+expect_value camera_target_z < 1.1
+run part_visibility index=1 visible=1
+wait_value boolean_preview > 0 30
+
+# 5. An Add Part after the cutters (a second sphere beside the first): Frame and the orbit count it, the cut still does not
+# draw its cutter into the bounds.
+run part_append type=sphere size=1.0
+run center_on_origin
+run transform translate=3,0,0
+run part_select index=0
+expect_value boolean_cutters_hidden == 1
+expect_value scene_max_x > 3
+key f
+camera 0 0
+wait 0.3
+mouse_move 0.5 0.5
+hold alt
+stroke 0.5 0.5 0.56 0.5
+hold none
+expect_value camera_target_z > 0.0
+expect_value camera_target_z < 1.1
+shot pivot_add_part

@@ -1,0 +1,7 @@
+---
+fixed: **Boolean** orbit: with Preview on, turning the view with a drag that starts over a cut now turns about the surface you see there (the floor of the cut). It used to turn about the middle of the model, so the cut seemed to swing away; the same goes for Alt+middle click "centre on the pointer". A picked cutter, Preview off and a shown cutter work as before.
+tour: none (a view fix, no new control)
+testers:
+  - Make a sphere (Add), append a small cube sunk into its front (Subtract), Preview ticked, sphere selected. Press F, then orbit with a drag that starts on the cut: the view turns about the cut's floor. Select the cube: the orbit turns about the cube's face. Untick Preview: the same. Hide the cube: the orbit turns about the sphere. Append a second sphere beside it: Frame and the orbit still take it in.
+---
+Follow-up to fix/boolean-cutters-orbit (0.16.7), member report on the bug thread. The bounds were right; the pointer pick was not: orbitPivotAt, backgroundOrbitPivot and centreViewOnPointer ray-cast every raw Part (hidden cutters and the cut-away base included). New App::pickShown (BooleanPreview.cpp) rays what is drawn: hidden cutters skipped (core nearestPartOnRayExcept) and the Preview result's own surface (cached BVH on the preview state) where it stands in for its Parts. Tests: boolean_cutters_skipped_by_the_camera_pick (unit), ui_boolean_orbit_pivot (.sfui: base picked, cutter picked, Preview off, cutter hidden, Add Part after).

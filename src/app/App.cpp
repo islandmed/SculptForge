@@ -3114,11 +3114,7 @@ std::optional<glm::vec3> App::orbitPivotAt(float x, float y) {
     if (!uiPrefs_.orbitAtPointer || forceTurntable_ || solverBusy() || previewLod_ >= 0) return std::nullopt;
     doc_.syncBvh();
     RayHit hit;
-    int part = pickPart(x, y, &hit);
-    if (part >= 0) { // a cutter the view doesn't draw is not the model: the pointer is over the background
-        const std::vector<int> cutters = hiddenCutters();
-        if (std::find(cutters.begin(), cutters.end(), part) != cutters.end()) part = -1;
-    }
+    const int part = pickShown(x, y, &hit); // (what the view draws: not a hidden cutter, the Boolean result's own surface)
     if (part >= 0 && part != doc_.activePart && (uiPrefs_.airStrokes || renderSettings_.xray)) {
         if (renderSettings_.xray && pick(x, y, hit)) return hit.position; // (the active Part seen through the others)
         return backgroundOrbitPivot();
@@ -3135,7 +3131,7 @@ std::optional<glm::vec3> App::backgroundOrbitPivot() {
     if (c.w <= 0.0f || c.h <= 0.0f) return std::nullopt;
     const float cx = c.x + c.w * 0.5f * (1.0f + camera_.shift.x), cy = c.y + c.h * 0.5f * (1.0f - camera_.shift.y);
     RayHit middle;
-    if (pickPart(cx, cy, &middle) >= 0) return std::nullopt;
+    if (pickShown(cx, cy, &middle) >= 0) return std::nullopt;
     const glm::mat4 vp = camera_.projection() * camera_.view();
     auto onScreen = [&](const glm::vec3& p, glm::vec2& out) {
         const glm::vec4 h = vp * glm::vec4(p, 1.0f);

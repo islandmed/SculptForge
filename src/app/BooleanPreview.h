@@ -4,6 +4,7 @@
 // The view's Boolean preview: its state (App::boolPreview_, app/BooleanPreview.cpp).
 #pragma once
 
+#include "core/BVH.h"
 #include "core/Mesh.h"
 
 #include <cstdint>
@@ -54,6 +55,10 @@ struct BooleanPreviewState {
     uint32_t rawPart = 0; // a Part being edited (not the base) while runs are slow: drawn as it is over the last result
     bool synced = false;  // the base is being edited while runs are slow: its moved vertices are copied into the last result
     double lastMs = 0.0;
+    // For the camera's picks (App::pickShown): the shown result's BVH, built at the first pick for what is drawn now.
+    BVH bvh;
+    const Mesh* bvhMesh = nullptr;
+    uint64_t bvhKey = 0;
     // A run with a blend can take many seconds on big Parts: an edit that makes it stale, or closing the app, stops it
     // (the blend checks this between its blocks) instead of waiting it out.
     std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);

@@ -382,6 +382,41 @@ std::vector<int> App::hiddenCutters() const {
     return cutters;
 }
 
+int App::pickShown(float x, float y, RayHit* out) {
+    glm::vec3 origin, dir;
+    canvasRay(x, y, origin, dir);
+    doc_.syncBvh();
+    std::vector<int> skip = hiddenCutters();
+    Mesh* result = booleanPreviewMesh();
+    int base = -1;
+    if (result) {
+        const std::vector<int> parts = booleanPartIndices(doc_);
+        for (int i : parts)
+            if (booleanPreviewDrawn(doc_.parts[size_t(i)].id)) {
+                skip.push_back(i); // (the result stands in for it)
+                if (base < 0) base = i;
+            }
+    }
+    RayHit best;
+    int part = nearestPartOnRayExcept(doc_, origin, dir, skip, best);
+    if (result && base >= 0 && result->triangles.size()) {
+        BooleanPreviewState& p = *boolPreview_;
+        const uint64_t key = p.shown.signature * 1099511628211ull ^ (p.edits + 1) * 31u ^ result->triangles.size();
+        if (p.bvhMesh != result || p.bvhKey != key) {
+            p.bvh.build(*result);
+            p.bvhMesh = result;
+            p.bvhKey = key;
+        }
+        RayHit hit;
+        if (p.bvh.raycast(*result, origin, dir, hit) && (part < 0 || hit.t < best.t)) {
+            best = hit;
+            part = base;
+        }
+    }
+    if (out && part >= 0) *out = best;
+    return part;
+}
+
 bool App::booleanPreviewDrawn(uint32_t partId) const {
     if (!booleanPreview_ || !boolPreview_ || boolPreview_->raw || !boolPreview_->shown.mesh) return false;
     if (partId == boolPreview_->rawPart) return false; // (being moved or sculpted: drawn as it is)

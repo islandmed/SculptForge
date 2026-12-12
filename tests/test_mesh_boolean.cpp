@@ -944,6 +944,25 @@ TEST(boolean_cutters_bounds_with_one_cutter_picked) {
     CHECK(east.max.x > 5.0f && east.min.x > -2.0f); // (West stays out)
 }
 
+// The camera's pick (orbit pivot, centre on the pointer): a ray over a cutter the view leaves out meets the base behind it,
+// not the cutter; with nothing skipped the cutter is the nearest.
+TEST(boolean_cutters_skipped_by_the_camera_pick) {
+    Document doc;
+    doc.setMesh(makeCube(4), "Base");
+    doc.addPart(moved(makeCube(2, 0.5f), {0.0f, 0.0f, 1.0f}), "Cutter", false);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Base")}, {"mode", std::string("add")}}).ok);
+    CHECK(run(doc, "part_boolean", {{"name", std::string("Cutter")}, {"mode", std::string("subtract")}}).ok);
+    doc.syncBvh();
+    const std::vector<int> cutters = booleanCutterParts(doc);
+    CHECK(cutters.size() == 1);
+    const glm::vec3 origin(0.0f, 0.0f, 10.0f), dir(0.0f, 0.0f, -1.0f);
+    RayHit hit;
+    CHECK(nearestPartOnRayExcept(doc, origin, dir, {}, hit) == cutters[0]);
+    CHECK(hit.position.z > 1.2f); // (the cutter's face, in front of the base)
+    CHECK(nearestPartOnRayExcept(doc, origin, dir, cutters, hit) == 0);
+    CHECK(hit.position.z < 1.2f);
+}
+
 TEST(boolean_cutters_left_out_of_view_bounds) {
     Document doc;
     doc.setMesh(makeCube(4), "Base");
