@@ -132,7 +132,11 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     }
     BrushAlpha a;
     std::string err;
-    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) return;
+    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) {
+        status_ = "This brush's saved picture '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) +
+                  "' could not be loaded (moved or deleted?). Pick it again, then Save Brush Settings keeps it";
+        return;
+    }
     doc_.brushAlpha = std::move(a);
 }
 

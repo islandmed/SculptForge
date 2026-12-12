@@ -296,6 +296,7 @@ TEST(brush_roundtrip_project_copy_names) {
     CHECK(loadProject(path, next, err));
     CHECK(find(next, "Mine (project)") && find(next, "Mine (project)")->smooth == 0.5f); // (the artist's own, untouched)
     CHECK(find(next, "Mine (project 2)") && find(next, "Mine (project 2)")->smooth == 0.1f);
+    CHECK(next.notice.find("the project's is 'Mine (project 2)'") != std::string::npos); // the notice names the copy it made
     const size_t after = next.brushes.size();
     next.takeNotice();
     CHECK(loadProject(path, next, err)); // the same project again
