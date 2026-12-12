@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The Monthly Member Pack (tools/member-pack/make_pack.py): the generator's file is accepted by the pack reader exactly as an
-// install would, holds what the notes promise (4 brushes, 4 alphas, 2 Lit Spheres, 2 Material Recipes, a members' pack, under
+// install would, holds what the notes promise (8 brushes, 12 alphas, 4 Lit Spheres, 4 Material Recipes, a members' pack, under
 // 20 MB, every name ours), its brushes meet the pack-brush bar (a clean mark on the preview ball; the cutting one never raises
 // a vertex), its recipes parse, and it installs and shows up in the lists. The generator itself checks that two builds are
 // byte-identical (--check). Needs Python (SF_PYTHON_EXE), like the Maya link test.
@@ -41,9 +41,15 @@ std::string buildMemberPack(const fs::path& out) {
     return (out / "member-pack-1.sfpack").string();
 }
 
+// Packs go to a temp folder for the test and the default comes back after (the test may fail half way).
+struct TempPacksRoot {
+    explicit TempPacksRoot(const fs::path& dir) { setPacksRoot(dir.string()); }
+    ~TempPacksRoot() { setPacksRoot(""); }
+};
+
 } // namespace
 
-TEST(member_pack_reads_like_an_install_and_holds_what_it_promises) {
+TEST(member_pack_reads_like_an_install_holds_what_it_promises_and_installs) {
     const fs::path out = fs::temp_directory_path() / "sf_member_pack_build";
     const std::string file = buildMemberPack(out);
     CHECK(!file.empty());
@@ -56,11 +62,11 @@ TEST(member_pack_reads_like_an_install_and_holds_what_it_promises) {
     CHECK(r.manifest.channel == "insider"); // the Library's Member pack shelf finds it by this
     CHECK(r.manifest.license == "CC-BY-4.0" && r.manifest.author == "SculptForge");
     CHECK(!r.manifest.preview.empty() && !r.licenseText.empty());
-    CHECK(r.counts[size_t(PackItemType::Brush)] == 4);
-    CHECK(r.counts[size_t(PackItemType::Alpha)] == 4);
-    CHECK(r.counts[size_t(PackItemType::LitSphere)] == 2);
-    CHECK(r.counts[size_t(PackItemType::Material)] == 2);
-    CHECK(r.manifest.contents.size() == 12);
+    CHECK(r.counts[size_t(PackItemType::Brush)] == 8);
+    CHECK(r.counts[size_t(PackItemType::Alpha)] == 12);
+    CHECK(r.counts[size_t(PackItemType::LitSphere)] == 4);
+    CHECK(r.counts[size_t(PackItemType::Material)] == 4);
+    CHECK(r.manifest.contents.size() == 28);
     CHECK(fs::file_size(file) < 20u * 1024 * 1024);
     CHECK(r.bytes < 20u * 1024 * 1024);
     for (const PackItem& it : r.manifest.contents) { // names are ours: "Forge ..."
@@ -107,33 +113,22 @@ TEST(member_pack_reads_like_an_install_and_holds_what_it_promises) {
             CHECK(err.empty() && !m.name.empty() && !m.description.empty());
         }
     }
-    CHECK(names.size() == 4);
-    std::error_code ec;
-    fs::remove_all(out, ec);
-    fs::remove_all(fs::path(out.string() + ".again"), ec);
-}
+    CHECK(names.size() == 8);
 
-TEST(member_pack_installs_and_its_items_show_up) {
-    const fs::path out = fs::temp_directory_path() / "sf_member_pack_install";
-    const std::string file = buildMemberPack(out / "build");
-    CHECK(!file.empty());
-    if (file.empty()) return;
-    setPacksRoot((out / "packs").string());
-    std::string err;
-    PackReview r;
-    CHECK(reviewPack(file, r, err));
+    // It installs, its items show up in the lists, and removing it takes them away again.
+    TempPacksRoot root(out / "packs");
     CHECK(installPack(r, err));
     const std::vector<InstalledPack> installed = listInstalledPacks();
     CHECK(installed.size() == 1 && installed[0].manifest.channel == "insider" && installed[0].enabled);
-    CHECK(enabledPackItems(PackItemType::Alpha).size() == 4);
-    CHECK(enabledPackItems(PackItemType::LitSphere).size() == 2);
-    CHECK(enabledPackItems(PackItemType::Material).size() == 2);
-    CHECK(enabledPackItems(PackItemType::Brush).size() == 4);
+    CHECK(enabledPackItems(PackItemType::Alpha).size() == 12);
+    CHECK(enabledPackItems(PackItemType::LitSphere).size() == 4);
+    CHECK(enabledPackItems(PackItemType::Material).size() == 4);
+    CHECK(enabledPackItems(PackItemType::Brush).size() == 8);
     CHECK(removePack("member-pack-1", err));
     CHECK(enabledPackItems(PackItemType::Alpha).empty());
-    setPacksRoot("");
     std::error_code ec;
     fs::remove_all(out, ec);
+    fs::remove_all(fs::path(out.string() + ".again"), ec);
 }
 
 #endif // SF_PYTHON_EXE
