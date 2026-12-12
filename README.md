@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.10:</strong> on tablets and phones, the Welcome window waits for the first-start screens, and its buttons work with a tap (<a href="https://sculptforge.app/guide/welcome.md">how it works</a>)
+  <strong>New in 0.16.11:</strong> on iPad, typing in a text field keeps the keyboard up and nothing on screen moves (<a href="https://sculptforge.app/guide/interface.md#the-library">how it works</a>)
 </p>
 
 <p align="center">

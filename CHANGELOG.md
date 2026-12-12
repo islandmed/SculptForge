@@ -6,6 +6,35 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.11] - 2026-12-12
+
+### Changed
+- **iPad and Android: AI features hidden for now**: AI Brush, Generate 3D and Community brushes need a network
+  connection these apps don't have yet, so they are hidden there instead of failing with "could not reach the
+  service"; **Preferences > AI** says so.
+- **Hide all panels** (Shift+Tab, View > Hide all panels): a clean workspace with every shelf, tray and edge grabber
+  out of sight and the menu bar still there; the same key, Tab or View > Show all panels brings everything back
+  exactly as it was, each shelf with its own folded state. A note says so the first time. Not kept for the next start.
+  Desktop only.
+
+### Fixed
+- Choosing an alpha in the Alpha picker, a stroke in the Stroke picker, or Load image... left the menu open until a
+  click outside or Esc. A choice now closes its menu.
+- **iPad: typing no longer makes panels open and close**: each letter typed in a text field (a Library search, a
+  rename) restarted the on-screen keyboard and moved the whole screen, so the panels laid themselves out again with
+  every key. The keyboard now stays up while you type, nothing moves, and a floating window whose field the keyboard
+  would cover moves up just enough to stay in view.
+- **iPad: an Apple Pencil tap on a text field brings the keyboard** (it waited for handwriting that the field could
+  not take).
+- **Eyedropper** (Color shelf): on a touch screen the colour change was easy to miss. Press the model and drag: the
+  paint colour (the swatch) and a loupe above your finger show the colour under it live, and letting go on the model
+  takes it ("Picked #RRGGBB"). Letting go off the model, Esc, or the button again puts the old colour back.
+- **Fill Holes** no longer puts back a duplicate triangle for every loose triangle in a Part. A loose triangle (three
+  open edges of its own) was "capped" with the same triangle turned round, so Find Problems then showed duplicate
+  triangles, **Fix all** deleted them, Fill Holes made them again, and so on round and round on a scanned or generated
+  model. Fill Holes now leaves a loose triangle alone and says so ("1 loose triangle left (a cap would only repeat
+  it)"), and Find Problems > Holes > Fix reports the same ones as loose sheets or fins.
+
 ## [0.16.10] - 2026-12-12
 
 ### Changed

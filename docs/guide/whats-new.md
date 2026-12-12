@@ -16,6 +16,13 @@ line: On iPad, each letter typed in a search or a rename used to restart the on-
 action: guide:interface.md#the-library
 ```
 
+- **Pickers close on a choice**: choosing an alpha or a stroke closes its menu, as the Brush and Material pickers
+  already do.
+- **Eyedropper**: press the model and drag, the colour shows live in the swatch and a loupe, and lifting your finger
+  takes it.
+- **Hide all panels**: <kbd>Shift</kbd>+<kbd>Tab</kbd> (or **View > Hide all panels**) hides every shelf, tray and
+  edge grabber at once; the same key brings them back as they were. *Requested by a member*
+
 ## Version 0.16.10
 
 ```features
