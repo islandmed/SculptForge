@@ -134,7 +134,6 @@
             <li><span class="badge">Member request</span><span class="idea">🔷 Topology: Voxel Remesh of merged Parts: a built-in blend of the fine seams where the Parts meet, as a strength slider in Voxel Remesh (fine to strong), not automatic (asked 12-11) (today the seam is only as fine as the voxels: raise the Resolution and Smooth along it) (clip viewed 12-11)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🎭 Masking &amp; Face Groups: Subdividing a Part with Face groups: the group&#x27;s island and its boundary subdivide smoothly with the geometry (as an option, wanted as the default) instead of staying stepped along the original low-resolution faces, so regions blocked out early keep working as the resolution rises (clip viewed 12-11)</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: 0.16.6 edge grabbers and the Menu size chip: member feedback. Prefers the original edge-based panels over the new layer of buttons (most likely the thin edge grabbers), and the floating circle (most likely the small Menu size chip) looks like a UI glitch; otherwise everything works and it is better than the last...</span><span class="st">Queued</span></li>
-            <li><span class="badge">Member request</span><span class="idea">⌨️ Interface: 0.16.6 edge grabbers and the Menu size chip: member feedback. (1) Remove the Menu size &quot;Aa&quot; chip; pick the UI size automatically for 720p, 1080p, 2K and 4K screens and change it in Preferences.</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🔷 Topology: Polygon mode: after Span and Undo (the new polygons are removed), the edges that were selected for the Span stay selected until a second Undo</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Insert on the model: more pivot placement: the gizmo pivot at the base of the new piece, or at the exact point clicked on the model&#x27;s surface, with its orientation following the surface normal and the drag direction setting the rotation, so the piece can be turned and scaled while staying...</span><span class="st">Queued</span></li>
             <li><span class="badge">Member request</span><span class="idea">🧩 Parts &amp; Scene: Gizmo: reorient the gizmo itself without transforming the geometry: hold Alt and drag one of its axes to turn the gizmo toward the pointer (today the pivot is placed with Alt+click on the model and the orientation can follow the surface) (clips viewed 12-11)</span><span class="st">Queued</span></li>
@@ -308,6 +307,10 @@
             <tr><td>🎨 Paint &amp; Materials: Default material and lighting review: the default clay reads amorphous, without substance (screenshot viewed 12-11); low priority, a reference for what reads solid</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Separate scale for text and for buttons: make the text bigger or smaller without enlarging the controls (or the reverse), keeping the viewport and the pointing precision</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Gizmo All, Arrows outside: place the arrow heads further out, beyond the outer arcs, so they don&#x27;t land on the rotation dots on the same circle (today they stop at the ring&#x27;s edge); and maybe on by default</td><td class="st">Queued</td></tr>
+            <tr><td>🖌️ Brushes: A ready-made fur and hair brush set (the Hair Strands alpha with a flowing stroke)</td><td class="st">Queued</td></tr>
+            <tr><td>👁️ View &amp; Camera: A size reference in millimetres in the viewport (for example a ruler or grid with mm labels), because added Parts such as spheres are often smaller than the default sphere and the scale of the project is lost</td><td class="st">Queued</td></tr>
+            <tr><td>👁️ View &amp; Camera: New spheres (Insert/Append, Parts, Forge Spheres) sometimes appear smaller than the default sphere: check whether the new size follows the scene&#x27;s scale (repro first; becomes a fix if a sphere lands at a fixed size)</td><td class="st">Queued</td></tr>
+            <tr><td>⌨️ Interface: Timeline strip at the bottom: the edge line above it is drawn only across the left half of the viewport, though no tray handle shares that edge (screenshot viewed 12-12)</td><td class="st">Queued</td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
@@ -339,6 +342,8 @@
         <table class="queue">
           <thead><tr><th scope="col">Idea</th><th scope="col">Out in</th><th scope="col">Thanks</th></tr></thead>
           <tbody>
+            <tr><td>⌨️ Interface: 0.16.6 edge grabbers and the Menu size chip: member feedback</td><td class="st">0.16.8<span class="detail">Dec 11, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: The User Guide window opens over most of the Timeline strip, so the strip is hard to use while the Guide is open</td><td class="st">0.16.8<span class="detail">Dec 11, 2026</span></td><td></td></tr>
             <tr><td>🖌️ Brushes: Smooth strength drops as mesh density rises</td><td class="st">0.16.7<span class="detail">Dec 11, 2026</span></td><td>chet9999</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Insert on the model: the gizmo pivot centres on the new piece at once, so it can be moved, scaled and turned straight away</td><td class="st">0.16.7<span class="detail">Dec 11, 2026</span></td><td>_wacom</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Insert on the model: option to mask the ORIGINAL mesh and leave the new piece unmasked, then choose to split it as its own...</td><td class="st">0.16.7<span class="detail">Dec 11, 2026</span></td><td>_wacom</td></tr>
@@ -352,16 +357,16 @@
             <tr><td>🧩 Parts &amp; Scene: Boolean cutters out of the way while you work on the base Part: don&#x27;t draw the cutter Parts while the base is active, only...</td><td class="st">0.16.6<span class="detail">Dec 11, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Ctrl+drag a gizmo handle to duplicate: the copy is made inside the same Part, the original stays put and masked, the copy...</td><td class="st">0.16.4<span class="detail">Dec 9, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Duplicate a whole folder or several selected Parts at once, for blocking out characters and assemblies</td><td class="st">0.16.4<span class="detail">Dec 9, 2026</span></td><td></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Pressing Ctrl+W again gives the new group another random colour, so you can re-roll until it contrasts with its...</td><td class="st">0.16.4<span class="detail">Dec 9, 2026</span></td><td></td></tr>
-            <tr><td>🎭 Masking &amp; Face Groups: Lasso keeps whole quads: Select Lasso judges triangles one by one, so its border can cut a quad along its diagonal</td><td class="st">0.16.4<span class="detail">Dec 9, 2026</span></td><td></td></tr>
           </tbody>
         </table>
         </div>
-        <details class="shipped-more"><summary>Show 151 older shipped ideas</summary>
+        <details class="shipped-more"><summary>Show 153 older shipped ideas</summary>
           <div class="table-wrap">
           <table class="queue">
             <thead><tr><th scope="col">Idea</th><th scope="col">Out in</th><th scope="col">Thanks</th></tr></thead>
             <tbody>
+            <tr><td>🎭 Masking &amp; Face Groups: Pressing Ctrl+W again gives the new group another random colour, so you can re-roll until it contrasts with its...</td><td class="st">0.16.4<span class="detail">Dec 9, 2026</span></td><td></td></tr>
+            <tr><td>🎭 Masking &amp; Face Groups: Lasso keeps whole quads: Select Lasso judges triangles one by one, so its border can cut a quad along its diagonal</td><td class="st">0.16.4<span class="detail">Dec 9, 2026</span></td><td></td></tr>
             <tr><td>🎭 Masking &amp; Face Groups: Grow / shrink a selection by neighbouring Face groups, step by step, to isolate sections of complex geometry</td><td class="st">0.16.4<span class="detail">Dec 9, 2026</span></td><td></td></tr>
             <tr><td>✴️ Strokes &amp; Alphas: Displace the surface by an image through the mesh UVs</td><td class="st">0.16.3<span class="detail">Dec 9, 2026</span></td><td>mattkoc666 and @RutKTK</td></tr>
             <tr><td>✴️ Strokes &amp; Alphas: Alphas and height maps above 2048 pixels a side for stamps, the Noise window and displacement</td><td class="st">0.16.3<span class="detail">Dec 9, 2026</span></td><td>uglykidsmuc</td></tr>
