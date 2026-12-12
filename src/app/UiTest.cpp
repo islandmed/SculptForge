@@ -1734,6 +1734,18 @@ double Demo::query(const std::string& name, bool& known) const {
             a += double(r->w) * double(r->h);
         return a;
     }
+    // How far the shell's rightmost / lowest drawn edge is from the window's (window px): 0 = it fills the window; after a resize
+    // that left the old size in place the gap (or a negative overhang) shows here.
+    if (name == "shell_gap_right" || name == "shell_gap_bottom") {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(app_.window_, &w, &h);
+        const ShellGeometry& g = app_.shell_;
+        float right = 0.0f, bottom = 0.0f;
+        for (const CanvasRect* r : {&g.title, &g.paletteBar, &g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console,
+                                    &g.leftTray, &g.rightTray, &g.canvas})
+            if (r->w > 0.0f && r->h > 0.0f) right = std::max(right, r->x + r->w), bottom = std::max(bottom, r->y + r->h);
+        return name == "shell_gap_right" ? double(w) - double(right) : double(h) - double(bottom);
+    }
     if (name == "canvas_fills_window") { // the 3D view covers the window below the notch band
         int w = 0, h = 0;
         SDL_GetWindowSize(app_.window_, &w, &h);

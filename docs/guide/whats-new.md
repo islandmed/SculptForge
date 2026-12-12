@@ -5,6 +5,20 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.12
+
+```features
+date: 2026-12-12
+tagline: On iPad, after you leave the app and come back, it fills the whole screen again.
+highlight: On iPad, the app fills the whole screen again after you come back to it
+title: Whole screen on iPad
+line: On iPad held sideways, leaving the app and coming back could leave the picture at the upright shape in the top-left corner, with black on the right and the 3D view cut off at the bottom. Now it fits the whole screen again.
+action: guide:welcome.md
+```
+
+- **iPad**: after you leave the app and come back, it fills the whole screen again; before, it could be drawn too
+  narrow and cut off at the bottom, with black on the right.
+
 ## Version 0.16.11
 
 ```features

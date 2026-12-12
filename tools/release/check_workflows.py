@@ -534,16 +534,31 @@ PLAY_UPLOAD = "scripts/android-play-upload.py"
 
 def check_play_commit(text, name=PLAY_UPLOAD):
     """edits.commit with no changesInReviewBehavior defaults to CANCEL_IN_REVIEW_AND_SUBMIT: it cancels the submission that is in review
-    (Play production 15008, 12-06). The one commit call must carry ERROR_IF_IN_REVIEW and changesNotSentForReview=true (nothing goes to
-    review except by the owner's Console click, on every track, no conditional) and no code may ask for the cancelling value."""
+    (Play production 15008, 12-06). The default commit (`?{q}`, one call) must carry ERROR_IF_IN_REVIEW and changesNotSentForReview=true
+    (nothing goes to review except by the owner's Console click, no conditional) and no code may ask for the cancelling value.
+    A draft app answers that pair with HTTP 400, so ONE more commit is allowed (`?{q_unheld}`: ERROR_IF_IN_REVIEW alone), only as
+    `e.commit_unheld()` in mode internal right after guard_draft_app(...); every URL still names ERROR_IF_IN_REVIEW."""
     code = [l for l in text.splitlines() if not l.lstrip().startswith("#")]
     commits = [l for l in code if ":commit" in l and "call(" in l]
+    held = [l for l in commits if "?{q}" in l]
+    unheld = [l for l in commits if "?{q_unheld}" in l]
     errs = []
-    if len(commits) != 1 or "?" not in commits[0]:
-        errs.append(f"{name}: must have exactly one edits:commit call, and its URL must carry the query (changesInReviewBehavior)")
+    if len(held) != 1 or len(commits) != len(held) + len(unheld) or len(unheld) > 1:
+        errs.append(f"{name}: edits:commit calls must be one `?{{q}}` (the hold) and at most one `?{{q_unheld}}` (the guarded fallback), nothing else")
     if not any(re.search(r"=\s*[\"']changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true[\"']\s*$", l) for l in code):
         errs.append(f"{name}: the commit's query must be exactly changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true "
                     "(the default cancels the submission in review; nothing is sent except by the owner's Console click; no conditional part)")
+    if unheld:
+        if not any(re.match(r"\s*q_unheld = [\"']changesInReviewBehavior=ERROR_IF_IN_REVIEW[\"']\s*$", l) for l in code):
+            errs.append(f"{name}: q_unheld must be exactly changesInReviewBehavior=ERROR_IF_IN_REVIEW")
+        calls = [i for i, l in enumerate(code) if re.search(r"\.commit_unheld\(\)", l) and not l.lstrip().startswith("def ")]
+        ok = len(calls) == 1 and any(re.search(r"^\s*guard_draft_app\(", l) for l in code[max(0, calls[0] - 4):calls[0]])
+        ok = ok and any(re.search(r"^\s*if a\.mode == [\"']internal[\"']:\s*$", l) for l in code[max(0, calls[0] - 6):calls[0]])
+        if not ok:
+            errs.append(f"{name}: the commit without the hold may only run as e.commit_unheld() in `if a.mode == \"internal\":` right after "
+                        "guard_draft_app(...) (production never falls back; every other track must be empty first)")
+        if not any(re.match(r"def guard_draft_app\(", l) for l in code):
+            errs.append(f"{name}: guard_draft_app is not defined")
     if any("CANCEL_IN_REVIEW_AND_SUBMIT" in l and "default" not in l for l in code):
         errs.append(f"{name}: never CANCEL_IN_REVIEW_AND_SUBMIT")
     return errs
@@ -1710,6 +1725,15 @@ def self_test():
     }
     commit_good = ('        q = "changesInReviewBehavior=ERROR_IF_IN_REVIEW&changesNotSentForReview=true"\n'
                    '        call("POST", f"{self.api}/edits/{self.id}:commit?{q}", t, b"")\n')
+    fallback = ('        def commit_unheld(self):\n'
+                '            q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"\n'
+                '            call("POST", f"{self.api}/edits/{self.id}:commit?{q_unheld}", t, b"")\n'
+                'def guard_draft_app(e, code):\n'
+                '    pass\n'
+                '        except AutoSend:\n'
+                '            if a.mode == "internal":\n'
+                '                guard_draft_app(e, got)\n'
+                '                e.commit_unheld()\n')
     commit_cases = {
         "commit good": (commit_good, 0),
         "commit no param": (commit_good.replace("changesInReviewBehavior=ERROR_IF_IN_REVIEW", "x=1"), 1),
@@ -1718,6 +1742,13 @@ def self_test():
         "commit hold false": (commit_good.replace("true", "false"), 1),
         "commit bare url": (commit_good.replace("?{q}", ""), 1),
         "commit second call": (commit_good + '        call("POST", f"{a}:commit", t)\n', 1),
+        "commit fallback good": (commit_good + fallback, 0),
+        "commit fallback no guard": (commit_good + fallback.replace("                guard_draft_app(e, got)\n", ""), 1),
+        "commit fallback in production": (commit_good + fallback.replace('"internal"', '"production"'), 1),
+        "commit fallback no mode condition": (commit_good + fallback.replace('            if a.mode == "internal":\n', "            if True:\n"), 1),
+        "commit fallback no ERROR_IF_IN_REVIEW": (commit_good + fallback.replace("q_unheld = \"changesInReviewBehavior=ERROR_IF_IN_REVIEW\"", 'q_unheld = "x=1"'), 1),
+        "commit fallback flagless": (commit_good + fallback.replace('q_unheld = "changesInReviewBehavior=ERROR_IF_IN_REVIEW"', 'q_unheld = ""'), 1),
+        "commit fallback twice": (commit_good + fallback + fallback, 1),
         "commit cancelling": (commit_good + '        q = "changesInReviewBehavior=CANCEL_IN_REVIEW_AND_SUBMIT"\n', 1),
         "commit cancelling in a comment": (commit_good + '        # CANCEL_IN_REVIEW_AND_SUBMIT\n', 0),
     }

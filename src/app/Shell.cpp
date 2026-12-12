@@ -1243,6 +1243,11 @@ void App::logWindowGeometry() const {
             w, h, pw, ph, double(SDL_GetWindowPixelDensity(window_)), double(SDL_GetWindowDisplayScale(window_)), safe.x, safe.y,
             safe.w, safe.h, double(uiScale_), double(c.x), double(c.y), double(c.w), double(c.h),
             uiPrefs_.tablet.palmRejection ? "on" : "off");
+#ifdef SF_IOS
+    const ImGuiIO& io = ImGui::GetIO();
+    SDL_Log("window flags 0x%llx, ImGui display %.0fx%.0f scale %.2f,%.2f", static_cast<unsigned long long>(SDL_GetWindowFlags(window_)),
+            double(io.DisplaySize.x), double(io.DisplaySize.y), double(io.DisplayFramebufferScale.x), double(io.DisplayFramebufferScale.y));
+#endif
 }
 
 ShellGeometry App::shellGeometry() const {

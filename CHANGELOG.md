@@ -6,6 +6,13 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.12] - 2026-12-12
+
+### Fixed
+- **iPad**: after the app was minimised and brought back, the picture could stay at the portrait shape in the top-left
+  of a landscape screen (black band on the right, the 3D view cut off at the bottom). The view is now put back to the
+  window's own size on every frame and event, and the layout follows it.
+
 ## [0.16.11] - 2026-12-12
 
 ### Changed
