@@ -1,0 +1,52 @@
+# cold
+# A members-only store build's first start on an iPad (owner 12-12, TestFlight: "the close and membership buttons at the bottom
+# of the Welcome to SculptForge pop up look cut off. I can't click on the X to close, none of the buttons work. Only the trial
+# button works."): the welcome was drawn over the gate screen (a modal), so every tap went to the gate and the welcome's X,
+# Close and Membership were dead. Now the welcome waits while the gate is up, then shows inside the screen, its footer whole,
+# and its X, Close and Membership each act on a finger tap.
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store): env SF_STORE_FAKE_GATE.
+# CMake runs it at the 13-inch iPad both ways (2752x2064, 2064x2752), the 11-inch both ways (2360x1640, 1640x2360) and a
+# phone upright (1080x2424); touch_display is the store shots' iPad (2752x2064 at 200 %).
+run ui_look look=classic layout=classic
+touch_display 2752 2064 200
+run new_sphere subdivisions=3
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+expect_text SculptForge on this device is for members.
+# The first start's welcome is due (no prefs yet): it waits, unseen, under the gate.
+action help.welcome
+wait 0.5
+expect_value welcome_open == 1
+expect_no_text Pick a look:
+shot gate
+touch_tap "Start the free trial, then US$4.99 a month##store.monthly"
+wait 1.2
+expect_no_text SculptForge on this device is for members.
+expect_text Pick a look:
+expect_value welcome_outside_px == 0
+expect_value welcome_overflow_px == 0
+expect_value welcome_x_hidden_px == 0
+expect_value welcome_close_hidden_px == 0
+expect_value dismiss_min_px >= 44
+shot welcome
+# Membership: the store's own window opens over it.
+touch_tap "Membership##welcome"
+wait 0.8
+expect_text Thank you for being a member!
+shot membership
+key escape
+wait 0.5
+expect_no_text Thank you for being a member!
+# The title bar's X closes it.
+touch_tap_welcome_x
+wait 0.5
+expect_value welcome_open == 0
+expect_no_text Pick a look:
+# Help > Welcome again: Close closes it.
+action help.welcome
+wait 0.5
+expect_value welcome_open == 1
+touch_tap "Close##welcome"
+wait 0.5
+expect_value welcome_open == 0
+shot closed

@@ -2184,6 +2184,12 @@ if(SCULPTFORGE_BUILD_TESTS)
                --size 1080x2424 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_first_run)
       set_tests_properties(ui_store_gate_first_run PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+      # The welcome waits under the gate, then every footer button and its X act (owner 12-12, iPad TestFlight).
+      foreach(sz 2752x2064 2064x2752 2360x1640 1640x2360 1080x2424)
+        add_test(NAME ui_store_welcome_gate_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/welcome_gate_ipad.sfui
+                 --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_welcome_gate_${sz})
+        set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      endforeach()
     endif()
     # A store build's quick tour closes on the free trial, not the website's membership (tests/ui/store/quick_tour_trial.sfui).
     if(SCULPTFORGE_STORE_BILLING)

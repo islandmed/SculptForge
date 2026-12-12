@@ -372,7 +372,10 @@ void App::drawSupportUi() {
     drawAppealCard();
     tickStoreMembership(); // (a Play build's membership: PanelStoreMembership.cpp; nothing elsewhere)
     drawStoreMembership();
-    if (showWelcome_) {
+    // One box at a time: a members-only store build's gate (a modal, it takes every tap) and the first start's two-second
+    // calibration (it takes the focus every frame) come first; the welcome waits, unseen, and shows once they are done (owner
+    // 12-12, iPad TestFlight: drawn over the gate, its X, Close and Membership were dead, only the trial worked).
+    if (showWelcome_ && !storeGateBlocking() && !hardwareCalibrating()) {
         // Not modal: the app works around it, and it doesn't come back once closed.
         // Never wider or taller than the room: on a phone (Android, Discord 11-12) a fixed 500 dp-ish window ran off the
         // screen, its X and Close with it. Between a phone's two shelves the 3D view is too narrow, so there it takes the
