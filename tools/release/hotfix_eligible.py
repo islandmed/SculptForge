@@ -201,8 +201,8 @@ def self_test():
         commit("script")
         assert [p for p, _ in check("v1.2.3", "HEAD", cwd=d)[1]] == ["scripts/x.sh"]
         run("git", "reset", "-q", "--hard", "HEAD~1")
-        os.chmod(os.path.join(d, "src/app/IosShell.mm"), 0o755)
-        commit("mode")
+        run("git", "update-index", "--chmod=+x", "src/app/IosShell.mm")  # (os.chmod does nothing on Windows; no `add -A` after it:
+        run("git", "commit", "-qm", "mode")                                # with core.filemode off it would restore the old mode)
         assert check("v1.2.3", "HEAD", cwd=d)[1] == [("src/app/IosShell.mm", "mode change")]
     print("hotfix_eligible.py self-test passed")
     return 0
