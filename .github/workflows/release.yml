@@ -140,7 +140,16 @@ jobs:
               [ -n "$ci" ] && { echo "CI run $ci on $c stands for $sha (only release paperwork since)"; break; }
             done
           fi
-          [ -n "$ci" ] || { echo "::error::no successful CI run on main for $sha: a staged commit lands on main only after CI passed"; exit 1; }
+          if [ -z "$ci" ]; then
+            # A hotfix (scripts/release.sh X.Y.Z --stage --hotfix) is a branch of the last tag: it reaches main only after its tag, so
+            # its CI is the full run the stage dispatched on `staging` for exactly this commit (the same maintainers' branch the
+            # packages come from; this repository's own ci.yml, a successful dispatch, no other commit).
+            ci=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$sha&event=workflow_dispatch&branch=staging&status=success&per_page=5" \
+                 --jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and .head_branch == "staging" and .event == "workflow_dispatch"
+                       and .path == ".github/workflows/ci.yml" and .head_repository.full_name == "'"$REPO"'") | .id' | head -1 || true)
+            [ -z "$ci" ] || echo "CI run $ci on staging passed for $sha (a hotfix: tagged before it reaches main)"
+          fi
+          [ -n "$ci" ] || { echo "::error::no successful CI run on main (or on staging, for a hotfix) for $sha: a staged commit lands on main only after CI passed"; exit 1; }
           echo "Promoting the packages of $ref's Packages run $pkg (CI run $ci passed for $sha)"
           echo "run-id=$pkg" >> "$GITHUB_OUTPUT"
           echo "built-sha=$built" >> "$GITHUB_OUTPUT"

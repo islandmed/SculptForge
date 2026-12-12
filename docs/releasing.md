@@ -324,6 +324,19 @@ tagging.
 Scripting rule: under `set -o pipefail`, never end a pipe with `grep -q` or `head` (they close the pipe early and the
 writer fails); capture to a variable or file first, or let grep read everything (`grep ... >/dev/null`).
 
+## Hotfix (a patch that doesn't touch performance, without the PC suite)
+
+```sh
+HIGHLIGHTS=f scripts/release.sh X.Y.Z --stage --hotfix vX.Y.W <sha>...   # W = the last tag, Z = W + 1 (never a minor or major)
+HIGHLIGHTS=f scripts/release.sh X.Y.Z --yes --hotfix                     # from that checkout: tag, publish, merge into main
+```
+
+Step `pick` makes `hotfix/X.Y.Z` from the tag and `cherry-pick -x`es each `<sha>` (already on origin/main: T0, READY, rows); a conflict or a sha not on main stops it, nothing is resolved by hand.
+`tools/release/hotfix_eligible.py` allows only the iOS/Android shell, UI and strings, tests/ui, docs, notes, store text and site files (DENY wins: engine, renderer, I/O, AI, link, Python, shaders, brush/asset data, build files, dependencies, workflows; anything unlisted is out) and names each offending path with "use the full train".
+Every other gate runs on the hotfix head (bump with CHANGELOG from the picked notes, T0 full, staging's full CI and Packages); only the PC suite is skipped, recorded as "hotfix: PC suite skipped (eligible: N files, all allowlisted)" in the stage output and `~/Work/.sf/state/hotfix/X.Y.Z.txt`, and main does not move.
+The promote tags that commit, then step `merge` lands the branch on main with `--no-ff` (only release paperwork may differ): the tag is main's ancestor, the next train is X.Y.(Z+1).
+The picks must carry the What's New section for X.Y.Z (docs are allowlisted: land it on main, pick it too), and the tag W must itself contain this tooling.
+
 ## Betas (members only)
 
 A beta is the next release, published early for members (Member and Studio; docs/design/release-train.md §1). Since
