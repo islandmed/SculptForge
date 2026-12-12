@@ -2386,6 +2386,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.libraryBrowser_.open() ? double(LibraryBrowser::height(app_.layout_, 1.0f)) : 0.0;
     if (name == "picker_tile") // the brush / stroke / alpha picker tiles' edge, logical px
         return double(shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(app_.uiScale_, 0.01f)));
+    if (name == "picker_open") return pickerOpen() ? 1.0 : 0.0; // a brush / stroke / alpha / material picker is showing
     if (name == "sort_overflow") return std::round(double(PickerUi::sortOverflow())); // last Sort button past its window edge, px
     if (name == "library_tile") return double(app_.layout_.libraryTile);
     if (name == "library_rows") return double(app_.layout_.libraryRows);

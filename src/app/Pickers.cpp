@@ -1020,6 +1020,7 @@ void drawStrokeGrid(App& app, GridMode mode) {
                       app.strokeType_ == StrokeType(i))) {
             app.strokeType_ = StrokeType(i);
             app.status_ = std::string("Stroke: ") + strokeTypeName(StrokeType(i));
+            if (mode == GridMode::Popup) closePicker(); // a choice closes its menu (the brush and material pickers do)
         }
         quickInfo(ImTextureID(0), glyphs[i], strokeTypeName(StrokeType(i)), help[i]);
         ui::HelpText(strokeTypeName(StrokeType(i)), nullptr, help[i], "Stroke");
@@ -1183,6 +1184,7 @@ void drawAlphaGrid(App& app, GridMode mode) {
             if (e.kind == Entry::Kind::Builtin) app.runCommand("brush_set_alpha", {{"name", e.name}});
             else if (e.kind != Entry::Kind::Current)
                 app.runCommand("brush_set_alpha", {{"path", e.path}, {"invert", app.alphaInvert_}});
+            if (mode == GridMode::Popup) closePicker(); // a choice closes its menu (on touch it was the only way out but a tap outside)
         }
         if (e.kind == Entry::Kind::Builtin && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) BrushAlpha::prefetch(e.name);
         quickInfo(tex, glyph, plain ? std::string(tr("Round (no alpha)")) : e.name, e.help, e.path);
@@ -1202,8 +1204,10 @@ void drawAlphaGrid(App& app, GridMode mode) {
     }
     if (order.empty()) ImGui::TextDisabled(tr("No alpha matches \"%s\""), filter);
     ImGui::Dummy(ImVec2(0, 2));
-    if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0)))
+    if (ImGui::Button(tr(ICON_LC_FOLDER_OPEN "  Load image..."), ImVec2(mode == GridMode::Popup ? 0.0f : -1.0f, 0))) {
         sf::dialogs::openFile(App::onAlphaChosen, &app, app.window_, kAlphaFilters, 2, nullptr, false);
+        if (mode == GridMode::Popup) closePicker(); // the file chooser takes over; the picker must not sit behind it
+    }
     ui::HelpText("Load image", nullptr, "Use any grayscale image as the alpha: white = full effect, black = none.",
                  "Alpha");
     if (mode == GridMode::Popup) ImGui::SameLine();

@@ -1,0 +1,48 @@
+# A choice closes its menu on a touch screen (owner 12-12, iPad TestFlight: "When I click an alpha the menu doesn't close"): a tap on an
+# alpha in the Alpha picker, or on a stroke in the Stroke picker, closes the popup the way the brush and material pickers do.
+# One finger (touch_tap); an iPad 11 inch held upright. CMake runs it at 1668x2388 (and landscape).
+run ui_look look=classic layout=sculptforge
+run new_sphere subdivisions=3
+touch_display 1668 2388 200 fresh
+ui_scale auto
+wait_idle 30
+
+# Alpha: open from the shelf's Alpha tile, tap Square.
+touch_tap "##tile.alpha"
+wait_idle 30
+expect_value picker_open == 1
+shot alpha_open
+touch_tap "Square##alpha0"
+wait_idle 30
+expect_value alpha_index > 0
+expect_value picker_open == 0
+shot alpha_closed
+
+# Stroke: open, tap Spray.
+touch_tap "##tile.stroke"
+wait_idle 30
+expect_value picker_open == 1
+touch_tap "Spray##stroke"
+wait_idle 30
+expect_value picker_open == 0
+
+# A tap outside still closes it (unchanged), and so does Esc.
+touch_tap "##tile.alpha"
+wait_idle 30
+expect_value picker_open == 1
+touch_tap_at 0.5 0.5
+wait_idle 30
+expect_value picker_open == 0
+touch_tap "##tile.alpha"
+wait_idle 30
+key escape
+wait_idle 30
+expect_value picker_open == 0
+
+# The pen: its tap on an alpha closes the menu too (and the mouse's click is covered by the brush and material pickers' tests).
+pen_tap "##tile.alpha"
+wait_idle 30
+expect_value picker_open == 1
+pen_tap "Noise##alpha0"
+wait_idle 30
+expect_value picker_open == 0
