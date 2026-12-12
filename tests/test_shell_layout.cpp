@@ -898,6 +898,13 @@ TEST(shell_overlaid_side_shelves_clear_the_open_library_strip) {
                     else CHECK(r->y >= g.canvas.y + m.libraryH - 0.01f);                            // (the strip is over the canvas's top)
                     CHECK(r->h > 0.0f);
                 }
+                { // the side tabs sit on their shelves, in the space the strip leaves (not under it)
+                    const CanvasRect* shelf[2] = {&g.leftShelf, &g.rightShelf};
+                    for (int k = 1; k <= 2; ++k) {
+                        const CanvasRect& t = g.shelfTab[k];
+                        CHECK(t.w > 0.0f && t.y >= shelf[k - 1]->y - 0.01f && t.y + t.h <= shelf[k - 1]->y + shelf[k - 1]->h + 0.01f);
+                    }
+                }
                 CHECK(near(g.canvas.y, none.canvas.y) && near(g.canvas.h, none.canvas.h)); // (the 3D view itself does not move)
                 m.libraryH = 0.0f; // closed: as before
                 CHECK(near(computeShell(l, w.w, w.h, w.s, 0.0f, m).leftShelf.y, none.leftShelf.y));
