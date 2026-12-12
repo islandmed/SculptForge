@@ -5200,6 +5200,7 @@ constexpr Entry kSpanish[] = {
      "ID del modelo"},
     {"More starter meshes",
      "Más mallas iniciales"},
+    {"The rest of the tool row: it did not fit this window's width.", "El resto de la fila de herramientas: no cabía en el ancho de esta ventana."},
     {"More",
      "Más"},
     {"Motion proxy from (M triangles)",

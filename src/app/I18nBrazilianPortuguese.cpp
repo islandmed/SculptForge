@@ -3055,6 +3055,7 @@ constexpr Entry kPortuguese[] = {
     {"Meshy - paid, your key", "Meshy - pago, sua chave"},
     {"Model id", "ID do modelo"},
     {"More starter meshes", "Mais malhas iniciais"},
+    {"The rest of the tool row: it did not fit this window's width.", "O resto da barra de ferramentas: não coube na largura desta janela."},
     {"More", "Mais"},
     {"Motion proxy from (M triangles)", "Proxy de movimento a partir de (M triângulos)"},
     {"Move to folder", "Mover para a pasta"},

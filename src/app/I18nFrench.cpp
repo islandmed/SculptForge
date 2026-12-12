@@ -5847,6 +5847,7 @@ constexpr Entry kFrench[] = {
      "Identifiant du modèle"},
     {"More starter meshes",
      "Plus de maillages de départ"},
+    {"The rest of the tool row: it did not fit this window's width.", "Le reste de la barre d'outils : il ne tenait pas dans la largeur de cette fenêtre."},
     {"More",
      "Plus"},
     {"Motion proxy from (M triangles)",
