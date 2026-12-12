@@ -107,8 +107,9 @@ expect_value gizmo_hover == 2
 gizmo_hover rotate_z
 expect_value gizmo_hover == 10
 
-# Another Part as the target: the handles are there at once, and every Part moves with All Parts on.
-run part_select index=2
+# Another Part as the target: the handles are there at once, and every Part moves with All Parts on. (The one on the right: the
+# Gizmo panel sits at the bottom left, over the left Part's handles.)
+run part_select index=1
 wait 0.3
 gizmo_hover move_y
 expect_value gizmo_hover == 2

@@ -1943,6 +1943,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(tab_shelf_combo_2880 tab_shelf_combo --size 2880x1800)
     sculptforge_ui_test(tab_shelf_contrast_1440 tab_shelf_contrast --size 1440x900) # the hidden-shelf tabs, both layouts, dark + light
     sculptforge_ui_test(tab_shelf_contrast_2880 tab_shelf_contrast --size 2880x1800)
+    sculptforge_ui_test(edge_lone_half_1920 edge_lone_half --size 1920x1080) # the Timeline tab at the bottom, the lone brushes line (a 0.16.8 report)
     sculptforge_ui_test(split_view_1440 split_view --size 1440x900) # View > Split view: both panes, the divider, the chips
     sculptforge_ui_test(split_view_2880 split_view --size 2880x1800)
     sculptforge_ui_test(export_fbx_plain_1440 export_fbx_plain --size 1440x900) # File > Export FBX... beside the Unreal export

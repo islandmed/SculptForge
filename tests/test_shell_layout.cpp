@@ -970,11 +970,12 @@ TEST(edges_all_open_and_all_folded) {
 
 TEST(edges_fixed_halves_and_absent_panels) {
     UiLayout l = withTrays();
-    l.leftTray.clear(); // no palettes in the left tray: its half is not drawn, the shelf's does not grow into it
+    l.leftTray.clear(); // no palettes in the left tray: its half is not drawn, and the shelf, alone on its edge, takes all of it (ebarranco 12-12)
     ShellGeometry g = computeShell(l, 1600, 960, 1.0f);
     computeEdges(g, l, deskEdges(1600, 960));
     CHECK(!g.edge[kEdgeLeftTray].present && g.edge[kEdgeLeftShelf].present);
-    CHECK(near(g.edge[kEdgeLeftShelf].line.h, g.edge[kEdgeRightShelf].line.h));
+    const EdgeSlot &rs = g.edge[kEdgeRightShelf], &rt = g.edge[kEdgeRightTray];
+    CHECK(near(g.edge[kEdgeLeftShelf].line.h, rt.line.y + rt.line.h - rs.line.y)); // (both halves and the gap between)
     l.customize = true; // Customize Shelves and Tab's hide-all: no lines
     computeEdges(g, l, deskEdges(1600, 960));
     for (const EdgeSlot& e : g.edge) CHECK(!e.present);
@@ -1062,6 +1063,105 @@ TEST(edges_touch_zones_and_system_margins) {
                     if (g.edge[id].present) CHECK(std::max(g.edge[id].line.w, g.edge[id].line.h) >= shell::kEdgeMinHalf * w.s - 0.5f);
                 }
             }
+}
+
+// A panel alone on its edge takes the whole edge (ebarranco 12-12: the brushes shelf's lone half looked broken), and the History strip
+// along the top or the bottom leaves the lines on their edges: a press zone goes around the Timeline tab or stops short of the strip,
+// never over either, and no line floats over the model. Every shared / lone edge x History none, tab or strip at the top or bottom x
+// left-handed x 7 windows (desktop, phones, tablets, iPads) x fold states.
+TEST(edges_lone_half_and_history_strip) {
+    struct Win { float w, h, s, dp; bool touch; };
+    const Win wins[] = {{1920, 1080, 1.0f, 0.0f, false}, {1280, 720, 0.8f, 0.0f, false}, {1080, 2400, 4.125f, 2.75f, true},
+                        {2400, 1080, 4.125f, 2.75f, true}, {1920, 1200, 2.25f, 1.5f, true}, {2752, 2064, 1.5f, 0.0f, true},
+                        {2064, 2752, 1.5f, 0.0f, true}};
+    enum Band { kNone, kTabTop, kTabBottom, kStripTop, kStripBottom };
+    for (const Win& w : wins)
+        for (const bool lefty : {false, true})
+            for (const int hidden : {0, 15})
+                for (const int partners : {0, 1, 2}) // 0: every tray, the Library at the top; 1: no left tray, the Library at the bottom; 2: no trays
+                    for (const int band : {kNone, kTabTop, kTabBottom, kStripTop, kStripBottom}) {
+                        UiLayout l = withTrays();
+                        l.leftHanded = lefty;
+                        l.shelvesHidden = hidden;
+                        l.rightTrayOpen = false;
+                        if (partners >= 1) l.leftTray.clear(), l.libraryBottom = true;
+                        if (partners >= 2) l.rightTray.clear();
+                        ShellMetrics m;
+                        m.overlaySides = w.touch;
+                        ShellGeometry g = computeShell(l, w.w, w.h, w.s, 0.0f, m);
+                        const CanvasRect c = g.canvas;
+                        EdgeMetrics em;
+                        em.restW = (w.touch ? shell::kEdgeTouchRestW : shell::kEdgeRestW) * w.s;
+                        em.hitAcross = !w.touch ? shell::kEdgeMouseHit * w.s : w.dp > 0.0f ? edgeFingerHit(w.s, 0.0f, w.dp) : edgeFingerHit(w.s, 1.0f, 0.0f);
+                        em.windowW = w.w, em.windowH = w.h;
+                        CanvasRect strip{};
+                        const bool tab = band == kTabTop || band == kTabBottom, atTop = band == kTabTop || band == kStripTop;
+                        if (band != kNone) { // (as drawTimelineUi places them: the tab centred, the strip 10 in; both edgeClearance off the edge)
+                            const float h = (tab ? 24.0f : 32.0f) * w.s, off = std::max(tab ? 0.0f : 6.0f * w.s, shell::edgeClearance(w.s, w.touch));
+                            float cx0 = c.x, cx1 = c.x + c.w; // (clear of an overlaid open shelf or tray, as clearOfOverlaidShelves)
+                            for (const CanvasRect* r : {&g.leftShelf, &g.rightShelf, &g.leftTray, &g.rightTray})
+                                if (r->w > 0.0f && r->h > 0.0f && r->x < cx1 && r->x + r->w > cx0) {
+                                    if (r->x + 0.5f * r->w < c.x + 0.5f * c.w) cx0 = std::max(cx0, r->x + r->w);
+                                    else cx1 = std::min(cx1, r->x);
+                                }
+                            strip.w = tab ? 130.0f * w.s : cx1 - cx0 - 20.0f * w.s, strip.h = h;
+                            strip.x = tab ? 0.5f * (cx0 + cx1 - strip.w) : cx0 + 10.0f * w.s;
+                            strip.y = atTop ? c.y + off : c.y + c.h - off - h;
+                            (atTop ? em.topBand0 : em.bottomBand0) = strip.y, (atTop ? em.topBand1 : em.bottomBand1) = strip.y + h;
+                            em.bandX0 = strip.x, em.bandX1 = strip.x + strip.w;
+                        }
+                        computeEdges(g, l, em);
+                        const float yTop = c.y, yBottom = c.y + c.h;
+                        for (int i = 0; i < kEdgeCount; ++i) {
+                            const EdgeSlot& e = g.edge[i];
+                            if (!e.present) continue;
+                            if (band != kNone) CHECK(!overlaps(e.hit, strip)); // (the strip and its tab keep their own presses)
+                            if (band != kNone && e.side == (atTop ? 2 : 3)) // (and never rest on the line: the halves' gap between them, artist-qa 12-12)
+                                CHECK((atTop ? strip.y - (e.line.y + e.line.h) : e.line.y - (strip.y + strip.h)) >= shell::edgeHalfGapMin(w.s) - 0.01f);
+                            CHECK(e.hit.y >= -0.01f && e.hit.y + e.hit.h <= w.h + 0.01f && e.hit.w >= 1.0f && e.hit.h >= 1.0f);
+                            for (int j = i + 1; j < kEdgeCount; ++j) CHECK(!overlaps(e.hit, g.edge[j].hit));
+                            // On its edge, never moved over the model (the Library is closed here: the canvas's own edge).
+                            if (e.side == 2) CHECK(near(e.line.y, yTop));
+                            if (e.side == 3) CHECK(near(e.line.y + e.line.h, yBottom));
+                            // A finger's zone; where the strip or a tab wider than the room beside it leaves less, all there is between it and
+                            // the window's edge (the strip, or the tab, takes its own presses).
+                            const float across = e.side < 2 ? e.hit.w : e.hit.h;
+                            float room = em.hitAcross;
+                            if (band != kNone && (e.side < 2 ? strip.y < e.hit.y + e.hit.h && strip.y + strip.h > e.hit.y : e.side == (atTop ? 2 : 3))) {
+                                if (e.side == 0) room = std::min(room, strip.x - 1.0f);
+                                if (e.side == 1) room = std::min(room, w.w - strip.x - strip.w - 1.0f);
+                                if (e.side == 2) room = std::min(room, strip.y - 1.0f);
+                                if (e.side == 3) room = std::min(room, w.h - strip.y - strip.h - 1.0f);
+                            }
+                            CHECK(across >= room - 0.5f);
+                        }
+                        // Lone panels take the whole edge: what the two halves and the gap between them would take.
+                        auto span = [&](int a, int b) {
+                            const EdgeSlot &x = g.edge[a], &y = g.edge[b];
+                            const bool v = x.side < 2;
+                            return v ? std::max(x.line.y + x.line.h, y.line.y + y.line.h) - std::min(x.line.y, y.line.y)
+                                     : std::max(x.line.x + x.line.w, y.line.x + y.line.w) - std::min(x.line.x, y.line.x);
+                        };
+                        UiLayout full = l;
+                        full.leftTray = full.rightTray = {"tool"};
+                        full.libraryBottom = false;
+                        ShellGeometry gf = computeShell(full, w.w, w.h, w.s, 0.0f, m);
+                        computeEdges(gf, full, em);
+                        auto spanFull = [&](int a, int b) {
+                            const EdgeSlot &x = gf.edge[a], &y = gf.edge[b];
+                            return x.side < 2 ? y.line.y + y.line.h - x.line.y : std::max(x.line.x + x.line.w, y.line.x + y.line.w) - std::min(x.line.x, y.line.x);
+                        };
+                        if (partners >= 1) { // (the left shelf alone on its side; the top shelf alone on the top)
+                            CHECK(g.edge[kEdgeLeftShelf].present && !g.edge[kEdgeLeftTray].present);
+                            CHECK(near(span(kEdgeLeftShelf, kEdgeLeftShelf), spanFull(kEdgeLeftShelf, kEdgeLeftTray)));
+                            CHECK(g.edge[kEdgeTopShelf].present);
+                            CHECK(near(span(kEdgeTopShelf, kEdgeTopShelf), spanFull(kEdgeTopShelf, kEdgeLibrary)));
+                        }
+                        if (partners >= 2) {
+                            CHECK(!g.edge[kEdgeRightTray].present);
+                            CHECK(near(span(kEdgeRightShelf, kEdgeRightShelf), spanFull(kEdgeRightShelf, kEdgeRightTray)));
+                        }
+                    }
 }
 
 TEST(edges_library_fit_rows_by_drag) {

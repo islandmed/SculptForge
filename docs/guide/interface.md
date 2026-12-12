@@ -893,7 +893,7 @@ The choice saves itself for the next session, and each project keeps the backgro
 - **Edges**: every shelf, tray and the Library has a thin line on its edge toward the model, open or folded.
   Click (or tap) the line to open or close that panel; drag it to resize the panel, and it settles on its nearest size when you
   let go (dragged small enough, it folds). A shelf and the tray on the same side share that edge, split by a small gap: the
-  upper half is the shelf, the lower half the tray. On the top edge the left half is the top shelf and the right
+  upper half is the shelf, the lower half the tray; a panel alone on its edge has all of it. On the top edge the left half is the top shelf and the right
   half the Library (mirrored when left-handed). The line widens under the pointer; on a touch screen it is always drawn a
   little wider and takes a finger anywhere near it, but a swipe in from the very edge of the screen stays the system's (Back,
   Home). A new install on a phone starts with the side shelves folded (held sideways: all four), with a one-time note beside

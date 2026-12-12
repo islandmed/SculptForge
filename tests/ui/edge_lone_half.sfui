@@ -1,0 +1,47 @@
+# A panel alone on its edge takes the whole edge, and the History strip along it leaves the line on that edge (ebarranco 12-12, 0.16.8:
+# the Timeline at the Bottom, its strip hidden behind the "Timeline 0/0" tab, Large menus: the brushes shelf's line was half wide and
+# floated over the model above the tab). The line stays on the shelf's edge under the tab, full width; a click on it still folds and
+# opens the shelf, and the tab keeps its own click.
+run new_sphere subdivisions=3
+menu_size 120
+wait_idle 20
+action ui.menu_size                     # (Preferences > Interface, as the Menu size search opens it)
+click "Bottom##view.timeline_bottom"
+key escape
+expect_value timeline_top == 0
+click "##timeline.hide"
+wait_idle 20
+expect "##timeline_tab"
+# The bottom edge: the brushes shelf alone (the Library lives at the top), so its line runs the whole edge, on the edge
+expect_value edge.bottom.present == 1
+expect_value edge.library.v < 0.5                # (the closed Library's line is on the top edge, not the bottom)
+expect_value edge.bottom.span_pct >= 80
+expect_value edge.bottom.off_edge_px <= 1
+expect_value edge_gap_min_px >= 8
+expect_value timeline_edge_gap_px >= 8           # (the tab keeps clear of the line, never resting on it)
+shot bottom_lone_under_tab
+# A click on the line beside the tab folds the shelf; its line is then on the model's new edge, still whole; a click brings it back
+remember edge.bottom.u ub
+remember edge.bottom.v vb
+hover_window $ub $vb
+wait_idle 30
+click "##edge.bottom"
+wait_idle 10
+expect_value edge.bottom.open == 0
+expect_value edge.bottom.span_pct >= 80
+expect_value edge.bottom.off_edge_px <= 1
+expect_value timeline_edge_gap_px >= 8
+shot bottom_folded_under_tab
+click "##edge.bottom"
+wait_idle 10
+expect_value edge.bottom.open == 1
+# The tab keeps its own click: the strip comes back, and the line stays on the edge under it
+click "##timeline_tab"
+wait_idle 20
+expect_value edge.bottom.off_edge_px <= 1
+expect_value edge.bottom.span_pct >= 80
+expect_value timeline_edge_gap_px >= 8
+shot bottom_lone_under_strip
+# The top: the top shelf shares it with the closed Library (two halves); with the Library at the bottom, the top shelf has it all
+expect_value edge.top.span_pct < 60
+expect_value edge.library.present == 1

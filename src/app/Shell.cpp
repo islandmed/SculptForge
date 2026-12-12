@@ -3553,6 +3553,7 @@ EdgeMetrics App::edgeMetrics() const {
     if (timelineStripH_ > 0.0f && !cleanView_) { // the History strip along the top or the bottom of the model
         if (timelineTopInset_ > 0.0f) em.topBand0 = timelineStripY_, em.topBand1 = timelineStripY_ + timelineStripH_;
         else em.bottomBand0 = timelineStripY_, em.bottomBand1 = timelineStripY_ + timelineStripH_;
+        em.bandX0 = timelineBandX0_, em.bandX1 = timelineBandX1_;
     }
     if (uiPrefs_.showAxes && !cleanView_) { // the corner gizmo's disc and the view's name under it
         const glm::vec2 c = axisGizmoCentre();
