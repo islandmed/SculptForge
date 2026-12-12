@@ -13,7 +13,8 @@
   tools/ci/verdict.py --self-test
 
 result.json keeps the fields ~/Work/.sf/t0-ci.sh and ready.sh read ({result, stage, sha, base, regex, failed, build_s,
-test_s, total_s, tier}); tests_run and shards are new. test_s is the slowest shard's, total_s the run from the build job's
+test_s, total_s, tier}); tests_run and shards are new. `full` is true for a green run of every test (no areas, not the push tier):
+tools/ci/t0_reuse.py lets the stage skip its Linux x86_64 shards on the same tree for it. test_s is the slowest shard's, total_s the run from the build job's
 start to this verdict.
 """
 import json
@@ -23,11 +24,11 @@ import sys
 import time
 
 
-def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, tier, tests_run=0, shards=1, extra=()):
+def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, tier, tests_run=0, shards=1, extra=(), full=False):
     os.makedirs(out, exist_ok=True)
     r = {"result": result, "stage": stage, "sha": os.environ.get("GITHUB_SHA", ""), "base": base, "regex": regex,
          "failed": failed.split(), "build_s": int(build_s), "test_s": int(test_s), "total_s": int(total_s), "tier": tier,
-         "tests_run": int(tests_run), "shards": int(shards)}
+         "tests_run": int(tests_run), "shards": int(shards), "full": full is True}
     json.dump(r, open(f"{out}/result.json", "w"), indent=1)
     # (a push-tier green is the per-push smoke, never the READY verdict: its title says so)
     lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else ""), "",
@@ -129,7 +130,7 @@ def merge(out, plan_dir, shard_dirs):
     green = not failed and all(r == "green" for *_, r in rows)
     finish(out, "green" if green else "red", "test" if green else stage, plan.get("regex", ""), plan.get("build_s", 0),
            max([s.get("test_s", 0) for _, s in shards.values()] or [0]), elapsed, plan.get("base", ""), " ".join(failed),
-           plan.get("tier", "ready"), ran, n, extra)
+           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green)
     return 0
 
 
@@ -152,7 +153,14 @@ def self_test():
         json.dump({"shard": 1, "result": "green", "failed": [], "ran": 3, "tests": 3, "test_s": 9}, open(f"{d}/s1/shard.json", "w"))
         merge(o, pl, [f"{d}/s0", f"{d}/s1"])
         r = json.load(open(f"{o}/result.json"))
-        assert r["result"] == "green" and r["total_s"] >= 90, r
+        assert r["result"] == "green" and r["total_s"] >= 90 and r["full"] is False, r  # (the plan did not say full)
+        json.dump({"n": 2, "regex": ".", "full": True, "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time()}, open(f"{pl}/plan.json", "w"))
+        merge(o, pl, [f"{d}/s0", f"{d}/s1"])
+        assert json.load(open(f"{o}/result.json"))["full"] is True, "a green run of the full plan is full"
+        json.dump({"shard": 1, "result": "red", "failed": ["t9"], "ran": 3, "tests": 3, "test_s": 9}, open(f"{d}/s1/shard.json", "w"))
+        merge(o, pl, [f"{d}/s0", f"{d}/s1"])
+        assert json.load(open(f"{o}/result.json"))["full"] is False, "a red run is never full"
+        json.dump({"shard": 1, "result": "green", "failed": [], "ran": 3, "tests": 3, "test_s": 9}, open(f"{d}/s1/shard.json", "w"))
         os.makedirs(f"{d}/iw")
         json.dump({"result": "red"}, open(f"{d}/iw/iwyu.json", "w"))
         open(f"{d}/iw/output.txt", "w").write("missing <cstring>\n")

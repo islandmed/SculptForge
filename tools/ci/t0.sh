@@ -134,17 +134,19 @@ if [ $mode = build ] || [ $mode = warm ]; then
   # (t0-ci tests a branch that is behind its base merged with it: the subject to read is the branch commit's, the merge's first parent.)
   subj=$(git log -1 --format=%s "$tip"); case "$subj" in "t0-ci: "*" merged with "*) subj=$(git log -1 --format=%s "$tip^1") ;; esac
   grep -qF '[t0 full]' <<< "$subj" && { regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
+  # "full" (tools/ci/t0_reuse.py): every test ran, none left to the changed areas: the stage's Linux x86_64 shards may stand on this verdict.
+  full=false; [ "$regex" = . ] && [ -z "$unit_areas" ] && [ "$tier" != push ] && full=true
   n=0
   if [ -n "$regex" ]; then
     python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "${SF_T0_MAX_SHARDS:-8}" || {
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi
-  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
+  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$full" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
 import json, os, sys
-out, regex, areas, tier, base, build_s, start, n, iwyu, files = sys.argv[1:]
+out, regex, areas, tier, base, build_s, start, n, iwyu, full, files = sys.argv[1:]
 p = {"regex": regex, "unit_areas": areas, "tier": tier, "base": base, "build_s": int(build_s), "started": float(start),
-     "n": int(n), "iwyu": iwyu == "true", "files": files.split()}
+     "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "files": files.split()}
 if os.path.exists(f"{out}/shards.json"):
     p["shards"] = json.load(open(f"{out}/shards.json"))["shards"]
     p["tests"] = json.load(open(f"{out}/shards.json"))["tests"]
