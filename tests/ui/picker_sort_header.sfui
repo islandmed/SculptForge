@@ -1,0 +1,11 @@
+# A tablet held upright (1668x2388 px, UI scale 150 %): the brush picker's header keeps its whole "Sort: A-Z" button, and the
+# hint beside it is the part that gives way (it was cut to "S" there). The picker is shot.
+run new_sphere subdivisions=3
+touch_display 1668 2388 100 fresh
+ui_scale auto
+wait_idle 30
+key b
+wait_idle 60
+expect_value sort_overflow <= 0
+shot picker
+key escape
