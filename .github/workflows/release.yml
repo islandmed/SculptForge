@@ -370,11 +370,12 @@ jobs:
 
   # mac-gate: whether the Developer ID secrets exist, asked on an ubuntu runner (a macOS runner can queue 30+ minutes behind iPad and
   # branch CI, 0.16.8: mac-sign waited 32 min to find them absent and publish waited for mac-sign). Same environment (that is where
-  # the secrets live); it reads only whether the first one exists, runs nothing else, writes nothing. mac-sign runs only when it says yes.
+  # the secrets live: its deployment rule takes tag refs only, so both jobs run only for a tag ref and are skipped elsewhere); it reads
+  # only whether the first one exists, runs nothing else, writes nothing. mac-sign runs only when it says yes.
   mac-gate:
     name: Developer ID secrets present?
     needs: locate
-    if: ${{ !cancelled() && needs.locate.result == 'success' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && needs.locate.result == 'success' && startsWith(github.ref, 'refs/tags/') && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 5
@@ -391,7 +392,7 @@ jobs:
   mac-sign:
     name: macOS Developer ID signing and notarization
     needs: [locate, build, verify, mac-gate]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.mac-gate.outputs.on == 'true' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'success' && needs.mac-gate.outputs.on == 'true' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: macos-15
     environment: release
     timeout-minutes: 90

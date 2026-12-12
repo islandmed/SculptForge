@@ -735,6 +735,8 @@ def check_mac_gate(rj):
     cond = " ".join(l for l in lines if re.match(r"^    if:", l))
     if "inputs.dry_run != true" not in cond or "!contains(needs.locate.outputs.tag, '-')" not in cond:
         errs.append(f"release.yml: job {MAC_GATE_JOB} must not run for dry runs and betas (mac-sign does not either)")
+    if "startsWith(github.ref, 'refs/tags/')" not in cond:
+        errs.append(f"release.yml: job {MAC_GATE_JOB} must run only for a tag ref (`startsWith(github.ref, 'refs/tags/')`): environment `release` rejects every other ref")
     steps = steps_of(lines)
     if len(steps) != 1 or "uses:" in steps[0][0] or not re.search(r"^      - id:\s*gate\s*$", steps[0][0], re.M):
         errs.append(f"release.yml: job {MAC_GATE_JOB} must be the one `id: gate` run step (no checkout, no action)")
@@ -773,6 +775,8 @@ def check_mac_sign(files):
     cond = " ".join(l for l in lines if re.match(r"^    if:", l))
     if "inputs.dry_run != true" not in cond or "!contains(needs.locate.outputs.tag, '-')" not in cond or "needs.verify.result == 'success'" not in cond:
         errs.append(f"release.yml: job {MAC_JOB} must run only after a successful verify, not for dry runs and not for betas")
+    if "startsWith(github.ref, 'refs/tags/')" not in cond:
+        errs.append(f"release.yml: job {MAC_JOB} must run only for a tag ref (`startsWith(github.ref, 'refs/tags/')`): environment `release` rejects every other ref")
     if not re.search(r"^    needs:.*\bverify\b", body, re.M):
         errs.append(f"release.yml: job {MAC_JOB} must need verify")
     if not re.search(r"^    needs:.*\b" + MAC_GATE_JOB + r"\b", body, re.M) or "needs.mac-gate.outputs.on == 'true'" not in cond:
@@ -1078,7 +1082,7 @@ jobs:
 """
 MACJOB = """  mac-gate:
     needs: locate
-    if: ${{ !cancelled() && needs.locate.result == 'success' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && needs.locate.result == 'success' && startsWith(github.ref, 'refs/tags/') && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: ubuntu-24.04
     environment: release
     permissions: {}
@@ -1092,7 +1096,7 @@ MACJOB = """  mac-gate:
         run: echo "on=$HAVE" >> "$GITHUB_OUTPUT"
   mac-sign:
     needs: [locate, build, verify, mac-gate]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.mac-gate.outputs.on == 'true' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.verify.result == 'success' && needs.mac-gate.outputs.on == 'true' && inputs.dry_run != true && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: macos-15
     environment: release
     permissions:
@@ -1611,6 +1615,8 @@ def self_test():
         "mac: secret in another job": ({"release.yml": GOOD_MAC.replace("  publish-members:\n", "  publish-members:\n    env:\n      K: ${{ secrets.MAC_DEVID_P12_PASSWORD }}\n")}, 1),
         "mac: ASC secret in another job": ({"release.yml": GOOD_MAC.replace("  publish-members:\n", "  publish-members:\n    env:\n      K: ${{ secrets.ASC_KEY_P8 }}\n")}, 1),
         "mac: no gate job": ({"release.yml": GOOD_MAC.replace("  mac-gate:\n", "  mac-gate-x:\n")}, 1),
+        "mac: gate runs on a branch": ({"release.yml": GOOD_MAC.replace("needs.locate.result == 'success' && startsWith(github.ref, 'refs/tags/') && ", "needs.locate.result == 'success' && ")}, 1),
+        "mac: sign runs on a branch": ({"release.yml": GOOD_MAC.replace("!cancelled() && startsWith(github.ref, 'refs/tags/') && needs.verify.result", "!cancelled() && needs.verify.result")}, 1),
         "mac: gate on a macOS runner": ({"release.yml": GOOD_MAC.replace("    runs-on: ubuntu-24.04\n    environment: release\n    permissions: {}\n", "    runs-on: macos-15\n    environment: release\n    permissions: {}\n")}, 1),
         "mac: gate outside the environment": ({"release.yml": GOOD_MAC.replace("    runs-on: ubuntu-24.04\n    environment: release\n    permissions: {}\n", "    runs-on: ubuntu-24.04\n    permissions: {}\n")}, 1),
         "mac: gate can read the repo": ({"release.yml": GOOD_MAC.replace("    environment: release\n    permissions: {}\n", "    environment: release\n    permissions:\n      contents: read\n")}, 1),
