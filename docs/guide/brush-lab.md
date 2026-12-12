@@ -165,7 +165,7 @@ the brush comes from when it isn't simply yours or built in:
 | `yours` | Your version, which replaces a built-in or studio brush of the same name |
 | `studio` | From a shared studio folder (read-only) |
 | `gallery` | Installed from the community gallery (kept in your library) |
-| `project` | Came with the open project and isn't in your library. A project's copy of a brush of yours that has other values is named "NAME (project)"; your own brush is never replaced by it |
+| `project` | Came with the open project and isn't in your library. A project's copy of a brush of yours that has other values is named "NAME (project)"; your own brush is never replaced by it, and stays the active one |
 | `unsaved` | Made this session (for example picked from the picker's **Library** section, or loaded by a script) and not in your library |
 
 Hover a brush for its description, origin and file. Right-click it for:
