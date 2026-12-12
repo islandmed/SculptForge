@@ -535,7 +535,7 @@ def run_tests(argv=None):
     # Over budget in a parallel run can be the machine's load (0.16.8: one unit case 20.9 s against 20 s under -j10 went
     # red and the whole 60 min stage reran): each such test, a ctest entry or one sculptforge_tests case, runs once more
     # alone on this build. Only a test still over its budget alone counts; over only under load is a warning (+ a row for
-    # whoever fixes the flake). More than MAX_REMEASURE of them is a real slowdown, not load: all fail.
+    # whoever fixes the flake). More than MAX_REMEASURE (8) of them is a real slowdown, not load: all fail.
     if slow and not a.no_alone:
         with tempfile.TemporaryDirectory() as tmp2:
             run_alone = alone_runner(build, args, tests, tmp2)
@@ -707,20 +707,21 @@ def self_test():
         note_budget_warnings([("unit_a", 20.9, 3.0)], os.path.join(wd, "nodir", "w.tsv"), today="2026-12-12")  # no folder: no file
         assert open(tsv).read() == "2026-12-12\tunit_a\t20.9\t3.0\n2026-12-13\tui_x\t41.0\t9.5\n"
         assert not os.path.exists(os.path.join(wd, "nodir"))
-        fake = os.path.join(wd, "fake_tests")  # a program that reports like sculptforge_tests
-        open(fake, "w").write("#!/bin/sh\necho \"[ RUN] $1\"\necho \"[ OK ] $1 (2500 ms)\"\n")
-        os.chmod(fake, 0o755)
-        assert case_alone({"command": [fake, "--shard", "0/8"], "env": [], "cwd": wd}, "mesh_x") == ("pass", 2.5)
-        open(fake, "w").write("#!/bin/sh\necho \"[FAIL] $1 (9 ms)\"\n")
-        assert case_alone({"command": [fake], "env": [], "cwd": wd}, "mesh_x") == ("fail", 0.009) and case_alone(None, "x")[0] == "fail"
-        junit = os.path.join(wd, "only.xml")
-        shard = {"command": [fake], "env": [], "cwd": wd}
-        open(fake, "w").write("#!/bin/sh\necho \"[ OK ] $1 (2500 ms)\"\n")
-        ro = argparse.Namespace(slow_list="none.txt", budget=20.0, junit=junit)
-        tests = [{"name": "sculptforge_tests_0of8", "command": [fake], "env": [], "cwd": wd}]
-        assert run_only(["case:mesh_x"], wd, [], tests, ro, wd) == 0 and 'name="sculptforge_tests: mesh_x"' in open(junit).read()
-        open(fake, "w").write("#!/bin/sh\necho \"[ OK ] $1 (25000 ms)\"\n")
-        assert run_only(["case:mesh_x"], wd, [], tests, ro, wd) == 1 and "<failure" in open(junit).read(), "over budget alone: red"
+        if os.name != "nt":  # (the fake shard program is a #!/bin/sh script: Windows cannot run it; Linux and macOS cover this)
+            fake = os.path.join(wd, "fake_tests")  # a program that reports like sculptforge_tests
+            open(fake, "w").write("#!/bin/sh\necho \"[ RUN] $1\"\necho \"[ OK ] $1 (2500 ms)\"\n")
+            os.chmod(fake, 0o755)
+            assert case_alone({"command": [fake, "--shard", "0/8"], "env": [], "cwd": wd}, "mesh_x") == ("pass", 2.5)
+            open(fake, "w").write("#!/bin/sh\necho \"[FAIL] $1 (9 ms)\"\n")
+            assert case_alone({"command": [fake], "env": [], "cwd": wd}, "mesh_x") == ("fail", 0.009) and case_alone(None, "x")[0] == "fail"
+            junit = os.path.join(wd, "only.xml")
+            shard = {"command": [fake], "env": [], "cwd": wd}
+            open(fake, "w").write("#!/bin/sh\necho \"[ OK ] $1 (2500 ms)\"\n")
+            ro = argparse.Namespace(slow_list="none.txt", budget=20.0, junit=junit)
+            tests = [{"name": "sculptforge_tests_0of8", "command": [fake], "env": [], "cwd": wd}]
+            assert run_only(["case:mesh_x"], wd, [], tests, ro, wd) == 0 and 'name="sculptforge_tests: mesh_x"' in open(junit).read()
+            open(fake, "w").write("#!/bin/sh\necho \"[ OK ] $1 (25000 ms)\"\n")
+            assert run_only(["case:mesh_x"], wd, [], tests, ro, wd) == 1 and "<failure" in open(junit).read(), "over budget alone: red"
     if ET is None:
         print("run.py self-test: no XML parser in this Python (pyexpat): skipped")
         return 0
