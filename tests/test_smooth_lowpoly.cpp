@@ -92,7 +92,7 @@ double meshVolume(const Mesh& m) {
 
 } // namespace
 
-TEST(smooth_lowpoly_rounds_a_spike_whatever_the_brush_size_or_mode) {
+TEST(smooth_lowpoly_invariant_rounds_a_spike_whatever_the_brush_size_or_mode) {
     // A few hundred to a few thousand triangles, the brush 1.5 to 4 edges wide, Smooth at its default Intensity: one stroke across
     // a spike three edges tall takes it down to a third or less. (Keep volume, the lambda | mu smooth, left 60% of it.)
     for (int sub : {1, 2, 3})
@@ -103,7 +103,7 @@ TEST(smooth_lowpoly_rounds_a_spike_whatever_the_brush_size_or_mode) {
             }
 }
 
-TEST(smooth_lowpoly_spike_with_symmetry_dynamic_topology_and_draft_strokes) {
+TEST(smooth_lowpoly_invariant_spike_with_symmetry_dynamic_topology_and_draft_strokes) {
     CHECK(smoothAcross(2, 2.5f, 0.5f, false, false, true) < 0.35f);
     CHECK(smoothAcross(2, 2.5f, 0.5f, true, false, true) < 0.35f);
     CHECK(smoothAcross(2, 2.5f, 0.5f, false, true, false) < 0.35f);
@@ -111,7 +111,7 @@ TEST(smooth_lowpoly_spike_with_symmetry_dynamic_topology_and_draft_strokes) {
     CHECK(smoothAcross(2, 2.5f, 0.5f, true, false, false, true) < 0.35f);
 }
 
-TEST(smooth_lowpoly_keep_volume_still_keeps_the_form) {
+TEST(smooth_lowpoly_invariant_keep_volume_still_keeps_the_form) {
     // The spike goes over to the plain step, the rest of the form still keeps its volume: a stroke over a smooth low-poly sphere
     // changes its volume no more than it did.
     Document d = makeDoc(makeIcosphere(2));
@@ -132,4 +132,37 @@ TEST(smooth_lowpoly_keep_volume_still_keeps_the_form) {
     std::printf("smooth lowpoly keep volume on a sphere: volume %+.2f%%\n", 100.0 * change);
     std::fflush(stdout);
     CHECK(change > -0.03);
+}
+
+TEST(smooth_dense_invariant_keep_volume_leaves_a_curved_surface_alone_outside_the_brush) {
+    // A dense curved mesh (no spike): the spike rule must not fire on ordinary curvature. Volume stays, and nothing outside the
+    // brush moves.
+    Document d = makeDoc(makeIcosphere(5));
+    const std::vector<glm::vec3> before = d.mesh.positions;
+    const double v0 = meshVolume(d.mesh);
+    const float radius = 0.25f;
+    d.sculptor.beginStroke(d.mesh, "Smooth");
+    for (float x = -0.4f; x <= 0.4f; x += 0.04f) {
+        const glm::vec3 hit = glm::normalize(glm::vec3(x, 0.0f, 1.0f));
+        DabParams p;
+        p.center = hit;
+        p.viewDir = -hit;
+        p.radius = radius;
+        p.strength = 0.5f;
+        p.keepVolume = true;
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Smooth, p, kNoSym);
+    }
+    d.undo.push(d.sculptor.endStroke());
+    const double change = (meshVolume(d.mesh) - v0) / v0;
+    float outside = 0.0f, rise = 0.0f;
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) {
+        const glm::vec3 c = glm::normalize(glm::vec3(std::clamp(before[v].x, -0.4f, 0.4f), 0.0f, 1.0f));
+        if (glm::distance(before[v], c) > radius * 1.05f) outside = std::max(outside, glm::distance(before[v], d.mesh.positions[v]));
+        rise = std::max(rise, glm::length(d.mesh.positions[v]) - glm::length(before[v]));
+    }
+    std::printf("smooth dense keep volume: volume %+.3f%%, moved outside %.2e, max rise %.2e\n", 100.0 * change, double(outside), double(rise));
+    std::fflush(stdout);
+    CHECK(std::abs(change) < 0.01);
+    CHECK(outside == 0.0f);
+    CHECK(rise < 0.002f);
 }
