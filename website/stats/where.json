@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-13T19:37:01Z",
+ "updated": "2026-12-13T22:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-11-14",
@@ -8,15 +8,15 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 3700
+     "visits": 3706
     },
     {
      "name": "Japan",
-     "visits": 1692
+     "visits": 1695
     },
     {
      "name": "Brazil",
-     "visits": 1377
+     "visits": 1378
     },
     {
      "name": "Canada",
@@ -28,15 +28,15 @@
     },
     {
      "name": "Germany",
-     "visits": 1063
+     "visits": 1067
     },
     {
      "name": "United Kingdom",
-     "visits": 890
+     "visits": 891
     },
     {
      "name": "Italy",
-     "visits": 797
+     "visits": 800
     },
     {
      "name": "India",
@@ -44,11 +44,11 @@
     },
     {
      "name": "South Korea",
-     "visits": 603
+     "visits": 605
     },
     {
      "name": "Spain",
-     "visits": 562
+     "visits": 563
     },
     {
      "name": "Indonesia",
@@ -64,17 +64,17 @@
     },
     {
      "name": "Mexico",
-     "visits": 349
+     "visits": 350
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 5410
+     "visits": 5422
     },
     {
      "name": "youtube.com",
-     "visits": 1614
+     "visits": 1616
     },
     {
      "name": "bing.com",
@@ -82,7 +82,7 @@
     },
     {
      "name": "chatgpt.com",
-     "visits": 313
+     "visits": 314
     },
     {
      "name": "Instagram",
@@ -90,7 +90,7 @@
     },
     {
      "name": "duckduckgo.com",
-     "visits": 218
+     "visits": 219
     },
     {
      "name": "App",
@@ -191,15 +191,15 @@
      "visits": 5
     }
    ],
-   "direct": 4253,
+   "direct": 4260,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 2504
+     "clicks": 2506
     },
     {
      "name": "macOS",
-     "clicks": 379
+     "clicks": 380
     },
     {
      "name": "Releases page",
@@ -207,7 +207,7 @@
     },
     {
      "name": "Linux",
-     "clicks": 269
+     "clicks": 270
     },
     {
      "name": "Bridge plug-in",
@@ -223,19 +223,19 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 8807
+     "visits": 8813
     },
     {
      "name": "Japan",
-     "visits": 3225
+     "visits": 3228
     },
     {
      "name": "Brazil",
-     "visits": 2913
+     "visits": 2914
     },
     {
      "name": "Germany",
-     "visits": 2600
+     "visits": 2603
     },
     {
      "name": "Canada",
@@ -255,15 +255,15 @@
     },
     {
      "name": "Italy",
-     "visits": 1919
+     "visits": 1922
     },
     {
      "name": "South Korea",
-     "visits": 1583
+     "visits": 1585
     },
     {
      "name": "Spain",
-     "visits": 1521
+     "visits": 1522
     },
     {
      "name": "Indonesia",
@@ -279,17 +279,17 @@
     },
     {
      "name": "Mexico",
-     "visits": 917
+     "visits": 918
     }
    ],
    "referrers": [
     {
      "name": "Google",
-     "visits": 13642
+     "visits": 13654
     },
     {
      "name": "youtube.com",
-     "visits": 9424
+     "visits": 9426
     },
     {
      "name": "bing.com",
@@ -297,11 +297,11 @@
     },
     {
      "name": "duckduckgo.com",
-     "visits": 661
+     "visits": 662
     },
     {
      "name": "chatgpt.com",
-     "visits": 490
+     "visits": 491
     },
     {
      "name": "github.com",
@@ -406,11 +406,11 @@
      "visits": 5
     }
    ],
-   "direct": 9480,
+   "direct": 9487,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 7352
+     "clicks": 7354
     },
     {
      "name": "Bridge plug-in",
@@ -418,7 +418,7 @@
     },
     {
      "name": "macOS",
-     "clicks": 1130
+     "clicks": 1131
     },
     {
      "name": "Releases page",
@@ -426,7 +426,7 @@
     },
     {
      "name": "Linux",
-     "clicks": 772
+     "clicks": 773
     },
     {
      "name": "Other",
