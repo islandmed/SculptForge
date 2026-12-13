@@ -168,7 +168,7 @@ struct StartupTimer {
 } // namespace
 
 App::App() = default;
-App::~App() = default;
+App::~App() { dialogs::setSaveNamer(nullptr, nullptr); }
 
 bool App::usesProfileThreads(const AppOptions& options) {
     const bool recording = !options.recordPath.empty() || !options.uiTest.empty();
@@ -354,6 +354,7 @@ bool App::init(const AppOptions& options) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ui::InstallValueReset(wakeMainLoop); // right-click a slider: Reset to default (ValueReset.h)
+    dialogs::setSaveNamer(&App::askSaveName, this); // (a phone or iPad asks a save's name in the app: PanelProject.cpp)
     ui::InstallItemNotes(); // the hover rings, My Panel's neighbour: ImGui's item callbacks, always on (ItemNotes.h)
     ImGuiIO& io = ImGui::GetIO();
     // ImGui's debug popups (conflicting IDs, error recovery) only in a developer's build or a UI test, never in a release (ItemNotes.h).

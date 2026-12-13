@@ -120,7 +120,7 @@
 //   click_part NAME [U V [N]] left-click Part NAME in the viewport (with the held modifiers, e.g.
 //                            hold alt to select it); U V: fractions of its on-screen bounds; N clicks in a row
 //                            (3 = a triple-click; 0 = only point at it, e.g. for a key that acts under the cursor)
-//   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare)
+//   expect_value item_x:LABEL / item_y:LABEL (px of the item's top-left, -1 when not drawn; remember it, then compare), item_w / item_h (its size, px)
 //   expect_value NAME OP N   triangles, vertices, layers, brushes, masked, masked_pos_x / masked_neg_x (masked on each side of X = 0), hidden, groups, colored,
 //                            can_undo, newer_menu_rows (1 while the menu rows added after 0.13.0 show), level_switches (the Level slider's switches), typing (1 while a slider's number is typed), dirty, splats, show_face groups, show_mask, show_micro, show_mesh, wireframe,
 //                            detached_panels (in windows of their own), flat_shading (the scene's: 1 Flat), gradient_background (1 Gradient, 0 Flat Colour),
@@ -359,6 +359,8 @@
 //                            NativeDialog.h; PATH relative to the script); values dialogs_requested (dialogs and URLs
 //                            asked for so far), dialog_kind (the last: 0 none, 1 open file, 2 save file, 3 open
 //                            folder, 4 message box, 5 URL)
+//   save_name_sheet DIR|off  saves (Save As, exports) ask their name in the sheet a phone or iPad shows (no system picker there),
+//                            writing in DIR inside the shots folder (emptied first); value save_name_open (the sheet is up)
 //   answer_dialog PATH|cancel   what the open pack or macro file dialog answers (Install Pack, Save Pack, a
 //                            macro's "?"); values: packs_installed, pack_review_open, pack_review_brush, macros,
 //                            macro_recording, macro_recorded, macro_confirm_open, macro_ran, macro_one_step ...
@@ -1194,11 +1196,17 @@ double Demo::query(const std::string& name, bool& known) const {
             if (!(at[i - 1].y < at[i].y)) return 0.0;
         return 1.0;
     }
-    if (name.compare(0, 7, "item_x:") == 0 || name.compare(0, 7, "item_y:") == 0) { // item_y:Stack/Repeat: where the item's box starts (window px, -1: not drawn)
+    if (name.compare(0, 7, "item_x:") == 0 || name.compare(0, 7, "item_y:") == 0 || name.compare(0, 7, "item_w:") == 0 ||
+        name.compare(0, 7, "item_h:") == 0) { // item_y:Stack/Repeat: where the item's box starts; item_w / item_h: its size (window px, -1: not drawn)
         ImVec2 c;
         ImVec4 r;
         if (!findItem(name.substr(7), c, nullptr, nullptr, &r)) return -1.0;
-        return double(name[5] == 'x' ? r.x : r.y);
+        switch (name[5]) {
+        case 'x': return double(r.x);
+        case 'y': return double(r.y);
+        case 'w': return double(r.z - r.x);
+        default: return double(r.w - r.y);
+        }
     }
     if (name == "tube_taper_end") return double(m.tube.taperEnd);
     if (name == "tube_parts") {
@@ -2221,6 +2229,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "quick_tour_offer") return app_.quickTourOffer_ ? 1.0 : 0.0;
     if (name == "quick_tour_done") return app_.quickTourDone_ ? 1.0 : 0.0;
     if (name == "dropdown_open") return app_.dropdown_.empty() ? 0.0 : 1.0;
+    if (name == "save_name_open") return app_.saveName_ ? 1.0 : 0.0; // the Save name sheet is up (a phone's Save As, PanelProject.cpp)
     if (name == "popups_open") return double(ImGui::GetCurrentContext()->OpenPopupStack.Size); // context menus and combos open
     if (name == "new_look_card_open") return app_.newLookCard_ ? 1.0 : 0.0; // "SculptForge has a new look" (0.10.7)
     if (name == "support_card_open") return app_.supportCardOpen() ? 1.0 : 0.0; // the support card at launch
@@ -3263,7 +3272,7 @@ enum class StepVerb { None,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
-    Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
+    Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
@@ -3326,6 +3335,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"drop_library", StepVerb::DropLibrary},
         {"choose_file", StepVerb::ChooseFile},
         {"dialog_answer", StepVerb::DialogAnswer},
+        {"save_name_sheet", StepVerb::SaveNameSheet},
         {"answer_dialog", StepVerb::AnswerDialog},
         {"radial_import", StepVerb::RadialImport}, {"radial_export", StepVerb::RadialImport},
         {"copy", StepVerb::Copy},
@@ -4889,6 +4899,22 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             path.assign(u8.begin(), u8.end());
         }
         run([path] { dialogs::answerNext(path); });
+        break;
+    }
+    case StepVerb::SaveNameSheet: { // save_name_sheet DIR | off: saves ask their name in the phone's sheet, writing in DIR (in the shots folder)
+        if (!need(1)) return false;
+        std::string dir;
+        if (w[1] != "off") {
+            const std::string name = restOf(lineText_, 1);
+            const auto file = std::filesystem::path(std::u8string(shotDir_.begin(), shotDir_.end())) /
+                              std::filesystem::path(std::u8string(name.begin(), name.end()));
+            std::error_code ec;
+            std::filesystem::remove_all(file, ec); // (empty each run: a rerun finds no file from the last one)
+            std::filesystem::create_directories(file, ec);
+            const auto u8 = file.lexically_normal().u8string();
+            dir.assign(u8.begin(), u8.end());
+        }
+        run([dir] { dialogs::setSaveNamerTest(dir); });
         break;
     }
     case StepVerb::AnswerDialog: {

@@ -335,12 +335,35 @@ void App::keepWindowInView(const CanvasRect& c) {
 
 // Android's Back (Hameron, Pixel, 11-13: the welcome could only be closed by the small X): the topmost of the cards and
 // windows that open by themselves closes; with none open it is the system's Back (the app goes to the background).
+// A menu, drop-down or list open on top (owner 12-13, the File menu on a phone: Back left it open and sent the app away) closes
+// first, the top one alone; a modal dialog keeps its Back (it has its own buttons).
+namespace {
+// -1: none open; -2: a modal dialog is on top; else the top pop-up's level (0: the bar's menu, opened outside any window).
+int topClosablePopup() {
+    const ImGuiContext* g = ImGui::GetCurrentContext();
+    if (!g || g->OpenPopupStack.Size == 0) return -1;
+    const ImGuiPopupData& top = g->OpenPopupStack.back();
+    return top.Window && (top.Window->Flags & ImGuiWindowFlags_Modal) ? -2 : g->OpenPopupStack.Size - 1;
+}
+} // namespace
+
 bool App::androidBackWanted() const {
-    return supportCardOpen() || whatsNewOpen() || quickTourOpen_ || showWelcome_ || languageBar_;
+    const int level = topClosablePopup();
+    return saveName_ || (level != -2 && (level >= 0 || !dropdown_.empty())) || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
+           showWelcome_ || languageBar_;
 }
 
 bool App::androidBack() {
-    if (supportCardOpen()) closeSupportCard();
+    if (saveName_) answerSaveNameSheet(false); // (the Save name sheet: Back is its Cancel)
+    else if (const int level = topClosablePopup(); level != -2 && (level >= 0 || !dropdown_.empty())) {
+        if (level >= 0) ImGui::ClosePopupToLevel(level, true);
+        if (level <= 0) { // the menu itself (not a list opened from it): gone with what it holds
+            dropdown_.clear();
+            menuX_ = 0.0f;
+            menuRect_ = ImVec4();
+            dropdownRect_ = ImVec4();
+        }
+    } else if (supportCardOpen()) closeSupportCard();
     else if (whatsNewOpen()) closeWhatsNew();
     else if (quickTourOpen_) closeQuickTour();
     else if (showWelcome_) showWelcome_ = false;

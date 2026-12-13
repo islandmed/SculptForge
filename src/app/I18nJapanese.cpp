@@ -5586,6 +5586,8 @@ constexpr Entry kJapanese[] = {
      "フィット"},
     {"Flip",
      "反転"},
+    {"A file with this name is already there: Replace writes over it.",
+     "この名前のファイルはすでに存在します：「置き換え」で上書きされます。"},
     {"Folder: %s",
      "フォルダ: %s"},
     {"Founding Members",

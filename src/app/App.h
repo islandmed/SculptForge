@@ -20,6 +20,7 @@
 #include "app/Console.h"
 #include "app/I18n.h"
 #include "app/LibraryBrowser.h"
+#include "app/NativeDialog.h"
 #include "app/Pickers.h"
 #include "app/PhoneSheet.h"
 #include "app/FirstLoad.h"
@@ -2696,6 +2697,14 @@ private:
     void requestQuit();
     void openPathConfirmed(const std::string& path); // prompts first if the file replaces the scene
     void drawProjectPopups();
+    // The Save name sheet (PanelProject.cpp): Save As and every export on a phone or iPad, where no system picker asks the name
+    // (dialogs::SaveNameRequest). One at a time; Cancel, Back or a tap outside answers it as cancelled.
+    static void askSaveName(void* app, const dialogs::SaveNameRequest& request);
+    void drawSaveNameSheet();
+    void answerSaveNameSheet(bool save);
+    std::optional<dialogs::SaveNameRequest> saveName_;
+    char saveNameBuf_[160] = {};
+    bool saveNameOpen_ = false; // (the popup is to open next frame)
     void drawFileMenuProjectItems();
     void rememberRecent(const std::string& path);
     void saveProjectPrefs();

@@ -5071,6 +5071,8 @@ constexpr Entry kSpanish[] = {
      "Ajustar"},
     {"Flip",
      "Voltear"},
+    {"A file with this name is already there: Replace writes over it.",
+     "Ya existe un archivo con este nombre: Reemplazar lo sobrescribe."},
     {"Folder: %s",
      "Carpeta: %s"},
     {"Founding Members",

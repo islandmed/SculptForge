@@ -694,6 +694,36 @@ void SetTouchLayout(bool touch) { g_touchLayout = touch; }
 bool TouchLayout() { return g_touchLayout; }
 float TouchHit(float visual) { return g_touchLayout ? std::max(visual, kMinTouchTarget) : visual; }
 
+// A row's hit area reaches half the gap above its text: after anything that is not a row (a header, a check box, a separator) a
+// spacer goes first, so it never reaches over that item; rows straight after rows (the cursor where the last run ended) need none.
+namespace {
+ImGuiID g_rowsWindow = 0;
+float g_rowsEndY = -1.0f;
+} // namespace
+TouchRows::TouchRows(float pitch) {
+    if (!g_touchLayout) return;
+    const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+    const float rowGap = std::max(spacing.y, std::round(pitch - ImGui::GetTextLineHeight()));
+    const ImGuiWindow* w = ImGui::GetCurrentWindow();
+    const bool follows = w && g_rowsWindow == w->ID && std::fabs(w->DC.CursorPos.y - g_rowsEndY) < 0.5f;
+    if (const float lead = std::floor(rowGap * 0.5f - 2.0f * spacing.y); !follows && lead > 0.0f) ImGui::Dummy(ImVec2(0.0f, lead));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing.x, rowGap));
+    pushed_ = true;
+}
+TouchRows::~TouchRows() {
+    if (!pushed_) return;
+    ImGui::PopStyleVar();
+    if (const ImGuiWindow* w = ImGui::GetCurrentWindow()) {
+        g_rowsWindow = w->ID;
+        g_rowsEndY = w->DC.CursorPos.y;
+    }
+}
+
+bool TouchShortcutsHidden(float uiScale) {
+    const ImVec2 view = ImGui::GetIO().DisplaySize;
+    return g_touchLayout && std::min(view.x, view.y) / std::max(uiScale, 0.01f) < 600.0f;
+}
+
 float CloseGlyphHalf(float half, float uiScale) { return g_touchLayout ? std::max(half, 8.0f * uiScale) : half; }
 
 void DrawCloseGlyph(ImDrawList* dl, ImVec2 c, float half, ImU32 col, float weight) {

@@ -4624,6 +4624,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "适配"},
     {"Flip",
      "翻转"},
+    {"A file with this name is already there: Replace writes over it.",
+     "此名称的文件已存在：“替换”会将其覆盖。"},
     {"Folder: %s",
      "文件夹：%s"},
     {"Founding Members",

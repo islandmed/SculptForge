@@ -1068,6 +1068,7 @@ void App::openPathConfirmed(const std::string& path) {
 }
 
 void App::drawFileMenuProjectItems() {
+    std::optional<ui::TouchRows> rows(std::in_place, ui::kTouchRowPitch * uiScale_); // (fingers: 48 dp rows, up to the slider)
     if (ImGui::BeginMenu(tr("Open Recent"), !recentFiles_.empty())) {
         const size_t before = recentFiles_.size();
         recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
@@ -1086,9 +1087,11 @@ void App::drawFileMenuProjectItems() {
         ImGui::EndMenu();
         if (!chosen.empty()) openPathConfirmed(chosen);
     }
-    if (ImGui::MenuItem(tr("Save"), "Ctrl+S")) saveProjectAs(false);
-    if (ImGui::MenuItem(tr("Save As..."), "Ctrl+Shift+S")) saveProjectAs(true);
+    const bool keys = !ui::TouchShortcutsHidden(uiScale_);
+    if (ImGui::MenuItem(tr("Save"), keys ? "Ctrl+S" : nullptr)) saveProjectAs(false);
+    if (ImGui::MenuItem(tr("Save As..."), keys ? "Ctrl+Shift+S" : nullptr)) saveProjectAs(true);
     if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
+    rows.reset();
     ImGui::SetNextItemWidth(120.0f * uiScale_);
     ImGui::SliderInt(tr("Autosave (min)"), &autosaveMinutes_, 0, 60, tr(autosaveMinutes_ ? "%d" : "off"));
     ui::PinControl("Autosave (min)");
@@ -1155,6 +1158,112 @@ void App::drawProjectPopups() {
     }
     drawUpdateBanner();
     drawRecoveryCard(center);
+    drawSaveNameSheet();
+}
+
+// --- Save name sheet (a phone, an iPad) ---
+
+void App::askSaveName(void* app, const dialogs::SaveNameRequest& request) {
+    App* self = static_cast<App*>(app);
+    if (self->saveName_) self->answerSaveNameSheet(false); // (one at a time: the older one is cancelled)
+    self->saveName_ = request;
+    std::string stem = utf8(fsPath(request.name).stem());
+    if (stem.empty()) stem = "Untitled";
+    std::snprintf(self->saveNameBuf_, sizeof self->saveNameBuf_, "%s", stem.c_str());
+    self->saveNameOpen_ = true;
+    self->redrawIn(0.0);
+}
+
+namespace {
+// What was typed as a file name: no folders or characters a file system refuses, no spaces at either end, the format's extension.
+std::string saveNameFile(const char* typed, const std::string& extension) {
+    std::string name;
+    for (const char* c = typed; *c; ++c)
+        if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    if (name.empty()) return {};
+    const std::string dotted = "." + extension;
+    if (!extension.empty() &&
+        (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        })))
+        name += dotted;
+    return name;
+}
+} // namespace
+
+void App::answerSaveNameSheet(bool save) {
+    if (!saveName_) return;
+    const dialogs::SaveNameRequest request = std::move(*saveName_);
+    saveName_.reset();
+    const std::string file = save ? saveNameFile(saveNameBuf_, request.extension) : std::string();
+    const std::string path = file.empty() ? std::string() : utf8(fsPath(request.folder) / fsPath(file));
+    dialogs::answerSaveName(request, path);
+    redrawIn(0.0);
+}
+
+// Save As on a phone (owner 12-13: "make them better, more intuitive"): the name, where it goes, Replace when that name is
+// taken, Cancel and Save at finger size. Near the top, so the on-screen keyboard never covers the field or the buttons.
+void App::drawSaveNameSheet() {
+    const char* kId = "Save as##savename";
+    if (!saveName_) {
+        if (ImGui::IsPopupOpen(kId)) ImGui::ClosePopupToLevel(0, false);
+        return;
+    }
+    if (saveNameOpen_) {
+        ImGui::OpenPopup(kId);
+        saveNameOpen_ = false;
+    }
+    const float s = uiScale_;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const CanvasRect safe = safeRect();
+    const float w = std::min(safe.w - 32.0f * s, 440.0f * s);
+    ImGui::SetNextWindowPos(ImVec2(safe.x + (safe.w - w) * 0.5f, std::max(safe.y, shell_.title.y + shell_.title.h) + 12.0f * s));
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
+    (void)vp;
+    if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (!ImGui::IsPopupOpen(kId)) answerSaveNameSheet(false); // (closed some other way: as Cancel)
+        return;
+    }
+    const float rowH = std::max(ImGui::GetFrameHeight(), ui::kTouchRowPitch * s * (ui::TouchLayout() ? 1.0f : 0.6f));
+    ImGui::TextUnformatted(tr("Name"));
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    const float paste = ui::PasteButtonWidth("Paste##savename.paste");
+    ImGui::SetNextItemWidth(-(paste > 0.0f ? paste + ImGui::GetStyle().ItemSpacing.x : 0.0f));
+    const bool enter = ImGui::InputText("##savename.name", saveNameBuf_, sizeof saveNameBuf_, ImGuiInputTextFlags_EnterReturnsTrue);
+    if (paste > 0.0f) {
+        ImGui::SameLine();
+        ui::PasteButton("Paste##savename.paste", saveNameBuf_, sizeof saveNameBuf_);
+    }
+    const std::string file = saveNameFile(saveNameBuf_, saveName_->extension);
+    std::error_code ec;
+    const bool taken = !file.empty() && std::filesystem::exists(fsPath(saveName_->folder) / fsPath(file), ec);
+    ImGui::PushTextWrapPos(0.0f);
+    char where[512];
+    std::snprintf(where, sizeof where, tr("Folder: %s"), (saveName_->where + (file.empty() ? "" : " / " + file)).c_str());
+    ImGui::TextDisabled("%s", where);
+    if (taken) {
+        ImGui::TextColored(theme::danger, "%s", tr("A file with this name is already there: Replace writes over it."));
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    bool cancel = ImGui::Button(tr("Cancel##savename.cancel"), ImVec2(half, rowH)) || ImGui::IsKeyPressed(ImGuiKey_Escape);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(file.empty());
+    if (taken) ui::PushRole(theme::Role::Danger);
+    const bool save = ImGui::Button(taken ? tr("Replace##savename.save") : tr("Save##savename.save"), ImVec2(half, rowH)) ||
+                      (enter && !file.empty());
+    if (taken) ui::PopRole();
+    ImGui::EndDisabled();
+    if (save || cancel) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        answerSaveNameSheet(save);
+        return;
+    }
+    ImGui::EndPopup();
 }
 
 // --- Update check ---

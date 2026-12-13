@@ -5465,6 +5465,8 @@ constexpr Entry kRussian[] = {
      "Вписать"},
     {"Flip",
      "Отразить"},
+    {"A file with this name is already there: Replace writes over it.",
+     "Файл с таким именем уже существует: «Заменить» перезапишет его."},
     {"Folder: %s",
      "Папка: %s"},
     {"Founding Members",

@@ -5599,6 +5599,8 @@ constexpr Entry kGerman[] = {
      "Einpassen"},
     {"Flip",
      "Umdrehen"},
+    {"A file with this name is already there: Replace writes over it.",
+     "Eine Datei mit diesem Namen ist bereits vorhanden: Ersetzen überschreibt sie."},
     {"Folder: %s",
      "Ordner: %s"},
     {"Founding Members",
