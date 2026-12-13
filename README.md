@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.12:</strong> on iPad, after you leave the app and come back, it fills the whole screen again (<a href="https://sculptforge.app/guide/welcome.md">how it works</a>)
+  <strong>New in 0.16.13:</strong> on iPad in landscape, coming back to the app now fills the whole screen (<a href="https://sculptforge.app/guide/welcome.md">how it works</a>)
 </p>
 
 <p align="center">
