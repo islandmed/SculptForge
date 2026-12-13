@@ -72,6 +72,10 @@ float turntableYaw(int frame, int frames);
 // (no new random seed per frame, so the grain doesn't crawl from one frame to the next).
 float turntableBlurYaw(int frames, int sample, int samples, bool blur);
 
+// What Stop says about a turntable: how far it got and what was kept ("" folder: PNG frames weren't asked for; `video`: an MP4 was
+// being made, which is dropped when it stops).
+std::string turntableStopMessage(int framesDone, int frames, bool video, const std::string& folder);
+
 // One sampled direction of the environment.
 struct EnvSample {
     glm::vec3 dir{0.0f, 1.0f, 0.0f}; // in the environment's own frame, towards the light

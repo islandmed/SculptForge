@@ -63,6 +63,12 @@ run still_render turntable=true folder=sf_ui_still_turn frames=4 turntable_sampl
 wait_value still_state == 2 60
 expect_value still_frames == 4
 run_fails still_render turntable=true
+# Stop on a turntable says how far it got and what was kept (not the still's "samples" wording).
+run still_render turntable=true folder=sf_ui_still_turn frames=60 turntable_samples=3 width=160 height=100
+wait_value still_frame >= 1 60
+run still_render_stop
+expect_status "Turntable stopped after"
+expect_status "frames kept in"
 run_fails still_render_save format=png path=nope.png
 delete_file sf_ui_still.png
 delete_file sf_ui_still.exr

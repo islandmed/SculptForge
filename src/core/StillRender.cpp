@@ -104,6 +104,13 @@ float turntableYaw(int frame, int frames) {
     return glm::two_pi<float>() * float(frame) / float(frames);
 }
 
+std::string turntableStopMessage(int framesDone, int frames, bool video, const std::string& folder) {
+    std::string m = "Turntable stopped after " + std::to_string(framesDone) + " of " + std::to_string(frames) + " frames";
+    if (video) m += " - no video saved";
+    if (!folder.empty()) m += std::string(video ? "; " : " - ") + std::to_string(framesDone) + " frames kept in " + folder;
+    return m;
+}
+
 float turntableBlurYaw(int frames, int sample, int samples, bool blur) {
     if (!blur || samples < 2) return 0.0f;
     const float step = glm::two_pi<float>() / float(std::max(frames, 1));

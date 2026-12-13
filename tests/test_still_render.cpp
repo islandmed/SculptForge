@@ -297,3 +297,9 @@ TEST(turntable_motion_blur_spreads_the_samples_over_half_a_step_and_off_is_still
     // Neighbouring frames' shutters meet without a gap or overlap beyond the shutter: blur never reaches the next frame's centre.
     CHECK(hi < 0.5f * step);
 }
+
+TEST(turntable_stop_says_how_far_it_got_and_what_was_kept) {
+    CHECK(turntableStopMessage(11, 120, true, "") == "Turntable stopped after 11 of 120 frames - no video saved");
+    CHECK(turntableStopMessage(11, 120, false, "/tmp/t") == "Turntable stopped after 11 of 120 frames - 11 frames kept in /tmp/t");
+    CHECK(turntableStopMessage(3, 60, true, "/tmp/t").find("no video saved") != std::string::npos);
+}

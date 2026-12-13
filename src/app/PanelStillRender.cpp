@@ -186,7 +186,8 @@ void App::registerStillRenderUi() {
                        if (ui.state != StillRenderUi::State::Running) return {true, "No still is rendering"};
                        ui.state = StillRenderUi::State::Stopped;
                        ui.endedAt = nowSeconds();
-                       ui.message = "Stopped at " + std::to_string(ui.image.done()) + " of " + std::to_string(ui.run.samples) + " samples";
+                       ui.message = ui.turntable ? turntableStopMessage(ui.frame, ui.frames, !ui.video.empty(), ui.folder)
+                                                 : "Stopped at " + std::to_string(ui.image.done()) + " of " + std::to_string(ui.run.samples) + " samples";
                        renderer_.stillRelease();
                        if (ui.encoder && ui.encoder->running()) ui.encoder->cancel(); // (a half-done video isn't kept)
                        return {true, ui.message};
