@@ -1593,7 +1593,7 @@ void App::drawShell() {
         applyLook();
     }
     shell_ = computeShell(layout_, vp->Size.x, vp->Size.y, uiScale_, topInset(), shellMetrics());
-    if (touchShelfDefaultsPending_) { // a new install on a phone (short side under 480 logical px): the model gets the room, the pills bring the shelves back
+    if (touchShelfDefaultsPending_) { // a new install on a phone (short side under kPhoneShortSide logical px): the model gets the room, the pills bring the shelves back
         touchShelfDefaultsPending_ = false;
         if (std::min(vp->Size.x, vp->Size.y) / uiScale_ < shell::kPhoneShortSide) {
             layout_.shelvesHidden |= vp->Size.x > vp->Size.y ? 15 : 6; // held sideways every shelf, upright the two sides (the brush row stays)
@@ -2095,13 +2095,14 @@ float App::drawBenchChip(float x, float y, float h) {
     const ImVec2 a = ImGui::GetItemRectMin(), c = ImGui::GetItemRectMax();
     dl->AddRectFilled(a, c, theme::u32(hovered ? theme::headerHover : theme::header, 0.9f), theme::rounding(4.0f * s));
     dl->AddRectFilled(ImVec2(a.x + 4.0f * s, c.y - 2.0f * s), ImVec2(c.x - 4.0f * s, c.y), theme::u32(theme::accent));
+    if (touchLayout()) dl->AddRect(a, c, theme::u32(theme::accent, 0.6f), theme::rounding(4.0f * s), 0, std::max(1.0f, 1.5f * s)); // (no hover on a finger: an outline says it is a button)
     const float ty = std::floor(a.y + (h - ImGui::GetFontSize()) * 0.5f);
     float tx = a.x + pad;
     dl->AddText(ImVec2(tx, ty), theme::u32(theme::accent), icon);
     tx += ImGui::CalcTextSize(icon).x + 6.0f * s;
     dl->AddText(ImVec2(tx, ty), theme::u32(theme::textBright), name.c_str());
     tx += ImGui::CalcTextSize(name.c_str()).x + 6.0f * s;
-    dl->AddText(ImVec2(tx, ty), theme::u32(theme::textDim), ICON_LC_CHEVRON_DOWN);
+    dl->AddText(ImVec2(tx, ty), theme::u32(touchLayout() ? theme::textBright : theme::textDim), ICON_LC_CHEVRON_DOWN);
     ImGui::LogText("%s", name.c_str());
     ui::HelpText("Bench", nullptr, "The Bench you work on: tap to switch to another stage of your work (Sculpt, Paint, Pose, "
                                    "Topology, Render or your own). Every tool stays in the menus and search.", "Benches");
@@ -2241,11 +2242,11 @@ void App::setCleanView(bool on) {
     redrawIn(0.0);
 }
 
-// The band at the window's bottom the system keeps for itself and the shell stays out of: the iPad's home indicator (its swipe
+// The band at the window's bottom the system keeps for itself and the shell stays out of: the iPad's home indicator, Android's navigation bar (its swipe
 // up leaves the app, so a tile there would be hit by half of it). UI tests: home_indicator PX.
 float App::homeIndicatorInset() const {
     if (homeIndicatorTest_ >= 0.0f) return homeIndicatorTest_;
-#ifdef SF_IOS
+#if defined(SF_IOS) || defined(__ANDROID__) // (Android: the gesture bar or the 3-button bar, when the window runs under it; 0 when the window ends above it)
     return safeInsets().b;
 #else
     return 0.0f;
@@ -3180,6 +3181,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
     const bool collapsed = inTray && std::count(collapsedPalettes_.begin(), collapsedPalettes_.end(), id) > 0;
     using Headers = theme::LookStyle::Headers;
     const Headers headers = theme::look.headers;
+    const bool canDetach = !touchLayout(); // (a phone or tablet app has one window: no pop-out to another monitor)
     if (headers != Headers::Ascii) dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), theme::u32(theme::header), theme::rounding(3.0f * s));
     if (headers == Headers::Grid) { // drafting grid in the header, a cyan base line
         const float step = 6.0f * s;
@@ -3208,7 +3210,7 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
     centredText(dl, nullptr, p, ImVec2(p.x + h, p.y + h), theme::u32(iconHovered ? theme::accentHover : theme::textDim),
                 inTray ? (right ? ICON_LC_PANEL_RIGHT : ICON_LC_PANEL_LEFT) : ICON_LC_PANEL_RIGHT);
     ImGui::SameLine();
-    const bool titleClicked = ImGui::InvisibleButton("##title", ImVec2(std::max(1.0f, w - 3.0f * h), h));
+    const bool titleClicked = ImGui::InvisibleButton("##title", ImVec2(std::max(1.0f, w - (canDetach ? 3.0f : 2.0f) * h), h));
     const bool titleHovered = ImGui::IsItemHovered();
     if (fontBold_) ImGui::PushFont(fontBold_);
     {
@@ -3232,16 +3234,19 @@ bool App::paletteHeader(const char* id, bool inTray, bool right) {
     if (fontBold_) ImGui::PopFont();
     ImGui::SameLine();
     // Its own window, to keep on another monitor (PanelWindows.cpp, docs/design/detach-panels.md).
-    const bool detachClicked = ImGui::InvisibleButton("##detach", ImVec2(h, h));
-    const bool detachHovered = ImGui::IsItemHovered();
-    ui::HelpText("Open in its own window", nullptr,
-                 "Move this palette to a window of its own, to keep on another monitor or a pen display. Close that window "
-                 "to bring it back. It opens there next time too.",
-                 tr(paletteTitle(*def)));
-    ui::DelayedTooltip("Open in its own window");
-    centredText(dl, nullptr, ImVec2(p.x + w - 2.0f * h, p.y), ImVec2(p.x + w - h, p.y + h),
-                theme::u32(detachHovered ? theme::textHover : theme::textDim), ICON_LC_SQUARE_ARROW_OUT_UP_RIGHT);
-    ImGui::SameLine();
+    bool detachClicked = false;
+    if (canDetach) {
+        detachClicked = ImGui::InvisibleButton("##detach", ImVec2(h, h));
+        const bool detachHovered = ImGui::IsItemHovered();
+        ui::HelpText("Open in its own window", nullptr,
+                     "Move this palette to a window of its own, to keep on another monitor or a pen display. Close that window "
+                     "to bring it back. It opens there next time too.",
+                     tr(paletteTitle(*def)));
+        ui::DelayedTooltip("Open in its own window");
+        centredText(dl, nullptr, ImVec2(p.x + w - 2.0f * h, p.y), ImVec2(p.x + w - h, p.y + h),
+                    theme::u32(detachHovered ? theme::textHover : theme::textDim), ICON_LC_SQUARE_ARROW_OUT_UP_RIGHT);
+        ImGui::SameLine();
+    }
     const bool endClicked = ImGui::InvisibleButton(inTray ? "##collapse" : "##close", ImVec2(h, h));
     const bool endHovered = ImGui::IsItemHovered();
     centredText(dl, nullptr, ImVec2(p.x + w - h, p.y), ImVec2(p.x + w, p.y + h),
@@ -3388,7 +3393,7 @@ void App::drawPaletteDropdown() {
     const CanvasRect& top = shell_.topShelf;
     const float y = top.h > 0.0f ? top.y + top.h + 2.0f * s : shell_.paletteBar.y + shell_.paletteBar.h;
     ImGui::SetNextWindowPos(ImVec2(std::clamp(dropdownX_, 4.0f * s, vp->Size.x - w - 4.0f * s), y));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w, vp->Size.y - y - 8.0f * s));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w, vp->Size.y - y - 8.0f * s - homeIndicatorInset()));
     // Whole-pixel padding: auto-fit truncates sizes, and a fraction of a pixel too little shows a scrollbar.
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(6.0f * s), std::round(6.0f * s)));
     const bool open = ImGui::BeginPopup("##palettedropdown", reopen ? ImGuiWindowFlags_NoFocusOnAppearing : 0);

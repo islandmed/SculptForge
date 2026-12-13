@@ -1799,6 +1799,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_phone_(pixel10|nav_insets)\\.sfui$") # (a phone window of its own size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
     foreach(size 2k 8k 16k) # frame times of a stroke on a 2K / 16K texture: labels ui + bench + nightly: GL, so T0, CI, Packages and the nightly never run them
       add_test(NAME texture_16k_frames_${size} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/bench_texture_16k_${size}.sfui
@@ -1870,6 +1871,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Collapse tabs on every shelf (owner 12-09, "make sure people can SEE that they can collapse the menus"): a phone both ways up, a tablet.
     sculptforge_ui_test(shelf_handles_phone shelf_handles_phone --size 1080x2400)
     sculptforge_ui_test(shelf_handles_phone_landscape shelf_handles_phone_landscape --size 2400x1080)
+    sculptforge_ui_test(android_phone_pixel10 android_phone_pixel10 --size 1344x2992)
+    sculptforge_ui_test(android_phone_nav_insets android_phone_nav_insets --size 1344x2992)
     sculptforge_ui_test(shelf_handles_tablet shelf_handles_tablet --size 1640x2360)
     sculptforge_ui_test(menu_size menu_size --size 1080x2400)
     sculptforge_ui_test(drag_resize_snaps drag_resize_snaps --size 1440x900)
