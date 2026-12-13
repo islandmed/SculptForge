@@ -481,6 +481,43 @@ jobs:
             build/*.dmg
             build/*.mcpb
 
+  # The release's macOS .dmg smoke test, here in the run that builds the .dmg (the promote only checks that this job passed:
+  # release.yml job smoke-mac), so a release never waits for a macOS runner for it. The ad-hoc .dmg as built; the Developer ID one
+  # is checked by release.yml's mac-sign (dormant until its secrets exist).
+  macos-smoke:
+    name: macOS .dmg smoke
+    needs: macos
+    if: ${{ !cancelled() && needs.macos.result == 'success' }}
+    permissions:
+      contents: read
+    runs-on: ${{ vars.SF_RUNNER_MAC || 'macos-15' }}
+    timeout-minutes: 30
+    steps:
+      # The smoke scripts and the test model come from this run's commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '${{ env.REF }}'
+          sparse-checkout: |
+            tests/release_smoke.py
+            tests/ui/release_smoke.sfui
+            tests/data/marble-bust.glb
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos
+          path: pkg
+      - name: macOS .dmg
+        run: |
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" pkg/*.dmg
+          cp -R "$mnt/SculptForge.app" "$RUNNER_TEMP/"
+          hdiutil detach "$mnt"
+          app="$RUNNER_TEMP/SculptForge.app/Contents/MacOS"
+          codesign --verify --deep "$RUNNER_TEMP/SculptForge.app"
+          python3 tests/release_smoke.py --cli "$app/sculptforge-cli" --out smoke
+          unzip -q pkg/*.mcpb -d mcpb && python3 tests/release_smoke.py --mcp-only --cli mcpb/server/sculptforge-cli
+          "$app/sculptforge" --ui-test "$PWD/tests/ui/release_smoke.sfui" --ui-out "$PWD/shots"
+
   windows:
     name: Windows x64 (installer, .zip)
     needs: reuse

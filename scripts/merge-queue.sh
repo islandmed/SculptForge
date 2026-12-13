@@ -24,6 +24,9 @@
 #                                           beside CI; main's Packages run reuses them, and a release batch that
 #                                           carries the bump (scripts/release.sh X.Y.Z --stage) gets the packages
 #                                           the release promotes (only a push's run counts: tools/release/staged_run.py).
+#   scripts/merge-queue.sh staging --hotfix [--with CMD] [REF]   a hotfix (scripts/release.sh X.Y.Z --stage --hotfix): REF is a
+#                                           branch of the last tag, not of main. Same staging push, full CI and Packages;
+#                                           main is never touched (no origin/main ancestry, no hold-main, no main push).
 #
 # run, batch mode (the default): main plus every queued PR merged in queue order on a branch queue/batch-<time>
 # (a PR that conflicts, or whose own checks are red, is dropped with a comment and the "queue-failed" label), the
@@ -248,18 +251,23 @@ hold_main_lift() {
     HOLD_OURS=""
 }
 
-land_staging() { # land_staging [--with CMD] [REF]
-    local with="" ref sha pid="" ci t0 local_rc=0
+land_staging() { # land_staging [--hotfix] [--with CMD] [REF]
+    local with="" ref sha pid="" ci t0 local_rc=0 hotfix=""
+    if [ "${1:-}" = --hotfix ]; then hotfix=1; shift; fi
     if [ "${1:-}" = --with ]; then with=$2; shift 2; fi
     ref=${1:-HEAD}
     sha=$(git rev-parse "$ref^{commit}") || die "no commit $ref"
     git fetch -q origin main
-    git merge-base --is-ancestor origin/main "$sha" ||
-        die "$ref does not contain origin/main: merge origin/main into it first (main must fast-forward to the tested commit)"
-    [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
-    python3 tools/ci/no_revert.py "origin/main..$sha" ||
-        die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
-    hold_main_take "$sha"
+    if [ -z "$hotfix" ]; then
+        git merge-base --is-ancestor origin/main "$sha" ||
+            die "$ref does not contain origin/main: merge origin/main into it first (main must fast-forward to the tested commit)"
+        [ "$sha" != "$(git rev-parse origin/main)" ] || { echo "main is already at ${sha:0:8}"; return 0; }
+        python3 tools/ci/no_revert.py "origin/main..$sha" ||
+            die "a merge in the batch throws away changes from the other side (above): redo it keeping both, or SF_ALLOW_REVERT=<commit> for a deliberate revert"
+        hold_main_take "$sha"
+    else # a hotfix head is a branch of the last tag: it is never a descendant of main and never lands there from here
+        ! git merge-base --is-ancestor "$sha" origin/main || die "$ref is on main already: nothing to stage as a hotfix"
+    fi
     t0=$(date +%s)
     say "staging ${sha:0:8} ($(git log -1 --format=%s "$sha" | cut -c1-60)) on main $(git rev-parse --short origin/main)"
     git push -q --force origin "$sha:refs/heads/staging"
@@ -279,6 +287,10 @@ land_staging() { # land_staging [--with CMD] [REF]
     [ "$ci" != unknown ] || die "CI on staging: the run's state could not be read (gh errors, above); it is not red. Look at the run, then run again"
     echo "   CI on staging: $ci; local: $([ $local_rc = 0 ] && echo ok || echo "failed ($local_rc)"); $(( $(date +%s) - t0 )) s"
     [ "$ci" = success ] && [ $local_rc = 0 ] || die "staging is red: main stays at $(git rev-parse --short origin/main); fix the batch and run again"
+    if [ -n "$hotfix" ]; then
+        say "hotfix ${sha:0:8} is green on staging; main stays at $(git rev-parse --short origin/main) (the promote merges it, release.sh --hotfix)"
+        return 0
+    fi
     # A release being promoted on this machine (scripts/release.sh X.Y.Z --yes) holds main until it is done: wait
     # (up to SF_PROMOTE_WAIT_MIN, default 180), then land this batch on top of it.
     local lock waited=0 holder pid start ver

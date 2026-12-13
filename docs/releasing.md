@@ -52,7 +52,10 @@ the gates, what each step does, and how to recover.
 4. **Packaged-artifact smoke tests** (release.yml `smoke`): every package is installed or unpacked on a fresh runner.
    The app opens a model and sculpts (tests/ui/release_smoke.sfui), and `sculptforge-cli` opens, sculpts, saves and
    reopens (tests/release_smoke.py). This covers the Windows installer and .zip, the .dmg, the .deb and AppImage
-   (x86_64 and arm64) and the .rpm. Publishing waits for every one.
+   (x86_64 and arm64) and the .rpm. Publishing waits for every one. The .dmg's smoke runs in packages.yml (job
+   `macos-smoke`, in the Packages run that built it, so a staged release has it done before the tag); release.yml's
+   `smoke-mac` only checks on ubuntu that it passed (a Packages run from before that job cannot be promoted: stage again).
+   It tests the ad-hoc .dmg; the Developer ID one is checked by `mac-sign`.
 5. **Lockstep**: the site, update feed, live guide, AUR, Homebrew and Omarchy all say X.Y.Z, and issue replies are
    drafted. Read the drafts, then post them.
    - **Discord**: the #announcements post is automatic once the `DISCORD_ANNOUNCE_WEBHOOK` secret is set
@@ -237,7 +240,9 @@ for packages) and kept one day.
 Packages are built once and promoted, so the Developer ID signature is put on at promotion, in release.yml's job
 **`mac-sign`** (environment `release`, tags `v*` only, a GitHub-hosted `macos-15` runner, never the self-hosted one):
 packages.yml and the staged packages never see a macOS secret, and cmake/MacSign.cmake stays ad-hoc (CI, staging, every
-branch build). Stable releases only: dry runs and betas skip the job.
+branch build). Stable releases only: dry runs and betas skip the job. An ubuntu job `mac-gate` (same environment, reads only
+whether the first secret exists) decides whether it runs at all: with no secrets no macOS runner is used, so publish never
+waits for one (0.16.8: 32 minutes queued behind iPad and branch CI to find the secrets absent).
 
 **Dormant until the secrets exist.** The job's first step (`gate`) only asks whether `MAC_DEVID_P12_B64` exists; every
 other step runs only if it does. Without it the job does nothing but print the notice `macOS: ad-hoc (no Developer ID
@@ -318,6 +323,19 @@ tagging.
 
 Scripting rule: under `set -o pipefail`, never end a pipe with `grep -q` or `head` (they close the pipe early and the
 writer fails); capture to a variable or file first, or let grep read everything (`grep ... >/dev/null`).
+
+## Hotfix (a patch that doesn't touch performance, without the PC suite)
+
+```sh
+HIGHLIGHTS=f scripts/release.sh X.Y.Z --stage --hotfix vX.Y.W <sha>...   # W = the last tag, Z = W + 1 (never a minor or major)
+HIGHLIGHTS=f scripts/release.sh X.Y.Z --yes --hotfix                     # from that checkout: tag, publish, merge into main
+```
+
+Step `pick` makes `hotfix/X.Y.Z` from the tag and `cherry-pick -x`es each `<sha>` (already on origin/main: T0, READY, rows); a conflict or a sha not on main stops it, nothing is resolved by hand.
+`tools/release/hotfix_eligible.py` allows only the iOS/Android shell, UI and strings, tests/ui, docs, notes, store text and site files (DENY wins: engine, renderer, I/O, AI, link, Python, shaders, brush/asset data, build files, dependencies, workflows; anything unlisted is out) and names each offending path with "use the full train".
+Every other gate runs on the hotfix head (bump with CHANGELOG from the picked notes, T0 full, staging's full CI and Packages); only the PC suite is skipped, recorded as "hotfix: PC suite skipped (eligible: N files, all allowlisted)" in the stage output and `~/Work/.sf/state/hotfix/X.Y.Z.txt`, and main does not move.
+The promote tags that commit, then step `merge` lands the branch on main with `--no-ff` (only release paperwork may differ): the tag is main's ancestor, the next train is X.Y.(Z+1).
+The picks must carry the What's New section for X.Y.Z (docs are allowlisted: land it on main, pick it too), and the tag W must itself contain this tooling.
 
 ## Betas (members only)
 

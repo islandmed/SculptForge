@@ -1,19 +1,14 @@
 {
-  "version": "0.16.11",
+  "version": "0.16.13",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Typing on iPad no longer makes the panels jump",
-    "In the iPad and Android apps, AI features are hidden for now",
-    "Eyedropper: press and drag to see the colour live, lift to take it",
-    "Fill Holes no longer loops with Fix all on loose triangles",
-    "Choosing an alpha or a stroke closes its picker"
+    "On iPad in landscape, the app fills the whole screen when you come back to it (the 0.16.12 fix missed this case)"
   ],
   "support": {
     "founding": {
       "taken": 28,
       "limit": 100
-    },
-    "member_requests_this_release": 2
+    }
   }
 }

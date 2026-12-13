@@ -250,6 +250,22 @@ TEST(tube_set_point_radius_scale_keeps_differences) {
     CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string("1")}, {"radius_scale", 0.0}}).ok);
 }
 
+TEST(tube_invariant_indices_past_int_range_never_wrap_into_a_valid_point) {
+    // 4294967297 is 2^32 + 1: cast to int it would wrap to point 1.
+    const auto near = [](float a, float b) { return std::abs(a - b) <= 1e-5f * std::max(1.0f, std::abs(b)); };
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.2 2,0,0,0.4 3,0,0,0.2")}, {"radius", 0.1}}).ok);
+    doc.selectPart(1);
+    const TubeShape before = doc.mesh.tube;
+    for (const char* bad : {"4294967297", "4294967296", "-4294967295", "99999999999999999999999", "-1", "1 4294967297"}) {
+        CHECK(!reg.execute(doc, "tube_set_point", {{"indices", std::string(bad)}, {"radius_scale", 2.0}}).ok);
+        CHECK(doc.mesh.tube.points.size() == before.points.size());
+        CHECK(near(doc.mesh.tube.points[1].radius, before.points[1].radius));
+    }
+    CHECK(reg.execute(doc, "tube_set_point", {{"indices", std::string("1")}, {"radius_scale", 2.0}}).ok);
+}
+
 TEST(tube_invariant_thickness_keeps_the_centerline_and_the_volume_in_range_on_a_curved_tube) {
     // The promise behind Thickness: the line does not move, the mesh stays finite and closed, a factor of 1 is the
     // identity, a factor and its inverse round-trip, and a thicker tube encloses more (between r^2 and r^3 growth).

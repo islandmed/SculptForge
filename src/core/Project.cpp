@@ -1699,7 +1699,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
     if (staleSets) doc.notice += (doc.notice.empty() ? "" : "; ") + staleSelectionSetsNote(staleSets, false);
     if (!r.skipped.empty()) doc.notice += (doc.notice.empty() ? "" : "; ") + std::string("Left out (unreadable): ") + r.skipped;
     int differingBrushes = 0;
-    std::string firstDiffering;
+    std::string firstDiffering, firstCopy;
     for (const auto& b : manifest["brushes"].items()) {
         if (!b.isObject()) continue;
         // Brushes the library already has, unchanged, stay library brushes; the rest are the project's own.
@@ -1730,14 +1730,14 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             }
             if (present) continue;
             ++differingBrushes;
-            if (differingBrushes == 1) firstDiffering = ownName;
+            if (differingBrushes == 1) { firstDiffering = ownName; firstCopy = recipe.name; }
         }
         recipe.origin.source = BrushSource::Project;
         doc.addBrush(std::move(recipe));
     }
     if (differingBrushes > 0)
         doc.notice += (doc.notice.empty() ? "" : "; ") +
-                      (differingBrushes == 1 ? "This project's copy of the brush '" + firstDiffering + "' differs from yours: yours is kept and stays active, the project's is '" + firstDiffering + " (project)'"
+                      (differingBrushes == 1 ? "This project's copy of the brush '" + firstDiffering + "' differs from yours: yours is kept and stays active, the project's is '" + firstCopy + "'"
                                              : "This project's copies of " + std::to_string(differingBrushes) + " brushes differ from yours: yours are kept and stay active, the project's are named 'NAME (project)'");
     doc.activeBrush = -1;
     const std::string& activeBrush = manifest["active_brush"].asString();

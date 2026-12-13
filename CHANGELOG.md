@@ -6,6 +6,24 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.13] - 2026-12-12
+
+### Changed
+- Repo tooling only: a patch release of already-landed shell, UI, strings or docs fixes can be cut as a hotfix from
+  the last tag (scripts/release.sh --hotfix), with every gate except the PC suite, and is merged into main afterwards.
+  No app change.
+- A project's copy of a brush you already have is now tagged "project (older copy)" in the Library, with a tip saying
+  yours is kept, and the status bar names the exact copy it made (for example "Mine (project 2)").
+- When a brush's saved picture (alpha) can't be loaded any more because the image moved or was deleted, the status bar
+  says so and that Save Brush Settings keeps the picture you pick next. It used to stay silent.
+
+### Fixed
+- **iPad after minimising**: coming back to the app in landscape no longer draws it in the portrait shape (top-left,
+  black band to the right, the 3D view cut off). The check that puts the view back to the window's size never ran (it
+  looked for the window as the view's parent).
+- **Tube point indices**: a very large index typed into a tube point command (for example `4294967297`) is now refused
+  with the "indices must be from 0 to N" message instead of wrapping around into a valid point.
+
 ## [0.16.12] - 2026-12-12
 
 ### Fixed
