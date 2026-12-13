@@ -7,4 +7,4 @@ testers:
   - Desktop: Material > Still Render > Turntable... with MP4 video at 30 fps, choose a file; play it in a loop: the spin is even and the loop point has no hitch.
   - Phone or tablet: Turntable... saves PNG frames in the app's folder (no video there without ffmpeg).
 ---
-Reviewer notes: see REPORT.md.
+This note is for the release notes only.

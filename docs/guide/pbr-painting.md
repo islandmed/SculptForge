@@ -162,13 +162,22 @@ before.
   shape are Save Render's (**Size** and the **View**, **1:1**, **16:9**... buttons just above).
 - **Save PNG** and **Save EXR** write into your library's Images folder. The EXR holds linear light in half floats
   (it looks dark in a viewer that doesn't convert it, which is right), for compositing.
-- **Turntable...** asks for a folder and renders a ring of 36 stills turning once round the model, at 16 samples each,
-  as `turntable_000.png` and on.
+- **Turntable...** renders a ring of stills turning once round the model, at 16 samples each, and saves them as one
+  **MP4 video** (30 or 60 fps, a steady frame rate; needs ffmpeg) or as **PNG frames** in a folder (`turntable_000.png`
+  and on). The options sit just above the button:
+  - **Length** is 60, 120 (the default, 3 degrees a frame: 4 s at 30 fps) or 240 frames; more frames turn in smaller
+    steps and play smoother, and take longer to render. The loop closes exactly, with no repeated frame.
+  - **Motion blur** (on) draws each frame from a few angles within a short turn and adds them up, so the spin blurs like
+    a camera's. Every frame uses the same noise pattern, so the grain doesn't crawl between frames.
+  - **Turntable samples** is the frames added up per picture. A line shows the estimated time, from the last turntable
+    you made, and the window shows the time left.
+  On a phone or tablet the frames are saved as PNGs in the app's folder.
 - Changing the scene while it renders (a stroke, an undo, showing a Part) starts the picture again from the first
   sample. A phone or tablet stops at 64 samples and 2 lights a frame, to keep the device cool.
 
 Commands: `still_render samples=64 lights=4 dof=true aperture=0.4 focus=0.2 width=2000 height=1200`,
-`still_render_stop`, `still_render_save format=exr path=...`; from the command line,
+`still_render turntable=true mp4=turn.mp4 fps=30 frames=120 motion_blur=true`, `still_render_stop`,
+`still_render_save format=exr path=...`; from the command line,
 `sculptforge model.sfproj --render out.png --still-samples 64` (an `.exr` name writes an EXR).
 
 ## See one channel on its own
