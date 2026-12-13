@@ -1518,6 +1518,7 @@ float g_dragScrollY = 0.0f;
 int g_popupsLastFrame = 0;   // pop-ups open at the end of the last frame (TapClosedPopup)
 int g_popupClosedFrame = -9; // the frame that saw one fewer
 ImGuiID g_popupOpener = 0;     // the root window the bottom pop-up was opened from (end of the last frame)
+ImGuiID g_popupWindow = 0;     // the bottom pop-up's window (end of the last frame)
 bool g_closingTap = false;     // HoldClosingTap holds a press
 ImGuiID g_touchPress = 0; // touch: the scrolling panel a finger landed on a row or tile of (0: none), until it moves or lifts
 } // namespace
@@ -1547,6 +1548,7 @@ void resetUiGlobals() {
     g_popupsLastFrame = 0;
     g_popupClosedFrame = -9;
     g_popupOpener = 0;
+    g_popupWindow = 0;
     g_closingTap = false;
 }
 
@@ -1558,6 +1560,7 @@ void DragScrollPanels() {
     if (g.OpenPopupStack.Size > 0) {
         const ImGuiWindow* from = g.OpenPopupStack[0].RestoreNavWindow;
         g_popupOpener = from ? from->RootWindow->ID : 0;
+        g_popupWindow = g.OpenPopupStack[0].Window ? g.OpenPopupStack[0].Window->ID : 0;
     }
     if (g_dragScrollWindow) {
         ImGuiWindow* w = ImGui::FindWindowByID(g_dragScrollWindow);
@@ -1652,6 +1655,9 @@ void HoldClosingTap() {
         for (const ImGuiPopupData& p : g.OpenPopupStack)
             if (p.Window && h->RootWindow == p.Window->RootWindow) return; // on an open pop-up: its own
         if (h->RootWindow->ID == g_popupOpener) return;
+        // Drawn over the menu (the quick tour's bar over the palette its Show me opened): its press, as one tap
+        if (ImGuiWindow* menu = g_popupWindow ? ImGui::FindWindowByID(g_popupWindow) : nullptr)
+            if (ImGui::FindWindowDisplayIndex(h->RootWindow) > ImGui::FindWindowDisplayIndex(menu)) return;
     }
     ImGui::SetActiveID(id, nullptr);
     g_closingTap = true;
