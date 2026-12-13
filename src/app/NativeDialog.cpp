@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string_view>
 
 #include <filesystem>
 
@@ -73,7 +74,12 @@ std::string firstExtension(const SDL_DialogFileFilter* filters, int nfilters) {
 
 // The suggested name for a save with no picker: the caller's, else Untitled with the format's extension.
 std::string suggestedName(const char* defaultLocation, const std::string& ext) {
-    std::string name = defaultLocation && *defaultLocation ? std::filesystem::path(defaultLocation).filename().string() : "";
+    std::string name;
+    if (defaultLocation && *defaultLocation) { // (UTF-8 both ways: a name in any script)
+        const std::string_view loc(defaultLocation);
+        const auto u8 = std::filesystem::path(std::u8string(loc.begin(), loc.end())).filename().u8string();
+        name.assign(u8.begin(), u8.end());
+    }
     if (name.empty()) name = "Untitled" + (ext.empty() ? std::string() : "." + ext);
     return name;
 }

@@ -349,13 +349,17 @@ int topClosablePopup() {
 
 bool App::androidBackWanted() const {
     const int level = topClosablePopup();
-    return saveName_ || (level != -2 && (level >= 0 || !dropdown_.empty())) || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
+    if (saveName_) return true;
+    if (level == -2) return false; // (another modal on top: the system's Back, nothing behind it closes)
+    return level >= 0 || !dropdown_.empty() || supportCardOpen() || whatsNewOpen() || quickTourOpen_ ||
            showWelcome_ || languageBar_;
 }
 
 bool App::androidBack() {
+    const int level = topClosablePopup();
     if (saveName_) answerSaveNameSheet(false); // (the Save name sheet: Back is its Cancel)
-    else if (const int level = topClosablePopup(); level != -2 && (level >= 0 || !dropdown_.empty())) {
+    else if (level == -2) return false; // another modal (unsaved changes, a store gate): the system's Back (leave the app), nothing behind it closes
+    else if (level >= 0 || !dropdown_.empty()) {
         if (level >= 0) ImGui::ClosePopupToLevel(level, true);
         if (level <= 0) { // the menu itself (not a list opened from it): gone with what it holds
             dropdown_.clear();

@@ -1167,8 +1167,12 @@ void App::askSaveName(void* app, const dialogs::SaveNameRequest& request) {
     App* self = static_cast<App*>(app);
     if (self->saveName_) self->answerSaveNameSheet(false); // (one at a time: the older one is cancelled)
     self->saveName_ = request;
-    std::string stem = utf8(fsPath(request.name).stem());
+    std::string stem = request.name; // the name without the format's extension ("v1.2" stays "v1.2")
+    const std::string dotted = "." + request.extension;
+    if (!request.extension.empty() && stem.size() > dotted.size() && stem.compare(stem.size() - dotted.size(), dotted.size(), dotted) == 0)
+        stem.resize(stem.size() - dotted.size());
     if (stem.empty()) stem = "Untitled";
+    self->saveNameChecked_.clear();
     std::snprintf(self->saveNameBuf_, sizeof self->saveNameBuf_, "%s", stem.c_str());
     self->saveNameOpen_ = true;
     self->redrawIn(0.0);
@@ -1182,8 +1186,8 @@ std::string saveNameFile(const char* typed, const std::string& extension) {
         if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
     while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
     while (!name.empty() && name.front() == ' ') name.erase(name.begin());
-    if (name.empty()) return {};
     const std::string dotted = "." + extension;
+    if (name.empty() || name == dotted || name.front() == '.') return {}; // (no name, or a hidden file: ".sfproj" alone)
     if (!extension.empty() &&
         (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
             return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
@@ -1206,9 +1210,16 @@ void App::answerSaveNameSheet(bool save) {
 // Save As on a phone (owner 12-13: "make them better, more intuitive"): the name, where it goes, Replace when that name is
 // taken, Cancel and Save at finger size. Near the top, so the on-screen keyboard never covers the field or the buttons.
 void App::drawSaveNameSheet() {
-    const char* kId = "Save as##savename";
-    if (!saveName_) {
-        if (ImGui::IsPopupOpen(kId)) ImGui::ClosePopupToLevel(0, false);
+    const std::string title = std::string(tr("Save As...")) + "###savename"; // (### : the same popup in every language)
+    const char* kId = title.c_str();
+    if (!saveName_) { // answered from outside (Back): only the sheet closes
+        const ImGuiID id = ImGui::GetID(kId);
+        const ImGuiContext* g = ImGui::GetCurrentContext();
+        for (int i = 0; g && i < g->OpenPopupStack.Size; ++i)
+            if (g->OpenPopupStack[i].PopupId == id) {
+                ImGui::ClosePopupToLevel(i, false);
+                break;
+            }
         return;
     }
     if (saveNameOpen_) {
@@ -1237,8 +1248,12 @@ void App::drawSaveNameSheet() {
         ui::PasteButton("Paste##savename.paste", saveNameBuf_, sizeof saveNameBuf_);
     }
     const std::string file = saveNameFile(saveNameBuf_, saveName_->extension);
-    std::error_code ec;
-    const bool taken = !file.empty() && std::filesystem::exists(fsPath(saveName_->folder) / fsPath(file), ec);
+    if (file != saveNameChecked_) { // (the folder is looked at once per name typed, not every frame)
+        saveNameChecked_ = file;
+        std::error_code ec;
+        saveNameTaken_ = !file.empty() && std::filesystem::exists(fsPath(saveName_->folder) / fsPath(file), ec);
+    }
+    const bool taken = saveNameTaken_;
     ImGui::PushTextWrapPos(0.0f);
     char where[512];
     std::snprintf(where, sizeof where, tr("Folder: %s"), (saveName_->where + (file.empty() ? "" : " / " + file)).c_str());
@@ -1254,7 +1269,7 @@ void App::drawSaveNameSheet() {
     ImGui::BeginDisabled(file.empty());
     if (taken) ui::PushRole(theme::Role::Danger);
     const bool save = ImGui::Button(taken ? tr("Replace##savename.save") : tr("Save##savename.save"), ImVec2(half, rowH)) ||
-                      (enter && !file.empty());
+                      (enter && !file.empty() && !taken); // (Enter never writes over a file: Replace is a tap)
     if (taken) ui::PopRole();
     ImGui::EndDisabled();
     if (save || cancel) {

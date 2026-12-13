@@ -2698,13 +2698,15 @@ private:
     void openPathConfirmed(const std::string& path); // prompts first if the file replaces the scene
     void drawProjectPopups();
     // The Save name sheet (PanelProject.cpp): Save As and every export on a phone or iPad, where no system picker asks the name
-    // (dialogs::SaveNameRequest). One at a time; Cancel, Back or a tap outside answers it as cancelled.
+    // (dialogs::SaveNameRequest). One at a time; Cancel or Back answers it as cancelled (a modal: a tap outside does nothing).
     static void askSaveName(void* app, const dialogs::SaveNameRequest& request);
     void drawSaveNameSheet();
     void answerSaveNameSheet(bool save);
     std::optional<dialogs::SaveNameRequest> saveName_;
     char saveNameBuf_[160] = {};
     bool saveNameOpen_ = false; // (the popup is to open next frame)
+    std::string saveNameChecked_; // the file name last looked for in the folder, and whether it was there
+    bool saveNameTaken_ = false;
     void drawFileMenuProjectItems();
     void rememberRecent(const std::string& path);
     void saveProjectPrefs();

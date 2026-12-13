@@ -4903,18 +4903,24 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::SaveNameSheet: { // save_name_sheet DIR | off: saves ask their name in the phone's sheet, writing in DIR (in the shots folder)
         if (!need(1)) return false;
-        std::string dir;
-        if (w[1] != "off") {
-            const std::string name = restOf(lineText_, 1);
-            const auto file = std::filesystem::path(std::u8string(shotDir_.begin(), shotDir_.end())) /
-                              std::filesystem::path(std::u8string(name.begin(), name.end()));
-            std::error_code ec;
-            std::filesystem::remove_all(file, ec); // (empty each run: a rerun finds no file from the last one)
-            std::filesystem::create_directories(file, ec);
-            const auto u8 = file.lexically_normal().u8string();
-            dir.assign(u8.begin(), u8.end());
+        std::string name = w[1] == "off" ? std::string() : restOf(lineText_, 1);
+        const auto rel = std::filesystem::path(std::u8string(name.begin(), name.end()));
+        if (!name.empty() && (rel.is_absolute() || name.find("..") != std::string::npos)) {
+            error = "'save_name_sheet' takes a folder name inside the shots folder, or off";
+            return false;
         }
-        run([dir] { dialogs::setSaveNamerTest(dir); });
+        run([this, rel, off = name.empty()] {
+            if (off) {
+                dialogs::setSaveNamerTest("");
+                return;
+            }
+            const auto dir = std::filesystem::path(std::u8string(shotDir_.begin(), shotDir_.end())) / rel;
+            std::error_code ec;
+            std::filesystem::remove_all(dir, ec); // (empty each run: a rerun finds no file from the last one)
+            std::filesystem::create_directories(dir, ec);
+            const auto u8 = dir.lexically_normal().u8string();
+            dialogs::setSaveNamerTest(std::string(u8.begin(), u8.end()));
+        });
         break;
     }
     case StepVerb::AnswerDialog: {

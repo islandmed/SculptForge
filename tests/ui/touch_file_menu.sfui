@@ -71,6 +71,9 @@ expect_value save_name_open == 1
 # (the name it has is taken now: Replace, in the danger colour)
 expect_text "Replace"
 shot phone_save_as_replace
+key enter # (Enter never writes over a file: the sheet stays until Replace is tapped)
+wait 0.3
+expect_value save_name_open == 1
 android_back
 wait 0.3
 expect_value save_name_open == 0

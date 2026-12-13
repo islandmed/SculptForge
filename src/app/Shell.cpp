@@ -3045,7 +3045,7 @@ void App::drawTaskMenu() {
     const float sb = ImGui::GetStyle().ScrollbarSize;
     // Narrower than the menu (a phone, upright or not): the sections become a row of tabs over the body and the menu takes
     // the window's width, so nothing runs off the left edge (the menu used to start left of the window, its sections out of reach).
-    const float roomW = std::floor(vp->Size.x - sb - 8.0f * s);
+    const float roomW = std::max(160.0f * s, std::floor(vp->Size.x - sb - 8.0f * s));
     const bool stacked = w > roomW;
     if (stacked) {
         listW = 0.0f;
@@ -3064,8 +3064,10 @@ void App::drawTaskMenu() {
     ImGui::SetNextWindowPos(ImVec2(std::max(4.0f * s, std::min(x, vp->Size.x - w - sb - 4.0f * s)), y));
     // Stacked, it ends above the bottom brush row with a strip of the 3D view showing: a menu as wide as the window would otherwise
     // cover all of it on a phone, and a tap outside (the way it closes on fingers) would have nowhere to land.
-    float bottom = vp->Size.y - 8.0f * s - homeIndicatorInset();
-    if (stacked) bottom = std::max(y + 160.0f * s, (shell_.bottomShelf.h > 0.0f ? shell_.bottomShelf.y : vp->Size.y) - 56.0f * s);
+    const float lowest = vp->Size.y - 8.0f * s - homeIndicatorInset();
+    float bottom = lowest;
+    if (stacked) // (never past the window on a short one: a phone held sideways)
+        bottom = std::min(lowest, std::max(y + 160.0f * s, (shell_.bottomShelf.h > 0.0f ? shell_.bottomShelf.y : lowest) - 56.0f * s));
     ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w + sb, bottom - y));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
     const bool open = ImGui::BeginPopup("##palettedropdown", reopen ? ImGuiWindowFlags_NoFocusOnAppearing : 0);
