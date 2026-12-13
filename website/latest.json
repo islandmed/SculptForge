@@ -1,9 +1,9 @@
 {
-  "version": "0.16.12",
+  "version": "0.16.13",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "On iPad, the app fills the whole screen again after you come back to it"
+    "On iPad in landscape, the app fills the whole screen when you come back to it (the 0.16.12 fix missed this case)"
   ],
   "support": {
     "founding": {
