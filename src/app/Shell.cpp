@@ -3900,6 +3900,7 @@ void App::drawEdges() {
             edgeDrag_.startTile = layout_.libraryTile;
             edgeDrag_.startRows = layout_.libraryRows;
             if (id == kEdgeLeftShelf) edgeDrag_.start = e.open ? edgeSize(id) : 0.0f;
+            edgeDrag_.cancelled = ui::TapClosedPopup(); // (a tap outside an open menu closes the menu only: the brush row stayed folded)
         }
         EdgeDrag& d = edgeDrag_;
         if (d.id == id && (active || ImGui::IsItemDeactivated())) {

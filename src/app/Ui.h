@@ -290,6 +290,8 @@ bool AltHeld();
 void DragScrollPanels();
 // For UI tests: drags that scrolled a panel so far, and that panel's scroll after the last one (pixels).
 int DragScrolls();
+// Touch: this frame's press closed a menu or pop-up (a tap outside it): it is that and nothing else, not a tap on what lay under it.
+bool TapClosedPopup();
 float DragScrollY();
 
 // Draws this frame's Ctrl-help box; call once, after every other window.

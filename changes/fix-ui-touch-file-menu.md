@@ -10,6 +10,9 @@ fixed: Phones and iPad: **Save As** and every export ask for the file's name in 
   "Untitled-<number>" without asking.
 fixed: Phones: the bottom brush row keeps 72 dp tiles once it scrolls anyway, so names read in full instead of "Clay Bl...". The
   compact timeline drops its extra buttons on a narrow screen instead of drawing them over its step count (Hide stays).
+fixed: Touch: a finger swipe on an open menu or the brush row scrolls it, even when it starts on a row or a tile, and fires nothing.
+  Before, the row under the finger ran (a swipe from Save As opened an export) and a long menu scrolled only by its thin bar. A tap
+  outside an open menu closes the menu and nothing else (it used to fold the brush row when it landed on the row's edge line).
 changed: Phones and iPad: the File menu leaves out the desktop bridges (Blender, Maya, 3ds Max, ArtCraft, Bridge, Send to Unreal,
   Watch USD file, Render with, Capture from phone), and the iPad has no Quit row.
 testers:

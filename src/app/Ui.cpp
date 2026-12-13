@@ -1515,6 +1515,9 @@ ImGuiMouseButton g_dragScrollButton = ImGuiMouseButton_Left;
 bool g_dragScrollMoved = false;
 int g_dragScrolls = 0;
 float g_dragScrollY = 0.0f;
+int g_popupsLastFrame = 0;   // pop-ups open at the end of the last frame (TapClosedPopup)
+int g_popupClosedFrame = -9; // the frame that saw one fewer
+ImGuiID g_touchPress = 0; // touch: the scrolling panel a finger landed on a row or tile of (0: none), until it moves or lifts
 } // namespace
 
 void resetUiGlobals() {
@@ -1538,11 +1541,16 @@ void resetUiGlobals() {
     g_dragScrollMoved = false;
     g_dragScrolls = 0;
     g_dragScrollY = 0.0f;
+    g_touchPress = 0;
+    g_popupsLastFrame = 0;
+    g_popupClosedFrame = -9;
 }
 
 void DragScrollPanels() {
     ImGuiContext& g = *GImGui;
     const ImGuiIO& io = g.IO;
+    if (g.OpenPopupStack.Size < g_popupsLastFrame) g_popupClosedFrame = g.FrameCount;
+    g_popupsLastFrame = g.OpenPopupStack.Size; // (after every window: what the next frame's press finds open)
     if (g_dragScrollWindow) {
         ImGuiWindow* w = ImGui::FindWindowByID(g_dragScrollWindow);
         const ImGuiID id = w ? w->GetID("##dragscroll") : 0;
@@ -1561,17 +1569,48 @@ void DragScrollPanels() {
         }
         return;
     }
+    // Touch: a finger that lands on a row or tile of a scrolling panel or menu and slides more than 8 dp along the way it scrolls
+    // scrolls it, as on any phone: the press stops being the item's, so the release fires nothing. Less travel is a tap (the item's).
+    // Across the scroll (a slider's drag in a menu that scrolls up and down) stays the item's.
+    if (g_touchPress) {
+        ImGuiWindow* w = ImGui::FindWindowByID(g_touchPress);
+        if (!w || !io.MouseDown[ImGuiMouseButton_Left] || g.DragDropActive || (g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID)) {
+            g_touchPress = 0;
+        } else {
+            const ImVec2 d(io.MousePos.x - io.MouseClickedPos[ImGuiMouseButton_Left].x, io.MousePos.y - io.MouseClickedPos[ImGuiMouseButton_Left].y);
+            const float slop = 8.0f * uiScale();
+            const bool alongY = w->ScrollMax.y > 0.0f && std::fabs(d.y) > slop && std::fabs(d.y) >= std::fabs(d.x);
+            const bool alongX = w->ScrollMax.x > 0.0f && std::fabs(d.x) > slop && std::fabs(d.x) > std::fabs(d.y);
+            if (alongY || alongX) {
+                g_touchPress = 0;
+                ImGui::ClearActiveID();
+                if (alongY) ImGui::SetScrollY(w, std::clamp(w->Scroll.y - d.y, 0.0f, w->ScrollMax.y));
+                if (alongX) ImGui::SetScrollX(w, std::clamp(w->Scroll.x - d.x, 0.0f, w->ScrollMax.x));
+                g_dragScrollWindow = w->ID;
+                g_dragScrollButton = ImGuiMouseButton_Left;
+                g_dragScrollMoved = true;
+                g_dragScrollY = w->ScrollTarget.y < FLT_MAX ? w->ScrollTarget.y : w->Scroll.y;
+                ImGui::SetActiveID(w->GetID("##dragscroll"), w);
+            }
+            return;
+        }
+    }
     // A press this frame: left only on empty space (nothing hovered or pressed) of a fixed panel, middle anywhere. The
     // nearest window that scrolls, from the one under the pointer out through its parents (a tray's sections are
     // child windows).
     for (const ImGuiMouseButton b : {ImGuiMouseButton_Left, ImGuiMouseButton_Middle}) {
         if (!ImGui::IsMouseClicked(b) || !g.HoveredWindow) continue;
-        if (b == ImGuiMouseButton_Left && (g.HoveredId != 0 || g.ActiveId != 0)) continue;
+        const bool onItem = b == ImGuiMouseButton_Left && (g.HoveredId != 0 || g.ActiveId != 0);
+        if (onItem && !g_touchLayout) continue;
         if (b == ImGuiMouseButton_Middle && g.ActiveId != 0) continue;
         ImGuiWindow* w = g.HoveredWindow;
         while (w && !(w->ScrollMax.y > 0.0f || w->ScrollMax.x > 0.0f) && (w->Flags & ImGuiWindowFlags_ChildWindow)) w = w->ParentWindow;
         if (!w || !(w->ScrollMax.y > 0.0f || w->ScrollMax.x > 0.0f)) continue;
         if (w->ScrollbarY && io.MousePos.x >= w->InnerRect.Max.x) continue; // on its scroll bar: ImGui's own
+        if (onItem) { // touch: watched above until it moves (a scroll) or lifts (the item's tap); fixed panels and menus only
+            if ((w->RootWindow->Flags & (ImGuiWindowFlags_NoMove | ImGuiWindowFlags_Popup)) && !(g.ActiveId != 0 && g.ActiveId == g.InputTextState.ID)) g_touchPress = w->ID;
+            continue;
+        }
         // A left-drag on a floating window (or its title bar) moves the window, as ever: only the fixed panels
         // (trays, palettes, shelves) scroll with it. The middle button never moves windows, so it scrolls any.
         if (b == ImGuiMouseButton_Left && (!(w->RootWindow->Flags & ImGuiWindowFlags_NoMove) ||
@@ -1586,6 +1625,12 @@ void DragScrollPanels() {
 }
 
 int DragScrolls() { return g_dragScrolls; }
+bool TapClosedPopup() {
+    const ImGuiContext& g = *GImGui;
+    // (the finger's touch-down can close it a frame or two before its press reaches the items: the app closes a menu on a touch outside it)
+    return g_touchLayout && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+           (g.OpenPopupStack.Size < g_popupsLastFrame || g.FrameCount - g_popupClosedFrame <= 2);
+}
 float DragScrollY() { return g_dragScrollY; }
 
 void DrawHelp(App& app) {

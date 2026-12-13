@@ -42,6 +42,7 @@ expect_value dropdown_open == 1
 touch_tap_at 0.5 0.89 # (a tap on the strip of 3D view left between the menu and the brush row)
 wait 0.3
 expect_value dropdown_open == 0
+expect_value "item_w:Smooth##brush.smooth" >= 216 # (that tap closes the menu only: the brush row's fold line runs there, and it folded the row)
 touch_tap "File##menu.file"
 wait 0.3
 touch_tap "File##menu.file" # (its name again: closed)
@@ -78,6 +79,33 @@ android_back
 wait 0.3
 expect_value save_name_open == 0
 expect_value dialogs_requested == 2
+
+# A finger swipe on the open menu scrolls it, even one that starts on a row (a row fills the width: there is no empty space to grab),
+# and the row under the finger fires nothing; the brush row scrolls the same way (artist-qa 12-13: both fired the row instead)
+touch_tap "File##menu.file"
+wait 0.3
+remember "item_y:Save As..." saveY
+touch_drag_at 0.5 0.75 0.5 0.45 # (starts on an export row)
+wait 0.3
+expect_value dropdown_open == 1
+expect_value dialogs_requested == 2
+expect_value "item_y:Save As..." < $saveY
+touch_drag_at 0.5 0.45 0.5 0.75 # (back down, starting on a row)
+wait 0.3
+expect_value dropdown_open == 1
+expect_value dialogs_requested == 2
+expect_value "item_y:Save As..." >= $saveY
+touch_tap "Save As..." # (a tap is still the row's)
+wait 0.5
+expect_value save_name_open == 1
+android_back
+wait 0.3
+expect_value save_name_open == 0
+remember "item_x:Smooth##brush.smooth" smoothX
+touch_drag_at 0.8 0.955 0.3 0.955 # (on the tiles)
+wait 0.3
+expect_value "item_x:Smooth##brush.smooth" < $smoothX
+expect_value dropdown_open == 0
 
 # A 360 dp phone
 window_size 720 1600
