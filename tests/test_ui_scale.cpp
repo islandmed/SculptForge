@@ -167,3 +167,28 @@ TEST(ui_scale_touch_phones_are_unchanged) {
     CHECK(near(touchUiScale(2.0f, 0.0f, 0.0f), 3.0f));                   // no size known: as before
     CHECK(near(touchUiScale(NAN, 0.0f, 0.0f), 1.5f));                    // no density: 1.0 x 1.5
 }
+
+// Which window class a screen lands in (ShellGeometry.h kPhoneShortSide: under 520 logical px on the short side; a Galaxy Ultra at QHD+ is exactly 480 is a phone, which folds
+// its shelves on a new install and has no desktop title bar). The logical short side is what Automatic builds the UI at (touchUiScale,
+// held to 300 % by resolveUiScale). Owner 12-13: a Pixel 10 Pro XL (1344x2992 px, density 3.0 = 448 dp wide) showed the desktop layout.
+static float touchLogicalShortSide(float density, float pxW, float pxH) {
+    return std::min(pxW, pxH) / resolveUiScale(0.0f, touchUiScale(density, pxW, pxH));
+}
+
+TEST(ui_scale_touch_big_phones_are_phones) {
+    CHECK(touchLogicalShortSide(3.0f, 1344.0f, 2992.0f) < shell::kPhoneShortSide);    // Pixel 10 Pro XL / 9 Pro XL: 448 logical px
+    CHECK(touchLogicalShortSide(3.0f, 2992.0f, 1344.0f) < shell::kPhoneShortSide);    // held sideways: the same short side
+    CHECK(touchLogicalShortSide(2.8125f, 1440.0f, 3120.0f) < shell::kPhoneShortSide); // Galaxy S24 Ultra, 1440x3120 at its 450 dpi
+    CHECK(touchLogicalShortSide(3.0f, 1440.0f, 3120.0f) < shell::kPhoneShortSide);    // ... and at 480 dpi
+    CHECK(touchLogicalShortSide(2.625f, 1080.0f, 2400.0f) < shell::kPhoneShortSide);  // Pixel 8: 360
+    CHECK(touchLogicalShortSide(2.625f, 1080.0f, 2424.0f) < shell::kPhoneShortSide);  // Pixel 9 Pro Fold closed
+    CHECK(touchLogicalShortSide(2.0f, 864.0f, 1920.0f) < shell::kPhoneShortSide);     // a phone at a lowered screen resolution
+}
+
+TEST(ui_scale_touch_tablets_and_foldables_are_not_phones) {
+    CHECK(touchLogicalShortSide(2.0f, 1600.0f, 2560.0f) >= shell::kPhoneShortSide);   // Pixel Tablet / a 10in
+    CHECK(touchLogicalShortSide(2.0f, 2560.0f, 1600.0f) >= shell::kPhoneShortSide);
+    CHECK(touchLogicalShortSide(2.625f, 2076.0f, 2152.0f) >= shell::kPhoneShortSide); // Pixel 9 Pro Fold open: 692 logical px
+    CHECK(touchLogicalShortSide(2.8125f, 1812.0f, 2176.0f) >= shell::kPhoneShortSide); // Galaxy Z Fold 6 open
+    CHECK(touchLogicalShortSide(1.6f, 1600.0f, 2560.0f) >= shell::kPhoneShortSide);   // the Lenovo 12.1in upright
+}
