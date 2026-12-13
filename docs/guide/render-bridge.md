@@ -6,6 +6,8 @@
 > - The still shows in SculptForge, is kept in your Renders folder and can open in any image editor: a quick
 >   preview for a client, straight from the sculpt.
 > - It is off until you choose a render helper. The helper runs as its own program; nothing runs inside SculptForge.
+> - Have Blender 3.6 or newer? **Eevee (Blender)** in the same window renders a **hero still** or a **turntable** in one of
+>   three looks (**Studio**, **Rim**, **Outdoor**). Blender runs headless, only to render; your sculpting view is untouched.
 > - It is marked **(preview)** until artists have confirmed it with more renderers on their own machines; tell us how
 >   it goes on Discord.
 
@@ -48,6 +50,27 @@ EXR stills are linear and keep the full range for compositing; the window shows 
 If a render fails, the window says why and shows the renderer's last messages (for example a renderer that can't
 find its licence).
 
+## Eevee: a hero still or a turntable
+
+If you have Blender (3.6 or newer, any of the usual installs), the **Renderer** list in the Render window ends with
+**Eevee (Blender)**. It needs no USD tools: SculptForge hands your sculpt to Blender, which renders it with Eevee and
+quits. Nothing from your Blender setup is used (no add-ons, startup file or scripts); nothing is saved as a `.blend`.
+
+1. Pick **Eevee (Blender)** (or click **Use Eevee (Blender)** when no render helper is set up). **Choose Blender...** and
+   pick Blender's program (on macOS the Blender application), or **Use Found**, which offers the Blender SculptForge
+   found on this computer; you confirm it before it is ever run. **Back to Renderers** returns to the list above.
+2. Pick a **Look**: **Studio** (soft key, fill and rim lights in a light grey room), **Rim** (a dark room lit by two strong
+   back lights: the form's edge glows) or **Outdoor** (sun and sky).
+3. **Hero Still** renders one PNG from the current view. **Turntable** renders one turn around the model (**Turntable:
+   frames**, 2 to 120, default 36) from the current view; the frames are kept in a folder in your Renders folder
+   (`My_Head_0001`) and play here as a loop. **Stop** ends either; the turntable shows which frame it is on.
+4. The **width** (up to 4096 pixels) and **Match view** work as above. Eevee renders are PNG.
+
+SculptForge remembers a fingerprint of the Blender you confirmed and checks it again right before every run: a Blender
+that was updated or replaced asks you again. If it says **too old**, update to 3.6 or newer. Eevee draws with the
+graphics card, so on a computer without one (a headless Linux machine, some virtual machines) Blender can't render and
+the window says so; use a Hydra renderer there, or render on another machine.
+
 ## What gets rendered
 
 The visible Parts, exactly as **File > Export USD / USDZ** writes them: one mesh per Part, vertex paint, textures,
@@ -58,7 +81,8 @@ studio light and the image size. Each render is written to a fresh folder in you
 ## From scripts and the command line
 
 The `render_bridge` command renders from the current view (`renderer=`, `width=`, `height=`, `format=png|exr`,
-`light=`); `render_bridge_cancel` stops it. `sculptforge-cli` renders a three-quarter view of the visible Parts in
+`light=`); `backend=eevee` renders with Blender instead (`mode=still|turntable`, `look=studio|rim|outdoor`, `frames=`);
+`render_bridge_cancel` stops it. `sculptforge-cli` renders a three-quarter view of the visible Parts in
 the foreground and writes the image where you say:
 
 ```
@@ -66,6 +90,8 @@ sculptforge-cli -c "open path=head.sfproj; render_bridge path=head.png width=160
 sculptforge-cli --render-helper /opt/usd/bin/usdrecord -c "open path=head.obj; render_bridge path=head.exr"
 ```
 
+With `backend=eevee` the `path` of a turntable is a folder for the frames. `sculptforge-cli --blender /opt/blender/blender`
+names the Blender for that run; without it the one confirmed in the app is used (no command takes a program path).
 Without `--render-helper` it uses the helper confirmed in the app. `render_bridge_renderers` lists what the helper
 finds.
 
@@ -75,5 +101,9 @@ finds.
   own settings and secret-looking variables such as API keys are left out). No ports, no network, nothing else.
 - Renderers load inside that program, from your USD install's plugin folders only; SculptForge never loads one.
 - The scene file is written by SculptForge from your meshes; nothing in a file you imported is ever run.
+- Eevee: Blender starts with its factory settings and without a window, on a folder SculptForge wrote (your scene, the
+  camera and our own render script), with a cleaned environment (no Python or Blender variables of yours). SculptForge
+  reads back only the PNG files that run writes there, and never opens or writes a `.blend`. Nothing stays running
+  afterwards: no server, no connection to Blender.
 - Studios can turn the render bridge off for everyone with `"render": {"bridge": "never"}` in the policy file
   ([SculptForge for studios](studios.md)).

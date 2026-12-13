@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/RenderBridge.h"
 
+#include "ai/RenderBlender.h"
+
 #include "core/BrushLibrary.h"
 #include "core/Json.h"
 #include "core/ManagedPolicy.h"
@@ -451,6 +453,7 @@ std::string logTail(const std::string& path, int lines) {
     std::string text;
     if (!readFile(path, text)) return {};
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
+    if (text.empty()) return {};
     size_t at = text.size();
     for (int n = 0; n < lines && at != std::string::npos && at > 0; ++n) at = text.rfind('\n', at - 1);
     std::string tail = at == std::string::npos ? text : text.substr(at + 1);
@@ -495,6 +498,13 @@ Settings Settings::load(const std::string& path) {
     s.studioLight = j["studio_light"].asBool(true);
     s.openInEditor = j["open_in_editor"].asBool(false);
     s.matchView = j["match_view"].asBool(true);
+    str("blender", s.blender);
+    str("blender_sha256", s.blenderSha256);
+    str("backend", s.backend);
+    if (s.backend != "hydra" && s.backend != "eevee") s.backend = "hydra";
+    str("look", s.look);
+    if (s.look != "studio" && s.look != "rim" && s.look != "outdoor") s.look = "studio";
+    s.frames = std::clamp(int(j["frames"].asNumber(s.frames)), 2, 120);
     return s;
 }
 
@@ -511,6 +521,11 @@ bool Settings::save(const std::string& path) const {
     j.set("studio_light", studioLight);
     j.set("open_in_editor", openInEditor);
     j.set("match_view", matchView);
+    j.set("blender", blender);
+    j.set("blender_sha256", blenderSha256);
+    j.set("backend", backend);
+    j.set("look", look);
+    j.set("frames", double(frames));
     std::error_code ec;
     fs::create_directories(u8path(path).parent_path(), ec);
     std::ofstream f(u8path(path), std::ios::binary);
@@ -520,6 +535,10 @@ bool Settings::save(const std::string& path) const {
 
 bool Settings::helperTrusted() const {
     return !helper.empty() && !helperSha256.empty() && fileFingerprint(helper) == helperSha256;
+}
+
+bool Settings::blenderTrusted() const {
+    return !blender.empty() && !blenderSha256.empty() && fileFingerprint(blender) == blenderSha256;
 }
 
 // --- Running it ---
@@ -536,7 +555,9 @@ bool startHelper(ai::ChildProcess& child, const std::string& helper, const std::
     return child.start(program, all, log, {}, error);
 }
 
-std::string makeFolder(std::string& error) {
+} // namespace
+
+std::string makeJobFolder(std::string& error) {
     const std::string root = jobRoot();
     if (root.empty()) return (error = "No folder for render jobs (no home folder)", std::string());
     std::error_code ec;
@@ -567,12 +588,18 @@ std::string makeFolder(std::string& error) {
     return {};
 }
 
-} // namespace
+bool writeFileBytes(const std::string& path, const std::string& bytes) {
+    std::error_code ec;
+    fs::create_directories(u8path(path).parent_path(), ec);
+    std::ofstream f(u8path(path), std::ios::binary);
+    f.write(bytes.data(), std::streamsize(bytes.size()));
+    return bool(f);
+}
 
 HelperInfo probe(const std::string& helper, const std::vector<std::string>& envEntries) {
     HelperInfo info;
     std::string err;
-    const std::string folder = makeFolder(err);
+    const std::string folder = makeJobFolder(err);
     if (folder.empty()) return (info.error = err, info);
     const std::string log = pathString(u8path(folder) / "help.log");
     ai::ChildProcess child;
@@ -612,7 +639,7 @@ bool Job::start(const std::string& helper, const HelperInfo& info, const Request
     std::string program;
     std::vector<std::string> prefix;
     if (!launchFor(helper, program, prefix, error)) return false; // (before anything is written)
-    folder_ = makeFolder(error);
+    folder_ = makeJobFolder(error);
     if (folder_.empty()) return false;
     const fs::path dir = u8path(folder_);
     image_ = pathString(dir / (r.format == "exr" ? "render.exr" : "render.png"));
@@ -700,28 +727,47 @@ double Job::elapsedSeconds() const {
     return std::chrono::duration<double>(end - started_).count();
 }
 
-std::string keepRender(const std::string& image, const std::string& dir, const std::string& name, std::string& error) {
+namespace {
+
+// "<name>_0001.<ext>" in `dir`: the first free number (dir created). "" + error when there is none.
+std::string freeTarget(const std::string& ext, const std::string& dir, const std::string& name, std::string& error) {
     std::error_code ec;
     fs::create_directories(u8path(dir), ec);
     if (!fs::is_directory(u8path(dir), ec)) return (error = "Can't create " + dir, std::string());
-    std::string base = usdIdentifier(name.empty() ? "render" : name); // (letters, digits and '_' only)
-    const std::string ext = pathString(u8path(image).extension());
+    const std::string base = usdIdentifier(name.empty() ? "render" : name); // (letters, digits and '_' only)
     for (int k = 1; k < 100000; ++k) {
         char suffix[16];
         std::snprintf(suffix, sizeof suffix, "_%04d", k);
         const fs::path target = u8path(dir) / u8path(base + suffix + ext);
-        if (fs::exists(target, ec)) continue;
-        if (!fs::copy_file(u8path(image), target, fs::copy_options::none, ec))
-            return (error = "Can't save the render in " + dir + ": " + ec.message(), std::string());
-        return pathString(target);
+        if (!fs::exists(target, ec)) return pathString(target);
     }
     error = "Too many renders in " + dir;
     return {};
 }
 
+} // namespace
+
+std::string keepRender(const std::string& image, const std::string& dir, const std::string& name, std::string& error) {
+    const std::string target = freeTarget(pathString(u8path(image).extension()), dir, name, error);
+    if (target.empty()) return {};
+    std::error_code ec;
+    if (!fs::copy_file(u8path(image), u8path(target), fs::copy_options::none, ec))
+        return (error = "Can't save the render in " + dir + ": " + ec.message(), std::string());
+    return target;
+}
+
+std::string keepRenderBytes(const std::string& bytes, const std::string& ext, const std::string& dir, const std::string& name,
+                            std::string& error) {
+    const std::string target = freeTarget(ext, dir, name, error);
+    if (target.empty()) return {};
+    if (!writeFileBytes(target, bytes)) return (error = "Can't save the render in " + dir, std::string());
+    return target;
+}
+
 // --- sculptforge-cli ---
 
-void registerCommands(CommandRegistry& registry, std::function<Settings()> settings, std::string overrideHelper) {
+void registerCommands(CommandRegistry& registry, std::function<Settings()> settings, std::string overrideHelper,
+                      std::string overrideBlender) {
     using T = ParamSpec::Type;
     // (No helper parameter: commands are also MCP tools, and a tool must never name a program to run.)
     static const char* kNoHelper =
@@ -733,16 +779,24 @@ void registerCommands(CommandRegistry& registry, std::function<Settings()> setti
          "Render a still of the visible Parts with a Hydra render delegate through the render helper set up in "
          "Preferences > Render bridge (OpenUSD's usdrecord): a three-quarter view from the front with the studio "
          "light. Runs in the foreground and saves the image to `path` (.png or .exr). The helper runs as its own "
-         "program; a studio policy can turn this off.",
-         {{"path", T::String, "Output image (.png or .exr).", true},
+         "program; a studio policy can turn this off. backend=eevee renders with the Blender set up in Preferences > "
+         "Render bridge instead (a hero still, or a turntable of frames in the folder `path`).",
+         {{"path", T::String, "Output image (.png or .exr); for an Eevee turntable, the folder for the frames.", true},
+          {"backend", T::String, "hydra (default) or eevee (Blender).", false},
+          {"look", T::String, "Eevee lighting: studio, rim or outdoor.", false},
+          {"mode", T::String, "Eevee: still (default) or turntable.", false},
+          {"frames", T::Number, "Eevee turntable frames (2-120). Default 36.", false},
           {"renderer", T::String, "A renderer the helper lists (render_bridge_renderers). Default: the helper's.", false},
           {"width", T::Number, "Width in pixels. Default 1920.", false},
           {"height", T::Number, "Height in pixels. Default 1080.", false},
           {"light", T::Bool, "The studio light (key, fill, rim, dome). Default true.", false}},
-         [settings, overrideHelper](Document& doc, const Args& a) -> CommandResult {
+         [settings, overrideHelper, overrideBlender](Document& doc, const Args& a) -> CommandResult {
              std::string why;
              if (!policy::renderBridgeAllowed(&why)) return {false, why};
              const Settings s = settings();
+             const std::string backend = argString(a, "backend", "hydra");
+             if (backend != "hydra" && backend != "eevee") return {false, "backend must be hydra or eevee"};
+             if (backend == "eevee") return blender::renderForCli(doc, a, {s, overrideBlender});
              const std::string helper = overrideHelper.empty() ? s.helper : overrideHelper;
              if (helper.empty()) return {false, kNoHelper};
              if (overrideHelper.empty() && !s.helperTrusted()) return {false, kChanged};
