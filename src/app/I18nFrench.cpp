@@ -9036,6 +9036,7 @@ constexpr Entry kFrench[] = {
     {"Last line of its log:",
      "Dernière ligne du journal :"},
     // --- Still Render (Material palette) ---
+    {"The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames for a 4 s turn.", "Images par seconde de la vidéo. Le même nombre d'images est lu deux fois plus vite à 60 fps, choisissez donc 240 images pour une rotation de 4 s."},
     {"Estimated: about %d:%02d, from the last turntable (a larger size takes longer)", "Estimé : environ %d:%02d, d'après la dernière rotation 360° (une taille supérieure prend plus de temps)"},
     {"about %d:%02d left", "environ %d:%02d restant"},
     {"PNG frames", "Images PNG"},

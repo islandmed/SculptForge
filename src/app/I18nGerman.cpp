@@ -8916,6 +8916,7 @@ constexpr Entry kGerman[] = {
     {"Last line of its log:",
      "Letzte Zeile des Protokolls:"},
     // --- Still Render (Material palette) ---
+    {"The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames for a 4 s turn.", "Bilder pro Sekunde des Videos. Die gleiche Anzahl an Bildern wird bei 60 fps doppelt so schnell abgespielt, wählen Sie also 240 Bilder für eine Drehung von 4 s."},
     {"Estimated: about %d:%02d, from the last turntable (a larger size takes longer)", "Geschätzt: ca. %d:%02d, anhand der letzten 360°-Drehung (größeres Format dauert länger)"},
     {"about %d:%02d left", "noch ca. %d:%02d"},
     {"PNG frames", "PNG-Frames"},

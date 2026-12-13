@@ -8790,6 +8790,7 @@ constexpr Entry kRussian[] = {
     {"Last line of its log:",
      "Последняя строка журнала:"},
     // --- Still Render (Material palette) ---
+    {"The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames for a 4 s turn.", "Количество кадров видео в секунду. То же количество кадров при 60 fps воспроизводится вдвое быстрее, поэтому выберите 240 кадров для оборота за 4 s."},
     {"Estimated: about %d:%02d, from the last turntable (a larger size takes longer)", "Оценка: около %d:%02d, по последнему рендеру 360° (при большем размере дольше)"},
     {"about %d:%02d left", "осталось около %d:%02d"},
     {"PNG frames", "Кадры PNG"},

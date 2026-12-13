@@ -243,6 +243,26 @@ void App::registerStillRenderUi() {
         "rate) or a folder of PNG files (turntable_000.png and on), as you choose below. Every frame has the same noise and the "
         "turn is blurred a little, so playback is smooth.",
         "still_render");
+    // The Turntable's choices: actions, so each one can sit on a shelf or My Panel (and click or drag works the same).
+    auto choice = [this](const char* id, const char* label, std::function<void()> run, std::function<bool()> checked, const char* description) {
+        Action a;
+        a.id = id;
+        a.label = label;
+        a.palette = kPath;
+        a.run = std::move(run);
+        a.checked = std::move(checked);
+        a.enabled = [this] { return stillRender_->state != StillRenderUi::State::Running; };
+        a.description = description;
+        actions_.add(std::move(a));
+    };
+    const char* const kSaveAs = "Save the turn as one video file at a steady frame rate (needs ffmpeg), or as a folder of PNG pictures, "
+                                "turntable_000.png and on.";
+    choice("render.turntable_video", "MP4 video", [this] { stillRender_->turntableVideo = true; }, [this] { return stillRender_->turntableVideo; }, kSaveAs);
+    choice("render.turntable_png", "PNG frames", [this] { stillRender_->turntableVideo = false; }, [this] { return !stillRender_->turntableVideo; }, kSaveAs);
+    const char* const kFpsHelp = "The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames "
+                                 "for a 4 s turn.";
+    choice("render.turntable_fps30", "30 fps", [this] { stillRender_->turntableFps = 30; }, [this] { return stillRender_->turntableFps == 30; }, kFpsHelp);
+    choice("render.turntable_fps60", "60 fps", [this] { stillRender_->turntableFps = 60; }, [this] { return stillRender_->turntableFps == 60; }, kFpsHelp);
     add("render.still_stop", "Stop", ICON_LC_X, [this] { runCommand("still_render_stop"); },
         [this] { return stillRender_->state == StillRenderUi::State::Running; }, "Stop the still; the image so far stays.", "still_render_stop");
     add("render.still_save_png", "Save PNG", ICON_LC_IMAGE, [this] { runCommand("still_render_save", {{"format", std::string("png")}}); },
@@ -568,7 +588,9 @@ void App::drawTurntableOptions(bool running) {
     char shown[112];
     std::snprintf(shown, sizeof shown, tr("%d frames: %.0f s at 30 fps, %.0f s at 60 fps"), ui.turntableFrames, ui.turntableFrames / 30.0,
                   ui.turntableFrames / 60.0);
-    if (ImGui::BeginCombo(tr("Length##turntable"), shown)) {
+    ImGui::TextUnformatted(tr("Length"));
+    ImGui::SetNextItemWidth(-1.0f);
+    if (ImGui::BeginCombo("##turntable_length", shown)) {
         for (const int frames : {60, 120, 240}) {
             char item[112];
             std::snprintf(item, sizeof item, tr("%d frames: %.0f s at 30 fps, %.0f s at 60 fps"), frames, frames / 30.0, frames / 60.0);
@@ -581,22 +603,8 @@ void App::drawTurntableOptions(bool running) {
                  "render: 120 (3 degrees a frame) is a good spin, 240 the smoothest. The loop closes exactly: the last frame is "
                  "one step before the first.",
                  kPath);
-    int videoMode = ui.turntableVideo ? 1 : 0;
-    ImGui::RadioButton(tr("MP4 video##turntable"), &videoMode, 1);
-    ImGui::SameLine();
-    ImGui::RadioButton(tr("PNG frames##turntable"), &videoMode, 0);
-    ui.turntableVideo = videoMode == 1;
-    ui::HelpText("MP4 video", nullptr,
-                 "Save the turn as one video file at a steady frame rate (needs ffmpeg), or as a folder of PNG pictures, "
-                 "turntable_000.png and on.",
-                 kPath);
-    if (ui.turntableVideo) {
-        int fps = ui.turntableFps;
-        ImGui::RadioButton(tr("30 fps##turntable"), &fps, 30);
-        ImGui::SameLine();
-        ImGui::RadioButton(tr("60 fps##turntable"), &fps, 60);
-        ui.turntableFps = fps;
-    }
+    ui::Segmented(*this, {"render.turntable_video", "render.turntable_png"}, -1.0f);
+    if (ui.turntableVideo) ui::Segmented(*this, {"render.turntable_fps30", "render.turntable_fps60"}, -1.0f);
     ImGui::Checkbox(tr("Motion blur##turntable"), &ui.turntableBlur);
     ui::HelpText("Motion blur", nullptr,
                  "Each frame is drawn from a few angles within a short turn and added up, so the spin blurs the way a camera's "

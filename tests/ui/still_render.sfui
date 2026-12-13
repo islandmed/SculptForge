@@ -7,9 +7,8 @@ click "Render##menu.render"
 click "Materials##section.material"
 expect "Render Still##render.still"
 expect "Turntable...##render.still_turntable"
-expect "Length##turntable"
-expect "MP4 video##turntable"
-expect "PNG frames##turntable"
+expect "MP4 video##render.turntable_video"
+expect "PNG frames##render.turntable_png"
 expect "Motion blur##turntable"
 expect_value still_state == 0
 expect_value still_window == 0

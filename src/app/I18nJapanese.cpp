@@ -8804,6 +8804,7 @@ constexpr Entry kJapanese[] = {
     {"Last line of its log:",
      "ログの最後の行:"},
     // --- Still Render (Material palette) ---
+    {"The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames for a 4 s turn.", "動画の1秒あたりのフレーム数です。60 fps では同じフレーム数が2倍の速さで再生されるため、4 s の回転には 240 フレームを選択してください。"},
     {"Estimated: about %d:%02d, from the last turntable (a larger size takes longer)", "推定: 約%d:%02d、前回のターンテーブル基準（サイズが大きいほど時間がかかります）"},
     {"about %d:%02d left", "残り約%d:%02d"},
     {"PNG frames", "PNG フレーム"},

@@ -5270,6 +5270,7 @@ constexpr Entry kPortuguese[] = {
     {"Last line of its log:",
      "Última linha do log:"},
     // --- Still Render (Material palette) ---
+    {"The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames for a 4 s turn.", "Quadros por segundo do vídeo. O mesmo número de quadros é reproduzido duas vezes mais rápido a 60 fps, então escolha 240 quadros para um giro de 4 s."},
     {"Estimated: about %d:%02d, from the last turntable (a larger size takes longer)", "Estimado: cerca de %d:%02d, com base no último giro 360° (tamanho maior leva mais tempo)"},
     {"about %d:%02d left", "cerca de %d:%02d restantes"},
     {"PNG frames", "Quadros PNG"},

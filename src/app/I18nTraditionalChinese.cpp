@@ -7582,6 +7582,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Last line of its log:",
      "日誌的最後一行:"},
     // --- Still Render (Material palette) ---
+    {"The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames for a 4 s turn.", "影片的每秒影格數。在 60 fps 下，相同數量的影格會以兩倍速度播放，因此若要 4 s 的旋轉，請選擇 240 個影格。"},
     {"Estimated: about %d:%02d, from the last turntable (a larger size takes longer)", "預計：約 %d:%02d，依上次轉盤算圖（尺寸越大耗時越長）"},
     {"about %d:%02d left", "剩餘約 %d:%02d"},
     {"PNG frames", "PNG 影格"},

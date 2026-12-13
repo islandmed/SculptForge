@@ -7937,6 +7937,7 @@ constexpr Entry kKorean[] = {
     {"Last line of its log:",
      "로그의 마지막 줄:"},
     // --- Still Render (Material palette) ---
+    {"The video's frames per second. The same number of frames plays twice as fast at 60 fps, so pick 240 frames for a 4 s turn.", "동영상의 초당 프레임 수입니다. 60 fps에서는 같은 수의 프레임이 두 배 빠르게 재생되므로 4 s 회전을 위해 240 프레임을 선택하세요."},
     {"Estimated: about %d:%02d, from the last turntable (a larger size takes longer)", "예상: 약 %d:%02d, 이전 턴테이블 렌더링 기준 (크기가 클수록 더 오래 걸림)"},
     {"about %d:%02d left", "약 %d:%02d 남음"},
     {"PNG frames", "PNG 프레임"},
