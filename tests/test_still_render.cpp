@@ -8,6 +8,8 @@
 
 #include "core/StillRender.h"
 
+#include <glm/gtc/constants.hpp>
+
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -245,4 +247,53 @@ TEST(still_brightness_gain_puts_back_the_light_the_shadows_took) {
     acc.add(mid, 1.2f);
     acc.resolve8(out);
     CHECK(out[0] > 188 && out[0] < 255);
+}
+
+TEST(turntable_frames_cover_exactly_one_turn_and_the_loop_is_one_step) {
+    for (int frames : {4, 36, 60, 120, 240, 360}) {
+        const float step = glm::two_pi<float>() / float(frames);
+        CHECK(turntableYaw(0, frames) == 0.0f);
+        // Every frame is one step after the last, and the last is not the first (no frame is drawn twice).
+        for (int i = 1; i < frames; ++i) CHECK(std::abs(turntableYaw(i, frames) - turntableYaw(i - 1, frames) - step) < 1e-4f);
+        CHECK(std::abs(turntableYaw(frames - 1, frames) - (glm::two_pi<float>() - step)) < 1e-4f);
+        CHECK(turntableYaw(frames - 1, frames) < glm::two_pi<float>() - 0.5f * step);
+        // The wrap (last -> first) is the same step.
+        CHECK(std::abs((glm::two_pi<float>() - turntableYaw(frames - 1, frames)) - step) < 1e-4f);
+    }
+    CHECK(kTurntableDefaultFrames == 120); // 3 degrees a frame: 4 s at 30 fps
+}
+
+TEST(turntable_every_frame_draws_the_same_sample_pattern) {
+    // The blur offset, the jitter and the light directions are functions of the sample number alone: no frame has its own seed.
+    const int samples = 16;
+    for (int frames : {60, 120, 240})
+        for (int s = 0; s < samples; ++s) {
+            const float a = turntableBlurYaw(frames, s, samples, true);
+            CHECK(a == turntableBlurYaw(frames, s, samples, true)); // (repeatable)
+            CHECK(stillJitter(uint32_t(s)) == stillJitter(uint32_t(s)));
+        }
+    const auto l0 = stillFrameConeLights(glm::vec3(0, 1, 0), 0.35f, 0, 4), l1 = stillFrameConeLights(glm::vec3(0, 1, 0), 0.35f, 0, 4);
+    for (size_t i = 0; i < l0.size(); ++i) CHECK(l0[i].dir == l1[i].dir);
+}
+
+TEST(turntable_motion_blur_spreads_the_samples_over_half_a_step_and_off_is_still) {
+    const int frames = 120, samples = 16;
+    const float step = glm::two_pi<float>() / float(frames);
+    float lo = 1e9f, hi = -1e9f, mean = 0.0f;
+    for (int s = 0; s < samples; ++s) {
+        const float y = turntableBlurYaw(frames, s, samples, true);
+        lo = std::min(lo, y);
+        hi = std::max(hi, y);
+        mean += y / float(samples);
+        CHECK(turntableBlurYaw(frames, s, samples, false) == 0.0f);
+    }
+    CHECK(std::abs(mean) < 1e-6f);                                  // centred on the frame's own yaw
+    CHECK(hi - lo < kTurntableShutter * step);                      // inside the shutter
+    CHECK(hi - lo > 0.8f * kTurntableShutter * step);               // and using most of it
+    CHECK(lo > -0.5f * kTurntableShutter * step && hi < 0.5f * kTurntableShutter * step);
+    // On and off differ (so the picture differs), and one sample can't blur.
+    CHECK(turntableBlurYaw(frames, 0, samples, true) != turntableBlurYaw(frames, 0, samples, false));
+    CHECK(turntableBlurYaw(frames, 0, 1, true) == 0.0f);
+    // Neighbouring frames' shutters meet without a gap or overlap beyond the shutter: blur never reaches the next frame's centre.
+    CHECK(hi < 0.5f * step);
 }

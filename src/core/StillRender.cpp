@@ -4,6 +4,8 @@
 
 #include "tinyexr.h"
 
+#include <glm/gtc/constants.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -95,6 +97,17 @@ float radicalInverse(int base, uint32_t index) {
         f *= inv;
     }
     return std::min(result, 0.99999994f);
+}
+
+float turntableYaw(int frame, int frames) {
+    frames = std::max(frames, 1);
+    return glm::two_pi<float>() * float(frame) / float(frames);
+}
+
+float turntableBlurYaw(int frames, int sample, int samples, bool blur) {
+    if (!blur || samples < 2) return 0.0f;
+    const float step = glm::two_pi<float>() / float(std::max(frames, 1));
+    return step * kTurntableShutter * ((float(sample) + 0.5f) / float(samples) - 0.5f);
 }
 
 glm::vec2 stillJitter(uint32_t index) { return {radicalInverse(2, index + 1) - 0.5f, radicalInverse(3, index + 1) - 0.5f}; }

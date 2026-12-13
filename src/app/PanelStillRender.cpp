@@ -5,7 +5,8 @@
 // scene as the view draws it, moved by a sub-pixel jitter (clean edges) and, with depth of field, to another point of the
 // lens; its soft shadows come from a few directions sampled from the environment's light. The frames are averaged while the
 // window shows the running image; Stop keeps what is there, Save writes a PNG or an EXR. A turntable renders a ring of
-// stills at a lower sample count into a folder.
+// stills at a lower sample count into a folder of PNGs and/or one MP4 (constant frame rate); the same sample pattern on every
+// frame (no grain crawl) and the samples spread over a short turn of the camera (motion blur) make its playback smooth.
 //
 // On demand only: nothing here runs until Render Still is pressed (or the still_render command), so the viewport's
 // frame rate doesn't change. Frames are drawn on the main thread a few at a time between interface frames.
@@ -14,6 +15,7 @@
 #include "app/Palettes.h"
 #include "app/Ui.h"
 
+#include "ai/VideoEncoder.h"
 #include "core/Image.h"
 #include "render/StillImage.h"
 
@@ -25,6 +27,7 @@
 #include <ctime>
 #include <filesystem>
 #include <limits>
+#include <memory>
 #include <mutex>
 
 namespace sf {
@@ -42,7 +45,7 @@ std::string utf8(const fs::path& p) {
 }
 double nowSeconds() { return double(SDL_GetTicksNS()) * 1e-9; }
 
-// The turntable's folder answers on another thread.
+// The turntable's folder (or video file) answers on another thread.
 std::mutex g_folderMutex;
 std::string g_folder;
 void SDLCALL onFolder(void*, const char* const* files, int) {
@@ -63,8 +66,11 @@ constexpr bool kMobile = false;
 struct StillRenderUi {
     enum class State { Idle = 0, Running = 1, Done = 2, Failed = 3, Stopped = 4 };
     StillSettings settings;      // what the person chose (its size is set from Save Render's choices at the start)
-    int turntableFrames = 36;
-    int turntableSamples = 16;   // a turntable's frames are drawn at this, never above the still's own samples
+    int turntableFrames = kTurntableDefaultFrames;
+    int turntableSamples = kTurntableDefaultSamples; // a turntable's frames are drawn at this, never above the still's own samples
+    bool turntableBlur = true;   // the samples of a frame are spread over a short turn (a still's are not)
+    int turntableFps = 30;       // the video's constant frame rate: 30 or 60
+    bool turntableVideo = !kMobile; // the Turntable button asks for a video file (else a folder of PNGs)
     State state = State::Idle;
     bool open = false;           // the progress window
     // The running job.
@@ -72,7 +78,9 @@ struct StillRenderUi {
     bool imageBegun = false;
     bool turntable = false;
     int frame = 0, frames = 1;
-    std::string folder;          // a turntable's frames go here
+    std::string folder;          // a turntable's PNG frames go here ("" = none)
+    std::string video;           // a turntable's MP4 goes here ("" = none)
+    std::unique_ptr<ai::VideoEncoder> encoder; // (a new one for each video: an encoder isn't started twice)
     Camera baseCamera;
     RenderSettings baseRender;
     AABB bounds;
@@ -85,7 +93,10 @@ struct StillRenderUi {
     GLuint texture = 0;
     int texW = 0, texH = 0;
     std::string message, kept;
-    bool askFolder = false;      // the Turntable button waits for its folder
+    bool askFolder = false;      // the Turntable button waits for its folder or video file
+    bool askedVideo = false;     // ... which of the two it asked for
+    double lastFrameSeconds = 0.0; // the last finished turntable's time for one frame (0: none yet) ...
+    int lastFrameSamples = 0;      // ... drawn at this many samples: the estimate before the next one
     double elapsed() const { return (state == State::Running ? nowSeconds() : endedAt) - startedAt; }
 };
 
@@ -142,10 +153,13 @@ void App::registerStillRenderUi() {
           {"focus", T::Number, "Where the sharp plane sits, -1 (the near side of the model) to 1 (the far side); default 0.", false},
           {"width", T::Number, "Width in pixels (default: Save Render's size and shape).", false},
           {"height", T::Number, "Height in pixels.", false},
-          {"turntable", T::Bool, "Render a ring of stills instead (needs `folder`), at turntable_samples each.", false},
-          {"frames", T::Number, "Turntable frames, 4 to 360 (default 36).", false},
+          {"turntable", T::Bool, "Render a ring of stills instead (needs `folder` and/or `mp4`), at turntable_samples each.", false},
+          {"frames", T::Number, "Turntable frames round the model, 4 to 360 (default 120: 3 degrees, 4 s at 30 fps).", false},
           {"turntable_samples", T::Number, "Frames added up per turntable still (default 16).", false},
-          {"folder", T::String, "Where a turntable's PNGs go (turntable_000.png ...).", false}},
+          {"folder", T::String, "Where a turntable's PNGs go (turntable_000.png ...).", false},
+          {"mp4", T::String, "Where a turntable's MP4 goes (needs ffmpeg): one file, constant frame rate, its length frames / fps.", false},
+          {"fps", T::Number, "The turntable video's frame rate, 30 (default) or 60.", false},
+          {"motion_blur", T::Bool, "Turntable: spread each frame's samples over a short turn so the spin blurs like a camera's (default on).", false}},
          [this](Document&, const Args& a) -> CommandResult {
              StillRenderUi& ui = *stillRender_;
              StillSettings& s = ui.settings;
@@ -156,11 +170,14 @@ void App::registerStillRenderUi() {
              if (a.count("dof")) s.depthOfField = argBool(a, "dof", false);
              if (a.count("aperture")) s.aperture = float(argNumber(a, "aperture", s.aperture));
              if (a.count("focus")) s.focus = float(argNumber(a, "focus", s.focus));
-             if (a.count("frames")) ui.turntableFrames = std::clamp(int(std::lround(argNumber(a, "frames", 36))), 4, 360);
+             if (a.count("frames")) ui.turntableFrames = std::clamp(int(std::lround(argNumber(a, "frames", kTurntableDefaultFrames))), kTurntableMinFrames, kTurntableMaxFrames);
              if (a.count("turntable_samples")) ui.turntableSamples = std::clamp(int(std::lround(argNumber(a, "turntable_samples", 16))), 1, 256);
+             if (a.count("fps")) ui.turntableFps = argNumber(a, "fps", 30) >= 45.0 ? 60 : 30;
+             if (a.count("motion_blur")) ui.turntableBlur = argBool(a, "motion_blur", true);
              const bool turntable = argBool(a, "turntable", false);
              const std::string folder = argString(a, "folder");
-             if (turntable && folder.empty()) return {false, "still_render: a turntable needs a folder"};
+             ui.video = turntable ? argString(a, "mp4") : std::string();
+             if (turntable && folder.empty() && ui.video.empty()) return {false, "still_render: a turntable needs a folder or an mp4 file"};
              return startStillRender(int(std::lround(argNumber(a, "width", 0))), int(std::lround(argNumber(a, "height", 0))), turntable, folder);
          }});
     commands_.add({"still_render_stop", "Stop the Still Render that is running; the image so far stays and can be saved.", {},
@@ -171,6 +188,7 @@ void App::registerStillRenderUi() {
                        ui.endedAt = nowSeconds();
                        ui.message = "Stopped at " + std::to_string(ui.image.done()) + " of " + std::to_string(ui.run.samples) + " samples";
                        renderer_.stillRelease();
+                       if (ui.encoder && ui.encoder->running()) ui.encoder->cancel(); // (a half-done video isn't kept)
                        return {true, ui.message};
                    }});
     commands_.add({"still_render_save",
@@ -207,12 +225,23 @@ void App::registerStillRenderUi() {
         "still_render");
     add("render.still_turntable", "Turntable...", ICON_LC_ORBIT,
         [this] {
-            stillRender_->askFolder = true;
-            sf::dialogs::openFolder(onFolder, nullptr, window_, nullptr, false);
+            StillRenderUi& ui = *stillRender_;
+            ui.askFolder = true;
+            ui.askedVideo = ui.turntableVideo;
+            if (ui.turntableVideo) {
+                static const SDL_DialogFileFilter kVideoFilters[] = {{"MP4 video", "mp4"}};
+                sf::dialogs::saveFile(onFolder, nullptr, window_, kVideoFilters, 1, "sculptforge-turntable.mp4");
+            } else if (kMobile) { // (no folder picker there: a folder named for the file the save path gives, in the app's folder)
+                static const SDL_DialogFileFilter kFolderFilters[] = {{"Folder", "*"}};
+                sf::dialogs::saveFile(onFolder, nullptr, window_, kFolderFilters, 1, "sculptforge-turntable");
+            } else {
+                sf::dialogs::openFolder(onFolder, nullptr, window_, nullptr, false);
+            }
         },
         idle,
-        "Render a ring of stills turning once round the model, at a lower sample count each, into a folder you choose "
-        "(PNG files, turntable_000.png and on).",
+        "Render a ring of stills turning once round the model, at a lower sample count each, into one MP4 video (constant frame "
+        "rate) or a folder of PNG files (turntable_000.png and on), as you choose below. Every frame has the same noise and the "
+        "turn is blurred a little, so playback is smooth.",
         "still_render");
     add("render.still_stop", "Stop", ICON_LC_X, [this] { runCommand("still_render_stop"); },
         [this] { return stillRender_->state == StillRenderUi::State::Running; }, "Stop the still; the image so far stays.", "still_render_stop");
@@ -229,6 +258,7 @@ bool App::stillRenderBusy() const { return stillRender_ && stillRender_->state =
 void App::shutdownStillRender() {
     if (!stillRender_) return;
     renderer_.stillRelease();
+    if (stillRender_->encoder) stillRender_->encoder->cancel();
     if (stillRender_->texture) gl::DeleteTextures(1, &stillRender_->texture);
     stillRender_->texture = 0;
 }
@@ -238,7 +268,7 @@ CommandResult App::startStillRender(int width, int height, bool turntable, const
     if (ui.state == StillRenderUi::State::Running) return {false, "A still is already rendering - Stop it first"};
     const AABB bounds = sceneBounds();
     if (!bounds.valid()) return {false, "There is nothing to render"};
-    if (turntable) {
+    if (turntable && !folder.empty()) {
         std::error_code ec;
         fs::create_directories(fsPath(folder), ec);
         if (!fs::is_directory(fsPath(folder), ec)) return {false, "still_render: can't use the folder " + folder};
@@ -253,7 +283,8 @@ CommandResult App::startStillRender(int width, int height, bool turntable, const
     if (width > 0 && height <= 0) height = std::max(1, int(std::lround(float(width) / aspect)));
     if (height > 0 && width <= 0) width = std::max(1, int(std::lround(float(height) * aspect)));
     if (width <= 0) {
-        const int longSide = size > 0 ? size : std::clamp(int(std::max(c.w, c.h) * 2.0f), 512, 4096);
+        int longSide = size > 0 ? size : std::clamp(int(std::max(c.w, c.h) * 2.0f), 512, 4096);
+        if (turntable && !ui.video.empty()) longSide = std::min(longSide, 1920); // (a video at a few thousand pixels: hours of frames, players that stutter)
         if (aspect >= 1.0f) {
             width = longSide;
             height = std::max(1, int(std::lround(float(longSide) / aspect)));
@@ -265,6 +296,10 @@ CommandResult App::startStillRender(int width, int height, bool turntable, const
     ui.run = stillClamp(ui.settings, kMobile, 0);
     ui.run.width = std::clamp(width, 16, 8192);
     ui.run.height = std::clamp(height, 16, 8192);
+    if (turntable && !ui.video.empty()) { // (the video's frames are even-sided)
+        ui.run.width = std::max(16, ui.run.width & ~1);
+        ui.run.height = std::max(16, ui.run.height & ~1);
+    }
     if (turntable) { // (a ring of stills at a few samples each: no lens blur, which needs many frames to be smooth)
         ui.run.samples = std::min(ui.run.samples, ui.turntableSamples);
         ui.run.depthOfField = false;
@@ -277,6 +312,26 @@ CommandResult App::startStillRender(int width, int height, bool turntable, const
     ui.baseRender = renderSettings_;
     ui.baseRender.resolutionScale = 1.0f;
     ui.bounds = bounds;
+    ui.encoder.reset(); // (cancels a video that was left running)
+    if (turntable && !ui.video.empty()) {
+        if (!fsPath(ui.video).has_extension()) ui.video += ".mp4";
+        ui.encoder = std::make_unique<ai::VideoEncoder>();
+        ai::VideoEncoderSpec spec;
+        spec.output = ui.video;
+        spec.width = ui.run.width;
+        spec.height = ui.run.height;
+        spec.fps = ui.turntableFps;
+        spec.what = "turntable video";
+        spec.outputArgs = {"-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-r", std::to_string(ui.turntableFps),
+                           "-movflags", "+faststart"};
+        spec.log = [](const std::string& m) { SDL_Log("%s", m.c_str()); };
+        std::string error;
+        if (!ui.encoder->start(spec, error)) {
+            ui.encoder.reset();
+            return {false, error};
+        } // (ffmpeg missing, or the file can't be written: said before any frame is drawn)
+        ui.video = spec.output;
+    }
     ui.turntable = turntable;
     ui.frames = turntable ? ui.turntableFrames : 1;
     ui.frame = 0;
@@ -294,7 +349,9 @@ CommandResult App::startStillRender(int width, int height, bool turntable, const
     ui.sceneKey = sceneKeyOf(doc_);
     wakeMainLoop();
     return {true, std::string("Still Render started: ") + std::to_string(ui.run.width) + " x " + std::to_string(ui.run.height) + ", " +
-                      std::to_string(ui.run.samples) + " samples" + (turntable ? " a frame, " + std::to_string(ui.frames) + " frames" : "")};
+                      std::to_string(ui.run.samples) + " samples" + (turntable ? " a frame, " + std::to_string(ui.frames) + " frames" +
+                                                                                   (ui.video.empty() ? std::string() : ", video at " + std::to_string(ui.turntableFps) + " fps")
+                                                                               : "")};
 }
 
 void App::pollStillRender() {
@@ -308,7 +365,12 @@ void App::pollStillRender() {
         }
         if (!folder.empty()) {
             ui.askFolder = false;
-            runCommand("still_render", {{"turntable", true}, {"folder", folder}});
+            if (ui.askedVideo) {
+                runCommand("still_render", {{"turntable", true}, {"mp4", folder}});
+            } else {
+                if (kMobile) folder = utf8(fsPath(folder).replace_extension()); // (the save path's name, as a folder)
+                runCommand("still_render", {{"turntable", true}, {"folder", folder}});
+            }
         }
     }
     if (ui.state != StillRenderUi::State::Running) return;
@@ -330,13 +392,14 @@ void App::pollStillRender() {
     do {
         if (!ui.imageBegun) {
             Camera cam = ui.baseCamera;
-            if (ui.turntable) cam.yaw += glm::radians(360.0f * float(ui.frame) / float(ui.frames));
+            if (ui.turntable) cam.yaw += turntableYaw(ui.frame, ui.frames);
             StillSettings s = ui.run;
             if (ui.turntable) s.samples = std::min(s.samples, ui.turntableSamples);
             if (!ui.image.begin(cam, ui.baseRender, s, ui.bounds, ui.keepShift, kMobile, err)) {
                 failed = true;
                 break;
             }
+            if (ui.turntable && ui.turntableBlur) ui.image.setTurntableBlur(ui.frames);
             ui.imageBegun = true;
         }
         if (!ui.image.pass(renderer_, err)) {
@@ -354,6 +417,7 @@ void App::pollStillRender() {
         ui.state = StillRenderUi::State::Failed;
         ui.endedAt = nowSeconds();
         ui.message = "Still Render failed: " + err;
+        if (ui.encoder) ui.encoder->cancel();
         renderer_.stillRelease();
         status_ = ui.message;
         return;
@@ -371,27 +435,51 @@ void App::pollStillRender() {
         return;
     }
     if (ui.turntable) {
-        Image img;
-        img.width = ui.run.width;
-        img.height = ui.run.height;
-        img.rgba = ui.pixels;
-        char name[48];
-        std::snprintf(name, sizeof name, "turntable_%03d.png", ui.frame);
-        const std::string path = utf8(fsPath(ui.folder) / name);
-        if (!img.savePng(path, err)) {
+        auto stop = [&](const std::string& why) {
+            if (ui.encoder) ui.encoder->cancel();
             ui.state = StillRenderUi::State::Failed;
             ui.endedAt = nowSeconds();
-            ui.message = "Turntable stopped: " + err;
+            ui.message = why;
             renderer_.stillRelease();
+            status_ = ui.message;
+        };
+        if (!ui.folder.empty()) {
+            Image img;
+            img.width = ui.run.width;
+            img.height = ui.run.height;
+            img.rgba = ui.pixels;
+            char name[48];
+            std::snprintf(name, sizeof name, "turntable_%03d.png", ui.frame);
+            const std::string path = utf8(fsPath(ui.folder) / name);
+            if (!img.savePng(path, err)) {
+                stop("Turntable stopped: " + err);
+                return;
+            }
+            ui.kept = path;
+        }
+        if (!ui.video.empty() && !ui.encoder->write(ui.pixels.data(), ui.pixels.size())) {
+            ui.encoder->finish(err); // (ffmpeg stopped: the one message that names why)
+            stop("Turntable stopped: " + err);
             return;
         }
-        ui.kept = path;
         if (++ui.frame < ui.frames) {
             ui.imageBegun = false;
             wakeMainLoop();
             return;
         }
-        ui.message = "Turntable: " + std::to_string(ui.frames) + " frames in " + ui.folder;
+        std::string where = ui.folder;
+        if (!ui.video.empty()) {
+            if (!ui.encoder->finish(err)) {
+                stop("Turntable video failed: " + err);
+                return;
+            }
+            ui.kept = ui.video;
+            where = ui.video;
+            ui.encoder.reset();
+        }
+        ui.message = "Turntable: " + std::to_string(ui.frames) + " frames in " + where;
+        ui.lastFrameSeconds = (nowSeconds() - ui.startedAt) / double(std::max(ui.frames, 1));
+        ui.lastFrameSamples = std::max(ui.run.samples, 1);
     } else {
         ui.message = "Done: " + std::to_string(ui.image.done()) + " samples in " + std::to_string(int(nowSeconds() - ui.startedAt)) + " s";
     }
@@ -472,6 +560,63 @@ double App::stillRenderTestValue(const std::string& name) {
     return none;
 }
 
+// The Turntable button's choices: how long, how it is saved, how smooth it plays.
+void App::drawTurntableOptions(bool running) {
+    StillRenderUi& ui = *stillRender_;
+    tray::GroupLabel(*this, "Turntable");
+    ImGui::BeginDisabled(running);
+    char shown[112];
+    std::snprintf(shown, sizeof shown, tr("%d frames: %.0f s at 30 fps, %.0f s at 60 fps"), ui.turntableFrames, ui.turntableFrames / 30.0,
+                  ui.turntableFrames / 60.0);
+    if (ImGui::BeginCombo(tr("Length##turntable"), shown)) {
+        for (const int frames : {60, 120, 240}) {
+            char item[112];
+            std::snprintf(item, sizeof item, tr("%d frames: %.0f s at 30 fps, %.0f s at 60 fps"), frames, frames / 30.0, frames / 60.0);
+            if (ImGui::Selectable(item, ui.turntableFrames == frames)) ui.turntableFrames = frames;
+        }
+        ImGui::EndCombo();
+    }
+    ui::HelpText("Length", nullptr,
+                 "How many frames the turn is cut into. More frames turn in smaller steps and play smoother, and take longer to "
+                 "render: 120 (3 degrees a frame) is a good spin, 240 the smoothest. The loop closes exactly: the last frame is "
+                 "one step before the first.",
+                 kPath);
+    int videoMode = ui.turntableVideo ? 1 : 0;
+    ImGui::RadioButton(tr("MP4 video##turntable"), &videoMode, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton(tr("PNG frames##turntable"), &videoMode, 0);
+    ui.turntableVideo = videoMode == 1;
+    ui::HelpText("MP4 video", nullptr,
+                 "Save the turn as one video file at a steady frame rate (needs ffmpeg), or as a folder of PNG pictures, "
+                 "turntable_000.png and on.",
+                 kPath);
+    if (ui.turntableVideo) {
+        int fps = ui.turntableFps;
+        ImGui::RadioButton(tr("30 fps##turntable"), &fps, 30);
+        ImGui::SameLine();
+        ImGui::RadioButton(tr("60 fps##turntable"), &fps, 60);
+        ui.turntableFps = fps;
+    }
+    ImGui::Checkbox(tr("Motion blur##turntable"), &ui.turntableBlur);
+    ui::HelpText("Motion blur", nullptr,
+                 "Each frame is drawn from a few angles within a short turn and added up, so the spin blurs the way a camera's "
+                 "does and plays smoother. Off: each frame is sharp.",
+                 kPath);
+    int samples = ui.turntableSamples;
+    if (tray::SliderInt("##turntable_samples", &samples, 4, kMobile ? kStillMaxSamplesMobile : 128, tr("Turntable samples %d")))
+        ui.turntableSamples = std::clamp(samples, 1, kStillMaxSamples);
+    ui::HelpText("Turntable samples", nullptr,
+                 "Frames added up per picture of the turn (never above Samples). More is cleaner and takes longer; every picture "
+                 "gets the same noise pattern, so it doesn't crawl from one frame to the next.",
+                 kPath);
+    ImGui::EndDisabled();
+    if (ui.lastFrameSeconds > 0.0) { // (120 or 240 frames is minutes: said before it starts, from how long the last turntable took)
+        const int samplesNow = std::max(1, std::min(ui.settings.samples, ui.turntableSamples));
+        const int secs = int(std::lround(ui.lastFrameSeconds * double(ui.turntableFrames) * double(samplesNow) / double(ui.lastFrameSamples)));
+        ImGui::TextDisabled(tr("Estimated: about %d:%02d, from the last turntable (a larger size takes longer)"), secs / 60, secs % 60);
+    }
+}
+
 // The Still Render section of the Material palette, under Save Render.
 void App::drawStillRenderSection() {
     if (!stillRender_) return;
@@ -513,6 +658,7 @@ void App::drawStillRenderSection() {
     }
     ImGui::EndDisabled();
     ImGui::TextDisabled("%s", tr("Size and shape: Save Render's"));
+    drawTurntableOptions(running);
     if (running) {
         ui::ActionButton(*this, "render.still_stop", ImVec2(-1, 0), ui::Look::IconLabel);
     } else {
@@ -558,6 +704,11 @@ void App::drawStillRenderOverlay() {
     ImGui::ProgressBar(std::clamp(ui.state == StillRenderUi::State::Done ? 1.0f : overall, 0.0f, 1.0f), ImVec2(-1, 0), label);
     const int secs = int(ui.elapsed());
     ImGui::TextDisabled("%d:%02d", secs / 60, secs % 60);
+    if (running && ui.turntable && overall > 0.02f) { // (a turntable's time left, from how far it has got)
+        const int left = int(std::lround(ui.elapsed() * (1.0 / double(overall) - 1.0)));
+        ImGui::SameLine();
+        ImGui::TextDisabled(tr("about %d:%02d left"), left / 60, left % 60);
+    }
     if (ui.restarts > 0) {
         ImGui::SameLine();
         ImGui::TextDisabled("%s", tr("(restarted: the scene changed)"));

@@ -59,6 +59,19 @@ glm::vec2 stillJitter(uint32_t index);
 // A point on the unit disc for frame `index` (Halton 5 and 7 through the concentric map): the lens position.
 glm::vec2 stillLensPoint(uint32_t index);
 
+// A turntable: `frames` stills turning once round the model. Frame i looks from yaw 360 * i / frames degrees, so the last frame is
+// one step short of a full turn and the loop (last -> first) is one step like every other: no frame is drawn twice.
+constexpr int kTurntableMinFrames = 4, kTurntableMaxFrames = 360, kTurntableDefaultFrames = 120; // 120 = 3 degrees a frame
+constexpr int kTurntableDefaultSamples = 16;
+constexpr float kTurntableShutter = 0.5f; // the share of one frame's turn its samples are spread over: a 180 degree shutter
+// The yaw (radians, added to the view's) of the middle of turntable frame `frame` of `frames`.
+float turntableYaw(int frame, int frames);
+// The yaw a frame's `sample`-th of `samples` is drawn at when the turn is blurred: the frame's own yaw plus an even spread of
+// `kTurntableShutter` of one step centred on it (stratified, so every sample is its own slice of the shutter). `blur` off: 0.
+// Depends on the sample only, never on the frame: every frame draws the same pattern of sub-pixel jitter and light directions
+// (no new random seed per frame, so the grain doesn't crawl from one frame to the next).
+float turntableBlurYaw(int frames, int sample, int samples, bool blur);
+
 // One sampled direction of the environment.
 struct EnvSample {
     glm::vec3 dir{0.0f, 1.0f, 0.0f}; // in the environment's own frame, towards the light

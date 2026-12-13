@@ -17,6 +17,9 @@ public:
     // (the view's free area), which only fits a render of the view's own shape. `bounds` is every shown Part.
     bool begin(const Camera& view, const RenderSettings& settings, const StillSettings& wanted, const AABB& bounds, bool keepShift,
                bool mobile, std::string& error);
+    // A turntable frame's motion blur: each sample is drawn at its own yaw within the shutter (turntableBlurYaw), so the added-up
+    // frames smear the turn. `frames` is the turntable's frame count. Call after begin(); off (the default) = a still.
+    void setTurntableBlur(int frames) { blurFrames_ = frames; }
     // One more frame added in. False with `error` when the GPU couldn't draw it (the image keeps what it has).
     bool pass(Renderer& renderer, std::string& error);
     int done() const { return acc_.count(); }
@@ -41,6 +44,7 @@ private:
     EnvSampler sampler_;
     glm::vec3 coneKey_{0.0f, 1.0f, 0.0f}; // world space, towards the key (Lit Sphere shading)
     float coneShare_ = 0.6f;               // the key's share of the light: how dark its shadow can get
+    int blurFrames_ = 0; // > 0: the turntable's frame count, samples spread over the shutter
     float gain_ = 1.0f; // the brightness match (settings().matchBrightness), measured on the first pass
     Accumulator acc_;
 };

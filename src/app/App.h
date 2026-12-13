@@ -1853,6 +1853,7 @@ private:
     // shadows from the environment. On demand only: nothing runs, and the view's frame rate is untouched, until it is started.
     void registerStillRenderUi();
     CommandResult startStillRender(int width, int height, bool turntable, const std::string& folder);
+    void drawTurntableOptions(bool running); // (the Turntable choices in the Still Render section)
     void pollStillRender();
     void drawStillRenderSection();  // Material palette, under Save Render
     void drawStillRenderOverlay();  // the progress window with the running image

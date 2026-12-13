@@ -79,6 +79,7 @@ bool StillImage::begin(const Camera& view, const RenderSettings& settings, const
         coneKey_ = glm::transpose(glm::mat3(view.view())) * keyView;
     }
     gain_ = 1.0f;
+    blurFrames_ = 0;
     acc_.reset(run_.width, run_.height);
     return true;
 }
@@ -87,6 +88,7 @@ bool StillImage::pass(Renderer& renderer, std::string& error) {
     if (finished()) return true;
     const uint32_t n = uint32_t(acc_.count());
     Camera c = camera_;
+    if (blurFrames_ > 0) c.yaw += turntableBlurYaw(blurFrames_, int(n), run_.samples, true);
     const glm::vec2 j = stillJitter(n);
     c.shift += glm::vec2(j.x * 2.0f / float(run_.width), j.y * 2.0f / float(run_.height)); // (NDC: two units across)
     if (run_.depthOfField && run_.aperture > 0.0f) {
