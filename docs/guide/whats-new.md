@@ -5,6 +5,17 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.13
+
+```features
+date: 2026-12-12
+tagline: On iPad in landscape, coming back to the app now fills the whole screen.
+highlight: On iPad in landscape, the app fills the whole screen when you come back to it (the 0.16.12 fix missed this case)
+title: iPad landscape, whole screen
+line: On iPad held sideways, leaving the app and coming back still drew it in the upright shape in the top-left corner, with black on the right. The check that resizes the view never ran; now it does, and the app fills the screen.
+action: guide:welcome.md
+```
+
 ## Version 0.16.12
 
 ```features
