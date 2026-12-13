@@ -1517,6 +1517,8 @@ int g_dragScrolls = 0;
 float g_dragScrollY = 0.0f;
 int g_popupsLastFrame = 0;   // pop-ups open at the end of the last frame (TapClosedPopup)
 int g_popupClosedFrame = -9; // the frame that saw one fewer
+ImGuiID g_popupOpener = 0;     // the root window the bottom pop-up was opened from (end of the last frame)
+bool g_closingTap = false;     // HoldClosingTap holds a press
 ImGuiID g_touchPress = 0; // touch: the scrolling panel a finger landed on a row or tile of (0: none), until it moves or lifts
 } // namespace
 
@@ -1544,6 +1546,8 @@ void resetUiGlobals() {
     g_touchPress = 0;
     g_popupsLastFrame = 0;
     g_popupClosedFrame = -9;
+    g_popupOpener = 0;
+    g_closingTap = false;
 }
 
 void DragScrollPanels() {
@@ -1551,6 +1555,10 @@ void DragScrollPanels() {
     const ImGuiIO& io = g.IO;
     if (g.OpenPopupStack.Size < g_popupsLastFrame) g_popupClosedFrame = g.FrameCount;
     g_popupsLastFrame = g.OpenPopupStack.Size; // (after every window: what the next frame's press finds open)
+    if (g.OpenPopupStack.Size > 0) {
+        const ImGuiWindow* from = g.OpenPopupStack[0].RestoreNavWindow;
+        g_popupOpener = from ? from->RootWindow->ID : 0;
+    }
     if (g_dragScrollWindow) {
         ImGuiWindow* w = ImGui::FindWindowByID(g_dragScrollWindow);
         const ImGuiID id = w ? w->GetID("##dragscroll") : 0;
@@ -1625,6 +1633,30 @@ void DragScrollPanels() {
 }
 
 int DragScrolls() { return g_dragScrolls; }
+void HoldClosingTap() {
+    ImGuiContext& g = *GImGui;
+    const ImGuiID id = ImHashStr("##closingtap");
+    if (g_closingTap) {
+        if (g.IO.MouseDown[ImGuiMouseButton_Left] && g.ActiveId == id) {
+            ImGui::KeepAliveID(id);
+            return;
+        }
+        if (g.ActiveId == id) ImGui::ClearActiveID();
+        g_closingTap = false;
+        return;
+    }
+    if (!g_touchLayout || !ImGui::IsMouseClicked(ImGuiMouseButton_Left) || g.ActiveId != 0) return;
+    if (g_popupsLastFrame == 0 && g.FrameCount - g_popupClosedFrame > 2) return; // (no menu was open: an ordinary press)
+    const ImGuiWindow* h = g.HoveredWindow;
+    if (h) {
+        for (const ImGuiPopupData& p : g.OpenPopupStack)
+            if (p.Window && h->RootWindow == p.Window->RootWindow) return; // on an open pop-up: its own
+        if (h->RootWindow->ID == g_popupOpener) return;
+    }
+    ImGui::SetActiveID(id, nullptr);
+    g_closingTap = true;
+}
+
 bool TapClosedPopup() {
     const ImGuiContext& g = *GImGui;
     // (the finger's touch-down can close it a frame or two before its press reaches the items: the app closes a menu on a touch outside it)

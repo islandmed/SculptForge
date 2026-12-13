@@ -292,6 +292,9 @@ void DragScrollPanels();
 int DragScrolls();
 // Touch: this frame's press closed a menu or pop-up (a tap outside it): it is that and nothing else, not a tap on what lay under it.
 bool TapClosedPopup();
+// Touch, at the frame's start: a press outside the open menus or pop-ups (or just after one closed) is held until it lifts, so the
+// tile or row under it neither presses nor fires; the bar a menu came from keeps its press (its names switch or close menus).
+void HoldClosingTap();
 float DragScrollY();
 
 // Draws this frame's Ctrl-help box; call once, after every other window.

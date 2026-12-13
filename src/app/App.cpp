@@ -4697,6 +4697,7 @@ void App::updateTitle() {
 
 void App::drawUi() {
     ui::SetTouchLayout(touchLayout());
+    ui::HoldClosingTap(); // (touch: the tap that closes a menu does only that)
     // A press in the window a context menu or combo list came from, which ImGui left open: closed once the frame is drawn (#210).
     struct CloseAfter {
         App& app;

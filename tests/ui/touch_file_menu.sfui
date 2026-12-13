@@ -123,6 +123,18 @@ shot small_file
 android_back
 wait 0.3
 expect_value dropdown_open == 0
+remember brush_type brush0
+touch_tap "File##menu.file"
+wait 0.3
+touch_tap_at 0.5 0.86 # (the closing tap lands on a brush tile: it closes the menu only, as it does in the strip above; artist-qa 12-13)
+wait 0.3
+expect_value dropdown_open == 0
+expect_value brush_type == $brush0
+touch_tap "File##menu.file" # (and the next tap is an ordinary one again)
+wait 0.3
+expect_value dropdown_open == 1
+android_back
+wait 0.3
 
 # An 8-inch tablet, upright
 window_size 1200 1920
