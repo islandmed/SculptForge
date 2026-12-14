@@ -2549,7 +2549,7 @@ void App::drawControlsWindow() {
     ImGui::SameLine();
     ui::ActionButton(*this, "input.import_blender", ImVec2(-FLT_MIN, 0), ui::Look::IconLabel);
     char (&filter)[96] = g_controlsFilter;
-    const bool canDetach = !panelHost_; // in the main window: a button that moves it to a window of its own
+    const bool canDetach = !panelHost_ && !touchLayout(); // in the main window (a touch app has one window): a button that moves it to a window of its own
     const float detachW = ImGui::GetFrameHeight() * 1.2f;
     ImGui::SetNextItemWidth(canDetach ? -(detachW + ImGui::GetStyle().ItemSpacing.x) : -FLT_MIN);
     ImGui::InputTextWithHint("##controls_filter", tr(ICON_LC_SEARCH "  Filter shortcuts and gestures"), filter, sizeof filter);

@@ -41,6 +41,22 @@ void iosRequestOrientation(SDL_Window* window, bool portrait); // turn the iPad'
 void iosOpenFile(SDL_DialogFileCallback callback, void* userdata, SDL_Window* window, const SDL_DialogFileFilter* filters,
                  int nfilters, bool allowMany);
 #endif
+// Save with no system picker (Android, iPad: files go to the app's own folder, NativeDialog.cpp): the app asks for the name in a
+// sheet of its own (owner 12-13: Save As on a phone asked nothing and wrote "Untitled-1765600000"). The asker gets the request and
+// answers it once: answerSaveName with the whole path, or "" for Cancel. With no asker registered: the suggested name, as before.
+struct SaveNameRequest {
+    SDL_DialogFileCallback callback = nullptr;
+    void* userdata = nullptr;
+    std::string folder;    // where it goes
+    std::string where;     // the same in words a person finds it by ("On My iPad > SculptForge")
+    std::string name;      // the suggested name, extension included
+    std::string extension; // the format's ("sfproj"), without the dot; "" = any
+};
+using SaveNamer = void (*)(void* app, const SaveNameRequest& request);
+void setSaveNamer(SaveNamer namer, void* app);
+void answerSaveName(const SaveNameRequest& request, const std::string& path);
+// UI tests (save_name_sheet FOLDER | off): a desktop build asks through the sheet too, saving in FOLDER, so the phone's flow runs here.
+void setSaveNamerTest(std::string folder);
 bool suppressed();           // no native dialog now (see above)
 void setScripted(bool on);   // a UI test script is running (Demo::loadScript)
 void answerNext(std::string path); // the next suppressed dialog answers PATH ("" = cancel)

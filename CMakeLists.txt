@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.13 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.14 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -490,7 +490,12 @@ set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/ti
 # --- Bring-your-own-AI (brush assistant). HTTPS via WinHTTP or libcurl. ---
 add_library(sculptforge_ai STATIC src/ai/Http.cpp src/ai/HttpWorkers.cpp src/ai/AiPolicy.cpp src/ai/Providers.cpp src/ai/Consent.cpp src/ai/Secrets.cpp src/ai/Oidc.cpp src/ai/BrushAssistant.cpp src/ai/Generator3D.cpp
   src/ai/ImageTo3DService.cpp src/ai/Hyper3D.cpp src/ai/GlbFetch.cpp src/ai/ArtCraft.cpp src/ai/SpaceHealth.cpp src/ai/Tripo.cpp src/ai/GradioClient.cpp src/ai/ComfyUI.cpp src/ai/AiCommands.cpp src/ai/BrushGalleryClient.cpp src/link/Socket.cpp
-  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp)
+  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp src/ai/RenderBlender.cpp)
+# Eevee in the render bridge (ai/RenderBlender.h): the script the app writes into each job folder and runs in the user's own
+# Blender, embedded so it is only ever OUR text (never read from a user folder).
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedBlenderScript.cpp sf::assets
+  sfRenderPy ${CMAKE_CURRENT_SOURCE_DIR}/src/ai/blender/sf_render.py)
+target_sources(sculptforge_ai PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedBlenderScript.cpp)
 target_include_directories(sculptforge_ai PRIVATE third_party/tinyexr) # (the render bridge reads EXR stills)
 # Lets a build run from its tree find the bundled ComfyUI workflows (integrations/comfyui/workflows).
 if(NOT ANDROID) # (an APK runs nowhere near its source tree; the path in the library would also differ between two build folders)
@@ -1799,6 +1804,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     endfunction()
     file(GLOB SCULPTFORGE_UI_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/*.sfui)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mode_matrix\\.sfui$") # (four shards, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_phone_(pixel10|nav_insets)\\.sfui$") # (a phone window of its own size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/bench_texture_16k_(2k|8k|16k)\\.sfui$") # (opt-in benches, next)
     foreach(size 2k 8k 16k) # frame times of a stroke on a 2K / 16K texture: labels ui + bench + nightly: GL, so T0, CI, Packages and the nightly never run them
       add_test(NAME texture_16k_frames_${size} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/bench_texture_16k_${size}.sfui
@@ -1811,9 +1817,14 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_file_menu\\.sfui$") # (a phone's window, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/file_menu_desktop\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
+    if(WIN32) # (its Blender is a Python stand-in, which Windows never runs as Blender: only a .exe does; ai/RenderBlender.h)
+      list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/render_eevee\\.sfui$")
+    endif()
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/skeleton_(pose|bind_symmetry)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_symmetry\\.sfui$") # (only at 1440 and 2880, below)
@@ -1840,7 +1851,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(ipad_top_bar|android_top_bar_(phone|phone_landscape|tablet))\\.sfui$") # (each at an iPad's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|ipad_resume_resize|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone)\\.sfui$") # (each at its device's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|ipad_resume_resize|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone|hint_under_window_phone)\\.sfui$") # (each at its device's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(picker_sort_header(_desktop)?|picker_choice_closes(_desktop)?)\\.sfui$") # (at a tablet's and the desktop sizes, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -1868,6 +1879,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Collapse tabs on every shelf (owner 12-09, "make sure people can SEE that they can collapse the menus"): a phone both ways up, a tablet.
     sculptforge_ui_test(shelf_handles_phone shelf_handles_phone --size 1080x2400)
     sculptforge_ui_test(shelf_handles_phone_landscape shelf_handles_phone_landscape --size 2400x1080)
+    sculptforge_ui_test(android_phone_pixel10 android_phone_pixel10 --size 1344x2992)
+    sculptforge_ui_test(android_phone_nav_insets android_phone_nav_insets --size 1344x2992)
     sculptforge_ui_test(shelf_handles_tablet shelf_handles_tablet --size 1640x2360)
     sculptforge_ui_test(menu_size menu_size --size 1080x2400)
     sculptforge_ui_test(drag_resize_snaps drag_resize_snaps --size 1440x900)
@@ -2093,6 +2106,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(render_lights_balance_2880 render_lights_balance --size 2880x1800)
     sculptforge_ui_test(render_bridge_1440 render_bridge --size 1440x900) # File > Render with... (the Render window)
     sculptforge_ui_test(render_bridge_2880 render_bridge --size 2880x1620)
+    if(NOT WIN32) # (the stand-in Blender is a Python script: POSIX only)
+      sculptforge_ui_test(render_eevee_1440 render_eevee --size 1440x900) # Eevee in the Render window
+      sculptforge_ui_test(render_eevee_2880 render_eevee --size 2880x1620)
+    endif()
     # Heavy-mesh and benchmark scripts (tests/perf/*.sfui, e.g. 33M-triangle precision): nightly only (T3).
     file(GLOB SCULPTFORGE_PERF_TESTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/perf/*.sfui)
     foreach(script ${SCULPTFORGE_PERF_TESTS})
@@ -2211,6 +2228,60 @@ if(SCULPTFORGE_BUILD_TESTS)
         add_test(NAME ui_store_welcome_gate_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/welcome_gate_ipad.sfui
                  --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_welcome_gate_${sz})
         set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      endforeach()
+    endif()
+    # A crash's autosave behind a closed gate (cto 12-13): the Welcome back card works (iPad and phone, by finger), and the real
+    # app keeps the autosave and goes on offering it across quits (tests/store_build/check_recovery_under_gate.py).
+    if(SCULPTFORGE_STORE_BILLING)
+      foreach(flow recover_under_gate recover_later_then_member)
+        foreach(sz 2752x2064 1640x2360 1080x2424 2424x1080)
+          add_test(NAME ui_store_${flow}_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/${flow}.sfui
+                   --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_${flow}_${sz})
+          set_tests_properties(ui_store_${flow}_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+        endforeach()
+      endforeach()
+      foreach(flow recover_card_closed recover_then_lapse)
+        foreach(sz 2752x2064 1080x2424)
+          add_test(NAME ui_store_${flow}_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/${flow}.sfui
+                   --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_${flow}_${sz})
+          set_tests_properties(ui_store_${flow}_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+        endforeach()
+      endforeach()
+      add_test(NAME ui_store_recover_later_small_1600x720 COMMAND sculptforge --ui-test
+               ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/recover_later_small.sfui --size 1600x720
+               --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_recover_later_small_1600x720)
+      set_tests_properties(ui_store_recover_later_small_1600x720 PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      # Nothing on the membership screen is cut off, in any language, at real phone and iPad sizes: "W H density%" (cto 12-13).
+      foreach(device "720 1600 200" "720 1280 200" "1080 2340 300" "1080 2400 300" "1080 2424 262" "1600 720 200" "2424 1080 262"
+                     "1488 2266 200" "2266 1488 200" "1640 2360 200" "2064 2752 200" "2752 2064 200")
+        separate_arguments(device)
+        list(GET device 0 w)
+        list(GET device 1 h)
+        list(GET device 2 density)
+        add_test(NAME ui_store_gate_fit_${w}x${h} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_fit.py
+                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_fit_${w}x${h} ${w} ${h} ${density})
+        set_tests_properties(ui_store_gate_fit_${w}x${h} PROPERTIES LABELS ui TIMEOUT 600)
+      endforeach()
+      if(UNIX AND NOT APPLE)
+        add_test(NAME ui_store_recovery_survives COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_recovery_under_gate.py
+                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_recovery_survives)
+        set_tests_properties(ui_store_recovery_survives PROPERTIES LABELS ui TIMEOUT 300)
+      endif()
+    endif()
+    # Behind a closed gate a phone or iPad still saves and exports, through the Save name sheet its own buttons ask
+    # (tests/store_build/check_gate_save.py): a store build, and the members' build (sign-in, no store: the same screen).
+    if(SCULPTFORGE_STORE_BILLING OR SCULPTFORGE_MEMBER_SIGNIN)
+      set(_sf_kind "")
+      if(NOT SCULPTFORGE_STORE_BILLING)
+        set(_sf_kind signin)
+      endif()
+      foreach(device "1080x2424 263" "720x1600 200" "2752x2064 200" "1640x2360 200")
+        string(REGEX MATCH "^([0-9]+)x([0-9]+) ([0-9]+)$" _ "${device}")
+        add_test(NAME ui_store_gate_save_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_save.py $<TARGET_FILE:sculptforge>
+                 ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_save_${CMAKE_MATCH_1}x${CMAKE_MATCH_2}
+                 ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3} ${_sf_kind})
+        set_tests_properties(ui_store_gate_save_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} PROPERTIES LABELS ui TIMEOUT 600)
       endforeach()
     endif()
     # A store build's quick tour closes on the free trial, not the website's membership (tests/ui/store/quick_tour_trial.sfui).
@@ -2389,6 +2460,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-use notice for online AI services (tests/ui/ai_consent.sfui, 100% and 200% inside).
     sculptforge_ui_test(ai_consent_1440 ai_consent --size 1440x900)
     sculptforge_ui_test(ai_consent_2880 ai_consent --size 2880x1800) # its 200% shots: 1440 px of UI
+    # Generate 3D's first run with a paid service: key on paste, one confirm, the Part lands, undo (tests/ui/generate_first_run*.sfui).
+    sculptforge_ui_test(generate_first_run_1440 generate_first_run --size 1440x900)
+    sculptforge_ui_test(generate_first_run_2880 generate_first_run --size 2880x1800)
+    sculptforge_ui_test(generate_first_run_tablet_landscape generate_first_run_tablet --size 1366x1024)
+    sculptforge_ui_test(generate_first_run_tablet_portrait generate_first_run_tablet --size 1024x1366)
+    sculptforge_ui_test(generate_first_run_phone_390 generate_first_run_phone --size 390x844)
+    sculptforge_ui_test(hint_under_window_phone_1080 hint_under_window_phone --size 1080x2400)
     # The status line after an AI tool replaced the scene fits whole (tests/ui/ai_status_line.sfui).
     sculptforge_ui_test(ai_status_line_1440 ai_status_line --size 1440x900)
     sculptforge_ui_test(ai_status_line_2880 ai_status_line --size 2880x1800)
@@ -2671,6 +2749,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(android_top_bar_phone android_top_bar_phone --size 1080x2400)
     sculptforge_ui_test(android_top_bar_phone_landscape android_top_bar_phone_landscape --size 2400x1080)
     sculptforge_ui_test(android_top_bar_tablet android_top_bar_tablet --size 1600x2560)
+    sculptforge_ui_test(touch_file_menu touch_file_menu --size 1344x2992)
+    sculptforge_ui_test(file_menu_desktop_1440 file_menu_desktop --size 1440x900)
+    sculptforge_ui_test(file_menu_desktop_2880 file_menu_desktop --size 2880x1800)
     # Android screens (touch_display): a 12.1in tablet in landscape and upright, and a phone; Automatic fits, the size row works.
     sculptforge_ui_test(android_ui_scale_2560 android_ui_scale --size 2560x1600)
     sculptforge_ui_test(android_ui_scale_portrait_1600 android_ui_scale_portrait --size 1600x2560)
