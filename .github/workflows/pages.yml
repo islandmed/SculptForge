@@ -120,6 +120,8 @@ jobs:
           if git fetch -q --depth=1 origin jobs-data && git show FETCH_HEAD:jobs.json > "$RUNNER_TEMP/jobs.json"; then
             cp "$RUNNER_TEMP/jobs.json" website/jobs.json
             python3 tools/jobs/fetch.py --render --site website || git checkout -- website/jobs.json website/jobs.html
+            # the translated jobs pages are built from jobs.html: again, now that it has today's roles
+            python3 -I tools/brand/site_i18n.py
           else
             echo "No jobs-data branch yet: main's snapshot"
           fi
@@ -199,6 +201,8 @@ jobs:
           if git fetch -q --depth=1 origin jobs-data && git show FETCH_HEAD:jobs.json > "$RUNNER_TEMP/jobs.json"; then
             cp "$RUNNER_TEMP/jobs.json" website/jobs.json
             python3 tools/jobs/fetch.py --render --site website || git checkout -- website/jobs.json website/jobs.html
+            # the translated jobs pages are built from jobs.html: again, now that it has today's roles
+            python3 -I tools/brand/site_i18n.py
           else
             echo "No jobs-data branch yet: main's snapshot"
           fi
