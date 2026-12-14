@@ -764,6 +764,10 @@ step_bump() {
     fi
     # Note fragments (changes/<branch>.md) into CHANGELOG [Unreleased] and What's New X.Y.Z; the fragments go.
     out=$(python3 tools/release/assemble_notes.py "$BASE" --apply 2>&1) || die "$out" "fix that fragment in changes/, commit, push main"
+    # The notes this bump folded in and deleted, by its own list: named in the commit, so tools/ci/no_revert.py --stale (T0 on the
+    # bump) doesn't read a note main just got as a stale tree. Only these: a note lost some other way is still refused.
+    local folded
+    folded=$(sed -n 's/^\(changes\/.*\.md\): deleted$/\1/p' <<<"$out" | tr '\n' ' ')
     if [ -n "$mr" ]; then
         mkdir -p "$(dirname "$(member_requests_file)")"
         echo $(( mr + $(cat "$(member_requests_file)" 2>/dev/null || echo 0) )) >"$(member_requests_file)"
@@ -867,9 +871,9 @@ PY
         return
     fi
     if [ -n "$PRE" ]; then
-        commit -m "Beta $V: CMake version $BASE $PRE, notes, guide"
+        commit -m "Beta $V: CMake version $BASE $PRE, notes, guide" ${folded:+-m "Removed on purpose: ${folded% }"}
     else
-        commit -m "Release $V: version files, CHANGELOG section, guide"
+        commit -m "Release $V: version files, CHANGELOG section, guide" ${folded:+-m "Removed on purpose: ${folded% }"}
     fi
     if [ -n "$STAGED" ]; then
         ok "version files at $V, guide rebuilt, committed $(git rev-parse --short HEAD) (not pushed: scripts/merge-queue.sh staging HEAD lands it)"

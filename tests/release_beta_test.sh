@@ -245,6 +245,7 @@ t = open(p, encoding="utf-8").read()
 i = t.index("## Version 9.0.0")
 open(p, "w", encoding="utf-8").write(t[:i] + "## Version 9.0.1\n\n```features\ndate: unreleased\ntagline: Built once.\n```\n\n" + t[i:])
 EOF
+sed 's/Promote test/Lost test/; /^highlight:/d' changes/promote-test.md > changes/lost-test.md # (a note the batch loses by mistake, below)
 git add changes docs/guide/whats-new.md && git commit -q -m "9.0.1 notes" && git push -q origin main
 # The merger's batch checkout (detached, main merged in); a stand-in merge queue lands it on staging and main.
 cat > "$S/bin/mq" <<EOF
@@ -255,8 +256,17 @@ git push -q origin "\${@: -1}:refs/heads/staging" "\${@: -1}:refs/heads/main"
 EOF
 chmod +x "$S/bin/mq"
 git switch -q --detach
+notes_main=$(git rev-parse HEAD)
+git rm -q changes/lost-test.md && git commit -q -m "a batch that lost a note"
+lost=$(git rev-parse HEAD)
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= quiet scripts/release.sh 9.0.1 --stage
 staged=$(git rev-parse HEAD)
+# T0's stale_tree on the bump: the note it folded in is named as removed on purpose (from the bump's own list), and only that one
+[ "$(git log -1 --format=%b | grep '^Removed on purpose:')" = "Removed on purpose: changes/promote-test.md" ] || fail "the bump commit names: $(git log -1 --format=%B)"
+python3 tools/ci/no_revert.py --stale "$lost" "$staged" >"$S/out.log" 2>&1 || fail "stale_tree refuses the bump's own deletions: $(cat "$S/out.log")"
+python3 tools/ci/no_revert.py --stale "$notes_main" "$staged" >"$S/out.log" 2>&1 && fail "stale_tree passed a note lost by mistake"
+grep -q 'changes/lost-test.md: deleted' "$S/out.log" || fail "the lost note isn't named: $(cat "$S/out.log")"
+grep -q 'changes/promote-test.md' "$S/out.log" && fail "the folded note is refused too: $(cat "$S/out.log")"
 [ "$(git -C "$S/origin.git" rev-parse staging)" = "$staged" ] || fail "--stage didn't put the bump on staging"
 grep -q "^staging $staged\$" "$S/mq.args" || fail "--stage ran the merge queue as: $(cat "$S/mq.args")"
 grep -q '^## \[9.0.1\]' CHANGELOG.md || fail "--stage: no CHANGELOG [9.0.1] in the staged commit"
