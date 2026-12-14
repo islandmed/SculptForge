@@ -1994,9 +1994,6 @@ void DynamicTopology::relaxPass() {
         }
         if (!in) continue;
         if (featureEdges(v, other) != 0) continue;
-        // Not on a sharp edge: sliding in the averaged tangent plane takes the vertex off both faces, on a thin wall through
-        // the other side (#244). (Refine only slides on the surface itself.)
-        if (keepSharp && !refineOnly && !guardOff("crease") && !facesWithin(v, faceNormalAt(v), kSharpCos)) continue;
         ring(v, r);
         if (r.size() < 3) continue;
         glm::vec3 avg(0.0f);

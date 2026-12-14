@@ -177,7 +177,7 @@ public:
     // Most triangles a collapse may join at one vertex: twice that, so two mid-valence neighbours (11 or 12 each) can merge into 18-20
     // where a knot of them comes apart. Still a few dozen, not the thousands #244's hub walked every dab (head trajectories: max fan 15).
     static constexpr size_t kMaxCollapseValence = 2 * kMaxValence;
-    // Sharp edges are kept: no curved midpoint at or beside one, no sliding off it. A sharp edge is where a face is more than 40
+    // Sharp edges are kept: no curved midpoint at or beside one. A sharp edge is where a face is more than 40
     // degrees off the vertex normal (a box edge is 45, an icosahedron's vertex 37). Off for Tendril: it pulls a thin round horn,
     // whose few sides look like sharp edges and must be curved round.
     bool keepSharp = true;
