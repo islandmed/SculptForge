@@ -12,8 +12,8 @@ The clay bust melting into an anvil, on its dark rounded tile. It is who we are:
 |---|---|
 | Site header/footer brand: the wordmark (cube + SCULPT FORGE; 32 px, 24 px in the footer; cube only on very narrow bars) | `website/img/logo-wordmark-dark.svg`, `logo-cube.svg` (`class="brand-wordmark"`/`brand-cube`, pages and `tools/guide/build_site.py`); light/press copies in `website/press/` |
 | README hero | `website/img/bust-256.png` |
-| Social previews (site, GitHub) | `website/img/social-preview.png`, `docs/images/social-preview.png` |
-| GitHub org avatar, Discord bot avatar and server icon (uploaded by hand) | `make_icons.py --discord DIR`: `github-avatar-500.png`, `discord-bot-avatar-512.png`, `discord-server-icon-512.png` |
+| Social profiles, banners and link previews (site, GitHub) | **the lion** (owner 12-13), not the bust: `website/img/social-preview.png`, `website/img/github-social-preview.png` (both made by hand) |
+| Profile pictures (social accounts, Discord bot and server, GitHub org; uploaded by hand) | **the lion head** (owner 12-13), not the bust |
 | Splash/About, What's New, support card in the app (`brand::bust`) | `assets/branding/bust/bust-256.png` |
 | Site What's New cards, press kit | `website/img/bust-256.png`, `bust-512.png`, `website/press/sculptforge-bust-1024.png` |
 

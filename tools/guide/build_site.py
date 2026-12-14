@@ -1117,7 +1117,7 @@ def page_html(page: Page, index: Page, chapters, position: int) -> str:
   <meta property="og:type" content="article">
   <meta property="og:title" content="{html.escape(title)}">
   <meta property="og:description" content="{desc}">
-  <meta property="og:image" content="{SITE}img/social-preview.png?v=5">
+  <meta property="og:image" content="{SITE}img/social-preview.png?v=6">
   <meta property="og:url" content="{url}">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
