@@ -8109,6 +8109,14 @@ constexpr Entry kKorean[] = {
      "화면에서의 브러시 크기. Ctrl+클릭하여 입력."},
     {"What you change here is kept for this brush.",
      "여기서 변경한 내용은 이 브러시에 유지됩니다."},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "브러시 설정이 저장되지 않았습니다: 파일을 쓸 수 없거나 읽을 수 없는 파일을 복사하지 못했습니다"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "브러시 설정 파일을 읽지 못했습니다: 파일 옆에 복사본이 보관되어 있습니다 (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "크기는 모든 브러시에서 공유됩니다. 여기의 다른 변경 사항은 이 브러시에 유지됩니다."},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "크기와 강도는 모든 브러시에서 공유됩니다. 여기의 다른 변경 사항은 이 브러시에 유지됩니다."},
 };
 
 } // namespace

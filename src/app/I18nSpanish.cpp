@@ -8249,6 +8249,14 @@ constexpr Entry kSpanish[] = {
      "El tamaño del pincel en pantalla. Ctrl+clic para escribir."},
     {"What you change here is kept for this brush.",
      "Lo que cambies aquí se guarda para este pincel."},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "Ajustes de pincel no guardados: no se pudo escribir el archivo o no se pudo copiar uno ilegible"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "No se pudo leer tu archivo de ajustes de pincel: se conserva una copia junto a él (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "Tamaño se comparte entre todos los pinceles. Los demás cambios aquí se conservan para este pincel."},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "Tamaño e Intensidad se comparten entre todos los pinceles. Los demás cambios aquí se conservan para este pincel."},
 };
 
 } // namespace

@@ -4272,7 +4272,7 @@ private:
     void drawAlphaPool();               // the Alpha palette's Pool row (PanelBrushes.cpp)
     std::string brushSettingsPath() const;
     void loadBrushSettings();
-    void writeBrushSettings();
+    bool writeBrushSettings(); // false: it put something in the status line (trouble with the file)
     bool brushRestorable() const;
     bool brushValuesDirty_ = false; // an edit in drawBrushValues waits to be written (once the control is let go)
     std::string restoreAsk_;        // the brush key Restore factory settings is asking about

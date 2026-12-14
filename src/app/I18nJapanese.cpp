@@ -8976,6 +8976,14 @@ constexpr Entry kJapanese[] = {
      "画面上でのブラシのサイズ。Ctrl+クリックで直接入力。"},
     {"What you change here is kept for this brush.",
      "ここでの変更はこのブラシに保存されます。"},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "ブラシ設定は保存されませんでした：ファイルを書き込めなかったか、読み込めないファイルをコピーできませんでした"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "ブラシ設定ファイルを読み込めませんでした：同じ場所にコピーを残しています (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "サイズはすべてのブラシで共有されます。ここでのその他の変更はこのブラシに保持されます。"},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "サイズと強度はすべてのブラシで共有されます。ここでのその他の変更はこのブラシに保持されます。"},
 };
 
 } // namespace

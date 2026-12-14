@@ -7755,6 +7755,14 @@ constexpr Entry kSimplifiedChinese[] = {
      "笔刷在屏幕上的大小。Ctrl+点击可输入。"},
     {"What you change here is kept for this brush.",
      "你在此处的更改会为此笔刷保留。"},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "笔刷设置未保存：无法写入文件，或未能复制不可读的文件"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "无法读取您的笔刷设置文件：已在其旁保留副本 (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "大小由所有笔刷共享。此处的其他更改会为此笔刷保留。"},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "大小和强度由所有笔刷共享。此处的其他更改会为此笔刷保留。"},
 };
 
 } // namespace

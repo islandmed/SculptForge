@@ -5442,6 +5442,14 @@ constexpr Entry kItalian[] = {
      "La dimensione del pennello sullo schermo. Ctrl+clic per digitare."},
     {"What you change here is kept for this brush.",
      "Ciò che modifichi qui viene mantenuto per questo pennello."},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "Impostazioni dei pennelli non salvate: non è stato possibile scrivere il file o copiare un file illeggibile"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "Non è stato possibile leggere il tuo file delle impostazioni dei pennelli: una copia viene conservata accanto ad esso (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "Dimensione è condivisa da tutti i pennelli. Le altre modifiche qui vengono mantenute per questo pennello."},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "Dimensione e Intensità sono condivise da tutti i pennelli. Le altre modifiche qui vengono mantenute per questo pennello."},
 };
 
 } // namespace

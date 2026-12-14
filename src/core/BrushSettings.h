@@ -18,6 +18,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 
 namespace sf {
 
@@ -81,7 +82,8 @@ public:
     // Reset Brush to Default: forgets `key`'s session and saved values; returns the shipped ones.
     BrushToolSettings reset(const std::string& key);
     // An edit in a built-in brush's settings (Brush Lab, Brush palette): keeps just the fields it changed for `key`
-    // (call save(path) to write the file). False when it changed nothing.
+    // (call save(path) to write the file). False when it changed nothing. With shareSizeIntensity, Size and Intensity
+    // are every brush's, so they are not kept for this one.
     bool keepChanges(const std::string& key, const BrushToolSettings& before, const BrushToolSettings& after);
     // What is kept for `key` differs from the shipped values (the brush's M).
     bool modified(const std::string& key) const;
@@ -99,13 +101,18 @@ public:
 
     Json toJson() const; // the saved settings and shareSizeIntensity (the session's values are not written)
     void applyJson(const Json& j);
-    bool save(const std::string& path, std::string& error) const;
+    // A file load() could not read holds settings that are not in this store: save() first copies it to
+    // <path>.bad (.bad2, ... : no copy is ever overwritten), and writes nothing when that copy fails.
+    bool save(const std::string& path, std::string& error);
     bool load(const std::string& path, std::string& error); // a missing file is no error (nothing saved yet)
+    // The copy the last save() made of an unreadable file, once ("" when it made none).
+    std::string takeKeptCopy() { return std::exchange(keptCopy_, {}); }
 
 private:
     std::map<std::string, BrushToolSettings> session_, saved_;
     BrushToolSettings lastSolid_; // the live values the last brush other than Smooth left
     bool hasLastSolid_ = false;
+    std::string unreadable_, keptCopy_; // the path load() could not read; the copy made of it
 };
 
 } // namespace sf

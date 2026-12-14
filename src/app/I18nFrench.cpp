@@ -9208,6 +9208,14 @@ constexpr Entry kFrench[] = {
      "Taille de la brosse à l'écran. Ctrl+clic pour saisir."},
     {"What you change here is kept for this brush.",
      "Ce que vous modifiez ici est conservé pour cette brosse."},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "Paramètres de pinceau non enregistrés : le fichier n'a pas pu être écrit, ou un fichier illisible n'a pas pu être copié"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "Votre fichier de paramètres de pinceau n'a pas pu être lu : une copie est conservée à côté (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "Taille est partagée par tous les pinceaux. Les autres modifications ici sont conservées pour ce pinceau."},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "Taille et Intensité sont partagées par tous les pinceaux. Les autres modifications ici sont conservées pour ce pinceau."},
 };
 
 } // namespace

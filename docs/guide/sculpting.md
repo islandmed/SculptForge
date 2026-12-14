@@ -189,6 +189,11 @@ switches and auto-masking. (In **Sculpt > Brush** the last three are the palette
 - A brush whose kept values differ from the factory ones carries an **M** on its thumbnail.
 - **Restore factory settings** puts that one brush back to the values SculptForge ships with. It asks first.
 
+With **Share size and intensity across brushes** on, Size and Intensity stay shared and are not kept per brush.
+
+If the settings file (`brush-settings.json`) cannot be read, for example after a hand edit, SculptForge starts
+with the factory values and keeps a copy of the file beside it (`brush-settings.json.bad`) before writing a new one.
+
 Custom brushes keep their [recipe editor](brush-lab.md#tune-a-brush-with-sliders) instead, and the Quad Remesh
 Guides and Face Group brushes have no settings section.
 

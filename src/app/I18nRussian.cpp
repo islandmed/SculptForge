@@ -8962,6 +8962,14 @@ constexpr Entry kRussian[] = {
      "Размер кисти на экране. Ctrl+клик для ввода."},
     {"What you change here is kept for this brush.",
      "Всё, что вы здесь измените, сохраняется для этой кисти."},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "Настройки кистей не сохранены: не удалось записать файл или скопировать нечитаемый файл"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "Не удалось прочитать ваш файл настроек кистей: его копия сохранена рядом (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "Размер общий для всех кистей. Остальные изменения здесь сохраняются для этой кисти."},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "Размер и Интенсивность общие для всех кистей. Остальные изменения здесь сохраняются для этой кисти."},
 };
 
 } // namespace

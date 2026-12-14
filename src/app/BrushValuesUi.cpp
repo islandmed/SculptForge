@@ -58,11 +58,22 @@ std::string App::brushValuesTitle() const {
     return s;
 }
 
-void App::writeBrushSettings() {
+bool App::writeBrushSettings() {
     brushValuesDirty_ = false;
     std::string err;
-    if (const std::string path = brushSettingsPath(); brushSettingsOn_ && !path.empty() && !brushSettings_.save(path, err))
-        status_ = err;
+    const std::string path = brushSettingsPath();
+    if (!brushSettingsOn_ || path.empty()) return true;
+    if (!brushSettings_.save(path, err)) {
+        SDL_Log("Brush settings: %s", err.c_str());
+        status_ = tr("Brush settings not saved: the file could not be written, or an unreadable one not copied");
+        return false;
+    }
+    if (const std::string copy = brushSettings_.takeKeptCopy(); !copy.empty()) {
+        SDL_Log("Brush settings: the unreadable file is kept as %s", copy.c_str());
+        status_ = tr("Your brush settings file could not be read: a copy of it is kept beside it (.bad)");
+        return false;
+    }
+    return true;
 }
 
 void App::drawBrushValues(const char* scope) {
@@ -92,7 +103,10 @@ void App::drawBrushValues(const char* scope) {
                      "Puts this brush, and only this one, back to the values SculptForge ships with. It asks first.", where);
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("%s", tr("What you change here is kept for this brush."));
+    ImGui::TextWrapped("%s", !brushSettings_.shareSizeIntensity
+                                 ? tr("What you change here is kept for this brush.")
+                             : smooth ? tr("Size is shared by all brushes. Other changes here are kept for this brush.")
+                                      : tr("Size and Intensity are shared by all brushes. Other changes here are kept for this brush."));
     ImGui::PopStyleColor();
 
     const BrushToolSettings before = liveBrushSettings();

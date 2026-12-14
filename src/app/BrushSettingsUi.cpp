@@ -405,11 +405,8 @@ void App::saveBrushSettings() {
         saveBrushEdits(doc_.activeBrush);
         watchActiveBrush(); // (saved now: the autosave has nothing left to do)
     }
-    std::string err;
-    const std::string path = brushSettingsPath();
-    if (!brushSettingsOn_ || path.empty()) status_ = "Brush settings kept for this session";
-    else if (!brushSettings_.save(path, err)) status_ = err;
-    else status_ = "Saved this brush's settings: it starts with them from now on";
+    if (!brushSettingsOn_ || brushSettingsPath().empty()) status_ = "Brush settings kept for this session";
+    else if (writeBrushSettings()) status_ = "Saved this brush's settings: it starts with them from now on";
 }
 
 void App::resetBrushSettings() {
@@ -424,13 +421,12 @@ void App::resetBrushSettings() {
     if (smooth) smoothStrength_ = BrushToolSettings().strength;
     if (brushCurves_.erase(brushSettingsKey_)) brushCurvesChanged(); // (its pressure curve: linear again)
     status_ = "Brush reset to its default settings";
-    if (wasSaved) writeBrushSettings(); // (a write error replaces the status)
+    if (wasSaved) writeBrushSettings(); // (trouble with the file replaces the status)
 }
 
 void App::setShareBrushSize(bool on) {
     brushSettings_.shareSizeIntensity = on;
-    std::string err;
-    if (brushSettingsOn_ && !brushSettingsPath().empty() && !brushSettings_.save(brushSettingsPath(), err)) status_ = err;
+    writeBrushSettings();
 }
 
 } // namespace sf

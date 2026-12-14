@@ -225,7 +225,9 @@ BrushToolSettings BrushSettingsStore::reset(const std::string& key) {
 }
 
 bool BrushSettingsStore::keepChanges(const std::string& key, const BrushToolSettings& before,
-                                     const BrushToolSettings& after) {
+                                     const BrushToolSettings& edited) {
+    BrushToolSettings after = edited;
+    if (shareSizeIntensity) after.radiusPx = before.radiusPx, after.strength = before.strength;
     if (before == after) return false;
     auto it = saved_.find(key);
     if (it == saved_.end()) it = saved_.emplace(key, shipped(key)).first;
@@ -295,9 +297,24 @@ void BrushSettingsStore::applyJson(const Json& j) {
     }
 }
 
-bool BrushSettingsStore::save(const std::string& path, std::string& error) const {
+bool BrushSettingsStore::save(const std::string& path, std::string& error) {
     std::error_code ec;
     std::filesystem::create_directories(utf8Path(path).parent_path(), ec);
+    if (path == unreadable_ && std::filesystem::exists(utf8Path(path), ec)) {
+        std::string copy;
+        for (int n = 1; n < 100 && copy.empty(); ++n) {
+            const std::string to = path + ".bad" + (n > 1 ? std::to_string(n) : std::string());
+            if (std::filesystem::exists(utf8Path(to), ec)) continue;
+            if (!std::filesystem::copy_file(utf8Path(path), utf8Path(to), ec)) break;
+            copy = to;
+        }
+        if (copy.empty()) {
+            error = "Cannot keep a copy of " + path + ", so it is not written";
+            return false;
+        }
+        keptCopy_ = std::move(copy);
+    }
+    if (path == unreadable_) unreadable_.clear();
     const std::string tmp = path + ".tmp";
     {
         std::ofstream f(utf8Path(tmp), std::ios::binary);
@@ -311,11 +328,13 @@ bool BrushSettingsStore::save(const std::string& path, std::string& error) const
 
 bool BrushSettingsStore::load(const std::string& path, std::string& error) {
     std::ifstream f(utf8Path(path), std::ios::binary);
-    if (!f) return true; // nothing saved yet
+    std::error_code ec;
+    if (!f && !std::filesystem::exists(utf8Path(path), ec)) return true; // nothing saved yet
     const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     Json j;
-    if (!Json::parse(text, j, error)) {
-        error = path + ": " + error;
+    if (!f || !Json::parse(text, j, error) || !j["brushes"].isObject()) {
+        error = path + ": " + (error.empty() ? std::string("not a brush settings file") : error);
+        unreadable_ = path;
         return false;
     }
     applyJson(j);

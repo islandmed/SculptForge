@@ -9088,6 +9088,14 @@ constexpr Entry kGerman[] = {
      "Die Größe des Pinsels auf dem Bildschirm. Strg+Klick zum Eingeben."},
     {"What you change here is kept for this brush.",
      "Was Sie hier ändern, wird für diesen Pinsel beibehalten."},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "Pinseleinstellungen nicht gespeichert: Die Datei konnte nicht geschrieben oder eine unlesbare Datei nicht kopiert werden"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "Ihre Datei mit den Pinseleinstellungen konnte nicht gelesen werden: Eine Kopie davon wird daneben aufbewahrt (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "Größe wird von allen Pinseln geteilt. Andere Änderungen hier werden für diesen Pinsel beibehalten."},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "Größe und Intensität werden von allen Pinseln geteilt. Andere Änderungen hier werden für diesen Pinsel beibehalten."},
 };
 
 } // namespace

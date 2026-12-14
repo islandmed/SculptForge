@@ -7754,6 +7754,14 @@ constexpr Entry kTraditionalChinese[] = {
      "筆刷在螢幕上的大小。Ctrl+點擊即可輸入。"},
     {"What you change here is kept for this brush.",
      "你在此處的變更會為此筆刷保留。"},
+    {"Brush settings not saved: the file could not be written, or an unreadable one not copied",
+     "筆刷設定未儲存：無法寫入檔案，或未能複製不可讀取的檔案"},
+    {"Your brush settings file could not be read: a copy of it is kept beside it (.bad)",
+     "無法讀取您的筆刷設定檔案：已在其旁保留複本 (.bad)"},
+    {"Size is shared by all brushes. Other changes here are kept for this brush.",
+     "大小由所有筆刷共用。此處的其他變更會為此筆刷保留。"},
+    {"Size and Intensity are shared by all brushes. Other changes here are kept for this brush.",
+     "大小與強度由所有筆刷共用。此處的其他變更會為此筆刷保留。"},
 };
 
 } // namespace

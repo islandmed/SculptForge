@@ -14,6 +14,8 @@
 
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 
 using namespace sf;
 
@@ -646,4 +648,62 @@ TEST(brush_settings_every_brush_keeps_everyday_values_over_its_factory_ones) {
         CHECK(loaded.savedFor(key, got));
         CHECK(got == everyday);
     }
+}
+
+// A file that cannot be read (a hand edit, a damaged file) is copied beside itself before anything is written over it,
+// and no copy is ever overwritten.
+TEST(brush_settings_unreadable_file_is_copied_before_the_first_write) {
+    const std::string path = tempPath("sf_brush_settings_damaged_test.json");
+    const std::string clay = brushSettingsKey("Clay"), damaged = "{\"brushes\": {\"builtin:Clay\": {\"focal_shift\": 0.5";
+    auto read = [](const std::string& p) {
+        std::ifstream f(p, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    auto write = [](const std::string& p, const std::string& text) { std::ofstream(p, std::ios::binary) << text; };
+    for (const char* tail : {"", ".bad", ".bad2"}) std::remove((path + tail).c_str());
+    for (const std::string& bytes : {damaged, std::string("[1, 2]")}) {
+        write(path, bytes);
+        BrushSettingsStore store;
+        std::string err;
+        CHECK(!store.load(path, err) && !err.empty());
+        BrushToolSettings before = BrushSettingsStore::shipped(clay), after = before;
+        after.focal = 0.25f;
+        CHECK(store.keepChanges(clay, before, after));
+        CHECK(store.save(path, err));
+        const std::string copy = store.takeKeptCopy();
+        CHECK(read(copy) == bytes);
+        CHECK(store.takeKeptCopy().empty());
+        CHECK(store.save(path, err)); // (the file is readable now: no second copy)
+        CHECK(store.takeKeptCopy().empty());
+    }
+    CHECK(read(path + ".bad") == damaged); // the first copy is still the first file
+    CHECK(read(path + ".bad2") == "[1, 2]");
+
+    // No copy to be had: nothing is written.
+    write(path, damaged);
+    for (int n = 3; n < 100; ++n) write(path + ".bad" + std::to_string(n), "taken");
+    BrushSettingsStore store;
+    std::string err;
+    CHECK(!store.load(path, err));
+    err.clear();
+    CHECK(!store.save(path, err) && !err.empty());
+    CHECK(read(path) == damaged);
+    for (int n = 1; n < 100; ++n) std::remove((path + ".bad" + (n > 1 ? std::to_string(n) : std::string())).c_str());
+    std::remove(path.c_str());
+}
+
+TEST(brush_settings_shared_size_and_intensity_are_not_kept_per_brush) {
+    const std::string clay = brushSettingsKey("Clay");
+    BrushSettingsStore store;
+    store.shareSizeIntensity = true;
+    BrushToolSettings before = BrushSettingsStore::shipped(clay), after = before;
+    after.radiusPx = 123.0f;
+    after.strength = 0.9f;
+    CHECK(!store.keepChanges(clay, before, after));
+    CHECK(!store.modified(clay));
+    after.focal = 0.5f;
+    CHECK(store.keepChanges(clay, before, after));
+    BrushToolSettings kept;
+    CHECK(store.savedFor(clay, kept));
+    CHECK(kept.focal == 0.5f && kept.radiusPx == before.radiusPx && kept.strength == before.strength);
 }
