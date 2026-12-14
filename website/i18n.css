@@ -1,0 +1,56 @@
+/* The language menu (header), the language row (footer) and the type rules of the translated pages (website/<lang>/). */
+.lang-menu { position: relative; flex: none; }
+.lang-menu summary { display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; user-select: none;
+                     height: 34px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px;
+                     color: var(--text); font-size: 0.9rem; font-weight: 600; white-space: nowrap; }
+.lang-menu summary::-webkit-details-marker { display: none; }
+.lang-menu summary:hover, .lang-menu[open] summary { border-color: var(--accent); }
+.lang-menu summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lang-menu summary svg { flex: none; }
+.lang-menu .lang-code { display: none; }
+.lang-menu:not([open]) ul { display: none; } /* Chromium still boxes a closed list, off a phone screen */
+.lang-menu ul { position: absolute; right: 0; top: calc(100% + 15px); z-index: 20; min-width: 220px; margin: 0; padding: 8px;
+                list-style: none; max-height: calc(100vh - 80px); overflow-y: auto; background: var(--bg);
+                border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); }
+.nav .lang-menu ul a { display: block; padding: 9px 12px; border-radius: 10px; color: var(--text); font-size: 1rem; }
+.nav .lang-menu ul a:hover, .nav .lang-menu ul a:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--accent); text-decoration: none; }
+.nav .lang-menu ul a[aria-current="true"] { color: var(--accent); }
+@media (max-width: 1100px) {
+  .lang-menu .lang-name { display: none; }
+  .lang-menu .lang-code { display: inline; }
+}
+@media (max-width: 620px) {
+  /* Under the whole bar, edge to edge: a panel hung from the button would leave the screen. */
+  .lang-menu { position: static; }
+  .lang-menu summary { padding: 0 8px; gap: 4px; }
+  .lang-menu ul { left: 16px; right: 16px; top: 100%; }
+}
+@media (max-width: 400px) {
+  /* The bar holds one more button: the two beside it give up padding so nothing touches. */
+  header.nav nav { gap: 6px; }
+  header.nav nav a.nav-support, header.nav nav a.nav-dl { padding: 6px 9px; font-size: 0.82rem; }
+}
+@media (max-width: 380px) { .lang-menu summary svg { display: none; } }
+.lang-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 18px; border-top: 1px solid var(--border); }
+.footer .lang-row a { color: var(--muted); font-size: 0.9rem; padding: 2px 0; }
+.footer .lang-row a[aria-current="true"] { color: var(--text); font-weight: 600; }
+
+/* Translated pages: longer words than English, and CJK type. */
+html[data-root] :is(h1, h2, h3) { overflow-wrap: break-word; text-wrap: balance; }
+html[data-root]:not(:lang(ja)):not(:lang(zh)):not(:lang(ko)) :is(h1, h2, h3) { hyphens: auto; }
+html:lang(ja) body { font-family: "Inter", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic UI", Meiryo, system-ui, sans-serif; line-break: strict; }
+html:lang(ko) body { font-family: "Inter", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+html:lang(zh-Hans) body { font-family: "Inter", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif; line-break: strict; }
+html:lang(zh-Hant) body { font-family: "Inter", "PingFang TC", "Noto Sans CJK TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; line-break: strict; }
+/* Japanese breaks headings between phrases where the browser can. */
+html:lang(ja) :is(h1, h2, h3) { word-break: auto-phrase; }
+/* The hero headline is sized for "Sculpt free.": other languages are longer and must break between words only. */
+@media (min-width: 621px) { html[data-root] .hero.ha-hero h1, html[data-root] .ha-hero h1 { font-size: clamp(2.8rem, 6.4vw, 5.4rem); } }
+html[data-root] .ha-hero h1 { overflow-wrap: normal; hyphens: manual; }
+html:lang(ja) .ha-hero h1, html:lang(zh) .ha-hero h1, html:lang(ko) .ha-hero h1 { line-height: 1.12; letter-spacing: 0; }
+/* Membership cards: a long word ("Индивидуальный") must not widen its column past the screen. */
+html[data-root] .tiers > .tier { min-width: 0; overflow-wrap: break-word; }
+html[data-root] .tier p.price:not(:has(.now)) { font-size: clamp(1.7rem, 7vw, 2.4rem); line-height: 1.1; hyphens: auto; }
+/* The photo credit: never one character alone on the last line. */
+html[data-root] .ha-hero figcaption { text-wrap: balance; }
+html[data-root]:lang(ja) .ha-hero figcaption { word-break: auto-phrase; }
