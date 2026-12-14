@@ -91,7 +91,7 @@ void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
 
 } // namespace
 
-bool App::interactive() const { return options_.renderPath.empty() && options_.recordPath.empty() && !demo_; }
+bool App::interactive() const { return projectTest_ || (options_.renderPath.empty() && options_.recordPath.empty() && !demo_); }
 
 // The Windows installer's "Check for updates once a day" box (bin/installer.json next to the program, written by the
 // installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between.
@@ -1159,6 +1159,10 @@ void App::drawProjectPopups() {
     }
     drawUpdateBanner();
     drawRecoveryCard(center);
+    // The offer is settled (restored, or Start fresh) and the gate is open: the hold ends. From here the autosave is this
+    // session's own, also if the gate closes later, so a membership that lapses mid-session still saves the newest edits.
+    if (recoveryHeld_ && !storeGateBlocking() && !offerRestore_ && !restoreQuietly_ && !recoveryLater_ && !recoveryCardUp_)
+        recoveryHeld_ = false;
 }
 
 // --- Update check ---

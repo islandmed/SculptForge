@@ -20,6 +20,7 @@
 
 #include <IconsLucide.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <SDL3/SDL.h>
 
@@ -134,11 +135,21 @@ void App::showRecoveryCardForTest() {
     recoveryOpenRequested_ = true;
 }
 
+bool App::recoveryCardShowing() const {
+    return recoveryOpenRequested_ || (recoveryCardUp_ && ImGui::IsPopupOpen(ImGuiID(recoveryPopupId_), 0));
+}
+
 void App::drawRecoveryCard(const ImVec2& /*center*/) {
     if (recoveryOpenRequested_) {
         recoveryOpenRequested_ = false;
         recoveryCardUp_ = true;
         ImGui::OpenPopup(kRecoveryPopup);
+        recoveryPopupId_ = ImGui::GetID(kRecoveryPopup); // (the gate asks from another place in the frame)
+    } else if (recoveryCardUp_ && !ImGui::IsPopupOpen(kRecoveryPopup)) {
+        // Another pop-up took the card's place, or every pop-up was closed, before a button was pressed: not an answer.
+        recoveryCardUp_ = false;
+        recoveryLater_ = storeGateBlocking(); // (a closed gate comes back with its button to the card)
+        closeRecoveryCard();
     }
     const float s = uiScale_;
     // A finger screen: the screen inside its safe area (an upright phone has a narrow 3D view between its shelves).

@@ -207,6 +207,7 @@ bool buy(bool yearly) {
 void manage() {}
 std::string state() {
     std::lock_guard<std::mutex> lock(mu);
+    if (std::getenv("SF_STORE_FAKE_LAPSED")) member = false; // (the membership ran out while the app was open)
     std::string s = "sfstore 1\nbilling=ready\nprice.monthly=US$4.99\nprice.yearly=US$47.99\nflow=";
     s += flow;
     s += "\n";

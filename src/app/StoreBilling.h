@@ -19,6 +19,7 @@ namespace sf::storebilling {
 bool enabled();
 // A members-only build (CMake SCULPTFORGE_STORE_GATE): the gate (core/StoreMembership.h) decides who sculpts.
 bool gateOn();
+// The desktop stand-in only (tests): SF_STORE_FAKE_LAPSED, set while running, takes the membership away.
 // The desktop stand-in only (tests, screenshots): this device "had" a membership that has ended (SF_STORE_FAKE_ENDED).
 bool fakeEnded();
 void start();

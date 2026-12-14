@@ -2681,6 +2681,7 @@ private:
     std::vector<std::string> phoneCaptures_; // folders received this session, newest last
     // Projects, unsaved-changes safety, recent files and autosave (PanelProject.cpp).
     bool interactive() const; // false for --render, --record and demos: never prompt
+    bool projectTest_ = false; // a UI test runs the app's own background, tick or quit path (UiTest.cpp app_tick and others)
     void initProject();       // end of init(): recent files, autosave restore offer
     void finishProject();     // clean exit: marks the session closed normally
     void tickProject(float dt);
@@ -2726,9 +2727,11 @@ private:
     // A members-only store build whose gate is closed after a crash: the card stands in front of the gate screen, "Later"
     // takes Start fresh's place, and the autosave is neither deleted nor written over until the gate opens.
     bool recoveryHeld_ = false;   // this start found an earlier session's autosave to give back
+    unsigned recoveryPopupId_ = 0; // the card's pop-up (ImGuiID), to see whether it is still open
     bool recoveryCardUp_ = false; // the card is on screen: the gate screen waits behind it
     bool recoveryLater_ = false;  // "Later": the card comes back when the gate opens, or from the gate screen's button
     bool autosaveHeld() const { return recoveryHeld_ && storeGateBlocking(); }
+    bool recoveryCardShowing() const; // open, or opening this frame
     void openRecoveryCard(const std::string& autosave);
     void closeRecoveryCard();
     void drawRecoveryCard(const ImVec2& center);

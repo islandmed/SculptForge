@@ -283,7 +283,7 @@ void App::drawStoreMembership() {
 // start), so no other window, menu or tray takes a click; the sculpt stays visible around it, and the app's own input
 // handling gets nothing (storeGateEvent). The file buttons use the system's file dialogs, which a modal doesn't block.
 void App::drawStoreGate() {
-    if (recoveryCardUp_) return; // (the Welcome back card is in front: opening this modal would close it)
+    if (recoveryCardShowing()) return; // (the Welcome back card is in front: opening this modal would close it)
     const char* id = tr("Membership##store.gate");
     if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id); // (again if something closed every pop-up)
     const float s = uiScale_;

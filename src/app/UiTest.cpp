@@ -469,6 +469,9 @@
 //   home_indicator PX | off  the shell keeps PX window px clear at the bottom (the iPad's home indicator; the device reads it itself)
 //   recovery_card            the Welcome back card (after a crash) with made-up details and a picture of the view; its buttons touch no files
 //   crashed                  as a start after a crash: the scene is autosaved, a new sphere replaces it and the card is offered
+//   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
+//   app_foreground           as the app coming back to the front (a store build's decision point)
+//   restore_autosave         opens the autosave file, to see what it holds
 //   safe_area L T R B [GL GR] window px the system covers (camera cut-out, bars, gesture area; GL GR: Android's Back-swipe margins); `safe_area off` clears them
 //   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
 //   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
@@ -1787,6 +1790,11 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "ui_state_hash") return double(std::hash<std::string>{}(app_.uiStateKey()) % 1000000000000ull); // layout + shortcuts + radial menus + panel windows
     if (name == "saved_layout") return app_.hasSavedLayout() ? 1.0 : 0.0;
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
+    if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
+        std::error_code ec;
+        const std::string p = app_.prefDir_ + "clean_exit";
+        return !app_.prefDir_.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
+    }
     if (name == "autosave_file" || name == "autosave_prev_file") { // the project autosave in the settings folder (PanelProject.cpp)
         std::error_code ec;
         const std::string p = app_.prefDir_ + (name == "autosave_file" ? "autosave.sfproj" : "autosave.prev.sfproj");
@@ -3266,7 +3274,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3348,6 +3356,8 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"classic_keys", StepVerb::ClassicKeys},
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
+        {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick},
+        {"app_finish", StepVerb::AppFinish}, {"restore_autosave", StepVerb::RestoreAutosave},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
@@ -5273,6 +5283,29 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.runCommand("new_sphere", {{"subdivisions", 2.0}});
             app_.offerRestore_ = app_.recoveryHeld_ = true;
         });
+        wait(0.6f);
+        break;
+    }
+    case StepVerb::AppBackground:
+    case StepVerb::AppTick:
+    case StepVerb::AppFinish: {
+        run([this, verb = found->second] {
+            app_.projectTest_ = true;
+            if (verb == StepVerb::AppBackground) app_.saveForBackground();
+            else if (verb == StepVerb::AppTick) app_.tickProject(0.0f);
+            else app_.finishProject();
+            app_.projectTest_ = false;
+        });
+        wait(0.3f);
+        break;
+    }
+    case StepVerb::AppForeground: {
+        run([this] { app_.storeForeground(); });
+        wait(1.2f); // (the stand-in answers on the next poll, twice a second)
+        break;
+    }
+    case StepVerb::RestoreAutosave: {
+        run([this] { app_.restoreAutosave(); });
         wait(0.6f);
         break;
     }
