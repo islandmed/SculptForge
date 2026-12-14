@@ -1117,7 +1117,7 @@ def page_html(page: Page, index: Page, chapters, position: int) -> str:
   <meta property="og:type" content="article">
   <meta property="og:title" content="{html.escape(title)}">
   <meta property="og:description" content="{desc}">
-  <meta property="og:image" content="{SITE}img/social-preview.png?v=5">
+  <meta property="og:image" content="{SITE}img/social-preview.png?v=6">
   <meta property="og:url" content="{url}">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
@@ -1345,12 +1345,12 @@ THANKS_SHOWN = 10  # past this, "and N more" (the full list is one click away)
 def founding_thanks_html(fnames: list) -> str:
     if not fnames:
         return '<p class="founding-thanks" hidden></p>'
-    link = lambda t: f'<a href="supporters.html#founding">{t}</a>'
+    link = lambda t: f'<a href="supporters.html#founding" translate="no">{t}</a>'  # names: never translated (site_i18n.py)
     if len(fnames) == 1:
         return f'<p class="founding-thanks">Thank you, {link(html.escape(fnames[0]))}, our first Founding Member.</p>'
     shown = [html.escape(n) for n in fnames[:THANKS_SHOWN]]
     more = len(fnames) - len(shown)
-    text = (", ".join(shown) + f" and {more} more") if more else (", ".join(shown[:-1]) + " and " + shown[-1])
+    text = (", ".join(shown) + f" +{more}") if more else (", ".join(shown[:-1]) + " and " + shown[-1])
     return f'<p class="founding-thanks">Thank you to our first Founding Members: {link(text)}.</p>'
 
 
@@ -1366,10 +1366,29 @@ def write_support_page() -> None:
             SUPPORT_PAGE.write_text(new, encoding="utf-8")
 
 
+def translate_site() -> None:
+    """The deploy's copy of website/<lang>/, from the pages as they are now (a release rewrites the home page after the
+    committed translations were made). A failure keeps the committed ones: it never stops a deploy."""
+    script = ROOT / "tools" / "brand" / "site_i18n.py"
+    if script.exists() and subprocess.run([sys.executable, "-I", str(script)]).returncode:
+        print("warning: tools/brand/site_i18n.py failed: the committed translated pages stay", file=sys.stderr)
+
+
+I18N_BLOCK = re.compile(r"(<!-- i18n-(\w+):start -->)(.*?)(<!-- i18n-\2:end -->)", re.S)
+
+
+def keep_i18n_blocks(page: str, path: pathlib.Path) -> str:
+    """The language links, menu and script between the i18n markers are written by tools/brand/site_i18n.py: a rebuild
+    of a generated page keeps what that script left there."""
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    have = {m.group(2): m.group(3) for m in I18N_BLOCK.finditer(old)}
+    return I18N_BLOCK.sub(lambda m: m.group(1) + have.get(m.group(2), "") + m.group(4), page)
+
+
 def supporters_html() -> str:
     names, fnames = credited_names()
     if names:
-        body = ('<ul class="supporters">\n' + "".join(f"          <li>{html.escape(n)}</li>\n" for n in names)
+        body = ('<ul class="supporters" translate="no">\n' + "".join(f"          <li>{html.escape(n)}</li>\n" for n in names)
                 + "        </ul>")
     else:
         body = '<p class="lede">Be the first: <a href="support.html">become a member</a>.</p>'
@@ -1377,14 +1396,17 @@ def supporters_html() -> str:
     if fnames:  # (parseFoundingMembers in src/app/Support.h: the same names in Help > About)
         founding = ('\n    <section class="section alt" id="founding">\n      <div class="wrap">\n'
                     '        <h2>Founding Members</h2>\n        <p>Founding Members are our first 100 yearly members; the first 25 joined before this rule. With our thanks for good.</p>\n'
-                    '        <ul class="supporters">\n'
+                    '        <ul class="supporters" translate="no">\n'
                     + "".join(f"          <li>{html.escape(n)}</li>\n" for n in fnames)
                     + "        </ul>\n      </div>\n    </section>")
-    return f"""<!doctype html>
+    nav = header_nav("", "supporters.html").replace(
+        '<a class="nav-support"', '<!-- i18n-switch:start --><!-- i18n-switch:end --><a class="nav-support"', 1)
+    page = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start --><!-- i18n-head:end -->
   <title>Members</title>
   <meta name="description" content="The members who keep SculptForge free and open source for everyone.">
   <meta name="color-scheme" content="dark light">
@@ -1402,7 +1424,7 @@ def supporters_html() -> str:
   <header class="nav">
     <div class="wrap nav-inner">
       <a class="brand" href="index.html"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"><img class="brand-cube" src="img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
-{header_nav("", "supporters.html")}
+{nav}
     </div>
   </header>
   <main id="top">
@@ -1429,12 +1451,13 @@ def supporters_html() -> str:
         <a href="https://github.com/islandmed/SculptForge">Source code</a>
 {footer_social("")}
       </div>
-      <p class="fine">Copyright © 2026 The SculptForge contributors.</p>
+      <!-- i18n-footer:start --><!-- i18n-footer:end --><p class="fine">Copyright © 2026 The SculptForge contributors.</p>
     </div>
   </footer>
 </body>
 </html>
 """
+    return keep_i18n_blocks(page, SUPPORTERS_PAGE)
 
 
 def app_credits() -> int:
@@ -1467,6 +1490,7 @@ def main() -> int:
     if args.supporters:
         SUPPORTERS_PAGE.write_text(supporters_html(), encoding="utf-8")
         write_support_page()
+        translate_site()
         return 0
     if args.check and SUPPORTERS_PAGE.exists() and SUPPORTERS_PAGE.read_text(encoding="utf-8") != supporters_html():
         print("website/supporters.html is out of date with website/members-live.json / docs/supporters.txt: run tools/guide/build_site.py",

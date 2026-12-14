@@ -3,6 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/support.html">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/support.html">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/support.html">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/support.html">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/support.html">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/support.html">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/support.html">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/support.html">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/support.html">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/support.html">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/support.html">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/support.html">
+  <link rel="stylesheet" href="i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/support.html"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>Membership</title>
   <meta name="description" content="SculptForge membership: $5 a month or $48 a year for a vote on what we build, your requests first, #members and your name in the credits. Studio: a personalized quote for the whole studio, any number of artists, with its own isolated build. Every release stays free for everyone.">
   <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
@@ -14,7 +44,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge Membership">
   <meta property="og:description" content="Member: $5 a month or $48 a year for a vote on what we build, your requests first and credits; Founding Members are our first 100 yearly members. Studio: a personalized quote for the whole studio, any number of artists, with its own isolated build.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/support.html">
   <link rel="canonical" href="https://sculptforge.app/support.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -110,6 +140,9 @@
     .tier .price .now { color: var(--tier-title); font-size: inherit; font-weight: inherit; letter-spacing: inherit; margin: 0; }
     .tier .per-year { margin-top: -4px; font-size: 0.9rem; }
     /* Founding Member: our first 100 yearly members (members-live.json, else founding.json). Hidden once they are taken. */
+    .tiers-wrap .android-note { margin: 14px auto 0; text-align: center; max-width: 40em; }
+    .tier .founding p { font-size: inherit; color: inherit; }
+    .founding[data-state="month"] p[data-when="month"] { display: block; }
     .founding { margin: 4px 0 18px; padding: 10px 14px; border-radius: 12px; font-size: 0.9rem; line-height: 1.45;
                 border: 1px solid rgba(246, 153, 77, 0.45); background: rgba(246, 153, 77, 0.08); color: var(--tier-text); }
     .tier .founding strong { color: #f6994d; }
@@ -184,6 +217,7 @@
       .support-page .brand, .support-page .nav nav a.gh { color: var(--text); }
       .support-page .nav nav a.nav-support { color: #b8561a; border-color: rgba(184, 86, 26, 0.5); }
       .support-page .nav nav a.nav-support:hover { color: #fff; background: #c8621f; }
+      .support-page .nav nav a.nav-dl { color: #1a0d04; }
       .support-page .nav-toggle span { background: var(--text); }
       .support-page a { color: #a84d14; }
       .support-page .stage a { color: #a84d14; }
@@ -210,7 +244,7 @@
     }
   </style>
   <script src="motion.js?v=16" defer></script>
-  <script src="testimonials.js?v=2" defer></script>
+  <script src="testimonials.js?v=3" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
   </head>
 <body class="support-page">
@@ -230,7 +264,8 @@
         <a href="labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
-        <a class="nav-support" href="support.html">Support</a>
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="support.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="de/support.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="es/support.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="fr/support.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="it/support.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="pt-BR/support.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="ja/support.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="ko/support.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="ru/support.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="zh-Hans/support.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="zh-Hant/support.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --><a class="nav-support" href="support.html">Support</a>
         <a class="nav-dl" href="index.html#download">Download</a>
         <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
       </nav>
@@ -314,13 +349,14 @@ Credit: the name for the credits</pre>
               <li>The <strong>#members</strong> channel on Discord</li>
               <li>Your <strong>name in the credits</strong>, in the app and on the <a href="supporters.html">website</a></li>
             </ul>
-            <p class="founding" data-founding data-state="year">
+            <div class="founding" data-founding data-state="year">
               <strong class="founding-head" data-when="year">Founding Member<span data-founding-left hidden></span></strong>
               <strong class="founding-head" data-when="month">Founding Member is for yearly members</strong>
-              Founding Members are our first 100 yearly members: the Founder role on Discord for good, their name in the
-              credits and their price locked for as long as they stay. The first 25 joined before this rule.
-              <span data-when="month">Monthly is a full membership: <button type="button" class="linklike" data-founding-switch>switch to yearly</button> while places are left.</span></p>
-            <p class="founding-thanks">Thank you to our first Founding Members: <a href="supporters.html#founding">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo, ebarranco, Fenix, Rand_gogh, TETSUYA, Arvind Sond and 4 more</a>.</p>
+              <p>Founding Members are our first 100 yearly members: the Founder role on Discord for good, their name in the
+              credits and their price locked for as long as they stay. The first 25 joined before this rule.</p>
+              <p data-when="month">Monthly is a full membership: <button type="button" class="linklike" data-founding-switch>switch to yearly</button> while places are left.</p>
+            </div>
+            <p class="founding-thanks">Thank you to our first Founding Members: <a href="supporters.html#founding" translate="no">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo, ebarranco, Fenix, Rand_gogh, TETSUYA, Arvind Sond +4</a>.</p>
             <p class="cta"><a class="btn" data-member-link href="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-yearly="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-monthly="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" rel="noopener">Become a member</a></p>
             <noscript><p class="per-year">Prefer monthly? <a href="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" rel="noopener">$5 a month</a></p></noscript>
           </article>
@@ -363,7 +399,8 @@ Credit: the name for the credits</pre>
           card details. Memberships are subscriptions to SculptForge benefits; cancel anytime in the
           <a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">customer portal</a>.
           <a href="terms.html#refunds">Membership terms and refunds</a>.</p>
-        <p class="promise">The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free, with no ads, no accounts and no telemetry; bug-fix and security releases go out to everyone the same day. SculptForge for Android is coming to Google Play for members (7-day free trial).</p>
+        <p class="promise">The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free, with no ads, no accounts and no telemetry; bug-fix and security releases go out to everyone the same day.</p>
+        <p class="fine android-note">SculptForge for Android is coming to Google Play for members (7-day free trial).</p>
       </div>
     </section>
 
@@ -383,7 +420,7 @@ Credit: the name for the credits</pre>
         </ul>
         <h3>Built for members</h3>
         <ul>
-          <li>Detachable panels, for Richard Throgmorton (MakIt3D): in progress</li>
+          <li>Detachable panels, for <span translate="no">Richard Throgmorton (MakIt3D)</span>: in progress</li>
         </ul>
       </div>
     </section>
@@ -440,7 +477,8 @@ Credit: the name for the credits</pre>
         <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
         <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></div>
       </div>
-      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
+      <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="support.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="de/support.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="es/support.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="fr/support.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="it/support.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="pt-BR/support.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="ja/support.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="ko/support.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="ru/support.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="zh-Hans/support.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="zh-Hant/support.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
     </div>
   </footer>
   <script>
@@ -456,7 +494,7 @@ Credit: the name for the credits</pre>
       document.querySelectorAll('main > section').forEach((el) => { if (el !== v && el.id !== 'requests') el.hidden = true; });
       v.hidden = false;
       document.querySelectorAll('[data-mail-text]').forEach((el) => { el.textContent = addr; });
-      document.title = 'Thank you - SculptForge';
+      document.title = sft('Thank you - SculptForge');
     }
     // Monthly or yearly: the Member card's price and checkout. Shown only once the yearly checkout exists (data-yearly).
     (() => {
@@ -470,8 +508,8 @@ Credit: the name for the credits</pre>
         billing.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
         link.href = year ? link.dataset.yearly : link.dataset.monthly;
         price.textContent = year ? '$48' : '$5';
-        per.textContent = year ? '/ year' : '/ month';
-        alt.textContent = year ? '$4 a month, billed yearly' : 'or $48 a year';
+        per.textContent = year ? sft('/ year') : sft('/ month');
+        alt.textContent = year ? sft('$4 a month, billed yearly') : sft('or $48 a year');
       }));
       billing.querySelector('[data-billing="year"]').click(); // Yearly first and picked (owner 11-17); Monthly beside it
     })();
@@ -491,11 +529,12 @@ Credit: the name for the credits</pre>
       const sw = note.querySelector('[data-founding-switch]');
       if (sw && billing) sw.addEventListener('click', () => billing.querySelector('[data-billing="year"]').click());
       const get = (u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
-      get('members-live.json').catch(() => get('founding.json')).then((f) => {
+      const root = document.documentElement.dataset.root || '';
+      get(root + 'members-live.json').catch(() => get(root + 'founding.json')).then((f) => {
         if (!f || !Number.isFinite(f.limit) || !Number.isFinite(f.taken)) return;
         const n = Math.max(0, Math.round(f.limit - f.taken));
         if (n === 0) { note.hidden = true; return; }
-        left.textContent = `: ${n} of ${Math.round(f.limit)} places left`;
+        left.textContent = sft(': {left} of {limit} places left', { left: n, limit: Math.round(f.limit) });
         left.hidden = false;
       }).catch(() => {});
     })();

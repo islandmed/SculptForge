@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # readme_art.sh: renders the GitHub art from the site's own fonts and bust (headless Chromium + ImageMagick):
 #   docs/images/readme/banner-dark.png, banner-light.png  README hero (1600x520, rounded, transparent corners)
-#   website/img/github-social-preview.png                 repo social preview (1280x640, Settings > Social preview)
 #   website/img/discussion-announcement.png, discussion-showcase.png
 #                                                          header cards for Discussions (.github/DISCUSSION_TEMPLATE)
 # The loops (docs/images/readme/loop-*.gif) are cut from website/media/*.mp4; the commands are in the README's
@@ -55,6 +54,5 @@ HTML
 
 render banner-dark 1600 520 dark banner docs/images/readme/banner-dark.png
 render banner-light 1600 520 light banner docs/images/readme/banner-light.png
-render social 1280 640 dark social website/img/github-social-preview.png
 render announce 1600 520 dark announce website/img/discussion-announcement.png
 render showcase 1600 520 dark showcase website/img/discussion-showcase.png
