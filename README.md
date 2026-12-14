@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.png">
-    <img src="docs/images/readme/banner-light.png" width="800" alt="SculptForge: the free, open-source sculpting app for Linux, macOS and Windows">
+    <img src="docs/images/readme/banner-light.png" width="800" alt="SculptForge, the free, open-source sculpting app for Linux, macOS and Windows. Built by Artists, for Artists. Lion head: CC0 scan from Poly Haven by Tina, restyled with AI.">
   </picture>
 </p>
 
