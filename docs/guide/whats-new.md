@@ -5,6 +5,21 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.14
+
+```features
+date: 2026-12-14
+tagline: Eevee renders from File > Render with, and a File menu that fits phones and tablets.
+highlight: Eevee hero stills and turntables from File > Render with...
+highlight: Generate 3D: paste a key, generate, done
+highlight: File menu on phones and tablets: tabs, finger-sized rows, Save As asks for a name
+highlight: Android: panels and menus stay above the navigation bar
+highlight: A dense model keeps a finer shape while the view moves, instead of a few big flat facets (thanks rand_gogh on Discord)
+title: Eevee renders
+line: File > Render with... now offers Eevee (Blender): with Blender 3.6 or newer on your computer, one click renders a hero still or a turntable of your model in a Studio, Rim or Outdoor look.
+action: guide:render-bridge.md
+```
+
 ## Version 0.16.13
 
 ```features
