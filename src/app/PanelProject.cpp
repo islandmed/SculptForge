@@ -7,6 +7,7 @@
 // sessions; --render, --record and demos run straight through.
 #include "ai/SpaceHealth.h"
 #include "app/App.h"
+#include "app/Demo.h"
 #include "app/NativeDialog.h"
 #include "app/StoreBilling.h"
 #include "app/Support.h"
@@ -92,7 +93,7 @@ void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
 
 } // namespace
 
-bool App::interactive() const { return options_.renderPath.empty() && options_.recordPath.empty() && !demo_; }
+bool App::interactive() const { return projectTest_ || (options_.renderPath.empty() && options_.recordPath.empty() && !demo_); }
 
 // The Windows installer's "Check for updates once a day" box (bin/installer.json next to the program, written by the
 // installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between.
@@ -309,6 +310,7 @@ void App::initProject() {
         if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
 #endif
     }
+    recoveryHeld_ = offerRestore_ || restoreQuietly_;
 }
 
 // The autosave (or the one before a skipped prompt) opened as unsaved work.
@@ -325,7 +327,7 @@ void App::restoreAutosave() {
 }
 
 void App::markBackgroundSaved() {
-    if (prefDir_.empty() || instanceLockWaiting_) return;
+    if (prefDir_.empty() || instanceLockWaiting_ || autosaveHeld()) return;
     std::ofstream(fsPath(prefDir_ + "background_saved"), std::ios::binary | std::ios::trunc) << "saved on the way to the background\n";
 }
 
@@ -334,6 +336,7 @@ void App::finishProject() {
     finishSelfUpdate(); // an update left for Later installs now
     saveProjectPrefs();
     dropKeptAutosave();
+    if (autosaveHeld()) return; // (no clean_exit: the next start offers the autosave again)
     std::ofstream(fsPath(prefDir_ + "clean_exit"), std::ios::binary | std::ios::trunc) << "SculptForge exited normally\n";
 }
 
@@ -543,7 +546,7 @@ void App::tickProject(float dt) {
     pollInstanceRequest(dt);
     if (!doc_.dirty()) {
         autosaveTimer_ = 0.0f;
-        if (autosaveWritten_) { // nothing left to recover
+        if (autosaveWritten_ && !autosaveHeld()) { // nothing left to recover
             std::error_code ec;
             std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
             std::filesystem::remove(fsPath(recovery::infoPath(autosavePath(prefDir_))), ec);
@@ -570,7 +573,7 @@ void App::tickProject(float dt) {
 bool App::autosaveNow() {
     // (UI tests run as a demo script, so interactive() is false there; they set prefDir_ before it and write the file too.)
     const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty());
-    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_) return false;
+    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_ || autosaveHeld()) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
     if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec)) {
@@ -601,7 +604,7 @@ std::string App::autosaveProjectName() const {
 
 // "Start fresh" kept the old autosave; the next save or a normal quit lets it go (the session's own autosave is the tick's to remove).
 void App::dropKeptAutosave() {
-    if (!recoveryKept_ || prefDir_.empty()) return;
+    if (!recoveryKept_ || prefDir_.empty() || autosaveHeld()) return;
     recoveryKept_ = false;
     std::error_code ec;
     for (const std::string& f : {autosavePrevPath(prefDir_), autosaveWritten_ ? std::string() : autosavePath(prefDir_)}) {
@@ -1080,6 +1083,7 @@ void App::openPathConfirmed(const std::string& path) {
 }
 
 void App::drawFileMenuProjectItems() {
+    std::optional<ui::TouchRows> rows(std::in_place, ui::kTouchRowPitch * uiScale_); // (fingers: 48 dp rows, up to the slider)
     if (ImGui::BeginMenu(tr("Open Recent"), !recentFiles_.empty())) {
         const size_t before = recentFiles_.size();
         recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
@@ -1098,9 +1102,11 @@ void App::drawFileMenuProjectItems() {
         ImGui::EndMenu();
         if (!chosen.empty()) openPathConfirmed(chosen);
     }
-    if (ImGui::MenuItem(tr("Save"), "Ctrl+S")) saveProjectAs(false);
-    if (ImGui::MenuItem(tr("Save As..."), "Ctrl+Shift+S")) saveProjectAs(true);
+    const bool keys = !ui::TouchShortcutsHidden(uiScale_);
+    if (ImGui::MenuItem(tr("Save"), keys ? "Ctrl+S" : nullptr)) saveProjectAs(false);
+    if (ImGui::MenuItem(tr("Save As..."), keys ? "Ctrl+Shift+S" : nullptr)) saveProjectAs(true);
     if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
+    rows.reset();
     ImGui::SetNextItemWidth(120.0f * uiScale_);
     ImGui::SliderInt(tr("Autosave (min)"), &autosaveMinutes_, 0, 60, tr(autosaveMinutes_ ? "%d" : "off"));
     ui::PinControl("Autosave (min)");
@@ -1155,7 +1161,9 @@ void App::drawProjectPopups() {
         restoreQuietly_ = false;
         restoreAutosave();
     }
-    if (offerRestore_) { // the "Welcome back" card (PanelRecovery.cpp)
+    if (recoveryLater_ && !storeGateBlocking()) recoveryLater_ = false, offerRestore_ = true; // (the gate opened)
+    // (while the store's first answer is awaited the card waits: its buttons depend on it)
+    if (offerRestore_ && !(storeGateBlocking() && !storeGateLocked_)) { // the "Welcome back" card (PanelRecovery.cpp)
         std::error_code existsEc;
         openRecoveryCard(std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc) ? autosavePath(prefDir_)
                                                                                                    : autosavePrevPath(prefDir_));
@@ -1167,6 +1175,142 @@ void App::drawProjectPopups() {
     }
     drawUpdateBanner();
     drawRecoveryCard(center);
+    drawSaveNameSheet();
+    // The offer is settled (restored, or Start fresh) and the gate is open: the hold ends. From here the autosave is this
+    // session's own, also if the gate closes later, so a membership that lapses mid-session still saves the newest edits.
+    if (recoveryHeld_ && !storeGateBlocking() && !offerRestore_ && !restoreQuietly_ && !recoveryLater_ && !recoveryCardUp_)
+        recoveryHeld_ = false;
+}
+
+// --- Save name sheet (a phone, an iPad) ---
+
+void App::askSaveName(void* app, const dialogs::SaveNameRequest& request) {
+    App* self = static_cast<App*>(app);
+    // No way past the gate screen: while it is closed, a save asked by anything but its own buttons is cancelled at once.
+    if (self->storeGateBlocking() && !self->gateAsking_) return dialogs::answerSaveName(request, "");
+    if (self->saveName_) self->answerSaveNameSheet(false); // (one at a time: the older one is cancelled)
+    self->saveName_ = request;
+    std::string stem = request.name; // the name without the format's extension ("v1.2" stays "v1.2")
+    const std::string dotted = "." + request.extension;
+    if (!request.extension.empty() && stem.size() > dotted.size() && stem.compare(stem.size() - dotted.size(), dotted.size(), dotted) == 0)
+        stem.resize(stem.size() - dotted.size());
+    if (stem.empty()) stem = "Untitled";
+    self->saveNameChecked_.clear();
+    std::snprintf(self->saveNameBuf_, sizeof self->saveNameBuf_, "%s", stem.c_str());
+    self->saveNameOpen_ = true;
+    self->redrawIn(0.0);
+}
+
+namespace {
+// What was typed as a file name: no folders or characters a file system refuses, no spaces at either end, the format's extension.
+std::string saveNameFile(const char* typed, const std::string& extension) {
+    std::string name;
+    for (const char* c = typed; *c; ++c)
+        if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    const std::string dotted = "." + extension;
+    if (name.empty() || name == dotted || name.front() == '.') return {}; // (no name, or a hidden file: ".sfproj" alone)
+    if (!extension.empty() &&
+        (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        })))
+        name += dotted;
+    return name;
+}
+} // namespace
+
+void App::answerSaveNameSheet(bool save) {
+    if (!saveName_) return;
+    const dialogs::SaveNameRequest request = std::move(*saveName_);
+    saveName_.reset();
+    const std::string file = save ? saveNameFile(saveNameBuf_, request.extension) : std::string();
+    const std::string path = file.empty() ? std::string() : utf8(fsPath(request.folder) / fsPath(file));
+    dialogs::answerSaveName(request, path);
+    redrawIn(0.0);
+}
+
+bool App::saveSheetShowing() const {
+    return saveName_ && (saveNameOpen_ || ImGui::IsPopupOpen(ImGuiID(saveNamePopupId_), 0));
+}
+
+// Save As on a phone (owner 12-13: "make them better, more intuitive"): the name, where it goes, Replace when that name is
+// taken, Cancel and Save at finger size. Near the top, so the on-screen keyboard never covers the field or the buttons.
+void App::drawSaveNameSheet() {
+    const std::string title = std::string(tr("Save As...")) + "###savename"; // (### : the same popup in every language)
+    const char* kId = title.c_str();
+    if (!saveName_) { // answered from outside (Back): only the sheet closes
+        const ImGuiID id = ImGui::GetID(kId);
+        const ImGuiContext* g = ImGui::GetCurrentContext();
+        for (int i = 0; g && i < g->OpenPopupStack.Size; ++i)
+            if (g->OpenPopupStack[i].PopupId == id) {
+                ImGui::ClosePopupToLevel(i, false);
+                break;
+            }
+        return;
+    }
+    if (saveNameOpen_) {
+        ImGui::OpenPopup(kId);
+        saveNamePopupId_ = ImGui::GetID(kId); // (the gate asks from another place in the frame)
+        saveNameOpen_ = false;
+    }
+    const float s = uiScale_;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const CanvasRect safe = safeRect();
+    const float w = std::min(safe.w - 32.0f * s, 440.0f * s);
+    ImGui::SetNextWindowPos(ImVec2(safe.x + (safe.w - w) * 0.5f, std::max(safe.y, shell_.title.y + shell_.title.h) + 12.0f * s));
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
+    (void)vp;
+    if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (!ImGui::IsPopupOpen(kId)) answerSaveNameSheet(false); // (closed some other way: as Cancel)
+        return;
+    }
+    struct SheetScope { // (what the sheet draws, for UI tests: clipped_labels@SaveSheet)
+        SheetScope() { Demo::pushScope("SaveSheet"); }
+        ~SheetScope() { Demo::popScope(); }
+    } const scope;
+    const float rowH = std::max(ImGui::GetFrameHeight(), ui::kTouchRowPitch * s * (ui::TouchLayout() ? 1.0f : 0.6f));
+    ImGui::TextUnformatted(tr("Name"));
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    const float paste = ui::PasteButtonWidth("Paste##savename.paste");
+    ImGui::SetNextItemWidth(-(paste > 0.0f ? paste + ImGui::GetStyle().ItemSpacing.x : 0.0f));
+    const bool enter = ImGui::InputText("##savename.name", saveNameBuf_, sizeof saveNameBuf_, ImGuiInputTextFlags_EnterReturnsTrue);
+    if (paste > 0.0f) {
+        ImGui::SameLine();
+        ui::PasteButton("Paste##savename.paste", saveNameBuf_, sizeof saveNameBuf_);
+    }
+    const std::string file = saveNameFile(saveNameBuf_, saveName_->extension);
+    if (file != saveNameChecked_) { // (the folder is looked at once per name typed, not every frame)
+        saveNameChecked_ = file;
+        std::error_code ec;
+        saveNameTaken_ = !file.empty() && std::filesystem::exists(fsPath(saveName_->folder) / fsPath(file), ec);
+    }
+    const bool taken = saveNameTaken_;
+    ImGui::PushTextWrapPos(0.0f);
+    char where[512];
+    std::snprintf(where, sizeof where, tr("Folder: %s"), (saveName_->where + (file.empty() ? "" : " / " + file)).c_str());
+    ImGui::TextDisabled("%s", where);
+    if (taken) {
+        ImGui::TextColored(theme::danger, "%s", tr("A file with this name is already there: Replace writes over it."));
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    bool cancel = ImGui::Button(tr("Cancel##savename.cancel"), ImVec2(half, rowH)) || ImGui::IsKeyPressed(ImGuiKey_Escape);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(file.empty());
+    if (taken) ui::PushRole(theme::Role::Danger);
+    const bool save = ImGui::Button(taken ? tr("Replace##savename.save") : tr("Save##savename.save"), ImVec2(half, rowH)) ||
+                      (enter && !file.empty() && !taken); // (Enter never writes over a file: Replace is a tap)
+    if (taken) ui::PopRole();
+    ImGui::EndDisabled();
+    if (save || cancel) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        answerSaveNameSheet(save);
+        return;
+    }
+    ImGui::EndPopup();
 }
 
 // --- Update check ---

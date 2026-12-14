@@ -276,13 +276,16 @@ void noteTrialSeen(int64_t) {}
 void manage() {}
 std::string state() {
     std::lock_guard<std::mutex> lock(mu);
-    std::string s = "sfstore 1\nbilling=ready\nprice.monthly=US$4.99\nprice.yearly=US$47.99\n";
-    if (!envOn("SF_STORE_FAKE_NO_UNLOCK")) s += "price.unlock=US$12.34\n"; // (a stand-in number, not a real price)
+    const char* price = std::getenv("SF_STORE_FAKE_PRICE"); // (a long local price, for the layout tests)
+    std::string s = "sfstore 1\nbilling=ready\nprice.monthly=" + std::string(price ? price : "US$4.99") +
+                    "\nprice.yearly=" + (price ? price : "US$47.99") + "\n";
+    if (!envOn("SF_STORE_FAKE_NO_UNLOCK")) s += std::string("price.unlock=") + (price ? price : "US$12.34") + "\n"; // (a stand-in number)
     s += std::string("flow=") + flow + "\n";
     if (!std::getenv("SF_STORE_FAKE_ENDED")) s += "trial.monthly=P7D\ntrial.yearly=P7D\n"; // (a trial is once per person)
     if (envOn("SF_STORE_FAKE_OFFLINE")) return s + "purchases=error\ngen=" + std::to_string(gen) + "\nerror=offline\n"; // (no answer)
     if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
-    if (boughtMember || envOn("SF_STORE_FAKE_MEMBER") || (restored && restorableIs("member"))) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
+    const bool lapsed = std::getenv("SF_STORE_FAKE_LAPSED"); // (the membership ran out while the app was open)
+    if (!lapsed && (boughtMember || envOn("SF_STORE_FAKE_MEMBER") || (restored && restorableIs("member")))) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
     if (boughtUnlock || envOn("SF_STORE_FAKE_UNLOCK") || (restored && restorableIs("unlock"))) s += "unlock=1\n";
     if (envOn("SF_STORE_FAKE_KEPT") || (restored && restorableIs("kept"))) s += "keeper=1\n";
     if (!envOn("SF_STORE_FAKE_NO_TRIAL")) s += "trial.app=1\n";

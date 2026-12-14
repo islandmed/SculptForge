@@ -13,7 +13,9 @@
 // With SCULPTFORGE_STORE_OWN (storebilling::ownOffered, default off) the app has its own 7-day trial and a one-time
 // purchase, the membership is optional, and the functions named ...Own... and the `own` branches below draw that instead.
 #include "app/App.h"
+#include "app/Demo.h"
 #include "app/I18n.h"
+#include "app/LabelWrap.h"
 #include "app/MemberSignin.h"
 #include "app/NativeDialog.h"
 #include "app/StoreBilling.h"
@@ -26,6 +28,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
+#include <string_view>
+#include <vector>
 #include <string>
 
 namespace sf {
@@ -188,7 +193,61 @@ bool App::storeGateEvent(const SDL_Event& e) {
 }
 
 // The plans, the trial line, Restore and the small print: the gate screen and the Membership window.
+namespace {
+// What the store screens draw, for UI tests: clipped_labels@StoreScreen.
+struct StoreScope {
+    StoreScope() { Demo::pushScope("StoreScreen"); }
+    ~StoreScope() { Demo::popScope(); }
+};
+
+std::vector<std::string_view> storeLines(const char* label, float width) {
+    const char* id = std::strstr(label, "##");
+    return wrapLabel(std::string_view(label, id ? size_t(id - label) : std::strlen(label)),
+                     width - 2.0f * ImGui::GetStyle().FramePadding.x,
+                     [](std::string_view t) { return ImGui::CalcTextSize(t.data(), t.data() + t.size()).x; });
+}
+
+// How tall storeButton makes this label (two side by side take the taller height).
+float storeButtonHeight(const char* label, float width) {
+    return std::max(ui::TouchHit(ImGui::GetFrameHeight()),
+                    float(storeLines(label, width).size()) * ImGui::GetTextLineHeight() + 2.0f * ImGui::GetStyle().FramePadding.y);
+}
+
+// The store screens' buttons: the whole label is always to be read. One too wide for its button goes onto more lines and the
+// button grows downwards; it is never shrunk or cut off (a price cut off a buy button is a store-review fault, cto 12-13).
+bool storeButton(const char* label, const ImVec2& size) {
+    const std::vector<std::string_view> lines = storeLines(label, size.x);
+    const float lineHeight = ImGui::GetTextLineHeight(), pad = ImGui::GetStyle().FramePadding.x;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text); // (with the disabled look, inside BeginDisabled)
+    const bool wraps = lines.size() > 1;
+    if (wraps) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0, 0, 0, 0)); // (the same button and ID; its lines are drawn below)
+    const bool hit = ImGui::Button(label, ImVec2(size.x, std::max(size.y, storeButtonHeight(label, size.x))));
+    if (wraps) ImGui::PopStyleColor();
+    const ImVec2 made = ImGui::GetItemRectSize();
+    float y = at.y + (made.y - float(lines.size()) * lineHeight) * 0.5f;
+    bool cut = float(lines.size()) * lineHeight > made.y + 0.5f;
+    for (const std::string_view line : lines) {
+        const float w = ImGui::CalcTextSize(line.data(), line.data() + line.size()).x;
+        cut = cut || w > made.x - 2.0f * pad + 0.5f;
+        if (wraps) ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + (made.x - w) * 0.5f, y), ink, line.data(), line.data() + line.size());
+        y += lineHeight;
+    }
+    if (cut) Demo::noteClippedLabel(label);
+    return hit;
+}
+
+// The store screens' grey lines, wrapped to the window.
+void storeNote(const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+    if (ImGui::GetItemRectSize().x > ImGui::GetContentRegionAvail().x + 0.5f) Demo::noteClippedLabel(text);
+}
+} // namespace
+
 void App::drawStorePlans(bool gate) {
+    const StoreScope scope;
     const store::Snapshot& s = storeSnap_;
     const float w = ImGui::GetContentRegionAvail().x;
     if (s.keyMissing || s.billing == store::Billing::Unavailable) {
@@ -203,37 +262,40 @@ void App::drawStorePlans(bool gate) {
 #endif
         ImGui::PopStyleColor();
 #ifndef SF_IOS // (the App Store text above already says it: no second grey line with the same news)
-        if (!s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
+        if (!s.error.empty()) storeNote(s.error.c_str());
 #endif
-        if (ImGui::Button(tr("Try again##store.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storeForeground();
+        if (storeButton(tr("Try again##store.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storeForeground();
     } else if (s.pending) {
         ImGui::TextWrapped(tr("Your payment is waiting to be completed in %s. SculptForge opens as soon as it goes through."),
                            storeName());
     } else if (s.priceMonthly.empty() && s.priceYearly.empty() && s.priceUnlock.empty()) {
-        ImGui::TextDisabled(tr("Asking %s for the prices..."), storeName());
+        char asking[256];
+        std::snprintf(asking, sizeof asking, tr("Asking %s for the prices..."), storeName());
+        storeNote(asking);
     } else {
         ImGui::BeginDisabled(s.flow == store::Flow::Open);
         if (storebilling::ownOffered()) drawStoreOwnChoices(); // (the trial and "Own it" lead; the plans are optional)
         for (const bool yearly : {false, true}) {
             const std::string& price = yearly ? s.priceYearly : s.priceMonthly;
             if (price.empty()) continue;
+            const std::string shown = unbrokenPrice(price); // (a price is never split over two lines)
             const int days = store::trialDays(yearly ? s.trialYearly : s.trialMonthly);
             char label[200];
             if (days > 0)
                 std::snprintf(label, sizeof label, yearly ? tr("Start the free trial, then %s a year##store.yearly")
                                                           : tr("Start the free trial, then %s a month##store.monthly"),
-                              price.c_str());
+                              shown.c_str());
             else
                 std::snprintf(label, sizeof label, yearly ? tr("Yearly: %s a year##store.yearly") : tr("Monthly: %s a month##store.monthly"),
-                              price.c_str());
-            if (ImGui::Button(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buy(yearly))
+                              shown.c_str());
+            if (storeButton(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buy(yearly))
                 status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
         }
         ImGui::EndDisabled();
-        if (s.flow == store::Flow::Error && !s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
+        if (s.flow == store::Flow::Error && !s.error.empty()) storeNote(s.error.c_str());
     }
     if (storebilling::ownOffered()) ImGui::Spacing();
-    if (ImGui::Button(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
+    if (storeButton(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
         storebilling::restore(); // (the App Store syncs with the account first)
         storeForeground(); // (also a decision point: what the store says now counts)
         status_ = std::string(storeName()) + ": " + tr("asking for your purchases again");
@@ -256,11 +318,6 @@ void App::drawStoreOwnChoices() {
     const float w = ImGui::GetContentRegionAvail().x;
     const bool owned = storeUnlocked();
     const float tall = ui::TouchHit(ImGui::GetFrameHeight()) * 1.25f; // (the two ways to get the app lead)
-    const auto note = [&](const char* text) {
-        ImGui::PushTextWrapPos(0.0f);
-        ImGui::TextDisabled("%s", text);
-        ImGui::PopTextWrapPos();
-    };
     const auto failed = [&] {
         status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
     };
@@ -271,30 +328,30 @@ void App::drawStoreOwnChoices() {
         char label[200];
         std::snprintf(label, sizeof label, tr("Try free for %d days##store.trial"), store::kTrialDays);
         ui::PushRole(theme::Role::Learn);
-        if (ImGui::Button(label, ImVec2(w, tall)) && !storebilling::buyTrial()) failed();
+        if (storeButton(label, ImVec2(w, tall)) && !storebilling::buyTrial()) failed();
         ui::PopRole();
         char text[400];
         std::snprintf(text, sizeof text,
                       tr("The whole app for %d days, nothing to pay. After that, sculpting stops until you own it (%s, one "
                          "time) or become a member. Your files still open, save and export."),
                       store::kTrialDays, s.priceUnlock.c_str());
-        note(text);
+        storeNote(text);
         ImGui::Spacing();
     }
     // Own it: one payment, the app for good. Its price is the store's; shown only while the store sells it.
     if (!s.priceUnlock.empty() && !owned) {
         char label[200];
         std::snprintf(label, sizeof label, tr("Own it, %s##store.unlock"), s.priceUnlock.c_str());
-        if (ImGui::Button(label, ImVec2(w, tall)) && !storebilling::buyUnlock()) failed();
-        note(tr("One payment, no subscription. The app is yours to keep."));
+        if (storeButton(label, ImVec2(w, tall)) && !storebilling::buyUnlock()) failed();
+        storeNote(tr("One payment, no subscription. The app is yours to keep."));
     }
     if (s.priceMonthly.empty() && s.priceYearly.empty()) return;
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::TextWrapped("%s", tr("Membership (optional)"));
-    note(tr("Requests, the roadmap vote and credits. The app is included while you are a member."));
+    storeNote(tr("Requests, the roadmap vote and credits. The app is included while you are a member."));
 #ifndef __ANDROID__ // (the keep rule is counted from the App Store's history: Play lists none, so no promise there)
-    if (!owned) note(tr("After 4 paid months, or 1 yearly payment, the app is yours to keep."));
+    if (!owned) storeNote(tr("After 4 paid months, or 1 yearly payment, the app is yours to keep."));
 #endif
     const int days = std::max(store::trialDays(s.trialMonthly), store::trialDays(s.trialYearly));
     if (days <= 0) return;
@@ -311,29 +368,35 @@ void App::drawStoreOwnChoices() {
                      "any time in %s > Subscriptions before the free days end and you pay nothing."),
                   days, storeName());
 #endif
-    note(text);
+    storeNote(text);
 }
 
 // SCULPTFORGE_STORE_OWN: what the gate screen says above the choices.
-void App::drawStoreOwnGateText() {
+void App::drawStoreOwnGateText(const std::function<void()>& underFirstLine) {
     const store::Trial trial = storeTrial();
     if (storebilling::ownOffered() && signinRestored_ && !signinToken_.own.empty() && !signinOwned() && !signinMember()) {
         // (the code said the app is theirs, and that answer is too old now: core/MemberToken.h kOwnLifetime)
         ImGui::TextWrapped("%s", tr("Connect once to unlock SculptForge again. Your files are still here: open, save and export "
                                     "them below."));
+        underFirstLine();
     } else if (storeCache_.ended) {
         ImGui::TextWrapped("%s", tr("Your membership has ended."));
+        underFirstLine();
         ImGui::TextWrapped("%s", tr("Own the app or subscribe again to keep sculpting. Your files are still here: open, save "
                                     "and export them below."));
     } else if (trial == store::Trial::Over) {
         ImGui::TextWrapped("%s", tr("Your free trial has ended."));
+        underFirstLine();
         ImGui::TextWrapped("%s", tr("Own the app to keep sculpting. Your files are still here: open, save and export them below."));
     } else if (trial == store::Trial::ClockWrong) {
         ImGui::TextWrapped("%s", tr("This device's date is earlier than it was. Set today's date to go on with your free trial."));
+        underFirstLine();
     } else if (storeSnap_.purchases == store::Query::Ok && storeSnap_.priceUnlock.empty()) { // (the store sells the plans only)
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
+        underFirstLine();
     } else {
         ImGui::TextWrapped("%s", tr("Sculpt on this device: try the whole app first, or own it with one payment."));
+        underFirstLine();
     }
 }
 
@@ -356,11 +419,14 @@ void App::drawStoreTerms() {
 #endif
     ImGui::PopTextWrapPos();
 #ifdef SF_IOS
-    if (ImGui::Button(tr("Manage subscription##store.manage_terms"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storebilling::manage();
+    if (storeButton(tr("Manage subscription##store.manage_terms"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storebilling::manage();
     const float half = (w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    if (ImGui::Button(tr("Privacy Policy##store.privacy"), ImVec2(half, ui::TouchHit(ImGui::GetFrameHeight())))) dialogs::openUrl(kPrivacyUrl);
+    const char* privacy = tr("Privacy Policy##store.privacy");
+    const char* terms = tr("Terms of Use##store.terms");
+    const float height = std::max(storeButtonHeight(privacy, half), storeButtonHeight(terms, half));
+    if (storeButton(privacy, ImVec2(half, height))) dialogs::openUrl(kPrivacyUrl);
     ImGui::SameLine();
-    if (ImGui::Button(tr("Terms of Use##store.terms"), ImVec2(half, ui::TouchHit(ImGui::GetFrameHeight())))) dialogs::openUrl(kAppleTermsUrl);
+    if (storeButton(terms, ImVec2(half, height))) dialogs::openUrl(kAppleTermsUrl);
     if (!storeSnap_.environment.empty() && storeSnap_.environment != "Production")
         ImGui::TextDisabled("%s", storeSnap_.environment.c_str()); // (testers: TestFlight and Xcode are the sandbox: "Sandbox")
 #endif
@@ -383,7 +449,7 @@ void App::drawStoreMembershipPrefs() {
         if (s.purchases != store::Query::Ok)
             ImGui::TextWrapped(tr("%s isn't answering right now; your membership is remembered on this device for two weeks."),
                                storeName());
-        if (ImGui::Button(tr("Manage subscription##store.manage"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storebilling::manage();
+        if (storeButton(tr("Manage subscription##store.manage"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storebilling::manage();
         ui::HelpText("Manage subscription", nullptr, "Opens your subscriptions in the store: cancel, change the plan or the payment card.",
                      "Help > Membership");
         return;
@@ -430,6 +496,7 @@ void App::drawStoreMembership() {
 // start), so no other window, menu or tray takes a click; the sculpt stays visible around it, and the app's own input
 // handling gets nothing (storeGateEvent). The file buttons use the system's file dialogs, which a modal doesn't block.
 void App::drawStoreGate() {
+    if (gatePopupShowing()) return; // (the Welcome back card or the Save name sheet is in front)
     const bool own = storebilling::ownOffered();
     const char* id = own ? "SculptForge###store.gate" : tr("Membership##store.gate");
     if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id); // (again if something closed every pop-up)
@@ -443,6 +510,8 @@ void App::drawStoreGate() {
     ImGui::SetNextWindowPos(ImVec2(safe.x + safe.w * 0.5f, safe.y + safe.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (!ImGui::BeginPopupModal(id, nullptr, flags)) return;
+    storeScreenFrame_ = ImGui::GetFrameCount();
+    const StoreScope scope;
     if (boost != 1.0f) ImGui::SetWindowFontScale(boost);
     const float w = ImGui::GetContentRegionAvail().x;
     if (!storeGateLocked_) { // (the first answer at start, a few seconds at most)
@@ -457,10 +526,16 @@ void App::drawStoreGate() {
     }
     const store::Snapshot& snap = storeSnap_;
     const int days = std::max(store::trialDays(snap.trialMonthly), store::trialDays(snap.trialYearly));
+    // Right under the first line, not at the foot: on a small phone held sideways the foot is below the fold (artist-qa 12-13).
+    const auto recoverButton = [&] {
+        if (recoveryLater_ && storeButton(tr("Your last autosave##store.recover"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))))
+            recoveryLater_ = false, offerRestore_ = true; // (the Welcome back card again)
+    };
     if (own && storebilling::enabled()) {
-        drawStoreOwnGateText();
+        drawStoreOwnGateText(recoverButton);
     } else if (storeCache_.ended || (signinToken_.ended && !storebilling::enabled())) {
         ImGui::TextWrapped("%s", tr("Your membership has ended."));
+        recoverButton();
         if (storebilling::enabled())
             ImGui::TextWrapped("%s", tr("Subscribe again to keep sculpting. Your files are still here: open, save and export them "
                                         "below."));
@@ -470,8 +545,10 @@ void App::drawStoreGate() {
     } else if (!storebilling::enabled()) {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members. Sign in with the member code from your welcome "
                                     "mail."));
+        recoverButton();
     } else {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
+        recoverButton();
         if (days > 0)
 #ifdef SF_IOS
             ImGui::TextWrapped(tr("Try it free for %d days. After the trial the plan you pick renews at the price on its button. "
@@ -494,21 +571,32 @@ void App::drawStoreGate() {
     ImGui::Separator();
     ImGui::TextDisabled("%s", tr("Your files"));
     const float half = (w - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    const auto fileButton = [&](const char* label, const char* action, bool enabled) {
+    const auto fileButton = [&](const char* label, const char* action, bool enabled, float height) {
         ImGui::BeginDisabled(!enabled);
-        if (ImGui::Button(label, ImVec2(half, ui::TouchHit(ImGui::GetFrameHeight()))))
-            if (const Action* a = actions_.find(action); a && a->run) a->run();
+        if (storeButton(label, ImVec2(half, height))) // (wrapped in full where it doesn't fit on one line)
+            if (const Action* a = actions_.find(action); a && a->run) {
+                gateAsking_ = true; // (a save it asks a name for stays in front of this screen)
+                a->run();
+                gateAsking_ = false;
+            }
         ImGui::EndDisabled();
     };
     // Open replaces the scene: with unsaved changes it waits for Save As (the usual "save first?" question can't show here).
     const bool dirty = doc_.dirty();
-    fileButton(tr("Open...##store.open"), "file.open", !dirty);
+    const auto pairHeight = [&](const char* left, const char* right) { return std::max(storeButtonHeight(left, half), storeButtonHeight(right, half)); };
+    const char* open = tr("Open...##store.open");
+    const char* saveAs = tr("Save As...##store.save_as");
+    float height = pairHeight(open, saveAs);
+    fileButton(open, "file.open", !dirty, height);
     ImGui::SameLine();
-    fileButton(tr("Save As...##store.save_as"), "file.save_as", true);
-    fileButton(tr("Export OBJ...##store.export_obj"), "file.export_obj", true);
+    fileButton(saveAs, "file.save_as", true, height);
+    const char* obj = tr("Export OBJ...##store.export_obj");
+    const char* glb = tr("Export GLB...##store.export_glb");
+    height = pairHeight(obj, glb);
+    fileButton(obj, "file.export_obj", true, height);
     ImGui::SameLine();
-    fileButton(tr("Export GLB...##store.export_glb"), "file.export_glb", true);
-    if (dirty) ImGui::TextDisabled("%s", tr("Save your changes (Save As) before opening another file."));
+    fileButton(glb, "file.export_glb", true, height);
+    if (dirty) storeNote(tr("Save your changes (Save As) before opening another file."));
     ImGui::EndPopup();
 }
 

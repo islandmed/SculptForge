@@ -552,9 +552,14 @@ void App::drawTimelineUi() {
             timelineSpans_.push_back({left, left + w});
             left += w + 10 * sc;
         }
-        // Icon buttons, right to left: hide, full strip, timelapse, save with project (lit when on).
+        // Icon buttons, right to left: hide, full strip, timelapse, save with project (lit when on). A strip too narrow for all
+        // four beside the count (a 360 dp phone between its shelves: they were drawn over each other) keeps Hide, then the rest
+        // from the right as they fit; the full strip has them all.
         const float b = trackH, gap = 2 * sc;
-        float bx = right - 4 * b - 3 * gap;
+        int buttons = 4;
+        while (buttons > 1 && right - float(buttons) * b - float(buttons - 1) * gap < left + 24 * sc) --buttons;
+        const float buttonsW = float(buttons) * b + float(buttons - 1) * gap;
+        float bx = right - buttonsW;
         auto iconButton = [&](const char* id, const char* glyph, bool on) {
             ImGui::SetCursorScreenPos(ImVec2(bx, rowY));
             const bool clicked = ImGui::InvisibleButton(id, ImVec2(b, b));
@@ -565,32 +570,38 @@ void App::drawTimelineUi() {
             bx += b + gap;
             return clicked;
         };
-        if (iconButton("Save with project", ICON_LC_SAVE, s.saveHistory)) {
-            s.saveHistory = !s.saveHistory;
-            Timeline::saveWithProject = s.saveHistory;
-            savePrefs(s, configDir_, uiConfigDeterministic_);
+        if (buttons >= 4) {
+            if (iconButton("Save with project", ICON_LC_SAVE, s.saveHistory)) {
+                s.saveHistory = !s.saveHistory;
+                Timeline::saveWithProject = s.saveHistory;
+                savePrefs(s, configDir_, uiConfigDeterministic_);
+            }
+            ui::HelpText(s.saveHistory ? "Save with project: on" : "Save with project: off", nullptr,
+                         "Also save the history beside the project as <name>.sfhist (strokes, masks, vertex paint, visibility; "
+                         "a topology change cuts it). Opening the project brings it back.",
+                         "Edit > Sculpt Timeline");
         }
-        ui::HelpText(s.saveHistory ? "Save with project: on" : "Save with project: off", nullptr,
-                     "Also save the history beside the project as <name>.sfhist (strokes, masks, vertex paint, visibility; "
-                     "a topology change cuts it). Opening the project brings it back.",
-                     "Edit > Sculpt Timeline");
-        if (iconButton("##timelapse", ICON_LC_FILM, false)) s.timelapseDialog = true;
-        ui::HelpText("Export timelapse", nullptr, "Render this history as a turntable timelapse video.", "Edit > Sculpt Timeline");
-        if (iconButton("##timeline.full", ICON_LC_UNFOLD_VERTICAL, false)) {
-            s.compact = false;
-            savePrefs(s, configDir_, uiConfigDeterministic_);
+        if (buttons >= 3) {
+            if (iconButton("##timelapse", ICON_LC_FILM, false)) s.timelapseDialog = true;
+            ui::HelpText("Export timelapse", nullptr, "Render this history as a turntable timelapse video.", "Edit > Sculpt Timeline");
         }
-        ui::HelpText("Full timeline", nullptr,
-                     "Show the timeline with its header row (Preferences > Interface > Compact timeline).",
-                     "Edit > Sculpt Timeline");
+        if (buttons >= 2) {
+            if (iconButton("##timeline.full", ICON_LC_UNFOLD_VERTICAL, false)) {
+                s.compact = false;
+                savePrefs(s, configDir_, uiConfigDeterministic_);
+            }
+            ui::HelpText("Full timeline", nullptr,
+                         "Show the timeline with its header row (Preferences > Interface > Compact timeline).",
+                         "Edit > Sculpt Timeline");
+        }
         if (iconButton("##timeline.hide", top ? ICON_LC_CHEVRON_UP : ICON_LC_CHEVRON_DOWN, false)) {
             s.visible = false;
             savePrefs(s, configDir_, uiConfigDeterministic_);
         }
         ui::HelpText("Hide", nullptr, "Fold the timeline into a tab.", "Edit > Sculpt Timeline");
-        timelineSpans_.push_back({right - 4 * b - 3 * gap, right});
+        timelineSpans_.push_back({right - buttonsW, right});
         x0 = left + 6 * sc;
-        x1 = right - 4 * b - 3 * gap - 12 * sc;
+        x1 = right - buttonsW - 12 * sc;
         y = wp.y + padY;
     } else {
         // Header row: what it is, where the cursor is, the controls. The controls are measured and right-aligned;

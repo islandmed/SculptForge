@@ -10,10 +10,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <string_view>
+
+#include <filesystem>
 
 #if defined(__ANDROID__) || defined(SF_IOS)
 #include <chrono>
-#include <filesystem>
 #include <vector>
 #endif
 
@@ -21,6 +23,9 @@ namespace sf::dialogs {
 
 namespace {
 
+SaveNamer g_namer = nullptr;
+void* g_namerApp = nullptr;
+std::string g_namerTestFolder; // (main thread only)
 std::atomic<bool> g_scripted{false};
 std::atomic<int> g_requested{0};
 std::atomic<int> g_lastKind{int(Kind::None)};
@@ -60,13 +65,26 @@ bool intercept(Kind kind, SDL_DialogFileCallback callback, void* userdata) {
     return true;
 }
 
-#if defined(__ANDROID__) || defined(SF_IOS)
 std::string firstExtension(const SDL_DialogFileFilter* filters, int nfilters) {
     if (nfilters < 1 || !filters || !filters[0].pattern) return {};
     std::string p = filters[0].pattern;
     p = p.substr(0, p.find(';'));
     return p == "*" ? std::string() : p;
 }
+
+// The suggested name for a save with no picker: the caller's, else Untitled with the format's extension.
+std::string suggestedName(const char* defaultLocation, const std::string& ext) {
+    std::string name;
+    if (defaultLocation && *defaultLocation) { // (UTF-8 both ways: a name in any script)
+        const std::string_view loc(defaultLocation);
+        const auto u8 = std::filesystem::path(std::u8string(loc.begin(), loc.end())).filename().u8string();
+        name.assign(u8.begin(), u8.end());
+    }
+    if (name.empty()) name = "Untitled" + (ext.empty() ? std::string() : "." + ext);
+    return name;
+}
+
+#if defined(__ANDROID__) || defined(SF_IOS)
 
 // Where Save writes without a picker: the app's own Projects folder (Android), Documents (iPad).
 std::string projectsDir() {
@@ -149,6 +167,21 @@ std::string androidProjectsDir() {
 }
 #endif
 
+void setSaveNamer(SaveNamer namer, void* app) {
+    g_namer = namer;
+    g_namerApp = app;
+}
+
+void setSaveNamerTest(std::string folder) { g_namerTestFolder = std::move(folder); }
+
+void answerSaveName(const SaveNameRequest& request, const std::string& path) {
+    if (!request.callback) return;
+    const char* const cancelled[] = {nullptr};
+    const char* const chosen[] = {path.c_str(), nullptr};
+    if (!path.empty()) SDL_Log("Saving to %s", path.c_str());
+    request.callback(request.userdata, path.empty() ? cancelled : chosen, path.empty() ? -1 : 0);
+}
+
 bool suppressed() {
     if (g_scripted) return true;
     if (const char* e = std::getenv("SF_NO_DIALOGS"); e && *e && std::strcmp(e, "0") != 0) return true;
@@ -162,6 +195,7 @@ bool suppressed() {
 // request left over from the previous script must not show up in the next one's dialogs_requested.
 void setScripted(bool on) {
     g_scripted = on;
+    g_namerTestFolder.clear(); // (the next script starts with the desktop's own way)
     if (on) {
         g_requested = 0;
         g_lastKind = int(Kind::None);
@@ -210,11 +244,28 @@ void openFile(SDL_DialogFileCallback callback, void* userdata, SDL_Window* windo
 
 void saveFile(SDL_DialogFileCallback callback, void* userdata, SDL_Window* window, const SDL_DialogFileFilter* filters,
               int nfilters, const char* defaultLocation) {
+    if (g_namer && !g_namerTestFolder.empty()) { // (a UI test: the phone's sheet, here)
+        const std::string ext = firstExtension(filters, nfilters);
+        ++g_requested;
+        g_lastKind = int(Kind::SaveFile);
+        g_namer(g_namerApp, SaveNameRequest{callback, userdata, g_namerTestFolder, g_namerTestFolder,
+                                            suggestedName(defaultLocation, ext), ext});
+        return;
+    }
     if (intercept(Kind::SaveFile, callback, userdata)) return;
 #if defined(__ANDROID__) || defined(SF_IOS)
-    std::string name = defaultLocation && *defaultLocation ? std::filesystem::path(defaultLocation).filename().string() : "";
     const std::string ext = firstExtension(filters, nfilters);
-    if (name.empty()) name = "Untitled" + (ext.empty() ? std::string() : "." + ext);
+    std::string name = suggestedName(defaultLocation, ext);
+    if (g_namer) {
+#ifdef SF_IOS
+        const std::string where = "On My iPad > SculptForge";
+#else
+        const std::string where = "SculptForge > Projects";
+#endif
+        g_namer(g_namerApp, SaveNameRequest{callback, userdata, projectsDir(), where, name, ext});
+        (void)window;
+        return;
+    }
     std::filesystem::path path = std::filesystem::path(projectsDir()) / name;
     std::error_code ec;
     if (std::filesystem::exists(path, ec)) { // never over another project: "bust-1731340000.sfproj"
