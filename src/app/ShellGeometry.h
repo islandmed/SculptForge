@@ -109,8 +109,9 @@ constexpr float kHistoryReserve = 40;
 // An overlaid side shelf under the open Library needs at least this much height (logical px: its tiles and the rail's buttons whole), else the
 // side shelves fold while the Library is open.
 constexpr float kOverlayShelfMinH = 240;
-// A window whose short side is under this many logical px is a phone (a 360-430 px phone; a tablet held upright is 547 or more).
-constexpr float kPhoneShortSide = 480;
+// A window whose short side is under this many logical px is a phone (a 360-448 px phone, a QHD+ Galaxy Ultra's exactly 480; a tablet held
+// upright is 547 or more).
+constexpr float kPhoneShortSide = 520;
 
 // A picker grid's tile edge (brushes, strokes, alphas, materials) in logical px: 56 where the window has the room (64 before),
 // shrinking, never below a finger's 44, until the pop-up's six columns (with its padding and scrollbar) fit a narrow window: 48 on

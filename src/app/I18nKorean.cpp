@@ -4824,6 +4824,8 @@ constexpr Entry kKorean[] = {
      "맞춤"},
     {"Flip",
      "뒤집기"},
+    {"A file with this name is already there: Replace writes over it.",
+     "이 이름의 파일이 이미 있습니다: '바꾸기'를 선택하면 덮어씁니다."},
     {"Folder: %s",
      "폴더: %s"},
     {"Founding Members",

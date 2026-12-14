@@ -4623,6 +4623,8 @@ constexpr Entry kTraditionalChinese[] = {
      "符合"},
     {"Flip",
      "翻轉"},
+    {"A file with this name is already there: Replace writes over it.",
+     "此名稱的檔案已存在：「取代」會將其覆寫。"},
     {"Folder: %s",
      "資料夾：%s"},
     {"Founding Members",

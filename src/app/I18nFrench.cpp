@@ -5702,6 +5702,8 @@ constexpr Entry kFrench[] = {
      "Ajuster"},
     {"Flip",
      "Inverser"},
+    {"A file with this name is already there: Replace writes over it.",
+     "Un fichier portant ce nom existe déjà : Remplacer l'écrase."},
     {"Folder: %s",
      "Dossier: %s"},
     {"Founding Members",
