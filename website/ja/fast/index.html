@@ -35,10 +35,10 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/fast/"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">How fast is SculptForge?</title>
-  <meta name="description" content="The SculptForge development build (commit 308f83c, after 0.12.10) measured: slowest frames, 240 px brush frames and orbit speed on 33 to 201 million triangles, each number with its raw result file and the command to repeat it.">
-  <meta property="og:title" content="How fast is SculptForge? Measured, with the steps to repeat it">
-  <meta property="og:description" content="Slowest frames and orbit speed of the SculptForge development build on 33 to 201 million triangles, with raw results. One command reproduces it.">
+  <title>SculptForgeはどれくらい速い？</title>
+  <meta name="description" content="SculptForge開発ビルド（0.12.10以降、コミット308f83c）の実測データ。3,300万〜2億100万トライアングルにおける最遅フレーム、240 pxブラシ時のフレーム、オービット速度を、生データファイルと再現コマンド付きで公開しています。">
+  <meta property="og:title" content="SculptForgeはどれくらい速い？再現手順付きの実測データ">
+  <meta property="og:description" content="3,300万〜2億100万トライアングルにおけるSculptForge開発ビルドの最遅フレームとオービット速度を生データ付きで公開。コマンド1つで再現できます。">
   <meta property="og:url" content="https://sculptforge.app/ja/fast/">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <link rel="canonical" href="https://sculptforge.app/ja/fast/">
@@ -112,65 +112,57 @@
   <div class="lang-top">
         <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="言語" aria-label="言語: 日本語"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">日本語</span><span class="lang-code">JA</span></summary><ul><li><a href="../../fast/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a></li><li><a href="../../de/fast/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../../es/fast/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../../fr/fast/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../../it/fast/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../../pt-BR/fast/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="index.html" data-sf-lang="ja" hreflang="ja" lang="ja" aria-current="true">日本語</a></li><li><a href="../../ko/fast/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../../ru/fast/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="../../zh-Hans/fast/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="../../zh-Hant/fast/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
         <!-- i18n-switch:end --></div>
-  <p class="small" lang="en"><a href="../index.html">SculptForge</a> / <a href="../benchmarks/">Benchmarks</a> / How fast? &middot; <a href="../performance/">What we're building</a></p>
-  <h1 lang="en">How fast is the SculptForge development build?</h1>
-  <p class="lede muted" lang="en">Measured with SculptForge's own benchmark on the same machines, the slowest one first. Every
-    number on this page comes with the steps to repeat it. If your computer gives a different answer,
-    <a href="../benchmarks/#submit">send it to us</a>; we list results that disagree with ours too.</p>
+  <p class="small"><a href="../index.html">SculptForge</a> / <a href="../benchmarks/">ベンチマーク</a> / どれくらい速い？ · <a href="../performance/">開発中の機能</a></p>
+  <h1>SculptForge開発ビルドはどれくらい速い？</h1>
+  <p class="lede muted">同じマシン上でSculptForge内蔵のベンチマークを使って計測し、遅い順から並べています。このページの数値はすべて再現手順付きです。お手元のPCで違う結果が出たら、ぜひ<a href="../benchmarks/#submit">結果をお送りください</a>。私たちの計測と異なる結果もそのまま掲載します。</p>
 
-  <h2 id="numbers" lang="en">The numbers</h2>
+  <h2 id="numbers">計測結果</h2>
   <div class="scroll"><table>
-    <thead><tr><th lang="en">Figure</th><th lang="en">Machine and tier</th><th lang="en">What was measured</th><th lang="en">Raw results</th></tr></thead>
+    <thead><tr><th>計測値</th><th>マシンと構成帯</th><th>計測内容</th><th>生データ</th></tr></thead>
     <tbody>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">103 ms</span><br>slowest frame, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Entry-level tier, simulated: Apple M1 Pro laptop limited to the entry-level budgets and OpenGL 3.3 (<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>).</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark standard-33m</code>: the longest single frame in the whole run (Clay at 25, 60 and 120 px, Move, Smooth, a 240 px Clay, then an orbit). Median of 3 runs, range 101 to 103 ms. Development build, commit 308f83c (after 0.12.10).</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">30 ms</span><br>99th-percentile frame, 240 px brush, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Entry-level tier, simulated: Apple M1 Pro laptop limited to the entry-level budgets and OpenGL 3.3 (<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>).</td><td style="white-space: normal; min-width: 14em" lang="en">The same run, the 240 px Clay phase: 1 frame in 100 took longer than this. Median of 3 runs, range 27 to 34 ms.</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">132 ms</span><br>slowest frame, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark standard-33m</code>: the longest single frame in the whole run (Clay at 25, 60 and 120 px, Move, Smooth, a 240 px Clay, then an orbit). Median of 3 runs, range 125 to 134 ms. Development build, commit 308f83c (after 0.12.10).</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">54 ms</span><br>99th-percentile frame, 240 px brush, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en">The same run, the 240 px Clay phase: 1 frame in 100 took longer than this. Median of 3 runs, range 41 to 69 ms.</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">657 fps</span><br>orbit, 104M micro triangles, drawn at the detail the view allows</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark core-100m</code>: the procedural head at micro level 5 (104 million micro triangles, drawn at the detail the view allows), strokes, then an orbit. Average frames a second of the orbit, median of 3 runs, range 649 to 678; its slowest frame 6.3 ms (range 5.9 to 7.0).</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-100m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-core-100m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-core-100m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-core-100m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">348 ms</span><br>slowest frame orbiting 104M real triangles</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark --benchmark-sizes 100</code>: a subdivided sphere of 104 million triangles, all of them drawn, two Standard-brush strokes, then an orbit. The orbit averaged 408 frames a second (range 406 to 409) but its slowest frame was 348 ms (range 334 to 356). A smooth sphere, so not comparable to a scan with surface detail. Median of 3 runs.</td><td style="white-space: normal"><a href="../benchmarks/?scene=spheres&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-sphere-100m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-sphere-100m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-sphere-100m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">1.2 GB</span><br>peak memory, 201M micro triangles</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark core-200m</code>: the whole application's peak RAM during the run (the renderer's buffers on the graphics card are 0.64 GB). Median of 3 runs, range 1189 to 1193 MB. Orbit 558 frames a second, slowest frame 48 ms.</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-200m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-core-200m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-core-200m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-core-200m-3.json" lang="en">run 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">103 ms</span><br>最遅フレーム、3,300 万トライアングル頭部</td><td style="white-space: normal; min-width: 14em">エントリー帯（シミュレーション）：エントリー帯のリソース上限と OpenGL 3.3 に制限した Apple M1 Pro ノート PC（<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>）。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark standard-33m</code>：一連の実行全体における最長単一フレーム（25・60・120 px の Clay、Move、Smooth、240 px の Clay、その後のオービット）。3 回計測の中央値、範囲 101〜103 ms。開発ビルド、コミット 308f83c（0.12.10 以降）。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results">結果行</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json">実行 1</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json">実行 2</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json">実行 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">30 ms</span><br>99 パーセンタイルフレーム、240 px ブラシ、3,300 万トライアングル頭部</td><td style="white-space: normal; min-width: 14em">エントリー帯（シミュレーション）：エントリー帯のリソース上限と OpenGL 3.3 に制限した Apple M1 Pro ノート PC（<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>）。</td><td style="white-space: normal; min-width: 14em">同テストの 240 px Clay フェーズ：100 フレーム中 1 フレームがこの時間を超過。3 回計測の中央値、範囲 27〜34 ms。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results">結果行</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json">実行 1</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json">実行 2</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json">実行 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">132 ms</span><br>最遅フレーム、3,300 万トライアングル頭部</td><td style="white-space: normal; min-width: 14em">Windows デスクトップ：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。エントリー帯ではなく独立 GPU 環境。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark standard-33m</code>：一連の実行全体における最長単一フレーム（25・60・120 px の Clay、Move、Smooth、240 px の Clay、その後のオービット）。3 回計測の中央値、範囲 125〜134 ms。開発ビルド、コミット 308f83c（0.12.10 以降）。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results">結果行</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json">実行 1</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json">実行 2</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json">実行 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">54 ms</span><br>99 パーセンタイルフレーム、240 px ブラシ、3,300 万トライアングル頭部</td><td style="white-space: normal; min-width: 14em">Windows デスクトップ：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。エントリー帯ではなく独立 GPU 環境。</td><td style="white-space: normal; min-width: 14em">同テストの 240 px Clay フェーズ：100 フレーム中 1 フレームがこの時間を超過。3 回計測の中央値、範囲 41〜69 ms。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results">結果行</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json">実行 1</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json">実行 2</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json">実行 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">657 fps</span><br>オービット、1 億 400 万マイクロトライアングル、ビューに応じたディテール描画</td><td style="white-space: normal; min-width: 14em">Windows デスクトップ：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。エントリー帯ではなく独立 GPU 環境。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark core-100m</code>：マイクロレベル 5 のプロシージャル頭部（1 億 400 万マイクロトライアングル、ビューに応じたディテール描画）に対するストローク後のオービット。オービット時の平均フレームレートは 3 回計測の中央値で、範囲 649〜678 fps、最遅フレームは 6.3 ms（範囲 5.9〜7.0 ms）。</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-100m&amp;phase=orbit#results">結果行</a> <a href="../../benchmarks/raw/pc-core-100m-1.json">実行 1</a> <a href="../../benchmarks/raw/pc-core-100m-2.json">実行 2</a> <a href="../../benchmarks/raw/pc-core-100m-3.json">実行 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">348 ms</span><br>最遅フレーム、1 億 400 万実体トライアングルのオービット</td><td style="white-space: normal; min-width: 14em">Windows デスクトップ：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。エントリー帯ではなく独立 GPU 環境。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark --benchmark-sizes 100</code>：1 億 400 万トライアングルに細分化した球体を全ポリゴン描画し、Standard ブラシで 2 ストローク描いた後のオービット。オービット平均は 408 fps（範囲 406〜409 fps）だが、最遅フレームは 348 ms（範囲 334〜356 ms）。滑らかな球体であり、表面ディテールのあるスキャンデータとは同列に比較できません。3 回計測の中央値。</td><td style="white-space: normal"><a href="../benchmarks/?scene=spheres&amp;phase=orbit#results">結果行</a> <a href="../../benchmarks/raw/pc-sphere-100m-1.json">実行 1</a> <a href="../../benchmarks/raw/pc-sphere-100m-2.json">実行 2</a> <a href="../../benchmarks/raw/pc-sphere-100m-3.json">実行 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">1.2 GB</span><br>ピークメモリ、2 億 100 万マイクロトライアングル</td><td style="white-space: normal; min-width: 14em">Windows デスクトップ：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。エントリー帯ではなく独立 GPU 環境。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark core-200m</code>：実行中のアプリ全体のピーク RAM 使用量（GPU 上のレンダラーバッファは 0.64 GB）。3 回計測の中央値、範囲 1189〜1193 MB。オービット 558 fps、最遅フレーム 48 ms。</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-200m&amp;phase=orbit#results">結果行</a> <a href="../../benchmarks/raw/pc-core-200m-1.json">実行 1</a> <a href="../../benchmarks/raw/pc-core-200m-2.json">実行 2</a> <a href="../../benchmarks/raw/pc-core-200m-3.json">実行 3</a></td></tr>
     </tbody>
   </table></div>
-  <p class="small" lang="en">Every figure is the median of three runs of <code>sculptforge --benchmark</code> on the release build of the main branch (the development build, commit 308f83c, after 0.12.10; not yet a released version, no video), one run at a time on a machine with nothing else testing.</p>
-  <p class="small" lang="en">Each row links to the raw result files exactly as the program wrote them and to its rows in the <a href="../benchmarks/#results">results table</a>. The scenes are built from a formula, so they are the same on every computer.</p>
-  <p class="small" lang="en">We removed earlier figures that rested on a scan we cannot redistribute; a figure comes back when it has a public scene and a raw result. Stroke timings are being re-measured; until they are, no stroke-lag figures are shown.</p>
-  <p class="small" lang="en">The entry-level rows are the simulated tier on an Apple M1 Pro laptop: the setting limits what the app may use (memory, detail, OpenGL 3.3), not how fast the laptop is, so some rows read faster than the desktop and real entry-level hardware will be slower.</p>
-  <p class="small" lang="en">They are listed because they exercise the budgets, not as a prediction for a particular computer.</p>
+  <p class="small">各数値は、mainブランチのリリースビルド（0.12.10以降の開発ビルド、コミット308f83c。未リリース版、動画なし）で、他のテストを走らせていないマシン上で<code>sculptforge --benchmark</code>を1回ずつ計3回実行した中央値です。</p>
+  <p class="small">各行には、プログラムが出力したそのままの生データファイルと、<a href="../benchmarks/#results">結果テーブル</a>内の該当行へのリンクがあります。シーンは数式から生成されるため、どのPCでも完全に同一になります。</p>
+  <p class="small">再配布できないスキャンデータに依存していた以前の数値は削除しました。公開可能なシーンと生データが揃い次第、再掲載します。ストロークのタイミングは再計測中のため、完了までストローク遅延の数値は非表示にしています。</p>
+  <p class="small">エントリークラスの行は、Apple M1 ProノートPC上でのシミュレーション環境です。アプリが使えるリソース（メモリ、ディテール、OpenGL 3.3）を制限しているだけでPC本体の速度は落としていないため、一部の行はデスクトップより速く出ており、実際のエントリークラスPCではこれより遅くなります。</p>
+  <p class="small">特定マシンの性能予測ではなく、リソース上限の動作検証として掲載しています。</p>
 
-  <h2 id="machines" lang="en">The machines, slowest first</h2>
-  <p class="small" lang="en">A speed claim counts only if it holds on the first tier that has a number. Today no real
-    integrated-graphics laptop is in the set; until a tester reports one, the low-end budget is simulated (below)
-    and every result says which tier it is.</p>
+  <h2 id="machines">計測マシン（遅い順）</h2>
+  <p class="small">速度の主張は、数値がある最初の階層で成り立つ場合にだけ認めます。現在、内蔵グラフィックスの実機ノートパソコンは対象にありません。テスターから報告があるまで、下位階層の予算はシミュレーション（下記）で、各結果にどの階層かを明記します。</p>
   <div class="tiers">
-    <div class="card small"><strong lang="en">Low-end budget, simulated</strong><p lang="en">An Apple M1 Pro laptop running Linux, limited
-      to a low-end machine's budgets and OpenGL 3.3 (<code>SF_HW_SIMULATE=floor</code>), on its fast cores, or on its
-      two efficiency cores for the harshest CPU case.</p></div>
-    <div class="card small"><strong lang="en">Laptop</strong><p lang="en">The same Apple M1 Pro laptop (32 GB shared memory), Linux, no
-      limits.</p></div>
-    <div class="card small"><strong lang="en">Desktop</strong><p lang="en">Windows, AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB.</p></div>
-    <div class="card small"><strong lang="en">Integrated graphics laptop</strong><p lang="en">No machine yet. Have one? Run the steps below
-      and send the file.</p></div>
+    <div class="card small"><strong>低スペック上限（シミュレーション）</strong><p>Linux動作のApple M1 ProノートPCに低スペック機の上限とOpenGL 3.3を適用（<code>SF_HW_SIMULATE=floor</code>）。高性能コアで計測し、最も厳しいCPU条件では高効率コア2基のみで実行しています。</p></div>
+    <div class="card small"><strong>ノートPC</strong><p>同じApple M1 ProノートPC（共有メモリ32 GB）、Linux、制限なし。</p></div>
+    <div class="card small"><strong>デスクトップ</strong><p>Windows、AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。</p></div>
+    <div class="card small"><strong>内蔵GPUノートPC</strong><p>実機データはまだありません。お持ちの方は、以下の手順で計測してファイルを送ってください。</p></div>
   </div>
 
-  <h2 id="limits" lang="en">What's still slow</h2>
+  <h2 id="limits">まだ遅い箇所</h2>
   <ul class="small">
-    <li lang="en">Big brushes (120 and 240 px) on very dense meshes are the weak spot we are working on. Stroke timings are being re-measured.</li>
-    <li lang="en">Orbiting 104 million real triangles right after a stroke has one very slow frame on the desktop (the 100M sphere row), although the average is far above 30 frames a second.</li>
-    <li lang="en">The figures use scenes made from a formula (smooth, with no sculpted detail beyond the head's shape); a file with sculpted micro detail can behave differently. We publish no figure for a scene we cannot share.</li>
-    <li lang="en">No real integrated-graphics laptop is in the measured set yet; that tier is simulated, and a simulated result does not say so in its JSON (the command above does).</li>
+    <li>超高密度メッシュに対する大きなブラシ（120 px および 240 px）の処理が現在の弱点であり、改善を進めています。ストローク時間は再計測中です。</li>
+    <li>デスクトップで1億400万のリアルなトライアングルをストローク直後にオービットすると、平均は30 fpsを大きく上回るものの、非常に遅いフレームが1回発生します（100M球体の行）。</li>
+    <li>これらの数値は数式で生成したシーン（頭部の形状だけで細かいスカルプトディテールのない滑らかな状態）で計測しています。微細なディテールを彫り込んだファイルでは挙動が異なる場合があります。共有できないシーンの数値は公開していません。</li>
+    <li>実機の内蔵GPUノートPCはまだ計測セットに含まれていません。この区分はシミュレーションによるもので、シミュレーション結果であることはJSON内には記載されません（上記のコマンド側で判別できます）。</li>
   </ul>
 
-  <h2 id="repeat" lang="en">Repeat it on your computer</h2>
+  <h2 id="repeat">自分のPCで再現する</h2>
   <ol class="steps">
-    <li><strong lang="en">Install</strong>
-      <p lang="en">Any build from the <a href="../index.html#download">download page</a> (free, no account), or a build of the commit named in the raw file. Close builds, games and renders.</p></li>
-    <li><strong lang="en">Run the same scenes</strong>
-      <p lang="en">Each run builds its scene from a formula (nothing to download), draws scripted Clay strokes through the real pen code, then orbits, and writes a JSON result.</p></li>
-    <li><strong lang="en">Compare</strong>
-      <p lang="en">Run each scene three times and take the median. <a href="../benchmarks/#submit">Send your files</a>; we list results that disagree with ours too.</p></li>
+    <li><strong>インストール</strong>
+      <p><a href="../index.html#download">ダウンロードページ</a>（無料・アカウント不要）の任意のビルド、または生データファイルに記載されたコミットのビルドを用意してください。他のビルド、ゲーム、レンダリングは終了しておきます。</p></li>
+    <li><strong>同じシーンを実行</strong>
+      <p>実行ごとに数式からシーンを生成し（追加のダウンロード不要）、実際のペン入力処理を通してスクリプト化されたClayストロークを描いた後、オービットを実行して結果をJSONに書き出します。</p></li>
+    <li><strong>比較する</strong>
+      <p>各シーンを3回実行し、中央値を取ります。<a href="../benchmarks/#submit">結果ファイルをお送りください</a>。私たちの計測と異なる結果も掲載します。</p></li>
   </ol>
   <div class="card">
-    <strong lang="en">The exact commands</strong>
+    <strong>実行コマンド</strong>
     <pre><code>sculptforge --benchmark standard-33m --benchmark-no-video --benchmark-out head-33m.json
 sculptforge --benchmark core-100m    --benchmark-no-video --benchmark-out core-100m.json
 sculptforge --benchmark core-200m    --benchmark-no-video --benchmark-out core-200m.json
@@ -178,28 +170,22 @@ sculptforge --benchmark --benchmark-sizes 100 --benchmark-no-video --benchmark-o
 
 # the simulated low-end budget we report first
 SF_HW_SIMULATE=floor SF_GOVERNOR=0 sculptforge --benchmark standard-33m --benchmark-no-video --benchmark-out head-33m-floor.json</code></pre>
-    <p class="small muted" lang="en">On macOS and Windows, run the same arguments with the installed program; on Windows set the variables first in a Command Prompt (<code>set SF_HW_SIMULATE=floor</code>)
-      and run <code>sculptforge.exe</code> from the install folder. The 100 million triangle sphere needs about 16 GB of free memory. The files' fields are described in <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.</p>
+    <p class="small muted">macOSとWindowsでも、インストール済みプログラムに同じ引数を渡して実行します。Windowsでは先にコマンドプロンプトで環境変数を設定し（<code>set SF_HW_SIMULATE=floor</code>）、インストールフォルダから<code>sculptforge.exe</code>を実行してください。1億トライアングルの球体には約16 GBの空きメモリが必要です。結果ファイルの各項目については<a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>を参照してください。</p>
   </div>
-  <h3 lang="en">Reading the result</h3>
+  <h3>結果の見方</h3>
   <ul class="small">
-    <li lang="en"><strong>Stroke lag</strong>: not shown. Stroke timings are being re-measured.</li>
-    <li lang="en"><strong>Release</strong> (<code>release_done_ms</code>): from pen up to the whole stroke in the mesh and shaded.</li>
-    <li lang="en"><strong>Slowest frame</strong> (<code>worst_stall_ms</code>): the longest frame in the run, including lifting the pen.</li>
-    <li lang="en"><strong>Orbit</strong>: frames per second while the view turns once in 3 seconds after the strokes.</li>
-    <li lang="en"><strong>Memory</strong>: peak RAM plus GPU buffers.</li>
+    <li><strong>ストローク遅延</strong>：非表示。ストロークのタイミングを再計測中です。</li>
+    <li><strong>リリース</strong>（<code>release_done_ms</code>）：ペンを離してからストローク全体がメッシュに反映され、シェーディングが完了するまでの時間。</li>
+    <li><strong>最遅フレーム</strong>（<code>worst_stall_ms</code>）：ペンを離す瞬間を含め、実行中に最も時間がかかったフレーム。</li>
+    <li><strong>オービット</strong>：ストローク後、3秒間でビューを1周させた際のフレームレート（fps）。</li>
+    <li><strong>メモリ</strong>：ピーク時のRAMとGPUバッファの合計使用量。</li>
   </ul>
-  <p class="small" lang="en">Full method, every tier and the raw numbers:
-    <a href="https://github.com/islandmed/SculptForge/blob/main/docs/design/perf-scoreboard.md">the performance scoreboard</a>.
-    Format of the JSON file: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.
-    Send yours: <a href="../benchmarks/#submit">submit a result</a>.</p>
+  <p class="small">詳しい計測方法、全区分、生データは<a href="https://github.com/islandmed/SculptForge/blob/main/docs/design/perf-scoreboard.md">パフォーマンススコアボード</a>をご覧ください。JSON形式の仕様は<a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>、結果の送信は<a href="../benchmarks/#submit">結果を投稿する</a>から行えます。</p>
 
-  <h2 lang="en">Comparing with other apps</h2>
-  <p class="small" lang="en">This page lists SculptForge's numbers only. We don't run, publish or test other sculpting
-    applications. The scenes are built from a formula, so you can build a similar mesh elsewhere and judge for yourself.</p>
+  <h2>他アプリとの比較について</h2>
+  <p class="small">このページに掲載しているのはSculptForgeの数値のみです。他のスカルプトアプリの計測・テスト・数値公開は行っていません。シーンは数式から生成されるため、別の環境で同等のメッシュを作ってご自身で比較できます。</p>
   <footer>
-    <p class="muted small" lang="en">SculptForge is an independent open-source project
-      by Med and contributors. Product names are trademarks of their respective owners.</p>
+    <p class="muted small">SculptForgeはMedとコントリビューターによる独立したオープンソースプロジェクトです。記載の製品名は各社の商標です。</p>
     <!-- i18n-footer:start --><nav class="lang-row" aria-label="言語" translate="no"><a href="../../fast/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../../de/fast/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../../es/fast/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../../fr/fast/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../../it/fast/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../../pt-BR/fast/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="index.html" data-sf-lang="ja" hreflang="ja" lang="ja" aria-current="true">日本語</a><a href="../../ko/fast/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../../ru/fast/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../../zh-Hans/fast/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../../zh-Hant/fast/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
       <!-- i18n-footer:end -->
   </footer>

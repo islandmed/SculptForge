@@ -35,8 +35,8 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/studios.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">SculptForge for Studios</title>
-  <meta name="description" content="SculptForge is free for any number of artists: no seats, no licence server, no accounts. It fits studio pipelines with Blender, Maya and Unreal bridges, the Bridge exchange, USD/FBX/glTF and VFX Reference Platform builds.">
+  <title>SculptForge 工作室方案</title>
+  <meta name="description" content="SculptForge 對任意數量的藝術家皆完全免費：免席次授權、免授權伺服器、免註冊帳號。它能無縫融入工作室管線，支援 Blender、Maya 與 Unreal 橋接、Bridge 交換、USD/FBX/glTF 以及 VFX Reference Platform 建置版本。">
   <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
   <meta name="color-scheme" content="dark light">
@@ -44,8 +44,8 @@
   <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="SculptForge for Studios: every artist, $0 in licenses">
-  <meta property="og:description" content="A free, open-source sculpting app for any number of artists, built to fit studio pipelines.">
+  <meta property="og:title" content="SculptForge 工作室方案：每位藝術家，$0 授權費">
+  <meta property="og:description" content="免費開源、不限藝術家人數，專為融入工作室管線打造的 3D 雕刻軟體。">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/zh-Hant/studios.html">
   <link rel="canonical" href="https://sculptforge.app/zh-Hant/studios.html">
@@ -268,17 +268,15 @@
       <div class="stage-art" aria-hidden="true"></div>
       <div class="wrap">
         <div class="stage-copy">
-          <p class="eyebrow" lang="en">SculptForge for studios</p>
-          <h1 id="studio-title" lang="en">Every artist. <span class="accent">$0 in licenses.</span></h1>
-          <p class="lede" lang="en">SculptForge is free and open source for any number of artists: no seats, no licence server,
-            no accounts and no telemetry. It runs on Linux, Windows and macOS, works offline, and talks to Blender,
-            Maya, Unreal and, through USD, Houdini and other sculpting apps.</p>
-          <ul class="stage-facts" aria-label="Pipeline facts">
-            <li lang="en">VFX Reference Platform CY2026 / CY2027</li><li lang="en">Rocky Linux 8 &amp; 9</li><li lang="en">Native Wayland</li><li lang="en">Python 3.13</li><li lang="en">OpenUSD</li><li lang="en">Houdini via USD</li><li>Rez</li><li lang="en">Game-ready LODs</li><li lang="en">Send to Unreal</li>
+          <p class="eyebrow">SculptForge 工作室方案</p>
+          <h1 id="studio-title">每位藝術家，<span class="accent">$0 授權費。</span></h1>
+          <p class="lede">SculptForge 免費且開源，不限藝術家人數：沒有席次限制、沒有授權伺服器、無需帳號，也沒有遙測追蹤。它可在 Linux、Windows 與 macOS 上離線運作，並能與 Blender、Maya、Unreal 串接，也能透過 USD 與 Houdini 及其他雕刻軟體互通。</p>
+          <ul class="stage-facts" aria-label="管線規格重點">
+            <li>VFX Reference Platform CY2026 / CY2027</li><li>Rocky Linux 8 與 9</li><li>原生 Wayland 支援</li><li>Python 3.13</li><li>OpenUSD</li><li>透過 USD 串接 Houdini</li><li>Rez</li><li>遊戲就緒的 LOD</li><li>傳送到 Unreal</li>
           </ul>
           <div class="stage-ctas">
-            <a class="btn btn-hot" href="#membership" lang="en">Your studio build</a>
-            <a class="btn btn-ghost" href="#pipeline" lang="en">Pipeline details</a>
+            <a class="btn btn-hot" href="#membership">你的工作室專屬版本</a>
+            <a class="btn btn-ghost" href="#pipeline">管線詳情</a>
           </div>
         </div>
       </div>
@@ -286,62 +284,52 @@
 
     <section class="section alt" id="pipeline" aria-labelledby="pipeline-title">
       <div class="wrap">
-        <p class="eyebrow" lang="en">Pipeline</p>
-        <h2 id="pipeline-title" lang="en">Built to drop into the pipeline you already run</h2>
+        <p class="eyebrow">製作管線</p>
+        <h2 id="pipeline-title">為直接接入你現有的管線而設計</h2>
         <div class="pipe-grid">
           <article class="card">
             <h3>Blender 外掛</h3>
-            <p lang="en">The SculptForge Bridge add-on for Blender 4.2+ sends selected objects to SculptForge and back, with
-              UVs, colours, mask and face sets.</p>
+            <p>適用於 Blender 4.2+ 的 SculptForge Bridge 附加元件可將選取的物件傳送至 SculptForge 並回傳，完整保留 UV、色彩、遮罩與面集合。</p>
           </article>
           <article class="card">
-            <h3 lang="en">Maya bridge <span class="tag">New</span></h3>
-            <p lang="en">A SculptForge shelf for Maya 2022+: send meshes, sculpt, send them back. Each object keeps its
-              transform, parent and shading groups, in one undo step. Early: reports from Maya users are welcome.</p>
+            <h3>Maya 橋接工具 <span class="tag">新推出</span></h3>
+            <p>適用於 Maya 2022+ 的 SculptForge 工具架：傳送網格、進行雕刻，再一鍵回傳。每個物件都會保留其變形、父子層級與著色群組，且只需一次復原即可退回。目前屬早期階段，歡迎 Maya 使用者回報意見。</p>
           </article>
           <article class="card">
-            <h3 lang="en">Bridge</h3>
-            <p lang="en">Exchanges Parts with another sculpting app through a shared bridge folder, with face groups, mask, vertex
-              paint and UVs.</p>
+            <h3>Bridge</h3>
+            <p>透過共用的橋接資料夾與其他雕刻軟體交換部件，完整保留面群組、遮罩、頂點繪製與 UV。</p>
           </article>
           <article class="card">
-            <h3 lang="en">Unreal Engine</h3>
-            <p lang="en">Send to Unreal pushes a sculpt into a running Unreal Editor 5.x: a static mesh with LODs, or a
-              skeletal mesh with a morph target per layer. Sending again updates the asset in place.</p>
+            <h3>Unreal Engine</h3>
+            <p>「傳送到 Unreal」可將雕刻模型直接推送到執行中的 Unreal Editor 5.x：可匯出為附帶 LOD 的靜態網格，或每個圖層對應一個變形目標的骨架網格。再次傳送即可原地更新資產。</p>
           </article>
           <article class="card">
-            <h3 lang="en">File formats</h3>
-            <p lang="en">OpenUSD (.usda, .usdz), FBX (reads any version, writes 7.4 binary), glTF / GLB, OBJ, PLY, STL and
-              Bridge files. Exports are checked with OpenUSD's usdchecker and the Khronos glTF validator.</p>
+            <h3>檔案格式</h3>
+            <p>支援 OpenUSD（.usda、.usdz）、FBX（可讀取任意版本，寫出 7.4 二進位格式）、glTF / GLB、OBJ、PLY、STL 以及 Bridge 檔案。匯出結果皆通過 OpenUSD 的 usdchecker 與 Khronos glTF 驗證工具檢查。</p>
           </article>
           <article class="card">
-            <h3 lang="en">Linux, Windows, macOS</h3>
-            <p lang="en">Native builds for all three, including .rpm for Fedora, RHEL, Rocky and Alma, .deb, AppImage,
-              ARM64, a Windows installer and a universal macOS app.</p>
+            <h3>Linux、Windows、macOS</h3>
+            <p>三大平台皆提供原生版本，包含適用於 Fedora、RHEL、Rocky 與 Alma 的 .rpm、.deb、AppImage、ARM64、Windows 安裝程式以及通用版 macOS 應用程式。</p>
           </article>
           <article class="card">
-            <h3 lang="en">Linux pipelines</h3>
-            <p lang="en">Native Wayland and X11 from the same build: no XWayland, sharp on fractional and HiDPI scaling, pen
-              pressure on both. RHEL- and Rocky-friendly packages (.rpm, Flatpak, tar.gz) and no licence server.</p>
+            <h3>Linux 管線</h3>
+            <p>同一建置版本同時原生支援 Wayland 與 X11：無需 XWayland，在分數縮放與 HiDPI 螢幕下依然銳利清晰，兩者皆完整支援繪圖筆壓。提供對 RHEL 與 Rocky 友善的套件格式（.rpm、Flatpak、tar.gz），且無需授權伺服器。</p>
           </article>
           <article class="card">
             <h3>VFX Reference Platform</h3>
-            <p lang="en">CY2026 and CY2027 builds (Rocky Linux 8 and 9, GCC 14, C++20, Python 3.13), tested in CI, plus a Rez
-              package. Dependencies are linked statically, so nothing conflicts with your other tools.</p>
+            <p>提供經 CI 測試的 CY2026 與 CY2027 建置版本（Rocky Linux 8 與 9、GCC 14、C++20、Python 3.13）及 Rez 套件。相依函式庫皆採靜態連結，絕不與你現有的其他工具衝突。</p>
           </article>
           <article class="card">
-            <h3 lang="en">Scripting and the farm</h3>
-            <p lang="en">An <code>import sculptforge</code> Python module and <code>sculptforge-cli</code> run every editor
-              operation headless: imports, remeshing, LODs, exports and offscreen turntable renders.</p>
+            <h3>腳本自動化與算圖農場</h3>
+            <p>透過 <code>import sculptforge</code> Python 模組與 <code>sculptforge-cli</code>，可在無介面模式下執行編輯器的所有操作：匯入、重新網格化、產生 LOD、匯出與離屏轉盤算圖。</p>
           </article>
           <article class="card">
-            <h3 lang="en">No accounts, no telemetry, offline</h3>
-            <p lang="en">No sign-in, no licence server and no telemetry. It works fully offline (the one routine request is a daily check
-              for a new version, which can be turned off); AI features are optional and talk only to the service you choose. Studio brush libraries can load from a read-only share.</p>
+            <h3>免帳號、無遙測、完全離線</h3>
+            <p>無需登入、無授權伺服器，也不收集遙測資料。可完全離線運作（唯一的例行連線是每日檢查新版本，且可關閉）；AI 功能為選用，且只會連線至你自行指定的服務。工作室的筆刷資源庫可從唯讀共用資料夾載入。</p>
           </article>
         </div>
-        <p class="pipe-more" lang="en"><strong>Licensing in plain terms:</strong> SculptForge is GPL-3.0-or-later. Use it on any number of machines, commercially. Your artwork is yours, and you can modify it in-house without publishing your changes.</p>
-        <p class="pipe-more" lang="en">The <a href="../guide/studios.html">studio guide</a> covers deployment, Rez, brush libraries and the Python API. The <a href="studios/brief.html">technical brief</a> collects the checkable facts, each with its method and source: <a href="studios/brief.html#performance">performance</a>, <a href="studios/brief.html#platforms">platforms</a>, <a href="studios/brief.html#linux">Linux</a>, <a href="studios/brief.html#openusd">OpenUSD</a>, <a href="studios/brief.html#automation">automation</a>, <a href="studios/brief.html#security">security</a> and <a href="studios/brief.html#not-yet">what it does not do yet</a>.</p>
+        <p class="pipe-more"><strong>白話說授權：</strong>SculptForge 採用 GPL-3.0-or-later 授權，可於任意數量的機器上進行商業使用。你的作品完全屬於你，你也能在工作室內部修改程式碼，而無需公開你的變更。</p>
+        <p class="pipe-more"><a href="../guide/studios.html">工作室指南</a>涵蓋部署方式、Rez、筆刷資源庫與 Python API。<a href="studios/brief.html">技術簡報</a>則彙整各項可驗證的數據與事實，每項皆附測試方法與來源：<a href="studios/brief.html#performance">效能</a>、<a href="studios/brief.html#platforms">平台</a>、<a href="studios/brief.html#linux">Linux</a>、<a href="studios/brief.html#openusd">OpenUSD</a>、<a href="studios/brief.html#automation">自動化</a>、<a href="studios/brief.html#security">安全性</a>以及<a href="studios/brief.html#not-yet">目前尚未支援的功能</a>。</p>
       </div>
     </section>
 
@@ -349,32 +337,26 @@
       <div class="wrap">
         <div class="member">
           <div>
-            <p class="eyebrow" lang="en">Studio membership</p>
-            <h2 id="member-title" lang="en">Your studio's own SculptForge build</h2>
+            <p class="eyebrow">工作室會員方案</p>
+            <h2 id="member-title">屬於你工作室的專屬 SculptForge 版本</h2>
             <p class="price">客製化報價</p>
             <p class="per-artist">涵蓋整個工作室，不限藝術家人數。請告訴我們團隊規模、使用平台與製作流程需求。</p>
             <ul>
-              <li lang="en"><strong>Your own build</strong>: your brushes, alphas, Lit Spheres, keymaps, macros, preferences, paths
-                and logo built in</li>
-              <li lang="en"><strong>Isolated</strong>: a private release channel for your studio, and no outside connections by
-                default (no public update feed, no AI services, no Discord presence; SculptForge has no telemetry).
-                Updates come only from your channel or your internal mirror</li>
-              <li lang="en"><strong>Pinned version</strong>: you choose when to move. Security fixes are backported to the
-                current release and one long-term support (LTS) line</li>
-              <li lang="en"><strong>Offline signed installer</strong> with checksums for IT</li>
-              <li lang="en"><strong>Your own private repository and build</strong>: a branch with the features and fixes you ask
-                for, rebased onto every release</li>
-              <li lang="en"><strong>Support</strong>: a first response within 12 hours (a response, not a fix), up to 3 custom items a month, and your requests first on the roadmap</li>
-              <li lang="en"><strong>A private Discord space for your team</strong>, and a seat on the <strong>Studio steering
-                committee</strong> (one representative per studio)</li>
-              <li lang="en">Everything in Member for each artist; invoiced monthly; cancel anytime (<a href="../terms.html#refunds">terms and refunds</a>)</li>
+              <li><strong>專屬建置版本</strong>：內建你們的筆刷、Alpha、Lit Spheres、快速鍵配置、巨集、偏好設定、路徑與標誌</li>
+              <li><strong>完全隔離</strong>：為你的工作室提供專屬發布管道，預設不建立任何對外連線（無公開更新推播、無 AI 服務、無 Discord 狀態顯示；SculptForge 本身無遙測）。更新僅來自你們的專屬管道或內部鏡像站</li>
+              <li><strong>鎖定版本</strong>：由你決定何時升級。安全性修正會向後移植至目前版本以及一條長期支援（LTS）分支</li>
+              <li><strong>離線簽章安裝程式</strong>，隨附供 IT 驗證用的校驗碼</li>
+              <li><strong>專屬私有儲存庫與建置</strong>：包含你們提出的功能與修正的獨立分支，並會在每次新版本發布時自動變基整合</li>
+              <li><strong>技術支援</strong>：12 小時內首次回覆（為回覆，非保證修復）、每月最多 3 項客製項目，以及您的需求優先排入開發路線圖</li>
+              <li><strong>團隊專屬的私人 Discord 空間</strong>，以及<strong>工作室指導委員會</strong>的席次（每個工作室一名代表）</li>
+              <li>每位藝術家皆享有 Member 方案的所有權益；按月開立帳單；隨時可取消（<a href="../terms.html#refunds">條款與退款</a>）</li>
             </ul>
           </div>
           <div class="actions">
-            <a class="btn btn-hot" data-mail="SculptForge Studio membership" href="https://discord.gg/gWrYkEmQhH" rel="noopener" lang="en">Start a Studio membership</a>
+            <a class="btn btn-hot" data-mail="SculptForge Studio membership" href="https://discord.gg/gWrYkEmQhH" rel="noopener">開始使用 Studio 會籍</a>
             <a class="btn btn-ghost" data-mail="Studio quote" href="https://discord.gg/gWrYkEmQhH" rel="noopener">索取報價</a>
-            <p lang="en">Questions first? <a data-mail="SculptForge Studio question" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Email us</a>. <noscript lang="en">(Email needs JavaScript: ask us on the <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> and we'll reply privately.)</noscript> <a href="../guide/studios.html#your-studio-build">Your studio build</a> explains what to send.</p>
-            <p lang="en">Payments go through Stripe; cancel anytime in the customer portal (<a href="../terms.html">membership terms</a>). Desktop releases stay free for everyone and nothing in the desktop app is paywalled. <a href="support.html">All memberships</a>.</p>
+            <p>想先詢問？<a data-mail="SculptForge Studio question" href="https://discord.gg/gWrYkEmQhH" rel="noopener">寄信給我們</a>。 <noscript>（寄信功能需要 JavaScript：可在 <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> 詢問我們，我們會私訊回覆。）</noscript> <a href="../guide/studios.html#your-studio-build">您的工作室版本</a>說明了需要提供哪些資料。</p>
+            <p>付款透過 Stripe 處理；隨時可在客戶入口網站取消（<a href="../terms.html">會籍條款</a>）。桌面版對所有人維持免費，桌面應用程式中沒有任何付費牆。<a href="support.html">所有會籍方案</a>。</p>
           </div>
         </div>
       </div>
@@ -382,33 +364,22 @@
 
     <section class="section alt" id="faq" aria-labelledby="faq-title">
       <div class="wrap">
-        <p class="eyebrow" lang="en">Studio questions</p>
-        <h2 id="faq-title" lang="en">Plain answers</h2>
+        <p class="eyebrow">工作室常見問題</p>
+        <h2 id="faq-title">直白解答</h2>
         <div class="faq">
-          <h3 lang="en">Is our build's code secret?</h3>
-          <p lang="en">No. SculptForge is GPL-3.0, and so is your build: its source comes with it and is yours to share if you
-            wish. What stays private is yours: your brushes, alphas,
-            settings and files, which never go into public builds or packs, and your network, which your build never
-            reaches out of.</p>
-          <h3 lang="en">What happens to the features we ask for?</h3>
-          <p lang="en">They're built on your studio's branch, in your private repository, and you get them right away. General
-            improvements, like a brush or a faster tool, may later reach everyone in a public release. Anything
-            specific to your pipeline, your tools or your files stays private, and so does anything you ask us to keep
-            private.</p>
-          <p lang="en">We never name your studio or its requests publicly unless you agree in writing.</p>
-          <h3 lang="en">What does "no outside connections" cover?</h3>
-          <p lang="en">Your build opens no connection to the internet or your local network by default: no update check
-            against our website, no AI services, no community gallery, no Discord presence. Its only connection is to
-            your own release channel or internal mirror, plus anything you ask us to allow (for example your own
-            ComfyUI server).</p>
-          <h3 lang="en">Which versions get security fixes?</h3>
-          <p lang="en">The current release and one LTS line. Your studio is always on one of those two; when an LTS line ends,
-            we help you move to the next one.</p>
-          <h3 lang="en">What counts as a custom item?</h3>
-          <p lang="en">A brush, alpha, macro, keymap or pipeline preset, up to 3 a month. Bigger features are quoted
-            separately before any work starts.</p>
-          <h3 lang="en">Is it priced per artist?</h3>
-          <p lang="en">No. One flat rate covers the whole studio, however many artists you have. Every artist gets everything in Member.</p>
+          <h3>我們建置版本的程式碼是保密的嗎？</h3>
+          <p>不會。SculptForge 採用 GPL-3.0 授權，您的版本也是如此：隨附原始碼，若您願意也可以分享。保持私密的屬於您自己：您的筆刷、Alpha、設定與檔案絕不會進入公開版本或資源包；您的網路環境也不會被程式向外連線。</p>
+          <h3>我們提出的功能需求會如何處理？</h3>
+          <p>這些功能會開發在您工作室專屬的分支與私人儲存庫中，您可以立即取得。通用性的改進（例如新筆刷或更快的工具）之後可能會透過公開版本提供給所有人。凡是專屬於您管線、工具或檔案的內容都會保持私密，任何您要求保密的項目也一樣。</p>
+          <p>除非獲得您的書面同意，我們絕不公開提及您的工作室名稱或需求。</p>
+          <h3>「不對外連線」涵蓋哪些範圍？</h3>
+          <p>您的版本預設不會建立任何網際網路或區域網路連線：不會向我們的網站檢查更新、沒有 AI 服務、沒有社群作品集、沒有 Discord 狀態顯示。它只會連線到您自己的發布通道或內部鏡像伺服器，以及任何您要求允許的位址（例如您自架的 ComfyUI 伺服器）。</p>
+          <h3>哪些版本會獲得安全性修補？</h3>
+          <p>目前最新版本與一個 LTS 維護分支。您的工作室永遠會處於這兩者之一；當某個 LTS 分支結束支援時，我們會協助您移轉至下一個版本。</p>
+          <h3>什麼算是一項客製項目？</h3>
+          <p>一個筆刷、Alpha、巨集、快捷鍵配置或管線預設集，每月最多 3 項。較大型的功能會在動工前另行報價。</p>
+          <h3>是按藝術家人數計費嗎？</h3>
+          <p>不是。單一固定費用涵蓋整個工作室，無論您有多少位藝術家。每位藝術家都能享有 Member 方案的所有權益。</p>
         </div>
       </div>
     </section>
@@ -424,8 +395,8 @@
         <a href="performance/">效能</a>
         <a href="labs/index.html">實驗室</a>
         <a href="../guide/index.html">使用指南</a>
-        <a href="../guide/studios.html" lang="en">Studio guide</a>
-        <a href="studios/brief.html" lang="en">Technical brief</a>
+        <a href="../guide/studios.html">工作室指南</a>
+        <a href="studios/brief.html">技術簡報</a>
         <a href="brushes.html">社群筆刷</a>
         <a href="benchmarks/">效能基準測試：15M 與 33M</a>
         <a href="press.html">媒體素材包</a>
@@ -441,9 +412,7 @@
         <div class="social" role="group" aria-label="追蹤 SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></div>
       </div>
       <!-- i18n-footer:start --><nav class="lang-row" aria-label="語言" translate="no"><a href="../studios.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../de/studios.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../es/studios.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../fr/studios.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../it/studios.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../pt-BR/studios.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../ja/studios.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../ko/studios.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../ru/studios.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../zh-Hans/studios.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="studios.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant" aria-current="true">繁體中文</a></nav>
-      <!-- i18n-footer:end --><p class="fine trademarks" lang="en">SculptForge is an independent project. Product names are trademarks of their respective owners. Names
-        are used only to describe compatibility and for price comparison. The site uses no cookies. Visits are
-        counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge 為獨立專案。各項產品名稱均為其各自擁有者的商標。提及名稱僅用於說明相容性與價格比較。本網站不使用 cookie，造訪次數透過 <a href="https://www.goatcounter.com/">GoatCounter</a> 匿名統計。</p>
     </div>
   </footer>
   <script>

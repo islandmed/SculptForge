@@ -35,10 +35,10 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/fast/"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">How fast is SculptForge?</title>
-  <meta name="description" content="The SculptForge development build (commit 308f83c, after 0.12.10) measured: slowest frames, 240 px brush frames and orbit speed on 33 to 201 million triangles, each number with its raw result file and the command to repeat it.">
-  <meta property="og:title" content="How fast is SculptForge? Measured, with the steps to repeat it">
-  <meta property="og:description" content="Slowest frames and orbit speed of the SculptForge development build on 33 to 201 million triangles, with raw results. One command reproduces it.">
+  <title>SculptForge 有多快？</title>
+  <meta name="description" content="SculptForge 開發版本（commit 308f83c，在 0.12.10 之後）實測數據：在 3,300 萬至 2.01 億個三角面上的最慢影格、240 px 筆刷影格與視角旋轉速度，每項數字皆附上原始結果檔與重現指令。">
+  <meta property="og:title" content="SculptForge 有多快？實測數據與重現步驟">
+  <meta property="og:description" content="SculptForge 開發版本在 3,300 萬至 2.01 億個三角面上的最慢影格與視角旋轉速度，附原始結果，一行指令即可重現。">
   <meta property="og:url" content="https://sculptforge.app/zh-Hant/fast/">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <link rel="canonical" href="https://sculptforge.app/zh-Hant/fast/">
@@ -112,65 +112,57 @@
   <div class="lang-top">
         <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="語言" aria-label="語言: 繁體中文"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">繁體中文</span><span class="lang-code">繁</span></summary><ul><li><a href="../../fast/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a></li><li><a href="../../de/fast/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../../es/fast/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../../fr/fast/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../../it/fast/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../../pt-BR/fast/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../../ja/fast/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="../../ko/fast/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../../ru/fast/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="../../zh-Hans/fast/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant" aria-current="true">繁體中文</a></li></ul></details>
         <!-- i18n-switch:end --></div>
-  <p class="small" lang="en"><a href="../index.html">SculptForge</a> / <a href="../benchmarks/">Benchmarks</a> / How fast? &middot; <a href="../performance/">What we're building</a></p>
-  <h1 lang="en">How fast is the SculptForge development build?</h1>
-  <p class="lede muted" lang="en">Measured with SculptForge's own benchmark on the same machines, the slowest one first. Every
-    number on this page comes with the steps to repeat it. If your computer gives a different answer,
-    <a href="../benchmarks/#submit">send it to us</a>; we list results that disagree with ours too.</p>
+  <p class="small"><a href="../index.html">SculptForge</a> / <a href="../benchmarks/">效能測試</a> / 有多快？ · <a href="../performance/">我們正在打造的功能</a></p>
+  <h1>SculptForge 開發版本有多快？</h1>
+  <p class="lede muted">使用 SculptForge 內建的效能測試在相同機器上實測，由最慢的機器排起。本頁每個數字都附上重現步驟。如果你的電腦測出不同結果，請<a href="../benchmarks/#submit">傳給我們</a>；與我們數據不同的結果我們同樣會列出。</p>
 
-  <h2 id="numbers" lang="en">The numbers</h2>
+  <h2 id="numbers">實測數據</h2>
   <div class="scroll"><table>
-    <thead><tr><th lang="en">Figure</th><th lang="en">Machine and tier</th><th lang="en">What was measured</th><th lang="en">Raw results</th></tr></thead>
+    <thead><tr><th>數據</th><th>機器與等級</th><th>量測項目</th><th>原始結果</th></tr></thead>
     <tbody>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">103 ms</span><br>slowest frame, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Entry-level tier, simulated: Apple M1 Pro laptop limited to the entry-level budgets and OpenGL 3.3 (<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>).</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark standard-33m</code>: the longest single frame in the whole run (Clay at 25, 60 and 120 px, Move, Smooth, a 240 px Clay, then an orbit). Median of 3 runs, range 101 to 103 ms. Development build, commit 308f83c (after 0.12.10).</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">30 ms</span><br>99th-percentile frame, 240 px brush, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Entry-level tier, simulated: Apple M1 Pro laptop limited to the entry-level budgets and OpenGL 3.3 (<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>).</td><td style="white-space: normal; min-width: 14em" lang="en">The same run, the 240 px Clay phase: 1 frame in 100 took longer than this. Median of 3 runs, range 27 to 34 ms.</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">132 ms</span><br>slowest frame, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark standard-33m</code>: the longest single frame in the whole run (Clay at 25, 60 and 120 px, Move, Smooth, a 240 px Clay, then an orbit). Median of 3 runs, range 125 to 134 ms. Development build, commit 308f83c (after 0.12.10).</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">54 ms</span><br>99th-percentile frame, 240 px brush, 33M-triangle head</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en">The same run, the 240 px Clay phase: 1 frame in 100 took longer than this. Median of 3 runs, range 41 to 69 ms.</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">657 fps</span><br>orbit, 104M micro triangles, drawn at the detail the view allows</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark core-100m</code>: the procedural head at micro level 5 (104 million micro triangles, drawn at the detail the view allows), strokes, then an orbit. Average frames a second of the orbit, median of 3 runs, range 649 to 678; its slowest frame 6.3 ms (range 5.9 to 7.0).</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-100m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-core-100m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-core-100m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-core-100m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">348 ms</span><br>slowest frame orbiting 104M real triangles</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark --benchmark-sizes 100</code>: a subdivided sphere of 104 million triangles, all of them drawn, two Standard-brush strokes, then an orbit. The orbit averaged 408 frames a second (range 406 to 409) but its slowest frame was 348 ms (range 334 to 356). A smooth sphere, so not comparable to a scan with surface detail. Median of 3 runs.</td><td style="white-space: normal"><a href="../benchmarks/?scene=spheres&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-sphere-100m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-sphere-100m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-sphere-100m-3.json" lang="en">run 3</a></td></tr>
-              <tr><td style="white-space: normal; min-width: 14em" lang="en"><span class="big" style="white-space: nowrap">1.2 GB</span><br>peak memory, 201M micro triangles</td><td style="white-space: normal; min-width: 14em" lang="en">Windows desktop: AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB. A real GPU, not the entry-level tier.</td><td style="white-space: normal; min-width: 14em" lang="en"><code>sculptforge --benchmark core-200m</code>: the whole application's peak RAM during the run (the renderer's buffers on the graphics card are 0.64 GB). Median of 3 runs, range 1189 to 1193 MB. Orbit 558 frames a second, slowest frame 48 ms.</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-200m&amp;phase=orbit#results" lang="en">Results rows</a> <a href="../../benchmarks/raw/pc-core-200m-1.json" lang="en">run 1</a> <a href="../../benchmarks/raw/pc-core-200m-2.json" lang="en">run 2</a> <a href="../../benchmarks/raw/pc-core-200m-3.json" lang="en">run 3</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">103 ms</span><br>最慢單格，3,300 萬三角面頭像</td><td style="white-space: normal; min-width: 14em">模擬入門級：Apple M1 Pro 筆電，限制於入門級資源預算與 OpenGL 3.3（<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>）。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark standard-33m</code>：整輪測試中耗時最長的單一影格（25、60 與 120 px 的 Clay、Move、Smooth、240 px 的 Clay，接著旋轉視角）。3 次測試中位數，範圍 101 至 103 ms。開發版本，commit 308f83c（於 0.12.10 之後）。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results">結果資料列</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json">第 1 次</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json">第 2 次</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json">第 3 次</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">30 ms</span><br>第 99 百分位影格，240 px 筆刷，3,300 萬三角面頭像</td><td style="white-space: normal; min-width: 14em">模擬入門級：Apple M1 Pro 筆電，限制於入門級資源預算與 OpenGL 3.3（<code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code>）。</td><td style="white-space: normal; min-width: 14em">同一次測試中的 240 px Clay 階段：每 100 格中有 1 格超過此時間。3 次測試中位數，範圍 27 至 34 ms。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results">結果資料列</a> <a href="../../benchmarks/raw/floor-standard-33m-1.json">第 1 次</a> <a href="../../benchmarks/raw/floor-standard-33m-2.json">第 2 次</a> <a href="../../benchmarks/raw/floor-standard-33m-3.json">第 3 次</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">132 ms</span><br>最慢單格，3,300 萬三角面頭像</td><td style="white-space: normal; min-width: 14em">Windows 桌上型電腦：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。為實體獨立顯示卡，非入門級。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark standard-33m</code>：整輪測試中耗時最長的單一影格（25、60 與 120 px 的 Clay、Move、Smooth、240 px 的 Clay，接著旋轉視角）。3 次測試中位數，範圍 125 至 134 ms。開發版本，commit 308f83c（於 0.12.10 之後）。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=orbit#results">結果資料列</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json">第 1 次</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json">第 2 次</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json">第 3 次</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">54 ms</span><br>第 99 百分位影格，240 px 筆刷，3,300 萬三角面頭像</td><td style="white-space: normal; min-width: 14em">Windows 桌上型電腦：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。為實體獨立顯示卡，非入門級。</td><td style="white-space: normal; min-width: 14em">同一次測試中的 240 px Clay 階段：每 100 格中有 1 格超過此時間。3 次測試中位數，範圍 41 至 69 ms。</td><td style="white-space: normal"><a href="../benchmarks/?scene=standard-33m&amp;phase=240%20px%20brush#results">結果資料列</a> <a href="../../benchmarks/raw/pc-standard-33m-1.json">第 1 次</a> <a href="../../benchmarks/raw/pc-standard-33m-2.json">第 2 次</a> <a href="../../benchmarks/raw/pc-standard-33m-3.json">第 3 次</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">657 fps</span><br>旋轉檢視，1.04 億個微三角面，依視圖允許的細節繪製</td><td style="white-space: normal; min-width: 14em">Windows 桌上型電腦：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。為實體獨立顯示卡，非入門級。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark core-100m</code>：微細節層級 5 的程序化頭像（1.04 億個微三角面，依視圖允許的細節繪製），先雕刻筆畫再旋轉檢視。旋轉期間的平均每秒格數，3 次測試中位數，範圍 649 至 678；最慢單格 6.3 ms（範圍 5.9 至 7.0）。</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-100m&amp;phase=orbit#results">結果資料列</a> <a href="../../benchmarks/raw/pc-core-100m-1.json">第 1 次</a> <a href="../../benchmarks/raw/pc-core-100m-2.json">第 2 次</a> <a href="../../benchmarks/raw/pc-core-100m-3.json">第 3 次</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">348 ms</span><br>旋轉檢視 1.04 億個真實三角面的最慢單格</td><td style="white-space: normal; min-width: 14em">Windows 桌上型電腦：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。為實體獨立顯示卡，非入門級。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark --benchmark-sizes 100</code>：1.04 億個三角面的細分球體（全數繪製），使用 Standard 筆刷畫兩筆，接著旋轉檢視。旋轉平均每秒 408 格（範圍 406 至 409），但最慢單格為 348 ms（範圍 334 至 356）。此為平滑球體，因此不能直接等同於帶有表面細節的掃描模型。3 次測試中位數。</td><td style="white-space: normal"><a href="../benchmarks/?scene=spheres&amp;phase=orbit#results">結果資料列</a> <a href="../../benchmarks/raw/pc-sphere-100m-1.json">第 1 次</a> <a href="../../benchmarks/raw/pc-sphere-100m-2.json">第 2 次</a> <a href="../../benchmarks/raw/pc-sphere-100m-3.json">第 3 次</a></td></tr>
+              <tr><td style="white-space: normal; min-width: 14em"><span class="big" style="white-space: nowrap">1.2 GB</span><br>峰值記憶體，2.01 億個微三角面</td><td style="white-space: normal; min-width: 14em">Windows 桌上型電腦：AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。為實體獨立顯示卡，非入門級。</td><td style="white-space: normal; min-width: 14em"><code>sculptforge --benchmark core-200m</code>：測試期間整個應用程式的峰值 RAM（顯示卡上的算圖緩衝區為 0.64 GB）。3 次測試中位數，範圍 1189 至 1193 MB。旋轉檢視每秒 558 格，最慢單格 48 ms。</td><td style="white-space: normal"><a href="../benchmarks/?scene=core-200m&amp;phase=orbit#results">結果資料列</a> <a href="../../benchmarks/raw/pc-core-200m-1.json">第 1 次</a> <a href="../../benchmarks/raw/pc-core-200m-2.json">第 2 次</a> <a href="../../benchmarks/raw/pc-core-200m-3.json">第 3 次</a></td></tr>
     </tbody>
   </table></div>
-  <p class="small" lang="en">Every figure is the median of three runs of <code>sculptforge --benchmark</code> on the release build of the main branch (the development build, commit 308f83c, after 0.12.10; not yet a released version, no video), one run at a time on a machine with nothing else testing.</p>
-  <p class="small" lang="en">Each row links to the raw result files exactly as the program wrote them and to its rows in the <a href="../benchmarks/#results">results table</a>. The scenes are built from a formula, so they are the same on every computer.</p>
-  <p class="small" lang="en">We removed earlier figures that rested on a scan we cannot redistribute; a figure comes back when it has a public scene and a raw result. Stroke timings are being re-measured; until they are, no stroke-lag figures are shown.</p>
-  <p class="small" lang="en">The entry-level rows are the simulated tier on an Apple M1 Pro laptop: the setting limits what the app may use (memory, detail, OpenGL 3.3), not how fast the laptop is, so some rows read faster than the desktop and real entry-level hardware will be slower.</p>
-  <p class="small" lang="en">They are listed because they exercise the budgets, not as a prediction for a particular computer.</p>
+  <p class="small">每項數據皆為在 main 分支的 Release 建置版（開發版本，commit 308f83c，在 0.12.10 之後；尚未正式發布，無影片）上執行三次 <code>sculptforge --benchmark</code> 的中位數，每次單獨在沒有其他測試任務的機器上執行。</p>
+  <p class="small">每一列皆連結至程式直接輸出的原始結果檔，以及<a href="../benchmarks/#results">結果總表</a>中對應的資料列。測試場景皆以公式生成，因此在每台電腦上完全相同。</p>
+  <p class="small">我們已移除先前仰賴無法再散布之掃描模型的數據；待有公開場景與原始結果後才會重新補上。筆畫計時目前正在重新量測，完成前暫不顯示筆畫延遲數據。</p>
+  <p class="small">入門級資料列是在 Apple M1 Pro 筆電上執行的模擬分級：該設定限制的是軟體可使用的資源上限（記憶體、細節量、OpenGL 3.3），而非筆電本身的運算速度，因此部分項目看起來會比桌機更快，而真正的入門級硬體實際上會較慢。</p>
+  <p class="small">列出這些數據是為了檢驗資源上限設定，而非用來預測特定電腦的實際效能。</p>
 
-  <h2 id="machines" lang="en">The machines, slowest first</h2>
-  <p class="small" lang="en">A speed claim counts only if it holds on the first tier that has a number. Today no real
-    integrated-graphics laptop is in the set; until a tester reports one, the low-end budget is simulated (below)
-    and every result says which tier it is.</p>
+  <h2 id="machines">測試機器，由慢到快</h2>
+  <p class="small">一項速度結論只有在第一個有數據的級別上成立才算數。目前測試機中還沒有真正的內顯筆記型電腦；在有測試者回報之前，低階級別的預算是模擬的（見下文），每筆結果都註明所屬級別。</p>
   <div class="tiers">
-    <div class="card small"><strong lang="en">Low-end budget, simulated</strong><p lang="en">An Apple M1 Pro laptop running Linux, limited
-      to a low-end machine's budgets and OpenGL 3.3 (<code>SF_HW_SIMULATE=floor</code>), on its fast cores, or on its
-      two efficiency cores for the harshest CPU case.</p></div>
-    <div class="card small"><strong lang="en">Laptop</strong><p lang="en">The same Apple M1 Pro laptop (32 GB shared memory), Linux, no
-      limits.</p></div>
-    <div class="card small"><strong lang="en">Desktop</strong><p lang="en">Windows, AMD Ryzen 5 5600X, NVIDIA RTX 3060, 32 GB.</p></div>
-    <div class="card small"><strong lang="en">Integrated graphics laptop</strong><p lang="en">No machine yet. Have one? Run the steps below
-      and send the file.</p></div>
+    <div class="card small"><strong>低階資源上限（模擬）</strong><p>執行 Linux 的 Apple M1 Pro 筆電，套用低階機器的資源上限與 OpenGL 3.3（<code>SF_HW_SIMULATE=floor</code>），在高效能核心上執行，或在兩顆節能核心上執行以模擬最嚴苛的 CPU 情境。</p></div>
+    <div class="card small"><strong>筆電</strong><p>同台 Apple M1 Pro 筆電（32 GB 共享記憶體），Linux，無資源限制。</p></div>
+    <div class="card small"><strong>桌機</strong><p>Windows、AMD Ryzen 5 5600X、NVIDIA RTX 3060、32 GB。</p></div>
+    <div class="card small"><strong>內顯筆電</strong><p>目前尚無實機。手邊有這類筆電嗎？歡迎照下方步驟測試並把結果檔傳給我們。</p></div>
   </div>
 
-  <h2 id="limits" lang="en">What's still slow</h2>
+  <h2 id="limits">目前仍較慢的部分</h2>
   <ul class="small">
-    <li lang="en">Big brushes (120 and 240 px) on very dense meshes are the weak spot we are working on. Stroke timings are being re-measured.</li>
-    <li lang="en">Orbiting 104 million real triangles right after a stroke has one very slow frame on the desktop (the 100M sphere row), although the average is far above 30 frames a second.</li>
-    <li lang="en">The figures use scenes made from a formula (smooth, with no sculpted detail beyond the head's shape); a file with sculpted micro detail can behave differently. We publish no figure for a scene we cannot share.</li>
-    <li lang="en">No real integrated-graphics laptop is in the measured set yet; that tier is simulated, and a simulated result does not say so in its JSON (the command above does).</li>
+    <li>在極高密度網格上使用大型筆刷（120 與 240 px）是目前正在改善的弱項。筆畫耗時數據目前正在重新量測中。</li>
+    <li>在桌機上對 1.04 億個真實三角面完成一次筆畫後立刻旋轉視角，會出現一個非常慢的影格（100M 球體那列），不過平均值仍遠高於每秒 30 格。</li>
+    <li>這些數據採用公式生成的場景（表面平滑，除頭部造型外沒有雕刻細節）；帶有雕刻微細節的檔案表現可能會有所不同。對於無法公開分享的場景，我們不發布任何數據。</li>
+    <li>實測清單中目前還沒有真正的內顯筆電；該分級為模擬結果，且模擬結果不會在 JSON 檔案中特別標註（但上方的指令會標示）。</li>
   </ul>
 
-  <h2 id="repeat" lang="en">Repeat it on your computer</h2>
+  <h2 id="repeat">在你的電腦上重現測試</h2>
   <ol class="steps">
-    <li><strong lang="en">Install</strong>
-      <p lang="en">Any build from the <a href="../index.html#download">download page</a> (free, no account), or a build of the commit named in the raw file. Close builds, games and renders.</p></li>
-    <li><strong lang="en">Run the same scenes</strong>
-      <p lang="en">Each run builds its scene from a formula (nothing to download), draws scripted Clay strokes through the real pen code, then orbits, and writes a JSON result.</p></li>
-    <li><strong lang="en">Compare</strong>
-      <p lang="en">Run each scene three times and take the median. <a href="../benchmarks/#submit">Send your files</a>; we list results that disagree with ours too.</p></li>
+    <li><strong>安裝</strong>
+      <p>從<a href="../index.html#download">下載頁面</a>取得任一版本（免費、免帳號），或自行建置原始檔中註明的 commit 版本。測試前請先關閉編譯作業、遊戲與渲染程式。</p></li>
+    <li><strong>執行相同場景</strong>
+      <p>每次執行都會以公式生成場景（無需額外下載），透過實際的觸控筆程式碼繪製腳本化的 Clay 筆畫，接著旋轉視角，最後寫入 JSON 結果檔。</p></li>
+    <li><strong>比對結果</strong>
+      <p>每個場景執行三次並取中位數。<a href="../benchmarks/#submit">傳送你的結果檔</a>；與我們數據不同的結果我們同樣會列出。</p></li>
   </ol>
   <div class="card">
-    <strong lang="en">The exact commands</strong>
+    <strong>完整指令</strong>
     <pre><code>sculptforge --benchmark standard-33m --benchmark-no-video --benchmark-out head-33m.json
 sculptforge --benchmark core-100m    --benchmark-no-video --benchmark-out core-100m.json
 sculptforge --benchmark core-200m    --benchmark-no-video --benchmark-out core-200m.json
@@ -178,28 +170,22 @@ sculptforge --benchmark --benchmark-sizes 100 --benchmark-no-video --benchmark-o
 
 # the simulated low-end budget we report first
 SF_HW_SIMULATE=floor SF_GOVERNOR=0 sculptforge --benchmark standard-33m --benchmark-no-video --benchmark-out head-33m-floor.json</code></pre>
-    <p class="small muted" lang="en">On macOS and Windows, run the same arguments with the installed program; on Windows set the variables first in a Command Prompt (<code>set SF_HW_SIMULATE=floor</code>)
-      and run <code>sculptforge.exe</code> from the install folder. The 100 million triangle sphere needs about 16 GB of free memory. The files' fields are described in <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.</p>
+    <p class="small muted">在 macOS 與 Windows 上，請對已安裝的程式使用相同參數執行；在 Windows 上請先於命令提示字元設定環境變數（<code>set SF_HW_SIMULATE=floor</code>），再從安裝資料夾執行 <code>sculptforge.exe</code>。1 億三角面球體約需 16 GB 可用記憶體。檔案欄位說明請見 <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>。</p>
   </div>
-  <h3 lang="en">Reading the result</h3>
+  <h3>如何判讀結果</h3>
   <ul class="small">
-    <li lang="en"><strong>Stroke lag</strong>: not shown. Stroke timings are being re-measured.</li>
-    <li lang="en"><strong>Release</strong> (<code>release_done_ms</code>): from pen up to the whole stroke in the mesh and shaded.</li>
-    <li lang="en"><strong>Slowest frame</strong> (<code>worst_stall_ms</code>): the longest frame in the run, including lifting the pen.</li>
-    <li lang="en"><strong>Orbit</strong>: frames per second while the view turns once in 3 seconds after the strokes.</li>
-    <li lang="en"><strong>Memory</strong>: peak RAM plus GPU buffers.</li>
+    <li><strong>筆畫延遲</strong>：暫不顯示。筆畫計時目前正在重新量測。</li>
+    <li><strong>提筆完成</strong>（<code>release_done_ms</code>）：從提筆到整個筆畫寫入網格並完成著色所需的時間。</li>
+    <li><strong>最慢影格</strong>（<code>worst_stall_ms</code>）：整次測試中耗時最長的單一影格，包含提筆的瞬間。</li>
+    <li><strong>視角旋轉</strong>：筆畫結束後，視角於 3 秒內旋轉一圈期間的每秒影格數。</li>
+    <li><strong>記憶體</strong>：RAM 與 GPU 緩衝區的尖峰總用量。</li>
   </ul>
-  <p class="small" lang="en">Full method, every tier and the raw numbers:
-    <a href="https://github.com/islandmed/SculptForge/blob/main/docs/design/perf-scoreboard.md">the performance scoreboard</a>.
-    Format of the JSON file: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.
-    Send yours: <a href="../benchmarks/#submit">submit a result</a>.</p>
+  <p class="small">完整方法、所有分級與原始數據：<a href="https://github.com/islandmed/SculptForge/blob/main/docs/design/perf-scoreboard.md">效能記分板</a>。JSON 檔案格式：<a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>。分享你的數據：<a href="../benchmarks/#submit">提交測試結果</a>。</p>
 
-  <h2 lang="en">Comparing with other apps</h2>
-  <p class="small" lang="en">This page lists SculptForge's numbers only. We don't run, publish or test other sculpting
-    applications. The scenes are built from a formula, so you can build a similar mesh elsewhere and judge for yourself.</p>
+  <h2>與其他軟體比較</h2>
+  <p class="small">本頁僅列出 SculptForge 的數據。我們不執行、不發布，也不測試其他雕刻軟體。測試場景皆由公式生成，你可以在其他軟體中建立相似的網格自行比較。</p>
   <footer>
-    <p class="muted small" lang="en">SculptForge is an independent open-source project
-      by Med and contributors. Product names are trademarks of their respective owners.</p>
+    <p class="muted small">SculptForge 是由 Med 與貢獻者共同打造的獨立開源專案。各產品名稱為其各自所有者的商標。</p>
     <!-- i18n-footer:start --><nav class="lang-row" aria-label="語言" translate="no"><a href="../../fast/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../../de/fast/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../../es/fast/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../../fr/fast/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../../it/fast/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../../pt-BR/fast/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../../ja/fast/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../../ko/fast/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../../ru/fast/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../../zh-Hans/fast/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant" aria-current="true">繁體中文</a></nav>
       <!-- i18n-footer:end -->
   </footer>

@@ -19,6 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/benchmarks/">
   <meta property="og:locale" content="zh_CN">
   <link rel="stylesheet" href="../../i18n.css?v=2">
+  <script>window.SF_T={"Standard 15M (head)": "标准 15M（头部）", "Standard 33M (head)": "标准 33M（头部）", "Core 100M (micro levels)": "Core 100M（微细分级别）", "Core 200M (micro levels)": "Core 200M（微细分级别）", "Core 800M (micro levels, 3 runs)": "Core 800M（微细分级别，3 次运行）", "Spheres (100M and older runs)": "球体（100M 及早期测试）", "Scene pack: creature-floor (5.8M, entry level)": "场景包：creature-floor（5.8M，入门级）", "Scene pack: creature-standard (23M)": "场景包：creature-standard（23M）", "Scene pack: creature-high (92M)": "场景包：creature-high（92M）", "Orbit": "视角旋转", "Clay small": "Clay 小号", "Clay large": "Clay 大号", "Still view": "静止视图", "60 px brush": "60 px 笔刷", "240 px brush": "240 px 笔刷", "Cores": "核心数", "Window": "窗口", "Mesh": "网格", "{n}M triangles": "{n}M 三角面", "Date": "日期", "on": "开", "off": "关", "anonymous": "匿名", "Full hardware": "完整硬件信息", "Machine": "设备", "Processor": "处理器", "Graphics": "显卡", "Driver": "驱动", "Tier": "档位", "simulated": "模拟", "Build": "构建版本", "Frame p50": "帧耗时 p50", "Worst stall": "最长卡顿", "Peak RAM": "峰值内存", "Video": "视频", "watch": "观看", "Raw data": "原始数据", "{n} result": "{n} 条结果", "{n} results": "{n} 条结果", "No results for this scene yet.": "该场景暂无测试结果。", "Run it and send yours": "运行测试并提交你的结果", "The results could not be loaded.": "无法加载测试结果。"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -35,10 +36,10 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/benchmarks/"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">SculptForge Benchmarks</title>
-  <meta name="description" content="Sculpting 6 to 805 million triangles in SculptForge, measured: frame times, worst stall and memory on real computers. A free scene pack and one command reproduce it on yours; community results are listed by hardware.">
-  <meta property="og:title" content="SculptForge benchmarks: a public scene pack, 6M to 201M triangles, measured on real computers">
-  <meta property="og:description" content="Frame time p50/p95/p99, worst stall and memory on a 33 million triangle head and micro-level scenes up to 805 million. Download the scene pack, run one command and compare for yourself.">
+  <title>SculptForge 基准测试</title>
+  <meta name="description" content="SculptForge 在 600 万至 8.05 亿三角面下的雕刻实测：记录真实电脑上的帧时间、最严重卡顿和内存占用。下载免费场景包并运行一条命令，即可在您的电脑上复现；社区提交的结果按硬件分类列出。">
+  <meta property="og:title" content="SculptForge 基准测试：公开场景包，600 万至 2.01 亿三角面真实电脑实测">
+  <meta property="og:description" content="覆盖 3300 万三角面头像及最高 8.05 亿微细节层级场景的帧时间 p50/p95/p99、最严重卡顿与内存数据。下载场景包，运行一条命令，亲自对比。">
   <meta property="og:url" content="https://sculptforge.app/zh-Hans/benchmarks/">
   <link rel="canonical" href="https://sculptforge.app/zh-Hans/benchmarks/">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
@@ -112,162 +113,121 @@
   <div class="lang-top">
         <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="语言" aria-label="语言: 简体中文"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">简体中文</span><span class="lang-code">简</span></summary><ul><li><a href="../../benchmarks/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a></li><li><a href="../../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../../it/benchmarks/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="../../ko/benchmarks/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans" aria-current="true">简体中文</a></li><li><a href="../../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
         <!-- i18n-switch:end --></div>
-  <p class="small" lang="en"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">Performance guide</a> / <a href="../performance/">What we're building</a></p>
-  <h1 lang="en">33 to 805 million triangles, measured</h1>
-  <p class="lede muted" lang="en">Can an open-source sculpting app handle high-poly work? Don't take our word for it. These are
-    SculptForge's own numbers on a 15 and a 33 million triangle head and on micro-level scenes up to 805 million triangles, from a benchmark anyone can run with one command,
-    on the same scene with the same strokes. Run it on your computer and compare.</p>
+  <p class="small"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">性能指南</a> / <a href="../performance/">我们正在打造什么</a></p>
+  <h1>3300 万至 8.05 亿三角面实测</h1>
+  <p class="lede muted">开源雕刻软件能扛住高模创作吗？不必光听我们说。以下是 SculptForge 在 1500 万和 3300 万三角面头像，以及高达 8.05 亿三角面的微细节层级场景上的实测数据，出自一套任何人只需一条命令就能在相同场景、相同笔触下运行的基准测试。欢迎在您的电脑上跑一遍对比看看。</p>
 
-  <div class="card small" id="published" lang="en">
-    <strong>What is listed below (2026-11-12, development build, commit 308f83c, after 0.12.10).</strong> Three runs each of
-    <code>--benchmark standard-33m</code>, <code>core-100m</code>, <code>core-200m</code> (micro levels, 104 and 201 million micro triangles)
-    and <code>--benchmark --benchmark-sizes 100</code> (a subdivided sphere of 104 million triangles), on the release package,
-    one at a time, no video. Every row has a <em>Raw</em> link to the JSON exactly as the program wrote it (the hardware fields are what the program reports;
-    nothing else is added). The simulated low-end rows were run with <code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code> on the laptop listed; that setting is not part of the JSON,
-    so those rows say it in their machine line. The headline figures on the <a href="../fast/">How fast?</a> page are the medians of these rows.
+  <div class="card small" id="published">
+    <strong>下方所列数据（2026-11-12，开发构建版，提交 308f83c，位于 0.12.10 之后）。</strong>分别在发布包上逐项运行三次 <code>--benchmark standard-33m</code>、<code>core-100m</code>、<code>core-200m</code>（微细节层级，分别为 1.04 亿和 2.01 亿微三角面）以及 <code>--benchmark --benchmark-sizes 100</code>（1.04 亿三角面的细分球体），全程不录屏。每一行都提供指向程序原样输出 JSON 的<em>原始数据</em>链接（硬件字段均为程序自动上报，未添加任何其他内容）。模拟低配行是在所列笔记本上使用 <code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code> 运行的；该设置不会写入 JSON，因此已在对应行的机型说明中标出。<a href="../fast/">性能如何？</a>页面上的核心指标即为这些数据行的中位数。
   </div>
 
-  <h2 id="pack" lang="en">The scene pack: compare your computer with everyone else's</h2>
+  <h2 id="pack">基准场景包：把您的电脑和大家比一比</h2>
   <div class="card">
-    <p style="margin-top:0" lang="en">A small download of our own sculpts and one command. It measures how SculptForge feels on <em>your</em>
-      computer, writes a file with your hardware and the numbers, and you can add it to the table below.
-      Nothing leaves your computer unless you paste the file into an issue yourself.</p>
-    <p><a class="btn" href="../../benchmarks/pack/sculptforge-bench-pack-1.zip" download lang="en">Download the scene pack (50 KB)</a>
-      <span class="small muted" lang="en">version 1, CC0, <a href="https://github.com/islandmed/SculptForge/tree/main/bench/pack">source</a></span></p>
+    <p style="margin-top:0">下载一个体积很小的官方雕刻场景包，再运行一条命令，即可测出 SculptForge 在<em>您</em>电脑上的实际表现，并生成包含硬件信息与各项指标的结果文件，供您添加到下方表格中。除非您自行将文件内容粘贴到 Issue 里，否则不会有任何数据离开您的电脑。</p>
+    <p><a class="btn" href="../../benchmarks/pack/sculptforge-bench-pack-1.zip" download>下载场景包（50 KB）</a>
+      <span class="small muted">第 1 版，CC0 协议，<a href="https://github.com/islandmed/SculptForge/tree/main/bench/pack">源文件</a></span></p>
     <pre><code>unzip sculptforge-bench-pack-1.zip
 sculptforge --benchmark-pack sculptforge-bench-pack-1 --out results.json</code></pre>
-    <p class="small muted" lang="en">Linux, macOS and Windows, about 5 minutes, needs the latest SculptForge release. Your own settings and files are not touched; no video is made. Close heavy programs first.</p>
+    <p class="small muted">支持 Linux、macOS 和 Windows，耗时约 5 分钟，需使用最新版 SculptForge。不会修改您的个人设置和文件，也不会录制视频。运行前请先关闭高负载程序。</p>
     <ul class="small">
-      <li lang="en"><span class="tier">floor</span> <strong>creature-floor</strong>, 5.8 million triangles: the entry-level test every supported computer should carry, integrated graphics included.</li>
-      <li lang="en"><span class="tier">standard</span> <strong>creature-standard</strong>, 23 million triangles: a mid-range computer.</li>
-      <li lang="en"><span class="tier">high</span> <strong>creature-high</strong>, 92 million triangles: a workstation (about 14 GB of free memory; skipped, and said so, when the computer has less).</li>
+      <li><span class="tier">floor</span> <strong>creature-floor</strong>，580 万三角面：所有受支持电脑（含核显机型）都应能胜任的入门级测试。</li>
+      <li><span class="tier">standard</span> <strong>creature-standard</strong>，2300 万三角面：面向中端配置电脑。</li>
+      <li><span class="tier">high</span> <strong>creature-high</strong>，9200 万三角面：面向工作站（需约 14 GB 可用内存；内存不足时会自动跳过并给出提示）。</li>
     </ul>
-    <p class="small" style="margin-bottom:0" lang="en">Each scene gets the same scripted pen strokes (Clay at three sizes, Move, Smooth, a 240 px brush, an orbit) through the code a real pen uses.
-      The file lists your CPU, graphics card and driver, memory and operating system (read by the program, nothing typed), the
-      SculptForge version and, per scene and stroke, frame time p50 / p95 / p99, frames a second and the slowest frame. Stroke timings are being re-measured.
-      The format: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md#the-scene-pack">docs/benchmark.md</a>.</p>
+    <p class="small" style="margin-bottom:0">每个场景都会通过与真实压感笔相同的代码路径执行一套脚本化笔触（三种尺寸的 Clay、Move、Smooth、240 px 笔刷及视角旋转）。结果文件会记录您的 CPU、显卡与驱动、内存和操作系统（均由程序自动读取，无需手动填写）、SculptForge 版本，以及各场景和笔触下的帧时间 p50 / p95 / p99、帧率和最慢帧耗时。笔触耗时正在重新测试。格式说明见 <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md#the-scene-pack">docs/benchmark.md</a>。</p>
   </div>
 
-  <h2 id="run" lang="en">Or run the standard scenes in 3 steps</h2>
+  <h2 id="run">或分 3 步运行标准场景</h2>
   <ol class="steps">
-    <li><strong lang="en">Get SculptForge</strong>
-      <p lang="en">Install the <a href="../index.html#download">latest release</a> (free, Linux, macOS, Windows). Close
-        anything heavy: builds, games, renders.</p></li>
-    <li><strong lang="en">Run the standard scene</strong>
-      <p lang="en"><strong>Help &gt; Benchmark</strong>, choose <em>Standard 15M</em> or <em>33M</em>, Start. Or from a terminal:</p>
+    <li><strong>获取 SculptForge</strong>
+      <p>安装<a href="../index.html#download">最新版本</a>（免费，支持 Linux、macOS、Windows）。关闭所有高负载程序，如编译、游戏或渲染任务。</p></li>
+    <li><strong>运行标准场景</strong>
+      <p>点击<strong>帮助 &gt; 基准测试</strong>，选择<em>标准 15M</em> 或 <em>33M</em>，然后点击开始。也可以在终端中运行：</p>
       <pre><code>sculptforge --benchmark standard-15m
 sculptforge --benchmark standard-33m
 sculptforge --benchmark core-100m</code></pre></li>
-    <li><strong lang="en">Read the result</strong>
-      <p lang="en">About a minute per size. A table shows the numbers; a JSON file and an MP4 of the run (with the numbers on
-        screen) are saved. <a href="#submit">Send the JSON</a> to be listed here.</p></li>
+    <li><strong>查看结果</strong>
+      <p>每个规格大约需要一分钟。界面会以表格显示各项数据，同时保存一份 JSON 文件和一段带有屏幕数据的运行过程 MP4 视频。<a href="#submit">提交 JSON 文件</a>即可将你的成绩列入此处。</p></li>
   </ol>
 
-  <h2 id="repeat-805m" lang="en">Repeat the 805 million triangle run</h2>
+  <h2 id="repeat-805m">复现 8.05 亿三角面测试</h2>
   <div class="card small">
-    <p lang="en">The largest scene we list is <code>core-800m</code>: the same procedural head at micro level 5, <strong>805,306,368</strong> micro triangles,
-      held in memory. It is in SculptForge 0.13.9 and later. One command:</p>
-    <p lang="en">Linux (in a terminal):</p>
+    <p>我们列出的最大场景是 <code>core-800m</code>：同一个程序化头部模型，微细分级别为 5，内存中驻留 <strong>805,306,368</strong> 个微三角面。该场景自 SculptForge 0.13.9 及更高版本起内置。只需一条命令：</p>
+    <p>Linux（在终端中运行）：</p>
     <pre><code>SF_HW_SIMULATE=floor sculptforge --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">macOS (in Terminal, with SculptForge in Applications):</p>
+    <p>macOS（在终端中运行，且 SculptForge 已放入“应用程序”文件夹）：</p>
     <pre><code>SF_HW_SIMULATE=floor /Applications/SculptForge.app/Contents/MacOS/SculptForge --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">Windows (in PowerShell, from the unzipped portable folder):</p>
+    <p>Windows（在 PowerShell 中，从解压后的便携版文件夹运行）：</p>
     <pre><code>$env:SF_HW_SIMULATE = "floor"; .\bin\sculptforge.exe --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">Leave the <code>SF_HW_SIMULATE</code> part off to run at your computer's own speed (<code>floor</code> holds the program to the entry-level budget, as in the rows below).
-      The scene needs about 4.2 GB of memory and a 0.6 GB scene file, written once; with too little of either the program says so and exits.
-      The first run writes the scene file; every run after that opens it (about a second here: 0.7 to 1.1 s). Send the JSON as <a href="#submit">below</a> to be listed.</p>
+    <p>去掉 <code>SF_HW_SIMULATE</code> 部分即可按你电脑的实际性能运行（<code>floor</code> 会将程序限制在入门级硬件预算内，如下方表格所示）。该场景需要约 4.2 GB 内存和 0.6 GB 的场景文件（仅写入一次）；如果任一项空间不足，程序会给出提示并退出。首次运行会写入场景文件，之后每次运行直接打开即可（我们这里约需 1 秒：0.7 至 1.1 秒）。按<a href="#submit">下方方式</a>提交 JSON 即可上榜。</p>
     <ul>
-      <li lang="en"><strong>What we measured</strong> (three runs, the evening of 2026-11-21 US Mountain time, built from the 0.13.11 tag, commit b367bff9, the program's own JSON for each:
-        <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-1.json">run 1</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-2.json">run 2</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-3.json">run 3</a>): orbit
-        <strong>211 to 213 frames a second</strong> (median 212); the slowest 1% of orbit frames 8.5 to 8.6 ms. Stroke timings are being re-measured.
-        Three runs on one laptop: a range, not a promise.</li>
-      <li lang="en"><strong>The machine</strong>: an Apple M1 Pro laptop (10 cores, 30.9 GB, Linux), 1920 x 1080, vertical sync off, held to SculptForge's entry-level budget with
-        <code>SF_HW_SIMULATE=floor</code>. It is a fast laptop slowed down in software, not a real entry-level computer: your numbers will differ, in either direction.</li>
-      <li lang="en"><strong>Memory</strong>: SculptForge held a peak of 1,640 to 1,658 MB (resident) plus 2,563 MB of graphics buffers; on integrated graphics those buffers are system memory, so about
-        <strong>4,200 MB in all</strong>. The program asks for about <strong>8 GB free</strong> (6.4 GB and a margin: 7 GB is refused, 8 GB runs) before it starts, and stops with one line saying how much it needs and how much is free if you have less.
-        A computer with a separate graphics card needs the 2,563 MB on the card.</li>
-      <li lang="en"><strong>Disk</strong>: the scene file is <strong>0.6 GB</strong> (609 MB), written once to the program's cache folder. It needs about 0.9 GB free to write; with less it stops with a message and writes nothing.</li>
+      <li><strong>实测数据</strong>（三次运行，美国山地时间 2026-11-21 晚，基于 0.13.11 标签构建，提交 b367bff9，每次运行的程序原始 JSON：<a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-1.json">第 1 次</a>、<a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-2.json">第 2 次</a>、<a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-3.json">第 3 次</a>）：视角旋转 <strong>211 至 213 帧/秒</strong>（中位数 212）；视角旋转最慢 1% 的帧耗时 8.5 至 8.6 ms。笔触耗时正在重新测量。这仅是单台笔记本上的三次测试结果：它是一个参考区间，而非性能承诺。</li>
+      <li><strong>测试设备</strong>：Apple M1 Pro 笔记本（10 核，30.9 GB 内存，Linux），1920 × 1080，关闭垂直同步，通过 <code>SF_HW_SIMULATE=floor</code> 限制在 SculptForge 的入门级硬件预算内。这是一台通过软件降速的高性能笔记本，并非真正的入门级电脑：你的实际成绩可能更高，也可能更低。</li>
+      <li><strong>内存</strong>：SculptForge 峰值常驻内存为 1,640 至 1,658 MB，外加 2,563 MB 图形缓冲区；在集成显卡上这些缓冲区占用系统内存，因此<strong>总计约 4,200 MB</strong>。程序启动前会要求约 <strong>8 GB 可用内存</strong>（6.4 GB 加上安全余量：7 GB 会被拒绝，8 GB 可正常运行）；如果可用内存不足，程序会停止运行并输出一行提示，说明所需内存和当前可用内存。配备独立显卡的电脑则需要在显存中占用这 2,563 MB。</li>
+      <li><strong>磁盘</strong>：场景文件大小为 <strong>0.6 GB</strong>（609 MB），仅向程序的缓存文件夹写入一次。写入需要约 0.9 GB 可用空间；空间不足时会提示并停止，不会写入任何文件。</li>
     </ul>
   </div>
 
   <div class="grid2">
-    <div class="card small" lang="en">
-      <strong>The scene.</strong> A procedural head (skull, brow, nose, jaw, ears) built from a formula, so it's
-      identical everywhere, with subdivision levels: about 15 or 33 million triangles. A scripted pen stroke
-      (a figure eight, 240 pointer samples a second) goes through the same code a real pen does, with each brush in
-      turn: <strong>Clay</strong> at 25, 60 and 120 px, <strong>Move</strong> (80 px), <strong>Smooth</strong> (60 px)
-      and a <strong>240 px</strong> Clay brush, then an orbit. Vertical sync off; the window size used is in each result.
+    <div class="card small">
+      <strong>测试场景。</strong>一个由数学公式生成的程序化头部模型（含颅骨、眉弓、鼻子、下颌和耳朵），因此在任何设备上都完全一致，并带有细分级别：约 1500 万或 3300 万三角面。脚本驱动的压感笔笔触（8 字形轨迹，每秒 240 次指针采样）会走与真实数位笔完全相同的代码路径，依次使用各支笔刷：25、60 和 120 px 的 <strong>Clay</strong>、<strong>Move</strong>（80 px）、<strong>Smooth</strong>（60 px）以及 <strong>240 px</strong> 的 Clay 笔刷，最后执行视角旋转。测试关闭垂直同步；所用的窗口尺寸会记录在每份结果中。
     </div>
-    <div class="card small" lang="en">
-      <strong>The numbers.</strong> <em>Frame p50 / p95 / p99</em>: time per frame, the median and the slow ones
-      you'd feel (16.7 ms is 60 fps). <em>Stroke lag</em>: not shown; Stroke timings are being re-measured. <em>Worst stall</em>: the longest the screen froze, including lifting the pen. <em>Peak RAM</em>:
-      the most memory SculptForge held; <em>GPU</em>: its vertex and index buffers (on unified-memory machines like
-      Apple silicon these share RAM). Lower is better everywhere.
+    <div class="card small">
+      <strong>各项指标。</strong><em>帧耗时 p50 / p95 / p99</em>：单帧耗时，分别代表中位数和你实际能感知到的慢帧（16.7 ms 对应 60 fps）。<em>笔触延迟</em>：暂不显示，笔触耗时正在重新测量。<em>最长卡顿</em>：画面冻结的最长时间，包含抬笔瞬间。<em>峰值内存</em>：SculptForge 占用的最高内存；<em>GPU</em>：顶点与索引缓冲区占用（在 Apple 芯片等统一内存设备上，这部分与系统内存共享）。所有指标均越低越好。
     </div>
   </div>
 
-  <h2 id="results" lang="en">Results</h2>
+  <h2 id="results">测试结果</h2>
   <div class="filters">
-    <label lang="en">Scene <select id="scene"></select></label>
-    <label lang="en">Stroke <select id="phase"></select></label>
+    <label>场景 <select id="scene"></select></label>
+    <label>笔触 <select id="phase"></select></label>
     <span class="muted small" id="count"></span>
   </div>
   <div class="scroll">
     <table>
       <thead><tr id="head"></tr></thead>
-      <tbody id="rows"><tr><td colspan="19" class="empty muted" lang="en">Loading results...</td></tr></tbody>
+      <tbody id="rows"><tr><td colspan="19" class="empty muted">正在加载结果...</td></tr></tbody>
     </table>
   </div>
-  <p class="small muted" lang="en">Worst stall, peak RAM and GPU memory are for the whole run of that size (every stroke).
-    Colours: green within a 60 Hz frame (16.7 ms), amber within two, red slower. Raw data:
-    <a href="../../benchmarks/results.json">results.json</a>. Stroke timings are being re-measured, so the lag column is hidden (the raw files below still hold the program's own lag fields, from the older method).</p>
+  <p class="small muted">最长卡顿、峰值内存和显存均统计该规格整轮测试（包含全部笔触）的数据。颜色含义：绿色表示在 1 帧 60 Hz 时间内（16.7 ms），琥珀色表示在 2 帧内，红色表示更慢。原始数据：<a href="../../benchmarks/results.json">results.json</a>。由于笔触耗时正在重新测量，延迟列暂时隐藏（下方的原始文件中仍保留旧版测法生成的程序延迟字段）。</p>
 
-  <h2 id="sizes" lang="en">Dab time and view speed by mesh size</h2>
+  <h2 id="sizes">按网格规模统计的笔点耗时与视图速度</h2>
   <div class="scroll">
   <table>
-    <thead><tr><th lang="en">Mesh</th><th class="num" lang="en">Dab, medium (ms)</th><th class="num" lang="en">Dab, large (ms)</th><th class="num" lang="en">View, 4% of triangles drawn, 4x AA (fps)</th><th class="num" lang="en">View, 4% drawn, Fast Navigation (fps)</th></tr></thead>
+    <thead><tr><th>网格</th><th class="num">中号笔点（ms）</th><th class="num">大号笔点（ms）</th><th class="num">视图，绘制 4% 三角形，4x AA（fps）</th><th class="num">视图，绘制 4%，快速导航（fps）</th></tr></thead>
     <tbody>
-      <tr><td lang="en">4 million triangles</td><td class="num" lang="en">2.9 (2.9 to 3.0)</td><td class="num">7.2</td><td class="num" lang="en">1960 (1887 to 1980)</td><td class="num" lang="en">5554 (5141 to 5584)</td></tr>
-      <tr><td lang="en">16 million triangles</td><td class="num" lang="en">5.2 (5.0 to 5.3)</td><td class="num">18.3</td><td class="num" lang="en">1137 (1129 to 1143)</td><td class="num" lang="en">2633 (2553 to 2691)</td></tr>
-      <tr><td lang="en">33 million triangles</td><td class="num" lang="en">8.3 (7.5 to 13.1)</td><td class="num">37.5</td><td class="num" lang="en">724 (722 to 725)</td><td class="num" lang="en">2345 (2238 to 2371)</td></tr>
+      <tr><td>400 万三角形</td><td class="num">2.9（2.9 至 3.0）</td><td class="num">7.2</td><td class="num">1960（1887 至 1980）</td><td class="num">5554（5141 至 5584）</td></tr>
+      <tr><td>1600 万三角形</td><td class="num">5.2（5.0 至 5.3）</td><td class="num">18.3</td><td class="num">1137（1129 至 1143）</td><td class="num">2633（2553 至 2691）</td></tr>
+      <tr><td>3300 万三角形</td><td class="num">8.3（7.5 至 13.1）</td><td class="num">37.5</td><td class="num">724（722 至 725）</td><td class="num">2345（2238 至 2371）</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="small muted" lang="en">Median of 3 runs (range in brackets) of <code>sculptforge --bench --bench-sizes 4,16,33 --bench-no-project</code> on the development build (commit 308f83c, after 0.12.10), run on an Apple M1 Pro laptop (10 cores, integrated GPU, Linux, no limits), X symmetry on, one dab of the Standard brush at radius 0.12 (large: 0.4) of a unit sphere. The view figures are frames a second of the benchmark's orbit with only the part of the mesh in view drawn (4% of the triangles). Raw output: <a href="../../benchmarks/raw/bench-sizes-1.md">run 1</a>, <a href="../../benchmarks/raw/bench-sizes-2.md">run 2</a>, <a href="../../benchmarks/raw/bench-sizes-3.md">run 3</a>. The 100-million-triangle size did not fit this laptop's test memory limit and has no figure. This is the laptop without the simulated entry-level limits, so it is not the entry-level tier; the simulated entry-level rows are on <a href="../fast/">How fast?</a>.</p>
+  <p class="small muted">3 次运行的中位数（括号内为区间），运行命令为 <code>sculptforge --bench --bench-sizes 4,16,33 --bench-no-project</code>，测试版本为开发版（提交 308f83c，位于 0.12.10 之后），设备为 Apple M1 Pro 笔记本（10 核、集成显卡、Linux、无限制），开启 X 轴对称，使用 Standard 笔刷在单位球上落笔一次，半径为 0.12（大号：0.4）。视图数据为基准测试中视角旋转的帧/秒，仅绘制视野内的网格部分（占三角面总数的 4%）。原始输出：<a href="../../benchmarks/raw/bench-sizes-1.md">第 1 次</a>、<a href="../../benchmarks/raw/bench-sizes-2.md">第 2 次</a>、<a href="../../benchmarks/raw/bench-sizes-3.md">第 3 次</a>。1 亿三角面规格超出了这台笔记本的测试内存上限，故无数据。此项为未加模拟入门级限制的笔记本实测，因此不属于入门级档位；模拟入门级的数据位于<a href="../fast/">有多快？</a>页面。</p>
 
-  <h2 id="submit" lang="en">Submit your result</h2>
+  <h2 id="submit">提交你的测试结果</h2>
   <div class="grid2">
     <div class="card">
-      <strong lang="en">The easy way: an issue</strong>
-      <p class="small" lang="en">Open a <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_pack_result.yml">Benchmark
-        pack result</a> issue, say who you are (a handle is fine, or leave it empty) and what the computer is, and paste
-        <code>results.json</code>. A person checks it (the pack's hash, the numbers, no links in what you typed) and adds it here,
-        usually within a day or two. Results of the standard scenes (<code>--benchmark standard-15m</code>) go in the
-        <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_result.yml">older form</a>.</p>
-      <p class="small muted" lang="en">What gets listed: the hardware text the program read, the SculptForge version and the timings, with the
-        two lines you typed. No address, no account, no file paths.</p>
+      <strong>简便方式：提交 Issue</strong>
+      <p class="small">新建一个<a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_pack_result.yml">基准测试包结果</a> Issue，写上你的署名（用网名即可，也可以留空）和电脑配置，然后粘贴 <code>results.json</code> 的内容。工作人员会进行核验（检查测试包哈希值、各项数据，且你填写的内容中不能包含链接），通常一两天内就会添加到这里。标准场景（<code>--benchmark standard-15m</code>）的结果请通过<a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_result.yml">旧版表单</a>提交。</p>
+      <p class="small muted">公开展示的内容包括：程序读取到的硬件信息文本、SculptForge 版本、各项耗时，以及你填写的那两行信息。不包含地址、账号或任何文件路径。</p>
     </div>
     <div class="card">
-      <strong lang="en">The direct way: a pull request</strong>
-      <p class="small" lang="en">From a clone of the repository:</p>
+      <strong>直接方式：提交 Pull Request</strong>
+      <p class="small">在克隆的代码仓库中执行：</p>
       <pre><code>python3 tools/benchmark/submit.py check result.json
 python3 tools/benchmark/submit.py add result.json \
   --name "your handle" --machine "laptop model" \
   --video https://...</code></pre>
-      <p class="small" lang="en">and open a pull request with the change to <code>website/benchmarks/results.json</code>.</p>
+      <p class="small">然后将对 <code>website/benchmarks/results.json</code> 的更改提交为 Pull Request。</p>
     </div>
   </div>
-  <p class="small muted" lang="en">SculptForge itself uploads nothing: the benchmark only writes files on your computer.
-    The format: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.</p>
+  <p class="small muted">SculptForge 本身不会上传任何数据：基准测试只会在你的本地电脑上写入文件。格式说明见 <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>。</p>
 
-  <h2 lang="en">Comparing with other apps</h2>
-  <p class="small" lang="en">This page lists SculptForge results only. We don't run, publish or test against other sculpting
-    applications' numbers or output. If you use another app, sculpt a similar mesh there and judge for yourself.</p>
+  <h2>与其他软件的对比</h2>
+  <p class="small">本页仅列出 SculptForge 的测试结果。我们不运行、不发布，也不与其他雕刻软件的数据或结果做对比测试。如果你在使用其他软件，不妨在那边雕刻一个相近的网格，亲自对比判断。</p>
 
   <footer>
-    <p class="muted small" lang="en">SculptForge is an independent open-source project.
-      Product names are trademarks of their respective owners.
-      All other trademarks belong to their owners.</p>
+    <p class="muted small">SculptForge 是一个独立的开源项目。文中提及的产品名称均为其各自所有者的商标。所有其他商标均归其各自所有者所有。</p>
     <!-- i18n-footer:start --><nav class="lang-row" aria-label="语言" translate="no"><a href="../../benchmarks/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../../it/benchmarks/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../../ko/benchmarks/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans" aria-current="true">简体中文</a><a href="../../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
       <!-- i18n-footer:end -->
   </footer>

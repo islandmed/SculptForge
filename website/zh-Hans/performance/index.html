@@ -35,10 +35,10 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/performance/"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">SculptForge Performance</title>
-  <meta name="description" content="What SculptForge is building to make dense sculpts fast on modest computers: what each piece does, how it works, and whether it has shipped.">
-  <meta property="og:title" content="SculptForge performance: what we're building">
-  <meta property="og:description" content="Detail levels above the base mesh, big brushes on the base, shading within a frame budget, faster opening, and the open benchmark behind every claim.">
+  <title>SculptForge 性能</title>
+  <meta name="description" content="SculptForge 为何以及如何让高面数雕刻在普通电脑上也能流畅运行：每项技术的作用、实现原理与发布状态。">
+  <meta property="og:title" content="SculptForge 性能：我们正在构建的技术">
+  <meta property="og:description" content="基础网格之上的细节层级、直接作用于基础网格的大笔刷、帧时间预算内的着色、更快的打开速度，以及支撑每项数据的开源基准测试。">
   <meta property="og:url" content="https://sculptforge.app/zh-Hans/performance/">
   <link rel="canonical" href="https://sculptforge.app/zh-Hans/performance/">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
@@ -111,164 +111,116 @@
   <div class="lang-top">
         <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="语言" aria-label="语言: 简体中文"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">简体中文</span><span class="lang-code">简</span></summary><ul><li><a href="../../performance/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a></li><li><a href="../../de/performance/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../../es/performance/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../../fr/performance/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../../it/performance/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../../pt-BR/performance/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../../ja/performance/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="../../ko/performance/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../../ru/performance/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans" aria-current="true">简体中文</a></li><li><a href="../../zh-Hant/performance/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
         <!-- i18n-switch:end --></div>
-  <p class="small" lang="en"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">Performance guide</a> / <a href="../benchmarks/">Benchmarks</a> / <a href="../fast/">How fast?</a></p>
-  <h1 lang="en">Performance: what we're building</h1>
-  <p class="lede muted" lang="en">Speed on dense sculpts is our top priority, and it has to hold on modest computers first, not
-    only on a fast desktop. This page lists what we're building toward that: what each piece does in plain words,
-    how it works for the technically curious, and whether it has shipped.</p>
+  <p class="small"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">性能指南</a> / <a href="../benchmarks/">基准测试</a> / <a href="../fast/">有多快？</a></p>
+  <h1>性能：我们正在构建的技术</h1>
+  <p class="lede muted">高面数雕刻的流畅度是我们的首要目标，而且它必须先在普通配置电脑上站得住脚，而不仅仅依赖高性能台式机。本页列出了我们为此正在构建的各项技术：用通俗语言说明每项的作用，为关注技术的读者介绍实现原理，并标注当前是否已经发布。</p>
 
   <section class="card" id="engine">
-    <h2 lang="en">The engine, in numbers</h2>
-    <p lang="en">SculptForge draws fine detail as tiny triangles stored on top of a lighter base mesh, so a sculpt can hold far
-      more detail than a plain mesh. These are the figures we measure with SculptForge's own benchmark, with the
-      machine named and the steps to repeat each one.</p>
+    <h2>用数据看引擎</h2>
+    <p>SculptForge 将精细细节作为微小的三角面存储在更轻量的基础网格之上，因此模型能够承载远超普通网格的细节量。以下是我们使用 SculptForge 自带基准测试测得的数据，均注明了测试设备与复现步骤。</p>
     <ul>
-      <li lang="en"><strong>212 frames a second</strong> orbiting 805 million micro triangles of fine detail in our benchmark scene (not a sculpt), on an Apple M1 Pro limited to the entry-level tier (simulated), with about 4.2 GB of memory in all: 1.6 GB for the app plus 2.6 GB of graphics buffers, which on integrated graphics such as the M1 Pro are system memory. Median of three runs (211 to 213) on the released 0.13.11.</li>
-      <li lang="en"><strong>237 frames a second</strong> orbiting the same 805-million-triangle scene on a Windows desktop with an AMD Ryzen 5 5600X and an NVIDIA RTX 3060 (median of 4 runs, range 232 to 239; 0.13.9 as released). The scene uses 3.5 to 3.7 GB of memory and 2.6 GB of video memory, and the first stroke has one stall of about 0.3 seconds.</li>
-      <li lang="en"><strong>30 ms</strong>: 99 frames in 100 were faster than this while sculpting with a 240 px brush on a 33-million-triangle head, entry-level tier (simulated). The slowest single frame in that run was 103 ms.</li>
+      <li>在基准测试场景（非实际雕刻作品）中旋转包含 8.05 亿个微三角面精细细节的模型时，帧率达<strong>每秒 212 帧</strong>；测试设备为限制在入门级档位（模拟）的 Apple M1 Pro，总内存占用约 4.2 GB：程序本身 1.6 GB 加上 2.6 GB 图形缓冲区（在 M1 Pro 等集成显卡上属于系统内存）。此为 0.13.11 正式版三次运行的中位数（211 至 213）。</li>
+      <li>在搭载 AMD Ryzen 5 5600X 与 NVIDIA RTX 3060 的 Windows 台式机上旋转同一 8.05 亿三角面场景，帧率达<strong>每秒 237 帧</strong>（4 次运行中位数，区间 232 至 239；0.13.9 正式版）。该场景占用 3.5 至 3.7 GB 内存与 2.6 GB 显存，第一笔触会出现一次约 0.3 秒的卡顿。</li>
+      <li><strong>30 ms</strong>：在模拟入门级配置下，用 240 px 笔刷雕刻 3300 万三角面的头部模型时，每 100 帧中有 99 帧都快于此耗时。该次运行中最慢的单帧为 103 ms。</li>
     </ul>
-    <p lang="en">The weak spot, plainly: big brushes on that dense head are not yet as responsive as we want. The
-      view stays smooth, and we're working on it. Stroke timings are being re-measured. The 805-million figures are from the 0.13.8 build; the others come from a development
-      build made after 0.12.10. The others link to their raw results on <a href="../fast/">How fast?</a>, where you can
-      also send us a result that disagrees with ours; the 805-million results will be added there.</p>
+    <p>坦诚地说，目前的短板在于：在这种高密度头部模型上使用大笔刷时，跟手度还没有达到我们的预期。视图旋转依然流畅，而笔刷响应正在优化中。笔触耗时正在重新测量。8.05 亿三角面的数据来自 0.13.8 构建版本，其余数据来自 0.12.10 之后的开发版本。其余数据的原始结果均链接在<a href="../fast/">有多快？</a>页面中，如果你测出与我们不一致的结果，也可以在那里提交；8.05 亿三角面的结果随后也会补充到该页面。</p>
   </section>
 
   <div class="card">
-    <p lang="en"><strong>About the numbers.</strong> We're re-measuring everything on scans with sculpted detail, so the figures above come
-      from scenes anyone can rebuild, not from scans. Each comes with the method and the machine, and
-      <a href="../fast/">How fast?</a> has the machines, the limits we know of and the steps to measure your own computer,
-      and the <a href="../benchmarks/">benchmarks page</a> has results you can repeat yourself.</p>
-    <p class="small muted" lang="en">Our low-end tier is <strong>simulated</strong>: the memory, graphics and core budgets of a
-      modest integrated-graphics laptop, applied on an Apple M1 Pro laptop running Linux. We don't have a real
-      low-end laptop in the test set yet; if you have one, your benchmark results are very welcome.</p>
+    <p><strong>关于这些数据。</strong>我们正在带雕刻细节的扫描模型上重新测量所有项目，因此上述数据均来自任何人都能自行重建的场景，而非扫描资产。每组数据都附有测试方法与设备说明；<a href="../fast/">有多快？</a>列出了测试设备、已知限制以及自测步骤，<a href="../benchmarks/">基准测试页面</a>则提供了可供你自己复现的结果。</p>
+    <p class="small muted">我们的低配档位目前是<strong>模拟</strong>出来的：在一台运行 Linux 的 Apple M1 Pro 笔记本上，套用普通核显笔记本的内存、显卡和核心数预算。我们的测试集中还没有真正的低配笔记本；如果你手头有一台，非常欢迎提交你的基准测试结果。</p>
   </div>
 
-  <h2 id="items" lang="en">The pieces</h2>
+  <h2 id="items">核心模块</h2>
   <div class="items">
 
   <section class="card item" id="micro-levels">
-    <span class="badge shipped" lang="en">Shipped</span>
-    <h2 lang="en">Detail levels above the base mesh</h2>
-    <p lang="en">Scans and sculpts far denser than a plain mesh could hold stay editable: the finest detail is stored
-      compactly on top of a lighter base mesh instead of as a full mesh of its own.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Each point above the top subdivision level stores only a 16-bit height along the surface. The graphics card
-        rebuilds the surface from those heights as it draws. The model is split into clusters of triangles that are
-        culled, uploaded and shaded as units, so a stroke re-sends only the clusters it changed, and only the
-        clusters it changed get new shading.</p>
+    <span class="badge shipped">已发布</span>
+    <h2>基础网格之上的细节层级</h2>
+    <p>即便扫描模型和雕刻作品的密度远超普通网格的承载能力，依然可以流畅编辑：最精细的细节以紧凑格式叠加在轻量基础网格之上，而不是作为一整套独立的完整网格来存储。</p>
+    <details><summary>运作方式</summary>
+      <p>最高细分级别之上的每个点仅存储一个沿表面方向的 16 位高度值，由显卡在绘制时根据这些高度值重建曲面。模型被划分为若干三角面簇，剔除、上传和着色均以簇为单位进行，因此一次笔触只需重新发送被修改的簇，也只需为这些簇重新着色。</p>
     </details>
-    <p class="small muted" lang="en">Since 0.10.1; reworked for big brushes in 0.11.2.</p>
+    <p class="small muted">自 0.10.1 起引入；在 0.11.2 中针对大笔刷进行了重构。</p>
   </section>
 
   <section class="card item" id="big-brushes-base">
-    <span class="badge shipped" lang="en">Shipped in 0.11.2</span>
-    <h2 lang="en">Big brushes move the base</h2>
-    <p lang="en">A very big brush on a dense scan moves the lighter base mesh directly, the way it would on a plain mesh, and
-      the fine detail rides along.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">When a Standard, Clay or Inflate dab spans many base edges (and no mask, hidden faces, alpha or layers are
-        involved), it runs the plain mesh's brush code on the base. Detail heights are stored relative to the base,
-        so they follow. Moved triangles are tracked in a bitset filled in parallel, only the runs of moved vertices
-        go to the graphics card, and the dabs still waiting when you lift the pen go through the plain mesh's batched
-        path. The stroke stays one undo step.</p>
+    <span class="badge shipped">已于 0.11.2 发布</span>
+    <h2>大笔刷直接推动基础网格</h2>
+    <p>在高密度扫描模型上使用超大笔刷时，笔刷会像操作普通网格一样直接推动更轻量的基础网格，而表层的精细细节会随之联动。</p>
+    <details><summary>运作方式</summary>
+      <p>当 Standard、Clay 或 Inflate 笔刷的单次落点跨越许多基础网格边（且未涉及遮罩、隐藏面、Alpha 或图层）时，程序会在基础网格上直接运行普通网格的笔刷代码。由于细节高度是相对于基础网格存储的，细节会自动跟随变形。发生位移的三角面通过并行填充的位集合追踪，仅将被移动的连续顶点段上传至显卡；抬笔时仍在排队的笔点也会走普通网格的批处理路径。整笔操作仍记为单次撤销步骤。</p>
     </details>
   </section>
 
   <section class="card item" id="catch-up-shading">
-    <span class="badge shipped" lang="en">Shipped in 0.11.2</span>
-    <h2 lang="en">Shading that catches up within a frame budget</h2>
-    <p lang="en">After big strokes on a dense scan, orbiting stays smoother while the lighting catches up: the view moves
-      first, and the shading finishes around it.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">The re-shading a stroke leaves behind is split into pieces. While the view moves, each frame spends only a
-        few milliseconds on it (the same time cap a stroke uses); when the view stops, the rest is done at once.</p>
+    <span class="badge shipped">已于 0.11.2 发布</span>
+    <h2>在帧时间预算内逐步追赶的着色</h2>
+    <p>在高密度扫描模型上画完大幅笔触后，即便光照还在追算，旋转视角依然更顺滑：视图移动优先，着色在后台顺势补完。</p>
+    <details><summary>运作方式</summary>
+      <p>笔触遗留的重新着色任务会被拆分成小块。视图移动期间，每帧只为此花费几毫秒（与笔触使用相同的时间上限）；一旦视图停止，剩余部分便会立刻全部完成。</p>
     </details>
   </section>
 
   <section class="card item" id="analytic-normals">
-    <span class="badge shipped" lang="en">Shipped in 0.11.2</span>
-    <h2 lang="en">Lighting that follows the brush while you drag</h2>
-    <p lang="en">With a big brush (160 px or more) on a faster computer (six or more threads), the lighting follows the brush's shape
-      while you drag, so the stroke you see stays closer to the pen. The exact shading lands right behind it.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Each brush's falloff has a known slope, so during the stroke the new normal is computed directly from the
-        old normal and that slope, without walking the neighbouring triangles. Exact normals are recomputed in the
-        background and after pen-up. Computers with fewer threads keep the previous behaviour.</p>
+    <span class="badge shipped">已于 0.11.2 发布</span>
+    <h2>拖动时紧随笔刷的实时光照</h2>
+    <p>在性能较强的电脑（6 线程及以上）上使用大笔刷（160 px 及以上）时，拖动过程中光照会即时跟随笔刷形态更新，让画面上的笔触更贴近笔尖位置，精确着色紧随其后补齐。</p>
+    <details><summary>运作方式</summary>
+      <p>每种笔刷的衰减曲线都有已知斜率，因此在落笔拖动期间，新的法线可直接由旧法线与该斜率算出，无需遍历相邻三角面。精确法线则在后台以及抬笔后重新计算。线程数较少的电脑仍沿用原有机制。</p>
     </details>
   </section>
 
   <section class="card item" id="fused-batches">
-    <span class="badge progress" lang="en">Experimental, off by default</span>
-    <h2 lang="en">Big dabs applied together, capped by time</h2>
-    <p lang="en">When a frame falls behind a fast stroke, the dabs waiting for it are applied together in one pass instead of one
-      by one. It's in Preferences &gt; Performance as Fast Big Brushes.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Very big dabs take their plane from an even sample of the vertices under them, and the waiting dabs are fused
-        into one pass, so normals, the picking structure and the copy to the graphics card are updated once a frame
-        instead of once a dab. Since 0.11.2 each batch is capped by time, so no single frame waits too long.</p>
-      <p lang="en">It stays off by default because in our measurements it's faster on some machines and scenes and slower on
-        others. It turns on by default only when it wins on the low-end tier first.</p>
+    <span class="badge progress">实验性功能，默认关闭</span>
+    <h2>合并执行大笔点并限定耗时上限</h2>
+    <p>当单帧渲染跟不上快速笔触时，排队的笔点会合并为一次计算，而不是逐个执行。该选项位于“偏好设置 &gt; 性能”中的“快速大笔刷”。</p>
+    <details><summary>运作方式</summary>
+      <p>超大笔点会从覆盖区域内的顶点均匀采样来确定作用平面，并将排队的笔点融合成单次通道执行，使法线、拾取结构和显卡数据拷贝从“每笔点更新一次”变为“每帧更新一次”。自 0.11.2 起，每个批次都设有时间上限，避免单帧等待过久。</p>
+      <p>该功能目前保持默认关闭，是因为在我们的测试中，它在部分设备和场景下更快，而在另一些情况下反而更慢。只有先在低配档位上稳定胜出，它才会设为默认开启。</p>
     </details>
   </section>
 
   <section class="card item" id="first-frame">
-    <span class="badge progress" lang="en">In progress</span>
-    <h2 lang="en">Big scans open faster</h2>
-    <p lang="en">Opening a dense scan shows a saved preview at once, then the model before all of its shading is done. A cache
-      saved with the file skips rebuilding the same structures every time it opens.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">The project keeps a small preview image, shown while the scene loads; edits wait until the model is in. The
-        first frame lights each cluster by its flat facets until the detailed shading arrives. The cache holds the
-        mesh's connectivity, the picking structure and the detail levels' attachment data, packed and checked
-        against a hash, and is carried over on save while the mesh's connectivity doesn't change. It makes project
-        files bigger; we're measuring by how much before it ships.</p>
+    <span class="badge progress">开发中</span>
+    <h2>更快打开大型扫描模型</h2>
+    <p>打开高密度扫描模型时会立即显示已保存的预览图，随后不等全部着色完成便先呈现模型。随工程文件一并保存的缓存可省去每次打开时重复构建相同结构的开销。</p>
+    <details><summary>运作方式</summary>
+      <p>工程文件会保存一张小型预览图，在场景加载期间先行显示；编辑操作则需等模型载入完成。首帧会先用平面片元照亮各个面簇，待精细着色就绪后再替换。缓存中保存了网格拓扑连接关系、拾取结构以及细节层级的附着数据，经打包并进行哈希校验；只要网格拓扑未变，保存时便会直接沿用。这会增大工程文件体积，我们正在实测具体增幅，确认后再正式发布。</p>
     </details>
   </section>
 
   <section class="card item" id="build-once">
-    <span class="badge progress" lang="en">In progress, for 0.11.3</span>
-    <h2 lang="en">Releases built once, then tested</h2>
-    <p lang="en">The packages you download will be the same files our full test suite ran against, not a rebuild made
-      afterwards.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Each batch of changes builds the release packages beside the continuous-integration run, and the main
-        branch moves forward only when the whole suite and CI pass. A release will then promote the packages already
-        built and tested for the exact tagged commit instead of building them again.</p>
+    <span class="badge progress">开发中，计划随 0.11.3 发布</span>
+    <h2>发行版一次构建，随后完整测试</h2>
+    <p>你下载到的安装包将与我们完整测试套件所验证的完全是同一批文件，而不是测试后再重新构建的产物。</p>
+    <details><summary>运作方式</summary>
+      <p>每批改动在运行持续集成的同时就会构建发行安装包，只有完整测试套件和 CI 全部通过，主分支才会向前推进。发布新版本时，将直接把该标签提交已构建并测试通过的安装包推为正式版，不再重复构建。</p>
     </details>
   </section>
 
   <section class="card item" id="benchmark">
-    <span class="badge shipped" lang="en">Shipped</span>
-    <h2 lang="en">An open benchmark, low-end first</h2>
-    <p lang="en">Every speed claim comes from a benchmark you can run yourself, and it has to hold on our low-end tier before
-      it counts.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en"><code>sculptforge --benchmark standard-15m</code> (or Help &gt; Benchmark) sculpts the same scene with the
-        same strokes and orbit on any machine and writes the results to a file. We measure lag from the pen sample to
-        the frame that shows its dab, how long a stroke takes to finish after pen-up, orbit frame rate and memory.
-        Runs start only when the machine is idle, and we compare builds in alternating runs.</p>
-      <p lang="en">Tiers, in the order a claim must pass them: the simulated low-end tier (also with only two efficiency cores,
-        for a pessimistic CPU), the Apple M1 Pro laptop itself, then a Windows desktop with an NVIDIA RTX 3060.
-        A gain that shows only on the desktop doesn't count.</p>
+    <span class="badge shipped">已发布</span>
+    <h2>开源基准测试，低配优先</h2>
+    <p>每一项速度数据都来自你可以亲自运行的基准测试，而且必须先在我们的低配档位上达标才算数。</p>
+    <details><summary>运作方式</summary>
+      <p><code>sculptforge --benchmark standard-15m</code>（或点击“帮助 &gt; 基准测试”）会在任意设备上以相同的笔触和视角旋转雕刻同一场景，并将结果写入文件。我们测量从压感笔采样到画面显示对应笔点的延迟、抬笔后笔触收尾的耗时、视角旋转帧率以及内存占用。测试仅在设备空闲时启动，版本对比则采用交替运行的方式进行。</p>
+      <p>性能数据必须按顺序通过以下档位：模拟低配档位（另设仅启用两个能效核的严苛 CPU 场景）、Apple M1 Pro 笔记本本体，最后是配备 NVIDIA RTX 3060 的 Windows 台式机。仅在台式机上见效的提升不计入成绩。</p>
     </details>
-    <p class="small muted" lang="en">Since 0.10.7. <a href="../fast/">How fast?</a> &middot; <a href="../benchmarks/">Results and how to submit yours</a>.</p>
+    <p class="small muted">自 0.10.7 起引入。<a href="../fast/">有多快？</a> · <a href="../benchmarks/">测试结果与提交方式</a>。</p>
   </section>
 
   <section class="card item" id="research">
-    <span class="badge research" lang="en">Researching</span>
-    <h2 lang="en">Drawing very dense base meshes with less work</h2>
-    <p lang="en">Orbiting a scan whose base mesh alone is very dense is still the slowest case on modest
-      computers. We're researching ways to make it cheaper and will write about it here when there's something to
-      show.</p>
+    <span class="badge research">研究中</span>
+    <h2>以更低开销绘制超高密度基础网格</h2>
+    <p>在普通电脑上，旋转仅基础网格本身就极其密集的扫描模型目前仍是最慢的场景。我们正在研究降低其开销的方法，有了阶段性成果后会在这里公布。</p>
   </section>
 
   </div>
 
   <footer class="small muted">
-    <p lang="en"><a href="../index.html">SculptForge</a> &middot; <a href="../../guide/performance.html">Performance guide</a> &middot;
-      <a href="../fast/">How fast?</a> &middot; <a href="../benchmarks/">Benchmarks</a> &middot; <a href="https://github.com/islandmed/SculptForge">Source code</a> &middot;
-      <a href="https://discord.gg/gWrYkEmQhH">Discord</a></p>
-    <p lang="en">SculptForge is free and open source (GPL-3.0-or-later). Made by Med and contributors.</p>
+    <p><a href="../index.html">SculptForge</a> · <a href="../../guide/performance.html">性能指南</a> · <a href="../fast/">有多快？</a> · <a href="../benchmarks/">基准测试</a> · <a href="https://github.com/islandmed/SculptForge">源代码</a> · <a href="https://discord.gg/gWrYkEmQhH">Discord</a></p>
+    <p>SculptForge 免费且开源（GPL-3.0-or-later），由 Med 与社区贡献者共同打造。</p>
     <!-- i18n-footer:start --><nav class="lang-row" aria-label="语言" translate="no"><a href="../../performance/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../../de/performance/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../../es/performance/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../../fr/performance/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../../it/performance/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../../pt-BR/performance/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../../ja/performance/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../../ko/performance/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../../ru/performance/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans" aria-current="true">简体中文</a><a href="../../zh-Hant/performance/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
       <!-- i18n-footer:end -->
   </footer>

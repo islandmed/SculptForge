@@ -35,16 +35,16 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/labs/quantum.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">Exploring quantum computing - SculptForge research note</title>
-  <meta name="description" content="A research note, November 2026: where SculptForge stands on quantum computing, what we are watching, and what would have to be true before we ship anything.">
+  <title>Esplorare il calcolo quantistico - Nota di ricerca SculptForge</title>
+  <meta name="description" content="Nota di ricerca, novembre 2026: la posizione di SculptForge sul calcolo quantistico, cosa stiamo osservando e cosa dovrebbe dimostrare prima di rilasciare alcunché.">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
   <link rel="icon" type="image/png" sizes="64x64" href="../../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Exploring: quantum computing">
-  <meta property="og:description" content="Today it does not beat a GPU at sculpting. What we are watching, and what would have to be true.">
+  <meta property="og:title" content="Esplorazione: calcolo quantistico">
+  <meta property="og:description" content="Oggi non batte una GPU nella scultura. Cosa stiamo osservando e cosa dovrebbe essere vero.">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/it/labs/quantum.html">
   <link rel="canonical" href="https://sculptforge.app/it/labs/quantum.html">
@@ -93,33 +93,33 @@
   <main id="top">
     <article class="rn">
       <div class="wrap">
-        <p class="eyebrow" lang="en"><a href="index.html">SculptForge Labs</a> / Research note, November 2026</p>
-        <h1 lang="en">Exploring: quantum computing</h1>
-        <p class="lede" lang="en">Quantum computers are interesting, and today they do not make sculpting better. We are watching the field as it develops, and we will ship nothing quantum until it measurably wins.</p>
+        <p class="eyebrow"><a href="index.html">SculptForge Labs</a> / Nota di ricerca, novembre 2026</p>
+        <h1>Esplorazione: calcolo quantistico</h1>
+        <p class="lede">I computer quantistici sono interessanti, ma oggi non migliorano la scultura. Seguiamo l'evoluzione del settore e non rilasceremo nulla di quantistico finché non vincerà in modo misurabile.</p>
 
-        <h2 lang="en">Where we stand</h2>
-        <p lang="en">SculptForge runs on your own CPU and GPU. Today's quantum computers are reached through the cloud, and they do not beat a GPU at sculpting, retopology or brush physics. This page is not a feature announcement and there is nothing quantum in the app.</p>
+        <h2>La nostra posizione</h2>
+        <p>SculptForge gira sulla tua CPU e sulla tua GPU. I computer quantistici di oggi sono accessibili solo via cloud e non battono una GPU nella scultura, nella retopologia o nella fisica dei pennelli. Questa pagina non è l'annuncio di una funzione e nell'app non c'è nulla di quantistico.</p>
 
-        <h2 lang="en">What we are watching</h2>
-        <p lang="en">Three open research questions, each with what would have to be true for it to matter to an artist.</p>
+        <h2>Cosa stiamo osservando</h2>
+        <p>Tre questioni di ricerca aperte, ciascuna con ciò che dovrebbe avverarsi perché conti davvero per un artista.</p>
         <ul>
-          <li><p lang="en"><strong>Quad layout as combinatorial optimisation.</strong> Choosing where a quad mesh puts its irregular vertices and edge flow is an integer optimisation problem.</p><p lang="en">A classical formulation is <a href="https://dl.acm.org/doi/10.1145/1576246.1531383" rel="noopener">mixed-integer quadrangulation</a>. Annealing-style and <a href="https://arxiv.org/abs/1411.4028" rel="noopener">QAOA</a> solvers target problems of this shape.</p><p lang="en">For a small, hard sub-problem to be worth sending away, the quantum solver would have to match or beat the classical one on layout quality, in less total time, including the cloud round trip. Whether near-term devices can do that on practical problems is still an open question (<a href="https://arxiv.org/abs/1801.00862" rel="noopener">Preskill, 2018</a>).</p></li>
-          <li><p lang="en"><strong>Material and physics simulation.</strong> Cloth, soft bodies and fluids are simulated classically today, interactively. A quantum method would need error-corrected hardware, and a speedup large enough to survive that overhead.</p><p lang="en"> <a href="https://arxiv.org/abs/2011.04149" rel="noopener">Babbush and colleagues</a> argue that quadratic speedups alone are unlikely to be enough.</p><p lang="en">It would also have to get the scene in and the result out without eating the gain (<a href="https://doi.org/10.1038/nphys3272" rel="noopener">Aaronson, 2015</a>).</p></li>
-          <li><p lang="en"><strong>Quantum machine learning for generation.</strong> A claimed exponential quantum speedup for recommendation systems was later matched by a classical algorithm (<a href="https://arxiv.org/abs/1807.04271" rel="noopener">Tang, 2018</a>).</p><p lang="en">A reminder to check such claims against the best classical method. For this to matter, a quantum model would have to produce better results than a GPU model at the same cost, measured on the same task.</p></li>
+          <li><p><strong>Layout a quad come ottimizzazione combinatoria.</strong> Scegliere dove una mesh a quad colloca i vertici irregolari e il flusso degli spigoli è un problema di ottimizzazione intera.</p><p>Una formulazione classica è la <a href="https://dl.acm.org/doi/10.1145/1576246.1531383" rel="noopener">quadrangolazione a numeri interi misti</a>. I solutori di tipo annealing e <a href="https://arxiv.org/abs/1411.4028" rel="noopener">QAOA</a> puntano proprio a problemi di questa forma.</p><p>Perché valga la pena inviare in remoto un sottoproblema piccolo e complesso, il solutore quantistico dovrebbe eguagliare o superare quello classico per qualità del layout, in meno tempo totale, incluso il viaggio andata e ritorno sul cloud. Se i dispositivi a breve termine possano riuscirci su problemi pratici resta una questione aperta (<a href="https://arxiv.org/abs/1801.00862" rel="noopener">Preskill, 2018</a>).</p></li>
+          <li><p><strong>Simulazione di materiali e fisica.</strong> Stoffa, corpi morbidi e fluidi oggi si simulano in modo classico e interattivo. Un metodo quantistico richiederebbe hardware con correzione degli errori e un'accelerazione abbastanza grande da sopravvivere a quel sovraccarico.</p><p> <a href="https://arxiv.org/abs/2011.04149" rel="noopener">Babbush e colleghi</a> sostengono che le sole accelerazioni quadratiche difficilmente basteranno.</p><p>Dovrebbe inoltre caricare la scena e restituire il risultato senza vanificare il guadagno (<a href="https://doi.org/10.1038/nphys3272" rel="noopener">Aaronson, 2015</a>).</p></li>
+          <li><p><strong>Machine learning quantistico per la generazione.</strong> Una presunta accelerazione quantistica esponenziale per i sistemi di raccomandazione è stata poi eguagliata da un algoritmo classico (<a href="https://arxiv.org/abs/1807.04271" rel="noopener">Tang, 2018</a>).</p><p>Un promemoria per verificare sempre simili affermazioni rispetto al miglior metodo classico. Perché conti davvero, un modello quantistico dovrebbe produrre risultati migliori di un modello su GPU allo stesso costo, misurati sullo stesso compito.</p></li>
         </ul>
 
-        <h2 lang="en">How we would do it, if it ever wins</h2>
+        <h2>Come lo faremmo, se dovesse mai vincere</h2>
         <ul>
-          <li lang="en">Optional, and off by default. Nothing leaves your machine unless you switch it on, and it would show what is sent (only the sub-problem, never your whole project) before it goes.</li>
-          <li lang="en">Bring your own provider key, like our <a href="../../guide/brush-lab.html">optional AI brushes</a>.</li>
-          <li lang="en">Never needed for the free app, and never a reason for anything to get slower or more expensive.</li>
-          <li lang="en">Judged with the same harness and habits as <a href="../performance/">our published benchmarks</a>: the slowest-frame milliseconds must not get worse, and the result must be better in quality and in total time, from start to finish, measured on ordinary hardware.</li>
+          <li>Opzionale e disattivato per impostazione predefinita. Nulla esce dalla tua macchina a meno che tu non lo attivi, e mostrerebbe cosa viene inviato (solo il sottoproblema, mai l'intero progetto) prima dell'invio.</li>
+          <li>Usa la tua chiave provider, come per i nostri <a href="../../guide/brush-lab.html">pennelli AI opzionali</a>.</li>
+          <li>Mai necessario per l'app gratuita, e mai motivo per rendere qualcosa più lento o più costoso.</li>
+          <li>Valutato con lo stesso sistema e rigore dei <a href="../performance/">nostri benchmark pubblicati</a>: i millisecondi del frame più lento non devono peggiorare e il risultato deve essere migliore per qualità e tempo totale, dall'inizio alla fine, misurato su hardware comune.</li>
         </ul>
 
-        <h2 lang="en">Researchers and providers</h2>
-        <p lang="en">If you work on quantum algorithms or hardware and want a real-world visual test case (a mesh, a layout problem, a simulation with a result you can see), we would like to hear from you.</p><p lang="en">This is a conversation about test cases, not a roadmap or a partnership. <a data-mail="Quantum research note" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Email us</a>. <noscript lang="en">(Email needs JavaScript: ask on the <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> and we will reply privately.)</noscript></p>
+        <h2>Ricercatori e provider</h2>
+        <p>Se lavori su algoritmi o hardware quantistici e cerchi un caso di test visivo reale (una mesh, un problema di layout, una simulazione con un risultato visibile), ci farebbe piacere sentirti.</p><p>È una conversazione su casi di test, non una roadmap né una partnership. <a data-mail="Quantum research note" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Scrivici via email</a>. <noscript>(L'email richiede JavaScript: chiedi sul <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">Discord di SculptForge</a> e ti risponderemo in privato.)</noscript></p>
 
-        <p class="fine" lang="en">Research note, November 2026. Exploration only: no timeline, no promise, no partnership. We will update this page if the evidence changes.</p>
+        <p class="fine">Nota di ricerca, novembre 2026. Solo esplorazione: nessuna scadenza, nessuna promessa, nessuna partnership. Aggiorneremo questa pagina se cambiano le evidenze.</p>
       </div>
     </article>
   </main>

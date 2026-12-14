@@ -19,6 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/brushes.html">
   <meta property="og:locale" content="zh_CN">
   <link rel="stylesheet" href="../i18n.css?v=2">
+  <script>window.SF_T={"{total} brushes": "{total} 款笔刷", "{shown} of {total} brushes": "显示 {shown} / {total} 款笔刷", "All": "全部"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -35,16 +36,16 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/brushes.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">Community brushes - SculptForge</title>
-  <meta name="description" content="Free sculpting brushes for SculptForge, shared by the community under CC0. Install them in one click from the app or drag a .sfbrush file onto the window, and share your own. Plus the 60 brushes in six packs built into the app.">
+  <title>社区笔刷 - SculptForge</title>
+  <meta name="description" content="社区以 CC0 协议分享的免费 SculptForge 雕刻笔刷。可在软件内一键安装，或将 .sfbrush 文件拖入窗口使用，也欢迎分享你自己的笔刷。另含软件内置的 6 个笔刷包、共 60 款笔刷。">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=7">
   <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="SculptForge community brushes">
-  <meta property="og:description" content="Free, CC0 sculpting brushes for SculptForge: scales, cracked earth, fabric folds, bark, pores, rope and more. Install in one click, share your own.">
+  <meta property="og:title" content="SculptForge 社区笔刷">
+  <meta property="og:description" content="遵循 CC0 协议的免费 SculptForge 雕刻笔刷：鳞片、干裂土地、布料褶皱、树皮、毛孔、绳索等应有尽有。一键安装，也可分享自己的作品。">
   <meta property="og:image" content="https://sculptforge.app/gallery/previews/snake-scales.png">
   <meta property="og:url" content="https://sculptforge.app/zh-Hans/brushes.html">
   <link rel="canonical" href="https://sculptforge.app/zh-Hans/brushes.html">
@@ -96,40 +97,32 @@
     <section class="hero brushes-hero">
       <div class="wrap">
         <p class="eyebrow">社区笔刷</p>
-        <h1 lang="en">Brushes made by artists, <span class="accent">free for everyone.</span></h1>
-        <p class="lede" lang="en">Sculpting brushes for SculptForge, shared by the people who made them and dedicated to the
-          public domain (CC0): use them in personal and commercial work. A brush is a small data file, never
-          code, so installing one is as safe as opening a text file.</p>
+        <h1>由艺术家打造的笔刷，<span class="accent">人人免费使用。</span></h1>
+        <p class="lede">由创作者本人分享并贡献至公有领域（CC0）的 SculptForge 雕刻笔刷，个人和商业项目均可放心使用。笔刷只是一个小型数据文件，绝不含代码，安装它就像打开纯文本文件一样安全。</p>
         <div class="ctas">
-          <a class="btn primary" href="#gallery" lang="en">Browse brushes</a>
-          <a class="btn" href="#packs" lang="en">Built-in packs</a>
-          <a class="btn" href="#requests" lang="en">Most wanted</a>
-          <a class="btn" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush" lang="en">Share yours</a>
+          <a class="btn primary" href="#gallery">浏览笔刷</a>
+          <a class="btn" href="#packs">内置笔刷包</a>
+          <a class="btn" href="#requests">呼声最高</a>
+          <a class="btn" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">分享你的笔刷</a>
         </div>
       </div>
     </section>
 
     <section class="section alt" id="install">
       <div class="wrap">
-        <h2 lang="en">Install a brush</h2>
+        <h2>安装笔刷</h2>
         <div class="steps">
           <div class="card">
-            <h3 lang="en">From the app</h3>
-            <p lang="en">In SculptForge open <strong>View &gt; Community brushes</strong>, search or pick a tag, and click
-              <strong>Install</strong>. The brush is checked against the gallery's checksum, added to your library and
-              ready to sculpt with.</p>
+            <h3>在软件内安装</h3>
+            <p>在 SculptForge 中打开 <strong>视图 &gt; 社区笔刷</strong>，搜索或选择标签，然后点击 <strong>安装</strong>。软件会先核对笔刷库校验和，再将其添加到你的资源库中，装好即可直接雕刻。</p>
           </div>
           <div class="card">
-            <h3 lang="en">Drag the file</h3>
-            <p lang="en">Download any <code>.sfbrush</code> below and drag it onto the SculptForge window (or use Brush Lab's
-              <em>Load .sfbrush</em>). Studios can share a whole folder of brushes with
-              <code>SCULPTFORGE_BRUSH_PATH</code>.</p>
+            <h3>拖拽文件安装</h3>
+            <p>下载下方的任意 <code>.sfbrush</code> 文件，直接拖入 SculptForge 窗口即可（或在笔刷实验室中点击 <em>加载 .sfbrush</em>）。工作室还可以通过 <code>SCULPTFORGE_BRUSH_PATH</code> 共享整个笔刷文件夹。</p>
           </div>
           <div class="card">
-            <h3 lang="en">Make your own</h3>
-            <p lang="en">Describe a brush to the AI brush creator in Brush Lab ("dry cracked mud", "a palette knife that drags
-              clay"), tune the recipe, then <a href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">share
-              it</a> so everyone can use it.</p>
+            <h3>自己制作笔刷</h3>
+            <p>在笔刷实验室中用文字向 AI 笔刷生成器描述你想要的效果（例如“干裂泥土”、“能拖动黏土的调色刀”），微调参数配方后即可 <a href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">分享出去</a>，让所有人都能用上。</p>
           </div>
         </div>
       </div>
@@ -138,12 +131,12 @@
     <section class="section" id="gallery">
       <div class="wrap">
         <div class="gallery-head">
-          <h2 lang="en">The gallery</h2>
-          <p class="fine" id="gallery-count" lang="en"><!-- brushes:count -->21 brushes<!-- /brushes:count --></p>
+          <h2>笔刷库</h2>
+          <p class="fine" id="gallery-count"><!-- brushes:count -->21 款笔刷<!-- /brushes:count --></p>
         </div>
         <div class="filters" hidden>
-          <input type="search" id="brush-search" placeholder="Search brushes (scales, skin, stone...)" aria-label="Search brushes">
-          <div class="tags" id="brush-tags" role="group" aria-label="Filter by tag"></div>
+          <input type="search" id="brush-search" placeholder="搜索笔刷（鳞片、皮肤、石材…）" aria-label="搜索笔刷">
+          <div class="tags" id="brush-tags" role="group" aria-label="按标签筛选"></div>
         </div>
         <div class="brush-grid" id="brush-grid">
 <!-- brushes:start (generated by tools/brush-gallery/sync_website.py) -->
@@ -170,145 +163,143 @@
           <article class="brush" data-tags="skin fabric crease" lang="en"><img src="../gallery/previews/wrinkle.png" alt="Wrinkle brush preview" width="512" height="384" loading="lazy"><div class="brush-body"><h3>Wrinkle</h3><p class="by">by SculptForge</p><p class="desc">Fine, sharp creases for skin folds and fabric wrinkles.</p><p class="brush-tags"><span>skin</span><span>fabric</span><span>crease</span></p><a class="btn small" href="../gallery/brushes/wrinkle.sfbrush" download="wrinkle.sfbrush" title="Download the .sfbrush file">Download</a></div></article>
 <!-- brushes:end -->
         </div>
-        <p class="empty" id="brush-empty" hidden lang="en">No brushes match your search.</p>
+        <p class="empty" id="brush-empty" hidden>没有找到符合搜索条件的笔刷。</p>
       </div>
     </section>
 
     <section class="section alt" id="packs">
       <div class="wrap">
         <div class="gallery-head">
-          <h2 lang="en">Built-in brush packs</h2>
-          <p class="fine" lang="en"><!-- packs:count -->87 brushes in 8 packs<!-- /packs:count --></p>
+          <h2>内置笔刷包</h2>
+          <p class="fine"><!-- packs:count -->8 个笔刷包，共 87 款笔刷<!-- /packs:count --></p>
         </div>
-        <p class="section-lede" lang="en">These ship with SculptForge, nothing to install. Open <strong>Sculpt &gt; Brush</strong>
-          and pick one, or choose <strong>Sort: Pack</strong> to see them grouped like this. A pack brush brings its
-          own alpha the first time you use it. More in the guide: <a href="../guide/brush-packs.html">Brush packs</a>.</p>
+        <p class="section-lede">这些笔刷随 SculptForge 一同内置，无需额外安装。打开 <strong>雕刻 &gt; 笔刷</strong> 即可挑选，也可以选择 <strong>排序：按笔刷包</strong> 按以下分组浏览。笔刷包中的笔刷首次使用时会自动附带对应的 Alpha。更多说明请参阅指南：<a href="../guide/brush-packs.html">笔刷包</a>。</p>
         <!-- packs:start -->
         <div class="pack" id="pack-clay-form">
-          <div class="pack-head"><h3 lang="en">Clay &amp; Form</h3><p lang="en">Block in, build up and refine big forms: clay strokes, planes, and smooth blends. <a href="../guide/brush-packs.html#clay--form">In the guide</a></p></div>
+          <div class="pack-head"><h3>黏土与造型</h3><p>起型、堆叠并细化大型体块：包含黏土笔触、体面塑造与柔和过渡。<a href="../guide/brush-packs.html#clay--form">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/block-former.webp" alt="Block Former brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Block Former</h4><p lang="en">Big, flat-topped clay strokes that stack fast, for blocking in primary forms.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/clay-drag.webp" alt="Clay Drag brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Drag</h4><p lang="en">Smears soft clay along the stroke like a thumb pushing it, for blending transitions.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/clay-strip.webp" alt="Clay Strip brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Strip</h4><p lang="en">Narrow, crisp strips of clay with a hard edge, for muscle fibres and planes.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/edge-definer.webp" alt="Edge Definer brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Definer</h4><p lang="en">Pinches a crisp edge into the surface where two planes meet.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/form-smoother.webp" alt="Form Smoother brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Form Smoother</h4><p lang="en">Relaxes lumps while keeping the big shape, for a clean pass after blocking.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/level-out.webp" alt="Level Out brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Level Out</h4><p lang="en">Presses hills and valleys onto one plane and softens the result, to calm busy areas.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/plane-cutter.webp" alt="Plane Cutter brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plane Cutter</h4><p lang="en">Shaves the surface down to flat planes, for stylised forms and stone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/soft-clay.webp" alt="Soft Clay brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Soft Clay</h4><p lang="en">Gentle round clay that builds in thin layers and blends into the surface.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/swell.webp" alt="Swell brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Swell</h4><p lang="en">Puffs the surface out along its own normals, for cheeks, bellies and soft volumes.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/volume-fill.webp" alt="Volume Fill brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Volume Fill</h4><p lang="en">Fills low areas up to the stroke&#x27;s plane and leaves the high points alone.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/block-former.webp" alt="Block Former brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Block Former</h4><p>宽大平顶的黏土笔触，堆叠迅速，适合搭建大形。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/clay-drag.webp" alt="Clay Drag brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Drag</h4><p>顺着笔触像大拇指推抹一样涂匀软黏土，适合衔接过渡区域。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/clay-strip.webp" alt="Clay Strip brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Strip</h4><p>边缘利落的窄条状黏土，适合塑造肌纤维和转折面。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/edge-definer.webp" alt="Edge Definer brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Definer</h4><p>在两个体面交界处捏出锋利清晰的棱线。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/form-smoother.webp" alt="Form Smoother brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Form Smoother</h4><p>在保住大形的前提下舒缓起伏疙瘩，适合起型后的整洁清理。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/level-out.webp" alt="Level Out brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Level Out</h4><p>将凸起和凹陷压齐到同一平面并柔和边缘，用来收敛过于琐碎的区域。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/plane-cutter.webp" alt="Plane Cutter brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plane Cutter</h4><p>将表面削出平整的块面，适合风格化造型与石块雕刻。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/soft-clay.webp" alt="Soft Clay brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Soft Clay</h4><p>柔和圆润的黏土笔刷，可逐层薄堆并自然融入表面。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/swell.webp" alt="Swell brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Swell</h4><p>沿表面自身法线向外鼓胀，适合塑造脸颊、腹部等饱满柔软的体积。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/volume-fill.webp" alt="Volume Fill brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Volume Fill</h4><p>将低洼处填平至笔触所在平面，同时保留高点不动。</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-hard-surface">
-          <div class="pack-head"><h3 lang="en">Hard Surface</h3><p lang="en">Crisp planes, panel lines, bevels, rivets and bolts for props, armour and machines. <a href="../guide/brush-packs.html#hard-surface">In the guide</a></p></div>
+          <div class="pack-head"><h3>硬表面</h3><p>利落块面、分件缝、倒角、铆钉和螺栓，适用于道具、盔甲与机械。<a href="../guide/brush-packs.html#hard-surface">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/bevel-scrape.webp" alt="Bevel Scrape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bevel Scrape</h4><p lang="en">Scrapes high points into a bevel along an edge, for chamfers.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/bolt-head.webp" alt="Bolt Head brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bolt Head</h4><p lang="en">Stamps a hexagonal bolt on a washer; space the dabs out or click once.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/crisp-flatten.webp" alt="Crisp Flatten brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crisp Flatten</h4><p lang="en">Flattens to the plane the stroke starts on with a clean, sharp edge, for hard planes and bevels.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/flat-plane.webp" alt="Flat Plane brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flat Plane</h4><p lang="en">Presses a perfectly flat face with a hard edge, for machined surfaces.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/grid-studs.webp" alt="Grid Studs brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grid Studs</h4><p lang="en">An even grid of small studs, for grip textures and tread plates.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hard-cut.webp" alt="Hard Cut brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hard Cut</h4><p lang="en">Cuts the surface flat below the stroke, for sharp silhouettes and clean cuts.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hex-armour.webp" alt="Hex Armour brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hex Armour</h4><p lang="en">Raises a honeycomb of hexagonal plates, for sci-fi armour and shells.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/panel-groove.webp" alt="Panel Groove brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Panel Groove</h4><p lang="en">Cuts a clean, narrow groove for panel gaps and seams.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/raised-plate.webp" alt="Raised Plate brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Plate</h4><p lang="en">Builds a flat, square-edged plate on the surface, for armour and hull panels.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/rivet-row.webp" alt="Rivet Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rivet Row</h4><p lang="en">Stamps rows of round rivet heads along the stroke.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/vent-slots.webp" alt="Vent Slots brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vent Slots</h4><p lang="en">Cuts parallel slots like a vent grille; drag across the slots.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/bevel-scrape.webp" alt="Bevel Scrape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bevel Scrape</h4><p>沿边缘刮削高点形成倒角，适合制作斜切边。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/bolt-head.webp" alt="Bolt Head brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bolt Head</h4><p>印出带垫片的六角螺栓；可拉大间距连续点印，也可单击放置。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/crisp-flatten.webp" alt="Crisp Flatten brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crisp Flatten</h4><p>以落笔处的平面为基准压平并保持清晰硬边，适合雕刻硬朗体面和倒角。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/flat-plane.webp" alt="Flat Plane brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flat Plane</h4><p>压出边缘锋利的纯平面，适合机加工质感表面。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/grid-studs.webp" alt="Grid Studs brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grid Studs</h4><p>排列均匀的小凸点网格，适合防滑握柄纹理和花纹钢板。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hard-cut.webp" alt="Hard Cut brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hard Cut</h4><p>沿笔触下方利落削平表面，适合切出锐利剪影与干净断面。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hex-armour.webp" alt="Hex Armour brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hex Armour</h4><p>隆起蜂窝状六边形护板，适合科幻装甲和外壳。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/panel-groove.webp" alt="Panel Groove brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Panel Groove</h4><p>刻出干净利落的窄槽，适合表现装甲分件缝与接缝。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/raised-plate.webp" alt="Raised Plate brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Plate</h4><p>在表面堆叠出边缘方正的平板，适合盔甲与舰体外壳板件。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/rivet-row.webp" alt="Rivet Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rivet Row</h4><p>沿笔触印出成排圆头铆钉。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/vent-slots.webp" alt="Vent Slots brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vent Slots</h4><p>刻出类似散热格栅的平行长槽，垂直于开槽方向拖动即可。</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-organic-skin">
-          <div class="pack-head"><h3 lang="en">Organic &amp; Skin</h3><p lang="en">Pores, wrinkles, folds, veins and scales for creatures and portraits. <a href="../guide/brush-packs.html#organic--skin">In the guide</a></p></div>
+          <div class="pack-head"><h3>生物与皮肤</h3><p>毛孔、皱纹、皮褶、血管和鳞片，适用于生物与人像雕刻。<a href="../guide/brush-packs.html#organic--skin">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/crease-line.webp" alt="Crease Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crease Line</h4><p lang="en">A sharp, deep crease with pinched sides, for eyelids, lips and nasal folds.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/crows-feet.webp" alt="Crow&#x27;s Feet brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crow&#x27;s Feet</h4><p lang="en">Fine fanned wrinkle lines, for eye corners and knuckles.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/deep-pores.webp" alt="Deep Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Pores</h4><p lang="en">Bigger, deeper pores for noses, cheeks and rough skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/fine-pores.webp" alt="Fine Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fine Pores</h4><p lang="en">Small, evenly scattered pores for faces and close-ups.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/flesh-pinch.webp" alt="Flesh Pinch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flesh Pinch</h4><p lang="en">Pulls soft flesh together into a ridge, for lips, knuckles and wrinkles that bunch.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/leather-hide.webp" alt="Leather Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Leather Hide</h4><p lang="en">Pebbled grain with fine creases, for leather, elephant and rhino skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/muscle-fibre.webp" alt="Muscle Fibre brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Muscle Fibre</h4><p lang="en">Long soft ridges along the stroke, for muscle striation and sinew.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/reptile-scales.webp" alt="Reptile Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Reptile Scales</h4><p lang="en">Overlapping rows of rounded scales, for lizards, dragons and fish.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-fold.webp" alt="Skin Fold brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fold</h4><p lang="en">Soft rolls of heavy skin, for necks, bellies and brows.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/vein.webp" alt="Vein brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vein</h4><p lang="en">Raises thin, soft-edged veins along the stroke.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/crease-line.webp" alt="Crease Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crease Line</h4><p>两侧收紧的深锐折痕，适合雕刻眼睑、唇线与法令纹。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/crows-feet.webp" alt="Crow&#x27;s Feet brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crow&#x27;s Feet</h4><p>呈扇形展开的细腻皱纹，适合眼角与指节处。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/deep-pores.webp" alt="Deep Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Pores</h4><p>较粗大的深毛孔，适合鼻头、脸颊及粗糙皮肤。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/fine-pores.webp" alt="Fine Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fine Pores</h4><p>细小且分布均匀的毛孔，适合面部和特写镜头。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/flesh-pinch.webp" alt="Flesh Pinch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flesh Pinch</h4><p>将软组织向中间聚拢成隆起，适合嘴唇、指节以及挤压堆积的皱纹。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/leather-hide.webp" alt="Leather Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Leather Hide</h4><p>带细密纹路的颗粒质感，适合皮革、大象和犀牛皮肤。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/muscle-fibre.webp" alt="Muscle Fibre brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Muscle Fibre</h4><p>沿笔触延伸的柔和长隆起，适合表现肌肉纹理与筋腱。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/reptile-scales.webp" alt="Reptile Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Reptile Scales</h4><p>层叠排列的圆润鳞片，适合蜥蜴、龙类和鱼类。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-fold.webp" alt="Skin Fold brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fold</h4><p>厚重柔软的皮肤褶卷，适合颈部、腹部与眉间。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/vein.webp" alt="Vein brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vein</h4><p>沿笔触隆起边缘柔和的细血管。</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-cloth-folds">
-          <div class="pack-head"><h3 lang="en">Cloth &amp; Folds</h3><p lang="en">Folds, seams, stitches, weave and knit for clothing and soft goods. <a href="../guide/brush-packs.html#cloth--folds">In the guide</a></p></div>
+          <div class="pack-head"><h3>布料与褶皱</h3><p>褶皱、接缝、缝线、编织与针织纹理，适用于服装和软包道具。<a href="../guide/brush-packs.html#cloth--folds">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/cloth-drape.webp" alt="Cloth Drape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cloth Drape</h4><p lang="en">Drags the surface along the stroke so folds flow and hang, for drapery.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/fold-ridge.webp" alt="Fold Ridge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Ridge</h4><p lang="en">Raises a rounded fold of cloth with soft sides.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/fold-valley.webp" alt="Fold Valley brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Valley</h4><p lang="en">Carves the soft valley between two folds.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hem-edge.webp" alt="Hem Edge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hem Edge</h4><p lang="en">A flat, square-edged band along the stroke, for hems, cuffs and straps.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/knitted-wool.webp" alt="Knitted Wool brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knitted Wool</h4><p lang="en">Rows of V-shaped loops, for jumpers, scarves and chunky knits.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/padded-quilt.webp" alt="Padded Quilt brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Padded Quilt</h4><p lang="en">Puffs soft panels up between the stroke&#x27;s edges, for quilting and padding.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/seam-stitch.webp" alt="Seam Stitch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Seam Stitch</h4><p lang="en">A sewn seam with cross stitches; drag along the seam.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/tension-crease.webp" alt="Tension Crease brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Tension Crease</h4><p lang="en">A sharp crease where cloth pulls tight, for armpits, elbows and seams under strain.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/woven-cloth.webp" alt="Woven Cloth brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Woven Cloth</h4><p lang="en">Threads woven over and under, for canvas, denim and sacking.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/wrinkle-bunch.webp" alt="Wrinkle Bunch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wrinkle Bunch</h4><p lang="en">Small compressed wrinkles where cloth gathers, at waists and wrists.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/cloth-drape.webp" alt="Cloth Drape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cloth Drape</h4><p>顺着笔触拉动表面，让褶皱自然垂坠流动，适合布料垂感塑造。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/fold-ridge.webp" alt="Fold Ridge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Ridge</h4><p>隆起两侧柔和的圆润布褶。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/fold-valley.webp" alt="Fold Valley brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Valley</h4><p>刻出两道布褶之间柔和的凹谷。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hem-edge.webp" alt="Hem Edge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hem Edge</h4><p>沿笔触生成扁平方边的带状结构，适合裤脚、袖口和背带。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/knitted-wool.webp" alt="Knitted Wool brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knitted Wool</h4><p>成排 V 形线圈，适合毛衣、围巾和粗针织面料。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/padded-quilt.webp" alt="Padded Quilt brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Padded Quilt</h4><p>让笔触边缘之间的柔软区块鼓起，适合绗缝和棉服夹层效果。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/seam-stitch.webp" alt="Seam Stitch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Seam Stitch</h4><p>带交叉缝线的缝合接缝，沿接缝方向拖动即可。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/tension-crease.webp" alt="Tension Crease brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Tension Crease</h4><p>布料绷紧处形成的尖锐折痕，适合腋下、手肘及受力拉扯的接缝。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/woven-cloth.webp" alt="Woven Cloth brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Woven Cloth</h4><p>经纬交错的织纹，适合帆布、牛仔布和麻袋。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/wrinkle-bunch.webp" alt="Wrinkle Bunch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wrinkle Bunch</h4><p>布料收束堆积处的细碎挤压褶，适合腰部与手腕处。</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-damage-wear">
-          <div class="pack-head"><h3 lang="en">Damage &amp; Wear</h3><p lang="en">Cracks, chips, dents, scratches and erosion for weathered stone, wood and metal. <a href="../guide/brush-packs.html#damage--wear">In the guide</a></p></div>
+          <div class="pack-head"><h3>破损与磨损</h3><p>裂缝、崩口、凹痕、划痕与侵蚀效果，适用于风化石材、木材与金属。<a href="../guide/brush-packs.html#damage--wear">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/cobbles.webp" alt="Cobbles brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cobbles</h4><p lang="en">Packed rounded stones with grooves between, for paths and old walls.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/deep-fissure.webp" alt="Deep Fissure brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Fissure</h4><p lang="en">One deep, jagged split, for broken rock and ice.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/dents.webp" alt="Dents brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dents</h4><p lang="en">Soft, scattered dents, for beaten metal and hammered surfaces.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/dry-cracks.webp" alt="Dry Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dry Cracks</h4><p lang="en">A web of thin cracks, for dry earth, old paint and stone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/edge-chips.webp" alt="Edge Chips brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Chips</h4><p lang="en">Knocks angular chips out of edges only; flat areas stay whole.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/eroded-stone.webp" alt="Eroded Stone brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Eroded Stone</h4><p lang="en">Breaks the surface up with noise, for weathered rock and sandstone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/rock-layers.webp" alt="Rock Layers brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rock Layers</h4><p lang="en">Stepped, broken strata, for cliffs and layered stone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scratches.webp" alt="Scratches brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scratches</h4><p lang="en">Thin, sharp scratches along the stroke, for scuffed metal and wood.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/wood-grain.webp" alt="Wood Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Grain</h4><p lang="en">Rough furrows and ridges, for bark and weathered planks; drag along the grain.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/worn-edges.webp" alt="Worn Edges brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Worn Edges</h4><p lang="en">Softens and rounds only the sharp ridges, as years of handling do.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/cobbles.webp" alt="Cobbles brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cobbles</h4><p>紧密排列、缝隙分明的圆石纹理，适合石板路与老墙。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/deep-fissure.webp" alt="Deep Fissure brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Fissure</h4><p>一道深邃曲折的裂口，适合破碎岩石和冰面。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dents.webp" alt="Dents brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dents</h4><p>柔和散落的敲击凹坑，适合锻打金属与锤纹表面。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dry-cracks.webp" alt="Dry Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dry Cracks</h4><p>网状细裂纹，适合干裂土地、老旧漆面和石材。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/edge-chips.webp" alt="Edge Chips brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Chips</h4><p>只在棱角边缘敲出带棱面的崩口，平坦区域保持完整。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/eroded-stone.webp" alt="Eroded Stone brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Eroded Stone</h4><p>用噪波打碎表面质感，适合风化岩石与砂岩。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/rock-layers.webp" alt="Rock Layers brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rock Layers</h4><p>阶梯状断裂岩层，适合悬崖与层状岩石。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scratches.webp" alt="Scratches brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scratches</h4><p>沿笔触划出细锐刮痕，适合磨损金属与木器。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/wood-grain.webp" alt="Wood Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Grain</h4><p>粗糙的沟壑与脊线，适合树皮与风化木板，顺着纹理方向拖动即可。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/worn-edges.webp" alt="Worn Edges brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Worn Edges</h4><p>仅将锋利棱脊磨圆柔化，呈现经年盘玩抚摸后的包浆磨损感。</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-ornament">
-          <div class="pack-head"><h3 lang="en">Ornament</h3><p lang="en">Beads, ropes, filigree, studs and carved patterns for jewellery, trims and decoration. <a href="../guide/brush-packs.html#ornament">In the guide</a></p></div>
+          <div class="pack-head"><h3>装饰纹样</h3><p>串珠、绳索、金银丝花纹、铆钉与雕花，适用于首饰、镶边与装饰细节。<a href="../guide/brush-packs.html#ornament">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/bead-chain.webp" alt="Bead Chain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bead Chain</h4><p lang="en">A row of round beads along the stroke, for jewellery and trims.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/dot-texture.webp" alt="Dot Texture brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dot Texture</h4><p lang="en">Fine even dots, for stippling, punched leather and decorative fields.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/engrave.webp" alt="Engrave brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Engrave</h4><p lang="en">Cuts a fine, crisp line, for engraving, runes and lettering.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/filigree-line.webp" alt="Filigree Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Filigree Line</h4><p lang="en">A thin, raised wire line, for filigree and engraved borders.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/gem-setting.webp" alt="Gem Setting brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Gem Setting</h4><p lang="en">A raised round setting with a crisp rim, for cabochons and gem seats.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/raised-band.webp" alt="Raised Band brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Band</h4><p lang="en">A flat, raised band with clean edges, for bezels, rims and mouldings.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/rope-twist.webp" alt="Rope Twist brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rope Twist</h4><p lang="en">A twisted rope or cord, for borders and rigging.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scale-mail.webp" alt="Scale Mail brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scale Mail</h4><p lang="en">Rows of small scales, for armour, roof tiles and feathers.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scroll-relief.webp" alt="Scroll Relief brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scroll Relief</h4><p lang="en">Soft, rounded relief that builds up slowly, for carved scrolls and leaves.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/stud-row.webp" alt="Stud Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Stud Row</h4><p lang="en">Rounded studs spaced along the stroke, for belts, doors and armour trims.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/bead-chain.webp" alt="Bead Chain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bead Chain</h4><p>沿笔触排列的一串圆珠，适合首饰与镶边。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dot-texture.webp" alt="Dot Texture brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dot Texture</h4><p>细密均匀的圆点，适合点刻肌理、冲孔皮革与装饰底纹。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/engrave.webp" alt="Engrave brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Engrave</h4><p>刻出纤细利落的线条，适合阴刻纹饰、符文与文字。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/filigree-line.webp" alt="Filigree Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Filigree Line</h4><p>细窄隆起的线状纹路，适合掐丝花纹与浮雕边框。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/gem-setting.webp" alt="Gem Setting brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Gem Setting</h4><p>边缘利落的圆形凸起镶座，适合弧面宝石与嵌石底座。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/raised-band.webp" alt="Raised Band brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Band</h4><p>边缘整洁的扁平凸带，适合镶边、框沿与装饰线条。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/rope-twist.webp" alt="Rope Twist brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rope Twist</h4><p>麻花状绞绳或细索，适合滚边装饰与绳索索具。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scale-mail.webp" alt="Scale Mail brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scale Mail</h4><p>成排细小鳞纹，适合鳞甲、屋瓦与羽毛。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scroll-relief.webp" alt="Scroll Relief brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scroll Relief</h4><p>缓慢堆叠的柔和圆润浮雕，适合雕刻卷草纹与叶片。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/stud-row.webp" alt="Stud Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Stud Row</h4><p>沿笔触等距排布的圆钉，适合腰带、木门与盔甲饰边。</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-wood">
-          <div class="pack-head"><h3 lang="en">Wood</h3><p lang="en">Weathered grain, splinters, cracks, knots, end-grain rings and plank seams for old timber. <a href="../guide/brush-packs.html#wood">In the guide</a></p></div>
+          <div class="pack-head"><h3>木材</h3><p>风化木纹、木刺、裂纹、木节、端面年轮和板缝，适用于旧木材雕刻。<a href="../guide/brush-packs.html#wood">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/board-gap.webp" alt="Board Gap brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Board Gap</h4><p lang="en">A clean, narrow gap between two boards with softened edges.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/check-split.webp" alt="Check Split brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Check Split</h4><p lang="en">One deep, pinched split along the stroke, for dried beams.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/end-rings.webp" alt="End Rings brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">End Rings</h4><p lang="en">Stamps the rings and radial checks of a sawn log end; click once.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/grain-cracks.webp" alt="Grain Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grain Cracks</h4><p lang="en">Narrow forked splits that run along the grain, for dried and checked timber.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/knot.webp" alt="Knot brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knot</h4><p lang="en">Stamps a round knot with the grain bending around it; click once.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/plank-seams.webp" alt="Plank Seams brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plank Seams</h4><p lang="en">Two boards meeting at a seam with grain and nail dimples, for floors and doors; drag along the seam.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/raised-grain.webp" alt="Raised Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Grain</h4><p lang="en">Hard late-wood lines standing proud of the surface, as on sandblasted or driftwood boards.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/splinters.webp" alt="Splinters brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Splinters</h4><p lang="en">A fan of sharp, torn splinters standing up from the surface, for broken planks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/weathered-planks.webp" alt="Weathered Planks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Weathered Planks</h4><p lang="en">Long worn grain lines with the soft wood eaten away between, for old boards; drag along the grain.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/wood-chaff.webp" alt="Wood Chaff brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Chaff</h4><p lang="en">Scattered shavings and chips of torn fibre, for splintered ends and chopped wood.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/board-gap.webp" alt="Board Gap brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Board Gap</h4><p>两块木板之间边缘微圆、干净利落的窄缝。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/check-split.webp" alt="Check Split brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Check Split</h4><p>沿笔触形成一道深且收紧的裂缝，适合干裂木梁。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/end-rings.webp" alt="End Rings brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">End Rings</h4><p>印出锯断原木端面的年轮与放射状干裂纹，单击即可放置。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/grain-cracks.webp" alt="Grain Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grain Cracks</h4><p>顺木纹延伸的分叉窄裂，适合风干开裂的木材。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/knot.webp" alt="Knot brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knot</h4><p>印出周围木纹顺势绕开的圆形木节，单击即可放置。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/plank-seams.webp" alt="Plank Seams brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plank Seams</h4><p>两块带木纹和钉孔凹陷的木板拼缝，适合地板与木门，沿拼缝拖动即可。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/raised-grain.webp" alt="Raised Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Grain</h4><p>高出表面的坚硬晚材木纹线条，类似喷砂木板或浮木的凹凸质感。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/splinters.webp" alt="Splinters brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Splinters</h4><p>从表面翘起的扇形尖锐撕裂木刺，适合断裂木板。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/weathered-planks.webp" alt="Weathered Planks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Weathered Planks</h4><p>早材被风化剥蚀后留下的长条磨损木纹，适合老旧木板，顺木纹拖动即可。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/wood-chaff.webp" alt="Wood Chaff brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Chaff</h4><p>散落的撕裂纤维木屑与碎渣，适合劈裂木端和砍削痕迹。</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-creature-skin">
-          <div class="pack-head"><h3 lang="en">Creature Skin</h3><p lang="en">High-resolution hide wrinkles, scales, skin and nose pores and fine skin, for close-up creature detail. <a href="../guide/brush-packs.html#creature-skin">In the guide</a></p></div>
+          <div class="pack-head"><h3>生物表皮</h3><p>高分辨率厚皮褶皱、鳞片、皮肤与鼻头毛孔及细腻肌理，适用于特写级生物细节。<a href="../guide/brush-packs.html#creature-skin">查看指南</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/dinosaur-hide.webp" alt="Dinosaur Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dinosaur Hide</h4><p lang="en">Pebbled hide with feature scales and wandering folds, for dinosaurs and beasts.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/elephant-hide.webp" alt="Elephant Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Elephant Hide</h4><p lang="en">Thick hide with a deep net of creases, for elephants, rhinos and old skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hide-folds.webp" alt="Hide Folds brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hide Folds</h4><p lang="en">Rings of heavy folds across the stroke, for trunks, necks and joints; drag along the limb.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-dense.webp" alt="Nose Pores Dense brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Dense</h4><p lang="en">Close-packed round pores, for the tip and wings of the nose.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-furrowed.webp" alt="Nose Pores Furrowed brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Furrowed</h4><p lang="en">Pores joined by fine furrows, for weathered noses and cheeks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-open.webp" alt="Nose Pores Open brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Open</h4><p lang="en">Large, deep pores with small ones between, for the nose and chin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/overlap-scales.webp" alt="Overlap Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Overlap Scales</h4><p lang="en">Rounded overlapping scales with growth rings, for fish and dragons; draw head to tail.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pebble-scales.webp" alt="Pebble Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pebble Scales</h4><p lang="en">Small domed scales with larger rosettes, for lizards, geckos and crocodile flanks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pores-clustered.webp" alt="Pores Clustered brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Clustered</h4><p lang="en">Pores of two sizes gathered in patches, for natural, uneven skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pores-fine.webp" alt="Pores Fine brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Fine</h4><p lang="en">Dense, tiny pores over fine skin texture, for cheeks and close-ups.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pores-stretched.webp" alt="Pores Stretched brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Stretched</h4><p lang="en">Pores drawn out across the stroke with stretch lines, for foreheads and necks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scute-plates.webp" alt="Scute Plates brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scute Plates</h4><p lang="en">Rows of square keeled plates, for crocodile backs and armoured tails; drag along the spine.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-crosshatch.webp" alt="Skin Crosshatch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Crosshatch</h4><p lang="en">Fine furrows crossing in a diamond net, for the backs of hands and aged skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-fine-lines.webp" alt="Skin Fine Lines brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fine Lines</h4><p lang="en">Fine wrinkle lines across the stroke that break and merge, for eye corners and knuckles.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-micro-grain.webp" alt="Skin Micro Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Micro Grain</h4><p lang="en">A soft stipple of tiny bumps, the last pass of skin texture.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/snake-skin.webp" alt="Snake Skin brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Snake Skin</h4><p lang="en">Keeled diamond scales in overlapping rows; draw from head to tail.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dinosaur-hide.webp" alt="Dinosaur Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dinosaur Hide</h4><p>带特色大鳞与蜿蜒褶皱的颗粒厚皮，适合恐龙与巨兽。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/elephant-hide.webp" alt="Elephant Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Elephant Hide</h4><p>布满深邃网状折痕的厚皮，适合大象、犀牛与苍老皮肤。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hide-folds.webp" alt="Hide Folds brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hide Folds</h4><p>横贯笔触的环状厚重皮褶，适合象鼻、颈部与关节，沿肢体方向拖动即可。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-dense.webp" alt="Nose Pores Dense brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Dense</h4><p>紧密排布的圆形毛孔，适合鼻尖与鼻翼。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-furrowed.webp" alt="Nose Pores Furrowed brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Furrowed</h4><p>由细微沟纹相连的毛孔，适合饱经风霜的鼻部与脸颊。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-open.webp" alt="Nose Pores Open brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Open</h4><p>大小相间的粗大深毛孔，适合鼻头与下巴。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/overlap-scales.webp" alt="Overlap Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Overlap Scales</h4><p>带生长纹的层叠圆鳞，适合鱼类与龙类，从头向尾绘制。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pebble-scales.webp" alt="Pebble Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pebble Scales</h4><p>细小圆顶鳞片间点缀较大花瓣状鳞簇，适合蜥蜴、壁虎与鳄鱼体侧。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pores-clustered.webp" alt="Pores Clustered brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Clustered</h4><p>成片聚拢的两种尺寸毛孔，适合表现自然不均的真实肤质。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pores-fine.webp" alt="Pores Fine brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Fine</h4><p>细密肤质上叠加微小密集毛孔，适合脸颊与特写镜头。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pores-stretched.webp" alt="Pores Stretched brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Stretched</h4><p>随拉伸纹横向拉长的毛孔，适合额头与颈部。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scute-plates.webp" alt="Scute Plates brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scute Plates</h4><p>成排带脊棱的方形骨板，适合鳄鱼背部与装甲尾巴，沿脊柱拖动即可。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-crosshatch.webp" alt="Skin Crosshatch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Crosshatch</h4><p>交错成菱形网格的细纹，适合手背与年长皮肤。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-fine-lines.webp" alt="Skin Fine Lines brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fine Lines</h4><p>横贯笔触、时断时合的细腻皱纹，适合眼角与指节。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-micro-grain.webp" alt="Skin Micro Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Micro Grain</h4><p>柔和点状微小颗粒，适合作为皮肤质感的最后一遍细节叠加。</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/snake-skin.webp" alt="Snake Skin brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Snake Skin</h4><p>层叠排列的带脊菱形鳞片，从头向尾绘制。</p></div></li>
           </ul>
         </div>
         <!-- packs:end -->
@@ -318,22 +309,19 @@
     <section class="section" id="share">
       <div class="wrap two-col">
         <div>
-          <h2 lang="en">Share your brush</h2>
-          <p class="section-lede" lang="en">The gallery is a GitHub repository. Add your <code>.sfbrush</code> and a preview
-            image in a pull request; a check loads your brush in SculptForge and tells you if anything needs fixing.
-            Once merged, it shows up in everyone's Community brushes window.</p>
+          <h2>分享你的笔刷</h2>
+          <p class="section-lede">笔刷库托管在一个 GitHub 仓库中。提交 Pull Request，附上你的 <code>.sfbrush</code> 文件和预览图；自动检查会在 SculptForge 中加载该笔刷，如有需要修正的地方会提示你。合并后，它就会出现在所有人的“社区笔刷”窗口中。</p>
           <div class="ctas">
-            <a class="btn primary" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush" lang="en">How to share</a>
-            <a class="btn" href="https://github.com/islandmed/SculptForge/blob/main/docs/brushes.md" lang="en">Brush guide</a>
+            <a class="btn primary" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">如何分享</a>
+            <a class="btn" href="https://github.com/islandmed/SculptForge/blob/main/docs/brushes.md">笔刷制作指南</a>
           </div>
         </div>
         <div>
           <ul class="checks">
-            <li lang="en"><strong>Data only.</strong> Brushes are recipe parameters, never scripts or code.</li>
-            <li lang="en"><strong>Your own work, shared as CC0</strong>, so anyone can use it anywhere.</li>
-            <li lang="en"><strong>Matching previews.</strong> <code>render_previews.py</code> sculpts the same sphere for every
-              brush, so the gallery reads as one set.</li>
-            <li lang="en"><strong>Checked downloads.</strong> The app verifies each brush's SHA-256 before installing it.</li>
+            <li><strong>纯数据格式。</strong>笔刷只包含参数配方，绝不含脚本或代码。</li>
+            <li><strong>原创作品，以 CC0 协议分享</strong>，让所有人都能在任何场景下使用。</li>
+            <li><strong>统一风格预览图。</strong><code>render_previews.py</code> 会用每款笔刷雕刻同一个球体，让整个笔刷库视觉一致。</li>
+            <li><strong>下载校验保障。</strong>软件在安装每款笔刷前都会校验其 SHA-256 哈希值。</li>
           </ul>
         </div>
       </div>
@@ -341,12 +329,10 @@
     <section class="section alt" id="requests">
       <div class="wrap">
         <div class="gallery-head">
-          <h2 lang="en">Most-wanted brushes</h2>
-          <p class="fine" lang="en">Ranked by 👍 votes on our Discord</p>
+          <h2>呼声最高的笔刷</h2>
+          <p class="fine">按 Discord 上的 👍 投票数排名</p>
         </div>
-        <p class="section-lede" lang="en">Want a brush that isn't here yet? Start a post in <strong>#ideas</strong> on our
-          <a href="https://discord.gg/gWrYkEmQhH">Discord</a> with the Brushes tag, one brush per post, and vote with 👍
-          on the ones you want. The list updates every 30 minutes.</p>
+        <p class="section-lede">想要这里还没有的笔刷？欢迎在我们的 <a href="https://discord.gg/gWrYkEmQhH">Discord</a> 的 <strong>#ideas</strong> 频道发帖并打上 Brushes 标签（每帖限一款笔刷），也可以为你想要的笔刷点 👍 投票。榜单每 30 分钟更新一次。</p>
 <!-- requests:start (generated from brush-requests.json; do not edit by hand) -->
         <ol class="requests" lang="en">
           <li><a href="https://discord.com/channels/1566592020024266812/1568970781587677346">Big Feature Request: Brush Automasking</a> <span class="shipped">shipped</span><span class="votes" title="4 votes">👍 4</span></li>
@@ -379,15 +365,13 @@
     <div class="wrap footer-grid">
       <div>
         <a class="brand" href="index.html"><img class="brand-wordmark" src="../img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"><img class="brand-cube" src="../img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
-        <p class="fine" lang="en">Copyright © 2026 The SculptForge contributors. SculptForge is licensed under the
-          <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 or later</a>; community
-          brushes and their previews are <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
+        <p class="fine">版权所有 © 2026 SculptForge 贡献者。SculptForge 采用 <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 或更高版本</a> 许可协议；社区笔刷及其预览图采用 <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a> 协议。</p>
       </div>
       <div class="links">
         <a href="performance/">性能</a>
         <a href="labs/index.html">实验室</a>
-        <a href="https://github.com/islandmed/sculptforge-brushes" lang="en">Gallery repository</a>
-        <a href="../guide/brush-lab.html" lang="en">Brush guide</a>
+        <a href="https://github.com/islandmed/sculptforge-brushes">笔刷库仓库</a>
+        <a href="../guide/brush-lab.html">笔刷制作指南</a>
         <a href="https://github.com/islandmed/SculptForge">源代码</a>
         <a href="https://discord.gg/gWrYkEmQhH">社区 Discord</a>
         <a href="community.html">参与其中</a>
@@ -401,9 +385,7 @@
         <div class="social" role="group" aria-label="关注 SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></div>
       </div>
       <!-- i18n-footer:start --><nav class="lang-row" aria-label="语言" translate="no"><a href="../brushes.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../de/brushes.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../es/brushes.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../fr/brushes.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../it/brushes.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../pt-BR/brushes.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../ja/brushes.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../ko/brushes.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../ru/brushes.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="brushes.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans" aria-current="true">简体中文</a><a href="../zh-Hant/brushes.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
-      <!-- i18n-footer:end --><p class="fine trademarks" lang="en">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses the Inter typeface (SIL Open Font License), self-hosted, and
-        no cookies. Visits and download clicks are counted anonymously with
-        <a href="https://www.goatcounter.com/">GoatCounter</a> (no cookies, no personal data).</p>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge 为独立项目。文中提及的产品名称均为其各自所有者的商标。本站使用自托管的 Inter 字体（SIL Open Font License），不使用 Cookie。访问量和下载点击通过 <a href="https://www.goatcounter.com/">GoatCounter</a> 匿名统计（无 Cookie，不收集个人数据）。</p>
     </div>
   </footer>
   <script>

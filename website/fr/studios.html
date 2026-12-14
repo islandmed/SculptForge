@@ -35,8 +35,8 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/studios.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">SculptForge for Studios</title>
-  <meta name="description" content="SculptForge is free for any number of artists: no seats, no licence server, no accounts. It fits studio pipelines with Blender, Maya and Unreal bridges, the Bridge exchange, USD/FBX/glTF and VFX Reference Platform builds.">
+  <title>SculptForge pour les studios</title>
+  <meta name="description" content="SculptForge est gratuit pour n&#x27;importe quel nombre d&#x27;artistes : pas de postes à payer, pas de serveur de licences, pas de comptes. Il s&#x27;intègre aux pipelines de studio grâce aux ponts Blender, Maya et Unreal, à l&#x27;échange Bridge, aux formats USD/FBX/glTF et aux builds VFX Reference Platform.">
   <meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#f6f5f3" media="(prefers-color-scheme: light)">
   <meta name="color-scheme" content="dark light">
@@ -44,8 +44,8 @@
   <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="SculptForge for Studios: every artist, $0 in licenses">
-  <meta property="og:description" content="A free, open-source sculpting app for any number of artists, built to fit studio pipelines.">
+  <meta property="og:title" content="SculptForge pour les studios : tous vos artistes, 0 $ de licences">
+  <meta property="og:description" content="Une app de sculpture gratuite et open source pour n&#x27;importe quel nombre d&#x27;artistes, conçue pour s&#x27;intégrer aux pipelines de studio.">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/fr/studios.html">
   <link rel="canonical" href="https://sculptforge.app/fr/studios.html">
@@ -268,17 +268,15 @@
       <div class="stage-art" aria-hidden="true"></div>
       <div class="wrap">
         <div class="stage-copy">
-          <p class="eyebrow" lang="en">SculptForge for studios</p>
-          <h1 id="studio-title" lang="en">Every artist. <span class="accent">$0 in licenses.</span></h1>
-          <p class="lede" lang="en">SculptForge is free and open source for any number of artists: no seats, no licence server,
-            no accounts and no telemetry. It runs on Linux, Windows and macOS, works offline, and talks to Blender,
-            Maya, Unreal and, through USD, Houdini and other sculpting apps.</p>
-          <ul class="stage-facts" aria-label="Pipeline facts">
-            <li lang="en">VFX Reference Platform CY2026 / CY2027</li><li lang="en">Rocky Linux 8 &amp; 9</li><li lang="en">Native Wayland</li><li lang="en">Python 3.13</li><li lang="en">OpenUSD</li><li lang="en">Houdini via USD</li><li>Rez</li><li lang="en">Game-ready LODs</li><li lang="en">Send to Unreal</li>
+          <p class="eyebrow">SculptForge pour les studios</p>
+          <h1 id="studio-title">Tous vos artistes. <span class="accent">0 $ de licences.</span></h1>
+          <p class="lede">SculptForge est gratuit et open source pour n'importe quel nombre d'artistes : sans licences par poste, sans serveur de licences, sans comptes et sans télémétrie. Il tourne sur Linux, Windows et macOS, fonctionne hors ligne et communique avec Blender, Maya, Unreal et, via USD, Houdini ainsi que d'autres apps de sculpture.</p>
+          <ul class="stage-facts" aria-label="Infos pipeline">
+            <li>VFX Reference Platform CY2026 / CY2027</li><li>Rocky Linux 8 et 9</li><li>Wayland natif</li><li>Python 3.13</li><li>OpenUSD</li><li>Houdini via USD</li><li>Rez</li><li>LODs prêts pour le jeu</li><li>Envoyer vers Unreal</li>
           </ul>
           <div class="stage-ctas">
-            <a class="btn btn-hot" href="#membership" lang="en">Your studio build</a>
-            <a class="btn btn-ghost" href="#pipeline" lang="en">Pipeline details</a>
+            <a class="btn btn-hot" href="#membership">Votre build studio</a>
+            <a class="btn btn-ghost" href="#pipeline">Détails du pipeline</a>
           </div>
         </div>
       </div>
@@ -286,62 +284,52 @@
 
     <section class="section alt" id="pipeline" aria-labelledby="pipeline-title">
       <div class="wrap">
-        <p class="eyebrow" lang="en">Pipeline</p>
-        <h2 id="pipeline-title" lang="en">Built to drop into the pipeline you already run</h2>
+        <p class="eyebrow">Pipeline</p>
+        <h2 id="pipeline-title">Conçu pour s'intégrer au pipeline que vous utilisez déjà</h2>
         <div class="pipe-grid">
           <article class="card">
             <h3>Extension Blender</h3>
-            <p lang="en">The SculptForge Bridge add-on for Blender 4.2+ sends selected objects to SculptForge and back, with
-              UVs, colours, mask and face sets.</p>
+            <p>L'add-on SculptForge Bridge pour Blender 4.2+ envoie les objets sélectionnés vers SculptForge et les récupère, avec UVs, couleurs, masque et face sets.</p>
           </article>
           <article class="card">
-            <h3 lang="en">Maya bridge <span class="tag">New</span></h3>
-            <p lang="en">A SculptForge shelf for Maya 2022+: send meshes, sculpt, send them back. Each object keeps its
-              transform, parent and shading groups, in one undo step. Early: reports from Maya users are welcome.</p>
+            <h3>Pont Maya <span class="tag">Nouveau</span></h3>
+            <p>Un shelf SculptForge pour Maya 2022+ : envoyez des maillages, sculptez, renvoyez-les. Chaque objet conserve sa transformation, son parent et ses shading groups, en une seule étape d'annulation. Version préliminaire : les retours des utilisateurs de Maya sont les bienvenus.</p>
           </article>
           <article class="card">
-            <h3 lang="en">Bridge</h3>
-            <p lang="en">Exchanges Parts with another sculpting app through a shared bridge folder, with face groups, mask, vertex
-              paint and UVs.</p>
+            <h3>Bridge</h3>
+            <p>Échange des Pièces avec une autre app de sculpture via un dossier Bridge partagé, avec groupes de faces, masque, peinture de sommets et UVs.</p>
           </article>
           <article class="card">
-            <h3 lang="en">Unreal Engine</h3>
-            <p lang="en">Send to Unreal pushes a sculpt into a running Unreal Editor 5.x: a static mesh with LODs, or a
-              skeletal mesh with a morph target per layer. Sending again updates the asset in place.</p>
+            <h3>Unreal Engine</h3>
+            <p>Envoyer vers Unreal transfère une sculpture dans une session ouverte d'Unreal Editor 5.x : un static mesh avec LODs, ou un skeletal mesh avec une morph target par calque. Un nouvel envoi met à jour l'asset sur place.</p>
           </article>
           <article class="card">
-            <h3 lang="en">File formats</h3>
-            <p lang="en">OpenUSD (.usda, .usdz), FBX (reads any version, writes 7.4 binary), glTF / GLB, OBJ, PLY, STL and
-              Bridge files. Exports are checked with OpenUSD's usdchecker and the Khronos glTF validator.</p>
+            <h3>Formats de fichiers</h3>
+            <p>OpenUSD (.usda, .usdz), FBX (lit toutes les versions, écrit en binaire 7.4), glTF / GLB, OBJ, PLY, STL et fichiers Bridge. Les exports sont vérifiés avec usdchecker d'OpenUSD et le validateur glTF de Khronos.</p>
           </article>
           <article class="card">
-            <h3 lang="en">Linux, Windows, macOS</h3>
-            <p lang="en">Native builds for all three, including .rpm for Fedora, RHEL, Rocky and Alma, .deb, AppImage,
-              ARM64, a Windows installer and a universal macOS app.</p>
+            <h3>Linux, Windows, macOS</h3>
+            <p>Builds natifs pour les trois systèmes, dont .rpm pour Fedora, RHEL, Rocky et Alma, .deb, AppImage, ARM64, un installateur Windows et une application macOS universelle.</p>
           </article>
           <article class="card">
-            <h3 lang="en">Linux pipelines</h3>
-            <p lang="en">Native Wayland and X11 from the same build: no XWayland, sharp on fractional and HiDPI scaling, pen
-              pressure on both. RHEL- and Rocky-friendly packages (.rpm, Flatpak, tar.gz) and no licence server.</p>
+            <h3>Pipelines Linux</h3>
+            <p>Wayland natif et X11 dans le même build : pas de XWayland, affichage net en mise à l'échelle fractionnaire et HiDPI, gestion de la pression du stylet sur les deux. Paquets pensés pour RHEL et Rocky (.rpm, Flatpak, tar.gz) et aucun serveur de licences.</p>
           </article>
           <article class="card">
             <h3>VFX Reference Platform</h3>
-            <p lang="en">CY2026 and CY2027 builds (Rocky Linux 8 and 9, GCC 14, C++20, Python 3.13), tested in CI, plus a Rez
-              package. Dependencies are linked statically, so nothing conflicts with your other tools.</p>
+            <p>Builds CY2026 et CY2027 (Rocky Linux 8 et 9, GCC 14, C++20, Python 3.13), testés en CI, plus un paquet Rez. Les dépendances sont liées statiquement, pour éviter tout conflit avec vos autres outils.</p>
           </article>
           <article class="card">
-            <h3 lang="en">Scripting and the farm</h3>
-            <p lang="en">An <code>import sculptforge</code> Python module and <code>sculptforge-cli</code> run every editor
-              operation headless: imports, remeshing, LODs, exports and offscreen turntable renders.</p>
+            <h3>Scripting et ferme de rendu</h3>
+            <p>Un module Python <code>import sculptforge</code> et <code>sculptforge-cli</code> exécutent toutes les opérations de l'éditeur sans interface : imports, remaillage, LODs, exports et rendus turntable hors écran.</p>
           </article>
           <article class="card">
-            <h3 lang="en">No accounts, no telemetry, offline</h3>
-            <p lang="en">No sign-in, no licence server and no telemetry. It works fully offline (the one routine request is a daily check
-              for a new version, which can be turned off); AI features are optional and talk only to the service you choose. Studio brush libraries can load from a read-only share.</p>
+            <h3>Sans comptes, sans télémétrie, hors ligne</h3>
+            <p>Aucune connexion requise, aucun serveur de licences et aucune télémétrie. L'app fonctionne entièrement hors ligne (la seule requête régulière est une vérification quotidienne de nouvelle version, désactivable) ; les fonctions IA sont optionnelles et ne communiquent qu'avec le service de votre choix. Les bibliothèques de pinceaux du studio peuvent se charger depuis un partage en lecture seule.</p>
           </article>
         </div>
-        <p class="pipe-more" lang="en"><strong>Licensing in plain terms:</strong> SculptForge is GPL-3.0-or-later. Use it on any number of machines, commercially. Your artwork is yours, and you can modify it in-house without publishing your changes.</p>
-        <p class="pipe-more" lang="en">The <a href="../guide/studios.html">studio guide</a> covers deployment, Rez, brush libraries and the Python API. The <a href="studios/brief.html">technical brief</a> collects the checkable facts, each with its method and source: <a href="studios/brief.html#performance">performance</a>, <a href="studios/brief.html#platforms">platforms</a>, <a href="studios/brief.html#linux">Linux</a>, <a href="studios/brief.html#openusd">OpenUSD</a>, <a href="studios/brief.html#automation">automation</a>, <a href="studios/brief.html#security">security</a> and <a href="studios/brief.html#not-yet">what it does not do yet</a>.</p>
+        <p class="pipe-more"><strong>La licence en clair :</strong> SculptForge est sous licence GPL-3.0-or-later. Utilisez-le sur autant de machines que vous voulez, y compris à titre commercial. Vos créations vous appartiennent, et vous pouvez modifier le logiciel en interne sans publier vos modifications.</p>
+        <p class="pipe-more">Le <a href="../guide/studios.html">guide studio</a> couvre le déploiement, Rez, les bibliothèques de pinceaux et l'API Python. La <a href="studios/brief.html">fiche technique</a> rassemble les faits vérifiables, chacun avec sa méthode et sa source : <a href="studios/brief.html#performance">performances</a>, <a href="studios/brief.html#platforms">plateformes</a>, <a href="studios/brief.html#linux">Linux</a>, <a href="studios/brief.html#openusd">OpenUSD</a>, <a href="studios/brief.html#automation">automatisation</a>, <a href="studios/brief.html#security">sécurité</a> et <a href="studios/brief.html#not-yet">ce qu'il ne fait pas encore</a>.</p>
       </div>
     </section>
 
@@ -349,32 +337,26 @@
       <div class="wrap">
         <div class="member">
           <div>
-            <p class="eyebrow" lang="en">Studio membership</p>
-            <h2 id="member-title" lang="en">Your studio's own SculptForge build</h2>
+            <p class="eyebrow">Adhésion studio</p>
+            <h2 id="member-title">Le propre build SculptForge de votre studio</h2>
             <p class="price">Devis personnalisé</p>
             <p class="per-artist">pour tout le studio : quel que soit le nombre d'artistes. Indiquez-nous la taille de votre équipe, vos plateformes et vos besoins pipeline.</p>
             <ul>
-              <li lang="en"><strong>Your own build</strong>: your brushes, alphas, Lit Spheres, keymaps, macros, preferences, paths
-                and logo built in</li>
-              <li lang="en"><strong>Isolated</strong>: a private release channel for your studio, and no outside connections by
-                default (no public update feed, no AI services, no Discord presence; SculptForge has no telemetry).
-                Updates come only from your channel or your internal mirror</li>
-              <li lang="en"><strong>Pinned version</strong>: you choose when to move. Security fixes are backported to the
-                current release and one long-term support (LTS) line</li>
-              <li lang="en"><strong>Offline signed installer</strong> with checksums for IT</li>
-              <li lang="en"><strong>Your own private repository and build</strong>: a branch with the features and fixes you ask
-                for, rebased onto every release</li>
-              <li lang="en"><strong>Support</strong>: a first response within 12 hours (a response, not a fix), up to 3 custom items a month, and your requests first on the roadmap</li>
-              <li lang="en"><strong>A private Discord space for your team</strong>, and a seat on the <strong>Studio steering
-                committee</strong> (one representative per studio)</li>
-              <li lang="en">Everything in Member for each artist; invoiced monthly; cancel anytime (<a href="../terms.html#refunds">terms and refunds</a>)</li>
+              <li><strong>Votre propre build</strong> : vos pinceaux, alphas, Lit Spheres, raccourcis clavier, macros, préférences, chemins et logo intégrés</li>
+              <li><strong>Isolé</strong> : un canal de diffusion privé pour votre studio, et aucune connexion sortante par défaut (pas de flux de mise à jour public, pas de services IA, pas de présence Discord ; SculptForge n'a aucune télémétrie). Les mises à jour proviennent uniquement de votre canal ou de votre miroir interne</li>
+              <li><strong>Version figée</strong> : vous choisissez quand migrer. Les correctifs de sécurité sont rétroportés sur la version actuelle et sur une branche à support long terme (LTS)</li>
+              <li><strong>Installateur hors ligne signé</strong> avec sommes de contrôle pour l'équipe IT</li>
+              <li><strong>Votre propre dépôt privé et votre build</strong> : une branche avec les fonctionnalités et correctifs que vous demandez, rebasée sur chaque nouvelle version</li>
+              <li><strong>Support</strong> : une première réponse sous 12 heures (une réponse, pas un correctif), jusqu'à 3 éléments sur mesure par mois et vos demandes en priorité sur la feuille de route</li>
+              <li><strong>Un espace Discord privé pour votre équipe</strong> et un siège au <strong>comité de pilotage Studio</strong> (un représentant par studio)</li>
+              <li>Tout l'abonnement Membre pour chaque artiste ; facturation mensuelle ; résiliation à tout moment (<a href="../terms.html#refunds">conditions et remboursements</a>)</li>
             </ul>
           </div>
           <div class="actions">
-            <a class="btn btn-hot" data-mail="SculptForge Studio membership" href="https://discord.gg/gWrYkEmQhH" rel="noopener" lang="en">Start a Studio membership</a>
+            <a class="btn btn-hot" data-mail="SculptForge Studio membership" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Souscrire à l'abonnement Studio</a>
             <a class="btn btn-ghost" data-mail="Studio quote" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Demander un devis</a>
-            <p lang="en">Questions first? <a data-mail="SculptForge Studio question" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Email us</a>. <noscript lang="en">(Email needs JavaScript: ask us on the <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> and we'll reply privately.)</noscript> <a href="../guide/studios.html#your-studio-build">Your studio build</a> explains what to send.</p>
-            <p lang="en">Payments go through Stripe; cancel anytime in the customer portal (<a href="../terms.html">membership terms</a>). Desktop releases stay free for everyone and nothing in the desktop app is paywalled. <a href="support.html">All memberships</a>.</p>
+            <p>Des questions avant de vous lancer ? <a data-mail="SculptForge Studio question" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Écrivez-nous</a>. <noscript>(L'adresse e-mail nécessite JavaScript : contactez-nous sur le <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">Discord SculptForge</a> et nous vous répondrons en privé.)</noscript> <a href="../guide/studios.html#your-studio-build">Votre build studio</a> explique ce qu'il faut nous envoyer.</p>
+            <p>Les paiements passent par Stripe ; vous pouvez résilier à tout moment depuis le portail client (<a href="../terms.html">conditions d'abonnement</a>). Les versions ordinateur restent gratuites pour tous et aucune fonction de l'application ordinateur n'est payante. <a href="support.html">Tous les abonnements</a>.</p>
           </div>
         </div>
       </div>
@@ -382,33 +364,22 @@
 
     <section class="section alt" id="faq" aria-labelledby="faq-title">
       <div class="wrap">
-        <p class="eyebrow" lang="en">Studio questions</p>
-        <h2 id="faq-title" lang="en">Plain answers</h2>
+        <p class="eyebrow">Questions sur l'offre Studio</p>
+        <h2 id="faq-title">Des réponses claires</h2>
         <div class="faq">
-          <h3 lang="en">Is our build's code secret?</h3>
-          <p lang="en">No. SculptForge is GPL-3.0, and so is your build: its source comes with it and is yours to share if you
-            wish. What stays private is yours: your brushes, alphas,
-            settings and files, which never go into public builds or packs, and your network, which your build never
-            reaches out of.</p>
-          <h3 lang="en">What happens to the features we ask for?</h3>
-          <p lang="en">They're built on your studio's branch, in your private repository, and you get them right away. General
-            improvements, like a brush or a faster tool, may later reach everyone in a public release. Anything
-            specific to your pipeline, your tools or your files stays private, and so does anything you ask us to keep
-            private.</p>
-          <p lang="en">We never name your studio or its requests publicly unless you agree in writing.</p>
-          <h3 lang="en">What does "no outside connections" cover?</h3>
-          <p lang="en">Your build opens no connection to the internet or your local network by default: no update check
-            against our website, no AI services, no community gallery, no Discord presence. Its only connection is to
-            your own release channel or internal mirror, plus anything you ask us to allow (for example your own
-            ComfyUI server).</p>
-          <h3 lang="en">Which versions get security fixes?</h3>
-          <p lang="en">The current release and one LTS line. Your studio is always on one of those two; when an LTS line ends,
-            we help you move to the next one.</p>
-          <h3 lang="en">What counts as a custom item?</h3>
-          <p lang="en">A brush, alpha, macro, keymap or pipeline preset, up to 3 a month. Bigger features are quoted
-            separately before any work starts.</p>
-          <h3 lang="en">Is it priced per artist?</h3>
-          <p lang="en">No. One flat rate covers the whole studio, however many artists you have. Every artist gets everything in Member.</p>
+          <h3>Le code de notre build est-il secret ?</h3>
+          <p>Non. SculptForge est sous licence GPL-3.0, tout comme votre build : son code source est fourni et libre à vous de le partager si vous le souhaitez. Ce qui reste privé vous appartient : vos pinceaux, alphas, réglages et fichiers, qui n'intègrent jamais les builds ou packs publics, ainsi que votre réseau, dont votre build ne sort jamais.</p>
+          <h3>Que deviennent les fonctionnalités que nous demandons ?</h3>
+          <p>Elles sont développées sur la branche de votre studio, dans votre dépôt privé, et vous en disposez immédiatement. Les améliorations générales, comme un pinceau ou un outil plus rapide, peuvent ensuite profiter à tous dans une version publique. Tout ce qui est propre à votre pipeline, vos outils ou vos fichiers reste privé, tout comme ce que vous nous demandez de garder confidentiel.</p>
+          <p>Nous ne citons jamais votre studio ni ses demandes publiquement sans votre accord écrit.</p>
+          <h3>Que recouvre « aucune connexion extérieure » ?</h3>
+          <p>Par défaut, votre build n'ouvre aucune connexion vers Internet ni vers votre réseau local : aucune vérification de mise à jour sur notre site, aucun service d'IA, aucune galerie communautaire, aucune présence Discord. Il se connecte uniquement à votre propre canal de distribution ou miroir interne, plus ce que vous nous demandez d'autoriser (par exemple votre propre serveur ComfyUI).</p>
+          <h3>Quelles versions reçoivent les correctifs de sécurité ?</h3>
+          <p>La version courante et une branche LTS. Votre studio utilise toujours l'une des deux ; lorsqu'une branche LTS arrive en fin de vie, nous vous accompagnons dans la migration vers la suivante.</p>
+          <h3>Qu'est-ce qui compte comme élément sur mesure ?</h3>
+          <p>Un pinceau, un alpha, une macro, une configuration de raccourcis ou un préréglage de pipeline, jusqu'à 3 par mois. Les fonctionnalités plus importantes font l'objet d'un devis séparé avant le début des travaux.</p>
+          <h3>Le tarif est-il par artiste ?</h3>
+          <p>Non. Un forfait unique couvre tout le studio, quel que soit le nombre d'artistes. Chaque artiste bénéficie de tout l'abonnement Membre.</p>
         </div>
       </div>
     </section>
@@ -424,8 +395,8 @@
         <a href="performance/">Performances</a>
         <a href="labs/index.html">Labs</a>
         <a href="../guide/index.html">Guide utilisateur</a>
-        <a href="../guide/studios.html" lang="en">Studio guide</a>
-        <a href="studios/brief.html" lang="en">Technical brief</a>
+        <a href="../guide/studios.html">Guide studio</a>
+        <a href="studios/brief.html">Fiche technique</a>
         <a href="brushes.html">Pinceaux de la communauté</a>
         <a href="benchmarks/">Benchmarks : 15M et 33M</a>
         <a href="press.html">Kit presse</a>
@@ -441,9 +412,7 @@
         <div class="social" role="group" aria-label="Suivre SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></div>
       </div>
       <!-- i18n-footer:start --><nav class="lang-row" aria-label="Langue" translate="no"><a href="../studios.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../de/studios.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../es/studios.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="studios.html" data-sf-lang="fr" hreflang="fr" lang="fr" aria-current="true">Français</a><a href="../it/studios.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../pt-BR/studios.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../ja/studios.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../ko/studios.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../ru/studios.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../zh-Hans/studios.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../zh-Hant/studios.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
-      <!-- i18n-footer:end --><p class="fine trademarks" lang="en">SculptForge is an independent project. Product names are trademarks of their respective owners. Names
-        are used only to describe compatibility and for price comparison. The site uses no cookies. Visits are
-        counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge est un projet indépendant. Les noms de produits sont des marques déposées de leurs propriétaires respectifs. Ils sont utilisés uniquement pour décrire la compatibilité et comparer les tarifs. Le site n'utilise aucun cookie. Les visites sont comptées de façon anonyme avec <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
     </div>
   </footer>
   <script>

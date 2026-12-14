@@ -19,6 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/benchmarks/">
   <meta property="og:locale" content="it_IT">
   <link rel="stylesheet" href="../../i18n.css?v=2">
+  <script>window.SF_T={"Standard 15M (head)": "Standard 15M (testa)", "Standard 33M (head)": "Standard 33M (testa)", "Core 100M (micro levels)": "Core 100M (microlivelli)", "Core 200M (micro levels)": "Core 200M (microlivelli)", "Core 800M (micro levels, 3 runs)": "Core 800M (microlivelli, 3 test)", "Spheres (100M and older runs)": "Sfere (100M e test precedenti)", "Scene pack: creature-floor (5.8M, entry level)": "Pacchetto scene: creature-floor (5,8M, fascia base)", "Scene pack: creature-standard (23M)": "Pacchetto scene: creature-standard (23M)", "Scene pack: creature-high (92M)": "Pacchetto scene: creature-high (92M)", "Orbit": "Orbita", "Clay small": "Clay piccolo", "Clay large": "Clay grande", "Still view": "Vista ferma", "60 px brush": "Pennello 60 px", "240 px brush": "Pennello 240 px", "Cores": "Core", "Window": "Finestra", "Mesh": "Mesh", "{n}M triangles": "{n}M triangoli", "Date": "Data", "on": "attivo", "off": "disattivo", "anonymous": "anonimo", "Full hardware": "Hardware completo", "Machine": "Macchina", "Processor": "Processore", "Graphics": "Grafica", "Driver": "Driver", "Tier": "Fascia", "simulated": "simulata", "Build": "Build", "Frame p50": "Frame p50", "Worst stall": "Blocco peggiore", "Peak RAM": "Picco RAM", "Video": "Video", "watch": "guarda", "Raw data": "Dati grezzi", "{n} result": "{n} risultato", "{n} results": "{n} risultati", "No results for this scene yet.": "Ancora nessun risultato per questa scena.", "Run it and send yours": "Eseguila e invia il tuo", "The results could not be loaded.": "Impossibile caricare i risultati."}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -35,10 +36,10 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/benchmarks/"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">SculptForge Benchmarks</title>
-  <meta name="description" content="Sculpting 6 to 805 million triangles in SculptForge, measured: frame times, worst stall and memory on real computers. A free scene pack and one command reproduce it on yours; community results are listed by hardware.">
-  <meta property="og:title" content="SculptForge benchmarks: a public scene pack, 6M to 201M triangles, measured on real computers">
-  <meta property="og:description" content="Frame time p50/p95/p99, worst stall and memory on a 33 million triangle head and micro-level scenes up to 805 million. Download the scene pack, run one command and compare for yourself.">
+  <title>Benchmark di SculptForge</title>
+  <meta name="description" content="Scolpire da 6 a 805 milioni di triangoli in SculptForge, misurato: tempi per frame, rallentamento peggiore e memoria su computer reali. Un pacchetto di scene gratuito e un solo comando lo riproducono sul tuo; i risultati della community sono ordinati per hardware.">
+  <meta property="og:title" content="Benchmark di SculptForge: un pacchetto di scene pubblico, da 6M a 201M di triangoli, misurato su computer reali">
+  <meta property="og:description" content="Tempo per frame p50/p95/p99, rallentamento peggiore e memoria su una testa da 33 milioni di triangoli e scene con micro-livelli fino a 805 milioni. Scarica il pacchetto di scene, esegui un comando e confronta di persona.">
   <meta property="og:url" content="https://sculptforge.app/it/benchmarks/">
   <link rel="canonical" href="https://sculptforge.app/it/benchmarks/">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
@@ -112,162 +113,121 @@
   <div class="lang-top">
         <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Lingua" aria-label="Lingua: Italiano"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">Italiano</span><span class="lang-code">IT</span></summary><ul><li><a href="../../benchmarks/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a></li><li><a href="../../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="index.html" data-sf-lang="it" hreflang="it" lang="it" aria-current="true">Italiano</a></li><li><a href="../../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="../../ko/benchmarks/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="../../zh-Hans/benchmarks/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="../../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
         <!-- i18n-switch:end --></div>
-  <p class="small" lang="en"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">Performance guide</a> / <a href="../performance/">What we're building</a></p>
-  <h1 lang="en">33 to 805 million triangles, measured</h1>
-  <p class="lede muted" lang="en">Can an open-source sculpting app handle high-poly work? Don't take our word for it. These are
-    SculptForge's own numbers on a 15 and a 33 million triangle head and on micro-level scenes up to 805 million triangles, from a benchmark anyone can run with one command,
-    on the same scene with the same strokes. Run it on your computer and compare.</p>
+  <p class="small"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">Guida alle prestazioni</a> / <a href="../performance/">Cosa stiamo costruendo</a></p>
+  <h1>Da 33 a 805 milioni di triangoli, misurati</h1>
+  <p class="lede muted">Un'app di scultura open-source può reggere il lavoro high-poly? Non fidarti sulla parola. Questi sono i numeri di SculptForge su una testa da 15 e una da 33 milioni di triangoli e su scene con micro-livelli fino a 805 milioni di triangoli, ottenuti da un benchmark che chiunque può eseguire con un solo comando, sulla stessa scena e con gli stessi tratti. Provalo sul tuo computer e confronta.</p>
 
-  <div class="card small" id="published" lang="en">
-    <strong>What is listed below (2026-11-12, development build, commit 308f83c, after 0.12.10).</strong> Three runs each of
-    <code>--benchmark standard-33m</code>, <code>core-100m</code>, <code>core-200m</code> (micro levels, 104 and 201 million micro triangles)
-    and <code>--benchmark --benchmark-sizes 100</code> (a subdivided sphere of 104 million triangles), on the release package,
-    one at a time, no video. Every row has a <em>Raw</em> link to the JSON exactly as the program wrote it (the hardware fields are what the program reports;
-    nothing else is added). The simulated low-end rows were run with <code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code> on the laptop listed; that setting is not part of the JSON,
-    so those rows say it in their machine line. The headline figures on the <a href="../fast/">How fast?</a> page are the medians of these rows.
+  <div class="card small" id="published">
+    <strong>Cosa è elencato sotto (2026-11-12, build di sviluppo, commit 308f83c, dopo 0.12.10).</strong> Tre esecuzioni ciascuna per <code>--benchmark standard-33m</code>, <code>core-100m</code>, <code>core-200m</code> (micro-livelli, 104 e 201 milioni di micro-triangoli) e <code>--benchmark --benchmark-sizes 100</code> (una sfera suddivisa da 104 milioni di triangoli), sul pacchetto di release, una alla volta, senza registrazione video. Ogni riga ha un link <em>Raw</em> al JSON esattamente come l'ha scritto il programma (i campi hardware sono quelli rilevati dal programma, senza aggiunte). Le righe di fascia bassa simulate sono state eseguite con <code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code> sul portatile indicato; quell'impostazione non fa parte del JSON, quindi quelle righe la riportano nella descrizione della macchina. I valori principali nella pagina <a href="../fast/">Quanto è veloce?</a> sono le mediane di queste righe.
   </div>
 
-  <h2 id="pack" lang="en">The scene pack: compare your computer with everyone else's</h2>
+  <h2 id="pack">Il pacchetto di scene: confronta il tuo computer con quello degli altri</h2>
   <div class="card">
-    <p style="margin-top:0" lang="en">A small download of our own sculpts and one command. It measures how SculptForge feels on <em>your</em>
-      computer, writes a file with your hardware and the numbers, and you can add it to the table below.
-      Nothing leaves your computer unless you paste the file into an issue yourself.</p>
-    <p><a class="btn" href="../../benchmarks/pack/sculptforge-bench-pack-1.zip" download lang="en">Download the scene pack (50 KB)</a>
-      <span class="small muted" lang="en">version 1, CC0, <a href="https://github.com/islandmed/SculptForge/tree/main/bench/pack">source</a></span></p>
+    <p style="margin-top:0">Un piccolo download con le nostre sculture e un solo comando. Misura come gira SculptForge sul <em>tuo</em> computer, scrive un file con il tuo hardware e i risultati, e puoi aggiungerlo alla tabella sotto. Nulla esce dal tuo computer a meno che non sia tu a incollare il file in una issue.</p>
+    <p><a class="btn" href="../../benchmarks/pack/sculptforge-bench-pack-1.zip" download>Scarica il pacchetto di scene (50 KB)</a>
+      <span class="small muted">versione 1, CC0, <a href="https://github.com/islandmed/SculptForge/tree/main/bench/pack">sorgente</a></span></p>
     <pre><code>unzip sculptforge-bench-pack-1.zip
 sculptforge --benchmark-pack sculptforge-bench-pack-1 --out results.json</code></pre>
-    <p class="small muted" lang="en">Linux, macOS and Windows, about 5 minutes, needs the latest SculptForge release. Your own settings and files are not touched; no video is made. Close heavy programs first.</p>
+    <p class="small muted">Linux, macOS e Windows, circa 5 minuti, richiede l'ultima release di SculptForge. Le tue impostazioni e i tuoi file non vengono toccati; non viene registrato alcun video. Chiudi prima i programmi pesanti.</p>
     <ul class="small">
-      <li lang="en"><span class="tier">floor</span> <strong>creature-floor</strong>, 5.8 million triangles: the entry-level test every supported computer should carry, integrated graphics included.</li>
-      <li lang="en"><span class="tier">standard</span> <strong>creature-standard</strong>, 23 million triangles: a mid-range computer.</li>
-      <li lang="en"><span class="tier">high</span> <strong>creature-high</strong>, 92 million triangles: a workstation (about 14 GB of free memory; skipped, and said so, when the computer has less).</li>
+      <li><span class="tier">floor</span> <strong>creature-floor</strong>, 5,8 milioni di triangoli: il test di base che ogni computer supportato dovrebbe reggere, grafica integrata inclusa.</li>
+      <li><span class="tier">standard</span> <strong>creature-standard</strong>, 23 milioni di triangoli: un computer di fascia media.</li>
+      <li><span class="tier">high</span> <strong>creature-high</strong>, 92 milioni di triangoli: una workstation (circa 14 GB di memoria libera; viene saltato, segnalandolo, se il computer ne ha meno).</li>
     </ul>
-    <p class="small" style="margin-bottom:0" lang="en">Each scene gets the same scripted pen strokes (Clay at three sizes, Move, Smooth, a 240 px brush, an orbit) through the code a real pen uses.
-      The file lists your CPU, graphics card and driver, memory and operating system (read by the program, nothing typed), the
-      SculptForge version and, per scene and stroke, frame time p50 / p95 / p99, frames a second and the slowest frame. Stroke timings are being re-measured.
-      The format: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md#the-scene-pack">docs/benchmark.md</a>.</p>
+    <p class="small" style="margin-bottom:0">Ogni scena riceve gli stessi tratti di penna automatizzati (Clay in tre dimensioni, Move, Smooth, un pennello da 240 px, un'orbita) attraverso lo stesso codice usato da una penna reale. Il file elenca CPU, scheda grafica e driver, memoria e sistema operativo (letti dal programma, nulla inserito a mano), la versione di SculptForge e, per ogni scena e tratto, il tempo per frame p50 / p95 / p99, i fotogrammi al secondo e il frame più lento. I tempi dei tratti sono in corso di rimisurazione. Il formato: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md#the-scene-pack">docs/benchmark.md</a>.</p>
   </div>
 
-  <h2 id="run" lang="en">Or run the standard scenes in 3 steps</h2>
+  <h2 id="run">Oppure esegui le scene standard in 3 passaggi</h2>
   <ol class="steps">
-    <li><strong lang="en">Get SculptForge</strong>
-      <p lang="en">Install the <a href="../index.html#download">latest release</a> (free, Linux, macOS, Windows). Close
-        anything heavy: builds, games, renders.</p></li>
-    <li><strong lang="en">Run the standard scene</strong>
-      <p lang="en"><strong>Help &gt; Benchmark</strong>, choose <em>Standard 15M</em> or <em>33M</em>, Start. Or from a terminal:</p>
+    <li><strong>Scarica SculptForge</strong>
+      <p>Installa l'<a href="../index.html#download">ultima versione</a> (gratuita, Linux, macOS, Windows). Chiudi tutto ciò che è pesante: compilazioni, giochi, render.</p></li>
+    <li><strong>Esegui la scena standard</strong>
+      <p><strong>Aiuto &gt; Benchmark</strong>, scegli <em>Standard 15M</em> o <em>33M</em>, Avvia. Oppure da terminale:</p>
       <pre><code>sculptforge --benchmark standard-15m
 sculptforge --benchmark standard-33m
 sculptforge --benchmark core-100m</code></pre></li>
-    <li><strong lang="en">Read the result</strong>
-      <p lang="en">About a minute per size. A table shows the numbers; a JSON file and an MP4 of the run (with the numbers on
-        screen) are saved. <a href="#submit">Send the JSON</a> to be listed here.</p></li>
+    <li><strong>Leggi il risultato</strong>
+      <p>Circa un minuto per dimensione. Una tabella mostra i numeri; vengono salvati un file JSON e un MP4 dell'esecuzione (con i numeri a schermo). <a href="#submit">Invia il JSON</a> per comparire in questa lista.</p></li>
   </ol>
 
-  <h2 id="repeat-805m" lang="en">Repeat the 805 million triangle run</h2>
+  <h2 id="repeat-805m">Ripeti il test da 805 milioni di triangoli</h2>
   <div class="card small">
-    <p lang="en">The largest scene we list is <code>core-800m</code>: the same procedural head at micro level 5, <strong>805,306,368</strong> micro triangles,
-      held in memory. It is in SculptForge 0.13.9 and later. One command:</p>
-    <p lang="en">Linux (in a terminal):</p>
+    <p>La scena più grande in elenco è <code>core-800m</code>: la stessa testa procedurale al microlivello 5, <strong>805.306.368</strong> microtriangoli mantenuti in memoria. È disponibile da SculptForge 0.13.9 in poi. Un solo comando:</p>
+    <p>Linux (da terminale):</p>
     <pre><code>SF_HW_SIMULATE=floor sculptforge --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">macOS (in Terminal, with SculptForge in Applications):</p>
+    <p>macOS (in Terminale, con SculptForge in Applicazioni):</p>
     <pre><code>SF_HW_SIMULATE=floor /Applications/SculptForge.app/Contents/MacOS/SculptForge --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">Windows (in PowerShell, from the unzipped portable folder):</p>
+    <p>Windows (in PowerShell, dalla cartella portable estratta):</p>
     <pre><code>$env:SF_HW_SIMULATE = "floor"; .\bin\sculptforge.exe --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">Leave the <code>SF_HW_SIMULATE</code> part off to run at your computer's own speed (<code>floor</code> holds the program to the entry-level budget, as in the rows below).
-      The scene needs about 4.2 GB of memory and a 0.6 GB scene file, written once; with too little of either the program says so and exits.
-      The first run writes the scene file; every run after that opens it (about a second here: 0.7 to 1.1 s). Send the JSON as <a href="#submit">below</a> to be listed.</p>
+    <p>Ometti la parte <code>SF_HW_SIMULATE</code> per eseguire il test alla velocità reale del tuo computer (<code>floor</code> limita il programma alle risorse della fascia base, come nelle righe sotto). La scena richiede circa 4,2 GB di memoria e un file di scena da 0,6 GB, scritto una sola volta; se uno dei due non basta, il programma lo segnala ed esce. La prima esecuzione crea il file della scena; tutte quelle successive lo aprono (qui circa un secondo: da 0,7 a 1,1 s). Invia il JSON come indicato <a href="#submit">qui sotto</a> per essere inserito in lista.</p>
     <ul>
-      <li lang="en"><strong>What we measured</strong> (three runs, the evening of 2026-11-21 US Mountain time, built from the 0.13.11 tag, commit b367bff9, the program's own JSON for each:
-        <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-1.json">run 1</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-2.json">run 2</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-3.json">run 3</a>): orbit
-        <strong>211 to 213 frames a second</strong> (median 212); the slowest 1% of orbit frames 8.5 to 8.6 ms. Stroke timings are being re-measured.
-        Three runs on one laptop: a range, not a promise.</li>
-      <li lang="en"><strong>The machine</strong>: an Apple M1 Pro laptop (10 cores, 30.9 GB, Linux), 1920 x 1080, vertical sync off, held to SculptForge's entry-level budget with
-        <code>SF_HW_SIMULATE=floor</code>. It is a fast laptop slowed down in software, not a real entry-level computer: your numbers will differ, in either direction.</li>
-      <li lang="en"><strong>Memory</strong>: SculptForge held a peak of 1,640 to 1,658 MB (resident) plus 2,563 MB of graphics buffers; on integrated graphics those buffers are system memory, so about
-        <strong>4,200 MB in all</strong>. The program asks for about <strong>8 GB free</strong> (6.4 GB and a margin: 7 GB is refused, 8 GB runs) before it starts, and stops with one line saying how much it needs and how much is free if you have less.
-        A computer with a separate graphics card needs the 2,563 MB on the card.</li>
-      <li lang="en"><strong>Disk</strong>: the scene file is <strong>0.6 GB</strong> (609 MB), written once to the program's cache folder. It needs about 0.9 GB free to write; with less it stops with a message and writes nothing.</li>
+      <li><strong>Cosa abbiamo misurato</strong> (tre esecuzioni, la sera del 2026-11-21 fuso orario US Mountain, compilato dal tag 0.13.11, commit b367bff9, con il JSON generato dal programma per ciascuna: <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-1.json">test 1</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-2.json">test 2</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-3.json">test 3</a>): orbita <strong>da 211 a 213 fotogrammi al secondo</strong> (mediana 212); l'1% più lento dei fotogrammi in orbita da 8,5 a 8,6 ms. I tempi dei tratti sono in fase di rimisurazione. Tre esecuzioni su un solo portatile: un intervallo, non una promessa.</li>
+      <li><strong>La macchina</strong>: un portatile Apple M1 Pro (10 core, 30,9 GB, Linux), 1920 x 1080, sincronizzazione verticale disattivata, limitato alle risorse della fascia base di SculptForge con <code>SF_HW_SIMULATE=floor</code>. È un portatile veloce rallentato via software, non un vero computer di fascia base: i tuoi risultati saranno diversi, in positivo o in negativo.</li>
+      <li><strong>Memoria</strong>: SculptForge ha raggiunto un picco tra 1.640 e 1.658 MB (memoria residente) più 2.563 MB di buffer grafici; con grafica integrata quei buffer usano la memoria di sistema, quindi circa <strong>4.200 MB in totale</strong>. Prima di partire il programma richiede circa <strong>8 GB liberi</strong> (6,4 GB più un margine: con 7 GB non si avvia, con 8 GB parte) e, se ce n'è meno, si ferma mostrando una riga con quanto serve e quanto è disponibile. Un computer con scheda grafica dedicata richiede i 2.563 MB sulla scheda.</li>
+      <li><strong>Disco</strong>: il file della scena occupa <strong>0,6 GB</strong> (609 MB) e viene scritto una sola volta nella cartella di cache del programma. Servono circa 0,9 GB liberi per scriverlo; con meno spazio si ferma con un messaggio e non scrive nulla.</li>
     </ul>
   </div>
 
   <div class="grid2">
-    <div class="card small" lang="en">
-      <strong>The scene.</strong> A procedural head (skull, brow, nose, jaw, ears) built from a formula, so it's
-      identical everywhere, with subdivision levels: about 15 or 33 million triangles. A scripted pen stroke
-      (a figure eight, 240 pointer samples a second) goes through the same code a real pen does, with each brush in
-      turn: <strong>Clay</strong> at 25, 60 and 120 px, <strong>Move</strong> (80 px), <strong>Smooth</strong> (60 px)
-      and a <strong>240 px</strong> Clay brush, then an orbit. Vertical sync off; the window size used is in each result.
+    <div class="card small">
+      <strong>La scena.</strong> Una testa procedurale (cranio, arcata sopracciliare, naso, mascella, orecchie) generata da una formula, quindi identica ovunque, con livelli di suddivisione: circa 15 o 33 milioni di triangoli. Un tratto di penna automatizzato (un otto, 240 campioni del puntatore al secondo) passa dallo stesso codice di una vera penna, usando un pennello alla volta: <strong>Clay</strong> a 25, 60 e 120 px, <strong>Move</strong> (80 px), <strong>Smooth</strong> (60 px) e un pennello Clay da <strong>240 px</strong>, seguito da un'orbita. Sincronizzazione verticale disattivata; la dimensione della finestra usata è indicata in ogni risultato.
     </div>
-    <div class="card small" lang="en">
-      <strong>The numbers.</strong> <em>Frame p50 / p95 / p99</em>: time per frame, the median and the slow ones
-      you'd feel (16.7 ms is 60 fps). <em>Stroke lag</em>: not shown; Stroke timings are being re-measured. <em>Worst stall</em>: the longest the screen froze, including lifting the pen. <em>Peak RAM</em>:
-      the most memory SculptForge held; <em>GPU</em>: its vertex and index buffers (on unified-memory machines like
-      Apple silicon these share RAM). Lower is better everywhere.
+    <div class="card small">
+      <strong>I numeri.</strong> <em>Frame p50 / p95 / p99</em>: tempo per fotogramma, ovvero la mediana e i fotogrammi lenti che si percepiscono (16,7 ms equivalgono a 60 fps). <em>Ritardo del tratto</em>: non mostrato; i tempi dei tratti sono in fase di rimisurazione. <em>Blocco peggiore</em>: la durata massima in cui lo schermo si è bloccato, incluso il sollevamento della penna. <em>Picco RAM</em>: la quantità massima di memoria occupata da SculptForge; <em>GPU</em>: i suoi buffer di vertici e indici (su macchine con memoria unificata come Apple silicon condividono la RAM). Ovunque, più basso è meglio.
     </div>
   </div>
 
-  <h2 id="results" lang="en">Results</h2>
+  <h2 id="results">Risultati</h2>
   <div class="filters">
-    <label lang="en">Scene <select id="scene"></select></label>
-    <label lang="en">Stroke <select id="phase"></select></label>
+    <label>Scena <select id="scene"></select></label>
+    <label>Tratto <select id="phase"></select></label>
     <span class="muted small" id="count"></span>
   </div>
   <div class="scroll">
     <table>
       <thead><tr id="head"></tr></thead>
-      <tbody id="rows"><tr><td colspan="19" class="empty muted" lang="en">Loading results...</td></tr></tbody>
+      <tbody id="rows"><tr><td colspan="19" class="empty muted">Caricamento dei risultati...</td></tr></tbody>
     </table>
   </div>
-  <p class="small muted" lang="en">Worst stall, peak RAM and GPU memory are for the whole run of that size (every stroke).
-    Colours: green within a 60 Hz frame (16.7 ms), amber within two, red slower. Raw data:
-    <a href="../../benchmarks/results.json">results.json</a>. Stroke timings are being re-measured, so the lag column is hidden (the raw files below still hold the program's own lag fields, from the older method).</p>
+  <p class="small muted">Blocco peggiore, picco RAM e memoria GPU si riferiscono all'intera esecuzione di quella dimensione (tutti i tratti). Colori: verde entro un fotogramma a 60 Hz (16,7 ms), ambra entro due, rosso più lento. Dati grezzi: <a href="../../benchmarks/results.json">results.json</a>. I tempi dei tratti sono in fase di rimisurazione, quindi la colonna del ritardo è nascosta (i file grezzi qui sotto contengono ancora i campi di ritardo del programma, calcolati con il metodo precedente).</p>
 
-  <h2 id="sizes" lang="en">Dab time and view speed by mesh size</h2>
+  <h2 id="sizes">Tempo per impronta e velocità della vista per dimensione della mesh</h2>
   <div class="scroll">
   <table>
-    <thead><tr><th lang="en">Mesh</th><th class="num" lang="en">Dab, medium (ms)</th><th class="num" lang="en">Dab, large (ms)</th><th class="num" lang="en">View, 4% of triangles drawn, 4x AA (fps)</th><th class="num" lang="en">View, 4% drawn, Fast Navigation (fps)</th></tr></thead>
+    <thead><tr><th>Mesh</th><th class="num">Impronta, media (ms)</th><th class="num">Impronta, grande (ms)</th><th class="num">Vista, 4% dei triangoli disegnati, AA 4x (fps)</th><th class="num">Vista, 4% disegnati, Navigazione rapida (fps)</th></tr></thead>
     <tbody>
-      <tr><td lang="en">4 million triangles</td><td class="num" lang="en">2.9 (2.9 to 3.0)</td><td class="num">7.2</td><td class="num" lang="en">1960 (1887 to 1980)</td><td class="num" lang="en">5554 (5141 to 5584)</td></tr>
-      <tr><td lang="en">16 million triangles</td><td class="num" lang="en">5.2 (5.0 to 5.3)</td><td class="num">18.3</td><td class="num" lang="en">1137 (1129 to 1143)</td><td class="num" lang="en">2633 (2553 to 2691)</td></tr>
-      <tr><td lang="en">33 million triangles</td><td class="num" lang="en">8.3 (7.5 to 13.1)</td><td class="num">37.5</td><td class="num" lang="en">724 (722 to 725)</td><td class="num" lang="en">2345 (2238 to 2371)</td></tr>
+      <tr><td>4 milioni di triangoli</td><td class="num">2,9 (da 2,9 a 3,0)</td><td class="num">7.2</td><td class="num">1960 (da 1887 a 1980)</td><td class="num">5554 (da 5141 a 5584)</td></tr>
+      <tr><td>16 milioni di triangoli</td><td class="num">5,2 (da 5,0 a 5,3)</td><td class="num">18.3</td><td class="num">1137 (da 1129 a 1143)</td><td class="num">2633 (da 2553 a 2691)</td></tr>
+      <tr><td>33 milioni di triangoli</td><td class="num">8,3 (da 7,5 a 13,1)</td><td class="num">37.5</td><td class="num">724 (da 722 a 725)</td><td class="num">2345 (da 2238 a 2371)</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="small muted" lang="en">Median of 3 runs (range in brackets) of <code>sculptforge --bench --bench-sizes 4,16,33 --bench-no-project</code> on the development build (commit 308f83c, after 0.12.10), run on an Apple M1 Pro laptop (10 cores, integrated GPU, Linux, no limits), X symmetry on, one dab of the Standard brush at radius 0.12 (large: 0.4) of a unit sphere. The view figures are frames a second of the benchmark's orbit with only the part of the mesh in view drawn (4% of the triangles). Raw output: <a href="../../benchmarks/raw/bench-sizes-1.md">run 1</a>, <a href="../../benchmarks/raw/bench-sizes-2.md">run 2</a>, <a href="../../benchmarks/raw/bench-sizes-3.md">run 3</a>. The 100-million-triangle size did not fit this laptop's test memory limit and has no figure. This is the laptop without the simulated entry-level limits, so it is not the entry-level tier; the simulated entry-level rows are on <a href="../fast/">How fast?</a>.</p>
+  <p class="small muted">Mediana di 3 esecuzioni (intervallo tra parentesi) di <code>sculptforge --bench --bench-sizes 4,16,33 --bench-no-project</code> sulla build di sviluppo (commit 308f83c, successiva a 0.12.10), eseguita su un portatile Apple M1 Pro (10 core, GPU integrata, Linux, senza limiti), simmetria X attiva, una sola impronta del pennello Standard con raggio 0,12 (grande: 0,4) su una sfera unitaria. I dati della vista sono i fotogrammi al secondo dell'orbita del benchmark disegnando solo la parte visibile della mesh (il 4% dei triangoli). Output grezzo: <a href="../../benchmarks/raw/bench-sizes-1.md">test 1</a>, <a href="../../benchmarks/raw/bench-sizes-2.md">test 2</a>, <a href="../../benchmarks/raw/bench-sizes-3.md">test 3</a>. La dimensione da 100 milioni di triangoli non rientrava nel limite di memoria del test su questo portatile e non ha un dato. Qui il portatile gira senza i limiti simulati della fascia base, quindi non rappresenta la fascia base; le righe della fascia base simulata sono su <a href="../fast/">Quanto è veloce?</a>.</p>
 
-  <h2 id="submit" lang="en">Submit your result</h2>
+  <h2 id="submit">Invia il tuo risultato</h2>
   <div class="grid2">
     <div class="card">
-      <strong lang="en">The easy way: an issue</strong>
-      <p class="small" lang="en">Open a <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_pack_result.yml">Benchmark
-        pack result</a> issue, say who you are (a handle is fine, or leave it empty) and what the computer is, and paste
-        <code>results.json</code>. A person checks it (the pack's hash, the numbers, no links in what you typed) and adds it here,
-        usually within a day or two. Results of the standard scenes (<code>--benchmark standard-15m</code>) go in the
-        <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_result.yml">older form</a>.</p>
-      <p class="small muted" lang="en">What gets listed: the hardware text the program read, the SculptForge version and the timings, with the
-        two lines you typed. No address, no account, no file paths.</p>
+      <strong>Il modo più semplice: una issue</strong>
+      <p class="small">Apri una issue <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_pack_result.yml">Risultato del pacchetto benchmark</a>, indica chi sei (basta un nickname, oppure lascia vuoto) e che computer usi, e incolla <code>results.json</code>. Una persona verifica i dati (l'hash del pacchetto, i numeri, l'assenza di link nel testo inserito) e li aggiunge qui, di solito entro uno o due giorni. I risultati delle scene standard (<code>--benchmark standard-15m</code>) vanno nel <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_result.yml">modulo precedente</a>.</p>
+      <p class="small muted">Cosa viene pubblicato: i dati hardware letti dal programma, la versione di SculptForge e i tempi, insieme alle due righe che hai scritto. Nessun indirizzo, nessun account, nessun percorso di file.</p>
     </div>
     <div class="card">
-      <strong lang="en">The direct way: a pull request</strong>
-      <p class="small" lang="en">From a clone of the repository:</p>
+      <strong>Il modo diretto: una pull request</strong>
+      <p class="small">Da un clone del repository:</p>
       <pre><code>python3 tools/benchmark/submit.py check result.json
 python3 tools/benchmark/submit.py add result.json \
   --name "your handle" --machine "laptop model" \
   --video https://...</code></pre>
-      <p class="small" lang="en">and open a pull request with the change to <code>website/benchmarks/results.json</code>.</p>
+      <p class="small">e apri una pull request con la modifica a <code>website/benchmarks/results.json</code>.</p>
     </div>
   </div>
-  <p class="small muted" lang="en">SculptForge itself uploads nothing: the benchmark only writes files on your computer.
-    The format: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.</p>
+  <p class="small muted">SculptForge non carica nulla da solo: il benchmark scrive file solo sul tuo computer. Il formato: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.</p>
 
-  <h2 lang="en">Comparing with other apps</h2>
-  <p class="small" lang="en">This page lists SculptForge results only. We don't run, publish or test against other sculpting
-    applications' numbers or output. If you use another app, sculpt a similar mesh there and judge for yourself.</p>
+  <h2>Confronto con altre app</h2>
+  <p class="small">Questa pagina elenca solo i risultati di SculptForge. Non eseguiamo, pubblichiamo né confrontiamo numeri o output di altre applicazioni di scultura. Se usi un'altra app, scolpisci una mesh simile lì e giudica tu stesso.</p>
 
   <footer>
-    <p class="muted small" lang="en">SculptForge is an independent open-source project.
-      Product names are trademarks of their respective owners.
-      All other trademarks belong to their owners.</p>
+    <p class="muted small">SculptForge è un progetto open-source indipendente. I nomi dei prodotti sono marchi registrati dei rispettivi proprietari. Tutti gli altri marchi appartengono ai rispettivi proprietari.</p>
     <!-- i18n-footer:start --><nav class="lang-row" aria-label="Lingua" translate="no"><a href="../../benchmarks/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="index.html" data-sf-lang="it" hreflang="it" lang="it" aria-current="true">Italiano</a><a href="../../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../../ko/benchmarks/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../../zh-Hans/benchmarks/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
       <!-- i18n-footer:end -->
   </footer>

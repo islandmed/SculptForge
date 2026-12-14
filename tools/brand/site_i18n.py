@@ -269,6 +269,10 @@ class Renderer:
         return "".join(out)
 
 
+# Said in Latin letters in every language, whether or not the English sentence spells them out ("frames a second").
+TECH_WORDS = {"fps", "gpu", "faq", "sso", "gui", "python", "notarization"}
+
+
 def bad_string(code, key, tr):
     """Why a translation cannot be used, or None."""
     if not isinstance(tr, str) or not tr.strip():
@@ -289,8 +293,11 @@ def bad_string(code, key, tr):
         return "a {name} placeholder differs"
     plain_key, plain = HOLE.sub(" ", key), HOLE.sub(" ", tr)
     digits = lambda s: re.sub(r"(?<=\d)[.,   ](?=\d)", "", s)
+    # Chinese, Japanese and Korean count in 万 and 億: "104 million" is rightly written 1億400万
+    millions = {str(int(a) * 100 + int(b or 0) // 100) for a, b in re.findall(r"(\d+) ?[億亿억](?: ?(\d+) ?[万萬만])?", digits(plain))
+                if int(b or 0) % 100 == 0}
     for n in re.findall(r"\d+", digits(plain_key)):
-        if n not in digits(plain):
+        if n not in digits(plain) and n not in millions:
             return f"the number {n} is gone"
     if plain_key.count("$") and not plain.count("$"):
         return "the price lost its currency sign"
@@ -300,7 +307,7 @@ def bad_string(code, key, tr):
     if code in ("ja", "ko", "ru", "zh-Hans", "zh-Hant"):
         # a Latin word the English does not have is a slip (or somebody else's product name)
         have = plain_key.lower()
-        extra = [w for w in re.findall(r"[A-Za-z]{3,}", plain) if w.lower() not in have and w != "SculptForge"]
+        extra = [w for w in re.findall(r"[A-Za-z]{3,}", plain) if w.lower() not in have and w != "SculptForge" and w.lower() not in TECH_WORDS]
         if extra:
             return "Latin words the English does not have: " + ", ".join(extra[:4])
     return None

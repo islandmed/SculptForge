@@ -35,10 +35,10 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/performance/"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">SculptForge Performance</title>
-  <meta name="description" content="What SculptForge is building to make dense sculpts fast on modest computers: what each piece does, how it works, and whether it has shipped.">
-  <meta property="og:title" content="SculptForge performance: what we're building">
-  <meta property="og:description" content="Detail levels above the base mesh, big brushes on the base, shading within a frame budget, faster opening, and the open benchmark behind every claim.">
+  <title>SculptForge-Performance</title>
+  <meta name="description" content="Woran SculptForge arbeitet, damit dichte Sculpts auch auf bescheidener Hardware flüssig laufen: Was jeder Baustein macht, wie er funktioniert und ob er bereits ausgeliefert wurde.">
+  <meta property="og:title" content="SculptForge-Performance: Woran wir arbeiten">
+  <meta property="og:description" content="Detailstufen über dem Basisnetz, große Pinsel direkt auf der Basis, Shading innerhalb eines Frame-Budgets, schnelleres Öffnen und der offene Benchmark hinter jeder Aussage.">
   <meta property="og:url" content="https://sculptforge.app/de/performance/">
   <link rel="canonical" href="https://sculptforge.app/de/performance/">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
@@ -111,164 +111,116 @@
   <div class="lang-top">
         <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Sprache" aria-label="Sprache: Deutsch"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">Deutsch</span><span class="lang-code">DE</span></summary><ul><li><a href="../../performance/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a></li><li><a href="index.html" data-sf-lang="de" hreflang="de" lang="de" aria-current="true">Deutsch</a></li><li><a href="../../es/performance/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../../fr/performance/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../../it/performance/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../../pt-BR/performance/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../../ja/performance/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="../../ko/performance/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../../ru/performance/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="../../zh-Hans/performance/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="../../zh-Hant/performance/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
         <!-- i18n-switch:end --></div>
-  <p class="small" lang="en"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">Performance guide</a> / <a href="../benchmarks/">Benchmarks</a> / <a href="../fast/">How fast?</a></p>
-  <h1 lang="en">Performance: what we're building</h1>
-  <p class="lede muted" lang="en">Speed on dense sculpts is our top priority, and it has to hold on modest computers first, not
-    only on a fast desktop. This page lists what we're building toward that: what each piece does in plain words,
-    how it works for the technically curious, and whether it has shipped.</p>
+  <p class="small"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">Performance-Leitfaden</a> / <a href="../benchmarks/">Benchmarks</a> / <a href="../fast/">Wie schnell?</a></p>
+  <h1>Performance: Woran wir arbeiten</h1>
+  <p class="lede muted">Geschwindigkeit bei dichten Sculpts hat für uns oberste Priorität – und sie muss zuerst auf bescheidener Hardware stimmen, nicht nur auf einem schnellen Desktop. Diese Seite zeigt, woran wir dafür arbeiten: Was jeder Baustein in klaren Worten tut, wie er für Technikinteressierte funktioniert und ob er bereits ausgeliefert wurde.</p>
 
   <section class="card" id="engine">
-    <h2 lang="en">The engine, in numbers</h2>
-    <p lang="en">SculptForge draws fine detail as tiny triangles stored on top of a lighter base mesh, so a sculpt can hold far
-      more detail than a plain mesh. These are the figures we measure with SculptForge's own benchmark, with the
-      machine named and the steps to repeat each one.</p>
+    <h2>Die Engine in Zahlen</h2>
+    <p>SculptForge zeichnet feine Details als winzige Dreiecke, die über einem leichteren Basisnetz gespeichert werden, sodass ein Sculpt weit mehr Details aufnehmen kann als ein einfaches Netz. Das sind die Werte, die wir mit SculptForges eigenem Benchmark messen – jeweils mit Angabe des Rechners und der Schritte zum Nachstellen.</p>
     <ul>
-      <li lang="en"><strong>212 frames a second</strong> orbiting 805 million micro triangles of fine detail in our benchmark scene (not a sculpt), on an Apple M1 Pro limited to the entry-level tier (simulated), with about 4.2 GB of memory in all: 1.6 GB for the app plus 2.6 GB of graphics buffers, which on integrated graphics such as the M1 Pro are system memory. Median of three runs (211 to 213) on the released 0.13.11.</li>
-      <li lang="en"><strong>237 frames a second</strong> orbiting the same 805-million-triangle scene on a Windows desktop with an AMD Ryzen 5 5600X and an NVIDIA RTX 3060 (median of 4 runs, range 232 to 239; 0.13.9 as released). The scene uses 3.5 to 3.7 GB of memory and 2.6 GB of video memory, and the first stroke has one stall of about 0.3 seconds.</li>
-      <li lang="en"><strong>30 ms</strong>: 99 frames in 100 were faster than this while sculpting with a 240 px brush on a 33-million-triangle head, entry-level tier (simulated). The slowest single frame in that run was 103 ms.</li>
+      <li><strong>212 Bilder pro Sekunde</strong> beim Orbiten um 805 Millionen Mikrodreiecke feiner Details in unserer Benchmark-Szene (kein Sculpt), auf einem Apple M1 Pro begrenzt auf die Einstiegsklasse (simuliert), mit insgesamt rund 4,2 GB Speicher: 1,6 GB für die App plus 2,6 GB Grafikpuffer, die bei integrierter Grafik wie dem M1 Pro im Arbeitsspeicher liegen. Median aus drei Durchläufen (211 bis 213) mit dem veröffentlichten Release 0.13.11.</li>
+      <li><strong>237 Bilder pro Sekunde</strong> beim Orbiten um dieselbe Szene mit 805 Millionen Dreiecken auf einem Windows-Desktop mit AMD Ryzen 5 5600X und NVIDIA RTX 3060 (Median aus 4 Durchläufen, Spanne 232 bis 239; 0.13.9 wie veröffentlicht). Die Szene belegt 3,5 bis 3,7 GB Arbeitsspeicher und 2,6 GB Videospeicher, und beim ersten Strich gibt es einen einmaligen Hänger von etwa 0,3 Sekunden.</li>
+      <li><strong>30 ms</strong>: 99 von 100 Frames waren schneller als dieser Wert beim Skulptieren mit einem 240-px-Pinsel auf einem Kopf mit 33 Millionen Dreiecken in der Einstiegsklasse (simuliert). Der langsamste einzelne Frame in diesem Durchlauf lag bei 103 ms.</li>
     </ul>
-    <p lang="en">The weak spot, plainly: big brushes on that dense head are not yet as responsive as we want. The
-      view stays smooth, and we're working on it. Stroke timings are being re-measured. The 805-million figures are from the 0.13.8 build; the others come from a development
-      build made after 0.12.10. The others link to their raw results on <a href="../fast/">How fast?</a>, where you can
-      also send us a result that disagrees with ours; the 805-million results will be added there.</p>
+    <p>Die Schwachstelle, offen gesagt: Große Pinsel auf diesem dichten Kopf reagieren noch nicht so direkt, wie wir es uns wünschen. Die Ansicht bleibt flüssig, und wir arbeiten daran. Die Strich-Zeiten werden neu gemessen. Die Werte für 805 Millionen stammen aus dem 0.13.8-Build, die übrigen aus einem Entwicklungs-Build nach 0.12.10. Die übrigen verweisen auf ihre Rohdaten unter <a href="../fast/">Wie schnell?</a>, wo du uns auch ein Ergebnis schicken kannst, das von unseren abweicht; die 805-Millionen-Ergebnisse werden dort noch ergänzt.</p>
   </section>
 
   <div class="card">
-    <p lang="en"><strong>About the numbers.</strong> We're re-measuring everything on scans with sculpted detail, so the figures above come
-      from scenes anyone can rebuild, not from scans. Each comes with the method and the machine, and
-      <a href="../fast/">How fast?</a> has the machines, the limits we know of and the steps to measure your own computer,
-      and the <a href="../benchmarks/">benchmarks page</a> has results you can repeat yourself.</p>
-    <p class="small muted" lang="en">Our low-end tier is <strong>simulated</strong>: the memory, graphics and core budgets of a
-      modest integrated-graphics laptop, applied on an Apple M1 Pro laptop running Linux. We don't have a real
-      low-end laptop in the test set yet; if you have one, your benchmark results are very welcome.</p>
+    <p><strong>Zu den Zahlen.</strong> Wir messen derzeit alles neu an Scans mit skulptierten Details; die Werte oben stammen daher aus Szenen, die jeder selbst nachbauen kann, nicht aus Scans. Zu jedem Wert gehören Methode und Rechner; unter <a href="../fast/">Wie schnell?</a> findest du die Testrechner, bekannte Grenzen und die Schritte zum Messen deines eigenen Rechners, und die <a href="../benchmarks/">Benchmarks-Seite</a> bietet Ergebnisse zum Selbstnachvollziehen.</p>
+    <p class="small muted">Unsere Einstiegsklasse ist <strong>simuliert</strong>: die Speicher-, Grafik- und Kernbudgets eines bescheidenen Laptops mit integrierter Grafik, angewendet auf einem Apple M1 Pro Laptop unter Linux. Einen echten Einstiegs-Laptop haben wir noch nicht im Testfeld – wenn du einen hast, sind deine Benchmark-Ergebnisse sehr willkommen.</p>
   </div>
 
-  <h2 id="items" lang="en">The pieces</h2>
+  <h2 id="items">Die Bausteine</h2>
   <div class="items">
 
   <section class="card item" id="micro-levels">
-    <span class="badge shipped" lang="en">Shipped</span>
-    <h2 lang="en">Detail levels above the base mesh</h2>
-    <p lang="en">Scans and sculpts far denser than a plain mesh could hold stay editable: the finest detail is stored
-      compactly on top of a lighter base mesh instead of as a full mesh of its own.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Each point above the top subdivision level stores only a 16-bit height along the surface. The graphics card
-        rebuilds the surface from those heights as it draws. The model is split into clusters of triangles that are
-        culled, uploaded and shaded as units, so a stroke re-sends only the clusters it changed, and only the
-        clusters it changed get new shading.</p>
+    <span class="badge shipped">Ausgeliefert</span>
+    <h2>Detailstufen über dem Basisnetz</h2>
+    <p>Scans und Sculpts, die weit dichter sind, als ein einfaches Netz tragen könnte, bleiben bearbeitbar: Die feinsten Details liegen kompakt über einem leichteren Basisnetz statt als eigenes vollständiges Netz.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p>Jeder Punkt oberhalb der höchsten Unterteilungsstufe speichert nur einen 16-Bit-Höhenwert entlang der Oberfläche. Die Grafikkarte rekonstruiert die Oberfläche beim Zeichnen aus diesen Höhen. Das Modell ist in Dreiecks-Cluster unterteilt, die gemeinsam per Culling aussortiert, hochgeladen und schattiert werden – ein Strich sendet also nur die veränderten Cluster neu, und auch nur diese werden neu schattiert.</p>
     </details>
-    <p class="small muted" lang="en">Since 0.10.1; reworked for big brushes in 0.11.2.</p>
+    <p class="small muted">Seit 0.10.1; in 0.11.2 für große Pinsel überarbeitet.</p>
   </section>
 
   <section class="card item" id="big-brushes-base">
-    <span class="badge shipped" lang="en">Shipped in 0.11.2</span>
-    <h2 lang="en">Big brushes move the base</h2>
-    <p lang="en">A very big brush on a dense scan moves the lighter base mesh directly, the way it would on a plain mesh, and
-      the fine detail rides along.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">When a Standard, Clay or Inflate dab spans many base edges (and no mask, hidden faces, alpha or layers are
-        involved), it runs the plain mesh's brush code on the base. Detail heights are stored relative to the base,
-        so they follow. Moved triangles are tracked in a bitset filled in parallel, only the runs of moved vertices
-        go to the graphics card, and the dabs still waiting when you lift the pen go through the plain mesh's batched
-        path. The stroke stays one undo step.</p>
+    <span class="badge shipped">Ausgeliefert in 0.11.2</span>
+    <h2>Große Pinsel bewegen die Basis</h2>
+    <p>Ein sehr großer Pinsel auf einem dichten Scan bewegt das leichtere Basisnetz direkt – genau wie bei einem einfachen Netz –, und die feinen Details wandern mit.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p>Wenn ein Dab mit Standard, Clay oder Inflate viele Basiskanten überspannt (und weder Maske, ausgeblendete Flächen, Alpha noch Ebenen beteiligt sind), läuft der Pinsel-Code für einfache Netze direkt auf der Basis. Die Detailhöhen sind relativ zur Basis gespeichert und folgen daher mit. Bewegte Dreiecke werden in einem parallel befüllten Bitset erfasst, nur die Bereiche bewegter Vertices gehen an die Grafikkarte, und Dabs, die beim Absetzen des Stifts noch warten, laufen gebündelt über den Pfad für einfache Netze. Der Strich bleibt ein einziger Rückgängig-Schritt.</p>
     </details>
   </section>
 
   <section class="card item" id="catch-up-shading">
-    <span class="badge shipped" lang="en">Shipped in 0.11.2</span>
-    <h2 lang="en">Shading that catches up within a frame budget</h2>
-    <p lang="en">After big strokes on a dense scan, orbiting stays smoother while the lighting catches up: the view moves
-      first, and the shading finishes around it.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">The re-shading a stroke leaves behind is split into pieces. While the view moves, each frame spends only a
-        few milliseconds on it (the same time cap a stroke uses); when the view stops, the rest is done at once.</p>
+    <span class="badge shipped">Ausgeliefert in 0.11.2</span>
+    <h2>Shading, das im Rahmen des Frame-Budgets nachzieht</h2>
+    <p>Nach großen Strichen auf einem dichten Scan bleibt das Orbiten flüssiger, während die Beleuchtung nachzieht: Die Ansicht bewegt sich zuerst, und das Shading schließt drumherum auf.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p>Das Nachschattieren nach einem Strich wird in Teilstücke zerlegt. Solange sich die Ansicht bewegt, wendet jeder Frame nur wenige Millisekunden dafür auf (dasselbe Zeitlimit wie bei einem Strich); sobald die Ansicht stillsteht, wird der Rest in einem Zug erledigt.</p>
     </details>
   </section>
 
   <section class="card item" id="analytic-normals">
-    <span class="badge shipped" lang="en">Shipped in 0.11.2</span>
-    <h2 lang="en">Lighting that follows the brush while you drag</h2>
-    <p lang="en">With a big brush (160 px or more) on a faster computer (six or more threads), the lighting follows the brush's shape
-      while you drag, so the stroke you see stays closer to the pen. The exact shading lands right behind it.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Each brush's falloff has a known slope, so during the stroke the new normal is computed directly from the
-        old normal and that slope, without walking the neighbouring triangles. Exact normals are recomputed in the
-        background and after pen-up. Computers with fewer threads keep the previous behaviour.</p>
+    <span class="badge shipped">Ausgeliefert in 0.11.2</span>
+    <h2>Beleuchtung, die dem Pinsel beim Ziehen folgt</h2>
+    <p>Bei einem großen Pinsel (ab 160 px) auf einem schnelleren Rechner (ab sechs Threads) folgt die Beleuchtung beim Ziehen der Pinselform, sodass der sichtbare Strich näher am Stift bleibt. Das exakte Shading folgt unmittelbar danach.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p>Das Falloff jedes Pinsels hat eine bekannte Steigung, sodass die neue Normale während des Strichs direkt aus der alten Normalen und dieser Steigung berechnet wird, ohne benachbarte Dreiecke abzulaufen. Die exakten Normalen werden im Hintergrund und nach dem Absetzen des Stifts neu berechnet. Rechner mit weniger Threads behalten das bisherige Verhalten.</p>
     </details>
   </section>
 
   <section class="card item" id="fused-batches">
-    <span class="badge progress" lang="en">Experimental, off by default</span>
-    <h2 lang="en">Big dabs applied together, capped by time</h2>
-    <p lang="en">When a frame falls behind a fast stroke, the dabs waiting for it are applied together in one pass instead of one
-      by one. It's in Preferences &gt; Performance as Fast Big Brushes.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Very big dabs take their plane from an even sample of the vertices under them, and the waiting dabs are fused
-        into one pass, so normals, the picking structure and the copy to the graphics card are updated once a frame
-        instead of once a dab. Since 0.11.2 each batch is capped by time, so no single frame waits too long.</p>
-      <p lang="en">It stays off by default because in our measurements it's faster on some machines and scenes and slower on
-        others. It turns on by default only when it wins on the low-end tier first.</p>
+    <span class="badge progress">Experimentell, standardmäßig aus</span>
+    <h2>Große Dabs gebündelt und zeitlich begrenzt</h2>
+    <p>Wenn ein Frame hinter einem schnellen Strich zurückbleibt, werden die wartenden Dabs in einem Durchgang gemeinsam angewendet statt einzeln. Die Option findest du unter Voreinstellungen &gt; Leistung als „Schnelle große Pinsel“.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p>Sehr große Dabs bestimmen ihre Ebene über eine gleichmäßige Stichprobe der darunterliegenden Vertices, und die wartenden Dabs werden zu einem Durchgang zusammengefasst – so werden Normalen, Picking-Struktur und der Transfer zur Grafikkarte nur einmal pro Frame statt pro Dab aktualisiert. Seit 0.11.2 ist jeder Stapel zeitlich begrenzt, damit kein einzelner Frame zu lange wartet.</p>
+      <p>Die Option bleibt standardmäßig aus, weil sie in unseren Messungen auf manchen Rechnern und Szenen schneller, auf anderen aber langsamer ist. Sie wird erst standardmäßig aktiviert, wenn sie zuerst in der Einstiegsklasse gewinnt.</p>
     </details>
   </section>
 
   <section class="card item" id="first-frame">
-    <span class="badge progress" lang="en">In progress</span>
-    <h2 lang="en">Big scans open faster</h2>
-    <p lang="en">Opening a dense scan shows a saved preview at once, then the model before all of its shading is done. A cache
-      saved with the file skips rebuilding the same structures every time it opens.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">The project keeps a small preview image, shown while the scene loads; edits wait until the model is in. The
-        first frame lights each cluster by its flat facets until the detailed shading arrives. The cache holds the
-        mesh's connectivity, the picking structure and the detail levels' attachment data, packed and checked
-        against a hash, and is carried over on save while the mesh's connectivity doesn't change. It makes project
-        files bigger; we're measuring by how much before it ships.</p>
+    <span class="badge progress">In Arbeit</span>
+    <h2>Große Scans schneller öffnen</h2>
+    <p>Beim Öffnen eines dichten Scans erscheint sofort eine gespeicherte Vorschau und anschließend das Modell, noch bevor das gesamte Shading fertig ist. Ein mitgespeicherter Cache erspart das wiederholte Neuaufbauen derselben Strukturen bei jedem Öffnen.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p>Das Projekt speichert ein kleines Vorschaubild, das beim Laden angezeigt wird; Bearbeitungen warten, bis das Modell vollständig geladen ist. Der erste Frame beleuchtet jeden Cluster zunächst über seine flachen Facetten, bis das detaillierte Shading eintrifft. Der Cache enthält die Konnektivität des Netzes, die Picking-Struktur und die Anbindungsdaten der Detailstufen – gepackt, per Hash geprüft und beim Speichern übernommen, solange sich die Netz-Konnektivität nicht ändert. Projektdateien werden dadurch größer; wir messen noch, um wie viel, bevor das Feature erscheint.</p>
     </details>
   </section>
 
   <section class="card item" id="build-once">
-    <span class="badge progress" lang="en">In progress, for 0.11.3</span>
-    <h2 lang="en">Releases built once, then tested</h2>
-    <p lang="en">The packages you download will be the same files our full test suite ran against, not a rebuild made
-      afterwards.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en">Each batch of changes builds the release packages beside the continuous-integration run, and the main
-        branch moves forward only when the whole suite and CI pass. A release will then promote the packages already
-        built and tested for the exact tagged commit instead of building them again.</p>
+    <span class="badge progress">In Arbeit, für 0.11.3</span>
+    <h2>Releases einmal gebaut, dann getestet</h2>
+    <p>Die Pakete, die du herunterlädst, sind künftig exakt dieselben Dateien, gegen die unsere gesamte Testsuite lief – kein nachträglicher Neubau.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p>Jedes Änderungspaket baut die Release-Pakete parallel zum CI-Lauf, und der Hauptbranch rückt nur vor, wenn die gesamte Testsuite und CI erfolgreich sind. Ein Release übernimmt dann genau die Pakete, die für den getaggten Commit bereits gebaut und getestet wurden, statt sie erneut zu bauen.</p>
     </details>
   </section>
 
   <section class="card item" id="benchmark">
-    <span class="badge shipped" lang="en">Shipped</span>
-    <h2 lang="en">An open benchmark, low-end first</h2>
-    <p lang="en">Every speed claim comes from a benchmark you can run yourself, and it has to hold on our low-end tier before
-      it counts.</p>
-    <details><summary lang="en">How it works</summary>
-      <p lang="en"><code>sculptforge --benchmark standard-15m</code> (or Help &gt; Benchmark) sculpts the same scene with the
-        same strokes and orbit on any machine and writes the results to a file. We measure lag from the pen sample to
-        the frame that shows its dab, how long a stroke takes to finish after pen-up, orbit frame rate and memory.
-        Runs start only when the machine is idle, and we compare builds in alternating runs.</p>
-      <p lang="en">Tiers, in the order a claim must pass them: the simulated low-end tier (also with only two efficiency cores,
-        for a pessimistic CPU), the Apple M1 Pro laptop itself, then a Windows desktop with an NVIDIA RTX 3060.
-        A gain that shows only on the desktop doesn't count.</p>
+    <span class="badge shipped">Ausgeliefert</span>
+    <h2>Ein offener Benchmark, Einstiegsklasse zuerst</h2>
+    <p>Jede Aussage zur Geschwindigkeit stammt aus einem Benchmark, den du selbst ausführen kannst – und sie zählt erst, wenn sie sich in unserer Einstiegsklasse bewährt.</p>
+    <details><summary>Wie es funktioniert</summary>
+      <p><code>sculptforge --benchmark standard-15m</code> (oder Hilfe &gt; Benchmark) skulptiert auf jedem Rechner dieselbe Szene mit denselben Strichen und demselben Orbit und schreibt die Ergebnisse in eine Datei. Wir messen die Verzögerung von der Stiftabtastung bis zum Frame mit dem Dab, wie lange ein Strich nach dem Absetzen des Stifts zum Abschließen braucht, die Orbit-Bildrate und den Speicherbedarf. Durchläufe starten nur im Leerlauf des Rechners, und Builds vergleichen wir abwechselnd.</p>
+      <p>Leistungsklassen in der Reihenfolge, in der eine Verbesserung bestehen muss: die simulierte Einstiegsklasse (auch mit nur zwei Effizienzkernen für eine pessimistische CPU), der Apple M1 Pro Laptop selbst, danach ein Windows-Desktop mit einer NVIDIA RTX 3060. Ein Gewinn, der sich nur auf dem Desktop zeigt, zählt nicht.</p>
     </details>
-    <p class="small muted" lang="en">Since 0.10.7. <a href="../fast/">How fast?</a> &middot; <a href="../benchmarks/">Results and how to submit yours</a>.</p>
+    <p class="small muted">Seit 0.10.7. <a href="../fast/">Wie schnell?</a> · <a href="../benchmarks/">Ergebnisse und wie du deine einreichst</a>.</p>
   </section>
 
   <section class="card item" id="research">
-    <span class="badge research" lang="en">Researching</span>
-    <h2 lang="en">Drawing very dense base meshes with less work</h2>
-    <p lang="en">Orbiting a scan whose base mesh alone is very dense is still the slowest case on modest
-      computers. We're researching ways to make it cheaper and will write about it here when there's something to
-      show.</p>
+    <span class="badge research">Wird erforscht</span>
+    <h2>Sehr dichte Basisnetze mit weniger Aufwand zeichnen</h2>
+    <p>Das Orbiten um einen Scan, dessen Basisnetz allein schon sehr dicht ist, bleibt auf bescheidener Hardware der langsamste Fall. Wir forschen an Wegen, den Aufwand zu senken, und berichten hier, sobald es etwas Vorzeigbares gibt.</p>
   </section>
 
   </div>
 
   <footer class="small muted">
-    <p lang="en"><a href="../index.html">SculptForge</a> &middot; <a href="../../guide/performance.html">Performance guide</a> &middot;
-      <a href="../fast/">How fast?</a> &middot; <a href="../benchmarks/">Benchmarks</a> &middot; <a href="https://github.com/islandmed/SculptForge">Source code</a> &middot;
-      <a href="https://discord.gg/gWrYkEmQhH">Discord</a></p>
-    <p lang="en">SculptForge is free and open source (GPL-3.0-or-later). Made by Med and contributors.</p>
+    <p><a href="../index.html">SculptForge</a> · <a href="../../guide/performance.html">Performance-Leitfaden</a> · <a href="../fast/">Wie schnell?</a> · <a href="../benchmarks/">Benchmarks</a> · <a href="https://github.com/islandmed/SculptForge">Quellcode</a> · <a href="https://discord.gg/gWrYkEmQhH">Discord</a></p>
+    <p>SculptForge ist kostenlos und Open Source (GPL-3.0-or-later). Entwickelt von Med und Mitwirkenden.</p>
     <!-- i18n-footer:start --><nav class="lang-row" aria-label="Sprache" translate="no"><a href="../../performance/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="index.html" data-sf-lang="de" hreflang="de" lang="de" aria-current="true">Deutsch</a><a href="../../es/performance/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../../fr/performance/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../../it/performance/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../../pt-BR/performance/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../../ja/performance/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../../ko/performance/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../../ru/performance/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../../zh-Hans/performance/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../../zh-Hant/performance/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
       <!-- i18n-footer:end -->
   </footer>

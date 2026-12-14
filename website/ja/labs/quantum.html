@@ -35,16 +35,16 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/labs/quantum.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">Exploring quantum computing - SculptForge research note</title>
-  <meta name="description" content="A research note, November 2026: where SculptForge stands on quantum computing, what we are watching, and what would have to be true before we ship anything.">
+  <title>量子コンピューティングの探求 - SculptForgeリサーチノート</title>
+  <meta name="description" content="2026年11月のリサーチノート: 量子コンピューティングに対するSculptForgeの立ち位置、注目している点、そして何かをリリースする前に満たすべき条件。">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
   <link rel="icon" type="image/png" sizes="64x64" href="../../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Exploring: quantum computing">
-  <meta property="og:description" content="Today it does not beat a GPU at sculpting. What we are watching, and what would have to be true.">
+  <meta property="og:title" content="探求テーマ: 量子コンピューティング">
+  <meta property="og:description" content="現時点でスカルプトにおいてGPUには勝てません。注目している動向と、実用化に必要な条件を整理します。">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/ja/labs/quantum.html">
   <link rel="canonical" href="https://sculptforge.app/ja/labs/quantum.html">
@@ -93,33 +93,33 @@
   <main id="top">
     <article class="rn">
       <div class="wrap">
-        <p class="eyebrow" lang="en"><a href="index.html">SculptForge Labs</a> / Research note, November 2026</p>
-        <h1 lang="en">Exploring: quantum computing</h1>
-        <p class="lede" lang="en">Quantum computers are interesting, and today they do not make sculpting better. We are watching the field as it develops, and we will ship nothing quantum until it measurably wins.</p>
+        <p class="eyebrow"><a href="index.html">SculptForge Labs</a> / リサーチノート（2026年11月）</p>
+        <h1>探求テーマ: 量子コンピューティング</h1>
+        <p class="lede">量子コンピューターは興味深い技術ですが、現時点でスカルプト体験を良くするものではありません。今後の発展は注視しつつ、計測可能な形で優位性が示されるまでは量子関連の機能を一切リリースしません。</p>
 
-        <h2 lang="en">Where we stand</h2>
-        <p lang="en">SculptForge runs on your own CPU and GPU. Today's quantum computers are reached through the cloud, and they do not beat a GPU at sculpting, retopology or brush physics. This page is not a feature announcement and there is nothing quantum in the app.</p>
+        <h2>現在の立ち位置</h2>
+        <p>SculptForgeは手元のCPUとGPUで動作します。現在の量子コンピューターはクラウド経由で利用するものであり、スカルプト、リトポロジー、ブラシの物理計算のいずれでもGPUを上回りません。このページは機能発表ではなく、アプリ内に量子関連の機能は一切入っていません。</p>
 
-        <h2 lang="en">What we are watching</h2>
-        <p lang="en">Three open research questions, each with what would have to be true for it to matter to an artist.</p>
+        <h2>注目している領域</h2>
+        <p>3つの未解決の研究課題と、それぞれがアーティストにとって意味を持つための条件です。</p>
         <ul>
-          <li><p lang="en"><strong>Quad layout as combinatorial optimisation.</strong> Choosing where a quad mesh puts its irregular vertices and edge flow is an integer optimisation problem.</p><p lang="en">A classical formulation is <a href="https://dl.acm.org/doi/10.1145/1576246.1531383" rel="noopener">mixed-integer quadrangulation</a>. Annealing-style and <a href="https://arxiv.org/abs/1411.4028" rel="noopener">QAOA</a> solvers target problems of this shape.</p><p lang="en">For a small, hard sub-problem to be worth sending away, the quantum solver would have to match or beat the classical one on layout quality, in less total time, including the cloud round trip. Whether near-term devices can do that on practical problems is still an open question (<a href="https://arxiv.org/abs/1801.00862" rel="noopener">Preskill, 2018</a>).</p></li>
-          <li><p lang="en"><strong>Material and physics simulation.</strong> Cloth, soft bodies and fluids are simulated classically today, interactively. A quantum method would need error-corrected hardware, and a speedup large enough to survive that overhead.</p><p lang="en"> <a href="https://arxiv.org/abs/2011.04149" rel="noopener">Babbush and colleagues</a> argue that quadratic speedups alone are unlikely to be enough.</p><p lang="en">It would also have to get the scene in and the result out without eating the gain (<a href="https://doi.org/10.1038/nphys3272" rel="noopener">Aaronson, 2015</a>).</p></li>
-          <li><p lang="en"><strong>Quantum machine learning for generation.</strong> A claimed exponential quantum speedup for recommendation systems was later matched by a classical algorithm (<a href="https://arxiv.org/abs/1807.04271" rel="noopener">Tang, 2018</a>).</p><p lang="en">A reminder to check such claims against the best classical method. For this to matter, a quantum model would have to produce better results than a GPU model at the same cost, measured on the same task.</p></li>
+          <li><p><strong>組合せ最適化としての四角ポリゴンレイアウト。</strong> 四角ポリゴンメッシュの特異点（不規則頂点）の配置とエッジフローの決定は、整数最適化問題として捉えられます。</p><p>古典的な定式化の一つに<a href="https://dl.acm.org/doi/10.1145/1576246.1531383" rel="noopener">混合整数四角形分割（mixed-integer quadrangulation）</a>があります。アニーリング方式や<a href="https://arxiv.org/abs/1411.4028" rel="noopener">QAOA</a>のソルバーはこうした形の問題を対象としています。</p><p>小規模でも難解な部分問題を外部へ送る価値が出るには、クラウド往復の通信時間を含めた合計時間で古典ソルバーより速く、かつレイアウト品質でも同等以上である必要があります。近未来のデバイスが実用的な問題でそれを達成できるかは、いまだ未解決の問いです（<a href="https://arxiv.org/abs/1801.00862" rel="noopener">Preskill, 2018</a>）。</p></li>
+          <li><p><strong>マテリアルおよび物理シミュレーション。</strong> クロス、ソフトボディ、流体は現在、古典計算でインタラクティブにシミュレーションされています。量子手法が太刀打ちするには、誤り訂正を備えたハードウェアと、そのオーバーヘッドを補って余りある高速化が必要です。</p><p> <a href="https://arxiv.org/abs/2011.04149" rel="noopener">Babbushらの研究</a>では、二次的な高速化だけでは十分でない可能性が高いと論じられています。</p><p>さらに、シーンデータの入力と結果の出力にかかるコストが高速化の利得を食いつぶさないことも求められます（<a href="https://doi.org/10.1038/nphys3272" rel="noopener">Aaronson, 2015</a>）。</p></li>
+          <li><p><strong>生成タスク向けの量子機械学習。</strong> 推薦システムで指数関数的な量子高速化が主張された例では、後に古典アルゴリズムが同等の性能に追いついています（<a href="https://arxiv.org/abs/1807.04271" rel="noopener">Tang, 2018</a>）。</p><p>こうした主張は常に最良の古典手法と比較して検証すべきだという教訓です。実用的な意味を持つには、同じタスク・同じコストで計測した際に、量子モデルがGPUモデルより優れた結果を出す必要があります。</p></li>
         </ul>
 
-        <h2 lang="en">How we would do it, if it ever wins</h2>
+        <h2>もし優位性が示された場合の実装方針</h2>
         <ul>
-          <li lang="en">Optional, and off by default. Nothing leaves your machine unless you switch it on, and it would show what is sent (only the sub-problem, never your whole project) before it goes.</li>
-          <li lang="en">Bring your own provider key, like our <a href="../../guide/brush-lab.html">optional AI brushes</a>.</li>
-          <li lang="en">Never needed for the free app, and never a reason for anything to get slower or more expensive.</li>
-          <li lang="en">Judged with the same harness and habits as <a href="../performance/">our published benchmarks</a>: the slowest-frame milliseconds must not get worse, and the result must be better in quality and in total time, from start to finish, measured on ordinary hardware.</li>
+          <li>オプション機能とし、デフォルトはオフにします。ユーザーが有効にしない限りマシン外へ何も送信されず、送信前には送られる内容（プロジェクト全体ではなく部分問題のみ）を明示します。</li>
+          <li><a href="../../guide/brush-lab.html">オプションのAIブラシ</a>と同様、ユーザー自身のプロバイダーキーを持ち込む方式にします。</li>
+          <li>無料アプリの利用に必須になることはなく、他の処理が遅くなったりコストが増えたりする原因にもしません。</li>
+          <li><a href="../performance/">公開ベンチマーク</a>と同じ計測環境・基準で評価します。最遅フレーム時間（ミリ秒）を悪化させず、一般的なハードウェア上で開始から終了までの合計時間と品質の両方で上回ることを条件とします。</li>
         </ul>
 
-        <h2 lang="en">Researchers and providers</h2>
-        <p lang="en">If you work on quantum algorithms or hardware and want a real-world visual test case (a mesh, a layout problem, a simulation with a result you can see), we would like to hear from you.</p><p lang="en">This is a conversation about test cases, not a roadmap or a partnership. <a data-mail="Quantum research note" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Email us</a>. <noscript lang="en">(Email needs JavaScript: ask on the <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> and we will reply privately.)</noscript></p>
+        <h2>研究者・プロバイダーの皆様へ</h2>
+        <p>量子アルゴリズムやハードウェアの研究・開発に携わっており、目に見える結果が得られる実践的なテストケース（メッシュ、レイアウト問題、シミュレーションなど）をお探しでしたら、ぜひご連絡ください。</p><p>ロードマップや提携ではなく、テストケースに関する意見交換が目的です。<a data-mail="Quantum research note" href="https://discord.gg/gWrYkEmQhH" rel="noopener">メールで連絡する</a>。 <noscript>（メール表示にはJavaScriptが必要です。<a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a>でお声がけいただければ個別にご返信します。）</noscript></p>
 
-        <p class="fine" lang="en">Research note, November 2026. Exploration only: no timeline, no promise, no partnership. We will update this page if the evidence changes.</p>
+        <p class="fine">リサーチノート（2026年11月）。探求のみを目的としており、スケジュール・約束・提携はありません。根拠が変わればこのページを更新します。</p>
       </div>
     </article>
   </main>

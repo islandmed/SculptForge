@@ -19,6 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/benchmarks/">
   <meta property="og:locale" content="ko_KR">
   <link rel="stylesheet" href="../../i18n.css?v=2">
+  <script>window.SF_T={"Standard 15M (head)": "Standard 15M (헤드)", "Standard 33M (head)": "Standard 33M (헤드)", "Core 100M (micro levels)": "Core 100M (마이크로 레벨)", "Core 200M (micro levels)": "Core 200M (마이크로 레벨)", "Core 800M (micro levels, 3 runs)": "Core 800M (마이크로 레벨, 3회 실행)", "Spheres (100M and older runs)": "구체 (100M 및 이전 측정)", "Scene pack: creature-floor (5.8M, entry level)": "씬 팩: creature-floor (5.8M, 엔트리급)", "Scene pack: creature-standard (23M)": "씬 팩: creature-standard (23M)", "Scene pack: creature-high (92M)": "씬 팩: creature-high (92M)", "Orbit": "오빗", "Clay small": "Clay 소형", "Clay large": "Clay 대형", "Still view": "정지 뷰", "60 px brush": "60 px 브러시", "240 px brush": "240 px 브러시", "Cores": "코어", "Window": "창", "Mesh": "메시", "{n}M triangles": "{n}M 트라이앵글", "Date": "날짜", "on": "켜짐", "off": "꺼짐", "anonymous": "익명", "Full hardware": "전체 하드웨어", "Machine": "기기", "Processor": "프로세서", "Graphics": "그래픽", "Driver": "드라이버", "Tier": "등급", "simulated": "시뮬레이션", "Build": "빌드", "Frame p50": "프레임 p50", "Worst stall": "최대 멈춤", "Peak RAM": "최대 RAM", "Video": "영상", "watch": "보기", "Raw data": "원본 데이터", "{n} result": "결과 {n}건", "{n} results": "결과 {n}건", "No results for this scene yet.": "이 씬의 결과가 아직 없습니다.", "Run it and send yours": "직접 실행해 결과 보내기", "The results could not be loaded.": "결과를 불러올 수 없습니다."}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -35,10 +36,10 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/benchmarks/"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">SculptForge Benchmarks</title>
-  <meta name="description" content="Sculpting 6 to 805 million triangles in SculptForge, measured: frame times, worst stall and memory on real computers. A free scene pack and one command reproduce it on yours; community results are listed by hardware.">
-  <meta property="og:title" content="SculptForge benchmarks: a public scene pack, 6M to 201M triangles, measured on real computers">
-  <meta property="og:description" content="Frame time p50/p95/p99, worst stall and memory on a 33 million triangle head and micro-level scenes up to 805 million. Download the scene pack, run one command and compare for yourself.">
+  <title>SculptForge 벤치마크</title>
+  <meta name="description" content="SculptForge에서 600만~8억 500만 삼각형을 스컬프팅할 때의 실측 데이터: 실제 컴퓨터에서 측정한 프레임 시간, 최악의 스톨, 메모리 사용량. 무료 씬 팩과 명령어 한 줄로 내 컴퓨터에서도 재현할 수 있으며, 커뮤니티 결과는 하드웨어별로 정리되어 있습니다.">
+  <meta property="og:title" content="SculptForge 벤치마크: 공개 씬 팩, 600만~2억 100만 삼각형, 실제 컴퓨터 실측">
+  <meta property="og:description" content="3,300만 삼각형 두상 모델과 최대 8억 500만 삼각형 마이크로 레벨 씬에서의 프레임 시간 p50/p95/p99, 최악의 스톨, 메모리 사용량. 씬 팩을 내려받아 명령어 한 줄로 직접 비교해 보세요.">
   <meta property="og:url" content="https://sculptforge.app/ko/benchmarks/">
   <link rel="canonical" href="https://sculptforge.app/ko/benchmarks/">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
@@ -112,162 +113,121 @@
   <div class="lang-top">
         <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="언어" aria-label="언어: 한국어"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">한국어</span><span class="lang-code">KO</span></summary><ul><li><a href="../../benchmarks/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a></li><li><a href="../../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../../it/benchmarks/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="index.html" data-sf-lang="ko" hreflang="ko" lang="ko" aria-current="true">한국어</a></li><li><a href="../../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="../../zh-Hans/benchmarks/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="../../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
         <!-- i18n-switch:end --></div>
-  <p class="small" lang="en"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">Performance guide</a> / <a href="../performance/">What we're building</a></p>
-  <h1 lang="en">33 to 805 million triangles, measured</h1>
-  <p class="lede muted" lang="en">Can an open-source sculpting app handle high-poly work? Don't take our word for it. These are
-    SculptForge's own numbers on a 15 and a 33 million triangle head and on micro-level scenes up to 805 million triangles, from a benchmark anyone can run with one command,
-    on the same scene with the same strokes. Run it on your computer and compare.</p>
+  <p class="small"><a href="../index.html">SculptForge</a> / <a href="../../guide/performance.html">성능 가이드</a> / <a href="../performance/">개발 중인 기능</a></p>
+  <h1>3,300만~8억 500만 삼각형 실측 결과</h1>
+  <p class="lede muted">오픈소스 스컬프팅 앱이 하이폴리 작업을 감당할 수 있을까요? 말만 믿지 마시고 직접 확인해 보세요. 1,500만 및 3,300만 삼각형 두상 모델과 최대 8억 500만 삼각형 마이크로 레벨 씬에서 SculptForge 자체로 측정한 수치입니다. 누구나 같은 씬과 같은 스트로크로 명령어 한 줄이면 실행할 수 있는 벤치마크이니, 내 컴퓨터에서도 돌려보고 비교해 보세요.</p>
 
-  <div class="card small" id="published" lang="en">
-    <strong>What is listed below (2026-11-12, development build, commit 308f83c, after 0.12.10).</strong> Three runs each of
-    <code>--benchmark standard-33m</code>, <code>core-100m</code>, <code>core-200m</code> (micro levels, 104 and 201 million micro triangles)
-    and <code>--benchmark --benchmark-sizes 100</code> (a subdivided sphere of 104 million triangles), on the release package,
-    one at a time, no video. Every row has a <em>Raw</em> link to the JSON exactly as the program wrote it (the hardware fields are what the program reports;
-    nothing else is added). The simulated low-end rows were run with <code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code> on the laptop listed; that setting is not part of the JSON,
-    so those rows say it in their machine line. The headline figures on the <a href="../fast/">How fast?</a> page are the medians of these rows.
+  <div class="card small" id="published">
+    <strong>아래 표의 측정 조건(2026-11-12, 개발 빌드, 커밋 308f83c, 0.12.10 이후).</strong> 릴리스 패키지에서 영상 녹화 없이 한 번에 하나씩 <code>--benchmark standard-33m</code>, <code>core-100m</code>, <code>core-200m</code>(마이크로 레벨, 각각 1억 400만 및 2억 100만 마이크로 삼각형), <code>--benchmark --benchmark-sizes 100</code>(1억 400만 삼각형 서브디바이드 구체)을 각 3회 실행한 결과입니다. 모든 행에는 프로그램이 출력한 JSON 원본으로 연결되는 <em>Raw</em> 링크가 있습니다(하드웨어 항목은 프로그램이 자동 감지한 값 그대로이며 별도 추가 내용은 없습니다). 저사양 시뮬레이션 행은 표에 기재된 노트북에서 <code>SF_HW_SIMULATE=floor SF_GOVERNOR=0</code> 설정으로 실행했으며, 이 설정은 JSON에 기록되지 않으므로 해당 행의 기기 정보란에 별도로 표기했습니다. <a href="../fast/">성능은 얼마나 빠른가요?</a> 페이지의 대표 수치는 이 행들의 중앙값입니다.
   </div>
 
-  <h2 id="pack" lang="en">The scene pack: compare your computer with everyone else's</h2>
+  <h2 id="pack">씬 팩: 내 컴퓨터와 다른 사용자의 결과 비교하기</h2>
   <div class="card">
-    <p style="margin-top:0" lang="en">A small download of our own sculpts and one command. It measures how SculptForge feels on <em>your</em>
-      computer, writes a file with your hardware and the numbers, and you can add it to the table below.
-      Nothing leaves your computer unless you paste the file into an issue yourself.</p>
-    <p><a class="btn" href="../../benchmarks/pack/sculptforge-bench-pack-1.zip" download lang="en">Download the scene pack (50 KB)</a>
-      <span class="small muted" lang="en">version 1, CC0, <a href="https://github.com/islandmed/SculptForge/tree/main/bench/pack">source</a></span></p>
+    <p style="margin-top:0">자체 제작한 스컬프트 파일이 담긴 가벼운 팩과 명령어 한 줄이면 됩니다. <em>내</em> 컴퓨터에서 SculptForge가 실제로 얼마나 쾌적하게 동작하는지 측정하고 하드웨어 정보와 수치를 파일로 저장해 주며, 원한다면 아래 표에 추가할 수도 있습니다. 직접 이슈에 파일을 붙여 넣기 전까지는 어떤 정보도 컴퓨터 밖으로 나가지 않습니다.</p>
+    <p><a class="btn" href="../../benchmarks/pack/sculptforge-bench-pack-1.zip" download>씬 팩 다운로드(50 KB)</a>
+      <span class="small muted">버전 1, CC0, <a href="https://github.com/islandmed/SculptForge/tree/main/bench/pack">소스</a></span></p>
     <pre><code>unzip sculptforge-bench-pack-1.zip
 sculptforge --benchmark-pack sculptforge-bench-pack-1 --out results.json</code></pre>
-    <p class="small muted" lang="en">Linux, macOS and Windows, about 5 minutes, needs the latest SculptForge release. Your own settings and files are not touched; no video is made. Close heavy programs first.</p>
+    <p class="small muted">Linux, macOS, Windows 지원, 소요 시간 약 5분, 최신 SculptForge 릴리스 필요. 기존 설정이나 파일은 건드리지 않으며 영상도 녹화하지 않습니다. 무거운 프로그램은 먼저 닫고 실행하세요.</p>
     <ul class="small">
-      <li lang="en"><span class="tier">floor</span> <strong>creature-floor</strong>, 5.8 million triangles: the entry-level test every supported computer should carry, integrated graphics included.</li>
-      <li lang="en"><span class="tier">standard</span> <strong>creature-standard</strong>, 23 million triangles: a mid-range computer.</li>
-      <li lang="en"><span class="tier">high</span> <strong>creature-high</strong>, 92 million triangles: a workstation (about 14 GB of free memory; skipped, and said so, when the computer has less).</li>
+      <li><span class="tier">floor</span> <strong>creature-floor</strong>, 580만 삼각형: 내장 그래픽을 포함해 지원되는 모든 컴퓨터가 감당해야 하는 입문 사양 테스트입니다.</li>
+      <li><span class="tier">standard</span> <strong>creature-standard</strong>, 2,300만 삼각형: 중급 사양 컴퓨터 기준입니다.</li>
+      <li><span class="tier">high</span> <strong>creature-high</strong>, 9,200만 삼각형: 워크스테이션 기준입니다(여유 메모리 약 14 GB 필요, 부족하면 안내 메시지와 함께 건너뜁니다).</li>
     </ul>
-    <p class="small" style="margin-bottom:0" lang="en">Each scene gets the same scripted pen strokes (Clay at three sizes, Move, Smooth, a 240 px brush, an orbit) through the code a real pen uses.
-      The file lists your CPU, graphics card and driver, memory and operating system (read by the program, nothing typed), the
-      SculptForge version and, per scene and stroke, frame time p50 / p95 / p99, frames a second and the slowest frame. Stroke timings are being re-measured.
-      The format: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md#the-scene-pack">docs/benchmark.md</a>.</p>
+    <p class="small" style="margin-bottom:0">각 씬에는 실제 펜 입력과 동일한 코드 경로를 통해 동일한 스크립트 펜 스트로크(세 가지 크기의 Clay, Move, Smooth, 240 px 브러시, 오빗 회전)가 적용됩니다. 결과 파일에는 프로그램이 직접 읽어 들인 CPU, 그래픽카드 및 드라이버, 메모리, 운영체제 정보(직접 입력할 필요 없음)와 SculptForge 버전, 그리고 씬·스트로크별 프레임 시간 p50 / p95 / p99, 초당 프레임 수(FPS), 최장 프레임 시간이 기록됩니다. 스트로크 처리 시간은 현재 재측정 중입니다. 파일 형식: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md#the-scene-pack">docs/benchmark.md</a>.</p>
   </div>
 
-  <h2 id="run" lang="en">Or run the standard scenes in 3 steps</h2>
+  <h2 id="run">또는 3단계로 표준 씬 실행하기</h2>
   <ol class="steps">
-    <li><strong lang="en">Get SculptForge</strong>
-      <p lang="en">Install the <a href="../index.html#download">latest release</a> (free, Linux, macOS, Windows). Close
-        anything heavy: builds, games, renders.</p></li>
-    <li><strong lang="en">Run the standard scene</strong>
-      <p lang="en"><strong>Help &gt; Benchmark</strong>, choose <em>Standard 15M</em> or <em>33M</em>, Start. Or from a terminal:</p>
+    <li><strong>SculptForge 받기</strong>
+      <p><a href="../index.html#download">최신 릴리스</a>를 설치하세요(무료, Linux, macOS, Windows). 빌드, 게임, 렌더링 등 무거운 작업은 모두 닫아 두세요.</p></li>
+    <li><strong>표준 씬 실행하기</strong>
+      <p><strong>도움말 &gt; 벤치마크</strong>에서 <em>Standard 15M</em> 또는 <em>33M</em>을 선택하고 시작을 누르세요. 또는 터미널에서 실행할 수 있습니다:</p>
       <pre><code>sculptforge --benchmark standard-15m
 sculptforge --benchmark standard-33m
 sculptforge --benchmark core-100m</code></pre></li>
-    <li><strong lang="en">Read the result</strong>
-      <p lang="en">About a minute per size. A table shows the numbers; a JSON file and an MP4 of the run (with the numbers on
-        screen) are saved. <a href="#submit">Send the JSON</a> to be listed here.</p></li>
+    <li><strong>결과 확인하기</strong>
+      <p>크기당 약 1분 정도 걸립니다. 표로 수치가 표시되며, JSON 파일과 실행 영상 MP4(화면에 수치 표시)가 저장됩니다. 이 페이지에 결과를 올리려면 <a href="#submit">JSON을 보내 주세요</a>.</p></li>
   </ol>
 
-  <h2 id="repeat-805m" lang="en">Repeat the 805 million triangle run</h2>
+  <h2 id="repeat-805m">8억 500만 트라이앵글 테스트 재현하기</h2>
   <div class="card small">
-    <p lang="en">The largest scene we list is <code>core-800m</code>: the same procedural head at micro level 5, <strong>805,306,368</strong> micro triangles,
-      held in memory. It is in SculptForge 0.13.9 and later. One command:</p>
-    <p lang="en">Linux (in a terminal):</p>
+    <p>이 페이지에 올라간 가장 큰 씬은 <code>core-800m</code>입니다. 동일한 프로시저럴 헤드를 마이크로 레벨 5로 올린 <strong>805,306,368</strong>개의 마이크로 트라이앵글을 메모리에 유지합니다. SculptForge 0.13.9 이상에서 사용할 수 있으며, 명령어 한 줄로 실행됩니다:</p>
+    <p>Linux(터미널에서):</p>
     <pre><code>SF_HW_SIMULATE=floor sculptforge --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">macOS (in Terminal, with SculptForge in Applications):</p>
+    <p>macOS(응용 프로그램 폴더에 SculptForge를 설치한 뒤 터미널에서):</p>
     <pre><code>SF_HW_SIMULATE=floor /Applications/SculptForge.app/Contents/MacOS/SculptForge --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">Windows (in PowerShell, from the unzipped portable folder):</p>
+    <p>Windows(압축을 푼 포터블 폴더에서 PowerShell로):</p>
     <pre><code>$env:SF_HW_SIMULATE = "floor"; .\bin\sculptforge.exe --benchmark core-800m --benchmark-no-video --benchmark-out result.json</code></pre>
-    <p lang="en">Leave the <code>SF_HW_SIMULATE</code> part off to run at your computer's own speed (<code>floor</code> holds the program to the entry-level budget, as in the rows below).
-      The scene needs about 4.2 GB of memory and a 0.6 GB scene file, written once; with too little of either the program says so and exits.
-      The first run writes the scene file; every run after that opens it (about a second here: 0.7 to 1.1 s). Send the JSON as <a href="#submit">below</a> to be listed.</p>
+    <p><code>SF_HW_SIMULATE</code> 부분을 빼고 실행하면 사용 중인 컴퓨터 본래 성능으로 측정됩니다(<code>floor</code>는 아래 항목들처럼 프로그램을 엔트리급 사양 제한에 맞춥니다). 이 씬에는 약 4.2 GB의 메모리와 한 번만 생성되는 0.6 GB 씬 파일이 필요하며, 둘 중 하나라도 부족하면 안내 메시지를 띄우고 종료됩니다. 첫 실행 때 씬 파일을 기록하고 이후부터는 그 파일을 불러옵니다(테스트 환경 기준 약 1초, 0.7~1.1초). 결과를 등재하려면 <a href="#submit">아래</a> 안내에 따라 JSON을 보내 주세요.</p>
     <ul>
-      <li lang="en"><strong>What we measured</strong> (three runs, the evening of 2026-11-21 US Mountain time, built from the 0.13.11 tag, commit b367bff9, the program's own JSON for each:
-        <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-1.json">run 1</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-2.json">run 2</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-3.json">run 3</a>): orbit
-        <strong>211 to 213 frames a second</strong> (median 212); the slowest 1% of orbit frames 8.5 to 8.6 ms. Stroke timings are being re-measured.
-        Three runs on one laptop: a range, not a promise.</li>
-      <li lang="en"><strong>The machine</strong>: an Apple M1 Pro laptop (10 cores, 30.9 GB, Linux), 1920 x 1080, vertical sync off, held to SculptForge's entry-level budget with
-        <code>SF_HW_SIMULATE=floor</code>. It is a fast laptop slowed down in software, not a real entry-level computer: your numbers will differ, in either direction.</li>
-      <li lang="en"><strong>Memory</strong>: SculptForge held a peak of 1,640 to 1,658 MB (resident) plus 2,563 MB of graphics buffers; on integrated graphics those buffers are system memory, so about
-        <strong>4,200 MB in all</strong>. The program asks for about <strong>8 GB free</strong> (6.4 GB and a margin: 7 GB is refused, 8 GB runs) before it starts, and stops with one line saying how much it needs and how much is free if you have less.
-        A computer with a separate graphics card needs the 2,563 MB on the card.</li>
-      <li lang="en"><strong>Disk</strong>: the scene file is <strong>0.6 GB</strong> (609 MB), written once to the program's cache folder. It needs about 0.9 GB free to write; with less it stops with a message and writes nothing.</li>
+      <li><strong>측정 결과</strong>(2026-11-21 미국 산악 표준시 저녁, 0.13.11 태그 커밋 b367bff9 빌드에서 3회 실행, 각 실행의 프로그램 생성 JSON: <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-1.json">1회차</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-2.json">2회차</a>, <a href="../../benchmarks/raw/tag-0.13.11-floor-core-800m-3.json">3회차</a>): 오빗 <strong>초당 211~213프레임</strong>(중앙값 212), 오빗 프레임 하위 1% 8.5~8.6 ms. 스트로크 측정치는 현재 재측정 중입니다. 노트북 한 대에서 3회 실행한 결과로, 보장 수치가 아닌 참고 범위입니다.</li>
+      <li><strong>테스트 기기</strong>: Apple M1 Pro 노트북(10코어, 30.9 GB, Linux), 1920 x 1080, 수직 동기화 꺼짐, <code>SF_HW_SIMULATE=floor</code>로 SculptForge의 엔트리급 사양 제한 적용. 실제 저사양 PC가 아니라 빠른 노트북을 소프트웨어로 제한한 환경이므로, 실제 기기에서는 더 빠르거나 느리게 나올 수 있습니다.</li>
+      <li><strong>메모리</strong>: SculptForge는 최대 1,640~1,658 MB(상주 메모리)와 2,563 MB의 그래픽 버퍼를 사용했습니다. 내장 그래픽에서는 이 버퍼도 시스템 메모리를 쓰므로 <strong>총 약 4,200 MB</strong>가 됩니다. 프로그램은 시작 전 약 <strong>8 GB의 여유 메모리</strong>(6.4 GB + 여유분: 7 GB는 거부, 8 GB는 실행)를 확인하며, 부족하면 필요한 용량과 남은 용량을 한 줄로 알리고 종료합니다. 외장 그래픽카드가 있는 PC에서는 그래픽카드 쪽에 2,563 MB가 필요합니다.</li>
+      <li><strong>디스크</strong>: 씬 파일 크기는 <strong>0.6 GB</strong>(609 MB)이며 프로그램 캐시 폴더에 한 번만 기록됩니다. 기록하려면 약 0.9 GB의 여유 공간이 필요하며, 부족하면 메시지를 띄우고 아무것도 쓰지 않은 채 종료합니다.</li>
     </ul>
   </div>
 
   <div class="grid2">
-    <div class="card small" lang="en">
-      <strong>The scene.</strong> A procedural head (skull, brow, nose, jaw, ears) built from a formula, so it's
-      identical everywhere, with subdivision levels: about 15 or 33 million triangles. A scripted pen stroke
-      (a figure eight, 240 pointer samples a second) goes through the same code a real pen does, with each brush in
-      turn: <strong>Clay</strong> at 25, 60 and 120 px, <strong>Move</strong> (80 px), <strong>Smooth</strong> (60 px)
-      and a <strong>240 px</strong> Clay brush, then an orbit. Vertical sync off; the window size used is in each result.
+    <div class="card small">
+      <strong>씬 구성.</strong> 수식으로 생성한 프로시저럴 헤드(두개골, 눈썹뼈, 코, 턱, 귀)로 어느 환경에서나 완전히 동일하며, 서브디비전 레벨에 따라 약 1,500만 또는 3,300만 트라이앵글로 구성됩니다. 스크립트된 펜 스트로크(8자 경로, 초당 240 포인터 샘플)가 실제 펜 입력과 같은 코드를 거쳐 각 브러시를 순서대로 실행합니다: 25, 60, 120 px의 <strong>Clay</strong>, <strong>Move</strong>(80 px), <strong>Smooth</strong>(60 px), 그리고 <strong>240 px</strong> Clay 브러시 이후 오빗으로 이어집니다. 수직 동기화는 끄고 측정하며, 사용된 창 크기는 각 결과에 기록됩니다.
     </div>
-    <div class="card small" lang="en">
-      <strong>The numbers.</strong> <em>Frame p50 / p95 / p99</em>: time per frame, the median and the slow ones
-      you'd feel (16.7 ms is 60 fps). <em>Stroke lag</em>: not shown; Stroke timings are being re-measured. <em>Worst stall</em>: the longest the screen froze, including lifting the pen. <em>Peak RAM</em>:
-      the most memory SculptForge held; <em>GPU</em>: its vertex and index buffers (on unified-memory machines like
-      Apple silicon these share RAM). Lower is better everywhere.
+    <div class="card small">
+      <strong>수치 설명.</strong> <em>Frame p50 / p95 / p99</em>: 프레임당 소요 시간으로, 중앙값과 체감되는 느린 구간입니다(16.7 ms가 60 fps). <em>스트로크 지연</em>: 표시되지 않음(스트로크 측정치는 현재 재측정 중입니다). <em>최대 멈춤</em>: 펜을 떼는 순간을 포함해 화면이 가장 오래 멈춘 시간입니다. <em>최대 RAM</em>: SculptForge가 사용한 최대 메모리, <em>GPU</em>: 버텍스 및 인덱스 버퍼 용량입니다(Apple silicon 같은 통합 메모리 기기에서는 RAM을 공유합니다). 모든 항목은 낮을수록 좋습니다.
     </div>
   </div>
 
-  <h2 id="results" lang="en">Results</h2>
+  <h2 id="results">결과</h2>
   <div class="filters">
-    <label lang="en">Scene <select id="scene"></select></label>
-    <label lang="en">Stroke <select id="phase"></select></label>
+    <label>씬 <select id="scene"></select></label>
+    <label>스트로크 <select id="phase"></select></label>
     <span class="muted small" id="count"></span>
   </div>
   <div class="scroll">
     <table>
       <thead><tr id="head"></tr></thead>
-      <tbody id="rows"><tr><td colspan="19" class="empty muted" lang="en">Loading results...</td></tr></tbody>
+      <tbody id="rows"><tr><td colspan="19" class="empty muted">결과 불러오는 중...</td></tr></tbody>
     </table>
   </div>
-  <p class="small muted" lang="en">Worst stall, peak RAM and GPU memory are for the whole run of that size (every stroke).
-    Colours: green within a 60 Hz frame (16.7 ms), amber within two, red slower. Raw data:
-    <a href="../../benchmarks/results.json">results.json</a>. Stroke timings are being re-measured, so the lag column is hidden (the raw files below still hold the program's own lag fields, from the older method).</p>
+  <p class="small muted">최대 멈춤, 최대 RAM, GPU 메모리는 해당 크기의 전체 실행(모든 스트로크 포함) 기준입니다. 색상 기준: 녹색은 60 Hz 1프레임 이내(16.7 ms), 주황색은 2프레임 이내, 빨간색은 그보다 느림. 원본 데이터: <a href="../../benchmarks/results.json">results.json</a>. 스트로크 측정치를 재측정 중이므로 지연 열은 숨겨져 있습니다(아래 원본 파일에는 기존 방식의 지연 필드가 그대로 남아 있습니다).</p>
 
-  <h2 id="sizes" lang="en">Dab time and view speed by mesh size</h2>
+  <h2 id="sizes">메시 크기별 댑 시간 및 뷰 속도</h2>
   <div class="scroll">
   <table>
-    <thead><tr><th lang="en">Mesh</th><th class="num" lang="en">Dab, medium (ms)</th><th class="num" lang="en">Dab, large (ms)</th><th class="num" lang="en">View, 4% of triangles drawn, 4x AA (fps)</th><th class="num" lang="en">View, 4% drawn, Fast Navigation (fps)</th></tr></thead>
+    <thead><tr><th>메시</th><th class="num">댑, 중간 크기 (ms)</th><th class="num">댑, 큰 크기 (ms)</th><th class="num">뷰, 삼각형 4% 표시, 4x AA (fps)</th><th class="num">뷰, 4% 표시, 빠른 탐색 (fps)</th></tr></thead>
     <tbody>
-      <tr><td lang="en">4 million triangles</td><td class="num" lang="en">2.9 (2.9 to 3.0)</td><td class="num">7.2</td><td class="num" lang="en">1960 (1887 to 1980)</td><td class="num" lang="en">5554 (5141 to 5584)</td></tr>
-      <tr><td lang="en">16 million triangles</td><td class="num" lang="en">5.2 (5.0 to 5.3)</td><td class="num">18.3</td><td class="num" lang="en">1137 (1129 to 1143)</td><td class="num" lang="en">2633 (2553 to 2691)</td></tr>
-      <tr><td lang="en">33 million triangles</td><td class="num" lang="en">8.3 (7.5 to 13.1)</td><td class="num">37.5</td><td class="num" lang="en">724 (722 to 725)</td><td class="num" lang="en">2345 (2238 to 2371)</td></tr>
+      <tr><td>400만 삼각형</td><td class="num">2.9 (2.9~3.0)</td><td class="num">7.2</td><td class="num">1960 (1887~1980)</td><td class="num">5554 (5141~5584)</td></tr>
+      <tr><td>1,600만 삼각형</td><td class="num">5.2 (5.0~5.3)</td><td class="num">18.3</td><td class="num">1137 (1129~1143)</td><td class="num">2633 (2553~2691)</td></tr>
+      <tr><td>3,300만 삼각형</td><td class="num">8.3 (7.5~13.1)</td><td class="num">37.5</td><td class="num">724 (722~725)</td><td class="num">2345 (2238~2371)</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="small muted" lang="en">Median of 3 runs (range in brackets) of <code>sculptforge --bench --bench-sizes 4,16,33 --bench-no-project</code> on the development build (commit 308f83c, after 0.12.10), run on an Apple M1 Pro laptop (10 cores, integrated GPU, Linux, no limits), X symmetry on, one dab of the Standard brush at radius 0.12 (large: 0.4) of a unit sphere. The view figures are frames a second of the benchmark's orbit with only the part of the mesh in view drawn (4% of the triangles). Raw output: <a href="../../benchmarks/raw/bench-sizes-1.md">run 1</a>, <a href="../../benchmarks/raw/bench-sizes-2.md">run 2</a>, <a href="../../benchmarks/raw/bench-sizes-3.md">run 3</a>. The 100-million-triangle size did not fit this laptop's test memory limit and has no figure. This is the laptop without the simulated entry-level limits, so it is not the entry-level tier; the simulated entry-level rows are on <a href="../fast/">How fast?</a>.</p>
+  <p class="small muted">개발 빌드(0.12.10 이후 커밋 308f83c)에서 <code>sculptforge --bench --bench-sizes 4,16,33 --bench-no-project</code>를 3회 실행한 중앙값(괄호 안은 범위)입니다. Apple M1 Pro 노트북(10코어, 내장 GPU, Linux, 제한 없음), X 대칭 켜짐, 단위 구 기준 반경 0.12(큰 크기: 0.4)로 Standard 브러시 1회 댑 기준입니다. 뷰 수치는 화면에 보이는 메시 부분(전체 트라이앵글의 4%)만 그릴 때의 벤치마크 오빗 초당 프레임입니다. 원본 출력: <a href="../../benchmarks/raw/bench-sizes-1.md">1회차</a>, <a href="../../benchmarks/raw/bench-sizes-2.md">2회차</a>, <a href="../../benchmarks/raw/bench-sizes-3.md">3회차</a>. 1억 트라이앵글 크기는 이 노트북의 테스트 메모리 제한을 초과해 수치가 없습니다. 엔트리급 시뮬레이션 제한을 끄고 측정한 결과이므로 엔트리급 사양이 아니며, 엔트리급 시뮬레이션 결과는 <a href="../fast/">얼마나 빠른가요?</a> 페이지에 있습니다.</p>
 
-  <h2 id="submit" lang="en">Submit your result</h2>
+  <h2 id="submit">결과 제출하기</h2>
   <div class="grid2">
     <div class="card">
-      <strong lang="en">The easy way: an issue</strong>
-      <p class="small" lang="en">Open a <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_pack_result.yml">Benchmark
-        pack result</a> issue, say who you are (a handle is fine, or leave it empty) and what the computer is, and paste
-        <code>results.json</code>. A person checks it (the pack's hash, the numbers, no links in what you typed) and adds it here,
-        usually within a day or two. Results of the standard scenes (<code>--benchmark standard-15m</code>) go in the
-        <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_result.yml">older form</a>.</p>
-      <p class="small muted" lang="en">What gets listed: the hardware text the program read, the SculptForge version and the timings, with the
-        two lines you typed. No address, no account, no file paths.</p>
+      <strong>간편한 방법: 이슈 등록</strong>
+      <p class="small"><a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_pack_result.yml">Benchmark pack result</a> 이슈를 열어 작성자(닉네임 가능, 비워 둬도 됨)와 컴퓨터 사양을 적고 <code>results.json</code>을 붙여 넣어 주세요. 담당자가 팩 해시, 수치, 입력 텍스트 내 링크 유무를 확인한 뒤 보통 1~2일 내에 목록에 추가합니다. 표준 씬(<code>--benchmark standard-15m</code>) 결과는 <a href="https://github.com/islandmed/SculptForge/issues/new?template=benchmark_result.yml">이전 양식</a>으로 제출해 주세요.</p>
+      <p class="small muted">공개되는 항목: 프로그램이 읽은 하드웨어 정보, SculptForge 버전, 측정 시간, 그리고 직접 입력한 두 줄의 정보입니다. 주소, 계정, 파일 경로는 포함되지 않습니다.</p>
     </div>
     <div class="card">
-      <strong lang="en">The direct way: a pull request</strong>
-      <p class="small" lang="en">From a clone of the repository:</p>
+      <strong>직접 제출하는 방법: 풀 리퀘스트</strong>
+      <p class="small">저장소 클론에서 아래 명령을 실행한 뒤:</p>
       <pre><code>python3 tools/benchmark/submit.py check result.json
 python3 tools/benchmark/submit.py add result.json \
   --name "your handle" --machine "laptop model" \
   --video https://...</code></pre>
-      <p class="small" lang="en">and open a pull request with the change to <code>website/benchmarks/results.json</code>.</p>
+      <p class="small"><code>website/benchmarks/results.json</code> 변경 사항으로 풀 리퀘스트를 열어 주세요.</p>
     </div>
   </div>
-  <p class="small muted" lang="en">SculptForge itself uploads nothing: the benchmark only writes files on your computer.
-    The format: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.</p>
+  <p class="small muted">SculptForge 자체는 아무것도 업로드하지 않으며, 벤치마크는 사용자의 컴퓨터에만 파일을 저장합니다. 파일 형식: <a href="https://github.com/islandmed/SculptForge/blob/main/docs/benchmark.md">docs/benchmark.md</a>.</p>
 
-  <h2 lang="en">Comparing with other apps</h2>
-  <p class="small" lang="en">This page lists SculptForge results only. We don't run, publish or test against other sculpting
-    applications' numbers or output. If you use another app, sculpt a similar mesh there and judge for yourself.</p>
+  <h2>다른 앱과의 비교</h2>
+  <p class="small">이 페이지에는 SculptForge 결과만 올라갑니다. 다른 스컬프팅 앱의 수치나 결과물을 측정하거나 비교·게시하지 않습니다. 다른 앱을 쓰신다면 비슷한 메시를 직접 스컬프팅해 보고 판단해 주세요.</p>
 
   <footer>
-    <p class="muted small" lang="en">SculptForge is an independent open-source project.
-      Product names are trademarks of their respective owners.
-      All other trademarks belong to their owners.</p>
+    <p class="muted small">SculptForge는 독립 오픈소스 프로젝트입니다. 각 제품명은 해당 소유자의 상표이며, 그 외 모든 상표는 각 소유자에게 귀속됩니다.</p>
     <!-- i18n-footer:start --><nav class="lang-row" aria-label="언어" translate="no"><a href="../../benchmarks/index.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../../de/benchmarks/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../../es/benchmarks/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../../fr/benchmarks/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../../it/benchmarks/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../../pt-BR/benchmarks/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../../ja/benchmarks/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="index.html" data-sf-lang="ko" hreflang="ko" lang="ko" aria-current="true">한국어</a><a href="../../ru/benchmarks/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../../zh-Hans/benchmarks/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../../zh-Hant/benchmarks/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
       <!-- i18n-footer:end -->
   </footer>

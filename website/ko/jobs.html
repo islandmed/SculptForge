@@ -35,16 +35,16 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/jobs.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">Sculpting and 3D modeling jobs - SculptForge</title>
-  <meta name="description" content="Open sculpting and 3D modeling jobs worldwide: games, film and VFX, animation, collectibles, 3D printing, jewelry and dental CAD, AR/VR. From studios' own job boards, updated daily.">
+  <title>스컬프팅 및 3D 모델링 채용 공고 - SculptForge</title>
+  <meta name="description" content="전 세계 스컬프팅 및 3D 모델링 채용 공고: 게임, 영화·VFX, 애니메이션, 피규어·컬렉터블, 3D 프린팅, 주얼리·치과 CAD, AR/VR. 각 스튜디오 공식 채용 페이지에서 매일 업데이트됩니다.">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=7">
   <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Sculpting and 3D modeling jobs, worldwide">
-  <meta property="og:description" content="Character, creature, environment, prop, figure and CAD sculpting roles from studios' own job boards, updated daily.">
+  <meta property="og:title" content="전 세계 스컬프팅 및 3D 모델링 채용 공고">
+  <meta property="og:description" content="각 스튜디오 공식 채용 페이지에서 매일 업데이트되는 캐릭터, 크리처, 배경, 프롭, 피규어, CAD 스컬프팅 포지션.">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/ko/jobs.html">
   <link rel="canonical" href="https://sculptforge.app/ko/jobs.html">
@@ -113,25 +113,22 @@
     <section class="hero">
       <div class="wrap">
         <p class="eyebrow">채용</p>
-        <h1 lang="en">Sculpting and 3D modeling jobs</h1>
-        <p class="lede" lang="en">Open roles worldwide where sculpting and 3D modeling are the craft: games, film and VFX, animation,
-          collectibles and toys, 3D printing, jewelry and dental CAD, AR/VR. Straight from the companies' own job boards,
-          updated every day.</p>
+        <h1>스컬프팅 및 3D 모델링 채용 공고</h1>
+        <p class="lede">스컬프팅과 3D 모델링이 핵심인 전 세계 채용 공고: 게임, 영화·VFX, 애니메이션, 컬렉터블·완구, 3D 프린팅, 주얼리·치과 CAD, AR/VR. 각 회사 공식 채용 페이지에서 직접 가져와 매일 업데이트합니다.</p>
       </div>
     </section>
 
     <section class="section alt jobs-list">
       <div class="wrap">
         <form class="jobs-bar" role="search" onsubmit="return false">
-          <input type="search" id="q" placeholder="Search title, studio or place" aria-label="Search jobs">
-          <select id="region" aria-label="Region"><option value="" lang="en">All regions</option><!-- jobs:regions --><option value="North America" lang="en">North America (6)</option><option value="Latin America" lang="en">Latin America (1)</option><option value="UK/Ireland" lang="en">UK/Ireland (1)</option><option value="Europe" lang="en">Europe (5)</option><option value="Middle East/Africa" disabled lang="en">Middle East/Africa (0)</option><option value="India" disabled lang="en">India (0)</option><option value="Greater China" lang="en">Greater China (5)</option><option value="Japan" disabled lang="en">Japan (0)</option><option value="Korea" lang="en">Korea (2)</option><option value="Southeast Asia" lang="en">Southeast Asia (2)</option><option value="Oceania" disabled lang="en">Oceania (0)</option><!-- /jobs:regions --></select>
-          <select id="sector" aria-label="Sector"><option value="" lang="en">All sectors</option><!-- jobs:sectors --><option value="games" lang="en">Games (22)</option><option value="film-vfx" disabled lang="en">Film &amp; VFX (0)</option><option value="animation" disabled lang="en">Animation (0)</option><option value="collectibles" disabled lang="en">Collectibles &amp; toys (0)</option><option value="3d-printing" disabled lang="en">3D printing (0)</option><option value="jewelry" disabled lang="en">Jewelry (0)</option><option value="medical-dental" disabled lang="en">Medical &amp; dental (0)</option><option value="product-viz" disabled lang="en">Product visualization (0)</option><option value="ar-vr" disabled lang="en">AR/VR &amp; 3D tech (0)</option><option value="advertising" disabled lang="en">Advertising &amp; CGI (0)</option><option value="archviz" disabled lang="en">Architectural visualization (0)</option><option value="outsourcing" disabled lang="en">Outsourcing (0)</option><!-- /jobs:sectors --></select>
-          <select id="role" aria-label="Role"><option value="" lang="en">All roles</option><!-- jobs:roles --><option value="character" lang="en">Character &amp; creature (9)</option><option value="environment" lang="en">Environment (7)</option><option value="prop" disabled lang="en">Props &amp; hard surface (0)</option><option value="print" disabled lang="en">Sculptor, figures &amp; print (0)</option><option value="cad" disabled lang="en">Jewelry &amp; dental CAD (0)</option><option value="generalist" lang="en">3D artist &amp; modeler (6)</option><!-- /jobs:roles --></select>
-          <label class="check" lang="en"><input type="checkbox" id="remote"> Remote</label>
-          <label class="check" lang="en"><input type="checkbox" id="contract"> Contract or freelance</label>
+          <input type="search" id="q" placeholder="직무명, 스튜디오 또는 지역 검색" aria-label="채용 공고 검색">
+          <select id="region" aria-label="지역"><option value="">모든 지역</option><!-- jobs:regions --><option value="North America" lang="en">North America (6)</option><option value="Latin America" lang="en">Latin America (1)</option><option value="UK/Ireland" lang="en">UK/Ireland (1)</option><option value="Europe" lang="en">Europe (5)</option><option value="Middle East/Africa" disabled lang="en">Middle East/Africa (0)</option><option value="India" disabled lang="en">India (0)</option><option value="Greater China" lang="en">Greater China (5)</option><option value="Japan" disabled lang="en">Japan (0)</option><option value="Korea" lang="en">Korea (2)</option><option value="Southeast Asia" lang="en">Southeast Asia (2)</option><option value="Oceania" disabled lang="en">Oceania (0)</option><!-- /jobs:regions --></select>
+          <select id="sector" aria-label="분야"><option value="">모든 분야</option><!-- jobs:sectors --><option value="games" lang="en">Games (22)</option><option value="film-vfx" disabled lang="en">Film &amp; VFX (0)</option><option value="animation" disabled lang="en">Animation (0)</option><option value="collectibles" disabled lang="en">Collectibles &amp; toys (0)</option><option value="3d-printing" disabled lang="en">3D printing (0)</option><option value="jewelry" disabled lang="en">Jewelry (0)</option><option value="medical-dental" disabled lang="en">Medical &amp; dental (0)</option><option value="product-viz" disabled lang="en">Product visualization (0)</option><option value="ar-vr" disabled lang="en">AR/VR &amp; 3D tech (0)</option><option value="advertising" disabled lang="en">Advertising &amp; CGI (0)</option><option value="archviz" disabled lang="en">Architectural visualization (0)</option><option value="outsourcing" disabled lang="en">Outsourcing (0)</option><!-- /jobs:sectors --></select>
+          <select id="role" aria-label="직무"><option value="">모든 직무</option><!-- jobs:roles --><option value="character" lang="en">Character &amp; creature (9)</option><option value="environment" lang="en">Environment (7)</option><option value="prop" disabled lang="en">Props &amp; hard surface (0)</option><option value="print" disabled lang="en">Sculptor, figures &amp; print (0)</option><option value="cad" disabled lang="en">Jewelry &amp; dental CAD (0)</option><option value="generalist" lang="en">3D artist &amp; modeler (6)</option><!-- /jobs:roles --></select>
+          <label class="check"><input type="checkbox" id="remote"> 원격 근무</label>
+          <label class="check"><input type="checkbox" id="contract"> 계약직 또는 프리랜서</label>
         </form>
-        <p class="jobs-count" aria-live="polite" lang="en"><span id="shown"><!-- jobs:count -->22<!-- /jobs:count --></span> roles
-          from <!-- jobs:studios -->83<!-- /jobs:studios --> companies, updated <!-- jobs:updated -->2026-11-07<!-- /jobs:updated -->.</p>
+        <p class="jobs-count" aria-live="polite"><!-- jobs:studios -->83<!-- /jobs:studios -->개 기업의 <span id="shown"><!-- jobs:count -->22<!-- /jobs:count --></span>개 포지션, <!-- jobs:updated -->2026-11-07<!-- /jobs:updated --> 업데이트.</p>
         <ul class="jobs" id="jobs">
 <!-- jobs:rows -->
           <li class="job" data-regions="North America" data-sector="games" data-role="environment" data-remote="0" data-contract="0" lang="en"><a href="https://job-boards.greenhouse.io/naughtydog/jobs/6240876004" rel="noopener nofollow" target="_blank"><span class="job-title">Senior Environment Artist Texture</span><span class="job-studio">Naughty Dog</span><span class="job-where">United States, Santa Monica, CA</span><time datetime="2026-11-04">2026-11-04</time></a></li>
@@ -158,14 +155,10 @@
           <li class="job" data-regions="North America" data-sector="games" data-role="environment" data-remote="0" data-contract="0" lang="en"><a href="https://job-boards.greenhouse.io/2k/jobs/7812709003" rel="noopener nofollow" target="_blank"><span class="job-title">Lead Level Artist</span><span class="job-studio">2K</span><span class="job-where">Montréal, Quebec, Canada</span><time datetime="2026-08-14">2026-08-14</time></a></li>
 <!-- /jobs:rows -->
         </ul>
-        <p class="jobs-none" id="none" hidden lang="en">No roles match these filters right now. New ones arrive daily.</p>
+        <p class="jobs-none" id="none" hidden>현재 선택한 조건에 맞는 공고가 없습니다. 새 공고는 매일 올라옵니다.</p>
         <div class="jobs-about">
-          <p lang="en">Listings come from the public job feeds companies publish for their own careers pages. We show the title as
-            published, the company, the place and the date, and link to the original posting: apply there. A role leaves
-            this page when its posting closes or after <!-- jobs:maxage -->90<!-- /jobs:maxage --> days. SculptForge
-            isn't affiliated with these companies.</p>
-          <p lang="en">Hiring sculptors or 3D modelers, or is a studio missing? Tell us on the
-            <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a>.</p>
+          <p>공고는 각 기업이 자체 채용 페이지에 공개한 채용 피드에서 가져옵니다. 게시된 직무명, 회사명, 근무지, 날짜를 그대로 표시하고 원본 공고로 연결해 드리므로 지원은 해당 페이지에서 진행하세요. 공고가 마감되거나 <!-- jobs:maxage -->90<!-- /jobs:maxage -->일이 지나면 목록에서 제외됩니다. SculptForge는 이 기업들과 제휴 관계가 아닙니다.</p>
+          <p>스컬프터나 3D 모델러를 채용 중이거나 빠진 스튜디오가 있나요? <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a>에서 알려 주세요.</p>
         </div>
       </div>
     </section>

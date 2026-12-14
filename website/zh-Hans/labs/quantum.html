@@ -35,16 +35,16 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/labs/quantum.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">Exploring quantum computing - SculptForge research note</title>
-  <meta name="description" content="A research note, November 2026: where SculptForge stands on quantum computing, what we are watching, and what would have to be true before we ship anything.">
+  <title>探索量子计算 - SculptForge 研究笔记</title>
+  <meta name="description" content="2026 年 11 月研究笔记：SculptForge 对量子计算的立场、关注的方向，以及在正式发布相关功能前必须满足的前提条件。">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="../../img/favicon-32.png?v=7">
   <link rel="icon" type="image/png" sizes="64x64" href="../../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Exploring: quantum computing">
-  <meta property="og:description" content="Today it does not beat a GPU at sculpting. What we are watching, and what would have to be true.">
+  <meta property="og:title" content="前沿探索：量子计算">
+  <meta property="og:description" content="目前在雕刻上它还赢不了 GPU。以下是我们正在观察的方向，以及它需要达到的条件。">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/zh-Hans/labs/quantum.html">
   <link rel="canonical" href="https://sculptforge.app/zh-Hans/labs/quantum.html">
@@ -93,33 +93,33 @@
   <main id="top">
     <article class="rn">
       <div class="wrap">
-        <p class="eyebrow" lang="en"><a href="index.html">SculptForge Labs</a> / Research note, November 2026</p>
-        <h1 lang="en">Exploring: quantum computing</h1>
-        <p class="lede" lang="en">Quantum computers are interesting, and today they do not make sculpting better. We are watching the field as it develops, and we will ship nothing quantum until it measurably wins.</p>
+        <p class="eyebrow"><a href="index.html">SculptForge Labs</a> / 研究笔记，2026 年 11 月</p>
+        <h1>前沿探索：量子计算</h1>
+        <p class="lede">量子计算机很有意思，但眼下还不能让雕刻体验变得更好。我们会持续关注这一领域的发展，但在它真正拿出可量化的胜出表现之前，我们不会发布任何量子相关功能。</p>
 
-        <h2 lang="en">Where we stand</h2>
-        <p lang="en">SculptForge runs on your own CPU and GPU. Today's quantum computers are reached through the cloud, and they do not beat a GPU at sculpting, retopology or brush physics. This page is not a feature announcement and there is nothing quantum in the app.</p>
+        <h2>我们的立场</h2>
+        <p>SculptForge 运行在您自己的 CPU 和 GPU 上。当前的量子计算机需要通过云端调用，在雕刻、重拓扑或笔刷物理模拟上都比不过 GPU。本页并非功能预告，软件里目前没有任何量子计算功能。</p>
 
-        <h2 lang="en">What we are watching</h2>
-        <p lang="en">Three open research questions, each with what would have to be true for it to matter to an artist.</p>
+        <h2>我们关注的方向</h2>
+        <p>三个尚未解决的研究课题，以及它们各自需要达到什么条件才能真正帮到艺术家。</p>
         <ul>
-          <li><p lang="en"><strong>Quad layout as combinatorial optimisation.</strong> Choosing where a quad mesh puts its irregular vertices and edge flow is an integer optimisation problem.</p><p lang="en">A classical formulation is <a href="https://dl.acm.org/doi/10.1145/1576246.1531383" rel="noopener">mixed-integer quadrangulation</a>. Annealing-style and <a href="https://arxiv.org/abs/1411.4028" rel="noopener">QAOA</a> solvers target problems of this shape.</p><p lang="en">For a small, hard sub-problem to be worth sending away, the quantum solver would have to match or beat the classical one on layout quality, in less total time, including the cloud round trip. Whether near-term devices can do that on practical problems is still an open question (<a href="https://arxiv.org/abs/1801.00862" rel="noopener">Preskill, 2018</a>).</p></li>
-          <li><p lang="en"><strong>Material and physics simulation.</strong> Cloth, soft bodies and fluids are simulated classically today, interactively. A quantum method would need error-corrected hardware, and a speedup large enough to survive that overhead.</p><p lang="en"> <a href="https://arxiv.org/abs/2011.04149" rel="noopener">Babbush and colleagues</a> argue that quadratic speedups alone are unlikely to be enough.</p><p lang="en">It would also have to get the scene in and the result out without eating the gain (<a href="https://doi.org/10.1038/nphys3272" rel="noopener">Aaronson, 2015</a>).</p></li>
-          <li><p lang="en"><strong>Quantum machine learning for generation.</strong> A claimed exponential quantum speedup for recommendation systems was later matched by a classical algorithm (<a href="https://arxiv.org/abs/1807.04271" rel="noopener">Tang, 2018</a>).</p><p lang="en">A reminder to check such claims against the best classical method. For this to matter, a quantum model would have to produce better results than a GPU model at the same cost, measured on the same task.</p></li>
+          <li><p><strong>将四边面布线视为组合优化问题。</strong>决定四边面网格中极点（非常规顶点）的位置与边流走向，本质上是一个整数优化问题。</p><p>经典方法之一是<a href="https://dl.acm.org/doi/10.1145/1576246.1531383" rel="noopener">混合整数四边化（mixed-integer quadrangulation）</a>。退火式求解器与 <a href="https://arxiv.org/abs/1411.4028" rel="noopener">QAOA</a> 求解器正是针对这类问题设计的。</p><p>要让一个小规模、高难度的子问题值得发送到云端求解，量子求解器必须在布线质量上追平甚至超越经典算法，同时算上云端往返延迟在内的总耗时还得更短。近期量子设备能否在实际问题上做到这一点，至今仍是未知数（<a href="https://arxiv.org/abs/1801.00862" rel="noopener">Preskill, 2018</a>）。</p></li>
+          <li><p><strong>材质与物理模拟。</strong>布料、软体和流体如今都能通过经典算法实现实时交互模拟。量子方法不仅需要具备纠错能力的硬件，还得提供足够大的加速比，才能抵消纠错本身带来的开销。</p><p> <a href="https://arxiv.org/abs/2011.04149" rel="noopener">Babbush 等研究者</a>指出，仅靠二次方级别的加速很可能并不足够。</p><p>此外，它还必须在不抵消加速收益的前提下完成场景数据的输入与结果输出（<a href="https://doi.org/10.1038/nphys3272" rel="noopener">Aaronson, 2015</a>）。</p></li>
+          <li><p><strong>用于生成的量子机器学习。</strong>此前曾有人宣称量子算法在推荐系统上实现了指数级加速，但后来被经典算法追平（<a href="https://arxiv.org/abs/1807.04271" rel="noopener">Tang, 2018</a>）。</p><p>这提醒我们，面对这类宣称必须拿最强的经典方法做对照。要在实际中产生价值，量子模型必须在相同任务和相同成本下，产出优于 GPU 模型的结果。</p></li>
         </ul>
 
-        <h2 lang="en">How we would do it, if it ever wins</h2>
+        <h2>如果未来真的胜出，我们会怎么做</h2>
         <ul>
-          <li lang="en">Optional, and off by default. Nothing leaves your machine unless you switch it on, and it would show what is sent (only the sub-problem, never your whole project) before it goes.</li>
-          <li lang="en">Bring your own provider key, like our <a href="../../guide/brush-lab.html">optional AI brushes</a>.</li>
-          <li lang="en">Never needed for the free app, and never a reason for anything to get slower or more expensive.</li>
-          <li lang="en">Judged with the same harness and habits as <a href="../performance/">our published benchmarks</a>: the slowest-frame milliseconds must not get worse, and the result must be better in quality and in total time, from start to finish, measured on ordinary hardware.</li>
+          <li>设为可选项且默认关闭。除非您主动开启，否则绝不会有任何数据离开您的电脑；发送前也会明确展示要发送的内容（仅限子问题本身，绝不上传整个工程）。</li>
+          <li>与我们的<a href="../../guide/brush-lab.html">可选 AI 笔刷</a>一样，使用您自己的服务商密钥。</li>
+          <li>免费版应用绝不强制依赖它，也绝不会因此让任何功能变慢或变贵。</li>
+          <li>采用与<a href="../performance/">我们公开基准测试</a>相同的测试框架与评判标准：在普通硬件上从头到尾实测，最慢帧耗时不能退步，且最终质量和总耗时都必须更胜一筹。</li>
         </ul>
 
-        <h2 lang="en">Researchers and providers</h2>
-        <p lang="en">If you work on quantum algorithms or hardware and want a real-world visual test case (a mesh, a layout problem, a simulation with a result you can see), we would like to hear from you.</p><p lang="en">This is a conversation about test cases, not a roadmap or a partnership. <a data-mail="Quantum research note" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Email us</a>. <noscript lang="en">(Email needs JavaScript: ask on the <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> and we will reply privately.)</noscript></p>
+        <h2>面向研究者与服务商</h2>
+        <p>如果您从事量子算法或硬件研发，并希望寻找真实的可视化测试案例（网格、布线问题或结果肉眼可见的物理模拟），欢迎与我们联系。</p><p>这只是围绕测试案例的交流，不代表路线图规划或商业合作。<a data-mail="Quantum research note" href="https://discord.gg/gWrYkEmQhH" rel="noopener">给我们发邮件</a>。 <noscript>（邮件链接需要启用 JavaScript：您也可以在 <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> 中提问，我们会私信回复。）</noscript></p>
 
-        <p class="fine" lang="en">Research note, November 2026. Exploration only: no timeline, no promise, no partnership. We will update this page if the evidence changes.</p>
+        <p class="fine">研究笔记，2026 年 11 月。仅供前沿探索：无时间表、无承诺、无商业合作。如果后续实证发生变化，我们会更新本页内容。</p>
       </div>
     </article>
   </main>

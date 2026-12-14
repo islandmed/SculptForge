@@ -19,6 +19,7 @@
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/brushes.html">
   <meta property="og:locale" content="pt_BR">
   <link rel="stylesheet" href="../i18n.css?v=2">
+  <script>window.SF_T={"{total} brushes": "{total} pincéis", "{shown} of {total} brushes": "{shown} de {total} pincéis", "All": "Todos"}</script>
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -35,16 +36,16 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/brushes.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title lang="en">Community brushes - SculptForge</title>
-  <meta name="description" content="Free sculpting brushes for SculptForge, shared by the community under CC0. Install them in one click from the app or drag a .sfbrush file onto the window, and share your own. Plus the 60 brushes in six packs built into the app.">
+  <title>Pincéis da comunidade - SculptForge</title>
+  <meta name="description" content="Pincéis de escultura gratuitos para o SculptForge, compartilhados pela comunidade em CC0. Instale com um clique pelo aplicativo ou arraste um arquivo .sfbrush para a janela, e compartilhe os seus. Além dos 60 pincéis em seis pacotes já inclusos no aplicativo.">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=7">
   <link rel="icon" type="image/png" sizes="64x64" href="../img/favicon-64.png?v=7">
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="SculptForge community brushes">
-  <meta property="og:description" content="Free, CC0 sculpting brushes for SculptForge: scales, cracked earth, fabric folds, bark, pores, rope and more. Install in one click, share your own.">
+  <meta property="og:title" content="Pincéis da comunidade do SculptForge">
+  <meta property="og:description" content="Pincéis de escultura gratuitos em CC0 para o SculptForge: escamas, terra rachada, dobras de tecido, casca de árvore, poros, corda e mais. Instale com um clique, compartilhe os seus.">
   <meta property="og:image" content="https://sculptforge.app/gallery/previews/snake-scales.png">
   <meta property="og:url" content="https://sculptforge.app/pt-BR/brushes.html">
   <link rel="canonical" href="https://sculptforge.app/pt-BR/brushes.html">
@@ -96,40 +97,32 @@
     <section class="hero brushes-hero">
       <div class="wrap">
         <p class="eyebrow">Pincéis da comunidade</p>
-        <h1 lang="en">Brushes made by artists, <span class="accent">free for everyone.</span></h1>
-        <p class="lede" lang="en">Sculpting brushes for SculptForge, shared by the people who made them and dedicated to the
-          public domain (CC0): use them in personal and commercial work. A brush is a small data file, never
-          code, so installing one is as safe as opening a text file.</p>
+        <h1>Pincéis feitos por artistas, <span class="accent">gratuitos para todos.</span></h1>
+        <p class="lede">Pincéis de escultura para o SculptForge, compartilhados por quem os criou e dedicados ao domínio público (CC0): use em projetos pessoais e comerciais. Um pincel é um pequeno arquivo de dados, nunca código, então instalar um é tão seguro quanto abrir um arquivo de texto.</p>
         <div class="ctas">
-          <a class="btn primary" href="#gallery" lang="en">Browse brushes</a>
-          <a class="btn" href="#packs" lang="en">Built-in packs</a>
-          <a class="btn" href="#requests" lang="en">Most wanted</a>
-          <a class="btn" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush" lang="en">Share yours</a>
+          <a class="btn primary" href="#gallery">Explorar pincéis</a>
+          <a class="btn" href="#packs">Pacotes inclusos</a>
+          <a class="btn" href="#requests">Mais pedidos</a>
+          <a class="btn" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">Compartilhe o seu</a>
         </div>
       </div>
     </section>
 
     <section class="section alt" id="install">
       <div class="wrap">
-        <h2 lang="en">Install a brush</h2>
+        <h2>Instalar um pincel</h2>
         <div class="steps">
           <div class="card">
-            <h3 lang="en">From the app</h3>
-            <p lang="en">In SculptForge open <strong>View &gt; Community brushes</strong>, search or pick a tag, and click
-              <strong>Install</strong>. The brush is checked against the gallery's checksum, added to your library and
-              ready to sculpt with.</p>
+            <h3>Pelo aplicativo</h3>
+            <p>No SculptForge, abra <strong>Exibir &gt; Pincéis da comunidade</strong>, busque ou escolha uma tag e clique em <strong>Instalar</strong>. O pincel tem o checksum verificado com a galeria, vai para a sua biblioteca e já fica pronto para esculpir.</p>
           </div>
           <div class="card">
-            <h3 lang="en">Drag the file</h3>
-            <p lang="en">Download any <code>.sfbrush</code> below and drag it onto the SculptForge window (or use Brush Lab's
-              <em>Load .sfbrush</em>). Studios can share a whole folder of brushes with
-              <code>SCULPTFORGE_BRUSH_PATH</code>.</p>
+            <h3>Arraste o arquivo</h3>
+            <p>Baixe qualquer <code>.sfbrush</code> abaixo e arraste para a janela do SculptForge (ou use <em>Carregar .sfbrush</em> no Brush Lab). Estúdios podem compartilhar uma pasta inteira de pincéis com <code>SCULPTFORGE_BRUSH_PATH</code>.</p>
           </div>
           <div class="card">
-            <h3 lang="en">Make your own</h3>
-            <p lang="en">Describe a brush to the AI brush creator in Brush Lab ("dry cracked mud", "a palette knife that drags
-              clay"), tune the recipe, then <a href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">share
-              it</a> so everyone can use it.</p>
+            <h3>Crie o seu</h3>
+            <p>Descreva um pincel para o criador de pincéis com IA no Brush Lab ("lama seca rachada", "uma espátula que arrasta argila"), ajuste a receita e depois <a href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">compartilhe</a> para que todos possam usar.</p>
           </div>
         </div>
       </div>
@@ -138,12 +131,12 @@
     <section class="section" id="gallery">
       <div class="wrap">
         <div class="gallery-head">
-          <h2 lang="en">The gallery</h2>
-          <p class="fine" id="gallery-count" lang="en"><!-- brushes:count -->21 brushes<!-- /brushes:count --></p>
+          <h2>A galeria</h2>
+          <p class="fine" id="gallery-count"><!-- brushes:count -->21 pincéis<!-- /brushes:count --></p>
         </div>
         <div class="filters" hidden>
-          <input type="search" id="brush-search" placeholder="Search brushes (scales, skin, stone...)" aria-label="Search brushes">
-          <div class="tags" id="brush-tags" role="group" aria-label="Filter by tag"></div>
+          <input type="search" id="brush-search" placeholder="Buscar pincéis (escamas, pele, pedra...)" aria-label="Buscar pincéis">
+          <div class="tags" id="brush-tags" role="group" aria-label="Filtrar por tag"></div>
         </div>
         <div class="brush-grid" id="brush-grid">
 <!-- brushes:start (generated by tools/brush-gallery/sync_website.py) -->
@@ -170,145 +163,143 @@
           <article class="brush" data-tags="skin fabric crease" lang="en"><img src="../gallery/previews/wrinkle.png" alt="Wrinkle brush preview" width="512" height="384" loading="lazy"><div class="brush-body"><h3>Wrinkle</h3><p class="by">by SculptForge</p><p class="desc">Fine, sharp creases for skin folds and fabric wrinkles.</p><p class="brush-tags"><span>skin</span><span>fabric</span><span>crease</span></p><a class="btn small" href="../gallery/brushes/wrinkle.sfbrush" download="wrinkle.sfbrush" title="Download the .sfbrush file">Download</a></div></article>
 <!-- brushes:end -->
         </div>
-        <p class="empty" id="brush-empty" hidden lang="en">No brushes match your search.</p>
+        <p class="empty" id="brush-empty" hidden>Nenhum pincel corresponde à sua busca.</p>
       </div>
     </section>
 
     <section class="section alt" id="packs">
       <div class="wrap">
         <div class="gallery-head">
-          <h2 lang="en">Built-in brush packs</h2>
-          <p class="fine" lang="en"><!-- packs:count -->87 brushes in 8 packs<!-- /packs:count --></p>
+          <h2>Pacotes de pincéis inclusos</h2>
+          <p class="fine"><!-- packs:count -->87 pincéis em 8 pacotes<!-- /packs:count --></p>
         </div>
-        <p class="section-lede" lang="en">These ship with SculptForge, nothing to install. Open <strong>Sculpt &gt; Brush</strong>
-          and pick one, or choose <strong>Sort: Pack</strong> to see them grouped like this. A pack brush brings its
-          own alpha the first time you use it. More in the guide: <a href="../guide/brush-packs.html">Brush packs</a>.</p>
+        <p class="section-lede">Eles já vêm com o SculptForge, sem precisar instalar nada. Abra <strong>Esculpir &gt; Pincel</strong> e escolha um, ou selecione <strong>Ordenar: Pacote</strong> para vê-los agrupados assim. Cada pincel de pacote traz seu próprio alpha na primeira vez que você o usa. Mais no guia: <a href="../guide/brush-packs.html">Pacotes de pincéis</a>.</p>
         <!-- packs:start -->
         <div class="pack" id="pack-clay-form">
-          <div class="pack-head"><h3 lang="en">Clay &amp; Form</h3><p lang="en">Block in, build up and refine big forms: clay strokes, planes, and smooth blends. <a href="../guide/brush-packs.html#clay--form">In the guide</a></p></div>
+          <div class="pack-head"><h3>Argila e Forma</h3><p>Bloqueie, construa e refine grandes formas: traços de argila, planos e transições suaves. <a href="../guide/brush-packs.html#clay--form">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/block-former.webp" alt="Block Former brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Block Former</h4><p lang="en">Big, flat-topped clay strokes that stack fast, for blocking in primary forms.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/clay-drag.webp" alt="Clay Drag brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Drag</h4><p lang="en">Smears soft clay along the stroke like a thumb pushing it, for blending transitions.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/clay-strip.webp" alt="Clay Strip brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Strip</h4><p lang="en">Narrow, crisp strips of clay with a hard edge, for muscle fibres and planes.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/edge-definer.webp" alt="Edge Definer brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Definer</h4><p lang="en">Pinches a crisp edge into the surface where two planes meet.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/form-smoother.webp" alt="Form Smoother brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Form Smoother</h4><p lang="en">Relaxes lumps while keeping the big shape, for a clean pass after blocking.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/level-out.webp" alt="Level Out brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Level Out</h4><p lang="en">Presses hills and valleys onto one plane and softens the result, to calm busy areas.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/plane-cutter.webp" alt="Plane Cutter brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plane Cutter</h4><p lang="en">Shaves the surface down to flat planes, for stylised forms and stone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/soft-clay.webp" alt="Soft Clay brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Soft Clay</h4><p lang="en">Gentle round clay that builds in thin layers and blends into the surface.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/swell.webp" alt="Swell brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Swell</h4><p lang="en">Puffs the surface out along its own normals, for cheeks, bellies and soft volumes.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/volume-fill.webp" alt="Volume Fill brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Volume Fill</h4><p lang="en">Fills low areas up to the stroke&#x27;s plane and leaves the high points alone.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/block-former.webp" alt="Block Former brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Block Former</h4><p>Traços largos de argila com topo plano que empilham rápido, para bloquear formas primárias.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/clay-drag.webp" alt="Clay Drag brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Drag</h4><p>Espalha argila macia ao longo do traço como um polegar empurrando o material, para suavizar transições.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/clay-strip.webp" alt="Clay Strip brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Clay Strip</h4><p>Tiras estreitas e definidas de argila com borda dura, para fibras musculares e planos.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/edge-definer.webp" alt="Edge Definer brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Definer</h4><p>Belisca uma aresta nítida na superfície onde dois planos se encontram.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/form-smoother.webp" alt="Form Smoother brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Form Smoother</h4><p>Suaviza irregularidades mantendo o volume geral, para uma passada limpa depois da blocagem.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/level-out.webp" alt="Level Out brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Level Out</h4><p>Achata elevações e vales em um único plano e suaviza o resultado, para acalmar áreas carregadas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/plane-cutter.webp" alt="Plane Cutter brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plane Cutter</h4><p>Raspa a superfície em planos retos, para formas estilizadas e pedra.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/soft-clay.webp" alt="Soft Clay brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Soft Clay</h4><p>Argila arredondada e suave que acumula em camadas finas e se integra à superfície.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/swell.webp" alt="Swell brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Swell</h4><p>Infla a superfície ao longo das próprias normais, para bochechas, barrigas e volumes macios.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/volume-fill.webp" alt="Volume Fill brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Volume Fill</h4><p>Preenche áreas baixas até o plano do traço e deixa os pontos altos intactos.</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-hard-surface">
-          <div class="pack-head"><h3 lang="en">Hard Surface</h3><p lang="en">Crisp planes, panel lines, bevels, rivets and bolts for props, armour and machines. <a href="../guide/brush-packs.html#hard-surface">In the guide</a></p></div>
+          <div class="pack-head"><h3>Hard Surface</h3><p>Planos nítidos, linhas de painel, chanfros, rebites e parafusos para props, armaduras e máquinas. <a href="../guide/brush-packs.html#hard-surface">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/bevel-scrape.webp" alt="Bevel Scrape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bevel Scrape</h4><p lang="en">Scrapes high points into a bevel along an edge, for chamfers.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/bolt-head.webp" alt="Bolt Head brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bolt Head</h4><p lang="en">Stamps a hexagonal bolt on a washer; space the dabs out or click once.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/crisp-flatten.webp" alt="Crisp Flatten brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crisp Flatten</h4><p lang="en">Flattens to the plane the stroke starts on with a clean, sharp edge, for hard planes and bevels.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/flat-plane.webp" alt="Flat Plane brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flat Plane</h4><p lang="en">Presses a perfectly flat face with a hard edge, for machined surfaces.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/grid-studs.webp" alt="Grid Studs brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grid Studs</h4><p lang="en">An even grid of small studs, for grip textures and tread plates.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hard-cut.webp" alt="Hard Cut brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hard Cut</h4><p lang="en">Cuts the surface flat below the stroke, for sharp silhouettes and clean cuts.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hex-armour.webp" alt="Hex Armour brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hex Armour</h4><p lang="en">Raises a honeycomb of hexagonal plates, for sci-fi armour and shells.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/panel-groove.webp" alt="Panel Groove brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Panel Groove</h4><p lang="en">Cuts a clean, narrow groove for panel gaps and seams.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/raised-plate.webp" alt="Raised Plate brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Plate</h4><p lang="en">Builds a flat, square-edged plate on the surface, for armour and hull panels.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/rivet-row.webp" alt="Rivet Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rivet Row</h4><p lang="en">Stamps rows of round rivet heads along the stroke.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/vent-slots.webp" alt="Vent Slots brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vent Slots</h4><p lang="en">Cuts parallel slots like a vent grille; drag across the slots.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/bevel-scrape.webp" alt="Bevel Scrape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bevel Scrape</h4><p>Raspa pontos altos formando um chanfro ao longo de uma aresta.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/bolt-head.webp" alt="Bolt Head brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bolt Head</h4><p>Carimba um parafuso hexagonal sobre uma arruela; espace os toques ou clique uma vez.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/crisp-flatten.webp" alt="Crisp Flatten brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crisp Flatten</h4><p>Achata para o plano onde o traço começa com borda limpa e nítida, para planos duros e chanfros.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/flat-plane.webp" alt="Flat Plane brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flat Plane</h4><p>Pressiona uma face perfeitamente plana com borda dura, para superfícies usinadas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/grid-studs.webp" alt="Grid Studs brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grid Studs</h4><p>Uma grade uniforme de pequenos pinos, para texturas de empunhadura e chapas antiderrapantes.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hard-cut.webp" alt="Hard Cut brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hard Cut</h4><p>Corta a superfície reta abaixo do traço, para silhuetas nítidas e cortes limpos.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hex-armour.webp" alt="Hex Armour brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hex Armour</h4><p>Eleva uma colmeia de placas hexagonais, para armaduras sci-fi e carapaças.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/panel-groove.webp" alt="Panel Groove brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Panel Groove</h4><p>Corta um sulco limpo e estreito para vãos de painel e emendas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/raised-plate.webp" alt="Raised Plate brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Plate</h4><p>Constrói uma placa chata de bordas quadradas na superfície, para armaduras e painéis de casco.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/rivet-row.webp" alt="Rivet Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rivet Row</h4><p>Carimba fileiras de cabeças de rebite arredondadas ao longo do traço.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/vent-slots.webp" alt="Vent Slots brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vent Slots</h4><p>Corta fendas paralelas como uma grade de ventilação; arraste atravessando as fendas.</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-organic-skin">
-          <div class="pack-head"><h3 lang="en">Organic &amp; Skin</h3><p lang="en">Pores, wrinkles, folds, veins and scales for creatures and portraits. <a href="../guide/brush-packs.html#organic--skin">In the guide</a></p></div>
+          <div class="pack-head"><h3>Orgânico e Pele</h3><p>Poros, rugas, dobras, veias e escamas para criaturas e retratos. <a href="../guide/brush-packs.html#organic--skin">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/crease-line.webp" alt="Crease Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crease Line</h4><p lang="en">A sharp, deep crease with pinched sides, for eyelids, lips and nasal folds.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/crows-feet.webp" alt="Crow&#x27;s Feet brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crow&#x27;s Feet</h4><p lang="en">Fine fanned wrinkle lines, for eye corners and knuckles.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/deep-pores.webp" alt="Deep Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Pores</h4><p lang="en">Bigger, deeper pores for noses, cheeks and rough skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/fine-pores.webp" alt="Fine Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fine Pores</h4><p lang="en">Small, evenly scattered pores for faces and close-ups.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/flesh-pinch.webp" alt="Flesh Pinch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flesh Pinch</h4><p lang="en">Pulls soft flesh together into a ridge, for lips, knuckles and wrinkles that bunch.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/leather-hide.webp" alt="Leather Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Leather Hide</h4><p lang="en">Pebbled grain with fine creases, for leather, elephant and rhino skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/muscle-fibre.webp" alt="Muscle Fibre brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Muscle Fibre</h4><p lang="en">Long soft ridges along the stroke, for muscle striation and sinew.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/reptile-scales.webp" alt="Reptile Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Reptile Scales</h4><p lang="en">Overlapping rows of rounded scales, for lizards, dragons and fish.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-fold.webp" alt="Skin Fold brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fold</h4><p lang="en">Soft rolls of heavy skin, for necks, bellies and brows.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/vein.webp" alt="Vein brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vein</h4><p lang="en">Raises thin, soft-edged veins along the stroke.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/crease-line.webp" alt="Crease Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crease Line</h4><p>Um vinco profundo e agudo com laterais pinçadas, para pálpebras, lábios e sulcos nasolabiais.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/crows-feet.webp" alt="Crow&#x27;s Feet brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Crow&#x27;s Feet</h4><p>Linhas finas de rugas em leque, para cantos dos olhos e articulações dos dedos.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/deep-pores.webp" alt="Deep Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Pores</h4><p>Poros maiores e mais profundos para narizes, bochechas e pele áspera.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/fine-pores.webp" alt="Fine Pores brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fine Pores</h4><p>Poros pequenos e distribuídos de forma uniforme para rostos e closes.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/flesh-pinch.webp" alt="Flesh Pinch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Flesh Pinch</h4><p>Puxa a carne macia formando uma crista, para lábios, nós dos dedos e rugas que se acumulam.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/leather-hide.webp" alt="Leather Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Leather Hide</h4><p>Granulação irregular com vincos finos, para couro e pele de elefante e rinoceronte.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/muscle-fibre.webp" alt="Muscle Fibre brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Muscle Fibre</h4><p>Cristas longas e suaves ao longo do traço, para estrias musculares e tendões.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/reptile-scales.webp" alt="Reptile Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Reptile Scales</h4><p>Fileiras sobrepostas de escamas arredondadas, para lagartos, dragões e peixes.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-fold.webp" alt="Skin Fold brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fold</h4><p>Dobras macias de pele pesada, para pescoços, barrigas e sobrancelhas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/vein.webp" alt="Vein brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Vein</h4><p>Eleva veias finas de bordas suaves ao longo do traço.</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-cloth-folds">
-          <div class="pack-head"><h3 lang="en">Cloth &amp; Folds</h3><p lang="en">Folds, seams, stitches, weave and knit for clothing and soft goods. <a href="../guide/brush-packs.html#cloth--folds">In the guide</a></p></div>
+          <div class="pack-head"><h3>Tecido e Dobras</h3><p>Dobras, costuras, pontos, tramas e tricô para roupas e materiais macios. <a href="../guide/brush-packs.html#cloth--folds">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/cloth-drape.webp" alt="Cloth Drape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cloth Drape</h4><p lang="en">Drags the surface along the stroke so folds flow and hang, for drapery.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/fold-ridge.webp" alt="Fold Ridge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Ridge</h4><p lang="en">Raises a rounded fold of cloth with soft sides.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/fold-valley.webp" alt="Fold Valley brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Valley</h4><p lang="en">Carves the soft valley between two folds.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hem-edge.webp" alt="Hem Edge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hem Edge</h4><p lang="en">A flat, square-edged band along the stroke, for hems, cuffs and straps.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/knitted-wool.webp" alt="Knitted Wool brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knitted Wool</h4><p lang="en">Rows of V-shaped loops, for jumpers, scarves and chunky knits.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/padded-quilt.webp" alt="Padded Quilt brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Padded Quilt</h4><p lang="en">Puffs soft panels up between the stroke&#x27;s edges, for quilting and padding.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/seam-stitch.webp" alt="Seam Stitch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Seam Stitch</h4><p lang="en">A sewn seam with cross stitches; drag along the seam.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/tension-crease.webp" alt="Tension Crease brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Tension Crease</h4><p lang="en">A sharp crease where cloth pulls tight, for armpits, elbows and seams under strain.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/woven-cloth.webp" alt="Woven Cloth brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Woven Cloth</h4><p lang="en">Threads woven over and under, for canvas, denim and sacking.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/wrinkle-bunch.webp" alt="Wrinkle Bunch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wrinkle Bunch</h4><p lang="en">Small compressed wrinkles where cloth gathers, at waists and wrists.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/cloth-drape.webp" alt="Cloth Drape brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cloth Drape</h4><p>Arrasta a superfície ao longo do traço para as dobras fluírem e caírem, para drapeados.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/fold-ridge.webp" alt="Fold Ridge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Ridge</h4><p>Eleva uma dobra arredondada de tecido com laterais macias.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/fold-valley.webp" alt="Fold Valley brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Fold Valley</h4><p>Escava o vale suave entre duas dobras.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hem-edge.webp" alt="Hem Edge brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hem Edge</h4><p>Uma faixa plana de bordas retas ao longo do traço, para barras, punhos e alças.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/knitted-wool.webp" alt="Knitted Wool brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knitted Wool</h4><p>Fileiras de pontos em V, para suéteres, cachecóis e tricôs grossos.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/padded-quilt.webp" alt="Padded Quilt brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Padded Quilt</h4><p>Estufa painéis macios entre as bordas do traço, para matelassê e acolchoados.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/seam-stitch.webp" alt="Seam Stitch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Seam Stitch</h4><p>Uma costura com pontos cruzados; arraste ao longo da costura.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/tension-crease.webp" alt="Tension Crease brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Tension Crease</h4><p>Um vinco agudo onde o tecido estica, para axilas, cotovelos e costuras sob tensão.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/woven-cloth.webp" alt="Woven Cloth brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Woven Cloth</h4><p>Fios trançados por cima e por baixo, para lona, jeans e aniagem.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/wrinkle-bunch.webp" alt="Wrinkle Bunch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wrinkle Bunch</h4><p>Pequenas rugas comprimidas onde o tecido franze, em cinturas e punhos.</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-damage-wear">
-          <div class="pack-head"><h3 lang="en">Damage &amp; Wear</h3><p lang="en">Cracks, chips, dents, scratches and erosion for weathered stone, wood and metal. <a href="../guide/brush-packs.html#damage--wear">In the guide</a></p></div>
+          <div class="pack-head"><h3>Dano e Desgaste</h3><p>Rachaduras, lascas, amassados, arranhões e erosão para pedra, madeira e metal desgastados. <a href="../guide/brush-packs.html#damage--wear">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/cobbles.webp" alt="Cobbles brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cobbles</h4><p lang="en">Packed rounded stones with grooves between, for paths and old walls.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/deep-fissure.webp" alt="Deep Fissure brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Fissure</h4><p lang="en">One deep, jagged split, for broken rock and ice.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/dents.webp" alt="Dents brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dents</h4><p lang="en">Soft, scattered dents, for beaten metal and hammered surfaces.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/dry-cracks.webp" alt="Dry Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dry Cracks</h4><p lang="en">A web of thin cracks, for dry earth, old paint and stone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/edge-chips.webp" alt="Edge Chips brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Chips</h4><p lang="en">Knocks angular chips out of edges only; flat areas stay whole.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/eroded-stone.webp" alt="Eroded Stone brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Eroded Stone</h4><p lang="en">Breaks the surface up with noise, for weathered rock and sandstone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/rock-layers.webp" alt="Rock Layers brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rock Layers</h4><p lang="en">Stepped, broken strata, for cliffs and layered stone.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scratches.webp" alt="Scratches brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scratches</h4><p lang="en">Thin, sharp scratches along the stroke, for scuffed metal and wood.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/wood-grain.webp" alt="Wood Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Grain</h4><p lang="en">Rough furrows and ridges, for bark and weathered planks; drag along the grain.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/worn-edges.webp" alt="Worn Edges brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Worn Edges</h4><p lang="en">Softens and rounds only the sharp ridges, as years of handling do.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/cobbles.webp" alt="Cobbles brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Cobbles</h4><p>Pedras arredondadas bem juntas com sulcos entre elas, para caminhos e muros antigos.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/deep-fissure.webp" alt="Deep Fissure brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Deep Fissure</h4><p>Uma fenda profunda e irregular, para rocha quebrada e gelo.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dents.webp" alt="Dents brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dents</h4><p>Amassados suaves e espalhados, para metal batido e superfícies marteladas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dry-cracks.webp" alt="Dry Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dry Cracks</h4><p>Uma teia de rachaduras finas, para terra seca, tinta velha e pedra.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/edge-chips.webp" alt="Edge Chips brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Edge Chips</h4><p>Arranca lascas angulares só nas arestas; áreas planas ficam intactas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/eroded-stone.webp" alt="Eroded Stone brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Eroded Stone</h4><p>Quebra a superfície com ruído, para rocha desgastada e arenito.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/rock-layers.webp" alt="Rock Layers brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rock Layers</h4><p>Estratos quebrados em degraus, para penhascos e pedra em camadas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scratches.webp" alt="Scratches brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scratches</h4><p>Arranhões finos e nítidos ao longo do traço, para metal e madeira riscados.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/wood-grain.webp" alt="Wood Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Grain</h4><p>Sulcos e cristas ásperas, para casca de árvore e tábuas desgastadas; arraste seguindo os veios.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/worn-edges.webp" alt="Worn Edges brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Worn Edges</h4><p>Suaviza e arredonda apenas as cristas vivas, como anos de manuseio fazem.</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-ornament">
-          <div class="pack-head"><h3 lang="en">Ornament</h3><p lang="en">Beads, ropes, filigree, studs and carved patterns for jewellery, trims and decoration. <a href="../guide/brush-packs.html#ornament">In the guide</a></p></div>
+          <div class="pack-head"><h3>Ornamentos</h3><p>Contas, cordas, filigrana, tachas e padrões entalhados para joias, acabamentos e decoração. <a href="../guide/brush-packs.html#ornament">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/bead-chain.webp" alt="Bead Chain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bead Chain</h4><p lang="en">A row of round beads along the stroke, for jewellery and trims.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/dot-texture.webp" alt="Dot Texture brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dot Texture</h4><p lang="en">Fine even dots, for stippling, punched leather and decorative fields.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/engrave.webp" alt="Engrave brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Engrave</h4><p lang="en">Cuts a fine, crisp line, for engraving, runes and lettering.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/filigree-line.webp" alt="Filigree Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Filigree Line</h4><p lang="en">A thin, raised wire line, for filigree and engraved borders.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/gem-setting.webp" alt="Gem Setting brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Gem Setting</h4><p lang="en">A raised round setting with a crisp rim, for cabochons and gem seats.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/raised-band.webp" alt="Raised Band brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Band</h4><p lang="en">A flat, raised band with clean edges, for bezels, rims and mouldings.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/rope-twist.webp" alt="Rope Twist brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rope Twist</h4><p lang="en">A twisted rope or cord, for borders and rigging.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scale-mail.webp" alt="Scale Mail brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scale Mail</h4><p lang="en">Rows of small scales, for armour, roof tiles and feathers.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scroll-relief.webp" alt="Scroll Relief brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scroll Relief</h4><p lang="en">Soft, rounded relief that builds up slowly, for carved scrolls and leaves.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/stud-row.webp" alt="Stud Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Stud Row</h4><p lang="en">Rounded studs spaced along the stroke, for belts, doors and armour trims.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/bead-chain.webp" alt="Bead Chain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Bead Chain</h4><p>Uma fileira de contas redondas ao longo do traço, para joias e acabamentos.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dot-texture.webp" alt="Dot Texture brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dot Texture</h4><p>Pontos finos e regulares, para pontilhado, couro perfurado e áreas decorativas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/engrave.webp" alt="Engrave brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Engrave</h4><p>Corta uma linha fina e precisa, para gravações, runas e letreiros.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/filigree-line.webp" alt="Filigree Line brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Filigree Line</h4><p>Uma linha fina de fio em relevo, para filigrana e bordas gravadas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/gem-setting.webp" alt="Gem Setting brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Gem Setting</h4><p>Uma base redonda em relevo com aro nítido, para cabochões e engastes de gemas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/raised-band.webp" alt="Raised Band brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Band</h4><p>Uma faixa plana em relevo com bordas limpas, para engastes, aros e molduras.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/rope-twist.webp" alt="Rope Twist brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Rope Twist</h4><p>Uma corda ou cordão torcido, para bordas e cordoalhas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scale-mail.webp" alt="Scale Mail brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scale Mail</h4><p>Fileiras de pequenas escamas, para armaduras, telhas e penas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scroll-relief.webp" alt="Scroll Relief brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scroll Relief</h4><p>Relevo macio e arredondado que se acumula aos poucos, para arabescos e folhas entalhadas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/stud-row.webp" alt="Stud Row brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Stud Row</h4><p>Tachas arredondadas espaçadas ao longo do traço, para cintos, portas e detalhes de armadura.</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-wood">
-          <div class="pack-head"><h3 lang="en">Wood</h3><p lang="en">Weathered grain, splinters, cracks, knots, end-grain rings and plank seams for old timber. <a href="../guide/brush-packs.html#wood">In the guide</a></p></div>
+          <div class="pack-head"><h3>Madeira</h3><p>Veios desgastados, farpas, rachaduras, nós, anéis de topo e juntas de tábuas para madeira velha. <a href="../guide/brush-packs.html#wood">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/board-gap.webp" alt="Board Gap brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Board Gap</h4><p lang="en">A clean, narrow gap between two boards with softened edges.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/check-split.webp" alt="Check Split brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Check Split</h4><p lang="en">One deep, pinched split along the stroke, for dried beams.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/end-rings.webp" alt="End Rings brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">End Rings</h4><p lang="en">Stamps the rings and radial checks of a sawn log end; click once.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/grain-cracks.webp" alt="Grain Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grain Cracks</h4><p lang="en">Narrow forked splits that run along the grain, for dried and checked timber.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/knot.webp" alt="Knot brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knot</h4><p lang="en">Stamps a round knot with the grain bending around it; click once.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/plank-seams.webp" alt="Plank Seams brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plank Seams</h4><p lang="en">Two boards meeting at a seam with grain and nail dimples, for floors and doors; drag along the seam.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/raised-grain.webp" alt="Raised Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Grain</h4><p lang="en">Hard late-wood lines standing proud of the surface, as on sandblasted or driftwood boards.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/splinters.webp" alt="Splinters brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Splinters</h4><p lang="en">A fan of sharp, torn splinters standing up from the surface, for broken planks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/weathered-planks.webp" alt="Weathered Planks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Weathered Planks</h4><p lang="en">Long worn grain lines with the soft wood eaten away between, for old boards; drag along the grain.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/wood-chaff.webp" alt="Wood Chaff brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Chaff</h4><p lang="en">Scattered shavings and chips of torn fibre, for splintered ends and chopped wood.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/board-gap.webp" alt="Board Gap brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Board Gap</h4><p>Um vão limpo e estreito entre duas tábuas com bordas suavizadas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/check-split.webp" alt="Check Split brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Check Split</h4><p>Uma fenda profunda e pinçada ao longo do traço, para vigas ressecadas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/end-rings.webp" alt="End Rings brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">End Rings</h4><p>Carimba os anéis e rachaduras radiais da ponta de uma tora serrada; clique uma vez.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/grain-cracks.webp" alt="Grain Cracks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Grain Cracks</h4><p>Fendas estreitas e ramificadas que correm ao longo dos veios, para madeira seca e rachada.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/knot.webp" alt="Knot brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Knot</h4><p>Carimba um nó redondo com os veios contornando-o; clique uma vez.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/plank-seams.webp" alt="Plank Seams brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Plank Seams</h4><p>Duas tábuas se encontrando em uma junta com veios e marcas de prego, para pisos e portas; arraste ao longo da junta.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/raised-grain.webp" alt="Raised Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Raised Grain</h4><p>Linhas duras de madeira tardia saltando da superfície, como em tábuas jateadas ou madeira de deriva.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/splinters.webp" alt="Splinters brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Splinters</h4><p>Um leque de farpas pontudas e rasgadas se erguendo da superfície, para tábuas quebradas.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/weathered-planks.webp" alt="Weathered Planks brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Weathered Planks</h4><p>Longas linhas de veios desgastados com a madeira macia corroída no meio, para tábuas velhas; arraste seguindo os veios.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/wood-chaff.webp" alt="Wood Chaff brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Wood Chaff</h4><p>Lascas e cavacos espalhados de fibra rasgada, para pontas lascadas e madeira cortada.</p></div></li>
           </ul>
         </div>
         <div class="pack" id="pack-creature-skin">
-          <div class="pack-head"><h3 lang="en">Creature Skin</h3><p lang="en">High-resolution hide wrinkles, scales, skin and nose pores and fine skin, for close-up creature detail. <a href="../guide/brush-packs.html#creature-skin">In the guide</a></p></div>
+          <div class="pack-head"><h3>Pele de Criatura</h3><p>Rugas de couro em alta resolução, escamas, poros de pele e nariz e pele fina, para detalhes de criaturas em close. <a href="../guide/brush-packs.html#creature-skin">No guia</a></p></div>
           <ul class="pack-grid">
-            <li class="pack-brush"><img src="../img/brush-packs/dinosaur-hide.webp" alt="Dinosaur Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dinosaur Hide</h4><p lang="en">Pebbled hide with feature scales and wandering folds, for dinosaurs and beasts.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/elephant-hide.webp" alt="Elephant Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Elephant Hide</h4><p lang="en">Thick hide with a deep net of creases, for elephants, rhinos and old skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/hide-folds.webp" alt="Hide Folds brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hide Folds</h4><p lang="en">Rings of heavy folds across the stroke, for trunks, necks and joints; drag along the limb.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-dense.webp" alt="Nose Pores Dense brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Dense</h4><p lang="en">Close-packed round pores, for the tip and wings of the nose.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-furrowed.webp" alt="Nose Pores Furrowed brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Furrowed</h4><p lang="en">Pores joined by fine furrows, for weathered noses and cheeks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-open.webp" alt="Nose Pores Open brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Open</h4><p lang="en">Large, deep pores with small ones between, for the nose and chin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/overlap-scales.webp" alt="Overlap Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Overlap Scales</h4><p lang="en">Rounded overlapping scales with growth rings, for fish and dragons; draw head to tail.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pebble-scales.webp" alt="Pebble Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pebble Scales</h4><p lang="en">Small domed scales with larger rosettes, for lizards, geckos and crocodile flanks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pores-clustered.webp" alt="Pores Clustered brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Clustered</h4><p lang="en">Pores of two sizes gathered in patches, for natural, uneven skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pores-fine.webp" alt="Pores Fine brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Fine</h4><p lang="en">Dense, tiny pores over fine skin texture, for cheeks and close-ups.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/pores-stretched.webp" alt="Pores Stretched brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Stretched</h4><p lang="en">Pores drawn out across the stroke with stretch lines, for foreheads and necks.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/scute-plates.webp" alt="Scute Plates brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scute Plates</h4><p lang="en">Rows of square keeled plates, for crocodile backs and armoured tails; drag along the spine.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-crosshatch.webp" alt="Skin Crosshatch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Crosshatch</h4><p lang="en">Fine furrows crossing in a diamond net, for the backs of hands and aged skin.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-fine-lines.webp" alt="Skin Fine Lines brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fine Lines</h4><p lang="en">Fine wrinkle lines across the stroke that break and merge, for eye corners and knuckles.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/skin-micro-grain.webp" alt="Skin Micro Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Micro Grain</h4><p lang="en">A soft stipple of tiny bumps, the last pass of skin texture.</p></div></li>
-            <li class="pack-brush"><img src="../img/brush-packs/snake-skin.webp" alt="Snake Skin brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Snake Skin</h4><p lang="en">Keeled diamond scales in overlapping rows; draw from head to tail.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/dinosaur-hide.webp" alt="Dinosaur Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Dinosaur Hide</h4><p>Couro granulado com escamas maiores e dobras sinuosas, para dinossauros e feras.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/elephant-hide.webp" alt="Elephant Hide brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Elephant Hide</h4><p>Couro espesso com uma rede profunda de vincos, para elefantes, rinocerontes e pele envelhecida.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/hide-folds.webp" alt="Hide Folds brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Hide Folds</h4><p>Anéis de dobras pesadas atravessando o traço, para trombas, pescoços e articulações; arraste ao longo do membro.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-dense.webp" alt="Nose Pores Dense brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Dense</h4><p>Poros redondos bem juntos, para a ponta e as abas do nariz.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-furrowed.webp" alt="Nose Pores Furrowed brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Furrowed</h4><p>Poros ligados por sulcos finos, para narizes e bochechas marcados pelo tempo.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/nose-pores-open.webp" alt="Nose Pores Open brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Nose Pores Open</h4><p>Poros grandes e profundos com outros menores entre eles, para o nariz e o queixo.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/overlap-scales.webp" alt="Overlap Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Overlap Scales</h4><p>Escamas arredondadas sobrepostas com anéis de crescimento, para peixes e dragões; desenhe da cabeça à cauda.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pebble-scales.webp" alt="Pebble Scales brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pebble Scales</h4><p>Pequenas escamas abauladas com rosetas maiores, para lagartos, lagartixas e flancos de crocodilo.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pores-clustered.webp" alt="Pores Clustered brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Clustered</h4><p>Poros de dois tamanhos agrupados em manchas, para pele natural e irregular.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pores-fine.webp" alt="Pores Fine brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Fine</h4><p>Poros minúsculos e densos sobre textura fina de pele, para bochechas e closes.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/pores-stretched.webp" alt="Pores Stretched brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Pores Stretched</h4><p>Poros alongados atravessando o traço com linhas de estiramento, para testas e pescoços.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/scute-plates.webp" alt="Scute Plates brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Scute Plates</h4><p>Fileiras de placas quadradas com quilha, para dorsos de crocodilo e caudas encouraçadas; arraste ao longo da espinha.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-crosshatch.webp" alt="Skin Crosshatch brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Crosshatch</h4><p>Sulcos finos cruzando-se em rede de losangos, para o dorso das mãos e pele envelhecida.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-fine-lines.webp" alt="Skin Fine Lines brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Fine Lines</h4><p>Linhas finas de rugas atravessando o traço que se quebram e se juntam, para cantos dos olhos e nós dos dedos.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/skin-micro-grain.webp" alt="Skin Micro Grain brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Skin Micro Grain</h4><p>Um pontilhado suave de pequenas saliências, a última passada de textura de pele.</p></div></li>
+            <li class="pack-brush"><img src="../img/brush-packs/snake-skin.webp" alt="Snake Skin brush preview" width="96" height="96" loading="lazy" lang="en"><div><h4 lang="en">Snake Skin</h4><p>Escamas em losango com quilha em fileiras sobrepostas; desenhe da cabeça à cauda.</p></div></li>
           </ul>
         </div>
         <!-- packs:end -->
@@ -318,22 +309,19 @@
     <section class="section" id="share">
       <div class="wrap two-col">
         <div>
-          <h2 lang="en">Share your brush</h2>
-          <p class="section-lede" lang="en">The gallery is a GitHub repository. Add your <code>.sfbrush</code> and a preview
-            image in a pull request; a check loads your brush in SculptForge and tells you if anything needs fixing.
-            Once merged, it shows up in everyone's Community brushes window.</p>
+          <h2>Compartilhe seu pincel</h2>
+          <p class="section-lede">A galeria é um repositório no GitHub. Adicione seu <code>.sfbrush</code> e uma imagem de prévia em um pull request; uma verificação carrega seu pincel no SculptForge e avisa se algo precisa de ajuste. Assim que for mesclado, ele aparece na janela Pincéis da comunidade de todo mundo.</p>
           <div class="ctas">
-            <a class="btn primary" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush" lang="en">How to share</a>
-            <a class="btn" href="https://github.com/islandmed/SculptForge/blob/main/docs/brushes.md" lang="en">Brush guide</a>
+            <a class="btn primary" href="https://github.com/islandmed/sculptforge-brushes#share-your-brush">Como compartilhar</a>
+            <a class="btn" href="https://github.com/islandmed/SculptForge/blob/main/docs/brushes.md">Guia de pincéis</a>
           </div>
         </div>
         <div>
           <ul class="checks">
-            <li lang="en"><strong>Data only.</strong> Brushes are recipe parameters, never scripts or code.</li>
-            <li lang="en"><strong>Your own work, shared as CC0</strong>, so anyone can use it anywhere.</li>
-            <li lang="en"><strong>Matching previews.</strong> <code>render_previews.py</code> sculpts the same sphere for every
-              brush, so the gallery reads as one set.</li>
-            <li lang="en"><strong>Checked downloads.</strong> The app verifies each brush's SHA-256 before installing it.</li>
+            <li><strong>Apenas dados.</strong> Pincéis são parâmetros de receita, nunca scripts nem código.</li>
+            <li><strong>Seu próprio trabalho, compartilhado como CC0</strong>, para qualquer pessoa usar onde quiser.</li>
+            <li><strong>Prévias padronizadas.</strong> O <code>render_previews.py</code> esculpe a mesma esfera para cada pincel, deixando a galeria com visual unificado.</li>
+            <li><strong>Downloads verificados.</strong> O aplicativo confere o SHA-256 de cada pincel antes de instalá-lo.</li>
           </ul>
         </div>
       </div>
@@ -341,12 +329,10 @@
     <section class="section alt" id="requests">
       <div class="wrap">
         <div class="gallery-head">
-          <h2 lang="en">Most-wanted brushes</h2>
-          <p class="fine" lang="en">Ranked by 👍 votes on our Discord</p>
+          <h2>Pincéis mais pedidos</h2>
+          <p class="fine">Classificados por votos 👍 no nosso Discord</p>
         </div>
-        <p class="section-lede" lang="en">Want a brush that isn't here yet? Start a post in <strong>#ideas</strong> on our
-          <a href="https://discord.gg/gWrYkEmQhH">Discord</a> with the Brushes tag, one brush per post, and vote with 👍
-          on the ones you want. The list updates every 30 minutes.</p>
+        <p class="section-lede">Quer um pincel que ainda não está aqui? Abra uma postagem em <strong>#ideas</strong> no nosso <a href="https://discord.gg/gWrYkEmQhH">Discord</a> com a tag Brushes, um pincel por postagem, e vote com 👍 nos que você quer. A lista atualiza a cada 30 minutos.</p>
 <!-- requests:start (generated from brush-requests.json; do not edit by hand) -->
         <ol class="requests" lang="en">
           <li><a href="https://discord.com/channels/1566592020024266812/1568970781587677346">Big Feature Request: Brush Automasking</a> <span class="shipped">shipped</span><span class="votes" title="4 votes">👍 4</span></li>
@@ -379,15 +365,13 @@
     <div class="wrap footer-grid">
       <div>
         <a class="brand" href="index.html"><img class="brand-wordmark" src="../img/logo-wordmark-dark.svg" width="103" height="24" alt="SculptForge"><img class="brand-cube" src="../img/logo-cube.svg" width="30" height="32" alt="SculptForge"></a>
-        <p class="fine" lang="en">Copyright © 2026 The SculptForge contributors. SculptForge is licensed under the
-          <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 or later</a>; community
-          brushes and their previews are <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
+        <p class="fine">Copyright © 2026 Os colaboradores do SculptForge. O SculptForge é licenciado sob a <a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">GNU GPL v3.0 ou posterior</a>; os pincéis da comunidade e suas prévias estão em <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.</p>
       </div>
       <div class="links">
         <a href="performance/">Desempenho</a>
         <a href="labs/index.html">Labs</a>
-        <a href="https://github.com/islandmed/sculptforge-brushes" lang="en">Gallery repository</a>
-        <a href="../guide/brush-lab.html" lang="en">Brush guide</a>
+        <a href="https://github.com/islandmed/sculptforge-brushes">Repositório da galeria</a>
+        <a href="../guide/brush-lab.html">Guia de pincéis</a>
         <a href="https://github.com/islandmed/SculptForge">Código-fonte</a>
         <a href="https://discord.gg/gWrYkEmQhH">Discord da comunidade</a>
         <a href="community.html">Participe</a>
@@ -401,9 +385,7 @@
         <div class="social" role="group" aria-label="Siga o SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></div>
       </div>
       <!-- i18n-footer:start --><nav class="lang-row" aria-label="Idioma" translate="no"><a href="../brushes.html" data-sf-lang="en" hreflang="en" lang="en">English</a><a href="../de/brushes.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../es/brushes.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../fr/brushes.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../it/brushes.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="brushes.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR" aria-current="true">Português (Brasil)</a><a href="../ja/brushes.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../ko/brushes.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../ru/brushes.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../zh-Hans/brushes.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../zh-Hant/brushes.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
-      <!-- i18n-footer:end --><p class="fine trademarks" lang="en">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses the Inter typeface (SIL Open Font License), self-hosted, and
-        no cookies. Visits and download clicks are counted anonymously with
-        <a href="https://www.goatcounter.com/">GoatCounter</a> (no cookies, no personal data).</p>
+      <!-- i18n-footer:end --><p class="fine trademarks">O SculptForge é um projeto independente. Nomes de produtos são marcas registradas de seus respectivos proprietários. O site usa a fonte Inter (SIL Open Font License), hospedada localmente, e nenhum cookie. Visitas e cliques de download são contados de forma anônima com <a href="https://www.goatcounter.com/">GoatCounter</a> (sem cookies, sem dados pessoais).</p>
     </div>
   </footer>
   <script>
