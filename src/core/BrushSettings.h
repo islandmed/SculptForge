@@ -4,7 +4,8 @@
 // Per-brush settings (#78): each brush keeps its own Size, Intensity, Falloff, Colour intensity, stroke and
 // alpha. Picking another brush remembers the one left and brings back what the picked one had this session (or what
 // Save Brush Settings stored for it, <app data>/brush-settings.json); a brush not used yet takes the current values,
-// so nothing jumps the first time. Reset Brush to Default puts back the shipped values. Pen pressure (#122) and Accumulate are
+// so nothing jumps the first time. Reset Brush to Default puts back the shipped values. The file holds only what
+// differs from the shipped (factory) values, so the rest follows later versions' defaults. Pen pressure (#122) and Accumulate are
 // the exception to "nothing jumps": a brush not used yet starts with its own (grab brushes: Size off; Accumulate on).
 #pragma once
 
@@ -53,6 +54,10 @@ struct BrushToolSettings {
     void clamp();
     Json toJson() const;
     void applyJson(const Json& j); // lenient: missing keys keep their values, values are clamped
+    // toJson()'s keys that differ from `factory`: what is written for a brush. applyJson() on `factory` gives this back.
+    Json changesJson(const BrushToolSettings& factory) const;
+    // Copies in the fields one edit changed (those that differ between `before` and `after`), and no others.
+    void takeChanges(const BrushToolSettings& before, const BrushToolSettings& after);
 };
 
 // The key a brush's settings are kept under: "builtin:<brushName>" or "custom:<recipe name>".
@@ -75,13 +80,22 @@ public:
     void store(const std::string& key, const BrushToolSettings& s);
     // Reset Brush to Default: forgets `key`'s session and saved values; returns the shipped ones.
     BrushToolSettings reset(const std::string& key);
+    // An edit in a built-in brush's settings (Brush Lab, Brush palette): keeps just the fields it changed for `key`
+    // (call save(path) to write the file). False when it changed nothing.
+    bool keepChanges(const std::string& key, const BrushToolSettings& before, const BrushToolSettings& after);
+    // What is kept for `key` differs from the shipped values (the brush's M).
+    bool modified(const std::string& key) const;
+    // Smooth's own Intensity is not its BrushToolSettings::strength (files have long held the sculpt Intensity
+    // there), so it is kept in an entry of its own. reset("builtin:Smooth") forgets it too.
+    void keepSmoothIntensity(float v);
+    bool savedSmoothIntensity(float& out) const;
     // The Vector Displacement brush stamps with DragRect; grab brushes (Move, the Kelvinlet grab / twist / scale,
     // the tendrils) have Pressure > Size off, since a pen's press is nearly weightless (#122).
     static BrushToolSettings shipped(const std::string& key);
     bool hasSaved(const std::string& key) const { return saved_.count(key) != 0; }
     // Used this session or saved: switchBrush brings its own values back (otherwise it takes the current ones).
     bool known(const std::string& key) const { return session_.count(key) != 0 || saved_.count(key) != 0; }
-    size_t savedCount() const { return saved_.size(); }
+    size_t savedCount() const;
 
     Json toJson() const; // the saved settings and shareSizeIntensity (the session's values are not written)
     void applyJson(const Json& j);

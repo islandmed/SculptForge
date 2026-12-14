@@ -28,6 +28,9 @@ bool pickerOpen(); // any picker or size/strength pop-up is showing
 void drawPickers(App& app);
 // The brush grid, reused by the Brush palette.
 void drawBrushGrid(App& app, GridMode mode);
+// The "M" on a built-in brush whose kept settings differ from the factory ones (BrushValuesUi.cpp): a small box with
+// its bottom right corner just inside `corner`.
+void drawModifiedMark(ImDrawList* dl, ImVec2 corner, float scale);
 // The alpha and material grids, reused by the Alpha and Material palettes.
 void drawAlphaGrid(App& app, GridMode mode);
 void drawMaterialGrid(App& app, GridMode mode);

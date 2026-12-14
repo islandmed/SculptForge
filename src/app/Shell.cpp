@@ -16,6 +16,7 @@
 #include "app/Shell.h"
 #include "app/Theme.h"
 #include "app/LookSchemes.h"
+#include "app/Pickers.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 #include "core/LitSphere.h"
@@ -421,6 +422,7 @@ bool drawShelfTile(App& app, const Action& a, ImVec2 size) {
         centredText(dl, app.fontIcons_, q0, q1, theme::u32(on ? theme::accent : theme::text, alpha), a.icon ? a.icon : "?");
     }
     if (on) dl->AddRect(p0, p1, theme::u32(theme::accent), theme::rounding(4.0f * s), 0, 2.0f * s);
+    if (type >= 0 && app.brushModified(BrushType(type))) drawModifiedMark(dl, q1, s); // (BrushValuesUi.cpp)
     // The hotkey digit (1-9, 0) in the corner shows brush shortcuts.
     const std::string key = app.actions().shortcutText(a.id);
     if (key.size() == 1 && caption)
@@ -5134,6 +5136,7 @@ void App::drawBrushTile(const char* id, ImVec2 size) {
         if (recipe) dl->AddText(fontSmall_, fontSmall_ ? fontSmall_->FontSize : 12.0f, ImVec2(a.x + 4 * s, a.y + 3 * s),
                                 theme::u32(theme::accent), ICON_LC_SPARKLE);
     }
+    if (builtinValuesShown() && brushModified(brush_)) drawModifiedMark(dl, b, s);
     if (clicked) openPicker(Picker::Brush, ImVec2(ImGui::GetItemRectMax().x + 4.0f * s, ImGui::GetItemRectMin().y));
     ui::HelpTextKey(*this, "Brush", "ui.picker.brush", "The active brush. Click for the brush picker; the bottom shelf holds favourites.", "Left shelf");
 }

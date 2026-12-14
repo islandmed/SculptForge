@@ -151,14 +151,20 @@ void App::initBrushSettings() {
     registerPenPressureCommand();
     registerAutoMaskCommand();
     shippedPenPressure();
+    loadBrushSettings();
+}
+
+void App::loadBrushSettings() {
     if (!brushSettingsOn_) return;
     std::string err;
     if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.load(path, err))
         SDL_Log("Brush settings: %s", err.c_str());
     if (BrushToolSettings s; brushSettings_.savedFor(brushSettingsKey_, s)) applyBrushSettings(s);
+    if (float smooth = 0.0f; brushSettings_.savedSmoothIntensity(smooth)) smoothStrength_ = std::clamp(smooth, 0.0f, 1.0f);
 }
 
 void App::syncBrushSettings() {
+    if (brushValuesDirty_ && !ImGui::IsAnyItemActive()) writeBrushSettings(); // (a drag writes once, at its end)
     if (drag_ != Drag::None || doc_.sculptor.strokeActive()) return;
     syncAlphaTile();
     const std::string key = currentBrushKey();
@@ -185,6 +191,7 @@ void App::syncBrushSettings() {
     if (firstUse) recipePenPressure(next);
     applyBrushSettings(next);
     brushSettingsKey_ = key;
+    restoreAsk_.clear(); // (the question was about the brush left)
     syncAlphaTile();
 }
 
@@ -385,6 +392,7 @@ void App::registerAlphaPoolCommand() {
 void App::saveBrushSettings() {
     syncBrushSettings(); // (the live values belong to the brush picked now)
     brushSettings_.store(brushSettingsKey_, liveBrushSettings());
+    if (brushSettingsKey_ == brushSettingsKey(brushName(BrushType::Smooth))) brushSettings_.keepSmoothIntensity(smoothStrength_);
     if (BrushRecipe* r = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())
                              ? &doc_.brushes[size_t(doc_.activeBrush)]
                              : nullptr;
@@ -406,16 +414,17 @@ void App::saveBrushSettings() {
 
 void App::resetBrushSettings() {
     syncBrushSettings();
-    const bool wasSaved = brushSettings_.hasSaved(brushSettingsKey_);
+    const bool smooth = brushSettingsKey_ == brushSettingsKey(brushName(BrushType::Smooth));
+    float kept = 0.0f;
+    const bool wasSaved = brushSettings_.hasSaved(brushSettingsKey_) || (smooth && brushSettings_.savedSmoothIntensity(kept));
     BrushToolSettings shipped = brushSettings_.reset(brushSettingsKey_);
     recipeAlpha(shipped); // (a pack brush's own alpha is part of its defaults)
     recipePenPressure(shipped);
     applyBrushSettings(shipped);
-    std::string err;
-    if (wasSaved && brushSettingsOn_ && !brushSettingsPath().empty() && !brushSettings_.save(brushSettingsPath(), err))
-        status_ = err;
-    else
-        status_ = "Brush reset to its default settings";
+    if (smooth) smoothStrength_ = BrushToolSettings().strength;
+    if (brushCurves_.erase(brushSettingsKey_)) brushCurvesChanged(); // (its pressure curve: linear again)
+    status_ = "Brush reset to its default settings";
+    if (wasSaved) writeBrushSettings(); // (a write error replaces the status)
 }
 
 void App::setShareBrushSize(bool on) {

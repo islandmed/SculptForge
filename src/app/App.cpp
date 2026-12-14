@@ -480,6 +480,7 @@ bool App::init(const AppOptions& options) {
 }
 
 void App::shutdown() {
+    if (brushValuesDirty_) writeBrushSettings(); // (an edit whose control was still held)
     // The network workers: cancelled now, joined at the end of the teardown (2 s at most), before anything they could
     // touch is gone. Detached, an update check still in a TLS handshake ran into the exit's cleanup (a crash on quit).
     ai::abortHttp();
@@ -5490,6 +5491,9 @@ void App::drawBrushLab() {
 
     if (BrushRecipe* recipe = doc_.activeBrush >= 0 ? &doc_.brushes[doc_.activeBrush] : nullptr) {
         if (ImGui::CollapsingHeader(("Recipe: " + recipe->name + "###recipe").c_str())) drawRecipeEditor(*recipe);
+    } else if (builtinValuesShown() &&
+               ImGui::CollapsingHeader((brushValuesTitle() + "###brushvalues").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+        drawBrushValues("lab");
     }
     if (ImGui::CollapsingHeader(tr("AI provider"))) drawAiSettings();
     ImGui::End();

@@ -469,6 +469,10 @@ void App::drawPalette_Brush() {
                  "else alone: a jagged clothing edge, a cuff or a panel line becomes a clean line along the surface. "
                  "Corners where three groups meet stay where they are.",
                  "Brush");
+    if (builtinValuesShown() && subpalette("brush.values", brushValuesTitle().c_str())) { // (BrushValuesUi.cpp)
+        tray::Section section;
+        drawBrushValues("palette");
+    }
     if (BrushRecipe* recipe = doc_.activeBrush >= 0 && doc_.activeBrush < int(doc_.brushes.size())
                                   ? &doc_.brushes[size_t(doc_.activeBrush)]
                                   : nullptr) {

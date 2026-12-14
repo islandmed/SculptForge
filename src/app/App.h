@@ -4249,6 +4249,11 @@ public:
     void resetBrushSettings(); // Brush > Reset Brush to Default
     void setShareBrushSize(bool on);
     const BrushSettingsStore& brushSettingsStore() const { return brushSettings_; }
+    // A built-in brush's values in Brush Lab and the Brush palette (BrushValuesUi.cpp): what is changed there is kept.
+    bool builtinValuesShown() const;              // a built-in sculpting brush is the tool (not custom, Paint, guides...)
+    bool brushModified(BrushType type) const;     // its M: what is kept for it differs from the factory values
+    std::string brushValuesTitle() const;         // "Clay settings", with (M) when modified
+    void drawBrushValues(const char* scope);
 
 private:
     void initBrushSettings();
@@ -4266,6 +4271,11 @@ private:
     void registerAlphaPoolCommand();    // brush_alpha_pool
     void drawAlphaPool();               // the Alpha palette's Pool row (PanelBrushes.cpp)
     std::string brushSettingsPath() const;
+    void loadBrushSettings();
+    void writeBrushSettings();
+    bool brushRestorable() const;
+    bool brushValuesDirty_ = false; // an edit in drawBrushValues waits to be written (once the control is let go)
+    std::string restoreAsk_;        // the brush key Restore factory settings is asking about
     BrushSettingsStore brushSettings_;
     std::string brushSettingsKey_; // the brush the live values belong to
     bool brushSettingsOn_ = true;

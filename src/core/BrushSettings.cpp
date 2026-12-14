@@ -25,6 +25,12 @@ void readFloat(const Json& j, const char* key, float& v) {
     if (j[key].isNumber()) v = float(j[key].asNumber());
 }
 
+// Smooth's own Intensity, as an entry among the brushes: an older version loads it as a brush nobody picks and writes
+// it back, so saving there does not lose it (no brush's key starts like this).
+const char* const kSmoothIntensityKey = "smooth-intensity";
+
+bool isSmoothKey(const std::string& key) { return key == brushSettingsKey(brushName(BrushType::Smooth)); }
+
 } // namespace
 
 void BrushToolSettings::clamp() {
@@ -103,6 +109,49 @@ void BrushToolSettings::applyJson(const Json& j) {
     clamp();
 }
 
+Json BrushToolSettings::changesJson(const BrushToolSettings& factory) const {
+    const Json mine = toJson(), base = factory.toJson();
+    // The alpha's name, file and invert are read together: the name goes with either of the others.
+    const bool alpha = alphaName != factory.alphaName || alphaPath != factory.alphaPath || alphaInvert != factory.alphaInvert;
+    Json out = Json::object();
+    for (const auto& [key, value] : mine.members())
+        if (!base.has(key) || base[key].dump() != value.dump() || (alpha && key == "alpha")) out.set(key, value);
+    return out;
+}
+
+void BrushToolSettings::takeChanges(const BrushToolSettings& before, const BrushToolSettings& after) {
+    auto take = [](auto& mine, const auto& was, const auto& now) {
+        if (!(was == now)) mine = now;
+    };
+    take(radiusPx, before.radiusPx, after.radiusPx);
+    take(strength, before.strength, after.strength);
+    take(focal, before.focal, after.focal);
+    take(rgbIntensity, before.rgbIntensity, after.rgbIntensity);
+    take(paintBlend, before.paintBlend, after.paintBlend);
+    take(stroke, before.stroke, after.stroke);
+    take(sprayScatter, before.sprayScatter, after.sprayScatter);
+    take(lazyRadius, before.lazyRadius, after.lazyRadius);
+    if (before.alphaIdentity() != after.alphaIdentity()) {
+        alphaName = after.alphaName;
+        alphaPath = after.alphaPath;
+        alphaInvert = after.alphaInvert;
+        inheritedAlpha.clear(); // (picked for this brush: its own now)
+    }
+    AlphaOptions& a = alphaOptions;
+    const AlphaOptions &was = before.alphaOptions, &now = after.alphaOptions;
+    take(a.followStroke, was.followStroke, now.followStroke);
+    take(a.angle, was.angle, now.angle);
+    take(a.jitter, was.jitter, now.jitter);
+    take(a.scaleJitter, was.scaleJitter, now.scaleJitter);
+    take(a.positionJitter, was.positionJitter, now.positionJitter);
+    take(a.tileX, was.tileX, now.tileX);
+    take(a.tileY, was.tileY, now.tileY);
+    take(pressureSize, before.pressureSize, after.pressureSize);
+    take(pressureStrength, before.pressureStrength, after.pressureStrength);
+    take(autoMask, before.autoMask, after.autoMask);
+    take(accumulate, before.accumulate, after.accumulate);
+}
+
 std::string brushSettingsKey(const std::string& builtinName, const std::string& customName) {
     return customName.empty() ? "builtin:" + builtinName : "custom:" + customName;
 }
@@ -163,8 +212,44 @@ void BrushSettingsStore::store(const std::string& key, const BrushToolSettings& 
 BrushToolSettings BrushSettingsStore::reset(const std::string& key) {
     saved_.erase(key);
     session_.erase(key);
+    if (isSmoothKey(key)) saved_.erase(kSmoothIntensityKey);
     return shipped(key);
 }
+
+bool BrushSettingsStore::keepChanges(const std::string& key, const BrushToolSettings& before,
+                                     const BrushToolSettings& after) {
+    if (before == after) return false;
+    auto it = saved_.find(key);
+    if (it == saved_.end()) it = saved_.emplace(key, shipped(key)).first;
+    it->second.takeChanges(before, after);
+    return true;
+}
+
+bool BrushSettingsStore::modified(const std::string& key) const {
+    float smooth = 0.0f;
+    if (isSmoothKey(key) && savedSmoothIntensity(smooth) && smooth != BrushToolSettings().strength) return true;
+    const auto it = saved_.find(key);
+    if (it == saved_.end()) return false;
+    BrushToolSettings kept = it->second;
+    const BrushToolSettings factory = shipped(key);
+    if (isSmoothKey(key)) kept.strength = factory.strength; // (Smooth does not use it: its own entry, above)
+    return !kept.changesJson(factory).members().empty();
+}
+
+void BrushSettingsStore::keepSmoothIntensity(float v) {
+    BrushToolSettings s;
+    s.strength = std::clamp(v, 0.0f, 1.0f);
+    saved_[kSmoothIntensityKey] = s;
+}
+
+bool BrushSettingsStore::savedSmoothIntensity(float& out) const {
+    const auto it = saved_.find(kSmoothIntensityKey);
+    if (it == saved_.end()) return false;
+    out = it->second.strength;
+    return true;
+}
+
+size_t BrushSettingsStore::savedCount() const { return saved_.size() - saved_.count(kSmoothIntensityKey); }
 
 BrushToolSettings BrushSettingsStore::shipped(const std::string& key) {
     BrushToolSettings s;
@@ -180,7 +265,7 @@ BrushToolSettings BrushSettingsStore::shipped(const std::string& key) {
 
 Json BrushSettingsStore::toJson() const {
     Json brushes = Json::object();
-    for (const auto& [key, s] : saved_) brushes.set(key, s.toJson());
+    for (const auto& [key, s] : saved_) brushes.set(key, s.changesJson(shipped(key)));
     Json j = Json::object();
     j.set("format", "sculptforge-brush-settings");
     j.set("version", 1);

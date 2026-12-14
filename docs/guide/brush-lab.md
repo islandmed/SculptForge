@@ -53,6 +53,9 @@ Brush Lab never replaces a brush of yours. When the reply to a refine comes back
 as a copy called "NAME (refined)" and the original stays as it was (refining the copy again updates the copy). A new
 brush whose name is already taken gets a number: "NAME (2)".
 
+With a built-in brush picked, Brush Lab shows that brush's settings in a section of its own: see [Change a built-in
+brush](sculpting.md#change-a-built-in-brush).
+
 ### Tune a brush with sliders
 
 Open the **Recipe** section of Brush Lab to see every value of the active custom brush. The same editor

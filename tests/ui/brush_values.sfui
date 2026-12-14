@@ -1,0 +1,68 @@
+# A member asked: the built-in brushes' values shown and changeable, an M on a modified one, Restore factory settings.
+# Only what is changed in the settings section is kept (it survives a restart); Restore asks first and puts back one brush.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=3
+key f
+click "Standard##brush.standard"
+key ]
+key ]
+remember draw_size std
+
+click "Clay##brush.clay"
+expect_value draw_size == $std
+expect_value brush_modified == 0
+expect_value brush_settings_saved == 0
+click "Brush##palette.brush"
+click "Clay settings###brush.values"
+expect "Restore factory settings##values.restore"
+drag_item "##values_falloff" 60 0
+expect_value brush_modified == 1
+wait 0.1
+expect_value brush_settings_saved == 1
+expect_text "[M]"
+shot brush-values-modified
+
+# Kept across a restart: the falloff comes back with the brush, the size it only inherited does not.
+click "Brush##palette.brush"
+click "Standard##brush.standard"
+expect_value brush_modified == 0
+restart
+wait 0.2
+click "Clay##brush.clay"
+expect_value brush_modified == 1
+expect_value focal_shift != 0
+expect_value draw_size == 60
+
+# Restore asks first; Keep my settings changes nothing.
+click "Brush##palette.brush"
+click "Restore factory settings##values.restore"
+shot brush-values-restore-asks
+click "Keep my settings##values.keep"
+expect_value brush_modified == 1
+click "Restore factory settings##values.restore"
+click "Restore##values.confirm"
+expect_value brush_modified == 0
+expect_value focal_shift == 0
+expect_status "default settings"
+shot brush-values-restored
+restart
+wait 0.2
+expect_value brush_modified == 0
+expect_value focal_shift == 0
+
+# Smooth keeps its own Intensity: changed here it survives a restart, restored it is 50 again.
+click "Brush##palette.brush"
+click "Smooth##brush.smooth"
+drag_item "##values_intensity" 60 0
+expect_value brush_modified == 1
+remember smooth_intensity smooth
+click "Standard##brush.standard"
+restart
+wait 0.2
+expect_value smooth_intensity == $smooth
+click "Smooth##brush.smooth"
+click "Brush##palette.brush"
+click "Restore factory settings##values.restore"
+click "Restore##values.confirm"
+expect_value smooth_intensity == 50
+expect_value brush_modified == 0

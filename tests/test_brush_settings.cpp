@@ -443,3 +443,131 @@ TEST(brush_settings_inherited_alpha_thumbnail_invariant) {
     old.applyJson(j);
     CHECK(!old.alphaIsInherited());
 }
+
+// Built-in brush values (Brush Lab): the file holds only what differs from the factory values.
+namespace {
+
+// A brush-settings.json as 0.16.14 wrote it: every value, changed or not.
+const char* const kFullFile = R"({"format":"sculptforge-brush-settings","version":1,"share_size_intensity":false,"brushes":{
+ "builtin:Clay":{"draw_size":60,"z_intensity":0.8,"focal_shift":0,"rgb_intensity":1,"stroke":"dots","spray_scatter":1,
+  "lazy_radius":40,"alpha":"Round","alpha_follow_stroke":false,"pen_pressure_size":"global","pen_pressure_strength":"global"},
+ "builtin:VDM":{"draw_size":90,"z_intensity":0.5,"focal_shift":-0.25,"rgb_intensity":1,"stroke":"drag_dot","spray_scatter":1,
+  "lazy_radius":40,"alpha":"brick","alpha_path":"/a/brick.png","alpha_invert":true,"alpha_follow_stroke":false,
+  "alpha_angle":30,"alpha_tile_x":2,"alpha_tile_y":1,"pen_pressure_size":"off","pen_pressure_strength":"on","accumulate":false,
+  "auto_mask":{"backface":{"on":true,"strength":0.5,"curve":1}}},
+ "custom:Clay Slab":{"draw_size":42,"z_intensity":0.25,"focal_shift":0.5,"rgb_intensity":0.3,"paint_blend":"multiply",
+  "stroke":"lazy_mouse","spray_scatter":1,"lazy_radius":80,"alpha":"Round","alpha_follow_stroke":false,
+  "pen_pressure_size":"global","pen_pressure_strength":"global"}}})";
+
+BrushSettingsStore loadText(const std::string& text) {
+    BrushSettingsStore store;
+    Json j;
+    std::string err;
+    CHECK(Json::parse(text, j, err));
+    store.applyJson(j);
+    return store;
+}
+
+} // namespace
+
+TEST(brush_settings_old_file_loads_the_same_after_a_resave) {
+    const BrushSettingsStore old = loadText(kFullFile);
+    // As the older loader read it: the shipped values with every stored one on top.
+    Json j;
+    std::string err;
+    CHECK(Json::parse(kFullFile, j, err));
+    const BrushSettingsStore again = loadText(old.toJson().dump(true));
+    CHECK(old.savedCount() == 3 && again.savedCount() == 3);
+    for (const auto& [key, value] : j["brushes"].members()) {
+        BrushToolSettings expected = BrushSettingsStore::shipped(key), first, second;
+        expected.applyJson(value);
+        CHECK(old.savedFor(key, first) && first == expected);
+        CHECK(again.savedFor(key, second) && second == expected);
+    }
+}
+
+TEST(brush_settings_stores_only_what_differs_from_factory) {
+    const BrushSettingsStore old = loadText(kFullFile);
+    const Json clay = old.toJson()["brushes"]["builtin:Clay"];
+    CHECK(clay.members().size() == 1 && clay.has("z_intensity"));
+    // An edit keeps just the field it changed, not the other live values the brush happens to have.
+    BrushSettingsStore store;
+    BrushToolSettings before;
+    before.radiusPx = 123.0f; // (inherited from the brush before: "nothing jumps")
+    BrushToolSettings after = before;
+    after.focal = 0.4f;
+    CHECK(!store.keepChanges("builtin:Clay", before, before));
+    CHECK(store.savedCount() == 0 && !store.modified("builtin:Clay"));
+    CHECK(store.keepChanges("builtin:Clay", before, after));
+    const Json entry = store.toJson()["brushes"]["builtin:Clay"];
+    CHECK(entry.members().size() == 1 && entry.has("focal_shift"));
+    CHECK(store.modified("builtin:Clay"));
+    CHECK(!store.modified("builtin:Standard"));
+    // Changed back to the factory value: no M, nothing written for it.
+    CHECK(store.keepChanges("builtin:Clay", after, before));
+    CHECK(!store.modified("builtin:Clay"));
+    CHECK(store.toJson()["brushes"]["builtin:Clay"].members().empty());
+    // An alpha file goes with its name, so it loads again.
+    after = before;
+    after.alphaName = "brick";
+    after.alphaPath = "/a/brick.png";
+    CHECK(store.keepChanges("builtin:Clay", before, after));
+    BrushToolSettings got;
+    CHECK(loadText(store.toJson().dump()).savedFor("builtin:Clay", got));
+    CHECK(got.alphaName == "brick" && got.alphaPath == "/a/brick.png" && got.radiusPx == BrushToolSettings().radiusPx);
+}
+
+TEST(brush_settings_restore_one_brush_and_persist) {
+    const std::string path = tempPath("sf_brush_values_test.json");
+    std::remove(path.c_str());
+    BrushSettingsStore store;
+    BrushToolSettings factory, edited;
+    edited.strength = 0.9f;
+    store.keepChanges("builtin:Clay", factory, edited);
+    store.keepChanges("builtin:Standard", factory, edited);
+    store.keepSmoothIntensity(0.2f);
+    CHECK(store.savedCount() == 2);
+    CHECK(store.modified("builtin:Smooth"));
+    std::string err;
+    CHECK(store.save(path, err));
+    BrushSettingsStore loaded;
+    CHECK(loaded.load(path, err));
+    float smooth = 0.0f;
+    CHECK(loaded.savedSmoothIntensity(smooth) && std::abs(smooth - 0.2f) < 1e-6f);
+    CHECK(loaded.modified("builtin:Clay") && loaded.modified("builtin:Standard") && loaded.modified("builtin:Smooth"));
+    CHECK(loaded.reset("builtin:Clay") == factory);
+    CHECK(!loaded.modified("builtin:Clay") && loaded.modified("builtin:Standard") && loaded.modified("builtin:Smooth"));
+    loaded.reset("builtin:Smooth");
+    CHECK(!loaded.savedSmoothIntensity(smooth) && !loaded.modified("builtin:Smooth"));
+    CHECK(loaded.save(path, err));
+    BrushSettingsStore after;
+    CHECK(after.load(path, err));
+    CHECK(!after.modified("builtin:Clay") && after.modified("builtin:Standard") && !after.modified("builtin:Smooth"));
+    std::remove(path.c_str());
+}
+
+// An older version reads the new file (no new keys, the same format) and writes it back without losing a value.
+TEST(brush_settings_older_version_keeps_the_new_file) {
+    BrushSettingsStore store;
+    BrushToolSettings factory, edited;
+    edited.stroke = StrokeType::LazyMouse;
+    store.keepChanges("builtin:Clay", factory, edited);
+    store.keepSmoothIntensity(0.2f);
+    const Json written = store.toJson();
+    CHECK(written["version"].asNumber() == 1);
+    CHECK(written["format"].asString() == "sculptforge-brush-settings");
+    // 0.16.14's loader and writer: every entry read over the shipped values, then written whole.
+    Json brushes = Json::object();
+    for (const auto& [key, value] : written["brushes"].members()) {
+        BrushToolSettings s = BrushSettingsStore::shipped(key);
+        s.applyJson(value);
+        brushes.set(key, s.toJson());
+    }
+    Json rewritten = written;
+    rewritten.set("brushes", brushes);
+    const BrushSettingsStore back = loadText(rewritten.dump());
+    BrushToolSettings got;
+    CHECK(back.savedFor("builtin:Clay", got) && got == edited);
+    float smooth = 0.0f;
+    CHECK(back.savedSmoothIntensity(smooth) && std::abs(smooth - 0.2f) < 1e-6f);
+}

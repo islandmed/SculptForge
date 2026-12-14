@@ -168,12 +168,28 @@ Set up a small, sharp crease brush and a big Clay brush, and each one comes back
 between them. A brush you haven't used yet in the session starts from the values you have now, so nothing jumps.
 
 - **Sculpt > Brush > Save Brush Settings** keeps the current brush's values for every new session (in
-  `brush-settings.json`, in SculptForge's user data folder).
+  `brush-settings.json`, in SculptForge's user data folder). Only the values that differ from the ones SculptForge
+  ships with are written, so the rest follow later versions.
 - **Sculpt > Brush > Reset Brush to Default** puts the current brush back to the values SculptForge ships with and
-  forgets what you saved for it.
+  forgets what you saved for it, its pressure curve included.
 - **Edit > Preferences > Input > Share size and intensity across brushes** (off by default) keeps Size and
   Intensity the same for every brush, as before 0.10.8. Falloff, Colour intensity, the stroke and the alpha still
   follow each brush.
+
+### Change a built-in brush
+
+Pick a built-in brush (Standard, Clay, Clay Block, Cloth, Crease and the others) and open **Sculpt > Brush >
+Clay settings** (the section is named after the brush), or **Brush Lab**, which shows the same section. It holds the
+brush's Size, Intensity, Falloff, stroke, alpha and alpha options, Accumulate, pen pressure with its curve, and
+auto-masking.
+
+- **What you change in this section is kept** for that brush, also after a restart. Changes made anywhere else (the
+  top bar, the keys) last until you quit, unless you use **Save Brush Settings**.
+- A brush whose kept values differ from the factory ones carries an **M** on its thumbnail.
+- **Restore factory settings** puts that one brush back to the values SculptForge ships with. It asks first.
+
+Custom brushes keep their [recipe editor](brush-lab.md#tune-a-brush-with-sliders) instead, and the Quad Remesh
+Guides and Face Group brushes have no settings section.
 
 ### Smooth's own Intensity
 

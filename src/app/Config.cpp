@@ -1585,6 +1585,9 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     applyInputStyle();
     registerLibraryActions(); // as at a start: registered after the style is applied (#147)
     restoreBrushSet();
+    if (brushValuesDirty_) writeBrushSettings(); // (brush settings: written, forgotten and read again)
+    brushSettings_ = BrushSettingsStore();
+    loadBrushSettings();
     layoutBaseline_ = layoutKey();
     prefsSavedKey_ = prefsKey();
     layoutSavedKey_ = layoutKey();

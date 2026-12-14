@@ -858,6 +858,11 @@ void drawBrushGrid(App& app, GridMode mode) {
         const bool shape = b.kind == BrushItem::Kind::Insert && b.path.rfind("shape:", 0) == 0; // drawn with its own icon below
         const bool picked = AssetTile(id.c_str(), tex, shape ? nullptr : glyph, label, tile, PickerUi::isActive(app, b),
                                       badge[0] ? badge : nullptr, b.kind == BrushItem::Kind::File);
+        const bool modified = b.kind == BrushItem::Kind::Type && app.brushModified(BrushType(b.index));
+        if (modified) {
+            const ImVec2 at = ImGui::GetItemRectMin();
+            drawModifiedMark(ImGui::GetWindowDrawList(), ImVec2(at.x + tile, at.y + tile), app.uiScale_);
+        }
         if (shape) {
             const ImVec2 at = ImGui::GetItemRectMin();
             const float icon = tile * 0.56f;
@@ -870,6 +875,7 @@ void drawBrushGrid(App& app, GridMode mode) {
                              : b.kind == BrushItem::Kind::Guides ? "Tool > Geometry > Quad Remesh"
                              : b.kind == BrushItem::Kind::FaceGroup ? "Tool > Face Groups"
                              : b.kind == BrushItem::Kind::Insert ? "Insert on the model (Tool > Parts)"
+                             : modified ? "Built-in brush, modified (M)"
                                                                  : "Built-in brush";
         if (b.kind == BrushItem::Kind::Recipe && ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort))
             BrushAlpha::prefetch(app.doc_.brushes[size_t(b.index)].alpha); // (a Creature Skin alpha, made by the click)
