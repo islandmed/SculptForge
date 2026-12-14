@@ -7,7 +7,9 @@
   // (a page one folder down says where the support page is: data-support="../support.html")
   var support = (document.currentScript && document.currentScript.getAttribute("data-support")) || "support.html";
   var sft = window.sft || function (s) { return s; };
-  var FILES = 'a[href^="https://github.com/islandmed/SculptForge/releases/latest/download/"]';
+  // A release file: the pages say releases/latest/download/..., and the deploy renames that to the versioned file
+  // (releases/download/v1.2.3/..., tools/release/site_download_names.py). Both count.
+  var FILES = /^https:\/\/github\.com\/islandmed\/SculptForge\/releases\/(latest\/download|download\/(blender-|maya-)?v\d[\w.-]*)\//;
   var CSS = "aside.sf-dl-card{position:relative;box-sizing:border-box;grid-column:1/-1;width:100%;max-width:720px;margin:14px auto 18px;scroll-margin:80px 0 16px;" +
     "padding:20px 22px 16px;text-align:left;background:var(--panel,#1b1b21);color:var(--text,#ececf1);border:1px solid rgba(242,140,60,.55);" +
     "border-radius:16px;box-shadow:0 14px 40px rgba(0,0,0,.45);animation:sf-dl-fade .3s ease-out}" +
@@ -75,8 +77,8 @@
   }
 
   document.addEventListener("click", function (e) {
-    var link = e.target.closest && e.target.closest(FILES);
-    if (!link || e.defaultPrevented || seen()) return;
+    var link = e.target.closest && e.target.closest("a[href]");
+    if (!link || !FILES.test(link.getAttribute("href")) || e.defaultPrevented || seen()) return;
     shown = true;
     try { localStorage.setItem(KEY, "1"); } catch (x) { }
     setTimeout(function () { show(link); }, 0); // (after the browser has taken the click: the download is never held up)

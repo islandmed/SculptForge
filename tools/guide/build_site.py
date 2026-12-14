@@ -1053,7 +1053,7 @@ def load_book():
 
 
 # The install guide links the release files too: the same after-download membership card as the home page.
-DOWNLOAD_CARD = '\n  <script src="../download-card.js?v=1" defer data-support="../support.html"></script>'
+DOWNLOAD_CARD = '\n  <script src="../download-card.js?v=2" defer data-support="../support.html"></script>'
 
 
 def page_html(page: Page, index: Page, chapters, position: int) -> str:

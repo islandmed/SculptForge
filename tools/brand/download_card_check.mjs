@@ -1,29 +1,41 @@
 // After-download membership card (website/download-card.js): shows on a desktop download click, in view and over nothing,
 // X and Esc close it, once per browser (once per page load where storage throws), the download link and the download are
 // untouched, and every language has its own words and support page. Serves website/ locally; GitHub is answered locally.
+// The home page and install guide are checked twice: as committed, and as deployed (the links renamed to the versioned
+// files by tools/release/site_download_names.py, which the committed pages never show).
 // Usage: node tools/brand/download_card_check.mjs    (SHOTS=<dir>: also write screenshots, en + de, desktop + 390 px)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const root = path.resolve('website');
 const pmjs = process.env.PLAYWRIGHT_MJS || path.join(process.env.HOME, '.local/share/mise/installs/npm-playwright/latest/node_modules/playwright/index.mjs');
 const { chromium } = await import(pathToFileURL(pmjs).href);
 const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
+// The deploy's own rewrite, over one page (with the test assets of a release).
+const RENAME = `import sys, pathlib
+sys.path.insert(0, "tools/release")
+import site_download_names as s
+assets = pathlib.Path("tests/data/beta_release_assets.txt").read_text().split()
+sys.stdout.write(s.rewrite(sys.stdin.read(), {"app": ("v9.9.9", assets)}))`;
+let deployed = false;
 const server = http.createServer((req, res) => {
   let u = decodeURIComponent(req.url.split('?')[0]); if (u.endsWith('/')) u += 'index.html';
   const f = path.join(root, u);
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(res);
+  res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' });
+  if (deployed && f.endsWith('.html')) return res.end(execFileSync('python3', ['-I', '-B', '-c', RENAME], { input: fs.readFileSync(f), maxBuffer: 1 << 26 }));
+  fs.createReadStream(f).pipe(res);
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
 const shots = process.env.SHOTS;
 const TITLE = "Your download is starting. It's free, and it stays free.";
-const ASSET = 'a[href*="/releases/latest/download/"]';
-const WIN = 'a.dl[href$="SculptForge-windows-x86_64-setup.exe"]';
+const ASSET = 'a[href*="/releases/latest/download/"], a[href*="/releases/download/"]';
+const WIN = 'a.dl[href*="SculptForge-"][href$="-setup.exe"], a.dl[href$="-windows-x86_64.exe"]';
 let bad = 0;
 const fail = (m) => { bad++; console.error('download_card_check: ' + m); };
 
@@ -31,7 +43,7 @@ async function open(p, { width = 1440, height = 900, init, locale = 'en-US' } = 
   const ctx = await browser.newContext({ viewport: { width, height }, locale });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => fail(`${p}: script error ${e.message}`));
-  await page.route(/^(?!http:\/\/127\.0\.0\.1).*/, (r) => r.request().url().includes('/releases/latest/download/')
+  await page.route(/^(?!http:\/\/127\.0\.0\.1).*/, (r) => /\/releases\/(latest\/download|download\/v)/.test(r.request().url())
     ? r.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="x.bin"' }, body: 'x' })
     : r.abort());
   if (init) await page.addInitScript(init);
@@ -104,7 +116,7 @@ async function seenAndClear(page, what) {
   await ctx.close();
 }
 // phones: the clicked button's card is in view, over nothing
-for (const sel of [WIN, '.ha-row .plat[data-os="windows"]', '#dl-main', 'a.dl[href$="sculptforge_bridge.zip"]']) {
+for (const sel of [WIN, '.ha-row .plat[data-os="windows"]', '#dl-main', 'a.dl[href*="sculptforge_bridge"]']) {
   const { ctx, page } = await open('/index.html', { width: 390, height: 780 });
   await download(page, sel, '390 ' + sel);
   await seenAndClear(page, '390 ' + sel);
@@ -132,6 +144,14 @@ for (const [width, height, size] of [[1440, 900, 'desktop'], [390, 780, '390']])
   const to = await page.locator('.sf-dl-card a').evaluate((a) => new URL(a.href).pathname);
   if (to !== '/support.html') fail(`guide: card link goes to ${to}`);
   if (shots) await page.screenshot({ path: path.join(shots, `guide-${size}.png`) });
+  await ctx.close();
+}
+deployed = true; // what visitors get: versioned file names
+for (const [at, sel] of [['/index.html', WIN], ['/index.html', '.ha-picker .plat[data-os="linux"]'], ['/index.html', 'a.dl[href*="sculptforge_bridge"]'], ['/ja/index.html', WIN], ['/guide/installing.html', ASSET]]) {
+  const { ctx, page } = await open(at);
+  const link = await download(page, sel, `deployed ${at} ${sel}`);
+  if (!/\/releases\/download\/v9\.9\.9\//.test(await link.getAttribute('href'))) fail(`deployed ${at}: the test did not rename ${sel}`);
+  await seenAndClear(page, `deployed ${at} ${sel}`);
   await ctx.close();
 }
 await browser.close(); server.close();
