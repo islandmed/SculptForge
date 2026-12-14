@@ -6,6 +6,80 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.14] - 2026-12-14
+
+### Added
+- **Eevee (Blender)** in File > Render with... (`render_bridge backend=eevee`): choose your Blender once (**Choose
+  Blender...** or **Use Found**; you confirm the program before it ever runs, and it asks again if the file changes),
+  then **Hero Still** (one PNG) or **Turntable** (2 to 120 frames, default 36) with the **Studio**, **Rim** or
+  **Outdoor** look. Width up to 4096 pixels, Match view as before. The window shows the frame a turntable is on,
+  **Stop** ends a render, **Back to Renderers** returns to the Hydra list.
+- Eevee runs Blender headless from a job folder SculptForge writes (your scene as USD, a data-only job file and our
+  own render script), with Blender's factory settings and a cleaned environment; only the PNG files it writes are read
+  back, and no `.blend` is opened or saved. No Blender stays running, there is no connection to it. A studio policy
+  `"render": {"bridge": "never"}` turns it off with the rest of the render bridge.
+- `sculptforge-cli` renders Eevee stills and turntables with `render_bridge backend=eevee mode=still|turntable
+  look=studio|rim|outdoor frames=N` (`--blender PATH` names the Blender for that run; the commands take no program
+  path).
+- **Website in your language**: the home page and every page its header, footer and menu lead to (the guide and legal
+  pages aside) now come in German, Spanish, French, Italian, Brazilian Portuguese, Japanese, Korean, Russian and
+  Simplified and Traditional Chinese. A first visit opens in your browser's language, and the language menu in the
+  header switches at any time.
+
+### Changed
+- **Generate 3D** is simpler to set up: a key applies when you paste it or press Enter and shows **Key saved (...)**
+  with **Remove key** (no **Save settings** step; the service and model are kept as you choose them); an image drops
+  onto a labelled drop zone or anywhere on the window; the line above **Generate 3D model** says which host it sends
+  to and who bills it; the first-time confirm is one **Allow and generate** button that says what is sent, where, and
+  who pays; Model id, Candidates, Remove flat background and the result choice are folded under **Options**; progress
+  shows the time so far.
+- **Preferences > AI > Online AI services** has **Allow** beside each service, not only **Revoke**.
+- A Part made by an AI tool's **image_to_3d** is named **Generated**, as the Generate 3D panel names it.
+- A dense model's coarse view while the view moves no longer collapses to a few big flat facets when no coarse level
+  fits the frame budget: it takes the finest level near the cheapest one instead of the coarsest. This is a possible
+  cause of a model flickering between a coarse faceted look and the smooth one after Quad Remesh (reported by
+  rand_gogh on Discord; tell us if it still flickers).
+- Phones and iPad: the File menu leaves out the desktop bridges (Blender, Maya, 3ds Max, ArtCraft, Bridge, Send to
+  Unreal, Watch USD file, Render with, Capture from phone), and the iPad has no Quit row.
+
+### Fixed
+- An AI tool's **Allow this AI step?** for Generate 3D or the AI Brush now shows the host and who pays, and its Allow
+  also allows that service, so the step is no longer refused right after you allowed it. The refusal a script gets
+  names the exact buttons that allow the service.
+- On a new phone the one-time **Tap to show the tools** bubble no longer covers a window you open while it shows
+  (Generate 3D's Model list).
+- **Android**: the window's bottom edge now respects the system navigation bar (3-button and gesture), so a menu or
+  panel's last rows are no longer under it.
+- **Android and iPad**: palette headers, Controls and the User Guide no longer show the desktop "Open in its own
+  window" button (a touch app has one window); the Reference images section no longer says to drop images on the
+  window.
+- **Android and iPad**: the Bench chip beside the title (Sculpt, Paint...) has an outline and a bold arrow on a finger
+  layout, so it reads as the button that switches Benches.
+- **Android**: a phone whose screen is set to its highest resolution (a Galaxy Ultra at QHD+, 480 logical px wide) is
+  a phone again, with the folded shelves and the phone tour hints, not the tablet layout.
+- **Welcome back** in the iPad and Android store versions: after a crash, the recovery card now works on the app's
+  first screen. **Restore my work** loads the sculpt for **Save As...** and export, **Later** keeps it for next time,
+  and the autosave is not deleted or written over while sculpting is locked.
+- **Smooth on a spike**: with Smooth keeps volume on (or Alt held), a sharp spike on a low-poly mesh barely moved
+  under the brush; it now rounds off as fast as the plain smooth does, while the rest of the form keeps its volume.
+  Plain Smooth and dense meshes are unchanged. Reported by chet9999 on Discord.
+- iPad and Android: buttons and lines cut off on small phones, and in some languages, now wrap and show in full.
+- Phones and small tablets: the File menu (and every menu with sections) no longer starts past the left edge of the
+  screen. Its sections are tabs above it, rows are 48 dp tall, and it stops above the brush row so a tap outside
+  closes it.
+- Android: Back closes an open menu or list, then the cards, before it leaves the app. Before, it left the menu open
+  and sent the app to the background.
+- Phones and iPad: **Save As** and every export ask for the file's name in a sheet at the top of the screen (the
+  keyboard never covers it). It shows the folder, offers Replace when the name is taken, and Back or Cancel closes it.
+  Before, it saved as "Untitled-<number>" without asking.
+- Phones: the bottom brush row keeps 72 dp tiles once it scrolls anyway, so names read in full instead of "Clay
+  Bl...". The compact timeline drops its extra buttons on a narrow screen instead of drawing them over its step count
+  (Hide stays).
+- Touch: a finger swipe on an open menu or the brush row scrolls it, even when it starts on a row or a tile, and fires
+  nothing. Before, the row under the finger ran (a swipe from Save As opened an export) and a long menu scrolled only
+  by its thin bar. A tap outside an open menu closes the menu and nothing else: it neither picks the brush tile under
+  it nor folds the brush row.
+
 ## [0.16.13] - 2026-12-12
 
 ### Changed
