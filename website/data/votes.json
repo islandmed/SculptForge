@@ -246,10 +246,10 @@
      "shipped": ""
     },
     {
-     "slug": "pose-with-a-simple-rig",
-     "anchor": "vote-pose-with-a-simple-rig",
-     "title": "Pose with a simple rig",
-     "line": "Pose a Part with a quick skeleton, then bake the pose into the mesh.",
+     "slug": "pose-by-dragging-limbs",
+     "anchor": "vote-pose-by-dragging-limbs",
+     "title": "Pose by dragging limbs",
+     "line": "Place a few joints, then drag a hand or foot to pose, with no masking first: joints bend smoothly, you can set how far each one turns, and the pose applies to every Part at full detail.",
      "where": "Parts panel",
      "votes": 0,
      "status": "open",
@@ -523,5 +523,5 @@
    ]
   }
  ],
- "updated": "2026-12-13T17:38:01Z"
+ "updated": "2026-12-14T22:50:15Z"
 }
