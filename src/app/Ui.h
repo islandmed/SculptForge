@@ -54,6 +54,7 @@ bool GlyphButton(const char* id, const char* glyph, ImVec2 size);
 // glyph stays small (owner 12-07, iPad: "one of the close buttons on the last screen is super tiny"). Mouse layouts are as before.
 // Every dismiss control files its hit rect here, so a UI test can assert them all (DismissStats, the dismiss_* values).
 inline constexpr float kMinTouchTarget = 44.0f;
+inline constexpr float kTouchRowPitch = 48.0f; // a finger-sized menu row (Android's 48 dp), logical px: times the UI scale
 void SetTouchLayout(bool touch); // App sets it each frame: Android, iPad, or a UI test's touch_display
 bool TouchLayout();
 // The X glyph of a dismiss control: on fingers at least 8 x the UI scale from the centre to an arm's end (24 px across at 150 %),
@@ -66,6 +67,21 @@ void DrawCloseGlyph(ImDrawList* drawList, ImVec2 centre, float half, ImU32 col, 
 ImVec2 OnScreen(ImVec2 centre, float visual);
 // A hit area of `visual` px on a mouse layout, at least kMinTouchTarget on a finger layout.
 float TouchHit(float visual);
+// Menu rows on fingers (owner 12-13, the File menu on a phone): while one lives, MenuItem / Selectable / BeginMenu rows are at least
+// `pitch` px apart (48 dp x the UI scale) and each takes the whole pitch as its hit area (ImGui spreads a selectable over the item
+// spacing), so no row is a thin line of text to aim at. Nothing changes on a mouse layout.
+class TouchRows {
+public:
+    explicit TouchRows(float pitch);
+    ~TouchRows();
+    TouchRows(const TouchRows&) = delete;
+    TouchRows& operator=(const TouchRows&) = delete;
+private:
+    bool pushed_ = false;
+};
+// A phone or a small tablet on fingers (short side under 600 dp): menu rows leave out their keyboard shortcuts, which crowd the
+// row's edge there ("Ctrl+Shift+S" against the scrollbar at 360 dp) and need a keyboard few phones have.
+bool TouchShortcutsHidden(float uiScale);
 // Paste for a text field on finger layouts (iPadOS: SDL's text field refuses the system's Paste, app/SoftKeyboard.h): a labeled
 // button that adds the clipboard's text to `buf` (`size` bytes); nothing is drawn on a mouse layout (Ctrl+V works there).
 // `label` carries the field's id ("Paste##brushlab.prompt"). True when it pasted. PasteButtonWidth: 0 on a mouse layout.
@@ -276,6 +292,11 @@ bool AltHeld();
 void DragScrollPanels();
 // For UI tests: drags that scrolled a panel so far, and that panel's scroll after the last one (pixels).
 int DragScrolls();
+// Touch: this frame's press closed a menu or pop-up (a tap outside it): it is that and nothing else, not a tap on what lay under it.
+bool TapClosedPopup();
+// Touch, at the frame's start: a press outside the open menus or pop-ups (or just after one closed) is held until it lifts, so the
+// tile or row under it neither presses nor fires; the bar a menu came from keeps its press (its names switch or close menus).
+void HoldClosingTap();
 float DragScrollY();
 
 // Draws this frame's Ctrl-help box; call once, after every other window.

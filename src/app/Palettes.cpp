@@ -156,10 +156,11 @@ void segmented(App& app, std::initializer_list<const char*> ids, float width = -
 void menuAction(App& app, const char* id) {
     const Action* a = app.actions().find(id);
     if (!a) return;
-    const std::string shortcut = app.actions().shortcutText(id);
+    const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : app.actions().shortcutText(id);
     const bool enabled = !a->enabled || a->enabled();
     const bool checked = a->checked && a->checked();
     const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id; // no icons: they'd misalign with the plain project items
+    const ui::TouchRows rows(ui::kTouchRowPitch * app.uiScale()); // (fingers: a 48 dp row)
     if (ImGui::MenuItem(label.c_str(), shortcut.empty() ? nullptr : shortcut.c_str(), checked, enabled) && a->run) {
         app.actions().touch(a->id);
         app.runInteractive(a->run);
@@ -641,14 +642,16 @@ void App::drawPalette_Draw() {
 }
 
 void App::drawPalette_Edit() {
+    const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); // (fingers: every row a 48 dp target)
     const std::string undoText = doc_.undo.canUndo() ? std::string(tr("Undo")) + " " + doc_.undo.undoLabel() : std::string(tr("Undo"));
     const std::string redoText = doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
+    const bool keys = !ui::TouchShortcutsHidden(uiScale_);
     ImGui::BeginDisabled(!doc_.undo.canUndo());
-    if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), "Ctrl+Z")) runCommand("undo");
+    if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), keys ? "Ctrl+Z" : nullptr)) runCommand("undo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.undo");
     ImGui::BeginDisabled(!doc_.canRedo());
-    if (ImGui::MenuItem((redoText + "##edit.redo").c_str(), "Ctrl+Shift+Z")) runCommand("redo");
+    if (ImGui::MenuItem((redoText + "##edit.redo").c_str(), keys ? "Ctrl+Shift+Z" : nullptr)) runCommand("redo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.redo");
     menuAction(*this, "brush.paste");
@@ -734,10 +737,19 @@ void App::drawExportActiveOnly() {
     ui::PinControl("Active Part only");
 }
 
+// A phone or an iPad (owner 12-13, the File menu on a Pixel): no Blender, Maya, 3ds Max, ArtCraft or Unreal on the same device to swap
+// files with through a folder, no USD file another app rewrites, no renderer to start, no phone to link (it is the phone), and no Quit
+// (the system closes apps there). Those rows are left out; every export and the project items stay.
+#if defined(__ANDROID__) || defined(SF_IOS)
+constexpr bool kDesktopExchange = false;
+#else
+constexpr bool kDesktopExchange = true;
+#endif
+
 void App::drawPalette_File() {
     menuAction(*this, "file.new_sphere");
     menuAction(*this, "file.new_plane");
-    if (ImGui::BeginMenu(tr("New from Starter Mesh"))) {
+    if (const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); ImGui::BeginMenu(tr("New from Starter Mesh"))) {
         for (const StarterMesh& m : starterMeshes()) {
             if (ImGui::MenuItem((std::string(m.name) + "##starter." + m.id).c_str())) {
                 const std::string id = m.id;
@@ -756,7 +768,7 @@ void App::drawPalette_File() {
     drawExportSizeLine();
     drawExportActiveOnly();
     menuAction(*this, "file.import");
-    if (newerMenuRows() || usdWatch_.active()) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
+    if (kDesktopExchange && (newerMenuRows() || usdWatch_.active())) { // File > Watch USD file (PanelUsdWatch.cpp); Classic: with the newer rows, or while one is watched
         menuAction(*this, usdWatch_.active() ? "file.stop_watch_usd" : "file.watch_usd");
     }
     menuAction(*this, "file.export_obj");
@@ -766,25 +778,29 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_usd");
     menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
-    menuAction(*this, "file.send_unreal");
+    if (kDesktopExchange) menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
-    if (policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
+    if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
     if (newerMenuRows() || forgeNotesLoaded()) { // Forge Notes (PanelForgeNotes.cpp); Classic: with the newer rows
         menuAction(*this, "file.export_forge_notes");
         menuAction(*this, "file.import_forge_notes");
     }
     menuAction(*this, "pack.install"); // a review screen first (PanelPacks.cpp)
-    ImGui::Separator();
-    drawBridgeMenu();
-    drawBlenderMenu(); // the Blender bridge (PanelBlender.cpp)
-    drawMayaMenu(); // the Maya bridge (PanelMaya.cpp)
-    drawMaxMenu(); // the 3ds Max bridge (PanelMax.cpp)
-    if (newerMenuRows() || !uiPrefs_.artcraftFolder.empty() || !uiPrefs_.artcraftSendFolder.empty()) // (Classic: with the newer rows)
-        drawArtCraftMenu(); // ArtCraft models in and out as files (PanelArtCraft.cpp)
-    menuAction(*this, "file.capture_phone"); // the phone link (PanelPhone.cpp)
+    if (kDesktopExchange) {
+        ImGui::Separator();
+        drawBridgeMenu();
+        drawBlenderMenu(); // the Blender bridge (PanelBlender.cpp)
+        drawMayaMenu(); // the Maya bridge (PanelMaya.cpp)
+        drawMaxMenu(); // the 3ds Max bridge (PanelMax.cpp)
+        if (newerMenuRows() || !uiPrefs_.artcraftFolder.empty() || !uiPrefs_.artcraftSendFolder.empty()) // (Classic: with the newer rows)
+            drawArtCraftMenu(); // ArtCraft models in and out as files (PanelArtCraft.cpp)
+        menuAction(*this, "file.capture_phone"); // the phone link (PanelPhone.cpp)
+    }
     if (uiPrefs_.forgeDeck) menuAction(*this, "file.forge_deck"); // Forge Deck prototype (PanelDeck.cpp): Preferences > Experimental
+#ifndef SF_IOS
     ImGui::Separator();
     menuAction(*this, "file.quit");
+#endif
 }
 
 void App::drawPalette_Generate() {
@@ -832,6 +848,7 @@ void App::drawPalette_Generate() {
 }
 
 void App::drawPalette_Help() {
+    const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); // (fingers: every row a 48 dp target)
     menuAction(*this, "help.controls");
     menuAction(*this, "help.guide");
     menuAction(*this, "help.first_sculpt");

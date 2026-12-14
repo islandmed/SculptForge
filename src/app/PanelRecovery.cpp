@@ -20,6 +20,7 @@
 
 #include <IconsLucide.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <SDL3/SDL.h>
 
@@ -134,10 +135,21 @@ void App::showRecoveryCardForTest() {
     recoveryOpenRequested_ = true;
 }
 
+bool App::recoveryCardShowing() const {
+    return recoveryOpenRequested_ || (recoveryCardUp_ && ImGui::IsPopupOpen(ImGuiID(recoveryPopupId_), 0));
+}
+
 void App::drawRecoveryCard(const ImVec2& /*center*/) {
     if (recoveryOpenRequested_) {
         recoveryOpenRequested_ = false;
+        recoveryCardUp_ = true;
         ImGui::OpenPopup(kRecoveryPopup);
+        recoveryPopupId_ = ImGui::GetID(kRecoveryPopup); // (the gate asks from another place in the frame)
+    } else if (recoveryCardUp_ && !ImGui::IsPopupOpen(kRecoveryPopup)) {
+        // Another pop-up took the card's place, or every pop-up was closed, before a button was pressed: not an answer.
+        recoveryCardUp_ = false;
+        recoveryLater_ = storeGateBlocking(); // (a closed gate comes back with its button to the card)
+        closeRecoveryCard();
     }
     const float s = uiScale_;
     // A finger screen: the screen inside its safe area (an upright phone has a narrow 3D view between its shelves).
@@ -168,7 +180,7 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
         ImGui::PopStyleVar();
         return;
     }
-    enum { None, Restore, Fresh } choice = None;
+    enum { None, Restore, Fresh, Later } choice = None;
     {
         ui::RoleStrip(kRecoveryRole);
         const ImVec4 accent = theme::rolePopups ? theme::edge(kRecoveryRole) : ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
@@ -297,12 +309,20 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
         if (pill(tr(ICON_LC_HISTORY "  Restore my work##recovery"), true, false, restoreW)) choice = Restore;
         recovery_.buttonH = ImGui::GetItemRectSize().y;
         if (sideBySide) ImGui::SameLine();
-        if (pill(tr("Start fresh##recovery"), false, false, sideBySide ? iw - restoreW - st.ItemSpacing.x : iw)) choice = Fresh;
+        // A closed store gate: nothing of the autosave is let go, so "Later" stands where "Start fresh" is.
+        const bool locked = storeGateBlocking();
+        if (pill(locked ? tr("Later##recovery") : tr("Start fresh##recovery"), false, false,
+                 sideBySide ? iw - restoreW - st.ItemSpacing.x : iw))
+            choice = locked ? Later : Fresh;
         ImGui::PopStyleVar(2);
         if (!compact && !(narrow && recovery_.details)) {
             ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.6f));
-            ImGui::TextWrapped("%s", tr("Start fresh keeps the autosave until you next save or quit, so nothing is lost."));
-            if (!touchLayout()) ImGui::TextWrapped("%s", tr("Enter restores. Esc starts fresh."));
+            if (locked) {
+                ImGui::TextWrapped("%s", tr("Later keeps your autosave as it is, and asks again next time."));
+            } else {
+                ImGui::TextWrapped("%s", tr("Start fresh keeps the autosave until you next save or quit, so nothing is lost."));
+                if (!touchLayout()) ImGui::TextWrapped("%s", tr("Enter restores. Esc starts fresh."));
+            }
             ImGui::PopStyleColor();
         }
         ImGui::Dummy(ImVec2(0.0f, (compact ? 2.0f : 6.0f) * s));
@@ -412,10 +432,10 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
             ImGui::PopStyleColor();
         }
 
-        // Keys: Enter restores (it is the focused button), Escape starts fresh (the autosave stays, so nothing is lost).
+        // Keys: Enter restores (it is the focused button), Escape is the other button: Start fresh, or Later under a closed gate.
         if (choice == None && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) {
             if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false)) choice = Restore;
-            else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) choice = Fresh;
+            else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) choice = locked ? Later : Fresh;
         }
         if (choice != None) ImGui::CloseCurrentPopup();
     }
@@ -423,12 +443,14 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
     ImGui::EndPopup();
 
     if (choice == None) return;
+    recoveryCardUp_ = false;
     closeRecoveryCard();
     if (recovery_.test) {
-        status_ = choice == Restore ? "Recovery card test: restore" : "Recovery card test: start fresh";
+        status_ = choice == Restore ? "Recovery card test: restore" : choice == Later ? "Recovery card test: later" : "Recovery card test: start fresh";
         return;
     }
     if (choice == Restore) restoreAutosave();
+    else if (choice == Later) recoveryLater_ = true;
     else recoveryKept_ = true; // the autosave stays until the next save or a normal quit (dropKeptAutosave)
 }
 

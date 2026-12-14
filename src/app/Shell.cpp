@@ -2641,6 +2641,7 @@ void App::drawStatusBar(const ShellGeometry& g) {
         if (pressed) ImGui::OpenPopup("##menu.more.list");
         ImGui::SetNextWindowPos(ImVec2(a.x, b.y));
         if (ImGui::BeginPopup("##menu.more.list")) {
+            const ui::TouchRows rows(ui::kTouchRowPitch * s);
             for (int i = shownMenus; i < menuCount; ++i)
                 if (ImGui::Selectable((std::string(tr(menus[i].name)) + "##menu." + menus[i].id).c_str(), openMenu == i))
                     openTaskMenu(i, a.x);
@@ -3039,9 +3040,19 @@ void App::drawTaskMenu() {
     while (sections < 6 && menu.sections[sections]) ++sections;
     const float s = uiScale_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    const float listW = sections > 1 ? 168.0f * s : 0.0f, bodyW = 320.0f * s;
+    float listW = sections > 1 ? 168.0f * s : 0.0f, bodyW = 320.0f * s;
     const float pad = std::round(6.0f * s);
-    const float w = listW + bodyW + 2.0f * pad + (sections > 1 ? pad : 0.0f);
+    float w = listW + bodyW + 2.0f * pad + (sections > 1 ? pad : 0.0f);
+    const float sb = ImGui::GetStyle().ScrollbarSize;
+    // Narrower than the menu (a phone, upright or not): the sections become a row of tabs over the body and the menu takes
+    // the window's width, so nothing runs off the left edge (the menu used to start left of the window, its sections out of reach).
+    const float roomW = std::max(160.0f * s, std::floor(vp->Size.x - sb - 8.0f * s));
+    const bool stacked = w > roomW;
+    if (stacked) {
+        listW = 0.0f;
+        w = roomW;
+        bodyW = w - 2.0f * pad;
+    }
     const float y = shell_.title.y + shell_.title.h + (theme::look.tiled ? 2.0f * s : 0.0f);
     float x = menuX_;
     if (x <= 0.0f) { // opened by F3 or a key: under its name in the status bar
@@ -3051,9 +3062,14 @@ void App::drawTaskMenu() {
     // A menu taller than the space under the bar scrolls, and widens by the scrollbar: content that fits the width (the
     // Paint menu's colour picker and swatches) would otherwise get shorter under the scrollbar, stop scrolling, grow
     // again, and the menu jittered every frame (#bug-reports 11-06, 1280x720 fullscreen).
-    const float sb = ImGui::GetStyle().ScrollbarSize;
-    ImGui::SetNextWindowPos(ImVec2(std::clamp(x, 4.0f * s, vp->Size.x - w - sb - 4.0f * s), y));
-    ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w + sb, vp->Size.y - y - 8.0f * s - homeIndicatorInset()));
+    ImGui::SetNextWindowPos(ImVec2(std::max(4.0f * s, std::min(x, vp->Size.x - w - sb - 4.0f * s)), y));
+    // Stacked, it ends above the bottom brush row with a strip of the 3D view showing: a menu as wide as the window would otherwise
+    // cover all of it on a phone, and a tap outside (the way it closes on fingers) would have nowhere to land.
+    const float lowest = vp->Size.y - 8.0f * s - homeIndicatorInset();
+    float bottom = lowest;
+    if (stacked) // (never past the window on a short one: a phone held sideways)
+        bottom = std::min(lowest, std::max(y + 160.0f * s, (shell_.bottomShelf.h > 0.0f ? shell_.bottomShelf.y : lowest) - 56.0f * s));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w + sb, bottom - y));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
     const bool open = ImGui::BeginPopup("##palettedropdown", reopen ? ImGuiWindowFlags_NoFocusOnAppearing : 0);
     ImGui::PopStyleVar();
@@ -3073,21 +3089,37 @@ void App::drawTaskMenu() {
     if (sections > 1) {
         ImGui::BeginGroup();
         ImFont* capFont = fontTiny_ ? fontTiny_ : ImGui::GetFont();
-        ImGui::PushFont(capFont);
-        ImGui::TextColored(theme::textDim, "%s", upper(tr(menu.name)).c_str());
-        ImGui::PopFont();
+        if (!stacked) { // (stacked: the menu's name is lit in the bar right above)
+            ImGui::PushFont(capFont);
+            ImGui::TextColored(theme::textDim, "%s", upper(tr(menu.name)).c_str());
+            ImGui::PopFont();
+        }
+        // Stacked (a narrow window): the sections as tabs in rows over the body, as many to a row as fit their names.
+        const float rowH = ui::TouchLayout() ? ui::kTouchRowPitch * s : 28.0f * s;
+        int perRow = 1;
+        float tabW = listW;
+        if (stacked) {
+            float widest = 0.0f;
+            for (int k = 0; k < sections; ++k) widest = std::max(widest, ImGui::CalcTextSize(tr(taskSectionTitle(menu, k))).x);
+            const float spacing = ImGui::GetStyle().ItemSpacing.x;
+            perRow = std::clamp(int((bodyW + spacing) / (widest + 46.0f * s + spacing)), 1, sections);
+            tabW = std::floor((bodyW - spacing * float(perRow - 1)) / float(perRow));
+        }
         for (int k = 0; k < sections; ++k) {
             const PaletteDef* p = findPalette(menu.sections[k]);
             if (!p) continue;
             const std::string title = tr(taskSectionTitle(menu, k));
+            if (stacked && k % perRow) ImGui::SameLine();
             const bool current = dropdown_ == p->id;
             const bool inTray = paletteInShownTray(p->id);
-            const float rowH = 28.0f * s;
-            const bool clicked = ImGui::InvisibleButton((title + "##section." + p->id).c_str(), ImVec2(listW, rowH));
+            const bool clicked = ImGui::InvisibleButton((title + "##section." + p->id).c_str(), ImVec2(tabW, rowH));
             const bool hovered = ImGui::IsItemHovered();
             const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-            if (current || hovered) dl->AddRectFilled(a, b, theme::u32(current ? theme::selection : theme::headerHover, current ? 1.0f : 0.6f));
-            if (current) dl->AddRectFilled(a, ImVec2(a.x + 2.0f * s, b.y), theme::u32(theme::accent));
+            if (current || hovered || stacked)
+                dl->AddRectFilled(a, b, theme::u32(current ? theme::selection : hovered ? theme::headerHover : theme::header,
+                                                   current || !hovered ? 1.0f : 0.6f), stacked ? theme::rounding(3.0f * s) : 0.0f);
+            if (current && stacked) dl->AddRectFilled(ImVec2(a.x, b.y - 2.0f * s), b, theme::u32(theme::accent));
+            else if (current) dl->AddRectFilled(a, ImVec2(a.x + 2.0f * s, b.y), theme::u32(theme::accent));
             const float ty = std::floor(a.y + (rowH - ImGui::GetFontSize()) * 0.5f);
             dl->AddText(ImVec2(a.x + 10.0f * s, ty), theme::u32(current ? theme::accent : theme::textDim), taskSectionIcon(menu, k));
             dl->AddText(ImVec2(a.x + 34.0f * s, ty), theme::u32(current ? theme::textBright : theme::text), title.c_str());
@@ -3105,10 +3137,16 @@ void App::drawTaskMenu() {
         }
         ImGui::EndGroup();
         const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-        const float lineX = std::floor(b.x + pad * 0.5f) + 0.5f;
-        dl->AddLine(ImVec2(lineX, a.y), ImVec2(lineX, std::max(b.y, ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - pad)),
-                    theme::u32(theme::tileBorder));
-        ImGui::SameLine(0.0f, pad);
+        if (stacked) {
+            const float lineY = std::floor(b.y + pad * 0.5f) + 0.5f;
+            dl->AddLine(ImVec2(a.x, lineY), ImVec2(a.x + bodyW, lineY), theme::u32(theme::tileBorder));
+            ImGui::Dummy(ImVec2(0.0f, pad * 0.5f));
+        } else {
+            const float lineX = std::floor(b.x + pad * 0.5f) + 0.5f;
+            dl->AddLine(ImVec2(lineX, a.y), ImVec2(lineX, std::max(b.y, ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - pad)),
+                        theme::u32(theme::tileBorder));
+            ImGui::SameLine(0.0f, pad);
+        }
     }
     ImGui::BeginGroup();
     def = findPalette(dropdown_); // a section click may have changed it
@@ -3871,6 +3909,7 @@ void App::drawEdges() {
             edgeDrag_.startTile = layout_.libraryTile;
             edgeDrag_.startRows = layout_.libraryRows;
             if (id == kEdgeLeftShelf) edgeDrag_.start = e.open ? edgeSize(id) : 0.0f;
+            edgeDrag_.cancelled = ui::TapClosedPopup(); // (a tap outside an open menu closes the menu only: the brush row stayed folded)
         }
         EdgeDrag& d = edgeDrag_;
         if (d.id == id && (active || ImGui::IsItemDeactivated())) {
@@ -3996,7 +4035,11 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         const int tiles = int(std::count_if(list.begin(), list.end(), [](const std::string& id) { return id != "sep" && id != "row"; }));
         const float avail = r.w - 2.0f * pad.x - 48.0f * s; // the [+] tile is narrower
         const shell::BottomShelfSize size = shell::bottomShelfSize(layout_.shelfTiles);
-        bottomTileW_ = std::clamp(avail / float(std::max(tiles - 1, 1)) - 4.0f * s, size.tileMinW * s, size.tileMaxW * s);
+        float tileW = avail / float(std::max(tiles - 1, 1)) - 4.0f * s;
+        // Fingers: a row that runs past the window scrolls whatever the tiles' width, so there they keep a width their names
+        // fit (owner 12-13, Pixel: "the bottom interface looks squished": every tile at 44 dp, each name cut to "Clay Bl...").
+        if (touchLayout() && tileW < size.tileMinW * s) tileW = 72.0f * s;
+        bottomTileW_ = std::clamp(tileW, size.tileMinW * s, size.tileMaxW * s);
     }
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f * s, 4.0f * s));
     bool lineStart = true;
