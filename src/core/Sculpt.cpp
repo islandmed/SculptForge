@@ -414,6 +414,9 @@ std::function<float(const glm::vec3&)> stencilTexture(const DabParams& p, const 
 
 // Smooth's keep-volume steps (Sculptor::taubinShrink): Taubin's own values, pass band 1/lambda + 1/mu = 0.1.
 constexpr float kTaubinLambda = 0.6307f, kTaubinMu = -0.6732f;
+// ...and the stand-off (a vertex's distance from its neighbours' mean, in the mean edge) between which a vertex goes over to the
+// plain smooth: a curved surface stands off by edge^2 / 2R (under 0.1 edge from a radius of five edges), a spike by whole edges.
+constexpr float kSpikeFrom = 0.35f, kSpikeTo = 0.9f;
 
 // --- Procedural 3D patterns (deterministic, so texture sticks to the surface) ---
 
@@ -2033,6 +2036,16 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
                 avg /= static_cast<float>(ring.size());
                 const glm::vec3 q = shrunk_[i];
                 d = (q + kTaubinMu * (avg - q) - x) * std::min(1.0f, s * f);
+                // A spike stands out of its neighbours' mean by edges, not by the bit a curved surface does; the lambda | mu pair
+                // passes most of it (a low-poly spike lost 40% to a whole stroke), and it holds no volume worth keeping: it takes
+                // the plain step as far as it stands out (smooth from a third of an edge to most of one).
+                glm::vec3 mean(0.0f);
+                float edge = 0.0f;
+                for (uint32_t n : ring) mean += pos[n], edge += glm::distance(pos[n], x);
+                const glm::vec3 pull = mean / static_cast<float>(ring.size()) - x;
+                edge /= static_cast<float>(ring.size());
+                const float t = std::clamp((glm::length(pull) / std::max(edge, 1e-12f) - kSpikeFrom) / (kSpikeTo - kSpikeFrom), 0.0f, 1.0f);
+                if (t > 0.0f) d += (pull * std::min(1.0f, s * f) - d) * (t * t * (3.0f - 2.0f * t));
                 break;
             }
             for (uint32_t n : ring) avg += pos[n];
