@@ -1073,6 +1073,19 @@ bool DynamicTopology::boundaryVertex(uint32_t v) const {
     return false;
 }
 
+bool DynamicTopology::facesWithin(uint32_t v, const glm::vec3& normal, float cosine) const {
+    const Mesh& m = *mesh_;
+    const auto& p = m.positions;
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& tri = m.triangles[t];
+        const glm::vec3 a = p[tri.y] - p[tri.x], b = p[tri.z] - p[tri.x], c = glm::cross(a, b);
+        const float l = glm::length(c);
+        const float longest2 = std::max({glm::dot(a, a), glm::dot(b, b), glm::dot(b - a, b - a)});
+        if (l > 0.01f * longest2 && glm::dot(c, normal) < cosine * l) return false; // (a sliver's normal is noise)
+    }
+    return true;
+}
+
 glm::vec3 DynamicTopology::faceNormalAt(uint32_t v) const {
     glm::vec3 n(0.0f);
     const auto& p = mesh_->positions;
@@ -1290,9 +1303,17 @@ uint32_t DynamicTopology::split(uint32_t a, uint32_t b) {
     // of the edge, for creases.
     const glm::vec3 pa = m.positions[a], pb = m.positions[b];
     glm::vec3 bend(0.0f);
-    if (m.normals.size() == m.vertexCount()) {
+    // No curve at or beside a sharp edge (a thin wall's rim, a box corner): the normal there is halfway between the faces, and
+    // a midpoint bent along it leaves the flat faces; on a thin wall the slivers that grew from it crossed and knotted (#244).
+    const bool keep = keepSharp && !guardOff("crease") && m.normals.size() == m.vertexCount();
+    const bool sharp = keep && !(facesWithin(a, m.normals[a], kSharpCos) && facesWithin(b, m.normals[b], kSharpCos));
+    if (!sharp && m.normals.size() == m.vertexCount()) {
         const glm::vec3 na = m.normals[a], nb = m.normals[b], e = pb - pa;
-        bend = (na * glm::dot(e, na) - nb * glm::dot(e, nb)) * -0.125f;
+        // Only the curve both ends agree on (on an arc they lean apart by the same angle): the smaller lean, none where only
+        // one end leans (a long edge from a flat face to fine triangles whose normals say nothing about its length).
+        float ha = -glm::dot(e, na), hb = glm::dot(e, nb);
+        if (keep) ha = hb = ha * hb > 0.0f ? (std::abs(ha) < std::abs(hb) ? ha : hb) : 0.0f;
+        bend = (na * ha + nb * hb) * 0.125f;
         const float len = glm::length(bend), limit = 0.25f * glm::length(e);
         if (!std::isfinite(len)) bend = glm::vec3(0.0f);
         else if (len > limit) bend *= limit / len;
@@ -1348,6 +1369,20 @@ uint32_t DynamicTopology::split(uint32_t a, uint32_t b) {
     const uint32_t v = newVertex();
     interpolateVertex(v, a, b, 0.5f, mid);
     if (!m.base.empty()) m.base[v] += mid - (pa + pb) * 0.5f; // (sculpt layers: positions stay base + offsets)
+    // Beside a sharp edge the midpoint takes the normal of the faces it lies on, not the ends' average: a split next to it in
+    // the same dab would else curve a flat face toward the tilted one.
+    if (sharp) {
+        glm::vec3 faces(0.0f); // (by area: a sliver's noisy normal counts for next to nothing)
+        float area = 0.0f;
+        for (int i = 0; i < n; ++i) {
+            const glm::uvec3& tri = m.triangles[tris[i]];
+            const glm::vec3 c = glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+            faces += c;
+            area += glm::length(c);
+        }
+        const float l = glm::length(faces);
+        if (l > 0.1f * area && l > 0.0f) m.normals[v] = faces / l; // (faces back to back have no normal between them)
+    }
     for (int i = 0; i < n; ++i) {
         const uint32_t t = tris[i];
         glm::uvec3 tri = m.triangles[t];
@@ -1959,6 +1994,9 @@ void DynamicTopology::relaxPass() {
         }
         if (!in) continue;
         if (featureEdges(v, other) != 0) continue;
+        // Not on a sharp edge: sliding in the averaged tangent plane takes the vertex off both faces, on a thin wall through
+        // the other side (#244). (Refine only slides on the surface itself.)
+        if (keepSharp && !refineOnly && !guardOff("crease") && !facesWithin(v, faceNormalAt(v), kSharpCos)) continue;
         ring(v, r);
         if (r.size() < 3) continue;
         glm::vec3 avg(0.0f);

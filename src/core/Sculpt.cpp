@@ -954,6 +954,7 @@ bool Sculptor::refreshTopologyDab(Mesh& mesh, BVH& bvh, const glm::vec3& center,
         explicit RefineOnly(DynamicTopology& t) : d(t) { d.refineOnly = true; }
         ~RefineOnly() { d.refineOnly = false; }
     } refine(dynTopo_);
+    dynTopo_.keepSharp = true; // (whatever brush the last dab was)
     const bool changed = dynTopo_.remesh(mesh, bvh, center, radius, edgeLength, ms);
     lastRemesh_ = true;
     lastCenter_ = center;
@@ -1500,6 +1501,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         const float reach = useAlpha ? kAlphaReach : type == BrushType::ClayBlock ? 1.3f : 1.0f;
         const float scale = type == BrushType::Smooth ? dyntopoSmoothScale(dyntopo) : 1.0f;
         dynTopo_.dissolveNeedles = type == BrushType::Smooth;
+        dynTopo_.keepSharp = type != BrushType::Tendril;
         if (scale > 0.0f) remeshDab(mesh, bvh, p, sym, scale, reach);
         else lastRemesh_ = false; // (Smooth only: no repair pass either)
     }
