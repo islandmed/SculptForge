@@ -49,7 +49,7 @@ grep -q '^    \[ "\$mode" != bump \] || guide_ok$' "$ROOT/scripts/release.sh" ||
 # strings; a hotfix only warns, a beta (no site) is not asked. The sandbox's tables are filled for today's page first, so
 # the case doesn't depend on what main's string files hold.
 cp "$ROOT/docs/guide/whats-new.md" docs/guide/whats-new.md
-cp -r "$ROOT/tools/brand" tools/brand
+cp -r "$ROOT/tools/brand" "$ROOT/tools/release" tools/
 cp "$ROOT/website/download-card.js" website/
 python3 -I - "$ver" <<'PY'
 import json, sys
@@ -67,6 +67,12 @@ eval "$(sed -n '/^i18n_ok()/,/^}/p' "$ROOT/scripts/release.sh")"
 PRE='' HOTFIX='' BASE=$ver
 ( i18n_ok ) >"$S/out3" 2>&1 || fail "a fully translated release stopped: $(cat "$S/out3")"
 BASE=999.0.0
+# (a highlight still in changes/, which step bump moves into the features block, is asked for too)
+mkdir -p changes
+printf -- '---\nhighlight: Fragment thing: it waits in changes\n---\n' >changes/frag.md
+rc=0; ( i18n_ok ) >"$S/out3" 2>&1 || rc=$?
+[ $rc -ne 0 ] && grep -q '"Fragment thing' "$S/out3" || fail "a fragment's highlight was not asked for: $(cat "$S/out3")"
+rm changes/frag.md
 printf '## Version 999.0.0\n\n```features\ndate: unreleased\ntagline: An untranslated line.\nhighlight: A thing: new\ntitle: A card\nline: A card.\naction: guide:index.md\n```\n\n' >"$S/new.md"
 awk -v f="$S/new.md" '/^## Version /&&!d{while((getline l<f)>0)print l; d=1} {print}' docs/guide/whats-new.md >"$S/wn4.md"
 cp "$S/wn4.md" docs/guide/whats-new.md

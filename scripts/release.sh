@@ -529,7 +529,7 @@ i18n_ok() {
         printf '\033[1;33m   warning: the translated home pages will show English:\n%s\033[0m\n' "$out" >&2
         return 0
     fi
-    die "the translated home pages would show this release's news in English:
+    die "the translated home pages would show English once this release is written into them:
 $(sed 's/^/     /' <<<"$out")" "add each string to tools/brand/site_i18n/<language>.json (sohelp.py translate drafts them), commit, push main (site lane: sitepush.sh), run again"
 }
 # The guide's own check (links, images, characters, the What's New tagline), run before the bump touches anything: CI's

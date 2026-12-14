@@ -502,10 +502,13 @@ def usable(strings):
 
 def release_missing(version):
     """{English string: [languages]} the home page would show in English once VERSION's news is written into it
-    (tools/guide/build_site.py does that in release.sh's step bump, from docs/guide/whats-new.md)."""
-    sys.path.insert(0, str(ROOT / "tools" / "guide"))
+    (release.sh's step bump: the changes/ notes go into docs/guide/whats-new.md, tools/guide/build_site.py writes it)."""
+    sys.path[:0] = [str(ROOT / "tools" / "guide"), str(ROOT / "tools" / "release")]
+    import assemble_notes
     import build_site
-    _, versions, groups, _ = build_site.build_whats_new((ROOT / "docs/guide/whats-new.md").read_text(encoding="utf-8"), version)
+    md = (ROOT / "docs/guide/whats-new.md").read_text(encoding="utf-8")
+    md = assemble_notes.whats_new(md, version, assemble_notes.fragments(ROOT))  # their highlights are card words too
+    _, versions, groups, _ = build_site.build_whats_new(md, version)
     news = types.SimpleNamespace(versions=versions, groups=groups, detailed=min(build_site.WN_DETAILED, len(versions)))
     source = build_site.home_html((WEB / "index.html").read_text(encoding="utf-8"), news)
     out = collections.defaultdict(list)
