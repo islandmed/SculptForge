@@ -68,7 +68,7 @@
       document.removeEventListener("keydown", esc);
       if (held) link.focus({ preventScroll: true });
     }
-    function esc(e) { if (e.key === "Escape") close(); }
+    function esc(e) { if (e.key === "Escape" && !e.defaultPrevented) close(); } // (not an Esc that closed a menu)
     x.addEventListener("click", close);
     document.addEventListener("keydown", esc);
     place(card, link);
