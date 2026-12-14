@@ -64,6 +64,24 @@ std::vector<uint8_t> sha256Bytes(const void* data, size_t size) {
     return out;
 }
 
+bool clockBehind(const State& s, int64_t now) { return now < std::max(s.highestSeen, s.iat) - kClockSlack; }
+
+// A stored answer body, read again: its token when it is genuine for this install.
+bool readStored(const std::string& body, const Keys& keys, const uint8_t install[32], Token& t, std::string& canonical) {
+    std::vector<uint8_t> bytes;
+    if (body.empty() || !decode(body, bytes).empty() || !verify(bytes, keys, install, t).empty()) return false;
+    canonical = encode(bytes);
+    return true;
+}
+
+bool saysOwned(const Token& t) { return t.kind == Kind::Own || (t.kind == Kind::Grant && (t.flags & kOwned)); }
+int64_t ownEndOf(const Token& t) { return t.kind == Kind::Own ? t.exp : t.iat + kOwnLifetime; }
+
+bool sameMember(const std::string& body, const uint8_t sub[16]) {
+    std::vector<uint8_t> bytes;
+    return decode(body, bytes).empty() && bytes.size() == kTokenBytes && std::memcmp(sub, bytes.data() + 8, 16) == 0;
+}
+
 } // namespace
 
 Keys compiledKeys() {
@@ -149,7 +167,7 @@ std::string verify(const std::vector<uint8_t>& bytes, const Keys& keys, const ui
     const uint8_t* p = bytes.data();
     if (std::memcmp(p, "SFMT", 4) != 0) return "not a member token";
     if (p[4] != 1) return "unknown version";
-    if (p[6] != uint8_t(Kind::Grant) && p[6] != uint8_t(Kind::Revoked)) return "unknown kind";
+    if (p[6] != uint8_t(Kind::Grant) && p[6] != uint8_t(Kind::Revoked) && p[6] != uint8_t(Kind::Own)) return "unknown kind";
     Token t;
     t.kid = kid;
     t.kind = Kind(p[6]);
@@ -161,6 +179,7 @@ std::string verify(const std::vector<uint8_t>& bytes, const Keys& keys, const ui
     if (std::memcmp(t.install, install, 32) != 0) return "another install";
     if (t.iat <= 0) return "bad time";
     if (t.kind == Kind::Grant && (t.exp <= t.iat || t.exp - t.iat > kMaxLifetime)) return "bad lifetime";
+    if (t.kind == Kind::Own && (t.exp <= t.iat || t.exp - t.iat > kOwnLifetime)) return "bad lifetime";
     out = t;
     return "";
 }
@@ -169,27 +188,34 @@ Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t i
     std::vector<uint8_t> bytes;
     Token t;
     if (!decode(body, bytes).empty() || !verify(bytes, keys, install, t).empty()) return Answer::Offline;
-    const bool held = !s.token.empty() || s.revoked;
-    if (held && t.iat <= s.iat) return Answer::Stale; // (an old answer played back changes nothing)
-    if (t.kind == Kind::Revoked && !s.token.empty()) {
-        // Holding a pass: only a refusal for this member ends it. An unknown code's refusal (no member id) or another
-        // member's can't, so a refusal someone recorded for this install with any code is no way to lock a member out.
-        static constexpr uint8_t kNoMember[16] = {};
-        std::vector<uint8_t> heldBytes;
-        if (std::memcmp(t.sub, kNoMember, 16) == 0 || !decode(s.token, heldBytes).empty() || heldBytes.size() != kTokenBytes ||
-            std::memcmp(t.sub, heldBytes.data() + 8, 16) != 0)
-            return Answer::Stale;
-    }
+    const bool pass = !s.token.empty() || !s.own.empty();
+    if ((pass || s.revoked) && t.iat <= s.iat) return Answer::Stale; // (an old answer played back changes nothing)
+    static constexpr uint8_t kNoMember[16] = {};
+    // Holding a pass: only a refusal for this member ends it. An unknown code's refusal (no member id) or another
+    // member's can't, so a refusal someone recorded for this install with any code is no way to lock a member out.
+    if (t.kind == Kind::Revoked && pass &&
+        (std::memcmp(t.sub, kNoMember, 16) == 0 || !sameMember(s.token.empty() ? s.own : s.token, t.sub)))
+        return Answer::Stale;
+    // The same for a kind 3 against a membership: it says "not a member" about its own member only.
+    if (t.kind == Kind::Own && !s.token.empty() && !sameMember(s.token, t.sub)) return Answer::Stale;
     s.iat = t.iat;
     s.highestSeen = std::max(t.iat, now); // the service's time resets a clock once set forward (newer answers only)
-    if (t.kind == Kind::Revoked) {
+    if (t.kind != Kind::Grant) {
         if (!s.token.empty()) s.ended = true;
         s.token.clear();
         s.exp = 0;
         s.flags = 0;
-        s.revoked = true;
-        return Answer::Revoked;
+        s.revoked = t.kind == Kind::Revoked;
     }
+    if (saysOwned(t)) {
+        s.own = encode(bytes);
+        s.ownEnd = ownEndOf(t);
+    } else if (!(t.kind == Kind::Grant && (t.flags & kOwnUnchecked) && sameMember(s.own, t.sub))) {
+        s.own.clear(); // (kept only when the service couldn't count, for the same member, and never extended)
+        s.ownEnd = 0;
+    }
+    if (t.kind == Kind::Revoked) return Answer::Revoked;
+    if (t.kind == Kind::Own) return Answer::Owned;
     s.token = encode(bytes);
     s.exp = t.exp;
     s.flags = t.flags;
@@ -199,22 +225,34 @@ Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t i
 }
 
 bool restore(State& s, const Keys& keys, const uint8_t install[32]) {
-    if (s.token.empty()) return false;
-    std::vector<uint8_t> bytes;
-    Token t;
-    if (decode(s.token, bytes).empty() && verify(bytes, keys, install, t).empty() && t.kind == Kind::Grant) {
-        std::string canonical = encode(bytes);
-        const bool changed = s.iat != t.iat || s.exp != t.exp || s.flags != t.flags || s.token != canonical;
-        s.token = std::move(canonical);
+    const State before = s;
+    Token t, o;
+    std::string token, own;
+    const bool granted = readStored(s.token, keys, install, t, token) && t.kind == Kind::Grant;
+    bool owned = readStored(s.own, keys, install, o, own) && saysOwned(o);
+    if (granted) {
+        s.token = token;
         s.iat = t.iat; // (the stored fields follow the signed token, never the other way round)
         s.exp = t.exp;
         s.flags = t.flags;
-        return changed;
+        // The grant is the latest answer: it says owned, or lets an older own of the same member stand, or ends it.
+        if (saysOwned(t)) {
+            own = token;
+            o = t;
+            owned = true;
+        } else if (!(t.flags & kOwnUnchecked) || o.iat > t.iat || !std::equal(o.sub, o.sub + 16, t.sub)) {
+            owned = false;
+        }
+    } else if (!s.token.empty()) {
+        s.token.clear();
+        s.exp = 0;
+        s.flags = 0;
     }
-    s.token.clear();
-    s.exp = 0;
-    s.flags = 0;
-    return true;
+    s.own = owned ? own : std::string();
+    s.ownEnd = owned ? ownEndOf(o) : 0;
+    if (owned && !granted) s.iat = o.iat;
+    // (ownEnd isn't stored, so reading it back is no change)
+    return s.token != before.token || s.own != before.own || s.iat != before.iat || s.exp != before.exp || s.flags != before.flags;
 }
 
 bool observe(State& s, int64_t now) {
@@ -232,10 +270,12 @@ void clear(State& s) {
 Status status(const State& s, int64_t now) {
     if (s.revoked) return Status::Revoked;
     if (s.token.empty()) return Status::None;
-    if (now < std::max(s.highestSeen, s.iat) - kClockSlack) return Status::ClockBehind;
+    if (clockBehind(s, now)) return Status::ClockBehind;
     if (now >= s.exp) return Status::Expired;
     return Status::Active;
 }
+
+bool appOwned(const State& s, int64_t now) { return !s.revoked && !s.own.empty() && !clockBehind(s, now) && now < s.ownEnd; }
 
 bool noticeDue(const State& s, int64_t now) {
     return status(s, now) == Status::Active && (s.flags & kRenewing) && s.exp - now <= kNoticeBefore;

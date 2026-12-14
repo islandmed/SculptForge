@@ -29,6 +29,8 @@ export async function keyPair() {
 }
 
 // subs: { cus_x: [stripe subscription objects] }; releases: GitHub releases list. Calls are recorded in env.calls.
+// env.invoices: { cus_x: [stripe invoice objects, newest first] }, paged like Stripe (env.pageSize per page);
+// env.invoiceStatus makes the invoice list answer that error, env.invoiceHang makes it never answer.
 export async function fakeEnv({ subs = {}, releases = [], stripeDown = false } = {}) {
     const signing = await keyPair();
     const enrol = await keyPair();
@@ -36,7 +38,7 @@ export async function fakeEnv({ subs = {}, releases = [], stripeDown = false } =
         SIGNING_KEY: signing.pkcs8, SIGNING_KID: "1", ENROL_PUBLIC_KEY: enrol.rawHex, STRIPE_KEY: "rk_test_x",
         GITHUB_TOKEN: "github_pat_x", APK_REPO: "sculptforge/sculptforge-insiders", APK_PAGE: "https://sculptforge.app/android-members.html",
         ALLOWED_ORIGINS: "https://sculptforge.app,https://www.sculptforge.app", NO_PAD: true,
-        clock: 1800000000 * 1000, calls: [], subs, charges: {}, releases, stripeDown, signing, enrol,
+        clock: 1800000000 * 1000, calls: [], subs, charges: {}, invoices: {}, pageSize: 100, releases, stripeDown, signing, enrol,
     };
     env.NOW = () => env.clock;
     env.FETCH = async (url, init = {}) => {
@@ -44,6 +46,7 @@ export async function fakeEnv({ subs = {}, releases = [], stripeDown = false } =
         const u = new URL(url);
         if (u.host === "api.stripe.com") {
             if (env.stripeDown) return new Response("{}", { status: 500 });
+            if (u.pathname === "/v1/invoices") return invoicePage(env, u, init);
             if (u.pathname === "/v1/charges") return Response.json({ data: env.charges[u.searchParams.get("customer")] || [] });
             return Response.json({ data: env.subs[u.searchParams.get("customer")] || [] });
         }
@@ -56,6 +59,19 @@ export async function fakeEnv({ subs = {}, releases = [], stripeDown = false } =
     env.storage = new MemoryStorage();
     env.issuer = new Issuer({ storage: env.storage }, env);
     return env;
+}
+
+function invoicePage(env, u, init) {
+    if (env.invoiceHang) return new Promise((_, reject) => {
+        const alive = setTimeout(() => reject(new Error("the request was never aborted")), 5000);
+        init.signal.addEventListener("abort", () => { clearTimeout(alive); reject(init.signal.reason); });
+    });
+    if (env.invoiceStatus) return new Response('{"error":{}}', { status: env.invoiceStatus });
+    const all = env.invoices[u.searchParams.get("customer")] || [];
+    const after = u.searchParams.get("starting_after");
+    const from = after ? all.findIndex((i) => i.id === after) + 1 : 0;
+    const data = all.slice(from, from + env.pageSize);
+    return Response.json({ data, has_more: from + data.length < all.length });
 }
 
 // A signed enrol request body, as the onboarding tool makes it.
