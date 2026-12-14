@@ -2689,6 +2689,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(first_load_phone_360 first_load_phone --size 360x780)
     sculptforge_ui_test(first_load_phone_landscape first_load_phone --size 844x390)
     set_tests_properties(ui_first_load_desktop ui_first_load_tablet ui_first_load_phone ui_first_load_desktop_1440 ui_first_load_desktop_2880 ui_first_load_tablet_landscape ui_first_load_tablet_portrait ui_first_load_phone_390 ui_first_load_phone_360 ui_first_load_phone_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+    # Built-in brush settings in Brush Lab: dark, and a light panel with Compact menus (review sizes).
+    sculptforge_ui_test(brush_values_lab_1440 brush_values_lab --size 1440x900)
+    sculptforge_ui_test(brush_values_lab_2880 brush_values_lab --size 2880x1800)
+    sculptforge_ui_test(brush_values_2880 brush_values --size 2880x1800)
     sculptforge_ui_test(first_run_language_1440 first_run_language --size 1440x900)
     sculptforge_ui_test(first_run_language_2880 first_run_language --size 2880x1800)
     # Japanese (日本語): the picker, the kana and kanji from the JP font subset, menus and panels at 1440 and 2880 px.

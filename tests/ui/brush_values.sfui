@@ -51,9 +51,10 @@ expect_value brush_modified == 0
 expect_value focal_shift == 0
 
 # Smooth keeps its own Intensity: changed here it survives a restart, restored it is 50 again.
+click "Smooth##brush.smooth"             # the tile first: the open palette covers part of the shelf
 click "Brush##palette.brush"
-click "Smooth##brush.smooth"
 drag_item "##values_intensity" 60 0
+expect_value smooth_intensity != 50
 expect_value brush_modified == 1
 remember smooth_intensity smooth
 click "Standard##brush.standard"

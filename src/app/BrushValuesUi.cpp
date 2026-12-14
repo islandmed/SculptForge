@@ -136,13 +136,15 @@ void App::drawBrushValues(const char* scope) {
         drawAlphaOptions(brush_ == BrushType::Vdm);
         ImGui::TreePop();
     }
-    if (brushAccumulates(brush_)) {
+    // The Brush palette already shows these three around this section: once is enough on one screen.
+    const bool inPalette = std::string_view(scope) == "palette";
+    if (!inPalette && brushAccumulates(brush_)) {
         ui::Checkbox("Accumulate##values.accumulate", &accumulate_);
         ui::HelpAction(*this, "draw.accumulate");
     }
-    drawPenPressureSwitches("values_pen");
+    if (!inPalette) drawPenPressureSwitches("values_pen");
     drawPressureCurveEditor("values_curve", ImGui::GetContentRegionAvail().x);
-    if (ImGui::TreeNode(tr("Auto-masking##values"))) {
+    if (!inPalette && ImGui::TreeNode(tr("Auto-masking##values"))) {
         drawAutoMaskSection();
         ImGui::TreePop();
     }

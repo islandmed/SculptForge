@@ -1,0 +1,28 @@
+# The same built-in brush settings in Brush Lab (with Accumulate, pen pressure and auto-masking): dark, then a light panel
+# colour with the Compact menu size. CMake also runs it at 1440x900 and 2880x1800 (the review sizes).
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=3
+key f
+click "Clay##brush.clay"
+action ui.brush_lab
+wait 0.3
+expect "Brush Lab/Restore factory settings##values.restore"
+drag_item "Brush Lab/##values_falloff" 60 0
+expect_value brush_modified == 1
+wait_idle 30
+shot brush-values-lab
+click "Brush Lab/Restore factory settings##values.restore"
+expect "Brush Lab/Keep my settings##values.keep"
+wait_idle 30
+shot brush-values-lab-asks
+click "Brush Lab/Keep my settings##values.keep"
+
+run ui_look look=forge custom=true accent=d9731a panel=e6e6ea text=1c1c22 layout=classic
+action ui.menu_size
+wait_idle 10
+click "Compact##menu_size.compact"
+wait_idle 40
+key escape
+wait_idle 30
+expect "Brush Lab/Restore factory settings##values.restore"
+shot brush-values-lab-light-compact

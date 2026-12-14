@@ -180,8 +180,9 @@ between them. A brush you haven't used yet in the session starts from the values
 
 Pick a built-in brush (Standard, Clay, Clay Block, Cloth, Crease and the others) and open **Sculpt > Brush >
 Clay settings** (the section is named after the brush), or **Brush Lab**, which shows the same section. It holds the
-brush's Size, Intensity, Falloff, stroke, alpha and alpha options, Accumulate, pen pressure with its curve, and
-auto-masking.
+brush's Size, Intensity, Falloff, stroke, alpha and alpha options, pen pressure curve, Accumulate, pen pressure
+switches and auto-masking. (In **Sculpt > Brush** the last three are the palette's own controls around the section;
+**Save Brush Settings** keeps those.)
 
 - **What you change in this section is kept** for that brush, also after a restart. Changes made anywhere else (the
   top bar, the keys) last until you quit, unless you use **Save Brush Settings**.
