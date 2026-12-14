@@ -1,10 +1,11 @@
 // SculptForge member sign-in service (Cloudflare Worker). Design: docs/design/member-signin.md. Three routes:
 //
 //   POST /v1/token  {"code","install_hash","app_version","device_key","device_name","ts","sig"}  (JSON, 1 KB max)
-//        -> 200 text/plain: a signed member token (src/token.js), a grant or a refusal, for that install;
+//        -> 200 text/plain: a signed member token (src/token.js), a grant, "the app is yours" or a refusal, for that install;
 //           409 {"devices":[{id,name,last_seen}]}: the membership has 3 devices, sign one out first
 //   POST /v1/devices/remove  the same fields + "remove" (a device id from the 409): signs that device out
-//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): 4th-device attempts per customer, last 7 days
+//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): 4th-device attempts per customer, last 7 days (and how
+//        often the Stripe key was refused the invoice list)
 //   POST /v1/enrol  {"payload","sig"}  (the onboarding tool registers a member's code: a signed, fresh, one-time request)
 //        -> 200 {"ok":true}
 //   POST /v1/apk    form field "code"  (the members page of the website)
@@ -32,6 +33,11 @@ export const LIMITS = {
 export const FAIL_BLOCK_S = 86400;
 export const APK_OBJECT = "android/SculptForge-android-arm64-v8a.apk"; // (the release uploads the members' APK here, metadata version)
 export const APK_LINK_S = 300;
+// "The app is yours": one paid yearly period or this many distinct paid monthly ones (keeperStatus).
+export const KEEPER_MONTHS = 4;
+export const KEEPER_STRIPE_VERSION = "2025-02-24.acacia"; // (the count's requests only: invoice.charge and line.price)
+export const KEEPER_MAX_PAGES = 5;      // of 100 invoices; more and no answer yet = unreadable
+export const KEEPER_TIMEOUT_MS = 4000;  // for all its pages together (the app gives a request 10 s)
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX32 = /^[0-9a-f]{32}$/;
@@ -146,6 +152,85 @@ export async function stripeStatus(env, customer, fetchImpl = fetch, now = Math.
     const last = ((await cres.json()).data || [])[0];
     if (last && (last.refunded || last.amount_refunded > 0 || last.disputed)) return { active: false };
     return best;
+}
+
+// The paid membership periods of one invoice: [{ yearly, sub, start, end, credits: [{sub, start, end}] }]. A period counts only when
+// money paid for it in full: a paid invoice with a captured, never refunded or disputed charge, no discount, credit note or
+// account credit, and the subscription's own line (never a proration or a one-off item) at no more than what was paid.
+// `credits` lists the unused time of an earlier plan that a plan switch took off the price; the line counts only if each is
+// covered by a period of the same subscription paid in money (keeps checks).
+export function paidPeriods(inv) {
+    const charge = inv.charge;
+    if (typeof charge === "string") throw new Error("charge not expanded");
+    const some = (list) => (list || []).some((d) => d.amount > 0);
+    if (inv.status !== "paid" || inv.paid_out_of_band || !charge) return [];
+    if (charge.status !== "succeeded" || !charge.captured || charge.refunded || charge.amount_refunded > 0 || charge.disputed) return [];
+    if (inv.discount || inv.discounts?.length || some(inv.total_discount_amounts)) return [];
+    if (inv.pre_payment_credit_notes_amount > 0 || inv.post_payment_credit_notes_amount > 0) return [];
+    const paid = inv.amount_paid;
+    if (!(paid > 0) || paid < inv.total || charge.amount_captured < paid) return [];
+    const lines = [], credits = [];
+    let unused = 0;
+    for (const l of inv.lines.data) {
+        if (l.proration) {
+            if (l.amount < 0) {
+                unused -= l.amount;
+                credits.push({ sub: l.subscription, start: l.period.start, end: l.period.end });
+            }
+            continue;
+        }
+        const r = l.price?.recurring;
+        if (l.type !== "subscription" || r?.interval_count !== 1 || (r.interval !== "month" && r.interval !== "year")) continue;
+        if (!(l.amount > 0) || some(l.discount_amounts) || !(l.period.end > l.period.start)) continue;
+        lines.push({ yearly: r.interval === "year", sub: l.subscription, start: l.period.start, end: l.period.end, amount: l.amount });
+    }
+    const price = lines.reduce((sum, l) => sum + l.amount, 0);
+    if (paid + unused < price) return [];
+    return lines.map(({ yearly, sub, start, end }) => ({ yearly, sub, start, end, credits: paid < price ? credits : [] }));
+}
+
+// One paid year, or KEEPER_MONTHS paid months that don't overlap (two subscriptions over the same month are one month).
+export function keeps(periods) {
+    const cash = periods.filter((p) => !p.credits.length);
+    const counted = periods.filter((p) => p.credits.every((c) => cash.some((q) => q.sub === c.sub && q.start <= c.start && q.end >= c.end)));
+    if (counted.some((p) => p.yearly)) return true;
+    let n = 0, last = -Infinity;
+    for (const p of counted.sort((a, b) => a.end - b.end)) {
+        if (p.start < last) continue;
+        n += 1;
+        last = p.end;
+    }
+    return n >= KEEPER_MONTHS;
+}
+
+// Has this customer paid for enough to keep the app? true, false, null = couldn't be read (any error, a page or time
+// bound): never "no"; or "denied" = couldn't be read because the key may not (401/403: counted, so it shows). Recounted on
+// every request, nothing stored. It never throws and membership never depends on it.
+export async function keeperStatus(env, customer, fetchImpl = fetch, timeoutMs = KEEPER_TIMEOUT_MS) {
+    if (!CUSTOMER.test(customer)) return false;
+    try {
+        const headers = { Authorization: `Bearer ${env.STRIPE_KEY}`, "Stripe-Version": KEEPER_STRIPE_VERSION };
+        const signal = AbortSignal.timeout(timeoutMs);
+        const periods = [];
+        let after = null, cut = false;
+        for (let page = 0; page < KEEPER_MAX_PAGES; ++page) {
+            const query = new URLSearchParams({ customer, status: "paid", limit: "100", "expand[]": "data.charge" });
+            if (after) query.set("starting_after", after);
+            const res = await fetchImpl(`https://api.stripe.com/v1/invoices?${query}`, { headers, signal });
+            if (!res.ok) return res.status === 401 || res.status === 403 ? "denied" : null;
+            const body = await res.json();
+            for (const inv of body.data) {
+                if (inv.lines.has_more) cut = true; // (lines we haven't seen could be the ones that count)
+                periods.push(...paidPeriods(inv));
+            }
+            if (keeps(periods)) return true; // (more invoices can only add periods)
+            if (!body.has_more) return cut ? null : false;
+            after = body.data.at(-1).id;
+        }
+        return null;
+    } catch {
+        return null;
+    }
 }
 
 export class Issuer {
@@ -289,22 +374,43 @@ export class Issuer {
             await this.count("refused");
             return pad(text(200, await this.answer(token.KIND_REVOKED, { sub, installHash }), { "Content-Type": "text/plain" }));
         };
-        const rec = await this.ctx.storage.get(`c:${codeHash}`);
+        let rec = await this.ctx.storage.get(`c:${codeHash}`);
         if (!rec) {
             await this.noteFailure(ipk);
             return refuse();
         }
         // The device proves it holds its key: the one it registered with, or (a new device) the one it brings.
-        const known = rec.installs.find((i) => i.h === install);
-        if (!(await deviceSigned(known ? known.k : r.key, r.sig, "token", install, r.ts))) return pad(text(403));
+        let known = rec.installs.find((i) => i.h === install);
+        const key = known ? known.k : r.key; // (the key this request proves it holds)
+        if (!(await deviceSigned(key, r.sig, "token", install, r.ts))) return pad(text(403));
         if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
+        // KEEPER off (anything but "1"): nothing is counted and every answer is the membership's alone. On: both at once, so
+        // the count adds no time to a member's answer and, failing, changes nothing about the membership.
+        const counting = this.env.KEEPER === "1" && keeperStatus(this.env, rec.cus, this.fetchImpl, this.env.KEEPER_TIMEOUT_MS);
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, now);
         } catch {
             return pad(text(503));
         }
-        if (!status.active) return refuse(unhex(rec.sub));
+        let owned = await counting; // true, false or null (couldn't be read)
+        if (owned === "denied") {
+            await this.count("keeper_denied");
+            owned = null;
+        }
+        const memberUntil = status.active ? token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd }) : 0;
+        const member = memberUntil > now;
+        if (!member) {
+            if (owned === null) return pad(text(503)); // (never a refusal we can't back: it would end what they own)
+            if (!owned) return refuse(unhex(rec.sub));
+        }
+        // Read again: other requests for this code ran while Stripe was asked, and the device list must keep theirs (the
+        // limit holds only if nothing but storage happens between this read and the write below).
+        const sub = unhex(rec.sub);
+        rec = await this.ctx.storage.get(`c:${codeHash}`);
+        if (!rec || rec.removed.includes(install)) return refuse(sub); // (code replaced or device signed out meanwhile)
+        known = rec.installs.find((i) => i.h === install);
+        if (known && known.k !== key) return pad(text(403)); // (a parallel first request registered it with another key)
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
@@ -322,11 +428,13 @@ export class Issuer {
             rec.installs.push({ h: install, t: now, k: r.key, n: r.name });
         }
         await this.ctx.storage.put(`c:${codeHash}`, rec);
-        const exp = token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd });
-        if (exp <= now) return refuse(unhex(rec.sub));
-        const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0);
         await this.count("granted");
-        return pad(text(200, await this.answer(token.KIND_GRANT, { sub: unhex(rec.sub), installHash, flags, exp }), { "Content-Type": "text/plain" }));
+        const answer = member
+            ? await this.answer(token.KIND_GRANT, { sub: unhex(rec.sub), installHash, exp: memberUntil, flags:
+                (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0) |
+                (owned === null ? token.FLAG_OWN_UNCHECKED : owned ? token.FLAG_OWNED : 0) })
+            : await this.answer(token.KIND_OWN, { sub: unhex(rec.sub), installHash, exp: now + token.MAX_OWN_LIFETIME });
+        return pad(text(200, answer, { "Content-Type": "text/plain" }));
     }
 
     // "Sign out" one of the member's devices from a new one (the 409's list): the code and the new device's signature over
@@ -370,7 +478,11 @@ export class Issuer {
             const [, day, cus] = k.split(":");
             if (day >= since && v.until > this.nowS()) over[cus] = (over[cus] || 0) + v.n;
         }
-        return text(200, JSON.stringify({ since, over_limit: over }), { "Content-Type": "application/json" });
+        // Requests whose paid-invoice count was refused to the key (KEEPER on without the permission), only when there are any.
+        let denied = 0;
+        for (const [k, v] of await this.ctx.storage.list({ prefix: "m:" }))
+            if (Number(k.slice(2)) * 3600 >= this.nowS() - 7 * 86400) denied += v.keeper_denied || 0;
+        return text(200, JSON.stringify({ since, over_limit: over, ...(denied && { keeper_denied: denied }) }), { "Content-Type": "application/json" });
     }
 
     // A request from the onboarding tool: Ed25519 over ENROL_DOMAIN || payload under the enrol key (its private half is the

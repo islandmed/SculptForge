@@ -43,6 +43,20 @@ Desktop builds have none of this: they stay free and never contact the service.
   cancellation that reached its end.
 - **A typo never signs anyone out:** a new code is kept only once the service grants it.
 
+## Owning the app (store apps: membership is optional)
+
+One paid yearly period or four paid monthly ones make the app the member's to keep. The counting rules, what the service
+answers and its switch are in the [service's README](../../services/member-worker/README.md#keep-the-app). In the app it is a
+separate question: `appOwned()` beside `entitled()`; ownership never makes anyone a member.
+
+- **Token kind 3:** the app is theirs and they are not a member; at most 90 days. A member's grant says the same with flag 8
+  (holds until issue + 90 days, past the grant's own end). Flag 16 (the service could not count) keeps the ownership already
+  held, to its own end, never longer and never new. A plain grant or a signed refusal ends it. Kind 1 stays at 14 days.
+- **Older apps** refuse kind 3 as unknown and count it as offline: they gain no membership, and a grant they hold runs to
+  its end. They ignore flags 8 and 16.
+- **Read again, not stored:** the app keeps the signed token that said it, and reads the end date from that token at start.
+  The install, stale, replay, other-member and clock rules of grants apply.
+
 ## On the device
 
 - The code and the install id are encrypted with an AES-GCM key in the Android Keystore (StrongBox when present), in the
@@ -85,14 +99,20 @@ device or other ids (the device model).
 
 - A patched source build or a rooted device can unlock locally. The source is open; the gate is for the official builds.
 - A leaked code works until it is replaced, on at most 3 devices (a member who finds theirs signed out learns of it at
-  once), and for at most 14 days after the replacement.
+  once), and for at most 14 days after the replacement (ownership: 90).
+- **Refund or dispute after qualifying:** the next check online recounts and ends the ownership; a device kept offline
+  holds it until its token ends, at most 90 days.
+- **Code sharing:** a code still reaches 3 devices at a time. A device signed out to make room, then kept offline, holds its
+  ownership to the token's end (at most 90 days); sign-outs are limited to 10 a day per code.
+- **Replay:** a token is bound to one install and an older answer than the one held is ignored. Someone who puts an earlier
+  app-private file back on their own device regains what that token said, never past its own end.
 - The service is new attack surface. It takes three small JSON or form requests with fixed fields, has no other input,
   and its tests cover every route, limit and refusal.
 
 ## Tests
 
 `tests/test_member_token.cpp` reads tokens made by the service's own encoder (`tests/member_token_fixtures.h`): active,
-offline grace, expired, cancelled, past due, signed refusal (and a replayed old one), tampered bits, foreign keys and
-installs, key rotation, the clock turned back and set forward, the 4 KB cap. `tests/fuzz/fuzz_parsers.cpp` fuzzes the
+offline grace, expired, cancelled, past due, signed refusal (and a replayed old one), ownership (kind 3, flags 8 and 16,
+restore), tampered bits, foreign keys and installs, key rotation, the clock turned back and set forward, the 4 KB cap. `tests/fuzz/fuzz_parsers.cpp` fuzzes the
 reader. `tests/test_store_membership.cpp` covers the gate with sign-in. `services/member-worker/test/` covers the service (grants, refusals, 3 devices and signing one out, device keys, refunds and
 disputes, limits, enrol, the report, the APK download).

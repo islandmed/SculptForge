@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import * as token from "../src/token.js";
-import { normalizeCode, sha256Hex, MIN_TOKEN_MS, MAX_INSTALLS, derToRaw } from "../src/index.js";
+import { normalizeCode, sha256Hex, MIN_TOKEN_MS, MAX_INSTALLS, KEEPER_MAX_PAGES, KEEPER_STRIPE_VERSION, derToRaw } from "../src/index.js";
 import { fakeEnv, enrolBody, device, opBody } from "./fake-env.mjs";
 
 const DAY = 86400;
@@ -351,4 +351,275 @@ test("APK from R2: a 5-minute signed link of ours, then the file; tampered, late
     objects.clear();
     env.clock += 61000;
     assert.equal((await env.issuer.fetch(form(CODE))).headers.get("Location"), "https://sculptforge.app/android-members.html?e=none");
+});
+
+// --- "The app is yours" (KEEPER = "1"): paid months or a paid year, counted from paid invoices on every request. ---
+
+const MONTH = 30 * DAY;
+let invoiceNo = 0;
+// A subscription's line for one period; `ago` periods before the current one.
+function line({ ago = 0, interval = "month", amount = 1000, start, ...rest } = {}) {
+    const length = interval === "year" ? 365 * DAY : MONTH;
+    const from = start ?? T - (ago + 1) * length + DAY;
+    return { type: "subscription", proration: false, amount, discount_amounts: [], period: { start: from, end: from + length },
+             price: { recurring: { interval, interval_count: 1 } }, ...rest };
+}
+// A paid invoice as Stripe answers it at KEEPER_STRIPE_VERSION, its charge expanded.
+function invoice({ lines, paid, charge = {}, ...rest } = {}) {
+    lines = lines || [line(rest)];
+    const sum = lines.reduce((n, l) => n + l.amount, 0);
+    const money = paid ?? sum;
+    return {
+        id: `in_${++invoiceNo}`, status: "paid", paid_out_of_band: false, amount_paid: money, total: money, discount: null, discounts: [],
+        total_discount_amounts: [], pre_payment_credit_notes_amount: 0, post_payment_credit_notes_amount: 0,
+        charge: charge && { status: "succeeded", captured: true, refunded: false, amount_refunded: 0, disputed: false, amount_captured: money, ...charge },
+        lines: { has_more: false, data: lines }, ...rest,
+    };
+}
+const months = (n, more = {}) => Array.from({ length: n }, (_, ago) => invoice({ ago, ...more }));
+const year = (more = {}) => invoice({ interval: "year", amount: 10000, ...more });
+const ENDED = [sub({ status: "canceled" })];
+
+async function keeperSetup(invoices = [], opts = {}) {
+    const env = await setup(opts);
+    env.KEEPER = "1";
+    env.invoices[CUS] = invoices;
+    return env;
+}
+// The answers for these invoices to an active member (their grant's flags) and to an ended one (the kind).
+async function both(invoices) {
+    const env = await keeperSetup(invoices);
+    const active = await ask(env);
+    env.clock += 61000;
+    env.subs[CUS] = ENDED;
+    const ended = await ask(env);
+    return { active, ended };
+}
+async function qualifies(invoices, what) {
+    const { active, ended } = await both(invoices);
+    assert.equal(active.kind, token.KIND_GRANT, what);
+    assert.equal(active.flags, token.FLAG_RENEWING | token.FLAG_OWNED, what);
+    assert.equal(ended.kind, token.KIND_OWN, what);
+}
+async function doesNot(invoices, what) {
+    const { active, ended } = await both(invoices);
+    assert.equal(active.kind, token.KIND_GRANT, what);
+    assert.equal(active.flags, token.FLAG_RENEWING, what);
+    assert.equal(ended.kind, token.KIND_REVOKED, what);
+}
+
+test("keeper off (anything but \"1\"): no invoice is read and every answer is the membership's alone", async () => {
+    for (const value of [undefined, "0", "", "true", "on", 1]) {
+        const env = await setup();
+        env.KEEPER = value;
+        env.invoices[CUS] = [...months(12), year()];
+        const active = await ask(env);
+        assert.equal(active.flags, token.FLAG_RENEWING, `${value}`);
+        assert.equal(active.exp, T + 14 * DAY);
+        env.clock += 61000;
+        env.subs[CUS] = ENDED;
+        assert.equal((await ask(env)).kind, token.KIND_REVOKED, `${value}`);
+        assert.ok(!env.calls.some((c) => c.url.includes("/v1/invoices")), `${value}`);
+    }
+});
+
+test("keeper: four paid months or one paid year", async () => {
+    await doesNot([], "nothing paid");
+    await doesNot(months(3), "3 months");
+    await qualifies(months(4), "4 months");
+    await qualifies([year()], "1 year");
+    await doesNot([year({ charge: { refunded: true } }), ...months(3)], "3 months and a refunded year are not added up");
+});
+
+test("keeper: the Own token is 90 days, not a grant, and says nothing but whose and where", async () => {
+    const env = await keeperSetup(months(4));
+    const granted = await ask(env);
+    assert.equal(granted.exp, T + 14 * DAY); // (the membership's own end is unchanged)
+    env.clock += 61000;
+    env.subs[CUS] = ENDED;
+    const own = await ask(env);
+    assert.equal(own.signed, true);
+    assert.equal(own.kind, token.KIND_OWN);
+    assert.equal(own.flags, 0);
+    assert.equal(own.sub, granted.sub);
+    assert.equal(own.install, "a".repeat(64));
+    assert.equal(own.exp - own.iat, 90 * DAY);
+});
+
+test("keeper: a refunded (also partly), disputed or unpaid period drops out", async () => {
+    for (const charge of [{ refunded: true }, { amount_refunded: 1 }, { disputed: true }, { status: "failed" }, { captured: false }]) {
+        await doesNot([...months(3), invoice({ ago: 3, charge })], JSON.stringify(charge));
+        const five = [...months(4), invoice({ ago: 4, charge })];
+        await qualifies(five, `5 paid, 1 ${JSON.stringify(charge)}`);
+        await doesNot([invoice({ ago: 0, charge }), ...five.slice(1)], `5 paid, 2 ${JSON.stringify(charge)}`);
+    }
+    for (const rest of [{ status: "void" }, { status: "open" }, { post_payment_credit_notes_amount: 100 }, { pre_payment_credit_notes_amount: 100 }])
+        await doesNot([...months(3), invoice({ ago: 3, ...rest })], JSON.stringify(rest));
+});
+
+test("keeper: only money really paid counts (no trial, $0, coupon, discount, account credit or hand-marked invoice)", async () => {
+    const off = [{ amount: 100 }];
+    const cases = {
+        trial: invoice({ ago: 3, amount: 0, charge: null }),
+        zero: invoice({ ago: 3, amount: 0 }),
+        coupon: invoice({ ago: 3, paid: 500, discount: { coupon: { id: "x" } }, total_discount_amounts: [{ amount: 500 }], discounts: ["di_x"] }),
+        lineDiscount: invoice({ lines: [line({ ago: 3, discount_amounts: off })] }),
+        invoiceDiscount: invoice({ ago: 3, total_discount_amounts: off }),
+        partCredit: invoice({ ago: 3, paid: 200, total: 1000 }),
+        allCredit: invoice({ ago: 3, paid: 0, total: 1000, charge: null }),
+        negativeItem: invoice({ paid: 800, lines: [line({ ago: 3 }), { type: "invoiceitem", proration: false, amount: -200, period: { start: T, end: T }, price: {} }] }),
+        outOfBand: invoice({ ago: 3, paid_out_of_band: true }),
+        noCharge: invoice({ ago: 3, charge: null }),
+        partCaptured: invoice({ ago: 3, charge: { amount_captured: 200 } }),
+    };
+    for (const [what, inv] of Object.entries(cases)) await doesNot([...months(3), inv], what);
+});
+
+test("keeper: shop charges and other products never count", async () => {
+    const item = (ago) => invoice({ lines: [{ type: "invoiceitem", proration: false, amount: 3000, discount_amounts: [],
+        period: line({ ago }).period, price: { recurring: null } }] });
+    await doesNot([...months(3), item(3), item(4)], "one-off items");
+    await doesNot([...months(3), invoice({ lines: [line({ ago: 3, price: { recurring: { interval: "week", interval_count: 1 } } })] })], "weekly");
+    await doesNot([...months(3), invoice({ lines: [line({ ago: 3, price: { recurring: { interval: "month", interval_count: 3 } } })] })], "quarterly");
+});
+
+test("keeper: proration, plan switches, retries and parallel subscriptions add nothing", async () => {
+    // A mid-month switch: the unused time off, the rest of the month on. No new period.
+    const window = { start: T - 10 * DAY, end: T + DAY };
+    const switched = invoice({ paid: 600, lines: [{ ...line(), proration: true, type: "invoiceitem", amount: -400, period: window },
+                                                  { ...line(), proration: true, type: "invoiceitem", amount: 1000, period: window }] });
+    await doesNot([switched, ...months(3)], "proration");
+    // A new billing date in the middle of a paid month (another monthly plan): the same month again.
+    await doesNot([...months(3), invoice({ start: T - 5 * DAY, amount: 1900 })], "plan switch");
+    await doesNot([...months(3), ...months(3)], "two subscriptions over the same months");
+    await doesNot([...months(3), ...months(3).map((i) => (i.lines.data[0].period.start += 10 * DAY, i.lines.data[0].period.end += 10 * DAY, i))],
+        "two subscriptions ten days apart are still three months, not six");
+});
+
+test("keeper: a switch to yearly counts when the unused time it was reduced by was itself paid", async () => {
+    const window = { start: T - 10 * DAY, end: T - MONTH + DAY + MONTH };
+    const upgrade = () => invoice({ paid: 9840, lines: [{ ...line(), proration: true, type: "invoiceitem", amount: -160, period: window },
+                                                        line({ interval: "year", amount: 10000, start: window.start })] });
+    await qualifies([upgrade(), invoice({ ago: 0 })], "paid month, then the year");
+    await doesNot([upgrade(), invoice({ ago: 0, charge: { refunded: true } })], "the month refunded");
+    await doesNot([upgrade()], "no paid month behind the credit (unpaid or trial)");
+    const [switched, month] = [upgrade(), invoice({ ago: 0, charge: { refunded: true } })];
+    for (const l of [...switched.lines.data, ...month.lines.data]) l.subscription = "sub_a";
+    const other = invoice({ ago: 0, lines: [line({ subscription: "sub_b" })] });
+    await doesNot([switched, month, other], "another subscription's month doesn't stand in for the refunded one");
+});
+
+test("keeper: amounts are compared only within their own invoice (any currency, any price)", async () => {
+    await qualifies([year({ amount: 6900, currency: "cad" })], "CAD");
+    await qualifies(months(4, { amount: 790, currency: "jpy" }), "JPY");
+    await qualifies(months(4, { amount: 100 }), "an old, lower price");
+});
+
+test("keeper: invoices are paged, the pinned Stripe version goes with them only, and it stops once it knows", async () => {
+    const env = await keeperSetup(months(4));
+    env.pageSize = 2;
+    assert.equal((await ask(env)).flags & token.FLAG_OWNED, token.FLAG_OWNED);
+    const invoiceCalls = env.calls.filter((c) => c.url.includes("/v1/invoices"));
+    assert.equal(invoiceCalls.length, 2);
+    const first = new URL(invoiceCalls[0].url).searchParams;
+    assert.deepEqual([first.get("customer"), first.get("status"), first.get("limit"), first.get("expand[]")], [CUS, "paid", "100", "data.charge"]);
+    assert.equal(new URL(invoiceCalls[1].url).searchParams.get("starting_after"), env.invoices[CUS][1].id);
+    for (const c of env.calls) assert.equal(c.init.headers["Stripe-Version"], c.url.includes("/v1/invoices") ? KEEPER_STRIPE_VERSION : undefined);
+    env.clock += 61000;
+    env.calls.length = 0;
+    env.invoices[CUS] = [...months(4), ...months(8, { charge: { refunded: true } })];
+    await ask(env);
+    assert.equal(env.calls.filter((c) => c.url.includes("/v1/invoices")).length, 2); // (the first two pages were enough)
+});
+
+// The count can't be read: an active member keeps exactly today's grant (plus flag 16), an ended one gets 503, never a refusal.
+async function unreadable(breakIt, what) {
+    const env = await keeperSetup(months(12));
+    breakIt(env);
+    const active = await ask(env);
+    assert.equal(active.kind, token.KIND_GRANT, what);
+    assert.equal(active.flags, token.FLAG_RENEWING | token.FLAG_OWN_UNCHECKED, what);
+    assert.equal(active.exp, T + 14 * DAY, what);
+    env.clock += 61000;
+    env.subs[CUS] = ENDED;
+    assert.equal((await ask(env)).status, 503, what);
+    const report = await (await env.issuer.fetch(post("/v1/report", await opBody(env, "report")))).json();
+    return report.keeper_denied || 0; // (what the weekly report shows)
+}
+
+test("keeper unreadable: 401/403 (counted), 429, 5xx, timeout, network error, a junk answer", async () => {
+    for (const status of [401, 403]) assert.equal(await unreadable((env) => (env.invoiceStatus = status), `${status}`), 2);
+    for (const status of [400, 429, 500, 503]) assert.equal(await unreadable((env) => (env.invoiceStatus = status), `${status}`), 0);
+    assert.equal(await unreadable((env) => Object.assign(env, { invoiceHang: true, KEEPER_TIMEOUT_MS: 20 }), "timeout"), 0);
+    const faked = (answer) => (env) => {
+        const real = env.FETCH;
+        env.issuer.fetchImpl = async (url, init) => (url.includes("/v1/invoices") ? answer() : real(url, init));
+    };
+    assert.equal(await unreadable(faked(() => { throw new TypeError("network"); }), "network"), 0);
+    assert.equal(await unreadable(faked(() => new Response("<html>")), "not JSON"), 0);
+    assert.equal(await unreadable(faked(() => Response.json({})), "no list"), 0);
+    assert.equal(await unreadable(faked(() => Response.json({ data: [{ ...invoice(), charge: "ch_unexpanded" }] })), "charge not expanded"), 0);
+});
+
+test("keeper unreadable: a bound hit before the answer is known is never \"no\"", async () => {
+    const many = Array.from({ length: KEEPER_MAX_PAGES + 1 }, () => invoice({ ago: 0 }));
+    await unreadable((env) => Object.assign(env, { pageSize: 1, invoices: { [CUS]: many } }), "too many pages");
+    await unreadable((env) => (env.invoices[CUS] = [invoice({ ago: 0, lines: [line()] })].map((i) => (i.lines.has_more = true, i))), "too many lines");
+});
+
+test("keeper: the device limit and sign-out apply to Own tokens, the APK stays for members, nothing new is kept", async () => {
+    const env = await keeperSetup(months(4), { releases: RELEASES });
+    env.subs[CUS] = ENDED;
+    const installs = ["1", "2", "3", "4"].map((c) => c.repeat(64));
+    for (const install of installs.slice(0, 3)) {
+        env.clock += 61000;
+        assert.equal((await ask(env, { install })).kind, token.KIND_OWN);
+    }
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: installs[3] })).status, 409);
+    const ts = Math.floor(env.clock / 1000);
+    const id = installs[1].slice(0, 12);
+    const res = await env.issuer.fetch(post("/v1/devices/remove", deviceBody(env, { install: installs[3], route: `remove:${id}`, ts, extra: { remove: id } })));
+    assert.equal(res.status, 200);
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: installs[3] })).kind, token.KIND_OWN);
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: installs[1] })).kind, token.KIND_REVOKED); // (signed out: the refusal ends what it holds)
+    assert.equal((await env.issuer.fetch(form(CODE))).headers.get("Location"), "https://sculptforge.app/android-members.html?e=code");
+    for (const [k, v] of env.storage.map) {
+        if (k.startsWith("c:")) assert.deepEqual(Object.keys(v).sort(), ["cus", "installs", "removed", "sub"]);
+        if (k.startsWith("u:")) assert.deepEqual(Object.keys(v).sort(), ["code", "sub"]);
+        assert.ok(!/invoice|keeper|own/i.test(JSON.stringify([k, v])), k);
+    }
+});
+
+test("the device limit holds when many devices ask at the same moment", async () => {
+    for (const ended of [false, true]) {
+        const env = await keeperSetup(months(4));
+        if (ended) env.subs[CUS] = ENDED;
+        const answers = await Promise.all(["1", "2", "3", "4", "5", "6"].map((c) => ask(env, { install: c.repeat(64) })));
+        assert.equal(answers.filter((a) => a.status === 200).length, MAX_INSTALLS);
+        assert.equal(answers.filter((a) => a.status === 409).length, 6 - MAX_INSTALLS);
+        const rec = [...env.storage.map].find(([k]) => k.startsWith("c:"))[1];
+        assert.equal(rec.installs.length, MAX_INSTALLS);
+    }
+});
+
+test("two first requests for one install with different keys: one token, and the winner's key is kept", async () => {
+    for (const ended of [false, true]) {
+        const env = await keeperSetup(months(4));
+        if (ended) env.subs[CUS] = ENDED;
+        // The one-a-minute limit per install usually stops the second; the device check must hold without it.
+        const over = env.issuer.over.bind(env.issuer);
+        env.issuer.over = async (name, key) => name !== "installMinute" && over(name, key);
+        const install = "a".repeat(64);
+        const ts = Math.floor(env.clock / 1000);
+        const holders = ["first-key", "second-key"].map((holder) => device(install, holder));
+        const res = await Promise.all(holders.map((d) => env.issuer.fetch(post("/v1/token", JSON.stringify(
+            { code: CODE, install_hash: install, app_version: "0.16.0", device_key: d.key, device_name: "Pixel 10", ts, sig: d.sign("token", ts) })))));
+        assert.deepEqual(res.map((r) => r.status).sort(), [200, 403]);
+        const rec = [...env.storage.map].find(([k]) => k.startsWith("c:"))[1];
+        assert.equal(rec.installs.length, 1);
+        assert.equal(rec.installs[0].k, holders[res.findIndex((r) => r.status === 200)].key);
+    }
 });
