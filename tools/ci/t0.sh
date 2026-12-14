@@ -134,7 +134,7 @@ if [ $mode = build ] || [ $mode = warm ]; then
   echo "T0 ($tier): ${#files[@]} changed file(s) -> ${regex:-no tests}${unit_areas:+ (unit cases of: $unit_areas)}"
   # The store builds have screens this build doesn't: their own job (--store), when store code, its flows or the option change.
   store=false
-  if { printf '%s\n' "${files[@]}" | grep -qE '^(src/app/(Store|PanelStoreMembership|PanelMemberSignin|QuickTour|IosStoreKit)|src/core/StoreMembership|tests/ui/store/|tests/store_build/|android/app/(build\.gradle|src/play/)|scripts/(android-build|ios-build|ios-install)\.sh|tools/ci/store_t0\.sh)' ||
+  if { printf '%s\n' "${files[@]}" | grep -qE '^(src/app/(Store|PanelStoreMembership|PanelMemberSignin|MemberSignin\.|QuickTour|IosStoreKit)|src/core/(StoreMembership|MemberToken\.)|tests/ui/store/|tests/store_build/|android/app/(build\.gradle|src/play/)|scripts/(android-build|ios-build|ios-install)\.sh|tools/ci/store_t0\.sh)' ||
        grep -qE '^[+-].*(STORE_|[Ss]tore_t0|ui_store)' "$out/cmake.diff"; } && [ "$tier" != push ] && [ -f tools/ci/store_t0.sh ]; then store=true; fi
   if [ -z "$regex" ] && [ "$iwyu" = false ] && [ $store = false ]; then result=green; finish; fi
   # "[t0 full]" in the branch tip's subject runs every test (proof that a full run completes here).

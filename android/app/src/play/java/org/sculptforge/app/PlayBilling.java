@@ -56,7 +56,7 @@ public final class PlayBilling {
     private static String memberProduct = "";
     private static boolean member, renewing, pending, unlock;
     // A purchases answer is the subscriptions query plus the one-time query: gen counts only whole answers (under lock).
-    private static Answer subsAnswer, inappAnswer;
+    private static final PurchaseAnswers<Answer> answers = new PurchaseAnswers<>(BuildConfig.STORE_OWN);
     private static int gen; // purchases answers so far (the app closes its gate only on an answer newer than its resume)
     private static final Map<String, ProductDetails> details = new HashMap<>();
     private static final Map<String, String> prices = new HashMap<>(), trials = new HashMap<>();
@@ -120,7 +120,7 @@ public final class PlayBilling {
             key = licenceKey(BuildConfig.PLAY_LICENSE_KEY);
             keyMissing = key == null;
             client = BillingClient.newBuilder(app)
-                    .setListener((result, list) -> onPurchases(result, list, true, true))
+                    .setListener((result, list) -> onPurchases(result, list, true, true, 0))
                     .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
                     .enableAutoServiceReconnection()
                     .build();
@@ -168,12 +168,13 @@ public final class PlayBilling {
             connect();
             return;
         }
-        synchronized (lock) { subsAnswer = null; inappAnswer = null; }
+        final int asked;
+        synchronized (lock) { asked = answers.next(); }
         c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),
-                (result, list) -> onPurchases(result, list, false, true));
+                (result, list) -> onPurchases(result, list, false, true, asked));
         if (BuildConfig.STORE_OWN)
             c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
-                    (result, list) -> onPurchases(result, list, false, false));
+                    (result, list) -> onPurchases(result, list, false, false, asked));
     }
 
     private static void queryProducts() {
@@ -307,8 +308,8 @@ public final class PlayBilling {
     }
 
     // `subs`: the answer is the subscriptions query's (else the one-time products'); only the purchase window's own answer
-    // (`fromFlow`) ignores it: its list holds just what it bought.
-    private static void onPurchases(BillingResult result, List<Purchase> list, boolean fromFlow, boolean subs) {
+    // (`fromFlow`) ignores it: its list holds just what it bought. `asked`: the refresh that asked (PurchaseAnswers).
+    private static void onPurchases(BillingResult result, List<Purchase> list, boolean fromFlow, boolean subs, int asked) {
         final int code = result.getResponseCode();
         if (fromFlow) {
             synchronized (lock) {
@@ -344,11 +345,9 @@ public final class PlayBilling {
             }
         }
         synchronized (lock) {
-            if (subs) subsAnswer = a; else inappAnswer = a;
-            if (!BuildConfig.STORE_OWN) inappAnswer = nothingBought();
-            if (subsAnswer == null || inappAnswer == null) return; // (the other query hasn't answered yet)
-            final Answer s = subsAnswer, i = inappAnswer;
-            subsAnswer = inappAnswer = null;
+            final PurchaseAnswers.Whole<Answer> whole = answers.add(asked, subs, a);
+            if (whole == null) return; // (the other query hasn't answered yet, or a newer refresh has been asked since)
+            final Answer s = whole.subs, i = whole.inapp != null ? whole.inapp : nothingBought();
             ++gen;
             if (!s.ok || !i.ok) { // one of the two couldn't be asked: no answer (the app keeps what it remembers)
                 purchases = "error";
