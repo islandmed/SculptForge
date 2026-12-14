@@ -362,7 +362,7 @@ def head_block(code, page, script_strings):
   if(L.indexOf(pick)<0)return;
   sessionStorage.setItem("sf-ref",d.referrer);location.replace(%spick+"/%s"+location.search+location.hash)}catch(x){}})();
   </script>""" % (" ".join(TRANSLATED), '"%s"+' % ("../" * page.count("/")) if "/" in page else "", page[:-len("index.html")] if posixpath.basename(page) == "index.html" else page)
-    sheet = root_prefix(code, page) + "i18n.css?v=2"
+    sheet = root_prefix(code, page) + "i18n.css?v=3"
     return f'{alts}\n  <link rel="stylesheet" href="{sheet}">{words}{script}\n  '
 
 

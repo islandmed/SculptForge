@@ -18,7 +18,7 @@
   <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/studios/brief">
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/studios/brief">
   <meta property="og:locale" content="ja_JP">
-  <link rel="stylesheet" href="../../i18n.css?v=2">
+  <link rel="stylesheet" href="../../i18n.css?v=3">
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -278,7 +278,8 @@ sculptforge --benchmark standard-33m      # the 33M head
 sculptforge --benchmark core-100m         # 104M micro triangles (core-200m: 201M)
 sculptforge --benchmark --benchmark-sizes 100   # a 104M-triangle subdivided sphere
 sculptforge --bench                       # per-brush and view costs, see docs/performance.md</code></pre>
-          <p class="note">シーン構成、ストローク内容（毎秒 240 サンプルのスクリプトペン入力、25・60・120 px の Clay、Move、Smooth、240 px の Clay、その後のオービット）、およびフレームの p50・p95・p99・最大ストールの定義については<a href="../benchmarks/">ベンチマーク</a>をご覧ください。同ページの結果テーブルには、上記の各実行結果が 1 行ずつ掲載されています。</p>
+          <p class="note">シーン構成、ストローク内容（毎秒 240 サンプルのスクリプトペン入力、25・60・120 px の Clay、Move、Smooth、240 px の Clay、その後のオービット）、およびフレームの p50・p95・p99・最大ストールの定義については<a href="../benchmarks/">ベンチマーク</a>をご覧ください。</p>
+          <p class="note">同ページの結果テーブルには、上記の各実行結果が 1 行ずつ掲載されています。</p>
 
           <h3>現在まだ遅い箇所</h3>
           <ul class="facts">
@@ -307,7 +308,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note">ソース：<a href="../../guide/studios.html#vfx-reference-platform-builds">スタジオガイド・VFX Reference Platform ビルド</a>。コンテナおよび glibc チェックは <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a> 内の <code>vfx-platform</code> ジョブで実行されます（Rocky 8、Rocky 9）。SculptForge は Qt、OpenEXR、Boost、TBB を使用せず、少数の依存ライブラリ（SDL3、Dear ImGui、GLM、ufbx）はバイナリにリンクされているため、他ツールが読み込むライブラリと競合しません。</p>
+          <p class="note">ソース：<a href="../../guide/studios.html#vfx-reference-platform-builds">スタジオガイド・VFX Reference Platform ビルド</a>。コンテナおよび glibc チェックは <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a> 内の <code>vfx-platform</code> ジョブで実行されます（Rocky 8、Rocky 9）。</p>
+          <p class="note">SculptForge は Qt、OpenEXR、Boost、TBB を使用せず、少数の依存ライブラリ（SDL3、Dear ImGui、GLM、ufbx）はバイナリにリンクされているため、他ツールが読み込むライブラリと競合しません。</p>
 
           <h3>各リリースでの配布物</h3>
           <div class="tscroll" tabindex="0" role="region" aria-label="プラットフォーム別のリリース配布物（横スクロール可能）">
@@ -365,7 +367,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             <li><strong>ベイク:</strong> <code>normal</code>、<code>object_normal</code>、<code>displacement</code>、<code>ao</code>、<code>cavity</code>、<code>color</code>、<code>curvature</code>、<code>thickness</code>、<code>position</code>、<code>id</code>を、単一パーツ、全パーツ、サブディビジョンレベル、またはマイクロレベルから512〜8192ピクセルで書き出せます。</li>
             <li><strong>PBR:</strong> PBRチャンネルへのペイントに対応し、ペイント済みテクスチャはGLB、USDZ、OBJ（<code>.mtl</code>）のエクスポートにそのまま含まれます。</li>
           </ul>
-          <p class="note">参照: <a href="../../guide/studios.html#formats-in-a-pipeline">対応フォーマット一覧</a>、<a href="../../guide/exporting.html">エクスポート</a>、<a href="../../guide/baking.html">ベイク</a>（<a href="../../guide/baking.html#udim-tiles">UDIMタイル</a>）、<a href="../../guide/uv-editor.html">UVエディター</a>、<a href="../../guide/pbr-painting.html">PBRペイント</a>。エクスポート結果は自前のローダーだけでなく、リポジトリ内のスクリプト<a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a>を使って外部ツールでも検証しています（Khronos glTFバリデーター、OpenUSDの検証フレームワーク、strictモードのufbx）。このスクリプトはCIワークフローではなく手動で実行しています。</p>
+          <p class="note">参照: <a href="../../guide/studios.html#formats-in-a-pipeline">対応フォーマット一覧</a>、<a href="../../guide/exporting.html">エクスポート</a>、<a href="../../guide/baking.html">ベイク</a>（<a href="../../guide/baking.html#udim-tiles">UDIMタイル</a>）、<a href="../../guide/uv-editor.html">UVエディター</a>、<a href="../../guide/pbr-painting.html">PBRペイント</a>。</p>
+          <p class="note">エクスポート結果は自前のローダーだけでなく、リポジトリ内のスクリプト<a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a>を使って外部ツールでも検証しています（Khronos glTFバリデーター、OpenUSDの検証フレームワーク、strictモードのufbx）。このスクリプトはCIワークフローではなく手動で実行しています。</p>
         </section>
 
         <section id="openusd" aria-labelledby="h-usd">
@@ -385,14 +388,15 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note"><strong>未対応の読み込み機能:</strong> バイナリの<code>.usdc</code>ファイル、USDリファレンス、ペイロード。<code>usdcat in.usd -o out.usda</code>で変換してください。本格的なUSDオーサリング（レイヤー、バリアント、リファレンス、<code>.usdc</code>）も未実装です。参照: <a href="../../guide/studios.html#formats-in-a-pipeline">パイプラインでのフォーマット運用</a>、<a href="../../guide/exporting.html">エクスポート</a>、<a href="../../guide/selection-sets.html">選択セット</a>、<a href="../../guide/facial-shapes.html">フェイシャルシェイプ</a>。出力は<code>tools/export_check/run.sh</code>によりOpenUSDの検証フレームワークで確認しています（「パイプライン」を参照）。</p>
+          <p class="note"><strong>未対応の読み込み機能:</strong> バイナリの<code>.usdc</code>ファイル、USDリファレンス、ペイロード。<code>usdcat in.usd -o out.usda</code>で変換してください。</p>
+          <p class="note">本格的なUSDオーサリング（レイヤー、バリアント、リファレンス、<code>.usdc</code>）も未実装です。参照: <a href="../../guide/studios.html#formats-in-a-pipeline">パイプラインでのフォーマット運用</a>、<a href="../../guide/exporting.html">エクスポート</a>、<a href="../../guide/selection-sets.html">選択セット</a>、<a href="../../guide/facial-shapes.html">フェイシャルシェイプ</a>。出力は<code>tools/export_check/run.sh</code>によりOpenUSDの検証フレームワークで確認しています（「パイプライン」を参照）。</p>
         </section>
 
         <section id="automation" aria-labelledby="h-auto">
           <h2 id="h-auto">6. 自動化</h2>
           <p class="what">同じコマンドをアプリ内、コマンドライン、Python、MCPサーバーのいずれからも実行できます。</p>
           <ul class="facts">
-            <li><strong>コマンドライン:</strong> <code>sculptforge-cli</code>はディスプレイなしであらゆる編集操作を実行できます（インポート、リメッシュ、デシメーション、LODチェーン生成、FBX/USD/glTFエクスポート、スプラット変換、AI生成）。<code>sculptforge-cli --list</code>で全パイプラインコマンドを一覧表示できます。<code>sculptforge --render out.png --turntable 8</code>はレビュー用画像やターンテーブルをオフスクリーンでレンダリングします。OpenGL 3.3コンテキストが必要なため、ヘッドレスのLinuxノードではXvfb上で実行してください。</li>
+            <li><p><strong>コマンドライン:</strong> <code>sculptforge-cli</code>はディスプレイなしであらゆる編集操作を実行できます（インポート、リメッシュ、デシメーション、LODチェーン生成、FBX/USD/glTFエクスポート、スプラット変換、AI生成）。</p><p><code>sculptforge-cli --list</code>で全パイプラインコマンドを一覧表示できます。<code>sculptforge --render out.png --turntable 8</code>はレビュー用画像やターンテーブルをオフスクリーンでレンダリングします。OpenGL 3.3コンテキストが必要なため、ヘッドレスのLinuxノードではXvfb上で実行してください。</p></li>
             <li><strong>Python:</strong> <code>import sculptforge</code>で同じコマンドが使えるほか、メッシュへのNumPyアクセス（<code>doc.vertices</code>、<code>doc.triangles</code>）も提供されます。Reference Platform向けビルドはPython 3.13に対してビルドおよびテストされています。</li>
             <li><strong>Rez:</strong> 「プラットフォーム」を参照してください。<code>SCULPTFORGE_BRUSH_PATH</code>と<code>SCULPTFORGE_STUDIO_BRUSHES</code>を指定すると、アプリ、CLI、モジュールから読み取り専用のスタジオ共有ブラシを参照できます。SculptForgeがそこに書き込むことはありません。</li>
             <li><p><strong>AIエージェント向けMCP：</strong><code>sculptforge-cli --mcp</code>は、ウィンドウなしで独立したシーンを持ち、標準入出力のみでModel Context Protocolを提供します。AIツールが子プロセスとして起動するため、ポートは一切待ち受けません。</p><p><code>sculptforge-cli --mcp --attach</code>を使うと、開いているSculptForgeのウィンドウ上でAIツールが操作できるようになります。デフォルトでは無効になっており、ポリシーファイルで禁止することもできます。</p><p>ガイドにはClaude Code、Claude Desktop、Cursor、Codex CLI、Antigravity CLIの設定手順を掲載しています。各コマンドはポリシーのカテゴリと照合され、監査ログに記録されます。</p></li>
@@ -446,7 +450,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
             <li><strong>リリース頻度:</strong> 過去30日間で28回のリリース（2026-11-04の0.11.0から2026-11-11の0.12.10まで）。すべてのリリースは公開の<a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">CHANGELOG.md</a>と<a href="https://github.com/islandmed/SculptForge/releases">リリースページ</a>に記録されています。プレリリースを除くGitHubリリース数と変更履歴のバージョン見出しの両方で集計し、いずれも28件です。</li>
             <li><strong>公開機能キューと投票:</strong> すべての機能アイデアはステータス付きで<a href="../queue.html">公開機能キュー</a>に掲載され、次に作る機能をメンバーの投票で決めます（<a href="../vote.html">投票</a>）。バグ修正とセキュリティ修正は当日中に全員へ公開されます。</li>
             <li><p><strong>mainへのプッシュおよびプルリクエストごと</strong>（<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a>）：Linux x86_64とLinux ARM64（Ubuntu 24.04）、macOS（macOS 15）、Windows（Windows Server 2022ランナー）でビルドとテストを実行し、各環境で全テストスイートを並列シャードに分割して検証します。</p><p>あわせて最古のLinuxヘッダー環境（Ubuntu 22.04）でのビルドと、テキストおよび画像の商標チェックも行います。Webサイトのみの変更では、ビルドとテストのジョブはスキップされます。</p></li>
-            <li><strong>main上、mainへのマージ前の各バッチ、および手動リクエスト時:</strong> Rocky Linux 8/9コンテナとGCC 14によるVFX Reference Platformビルド、Python 3.13モジュールテストとglibcチェック、およびBlenderアドオンテスト（bpy 4.2.0、5.2.3、5.3.0）を実行します。他のブランチではラベルが付かない限りスキップされます。</li>
+            <li><p><strong>main上、mainへのマージ前の各バッチ、および手動リクエスト時:</strong></p><p>Rocky Linux 8/9コンテナとGCC 14によるVFX Reference Platformビルド、Python 3.13モジュールテストとglibcチェック、およびBlenderアドオンテスト（bpy 4.2.0、5.2.3、5.3.0）を実行します。他のブランチではラベルが付かない限りスキップされます。</p></li>
             <li><strong>毎日:</strong> スケジュール実行のワークフローが、Linux x86_64上で<code>nightly</code>ラベル付きのテスト（ストレステストとベンチマーク確認）を実行します（<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/nightly.yml">nightly.yml</a>）。</li>
             <li><strong>Android:</strong> Android側に変更があるプッシュごとにAPKをビルドするワークフローが動きます（<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/android.yml">android.yml</a>）。</li>
             <li><strong>ソースコード:</strong> GPL-3.0-or-laterでGitHubに公開しています。テスト階層の詳細については<a href="https://github.com/islandmed/SculptForge/blob/main/docs/testing-flow.md">docs/testing-flow.md</a>をご覧ください。</li>
@@ -467,7 +471,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
               <li><strong>パッケージ:</strong> wingetは審査中、AURは未公開、aptおよびdnfリポジトリはまだ稼働していません。</li>
               <li><strong>テクスチャ:</strong> ペイントはパーツごとに1枚のテクスチャに書き込まれ、0〜1の範囲外のUV（他のUDIMタイル）へのペイントには対応していません。UDIMタイルのベイクは可能です。</li>
               <li><strong>マイクロレベル:</strong> マイクロレベルではサーフェスを法線方向（内外）にのみ動かし、横方向には移動しません。Tendril、Nudge、VDMスタンプ、カスタムレシピブラシは適用できず、頂点ペイント、スカルプトレイヤー、フェイスグループカラー、ワイヤーフレームもマイクロレベル上ではまだ表示されません。</li>
-              <li><strong>パフォーマンス:</strong> 超高密度メッシュに対する大径ブラシが弱点です（ストローク時間は再計測中）。ストローク直後の1億400万トライアングルのオービットにおける最遅フレームはRTX 3060で約348 msです。計測環境には実機の内蔵GPUノートPCが含まれておらず、公開ベンチマーク結果テーブルにもまだ投稿がありません。</li>
+              <li><p><strong>パフォーマンス:</strong> 超高密度メッシュに対する大径ブラシが弱点です（ストローク時間は再計測中）。ストローク直後の1億400万トライアングルのオービットにおける最遅フレームはRTX 3060で約348 msです。</p><p>計測環境には実機の内蔵GPUノートPCが含まれておらず、公開ベンチマーク結果テーブルにもまだ投稿がありません。</p></li>
               <li><strong>Maya:</strong> シェルフは初期リリース段階です。</li>
               <li><strong>サイレントインストール:</strong> Windowsインストーラーのコマンドスイッチは未記載です。</li>
             </ul>

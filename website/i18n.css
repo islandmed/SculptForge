@@ -58,3 +58,9 @@ html[data-root] .tier p.price:not(:has(.now)) { font-size: clamp(1.7rem, 7vw, 2.
 /* The photo credit: never one character alone on the last line. */
 html[data-root] .ha-hero figcaption { text-wrap: balance; }
 html[data-root]:lang(ja) .ha-hero figcaption { word-break: auto-phrase; }
+/* Studios price ("Индивидуальный расчет") and vote cards: a long word or button label must not widen a phone. */
+html[data-root] .member > * { min-width: 0; }
+html[data-root] .member .price { font-size: clamp(1.6rem, 7.5vw, 3rem); line-height: 1.1; overflow-wrap: break-word; hyphens: auto; }
+html[data-root] .ideas .idea { min-width: 0; }
+html[data-root] .idea-side { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+html[data-root] .idea-side * { white-space: normal; }

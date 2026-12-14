@@ -18,7 +18,7 @@
   <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/studios/brief">
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/studios/brief">
   <meta property="og:locale" content="ko_KR">
-  <link rel="stylesheet" href="../../i18n.css?v=2">
+  <link rel="stylesheet" href="../../i18n.css?v=3">
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -278,7 +278,8 @@ sculptforge --benchmark standard-33m      # the 33M head
 sculptforge --benchmark core-100m         # 104M micro triangles (core-200m: 201M)
 sculptforge --benchmark --benchmark-sizes 100   # a 104M-triangle subdivided sphere
 sculptforge --bench                       # per-brush and view costs, see docs/performance.md</code></pre>
-          <p class="note">씬, 스트로크(스크립트 펜, 초당 240 포인터 샘플, 25·60·120 px Clay, Move, Smooth, 240 px Clay 후 오빗) 그리고 프레임 p50, p95, p99 및 최대 스톨의 의미는 <a href="../benchmarks/">벤치마크</a>에 설명되어 있습니다. 해당 페이지의 결과 표에 위의 각 실행 결과가 행별로 나열되어 있습니다.</p>
+          <p class="note">씬, 스트로크(스크립트 펜, 초당 240 포인터 샘플, 25·60·120 px Clay, Move, Smooth, 240 px Clay 후 오빗) 그리고 프레임 p50, p95, p99 및 최대 스톨의 의미는 <a href="../benchmarks/">벤치마크</a>에 설명되어 있습니다.</p>
+          <p class="note">해당 페이지의 결과 표에 위의 각 실행 결과가 행별로 나열되어 있습니다.</p>
 
           <h3>아직 느린 부분</h3>
           <ul class="facts">
@@ -307,7 +308,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note">출처: <a href="../../guide/studios.html#vfx-reference-platform-builds">스튜디오 가이드, VFX Reference Platform 빌드</a>. 컨테이너와 glibc 검증은 <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a>의 <code>vfx-platform</code> 작업(Rocky 8, Rocky 9)에 정의되어 있습니다. SculptForge는 Qt, OpenEXR, Boost, TBB를 사용하지 않으며, 소수의 의존성(SDL3, Dear ImGui, GLM, ufbx)도 바이너리에 직접 링크되므로 다른 도구가 불러오는 라이브러리와 충돌하지 않습니다.</p>
+          <p class="note">출처: <a href="../../guide/studios.html#vfx-reference-platform-builds">스튜디오 가이드, VFX Reference Platform 빌드</a>. 컨테이너와 glibc 검증은 <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a>의 <code>vfx-platform</code> 작업(Rocky 8, Rocky 9)에 정의되어 있습니다.</p>
+          <p class="note">SculptForge는 Qt, OpenEXR, Boost, TBB를 사용하지 않으며, 소수의 의존성(SDL3, Dear ImGui, GLM, ufbx)도 바이너리에 직접 링크되므로 다른 도구가 불러오는 라이브러리와 충돌하지 않습니다.</p>
 
           <h3>릴리스별 제공 패키지</h3>
           <div class="tscroll" tabindex="0" role="region" aria-label="플랫폼별 릴리스 파일(가로 스크롤 가능)">
@@ -365,7 +367,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             <li><strong>베이크:</strong> <code>normal</code>, <code>object_normal</code>, <code>displacement</code>, <code>ao</code>, <code>cavity</code>, <code>color</code>, <code>curvature</code>, <code>thickness</code>, <code>position</code>, <code>id</code>. 단일 파트, 전체 파트, 서브디비전 레벨 또는 마이크로 레벨에서 512~8192픽셀로 베이크할 수 있습니다.</li>
             <li><strong>PBR:</strong> PBR 채널 페인팅을 지원하며, 페인팅한 텍스처는 GLB, USDZ, OBJ(<code>.mtl</code>) 내보내기 시 함께 포함됩니다.</li>
           </ul>
-          <p class="note">출처: <a href="../../guide/studios.html#formats-in-a-pipeline">포맷 표</a>, <a href="../../guide/exporting.html">내보내기</a>, <a href="../../guide/baking.html">베이크</a>(<a href="../../guide/baking.html#udim-tiles">UDIM 타일</a>), <a href="../../guide/uv-editor.html">UV 에디터</a>, <a href="../../guide/pbr-painting.html">PBR 페인팅</a>. 내보내기 결과물은 자체 로더가 아닌 외부 도구로 저장소의 <a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a> 스크립트를 통해 검증합니다(Khronos glTF 검증기, OpenUSD 검증 프레임워크, strict 모드의 ufbx). 이 스크립트는 CI 워크플로가 아니라 수동으로 실행합니다.</p>
+          <p class="note">출처: <a href="../../guide/studios.html#formats-in-a-pipeline">포맷 표</a>, <a href="../../guide/exporting.html">내보내기</a>, <a href="../../guide/baking.html">베이크</a>(<a href="../../guide/baking.html#udim-tiles">UDIM 타일</a>), <a href="../../guide/uv-editor.html">UV 에디터</a>, <a href="../../guide/pbr-painting.html">PBR 페인팅</a>.</p>
+          <p class="note">내보내기 결과물은 자체 로더가 아닌 외부 도구로 저장소의 <a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a> 스크립트를 통해 검증합니다(Khronos glTF 검증기, OpenUSD 검증 프레임워크, strict 모드의 ufbx). 이 스크립트는 CI 워크플로가 아니라 수동으로 실행합니다.</p>
         </section>
 
         <section id="openusd" aria-labelledby="h-usd">
@@ -385,14 +388,15 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note"><strong>아직 읽지 못하는 항목:</strong> 바이너리 <code>.usdc</code> 파일과 USD 레퍼런스 및 페이로드. <code>usdcat in.usd -o out.usda</code>로 변환해 사용하세요. 본격적인 USD 저작 기능(레이어, 배리언트, 레퍼런스, <code>.usdc</code>)은 아직 구현되지 않았습니다. 출처: <a href="../../guide/studios.html#formats-in-a-pipeline">파이프라인 포맷</a>, <a href="../../guide/exporting.html">내보내기</a>, <a href="../../guide/selection-sets.html">선택 세트</a>, <a href="../../guide/facial-shapes.html">페이셜 셰이프</a>. 출력물은 <code>tools/export_check/run.sh</code>에서 OpenUSD 검증 프레임워크로 확인합니다(파이프라인 참고).</p>
+          <p class="note"><strong>아직 읽지 못하는 항목:</strong> 바이너리 <code>.usdc</code> 파일과 USD 레퍼런스 및 페이로드. <code>usdcat in.usd -o out.usda</code>로 변환해 사용하세요.</p>
+          <p class="note">본격적인 USD 저작 기능(레이어, 배리언트, 레퍼런스, <code>.usdc</code>)은 아직 구현되지 않았습니다. 출처: <a href="../../guide/studios.html#formats-in-a-pipeline">파이프라인 포맷</a>, <a href="../../guide/exporting.html">내보내기</a>, <a href="../../guide/selection-sets.html">선택 세트</a>, <a href="../../guide/facial-shapes.html">페이셜 셰이프</a>. 출력물은 <code>tools/export_check/run.sh</code>에서 OpenUSD 검증 프레임워크로 확인합니다(파이프라인 참고).</p>
         </section>
 
         <section id="automation" aria-labelledby="h-auto">
           <h2 id="h-auto">6. 자동화</h2>
           <p class="what">동일한 명령을 앱, 커맨드 라인, Python, MCP 서버에서 모두 실행할 수 있습니다.</p>
           <ul class="facts">
-            <li><strong>커맨드 라인:</strong> <code>sculptforge-cli</code>는 디스플레이 없이도 모든 편집 작업을 실행합니다(가져오기, 리메시, 데시메이션, LOD 체인, FBX·USD·glTF 내보내기, 스플랫 변환, AI 생성). <code>sculptforge-cli --list</code>로 모든 파이프라인 명령을 확인할 수 있습니다. <code>sculptforge --render out.png --turntable 8</code>은 리뷰 이미지와 턴테이블을 오프스크린으로 렌더링합니다. OpenGL 3.3 컨텍스트가 필요하므로 헤드리스 Linux 노드에서는 Xvfb 환경에서 실행하세요.</li>
+            <li><p><strong>커맨드 라인:</strong> <code>sculptforge-cli</code>는 디스플레이 없이도 모든 편집 작업을 실행합니다(가져오기, 리메시, 데시메이션, LOD 체인, FBX·USD·glTF 내보내기, 스플랫 변환, AI 생성).</p><p><code>sculptforge-cli --list</code>로 모든 파이프라인 명령을 확인할 수 있습니다. <code>sculptforge --render out.png --turntable 8</code>은 리뷰 이미지와 턴테이블을 오프스크린으로 렌더링합니다. OpenGL 3.3 컨텍스트가 필요하므로 헤드리스 Linux 노드에서는 Xvfb 환경에서 실행하세요.</p></li>
             <li><strong>Python:</strong> <code>import sculptforge</code>로 동일한 명령을 실행할 수 있으며, NumPy를 통해 메시 데이터(<code>doc.vertices</code>, <code>doc.triangles</code>)에도 접근할 수 있습니다. Reference Platform 빌드는 Python 3.13 기준으로 빌드 및 테스트됩니다.</li>
             <li><strong>Rez:</strong> 플랫폼 섹션을 참고하세요. <code>SCULPTFORGE_BRUSH_PATH</code>와 <code>SCULPTFORGE_STUDIO_BRUSHES</code> 환경변수로 앱, CLI, 모듈이 읽기 전용 스튜디오 브러시 공유 폴더를 참조하게 할 수 있으며, SculptForge는 해당 경로에 절대 쓰지 않습니다.</li>
             <li><p><strong>AI 에이전트용 MCP:</strong> <code>sculptforge-cli --mcp</code>는 창 없이 자체 씬을 띄워 표준 입출력으로만 Model Context Protocol을 제공합니다. AI 도구가 자식 프로세스로 실행하며 어떤 포트도 열지 않습니다.</p><p><code>sculptforge-cli --mcp --attach</code>를 사용하면 AI 도구가 열려 있는 SculptForge 창 안에서 작업할 수 있습니다. 기본값은 꺼짐이며 정책 파일로 금지할 수 있습니다.</p><p>가이드에는 Claude Code, Claude Desktop, Cursor, Codex CLI, Antigravity CLI 설정 방법이 안내되어 있습니다. 모든 명령은 정책 카테고리 기준으로 검사되며 감사 로그에 기록됩니다.</p></li>
@@ -446,7 +450,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
             <li><strong>릴리스 주기:</strong> 최근 30일간 2026-11-04(0.11.0)부터 2026-11-11(0.12.10)까지 총 28회 릴리스했습니다. 모든 릴리스는 공개 <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">CHANGELOG.md</a>와 <a href="https://github.com/islandmed/SculptForge/releases">릴리스 페이지</a> 노트에 기록됩니다. 프리릴리스를 제외한 GitHub 릴리스 수와 변경 로그의 버전 제목 수 모두 28개로 일치합니다.</li>
             <li><strong>공개 기능 대기열 및 투표:</strong> 모든 기능 아이디어와 진행 상태가 <a href="../queue.html">공개 기능 대기열</a>에 올라가며, 멤버들이 다음에 개발할 기능에 투표합니다(<a href="../vote.html">투표하기</a>). 버그 수정과 보안 패치는 당일 모든 사용자에게 배포됩니다.</li>
             <li><p><strong>main 브랜치의 모든 푸시와 풀 리퀘스트마다</strong>(<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a>): Linux x86_64 및 Linux ARM64(Ubuntu 24.04), macOS(macOS 15), Windows(Windows Server 2022 러너)에서 빌드와 테스트를 수행하며, 각 환경에서 전체 테스트 스위트를 병렬 샤드로 나누어 실행합니다.</p><p>가장 오래된 Linux 헤더 빌드(Ubuntu 22.04)와 텍스트 및 이미지 상표권 검사도 함께 실행합니다. 웹사이트만 수정한 변경 사항은 빌드와 테스트 작업을 건너뜁니다.</p></li>
-            <li><strong>main 브랜치, main 병합 전 각 병합 배치 및 수동 요청 시:</strong> Rocky Linux 8·9 컨테이너와 GCC 14 환경의 VFX Reference Platform 빌드, Python 3.13 모듈 테스트 및 glibc 검사, Blender 애드온 테스트(bpy 4.2.0, 5.2.3, 5.3.0)를 실행합니다. 다른 브랜치에서는 별도 라벨이 없는 한 건너뜁니다.</li>
+            <li><p><strong>main 브랜치, main 병합 전 각 병합 배치 및 수동 요청 시:</strong></p><p>Rocky Linux 8·9 컨테이너와 GCC 14 환경의 VFX Reference Platform 빌드, Python 3.13 모듈 테스트 및 glibc 검사, Blender 애드온 테스트(bpy 4.2.0, 5.2.3, 5.3.0)를 실행합니다. 다른 브랜치에서는 별도 라벨이 없는 한 건너뜁니다.</p></li>
             <li><strong>매일:</strong> 예약 워크플로가 Linux x86_64 환경에서 <code>nightly</code> 라벨 테스트(스트레스 및 벤치마크 검사)를 실행합니다(<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/nightly.yml">nightly.yml</a>).</li>
             <li><strong>Android:</strong> Android 관련 코드가 변경된 푸시마다 워크플로가 APK를 빌드합니다(<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/android.yml">android.yml</a>).</li>
             <li><strong>소스 코드:</strong> GPL-3.0-or-later 라이선스로 GitHub에 공개되어 있으며, 테스트 단계는 <a href="https://github.com/islandmed/SculptForge/blob/main/docs/testing-flow.md">docs/testing-flow.md</a>에 정리되어 있습니다.</li>
@@ -467,7 +471,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
               <li><strong>패키지:</strong> winget은 심사 중이고, AUR은 미배포 상태이며, apt 및 dnf 저장소는 아직 열리지 않았습니다.</li>
               <li><strong>텍스처:</strong> 페인팅은 파트당 텍스처 1장에 저장되며, 0~1 영역 밖의 UV(다른 UDIM 타일)는 페인팅되지 않습니다. UDIM 타일 베이크는 지원합니다.</li>
               <li><strong>마이크로 레벨:</strong> 마이크로 레벨은 표면을 안팎으로만 밀고 당기며 좌우로는 이동하지 않습니다. Tendril, Nudge, VDM 스탬프, 커스텀 레시피 브러시는 적용되지 않으며, 버텍스 페인트, 스컬프트 레이어, 페이스 그룹 색상, 와이어프레임도 마이크로 레벨에서는 아직 표시되지 않습니다.</li>
-              <li><strong>성능:</strong> 초고밀도 메시에서 큰 브러시를 사용할 때가 약점입니다(스트로크 처리 시간은 재측정 중). 스트로크 직후 1억 400만 삼각형 메시를 오빗 회전할 때 가장 느린 프레임은 RTX 3060 기준 약 348 ms입니다. 실제 내장 그래픽 노트북은 측정 목록에 없으며, 공개 벤치마크 결과표에도 아직 제출된 결과가 없습니다.</li>
+              <li><p><strong>성능:</strong> 초고밀도 메시에서 큰 브러시를 사용할 때가 약점입니다(스트로크 처리 시간은 재측정 중). 스트로크 직후 1억 400만 삼각형 메시를 오빗 회전할 때 가장 느린 프레임은 RTX 3060 기준 약 348 ms입니다.</p><p>실제 내장 그래픽 노트북은 측정 목록에 없으며, 공개 벤치마크 결과표에도 아직 제출된 결과가 없습니다.</p></li>
               <li><strong>Maya:</strong> 셸프 기능은 초기 버전입니다.</li>
               <li><strong>무인 설치:</strong> Windows 설치 프로그램의 스위치는 아직 문서화되지 않았습니다.</li>
             </ul>

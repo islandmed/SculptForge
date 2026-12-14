@@ -18,7 +18,7 @@
   <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/studios/brief">
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/studios/brief">
   <meta property="og:locale" content="ru_RU">
-  <link rel="stylesheet" href="../../i18n.css?v=2">
+  <link rel="stylesheet" href="../../i18n.css?v=3">
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -278,7 +278,8 @@ sculptforge --benchmark standard-33m      # the 33M head
 sculptforge --benchmark core-100m         # 104M micro triangles (core-200m: 201M)
 sculptforge --benchmark --benchmark-sizes 100   # a 104M-triangle subdivided sphere
 sculptforge --bench                       # per-brush and view costs, see docs/performance.md</code></pre>
-          <p class="note">Сцена, мазки (сценарное перо, 240 отсчётов в секунду, Clay на 25, 60 и 120 px, Move, Smooth, Clay на 240 px, затем вращение камеры), а также смысл метрик p50, p95, p99 и максимальной задержки описаны на странице <a href="../benchmarks/">Бенчмарки</a>. В таблице результатов на этой странице перечислены все прогоны выше — по одному на строку.</p>
+          <p class="note">Сцена, мазки (сценарное перо, 240 отсчётов в секунду, Clay на 25, 60 и 120 px, Move, Smooth, Clay на 240 px, затем вращение камеры), а также смысл метрик p50, p95, p99 и максимальной задержки описаны на странице <a href="../benchmarks/">Бенчмарки</a>.</p>
+          <p class="note">В таблице результатов на этой странице перечислены все прогоны выше — по одному на строку.</p>
 
           <h3>Где пока ещё медленно</h3>
           <ul class="facts">
@@ -307,7 +308,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note">Источник: <a href="../../guide/studios.html#vfx-reference-platform-builds">Руководство для студий, сборки под VFX Reference Platform</a>; контейнеры и проверка glibc описаны в задаче <code>vfx-platform</code> файла <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a> (Rocky 8, Rocky 9). SculptForge не использует Qt, OpenEXR, Boost или TBB; его немногочисленные зависимости (SDL3, Dear ImGui, GLM, ufbx) слинкованы в бинарники, поэтому он не конфликтует с библиотеками других ваших инструментов.</p>
+          <p class="note">Источник: <a href="../../guide/studios.html#vfx-reference-platform-builds">Руководство для студий, сборки под VFX Reference Platform</a>; контейнеры и проверка glibc описаны в задаче <code>vfx-platform</code> файла <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a> (Rocky 8, Rocky 9).</p>
+          <p class="note">SculptForge не использует Qt, OpenEXR, Boost или TBB; его немногочисленные зависимости (SDL3, Dear ImGui, GLM, ufbx) слинкованы в бинарники, поэтому он не конфликтует с библиотеками других ваших инструментов.</p>
 
           <h3>Состав каждого релиза</h3>
           <div class="tscroll" tabindex="0" role="region" aria-label="Файлы релиза по платформам, прокручивается по горизонтали">
@@ -365,7 +367,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             <li><strong>Запекание:</strong> <code>normal</code>, <code>object_normal</code>, <code>displacement</code>, <code>ao</code>, <code>cavity</code>, <code>color</code>, <code>curvature</code>, <code>thickness</code>, <code>position</code>, <code>id</code> — с одной Части, всех Частей, уровня сабдивов или микроуровня, от 512 до 8192 пикселей.</li>
             <li><strong>PBR:</strong> рисование по PBR-каналам с переносом нарисованной текстуры при экспорте в GLB, USDZ и OBJ (<code>.mtl</code>).</li>
           </ul>
-          <p class="note">Источники: <a href="../../guide/studios.html#formats-in-a-pipeline">Таблица форматов</a>, <a href="../../guide/exporting.html">Экспорт</a>, <a href="../../guide/baking.html">Запекание</a> (<a href="../../guide/baking.html#udim-tiles">UDIM-тайлы</a>), <a href="../../guide/uv-editor.html">Редактор UV</a>, <a href="../../guide/pbr-painting.html">PBR-рисование</a>. Экспортированные файлы проверяются не только нашими загрузчиками, но и сторонними инструментами с помощью скрипта в репозитории <a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a>: валидатором Khronos glTF, фреймворком валидации OpenUSD и ufbx в строгом режиме. Этот скрипт запускается вручную, а не в рабочих процессах CI.</p>
+          <p class="note">Источники: <a href="../../guide/studios.html#formats-in-a-pipeline">Таблица форматов</a>, <a href="../../guide/exporting.html">Экспорт</a>, <a href="../../guide/baking.html">Запекание</a> (<a href="../../guide/baking.html#udim-tiles">UDIM-тайлы</a>), <a href="../../guide/uv-editor.html">Редактор UV</a>, <a href="../../guide/pbr-painting.html">PBR-рисование</a>.</p>
+          <p class="note">Экспортированные файлы проверяются не только нашими загрузчиками, но и сторонними инструментами с помощью скрипта в репозитории <a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a>: валидатором Khronos glTF, фреймворком валидации OpenUSD и ufbx в строгом режиме. Этот скрипт запускается вручную, а не в рабочих процессах CI.</p>
         </section>
 
         <section id="openusd" aria-labelledby="h-usd">
@@ -385,14 +388,15 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note"><strong>Пока не читаются:</strong> бинарные файлы <code>.usdc</code>, а также ссылки (references) и payloads в USD. Конвертируйте с помощью <code>usdcat in.usd -o out.usda</code>. Полноценная работа с USD (слои, варианты, ссылки, <code>.usdc</code>) ещё не реализована. Источники: <a href="../../guide/studios.html#formats-in-a-pipeline">Форматы в пайплайне</a>, <a href="../../guide/exporting.html">Экспорт</a>, <a href="../../guide/selection-sets.html">Наборы выделения</a>, <a href="../../guide/facial-shapes.html">Лицевые формы</a>. Результат проверяется фреймворком валидации OpenUSD через <code>tools/export_check/run.sh</code> (см. Пайплайн).</p>
+          <p class="note"><strong>Пока не читаются:</strong> бинарные файлы <code>.usdc</code>, а также ссылки (references) и payloads в USD. Конвертируйте с помощью <code>usdcat in.usd -o out.usda</code>.</p>
+          <p class="note">Полноценная работа с USD (слои, варианты, ссылки, <code>.usdc</code>) ещё не реализована. Источники: <a href="../../guide/studios.html#formats-in-a-pipeline">Форматы в пайплайне</a>, <a href="../../guide/exporting.html">Экспорт</a>, <a href="../../guide/selection-sets.html">Наборы выделения</a>, <a href="../../guide/facial-shapes.html">Лицевые формы</a>. Результат проверяется фреймворком валидации OpenUSD через <code>tools/export_check/run.sh</code> (см. Пайплайн).</p>
         </section>
 
         <section id="automation" aria-labelledby="h-auto">
           <h2 id="h-auto">6. Автоматизация</h2>
           <p class="what">Одни и те же команды работают в приложении, командной строке, Python и на сервере MCP.</p>
           <ul class="facts">
-            <li><strong>Командная строка:</strong> <code>sculptforge-cli</code> выполняет все операции редактирования без дисплея: импорт, ремеш, децимацию, цепочки LOD, экспорт в FBX, USD и glTF, конвертацию сплатов и ИИ-генерацию. <code>sculptforge-cli --list</code> выводит список всех команд пайплайна. <code>sculptforge --render out.png --turntable 8</code> рендерит превью-изображения и круговые облёты (turntable) в фоновом режиме; для этого нужен контекст OpenGL 3.3, поэтому на сервере Linux без экрана запускайте её под Xvfb.</li>
+            <li><p><strong>Командная строка:</strong> <code>sculptforge-cli</code> выполняет все операции редактирования без дисплея: импорт, ремеш, децимацию, цепочки LOD, экспорт в FBX, USD и glTF, конвертацию сплатов и ИИ-генерацию.</p><p><code>sculptforge-cli --list</code> выводит список всех команд пайплайна. <code>sculptforge --render out.png --turntable 8</code> рендерит превью-изображения и круговые облёты (turntable) в фоновом режиме; для этого нужен контекст OpenGL 3.3, поэтому на сервере Linux без экрана запускайте её под Xvfb.</p></li>
             <li><strong>Python:</strong> <code>import sculptforge</code> даёт те же команды плюс доступ к сетке через NumPy (<code>doc.vertices</code>, <code>doc.triangles</code>). Сборки Reference Platform собираются и тестируются с Python 3.13.</li>
             <li><strong>Rez:</strong> см. Платформы. <code>SCULPTFORGE_BRUSH_PATH</code> и <code>SCULPTFORGE_STUDIO_BRUSHES</code> указывают приложению, CLI и модулю на общие студийные папки кистей только для чтения; SculptForge никогда в них не пишет.</li>
             <li><p><strong>MCP для ИИ-агентов:</strong> <code>sculptforge-cli --mcp</code> работает по протоколу Model Context Protocol только через стандартные ввод и вывод, с собственной сценой и без окна; ИИ-инструмент запускает его как дочерний процесс, и никакой сетевой порт не открывается.</p><p><code>sculptforge-cli --mcp --attach</code> позволяет ИИ-инструменту работать в открытом окне SculptForge; по умолчанию эта возможность отключена, и файл политик может её запретить.</p><p>В руководстве описана настройка для Claude Code, Claude Desktop, Cursor, Codex CLI и Antigravity CLI. Каждая команда проверяется по категориям политики и записывается в журнал аудита.</p></li>
@@ -446,7 +450,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
             <li><strong>Частота релизов:</strong> 28 релизов за последние 30 дней, с 2026-11-04 (0.11.0) по 2026-11-11 (0.12.10). У каждого релиза есть запись в открытом файле <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">CHANGELOG.md</a> и заметки на <a href="https://github.com/islandmed/SculptForge/releases">странице релизов</a>. Подсчитано по основным (не пререлизным) релизам на GitHub и по заголовкам версий в списке изменений — в обоих случаях получается 28.</li>
             <li><strong>Открытая очередь и голосование:</strong> каждая идея функции попадает в <a href="../queue.html">открытую очередь функций</a> со своим статусом; участники голосуют за то, что делать дальше (<a href="../vote.html">голосование</a>). Исправления ошибок и уязвимостей выходят для всех в тот же день.</li>
             <li><p><strong>При каждом push в main и каждом pull request</strong> (<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a>): сборка и тестирование на Linux x86_64 и Linux ARM64 (Ubuntu 24.04), macOS (macOS 15) и Windows (раннер Windows Server 2022) — на каждой платформе прогоняется полный набор тестов, разбитый на параллельные шарды.</p><p>Также выполняется сборка со старейшими заголовками Linux (Ubuntu 22.04) и проверка текстов и изображений на товарные знаки. Изменения, затрагивающие только сайт, пропускают задачи сборки и тестирования.</p></li>
-            <li><strong>В ветке main, в каждом пакете слияния перед попаданием в main и по запросу:</strong> сборки VFX Reference Platform в контейнерах Rocky Linux 8 и 9 с GCC 14, тесты модуля Python 3.13 и проверка glibc, а также тесты аддона для Blender (bpy 4.2.0, 5.2.3, 5.3.0). В остальных ветках они пропускаются, если не добавлена соответствующая метка.</li>
+            <li><p><strong>В ветке main, в каждом пакете слияния перед попаданием в main и по запросу:</strong></p><p>сборки VFX Reference Platform в контейнерах Rocky Linux 8 и 9 с GCC 14, тесты модуля Python 3.13 и проверка glibc, а также тесты аддона для Blender (bpy 4.2.0, 5.2.3, 5.3.0). В остальных ветках они пропускаются, если не добавлена соответствующая метка.</p></li>
             <li><strong>Каждый день:</strong> по расписанию запускаются тесты с меткой <code>nightly</code> (стресс-тесты и проверки бенчмарков) на Linux x86_64 (<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/nightly.yml">nightly.yml</a>).</li>
             <li><strong>Android:</strong> рабочий процесс собирает APK при каждом пуше, затрагивающем код для Android (<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/android.yml">android.yml</a>).</li>
             <li><strong>Исходный код:</strong> GPL-3.0-or-later, открыт на GitHub; уровни тестирования описаны в <a href="https://github.com/islandmed/SculptForge/blob/main/docs/testing-flow.md">docs/testing-flow.md</a>.</li>
@@ -467,7 +471,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
               <li><strong>Пакеты:</strong> winget на проверке, AUR ещё не опубликован, репозитории apt и dnf пока не запущены.</li>
               <li><strong>Текстуры:</strong> рисование идёт в одну текстуру на Часть; UV за пределами квадрата от 0 до 1 (другие UDIM-тайлы) не раскрашиваются. Запекание UDIM-тайлов работает.</li>
               <li><strong>Микроуровни:</strong> микроуровень смещает поверхность только внутрь и наружу, но не вбок. На него не действуют кисти Tendril, Nudge, VDM-штампы и пользовательские кисти по рецептам, а Покраска вершин, слои скульптинга, цвета групп граней и сетка (wireframe) на микроуровнях пока не отображаются.</li>
-              <li><strong>Производительность:</strong> слабое место — крупные кисти на очень плотных сетках (время мазков сейчас перемеряется); самый медленный кадр при вращении камеры вокруг 104 млн треугольников сразу после мазка составляет около 348 мс на RTX 3060; в замерах пока нет реального ноутбука со встроенной графикой; в публичной таблице бенчмарков пока нет результатов от пользователей.</li>
+              <li><p><strong>Производительность:</strong> слабое место — крупные кисти на очень плотных сетках (время мазков сейчас перемеряется); самый медленный кадр при вращении камеры вокруг 104 млн треугольников сразу после мазка составляет около 348 мс на RTX 3060;</p><p>в замерах пока нет реального ноутбука со встроенной графикой; в публичной таблице бенчмарков пока нет результатов от пользователей.</p></li>
               <li><strong>Maya:</strong> полка инструментов находится на ранней стадии.</li>
               <li><strong>Тихая установка:</strong> ключи командной строки для установщика Windows пока не документированы.</li>
             </ul>

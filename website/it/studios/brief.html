@@ -18,7 +18,7 @@
   <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/studios/brief">
   <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/studios/brief">
   <meta property="og:locale" content="it_IT">
-  <link rel="stylesheet" href="../../i18n.css?v=2">
+  <link rel="stylesheet" href="../../i18n.css?v=3">
   <script>
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
@@ -278,7 +278,8 @@ sculptforge --benchmark standard-33m      # the 33M head
 sculptforge --benchmark core-100m         # 104M micro triangles (core-200m: 201M)
 sculptforge --benchmark --benchmark-sizes 100   # a 104M-triangle subdivided sphere
 sculptforge --bench                       # per-brush and view costs, see docs/performance.md</code></pre>
-          <p class="note">La scena, i tratti (penna via script, 240 campioni del puntatore al secondo, Clay a 25, 60 e 120 px, Move, Smooth, Clay a 240 px, poi un'orbita) e il significato di frame p50, p95, p99 e stallo peggiore sono descritti su <a href="../benchmarks/">Benchmark</a>. La tabella dei risultati in quella pagina elenca le esecuzioni sopra, una per riga.</p>
+          <p class="note">La scena, i tratti (penna via script, 240 campioni del puntatore al secondo, Clay a 25, 60 e 120 px, Move, Smooth, Clay a 240 px, poi un'orbita) e il significato di frame p50, p95, p99 e stallo peggiore sono descritti su <a href="../benchmarks/">Benchmark</a>.</p>
+          <p class="note">La tabella dei risultati in quella pagina elenca le esecuzioni sopra, una per riga.</p>
 
           <h3>Dove è ancora lento</h3>
           <ul class="facts">
@@ -307,7 +308,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note">Fonte: <a href="../../guide/studios.html#vfx-reference-platform-builds">Guida per gli studi, build VFX Reference Platform</a>; i container e il controllo glibc corrispondono al job <code>vfx-platform</code> in <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a> (Rocky 8, Rocky 9). SculptForge non usa Qt, OpenEXR, Boost né TBB; le sue poche dipendenze (SDL3, Dear ImGui, GLM, ufbx) sono collegate nei binari, quindi non possono andare in conflitto con le librerie caricate dagli altri strumenti.</p>
+          <p class="note">Fonte: <a href="../../guide/studios.html#vfx-reference-platform-builds">Guida per gli studi, build VFX Reference Platform</a>; i container e il controllo glibc corrispondono al job <code>vfx-platform</code> in <a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a> (Rocky 8, Rocky 9).</p>
+          <p class="note">SculptForge non usa Qt, OpenEXR, Boost né TBB; le sue poche dipendenze (SDL3, Dear ImGui, GLM, ufbx) sono collegate nei binari, quindi non possono andare in conflitto con le librerie caricate dagli altri strumenti.</p>
 
           <h3>Cosa include ogni release</h3>
           <div class="tscroll" tabindex="0" role="region" aria-label="Pacchetti di rilascio per piattaforma, scorre orizzontalmente">
@@ -365,7 +367,8 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             <li><strong>Bake:</strong> <code>normal</code>, <code>object_normal</code>, <code>displacement</code>, <code>ao</code>, <code>cavity</code>, <code>color</code>, <code>curvature</code>, <code>thickness</code>, <code>position</code>, <code>id</code>, da una Parte, da tutte le Parti, da un livello di suddivisione o da un micro-livello, da 512 a 8192 pixel.</li>
             <li><strong>PBR:</strong> pittura dei canali PBR, con la texture dipinta inclusa nelle esportazioni GLB, USDZ e OBJ (<code>.mtl</code>).</li>
           </ul>
-          <p class="note">Fonti: <a href="../../guide/studios.html#formats-in-a-pipeline">Tabella dei formati</a>, <a href="../../guide/exporting.html">Esportazione</a>, <a href="../../guide/baking.html">Baking</a> (<a href="../../guide/baking.html#udim-tiles">Tile UDIM</a>), <a href="../../guide/uv-editor.html">Editor UV</a>, <a href="../../guide/pbr-painting.html">Pittura PBR</a>. Le esportazioni vengono verificate con strumenti esterni ai nostri loader tramite uno script nel repository, <a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a>: il validatore glTF di Khronos, il framework di validazione di OpenUSD e ufbx in modalità strict. Questo script viene eseguito manualmente, non dai workflow CI.</p>
+          <p class="note">Fonti: <a href="../../guide/studios.html#formats-in-a-pipeline">Tabella dei formati</a>, <a href="../../guide/exporting.html">Esportazione</a>, <a href="../../guide/baking.html">Baking</a> (<a href="../../guide/baking.html#udim-tiles">Tile UDIM</a>), <a href="../../guide/uv-editor.html">Editor UV</a>, <a href="../../guide/pbr-painting.html">Pittura PBR</a>.</p>
+          <p class="note">Le esportazioni vengono verificate con strumenti esterni ai nostri loader tramite uno script nel repository, <a href="https://github.com/islandmed/SculptForge/blob/main/tools/export_check/run.sh"><code>tools/export_check/run.sh</code></a>: il validatore glTF di Khronos, il framework di validazione di OpenUSD e ufbx in modalità strict. Questo script viene eseguito manualmente, non dai workflow CI.</p>
         </section>
 
         <section id="openusd" aria-labelledby="h-usd">
@@ -385,14 +388,15 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             </tbody>
           </table>
           </div>
-          <p class="note"><strong>Non ancora letti:</strong> file <code>.usdc</code> binari, reference e payload USD. Converti con <code>usdcat in.usd -o out.usda</code>. Un authoring USD più completo (layer, variant, reference, <code>.usdc</code>) non è ancora pronto. Fonti: <a href="../../guide/studios.html#formats-in-a-pipeline">Formati in pipeline</a>, <a href="../../guide/exporting.html">Esportazione</a>, <a href="../../guide/selection-sets.html">Set di selezione</a>, <a href="../../guide/facial-shapes.html">Forme facciali</a>. L'output viene verificato con il framework di validazione di OpenUSD tramite <code>tools/export_check/run.sh</code> (vedi Pipeline).</p>
+          <p class="note"><strong>Non ancora letti:</strong> file <code>.usdc</code> binari, reference e payload USD. Converti con <code>usdcat in.usd -o out.usda</code>.</p>
+          <p class="note">Un authoring USD più completo (layer, variant, reference, <code>.usdc</code>) non è ancora pronto. Fonti: <a href="../../guide/studios.html#formats-in-a-pipeline">Formati in pipeline</a>, <a href="../../guide/exporting.html">Esportazione</a>, <a href="../../guide/selection-sets.html">Set di selezione</a>, <a href="../../guide/facial-shapes.html">Forme facciali</a>. L'output viene verificato con il framework di validazione di OpenUSD tramite <code>tools/export_check/run.sh</code> (vedi Pipeline).</p>
         </section>
 
         <section id="automation" aria-labelledby="h-auto">
           <h2 id="h-auto">6. Automazione</h2>
           <p class="what">Gli stessi comandi funzionano nell'app, da riga di comando, in Python e tramite un server MCP.</p>
           <ul class="facts">
-            <li><strong>Riga di comando:</strong> <code>sculptforge-cli</code> esegue ogni operazione di modifica senza schermo: importazioni, remesh, decimazione, catene LOD, esportazione FBX, USD e glTF, conversione di splat e generazione AI. <code>sculptforge-cli --list</code> elenca tutti i comandi di pipeline. <code>sculptforge --render out.png --turntable 8</code> renderizza immagini di revisione e turntable offscreen; richiede un contesto OpenGL 3.3, quindi su un nodo Linux headless va avviato sotto Xvfb.</li>
+            <li><p><strong>Riga di comando:</strong> <code>sculptforge-cli</code> esegue ogni operazione di modifica senza schermo: importazioni, remesh, decimazione, catene LOD, esportazione FBX, USD e glTF, conversione di splat e generazione AI.</p><p><code>sculptforge-cli --list</code> elenca tutti i comandi di pipeline. <code>sculptforge --render out.png --turntable 8</code> renderizza immagini di revisione e turntable offscreen; richiede un contesto OpenGL 3.3, quindi su un nodo Linux headless va avviato sotto Xvfb.</p></li>
             <li><strong>Python:</strong> <code>import sculptforge</code> offre gli stessi comandi più l'accesso NumPy alla mesh (<code>doc.vertices</code>, <code>doc.triangles</code>). Le build Reference Platform sono compilate e testate con Python 3.13.</li>
             <li><strong>Rez:</strong> vedi Piattaforme. <code>SCULPTFORGE_BRUSH_PATH</code> e <code>SCULPTFORGE_STUDIO_BRUSHES</code> puntano l'app, la CLI e il modulo verso condivisioni di pennelli dello studio in sola lettura; SculptForge non ci scrive mai.</li>
             <li><p><strong>MCP, per agenti AI:</strong> <code>sculptforge-cli --mcp</code> espone il Model Context Protocol solo tramite standard input e output, con una scena dedicata e senza finestra; lo strumento AI lo avvia come processo figlio e nulla resta in ascolto su una porta.</p><p><code>sculptforge-cli --mcp --attach</code> consente a uno strumento AI di lavorare in una finestra aperta di SculptForge; è disattivato per impostazione predefinita e il file delle policy può vietarlo.</p><p>La guida fornisce la configurazione per Claude Code, Claude Desktop, Cursor, Codex CLI e Antigravity CLI. Ogni comando viene controllato rispetto alle categorie della policy e registrato nel log di audit.</p></li>
@@ -446,7 +450,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
             <li><strong>Ritmo di rilascio:</strong> 28 release negli ultimi 30 giorni, dal 2026-11-04 (0.11.0) al 2026-11-11 (0.12.10). Ogni release ha una voce nel <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">CHANGELOG.md</a> pubblico e le note nella <a href="https://github.com/islandmed/SculptForge/releases">pagina delle release</a>. Conteggio effettuato dalle release GitHub non pre-release e dalle intestazioni di versione del changelog: entrambi danno 28.</li>
             <li><strong>Coda pubblica e voto:</strong> ogni idea di funzione è nella <a href="../queue.html">coda pubblica delle funzioni</a>, con il suo stato; i membri votano cosa sviluppare dopo (<a href="../vote.html">vota</a>). Le correzioni di bug e sicurezza escono per tutti lo stesso giorno.</li>
             <li><p><strong>A ogni push su main e a ogni pull request</strong> (<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/ci.yml">ci.yml</a>): compilazione e test su Linux x86_64 e Linux ARM64 (Ubuntu 24.04), macOS (macOS 15) e Windows (runner Windows Server 2022), ciascuno con la suite di test completa suddivisa in shard paralleli.</p><p>Inoltre la build con gli header Linux più datati (Ubuntu 22.04) e un controllo dei marchi registrati su testi e immagini. Le modifiche che riguardano solo il sito web saltano i job di compilazione e test.</p></li>
-            <li><strong>Su main, in ogni batch di merge prima che raggiunga main e su richiesta:</strong> le build VFX Reference Platform nei container Rocky Linux 8 e 9 con GCC 14, i test del modulo Python 3.13 e il controllo glibc, più i test dell'add-on Blender (bpy 4.2.0, 5.2.3, 5.3.0). Le esecuzioni su altri branch li saltano, salvo etichetta specifica.</li>
+            <li><p><strong>Su main, in ogni batch di merge prima che raggiunga main e su richiesta:</strong></p><p>le build VFX Reference Platform nei container Rocky Linux 8 e 9 con GCC 14, i test del modulo Python 3.13 e il controllo glibc, più i test dell'add-on Blender (bpy 4.2.0, 5.2.3, 5.3.0). Le esecuzioni su altri branch li saltano, salvo etichetta specifica.</p></li>
             <li><strong>Ogni giorno:</strong> un workflow pianificato esegue i test etichettati <code>nightly</code> (controlli di stress e benchmark) su Linux x86_64 (<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/nightly.yml">nightly.yml</a>).</li>
             <li><strong>Android:</strong> un workflow compila l'APK a ogni push che modifica la parte Android (<a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/android.yml">android.yml</a>).</li>
             <li><strong>Codice sorgente:</strong> GPL-3.0-or-later, pubblico su GitHub; <a href="https://github.com/islandmed/SculptForge/blob/main/docs/testing-flow.md">docs/testing-flow.md</a> descrive i livelli di test.</li>
@@ -467,7 +471,7 @@ openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in SHA256SUMS.txt -sigfile
               <li><strong>Pacchetti:</strong> winget è in revisione, AUR non è pubblicato, i repository apt e dnf non sono ancora attivi.</li>
               <li><strong>Texture:</strong> la pittura finisce in una texture per Parte; le UV fuori dal quadrato da 0 a 1 (altri tile UDIM) non vengono dipinte. Il bake sui tile UDIM invece funziona.</li>
               <li><strong>Micro-livelli:</strong> un micro-livello sposta la superficie verso l'esterno o l'interno, mai lateralmente. Tendril, Nudge, gli stamp VDM e i pennelli con ricetta personalizzata non si applicano, e Pittura dei vertici, livelli di scultura, colori dei gruppi di facce e wireframe non vengono ancora mostrati sui micro-livelli.</li>
-              <li><strong>Prestazioni:</strong> i pennelli grandi su mesh molto dense sono il punto debole (i tempi dei tratti sono in corso di rimisurazione); il frame più lento di un'orbita su 104M di triangoli subito dopo un tratto è di circa 348 ms sulla RTX 3060; nel set misurato non è presente un vero portatile con grafica integrata; la tabella pubblica dei benchmark non ha ancora risultati inviati.</li>
+              <li><p><strong>Prestazioni:</strong> i pennelli grandi su mesh molto dense sono il punto debole (i tempi dei tratti sono in corso di rimisurazione); il frame più lento di un'orbita su 104M di triangoli subito dopo un tratto è di circa 348 ms sulla RTX 3060;</p><p>nel set misurato non è presente un vero portatile con grafica integrata; la tabella pubblica dei benchmark non ha ancora risultati inviati.</p></li>
               <li><strong>Maya:</strong> la shelf è una prima versione preliminare.</li>
               <li><strong>Installazione silenziosa:</strong> le opzioni da riga di comando dell'installer Windows non sono documentate.</li>
             </ul>
