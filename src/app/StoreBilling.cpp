@@ -216,6 +216,9 @@ std::string state() {
     if (!std::getenv("SF_STORE_FAKE_ENDED")) s += "trial.monthly=P7D\ntrial.yearly=P7D\n"; // (a trial is once per person)
     if (gen > 0) s += "purchases=ok\ngen=" + std::to_string(gen) + "\n";
     if (member) s += std::string("member=1\nrenewing=1\nproduct=") + product + "\n";
+    if (std::getenv("SF_STORE_FAKE_OFFLINE")) s += "purchases=error\n"; // (the last of a repeated key counts)
+    if (const char* r = std::getenv("SF_STORE_FAKE_RESTORE"); r && std::string(r) != "done")
+        s += std::string("restore=") + r + "\n"; // (the App Store's: "asking", "failed")
     return s;
 }
 

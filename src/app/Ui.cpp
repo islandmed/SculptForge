@@ -785,9 +785,12 @@ bool DismissButton(const char* label, ImVec2 size, bool small) {
     } else {
         const ImGuiStyle& st = ImGui::GetStyle();
         if (size.x <= 0.0f) size.x = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * st.FramePadding.x;
+        // (no height given: a text button's own, which on a dense phone is past 44 px; 44 alone cut the label in half)
+        if (size.y <= 0.0f) size.y = ImGui::GetFrameHeight();
         size.x = std::max(size.x, kMinTouchTarget);
         size.y = std::max(size.y, kMinTouchTarget);
         clicked = ImGui::Button(label, size);
+        if (ImGui::GetItemRectSize().y < ImGui::GetFrameHeight() - 0.5f) Demo::noteClippedLabel(label);
     }
     fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     return clicked;

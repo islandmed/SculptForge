@@ -25,6 +25,7 @@ private var billing = "starting"
 private var purchases = "unknown"
 private var flow = "idle"
 private var errorText = ""
+private var restoreState = "" // "asking" while Restore Purchases runs, "failed" when the sync didn't work
 private var environmentText = ""
 private var pendingPurchase = false
 private var gen = 0
@@ -216,9 +217,14 @@ public func sf_iap_refresh() {
 // Restore Purchases: asks the App Store to sync (it may ask for the Apple ID's password), then reads everything again.
 @_cdecl("sf_iap_restore")
 public func sf_iap_restore() {
+    // Said before the Task: the app also asks for a plain refresh right away, whose answer is not the restore's.
+    locked { restoreState = "asking" }
     Task {
-        do { try await AppStore.sync() } catch { locked { errorText = "couldn't restore" } }
+        var synced = true
+        do { try await AppStore.sync() } catch { synced = false; locked { errorText = "couldn't restore" } }
+        while locked({ refreshInFlight }) { try? await Task.sleep(nanoseconds: 100_000_000) }
         await refreshAll()
+        locked { restoreState = synced ? "" : "failed" }
     }
 }
 
@@ -268,6 +274,7 @@ public func sf_iap_state(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int
     let text: String = locked {
         var s = "sfapple 1\nbilling=\(billing)\npurchases=\(purchases)\ngen=\(gen)\nflow=\(flow)\n"
         if pendingPurchase { s += "pending=1\n" }
+        if !restoreState.isEmpty { s += "restore=\(restoreState)\n" }
         if !errorText.isEmpty { s += "error=\(errorText)\n" }
         if !environmentText.isEmpty { s += "env=\(short(environmentText))\n" }
         if signedFloor > 0 { s += "signed=\(signedFloor)\n" }
