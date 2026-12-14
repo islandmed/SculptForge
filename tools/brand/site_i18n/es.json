@@ -25,7 +25,7 @@
  "Menu": "Menú",
  "Latest release": "Última versión",
  "New": "Nuevo",
- "On iPad in landscape, coming back to the app now fills the whole screen": "En iPad en horizontal, la app ahora ocupa toda la pantalla al volver a ella",
+ "On iPad in landscape, coming back to the app now fills the whole screen.": "En iPad en horizontal, la app ahora ocupa toda la pantalla al volver a ella.",
  "Dismiss this announcement": "Cerrar este aviso",
  "A gold lion head sculpted and rendered in SculptForge, lit from the side against black": "Cabeza de león dorada esculpida y renderizada en SculptForge, con iluminación lateral sobre fondo negro",
  "Lion head: <1>Poly Haven</1> scan by Tina (CC0), sculpted and rendered in SculptForge": "Cabeza de león: escaneo de <1>Poly Haven</1> por Tina (CC0), esculpida y renderizada en SculptForge",
@@ -72,9 +72,6 @@
  "Whole screen on iPad <1>new in {v}</1>": "Pantalla completa en iPad <1>nuevo en {v}</1>",
  "On iPad, after you leave the app and come back, it fills the whole screen again.": "En iPad, después de salir de la app y volver, vuelve a ocupar toda la pantalla.",
  "On iPad, the app fills the whole screen again after you come back to it": "En iPad, la app vuelve a ocupar toda la pantalla al regresar a ella",
- "Steady typing on iPad <1>new in {v}</1>": "Escritura estable en iPad <1>nuevo en {v}</1>",
- "On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.": "En iPad, al escribir en un campo de texto el teclado permanece visible y nada en pantalla se mueve.",
- "Typing on iPad no longer makes the panels jump": "Escribir en iPad ya no hace que los paneles salten",
  "{v} to {v}": "{v} a {v}",
  "All changes →": "Todos los cambios →",
  "0.15.x": "0.15.x",
@@ -1736,5 +1733,8 @@
  "Close": "Cerrar",
  "Your download is starting. It's free, and it stays free.": "Tu descarga está empezando. Es gratis y seguirá siendo gratis.",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "Los miembros financian el trabajo. $5 al mes o $48 al año: votas qué se construye después.",
- "See what members get →": "Ver qué reciben los miembros →"
+ "See what members get →": "Ver qué reciben los miembros →",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets": "Renders de Eevee desde Archivo > Render con y un menú Archivo que se adapta a teléfonos y tabletas",
+ "Generate 3D, File menu on phones and tablets, Android <1>new in {v}</1>": "Generar 3D, menú Archivo en teléfonos y tabletas, Android <1>nuevo en {v}</1>",
+ "Eevee renders": "Renders de Eevee"
 }

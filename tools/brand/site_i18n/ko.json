@@ -25,7 +25,7 @@
  "Menu": "메뉴",
  "Latest release": "최신 릴리스",
  "New": "새 소식",
- "On iPad in landscape, coming back to the app now fills the whole screen": "iPad 가로 모드에서 앱으로 돌아오면 이제 전체 화면을 채웁니다",
+ "On iPad in landscape, coming back to the app now fills the whole screen.": "iPad 가로 모드에서 앱으로 돌아오면 이제 전체 화면을 채웁니다.",
  "Dismiss this announcement": "이 공지 닫기",
  "A gold lion head sculpted and rendered in SculptForge, lit from the side against black": "검은 배경에 측면 조명을 비추어 SculptForge에서 스컬프팅하고 렌더링한 금빛 사자 머리",
  "Lion head: <1>Poly Haven</1> scan by Tina (CC0), sculpted and rendered in SculptForge": "사자 머리: Tina의 <1>Poly Haven</1> 스캔(CC0), SculptForge에서 스컬프팅 및 렌더링",
@@ -72,9 +72,6 @@
  "Whole screen on iPad <1>new in {v}</1>": "iPad 전체 화면 <1>{v} 신규</1>",
  "On iPad, after you leave the app and come back, it fills the whole screen again.": "iPad에서 앱을 나갔다 돌아와도 다시 전체 화면을 채웁니다.",
  "On iPad, the app fills the whole screen again after you come back to it": "iPad에서 앱으로 돌아오면 다시 전체 화면을 채웁니다",
- "Steady typing on iPad <1>new in {v}</1>": "iPad에서 안정적인 텍스트 입력 <1>{v} 신규</1>",
- "On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.": "iPad의 텍스트 입력란에 입력할 때 키보드가 유지되며 화면 요소가 움직이지 않습니다.",
- "Typing on iPad no longer makes the panels jump": "iPad에서 텍스트를 입력할 때 패널이 더 이상 튀지 않습니다",
  "{v} to {v}": "{v}에서 {v}까지",
  "All changes →": "전체 변경 사항 →",
  "0.15.x": "0.15.x",
@@ -1736,5 +1733,8 @@
  "Close": "닫기",
  "Your download is starting. It's free, and it stays free.": "다운로드가 시작됩니다. 무료이며, 앞으로도 계속 무료입니다.",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "멤버가 개발을 후원합니다. 월 $5 또는 연 $48로, 다음에 무엇을 만들지 투표할 수 있습니다.",
- "See what members get →": "멤버 혜택 보기 →"
+ "See what members get →": "멤버 혜택 보기 →",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets": "파일 > 다음으로 렌더에서 Eevee 렌더링, 그리고 스마트폰과 태블릿 화면에 맞는 파일 메뉴",
+ "Generate 3D, File menu on phones and tablets, Android <1>new in {v}</1>": "3D 생성, 스마트폰 및 태블릿의 파일 메뉴, Android <1>{v} 신규</1>",
+ "Eevee renders": "Eevee 렌더링"
 }

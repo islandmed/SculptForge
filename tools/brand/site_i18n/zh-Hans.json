@@ -25,7 +25,7 @@
  "Menu": "菜单",
  "Latest release": "最新版本",
  "New": "最新",
- "On iPad in landscape, coming back to the app now fills the whole screen": "在 iPad 横屏模式下，切换回应用时现已恢复全屏显示",
+ "On iPad in landscape, coming back to the app now fills the whole screen.": "在 iPad 横屏模式下，切换回应用时现已恢复全屏显示。",
  "Dismiss this announcement": "关闭此公告",
  "A gold lion head sculpted and rendered in SculptForge, lit from the side against black": "在 SculptForge 中雕刻并渲染的金色狮头，黑色背景下的侧光照明效果",
  "Lion head: <1>Poly Haven</1> scan by Tina (CC0), sculpted and rendered in SculptForge": "狮头：Tina 提供的 <1>Poly Haven</1> 扫描模型（CC0），在 SculptForge 中雕刻并渲染",
@@ -72,9 +72,6 @@
  "Whole screen on iPad <1>new in {v}</1>": "iPad 全屏显示 <1>{v} 新增</1>",
  "On iPad, after you leave the app and come back, it fills the whole screen again.": "在 iPad 上，离开应用再切回时，画面现已恢复全屏显示。",
  "On iPad, the app fills the whole screen again after you come back to it": "在 iPad 上，切回应用后画面重新恢复全屏显示",
- "Steady typing on iPad <1>new in {v}</1>": "iPad 稳定输入 <1>{v} 新增</1>",
- "On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.": "在 iPad 上，在文本框中输入时键盘会保持弹起状态，屏幕上的界面元素不会移位。",
- "Typing on iPad no longer makes the panels jump": "在 iPad 上输入文字时面板不再跳动",
  "{v} to {v}": "{v} 至 {v}",
  "All changes →": "全部变更 →",
  "0.15.x": "0.15.x",
@@ -1736,5 +1733,8 @@
  "Close": "关闭",
  "Your download is starting. It's free, and it stays free.": "下载即将开始。它是免费的，并且会一直免费。",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "开发工作由会员资助。每月 $5 或每年 $48：你可以投票决定接下来做什么。",
- "See what members get →": "查看会员权益 →"
+ "See what members get →": "查看会员权益 →",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets": "通过“文件 > 使用…渲染”进行 Eevee 渲染，文件菜单也适配了手机和平板屏幕",
+ "Generate 3D, File menu on phones and tablets, Android <1>new in {v}</1>": "生成 3D、手机和平板上的文件菜单、Android <1>{v} 新增</1>",
+ "Eevee renders": "Eevee 渲染"
 }

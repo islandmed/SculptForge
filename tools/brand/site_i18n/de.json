@@ -25,7 +25,7 @@
  "Menu": "Menü",
  "Latest release": "Neueste Version",
  "New": "Neu",
- "On iPad in landscape, coming back to the app now fills the whole screen": "Auf dem iPad im Querformat füllt die App nach der Rückkehr jetzt wieder den ganzen Bildschirm",
+ "On iPad in landscape, coming back to the app now fills the whole screen.": "Auf dem iPad im Querformat füllt die App nach der Rückkehr jetzt wieder den ganzen Bildschirm.",
  "Dismiss this announcement": "Hinweis schließen",
  "A gold lion head sculpted and rendered in SculptForge, lit from the side against black": "Ein goldener Löwenkopf, in SculptForge skulptiert und gerendert, seitlich beleuchtet vor schwarzem Hintergrund",
  "Lion head: <1>Poly Haven</1> scan by Tina (CC0), sculpted and rendered in SculptForge": "Löwenkopf: <1>Poly Haven</1>-Scan von Tina (CC0), in SculptForge skulptiert und gerendert",
@@ -72,9 +72,6 @@
  "Whole screen on iPad <1>new in {v}</1>": "Ganzer Bildschirm auf dem iPad <1>neu in {v}</1>",
  "On iPad, after you leave the app and come back, it fills the whole screen again.": "Auf dem iPad füllt die App wieder den ganzen Bildschirm, wenn du sie verlässt und zurückkehrst.",
  "On iPad, the app fills the whole screen again after you come back to it": "Auf dem iPad füllt die App nach der Rückkehr wieder den ganzen Bildschirm",
- "Steady typing on iPad <1>new in {v}</1>": "Stabiles Tippen auf dem iPad <1>neu in {v}</1>",
- "On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.": "Auf dem iPad bleibt beim Tippen in einem Textfeld die Tastatur offen und nichts auf dem Bildschirm verschiebt sich.",
- "Typing on iPad no longer makes the panels jump": "Beim Tippen auf dem iPad springen die Panels nicht mehr",
  "{v} to {v}": "{v} bis {v}",
  "All changes →": "Alle Änderungen →",
  "0.15.x": "0.15.x",
@@ -1736,5 +1733,8 @@
  "Close": "Schließen",
  "Your download is starting. It's free, and it stays free.": "Dein Download startet. Er ist kostenlos, und das bleibt so.",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "Mitglieder finanzieren die Arbeit. 5 $ im Monat oder 48 $ im Jahr: Du stimmst mit ab, was als Nächstes gebaut wird.",
- "See what members get →": "Was Mitglieder bekommen →"
+ "See what members get →": "Was Mitglieder bekommen →",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets": "Eevee-Renderings über Datei > Rendern mit und ein Datei-Menü, das auf Smartphones und Tablets passt",
+ "Generate 3D, File menu on phones and tablets, Android <1>new in {v}</1>": "3D generieren, Datei-Menü auf Smartphones und Tablets, Android <1>neu in {v}</1>",
+ "Eevee renders": "Eevee-Renderings"
 }

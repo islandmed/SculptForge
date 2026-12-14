@@ -25,7 +25,7 @@
  "Menu": "メニュー",
  "Latest release": "最新リリース",
  "New": "新着",
- "On iPad in landscape, coming back to the app now fills the whole screen": "iPadの横向き表示で、アプリに戻ったときに全画面表示されるようになりました",
+ "On iPad in landscape, coming back to the app now fills the whole screen.": "iPadの横向き表示で、アプリに戻ったときに全画面表示されるようになりました。",
  "Dismiss this announcement": "このお知らせを閉じる",
  "A gold lion head sculpted and rendered in SculptForge, lit from the side against black": "黒を背景にサイドライトを当て、SculptForgeでスカルプト・レンダリングした金色のライオンの頭部",
  "Lion head: <1>Poly Haven</1> scan by Tina (CC0), sculpted and rendered in SculptForge": "ライオンの頭部: Tina氏による<1>Poly Haven</1>スキャン（CC0）をSculptForgeでスカルプト・レンダリング",
@@ -72,9 +72,6 @@
  "Whole screen on iPad <1>new in {v}</1>": "iPadでの全画面表示 <1>{v}の新機能</1>",
  "On iPad, after you leave the app and come back, it fills the whole screen again.": "iPadで一度アプリを離れて戻ったあとも、再び全画面で表示されます。",
  "On iPad, the app fills the whole screen again after you come back to it": "iPadでアプリに戻ったあとも、再び全画面表示されるようになりました",
- "Steady typing on iPad <1>new in {v}</1>": "iPadでの安定した文字入力 <1>{v}の新機能</1>",
- "On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.": "iPadでテキスト欄に入力してもキーボードが閉じず、画面のレイアウトもずれません。",
- "Typing on iPad no longer makes the panels jump": "iPadでの入力時にパネルがずれなくなりました",
  "{v} to {v}": "{v} 〜 {v}",
  "All changes →": "すべての変更 →",
  "0.15.x": "0.15.x",
@@ -1736,5 +1733,8 @@
  "Close": "閉じる",
  "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。",
  "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。",
- "See what members get →": "メンバー特典を見る →"
+ "See what members get →": "メンバー特典を見る →",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets": "「ファイル > レンダー」からのEeveeレンダリングと、スマートフォンやタブレットの画面に収まるファイルメニュー",
+ "Generate 3D, File menu on phones and tablets, Android <1>new in {v}</1>": "Generate 3D、スマートフォンとタブレットのファイルメニュー、Android <1>{v}の新機能</1>",
+ "Eevee renders": "Eeveeレンダリング"
 }
