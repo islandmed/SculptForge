@@ -69,6 +69,8 @@
 //   zoom FACTOR / look X Y Z  move the camera FACTOR times closer / turn it about (and look at) the point X Y Z
 //   hide_ui 0|1              hide (1) or show (0) every panel and bar: the viewport alone, for clips and beauty shots
 //   store_resume             the app comes back to the front (a store build's decision point: the next store answer may close the gate)
+//   store_clock DAYS         the device's clock reads DAYS from now (negative: turned back), for the store build's app trial
+//                            autosave waits to be restored
 //   clear_status             empty the status message in the top bar (store and guide shots: no cut-off "...")
 //   camera_distance D        put the camera D model units from the point it looks at (extreme zoom)
 //   run COMMANDS             sculptforge-cli commands, e.g. run new_sphere subdivisions=4 ($SCRIPT_DIR: the script's folder)
@@ -590,6 +592,10 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
+#ifndef SF_STORE_STANDIN
+#define SF_STORE_STANDIN 0
+#endif
 
 namespace sf {
 
@@ -1424,6 +1430,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "store_gate") return app_.storeGate_.state == store::Gate::Member ? 0.0 : app_.storeGate_.state == store::Gate::Locked ? 1.0 : 2.0;
     if (name == "store_unlocked") return store::isUnlocked(app_.storeCache_, app_.storeSnap_) ? 1.0 : 0.0; // the app unlock is owned
     if (name == "store_member") return app_.storeMember() ? 1.0 : 0.0;
+    if (name == "store_trial") return double(int(app_.storeTrial())); // 0 never started, 1 running, 2 over, 3 the clock is behind
+    if (name == "store_trial_days") return double(store::trialDaysLeft(app_.storeCache_, app_.storeSnap_, app_.memberClock()));
     if (name == "status_empty") return app_.status_.empty() ? 1.0 : 0.0; // (clear_status)
     if (name == "status_cut") return app_.statusCut_ ? 1.0 : 0.0; // the status message is shown cut short ("...")
     if (name == "status_chips") return double(app_.statusChips_);
@@ -3268,7 +3276,7 @@ enum class StepVerb { None,
     Click, JumpClick, TierCard, Hover, HoverModel, Type, TypeHere, Key, KeyDown, Hold, Stroke, ViewDrag, DragFrames, AxisClick,
     AxisDrag, ViewFigureClick, ClickPart, Drag, ButtonDrag, Action, SetShortcut, ExpectShortcut, ExpectPopupKeys, DragTubePoint, ClickJoint,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
-    Orbit, Camera, Zoom, HideUi, ClearStatus, StoreResume, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
+    Orbit, Camera, Zoom, HideUi, ClearStatus, StoreResume, StoreClock, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
@@ -3321,7 +3329,11 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"release", StepVerb::Release},
         {"orbit", StepVerb::Orbit},
         {"camera", StepVerb::Camera},
-        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi}, {"clear_status", StepVerb::ClearStatus}, {"store_resume", StepVerb::StoreResume}, {"close_popups", StepVerb::ClosePopups},
+        {"zoom", StepVerb::Zoom}, {"hide_ui", StepVerb::HideUi}, {"clear_status", StepVerb::ClearStatus},
+#if SF_STORE_STANDIN
+        {"store_resume", StepVerb::StoreResume}, {"store_clock", StepVerb::StoreClock},
+#endif
+        {"close_popups", StepVerb::ClosePopups},
         {"camera_distance", StepVerb::CameraDistance},
         {"brush_size", StepVerb::BrushSize},
         {"facegroup_pick", StepVerb::FaceGroupPick},
@@ -4765,11 +4777,22 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.1f);
         break;
     }
+#if SF_STORE_STANDIN // (beside the desktop stand-in store only: CMakeLists.txt, tests/store_build/check_store_release.py)
     case StepVerb::StoreResume: { // store_resume: as the app coming back to the front (Play and App Store builds: PanelStoreMembership.cpp)
         run([this] { app_.storeForeground(); });
         wait(0.6f); // (the stand-in answers on the next poll, twice a second)
         break;
     }
+    case StepVerb::StoreClock: { // store_clock DAYS: the clock reads that far from now (the store build's trial)
+        if (!need(1)) return false;
+        run([this, days = num(1, 0)] { app_.memberClockOffset_ = int64_t(days * 86400.0); });
+        wait(0.6f);
+        break;
+    }
+#else
+    case StepVerb::StoreResume:
+    case StepVerb::StoreClock: return false;
+#endif
     case StepVerb::ClearStatus: { // clear_status: the top bar's message emptied, as before the first action
         run([this] { app_.status_.clear(); });
         wait(0.1f);

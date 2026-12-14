@@ -8,6 +8,7 @@
 #include "ai/SpaceHealth.h"
 #include "app/App.h"
 #include "app/NativeDialog.h"
+#include "app/StoreBilling.h"
 #include "app/Support.h"
 #include "app/BackgroundRestore.h"
 #include "app/BigMeshTip.h"
@@ -169,7 +170,11 @@ void App::initProject() {
         if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
             storeCache_.product = prefs["store_member_product"].asString();
         storeCache_.ended = prefs["store_member_ended"].asBool(false);
-        storeCache_.unlocked = prefs["store_app_unlocked"].asBool(false);
+        if (storebilling::ownOffered()) { // (members only: nothing remembered counts)
+            storeCache_.unlocked = prefs["store_app_unlocked"].asBool(false);
+            storeCache_.trialStart = int64_t(prefs["store_trial_start"].asNumber(0));
+            storeCache_.trialSeen = int64_t(prefs["store_trial_seen"].asNumber(0));
+        }
         // Member sign-in's token (core/MemberToken.h): counts only once it verifies for this install (tickMemberSignin).
         if (prefs["signin_token"].isString() && prefs["signin_token"].asString().size() <= membertoken::kAnswerMax)
             signinToken_.token = prefs["signin_token"].asString();
@@ -364,6 +369,8 @@ void App::saveProjectPrefs() {
     if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
     if (storeCache_.ended) prefs.set("store_member_ended", true);
     if (storeCache_.unlocked) prefs.set("store_app_unlocked", true);
+    if (storeCache_.trialStart > 0) prefs.set("store_trial_start", double(storeCache_.trialStart));
+    if (storeCache_.trialSeen > 0) prefs.set("store_trial_seen", double(storeCache_.trialSeen));
     if (!signinToken_.token.empty()) prefs.set("signin_token", signinToken_.token); // (signed, bound to this install: not secret)
     if (signinToken_.iat > 0) prefs.set("signin_iat", double(signinToken_.iat));
     if (signinToken_.highestSeen > 0) prefs.set("signin_clock_seen", double(signinToken_.highestSeen));

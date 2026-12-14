@@ -229,6 +229,10 @@ jobs:
           [ "$(count 'android.permission.INTERNET' < play-manifest.pb)" = 0 ] || fail "the Play bundle has INTERNET"
           [ "$(unzip -p "$aab" 'base/dex/classes*.dex' | count 'Lorg/sculptforge/app/PlayBilling;')" != 0 ] || fail "no PlayBilling in the bundle"
           [ "$(unzip -p "$aab" 'base/dex/classes*.dex' | count 'Lcom/android/billingclient/api/BillingClient;')" != 0 ] || fail "no billing library in the bundle"
+          # Nothing of the stand-in store or the store test verbs in what is shipped (from the bundle: the F-Droid build
+          # that follows it in the same folder replaces jniLibs).
+          unzip -p "$aab" base/lib/arm64-v8a/libmain.so > play-libmain.so
+          python3 -I tests/store_build/check_store_release.py --shipped play-libmain.so
           "$tools"/aapt2 dump badging "$apk" | grep -E "^package:|^targetSdkVersion|^sdkVersion" | tee -a "$GITHUB_STEP_SUMMARY"
           unzip -l "$apk" | grep -E 'lib/(arm64-v8a|x86_64)/lib(main|SDL3)\.so' | wc -l | grep -qx 4
           unzip -l "$apk" | grep -E 'assets/(LICENSE|THIRD_PARTY_NOTICES\.md)$' | wc -l | grep -qx 2

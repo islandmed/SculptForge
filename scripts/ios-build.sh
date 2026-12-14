@@ -41,9 +41,12 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+# The app trial and one-time unlock (CMake SCULPTFORGE_STORE_OWN), a later switch: only SF_STORE_OWN=1 turns it on.
+own=OFF
+if [ $store = ON ] && [ "${SF_STORE_OWN:-0}" = 1 ]; then own=ON; fi
 common=(-DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
         -DSCULPTFORGE_IOS_BUILD="$build" -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
-        -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store -DSCULPTFORGE_MEMBER_SIGNIN=$([ $store = ON ] && echo $code || echo OFF))
+        -DSCULPTFORGE_STORE_BILLING=$store -DSCULPTFORGE_STORE_GATE=$store -DSCULPTFORGE_STORE_OWN=$own -DSCULPTFORGE_MEMBER_SIGNIN=$([ $store = ON ] && echo $code || echo OFF))
 
 case $kind in
   sim)

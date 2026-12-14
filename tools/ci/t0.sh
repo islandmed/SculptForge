@@ -8,6 +8,7 @@
 #                                         (DIR/result.json too when the run ended here: red, or green with no tests)
 #   tools/ci/t0.sh --iwyu PLAN_DIR [DIR]  iwyu_lite on the changed files -> DIR/iwyu.json
 #   tools/ci/t0.sh --test K PLAN_DIR [DIR] shard K of the plan -> DIR/shard.json (+ ctest.log, times.tsv, failed.txt, output.txt)
+#   tools/ci/t0.sh --store [DIR]          the store builds' screens (tools/ci/store_t0.sh), its own job -> DIR/store.json
 #   tools/ci/t0.sh --verdict DIR PLAN_DIR RESULT_DIR...   merges them into DIR/result.json + summary.md (tools/ci/verdict.py)
 #   tools/ci/t0.sh [DIR]                  all of it on this machine, one test shard (default DIR t0-result)
 # Never fails: the verdict goes to <out>/result.json ({"result": "green"|"red", "stage", "failed", "regex", ...}),
@@ -19,6 +20,7 @@ case "$1" in
   --build) mode=build; shift ;;
   --iwyu) mode=iwyu; shift ;;
   --test) mode=test; k=$2; shift 2 ;;
+  --store) shift; exec bash tools/ci/store_t0.sh "${1:-t0-store}" ;;
   --verdict) shift; mkdir -p "$1"; exec python3 -I tools/ci/verdict.py merge "$@" ;;
 esac
 SELF=$0
@@ -30,6 +32,7 @@ if [ $mode = all ]; then
   if [ "$(j early)" != True ]; then
     [ "$(j iwyu)" = True ] && { bash "$SELF" --iwyu "$out/build" "$out/iwyu"; dirs+=("$out/iwyu"); }
     [ "$(j n)" != 0 ] && { bash "$SELF" --test 0 "$out/build" "$out/shard0"; dirs+=("$out/shard0"); }
+    [ "$(j store)" = True ] && { bash "$SELF" --store "$out/store"; dirs+=("$out/store"); }
   fi
   exec bash "$SELF" --verdict "$out" "$out/build" "${dirs[@]}"
 fi
@@ -42,7 +45,7 @@ finish() {
   python3 -I tools/ci/verdict.py finish "$out" "$result" "$stage" "$regex" "$build_s" "$test_s" "$(($(date +%s) - start))" "$base" "$failed" "$tier"
   python3 -I -c 'import json,sys; json.dump({"early": True, "started": float(sys.argv[2]), "result": sys.argv[1]}, open(sys.argv[3] + "/plan.json", "w"))' \
     "$result" "$start" "$out"
-  [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nearly=true\n' >> "$GITHUB_OUTPUT"
+  [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nstore=false\nearly=true\n' >> "$GITHUB_OUTPUT"
   echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')"
   exit 0
 }
@@ -129,7 +132,11 @@ if [ $mode = build ] || [ $mode = warm ]; then
         unit_areas=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["unit_areas"])' <<< "$plan_json"); }
   fi
   echo "T0 ($tier): ${#files[@]} changed file(s) -> ${regex:-no tests}${unit_areas:+ (unit cases of: $unit_areas)}"
-  if [ -z "$regex" ] && [ "$iwyu" = false ]; then result=green; finish; fi
+  # The store builds have screens this build doesn't: their own job (--store), when store code, its flows or the option change.
+  store=false
+  if { printf '%s\n' "${files[@]}" | grep -qE '^(src/app/(Store|PanelStoreMembership|PanelMemberSignin|QuickTour|IosStoreKit)|src/core/StoreMembership|tests/ui/store/|tests/store_build/|android/app/(build\.gradle|src/play/)|scripts/(android-build|ios-build|ios-install)\.sh|tools/ci/store_t0\.sh)' ||
+       grep -qE '^[+-].*(STORE_|[Ss]tore_t0|ui_store)' "$out/cmake.diff"; } && [ "$tier" != push ] && [ -f tools/ci/store_t0.sh ]; then store=true; fi
+  if [ -z "$regex" ] && [ "$iwyu" = false ] && [ $store = false ]; then result=green; finish; fi
   # "[t0 full]" in the branch tip's subject runs every test (proof that a full run completes here).
   # (t0-ci tests a branch that is behind its base merged with it: the subject to read is the branch commit's, the merge's first parent.)
   subj=$(git log -1 --format=%s "$tip"); case "$subj" in "t0-ci: "*" merged with "*) subj=$(git log -1 --format=%s "$tip^1") ;; esac
@@ -142,19 +149,20 @@ if [ $mode = build ] || [ $mode = warm ]; then
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi
-  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$full" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
+  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$full" "$store" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
 import json, os, sys
-out, regex, areas, tier, base, build_s, start, n, iwyu, full, files = sys.argv[1:]
+out, regex, areas, tier, base, build_s, start, n, iwyu, full, store, files = sys.argv[1:]
 p = {"regex": regex, "unit_areas": areas, "tier": tier, "base": base, "build_s": int(build_s), "started": float(start),
-     "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "files": files.split()}
+     "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "store": store == "true", "files": files.split()}
 if os.path.exists(f"{out}/shards.json"):
     p["shards"] = json.load(open(f"{out}/shards.json"))["shards"]
     p["tests"] = json.load(open(f"{out}/shards.json"))["tests"]
 json.dump(p, open(f"{out}/plan.json", "w"))
 if os.environ.get("GITHUB_OUTPUT"):
-    open(os.environ["GITHUB_OUTPUT"], "a").write(f"shards={json.dumps(list(range(p['n'])))}\niwyu={'true' if p['iwyu'] else 'false'}\nearly=false\n")
+    open(os.environ["GITHUB_OUTPUT"], "a").write(f"shards={json.dumps(list(range(p['n'])))}\niwyu={'true' if p['iwyu'] else 'false'}\n"
+                                                 f"store={'true' if p['store'] else 'false'}\nearly=false\n")
 EOF
-  echo "T0: ${n} test job(s)$([ "$iwyu" = true ] && echo ', iwyu_lite')"
+  echo "T0: ${n} test job(s)$([ "$iwyu" = true ] && echo ', iwyu_lite')$([ $store = true ] && echo ', store builds')"
   exit 0
 fi
 

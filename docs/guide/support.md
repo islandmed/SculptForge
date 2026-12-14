@@ -33,11 +33,7 @@ free trial (when the store offers one), the price after it and how to cancel, an
 subscription is on. Opening, saving and exporting your own files always work from that screen. **Help > Membership** (also
 the heart in the top bar and **Edit > Preferences > Membership**) shows your membership, or the monthly and yearly plans.
 
-- **Unlock the app, one time** (when the store sells it): one purchase, under the store's own price, that opens the app on that store
-  account for good. It is just the app: a membership supports the project and gets betas, votes and requests, the unlock does not.
-  An active membership already includes the app, so members never need it. The unlock never expires and the app never takes
-  it away; with no connection, the app keeps working from what it remembered of your purchase.
-- **Restore purchases** asks the store again for a membership or an unlock: use it on a new device or after reinstalling, with the same store account.
+- **Restore purchases** asks the store again: use it on a new device or after reinstalling, with the same store account.
 - **Manage subscription** opens the store's own subscription page, where you cancel or change the plan. Cancelling keeps
   the membership until the end of the period you paid for (or the end of the trial, which then costs nothing); after that
   the first screen comes back, at the next start, with "Your membership has ended". It never closes in the middle of your work.

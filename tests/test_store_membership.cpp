@@ -311,7 +311,7 @@ TEST(apple_fold_ignores_what_the_glue_must_not_say_and_bad_text) {
     std::string out;
     CHECK(!appleSnapshot("sfstore 1\n", kNow, out).empty());
     CHECK(!appleSnapshot("", kNow, out).empty());
-    CHECK(!appleSnapshot(std::string("sfapple 1\n") + std::string(kSnapshotMax, 'x'), kNow, out).empty());
+    CHECK(!appleSnapshot(std::string("sfapple 1\n") + std::string(kAppleRawMax, 'x'), kNow, out).empty());
     CHECK(!folded(apple("purchases=ok\ntxn=" + kAm + ",1,notanumber,subscribed,1,0,1\n")).member); // malformed line skipped
     CHECK(!folded(apple("purchases=ok\ntxn=" + kAm + ",1\n")).member);
     std::string many = "purchases=ok\n";
@@ -414,4 +414,202 @@ TEST(apple_fold_the_unlock_transaction) {
     const Snapshot both = folded(apple("purchases=ok\n" + txn(kUnlockProduct, true, 0, "owned") + txn(kAm, true, kNow + kDay, "subscribed")));
     CHECK(both.unlock && both.member && both.product == kAppleProductMonthly);
     CHECK(!isMemberProduct(kUnlockProduct)); // (a membership product list never holds it)
+}
+
+// --- The app's own trial (app_trial7: 7 days, once; its clock never goes back) ---
+
+namespace {
+Snapshot trialSnap(int64_t start, const std::string& more = "") {
+    return parsed(snap("billing=ready\npurchases=ok\ngen=1\ntrial.app=1\n" +
+                       (start > 0 ? "trial.start=" + std::to_string(start) + "\n" : std::string()) + more));
+}
+const Snapshot& noStore() {
+    static const Snapshot s = parsed(snap("billing=unavailable\npurchases=error\ngen=2\n"));
+    return s;
+}
+} // namespace
+
+TEST(store_trial_runs_seven_days_and_opens_the_gate) {
+    Cache c;
+    CHECK(trialState(c, trialSnap(0), kNow) == Trial::None);
+    CHECK(gateNow(trialSnap(0), c, kNow, false) == Gate::Locked);
+    const Snapshot s = trialSnap(kNow);
+    CHECK(s.trialSold && s.trialStart == kNow);
+    CHECK(observe(c, s, kNow));
+    CHECK(c.trialStart == kNow && c.trialSeen == kNow);
+    CHECK(trialState(c, s, kNow) == Trial::Running && trialDaysLeft(c, s, kNow) == 7);
+    CHECK(gateNow(s, c, kNow, false) == Gate::Member);
+    CHECK(!isMember(c, s, kNow) && !isUnlocked(c, s)); // (a trial is neither)
+    CHECK(trialDaysLeft(c, s, kNow + 6 * kDay + 1) == 1);
+    CHECK(trialState(c, s, kNow + kTrialSeconds - 1) == Trial::Running);
+    CHECK(trialState(c, s, kNow + kTrialSeconds) == Trial::Over);
+    CHECK(trialDaysLeft(c, s, kNow + kTrialSeconds) == 0);
+    CHECK(gateNow(s, c, kNow + kTrialSeconds, false) == Gate::Locked);
+    // Offline, from what the device remembers: the trial still runs, and still ends.
+    CHECK(gateNow(noStore(), c, kNow + 3 * kDay, false) == Gate::Member);
+    CHECK(gateNow(noStore(), c, kNow + 8 * kDay, false) == Gate::Locked);
+    // Owning after the trial opens it again.
+    CHECK(gateNow(trialSnap(kNow, "unlock=1\n"), c, kNow + 8 * kDay, false) == Gate::Member);
+}
+
+// SCULPTFORGE_STORE_OWN off (the build every release is): whatever the store reports, only a membership opens the app.
+TEST(store_members_only_drops_the_trial_the_unlock_and_the_keep) {
+    for (const char* offer : {"", "unlock=1\n", "keeper=1\n", "unlock=1\nkeeper=1\nprice.unlock=$1\n"}) {
+        Snapshot s = trialSnap(kNow, offer);
+        membersOnly(s);
+        CHECK(!s.unlock && !s.keeper && !s.trialSold && s.trialStart == 0 && s.trialSeen == 0 && s.priceUnlock.empty());
+        Cache c;
+        observe(c, s, kNow);
+        CHECK(!isUnlocked(c, s) && trialState(c, s, kNow) == Trial::None);
+        CHECK(gateNow(s, c, kNow, false) == Gate::Locked);
+    }
+    Snapshot member = parsed(snap(std::string("purchases=ok\nmember=1\ngen=1\nproduct=") + kProductYearly + "\n"));
+    membersOnly(member);
+    CHECK(gateNow(member, Cache{}, kNow, false) == Gate::Member);
+}
+
+TEST(store_trial_a_clock_set_back_adds_nothing) {
+    Cache c;
+    const Snapshot s = trialSnap(kNow);
+    observe(c, s, kNow);
+    observe(c, s, kNow + 5 * kDay); // the latest time it has reached: day 5
+    CHECK(trialDaysLeft(c, s, kNow + 5 * kDay) == 2);
+    CHECK(trialDaysLeft(c, s, kNow + 5 * kDay - 3600) == 2); // (inside the slack: still running, no day back)
+    CHECK(trialState(c, s, kNow) == Trial::ClockWrong);      // five days back: waits for the right date
+    CHECK(gateNow(s, c, kNow, false) == Gate::Locked);
+    CHECK(trialState(c, s, kNow + 5 * kDay) == Trial::Running);
+    observe(c, s, kNow + 8 * kDay); // it ran out
+    CHECK(trialState(c, s, kNow) == Trial::Over);            // and stays out, whatever the clock says
+    CHECK(trialState(c, noStore(), kNow - 30 * kDay) == Trial::Over);
+}
+
+TEST(store_trial_a_clock_that_stands_still_is_used_up_by_running) {
+    Cache c;
+    const Snapshot s = trialSnap(kNow);
+    observe(c, s, kNow);
+    bool saved = false;
+    for (int hour = 0; hour < 7 * 24; ++hour) saved |= tickTrial(c, kNow, 3600); // the clock never moves
+    CHECK(saved);
+    CHECK(trialState(c, s, kNow) == Trial::Over);
+    Cache fresh;
+    CHECK(!tickTrial(fresh, kNow, 3600) && fresh.trialSeen == 0); // (no trial: nothing to use up)
+    observe(fresh, s, kNow);
+    CHECK(!tickTrial(fresh, kNow + 1, 1)); // (saved every ten minutes, not every second)
+}
+
+TEST(store_trial_is_once_and_the_earliest_start_counts) {
+    // Reinstalled (nothing remembered): the App Store's own record of the start decides.
+    Cache c;
+    const Snapshot old = trialSnap(kNow - 30 * kDay);
+    CHECK(trialState(c, old, kNow) == Trial::Over);
+    observe(c, old, kNow);
+    // A later "start" (another account, rewritten preferences) doesn't begin it again.
+    const Snapshot again = trialSnap(kNow);
+    observe(c, again, kNow);
+    CHECK(c.trialStart == kNow - 30 * kDay && trialState(c, again, kNow) == Trial::Over);
+    // Play's glue keeps the latest time reached too (it comes back with the backup on a reinstall).
+    Cache restored;
+    const Snapshot backup = trialSnap(kNow - 8 * kDay, "trial.seen=" + std::to_string(kNow) + "\n");
+    CHECK(trialState(restored, backup, kNow - 6 * kDay) == Trial::Over);
+    CHECK(parsed(snap("trial.start=soon\ntrial.seen=-1\n")).trialStart == 0);
+}
+
+TEST(store_trial_a_first_start_ahead_of_the_clock_waits_for_the_date) {
+    // The App Store signs the start with its own time; a device clock days behind it gets no extra days.
+    Cache c;
+    const Snapshot s = trialSnap(kNow);
+    CHECK(trialState(c, s, kNow - 3 * kDay) == Trial::ClockWrong);
+    CHECK(trialState(c, s, kNow - 3600) == Trial::Running);
+}
+
+TEST(apple_fold_the_trial_transaction_starts_the_trial) {
+    const std::string line = std::string("txn=") + kTrialProduct + ",1," + std::to_string(kNow - kDay) + ",owned,0,0,1\n";
+    const Snapshot s = folded(apple("purchases=ok\ntrial.app=1\n" + line));
+    CHECK(s.trialSold && s.trialStart == kNow - kDay && !s.member && !s.unlock);
+    // Only Apple's verified record of this account counts, and the raw text can't write a start of its own.
+    CHECK(folded(apple(std::string("purchases=ok\ntxn=") + kTrialProduct + ",0,1000,owned,0,0,1\n")).trialStart == 0);
+    CHECK(folded(apple(std::string("purchases=ok\ntxn=") + kTrialProduct + ",1,1000,owned,0,0,0\n")).trialStart == 0);
+    CHECK(folded(apple("purchases=ok\ntrial.start=1000\nkeeper=1\n")).trialStart == 0);
+}
+
+// --- The keep rule: 4 distinct paid months or 1 paid year, from the App Store's history (anti-gaming rules, 12-13) ---
+
+namespace {
+// hist=plan,verified,bought,expires,revoked,upgraded,own,offer,production
+std::string paid(const char* plan, int64_t bought, int64_t length, const char* flags = "0,0,1,0,1", const char* verified = "1") {
+    return std::string("hist=") + plan + "," + verified + "," + std::to_string(bought) + "," + std::to_string(bought + length) + "," +
+           flags + "\n";
+}
+std::string months(int n, const char* flags = "0,0,1,0,1") { // n renewals, one after the other, ending before kNow
+    std::string out;
+    for (int i = 0; i < n; ++i) out += paid("m", kNow - (n - i + 1) * 30 * kDay, 30 * kDay, flags);
+    return out;
+}
+bool keeps(const std::string& history) { return folded(apple("purchases=ok\n" + history)).keeper; }
+} // namespace
+
+TEST(apple_keeper_four_paid_months_or_one_paid_year) {
+    CHECK(!keeps(""));
+    CHECK(!keeps(months(3)));
+    CHECK(keeps(months(4)));
+    CHECK(keeps(months(9)));
+    CHECK(keeps(paid("y", kNow - 400 * kDay, 365 * kDay)));
+    // Long after the membership ended: the app stays theirs, with no membership.
+    const Snapshot s = folded(apple("purchases=ok\n" + months(4)), kNow + 900 * kDay);
+    CHECK(s.keeper && !s.member);
+    Cache c;
+    observe(c, s, kNow);
+    CHECK(c.unlocked && isUnlocked(c, noStore()) && !isMember(c, s, kNow));
+    CHECK(gateNow(noStore(), c, kNow + 900 * kDay, false) == Gate::Member);
+}
+
+TEST(apple_keeper_only_money_actually_paid_counts) {
+    const std::string three = months(3);
+    const int64_t next = kNow - 20 * kDay; // (after the third month ends at kNow - 30 days)
+    CHECK(keeps(three + paid("m", next, 30 * kDay)));
+    CHECK(!keeps(three + paid("m", next, 30 * kDay, "0,0,1,1,1")));      // an offer: free trial, discount, code
+    CHECK(!keeps(three + paid("m", next, 30 * kDay, "0,0,1,0,0")));      // sandbox or TestFlight
+    CHECK(!keeps(three + paid("m", next, 30 * kDay, "0,0,0,0,1")));      // shared by a family
+    CHECK(!keeps(three + paid("m", next, 30 * kDay, "0,1,1,0,1")));      // upgraded away (prorated back)
+    CHECK(!keeps(three + paid("m", next, 30 * kDay, "0,0,1,0,1", "0"))); // unverified
+    CHECK(!keeps(paid("y", next, 365 * kDay, "0,0,1,1,1")));
+    CHECK(!keeps(paid("y", next, 365 * kDay, "0,0,1,0,0")));
+}
+
+TEST(apple_keeper_a_refund_takes_the_period_out) {
+    const int64_t next = kNow - 20 * kDay;
+    CHECK(keeps(months(4) + paid("m", next, 30 * kDay, "1,0,1,0,1"))); // five months, one refunded: still four
+    CHECK(!keeps(months(3) + paid("m", next, 30 * kDay, "1,0,1,0,1"))); // refunded back to three: gone
+    CHECK(!keeps(paid("y", next, 365 * kDay, "1,0,1,0,1")));
+    // The remembered ownership goes with the store's next answer.
+    Cache c;
+    observe(c, folded(apple("purchases=ok\n" + months(4))), kNow);
+    CHECK(c.unlocked);
+    observe(c, folded(apple("purchases=ok\n" + months(3))), kNow + 60);
+    CHECK(!c.unlocked);
+}
+
+TEST(apple_keeper_counts_distinct_periods_not_transactions) {
+    const int64_t at = kNow - 40 * kDay;
+    // The same month charged or listed again, and plan switches inside it, add nothing.
+    CHECK(!keeps(paid("m", at, 30 * kDay) + paid("m", at, 30 * kDay) + paid("m", at + kDay, 30 * kDay) +
+                 paid("m", at + 9 * kDay, 30 * kDay)));
+    // Renewals charged a little before the month ends are still four months.
+    std::string early;
+    for (int i = 0; i < 4; ++i) early += paid("m", kNow - 200 * kDay + i * 29 * kDay, 30 * kDay);
+    CHECK(keeps(early));
+    // A "month" of a few days (a proration) is not one.
+    CHECK(!keeps(months(3) + paid("m", kNow - 20 * kDay, 5 * kDay)));
+    CHECK(!keeps(paid("y", at, 40 * kDay)));
+}
+
+TEST(apple_keeper_reads_bad_history_as_nothing_and_is_bounded) {
+    CHECK(!keeps("hist=m,1,a,b,0,0,1,0,1\nhist=m\nhist=x,1,1,99999999,0,0,1,0,1\n"));
+    std::string many = "purchases=ok\n";
+    for (size_t i = 0; i < kAppleHistMax; ++i) many += paid("m", kNow - 40 * kDay, 30 * kDay); // one month, again and again
+    many += paid("y", kNow - 400 * kDay, 365 * kDay); // past the cap: never read
+    CHECK(many.size() < kAppleRawMax - 10);
+    CHECK(!folded(apple(many)).keeper);
+    // A keeper flag with no answer from the store is nothing.
+    CHECK(!parsed(snap("purchases=error\nkeeper=1\n")).keeper);
 }

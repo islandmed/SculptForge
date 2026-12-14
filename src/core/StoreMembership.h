@@ -42,8 +42,18 @@ inline bool isYearlyProduct(std::string_view id) { return id == kProductYearly |
 // the app itself and nothing else. It is not a membership: no betas, votes, requests or credits come with it (isMember never
 // counts it), it never expires and the store never takes it back except by a refund.
 inline constexpr const char* kUnlockProduct = "app_unlock";
+// The app's own free trial: kTrialDays of the whole app, once. On the App Store it is a free non-consumable named for its
+// length (guideline 3.1.1), so its start is Apple's signed purchase date; Google Play sells nothing for free, so the Play
+// glue keeps the two times itself (PlayBilling.java). Not the membership's store trial (trialMonthly / trialYearly).
+inline constexpr const char* kTrialProduct = "app_trial7";
+inline constexpr int kTrialDays = 7;
+inline constexpr int64_t kTrialSeconds = kTrialDays * int64_t(86400);
+// The keep rule (owner 12-13): this many distinct paid months, or one paid year, and the app is the person's own. Counted
+// on the device from the App Store's signed history only (appleSnapshot); Play lists no history, so no count there.
+inline constexpr int kKeeperMonths = 4;
 
 inline constexpr size_t kSnapshotMax = 4096;            // bytes; a longer snapshot is refused as a whole
+inline constexpr size_t kAppleRawMax = 8192;            // the App Store glue's raw text (it carries the payment history)
 inline constexpr size_t kValueMax = 48;                 // bytes per value (price text, error text), cut on a UTF-8 boundary
 inline constexpr int64_t kOfflineGraceSeconds = 14 * 86400;
 inline constexpr int64_t kClockSlackSeconds = 86400;
@@ -67,6 +77,10 @@ struct Snapshot {
     std::string priceYearly;
     std::string priceUnlock;     // the unlock's price text ("" until the store answered, or when the store doesn't sell it yet)
     bool unlock = false;         // a verified, purchased app unlock (only when purchases == Ok)
+    bool keeper = false;         // enough paid membership periods: the app is theirs (only when purchases == Ok)
+    bool trialSold = false;      // this store can start the app trial
+    int64_t trialStart = 0;      // when the app trial started (seconds since 1970; 0: never, as far as the store knows)
+    int64_t trialSeen = 0;       // the latest time the trial has reached, when the glue keeps one (Play)
     std::string trialMonthly;    // a free-trial offer's length as ISO 8601 ("P7D"), "" for none (or used up)
     std::string trialYearly;
     Flow flow = Flow::Idle;
@@ -85,8 +99,14 @@ std::string parseSnapshot(std::string_view text, Snapshot& out);
 // member is C++ and unit tested; the Swift side holds no policy. Only verified transactions of our two plans, bought by this
 // account itself (not shared by a family), not superseded by an upgrade, in the `subscribed` state, or in Apple's billing
 // grace (`grace`, at most kAppleGraceMaxSeconds past the expiry), count. Billing retry, expired and revoked ones do not.
+// The trial's line is a `txn=` line too: product app_trial7, its `expires` field holding the signed purchase date (the start).
+// One `hist=` line per paid-or-not membership period in the account's history (Transaction.all), for the keep rule:
+// plan(m|y),verified,bought,expires,revoked,upgraded,own,offer,production. Only money actually paid counts: no offer of any
+// kind (free trial, discount, code), nothing from the sandbox or TestFlight, nothing revoked, refunded, upgraded away or
+// shared by a family; and only distinct periods (two that overlap are one).
 inline constexpr int64_t kAppleGraceMaxSeconds = 16 * 86400;
 inline constexpr size_t kAppleTxnMax = 16; // transactions read; the rest are ignored
+inline constexpr size_t kAppleHistMax = 64; // history lines read; the rest are ignored
 // "" and `out` filled with the "sfstore 1" snapshot text, else why the raw text was refused.
 std::string appleSnapshot(std::string_view raw, int64_t now, std::string& out);
 
@@ -97,8 +117,14 @@ struct Cache {
     int64_t highestSeen = 0;
     std::string product;
     bool ended = false;          // was a member here, and the store's answer no longer lists it
-    bool unlocked = false;       // the store listed the app unlock (kept until a store answer no longer lists it: no expiry)
+    bool unlocked = false;       // the app is owned: the unlock or the keep rule (until a store answer says neither: no expiry)
+    int64_t trialStart = 0;      // the app trial's start, the earliest ever seen here (0: none)
+    int64_t trialSeen = 0;       // the latest time the trial has reached: the clock, or time spent running since (never back)
 };
+
+// A members-only store build (CMake SCULPTFORGE_STORE_OWN off, as released): drops what the store or the glue says about
+// the app trial, the one-time unlock and the keep rule, so neither the gate nor a screen can see any of it.
+void membersOnly(Snapshot& s);
 
 // Folds the store's latest answer in at `now`. True when the cache changed (worth saving).
 bool observe(Cache& c, const Snapshot& s, int64_t now);
@@ -107,10 +133,21 @@ bool clockBehind(const Cache& c, int64_t now);
 // A member now: the store's answer when it answered, else the remembered one inside the offline grace.
 bool isMember(const Cache& c, const Snapshot& s, int64_t now);
 
-// The app unlock is owned now: the store's answer when it answered, else the remembered one (no grace limit: a purchase
-// doesn't lapse, so an offline device keeps working; the next store answer settles it).
+// The app is owned (unlock or keep rule): the store's answer when it answered, else the remembered one (no grace limit: a
+// purchase doesn't lapse, so an offline device keeps working; the next store answer settles it).
 bool isUnlocked(const Cache& c, const Snapshot& s);
-// Someone who may use the app: a member (isMember) or an unlock owner.
+
+// The app trial now. None: never started. ClockWrong: the device's clock reads more than kClockSlackSeconds before a time
+// the trial has already reached (it opens again once the date is right). Turning the clock back never adds time: the trial
+// counts from the latest time it has reached, and that moves on while the app runs.
+enum class Trial { None, Running, Over, ClockWrong };
+Trial trialState(const Cache& c, const Snapshot& s, int64_t now);
+int trialDaysLeft(const Cache& c, const Snapshot& s, int64_t now); // whole days, rounded up; 0 unless Running
+// The app ran `ran` more seconds (a monotonic clock): a frozen or rewound device clock still uses the trial up. True when
+// the trial's time moved into another ten minutes (worth saving).
+bool tickTrial(Cache& c, int64_t now, int64_t ran);
+
+// Someone who may use the app: a member (isMember), an owner (isUnlocked) or a person inside the trial.
 bool mayUseApp(const Cache& c, const Snapshot& s, int64_t now);
 
 // A free-trial length the store gives as ISO 8601 ("P7D", "P1W", "P14D") in days; 0 for none or anything else.

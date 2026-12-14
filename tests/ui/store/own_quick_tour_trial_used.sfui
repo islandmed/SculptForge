@@ -1,0 +1,31 @@
+# SCULPTFORGE_STORE_OWN builds (app trial + one-time unlock); quick_tour_trial_used.sfui is the same screen as released.
+# A store build's tour for a person who is not on the app's trial: the last stop claims no free days, only that the membership
+# is optional, and still has no price and no link.
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING, tests/ui/store).
+env SF_STORE_FAKE_ENDED 1
+run new_sphere subdivisions=3
+wait_idle 10
+action help.quick_tour
+wait_idle 10
+expect_value quick_tour_open == 1
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+expect_value quick_tour_slide == 12
+wait 1.2
+expect_text A membership is optional
+expect_no_text Free trial
+expect_no_text See memberships
+expect_no_text support.html
+expect_no_text US$
+shot quick-tour-trial-used
+click "Done##quicktour"
+expect_value quick_tour_open == 0

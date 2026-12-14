@@ -5,6 +5,7 @@ package org.sculptforge.app;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.util.Base64;
 
@@ -37,6 +38,8 @@ import java.util.Map;
 // core/StoreMembership.h parses. A purchase counts only when it is PURCHASED and its signature, package and product check
 // out against the Play licence key (BuildConfig.PLAY_LICENSE_KEY, from android/play-license-key.txt; none: nothing counts).
 // Only then is it acknowledged. Nothing here logs a purchase token, an order id or a purchase's JSON.
+// BuildConfig.STORE_OWN (CMake SCULPTFORGE_STORE_OWN's Gradle side, -PsfStoreOwn, default false): the app trial and the
+// one-time unlock. False, this asks Play for the two subscriptions only and reports nothing about either.
 public final class PlayBilling {
     static final String MONTHLY = "org.sculptforge.app.member.monthly";
     static final String YEARLY = "org.sculptforge.app.member.yearly";
@@ -58,7 +61,35 @@ public final class PlayBilling {
     private static final Map<String, ProductDetails> details = new HashMap<>();
     private static final Map<String, String> prices = new HashMap<>(), trials = new HashMap<>();
 
+    // The app trial. Play sells nothing for free, so the app keeps it: when it started and the latest time it has reached, in
+    // preferences of their own. They are the only thing Android's backup takes from the Play build (res/xml/play_backup.xml,
+    // play_data_extraction.xml), so a reinstall or a new phone on the same Google account finds them again. No server, no id.
+    private static final String TRIAL_PREFS = "sf_trial";
+    private static SharedPreferences trial;
+    private static long installedAt; // when this install was last updated (seconds): the trial is at least this far along
+
     private PlayBilling() {}
+
+    // Starts the trial (once: a second call changes nothing). False: not started yet (start() hasn't run).
+    public static boolean startTrial() {
+        synchronized (lock) {
+            if (trial == null) return false;
+            if (trial.getLong("start", 0) <= 0) {
+                final long now = System.currentTimeMillis() / 1000;
+                trial.edit().putLong("start", now).putLong("seen", now).apply();
+            }
+            flow = "done";
+            return true;
+        }
+    }
+
+    // The app's clock for the trial moved on (core/StoreMembership.h tickTrial): kept, never turned back.
+    public static void noteTrialSeen(long seen) {
+        synchronized (lock) {
+            if (trial == null || trial.getLong("start", 0) <= 0 || seen <= trial.getLong("seen", 0)) return;
+            trial.edit().putLong("seen", seen).apply();
+        }
+    }
 
     // One query's verified result (or its failure).
     private static final class Answer {
@@ -66,11 +97,26 @@ public final class PlayBilling {
         String product = "", error = "";
     }
 
+    // Without the unlock there is no second query: each subscriptions answer is whole.
+    private static Answer nothingBought() {
+        final Answer a = new Answer();
+        a.ok = true;
+        return a;
+    }
+
     public static void start(Activity activity) {
         synchronized (lock) {
             if (client != null) return;
             Context app = activity.getApplicationContext();
             packageName = app.getPackageName();
+            if (BuildConfig.STORE_OWN) { // (without it `trial` stays null: no trial can start or be reported)
+                trial = app.getSharedPreferences(TRIAL_PREFS, Context.MODE_PRIVATE);
+                try {
+                    installedAt = app.getPackageManager().getPackageInfo(packageName, 0).lastUpdateTime / 1000;
+                } catch (Exception e) {
+                    installedAt = 0;
+                }
+            }
             key = licenceKey(BuildConfig.PLAY_LICENSE_KEY);
             keyMissing = key == null;
             client = BillingClient.newBuilder(app)
@@ -99,7 +145,7 @@ public final class PlayBilling {
                 } else if (result.getResponseCode() == BillingClient.BillingResponseCode.OK) {
                     synchronized (lock) { billing = "ready"; error = ""; }
                     queryProducts();
-                    queryUnlock();
+                    if (BuildConfig.STORE_OWN) queryUnlock();
                     refresh();
                 } else {
                     synchronized (lock) { billing = "unavailable"; error = shortText(result); purchases = "error"; ++gen; }
@@ -125,8 +171,9 @@ public final class PlayBilling {
         synchronized (lock) { subsAnswer = null; inappAnswer = null; }
         c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build(),
                 (result, list) -> onPurchases(result, list, false, true));
-        c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
-                (result, list) -> onPurchases(result, list, false, false));
+        if (BuildConfig.STORE_OWN)
+            c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
+                    (result, list) -> onPurchases(result, list, false, false));
     }
 
     private static void queryProducts() {
@@ -298,6 +345,7 @@ public final class PlayBilling {
         }
         synchronized (lock) {
             if (subs) subsAnswer = a; else inappAnswer = a;
+            if (!BuildConfig.STORE_OWN) inappAnswer = nothingBought();
             if (subsAnswer == null || inappAnswer == null) return; // (the other query hasn't answered yet)
             final Answer s = subsAnswer, i = inappAnswer;
             subsAnswer = inappAnswer = null;
@@ -382,16 +430,24 @@ public final class PlayBilling {
             b.append("gen=").append(gen).append('\n');
             b.append("member=").append(member ? "1" : "0").append('\n');
             if (member) b.append("product=").append(memberProduct).append('\n');
-            b.append("unlock=").append(unlock ? "1" : "0").append('\n');
+            if (BuildConfig.STORE_OWN) b.append("unlock=").append(unlock ? "1" : "0").append('\n');
             b.append("renewing=").append(renewing ? "1" : "0").append('\n');
             b.append("pending=").append(pending ? "1" : "0").append('\n');
             b.append("price.monthly=").append(clean(prices.get(MONTHLY))).append('\n');
             b.append("price.yearly=").append(clean(prices.get(YEARLY))).append('\n');
-            b.append("price.unlock=").append(clean(prices.get(UNLOCK))).append('\n');
+            if (BuildConfig.STORE_OWN) b.append("price.unlock=").append(clean(prices.get(UNLOCK))).append('\n');
             b.append("trial.monthly=").append(clean(trials.get(MONTHLY))).append('\n');
             b.append("trial.yearly=").append(clean(trials.get(YEARLY))).append('\n');
             b.append("flow=").append(flow).append('\n');
             if (keyMissing) b.append("key=missing\n");
+            if (trial != null) {
+                b.append("trial.app=1\n");
+                final long start = trial.getLong("start", 0);
+                if (start > 0) {
+                    b.append("trial.start=").append(start).append('\n');
+                    b.append("trial.seen=").append(Math.max(trial.getLong("seen", 0), installedAt > start ? installedAt : 0)).append('\n');
+                }
+            }
             b.append("error=").append(clean(error)).append('\n');
             return b.toString();
         }

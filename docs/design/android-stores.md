@@ -221,14 +221,28 @@ How it works (`src/core/StoreMembership.h`, `src/app/StoreBilling.h`, `android/a
 - **Not done here:** server-side receipt checks (none in v1), the App Store (StoreKit 2, after Apple's enrolment), and a sign-in
   for website members (a separate, reviewed design).
 
-### The one-time app unlock (Play)
+### App trial and one-time unlock (off: `SCULPTFORGE_STORE_OWN`)
 
-A managed (one-time) product `app_unlock`, never consumed, bought through Play Billing (`PlayBilling.buyUnlock`). The app asks
-Play twice per refresh (subscriptions, then one-time products) and counts a purchase only when it is PURCHASED and its signature,
-package and product check out; an answer is whole only when both queries answered (else `purchases=error` and the app keeps what
-it remembered). The unlock opens the app, it is not a membership (no betas, votes, requests or credits), it has no expiry offline,
-and its price text is Play's. The button shows only while Play returns the product. Console: In-app products > Create product
-`app_unlock` (managed, active, price set by the owner there; nothing about it is stored in this repository).
+A later switch, not in any build today: the Play build is members-only, as above. With `SF_STORE_OWN=1
+scripts/android-build.sh --play` (CMake `SCULPTFORGE_STORE_OWN`, Gradle `-PsfStoreOwn`) it has a 7-day trial of the whole app
+and is owned with one purchase, and the membership becomes an add-on that includes the app while it runs. Off (the default),
+it queries no one-time product, keeps no trial and backs up nothing.
+
+- **Owning it:** a managed (one-time) product `app_unlock`, never consumed (`PlayBilling.buyUnlock`). The app asks Play twice
+  per refresh (subscriptions, then one-time products) and counts a purchase only when it is PURCHASED and its signature,
+  package and product check out; an answer is whole only when both queries answered (else `purchases=error` and the app keeps
+  what it remembered). It is not a membership (no betas, votes, requests or credits) and has no expiry offline. Its price text
+  is Play's, and the button shows only while Play returns the product. Console: In-app products > Create product
+  `app_unlock` (managed, active; its price is set there, nothing about it is stored in this repository).
+- **The trial:** Play sells nothing for free, so the app keeps it (`PlayBilling.startTrial`): its start and the latest time it
+  has reached, in preferences of their own (`sf_trial`). Those are the only file Android's backup takes from the Play build
+  (`android/app/src/play/res/xml/`), so a reinstall or a new phone on the same Google account finds them; no server, permission
+  or id. The app counts from the latest time reached (the clock, the time spent running, the install's last update), so a clock
+  set back adds nothing. What this can't stop: "Clear storage" in Android's settings, a reinstall before the backup ran or with
+  backup off, another Google account, and a changed or rooted install.
+- **No keep count:** Play lists only active subscriptions, never past payments, and months are never inferred from the device's
+  clock. The keep rule (4 paid months or 1 paid year) needs a server check of Play's records, which isn't built.
+- A Play build with member sign-in (`SF_PLAY_SIGNIN=1`) backs up nothing at all, the trial's file included.
 
 ### Owner: setting up the products in Play Console (the company account)
 

@@ -31,6 +31,8 @@ xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b >/dev/null
 xcrun simctl install "$udid" "$app" || { echo "install failed"; exit 1; }
 fail=0
+# Nothing of the stand-in store, its test verbs or the StoreKit test file in the app (tests/store_build/check_store_release.py)
+python3 -I "$(dirname "$0")/../../tests/store_build/check_store_release.py" --shipped "$app" || fail=1
 # 1. as it is: StoreKit finds no plans in a simulator, so the screen fails closed (paywall.png)
 xcrun simctl launch --terminate-running-process --stdout="$out/store.log" --stderr="$out/store.log" "$udid" $bundle
 sleep 100 # (software rendering: a few seconds a frame)

@@ -10,6 +10,8 @@
 // The members' APK has no store: member sign-in (PanelMemberSignin.cpp) is its only way in, and the same gate, screen and
 // rules apply; the Play build has both (a signed-in member counts like a store member).
 // Every other build has none of it: membershipBuild() is false and each function here returns at once.
+// With SCULPTFORGE_STORE_OWN (storebilling::ownOffered, default off) the app has its own 7-day trial and a one-time
+// purchase, the membership is optional, and the functions named ...Own... and the `own` branches below draw that instead.
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/MemberSignin.h"
@@ -54,8 +56,13 @@ bool inputEvent(Uint32 type) {
 bool App::membershipBuild() const { return storebilling::enabled() || membersignin::enabled(); }
 bool App::membershipGateOn() const { return storebilling::gateOn() || membersignin::signinOnly(); }
 
-// The app unlock is owned (the store's answer, else what this device remembers): the app opens, but it is no membership.
+// The app is owned (the store's answer, else what this device remembers): the app opens, but it is no membership. Always
+// false without SCULPTFORGE_STORE_OWN (tickStoreBilling drops those facts).
 bool App::storeUnlocked() const { return storebilling::enabled() && store::isUnlocked(storeCache_, storeSnap_); }
+
+store::Trial App::storeTrial() const {
+    return storebilling::enabled() ? store::trialState(storeCache_, storeSnap_, memberClock()) : store::Trial::None;
+}
 
 bool App::storeMember() const {
     return (storebilling::enabled() && store::isMember(storeCache_, storeSnap_, memberClock())) || signinMember();
@@ -112,6 +119,16 @@ void App::tickStoreBilling(int64_t now, double t) {
     }
     if (storebilling::fakeEnded() && storeCache_.product.empty() && !storeCache_.ended) // (stand-in only: a past membership)
         storeCache_.product = store::kProductMonthly;
+    // The trial's time moves on while the app runs, so a device clock that stands still or goes back gives nothing.
+    const auto ticked = std::chrono::steady_clock::now();
+    if (storeTickedAt_ == std::chrono::steady_clock::time_point{}) storeTickedAt_ = ticked;
+    if (const auto ran = std::chrono::duration_cast<std::chrono::seconds>(ticked - storeTickedAt_).count(); ran > 0) {
+        storeTickedAt_ += std::chrono::seconds(ran);
+        if (store::tickTrial(storeCache_, now, ran)) {
+            storebilling::noteTrialSeen(storeCache_.trialSeen);
+            saveProjectPrefs();
+        }
+    }
     if (now >= storeNextRefresh_) {
         storebilling::refresh(); // (mid-session: it may open the gate, never close it)
         storeNextRefresh_ = now + store::kRefreshSeconds;
@@ -120,11 +137,29 @@ void App::tickStoreBilling(int64_t now, double t) {
         storeNextPoll_ = t + 0.5;
         store::Snapshot s;
         if (store::parseSnapshot(storebilling::state(), s).empty()) {
-            const bool wasMember = storeMember(), wasUnlocked = storeUnlocked();
+            const bool own = storebilling::ownOffered();
+            if (!own) store::membersOnly(s); // (the one place: nothing below, the gate or a screen sees a trial or a purchase)
+            const bool wasMember = storeMember(), wasUnlocked = storeUnlocked(), hadTrial = storeCache_.trialStart > 0;
+            const int64_t seenBefore = storeCache_.trialSeen;
             storeSnap_ = std::move(s);
             if (store::observe(storeCache_, storeSnap_, now)) saveProjectPrefs();
-            if (!wasMember && storeMember() && storeSnap_.flow == store::Flow::Done) status_ = tr("Thank you for becoming a member!");
-            else if (!wasUnlocked && storeUnlocked() && storeSnap_.flow == store::Flow::Done) status_ = tr("Thank you! SculptForge is unlocked.");
+            if (storeCache_.trialSeen / 600 != seenBefore / 600) storebilling::noteTrialSeen(storeCache_.trialSeen);
+            // (with the app trial and unlock, a purchase window that is still open counts too: the App Store can list what
+            // was bought a poll before it says "done")
+            const bool bought = storeSnap_.flow == store::Flow::Done || (own && storeSnap_.flow == store::Flow::Open);
+            if (!wasMember && storeMember() && bought) status_ = tr("Thank you for becoming a member!");
+            else if (!wasUnlocked && storeUnlocked() && bought) status_ = tr("Thank you! SculptForge is unlocked.");
+            else if (!hadTrial && storeCache_.trialStart > 0 && bought) {
+                status_ = tr("Your free 7-day trial has started.");
+                storeTrialTold_ = true;
+            }
+            // Once a run, while the trial is what lets the person in: how long is left.
+            if (!storeTrialTold_ && !storeMember() && !storeUnlocked() && storeTrial() == store::Trial::Running) {
+                storeTrialTold_ = true;
+                char line[200];
+                std::snprintf(line, sizeof line, tr("Free trial, days left: %d"), store::trialDaysLeft(storeCache_, storeSnap_, now));
+                status_ = line;
+            }
         }
     }
 }
@@ -136,8 +171,11 @@ bool App::storeGateBlocking() const {
 
 bool App::storeSculptLocked() {
     if (!storeGateBlocking()) return false;
-    status_ = tr("SculptForge on this device needs a membership: see the membership screen. Your files still open, save "
-                 "and export.");
+    if (storebilling::ownOffered())
+        status_ = tr("Sculpting is locked: see the screen in front for your choices. Your files still open, save and export.");
+    else
+        status_ = tr("SculptForge on this device needs a membership: see the membership screen. Your files still open, save "
+                     "and export.");
     return true;
 }
 
@@ -173,6 +211,7 @@ void App::drawStorePlans(bool gate) {
         ImGui::TextDisabled(tr("Asking %s for the prices..."), storeName());
     } else {
         ImGui::BeginDisabled(s.flow == store::Flow::Open);
+        if (storebilling::ownOffered()) drawStoreOwnChoices(); // (the trial and "Own it" lead; the plans are optional)
         for (const bool yearly : {false, true}) {
             const std::string& price = yearly ? s.priceYearly : s.priceMonthly;
             if (price.empty()) continue;
@@ -188,35 +227,108 @@ void App::drawStorePlans(bool gate) {
             if (ImGui::Button(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buy(yearly))
                 status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
         }
-        if (!s.priceMonthly.empty() || !s.priceYearly.empty()) {
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("%s", tr("Membership supports the project and gets betas, votes and requests."));
-            ImGui::PopTextWrapPos();
-        }
-        // The one-time app unlock: its own price from the store; shown only while the store sells it and it isn't owned.
-        if (!s.priceUnlock.empty() && !storeUnlocked()) {
-            ImGui::Separator(); // (two clear options: the membership above, the app alone below)
-            char label[200];
-            std::snprintf(label, sizeof label, tr("Unlock the app, one time: %s##store.unlock"), s.priceUnlock.c_str());
-            if (ImGui::Button(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buyUnlock())
-                status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
-            ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("%s", tr("The unlock is just the app."));
-            ImGui::PopTextWrapPos();
-        }
         ImGui::EndDisabled();
         if (s.flow == store::Flow::Error && !s.error.empty()) ImGui::TextDisabled("%s", s.error.c_str());
     }
-    ImGui::Spacing();
+    if (storebilling::ownOffered()) ImGui::Spacing();
     if (ImGui::Button(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
         storebilling::restore(); // (the App Store syncs with the account first)
         storeForeground(); // (also a decision point: what the store says now counts)
         status_ = std::string(storeName()) + ": " + tr("asking for your purchases again");
     }
-    ui::HelpText("Restore purchases", nullptr,
-                 "Bought a membership or the app unlock on this store account (another device, a reinstall)? This asks the store again.",
-                 gate ? "Membership screen" : "Help > Membership");
+    const char* where = gate ? "Membership screen" : "Help > Membership";
+    if (storebilling::ownOffered())
+        ui::HelpText("Restore purchases", nullptr,
+                     "Bought the app or a membership on this store account (another device, a reinstall)? This asks the store again.",
+                     where);
+    else
+        ui::HelpText("Restore purchases", nullptr,
+                     "Already a member on this store account (another device, a reinstall)? This asks the store again.", where);
     drawStoreTerms();
+}
+
+// SCULPTFORGE_STORE_OWN: the app's free trial and "Own it", then the membership as the optional extra (its plan buttons
+// follow, drawStorePlans).
+void App::drawStoreOwnChoices() {
+    const store::Snapshot& s = storeSnap_;
+    const float w = ImGui::GetContentRegionAvail().x;
+    const bool owned = storeUnlocked();
+    const float tall = ui::TouchHit(ImGui::GetFrameHeight()) * 1.25f; // (the two ways to get the app lead)
+    const auto note = [&](const char* text) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", text);
+        ImGui::PopTextWrapPos();
+    };
+    const auto failed = [&] {
+        status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
+    };
+    // The free trial (once). Before it starts it says how long, what stops and what owning costs (App Review 3.1.1), so it
+    // waits for the store's price.
+    if (!owned && !storeMember() && s.trialSold && s.purchases == store::Query::Ok && !s.priceUnlock.empty() &&
+        storeTrial() == store::Trial::None) {
+        char label[200];
+        std::snprintf(label, sizeof label, tr("Try free for %d days##store.trial"), store::kTrialDays);
+        ui::PushRole(theme::Role::Learn);
+        if (ImGui::Button(label, ImVec2(w, tall)) && !storebilling::buyTrial()) failed();
+        ui::PopRole();
+        char text[400];
+        std::snprintf(text, sizeof text,
+                      tr("The whole app for %d days, nothing to pay. After that, sculpting stops until you own it (%s, one "
+                         "time) or become a member. Your files still open, save and export."),
+                      store::kTrialDays, s.priceUnlock.c_str());
+        note(text);
+        ImGui::Spacing();
+    }
+    // Own it: one payment, the app for good. Its price is the store's; shown only while the store sells it.
+    if (!s.priceUnlock.empty() && !owned) {
+        char label[200];
+        std::snprintf(label, sizeof label, tr("Own it, %s##store.unlock"), s.priceUnlock.c_str());
+        if (ImGui::Button(label, ImVec2(w, tall)) && !storebilling::buyUnlock()) failed();
+        note(tr("One payment, no subscription. The app is yours to keep."));
+    }
+    if (s.priceMonthly.empty() && s.priceYearly.empty()) return;
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::TextWrapped("%s", tr("Membership (optional)"));
+    note(tr("Betas, requests, the roadmap vote and credits. The app is included while you are a member."));
+#ifndef __ANDROID__ // (the keep rule is counted from the App Store's history: Play lists none, so no promise there)
+    if (!owned) note(tr("After 4 paid months, or 1 yearly payment, the app is yours to keep."));
+#endif
+    const int days = std::max(store::trialDays(s.trialMonthly), store::trialDays(s.trialYearly));
+    if (days <= 0) return;
+    char text[600];
+#ifdef SF_IOS
+    std::snprintf(text, sizeof text,
+                  tr("The membership's first %d days are free. Then the plan you pick renews at the price on its button. Cancel "
+                     "any time in Settings > your name > Subscriptions, at least 24 hours before the free days end, and you pay "
+                     "nothing."),
+                  days);
+#else
+    std::snprintf(text, sizeof text,
+                  tr("The membership's first %d days are free. Then the plan you pick renews at the price on its button. Cancel "
+                     "any time in %s > Subscriptions before the free days end and you pay nothing."),
+                  days, storeName());
+#endif
+    note(text);
+}
+
+// SCULPTFORGE_STORE_OWN: what the gate screen says above the choices.
+void App::drawStoreOwnGateText() {
+    const store::Trial trial = storeTrial();
+    if (storeCache_.ended) {
+        ImGui::TextWrapped("%s", tr("Your membership has ended."));
+        ImGui::TextWrapped("%s", tr("Own the app or subscribe again to keep sculpting. Your files are still here: open, save "
+                                    "and export them below."));
+    } else if (trial == store::Trial::Over) {
+        ImGui::TextWrapped("%s", tr("Your free trial has ended."));
+        ImGui::TextWrapped("%s", tr("Own the app to keep sculpting. Your files are still here: open, save and export them below."));
+    } else if (trial == store::Trial::ClockWrong) {
+        ImGui::TextWrapped("%s", tr("This device's date is earlier than it was. Set today's date to go on with your free trial."));
+    } else if (storeSnap_.purchases == store::Query::Ok && storeSnap_.priceUnlock.empty()) { // (the store sells the plans only)
+        ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
+    } else {
+        ImGui::TextWrapped("%s", tr("Sculpt on this device: try the whole app first, or own it with one payment."));
+    }
 }
 
 // The subscription's terms (App Review: price and period are on the buttons above; here auto-renewal, how to cancel, the
@@ -270,12 +382,16 @@ void App::drawStoreMembershipPrefs() {
                      "Help > Membership");
         return;
     }
-    if (storeUnlocked()) { // the app unlock: no membership, and the plans stay on offer below
+    if (!storebilling::ownOffered()) {
+        ImGui::TextWrapped("%s", tr("A membership funds SculptForge's development: new tools, fixes and the apps on every device."));
+        ImGui::Spacing();
+    } else if (storeUnlocked()) { // owned: no membership, and the plans stay on offer below
         ImGui::TextWrapped("%s", tr("SculptForge is unlocked on this device. Thank you!"));
         ImGui::Spacing();
+    } else if (storeTrial() == store::Trial::Running) {
+        ImGui::TextWrapped(tr("Free trial, days left: %d"), store::trialDaysLeft(storeCache_, storeSnap_, memberClock()));
+        ImGui::Spacing();
     }
-    ImGui::TextWrapped("%s", tr("A membership funds SculptForge's development: new tools, fixes and the apps on every device."));
-    ImGui::Spacing();
     if (storebilling::enabled()) drawStorePlans(false);
     if (membersignin::enabled()) drawMemberSignin(false);
 }
@@ -308,7 +424,8 @@ void App::drawStoreMembership() {
 // start), so no other window, menu or tray takes a click; the sculpt stays visible around it, and the app's own input
 // handling gets nothing (storeGateEvent). The file buttons use the system's file dialogs, which a modal doesn't block.
 void App::drawStoreGate() {
-    const char* id = tr("Membership##store.gate");
+    const bool own = storebilling::ownOffered();
+    const char* id = own ? "SculptForge###store.gate" : tr("Membership##store.gate");
     if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id); // (again if something closed every pop-up)
     const float s = uiScale_;
     const CanvasRect safe = safeRect(); // (inside the safe area; a finger layout: wider and bigger text, FirstLoad.h)
@@ -323,7 +440,9 @@ void App::drawStoreGate() {
     if (boost != 1.0f) ImGui::SetWindowFontScale(boost);
     const float w = ImGui::GetContentRegionAvail().x;
     if (!storeGateLocked_) { // (the first answer at start, a few seconds at most)
-        if (storebilling::enabled())
+        if (storebilling::enabled() && own)
+            ImGui::TextWrapped(tr("Checking your purchases with %s..."), storeName());
+        else if (storebilling::enabled())
             ImGui::TextWrapped(tr("Checking your membership with %s..."), storeName());
         else
             ImGui::TextWrapped("%s", tr("Checking your membership..."));
@@ -332,7 +451,9 @@ void App::drawStoreGate() {
     }
     const store::Snapshot& snap = storeSnap_;
     const int days = std::max(store::trialDays(snap.trialMonthly), store::trialDays(snap.trialYearly));
-    if (storeCache_.ended || (signinToken_.ended && !storebilling::enabled())) {
+    if (own && storebilling::enabled()) {
+        drawStoreOwnGateText();
+    } else if (storeCache_.ended || (signinToken_.ended && !storebilling::enabled())) {
         ImGui::TextWrapped("%s", tr("Your membership has ended."));
         if (storebilling::enabled())
             ImGui::TextWrapped("%s", tr("Subscribe again to keep sculpting. Your files are still here: open, save and export them "
@@ -344,10 +465,7 @@ void App::drawStoreGate() {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members. Sign in with the member code from your welcome "
                                     "mail."));
     } else {
-        if (snap.priceUnlock.empty())
-            ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
-        else
-            ImGui::TextWrapped("%s", tr("SculptForge on this device needs a membership or the one-time app unlock."));
+        ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
         if (days > 0)
 #ifdef SF_IOS
             ImGui::TextWrapped(tr("Try it free for %d days. After the trial the plan you pick renews at the price on its button. "

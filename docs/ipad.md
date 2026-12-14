@@ -80,12 +80,6 @@ member code only (the App Review fallback: the subscription is then the only way
 - **Offline:** the last confirmed membership holds 14 days (core/StoreMembership.h); a clock turned back is refused, and the
   newest time the App Store itself signed floors the clock, so setting it back can't stretch the 14 days. A StoreKit error at
   the start keeps a recent membership; a first start with no answer and nothing remembered shows the membership screen.
-- **The app unlock** (`app_unlock`, a non-consumable in App Store Connect, family sharing off): one purchase that opens the app, no
-  membership (core/StoreMembership.h `isUnlocked`; the gate lets in a member OR an unlock owner). `appleSnapshot` counts a verified,
-  own (not family-shared) transaction in the state `owned` (a refund says `revoked`); it never expires, so the remembered unlock
-  (project.json `store_app_unlocked`) holds offline with no limit and is cleared only by a store answer that no longer lists it.
-  The screen shows the unlock button only while StoreKit returns the product (its price is the store's), so a store that
-  doesn't sell it yet shows no dead control.
 - **The membership screen** (App Review): the plans with the store's price and period, the trial line, **Restore Purchases**
   (`AppStore.sync()`), the subscription terms (price, period, auto-renewal, how to cancel), **Manage Subscription**
   (`AppStore.showManageSubscriptions`), **Privacy Policy** and **Terms of Use** links. No cheaper website price, no link to
@@ -107,6 +101,32 @@ member code only (the App Review fallback: the subscription is then the only way
   in the simulator), signing each request; one fixed https host (App Transport Security, no exception), no redirect is ever
   followed, no cookies or cache, 4 KB cap, nothing logged. The app verifies the signed answer itself (`core/MemberToken.h`);
   the Swift side never decides who is a member.
+
+### App trial and one-time unlock (off: `SCULPTFORGE_STORE_OWN`)
+
+A later switch, not in any build today. With CMake `-DSCULPTFORGE_STORE_OWN=ON` (`SF_STORE_OWN=1 scripts/ios-build.sh`) the app
+has a 7-day trial of its own and is owned with one purchase, and the membership becomes an optional add-on that includes the app
+while it runs. Off (the default), the app queries neither product and behaves as described above. Opening, saving and exporting
+never wait for any of it.
+
+- **The trial** (`app_trial7`, a free non-consumable named "7-day Trial", App Review 3.1.1): offered on the first screen with
+  its length, what stops afterwards and the price to own. It starts at the transaction's signed `originalPurchaseDate`, so it
+  follows the Apple Account across reinstalls and devices. The app counts from the latest time the trial has reached (the
+  clock, or time spent running since), so a clock set back adds nothing; more than a day behind that time, the screen asks for
+  today's date.
+- **Owning the app** (`app_unlock`, a non-consumable, family sharing off): one purchase, no membership. `appleSnapshot` counts
+  a verified, own (not family-shared) transaction in the state `owned` (a refund says `revoked`); it never expires, so the
+  remembered purchase (project.json `store_app_unlocked`) holds offline with no limit and is cleared only by a store answer
+  that no longer lists it. The button shows only while StoreKit returns the product (its price is the store's).
+- **The keep rule:** 4 paid months or 1 paid year of the membership and the app is the person's own. Counted on the device
+  from `Transaction.all` (core/StoreMembership.h `appleSnapshot`): distinct periods, money actually paid only (no offer of
+  any kind, so no free trial, discount or code; nothing from the sandbox or TestFlight; nothing revoked, refunded, upgraded
+  away or family-shared). A refund that takes the count below the threshold ends it at the next check.
+- **The membership's own free week** is not the app trial: with both on offer a person could take one after the other.
+- **The first screen** then leads with **Try free for 7 days** (with its length, what stops afterwards and the price to own,
+  App Review 3.1.1) and **Own it**; the membership follows as optional.
+- **To switch on:** create both products in App Store Connect first; `packaging/ios/SculptForge.storekit` has them for local
+  testing (its prices are placeholders, the real ones come from the store).
 
 ## The base iPad (floor tier)
 

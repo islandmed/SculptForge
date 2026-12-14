@@ -1,12 +1,12 @@
 # Store build, the one-time app unlock (core/StoreMembership.h kUnlockProduct; tests/flows/ipad.tsv). Billing builds only (CMakeLists.txt:
 # SCULPTFORGE_STORE_BILLING; the desktop stand-in store, app/StoreBilling.cpp: SF_STORE_FAKE_* switches, a placeholder price).
-# The store doesn't sell the unlock (not set up yet): no unlock button, no dead control, the gate is the membership's as before.
+# The store doesn't sell the unlock (not set up yet): no own and no trial button, no dead control, the gate is the membership's alone.
 env SF_STORE_FAKE_GATE 1
 env SF_STORE_FAKE_NO_UNLOCK 1
 run new_sphere subdivisions=3
 wait 1.2
 expect_value store_gate == 1
 expect_text SculptForge on this device is for members.
-expect_no_text Unlock the app
-expect_no_text The unlock is just the app.
+expect_no_text Own it,
+expect_no_text Try free for 7 days   # (never without the price to own)
 expect_text Restore purchases

@@ -796,6 +796,8 @@ private:
     store::GateLatch storeGate_;
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
+    std::chrono::steady_clock::time_point storeTickedAt_{}; // the app trial counts running time too (store::tickTrial)
+    bool storeTrialTold_ = false;                // the days left were said this run
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -822,9 +824,12 @@ private:
     void drawStoreMembershipPrefs();             // Preferences > Membership
     void drawStoreTerms();                       // the subscription's terms, Manage subscription, Privacy Policy, Terms of Use
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void drawStoreOwnChoices();                  // SCULPTFORGE_STORE_OWN: the app trial and "Own it", above the plans
+    void drawStoreOwnGateText();                 // SCULPTFORGE_STORE_OWN: what the gate screen says
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
-    bool storeUnlocked() const;                  // the one-time app unlock is owned (the app, no membership)
+    bool storeUnlocked() const;                  // the app is owned: the unlock or the keep rule (no membership)
+    store::Trial storeTrial() const;             // the app's free trial now
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
     bool storeGateEvent(const SDL_Event& e);     // while closed: input reaches the gate screen only
     bool storeGateBlocking() const;              // closed, or the start's first answer still awaited
