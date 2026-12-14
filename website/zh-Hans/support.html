@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -354,7 +355,7 @@ Credit: the name for the credits</pre>
               <strong class="founding-head" data-when="year">创始会员<span data-founding-left hidden></span></strong>
               <strong class="founding-head" data-when="month">创始会员仅限年付会员</strong>
               <p>创始会员为我们的前 100 名年付会员：永久获得 Discord 创始者身份组、致谢名单署名，且只要保持订阅，价格永久锁定。前 25 名会员在该规则生效前即已加入。</p>
-              <p data-when="month">月付同样享有完整会员权益：可 <button type="button" class="linklike" data-founding-switch>切换为年付</button> ，趁名额尚余。</p>
+              <p data-when="month">月付同样享有完整会员权益：可 <button type="button" class="linklike" data-founding-switch>切换为年付</button> （趁还有名额）。</p>
             </div>
             <p class="founding-thanks">感谢我们的首批创始会员：<a href="../supporters.html#founding" translate="no">Richard Throgmorton (MakIt3D), Hameron, macklorange, Hong&#x27;s Art Lab (hmh426), Artizmo, ebarranco, Fenix, Rand_gogh, TETSUYA, Arvind Sond +4</a>。</p>
             <p class="cta"><a class="btn" data-member-link href="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-yearly="https://buy.stripe.com/aFa5kD4eHfhE2an6il4F206" data-monthly="https://buy.stripe.com/aFacN5h1t6L8cP14ad4F201" rel="noopener">成为会员</a></p>
@@ -365,7 +366,7 @@ Credit: the name for the credits</pre>
             <p class="price">定制报价</p>
             <p class="per-year">面向整个工作室，不限艺术家人数。请告知我们你的团队规模、使用平台及管线需求。</p>
             <ul class="perks">
-              <li><strong>专属构建版本</strong>：内置贵工作室的笔刷、Alpha、光照球（Lit Spheres）、键位映射与 Logo</li>
+              <li><strong>专属构建版本</strong>：内置你的笔刷、Alpha、光照球（Lit Spheres）、键位映射与 Logo</li>
               <li><strong>专属私有仓库</strong>：包含定制功能与修复的独立分支，随每个正式版本变基同步</li>
               <li><strong>环境隔离</strong>：私有发布通道，默认无任何外部网络连接</li>
               <li><strong>锁定版本</strong>并持续提供安全修复；为 IT 部门提供离线签名安装程序</li>

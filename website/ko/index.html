@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -114,7 +115,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <!-- hero-news:start -->
           <!-- hero-news:end -->
           <h1 id="h1"><em>자유롭게</em> 스컬프팅하세요.</h1>
-          <p class="ha-sub">아티스트가 만들고, 아티스트를 위한 앱.</p>
+          <p class="ha-sub">아티스트가 만든, 아티스트를 위한 앱.</p>
           <p class="ha-what">Windows, macOS, Linux에서 무료. Android 버전은 멤버 전용으로 Google Play에서 제공됩니다.</p>
           <div class="ctas ha-ctas">
             <a class="btn primary big" id="dl-main" href="#download" data-label="무료 다운로드">무료 다운로드</a>
@@ -141,7 +142,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <h2 id="help-t">SculptForge가 계속 이어질 수 있도록 함께해 주세요</h2>
           <p>데스크톱 앱은 소규모 독립 팀이 만들며 누구나 무료로 사용할 수 있습니다. 멤버들의 후원으로 프로젝트가 유지됩니다. 파운딩 멤버는 최초 연간 멤버 100명을 말합니다.</p>
           <p>개발 방향에 의견을 보태고 싶으신가요? 멤버는 다음에 만들 기능을 결정하고, 크리에이터는 무료 키트를 받을 수 있으며, 모든 아이디어는 공개 대기열에 등록됩니다.</p>
-          <p class="ha-help-shop">스토어 신상품: 머그컵, 버킷햇, 스케치북, 스티커 시트, 토트백. 크리스마스 전에 받아 보시려면 12월 12일까지 주문해 주세요.</p>
+          <p class="ha-help-shop">스토어 신상품: 머그컵, 버킷햇, 스케치북, 스티커 시트, 토트백. 크리스마스 전에 받아 보실 가능성을 높이려면 12월 12일까지 주문해 주세요.</p>
         </div>
         <div class="ha-help-btns">
           <a class="btn primary" href="support.html?utm_source=site&amp;utm_medium=home-strip&amp;utm_campaign=home-strip">멤버 가입하기</a>
@@ -173,7 +174,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="wn-home-groups">
           <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01610"><h3>0.16.0에서 0.16.10까지</h3><ul></ul><span>전체 변경 사항 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>배열</li></ul><span>전체 변경 사항 →</span></a>
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 이전 버전</h3><ul><li>폴리곤 모드</li><li>파트 간 불리언</li><li>화면 이동 및 확대/축소 키가 다시 정상 작동합니다</li><li>의복과 Cloth</li></ul><span>전체 변경 사항 →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 및 이전 버전</h3><ul><li>폴리곤 모드</li><li>파트 간 불리언</li><li>화면 이동 및 확대/축소 키가 다시 정상 작동합니다</li><li>의복과 Cloth</li></ul><span>전체 변경 사항 →</span></a>
         </div>
         <!-- whats-new:end -->
       </div>
@@ -275,7 +276,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <div class="cv-body">
               <p class="cv-caption">하이폴리곤 스컬프팅부터 게임 엔진용 에셋 제작까지 다루는 SculptForge 일러스트 워크스루.</p>
               <p class="cv-by">제작: <a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">YouTube에서 보기</a></p>
-              <details class="cv-note"><summary>이 영상 이후의 변경 사항(11월 16일)</summary><ul><li>스컬프트 레이어가 Blender와 셰이프 키로 양방향 연동됩니다(0.13.10). <a href="../guide/blender.html">자세히 보기</a></li><li>뷰포트에서 스플랫의 시점 의존 색상이 표시됩니다(0.13.8, Essential 등급 제외). .splat 파일에는 여전히 포함되지 않습니다. <a href="../guide/scan-to-splat.html">자세히 보기</a></li><li>Windows 코드 서명이 진행 중이며, 적용 전까지 빌드는 미서명 상태로 제공됩니다. <a href="../code-signing.html">자세히 보기</a></li></ul><p>참고로 벤치마크 수치는 여전히 자체 측정 결과입니다. 원시 데이터는 <a href="../benchmarks/">벤치마크 페이지</a>에서 확인할 수 있습니다.</p></details>
+              <details class="cv-note"><summary>이 영상(11월 16일) 이후의 변경 사항</summary><ul><li>스컬프트 레이어가 Blender와 셰이프 키로 양방향 연동됩니다(0.13.10). <a href="../guide/blender.html">자세히 보기</a></li><li>뷰포트에서 스플랫의 시점 의존 색상이 표시됩니다(0.13.8, Essential 등급 제외). .splat 파일에는 여전히 포함되지 않습니다. <a href="../guide/scan-to-splat.html">자세히 보기</a></li><li>Windows 코드 서명이 진행 중이며, 적용 전까지 빌드는 미서명 상태로 제공됩니다. <a href="../code-signing.html">자세히 보기</a></li></ul><p>참고로 벤치마크 수치는 여전히 자체 측정 결과입니다. 원시 데이터는 <a href="../benchmarks/">벤치마크 페이지</a>에서 확인할 수 있습니다.</p></details>
             </div>
           </article>
           <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/qiNPiWJ5PRM?rel=0&amp;autoplay=1" data-title="SculptForge의 스컬프팅, 페인팅, AI 제작, Blender 브리지를 한눈에 보여주는 일러스트 소개.">
@@ -350,7 +351,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2>원할 때만 쓰는 AI 도구</h2>
         <p class="section-lede">모든 AI 기능은 선택 사항이며 사용자가 실행할 때만 작동하고, 환경설정 &gt; AI에서 끌 수 있습니다. SculptForge에는 서버도, 계정도, 텔레메트리도 없습니다.</p>
         <ul class="ai-list">
-          <li><strong>라이브 모드:</strong> 승인한 뒤 직접 연결한 AI 도구가 열려 있는 창에서 초기 형태를 블로킹합니다. 모든 단계가 한 번의 실행 취소로 묶이며, 그다음 스컬프팅은 온전히 여러분의 몫입니다.</li>
+          <li><strong>라이브 모드:</strong> 승인한 뒤 직접 연결한 AI 도구가 열려 있는 창에서 초기 형태를 블로킹합니다. 각 단계가 하나의 실행 취소 단위로 기록되며, 그다음 스컬프팅은 온전히 여러분의 몫입니다.</li>
           <li><strong>브러시 랩:</strong> 원하는 브러시를 말로 설명하고 슬라이더로 세밀하게 다듬을 수 있습니다.</li>
           <li><strong>3D 생성:</strong> 원하는 서비스를 통해 이미지나 텍스트 설명으로 스컬프팅용 모델을 생성합니다.</li>
         </ul>
@@ -374,7 +375,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/sculptforge.x86_64.rpm">
             <strong>Fedora / RHEL 9+</strong><span>.rpm · x86_64 (ARM64: 전체 다운로드 보기)</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage">
-            <strong>기타 Linux</strong><span>AppImage · x86_64, 어디서나 실행 가능 (ARM64: 전체 다운로드 보기)</span></a>
+            <strong>모든 Linux</strong><span>AppImage · x86_64, 어디서나 실행 가능 (ARM64: 전체 다운로드 보기)</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/sculptforge_bridge.zip">
             <strong>Blender 애드온</strong><span>Blender 4.2+ · SculptForge로 보내고 다시 가져오기</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/tree/main/packaging/arch">

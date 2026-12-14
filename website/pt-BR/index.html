@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -161,7 +162,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <p class="ha-path">No painel Ferramenta à direita (não na aba Ferramenta da Biblioteca): <strong>Polígono &gt; Modo polígono</strong>.</p>
             <a class="btn primary" href="../guide/polygon-mode.html">Leia o guia do Modo polígono</a>
           </div>
-          <ul class="ha-list"><li><strong>Vista dividida</strong><span>Uma segunda vista ao vivo da sua cena, cada uma com sua própria câmera.</span></li><li><strong>Widget de orientação</strong><span>Clique em um ponto no canto do canvas para olhar a partir daquele lado.</span></li><li><strong>Curvas</strong><span>Posicione uma curva ponto a ponto, reta ou suave, e mova seus pontos com o Gizmo.</span></li></ul>
+          <ul class="ha-list"><li><strong>Vista dividida</strong><span>Uma segunda vista em tempo real da sua cena, cada uma com sua própria câmera.</span></li><li><strong>Widget de orientação</strong><span>Clique em um ponto no canto do canvas para olhar a partir daquele lado.</span></li><li><strong>Curvas</strong><span>Posicione uma curva ponto a ponto, reta ou suave, e mova seus pontos com o Gizmo.</span></li></ul>
         </div>
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">Tudo o que mudou</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">changelog</a></p>
@@ -172,7 +173,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         </div>
         <div class="wn-home-groups">
           <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01610"><h3>0.16.0 a 0.16.10</h3><ul></ul><span>Todas as mudanças →</span></a>
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>Matrizes</li></ul><span>Todas as mudanças →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>Arrays</li></ul><span>Todas as mudanças →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 e anteriores</h3><ul><li>Modo polígono</li><li>Booleanos entre Peças</li><li>Teclas de pan e zoom voltaram a funcionar</li><li>Roupas e tecido</li></ul><span>Todas as mudanças →</span></a>
         </div>
         <!-- whats-new:end -->
@@ -314,7 +315,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <p class="ctas" style="margin:0 0 14px"><a class="btn primary" href="support.html">Torne-se membro</a> <a class="btn" href="https://discord.gg/gWrYkEmQhH">Entrar no Discord</a></p>
           <p style="margin:0"><a href="why.html">Por que construímos assim</a> · <a href="../how-its-built.html">Como o SculptForge é construído →</a></p>
         </div>
-        <ul class="ha-list"><li><strong>A votação mensal de recursos</strong><span>Os membros escolhem o que será construído em seguida.</span></li><li><strong>Pedidos de Membros</strong><span>Um pedido garantido por mês, desenvolvido primeiro e com créditos a você.</span></li><li><strong>Um desafio mensal</strong><span>Um novo tema no Discord; o vencedor ganha destaque no site.</span></li><li><strong>Crédito pelo nome</strong><span>As notas de cada versão agradecem a quem testa e a quem relata bugs.</span></li></ul>
+        <ul class="ha-list"><li><strong>A votação mensal de recursos</strong><span>Os membros escolhem o que será construído em seguida.</span></li><li><strong>Pedidos de Membros</strong><span>Um pedido garantido por mês, desenvolvido primeiro e com créditos a você.</span></li><li><strong>Um desafio mensal</strong><span>Um novo tema no Discord; o vencedor ganha destaque no site.</span></li><li><strong>Seu nome nos créditos</strong><span>As notas de cada versão agradecem a quem testa e a quem relata bugs.</span></li></ul>
       </div>
     </section>
     <!-- Made with SculptForge: credited work from members-work.json, shown only with consent on record; the file is empty, so this stays hidden. -->
@@ -361,7 +362,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Baixar</h2>
-        <p class="section-lede">Versão 0.16.13. Todos os builds vêm da <a href="https://github.com/islandmed/SculptForge/releases/latest">última versão no GitHub</a>, com checksums SHA-256. Gratuito para sempre; a <a href="support.html">assinatura</a> inclui builds antecipados (a partir do SculptForge 2027, cada lançamento cerca de duas semanas antes), além de Pedidos de Membros, voto no roadmap e créditos.</p>
+        <p class="section-lede">Versão 0.16.13. Todos os builds vêm da <a href="https://github.com/islandmed/SculptForge/releases/latest">última versão no GitHub</a>, com checksums SHA-256. Gratuito para sempre; a <a href="support.html">assinatura</a> inclui builds antecipados (a partir do SculptForge 2027, cada lançamento cerca de duas semanas antes), além de Pedidos de Membros, voto no roadmap e nome nos créditos.</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · instalador (.exe)</span></a>
@@ -404,7 +405,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <p>Não. Escultura, camadas, LODs, remesh, formatos de arquivo e Send to Unreal funcionam totalmente offline e sem nenhuma IA. As ferramentas de IA são extras que você pode apontar para um modelo local ou simplesmente ignorar.</p></details>
         <details><summary>Quais versões da Unreal funcionam com o Send to Unreal?</summary>
           <p>Ele foi feito para a Unreal Engine 5. Usa a execução remota em Python nativa da Unreal, então basta ativar o plugin de Python e marcar "Enable Remote Execution"; não há nada para instalar no seu projeto. Se preferir, você sempre pode exportar um FBX pronto para a Unreal.</p></details>
-        <details><summary>Eu já esculpo em outro programa. Meus hábitos vão se aproveitar?</summary>
+        <details><summary>Eu já esculpo em outro programa. Meus hábitos continuam valendo?</summary>
           <p><strong>Na maior parte, sim.</strong> Escolha <strong>Teclas clássicas de escultura</strong> na primeira abertura e traga modelos em OBJ, FBX, glTF ou USD, ou pela Bridge.</p>
           <p>Já disponíveis, com pincéis e controles familiares:</p>
           <ul>

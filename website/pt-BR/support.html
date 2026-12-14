@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -45,7 +46,7 @@
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Assinatura SculptForge">
-  <meta property="og:description" content="Membro: US$ 5 por mês ou US$ 48 por ano para votar no que construímos, ter seus pedidos priorizados e créditos; Membros Fundadores são os nossos primeiros 100 assinantes anuais. Estúdio: orçamento sob medida para o estúdio inteiro, para qualquer número de artistas, com build próprio e isolado.">
+  <meta property="og:description" content="Membro: US$ 5 por mês ou US$ 48 por ano para votar no que construímos, ter seus pedidos priorizados e nome nos créditos; Membros Fundadores são os nossos primeiros 100 assinantes anuais. Estúdio: orçamento sob medida para o estúdio inteiro, para qualquer número de artistas, com build próprio e isolado.">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/pt-BR/support.html">
   <link rel="canonical" href="https://sculptforge.app/pt-BR/support.html">
@@ -280,7 +281,7 @@
         <p class="eyebrow">Assinatura</p>
         <h1 id="thanks-title">Obrigado. Você acabou de ajudar a manter este projeto gratuito e aberto.</h1>
         <div class="mission">
-          <p class="big">Sou um tecnólogo de coração, mas trabalho com artistas todos os dias e ouço o quanto este momento da IA os preocupa. Eu precisava fazer alguma coisa. O SculptForge nasceu disso.</p>
+          <p class="big">Sou um profissional de tecnologia de coração, mas trabalho com artistas todos os dias e ouço o quanto este momento da IA os preocupa. Eu precisava fazer alguma coisa. O SculptForge nasceu disso.</p>
           <p>Estamos aqui para mudar a forma como software é feito: construímos a camada de orquestração e nossos agentes constroem o software, abertamente, com quem o usa. Novas versões saem a cada poucos dias, e correções de bugs ainda mais rápido.</p>
           <p>Nenhuma máquina jamais vai substituir sua genialidade, seu talento e seu olhar. O olhar que decide onde uma sombra cai, a mão que sente quando uma forma ganha vida: isso continua sendo seu, e é exatamente o que queremos proteger.</p>
         </div>
@@ -421,7 +422,7 @@ Credit: the name for the credits</pre>
         <ul>
           <li><strong>Assinatura de código</strong> para Windows e macOS, para que os instaladores abram sem alertas de segurança</li>
           <li><strong>Hardware de teste</strong>: placas de vídeo, mesas digitalizadoras e SpaceMice com os quais as pessoas relatam problemas</li>
-          <li><strong>Tempo de desenvolvimento</strong> para os recursos pedidos por vocês no GitHub</li>
+          <li><strong>Tempo de desenvolvimento</strong> para os recursos que você pede no GitHub</li>
           <li><strong>Custos de operação</strong>: o domínio sculptforge.app e o servidor relay que conecta seu celular para captura</li>
         </ul>
       </div>

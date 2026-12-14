@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -34,7 +35,7 @@
   sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/why.html"+location.search+location.hash)}catch(x){}})();
   </script>
   <!-- i18n-head:end -->
-  <title>为什么选择 SculptForge - 与艺术家共建，为艺术家而生</title>
+  <title>为什么打造 SculptForge - 与艺术家共建，为艺术家而生</title>
   <meta name="description" content="SculptForge 诞生的原因：AI 让与我们共事的艺术家们感到焦虑，因此我们打造了这款免费、开源、以艺术家为本的雕刻软件，并与使用者共同成长。">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
@@ -104,7 +105,7 @@
   <main id="top">
     <section class="why-hero">
       <div class="wrap why-copy">
-        <p class="eyebrow">为什么选择 SculptForge</p>
+        <p class="eyebrow">为什么打造 SculptForge</p>
         <h1>我必须做点什么。</h1>
         <p class="big">我骨子里是一名技术人，但每天都与艺术家并肩共事，深切感受到当下这波 AI 浪潮带给他们的焦虑。我亲眼见到同行们担忧自己的技艺是否还有容身之地。SculptForge 正是由此诞生。</p>
         <p class="big">我们希望改变软件的构建方式：由我们搭建编排层，由我们的智能体与使用者一起公开打造软件。每隔几天就会发布新版本，Bug 修复则更快送达。</p>
@@ -199,7 +200,7 @@
         <a href="../supporters.html">会员名单</a>
         <a href="../terms.html">使用条款</a>
         <a href="../privacy.html">隐私政策</a>
-        <a href="why.html">为什么选择 SculptForge</a>
+        <a href="why.html">为什么打造 SculptForge</a>
         <a href="../how-its-built.html">SculptForge 是如何打造的</a>
         <a href="../jobs.html">加入我们</a>
         <a href="https://github.com/islandmed/SculptForge">源代码</a>

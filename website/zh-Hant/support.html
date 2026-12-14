@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -294,7 +295,7 @@
 GitHub: your-username
 Credit: the name for the credits</pre>
           <p>這能為你解鎖 Discord 身分組。沒有使用 Discord？略過該行，改用電子郵件寄送你的需求即可。署名欄則是我們會放進致謝名單的名稱。</p>
-          <p class="fine">收到你的回覆後，會員建置套件庫的邀請會在幾天內寄出。</p>
+          <p class="fine">收到你的回覆後，會員建置儲存庫的邀請會在幾天內寄出。</p>
         </div>
         <div class="thanks-links">
           <a class="btn primary" href="https://discord.gg/gWrYkEmQhH">加入 Discord</a>
@@ -366,7 +367,7 @@ Credit: the name for the credits</pre>
             <p class="per-year">涵蓋整個工作室，不限藝術家人數。請告訴我們團隊規模、使用平台與製作流程需求。</p>
             <ul class="perks">
               <li><strong>專屬建置版本</strong>：直接內建你們的筆刷、Alpha、光照球、按鍵配置與標誌</li>
-              <li><strong>專屬私有套件庫</strong>：包含你們專屬功能與修正的分支，隨每次正式版同步更新基底</li>
+              <li><strong>專屬私有儲存庫</strong>：包含你們專屬功能與修正的分支，隨每次正式版同步更新基底</li>
               <li><strong>完全隔離</strong>：私有發布通道，預設不建立任何對外連線</li>
               <li><strong>鎖定版本</strong>並附帶安全性修補；提供 IT 部署用的離線簽章安裝程式</li>
               <li><strong>12 小時內首次回應</strong>、每月最多 3 項客製化項目，以及團隊專屬的私人 Discord 空間</li>
@@ -389,7 +390,7 @@ Credit: the name for the credits</pre>
           </figure>
           </div>
         </aside>
-        <p class="fine support-fine">搶先版透過私有 GitHub 套件庫發布：請提供你的 GitHub 使用者名稱（結帳時填寫、回覆電子郵件或在 #members 頻道告知），我們便會寄出邀請。加入 <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> 並告知你的會員身分，即可進入 #members。<a href="../studios.html">工作室方案</a>。</p>
+        <p class="fine support-fine">搶先版透過私有 GitHub 儲存庫發布：請提供你的 GitHub 使用者名稱（結帳時填寫、回覆電子郵件或在 #members 頻道告知），我們便會寄出邀請。加入 <a href="https://discord.gg/gWrYkEmQhH" rel="noopener">SculptForge Discord</a> 並告知你的會員身分，即可進入 #members。<a href="../studios.html">工作室方案</a>。</p>
         <p class="fine support-fine">工作室建置版本與所有 SculptForge 版本同樣採用 GPL-3.0 授權：原始碼可自由分享。保持私密的則是工作室的資產、設定與網路環境。<a href="../studios.html#faq">工作室常見問題</a>。</p>
         <p class="fine support-fine" id="refunds">付款由 Stripe 處理（支援信用卡、Apple Pay、Google Pay）；SculptForge 絕不會接觸你的卡片資訊。會員資格為 SculptForge 權益訂閱制，隨時可在<a href="https://billing.stripe.com/p/login/4gM7sL8uXc5s4iv5eh4F200" rel="noopener">客戶入口網站</a>取消。<a href="../terms.html#refunds">會員條款與退款政策</a>。</p>
         <p class="promise">Windows、macOS 與 Linux 桌面版開放所有人免費使用：裡面絕不設任何付費牆，每個桌面發行版皆永久免費，無廣告、無須帳號、無遙測資料；錯誤修正與安全性更新於當日向所有人同步釋出。</p>

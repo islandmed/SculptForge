@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -157,7 +158,7 @@
           <li class="card"><p class="n">1</p><h3>Ce lo segnali</h3><p>Scrivi in #ideas o #bug-reports su <a href="https://discord.gg/gWrYkEmQhH">Discord</a>, oppure apri una <a href="https://github.com/islandmed/SculptForge/issues">issue su GitHub</a>. Qualsiasi lingua va bene.</p></li>
           <li class="card"><p class="n">2</p><h3>Rispondiamo e la smistiamo</h3><p>Ricevi una risposta, di solito entro poche ore. I bug vanno subito in correzione, gratis per tutti. Le idee entrano nella <a href="../queue.html">coda delle funzionalità</a> pubblica, con le richieste dei membri in cima.</p></li>
           <li class="card"><p class="n">3</p><h3>Gli agenti la costruiscono</h3><p>Ogni correzione o funzione ha una sua build, modellata dagli artisti che l'hanno chiesta. Supera centinaia di test automatici, la sua velocità viene controllata su hardware comune e ogni versione viene compilata e provata su Windows, macOS e Linux.</p></li>
-          <li class="card"><p class="n">4</p><h3>Una revisione a occhio</h3><p>Prima dell'integrazione, ogni modifica visibile viene controllata dagli screenshot: sembra giusta, si legge chiaramente e dà una buona sensazione all'uso? Se no, torna indietro.</p></li>
+          <li class="card"><p class="n">4</p><h3>Una revisione visiva</h3><p>Prima dell'integrazione, ogni modifica visibile viene controllata dagli screenshot: sembra giusta, si legge chiaramente e dà una buona sensazione all'uso? Se no, torna indietro.</p></li>
           <li class="card"><p class="n">5</p><h3>Viene rilasciata, con il tuo nome</h3><p>Nuove versioni escono ogni pochi giorni, le correzioni di bug ancora prima. Rispondiamo nel tuo thread con la versione in cui è inclusa, e Novità ti cita nei crediti, se ti fa piacere.</p></li>
         </ol>
         <div class="why-links">

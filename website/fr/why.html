@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -88,7 +89,7 @@
         <a href="../brushes.html">Pinceaux</a>
         <a href="../guide/index.html">Guide</a>
         <a href="../tutorials.html">Tutoriels</a>
-        <a href="../studios.html">Pour studios</a>
+        <a href="../studios.html">Pour les studios</a>
         <a href="why.html" aria-current="page">À propos</a>
         <a href="../labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Boutique</a>
@@ -107,7 +108,7 @@
         <p class="eyebrow">Pourquoi SculptForge</p>
         <h1>Il fallait que je fasse quelque chose.</h1>
         <p class="big">Je suis technicien dans l'âme, mais je travaille avec des artistes tous les jours, et j'entends à quel point ce tournant de l'IA les inquiète. J'ai vu des collègues se demander si leur métier aurait encore sa place. SculptForge est né de là.</p>
-        <p class="big">Nous sommes là pour changer la façon dont les logiciels sont construits : nous bâtissons la couche d'orchestration, et nos agents développent le logiciel, ouvertement, avec ceux qui l'utilisent. De nouvelles versions sortent tous les quelques jours, et les correctifs encore plus vite.</p>
+        <p class="big">Nous sommes là pour changer la façon dont les logiciels sont construits : nous bâtissons la couche d'orchestration, et nos agents développent le logiciel, ouvertement, avec ceux qui l'utilisent. De nouvelles versions sortent à quelques jours d'intervalle, et les correctifs encore plus vite.</p>
         <p>En coulisses, des agents travaillent jour et nuit pour tester chaque idée en vitesse, en stabilité et en ressenti, tandis que les artistes décident ce qui mérite d'être construit.</p>
         <p>Toute cette puissance a un seul objectif : supprimer les frictions, offrir à ceux qui débutent une bonne base, et laisser plus de place à ce qui compte vraiment.</p>
       </div>
@@ -141,7 +142,7 @@
       <div class="wrap">
         <h2>Les artistes d'abord</h2>
         <div class="why-grid">
-          <div class="card"><h3>Gratuit et open source</h3><p>À vous pour l'utiliser, apprendre et bâtir dessus. Aucun enfermement.</p></div>
+          <div class="card"><h3>Gratuit et open source</h3><p>Libre à vous de l'utiliser, d'apprendre et de bâtir dessus. Aucun enfermement.</p></div>
           <div class="card"><h3>Chaque plateforme</h3><p>Windows, macOS et Linux aujourd'hui, et bientôt sur mobile.</p></div>
           <div class="card"><h3>N'importe quelle machine, pleine puissance</h3><p>Tourne très bien sur un ordinateur ordinaire, et tire le meilleur parti d'un matériel puissant lorsque vous en disposez.</p></div>
           <div class="card"><h3>Évolue avec vous</h3><p>Des idées comme les vôtres finissent vraiment dans le logiciel, les demandes de membres en priorité.</p></div>
@@ -157,8 +158,8 @@
           <li class="card"><p class="n">1</p><h3>Vous nous le dites</h3><p>Postez dans #ideas ou #bug-reports sur <a href="https://discord.gg/gWrYkEmQhH">Discord</a>, ou ouvrez une <a href="https://github.com/islandmed/SculptForge/issues">issue GitHub</a>. Peu importe la langue.</p></li>
           <li class="card"><p class="n">2</p><h3>Nous répondons et trions</h3><p>Vous recevez une réponse, généralement en quelques heures. Les bugs partent directement en correction, gratuitement pour tous. Les idées rejoignent la <a href="../queue.html">file des fonctionnalités</a> publique, avec les demandes de membres en haut de liste.</p></li>
           <li class="card"><p class="n">3</p><h3>Les agents le développent</h3><p>Chaque correction ou fonction a sa propre version d'essai, façonnée par les artistes qui l'ont demandée. Elle passe des centaines de tests automatisés, sa vitesse est vérifiée sur du matériel ordinaire, et chaque version publiée est compilée et testée sous Windows, macOS et Linux.</p></li>
-          <li class="card"><p class="n">4</p><h3>Une revue à l'œil</h3><p>Avant toute fusion, chaque changement visible est vérifié à partir de captures d'écran : est-ce que cela rend bien, se lit clairement et est agréable à utiliser ? Sinon, cela repart en correction.</p></li>
-          <li class="card"><p class="n">5</p><h3>C'est livré, avec votre nom</h3><p>De nouvelles versions sortent tous les quelques jours, les correctifs encore plus vite. Nous répondons dans votre fil avec le numéro de version qui l'inclut, et la section Nouveautés vous crédite, si vous le souhaitez.</p></li>
+          <li class="card"><p class="n">4</p><h3>Une revue visuelle</h3><p>Avant toute fusion, chaque changement visible est vérifié à partir de captures d'écran : est-ce que cela rend bien, se lit clairement et est agréable à utiliser ? Sinon, cela repart en correction.</p></li>
+          <li class="card"><p class="n">5</p><h3>C'est livré, avec votre nom</h3><p>De nouvelles versions sortent à quelques jours d'intervalle, les correctifs encore plus vite. Nous répondons dans votre fil avec le numéro de version qui l'inclut, et la section Nouveautés vous crédite, si vous le souhaitez.</p></li>
         </ol>
         <div class="why-links">
           <a href="../queue.html">Voir la file des fonctionnalités</a>

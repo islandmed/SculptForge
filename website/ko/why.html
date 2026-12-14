@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -155,7 +156,7 @@
         <p class="lede">모든 메시지를 빠짐없이 읽습니다. 여러분이 남긴 아이디어나 버그 제보가 실제 설치하는 버전에 반영되기까지의 여정입니다.</p>
         <ol class="why-steps">
           <li class="card"><p class="n">1</p><h3>의견을 전하면</h3><p><a href="https://discord.gg/gWrYkEmQhH">Discord</a>의 #ideas 또는 #bug-reports 채널에 올리거나 <a href="https://github.com/islandmed/SculptForge/issues">GitHub 이슈</a>를 등록하세요. 어떤 언어든 괜찮습니다.</p></li>
-          <li class="card"><p class="n">2</p><h3>답변 및 분류</h3><p>보통 몇 시간 안에 답변을 드립니다. 버그는 누구나 무료로 바로 수정에 들어가며, 아이디어는 공개 <a href="../queue.html">기능 대기열</a>에 등록되고 멤버 요청이 최상단에 배치됩니다.</p></li>
+          <li class="card"><p class="n">2</p><h3>답변 및 분류</h3><p>보통 몇 시간 안에 답변을 드립니다. 버그는 모두를 위해 무료로 바로 수정에 들어가며, 아이디어는 공개 <a href="../queue.html">기능 대기열</a>에 등록되고 멤버 요청이 최상단에 배치됩니다.</p></li>
           <li class="card"><p class="n">3</p><h3>에이전트가 구현</h3><p>수정 사항과 새 기능은 각각 별도의 빌드로 만들어지며, 요청한 아티스트들의 의견을 담아 다듬습니다. 수백 개의 자동 테스트를 거치고 일반적인 하드웨어에서 속도를 확인하며, 모든 릴리스는 Windows, macOS, Linux에서 빌드하고 테스트합니다.</p></li>
           <li class="card"><p class="n">4</p><h3>직접 눈으로 검토</h3><p>병합 전에 화면에 보이는 모든 변경 사항을 스크린샷으로 직접 검토합니다. 보기 좋고, 읽기 쉬우며, 쓰기 편한지 확인하고 기준에 못 미치면 되돌려 보냅니다.</p></li>
           <li class="card"><p class="n">5</p><h3>여러분의 이름과 함께 출시</h3><p>새 버전은 며칠마다, 버그 수정은 더 빠르게 출시됩니다. 반영된 버전을 스레드에 답글로 알려 드리며, 원하신다면 새로운 기능 목록에 이름을 올려 드립니다.</p></li>

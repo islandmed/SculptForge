@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -96,10 +97,10 @@
       <div class="wrap two-col live-grid">
         <div class="live-copy">
           <h2>即時模式：讓 AI 工具先打粗模，藝術由你完成</h2>
-          <p>連接如 Claude Code 等 AI 工具後，它會直接在你已開啟的視窗裡作業，全程一目了然。它會先打出大型結構、從各個角度檢視並自行修正，接著這件雕刻作品就完全交給你，用你的筆刷盡情揮灑。</p>
+          <p>連接如 Claude Code 等 AI 工具後，它會直接在你已開啟的視窗裡作業，全程一目了然。它會先打出主要形體、從各個角度檢視並自行修正，接著這件雕刻作品就完全交給你，用你的筆刷盡情揮灑。</p>
           <ul class="checks">
             <li><strong>未經核准，什麼都不會發生。</strong>SculptForge 會顯示驗證碼並等待你點擊確認。</li>
-            <li><strong>每一步都是一次復原，</strong>標記為「AI:」，讓你能逐步退回檢視它的操作。</li>
+            <li><strong>每一步都是一個復原步驟，</strong>標記為「AI:」，讓你能逐步退回它的操作。</li>
             <li><strong>任何敏感動作皆會先詢問，</strong>包括存取專案以外的檔案、執行腳本或使用網路。</li>
             <li><strong>僅限本機運作：</strong>不開放網路連接埠、一次僅連接一個工具，且隨時都能中斷連線。</li>
           </ul>

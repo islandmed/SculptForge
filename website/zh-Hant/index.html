@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -92,7 +93,7 @@
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
     <aside class="news-bar" data-version="0.16.13" aria-label="最新版本">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">新功能</span><span class="news-bar-text">在 iPad 橫向模式下，切回應用程式時現已能填滿整個螢幕</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">最新</span><span class="news-bar-text">在 iPad 橫向模式下，切回應用程式時現已能填滿整個螢幕</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="關閉此公告">&times;</button>
       </div>
     </aside>
@@ -120,7 +121,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <a class="btn primary big" id="dl-main" href="#download" data-label="免費下載">免費下載</a>
             <a class="btn big" href="../how-its-built.html">SculptForge 是如何打造的</a>
           </div>
-          <div class="plat-row ha-row" role="group" aria-label="下載適用於你的平台"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>安裝程式</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 與 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play 會員專屬</span></a></div>
+          <div class="plat-row ha-row" role="group" aria-label="下載適用於你平台的版本"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>安裝程式</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 與 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play 會員專屬</span></a></div>
         </div>
       </div>
     </section>
@@ -128,7 +129,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       <div class="ha-picker" aria-labelledby="pk-t">
         <div><h2 id="pk-t">下載 SculptForge</h2><p>Windows、macOS 與 Linux 免費使用。Android：即將在 Google Play 推出會員版（享 7 天免費試用）。</p></div>
         <p style="text-align:right"><a href="../guide/first-sculpt.html">剛接觸雕刻嗎？從首次雕刻入門指南開始 →</a></p>
-        <div class="plat-row" role="group" aria-label="下載適用於你的平台"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>安裝程式</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 與 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play 會員專屬</span></a></div>
+        <div class="plat-row" role="group" aria-label="下載適用於你平台的版本"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>安裝程式</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 與 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play 會員專屬</span></a></div>
       </div>
     </div>
     <div class="wrap">
@@ -157,7 +158,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2 id="wn-t">多邊形模式</h2>
         <div class="ha-poly">
           <div>
-            <p class="ha-lead">選取逐點、邊或面，接著進行擠出、內插、倒角、循環邊與橋接，然後直接在其上雕刻。</p>
+            <p class="ha-lead">選取點、邊或面，接著進行擠出、內插、倒角、循環邊與橋接，然後直接在其上雕刻。</p>
             <p class="ha-path">位於右側的「工具」面板中（並非「資源庫」的「工具」分頁）：<strong>多邊形 &gt; 多邊形模式</strong>。</p>
             <a class="btn primary" href="../guide/polygon-mode.html">閱讀多邊形模式指南</a>
           </div>
@@ -185,7 +186,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2 id="bi-t">全都內建其中。</h2>
         <p class="ha-lead">以下每項功能皆已上線，且指南中都有專屬章節。</p>
         <ul class="ha-cards">
-          <li><a class="ha-card" href="../guide/blender.html"><span class="t"><strong>Blender 雙向同步</strong>一鍵將物件傳送至 SculptForge 並回傳。物件會原地更新，同時保留變形、材質與修改器。</span></a></li>
+          <li><a class="ha-card" href="../guide/blender.html"><span class="t"><strong>Blender 雙向同步</strong>一鍵將物件傳送至 SculptForge 並回傳。物件會原地更新，同時保留變換、材質與修改器。</span></a></li>
           <li><a class="ha-card" href="../guide/blender.html#splats-with-blender"><img src="../media/home-splats.jpg" width="980" height="775" loading="lazy" alt="以高斯潑濺呈現的獅子半身像，平滑且細節豐富"><span class="t"><strong>高斯潑濺</strong>從 Blender 傳送高斯潑濺，在上方直接雕刻，再將結果回傳至同一物件。</span></a></li>
           <li><a class="ha-card" href="../guide/scan-to-sculptable.html"><img src="../media/home-face-landmarks.jpg" width="1100" height="700" loading="lazy" alt="標記好臉部特徵點的掃描頭部模型，準備轉換為可雕刻網格"><span class="t"><strong>掃描轉為可雕刻網格</strong>一鍵將高斯潑濺擷取結果轉換為乾淨的四邊形網格，並保留原有色彩。</span></a></li>
           <li><a class="ha-card" href="../guide/retopology.html"><span class="t"><strong>四邊形重拓撲與烘焙</strong>使用自訂引導曲線進行四邊形重新網格化，再烘焙法線、置換與環境光遮蔽貼圖。</span></a></li>
@@ -275,7 +276,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <div class="cv-body">
               <p class="cv-caption">SculptForge 圖文並茂的操作導覽，從高解析度雕刻一路做到可直接進引擎的資產。</p>
               <p class="cv-by">作者：<a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">在 YouTube 上觀看</a></p>
-              <details class="cv-note"><summary>自此影片發布以來（11 月 16 日）</summary><ul><li>雕刻圖層現在可作為形狀鍵在 Blender 與 SculptForge 之間雙向傳輸（0.13.10）。<a href="../guide/blender.html">詳細資訊</a></li><li>高斯潑濺現可在視埠中顯示隨視角變化的色彩（0.13.8；不含 Essential 層級）。.splat 檔案仍不支援此資訊。<a href="../guide/scan-to-splat.html">詳細資訊</a></li><li>Windows 程式碼簽章正辦理中，正式啟用前安裝檔仍為未簽章狀態。<a href="../code-signing.html">詳細資訊</a></li></ul><p>依然成立：效能基準測試數據皆為我們自行量測。原始輸出資料已公開於<a href="../benchmarks/">效能基準頁面</a>。</p></details>
+              <details class="cv-note"><summary>自此影片發布以來（11 月 16 日）</summary><ul><li>雕刻圖層現在可作為形狀鍵在 Blender 與 SculptForge 之間雙向傳輸（0.13.10）。<a href="../guide/blender.html">詳細資訊</a></li><li>高斯潑濺現可在視埠中顯示隨視角變化的色彩（0.13.8；不含 Essential 層級）。.splat 檔案仍不支援此資訊。<a href="../guide/scan-to-splat.html">詳細資訊</a></li><li>Windows 程式碼簽章正辦理中，正式啟用前建置檔仍為未簽章狀態。<a href="../code-signing.html">詳細資訊</a></li></ul><p>依然成立：效能基準測試數據皆為我們自行量測。原始輸出資料已公開於<a href="../benchmarks/">效能基準頁面</a>。</p></details>
             </div>
           </article>
           <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/qiNPiWJ5PRM?rel=0&amp;autoplay=1" data-title="圖文並茂地介紹 SculptForge 的雕刻、繪製、AI 創作與 Blender 橋接功能。">
@@ -350,7 +351,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2>AI 工具，需要時再用</h2>
         <p class="section-lede">所有 AI 功能皆為可選，只在使用時才會執行，也能隨時在「偏好設定 &gt; AI」中關閉。SculptForge 沒有伺服器、無須帳號，也不收集遙測資料。</p>
         <ul class="ai-list">
-          <li><strong>即時模式：</strong>經你核准後，由你自己的 AI 工具在目前開啟的視窗中打出粗模；每一步都是一次復原，接著雕刻完全交由你掌控。</li>
+          <li><strong>即時模式：</strong>經你核准後，由你自己的 AI 工具在目前開啟的視窗中打出粗模；每一步都是一個復原步驟，接著雕刻完全交由你掌控。</li>
           <li><strong>筆刷實驗室：</strong>用文字描述想要的筆刷，再透過滑桿微調。</li>
           <li><strong>生成 3D：</strong>透過你選擇的服務，從圖片或文字描述生成可供雕刻的模型。</li>
         </ul>
@@ -387,7 +388,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <strong>Rez</strong><span><code>packaging/rez</code> · 自行建置並安裝套件</span></a>
         </div>
         <p class="fine">每個按鈕皆會下載最新版本。<a href="https://github.com/islandmed/SculptForge/tree/main/install#install-sculptforge">所有下載項目</a>（ARM64、單行指令安裝）· macOS 也可執行 <code>brew install --cask islandmed/tap/sculptforge</code> · <a href="https://github.com/islandmed/SculptForge/releases">舊版本</a>。</p>
-        <p class="fine">界面支援 English、Deutsch、Español、Français、Italiano、Português (Brasil)、日本語、한국어、Русский、简体中文 與 繁體中文（編輯 &gt; 偏好設定 &gt; 界面 &gt; 語言；若 SculptForge 支援你的系統語言，啟動時會自動切換）。<a href="../getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>。</p>
+        <p class="fine">介面支援 English、Deutsch、Español、Français、Italiano、Português (Brasil)、日本語、한국어、Русский、简体中文 與 繁體中文（編輯 &gt; 偏好設定 &gt; 介面 &gt; 語言；若 SculptForge 支援你的系統語言，啟動時會自動切換）。<a href="../getting-started-ja.html" hreflang="ja" lang="ja">日本語のはじめ方</a>。</p>
         <p class="fine"><strong>Android：即將在 Google Play 推出會員版（7 天免費試用）。</strong></p>
         <p class="fine">套件管理員：Homebrew 已上線；winget 與 Omarchy 審核中；AUR 套件已就緒但尚未發布；apt 與 dnf 套件庫建置中。最新進度請見<a href="../guide/installing.html">安裝指南</a>。</p>
         <p class="fine">目前的建置檔尚未進行程式碼簽章。透過 SignPath Foundation 申請的 Windows 程式碼簽章正設定中（<a href="../code-signing.html">程式碼簽章政策</a>）。</p>
@@ -408,7 +409,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <p><strong>大多可以。</strong>首次啟動時選擇<strong>經典雕刻按鍵</strong>，並透過 OBJ、FBX、glTF、USD 或橋接工具將模型帶入。</p>
           <p>已經內建的熟悉筆刷與操作功能：</p>
           <ul>
-            <li>建立粗模、大型與細節雕刻、混合變形、LOD，以及將資產輸出至 Unreal、glTF 或 USD</li>
+            <li>建立粗模、形體與細節雕刻、混合變形、LOD，以及將資產輸出至 Unreal、glTF 或 USD</li>
             <li>遮罩、面群組、隱藏/顯示、頂點繪製、光照球與專案檔</li>
             <li>細分層級、動態拓撲、附引導線的四邊形重新網格化、UV 與向量置換筆刷</li>
           </ul></details>

@@ -53,6 +53,18 @@ await open('de-DE', async (page) => {
   expect('footer pick', page.url().slice(base.length), '/ko/ai.html');
   expect('picked language on the next English page', await go(page, '/community.html'), '/ko/community.html');
 });
+// One panel at a time: the language list and the site menu never sit on top of each other.
+await open('en-US', async (page) => {
+  await go(page, '/de/why.html');
+  await page.locator('.nav-toggle').click();
+  await page.locator('.lang-menu summary').click();
+  expect('language list closes the site menu', await page.locator('#site-menu').isVisible(), false);
+  await page.locator('.nav-toggle').click();
+  expect('site menu closes the language list', await page.locator('.lang-menu ul').isVisible(), false);
+  await page.locator('.lang-menu summary').click();
+  await page.keyboard.press('Escape');
+  expect('Escape closes the language list', await page.locator('.lang-menu ul').isVisible(), false);
+});
 for (const lang of ['de', 'ja']) // one Latin, one CJK: every language comes from the same generator; the edge check loads them all
   for (const name of ['', 'why.html', 'community.html', 'ai.html', 'support.html'])
     await open('en-US', async (page, bad) => {
@@ -62,6 +74,13 @@ for (const lang of ['de', 'ja']) // one Latin, one CJK: every language comes fro
       expect(`/${lang}/${name} loads everything`, bad.join(' '), '');
       expect(`/${lang}/${name} lang`, await page.evaluate(() => document.documentElement.lang), lang);
     });
+
+await open('en-US', async (page, bad) => {
+  await go(page, '/de/support.html?thanks=1');
+  expect('thank-you view', await page.locator('#thanks-view').isVisible(), true);
+  expect('thank-you title translated', (await page.title()) !== 'Thank you - SculptForge', true);
+  expect('thank-you page errors', bad.join(' '), '');
+});
 
 await browser.close();
 server.close();

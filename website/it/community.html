@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -113,7 +114,7 @@
           <h2>Orienta cosa costruiamo dopo</h2>
           <p class="lead">I membri vedono le loro richieste realizzate per prime e il loro nome nei crediti.</p>
           <ul>
-            <li><strong>Richieste dei membri:</strong> una richiesta garantita al mese, realizzata per prima e accreditata a tuo nome</li>
+            <li><strong>Richieste dei membri:</strong> una richiesta garantita al mese, realizzata per prima e con il tuo nome nei crediti</li>
             <li><strong>Il voto mensile sulle funzionalità</strong></li>
             <li><strong>Un codice personale del 20% per il negozio</strong> e il canale #members su Discord</li>
             <li><strong>Il tuo nome nei crediti,</strong> nell'app e sul sito web</li>
@@ -145,7 +146,7 @@
           <h2>Condividila, guadagnaci</h2>
           <p class="lead">Ogni membro ha un link di condivisione personale. Quando un artista si iscrive tramite quel link, guadagni il 20% di ciò che ci paga per i primi 12 mesi.</p>
           <ul>
-            <li><strong>Pagati trimestralmente,</strong> tramite PayPal, al raggiungimento di $10</li>
+            <li><strong>Pagamento trimestrale,</strong> tramite PayPal, al raggiungimento di $10</li>
             <li><strong>$1 al mese</strong> per un membro mensile, $9.60 per uno annuale</li>
           </ul>
           <div class="gi-btns">

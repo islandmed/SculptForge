@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -95,13 +96,13 @@
     <section id="live-mode" class="section live">
       <div class="wrap two-col live-grid">
         <div class="live-copy">
-          <h2>Modalità live: il tuo strumento AI fa il blocking, tu fai l'arte</h2>
+          <h2>Modalità live: il tuo strumento AI fa il blocking, all'arte pensi tu</h2>
           <p>Collega uno strumento AI come Claude Code e lavorerà nella finestra che hai già aperta mentre guardi. Abbozza le forme principali, le osserva da ogni lato e si corregge. Poi la scultura è tua, con i tuoi pennelli.</p>
           <ul class="checks">
             <li><strong>Non succede nulla finché non approvi.</strong> SculptForge mostra un codice e aspetta il tuo clic.</li>
             <li><strong>Ogni passaggio è un singolo Annulla,</strong> etichettato “AI:”, così puoi tornare indietro lungo il suo lavoro.</li>
             <li><strong>Chiede prima il permesso</strong> di toccare file fuori dal progetto, eseguire script o usare la rete.</li>
-            <li><strong>Solo in locale:</strong> nessuna porta di rete, uno strumento alla volta, e puoi disconnetterti quando vuoi.</li>
+            <li><strong>Solo in locale:</strong> nessuna porta di rete, uno strumento alla volta, e Disconnetti quando vuoi.</li>
           </ul>
           <p><a class="btn" href="../guide/scripting.html#connect-an-ai-tool">Configura la modalità live →</a></p>
         </div>
@@ -130,7 +131,7 @@
           </article>
           <article class="card">
             <h3>Il tuo ComfyUI</h3>
-            <p>Esegui workflow da immagine o testo a 3D sulla tua GPU o su un server di studio, con workflow Hunyuan3D 2.1 pronti all'uso inclusi. <a href="https://github.com/islandmed/SculptForge/blob/main/docs/comfyui.md">Guida a ComfyUI</a></p>
+            <p>Esegui workflow da immagine o testo a 3D sulla tua GPU o su un server dello studio, con workflow Hunyuan3D 2.1 pronti all'uso inclusi. <a href="https://github.com/islandmed/SculptForge/blob/main/docs/comfyui.md">Guida a ComfyUI</a></p>
           </article>
           <article class="card">
             <h3>Agenti e script</h3>

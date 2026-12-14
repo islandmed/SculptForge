@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -92,7 +93,7 @@
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
     <aside class="news-bar" data-version="0.16.13" aria-label="Última versión">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">Nuevo</span><span class="news-bar-text">En iPad en horizontal, al volver a la app ahora ocupa toda la pantalla</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">Nuevo</span><span class="news-bar-text">En iPad en horizontal, la app ahora ocupa toda la pantalla al volver a ella</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Cerrar este aviso">&times;</button>
       </div>
     </aside>
@@ -141,7 +142,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <h2 id="help-t">Ayuda a mantener SculptForge en marcha</h2>
           <p>La app de escritorio es gratuita para todos y la hace un pequeño equipo independiente. Los miembros la mantienen viva. Los Miembros Fundadores son nuestros primeros 100 miembros anuales.</p>
           <p>¿Quieres opinar? Los miembros deciden el rumbo de lo que construimos, los creadores reciben un kit gratuito y cada idea entra en una cola pública.</p>
-          <p class="ha-help-shop">Novedades en la tienda: taza, gorro pescador, cuaderno de bocetos, hoja de pegatinas y bolsa tote. Pide antes del 12 de diciembre para tener más posibilidades de recibirlo antes de Navidad.</p>
+          <p class="ha-help-shop">Novedades en la tienda: taza, gorro pescador, cuaderno de bocetos, hoja de pegatinas y bolsa tote. Pide hasta el 12 de diciembre para tener más posibilidades de recibirlo antes de Navidad.</p>
         </div>
         <div class="ha-help-btns">
           <a class="btn primary" href="support.html?utm_source=site&amp;utm_medium=home-strip&amp;utm_campaign=home-strip">Hazte miembro</a>
@@ -314,7 +315,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <p class="ctas" style="margin:0 0 14px"><a class="btn primary" href="support.html">Hazte miembro</a> <a class="btn" href="https://discord.gg/gWrYkEmQhH">Únete al Discord</a></p>
           <p style="margin:0"><a href="why.html">Por qué la hacemos así</a> · <a href="../how-its-built.html">Cómo se crea SculptForge →</a></p>
         </div>
-        <ul class="ha-list"><li><strong>Votación mensual de funciones</strong><span>Los miembros eligen qué se desarrolla a continuación.</span></li><li><strong>Peticiones de miembros</strong><span>Una petición garantizada al mes, desarrollada primero y acreditada a tu nombre.</span></li><li><strong>Un reto mensual</strong><span>Un tema nuevo en Discord; el ganador aparece destacado en la web.</span></li><li><strong>Acreditado por nombre</strong><span>Las notas de cada versión dan las gracias a quienes prueban y a quienes informan de errores.</span></li></ul>
+        <ul class="ha-list"><li><strong>Votación mensual de funciones</strong><span>Los miembros eligen qué se desarrolla a continuación.</span></li><li><strong>Peticiones de miembros</strong><span>Una petición garantizada al mes, desarrollada primero y acreditada a tu nombre.</span></li><li><strong>Un reto mensual</strong><span>Un tema nuevo en Discord; el ganador aparece destacado en la web.</span></li><li><strong>Acreditado con tu nombre</strong><span>Las notas de cada versión dan las gracias a quienes prueban y a quienes informan de errores.</span></li></ul>
       </div>
     </section>
     <!-- Made with SculptForge: credited work from members-work.json, shown only with consent on record; the file is empty, so this stays hidden. -->
@@ -350,7 +351,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2>Herramientas de IA, si las quieres</h2>
         <p class="section-lede">Todas las funciones de IA son opcionales, solo se ejecutan cuando las usas y pueden desactivarse en Preferencias &gt; IA. SculptForge no tiene servidores, ni cuentas ni telemetría.</p>
         <ul class="ai-list">
-          <li><strong>Modo en vivo:</strong> tu propia herramienta de IA bloquea una base inicial en tu ventana abierta cuando lo apruebas; cada paso es un Deshacer, y después la escultura es toda tuya.</li>
+          <li><strong>Modo en vivo:</strong> tu propia herramienta de IA esboza una base inicial en tu ventana abierta cuando lo apruebas; cada paso es un Deshacer, y después la escultura es toda tuya.</li>
           <li><strong>Brush Lab:</strong> describe un pincel con palabras y ajústalo con controles deslizantes.</li>
           <li><strong>Generar 3D:</strong> un modelo para esculpir a partir de una imagen o descripción, mediante el servicio que elijas.</li>
         </ul>
@@ -366,7 +367,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · instalador (.exe)</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-portable.zip">
-            <strong>Windows portátil</strong><span>.zip · Sin instalación: descomprime y ejecuta. Los ajustes se guardan en tu carpeta de usuario.</span></a>
+            <strong>Windows portable</strong><span>.zip · Sin instalación: descomprime y ejecuta. Los ajustes se guardan en tu carpeta de usuario.</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg">
             <strong>macOS</strong><span>11+ · Apple Silicon e Intel · .dmg</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/sculptforge_amd64.deb">
@@ -408,7 +409,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <p><strong>En su mayoría, sí.</strong> Elige <strong>Teclas clásicas de escultura</strong> al iniciarla por primera vez y trae tus modelos en OBJ, FBX, glTF o USD, o mediante el puente.</p>
           <p>Ya incluido, con pinceles y controles familiares:</p>
           <ul>
-            <li>Bloqueo inicial, escultura de formas y detalle, blend shapes, LODs y llevar assets a Unreal, glTF o USD</li>
+            <li>Blockout, escultura de formas y detalle, blend shapes, LODs y llevar assets a Unreal, glTF o USD</li>
             <li>Máscaras, grupos de caras, ocultar/mostrar, pintura de vértices, Lit Spheres y archivos de proyecto</li>
             <li>Niveles de subdivisión, topología dinámica, Quad Remesh con guías, UVs y pinceles de desplazamiento vectorial</li>
           </ul></details>

@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -99,7 +100,7 @@
           <p>Claude Code 같은 AI 도구를 연결하면 여러분이 지켜보는 앞에서 이미 열려 있는 창 안에서 작업합니다. 큰 덩어리를 블로킹하고 사방에서 살펴보며 스스로 다듬은 뒤, 그다음부터는 여러분의 브러시로 직접 스컬프팅을 이어가면 됩니다.</p>
           <ul class="checks">
             <li><strong>승인 전에는 아무 일도 일어나지 않습니다.</strong> SculptForge가 코드를 표시하고 여러분의 클릭을 기다립니다.</li>
-            <li><strong>모든 단계가 한 번의 실행 취소로 기록되며</strong> “AI:” 레이블이 붙어 작업 과정을 단계별로 되돌릴 수 있습니다.</li>
+            <li><strong>각 단계가 하나의 실행 취소로 기록되며</strong> “AI:” 레이블이 붙어 작업 과정을 단계별로 되돌릴 수 있습니다.</li>
             <li>프로젝트 외부 파일에 접근하거나 스크립트를 실행하거나 네트워크를 사용하기 전에 <strong>먼저 허가를 구합니다.</strong></li>
             <li><strong>로컬 전용:</strong> 네트워크 포트를 열지 않으며 한 번에 하나의 도구만 연결되고, 원할 때 언제든 연결을 해제할 수 있습니다.</li>
           </ul>

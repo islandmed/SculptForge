@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -44,7 +45,7 @@
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge - l&#x27;application de sculpture 3D gratuite et open source pour les VFX, l&#x27;animation et le jeu vidéo">
-  <meta property="og:description" content="Sculpture 3D pour les VFX, l&#x27;animation et le jeu vidéo, avec les Touches de sculpture classiques disponibles. Builds VFX Reference Platform CY2026 et CY2027, OpenUSD, API Python et Send to Unreal. Mises à jour gratuites, sans abonnement, façonnée par sa communauté.">
+  <meta property="og:description" content="Sculpture 3D pour les VFX, l&#x27;animation et le jeu vidéo, avec les Touches de sculpture classiques disponibles. Builds VFX Reference Platform CY2026 et CY2027, OpenUSD, API Python et Send to Unreal. Mises à jour gratuites, sans abonnement, façonné par sa communauté.">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -74,7 +75,7 @@
         <a href="../brushes.html">Pinceaux</a>
         <a href="../guide/index.html">Guide</a>
         <a href="../tutorials.html">Tutoriels</a>
-        <a href="../studios.html">Pour studios</a>
+        <a href="../studios.html">Pour les studios</a>
         <a href="why.html">À propos</a>
         <a href="community.html">Participer</a>
         <a href="../labs/index.html">Labs</a>
@@ -92,7 +93,7 @@
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
     <aside class="news-bar" data-version="0.16.13" aria-label="Dernière version">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">Nouveau</span><span class="news-bar-text">Sur iPad en mode paysage, revenir dans l'application remplit désormais tout l'écran</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">Nouveau</span><span class="news-bar-text">Sur iPad en mode paysage, l'application remplit désormais tout l'écran lorsque vous y revenez</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Fermer cette annonce">&times;</button>
       </div>
     </aside>
@@ -141,7 +142,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <h2 id="help-t">Aidez SculptForge à continuer</h2>
           <p>L'application desktop est gratuite pour tous, développée par une petite équipe indépendante. Ce sont les membres qui la font vivre. Les Membres fondateurs sont nos 100 premiers membres annuels.</p>
           <p>Envie d'avoir votre mot à dire ? Les membres orientent le développement, les créateurs disposent d'un kit gratuit et chaque idée rejoint une file publique.</p>
-          <p class="ha-help-shop">Nouveau dans la boutique : un mug, un bob, un carnet de croquis, une planche de stickers et un tote bag. Commandez avant le 12 déc. pour maximiser vos chances de livraison avant Noël.</p>
+          <p class="ha-help-shop">Nouveau dans la boutique : un mug, un bob, un carnet de croquis, une planche de stickers et un tote bag. Commandez d'ici le 12 déc. pour maximiser vos chances de livraison avant Noël.</p>
         </div>
         <div class="ha-help-btns">
           <a class="btn primary" href="support.html?utm_source=site&amp;utm_medium=home-strip&amp;utm_campaign=home-strip">Devenir membre</a>
@@ -167,7 +168,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <p class="section-lede"><a href="../guide/whats-new.html">Tout ce qui a changé</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">journal des modifications</a></p>
         <div class="wn-home">
           <article class="wn-home-card"><a href="../guide/whats-new.html#version-01613"><div class="wn-card-body"><h3>iPad en paysage, plein écran <small>nouveau dans 0.16.13</small></h3><ul><li>Sur iPad en mode paysage, l'application remplit tout l'écran lorsque vous y revenez (le correctif 0.16.12 avait manqué ce cas)</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01612"><div class="wn-card-body"><h3>Plein écran sur iPad <small>nouveau dans 0.16.12</small></h3><p>Sur iPad, après avoir quitté l'application et y être revenu, elle remplit de nouveau tout l'écran.</p><ul><li>Sur iPad, l'application remplit de nouveau tout l'écran lorsque vous y revenez</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01612"><div class="wn-card-body"><h3>Plein écran sur iPad <small>nouveau dans 0.16.12</small></h3><p>Sur iPad, lorsque vous quittez l'application et y revenez, elle remplit de nouveau tout l'écran.</p><ul><li>Sur iPad, l'application remplit de nouveau tout l'écran lorsque vous y revenez</li></ul></div></a></article>
           <article class="wn-home-card"><a href="../guide/whats-new.html#version-01611"><div class="wn-card-body"><h3>Saisie stable sur iPad <small>nouveau dans 0.16.11</small></h3><p>Sur iPad, saisir du texte dans un champ laisse le clavier affiché sans que rien ne bouge à l'écran.</p><ul><li>La saisie sur iPad ne fait plus sauter les panneaux</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
@@ -192,7 +193,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <li><a class="ha-card" href="../guide/garments.html"><span class="t"><strong>Vêtements et Cloth</strong>Des patrons de couture à taille réelle, drapés avec un pinceau Cloth.</span></a></li>
           <li><a class="ha-card" href="../guide/brush-lab.html"><span class="t"><strong>Pinceaux IA optionnels</strong>Décrivez un pinceau avec des mots et Brush Lab le crée. Votre propre fournisseur, sans compte, et un seul interrupteur désactive l'IA.</span></a></li>
         </ul>
-        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Gratuit et open source (GPL v3) sur Linux, macOS et Windows ; Android sur Google Play pour les membres. <a href="../guide/whats-new.html">Une nouvelle version tous les quelques jours →</a></p>
+        <p class="stand-foot" style="margin-top:26px;color:var(--muted)">Gratuit et open source (GPL v3) sur Linux, macOS et Windows ; Android sur Google Play pour les membres. <a href="../guide/whats-new.html">Une nouvelle version à quelques jours d'intervalle →</a></p>
         <p style="margin:8px 0 0;color:var(--muted)">Vous préférez sans IA ? Désactivez toutes les fonctions IA dans <strong>Préférences &gt; IA</strong>. <a href="ai.html">À propos des outils IA</a></p>
       </div>
     </section>
@@ -253,7 +254,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       <div class="wrap ha-yt-grid">
         <div><p class="eyebrow">Regarder</p><h2 id="vid-t">Un test complet, du début à la fin.</h2><p class="ha-lead">Un artiste indépendant fait le tour de SculptForge.</p></div>
         <figure class="hero-video hero-yt ha-yt" id="hero-yt" data-embed="https://www.youtube-nocookie.com/embed/8oMCKB_7TRs?rel=0&amp;autoplay=1">
-          <div class="hero-yt-box"><button type="button" class="hero-yt-play" aria-label="Lire le test d&#x27;askNK sur YouTube"><svg viewBox="0 0 68 48" width="68" height="48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3S12.8.3 7.5 1.7a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.7 34 47.7 34 47.7s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f28c3c"/><path d="M27 34V14l18 10z" fill="#fff"/></svg><span>Regarder le test</span></button></div>
+          <div class="hero-yt-box"><button type="button" class="hero-yt-play" aria-label="Lancer la lecture du test d&#x27;askNK sur YouTube"><svg viewBox="0 0 68 48" width="68" height="48" aria-hidden="true"><path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.2.3 34 .3 34 .3S12.8.3 7.5 1.7a8.5 8.5 0 0 0-6 6C0 13 0 24 0 24s0 11 1.5 16.3a8.5 8.5 0 0 0 6 6C12.8 47.7 34 47.7 34 47.7s21.2 0 26.5-1.4a8.5 8.5 0 0 0 6-6C68 35 68 24 68 24s0-11-1.5-16.3z" fill="#f28c3c"/><path d="M27 34V14l18 10z" fill="#fff"/></svg><span>Regarder le test</span></button></div>
           <noscript><p class="hero-credit"><a href="https://www.youtube.com/watch?v=8oMCKB_7TRs" rel="noopener">Regarder le test d'askNK sur YouTube</a></p></noscript>
           <figcaption class="hero-credit">Test vidéo par <a href="https://www.youtube.com/watch?v=8oMCKB_7TRs" rel="noopener">askNK</a> sur YouTube. Il ne se charge depuis YouTube que lorsque vous lancez la lecture.</figcaption>
         </figure>
@@ -275,7 +276,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <div class="cv-body">
               <p class="cv-caption">Une visite illustrée de SculptForge, de la sculpture haute résolution aux assets prêts pour les moteurs.</p>
               <p class="cv-by">Par <a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">Voir sur YouTube</a></p>
-              <details class="cv-note"><summary>Depuis cette vidéo (16 nov.)</summary><ul><li>Les calques de sculpture passent vers Blender et en reviennent sous forme de clés de forme (0.13.10). <a href="../guide/blender.html">Détails</a></li><li>Les splats affichent leur couleur dépendante du point de vue dans le viewport (0.13.8 ; non disponible sur l'offre Essential). Les fichiers .splat n'en contiennent toujours pas. <a href="../guide/scan-to-splat.html">Détails</a></li><li>La signature de code Windows est en cours de mise en place ; les builds restent non signés jusqu'à son activation. <a href="../code-signing.html">Détails</a></li></ul><p>Toujours vrai : les chiffres de performance proviennent de nos propres mesures. Les résultats bruts sont sur la <a href="../benchmarks/">page des benchmarks</a>.</p></details>
+              <details class="cv-note"><summary>Depuis cette vidéo (16 nov.)</summary><ul><li>Les calques de sculpture passent vers Blender et en reviennent sous forme de clés de forme (0.13.10). <a href="../guide/blender.html">Détails</a></li><li>Les splats affichent leur couleur dépendante du point de vue dans le viewport (0.13.8 ; non disponible sur le palier Essential). Les fichiers .splat n'en contiennent toujours pas. <a href="../guide/scan-to-splat.html">Détails</a></li><li>La signature de code Windows est en cours de mise en place ; les builds restent non signés jusqu'à son activation. <a href="../code-signing.html">Détails</a></li></ul><p>Toujours vrai : les chiffres de performance proviennent de nos propres mesures. Les résultats bruts sont sur la <a href="../benchmarks/">page des benchmarks</a>.</p></details>
             </div>
           </article>
           <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/qiNPiWJ5PRM?rel=0&amp;autoplay=1" data-title="Une présentation illustrée de la sculpture, de la peinture, de la création par IA et du pont Blender dans SculptForge.">
@@ -309,12 +310,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       <div class="wrap ha-members">
         <div>
           <p class="eyebrow">Membres et communauté</p>
-          <h2 id="mem-t">Construit avec celles et ceux qui sculptent dedans.</h2>
+          <h2 id="mem-t">Construit avec celles et ceux qui l'utilisent pour sculpter.</h2>
           <p class="ha-lead">L'application desktop est gratuite pour tous, open source et développée en toute transparence. Les membres aident à décider de la suite.</p>
           <p class="ctas" style="margin:0 0 14px"><a class="btn primary" href="support.html">Devenir membre</a> <a class="btn" href="https://discord.gg/gWrYkEmQhH">Rejoindre le Discord</a></p>
           <p style="margin:0"><a href="why.html">Pourquoi nous le construisons ainsi</a> · <a href="../how-its-built.html">Comment SculptForge est conçu →</a></p>
         </div>
-        <ul class="ha-list"><li><strong>Le vote mensuel des fonctionnalités</strong><span>Les membres choisissent ce qui sera développé ensuite.</span></li><li><strong>Demandes de membres</strong><span>Une demande garantie par mois, développée en priorité et créditée à votre nom.</span></li><li><strong>Un défi mensuel</strong><span>Un nouveau thème sur Discord ; le gagnant est mis en avant sur le site.</span></li><li><strong>Crédité par votre nom</strong><span>Les notes de version remercient les personnes qui testent et celles qui signalent des bugs.</span></li></ul>
+        <ul class="ha-list"><li><strong>Le vote mensuel des fonctionnalités</strong><span>Les membres choisissent ce qui sera développé ensuite.</span></li><li><strong>Demandes de membres</strong><span>Une demande garantie par mois, développée en priorité et créditée à votre nom.</span></li><li><strong>Un défi mensuel</strong><span>Un nouveau thème sur Discord ; le gagnant est mis en avant sur le site.</span></li><li><strong>Crédité sous votre nom</strong><span>Les notes de version remercient les personnes qui testent et celles qui signalent des bugs.</span></li></ul>
       </div>
     </section>
     <!-- Made with SculptForge: credited work from members-work.json, shown only with consent on record; the file is empty, so this stays hidden. -->
@@ -332,7 +333,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <p class="eyebrow" id="studios">VFX Reference Platform CY2026 · CY2027</p>
         <div class="ha-studio">
           <p>Conçu pour les pipelines VFX et d'animation : builds VFX Reference Platform dans chaque version, import et export OpenUSD, API Python, CLI headless et Send to Unreal.</p>
-          <div class="ctas"><a class="btn" href="../studios.html">Détails pipeline studio</a> <a class="btn" href="#download">Builds VFX</a></div>
+          <div class="ctas"><a class="btn" href="../studios.html">Détails du pipeline studio</a> <a class="btn" href="#download">Builds VFX</a></div>
         </div>
       </div>
     </section>
@@ -350,7 +351,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2>Des outils IA, si vous en voulez</h2>
         <p class="section-lede">Chaque fonction IA est optionnelle, ne s'exécute que lorsque vous l'utilisez et peut être désactivée dans Préférences &gt; IA. SculptForge n'a aucun serveur, aucun compte et aucune télémétrie.</p>
         <ul class="ai-list">
-          <li><strong>Mode Live :</strong> votre propre outil IA ébauche une base dans votre fenêtre ouverte après votre validation ; chaque étape correspond à un Annuler, puis la sculpture vous appartient.</li>
+          <li><strong>Mode Live :</strong> votre propre outil IA ébauche une base dans votre fenêtre ouverte après votre validation ; chaque étape correspond à une annulation, puis la sculpture vous appartient.</li>
           <li><strong>Brush Lab :</strong> décrivez un pinceau avec des mots et affinez-le à l'aide de curseurs.</li>
           <li><strong>Generate 3D :</strong> un modèle à sculpter à partir d'une image ou d'une description, via le service de votre choix.</li>
         </ul>
@@ -374,7 +375,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/sculptforge.x86_64.rpm">
             <strong>Fedora / RHEL 9+</strong><span>.rpm · x86_64 (ARM64 : voir tous les téléchargements)</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage">
-            <strong>Tout Linux</strong><span>AppImage · x86_64, fonctionne partout (ARM64 : voir tous les téléchargements)</span></a>
+            <strong>Toute distribution Linux</strong><span>AppImage · x86_64, fonctionne partout (ARM64 : voir tous les téléchargements)</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/sculptforge_bridge.zip">
             <strong>Extension Blender</strong><span>Blender 4.2+ · aller-retour avec SculptForge</span></a>
           <a class="dl" href="https://github.com/islandmed/SculptForge/tree/main/packaging/arch">
@@ -408,7 +409,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <p><strong>En grande partie, oui.</strong> Choisissez <strong>Touches de sculpture classiques</strong> au premier démarrage et importez vos modèles en OBJ, FBX, glTF ou USD, ou via le Bridge.</p>
           <p>Déjà intégré, avec des pinceaux et des commandes familiers :</p>
           <ul>
-            <li>Blocage de volumes, sculpture de formes et de détails, blend shapes, LOD et export d'assets vers Unreal, glTF ou USD</li>
+            <li>Ébauche de volumes, sculpture de formes et de détails, blend shapes, LOD et export d'assets vers Unreal, glTF ou USD</li>
             <li>Masquage, Groupes de faces, masquer/afficher, Peinture de sommets, Lit Spheres et fichiers de projet</li>
             <li>Niveaux de subdivision, topologie dynamique, Quad Remesh avec guides, UV et pinceaux de déplacement vectoriel</li>
           </ul></details>

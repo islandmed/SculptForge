@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -157,7 +158,7 @@
           <li class="card"><p class="n">1</p><h3>Nos lo cuentas</h3><p>Publica en #ideas o #bug-reports en <a href="https://discord.gg/gWrYkEmQhH">Discord</a>, o abre un <a href="https://github.com/islandmed/SculptForge/issues">issue en GitHub</a>. Puedes escribir en cualquier idioma.</p></li>
           <li class="card"><p class="n">2</p><h3>Respondemos y lo clasificamos</h3><p>Recibes respuesta, normalmente en cuestión de horas. Los errores pasan directo a corrección, gratis para todos. Las ideas entran en la <a href="../queue.html">cola de funciones</a> pública, con las peticiones de miembros al principio.</p></li>
           <li class="card"><p class="n">3</p><h3>Los agentes lo construyen</h3><p>Cada corrección o función tiene su propia compilación, moldeada por los artistas que la pidieron. Pasa cientos de pruebas automatizadas y se comprueba su velocidad en equipos corrientes, y cada versión se compila y se prueba en Windows, macOS y Linux.</p></li>
-          <li class="card"><p class="n">4</p><h3>Revisión a ojo</h3><p>Antes de integrarse, cada cambio visible se revisa mediante capturas: ¿se ve bien, se lee con claridad y se siente cómodo de usar? Si no, vuelve atrás.</p></li>
+          <li class="card"><p class="n">4</p><h3>Revisión visual</h3><p>Antes de integrarse, cada cambio visible se revisa mediante capturas: ¿se ve bien, se lee con claridad y se siente cómodo de usar? Si no, vuelve atrás.</p></li>
           <li class="card"><p class="n">5</p><h3>Se publica, con tu nombre</h3><p>Salen versiones nuevas cada pocos días, y las correcciones de errores antes. Respondemos en tu hilo con la versión en la que sale, y Novedades te acredita si así lo deseas.</p></li>
         </ol>
         <div class="why-links">

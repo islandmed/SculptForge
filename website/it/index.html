@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -92,7 +93,7 @@
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
     <aside class="news-bar" data-version="0.16.13" aria-label="Ultima versione">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">Novità</span><span class="news-bar-text">Su iPad in orizzontale, tornando all'app ora occupa di nuovo l'intero schermo</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01613"><span class="news-pill">Novità</span><span class="news-bar-text">Su iPad in orizzontale, ora l'app occupa l'intero schermo quando ci rientri</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Chiudi questo annuncio">&times;</button>
       </div>
     </aside>
@@ -167,7 +168,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <p class="section-lede"><a href="../guide/whats-new.html">Tutto ciò che è cambiato</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">changelog</a></p>
         <div class="wn-home">
           <article class="wn-home-card"><a href="../guide/whats-new.html#version-01613"><div class="wn-card-body"><h3>iPad in orizzontale, schermo intero <small>novità nella 0.16.13</small></h3><ul><li>Su iPad in orizzontale, l'app occupa l'intero schermo quando ci rientri (la correzione della 0.16.12 non copriva questo caso)</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01612"><div class="wn-card-body"><h3>Schermo intero su iPad <small>novità nella 0.16.12</small></h3><p>Su iPad, dopo essere uscito dall'app ed essere rientrato, occupa di nuovo l'intero schermo.</p><ul><li>Su iPad, l'app occupa di nuovo l'intero schermo quando ci rientri</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01612"><div class="wn-card-body"><h3>Schermo intero su iPad <small>novità nella 0.16.12</small></h3><p>Su iPad, dopo essere uscito dall'app ed essere rientrato, l'app occupa di nuovo l'intero schermo.</p><ul><li>Su iPad, l'app occupa di nuovo l'intero schermo quando ci rientri</li></ul></div></a></article>
           <article class="wn-home-card"><a href="../guide/whats-new.html#version-01611"><div class="wn-card-body"><h3>Digitazione stabile su iPad <small>novità nella 0.16.11</small></h3><p>Su iPad, digitando in un campo di testo la tastiera resta aperta e nulla sullo schermo si sposta.</p><ul><li>Digitare su iPad non fa più saltare i pannelli</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
@@ -185,7 +186,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2 id="bi-t">Tutto già integrato.</h2>
         <p class="ha-lead">Ognuna di queste funzioni è già disponibile oggi e ha un capitolo dedicato nella guida.</p>
         <ul class="ha-cards">
-          <li><a class="ha-card" href="../guide/blender.html"><span class="t"><strong>Andata e ritorno con Blender</strong>Un clic invia gli oggetti a SculptForge e li riporti indietro. Si aggiornano sul posto, mantenendo trasformazioni, materiali e modificatori.</span></a></li>
+          <li><a class="ha-card" href="../guide/blender.html"><span class="t"><strong>Andata e ritorno con Blender</strong>Un clic invia gli oggetti a SculptForge e li riporta indietro. Si aggiornano sul posto, mantenendo trasformazioni, materiali e modificatori.</span></a></li>
           <li><a class="ha-card" href="../guide/blender.html#splats-with-blender"><img src="../media/home-splats.jpg" width="980" height="775" loading="lazy" alt="Un busto di leone mostrato come Gaussian splat, morbido e dettagliato"><span class="t"><strong>Gaussian splat</strong>Invia uno splat da Blender, scolpiscici sopra e rimanda gli splat allo stesso oggetto.</span></a></li>
           <li><a class="ha-card" href="../guide/scan-to-sculptable.html"><img src="../media/home-face-landmarks.jpg" width="1100" height="700" loading="lazy" alt="Una testa scansionata con i punti di riferimento del volto segnati, pronta a diventare una mesh scolpibile"><span class="t"><strong>Da cattura a mesh scolpibile</strong>Un clic trasforma una cattura splat in quad puliti con i suoi colori.</span></a></li>
           <li><a class="ha-card" href="../guide/retopology.html"><span class="t"><strong>Retopology quad e baking</strong>Quad Remesh con le tue curve guida, poi fai il bake di mappe normal, displacement e occlusion.</span></a></li>
@@ -275,7 +276,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <div class="cv-body">
               <p class="cv-caption">Una panoramica illustrata di SculptForge, dalla scultura ad alta risoluzione agli asset pronti per il motore di gioco.</p>
               <p class="cv-by">Di <a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">Guarda su YouTube</a></p>
-              <details class="cv-note"><summary>Dopo questo video (16 nov)</summary><ul><li>I livelli di scultura vanno verso Blender e tornano come shape key (0.13.10). <a href="../guide/blender.html">Dettagli</a></li><li>Gli splat mostrano il colore dipendente dalla vista nella viewport (0.13.8; non sul piano Essential). I file .splat continuano a non averlo. <a href="../guide/scan-to-splat.html">Dettagli</a></li><li>La firma del codice per Windows è in corso; le build restano non firmate finché non sarà attiva. <a href="../code-signing.html">Dettagli</a></li></ul><p>Ancora valido: i numeri dei benchmark sono misurazioni nostre. I risultati grezzi sono nella <a href="../benchmarks/">pagina dei benchmark</a>.</p></details>
+              <details class="cv-note"><summary>Dopo questo video (16 nov)</summary><ul><li>I livelli di scultura vanno verso Blender e tornano come shape key (0.13.10). <a href="../guide/blender.html">Dettagli</a></li><li>Gli splat mostrano il colore dipendente dalla vista nella viewport (0.13.8; non sul livello Essential). I file .splat continuano a non averlo. <a href="../guide/scan-to-splat.html">Dettagli</a></li><li>La firma del codice per Windows è in corso; le build restano non firmate finché non sarà attiva. <a href="../code-signing.html">Dettagli</a></li></ul><p>Ancora valido: i numeri dei benchmark sono misurazioni nostre. I risultati grezzi sono nella <a href="../benchmarks/">pagina dei benchmark</a>.</p></details>
             </div>
           </article>
           <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/qiNPiWJ5PRM?rel=0&amp;autoplay=1" data-title="Una panoramica illustrata di scultura, pittura, creazione AI e ponte con Blender in SculptForge.">
@@ -309,12 +310,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
       <div class="wrap ha-members">
         <div>
           <p class="eyebrow">Membri e community</p>
-          <h2 id="mem-t">Costruita con chi ci scolpisce dentro.</h2>
+          <h2 id="mem-t">Costruita con chi la usa per scolpire.</h2>
           <p class="ha-lead">L'app desktop è gratuita per tutti, open source e sviluppata alla luce del sole. I membri aiutano a decidere cosa arriva dopo.</p>
           <p class="ctas" style="margin:0 0 14px"><a class="btn primary" href="support.html">Diventa membro</a> <a class="btn" href="https://discord.gg/gWrYkEmQhH">Unisciti a Discord</a></p>
           <p style="margin:0"><a href="why.html">Perché la costruiamo così</a> · <a href="../how-its-built.html">Come viene sviluppata SculptForge →</a></p>
         </div>
-        <ul class="ha-list"><li><strong>Il voto mensile sulle funzionalità</strong><span>I membri scelgono cosa sviluppare dopo.</span></li><li><strong>Richieste dei membri</strong><span>Una richiesta garantita al mese, realizzata per prima e accreditata a tuo nome.</span></li><li><strong>Una sfida mensile</strong><span>Un nuovo tema su Discord; il vincitore viene messo in evidenza sul sito.</span></li><li><strong>Citato per nome</strong><span>Le note di rilascio ringraziano chi prova le versioni e chi segnala i bug.</span></li></ul>
+        <ul class="ha-list"><li><strong>Il voto mensile sulle funzionalità</strong><span>I membri scelgono cosa sviluppare dopo.</span></li><li><strong>Richieste dei membri</strong><span>Una richiesta garantita al mese, realizzata per prima e con il tuo nome nei crediti.</span></li><li><strong>Una sfida mensile</strong><span>Un nuovo tema su Discord; il vincitore viene messo in evidenza sul sito.</span></li><li><strong>Citato per nome</strong><span>Le note di rilascio ringraziano chi prova le versioni e chi segnala i bug.</span></li></ul>
       </div>
     </section>
     <!-- Made with SculptForge: credited work from members-work.json, shown only with consent on record; the file is empty, so this stays hidden. -->
@@ -361,7 +362,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Scarica</h2>
-        <p class="section-lede">Versione 0.16.13. Tutte le build provengono dall'<a href="https://github.com/islandmed/SculptForge/releases/latest">ultima release su GitHub</a>, con checksum SHA-256. Gratuita per sempre; l'<a href="support.html">abbonamento membro</a> aggiunge build anticipate (da SculptForge 2027, ogni versione con circa due settimane di anticipo), oltre alle Richieste dei membri, al voto sulla roadmap e ai crediti.</p>
+        <p class="section-lede">Versione 0.16.13. Tutte le build provengono dall'<a href="https://github.com/islandmed/SculptForge/releases/latest">ultima release su GitHub</a>, con checksum SHA-256. Gratuita per sempre; l'<a href="support.html">abbonamento</a> aggiunge build anticipate (da SculptForge 2027, ogni versione con circa due settimane di anticipo), oltre alle Richieste dei membri, al voto sulla roadmap e al nome nei crediti.</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · installer (.exe)</span></a>

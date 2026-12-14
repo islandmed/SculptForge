@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -287,8 +288,8 @@
         <div class="next-step">
           <h2>다음 단계: 본인 정보 알려 주기</h2>
           <ol>
-            <li><strong data-mail-text>저희 이메일 주소</strong>로 발송된 환영 메일을 받은편지함에서 확인해 주세요(스팸함도 확인해 주세요).</li>
-            <li>결제에 사용한 <strong>동일한 이메일 주소</strong>로 아래 항목을 적어 회신해 주세요:</li>
+            <li><strong data-mail-text>저희 이메일 주소</strong>에서 발송된 환영 메일을 받은편지함에서 확인해 주세요(스팸함도 확인해 주세요).</li>
+            <li>결제에 사용한 <strong>동일한 이메일 주소</strong>에서 아래 항목을 적어 회신해 주세요:</li>
           </ol>
           <pre>Discord: your-username
 GitHub: your-username

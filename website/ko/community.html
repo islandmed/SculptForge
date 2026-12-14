@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -133,7 +134,7 @@
             <li><strong>공식 YouTube 채널 소개:</strong> 공동 작업자로 추가하거나 클립을 보내 주시면 크레딧과 함께 소개해 드립니다</li>
             <li><strong>튜토리얼:</strong> 구현에 참여한 기능을 소개하는 영상을 만들어 주시면 크레딧과 함께 공식 YouTube 채널에 소개해 드립니다</li>
           </ul>
-          <p class="note">크리에이터 프로그램을 준비 중입니다. 어떤 혜택이나 지원을 원하시는지 알려 주세요.</p>
+          <p class="note">크리에이터 프로그램을 검토 중입니다. 어떤 혜택이나 지원을 원하시는지 알려 주세요.</p>
           <div class="gi-btns">
             <a class="btn primary" href="../creators/">크리에이터 키트</a>
             <a class="btn" href="../tutorials.html">튜토리얼 공유하기</a>

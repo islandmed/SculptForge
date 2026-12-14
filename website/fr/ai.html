@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -68,7 +69,7 @@
         <a href="../brushes.html">Pinceaux</a>
         <a href="../guide/index.html">Guide</a>
         <a href="../tutorials.html">Tutoriels</a>
-        <a href="../studios.html">Pour studios</a>
+        <a href="../studios.html">Pour les studios</a>
         <a href="why.html">À propos</a>
         <a href="community.html">Participer</a>
         <a href="../labs/index.html">Labs</a>
@@ -95,13 +96,13 @@
     <section id="live-mode" class="section live">
       <div class="wrap two-col live-grid">
         <div class="live-copy">
-          <h2>Mode Live : votre outil IA ébauche, vous faites l'art</h2>
-          <p>Connectez un outil IA comme Claude Code et il travaille dans la fenêtre déjà ouverte sous vos yeux. Il bloque les grands volumes, les observe sous tous les angles et se corrige. Ensuite, la sculpture vous appartient, avec vos pinceaux.</p>
+          <h2>Mode Live : votre outil IA ébauche, à vous la partie artistique</h2>
+          <p>Connectez un outil IA comme Claude Code et il travaille dans la fenêtre déjà ouverte sous vos yeux. Il ébauche les grands volumes, les observe sous tous les angles et se corrige. Ensuite, la sculpture vous appartient, avec vos pinceaux.</p>
           <ul class="checks">
             <li><strong>Rien ne se passe tant que vous n'approuvez pas.</strong> SculptForge affiche un code et attend votre clic.</li>
-            <li><strong>Chaque étape correspond à un Annuler,</strong> étiqueté « AI: », pour que vous puissiez remonter son travail pas à pas.</li>
-            <li><strong>Il demande d'abord</strong> avant de toucher des fichiers hors de votre projet, de lancer des scripts ou d'utiliser le réseau.</li>
-            <li><strong>Uniquement en local :</strong> aucun port réseau, un seul outil à la fois, et vous pouvez Déconnecter quand vous voulez.</li>
+            <li><strong>Chaque étape correspond à une annulation,</strong> étiquetée « AI: », pour que vous puissiez remonter son travail pas à pas.</li>
+            <li><strong>Il demande votre accord</strong> avant de toucher des fichiers hors de votre projet, de lancer des scripts ou d'utiliser le réseau.</li>
+            <li><strong>Uniquement en local :</strong> aucun port réseau, un seul outil à la fois, et vous pouvez cliquer sur Déconnecter quand vous voulez.</li>
           </ul>
           <p><a class="btn" href="../guide/scripting.html#connect-an-ai-tool">Configurer le mode Live →</a></p>
         </div>
@@ -141,7 +142,7 @@
             <p>Un seul fichier de règles détermine les outils et fournisseurs d'IA autorisés, un journal d'audit enregistre chaque action de l'IA et les clés d'API restent dans le trousseau du système. <a href="../guide/studios.html">SculptForge pour les studios</a></p>
           </article>
         </div>
-        <p class="fine" style="margin-top: 22px">Chaque modèle possède sa propre licence. Par exemple, Hunyuan3D de Tencent n'est pas autorisé sous licence dans l'UE, au Royaume-Uni ou en Corée du Sud. <a href="https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md">Guide des services IA et de la confidentialité</a></p>
+        <p class="fine" style="margin-top: 22px">Chaque modèle possède sa propre licence. Par exemple, la licence de Hunyuan3D de Tencent n'autorise pas son utilisation dans l'UE, au Royaume-Uni ni en Corée du Sud. <a href="https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md">Guide des services IA et de la confidentialité</a></p>
       </div>
     </section>
   </main>

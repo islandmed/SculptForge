@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -35,7 +36,7 @@
   </script>
   <!-- i18n-head:end -->
   <title>参与其中 - SculptForge</title>
-  <meta name="description" content="以会员、创作者或建言者的身份加入 SculptForge：会员需求、创作者素材包、推荐返佣与公开功能队列，一站汇聚。">
+  <meta name="description" content="以会员、创作者或建言者的身份加入 SculptForge：会员需求、创作者素材包、推荐计划与公开功能队列，一站汇聚。">
   <meta name="theme-color" content="#111114">
   <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=7">
@@ -133,7 +134,7 @@
             <li><strong>登上我们的 YouTube 频道：</strong>将我们添加为协作者，或发送视频片段，我们将署名推荐你的作品</li>
             <li><strong>教程分享：</strong>演示你参与推动构建的功能，我们将在 YouTube 频道上署名推荐</li>
           </ul>
-          <p class="note">我们正在筹备创作者计划，欢迎告诉我们你的期待。</p>
+          <p class="note">我们正在探讨推出创作者计划，欢迎告诉我们你的期待。</p>
           <div class="gi-btns">
             <a class="btn primary" href="../creators/">创作者素材包</a>
             <a class="btn" href="../tutorials.html">分享教程</a>
@@ -145,7 +146,7 @@
           <h2>分享软件，赚取收益</h2>
           <p class="lead">每位会员都有专属分享链接。每当有艺术家通过你的链接加入，你将获得其前 12 个月付款金额的 20% 作为分成。</p>
           <ul>
-            <li><strong>按季度结算，</strong>满 $10 即可通过 PayPal 提现</li>
+            <li><strong>按季度结算，</strong>满 $10 后通过 PayPal 发放</li>
             <li><strong>每月 $1</strong>（月付会员），年付会员为 $9.60</li>
           </ul>
           <div class="gi-btns">

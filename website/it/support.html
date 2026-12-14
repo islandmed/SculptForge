@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -45,7 +46,7 @@
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.png?v=7">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Abbonamento SculptForge">
-  <meta property="og:description" content="Membro: $5 al mese o $48 all&#x27;anno per votare cosa sviluppiamo, avere le tue richieste per prime e i crediti; i Membri fondatori sono i nostri primi 100 membri annuali. Studio: un preventivo personalizzato per l&#x27;intero studio, qualsiasi numero di artisti, con la propria build isolata.">
+  <meta property="og:description" content="Membro: $5 al mese o $48 all&#x27;anno per votare cosa sviluppiamo, avere le tue richieste per prime e il tuo nome nei crediti; i Membri fondatori sono i nostri primi 100 membri annuali. Studio: un preventivo personalizzato per l&#x27;intero studio, qualsiasi numero di artisti, con la propria build isolata.">
   <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
   <meta property="og:url" content="https://sculptforge.app/it/support.html">
   <link rel="canonical" href="https://sculptforge.app/it/support.html">
@@ -345,7 +346,7 @@ Credit: the name for the credits</pre>
             <ul class="perks">
               <li><strong>Build anticipate</strong>: la prossima versione prima di tutti gli altri (da SculptForge 2027, ogni release con circa due settimane di anticipo)</li>
               <li>Il <strong>voto mensile sulle funzionalità</strong>: scegli cosa costruiamo dopo</li>
-              <li><strong>Richieste dei membri</strong>: una richiesta garantita al mese, realizzata per prima e accreditata a tuo nome (<a href="#requests">come funzionano le richieste</a>)</li>
+              <li><strong>Richieste dei membri</strong>: una richiesta garantita al mese, realizzata per prima e con il tuo nome nei crediti (<a href="#requests">come funzionano le richieste</a>)</li>
               <li>Un <strong>codice personale del 20% per lo <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=members" rel="noopener">shop</a></strong>, inviato con un messaggio privato su Discord</li>
               <li>Il canale <strong>#members</strong> su Discord</li>
               <li>Il tuo <strong>nome nei crediti</strong>, nell'app e sul <a href="../supporters.html">sito web</a></li>
@@ -368,7 +369,7 @@ Credit: the name for the credits</pre>
               <li><strong>La tua build dedicata</strong>: i tuoi pennelli, alpha, Lit Spheres, mappature tasti e logo già integrati</li>
               <li><strong>Il tuo repository privato</strong>: un branch con le tue funzionalità e correzioni, aggiornato con rebase a ogni release</li>
               <li><strong>Isolata</strong>: un canale di rilascio privato, nessuna connessione esterna per impostazione predefinita</li>
-              <li><strong>Versione fissata</strong> con correzioni di sicurezza; un installer offline firmato per l'IT</li>
+              <li><strong>Versione bloccata</strong> con correzioni di sicurezza; un installer offline firmato per l'IT</li>
               <li><strong>Prima risposta entro 12 ore</strong>, fino a 3 interventi personalizzati al mese, uno spazio Discord privato per il tuo team</li>
             </ul>
             <p class="cta"><a class="btn" data-mail="Studio quote" href="https://discord.gg/gWrYkEmQhH" rel="noopener">Richiedi un preventivo</a></p>
@@ -420,7 +421,7 @@ Credit: the name for the credits</pre>
         <h2>Dove vanno i ricavi degli abbonamenti</h2>
         <ul>
           <li><strong>Firma del codice</strong> per Windows e macOS, così gli installer si aprono senza avvisi di sicurezza</li>
-          <li><strong>Hardware di test</strong>: schede video, tavolette grafiche e SpaceMice su cui gli utenti segnalano problemi</li>
+          <li><strong>Hardware di test</strong>: schede video, tavolette grafiche e SpaceMouse su cui gli utenti segnalano problemi</li>
           <li><strong>Tempo di sviluppo</strong> per le funzionalità che richiedi su GitHub</li>
           <li><strong>Costi di gestione</strong>: il dominio sculptforge.app e il relay che collega il tuo telefono per la cattura</li>
         </ul>

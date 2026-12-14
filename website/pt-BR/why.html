@@ -23,7 +23,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -106,7 +107,7 @@
       <div class="wrap why-copy">
         <p class="eyebrow">Por que SculptForge</p>
         <h1>Eu precisava fazer alguma coisa.</h1>
-        <p class="big">Sou um tecnólogo de coração, mas trabalho com artistas todos os dias e ouço o quanto este momento da IA os preocupa. Já vi colegas se perguntando se seu ofício ainda terá espaço. O SculptForge nasceu disso.</p>
+        <p class="big">Sou um profissional de tecnologia de coração, mas trabalho com artistas todos os dias e ouço o quanto este momento da IA os preocupa. Já vi colegas se perguntando se seu ofício ainda terá espaço. O SculptForge nasceu disso.</p>
         <p class="big">Estamos aqui para mudar a forma como software é feito: construímos a camada de orquestração e nossos agentes constroem o software, abertamente, com quem o usa. Novas versões saem a cada poucos dias, e correções de bugs ainda mais rápido.</p>
         <p>Nos bastidores, agentes trabalham sem parar testando cada ideia quanto a velocidade, estabilidade e sensação de uso, enquanto os artistas decidem o que vale a pena construir.</p>
         <p>Todo esse poder tem um único propósito: tirar o atrito do caminho, dar a quem está começando uma boa base e deixar mais espaço para o que importa.</p>
@@ -141,7 +142,7 @@
       <div class="wrap">
         <h2>Artistas em primeiro lugar</h2>
         <div class="why-grid">
-          <div class="card"><h3>Gratuito e de código aberto</h3><p>Seu para usar, aprender e expandir. Sem aprisionamento.</p></div>
+          <div class="card"><h3>Gratuito e de código aberto</h3><p>Seu para usar, aprender e expandir. Sem lock-in.</p></div>
           <div class="card"><h3>Todas as plataformas</h3><p>Windows, macOS e Linux hoje, e em breve no mobile.</p></div>
           <div class="card"><h3>Qualquer máquina, potência total</h3><p>Roda bem em um computador comum e aproveita ao máximo hardware potente quando você tem um.</p></div>
           <div class="card"><h3>Cresce com você</h3><p>Ideias como a sua realmente entram no programa, começando pelos pedidos dos membros.</p></div>
@@ -157,7 +158,7 @@
           <li class="card"><p class="n">1</p><h3>Você nos conta</h3><p>Poste em #ideas ou #bug-reports no <a href="https://discord.gg/gWrYkEmQhH">Discord</a>, ou abra uma <a href="https://github.com/islandmed/SculptForge/issues">issue no GitHub</a>. Pode escrever em qualquer idioma.</p></li>
           <li class="card"><p class="n">2</p><h3>Respondemos e organizamos</h3><p>Você recebe uma resposta, geralmente em poucas horas. Bugs vão direto para correção, de graça para todos. Ideias entram na <a href="../queue.html">fila de recursos</a> pública, com os pedidos de membros no topo.</p></li>
           <li class="card"><p class="n">3</p><h3>Os agentes constroem</h3><p>Cada correção ou recurso ganha sua própria compilação, moldada pelos artistas que pediram. Ela passa por centenas de testes automatizados e tem a velocidade conferida em hardware comum, e cada versão é compilada e testada no Windows, macOS e Linux.</p></li>
-          <li class="card"><p class="n">4</p><h3>Revisão no olho</h3><p>Antes do merge, toda mudança visível é revisada por capturas de tela: está com boa aparência, leitura clara e boa sensação de uso? Se não estiver, volta para ajuste.</p></li>
+          <li class="card"><p class="n">4</p><h3>Revisão visual</h3><p>Antes do merge, toda mudança visível é revisada por capturas de tela: está com boa aparência, leitura clara e boa sensação de uso? Se não estiver, volta para ajuste.</p></li>
           <li class="card"><p class="n">5</p><h3>Vai ao ar, com seu nome</h3><p>Novas versões saem a cada poucos dias, e correções de bugs ainda mais rápido. Respondemos no seu tópico com a versão em que entrou, e a seção Novidades dá os créditos a você, se quiser.</p></li>
         </ol>
         <div class="why-links">

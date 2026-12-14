@@ -24,7 +24,8 @@
   (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
   window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
   d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
-  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false},true);
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
   d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
   try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
   if(h.dataset.root)return;
@@ -140,7 +141,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div>
           <h2 id="help-t">助力 SculptForge 持续发展</h2>
           <p>桌面版由一支小型独立团队打造，对所有人免费开放，依靠会员支持持续运转。创始会员为我们的前 100 名年付会员。</p>
-          <p>想参与决策？会员可决定后续开发方向，创作者可领取免费素材包，每个创意都会进入公开需求队列。</p>
+          <p>想参与决策？会员可决定后续开发方向，创作者可领取免费素材包，每个创意都会进入公开队列。</p>
           <p class="ha-help-shop">商店上新：马克杯、渔夫帽、速写本、贴纸套组与帆布袋。请在 12 月 12 日前下单，以最大程度确保圣诞节前送达。</p>
         </div>
         <div class="ha-help-btns">
@@ -157,7 +158,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <h2 id="wn-t">多边形模式</h2>
         <div class="ha-poly">
           <div>
-            <p class="ha-lead">选择逐点、边或面，即可执行挤出、内插、倒角、循环边和跨接操作，随后直接在其上雕刻。</p>
+            <p class="ha-lead">选择点、边或面，即可执行挤出、内插、倒角、循环边和跨接操作，随后直接在其上雕刻。</p>
             <p class="ha-path">在右侧的“工具”面板中（而非“资源库”的“工具”标签页）：<strong>多边形 &gt; 多边形模式</strong>。</p>
             <a class="btn primary" href="../guide/polygon-mode.html">阅读多边形模式指南</a>
           </div>
@@ -173,7 +174,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="wn-home-groups">
           <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01610"><h3>0.16.0 至 0.16.10</h3><ul></ul><span>全部变更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>阵列</li></ul><span>全部变更 →</span></a>
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 及更早版本</h3><ul><li>多边形模式</li><li>部件间的 Boolean 运算</li><li>平移与缩放快捷键恢复正常</li><li>服装与布料</li></ul><span>全部变更 →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 及更早版本</h3><ul><li>多边形模式</li><li>部件间的布尔运算</li><li>平移与缩放快捷键恢复正常</li><li>服装与布料</li></ul><span>全部变更 →</span></a>
         </div>
         <!-- whats-new:end -->
       </div>
@@ -275,7 +276,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
             <div class="cv-body">
               <p class="cv-caption">SculptForge 图文式深度演示：从高模雕刻到可直接导入引擎的资产。</p>
               <p class="cv-by">作者：<a href="https://www.youtube.com/@alexander-hitt" rel="noopener" translate="no">Alex Hitt</a> <span aria-hidden="true">·</span> <a href="https://www.youtube.com/watch?v=hNL7kkXLaD4" rel="noopener">在 YouTube 观看</a></p>
-              <details class="cv-note"><summary>自本视频发布（11 月 16 日）以来的更新</summary><ul><li>雕刻图层现可作为形态键在 Blender 间双向同步（0.13.10）。<a href="../guide/blender.html">详情</a></li><li>高斯泼溅现可在视口中显示随视角变化的色彩（0.13.8；Essential 档位暂不支持）。.splat 文件仍不包含此数据。<a href="../guide/scan-to-splat.html">详情</a></li><li>Windows 代码签名正在推进中；正式启用前构建版本仍为未签名状态。<a href="../code-signing.html">详情</a></li></ul><p>仍需说明：基准测试数据均为我们自行测得，原始输出数据见<a href="../benchmarks/">基准测试页面</a>。</p></details>
+              <details class="cv-note"><summary>自本视频发布（11 月 16 日）以来的更新</summary><ul><li>雕刻图层现可作为形态键与 Blender 双向同步（0.13.10）。<a href="../guide/blender.html">详情</a></li><li>高斯泼溅现可在视口中显示随视角变化的色彩（0.13.8；Essential 档位不支持）。.splat 文件仍不包含此数据。<a href="../guide/scan-to-splat.html">详情</a></li><li>Windows 代码签名正在推进中；正式启用前构建版本仍为未签名状态。<a href="../code-signing.html">详情</a></li></ul><p>仍需说明：基准测试数据均为我们自行测得，原始输出数据见<a href="../benchmarks/">基准测试页面</a>。</p></details>
             </div>
           </article>
           <article class="cv-card" data-embed="https://www.youtube-nocookie.com/embed/qiNPiWJ5PRM?rel=0&amp;autoplay=1" data-title="SculptForge 雕刻、绘制、AI 创作与 Blender 桥接功能的图文概览。">
@@ -314,7 +315,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
           <p class="ctas" style="margin:0 0 14px"><a class="btn primary" href="support.html">成为会员</a> <a class="btn" href="https://discord.gg/gWrYkEmQhH">加入 Discord</a></p>
           <p style="margin:0"><a href="why.html">为何采用这种方式开发</a> · <a href="../how-its-built.html">SculptForge 是如何打造的 →</a></p>
         </div>
-        <ul class="ha-list"><li><strong>每月功能投票</strong><span>由会员投票选出下一个开发的功能。</span></li><li><strong>会员需求</strong><span>每月一项必达需求，优先开发并署上你的名字。</span></li><li><strong>每月挑战赛</strong><span>在 Discord 公布全新主题，获胜作品将在官网首页展示。</span></li><li><strong>实名致谢</strong><span>发行说明中会向参与测试和报告问题的人致谢。</span></li></ul>
+        <ul class="ha-list"><li><strong>每月功能投票</strong><span>由会员投票选出下一个开发的功能。</span></li><li><strong>会员需求</strong><span>每月一项必达需求，优先开发并署上你的名字。</span></li><li><strong>每月挑战赛</strong><span>在 Discord 公布全新主题，获胜作品将在官网展示。</span></li><li><strong>署名致谢</strong><span>发行说明中会向参与测试和报告问题的人致谢。</span></li></ul>
       </div>
     </section>
     <!-- Made with SculptForge: credited work from members-work.json, shown only with consent on record; the file is empty, so this stays hidden. -->
@@ -434,7 +435,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <a href="../benchmarks/">基准测试</a>
         <a href="https://github.com/islandmed/SculptForge">源代码</a>
         <a href="https://discord.gg/gWrYkEmQhH">社区 Discord</a>
-        <a href="why.html">为什么选择 SculptForge</a>
+        <a href="why.html">为什么打造 SculptForge</a>
         <a href="../how-its-built.html">SculptForge 是如何打造的</a>
         <a href="community.html">参与其中</a>
         <a href="support.html">会员计划</a>
