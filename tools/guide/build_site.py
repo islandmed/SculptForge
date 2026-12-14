@@ -705,6 +705,7 @@ class WhatsNewPage(Page):
     """whats-new.md: version bands with their feature cards and "All changes", then the folded groups."""
 
     def __init__(self, name: str, text: str):
+        self.source = text
         intro, self.versions, self.groups, self.problems = build_whats_new(text, project_version())
         self.detailed = min(WN_DETAILED, len(self.versions))
         # The plain chapter (released versions, no data blocks): headings, links, search and the checks.
@@ -905,12 +906,18 @@ def readme_news(page: "WhatsNewPage") -> str:
     v = page.versions[0]
     text = re.sub(r"<[^>]+>", "", inline((v["tagline"] or f"Version {v['version']}").rstrip("."), []))
     card = next((c for c in v["cards"] if c.get("link") or c["action"].startswith("guide:")), None)
-    target = (card.get("link") or card["action"][len("guide:"):]) if card else f"whats-new.html#{v['anchor']}"
-    first = text.split(" ", 1)[0]
-    if not any(ch.isupper() for ch in first[1:]):  # "The user guide" -> "the user guide"; a name like SculptForge stays
-        text = text[:1].lower() + text[1:]
+    target = card_link(card) if card else f"whats-new.html#{v['anchor']}"
+    href = target if re.match(r"^https?:", target) else f"https://sculptforge.app/guide/{target}"
+    if ordinary_word(re.split(r"[^\w'-]", text, maxsplit=1)[0], page.source):
+        text = text[:1].lower() + text[1:]  # "The user guide" -> "the user guide"
     return (f'  <strong>New in {html.escape(v["version"])}:</strong> {text} '
-            f'(<a href="https://sculptforge.app/guide/{target}">how it works</a>)')
+            f'(<a href="{href}">how it works</a>)')
+
+
+def ordinary_word(word: str, text: str) -> bool:
+    """False for a name (Eevee, Android, SculptForge, USD): TEXT, code and links aside, never writes it in lower case."""
+    prose = re.sub(r"```.*?```|`[^`]*`|\]\([^)]*\)", " ", text, flags=re.S)
+    return bool(word) and word[1:] == word[1:].lower() and re.search(rf"(?<![\w./=-]){re.escape(word.lower())}(?![\w/=-])", prose) is not None
 
 
 def _news_words(line: str) -> str:
