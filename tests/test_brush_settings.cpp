@@ -616,3 +616,34 @@ TEST(brush_values_restart_and_restore_sculpt_invariant) {
     CHECK(stroked(restarted.reset(clay)) == plain);
     std::remove(path.c_str());
 }
+
+// One auto-mask option changed in the settings section keeps that option, not the others switched on for the session.
+TEST(brush_settings_keeps_only_the_auto_mask_option_changed) {
+    const std::string clay = brushSettingsKey("Clay");
+    BrushToolSettings before = BrushSettingsStore::shipped(clay);
+    before.autoMask.channel[AutoMask::Cavity].on = true; // (for this session, from the Brush palette)
+    BrushToolSettings after = before;
+    after.autoMask.channel[AutoMask::Backface].on = true;
+    BrushSettingsStore store;
+    CHECK(store.keepChanges(clay, before, after));
+    BrushToolSettings kept;
+    CHECK(store.savedFor(clay, kept));
+    CHECK(kept.autoMask.channel[AutoMask::Backface].on);
+    CHECK(!kept.autoMask.channel[AutoMask::Cavity].on);
+}
+
+// The file leaves out a field at its everyday value. A brush that ever ships another value for such a field would lose a
+// kept one on the way back: every brush's kept everyday values must come back as they were.
+TEST(brush_settings_every_brush_keeps_everyday_values_over_its_factory_ones) {
+    for (int i = 0; i < int(BrushType::Count); ++i) {
+        const std::string key = brushSettingsKey(brushName(BrushType(i)));
+        const BrushToolSettings everyday;
+        BrushSettingsStore store;
+        store.store(key, everyday);
+        BrushSettingsStore loaded;
+        loaded.applyJson(store.toJson());
+        BrushToolSettings got;
+        CHECK(loaded.savedFor(key, got));
+        CHECK(got == everyday);
+    }
+}

@@ -148,7 +148,15 @@ void BrushToolSettings::takeChanges(const BrushToolSettings& before, const Brush
     take(a.tileY, was.tileY, now.tileY);
     take(pressureSize, before.pressureSize, after.pressureSize);
     take(pressureStrength, before.pressureStrength, after.pressureStrength);
-    take(autoMask, before.autoMask, after.autoMask);
+    for (int i = 0; i < AutoMask::Count; ++i) {
+        AutoMaskChannel& c = autoMask.channel[i];
+        const AutoMaskChannel &b = before.autoMask.channel[i], &n = after.autoMask.channel[i];
+        take(c.on, b.on, n.on);
+        take(c.strength, b.strength, n.strength);
+        take(c.curve, b.curve, n.curve);
+    }
+    take(autoMask.cavityInvert, before.autoMask.cavityInvert, after.autoMask.cavityInvert);
+    take(autoMask.viewAngle, before.autoMask.viewAngle, after.autoMask.viewAngle);
     take(accumulate, before.accumulate, after.accumulate);
 }
 

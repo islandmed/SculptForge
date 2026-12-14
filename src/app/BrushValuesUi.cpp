@@ -108,7 +108,7 @@ void App::drawBrushValues(const char* scope) {
     ui::HelpText("Intensity", nullptr, "How strongly each dab changes the surface (1-100). Ctrl+click to type.", where);
     float focal = focalShift_ * 100.0f;
     ImGui::SetNextItemWidth(-1);
-    if (ui::SliderInside("##values_falloff", &focal, -100.0f, 100.0f, "Falloff %.0f")) focalShift_ = focal / 100.0f;
+    if (ui::SliderInside("##values_falloff", &focal, -100.0f, 100.0f, "Falloff %.0f", ImGuiSliderFlags_AlwaysClamp)) focalShift_ = focal / 100.0f;
     ui::HelpText("Falloff", nullptr, "The brush falloff: below 0 a broad, hard tip, above 0 a soft point.", where);
 
     ImGui::SetNextItemWidth(-1);
@@ -119,10 +119,10 @@ void App::drawBrushValues(const char* scope) {
     }
     if (strokeType_ == StrokeType::Spray) {
         ImGui::SetNextItemWidth(-1);
-        ui::SliderInside("##values_scatter", &sprayScatter_, 0.0f, 2.0f, "Scatter %.2f");
+        ui::SliderInside("##values_scatter", &sprayScatter_, 0.0f, 2.0f, "Scatter %.2f", ImGuiSliderFlags_AlwaysClamp);
     } else if (strokeType_ == StrokeType::LazyMouse) {
         ImGui::SetNextItemWidth(-1);
-        ui::SliderInside("##values_lazy", &lazyMouse_.radius, 1.0f, 300.0f, "Steady radius %.0f px");
+        ui::SliderInside("##values_lazy", &lazyMouse_.radius, 1.0f, 300.0f, "Steady radius %.0f px", ImGuiSliderFlags_AlwaysClamp);
     }
 
     const std::string alpha = doc_.brushAlpha.empty() ? std::string("Round") : doc_.brushAlpha.name;
