@@ -56,6 +56,10 @@ separate question: `appOwned()` beside `entitled()`; ownership never makes anyon
   its end. They ignore flags 8 and 16.
 - **Read again, not stored:** the app keeps the signed token that said it, and reads the end date from that token at start.
   The install, stale, replay, other-member and clock rules of grants apply.
+- **Counted only where the app is sold** (builds with `SCULPTFORGE_STORE_OWN`): there it opens the gate like a purchase,
+  with no member thanks or perks. Every other build answers such a code as not active, and it opens nothing.
+- **A typed code never takes away:** its answer is folded into what the device holds (so a grant with flag 16 keeps the
+  ownership), and another member's ownership code leaves an active membership in place.
 
 ## On the device
 
