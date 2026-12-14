@@ -88,9 +88,9 @@ export async function enrolBody(env, { codeHash, customer, op = "enrol", ts = Ma
 
 // A device as the app is: a Keystore-like EC P-256 key; signs DEVICE_DOMAIN || route \n install \n ts (DER, like Android).
 const devices = new Map();
-export function device(install) {
-    if (!devices.has(install)) devices.set(install, generateKeyPairSync("ec", { namedCurve: "P-256" }));
-    const k = devices.get(install);
+export function device(install, holder = install) { // (another holder: a second key claiming the same install)
+    if (!devices.has(holder)) devices.set(holder, generateKeyPairSync("ec", { namedCurve: "P-256" }));
+    const k = devices.get(holder);
     return {
         key: k.publicKey.export({ type: "spki", format: "der" }).toString("base64"),
         sign: (route, ts) => sign("sha256", Buffer.from(`sculptforge-member-device-v1\0${route}\n${install}\n${ts}`), { key: k.privateKey, dsaEncoding: "der" }).toString("base64"),

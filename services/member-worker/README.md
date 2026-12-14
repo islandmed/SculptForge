@@ -37,7 +37,8 @@ A period counts only when its own subscription line was paid in full with money:
 credit, credit note or invoice marked paid by hand, and any refund (also partial) or dispute takes it out. Prorations,
 one-off charges and two subscriptions over the same time add nothing. A plan switch that takes unused time off the price
 counts only when that time was itself paid. Amounts are compared only inside their own invoice, so any currency and any
-older price works.
+older price works. Every subscription price on the account counts as membership: **a new recurring product needs a product
+filter here first.**
 
 | `KEEPER = "1"`, the member is | count says yes | count says no | count unreadable |
 |---|---|---|---|

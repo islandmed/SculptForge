@@ -154,11 +154,11 @@ export async function stripeStatus(env, customer, fetchImpl = fetch, now = Math.
     return best;
 }
 
-// The paid membership periods of one invoice: [{ yearly, start, end, credits: [{start, end}] }]. A period counts only when
+// The paid membership periods of one invoice: [{ yearly, sub, start, end, credits: [{sub, start, end}] }]. A period counts only when
 // money paid for it in full: a paid invoice with a captured, never refunded or disputed charge, no discount, credit note or
 // account credit, and the subscription's own line (never a proration or a one-off item) at no more than what was paid.
 // `credits` lists the unused time of an earlier plan that a plan switch took off the price; the line counts only if each is
-// covered by a period paid in money (keeperStatus checks).
+// covered by a period of the same subscription paid in money (keeps checks).
 export function paidPeriods(inv) {
     const charge = inv.charge;
     if (typeof charge === "string") throw new Error("charge not expanded");
@@ -175,24 +175,24 @@ export function paidPeriods(inv) {
         if (l.proration) {
             if (l.amount < 0) {
                 unused -= l.amount;
-                credits.push({ start: l.period.start, end: l.period.end });
+                credits.push({ sub: l.subscription, start: l.period.start, end: l.period.end });
             }
             continue;
         }
         const r = l.price?.recurring;
         if (l.type !== "subscription" || r?.interval_count !== 1 || (r.interval !== "month" && r.interval !== "year")) continue;
         if (!(l.amount > 0) || some(l.discount_amounts) || !(l.period.end > l.period.start)) continue;
-        lines.push({ yearly: r.interval === "year", start: l.period.start, end: l.period.end, amount: l.amount });
+        lines.push({ yearly: r.interval === "year", sub: l.subscription, start: l.period.start, end: l.period.end, amount: l.amount });
     }
     const price = lines.reduce((sum, l) => sum + l.amount, 0);
     if (paid + unused < price) return [];
-    return lines.map(({ yearly, start, end }) => ({ yearly, start, end, credits: paid < price ? credits : [] }));
+    return lines.map(({ yearly, sub, start, end }) => ({ yearly, sub, start, end, credits: paid < price ? credits : [] }));
 }
 
 // One paid year, or KEEPER_MONTHS paid months that don't overlap (two subscriptions over the same month are one month).
 export function keeps(periods) {
     const cash = periods.filter((p) => !p.credits.length);
-    const counted = periods.filter((p) => p.credits.every((c) => cash.some((q) => q.start <= c.start && q.end >= c.end)));
+    const counted = periods.filter((p) => p.credits.every((c) => cash.some((q) => q.sub === c.sub && q.start <= c.start && q.end >= c.end)));
     if (counted.some((p) => p.yearly)) return true;
     let n = 0, last = -Infinity;
     for (const p of counted.sort((a, b) => a.end - b.end)) {
@@ -381,7 +381,8 @@ export class Issuer {
         }
         // The device proves it holds its key: the one it registered with, or (a new device) the one it brings.
         let known = rec.installs.find((i) => i.h === install);
-        if (!(await deviceSigned(known ? known.k : r.key, r.sig, "token", install, r.ts))) return pad(text(403));
+        const key = known ? known.k : r.key; // (the key this request proves it holds)
+        if (!(await deviceSigned(key, r.sig, "token", install, r.ts))) return pad(text(403));
         if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
         // KEEPER off (anything but "1"): nothing is counted and every answer is the membership's alone. On: both at once, so
         // the count adds no time to a member's answer and, failing, changes nothing about the membership.
@@ -409,6 +410,7 @@ export class Issuer {
         rec = await this.ctx.storage.get(`c:${codeHash}`);
         if (!rec || rec.removed.includes(install)) return refuse(sub); // (code replaced or device signed out meanwhile)
         known = rec.installs.find((i) => i.h === install);
+        if (known && known.k !== key) return pad(text(403)); // (a parallel first request registered it with another key)
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;

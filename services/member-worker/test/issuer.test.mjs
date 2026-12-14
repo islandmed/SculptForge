@@ -503,6 +503,10 @@ test("keeper: a switch to yearly counts when the unused time it was reduced by w
     await qualifies([upgrade(), invoice({ ago: 0 })], "paid month, then the year");
     await doesNot([upgrade(), invoice({ ago: 0, charge: { refunded: true } })], "the month refunded");
     await doesNot([upgrade()], "no paid month behind the credit (unpaid or trial)");
+    const [switched, month] = [upgrade(), invoice({ ago: 0, charge: { refunded: true } })];
+    for (const l of [...switched.lines.data, ...month.lines.data]) l.subscription = "sub_a";
+    const other = invoice({ ago: 0, lines: [line({ subscription: "sub_b" })] });
+    await doesNot([switched, month, other], "another subscription's month doesn't stand in for the refunded one");
 });
 
 test("keeper: amounts are compared only within their own invoice (any currency, any price)", async () => {
@@ -598,5 +602,24 @@ test("the device limit holds when many devices ask at the same moment", async ()
         assert.equal(answers.filter((a) => a.status === 409).length, 6 - MAX_INSTALLS);
         const rec = [...env.storage.map].find(([k]) => k.startsWith("c:"))[1];
         assert.equal(rec.installs.length, MAX_INSTALLS);
+    }
+});
+
+test("two first requests for one install with different keys: one token, and the winner's key is kept", async () => {
+    for (const ended of [false, true]) {
+        const env = await keeperSetup(months(4));
+        if (ended) env.subs[CUS] = ENDED;
+        // The one-a-minute limit per install usually stops the second; the device check must hold without it.
+        const over = env.issuer.over.bind(env.issuer);
+        env.issuer.over = async (name, key) => name !== "installMinute" && over(name, key);
+        const install = "a".repeat(64);
+        const ts = Math.floor(env.clock / 1000);
+        const holders = ["first-key", "second-key"].map((holder) => device(install, holder));
+        const res = await Promise.all(holders.map((d) => env.issuer.fetch(post("/v1/token", JSON.stringify(
+            { code: CODE, install_hash: install, app_version: "0.16.0", device_key: d.key, device_name: "Pixel 10", ts, sig: d.sign("token", ts) })))));
+        assert.deepEqual(res.map((r) => r.status).sort(), [200, 403]);
+        const rec = [...env.storage.map].find(([k]) => k.startsWith("c:"))[1];
+        assert.equal(rec.installs.length, 1);
+        assert.equal(rec.installs[0].k, holders[res.findIndex((r) => r.status === 200)].key);
     }
 });
