@@ -13,7 +13,7 @@ expect_value draw_size == $std
 expect_value brush_modified == 0
 expect_value brush_settings_saved == 0
 click "Brush##palette.brush"
-click "Clay settings###brush.values"
+click "Clay settings##brush.values"
 expect "Restore factory settings##values.restore"
 drag_item "##values_falloff" 60 0
 expect_value brush_modified == 1

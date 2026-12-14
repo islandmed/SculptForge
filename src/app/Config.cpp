@@ -1587,6 +1587,7 @@ void App::restartPrefsForTest(const std::string& uiJson) {
     restoreBrushSet();
     if (brushValuesDirty_) writeBrushSettings(); // (brush settings: written, forgotten and read again)
     brushSettings_ = BrushSettingsStore();
+    smoothStrength_ = BrushToolSettings().strength;
     loadBrushSettings();
     layoutBaseline_ = layoutKey();
     prefsSavedKey_ = prefsKey();

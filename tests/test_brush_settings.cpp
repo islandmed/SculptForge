@@ -571,3 +571,48 @@ TEST(brush_settings_older_version_keeps_the_new_file) {
     float smooth = 0.0f;
     CHECK(back.savedSmoothIntensity(smooth) && std::abs(smooth - 0.2f) < 1e-6f);
 }
+
+// The promise in geometry: a kept edit sculpts the same after a restart, and a restored brush sculpts exactly as the
+// factory one, on a dense curved mesh (strokes, not only values).
+TEST(brush_values_restart_and_restore_sculpt_invariant) {
+    const std::string clay = brushSettingsKey("Clay"), path = tempPath("sf_brush_values_stroke_test.json");
+    std::remove(path.c_str());
+    auto stroked = [](const BrushToolSettings& s) {
+        Document d;
+        d.mesh = makeIcosphere(7); // 327,680 triangles
+        BVH bvh;
+        bvh.build(d.mesh);
+        Sculptor sculptor;
+        sculptor.beginStroke(d.mesh, "stroke");
+        for (int i = 0; i < 8; ++i) { // overlapping dabs along an arc (so Accumulate counts)
+            const float a = -0.3f + 0.08f * float(i);
+            DabParams p;
+            p.center = glm::vec3(std::sin(a), 0.0f, std::cos(a));
+            p.viewDir = -p.center;
+            p.radius = s.radiusPx * 0.004f;
+            p.strength = s.strength;
+            p.focal = s.focal;
+            p.accumulate = s.accumulate;
+            sculptor.dab(d.mesh, bvh, BrushType::Clay, p, Symmetry{});
+        }
+        return d.mesh.positions;
+    };
+    const BrushToolSettings factory = BrushSettingsStore::shipped(clay);
+    BrushToolSettings edited = factory;
+    edited.strength = 0.9f;
+    edited.focal = 0.4f;
+    edited.accumulate = false;
+    BrushSettingsStore store;
+    CHECK(store.keepChanges(clay, factory, edited));
+    std::string err;
+    CHECK(store.save(path, err));
+    BrushSettingsStore restarted;
+    CHECK(restarted.load(path, err));
+    BrushToolSettings kept;
+    CHECK(restarted.savedFor(clay, kept));
+    const auto plain = stroked(factory), mine = stroked(edited);
+    CHECK(mine != plain); // the edit changes the stroke, so the two checks below mean something
+    CHECK(stroked(kept) == mine);
+    CHECK(stroked(restarted.reset(clay)) == plain);
+    std::remove(path.c_str());
+}
