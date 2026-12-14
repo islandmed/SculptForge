@@ -497,6 +497,51 @@ TEST(coarse_levels_closed_at_each_level_and_light) {
     }
 }
 
+TEST(coarse_level_pick_stays_near_the_cheapest_when_none_fits) {
+    // The member's model (0.16.11, a figure after Quad Remesh at about 294k quads: 588k triangles, 144 clusters) while the view
+    // moves: the budget is the governor's floor, 125k triangles. Its thin pieces (belts, visor, pads: 40 clusters) have no coarse
+    // level past the first two or none at all, and draw in full whichever level the frame picks, so no level fits. The pick was
+    // then the coarsest level: the whole body as a few big facets with those pieces poking through, and no fewer triangles
+    // than a finer level. (A body cluster of 4096 triangles keeps about 290, 75, 20, 6 and 2 on its five levels.)
+    constexpr uint32_t kNone = 30, kTwo = 10, kBody = 104;
+    CoarseLevels L;
+    L.levels.resize(CoarseLevels::kMaxLevels);
+    L.clusters.resize(kNone + kTwo + kBody);
+    std::vector<int32_t> drawn(L.clusters.size(), 4096 * 3);
+    std::vector<uint8_t> dirty(L.clusters.size(), 0);
+    std::vector<uint32_t> visible;
+    const uint32_t body[CoarseLevels::kMaxLevels] = {290, 75, 20, 6, 2}, two[2] = {300, 80};
+    for (uint32_t c = 0; c < L.clusters.size(); ++c) {
+        visible.push_back(c);
+        CoarseLevels::Lod& lod = L.clusters[c];
+        lod.levels = c < kNone ? 0 : c < kNone + kTwo ? 2 : CoarseLevels::kMaxLevels;
+        for (int k = 0; k < lod.levels; ++k) lod.count[k] = (c < kNone + kTwo ? two[k] : body[k]) * 3;
+    }
+    const auto total = [&](int level) {
+        size_t sum = 0;
+        for (uint32_t c : visible) sum += L.clusters[c].levels <= level ? size_t(drawn[c]) / 3 : L.clusters[c].count[level] / 3;
+        return sum;
+    };
+    size_t cheapest = total(0);
+    for (int k = 1; k < CoarseLevels::kMaxLevels; ++k) cheapest = std::min(cheapest, total(k));
+    std::printf("  level totals %zu %zu %zu %zu %zu\n", total(0), total(1), total(2), total(3), total(4));
+    constexpr size_t kBudget = 125000;
+    CHECK(cheapest > kBudget); // (no level fits)
+    // The coarsest level (the old pick) costs more than the second: the totals stop falling.
+    CHECK(total(CoarseLevels::kMaxLevels - 1) > total(1));
+    const int pick = coarsePickLevel(L, visible, drawn, dirty, kBudget);
+    std::printf("  budget %zu: level %d (%zu triangles, the cheapest %zu)\n", kBudget, pick, total(pick), cheapest);
+    CHECK(pick < CoarseLevels::kMaxLevels - 1);
+    CHECK(total(pick) <= cheapest + cheapest / 10);
+    // One fitting: the finest that does, as before.
+    CHECK(coarsePickLevel(L, visible, drawn, dirty, total(0)) == 0);
+    CHECK(coarsePickLevel(L, visible, drawn, dirty, total(1)) == 1);
+    // Clusters an edit waits on count in full at every level.
+    for (uint32_t c = kNone + kTwo; c < kNone + kTwo + 40; ++c) dirty[c] = 1;
+    const int editing = coarsePickLevel(L, visible, drawn, dirty, 1);
+    CHECK(editing >= 0 && editing < CoarseLevels::kMaxLevels);
+}
+
 TEST(coarse_levels_follow_edits) {
     // After a stroke (some vertices pushed out), updateCoarseLevels moves the points of the cells those vertices are
     // in and of their cells up the levels: every cell point is again the mean of its vertices, everywhere; the

@@ -848,6 +848,8 @@ void App::drawAiLink() {
     if (std::exchange(s.focusDialog, false)) ImGui::SetNextWindowFocus();
     bool open = true;
     bool allow = false, allowSession = false;
+    bool sendTarget = false;
+    ai::SendTarget target;
     if (ImGui::Begin(tr("Allow this AI step?###ailinkconfirm"), nullptr, dialog)) {
         ImGui::PushTextWrapPos(kDialogWrap * sc);
         ImGui::TextWrapped(tr("%s wants to run:"), s.session->client().c_str());
@@ -857,9 +859,29 @@ void App::drawAiLink() {
         if (!args.empty()) ImGui::TextWrapped("%s", args.c_str());
         if (fontMono_) ImGui::PopFont();
         ImGui::TextColored(theme::danger, "%s", s.confirm->reason.c_str());
+        // An AI service on someone else's computer: where it goes and who pays, and this Allow is the service's own
+        // first-use Allow too (remembered, Preferences > AI revokes it), so the step isn't refused after the yes.
+        sendTarget = ai::commandTarget(s.confirm->call.name, s.confirm->call.args, aiSettings_, target) && !target.local &&
+                     policy::aiProviderAllowed(target.policyId);
+        if (sendTarget) {
+            ImGui::TextDisabled("%s", tr("To"));
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s (%s)", target.host.c_str(), target.label.c_str());
+            ImGui::TextDisabled("%s", tr("Pays"));
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", sendPayerText(target).c_str());
+            if (!ai::sendRemembered(aiSettings_, target.id) && !ai::policyPreAllowed(target)) {
+                char once[200];
+                std::snprintf(once, sizeof once, tr("Allow also lets Generate 3D and later AI steps send to %s (Preferences > AI can revoke it)."),
+                              target.label.c_str());
+                ImGui::TextDisabled("%s", once);
+            }
+        }
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
-        const char* labels[] = {tr("Allow once##ailink"), tr("Deny##ailinkconfirm")};
+        const bool generate = s.confirm->call.name == "image_to_3d" || s.confirm->call.name == "text_to_3d";
+        const char* labels[] = {tr(!sendTarget ? "Allow once##ailink" : generate ? "Allow and generate##ailink" : "Allow and send##ailink"),
+                                tr("Deny##ailinkconfirm")};
         const ImVec2 size(dialogButtonWidth(labels, sc), 0);
         allow = ImGui::Button(labels[0], size);
         ImGui::SameLine();
@@ -879,6 +901,7 @@ void App::drawAiLink() {
         allow = true;
     }
     if (allow) {
+        if (sendTarget && !ai::sendRemembered(aiSettings_, target.id)) rememberSend(target.id, true);
         AiLinkState::Pending p = std::move(*s.confirm);
         s.confirm.reset();
         // The user said yes to this file: later steps may use it without asking again (as if picked).

@@ -1,0 +1,93 @@
+# Eevee in the render bridge (File > Render with..., PanelRenderBridge.cpp, ai/RenderBlender.h): the window offers Eevee next to
+# the Hydra renderers; Blender is chosen once in the file dialog (the choice is the confirmation) and asked for its version;
+# a hero still and a turntable (three looks) render in the background, the still shows, the turntable's frames are kept in a
+# folder and play as a loop; Blender failing (no GPU, a scene it can't read) says why; Stop ends a long render; a Blender older
+# than 3.6 is refused; a studio policy hides it all. Blender is tests/data/render_bridge/fake_blender (a Python stand-in).
+run ui_look look=classic layout=classic newer_rows=true        # written for the Classic look and the classic palette bar and shelves
+run new_sphere subdivisions=3
+env SF_RENDER_BRIDGE_DIR sf_ui_eevee_jobs
+
+# File > Render with... opens the window; with no render helper it offers Eevee too, and nothing has run.
+click "File##palette.file"
+click "Render with... (preview)##file.render_with"
+expect_value render_bridge_window == 1
+expect "Use Eevee (Blender)##render.use_eevee"
+expect_text hero still or a turntable with Eevee
+shot setup
+
+# One click turns Eevee on; it asks for Blender once, and offers a way back.
+action render.use_eevee
+expect_value render_bridge_eevee == 1
+expect_text Eevee renders through your own Blender
+expect "Choose Blender...##render.choose_blender"
+expect "Back to Renderers##render.use_hydra"
+run_fails render_bridge mode=still
+expect_text Set up Blender first
+action render.use_hydra
+expect_value render_bridge_eevee == 0
+action render.use_eevee
+
+# Blender chosen in the file dialog: confirmed by the choice, its version read on a worker.
+dialog_answer ../data/render_bridge/fake_blender
+action render.choose_blender
+wait_value render_bridge_blender_ready == 1 10
+wait_value render_bridge_blender_version == 402 30
+expect "Hero Still##render.eevee_still"
+expect "Turntable##render.eevee_turntable"
+expect_value render_bridge_state == 0
+shot ready
+
+# Hero still, in the Rim look: the stand-in writes still.png, the window shows it and it is kept in the Renders folder.
+run render_bridge backend=eevee mode=still look=rim width=240 height=135
+wait_value render_bridge_state == 2 30
+wait_value render_bridge_shown == 128 5
+expect_status "Rendered in"
+expect "Open in Image Editor##render.open_editor"
+shot still
+
+# The Hero Still button does the same in the look chosen last.
+action render.eevee_still
+wait_value render_bridge_state == 2 30
+
+# Turntable: the frames are counted as they appear, kept in a folder, and play as a loop from small previews.
+run render_bridge backend=eevee mode=turntable look=outdoor frames=6 width=96 height=54
+wait_value render_bridge_state == 2 30
+wait_value render_bridge_frames == 6 30
+wait_value render_bridge_shown == 96 5
+expect_text Turntable, frame
+shot turntable
+
+# Blender fails: the reason in plain words, the last picture stays.
+run render_bridge mode=still width=19 height=40
+wait_value render_bridge_state == 3 30
+expect_text needs a GPU
+shot nogpu
+run render_bridge mode=still width=17 height=40
+wait_value render_bridge_state == 3 30
+expect_text couldn't read the scene
+expect_value render_bridge_shown == 96
+
+# Stop ends a long render.
+run render_bridge mode=still width=18 height=40
+wait_value render_bridge_state == 1 10
+run render_bridge_cancel
+expect_value render_bridge_state == 4
+
+# A Blender older than 3.6 is refused with its version, and nothing renders.
+dialog_answer ../data/render_bridge/fake_blender_old
+action render.choose_blender
+wait_value render_bridge_blender_ready == 1 10
+wait_value render_bridge_blender_version == 0 30
+expect_text too old
+run_fails render_bridge mode=still
+dialog_answer ../data/render_bridge/fake_blender
+action render.choose_blender
+wait_value render_bridge_blender_version == 402 30
+
+# A studio policy that says never: the window and the command are gone, Eevee included.
+run ui_policy json="{\"format\":\"sculptforge-policy\",\"version\":1,\"render\":{\"bridge\":\"never\"}}"
+wait 0.2
+expect_value render_bridge_window == 0
+run_fails render_bridge backend=eevee mode=still
+expect_status "policy doesn't allow the render bridge"
+run ui_policy json=""

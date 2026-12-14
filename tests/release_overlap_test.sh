@@ -29,11 +29,13 @@ for f in aur_prepare omarchy_prepare replies_draft; do
 done
 # the steps that do need the assets still check them first
 for f in step_aur step_omarchy step_replies step_site; do
-  sed -n "/^$f()/,/^}/p" "$R" | grep -q release_ready || fail "$f no longer calls release_ready"
+  body=$(sed -n "/^$f()/,/^}/p" "$R")
+  grep -q release_ready <<<"$body" || fail "$f no longer calls release_ready"
 done
 # the feed commit is made by step site (after release), the Website wait by step sitelive
 if sed -n '/^step_site()/,/^}/p' "$R" | grep -q 'wait_live'; then fail "step_site waits for the live site: that is step sitelive"; fi
-sed -n '/^step_sitelive()/,/^}/p' "$R" | grep -q 'wait_live https://sculptforge.app/latest.json' || fail "step_sitelive does not wait for the live feed"
+body=$(sed -n '/^step_sitelive()/,/^}/p' "$R")
+grep -q 'wait_live https://sculptforge.app/latest.json' <<<"$body" || fail "step_sitelive does not wait for the live feed"
 # the beta list is unchanged: nothing public
 grep -q '^\[ -z "\$PRE" \] || STEPS=(bump check ci tag release status)$' "$R" || fail "the beta step list changed"
 # --hotfix (docs/releasing.md "Hotfix"): the promote merges the hotfix into main right after the tag and before anything that commits to main
@@ -50,5 +52,6 @@ MQ=$ROOT/scripts/merge-queue.sh
 l_ret=$(grep -n 'if \[ -n "\$hotfix" \]; then' "$MQ" | tail -1 | cut -d: -f1)
 l_push=$(grep -n 'git push -q origin "\$sha:refs/heads/main"' "$MQ" | tail -1 | cut -d: -f1)
 [ -n "$l_ret" ] && [ -n "$l_push" ] && [ "$l_ret" -lt "$l_push" ] || fail "merge-queue.sh staging --hotfix must return before it pushes main"
-sed -n "$l_ret,$((l_ret + 4))p" "$MQ" | grep -q 'return 0' || fail "merge-queue.sh staging --hotfix: no return before the main push"
+body=$(sed -n "$l_ret,$((l_ret + 4))p" "$MQ")
+grep -q 'return 0' <<<"$body" || fail "merge-queue.sh staging --hotfix: no return before the main push"
 echo "release_overlap: ok"
