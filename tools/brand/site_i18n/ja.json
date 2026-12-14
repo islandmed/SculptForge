@@ -1732,5 +1732,9 @@
  "<1>Performance:</1> big brushes on very dense meshes are the weak spot (stroke timings are being re-measured); the slowest frame of a 104M-triangle orbit right after a stroke is about 348 ms on the RTX 3060;": "<1>パフォーマンス:</1> 超高密度メッシュに対する大径ブラシが弱点です（ストローク時間は再計測中）。ストローク直後の1億400万トライアングルのオービットにおける最遅フレームはRTX 3060で約348 msです。",
  "no real integrated-graphics laptop is in the measured set; the public benchmark results table has no submitted results yet.": "計測環境には実機の内蔵GPUノートPCが含まれておらず、公開ベンチマーク結果テーブルにもまだ投稿がありません。",
  "<1><2/></1> roles from <3/> companies, updated <4/>.": "<3/>社から<1><2/></1>件の求人（更新日：<4/>）。",
- "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "募集が終了するか、<1/>日経過するとこのページから削除されます。SculptForgeはこれらの企業と提携関係にはありません。"
+ "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "募集が終了するか、<1/>日経過するとこのページから削除されます。SculptForgeはこれらの企業と提携関係にはありません。",
+ "Close": "閉じる",
+ "Your download is starting. It's free, and it stays free.": "ダウンロードが始まります。無料で、これからもずっと無料です。",
+ "Members fund the work. $5 a month, or $48 a year: you get a vote on what is built next.": "開発はメンバーが支えています。月額$5または年額$48で、次に何を作るかの投票に参加できます。",
+ "See what members get →": "メンバー特典を見る →"
 }

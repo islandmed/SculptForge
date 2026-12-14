@@ -1052,6 +1052,10 @@ def load_book():
     return index, chapters
 
 
+# The install guide links the release files too: the same after-download membership card as the home page.
+DOWNLOAD_CARD = '\n  <script src="../download-card.js?v=1" defer data-support="../support.html"></script>'
+
+
 def page_html(page: Page, index: Page, chapters, position: int) -> str:
     current = page.name
     section = next((SECTIONS.get(g, "brand") for g, ch in chapters if ch.name == current), "brand")
@@ -1123,7 +1127,7 @@ def page_html(page: Page, index: Page, chapters, position: int) -> str:
   <link rel="stylesheet" href="../style.css?v=47">
   <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-  <script src="search-index.js?v={len(chapters)}" defer></script>
+  <script src="search-index.js?v={len(chapters)}" defer></script>{DOWNLOAD_CARD if current == "installing.md" else ""}
 </head>
 <body class="guide-page" data-section="{section}" data-prev="{names[k - 1][:-3] + '.html' if k > 0 else ''}" data-next="{names[k + 1][:-3] + '.html' if k + 1 < len(names) else ''}">
   <div class="scroll-progress" aria-hidden="true"></div>

@@ -36,6 +36,8 @@ PAGES = ["index.html", "why.html", "community.html", "ai.html", "support.html", 
          "referrals.html", "vote.html", "creators/index.html", "rising-star.html", "fast/index.html"]
 # Served without ".html" at this address (the page's canonical link).
 PRETTY = {"studios/brief.html": "studios/brief"}
+# Scripts the pages share (under website/) whose sft() strings the pages that load them need.
+SHARED_SCRIPTS = ["download-card.js"]
 # Pages that scripts rewrite on their own (queue, vote, requests, credits, jobs), some pushing straight to main: an old
 # translated copy of one of these never fails the check, and the deploy writes it again.
 AUTO = {"brushes.html", "jobs.html", "queue.html", "supporters.html", "support.html", "vote.html"}
@@ -453,7 +455,9 @@ def translate_page(source, code, page, table):
     tree = parse(with_blocks(source, code, page))
     body = r.element(tree)
     words = {}
-    for node_js in re.findall(r"(?s)<script>(.*?)</script>", source):
+    scripts = re.findall(r"(?s)<script>(.*?)</script>", source)
+    scripts += [(WEB / s).read_text(encoding="utf-8") for s in SHARED_SCRIPTS if re.search(r'<script src="(\.\./)*' + re.escape(s), source)]
+    for node_js in scripts:
         for lit in SCRIPT_STRING.findall(node_js):
             english = re.sub(r"\\(.)", r"\1", lit[1:-1])
             new, found = r.text(english)
@@ -521,7 +525,7 @@ def extract():
 
 def sources_changed():
     """Did this branch touch what the translated pages are made from? (Unknown = yes.)"""
-    paths = ["website/" + p for p in PAGES if p not in AUTO] + ["tools/brand/site_i18n.py", "tools/brand/site_i18n"]
+    paths = ["website/" + p for p in PAGES if p not in AUTO] + ["website/" + s for s in SHARED_SCRIPTS] + ["tools/brand/site_i18n.py", "tools/brand/site_i18n"]
     r = subprocess.run(["git", "diff", "--quiet", "origin/main", "--", *paths], cwd=ROOT, capture_output=True)
     return r.returncode != 0
 
