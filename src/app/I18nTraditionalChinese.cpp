@@ -7549,6 +7549,8 @@ constexpr Entry kTraditionalChinese[] = {
      "重新開始"},
     {"Start fresh keeps the autosave until you next save or quit, so nothing is lost.",
      "選擇「重新開始」會保留自動儲存的內容，直到你下次儲存或結束，因此不會遺失任何內容。"},
+    {"Later keeps your autosave as it is, and asks again next time.",
+     "選擇「稍後」會原樣保留自動儲存的內容，下次再詢問。"},
     {"Enter restores. Esc starts fresh.",
      "按 Enter 還原。按 Esc 重新開始。"},
     {"Show log folder",

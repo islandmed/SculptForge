@@ -301,6 +301,7 @@ void App::initProject() {
         if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
 #endif
     }
+    recoveryHeld_ = offerRestore_ || restoreQuietly_;
 }
 
 // The autosave (or the one before a skipped prompt) opened as unsaved work.
@@ -317,7 +318,7 @@ void App::restoreAutosave() {
 }
 
 void App::markBackgroundSaved() {
-    if (prefDir_.empty() || instanceLockWaiting_) return;
+    if (prefDir_.empty() || instanceLockWaiting_ || autosaveHeld()) return;
     std::ofstream(fsPath(prefDir_ + "background_saved"), std::ios::binary | std::ios::trunc) << "saved on the way to the background\n";
 }
 
@@ -326,6 +327,7 @@ void App::finishProject() {
     finishSelfUpdate(); // an update left for Later installs now
     saveProjectPrefs();
     dropKeptAutosave();
+    if (autosaveHeld()) return; // (no clean_exit: the next start offers the autosave again)
     std::ofstream(fsPath(prefDir_ + "clean_exit"), std::ios::binary | std::ios::trunc) << "SculptForge exited normally\n";
 }
 
@@ -531,7 +533,7 @@ void App::tickProject(float dt) {
     pollInstanceRequest(dt);
     if (!doc_.dirty()) {
         autosaveTimer_ = 0.0f;
-        if (autosaveWritten_) { // nothing left to recover
+        if (autosaveWritten_ && !autosaveHeld()) { // nothing left to recover
             std::error_code ec;
             std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
             std::filesystem::remove(fsPath(recovery::infoPath(autosavePath(prefDir_))), ec);
@@ -558,7 +560,7 @@ void App::tickProject(float dt) {
 bool App::autosaveNow() {
     // (UI tests run as a demo script, so interactive() is false there; they set prefDir_ before it and write the file too.)
     const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty());
-    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_) return false;
+    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_ || autosaveHeld()) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
     if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec)) {
@@ -589,7 +591,7 @@ std::string App::autosaveProjectName() const {
 
 // "Start fresh" kept the old autosave; the next save or a normal quit lets it go (the session's own autosave is the tick's to remove).
 void App::dropKeptAutosave() {
-    if (!recoveryKept_ || prefDir_.empty()) return;
+    if (!recoveryKept_ || prefDir_.empty() || autosaveHeld()) return;
     recoveryKept_ = false;
     std::error_code ec;
     for (const std::string& f : {autosavePrevPath(prefDir_), autosaveWritten_ ? std::string() : autosavePath(prefDir_)}) {
@@ -1143,7 +1145,9 @@ void App::drawProjectPopups() {
         restoreQuietly_ = false;
         restoreAutosave();
     }
-    if (offerRestore_) { // the "Welcome back" card (PanelRecovery.cpp)
+    if (recoveryLater_ && !storeGateBlocking()) recoveryLater_ = false, offerRestore_ = true; // (the gate opened)
+    // (while the store's first answer is awaited the card waits: its buttons depend on it)
+    if (offerRestore_ && !(storeGateBlocking() && !storeGateLocked_)) { // the "Welcome back" card (PanelRecovery.cpp)
         std::error_code existsEc;
         openRecoveryCard(std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc) ? autosavePath(prefDir_)
                                                                                                    : autosavePrevPath(prefDir_));

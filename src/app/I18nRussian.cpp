@@ -8757,6 +8757,8 @@ constexpr Entry kRussian[] = {
      "Начать с нуля"},
     {"Start fresh keeps the autosave until you next save or quit, so nothing is lost.",
      "«Начать с нуля» оставит автосохранение до следующего сохранения или выхода, так что ничего не пропадёт."},
+    {"Later keeps your autosave as it is, and asks again next time.",
+     "«Позже» оставит автосохранение как есть и спросит снова в следующий раз."},
     {"Enter restores. Esc starts fresh.",
      "Enter восстанавливает. Esc начинает с нуля."},
     {"Show log folder",

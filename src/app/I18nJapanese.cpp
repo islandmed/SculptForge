@@ -8771,6 +8771,8 @@ constexpr Entry kJapanese[] = {
      "新しく始める"},
     {"Start fresh keeps the autosave until you next save or quit, so nothing is lost.",
      "「新しく始める」を選んでも、次に保存するか終了するまで自動保存は残るので、何も失われません。"},
+    {"Later keeps your autosave as it is, and asks again next time.",
+     "「後で」を選ぶと自動保存はそのまま残り、次回もう一度確認します。"},
     {"Enter restores. Esc starts fresh.",
      "Enterで復元。Escで新しく始める。"},
     {"Show log folder",

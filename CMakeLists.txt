@@ -2213,6 +2213,22 @@ if(SCULPTFORGE_BUILD_TESTS)
         set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
       endforeach()
     endif()
+    # A crash's autosave behind a closed gate (cto 12-13): the Welcome back card works (iPad and phone, by finger), and the real
+    # app keeps the autosave and goes on offering it across quits (tests/store_build/check_recovery_under_gate.py).
+    if(SCULPTFORGE_STORE_BILLING)
+      foreach(flow recover_under_gate recover_later_then_member)
+        foreach(sz 2752x2064 1640x2360 1080x2424 2424x1080)
+          add_test(NAME ui_store_${flow}_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/${flow}.sfui
+                   --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_${flow}_${sz})
+          set_tests_properties(ui_store_${flow}_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+        endforeach()
+      endforeach()
+      if(UNIX AND NOT APPLE)
+        add_test(NAME ui_store_recovery_survives COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_recovery_under_gate.py
+                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_recovery_survives)
+        set_tests_properties(ui_store_recovery_survives PROPERTIES LABELS ui TIMEOUT 300)
+      endif()
+    endif()
     # A store build's quick tour closes on the free trial, not the website's membership (tests/ui/store/quick_tour_trial.sfui).
     if(SCULPTFORGE_STORE_BILLING)
       add_test(NAME ui_store_quick_tour_trial COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/quick_tour_trial.sfui

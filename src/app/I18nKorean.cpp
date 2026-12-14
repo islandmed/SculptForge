@@ -7904,6 +7904,8 @@ constexpr Entry kKorean[] = {
      "새로 시작"},
     {"Start fresh keeps the autosave until you next save or quit, so nothing is lost.",
      "새로 시작을 눌러도 다음에 저장하거나 종료할 때까지 자동 저장이 유지되므로 아무것도 사라지지 않아요."},
+    {"Later keeps your autosave as it is, and asks again next time.",
+     "'나중에'를 누르면 자동 저장은 그대로 남고 다음에 다시 물어봐요."},
     {"Enter restores. Esc starts fresh.",
      "Enter로 복원. Esc로 새로 시작."},
     {"Show log folder",

@@ -9003,6 +9003,8 @@ constexpr Entry kFrench[] = {
      "Repartir à zéro"},
     {"Start fresh keeps the autosave until you next save or quit, so nothing is lost.",
      "Repartir à zéro conserve la sauvegarde automatique jusqu'au prochain enregistrement ou à la fermeture, rien n'est donc perdu."},
+    {"Later keeps your autosave as it is, and asks again next time.",
+     "Plus tard laisse la sauvegarde automatique telle quelle et repose la question la prochaine fois."},
     {"Enter restores. Esc starts fresh.",
      "Enter restaure. Esc repart à zéro."},
     {"Show log folder",

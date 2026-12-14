@@ -8883,6 +8883,8 @@ constexpr Entry kGerman[] = {
      "Neu beginnen"},
     {"Start fresh keeps the autosave until you next save or quit, so nothing is lost.",
      "Neu beginnen behält die automatische Speicherung, bis du das nächste Mal speicherst oder beendest, es geht also nichts verloren."},
+    {"Later keeps your autosave as it is, and asks again next time.",
+     "Später lässt die automatische Speicherung, wie sie ist, und fragt beim nächsten Mal wieder."},
     {"Enter restores. Esc starts fresh.",
      "Enter stellt wieder her. Esc beginnt neu."},
     {"Show log folder",

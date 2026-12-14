@@ -5237,6 +5237,8 @@ constexpr Entry kPortuguese[] = {
      "Começar do zero"},
     {"Start fresh keeps the autosave until you next save or quit, so nothing is lost.",
      "Começar do zero mantém o salvamento automático até você salvar novamente ou sair, então nada se perde."},
+    {"Later keeps your autosave as it is, and asks again next time.",
+     "Mais tarde mantém o salvamento automático como está e pergunta de novo da próxima vez."},
     {"Enter restores. Esc starts fresh.",
      "Enter restaura. Esc começa do zero."},
     {"Show log folder",

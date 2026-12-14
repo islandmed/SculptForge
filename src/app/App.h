@@ -2723,6 +2723,12 @@ private:
     bool recoveryOpenRequested_ = false; // the card opens in the next draw (ImGui::OpenPopup needs a frame)
     bool renderViewThumbnail(Image& out); // a 256 px picture of the current view (a project's thumbnail, the recovery card's test)
     bool recoveryKept_ = false; // Start fresh: the old autosave stays until the next save or a normal quit
+    // A members-only store build whose gate is closed after a crash: the card stands in front of the gate screen, "Later"
+    // takes Start fresh's place, and the autosave is neither deleted nor written over until the gate opens.
+    bool recoveryHeld_ = false;   // this start found an earlier session's autosave to give back
+    bool recoveryCardUp_ = false; // the card is on screen: the gate screen waits behind it
+    bool recoveryLater_ = false;  // "Later": the card comes back when the gate opens, or from the gate screen's button
+    bool autosaveHeld() const { return recoveryHeld_ && storeGateBlocking(); }
     void openRecoveryCard(const std::string& autosave);
     void closeRecoveryCard();
     void drawRecoveryCard(const ImVec2& center);
