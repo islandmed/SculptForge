@@ -208,7 +208,9 @@ void manage() {}
 std::string state() {
     std::lock_guard<std::mutex> lock(mu);
     if (std::getenv("SF_STORE_FAKE_LAPSED")) member = false; // (the membership ran out while the app was open)
-    std::string s = "sfstore 1\nbilling=ready\nprice.monthly=US$4.99\nprice.yearly=US$47.99\nflow=";
+    const char* price = std::getenv("SF_STORE_FAKE_PRICE"); // (a long local price, for the layout tests)
+    std::string s = "sfstore 1\nbilling=ready\nprice.monthly=" + std::string(price ? price : "US$4.99") +
+                    "\nprice.yearly=" + (price ? price : "US$47.99") + "\nflow=";
     s += flow;
     s += "\n";
     if (!std::getenv("SF_STORE_FAKE_ENDED")) s += "trial.monthly=P7D\ntrial.yearly=P7D\n"; // (a trial is once per person)

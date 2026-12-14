@@ -472,6 +472,7 @@
 //   app_background / app_tick / app_finish   the app's own way to the background, autosave tick and quit (UI tests skip them)
 //   app_foreground           as the app coming back to the front (a store build's decision point)
 //   restore_autosave         opens the autosave file, to see what it holds
+//   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
 //   safe_area L T R B [GL GR] window px the system covers (camera cut-out, bars, gesture area; GL GR: Android's Back-swipe margins); `safe_area off` clears them
 //   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
 //   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
@@ -3274,7 +3275,7 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
     GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
@@ -3357,7 +3358,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"quick_tour_offers", StepVerb::QuickTourOffers},
         {"recovery_card", StepVerb::RecoveryCard}, {"crashed", StepVerb::Crashed},
         {"app_background", StepVerb::AppBackground}, {"app_foreground", StepVerb::AppForeground}, {"app_tick", StepVerb::AppTick},
-        {"app_finish", StepVerb::AppFinish}, {"restore_autosave", StepVerb::RestoreAutosave},
+        {"app_finish", StepVerb::AppFinish}, {"restore_autosave", StepVerb::RestoreAutosave}, {"ui_language", StepVerb::UiLanguage},
         {"key_nav_speed", StepVerb::KeyNavSpeed},
         {"mouse_orbit_speed", StepVerb::MouseOrbitSpeed},
         {"two_key_window", StepVerb::TwoKeyWindow},
@@ -5302,6 +5303,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::AppForeground: {
         run([this] { app_.storeForeground(); });
         wait(1.2f); // (the stand-in answers on the next poll, twice a second)
+        break;
+    }
+    case StepVerb::UiLanguage: {
+        if (!need(1)) return false;
+        run([this, code = w[1]] { app_.setInterfaceLanguage(languageFromCode(code)); });
+        wait(0.6f); // (the fonts are built again)
         break;
     }
     case StepVerb::RestoreAutosave: {

@@ -2234,6 +2234,17 @@ if(SCULPTFORGE_BUILD_TESTS)
                ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/recover_later_small.sfui --size 1600x720
                --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_recover_later_small_1600x720)
       set_tests_properties(ui_store_recover_later_small_1600x720 PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      # Nothing on the membership screen is cut off, in any language, at real phone and iPad sizes: "W H density%" (cto 12-13).
+      foreach(device "720 1600 200" "720 1280 200" "1080 2340 300" "1080 2400 300" "1080 2424 262" "1600 720 200" "2424 1080 262"
+                     "1488 2266 200" "2266 1488 200" "1640 2360 200" "2064 2752 200" "2752 2064 200")
+        separate_arguments(device)
+        list(GET device 0 w)
+        list(GET device 1 h)
+        list(GET device 2 density)
+        add_test(NAME ui_store_gate_fit_${w}x${h} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_fit.py
+                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_fit_${w}x${h} ${w} ${h} ${density})
+        set_tests_properties(ui_store_gate_fit_${w}x${h} PROPERTIES LABELS ui TIMEOUT 600)
+      endforeach()
       if(UNIX AND NOT APPLE)
         add_test(NAME ui_store_recovery_survives COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_recovery_under_gate.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_recovery_survives)
