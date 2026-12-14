@@ -1374,10 +1374,21 @@ def translate_site() -> None:
         print("warning: tools/brand/site_i18n.py failed: the committed translated pages stay", file=sys.stderr)
 
 
+I18N_BLOCK = re.compile(r"(<!-- i18n-(\w+):start -->)(.*?)(<!-- i18n-\2:end -->)", re.S)
+
+
+def keep_i18n_blocks(page: str, path: pathlib.Path) -> str:
+    """The language links, menu and script between the i18n markers are written by tools/brand/site_i18n.py: a rebuild
+    of a generated page keeps what that script left there."""
+    old = path.read_text(encoding="utf-8") if path.exists() else ""
+    have = {m.group(2): m.group(3) for m in I18N_BLOCK.finditer(old)}
+    return I18N_BLOCK.sub(lambda m: m.group(1) + have.get(m.group(2), "") + m.group(4), page)
+
+
 def supporters_html() -> str:
     names, fnames = credited_names()
     if names:
-        body = ('<ul class="supporters">\n' + "".join(f"          <li>{html.escape(n)}</li>\n" for n in names)
+        body = ('<ul class="supporters" translate="no">\n' + "".join(f"          <li>{html.escape(n)}</li>\n" for n in names)
                 + "        </ul>")
     else:
         body = '<p class="lede">Be the first: <a href="support.html">become a member</a>.</p>'
@@ -1385,14 +1396,17 @@ def supporters_html() -> str:
     if fnames:  # (parseFoundingMembers in src/app/Support.h: the same names in Help > About)
         founding = ('\n    <section class="section alt" id="founding">\n      <div class="wrap">\n'
                     '        <h2>Founding Members</h2>\n        <p>Founding Members are our first 100 yearly members; the first 25 joined before this rule. With our thanks for good.</p>\n'
-                    '        <ul class="supporters">\n'
+                    '        <ul class="supporters" translate="no">\n'
                     + "".join(f"          <li>{html.escape(n)}</li>\n" for n in fnames)
                     + "        </ul>\n      </div>\n    </section>")
-    return f"""<!doctype html>
+    nav = header_nav("", "supporters.html").replace(
+        '<a class="nav-support"', '<!-- i18n-switch:start --><!-- i18n-switch:end --><a class="nav-support"', 1)
+    page = f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start --><!-- i18n-head:end -->
   <title>Members</title>
   <meta name="description" content="The members who keep SculptForge free and open source for everyone.">
   <meta name="color-scheme" content="dark light">
@@ -1410,7 +1424,7 @@ def supporters_html() -> str:
   <header class="nav">
     <div class="wrap nav-inner">
       <a class="brand" href="index.html"><img class="brand-wordmark" src="img/logo-wordmark-dark.svg" width="137" height="32" alt="SculptForge"><img class="brand-cube" src="img/logo-cube.svg" width="38" height="40" alt="SculptForge"></a>
-{header_nav("", "supporters.html")}
+{nav}
     </div>
   </header>
   <main id="top">
@@ -1437,12 +1451,13 @@ def supporters_html() -> str:
         <a href="https://github.com/islandmed/SculptForge">Source code</a>
 {footer_social("")}
       </div>
-      <p class="fine">Copyright © 2026 The SculptForge contributors.</p>
+      <!-- i18n-footer:start --><!-- i18n-footer:end --><p class="fine">Copyright © 2026 The SculptForge contributors.</p>
     </div>
   </footer>
 </body>
 </html>
 """
+    return keep_i18n_blocks(page, SUPPORTERS_PAGE)
 
 
 def app_credits() -> int:
