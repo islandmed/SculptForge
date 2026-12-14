@@ -308,8 +308,14 @@ void App::drawStoreGate() {
     }
     const store::Snapshot& snap = storeSnap_;
     const int days = std::max(store::trialDays(snap.trialMonthly), store::trialDays(snap.trialYearly));
+    // Right under the first line, not at the foot: on a small phone held sideways the foot is below the fold (artist-qa 12-13).
+    const auto recoverButton = [&] {
+        if (recoveryLater_ && ImGui::Button(tr("Your last autosave##store.recover"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))))
+            recoveryLater_ = false, offerRestore_ = true; // (the Welcome back card again)
+    };
     if (storeCache_.ended || (signinToken_.ended && !storebilling::enabled())) {
         ImGui::TextWrapped("%s", tr("Your membership has ended."));
+        recoverButton();
         if (storebilling::enabled())
             ImGui::TextWrapped("%s", tr("Subscribe again to keep sculpting. Your files are still here: open, save and export them "
                                         "below."));
@@ -319,8 +325,10 @@ void App::drawStoreGate() {
     } else if (!storebilling::enabled()) {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members. Sign in with the member code from your welcome "
                                     "mail."));
+        recoverButton();
     } else {
         ImGui::TextWrapped("%s", tr("SculptForge on this device is for members."));
+        recoverButton();
         if (days > 0)
 #ifdef SF_IOS
             ImGui::TextWrapped(tr("Try it free for %d days. After the trial the plan you pick renews at the price on its button. "
@@ -358,8 +366,6 @@ void App::drawStoreGate() {
     ImGui::SameLine();
     fileButton(tr("Export GLB...##store.export_glb"), "file.export_glb", true);
     if (dirty) ImGui::TextDisabled("%s", tr("Save your changes (Save As) before opening another file."));
-    if (recoveryLater_ && ImGui::Button(tr("Your last autosave##store.recover"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))))
-        recoveryLater_ = false, offerRestore_ = true; // (the Welcome back card again)
     ImGui::EndPopup();
 }
 

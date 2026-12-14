@@ -2230,6 +2230,10 @@ if(SCULPTFORGE_BUILD_TESTS)
           set_tests_properties(ui_store_${flow}_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
         endforeach()
       endforeach()
+      add_test(NAME ui_store_recover_later_small_1600x720 COMMAND sculptforge --ui-test
+               ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/recover_later_small.sfui --size 1600x720
+               --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_recover_later_small_1600x720)
+      set_tests_properties(ui_store_recover_later_small_1600x720 PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
       if(UNIX AND NOT APPLE)
         add_test(NAME ui_store_recovery_survives COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_recovery_under_gate.py
                  $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_recovery_survives)
