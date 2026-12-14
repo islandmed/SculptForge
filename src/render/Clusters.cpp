@@ -517,6 +517,25 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order) {
     return L;
 }
 
+int coarsePickLevel(const CoarseLevels& L, std::span<const uint32_t> visible, std::span<const int32_t> drawIndices,
+                    std::span<const uint8_t> dirty, size_t budget) {
+    const int count = int(L.levels.size());
+    if (count == 0) return 0;
+    size_t totals[CoarseLevels::kMaxLevels] = {};
+    size_t cheapest = ~size_t(0);
+    for (int level = 0; level < count && level < CoarseLevels::kMaxLevels; ++level) {
+        size_t total = 0;
+        for (uint32_t c : visible)
+            total += dirty[c] || L.clusters[c].levels <= level ? size_t(drawIndices[c]) / 3 : L.clusters[c].count[level] / 3;
+        if (total <= budget) return level;
+        totals[level] = total;
+        cheapest = std::min(cheapest, total);
+    }
+    for (int level = 0; level < count && level < CoarseLevels::kMaxLevels; ++level)
+        if (totals[level] <= cheapest + cheapest / 10) return level;
+    return count - 1;
+}
+
 CoarseDraw coarseDraw(const CoarseFrame& f) {
     constexpr double kStillDelay = 0.15;
     if (f.moving) return CoarseDraw::Coarse;
