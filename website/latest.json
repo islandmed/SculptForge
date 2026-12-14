@@ -1,13 +1,9 @@
 {
-  "version": "0.16.9",
+  "version": "0.16.13",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "The open Library no longer covers the side shelf and rail on phones",
-    "On a tablet held upright, the brush picker's Sort button is whole again",
-    "Curves and tubes are smoother to draw and edit",
-    "Edges: one solid line per panel",
-    "Android and tablet top bars no longer show desktop window buttons"
+    "On iPad in landscape, the app fills the whole screen when you come back to it (the 0.16.12 fix missed this case)"
   ],
   "support": {
     "founding": {

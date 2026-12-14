@@ -6,6 +6,62 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.13] - 2026-12-12
+
+### Changed
+- Repo tooling only: a patch release of already-landed shell, UI, strings or docs fixes can be cut as a hotfix from
+  the last tag (scripts/release.sh --hotfix), with every gate except the PC suite, and is merged into main afterwards.
+  No app change.
+- A project's copy of a brush you already have is now tagged "project (older copy)" in the Library, with a tip saying
+  yours is kept, and the status bar names the exact copy it made (for example "Mine (project 2)").
+- When a brush's saved picture (alpha) can't be loaded any more because the image moved or was deleted, the status bar
+  says so and that Save Brush Settings keeps the picture you pick next. It used to stay silent.
+
+### Fixed
+- **iPad after minimising**: coming back to the app in landscape no longer draws it in the portrait shape (top-left,
+  black band to the right, the 3D view cut off). The check that puts the view back to the window's size never ran (it
+  looked for the window as the view's parent).
+- **Tube point indices**: a very large index typed into a tube point command (for example `4294967297`) is now refused
+  with the "indices must be from 0 to N" message instead of wrapping around into a valid point.
+
+## [0.16.12] - 2026-12-12
+
+### Fixed
+- **iPad**: after the app was minimised and brought back, the picture could stay at the portrait shape in the top-left
+  of a landscape screen (black band on the right, the 3D view cut off at the bottom). The view is now put back to the
+  window's own size on every frame and event, and the layout follows it.
+
+## [0.16.11] - 2026-12-12
+
+### Changed
+- **iPad and Android: AI features hidden for now**: AI Brush, Generate 3D and Community brushes need a network
+  connection these apps don't have yet, so they are hidden there instead of failing with "could not reach the
+  service"; **Preferences > AI** says so.
+- **Hide all panels** (Shift+Tab, View > Hide all panels): a clean workspace with every shelf, tray and edge grabber
+  out of sight and the menu bar still there; the same key, Tab or View > Show all panels brings everything back
+  exactly as it was, each shelf with its own folded state. A note says so the first time. Not kept for the next start.
+  Desktop only.
+
+### Fixed
+- Choosing an alpha in the Alpha picker, a stroke in the Stroke picker, or Load image... left the menu open until a
+  click outside or Esc. A choice now closes its menu.
+- **iPad: typing no longer makes panels open and close**: each letter typed in a text field (a Library search, a
+  rename) restarted the on-screen keyboard and moved the whole screen, so the panels laid themselves out again with
+  every key. The keyboard now stays up while you type, nothing moves, and a floating window whose field the keyboard
+  would cover moves up just enough to stay in view.
+- **iPad: an Apple Pencil tap on a text field brings the keyboard** (it waited for handwriting that the field could
+  not take).
+- **Eyedropper** (Color shelf): on a touch screen the colour change was easy to miss. Press the model and drag: the
+  paint colour (the swatch) and a loupe above your finger show the colour under it live, and letting go on the model
+  takes it ("Picked #RRGGBB"). Letting go off the model, Esc, or the button again puts the old colour back.
+- **Fill Holes** no longer puts back a duplicate triangle for every loose triangle in a Part. A loose triangle (three
+  open edges of its own) was "capped" with the same triangle turned round, so Find Problems then showed duplicate
+  triangles, **Fix all** deleted them, Fill Holes made them again, and so on round and round on a scanned or generated
+  model. Fill Holes now leaves a loose triangle alone and says so ("1 loose triangle left (a cap would only repeat
+  it)"), and Find Problems > Holes > Fix reports the same ones as loose sheets or fins.
+
+## [0.16.10] - 2026-12-12
+
 ### Changed
 - **Edges**: one solid line per panel. Every shelf, tray and the Library now draws the same plain line on its edge
   toward the model; where two panels share an edge (a shelf and its tray, the top shelf and the Library), a small gap
@@ -15,6 +71,9 @@ All notable changes to SculptForge are listed here. The format follows
   unit, Intensity) and, when the window is still too narrow, the last items (Add / Sub, Dynamic, symmetry) fold behind
   a labeled **More** button instead of being cut off. The brush shelf fades at an edge that has more brushes to scroll
   to.
+- Repo tooling only: the mode-matrix UI test clears splats between cases (Sculpt to Splats had left its cloud in the
+  document and slowed every later case 3x on software-GL runners) and runs as eight shards instead of four. No app
+  change.
 
 ### Fixed
 - A project's copy of a brush you already have now keeps its "NAME (project)" label whole when the name is long or
@@ -22,6 +81,22 @@ All notable changes to SculptForge are listed here. The format follows
   another "(project)" copy of a brush that is already there.
 - **First-start hint on phones**: the one-time "Tap to show the tools" bubble slides clear of the corner axes and the
   view's name ("Front view") instead of covering them.
+- **Boolean** orbit: with Preview on, turning the view with a drag that starts over a cut now turns about the surface
+  you see there (the floor of the cut). It used to turn about the middle of the model, so the cut seemed to swing
+  away; the same goes for Alt+middle click "centre on the pointer". A picked cutter, Preview off and a shown cutter
+  work as before.
+- **Edges**: a panel alone on its edge now has a line along the whole edge, not half of it (the brushes shelf when the
+  Library lives at the top, a side shelf with an empty tray). With the Timeline at the bottom (or the top) of the
+  model, the line stays on the shelf's own edge under the Timeline and its tab instead of floating above them, and a
+  click on the Timeline or its tab is still the Timeline's. (Reported by ebarranco)
+- **Quad Remesh** from the console, a script or an AI tool (the `qremesh` command) no longer freezes the window for
+  the whole run: on a big Part (about 600k triangles) it took minutes with the window not answering, and quitting it
+  then left nothing in the log. It now runs in the background like the Quad Remesh button, with progress, **Cancel**
+  and the status line, and the Part stays as it was when it fails or is cancelled. A failure inside the remesh (no
+  memory, a failed check) is reported as an error instead of ending the app, and the log now says when a command has
+  held the window for more than 10 seconds ("still running after N s").
+- **Welcome window on iPad and Android**: it waits for the first-start screens, then its X, Close and Membership
+  buttons work with a tap (they were covered and did nothing).
 
 ## [0.16.9] - 2026-12-11
 

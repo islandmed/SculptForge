@@ -5,6 +5,60 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.13
+
+```features
+date: 2026-12-12
+tagline: On iPad in landscape, coming back to the app now fills the whole screen.
+highlight: On iPad in landscape, the app fills the whole screen when you come back to it (the 0.16.12 fix missed this case)
+title: iPad landscape, whole screen
+line: On iPad held sideways, leaving the app and coming back still drew it in the upright shape in the top-left corner, with black on the right. The check that resizes the view never ran; now it does, and the app fills the screen.
+action: guide:welcome.md
+```
+
+## Version 0.16.12
+
+```features
+date: 2026-12-12
+tagline: On iPad, after you leave the app and come back, it fills the whole screen again.
+highlight: On iPad, the app fills the whole screen again after you come back to it
+title: Whole screen on iPad
+line: On iPad held sideways, leaving the app and coming back could leave the picture at the upright shape in the top-left corner, with black on the right and the 3D view cut off at the bottom. Now it fits the whole screen again.
+action: guide:welcome.md
+```
+
+- **iPad**: after you leave the app and come back, it fills the whole screen again; before, it could be drawn too
+  narrow and cut off at the bottom, with black on the right.
+
+## Version 0.16.11
+
+```features
+date: 2026-12-12
+tagline: On iPad, typing in a text field keeps the keyboard up and nothing on screen moves.
+highlight: Typing on iPad no longer makes the panels jump
+title: Steady typing on iPad
+line: On iPad, each letter typed in a search or a rename used to restart the on-screen keyboard and lay the panels out again. Now the keyboard stays up, nothing moves, and a floating window moves up just enough to stay in view. A pen tap on a text field brings the keyboard too.
+action: guide:interface.md#the-library
+```
+
+- **Pickers close on a choice**: choosing an alpha or a stroke closes its menu, as the Brush and Material pickers
+  already do.
+- **Eyedropper**: press the model and drag, the colour shows live in the swatch and a loupe, and lifting your finger
+  takes it.
+- **Hide all panels**: <kbd>Shift</kbd>+<kbd>Tab</kbd> (or **View > Hide all panels**) hides every shelf, tray and
+  edge grabber at once; the same key brings them back as they were. *Requested by a member*
+
+## Version 0.16.10
+
+```features
+date: 2026-12-12
+tagline: On tablets and phones, the Welcome window waits for the first-start screens, and its buttons work with a tap.
+highlight: The Welcome window's buttons work with a tap on tablets and phones
+title: Welcome, with a tap
+line: On a tablet or a phone, the Welcome window used to open under the first-start screens, so its X, Close and Membership buttons did nothing. Now it waits for them and sits between the bars, and every button works with a tap.
+action: guide:welcome.md
+```
+
 ## Version 0.16.9
 
 ```features

@@ -11,6 +11,7 @@
 #include "core/ExitWatchdog.h"
 #include "app/FlyNav.h"
 #include "app/App.h"
+#include "app/SoftKeyboard.h"
 #include "ai/Http.h"
 #include "app/Python.h"
 #include "app/BooleanPreview.h"
@@ -410,6 +411,7 @@ bool App::init(const AppOptions& options) {
     }
     applyLook(); // Preferences > Interface > Look (after the fonts it may switch to)
     ImGui_ImplSDL3_InitForOpenGL(window_, glContext_);
+    softkb::install(ImGui::GetPlatformIO()); // iPadOS: the keyboard starts and stops with a field's focus only (SoftKeyboard.h)
 #ifdef SF_GLES
     ImGui_ImplOpenGL3_Init("#version 300 es");
 #else
@@ -859,6 +861,7 @@ int App::runUiTest(int w, int h, int fps) {
         ImGui::NewFrame();
         ImGui::LogToBuffer(0); // capture every drawn string (0: don't auto-open tree nodes)
         drawUi();
+        liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         drawHardwareProfileOverlay();
         if (ImGuiContext* g = ImGui::GetCurrentContext()) demo_->setFrameText(g->LogBuffer.c_str());
         ImGui::LogFinish();
@@ -1102,6 +1105,7 @@ int App::runRecording() {
         io.DeltaTime = dt;
         ImGui::NewFrame();
         drawUi();
+        liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         demo_->drawOverlay();
         ImGui::Render();
         whatsNewAfterRender();
@@ -1448,6 +1452,7 @@ int App::run() {
             if (SDL_WaitEvent(&e)) onEvent(e);
             continue;
         }
+        fitViewToWindow();
         // The simulator job (tools/ci/ios-sim-shots.sh) turns the iPad once, 20 s in: SF_IOS_TURN=portrait|landscape.
         if (static bool turned = false; !turned && SDL_GetTicks() > 20000) {
             turned = true;
@@ -1741,6 +1746,7 @@ int App::run() {
                 a->run();
             }
         drawUi();
+        liftFieldOverKeyboard(); // (a floating window's field under the on-screen keyboard: SoftKeyboard.h)
         drawHardwareProfileOverlay();
         ImGui::Render();
         logUiDrop(fbW, fbH);
@@ -2061,6 +2067,31 @@ void App::windowTurned() {
     redrawIn(0.0);
 }
 
+#ifdef SF_IOS
+// The owner's iPad after minimising and coming back (IMG_0006): SDL had put its view at the portrait shape (1024x1366 pt) in the
+// top-left of the landscape window, black to the right and the 3D view cut at the bottom (IosDocumentPicker.mm iosFitViewToWindow).
+// Checked every frame and event: the view's size is the UIWindow's again, and the layout follows it like after a turn.
+void App::fitViewToWindow() {
+    if (window_ && !windowHidden_ && !inBackground_ && dialogs::iosFitViewToWindow(window_)) windowTurned();
+}
+#endif
+
+// A floating window whose focused field the on-screen keyboard covers goes up until the field is clear of it (SDL no longer
+// slides the whole view, which moved the safe area and made the shell flip panels: SoftKeyboard.h). Panels of the shell stay.
+void App::liftFieldOverKeyboard() {
+    const ImGuiContext& g = *GImGui;
+    if (!g.PlatformImeData.WantVisible || !g.ActiveIdWindow) return;
+    const float top = softkb::keyboardTop(window_);
+    if (top <= 0.0f) return;
+    ImGuiWindow* w = g.ActiveIdWindow->RootWindow;
+    if (!w || (w->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus)) return;
+    const float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    const float lift = softkb::liftFor(bottom, top, 12.0f * uiScale_, w->Pos.y, safeInsets().t);
+    if (lift < 0.5f) return;
+    ImGui::SetWindowPos(w, ImVec2(w->Pos.x, w->Pos.y - lift));
+    redrawIn(0.0);
+}
+
 void App::requestUiScale() {
     uiScaleDirty_ = true;
     redrawIn(0.0);
@@ -2273,6 +2304,7 @@ void App::saveForBackground() {
 void App::handleEvent(const SDL_Event& event) {
 #ifdef SF_IOS
     windowVisibilityEvent(event);
+    fitViewToWindow(); // (the keyboard, a return from the app switcher, a turn: SDL may leave its view at a swapped size)
 #endif
     if (dropPenMouseEvent(event)) return; // the pen's mouse events are made here, not by SDL (#95, Tablet.cpp)
     // A pen motion's mouse motion waits for the pressure that follows it (flushPenMotion, Tablet.cpp).
@@ -2338,7 +2370,14 @@ void App::dispatchEvent(const SDL_Event& event) {
     pressSpent_ = closePopupsOnPressOutside(e); // a press outside open menus and popups acts, not only closes them (Shell.cpp)
     if (e.type == SDL_EVENT_MOUSE_MOTION) ui::NotePointerPen(e.motion.which == SDL_PEN_MOUSEID);
     else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP) ui::NotePointerPen(e.button.which == SDL_PEN_MOUSEID);
-    {
+    // Focus mode's key (Shift+Tab) is the app's, not ImGui's: forwarded, it would also move keyboard focus into an open pop-up's text field
+    // and a second press would navigate instead of bringing the panels back. In a text field it stays text navigation (onKey skips it there too).
+    const bool focusModeKey = e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_TAB && !ui::TextFieldFocused() &&
+                              [&] {
+                                  const Action* a = actions_.actionForChord(chordFromEvent(e.key.key, SDL_Keymod(e.key.mod)));
+                                  return a && a->id == "ui.focus_mode" && (!a->enabled || a->enabled());
+                              }();
+    if (!focusModeKey) {
         const MacCtrlClickGuard leftStaysLeft(e); // (Ctrl+click is no right click for ImGui either: MacCtrlClick.h)
         ImGui_ImplSDL3_ProcessEvent(&e);
     }
@@ -2740,7 +2779,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (button == SDL_BUTTON_LEFT) {
         if (cornerGizmoMouseDown(x, y)) return; // the axis gizmo's ends snap to a side view (#43); the orientation widget (CornerGizmo.cpp)
         if (eyedropperArmed_) { // the Eyedropper button: this press picks (a miss keeps it armed), the brush stays as it was
-            eyedropperArmed_ = !pickColorUnderCursor();
+            eyedropperPress(x, y); // a press-drag: the colour shows live, letting go commits it
             rightClick_.pending = false;
             return;
         }
@@ -3018,6 +3057,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         break;
     case Drag::Tube: tubeDragTo(x, y); break;
     case Drag::AirStroke: airStrokeTo(x, y); break;
+    case Drag::Eyedropper: eyedropperMove(); break;
     case Drag::QuickRemesh: break; // (remeshes when let go)
     case Drag::RefreshTopology: refreshTopologyTo(x, y); break; // (the drag key held, on the model: PanelRetopo.cpp)
     case Drag::SizeScrub:
@@ -3121,11 +3161,7 @@ std::optional<glm::vec3> App::orbitPivotAt(float x, float y) {
     if (!uiPrefs_.orbitAtPointer || forceTurntable_ || solverBusy() || previewLod_ >= 0) return std::nullopt;
     doc_.syncBvh();
     RayHit hit;
-    int part = pickPart(x, y, &hit);
-    if (part >= 0) { // a cutter the view doesn't draw is not the model: the pointer is over the background
-        const std::vector<int> cutters = hiddenCutters();
-        if (std::find(cutters.begin(), cutters.end(), part) != cutters.end()) part = -1;
-    }
+    const int part = pickShown(x, y, &hit); // (what the view draws: not a hidden cutter, the Boolean result's own surface)
     if (part >= 0 && part != doc_.activePart && (uiPrefs_.airStrokes || renderSettings_.xray)) {
         if (renderSettings_.xray && pick(x, y, hit)) return hit.position; // (the active Part seen through the others)
         return backgroundOrbitPivot();
@@ -3142,7 +3178,7 @@ std::optional<glm::vec3> App::backgroundOrbitPivot() {
     if (c.w <= 0.0f || c.h <= 0.0f) return std::nullopt;
     const float cx = c.x + c.w * 0.5f * (1.0f + camera_.shift.x), cy = c.y + c.h * 0.5f * (1.0f - camera_.shift.y);
     RayHit middle;
-    if (pickPart(cx, cy, &middle) >= 0) return std::nullopt;
+    if (pickShown(cx, cy, &middle) >= 0) return std::nullopt;
     const glm::mat4 vp = camera_.projection() * camera_.view();
     auto onScreen = [&](const glm::vec3& p, glm::vec2& out) {
         const glm::vec4 h = vp * glm::vec4(p, 1.0f);
@@ -3229,6 +3265,7 @@ void App::onMouseUp() {
     orbitPivotPicked_ = false;
     orbitPivot_.reset();
     panFromAlt_ = false;
+    if (drag_ == Drag::Eyedropper) eyedropperRelease(); // commits the colour under the pointer
     if (drag_ == Drag::NavWidget) navWidgetRelease(); // the orientation widget: a click (turn there) or a double-click (frame)
     if (drag_ == Drag::Select) selectionMouseUp();
     if (drag_ == Drag::QuickRemesh) quickRemesh(RemeshTrigger::Quick);
@@ -3355,6 +3392,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         return;
     }
     if (key == SDLK_ESCAPE && eyedropperArmed_) { // the Eyedropper off
+        eyedropperCancel();
         eyedropperArmed_ = false;
         status_ = "Eyedropper off";
         return;
@@ -4161,7 +4199,12 @@ void App::runCommand(const std::string& name, const Args& args) {
     const bool generates = (name == "image_to_3d" || name == "text_to_3d") && macros_.runDepth == 0 && commands_.find(name);
     // Make Boolean Mesh with a blend: a worker with progress and Cancel (PanelParts.cpp); a sharp one stays synchronous.
     const bool makesBlended = name == "make_boolean_mesh" && macros_.runDepth == 0 && booleanMakeBlends();
+    // Quad Remesh on a 600k-triangle Part takes minutes: on a worker with progress and Cancel, never a frozen window (12-12:
+    // the live qremesh froze the app for five minutes and it was force-quit). A macro keeps the synchronous command.
+    const bool remeshes = name == "qremesh" && macros_.runDepth == 0 && commands_.find(name);
+    const crashlog::Busy holdsWindow; // (the log says so when a command keeps the window for long)
     CommandResult r = name == "uv_auto" && macros_.runDepth == 0 ? startAutoUvCommand(args)
+                      : remeshes                                ? startQRemeshCommand(args)
                       : generates                               ? startGenerateCommand(name, args)
                       : makesBlended                            ? startMakeBooleanCommand(args)
                                                                 : commands_.execute(doc_, name, withUnit.empty() ? args : withUnit);
@@ -4765,8 +4808,10 @@ void App::drawUi() {
         (!gradient_.armed || ctrlDown(inputMods()) || (inputMods() & SDL_KMOD_SHIFT)) && // (nor while a Line Gradient takes the drags)
         aiLinkStateValue() != 2 && aiLinkStateValue() != 4 && // (nor over a live-mode question: it is drawn above windows)
         (!ringOff || drag_ == Drag::Stroke || ctrlDown(inputMods())) &&
-        (drag_ == Drag::Stroke || !overViewNavigator(mouse.x, mouse.y))) // (nor over the corner axes: a click there navigates)
+        (drag_ == Drag::Stroke || !overViewNavigator(mouse.x, mouse.y)) && // (nor over the corner axes: a click there navigates)
+        drag_ != Drag::Eyedropper) // (the loupe is the cursor then)
         drawBrushCursor(), brushRingDrawn_ = true;
+    drawEyedropperLoupe();
     drawSizeSliderRing(); // a Size slider dragging (Precision.cpp)
     drawSelectionOverlay();
     drawBrushLibraryPopups();
@@ -5396,10 +5441,16 @@ void App::drawBrushLab() {
 
     // Input
     const char* sendLabel = "Create";
+    const char* pasteLabel = "Paste##brushlab.prompt"; // (fingers: SDL's field on the iPad has no system Paste, ui::PasteButton)
+    const float pasteW = ui::PasteButtonWidth(pasteLabel);
     ImGui::SetNextItemWidth(-ImGui::CalcTextSize(sendLabel).x - ImGui::GetStyle().FramePadding.x * 2 -
-                            ImGui::GetStyle().ItemSpacing.x);
+                            ImGui::GetStyle().ItemSpacing.x - (pasteW > 0.0f ? pasteW + ImGui::GetStyle().ItemSpacing.x : 0.0f));
     bool submit = ImGui::InputTextWithHint("##prompt", tr("e.g. bark of an old oak tree"), chatInput_, sizeof chatInput_,
                                            ImGuiInputTextFlags_EnterReturnsTrue);
+    if (pasteW > 0.0f) {
+        ImGui::SameLine();
+        ui::PasteButton(pasteLabel, chatInput_, sizeof chatInput_);
+    }
     ImGui::SameLine();
     ImGui::BeginDisabled(pendingBrush_.valid());
     submit |= ImGui::Button(sendLabel);
@@ -5651,6 +5702,7 @@ void App::drawImageTo3D() {
     if (textMode_) {
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextMultiline("##textprompt", textPrompt_, sizeof textPrompt_, ImVec2(-1, ImGui::GetTextLineHeight() * 3.5f));
+        ui::PasteButton("Paste##generate.prompt", textPrompt_, sizeof textPrompt_, true); // (fingers only: ui::PasteButton)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("%s", tr("Describe one object: \"a stylised dragon head with curled horns\", \"a cartoon fox sitting\"."));
         ImGui::PopStyleColor();

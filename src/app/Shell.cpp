@@ -6,6 +6,7 @@
 // canvas, the left and right trays with their dividers, customize-mode drag
 // and drop, layout presets, and the actions behind all of it.
 #include "app/App.h"
+#include "ai/Http.h"
 #include "app/NativeDialog.h"
 #include "io/BridgeProtocol.h"
 
@@ -684,8 +685,9 @@ void App::registerShellActions() {
     }
     registerAiActions(); // AI Brush, Generate 3D: only while AI is on (PanelAi.cpp)
     registerPolicyTestCommand(); // (UI tests only)
-    flag("ui.brush_gallery", "Community brushes", ICON_LC_GLOBE, "Brush", "", &showBrushGallery_,
-         "Browse, search and install brushes other sculptors shared.");
+    if (ai::httpTransportAvailable()) // (the iPad and Android apps have no transport for it: no dead button, ai/Http.h)
+        flag("ui.brush_gallery", "Community brushes", ICON_LC_GLOBE, "Brush", "", &showBrushGallery_,
+             "Browse, search and install brushes other sculptors shared.");
 
     // View (right shelf, Render palette). Frame keeps F; its short label fits the right shelf.
     add({"view.frame", "Frame", ICON_LC_SCAN, "Fit the whole model in the view. Classic sculpting keys, with several Parts: F frames the active Part, F twice quickly frames the whole scene.", "Transform", "F", "",
@@ -945,6 +947,10 @@ void App::registerShellActions() {
          [this] {
              // Over a shelf: that shelf alone goes, in any combination with the others. Over the line where one went: that
              // shelf comes back. Anywhere else: what shelf-by-shelf presses hid comes back, else everything hides (as before).
+             if (layout_.focusMode) { // (Tab in a clean workspace: the panels come back, as the one key that always did)
+                 setFocusMode(false);
+                 return;
+             }
              const ImVec2 m = ImGui::GetIO().MousePos;
              const CanvasRect* shelves[] = {&shell_.topShelf, &shell_.leftShelf, &shell_.rightShelf, &shell_.bottomShelf};
              static const int kShelfEdges[] = {kEdgeTopShelf, kEdgeLeftShelf, kEdgeRightShelf, kEdgeBottomShelf};
@@ -970,6 +976,14 @@ void App::registerShellActions() {
              updateCameraAspect();
          },
          [this] { return layout_.shelvesVisible; }, nullptr});
+    // Focus mode: every shelf, tray and edge grabber out of sight at once, the menu bar stays; the same key (or View > Show all panels)
+    // brings them all back as they were (each shelf's own folded state is never touched). Desktop only; a new session never starts in it.
+    add({"ui.focus_mode", "Hide all panels", ICON_LC_MAXIMIZE,
+         "Hide every shelf, tray and edge grabber for a clean workspace; the menu bar stays. The same key (or View > Show all panels) brings them back as they were.",
+         "Render", "Shift+Tab", "", [this] { setFocusMode(!layout_.focusMode); }, [this] { return layout_.focusMode; },
+         [this] { return !touchLayout(); }});
+    add({"ui.focus_mode_off", "Show all panels", ICON_LC_MAXIMIZE, "Bring every shelf, tray and edge grabber back as they were (Shift+Tab does the same).",
+         "Render", "", "", [this] { setFocusMode(false); }, nullptr, [this] { return layout_.focusMode; }});
     // Each shelf on its own (Preferences > Saving & Layouts, the tabs on the canvas edge): any combination, saved with the layout.
     {
         static const char* const kNames[] = {"Top shelf", "Left shelf", "Right shelf", "Bottom shelf"};
@@ -1229,6 +1243,11 @@ void App::logWindowGeometry() const {
             w, h, pw, ph, double(SDL_GetWindowPixelDensity(window_)), double(SDL_GetWindowDisplayScale(window_)), safe.x, safe.y,
             safe.w, safe.h, double(uiScale_), double(c.x), double(c.y), double(c.w), double(c.h),
             uiPrefs_.tablet.palmRejection ? "on" : "off");
+#ifdef SF_IOS
+    const ImGuiIO& io = ImGui::GetIO();
+    SDL_Log("window flags 0x%llx, ImGui display %.0fx%.0f scale %.2f,%.2f", static_cast<unsigned long long>(SDL_GetWindowFlags(window_)),
+            double(io.DisplaySize.x), double(io.DisplaySize.y), double(io.DisplayFramebufferScale.x), double(io.DisplayFramebufferScale.y));
+#endif
 }
 
 ShellGeometry App::shellGeometry() const {
@@ -1420,6 +1439,7 @@ bool App::openTrayHolding(const std::string& id) {
 }
 
 bool App::paletteInShownTray(const std::string& id) const {
+    if (!shell_.shelves) return false; // (every tray hidden, as in focus mode: the menu opens the palette in its drop-down, the way back stays reachable)
     return std::count(layout_.leftTray.begin(), layout_.leftTray.end(), id) ||
            ((!shell_.narrow || (layout_.rightTrayPeek && !layout_.leftTrayOpen)) &&
             std::count(layout_.rightTray.begin(), layout_.rightTray.end(), id));
@@ -3511,6 +3531,26 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     ImGui::End();
 }
 
+// Focus mode (ui.focus_mode): the shell draws no shelf, tray or grabber while layout_.focusMode is on (ShellGeometry: shelves = false);
+// shelvesHidden, the trays and every shelf's own state stay as they were, so leaving puts everything back exactly.
+void App::setFocusMode(bool on) {
+    if (on == layout_.focusMode) return;
+    layout_.focusMode = on;
+    updateCameraAspect();
+    std::string key = "Shift+Tab";
+    const std::vector<Chord> chords = parseChords(actions_.shortcutText("ui.focus_mode"));
+    if (!chords.empty()) key = chordText(chords.front());
+    std::string hint = tr("Press %s to bring the panels back");
+    if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
+    if (!on && status_ == hint) status_.clear(); // (the panels are back: the menu bar's copy of the note must not outlive it, artist-qa 12-12)
+    if (on && !layout_.focusHintSeen) { // once: say how to get the panels back (the menu bar and View > Show all panels stay too)
+        layout_.focusHintSeen = true;
+        toastInViewport(hint, 2.5);
+        noteLayoutChanged();
+    }
+    redrawIn(0.0);
+}
+
 void App::setShelfHidden(int shelf, bool hidden) {
     const int bit = 1 << shelf;
     if (!hidden && shell_.libraryFolded && (shelf == kShelfLeft || shelf == kShelfRight) && !(layout_.shelvesHidden & bit) && libraryBrowser_.open()) {
@@ -3553,6 +3593,7 @@ EdgeMetrics App::edgeMetrics() const {
     if (timelineStripH_ > 0.0f && !cleanView_) { // the History strip along the top or the bottom of the model
         if (timelineTopInset_ > 0.0f) em.topBand0 = timelineStripY_, em.topBand1 = timelineStripY_ + timelineStripH_;
         else em.bottomBand0 = timelineStripY_, em.bottomBand1 = timelineStripY_ + timelineStripH_;
+        em.bandX0 = timelineBandX0_, em.bandX1 = timelineBandX1_;
     }
     if (uiPrefs_.showAxes && !cleanView_) { // the corner gizmo's disc and the view's name under it
         const glm::vec2 c = axisGizmoCentre();

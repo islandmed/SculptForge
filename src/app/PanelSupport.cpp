@@ -372,7 +372,10 @@ void App::drawSupportUi() {
     drawAppealCard();
     tickStoreMembership(); // (a Play build's membership: PanelStoreMembership.cpp; nothing elsewhere)
     drawStoreMembership();
-    if (showWelcome_) {
+    // One box at a time: a members-only store build's gate (a modal, it takes every tap) and the first start's two-second
+    // calibration (it takes the focus every frame) come first; the welcome waits, unseen, and shows once they are done (owner
+    // 12-12, iPad TestFlight: drawn over the gate, its X, Close and Membership were dead, only the trial worked).
+    if (showWelcome_ && !storeGateBlocking() && !hardwareCalibrating()) {
         // Not modal: the app works around it, and it doesn't come back once closed.
         // Never wider or taller than the room: on a phone (Android, Discord 11-12) a fixed 500 dp-ish window ran off the
         // screen, its X and Close with it. Between a phone's two shelves the 3D view is too narrow, so there it takes the
@@ -403,7 +406,10 @@ void App::drawSupportUi() {
         const float boost = std::min(safe.w, safe.h) >= 600.0f ? firstLoadTextBoost(touchScreen, uiScale_) : 1.0f; // (tablets: the text reads at arm's length; a phone is at its own scale)
         const float want = 500.0f * uiScale_ * boost;                   // (the window's own width)
         CanvasRect room = safe;
-        if (!sheet && c.w >= want + margin) { // (the 3D view between the shelves, inside the safe area)
+        // (a tablet's sheet sits in the 3D view too: on the whole screen an 11-inch iPad sideways had its title over the menu bar
+        // and its Close row over the brush shelf, artist-qa 12-12; a phone's 3D view is too narrow, its sheet takes the screen)
+        const bool phone = std::min(safe.w, safe.h) < 600.0f * uiScale_;
+        if ((sheet ? !phone : c.w >= want + margin)) { // (the 3D view between the shelves, inside the safe area)
             const float x0 = std::max(c.x, safe.x), y0 = std::max(c.y, safe.y);
             room = {x0, y0, std::max(std::min(c.x + c.w, safe.x + safe.w) - x0, 1.0f), std::max(std::min(c.y + c.h, safe.y + safe.h) - y0, 1.0f)};
         }
@@ -542,7 +548,8 @@ void App::drawSupportUi() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Bust, full body, hand, foot, ear, eye, stylised and creature heads, torso and "
                                   "bevelled primitives: Library > Tool > Starter meshes."));
-            // AI (Preferences > AI changes it later; saved at once).
+            // AI (Preferences > AI changes it later; saved at once). Not on a build that can't reach any AI service.
+            if (ai::aiAvailable()) {
             ImGui::Spacing();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(tr("AI features:"));
@@ -570,6 +577,7 @@ void App::drawSupportUi() {
             if ((sheet ? ImGui::Button(tr("Details##welcome.ai")) : ImGui::SmallButton(tr("Details##welcome.ai")))) // the full wording: ai::kPrivacyLine, also in Help > About
                 sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/blob/main/docs/ai-services.md");
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(ai::kPrivacyLine));
+            }
 #if SF_UPDATE_CHECK && defined(__ANDROID__)
             // The Android app's one network request, said on the first start (the desktop app says it in Preferences > Updates).
             ImGui::Spacing();

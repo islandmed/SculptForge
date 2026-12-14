@@ -11,6 +11,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,21 @@
 @property(nonatomic) void* userdata;
 @end
 
+// SDL swaps the view during a return from another app, after the last event the loop sees: a loop that sleeps in
+// SDL_WaitEvent would keep the wrong view until the next touch. This watches the view's frame and puts it right a runloop turn
+// later (outside SDL's own setter), whether or not the app is awake.
+@interface SFViewFitObserver : NSObject
+@property(nonatomic, copy) void (^fit)(void);
+@property(nonatomic, strong) UIView* view;
+@end
+
+@implementation SFViewFitObserver
+- (void)observeValueForKeyPath:(NSString*)keyPath ofObject:(id)object change:(NSDictionary*)change context:(void*)context {
+    dispatch_async(dispatch_get_main_queue(), self.fit);
+}
+@end
+
+static SFViewFitObserver* g_fitObserver = nil;
 static SFDocumentPickerDelegate* g_pending = nil; // (the picker holds its delegate weakly: kept here until it answers)
 
 // The callback gets the kept copies, or an empty list for a cancel (as SDL's dialogs do).
@@ -78,6 +94,50 @@ void iosRequestOrientation(SDL_Window* window, bool portrait) {
                                    errorHandler:^(NSError* error) {
                                        SDL_Log("turn: %s", error.localizedDescription.UTF8String);
                                    }];
+}
+
+// SDL keeps its view as big as the UIWindow, except when UIKit_ComputeViewFrame (run again by the keyboard, a fullscreen change,
+// a status bar change) believes the interface orientation disagrees with the window's shape (an old iOS 10 workaround; the
+// orientation it reads, UIApplication.statusBarOrientation, is Unknown from iOS 27): it then swaps the width and the height. After
+// the app was minimised and brought back the view becomes the portrait shape (1024x1366 pt) in the top-left corner of a landscape
+// window, the rest black. The window's own bounds are the truth: the view's size is put back to them (its offset stays: SDL
+// lifts the view for the keyboard with it). The view's parent is a UIDropShadowView, not the window. true: the view was the wrong size.
+static bool fitViewTo(UIWindow* uiWindow) {
+    UIView* view = uiWindow.rootViewController.view;
+    const CGSize want = uiWindow.bounds.size;
+    if (!view || view.window != uiWindow || want.width < 1.0 || want.height < 1.0) return false;
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return false; // (no GL while hidden)
+    const CGRect frame = view.frame;
+    if (std::abs(frame.size.width - want.width) < 0.5 && std::abs(frame.size.height - want.height) < 0.5) return false;
+    SDL_Log("view frame %.0fx%.0f at %.0f,%.0f, window %.0fx%.0f: the view is set back to the window's size", frame.size.width,
+            frame.size.height, frame.origin.x, frame.origin.y, want.width, want.height);
+    view.frame = CGRectMake(frame.origin.x, frame.origin.y, want.width, want.height);
+    [view setNeedsLayout];
+    [view layoutIfNeeded]; // (the drawable is resized now, SDL sends the resize event)
+    return true;
+}
+
+bool iosFitViewToWindow(SDL_Window* window) {
+    UIWindow* uiWindow = window ? (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+                                                                             SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr)
+                                : nil;
+    if (!uiWindow) return false;
+    UIView* view = uiWindow.rootViewController.view;
+    if (view && (!g_fitObserver || g_fitObserver.view != view)) { // (SDL replaces the view when a window gets a new GL context)
+        if (g_fitObserver) {
+            [g_fitObserver.view removeObserver:g_fitObserver forKeyPath:@"frame"];
+            [g_fitObserver.view removeObserver:g_fitObserver forKeyPath:@"bounds"];
+        }
+        g_fitObserver = [SFViewFitObserver new];
+        __weak UIWindow* weakWindow = uiWindow;
+        g_fitObserver.fit = ^{
+            if (UIWindow* w = weakWindow) fitViewTo(w);
+        };
+        g_fitObserver.view = view;
+        [view addObserver:g_fitObserver forKeyPath:@"frame" options:0 context:nullptr];
+        [view addObserver:g_fitObserver forKeyPath:@"bounds" options:0 context:nullptr];
+    }
+    return fitViewTo(uiWindow);
 }
 
 void iosOpenFile(SDL_DialogFileCallback callback, void* userdata, SDL_Window* window, const SDL_DialogFileFilter* filters,

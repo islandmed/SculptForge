@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.9:</strong> with the Library open on a phone, the side shelf and the rail start below it (<a href="https://sculptforge.app/guide/interface.md#the-library">how it works</a>)
+  <strong>New in 0.16.13:</strong> on iPad in landscape, coming back to the app now fills the whole screen (<a href="https://sculptforge.app/guide/welcome.md">how it works</a>)
 </p>
 
 <p align="center">

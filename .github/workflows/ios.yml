@@ -53,8 +53,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
+  # The three build jobs skip the release bump commit's push to main/staging (message 'Release X.Y.Z: ...'): the tag points at
+  # that very commit and its run (tags stay, whatever the paths filter) builds the same tree, so the bump's own run only held
+  # three macOS runners for an hour beside the release (0.16.8). Site-only pushes never start the workflow (the paths: list above
+  # names only what the iPad build reads); a newer push to a branch cancels its older run (concurrency above).
   simulator:
     name: Simulator (build, core tests, screenshots)
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && startsWith(github.event.head_commit.message, 'Release ')) }}
     runs-on: macos-15
     timeout-minutes: 120
     env:
@@ -100,6 +105,7 @@ jobs:
 
   store-simulator:
     name: Members-only build (StoreKit glue, paywall in the simulator)
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && startsWith(github.event.head_commit.message, 'Release ')) }}
     runs-on: macos-15
     timeout-minutes: 90
     env:
@@ -138,6 +144,7 @@ jobs:
 
   device:
     name: Device archive (unsigned)
+    if: ${{ !(github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && startsWith(github.event.head_commit.message, 'Release ')) }}
     runs-on: macos-15
     timeout-minutes: 120
     steps:

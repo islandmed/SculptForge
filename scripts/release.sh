@@ -14,6 +14,12 @@
 #                     verifies checksums and attestations, smoke-tests, signs and publishes; then site, feed, packages
 #   scripts/release.sh X.Y.Z --rebuild --yes             the old way (fallback): bump pushed to main, the release builds
 #                     its packages from the tag (about 40 minutes more)
+#   HIGHLIGHTS=f scripts/release.sh X.Y.Z --stage --hotfix vX.Y.W <sha>...   a HOTFIX (docs/releasing.md "Hotfix"): X.Y.Z = the last tag
+#                     vX.Y.W + 1; the picked commits (already on main) are cherry-picked -x onto hotfix/X.Y.Z from that tag,
+#                     tools/release/hotfix_eligible.py allows only iOS/Android shell, UI, strings, docs and site files, T0 full,
+#                     then staging CI + Packages as always; only the PC suite is skipped, and main does not move.
+#                     Promote: scripts/release.sh X.Y.Z --yes --hotfix (from that checkout; tags the hotfix head, then
+#                     merges hotfix/X.Y.Z into main with --no-ff so the tag is on main)
 #   scripts/release.sh X.Y.Z --from site                  resume at a step (after fixing what stopped it)
 #   scripts/release.sh X.Y.Z --only replies              one step
 #   scripts/release.sh X.Y.Z --only bump --staged        the bump commit only, not pushed (what --stage does first;
@@ -99,6 +105,7 @@ confirm() {
     [ "$a" = y ] || [ "$a" = Y ]
 }
 
+ARGS=("$@")
 V=${1:-}
 [[ "$V" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-((beta|rc)\.[0-9]+))?$ ]] ||
     { echo "usage: scripts/release.sh X.Y.Z[-beta.N|-rc.N] [--stage | --rebuild] [--from STEP | --only STEP] [--yes] [--staged]"; exit 2; }
@@ -106,7 +113,7 @@ BASE=${BASH_REMATCH[1]} PRE=${BASH_REMATCH[3]} # 0.11.0-beta.1: BASE 0.11.0, PRE
 [ -z "$PRE" ] || STEPS=(bump check ci tag release status)
 RELEASE_REPO=$REPO; [ -z "$PRE" ] || RELEASE_REPO=$INSIDERS_REPO # where release.yml publishes this version
 shift
-FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG=
+FROM=bump ONLY= STAGED= MODE=promote MODE_FLAG= HOTFIX= HOT_TAG= HOT_SHAS=()
 while [ $# -gt 0 ]; do
     case $1 in
         --from) FROM=$2; shift 2 ;;
@@ -114,10 +121,45 @@ while [ $# -gt 0 ]; do
         --yes) YES=1; shift ;;
         --staged) STAGED=1; shift ;;
         --stage) [ $MODE = promote ] || { echo "--stage and --rebuild exclude each other"; exit 2; }; MODE=stage MODE_FLAG=" --stage" STAGED=1 STEPS=(bump stage); shift ;;
+        --hotfix) HOTFIX=1; shift
+            if [[ ${1:-} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then HOT_TAG=$1; shift; fi
+            while [ $# -gt 0 ] && [[ $1 != -* ]]; do HOT_SHAS+=("$1"); shift; done ;;
         --rebuild) [ $MODE = promote ] || { echo "--stage and --rebuild exclude each other"; exit 2; }; MODE=rebuild MODE_FLAG=" --rebuild"; shift ;;
         *) echo "unknown argument $1"; exit 2 ;;
     esac
 done
+# --hotfix: the same release from a branch of the last tag (hotfix/X.Y.Z), never a beta, never --rebuild, a patch bump only.
+if [ -n "$HOTFIX" ]; then
+    [ -z "$PRE" ] || { echo "--hotfix is for a stable X.Y.Z, not a beta"; exit 2; }
+    [ $MODE != rebuild ] || { echo "--hotfix and --rebuild exclude each other (a hotfix promotes the packages staging built)"; exit 2; }
+    [ "${BASE##*.}" != 0 ] || { echo "--hotfix: $V is a minor or major release (patch 0): use the full train"; exit 2; }
+    prev=${BASE%.*}.$((${BASE##*.} - 1))
+    [ -z "$HOT_TAG" ] || [ "$HOT_TAG" = "v$prev" ] ||
+        { echo "--hotfix: $V must follow the last tag v$prev in the same X.Y (given $HOT_TAG): a minor or major release takes the full train"; exit 2; }
+    HOT_TAG=v$prev
+    if [ $MODE = stage ]; then
+        [ "$FROM" != bump ] || [ -n "$ONLY" ] || FROM=pick
+        [ ${#HOT_SHAS[@]} -gt 0 ] || [ "${ONLY:-$FROM}" != pick ] ||
+            { echo "usage: scripts/release.sh $V --stage --hotfix $HOT_TAG <sha>... (commits already on main, in order)"; exit 2; }
+    else
+        [ ${#HOT_SHAS[@]} -eq 0 ] || { echo "--hotfix <sha>... goes with --stage (the picks are made there); promoting takes just --hotfix"; exit 2; }
+        STEPS=(bump check ci tag merge prep release site aur brew scoop winget omarchy replies sitelive social ideas status)
+    fi
+    [ $MODE != stage ] || STEPS=(pick bump stage)
+    MODE_FLAG+=" --hotfix" # (resume names the picks too: step pick needs them again)
+    [ ${#HOT_SHAS[@]} -eq 0 ] || MODE_FLAG+=" $HOT_TAG ${HOT_SHAS[*]}"
+    # The script re-runs from a copy: the hotfix checkout is a branch of an older tag, and switching to it (or, promoting, to the
+    # merged main) rewrites scripts/release.sh under the running bash. The eligibility tool is copied from the invoking checkout too:
+    # the policy that judges a hotfix is the current one, not the old tag's.
+    if [ -z "${SF_RELEASE_REEXEC:-}" ]; then
+        self=$(mktemp -d)
+        cp "$0" "$self/release.sh"
+        mkdir "$self/tools"
+        for f in hotfix_eligible.py paperwork_only.py; do cp "$(git rev-parse --show-toplevel)/tools/release/$f" "$self/tools/" 2>/dev/null || true; done
+        mkdir -p "$self/ci" && cp "$(git rev-parse --show-toplevel)/tools/ci/site_lane.txt" "$self/ci/" 2>/dev/null || true
+        SF_RELEASE_REEXEC=$self exec bash "$self/release.sh" "${ARGS[@]}"
+    fi
+fi
 [[ " ${STEPS[*]} " == *" ${ONLY:-$FROM} "* ]] || { echo "unknown step ${ONLY:-$FROM}; steps: ${STEPS[*]}"; exit 2; }
 [ -z "$STAGED" ] || [ "$ONLY" = bump ] || [ $MODE = stage ] || { echo "--staged goes with --only bump (the later steps run on main after it lands)"; exit 2; }
 T=v$V
@@ -128,6 +170,11 @@ case ${HIGHLIGHTS:-} in ''|/*) ;; *) HIGHLIGHTS=$PWD/$HIGHLIGHTS ;; esac
 HIGHLIGHTS_GIVEN=${HIGHLIGHTS:-} # preflight may fill HIGHLIGHTS with a file of its own; resume names only this one
 work=$(mktemp -d)
 cd "$(git rev-parse --show-toplevel)"
+HOT_TOOLS=
+if [ -n "${SF_RELEASE_REEXEC:-}" ]; then # the invoking checkout's eligibility tool (see --hotfix above); the running script's own copy can go
+    mv "$SF_RELEASE_REEXEC" "$work/hotfix" && rm -rf "$SF_RELEASE_REEXEC"
+    HOT_TOOLS=$work/hotfix/tools
+fi
 # Promoting holds main still: the next batch may stage meanwhile (CI, packages, T1), and only its last move, main's
 # fast-forward (scripts/merge-queue.sh staging), waits for this lock, so the steps after the tag see this version's
 # main (docs/design/release-lanes.md §3). Per machine (the git common dir: releases and batches run in the main checkout
@@ -174,20 +221,36 @@ stage_exit() {
     local rc=$1
     rm -rf "$work"
     [ "$(cut -d" " -f1 "$STAGING_LOCK" 2>/dev/null)" = $$ ] && rm -f "$STAGING_LOCK"
-    if [ "$rc" != 0 ] && hold_is_release; then
+    if [ "$rc" != 0 ] && [ -z "$HOTFIX" ] && hold_is_release; then
         printf '\033[1;31m%s\033[0m\n' "hold-main stays set (main must not move under an unfinished stage of $V): fix it and run the stage again; to give up on $V: rm $HOLD_MAIN" >&2
     fi
     return 0
 }
-[ $MODE != stage ] || hold_main_set
+[ $MODE != stage ] || [ -n "$HOTFIX" ] || hold_main_set # (a hotfix stage never moves main: only the staging lock)
 
 # --- helpers that steps share -------------------------------------------------------------------------------------
 
 on_main() {
+    if [ -n "$HOTFIX" ]; then on_hotfix; return; fi
     [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD)" "git switch main (or run from the main worktree)"
     [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit or stash them first (git status)"
     git fetch -q origin main --tags
     git merge -q --ff-only origin/main 2>/dev/null || die "main has diverged from origin/main" "git log --oneline origin/main...main, then rebase or reset"
+}
+# --hotfix: this checkout is on hotfix/X.Y.Z, a branch of the last tag. Until step merge has landed it on main it is NOT main (the
+# steps up to merge work on it as it is); after it, this branch is main's tip (step merge moved it there) and on_main's fast-forward
+# keeps it so, which is all the lockstep steps need: they commit on it and push HEAD:main like any release's.
+on_hotfix() {
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "hotfix/$V" ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD), not hotfix/$V" "git switch hotfix/$V (the worktree the --stage made it in)"
+    [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit or stash them first (git status)"
+    git fetch -q origin main --tags
+    git fetch -q origin staging 2>/dev/null || true
+    if git merge-base --is-ancestor HEAD origin/main; then
+        git merge -q --ff-only origin/main 2>/dev/null || die "main is not a fast-forward of the merged hotfix" "git log --oneline origin/main...HEAD"
+        return
+    fi
+    case $CURRENT in bump|check|ci|tag|merge) return ;; esac
+    die "hotfix/$V is not on main yet" "$(resume merge)"
 }
 push_main() {
     gitp push -q origin HEAD:main || die "push to main refused" "git pull --rebase origin main, check the result, run again"
@@ -614,6 +677,56 @@ PY
 
 # --- steps --------------------------------------------------------------------------------------------------------
 
+# --hotfix helpers. hotfix_check: tools/release/hotfix_eligible.py (the invoking checkout's copy: the policy is today's) on the cumulative
+# diff of the last tag to HEAD; its last line is the record ("hotfix: PC suite skipped (eligible: N files, all allowlisted)").
+hotfix_check() {
+    local tool=tools/release/hotfix_eligible.py out rc=0
+    [ -f "$HOT_TOOLS/hotfix_eligible.py" ] && tool=$HOT_TOOLS/hotfix_eligible.py
+    out=$(python3 -I "$tool" "$HOT_TAG" HEAD 2>&1) || rc=$?
+    [ $rc = 0 ] || die "$out" "a hotfix may only touch the iOS/Android shell, UI, strings, docs and site files: put this fix on the full train (the batch checkout's scripts/release.sh X.Y.Z --stage), or drop the offending commit from the picks"
+    HOTFIX_LINE=$(tail -1 <<<"$out")
+}
+hotfix_on_branch() {
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "hotfix/$V" ] || die "this checkout is on $(git rev-parse --abbrev-ref HEAD), not hotfix/$V" "git switch hotfix/$V"
+}
+HOTFIX_STATE=${SF_HOTFIX_STATE:-$HOME/Work/.sf/state/hotfix}
+# step pick (--stage --hotfix): hotfix/X.Y.Z from the last tag, then each sha cherry-picked -x in the given order. Every sha must
+# already be on origin/main (it went through the normal flow: T0, READY, rows); a conflict is refused (nothing is resolved by hand).
+# Run again after a stop: the picks already made are skipped (their "(cherry picked from commit <sha>)" line is how they are told).
+step_pick() {
+    local s full br="hotfix/$V" done_log
+    [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit or stash them first (git status)"
+    git fetch -q origin main --tags
+    git rev-parse -q --verify "refs/tags/$HOT_TAG^{commit}" >/dev/null || die "no tag $HOT_TAG" "git fetch --tags; a hotfix follows the last release tag"
+    ! git rev-parse -q --verify "refs/tags/$T^{commit}" >/dev/null || die "$T is already tagged" "the next hotfix is $BASE's successor: scripts/release.sh ${BASE%.*}.$((${BASE##*.} + 1)) --stage --hotfix v$BASE <sha>..."
+    git cat-file -e "$HOT_TAG:tools/release/hotfix_eligible.py" 2>/dev/null ||
+        die "$HOT_TAG predates hotfix support (no tools/release/hotfix_eligible.py, and its release.yml can't promote a staging-tested commit)" "this one takes the full train; hotfixes start from the first release that has this"
+    for s in "${HOT_SHAS[@]}"; do
+        full=$(git rev-parse -q --verify "$s^{commit}") || die "no commit $s" "git fetch origin main"
+        git merge-base --is-ancestor "$full" origin/main || die "$s is not on origin/main" "a hotfix picks only what already landed on main (T0, READY, rows); land it first, or use the full train"
+        [ "$(git rev-list --parents -n1 "$full" | wc -w)" = 2 ] || die "$s is a merge or root commit" "pick the fix's own (squashed) commit"
+    done
+    if git rev-parse -q --verify "refs/heads/$br" >/dev/null; then
+        git switch -q "$br"
+    else
+        git switch -q -c "$br" "$HOT_TAG"
+        ok "$br from $HOT_TAG ($(git rev-parse --short HEAD))"
+    fi
+    done_log=$(git log --format=%B "$HOT_TAG..HEAD")
+    for s in "${HOT_SHAS[@]}"; do
+        full=$(git rev-parse "$s^{commit}")
+        if grep -qF "(cherry picked from commit $full)" <<<"$done_log"; then ok "${full:0:8} already picked"; continue; fi
+        if ! lockretry git -c user.name="$AUTHOR_NAME" -c user.email="$AUTHOR_EMAIL" cherry-pick -x "$full" >/dev/null; then
+            git cherry-pick --abort >/dev/null 2>&1 || git reset -q --hard HEAD
+            die "cherry-pick -x of ${full:0:8} ($(git log -1 --format=%s "$full" | cut -c1-60)) does not apply clean on $(git rev-parse --short HEAD) ($HOT_TAG + $(git rev-list --count "$HOT_TAG..HEAD") pick(s))" \
+                "nothing is resolved by hand: it depends on code the last release doesn't have, so it takes the full train (or pick what it needs first, in order)"
+        fi
+        ok "picked ${full:0:8} $(git log -1 --format=%s "$full" | cut -c1-60)"
+    done
+    hotfix_check
+    ok "$HOTFIX_LINE"
+}
+
 # Sets every version file to X.Y.Z, rebuilds the guide and the home page's What's New area, pushes main (--staged:
 # commits on top of the checked-out batch and pushes nothing; scripts/merge-queue.sh staging lands it).
 step_bump() {
@@ -626,7 +739,12 @@ step_bump() {
     if [ -n "$STAGED" ]; then
         [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes" "commit them first (git status)"
         git fetch -q origin main --tags
-        git merge-base --is-ancestor origin/main HEAD || die "HEAD does not contain origin/main" "merge origin/main into the batch first"
+        if [ -n "$HOTFIX" ]; then
+            hotfix_on_branch
+            git merge-base --is-ancestor "$HOT_TAG" HEAD || die "HEAD does not contain $HOT_TAG" "run the picks first: $(resume pick)"
+        else
+            git merge-base --is-ancestor origin/main HEAD || die "HEAD does not contain origin/main" "merge origin/main into the batch first"
+        fi
     else
         on_main
     fi
@@ -821,34 +939,57 @@ step_stage() {
     bumped || die "HEAD ${sha:0:8} is not at $V" "run the bump first: $(resume bump)"
     headline_check
     STEP=stage notes_names_check
-    [ -n "${STAGE_WITH+x}" ] || { [ -x "$HOME/Work/.sf/t1.sh" ] && with="$HOME/Work/.sf/t1.sh ."; }
-    # The full suite runs once, on the batch (docs/testing-flow.md "Areas"): t1.sh logged that commit green, and the bump
-    # on top only adds paperwork (as CI's reuse, ci_reused), so the PC doesn't run the whole suite a second time.
-    if [ -n "$with" ] && [ -z "${SF_T1_FORCE:-}" ] && c=$(t1_reused "$sha"); then
-        ok "T1: ${sha:0:8} only adds release paperwork to ${c:0:8}, whose full suite passed on the PC (tools/release/paperwork_only.py): reused"
-        with=""
-    fi
-    # Likewise the full CI on staging: the batch's own run passed (and main's push CI reused it), so the bump commit that only
-    # adds paperwork doesn't dispatch a second one. The staging push still happens: it starts the Packages run.
-    local reused=""
-    if [ -z "${SF_T1_FORCE:-}" ] && reused=$(ci_reused "$sha"); then
-        ok "CI: ${sha:0:8} only adds release paperwork to ${reused%% *}, whose CI run ${reused##* } passed: no second full run on staging"
+    local reused="" hot=()
+    if [ -n "$HOTFIX" ]; then
+        # The one gate a hotfix skips is the PC suite (the merge queue's --with t1). Everything else runs, on the hotfix head itself:
+        # the allowlist again (the bump is in the diff now), T0 full, then staging's full CI + Packages. The reuse of an earlier
+        # run (t1_reused, ci_reused) is for a batch with its bump on top: a hotfix head was never on main, so it has none.
+        hotfix_on_branch
+        hotfix_check
+        with="" hot=(--hotfix)
+        ok "$HOTFIX_LINE"
+        local t0=${SF_HOTFIX_T0:-$HOME/Work/.sf/t0-ci.sh}
+        [ -x "$t0" ] || die "$t0 is missing" "T0 full has to run on the hotfix head (SF_T0_FULL=1 SF_T0_NOMERGE=1 $t0 .)"
+        echo "   T0 full on the hotfix head ${sha:0:8} (the branch as it is: never merged with main) ..." >&2
+        SF_T0_FULL=1 SF_T0_NOMERGE=1 SF_T0_NO_WINCI=1 "$t0" . || die "T0 full is not green on ${sha:0:8} (output above)" "fix it on main, pick the fix too (a new --stage --hotfix run), or take the full train"
+        ok "T0 full green on ${sha:0:8}"
     else
-        reused=""
+        [ -n "${STAGE_WITH+x}" ] || { [ -x "$HOME/Work/.sf/t1.sh" ] && with="$HOME/Work/.sf/t1.sh ."; }
+        # The full suite runs once, on the batch (docs/testing-flow.md "Areas"): t1.sh logged that commit green, and the bump
+        # on top only adds paperwork (as CI's reuse, ci_reused), so the PC doesn't run the whole suite a second time.
+        if [ -n "$with" ] && [ -z "${SF_T1_FORCE:-}" ] && c=$(t1_reused "$sha"); then
+            ok "T1: ${sha:0:8} only adds release paperwork to ${c:0:8}, whose full suite passed on the PC (tools/release/paperwork_only.py): reused"
+            with=""
+        fi
+        # Likewise the full CI on staging: the batch's own run passed (and main's push CI reused it), so the bump commit that only
+        # adds paperwork doesn't dispatch a second one. The staging push still happens: it starts the Packages run.
+        if [ -z "${SF_T1_FORCE:-}" ] && reused=$(ci_reused "$sha"); then
+            ok "CI: ${sha:0:8} only adds release paperwork to ${reused%% *}, whose CI run ${reused##* } passed: no second full run on staging"
+        else
+            reused=""
+        fi
     fi
     # The release's own suite goes first on the PC (pc.sh priority lane), not behind benches (0.11.14 waited for one).
     # A failed staging CI run gets one rerun of its failed jobs (merge-queue.sh wait_ci calls the exported infra_retry); a PC test that
     # failed, then passed on run.py's rerun is logged below. Red twice stays red, named.
     export REPO V; export -f infra_retry infra_rerun flaky_note run_failed_where server_error gh_watch
     local mq_rc=0 t
-    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${with:+--with "$with"} "$sha" || mq_rc=$?
+    SF_STAGE_CI_REUSED=$reused SF_PC_PRIO=1 "${MERGE_QUEUE:-scripts/merge-queue.sh}" staging ${hot[@]+"${hot[@]}"} ${with:+--with "$with"} "$sha" || mq_rc=$?
     local why   # (run.py: "flaky: NAME passed after retry (<the first failure's line>)")
     for t in $(sed -n 's/^flaky: \([^ ]*\).*/\1/p' "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | sort -u); do
         why=$(sed -n "s/^flaky: $t passed after retry (\(.*\))\$/\1/p" "/tmp/merge-queue-with-${sha:0:8}.log" 2>/dev/null | head -1 | tr '|' '/')
         flaky_note "$t" "PC suite, rerun${why:+: $why}"; done
     stage_flaky_summary
     [ $mq_rc = 0 ] || die "staging ${sha:0:8} is red, or main moved (above)" "fix the batch (main moved: merge origin/main), then $(resume bump)"
-    ok "main is the staged ${sha:0:8} ($V); packages.yml is building its packages on the staging push"
+    if [ -n "$HOTFIX" ]; then
+        ok "staging is the hotfix head ${sha:0:8} ($V); main did not move; packages.yml is building its packages on the staging push"
+        mkdir -p "$HOTFIX_STATE" && printf 'version: %s\nsha: %s\nbase: %s\npicks: %s\nrecord: %s\nstaged: %s\n' \
+            "$V" "$sha" "$HOT_TAG" "$(git log --format=%B "$HOT_TAG..HEAD" | sed -n 's/^(cherry picked from commit \([0-9a-f]*\))$/\1/p' | cut -c1-12 | tr '\n' ' ')" \
+            "$HOTFIX_LINE" "$(date '+%F %H:%M')" > "$HOTFIX_STATE/$V.txt" || true
+    else
+        ok "main is the staged ${sha:0:8} ($V); packages.yml is building its packages on the staging push"
+    fi
+
     # The staging push's Packages run builds what --yes will promote, the macOS .dmg included (deployment target 11:
     # 0.11.10's std::to_chars(float) passed CI and failed only there, noticed by hand). Wait for it here.
     local id="" tries=30 failed
@@ -857,6 +998,9 @@ step_stage() {
         tries=$((tries - 1))
         [ -n "$id" ] || sleep 10
     done
+    if [ -z "$id" ] && [ -n "$HOTFIX" ]; then # (a hotfix has no --rebuild: its packages are the staging run's, or nothing)
+        die "no Packages run on the staging push of ${sha:0:8} after 5 minutes" "gh run list -R $REPO -w packages.yml -L 3 shows why; start it (gh workflow run packages.yml -R $REPO --ref staging) or push staging again, then $(resume stage)"
+    fi
     if [ -z "$id" ]; then # main is already the staged commit, so stopping helps nobody: promote with --rebuild (0.11.14)
         printf '   warning: %s\n' "no Packages run on the staging push of ${sha:0:8} after 5 minutes (gh run list -R $REPO -w packages.yml -L 3 shows why): promote by building from the tag instead"
         echo "   next, on main: ${HIGHLIGHTS_GIVEN:+HIGHLIGHTS=$HIGHLIGHTS_GIVEN }$(MODE_FLAG=" --rebuild" resume bump)"
@@ -873,10 +1017,15 @@ step_stage() {
     if [ "$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)" != success ]; then
         failed=$(run_failed_where "$id")
         die "Packages on staging failed (${failed:-see the run}): https://github.com/$REPO/actions/runs/$id" \
-            "fix it on top of ${sha:0:8} (main is already there), then $(resume stage)"
+            "fix it on top of ${sha:0:8} ($([ -n "$HOTFIX" ] && echo "staging is there" || echo "main is already there")), then $(resume stage)"
     fi
     ok "Packages run $id built every package for ${sha:0:8}"
     signing_state "$id" || die "the Windows packages of run $id carry SignPath's TEST certificate (never in a release)" "see the Windows job's summary (https://github.com/$REPO/actions/runs/$id); fix the signing setup, then $(resume stage)"
+    if [ -n "$HOTFIX" ]; then
+        echo "   next, from this checkout (hotfix/$V): ${HIGHLIGHTS_GIVEN:+HIGHLIGHTS=$HIGHLIGHTS_GIVEN }scripts/release.sh $V --yes --hotfix (promotes that run's packages, tags ${sha:0:8}, merges it into main)"
+        echo "   $HOTFIX_LINE (recorded in $HOTFIX_STATE/$V.txt); main did not move"
+        return 0
+    fi
     echo "   next, on main: ${HIGHLIGHTS_GIVEN:+HIGHLIGHTS=$HIGHLIGHTS_GIVEN }scripts/release.sh $V --yes (promotes that run's packages)"
     echo "   hold-main stays set until that promote has finished (site pushes and the queue wait)"
 }
@@ -911,7 +1060,8 @@ step_check() {
     ! grep -qv '^[[:space:]]*\(#\|$\)' docs/guide/ERRATA.txt 2>/dev/null || die "docs/guide/ERRATA.txt still lists files (they are in the tag now)" "$bump"
     python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # this commit becomes the tag: its docs are the guide
     [ -z "$(git status --porcelain -- website/guide)" ] || die "website/guide is not rebuilt from docs/guide" "$bump"
-    if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ]; then
+    if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ] &&
+        { [ -z "$HOTFIX" ] || ! git merge-base --is-ancestor "$T" HEAD; }; then # (a hotfix after step merge: the tag is main's ancestor)
         die "$T already tags $(git rev-list -n1 "$T"), not main's $(git rev-parse --short HEAD)" "if that is the release, continue: $(resume release); if not, pick the next version"
     fi
     ok "version files, CHANGELOG, What's New, metainfo and guide say $V at $(git rev-parse --short HEAD)"
@@ -923,7 +1073,12 @@ step_ci() {
     sha=$(git rev-parse HEAD)
     if git rev-parse -q --verify "refs/tags/$T" >/dev/null; then ok "$T is tagged: CI was checked before tagging"; return; fi
     local green
-    if green=$(ci_reused "$sha"); then
+    if [ -n "$HOTFIX" ]; then # the hotfix head was never on main: its CI is the full run the stage dispatched on staging
+        local cid
+        cid=$(gh run list -R "$REPO" -w ci.yml -b staging -e workflow_dispatch -c "$sha" -s success -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)
+        [ -n "$cid" ] || die "no successful full CI run on staging for ${sha:0:8}" "stage it (that is what runs it): $(MODE_FLAG=" --stage --hotfix" resume stage)"
+        ok "CI: staging's full run $cid passed for ${sha:0:8}"
+    elif green=$(ci_reused "$sha"); then
         ok "CI: ${sha:0:8} only adds release paperwork to ${green%% *}, whose CI run ${green##* } passed (tools/release/paperwork_only.py): reused"
     else
         # bump may have pushed a moment ago: give the run 3 minutes to appear
@@ -950,7 +1105,14 @@ step_tag() {
     if gh api "repos/$REPO/git/ref/tags/$T" >/dev/null 2>&1; then ok "$T is already pushed"; return; fi
     local sha
     sha=$(git rev-parse HEAD)
-    if [ $MODE = promote ]; then # the tag goes on exactly the staged commit, which main is
+    if [ -n "$HOTFIX" ]; then # the tag goes on exactly the staged hotfix head, which is staging (main did not move)
+        git fetch -q origin staging || die "no staging branch on origin" "$(stage_fix)"
+        [ "$sha" = "$(git rev-parse origin/staging)" ] || die "HEAD ${sha:0:8} is not origin/staging $(git rev-parse --short origin/staging)" "staging moved (a train staged since?): stage the hotfix again: $(MODE_FLAG=" --stage --hotfix" resume stage)"
+        [ "$(sed -n 's/^sha: //p' "$HOTFIX_STATE/$V.txt" 2>/dev/null)" = "$sha" ] ||
+            die "no record that ${sha:0:8} passed the hotfix stage ($HOTFIX_STATE/$V.txt)" "stage it first: $(MODE_FLAG=" --stage --hotfix" resume stage)"
+        staged_run "$sha" >/dev/null || die "${sha:0:8} has no promotable Packages run: $(tail -1 "$work/staged.err")" "$(stage_fix)"
+        echo "   $(sed -n 's/^record: //p' "$HOTFIX_STATE/$V.txt")"
+    elif [ $MODE = promote ]; then # the tag goes on exactly the staged commit, which main is
         git fetch -q origin main
         [ "$sha" = "$(git rev-parse origin/main)" ] || die "HEAD ${sha:0:8} is not origin/main $(git rev-parse --short origin/main)" "git switch main && git merge --ff-only origin/main; if main moved past the staged commit, stage again: $(stage_fix)"
         staged_run "$sha" >/dev/null || die "${sha:0:8} has no promotable Packages run: $(tail -1 "$work/staged.err")" "$(stage_fix)"
@@ -993,6 +1155,29 @@ PY
     { printf '%s\n\n%s\n' "$first" "$body" > "$work/body.md" && gh release edit "$T" -R "$RELEASE_REPO" --notes-file "$work/body.md" >/dev/null 2>&1; } ||
         printf '   WARNING: could not put the launch headline at the top of the %s release body\n' "$T"
     return 0
+}
+
+# step merge (--hotfix): the tagged hotfix head goes into main with a merge commit (parents: main, the hotfix head), so the tag is an ancestor of
+# main, main has the bump (version files, CHANGELOG section, What's New, fragments gone) and the next train is X.Y.(Z+1). The picked commits
+# are on main already; merge-tree applies only what the hotfix branch changed since the last tag. It must add nothing but release paperwork to
+# main (tools/release/paperwork_only.py): a difference in code means a pick that main has since changed. Then this checkout's branch moves to
+# main's tip (the steps after it commit and push as on main). A conflict is not resolved here: it stops, and the tag stays.
+step_merge() {
+    on_hotfix
+    git rev-parse -q --verify "refs/tags/$T^{commit}" >/dev/null || die "$T is not tagged" "run the earlier steps: $(resume tag)"
+    if git merge-base --is-ancestor HEAD origin/main; then ok "hotfix/$V ($(git rev-parse --short HEAD)) is on main already"; return; fi
+    [ "$(git rev-list -n1 "$T")" = "$(git rev-parse HEAD)" ] || die "$T tags $(git rev-parse --short "$T"), not this checkout's $(git rev-parse --short HEAD)" "git switch hotfix/$V at the tagged commit"
+    local tree merged
+    tree=$(git merge-tree --write-tree --no-messages origin/main HEAD) ||
+        die "hotfix/$V conflicts with main ($(git rev-parse --short origin/main)): the tag is out, main doesn't have its bump yet" \
+            "merge $T into a branch of origin/main by hand (git switch -c merge-$V origin/main; git merge --no-ff $T; fix; push it to main), then $(resume prep)"
+    merged=$(git -c user.name="$AUTHOR_NAME" -c user.email="$AUTHOR_EMAIL" commit-tree "$tree" -p origin/main -p HEAD \
+        -m "Merge hotfix/$V into main: $T is on main, with its bump" -m "The picked commits were on main already (cherry-picked -x); this brings the release paperwork.") || die "git commit-tree failed" "check git status"
+    python3 -I tools/release/paperwork_only.py origin/main "$merged" ||
+        die "merging hotfix/$V would change more than release paperwork on main (above): a pick differs from what main has" "look at git diff origin/main ${merged:0:8}, merge by hand as above, then $(resume prep)"
+    gitp push -q origin "$merged:refs/heads/main" || die "push to main refused (main moved?)" "run again: $(resume merge)"
+    git reset -q --hard "$merged"
+    ok "main is ${merged:0:8}: hotfix/$V merged (--no-ff), $T is its ancestor; next train is ${BASE%.*}.$((${BASE##*.} + 1))"
 }
 
 # prep: runs the moment the tag is pushed, while release.yml builds and publishes (22-37 min): everything that needs the tag but

@@ -6,6 +6,8 @@
 #include <SDL3/SDL.h>
 
 #include <atomic>
+#include <chrono>
+#include <thread>
 #include <cctype>
 #include <cerrno>
 #include <csignal>
@@ -59,6 +61,14 @@ void* g_sdlDefaultData = nullptr;
 char g_last[256] = "(none yet)";
 std::string g_lastLogged; // action(): the last one written
 std::atomic<bool> g_crashing{false};
+// Busy: how many commands hold the window, since when (steady clock ms; 0 = none), and which log session the watcher belongs to.
+std::atomic<int> g_busyDepth{0};
+std::atomic<long long> g_busySince{0};
+std::atomic<unsigned> g_watchGeneration{0};
+
+long long steadyMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 // What a crash note says about the machine, as C strings the handlers read without allocating (setGraphics, start).
 char g_graphics[200] = "";
 unsigned long long g_ramMb = 0;
@@ -310,6 +320,34 @@ void start(const std::string& folder) {
         return;
     }
     g_ramMb = (unsigned long long)std::max(0, SDL_GetSystemRAM());
+    // The stall watcher: a command that holds the window for more than 10 s is written to the log (then at 30 s, 60 s, 2 min,
+    // doubling), and so is the window answering again. It reads nothing the UI thread owns.
+    const unsigned generation = ++g_watchGeneration;
+    std::thread([generation] {
+        long long next = 10000;
+        bool said = false;
+        while (g_watchGeneration.load() == generation) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            if (g_watchGeneration.load() != generation) return;
+            const long long since = g_busySince.load();
+            if (since == 0) {
+                if (said) note("The window is answering again");
+                said = false;
+                next = 10000;
+                continue;
+            }
+            const long long ms = steadyMs() - since;
+            if (ms < next) continue;
+            std::string what;
+            {
+                std::lock_guard lock(g_mutex);
+                what = g_last;
+            }
+            note("The window is held by \"" + what + "\": still running after " + std::to_string(ms / 1000) + " s");
+            said = true;
+            next = next < 30000 ? 30000 : next * 2;
+        }
+    }).detach();
 #if defined(__linux__)
     g_pageSize = ::sysconf(_SC_PAGESIZE);
 #endif
@@ -380,7 +418,16 @@ void quietSystemCrashDialog() {
 #endif
 }
 
+Busy::Busy() {
+    if (g_busyDepth.fetch_add(1) == 0) g_busySince.store(steadyMs());
+}
+
+Busy::~Busy() {
+    if (g_busyDepth.fetch_sub(1) == 1) g_busySince.store(0);
+}
+
 void stop() {
+    ++g_watchGeneration; // (the stall watcher ends)
     std::lock_guard lock(g_mutex);
     if (!g_file) return;
     writeLocked(kClosed);

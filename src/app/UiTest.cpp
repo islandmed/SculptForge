@@ -142,7 +142,7 @@
 //                            last_stroke_off_centre_px (the same from the free area's middle; -1: none),
 //                            model_side_clear (px between the model's projected box and the 3D view's nearer side, < 0: cut off),
 //                            quick_tour_outside_px, quick_tour_win_w (the same for the quick tour slide or its waiting bar, and the slide's width), quick_tour_aside_top (the waiting bar is not under another window), welcome_open (the first-run welcome shown), welcome_outside_px (how far its window sticks out of
-//                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_overflow_px (how far its
+//                            the screen, 0: inside; a phone screen cut its X and Close off), welcome_bars_covered_px (a tablet: how far it covers the menu bar or shelves), welcome_overflow_px (how far its
 //                            content runs past its right edge), new_look_card_open (the one-time
 //                            "SculptForge has a new look" card),
 //                            generate_candidates (Generate 3D's, waiting for a pick), generated_part (the pick's Part
@@ -304,7 +304,7 @@
 //                            split_first_u, split_first_v, split_second_u, split_second_v (a pane's middle, window fractions),
 //                            checked@ACTION (1 when the toggle shows on), size_slider_ring (a Size slider's ring: 1 while it drags, then fading),
 //                            right_column_clipped (right shelf items past its bottom), right_shelf_changes (frames that folded,
-//                            unfolded or resized it; steady = no change), right_shelf_folded, mask_brush (Blender's Mask brush on), shortcut_conflicts (keys two actions
+//                            unfolded or resized it; steady = no change), focus_mode and focus_hint_seen (Shift+Tab: every panel out of sight), right_shelf_folded, mask_brush (Blender's Mask brush on), shortcut_conflicts (keys two actions
 //                            claim), brush_type (BrushType
 //                            index, -1 for a custom brush or Paint), last_dab_x / last_dab_y (window pixels), paint_r, recent_colors (the left shelf's recent paint colours)
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
@@ -521,6 +521,7 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "app/App.h"
+#include "app/SoftKeyboard.h"
 #include "app/BooleanPreview.h"
 #include "app/Python.h"
 #include "app/OsModifiers.h"
@@ -1639,6 +1640,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "last_dab_x") return app_.lastDabScreen_.x;
     if (name == "last_dab_y") return app_.lastDabScreen_.y;
     if (name == "eyedropper_armed") return app_.eyedropperArmed_ ? 1.0 : 0.0; // the Color shelf's Eyedropper button
+    if (name == "eyedropper_dragging") return app_.drag_ == App::Drag::Eyedropper ? 1.0 : 0.0; // the press-drag is live (the loupe shows)
     if (name == "recent_colors") return double(app_.recentColors_.size()); // the left shelf's recent colours
     if (name == "paint_r") return std::round(255.0f * linearToSrgb(app_.doc_.paintColor).x);
     if (name == "gizmo_mode") return double(int(app_.gizmo_.mode));
@@ -1737,6 +1739,18 @@ double Demo::query(const std::string& name, bool& known) const {
             a += double(r->w) * double(r->h);
         return a;
     }
+    // How far the shell's rightmost / lowest drawn edge is from the window's (window px): 0 = it fills the window; after a resize
+    // that left the old size in place the gap (or a negative overhang) shows here.
+    if (name == "shell_gap_right" || name == "shell_gap_bottom") {
+        int w = 0, h = 0;
+        SDL_GetWindowSize(app_.window_, &w, &h);
+        const ShellGeometry& g = app_.shell_;
+        float right = 0.0f, bottom = 0.0f;
+        for (const CanvasRect* r : {&g.title, &g.paletteBar, &g.topShelf, &g.leftShelf, &g.rightShelf, &g.bottomShelf, &g.console,
+                                    &g.leftTray, &g.rightTray, &g.canvas})
+            if (r->w > 0.0f && r->h > 0.0f) right = std::max(right, r->x + r->w), bottom = std::max(bottom, r->y + r->h);
+        return name == "shell_gap_right" ? double(w) - double(right) : double(h) - double(bottom);
+    }
     if (name == "canvas_fills_window") { // the 3D view covers the window below the notch band
         int w = 0, h = 0;
         SDL_GetWindowSize(app_.window_, &w, &h);
@@ -1744,6 +1758,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::abs(c.w - float(w)) < 1.0f && std::abs(c.y + c.h - float(h)) < 1.0f ? 1.0 : 0.0;
     }
     if (name == "shelves") return app_.layout_.shelvesVisible ? 1.0 : 0.0;
+    if (name == "focus_mode") return app_.layout_.focusMode ? 1.0 : 0.0; // Shift+Tab / View > Hide all panels
+    if (name == "focus_hint_seen") return app_.layout_.focusHintSeen ? 1.0 : 0.0;
     if (name == "shelves_hidden") return double(app_.layout_.shelvesHidden); // bits: 1 top, 2 left, 4 right, 8 bottom
     if (name == "left_tray") return app_.layout_.leftTrayOpen ? double(app_.layout_.leftTray.size()) : -1.0;
     if (name == "right_tray") return app_.layout_.rightTrayOpen ? double(app_.layout_.rightTray.size()) : -1.0;
@@ -1832,8 +1848,19 @@ double Demo::query(const std::string& name, bool& known) const {
             }
         return name == "shelf_tabs" ? double(n) : n ? (name == "shelf_tab_min_px" ? minShort : minLong) : 0.0;
     }
-    { // edge.<name>.present / .open / .x / .y / .w / .h (the line, window px) / .hit_x / .hit_y / .hit_w / .hit_h / .u / .v (the zone's middle as a window fraction)
+    { // edge.<name>.present / .open / .span_pct / .off_edge_px / .x / .y / .w / .h (the line, window px) / .hit_x / .hit_y / .hit_w / .hit_h / .u / .v (the zone's middle as a window fraction)
         static const char* const kNames[] = {"top", "left", "right", "bottom", "lefttray", "righttray", "library"};
+        if (name == "timeline_edge_gap_px") { // between the Timeline strip (or its tab) and the line on its edge of the model; -1: no line there
+            double best = -1.0;
+            const float y0 = app_.timelineStripY_, y1 = y0 + app_.timelineStripH_;
+            if (app_.timelineStripH_ > 0.0f)
+                for (const EdgeSlot& e : app_.shell_.edge) {
+                    if (!e.present || e.side < 2) continue;
+                    const double gap = e.side == 2 ? y0 - (e.line.y + e.line.h) : e.line.y - y1;
+                    if (std::abs(gap) < 200.0 && (best < 0.0 || gap < best)) best = gap; // (the edge it lies along)
+                }
+            return best;
+        }
         if (name == "edge_gap_min_px") { // the smallest gap between two halves on one edge (all solid: they read as two by it); -1 none shared
             double best = -1.0;
             for (int i = 0; i < kEdgeCount; ++i)
@@ -1856,6 +1883,13 @@ double Demo::query(const std::string& name, bool& known) const {
                     const ImVec2 d = ImGui::GetIO().DisplaySize;
                     if (field == "present") return e.present ? 1.0 : 0.0;
                     if (field == "open") return e.open ? 1.0 : 0.0;
+                    const CanvasRect& cv = app_.shell_.canvas;
+                    if (field == "span_pct") return e.side < 2 ? 100.0 * e.line.h / std::max(cv.h, 1.0f) : 100.0 * e.line.w / std::max(cv.w, 1.0f); // (its length, % of the model's edge)
+                    if (field == "off_edge_px") { // how far the line lies from the model's own edge (0: on it; an open shelf's edge counts as on it)
+                        if (e.side == 2) return std::abs(e.line.y - cv.y);
+                        if (e.side == 3) return std::abs(e.line.y + e.line.h - (cv.y + cv.h));
+                        return 0.0;
+                    }
                     if (field == "x") return e.line.x;
                     if (field == "y") return e.line.y;
                     if (field == "w") return e.line.w;
@@ -2019,6 +2053,21 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "discord_presence") return app_.discordPrefs_.enabled ? 1.0 : 0.0;
     if (name == "discord_mode") return double(int(app_.discordMode())); // what would be sent: 0 Idle, 1 Sculpting, 2 Painting
     if (name == "discord_options_note") return app_.discordPrefs_.optionsNote ? 1.0 : 0.0;
+    if (name == "brushlab_prompt_len") return double(std::strlen(app_.chatInput_)); // Brush Lab's prompt (ui::PasteButton)
+    if (name == "brushlab_top") { // the Brush Lab window's top, window px (App::liftFieldOverKeyboard)
+        const ImGuiWindow* w = ImGui::FindWindowByName("Brush Lab");
+        return w && w->Active ? double(w->Pos.y) : -1.0;
+    }
+    if (name == "field_over_keyboard") { // 1 while the focused field is under the on-screen keyboard (SoftKeyboard.h)
+        const ImGuiContext& g = *GImGui;
+        const float top = softkb::keyboardTop(app_.window_);
+        return g.PlatformImeData.WantVisible && top > 0.0f &&
+                       g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight > top ? 1.0 : 0.0;
+    }
+    if (name == "field_bottom") { // the focused field's bottom, window px; -1 with none (SoftKeyboard.h)
+        const ImGuiContext& g = *GImGui;
+        return g.PlatformImeData.WantVisible ? double(g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight) : -1.0;
+    }
     if (name == "http_requests") return double(ai::httpRequestCount()); // every request this process started
     if (name == "generate_candidates") return double(app_.candidates_.size()); // Generate 3D's, waiting for a pick
     if (name == "generated_part") return double(app_.doc_.partIndex(app_.generatedPart_)); // the pick's Part (-1 none)
@@ -2112,6 +2161,15 @@ double Demo::query(const std::string& name, bool& known) const {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
         if (!w || !w->WasActive) return -1.0;
         return std::floor(double(ImGui::GetFontSize() * w->FontWindowScale) + 0.5);
+    }
+    if (name == "welcome_bars_covered_px") { // a tablet: how far the welcome reaches over the menu bar or the shelves (0: inside the 3D view)
+        const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
+        if (!w || !w->WasActive) return -1.0;
+        const CanvasRect safe = app_.safeRect(), c = app_.canvasRect();
+        if (std::min(safe.w, safe.h) < 600.0f * app_.uiScale_) return 0.0; // (a phone's sheet takes the whole screen)
+        const float x0 = std::max(c.x, safe.x), y0 = std::max(c.y, safe.y), x1 = std::min(c.x + c.w, safe.x + safe.w), y1 = std::min(c.y + c.h, safe.y + safe.h);
+        const double out = std::max({double(x0 - w->Pos.x), double(y0 - w->Pos.y), double(w->Pos.x + w->Size.x - x1), double(w->Pos.y + w->Size.y - y1), 0.0});
+        return std::ceil(out - 0.5);
     }
     if (name == "welcome_outside_px" || name == "welcome_overflow_px") {
         const ImGuiWindow* w = ImGui::FindWindowByName("Welcome to SculptForge##welcome");
@@ -2391,6 +2449,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return app_.libraryBrowser_.open() ? double(LibraryBrowser::height(app_.layout_, 1.0f)) : 0.0;
     if (name == "picker_tile") // the brush / stroke / alpha picker tiles' edge, logical px
         return double(shell::pickerTile(ImGui::GetMainViewport()->Size.x / std::max(app_.uiScale_, 0.01f)));
+    if (name == "picker_open") return pickerOpen() ? 1.0 : 0.0; // a brush / stroke / alpha / material picker is showing
     if (name == "sort_overflow") return std::round(double(PickerUi::sortOverflow())); // last Sort button past its window edge, px
     if (name == "library_tile") return double(app_.layout_.libraryTile);
     if (name == "library_rows") return double(app_.layout_.libraryRows);

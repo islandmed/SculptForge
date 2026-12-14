@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.9 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.13 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -812,6 +812,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/HidProbe.cpp
     src/app/Controller.cpp
     src/app/Touch.cpp
+    src/app/SoftKeyboard.cpp
     src/app/Input.cpp
     src/app/FlyNav.cpp
     src/app/RadialMenu.cpp
@@ -914,10 +915,11 @@ if(SCULPTFORGE_BUILD_APP)
       set_source_files_properties(packaging/ios/Assets.xcassets PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     endif()
     target_sources(sculptforge PRIVATE src/app/IosDocumentPicker.mm) # (Open: the system's document picker)
+    target_sources(sculptforge PRIVATE src/app/IosKeyboard.mm) # (the on-screen keyboard's top; no Scribble on SDL's text field)
     # Apple's privacy manifest (App Store upload): no tracking, nothing collected, the two API reasons the code has
     target_sources(sculptforge PRIVATE packaging/ios/PrivacyInfo.xcprivacy)
     set_source_files_properties(packaging/ios/PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    set_source_files_properties(src/app/IosDocumentPicker.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+    set_source_files_properties(src/app/IosDocumentPicker.mm src/app/IosKeyboard.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
     target_link_libraries(sculptforge PRIVATE "-framework OpenGLES" "-framework UIKit" "-framework QuartzCore"
                                               "-framework UniformTypeIdentifiers")
   elseif(APPLE)
@@ -1528,6 +1530,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The public gallery repository matches tools/brush-gallery/repo (the live compare is in release.sh: network).
     add_test(NAME gallery_published_self_test COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/brush-gallery/check_published.py --self-test)
     # Credited @handles are GitHub accounts (the live check is in release.sh's preflight: network).
+    # Which diffs may go out as a hotfix without the PC suite (tools/release/hotfix_eligible.py: allowlist, DENY wins).
+    add_test(NAME hotfix_eligible_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/hotfix_eligible.py --self-test)
     add_test(NAME credits_self_test COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/release/check_credits.py --self-test)
     # The Claude Desktop bundle and its MCP registry entry (tools/release/build_mcpb.py, mcp_server_json.py): packed
     # from the built CLI and its server run from the unpacked bundle, as packages.yml does on every OS.
@@ -1562,6 +1566,9 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(release_card PROPERTIES TIMEOUT 60)
       add_test(NAME release_overlap COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_overlap_test.sh)
       set_tests_properties(release_overlap PROPERTIES TIMEOUT 60)
+      # scripts/release.sh --hotfix (docs/releasing.md "Hotfix"): refusals (minor bump, sha not on main, ineligible diff, conflict), the picks, the merge into main.
+      add_test(NAME release_hotfix COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_hotfix_test.sh)
+      set_tests_properties(release_hotfix PROPERTIES TIMEOUT 120)
     endif()
     add_test(NAME discord_announce COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tests/discord_announce_test.py)
     # The members' beta step creates the release in the insiders repository with --target (its checkout has the tag, that repository not).
@@ -1817,9 +1824,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/noise_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ai_status_line\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/slider_reset\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tube_curve_polish\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/still_render\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/shelf_(handle_visible|chips_slim|chips_slim_classic|chips_slim_states)\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/shelf_(handle_visible|chips_slim|chips_slim_classic|chips_slim_states|focus_mode_key_states)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_preview\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_brush_picker\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/symmetry_origin_hint\\.sfui$") # (only at 1440 and 2880, below)
@@ -1832,8 +1840,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(ipad_top_bar|android_top_bar_(phone|phone_landscape|tablet))\\.sfui$") # (each at an iPad's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone)\\.sfui$") # (each at its device's size, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/picker_sort_header(_desktop)?\\.sfui$") # (at a tablet's and the desktop sizes, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|ipad_resume_resize|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone)\\.sfui$") # (each at its device's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(picker_sort_header(_desktop)?|picker_choice_closes(_desktop)?)\\.sfui$") # (at a tablet's and the desktop sizes, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
     endif()
@@ -1852,6 +1860,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(picker_sort_header picker_sort_header --size 1668x2388)
     sculptforge_ui_test(picker_sort_header_1440 picker_sort_header_desktop --size 1440x900)
     sculptforge_ui_test(picker_sort_header_2880 picker_sort_header_desktop --size 2880x1800)
+    sculptforge_ui_test(picker_choice_closes picker_choice_closes --size 1668x2388)
+    sculptforge_ui_test(picker_choice_closes_landscape picker_choice_closes --size 2388x1668)
+    sculptforge_ui_test(picker_choice_closes_1440 picker_choice_closes_desktop --size 1440x900)
+    sculptforge_ui_test(picker_choice_closes_2880 picker_choice_closes_desktop --size 2880x1800)
     sculptforge_ui_test(touch_tray_handle_phone touch_tray_handle_phone --size 1080x2400)
     # Collapse tabs on every shelf (owner 12-09, "make sure people can SEE that they can collapse the menus"): a phone both ways up, a tablet.
     sculptforge_ui_test(shelf_handles_phone shelf_handles_phone --size 1080x2400)
@@ -1861,6 +1873,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(drag_resize_snaps drag_resize_snaps --size 1440x900)
     sculptforge_ui_test(left_shelf_drag_scaled left_shelf_drag_scaled --size 1440x900)
     sculptforge_ui_test(ipad_upright_overlay_clear ipad_upright_overlay_clear --size 1640x2360)
+    sculptforge_ui_test(ipad_resume_resize ipad_resume_resize --size 1366x1024)
     sculptforge_ui_test(drag_resize_sheet drag_resize_sheet --size 1080x2400)
     sculptforge_ui_test(shell_fold_motion shell_fold_motion --size 1440x900)
     sculptforge_ui_test(touch_edge_swipe touch_edge_swipe --size 1080x2400)
@@ -1870,9 +1883,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)
     sculptforge_ui_test(eyedropper_button_1440 eyedropper_button --size 1440x900)
     sculptforge_ui_test(eyedropper_button_2880 eyedropper_button --size 2880x1800)
+    sculptforge_ui_test(eyedropper_touch_ipad_1180 eyedropper_touch_ipad --size 1180x820)
+    sculptforge_ui_test(eyedropper_touch_ipad_2360 eyedropper_touch_ipad --size 2360x1640)
     sculptforge_ui_test(slider_reset_2880 slider_reset --size 2880x1800)
     sculptforge_ui_test(insert_mask_1440 insert_mask --size 1440x900)
     sculptforge_ui_test(insert_mask_2880 insert_mask --size 2880x1800)
+    sculptforge_ui_test(focus_mode_key_states_1440 focus_mode_key_states --size 1440x900)
+    sculptforge_ui_test(focus_mode_key_states_2880 focus_mode_key_states --size 2880x1800)
     sculptforge_ui_test(shelf_handle_visible_1440 shelf_handle_visible --size 1440x900)
     sculptforge_ui_test(shelf_handle_visible_2880 shelf_handle_visible --size 2880x1800)
     sculptforge_ui_test(shelf_chips_slim_1440 shelf_chips_slim --size 1440x900)
@@ -1947,6 +1964,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(tab_shelf_combo_2880 tab_shelf_combo --size 2880x1800)
     sculptforge_ui_test(tab_shelf_contrast_1440 tab_shelf_contrast --size 1440x900) # the hidden-shelf tabs, both layouts, dark + light
     sculptforge_ui_test(tab_shelf_contrast_2880 tab_shelf_contrast --size 2880x1800)
+    sculptforge_ui_test(edge_lone_half_1920 edge_lone_half --size 1920x1080) # the Timeline tab at the bottom, the lone brushes line (a 0.16.8 report)
     sculptforge_ui_test(split_view_1440 split_view --size 1440x900) # View > Split view: both panes, the divider, the chips
     sculptforge_ui_test(split_view_2880 split_view --size 2880x1800)
     sculptforge_ui_test(export_fbx_plain_1440 export_fbx_plain --size 1440x900) # File > Export FBX... beside the Unreal export
@@ -2188,6 +2206,12 @@ if(SCULPTFORGE_BUILD_TESTS)
                --size 1080x2424 --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_first_run)
       set_tests_properties(ui_store_gate_first_run PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
                            "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high;SDL_VIDEO_DRIVER=offscreen")
+      # The welcome waits under the gate, then every footer button and its X act (owner 12-12, iPad TestFlight).
+      foreach(sz 2752x2064 2064x2752 2360x1640 1640x2360 1080x2424)
+        add_test(NAME ui_store_welcome_gate_${sz} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/welcome_gate_ipad.sfui
+                 --size ${sz} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_welcome_gate_${sz})
+        set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      endforeach()
     endif()
     # A store build's quick tour closes on the free trial, not the website's membership (tests/ui/store/quick_tour_trial.sfui).
     if(SCULPTFORGE_STORE_BILLING)
@@ -2581,6 +2605,16 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The first-load pop-ups, one at a time in one place (FirstLoad.h); the tier card needs the simulated hardware profile.
     sculptforge_ui_test(first_load_desktop_1440 first_load_desktop --size 1440x900)
     sculptforge_ui_test(first_load_desktop_2880 first_load_desktop --size 2880x1800)
+    # iPad Brush Lab (owner 12-12): Paste on the prompt, the on-screen keyboard flips no panel (app/SoftKeyboard.h), both ways up + review sizes.
+    sculptforge_ui_test(brush_lab_touch_keyboard_ipad_landscape brush_lab_touch_keyboard --size 2752x2064)
+    sculptforge_ui_test(brush_lab_touch_keyboard_ipad_portrait brush_lab_touch_keyboard --size 2064x2752)
+    sculptforge_ui_test(brush_lab_touch_keyboard_1440 brush_lab_touch_keyboard --size 1440x900)
+    sculptforge_ui_test(brush_lab_touch_keyboard_2880 brush_lab_touch_keyboard --size 2880x1800)
+    # A build with no HTTP transport (the iPad and Android apps) shows nothing AI (ai/AiPolicy.h aiAvailable): phone, tablet, review.
+    sculptforge_ui_test(ai_no_transport_phone_390 ai_no_transport_phone --size 390x844)
+    sculptforge_ui_test(ai_no_transport_tablet ai_no_transport --size 1366x1024)
+    sculptforge_ui_test(ai_no_transport_1440 ai_no_transport --size 1440x900)
+    sculptforge_ui_test(ai_no_transport_2880 ai_no_transport --size 2880x1800)
     sculptforge_ui_test(first_load_tablet_landscape first_load_tablet --size 1366x1024)
     sculptforge_ui_test(first_load_tablet_portrait first_load_tablet --size 1024x1366)
     sculptforge_ui_test(first_load_phone_390 first_load_phone --size 390x844)

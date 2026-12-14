@@ -47,12 +47,14 @@ std::string qualitySummary(const QuadQuality& q) {
 std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QRemeshStats& st) {
     const size_t before = doc.mesh.triangleCount();
     if (keepOriginal) {
-        const Part& active = doc.activePartInfo();
+        // (copies: addPart inserts into doc.parts, and a reference into it dangles after the vector grows: ASan, 12-12)
+        const std::string originalName = doc.activePartInfo().name + " Original";
+        const auto transform = doc.activePartInfo().transform;
         const int at = doc.activePart + 1;
-        doc.addPart(doc.mesh, active.name + " Original", false, at);
+        doc.addPart(doc.mesh, originalName, false, at);
         doc.parts[size_t(at)].visible = false;
         doc.parts[size_t(at)].data->qremeshGuides = doc.qremeshGuides; // to remesh it again with them
-        doc.parts[size_t(at)].transform = active.transform;
+        doc.parts[size_t(at)].transform = transform;
     }
     doc.replaceMeshUndoable(std::move(result), "Quad Remesh");
     const size_t faces = st.quads + st.triangles;
@@ -90,6 +92,110 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
                   st.nonManifoldEdges ? (", " + std::to_string(st.nonManifoldEdges) + " non-manifold edges").c_str() : "",
                   st.seconds, sym.c_str(), keepOriginal ? "; the original is kept as a hidden Part" : "");
     return buf;
+}
+
+std::string dropDuplicateTrianglesFirst(Mesh& mesh) {
+    // Two triangles on the same three points make every edge of them non-manifold: the proxy, the cross field and above all the
+    // grid map then fight a net of false singularities (12-12: 294 duplicates in a 19k-triangle sphere took 24 s instead of
+    // 0.4 s, and the owner's 600k-triangle Part took 310 s). The quads rebuild the surface anyway, so a copy goes first.
+    Mesh once;
+    size_t dropped = 0;
+    if (!fixMesh(mesh, MeshIssue::Duplicate, once, dropped) || dropped == 0 || once.triangleCount() == 0) return {};
+    mesh = std::move(once);
+    return "; dropped " + std::to_string(dropped) + (dropped == 1 ? " duplicate triangle" : " duplicate triangles") + " first";
+}
+
+bool planQRemeshCommand(const Document& doc, const Args& a, QRemeshCommandPlan& plan, std::string& error) {
+    if (doc.mesh.triangleCount() == 0) {
+        error = "Quad Remesh: the Part is empty";
+        return false;
+    }
+    if (argBool(a, "keep_masked", false)) plan.keep = keepMaskedTriangles(doc.mesh);
+    plan.keeping = std::find(plan.keep.begin(), plan.keep.end(), 1) != plan.keep.end();
+    if (plan.keeping && std::find(plan.keep.begin(), plan.keep.end(), 0) == plan.keep.end()) {
+        error = "Quad Remesh: everything is masked, so nothing would change";
+        return false;
+    }
+    QRemeshOptions& o = plan.options;
+    const std::string method = argString(a, "method");
+    if (method == "legacy" || method == "Legacy") o.method = QRemeshMethod::Legacy;
+    else if (!method.empty() && method != "v2" && method != "V2") {
+        error = "Quad Remesh: method must be v2 or legacy";
+        return false;
+    }
+    o.measureQuality = argBool(a, "quality", true);
+    o.targetQuads = int(std::clamp(argNumber(a, "target", 5000), double(kQRemeshMinTarget), 2'000'000.0));
+    o.adaptive = float(std::clamp(argNumber(a, "adaptive", 0.5), 0.0, 1.0));
+    o.keepGroups = argBool(a, "keep_groups", false);
+    o.detectEdges = argBool(a, "detect_edges", true);
+    o.useVertexPaint = argBool(a, "use_vertexpaint", false);
+    o.fuseOverlapping = argBool(a, "fuse_overlapping", false);
+    o.symmetryAxis = symmetryAxisArg(argString(a, "symmetry"));
+    if (a.contains("symmetry_center")) {
+        o.symmetryAuto = false;
+        o.symmetryCenter = float(argNumber(a, "symmetry_center", 0.0));
+    }
+    o.smoothIterations = int(std::clamp(argNumber(a, "smooth", 6), 0.0, 30.0));
+    o.seed = uint32_t(std::max(0.0, argNumber(a, "seed", 1)));
+    if (argBool(a, "guides", true)) o.guides = remeshGuides(doc.qremeshGuides);
+    o.guideStrength = float(std::clamp(argNumber(a, "curves_strength", 50.0), 0.0, 100.0) / 100.0);
+    plan.fillHoles = argBool(a, "fill_holes", false);
+    plan.keepOriginal = argBool(a, "keep_original", false);
+    plan.keepTexture = argBool(a, "keep_texture", true);
+    plan.source = doc.mesh; // a copy: the run may take minutes on a worker while the Part stays editable
+    return true;
+}
+
+bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std::string& error, const QRemeshProgress& progress) {
+    // Nothing escapes: a failure inside (a bad_alloc, a check, a logic error) is the command's error and the Part stays as it was.
+    try {
+        Mesh& source = plan.source;
+        // Fill Holes First: remeshing and the notes read the closed copy; the Part itself is replaced by the result.
+        std::string holesNote;
+        if (!plan.keeping) {
+            holesNote = dropDuplicateTrianglesFirst(source); // (before the holes: a duplicate's edges are no hole's rim)
+            if (plan.fillHoles) {
+                HoleFixOptions ho;
+                ho.newGroup = false;
+                ho.refine = false; // (the quads resample the cap; a faired patch's curvature steps can pit the mirror seam)
+                ho.dropStray = true;
+                HoleFixStats hs;
+                Mesh closed;
+                if (fixHoles(source, closed, hs, ho)) {
+                    holesNote += "; Fill Holes First: " + holeFixSummary(hs);
+                    if (closed.triangleCount()) source = std::move(closed);
+                } else if (hs.found) {
+                    holesNote += "; Fill Holes First: " + holeFixSummary(hs);
+                }
+            } else if (hasOpenBoundary(source)) {
+                holesNote += "; the Part has open holes: fill_holes=true closes them first for a closed result";
+            }
+        }
+        std::string keepNote;
+        if (plan.keeping) { // remesh the unmasked part on its own, then put the masked part back beside it
+            if (!qremesh(unmaskedPart(source, plan.keep), plan.options, done.out, error, progress, &done.stats)) return false;
+            Mesh stitched;
+            if (!stitchKeptTriangles(source, plan.keep, done.out, stitched, error, &keepNote)) {
+                error = "Quad Remesh (Keep masked): " + error;
+                return false;
+            }
+            done.out = std::move(stitched);
+        } else if (!qremesh(source, plan.options, done.out, error, progress, &done.stats)) {
+            return false;
+        }
+        done.notes = holesNote + carryTextureNote(source, done.out, plan.keepTexture) + carryUvsNote(source, done.out, plan.keepTexture) +
+                     (keepNote.empty() ? "" : "; Keep masked: " + keepNote);
+        return true;
+    } catch (const std::exception& e) {
+        error = std::string("Quad Remesh failed: ") + e.what() + " (the Part is unchanged)";
+    } catch (...) {
+        error = "Quad Remesh failed (the Part is unchanged)";
+    }
+    return false;
+}
+
+CommandResult finishQRemeshCommand(Document& doc, const QRemeshCommandPlan& plan, QRemeshCommandResult&& done) {
+    return {true, applyQRemesh(doc, std::move(done.out), plan.keepOriginal, done.stats) + done.notes};
 }
 
 void registerRetopoCommands(CommandRegistry& reg) {
@@ -137,63 +243,12 @@ void registerRetopoCommands(CommandRegistry& reg) {
                                        "watertight. The status says what it could not close. Ignored with keep_masked. "
                                        "Default false.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
-                 if (doc.mesh.triangleCount() == 0) return {false, "Quad Remesh: the Part is empty"};
-                 const std::vector<uint8_t> keep =
-                     argBool(a, "keep_masked", false) ? keepMaskedTriangles(doc.mesh) : std::vector<uint8_t>();
-                 const bool keeping = std::find(keep.begin(), keep.end(), 1) != keep.end();
-                 if (keeping && std::find(keep.begin(), keep.end(), 0) == keep.end())
-                     return {false, "Quad Remesh: everything is masked, so nothing would change"};
-                 QRemeshOptions o;
-                 const std::string method = argString(a, "method");
-                 if (method == "legacy" || method == "Legacy") o.method = QRemeshMethod::Legacy;
-                 else if (!method.empty() && method != "v2" && method != "V2")
-                     return {false, "Quad Remesh: method must be v2 or legacy"};
-                 o.measureQuality = argBool(a, "quality", true);
-                 o.targetQuads = int(std::clamp(argNumber(a, "target", 5000), double(kQRemeshMinTarget), 2'000'000.0));
-                 o.adaptive = float(std::clamp(argNumber(a, "adaptive", 0.5), 0.0, 1.0));
-                 o.keepGroups = argBool(a, "keep_groups", false);
-                 o.detectEdges = argBool(a, "detect_edges", true);
-                 o.useVertexPaint = argBool(a, "use_vertexpaint", false);
-                 o.fuseOverlapping = argBool(a, "fuse_overlapping", false);
-                 o.symmetryAxis = symmetryAxisArg(argString(a, "symmetry"));
-                 if (a.contains("symmetry_center")) {
-                     o.symmetryAuto = false;
-                     o.symmetryCenter = float(argNumber(a, "symmetry_center", 0.0));
-                 }
-                 o.smoothIterations = int(std::clamp(argNumber(a, "smooth", 6), 0.0, 30.0));
-                 o.seed = uint32_t(std::max(0.0, argNumber(a, "seed", 1)));
-                 if (argBool(a, "guides", true)) o.guides = remeshGuides(doc.qremeshGuides);
-                 o.guideStrength = float(std::clamp(argNumber(a, "curves_strength", 50.0), 0.0, 100.0) / 100.0);
-                 Mesh out;
-                 std::string err, keepNote;
-                 QRemeshStats st;
-                 // Fill Holes First: remeshing and the notes read the closed copy; the Part itself is replaced by the result.
-                 Mesh closed;
-                 std::string holesNote;
-                 if (!keeping) {
-                     if (argBool(a, "fill_holes", false)) {
-                         HoleFixOptions ho;
-                         ho.newGroup = false;
-                         ho.refine = false; // (the quads resample the cap; a faired patch's curvature steps can pit the mirror seam)
-                         ho.dropStray = true;
-                         HoleFixStats hs;
-                         if (fixHoles(doc.mesh, closed, hs, ho)) holesNote = "; Fill Holes First: " + holeFixSummary(hs);
-                         else if (hs.found) holesNote = "; Fill Holes First: " + holeFixSummary(hs);
-                     } else if (hasOpenBoundary(doc.mesh)) {
-                         holesNote = "; the Part has open holes: fill_holes=true closes them first for a closed result";
-                     }
-                 }
-                 const Mesh& source = closed.triangleCount() ? closed : doc.mesh;
-                 if (keeping) { // remesh the unmasked part on its own, then put the masked part back beside it
-                     if (!qremesh(unmaskedPart(doc.mesh, keep), o, out, err, {}, &st)) return {false, err};
-                     Mesh stitched;
-                     if (!stitchKeptTriangles(doc.mesh, keep, out, stitched, err, &keepNote)) return {false, "Quad Remesh (Keep masked): " + err};
-                     out = std::move(stitched);
-                 } else if (!qremesh(source, o, out, err, {}, &st)) return {false, err};
-                 const bool keepTexture = argBool(a, "keep_texture", true);
-                 const std::string texture = carryTextureNote(source, out, keepTexture) + carryUvsNote(source, out, keepTexture);
-                 return {true, applyQRemesh(doc, std::move(out), argBool(a, "keep_original", false), st) + holesNote + texture +
-                                   (keepNote.empty() ? "" : "; Keep masked: " + keepNote)};
+                 QRemeshCommandPlan plan;
+                 std::string err;
+                 if (!planQRemeshCommand(doc, a, plan, err)) return {false, err};
+                 QRemeshCommandResult done;
+                 if (!runQRemeshCommand(plan, done, err)) return {false, err};
+                 return finishQRemeshCommand(doc, plan, std::move(done));
              }});
 
     reg.add({"project_all",

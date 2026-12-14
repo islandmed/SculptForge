@@ -51,6 +51,10 @@ using PartRayFn = std::function<void(float x, float y, glm::vec3& origin, glm::v
 int pickPartAt(Document& doc, const PartRayFn& rayAt, float x, float y, float tolerance = 0.0f, int active = -1,
                RayHit* hit = nullptr);
 
+// The nearest visible Part along one scene-space ray, the Parts listed in `skip` left out (index, -1 for none); `hit` in
+// scene space. The camera's picks: what the view draws (App::pickShown).
+int nearestPartOnRayExcept(Document& doc, const glm::vec3& origin, const glm::vec3& dir, const std::vector<int>& skip, RayHit& hit);
+
 // The visible Part (not `skip`) whose closed surface has the scene point inside it, or -1: the camera sitting inside
 // a head, the eye's view from within. The innermost when several enclose it.
 int partEnclosing(Document& doc, const glm::vec3& point, int skip = -1);
