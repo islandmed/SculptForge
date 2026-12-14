@@ -1345,12 +1345,12 @@ THANKS_SHOWN = 10  # past this, "and N more" (the full list is one click away)
 def founding_thanks_html(fnames: list) -> str:
     if not fnames:
         return '<p class="founding-thanks" hidden></p>'
-    link = lambda t: f'<a href="supporters.html#founding">{t}</a>'
+    link = lambda t: f'<a href="supporters.html#founding" translate="no">{t}</a>'  # names: never translated (site_i18n.py)
     if len(fnames) == 1:
         return f'<p class="founding-thanks">Thank you, {link(html.escape(fnames[0]))}, our first Founding Member.</p>'
     shown = [html.escape(n) for n in fnames[:THANKS_SHOWN]]
     more = len(fnames) - len(shown)
-    text = (", ".join(shown) + f" and {more} more") if more else (", ".join(shown[:-1]) + " and " + shown[-1])
+    text = (", ".join(shown) + f" +{more}") if more else (", ".join(shown[:-1]) + " and " + shown[-1])
     return f'<p class="founding-thanks">Thank you to our first Founding Members: {link(text)}.</p>'
 
 
@@ -1364,6 +1364,14 @@ def write_support_page() -> None:
         new = support_page_html(text)
         if new != text:
             SUPPORT_PAGE.write_text(new, encoding="utf-8")
+
+
+def translate_site() -> None:
+    """The deploy's copy of website/<lang>/, from the pages as they are now (a release rewrites the home page after the
+    committed translations were made). A failure keeps the committed ones: it never stops a deploy."""
+    script = ROOT / "tools" / "brand" / "site_i18n.py"
+    if script.exists() and subprocess.run([sys.executable, "-I", str(script)]).returncode:
+        print("warning: tools/brand/site_i18n.py failed: the committed translated pages stay", file=sys.stderr)
 
 
 def supporters_html() -> str:
@@ -1467,6 +1475,7 @@ def main() -> int:
     if args.supporters:
         SUPPORTERS_PAGE.write_text(supporters_html(), encoding="utf-8")
         write_support_page()
+        translate_site()
         return 0
     if args.check and SUPPORTERS_PAGE.exists() and SUPPORTERS_PAGE.read_text(encoding="utf-8") != supporters_html():
         print("website/supporters.html is out of date with website/members-live.json / docs/supporters.txt: run tools/guide/build_site.py",

@@ -3,9 +3,11 @@
 // The pages carry the same quotes as static markup for crawlers and no-JS; this only redraws the list when the JSON
 // holds something the markup does not (a new quote landed in the JSON first).
 (() => {
+  const src = document.currentScript.src;
   const lists = document.querySelectorAll("[data-testimonials]");
   if (!lists.length) return;
-  fetch("testimonials.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((all) => {
+  // Beside this script, so the translated pages (website/<lang>/) read the same file.
+  fetch(new URL("testimonials.json", src), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((all) => {
     if (!Array.isArray(all)) return;
     const ok = all.filter((t) => t && typeof t.quote === "string" && t.quote && typeof t.name === "string" && t.name);
     if (!ok.length) return;
