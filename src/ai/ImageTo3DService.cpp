@@ -95,7 +95,7 @@ GeneratorResult runFal(const AiSettings& s, const std::string& imagePath, const 
                        GenerationProgress* p) {
     GeneratorResult result;
     if (s.resolvedFalKey().empty()) {
-        result.error = "Add your fal.ai API key (fal.ai/dashboard/keys) or set FAL_KEY";
+        result.error = "Add your fal.ai API key: paste it into Generate 3D > API key (get one at fal.ai/dashboard/keys), or set FAL_KEY";
         return result;
     }
     std::string uri;
@@ -108,7 +108,7 @@ GeneratorResult runFalRequest(const AiSettings& s, const std::string& model, con
     GeneratorResult result;
     const std::string key = s.resolvedFalKey();
     if (key.empty()) {
-        result.error = "Add your fal.ai API key (fal.ai/dashboard/keys) or set FAL_KEY";
+        result.error = "Add your fal.ai API key: paste it into Generate 3D > API key (get one at fal.ai/dashboard/keys), or set FAL_KEY";
         return result;
     }
     const std::vector<std::string> headers = {"Authorization: Key " + key, "Content-Type: application/json"};
@@ -194,7 +194,7 @@ GeneratorResult runMeshy(const AiSettings& s, const std::string& imagePath, cons
                          GenerationProgress* p) {
     GeneratorResult result;
     if (s.resolvedMeshyKey().empty()) {
-        result.error = "Add your Meshy API key (meshy.ai > API) or set MESHY_API_KEY";
+        result.error = "Add your Meshy API key: paste it into Generate 3D > API key (get one at meshy.ai > API), or set MESHY_API_KEY";
         return result;
     }
     std::string uri;
@@ -207,7 +207,7 @@ GeneratorResult runMeshyRequest(const AiSettings& s, const std::string& taskPath
     GeneratorResult result;
     const std::string key = s.resolvedMeshyKey();
     if (key.empty()) {
-        result.error = "Add your Meshy API key (meshy.ai > API) or set MESHY_API_KEY";
+        result.error = "Add your Meshy API key: paste it into Generate 3D > API key (get one at meshy.ai > API), or set MESHY_API_KEY";
         return result;
     }
     const std::vector<std::string> headers = {"Authorization: Bearer " + key, "Content-Type: application/json"};
@@ -425,6 +425,16 @@ const std::vector<RecommendedModel>& recommendedModels() {
          "https://huggingface.co/settings/tokens", false},
     };
     return list;
+}
+
+std::string generationPrice(const AiSettings& s, bool text) {
+    const std::string& svc = s.generatorService;
+    if (svc == "tripo") return text ? "~$0.10" : "~$0.20"; // (10 credits a description, 20 a picture)
+    if (svc != "fal") return {};
+    const std::string model = text ? falTextModel(s.falModel) : s.falModel;
+    for (const RecommendedModel& m : recommendedModels())
+        if (svc == m.service && model == m.model) return m.price;
+    return {};
 }
 
 bool hunyuanModel(std::string_view id) {
