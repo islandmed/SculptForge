@@ -2720,6 +2720,11 @@ private:
     bool offerRestore_ = false;
     bool restoreQuietly_ = false; // the iPad: the autosave was written on the way to the background, restore it without asking
     void restoreAutosave();
+    // The Welcome back card's autosave (app/RecoveryFiles.h): unanswered until restored or declined, across quits too.
+    bool recoveryUnanswered_ = false;
+    std::string recoveryFile_; // the offered file ("": this start offered none)
+    std::string recoveryPath() const;
+    void findRecovery();       // initProject's crash check of the settings folder
     // The "Welcome back" card after a crash (PanelRecovery.cpp): what was saved, Restore my work / Start fresh, the log, Details.
     struct RecoveryCard {
         std::string name;       // the project the autosave holds ("": untitled)

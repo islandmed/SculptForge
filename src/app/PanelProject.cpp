@@ -11,6 +11,7 @@
 #include "app/NativeDialog.h"
 #include "app/Support.h"
 #include "app/BackgroundRestore.h"
+#include "app/RecoveryFiles.h"
 #include "app/BigMeshTip.h"
 #include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
@@ -284,42 +285,45 @@ void App::initProject() {
     }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
-    // An autosave newer than the last clean exit means the previous session ended unexpectedly.
-    std::error_code ec;
-    auto autosave = fsPath(autosavePath(prefDir_));
-    const auto marker = fsPath(prefDir_ + "clean_exit");
-    if (!std::filesystem::is_regular_file(autosave, ec)) autosave = fsPath(autosavePrevPath(prefDir_)); // (the one before a skipped prompt)
-    if (std::filesystem::is_regular_file(autosave, ec)) {
-        const auto saved = std::filesystem::last_write_time(autosave, ec);
-        std::error_code ec2;
-        const auto exited = std::filesystem::last_write_time(marker, ec2);
-        offerRestore_ = !ec && (ec2 || saved > exited);
+    findRecovery();
+}
+
+// An autosave newer than the last clean exit means the previous session ended unexpectedly (app/RecoveryFiles.h).
+void App::findRecovery() {
+    recoveryFile_ = recovery::offered(prefDir_);
+    offerRestore_ = recoveryUnanswered_ = !recoveryFile_.empty();
 #ifdef SF_IOS
-        // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
-        std::error_code ec3;
-        const auto bgMarker = fsPath(prefDir_ + "background_saved");
-        const auto bgSaved = std::filesystem::last_write_time(bgMarker, ec3);
-        if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
+    // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+    std::error_code ec, ec3;
+    const auto saved = std::filesystem::last_write_time(fsPath(recoveryFile_), ec);
+    const auto bgSaved = std::filesystem::last_write_time(fsPath(prefDir_ + "background_saved"), ec3);
+    if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
 #endif
-    }
     recoveryHeld_ = offerRestore_ || restoreQuietly_;
 }
 
-// The autosave (or the one before a skipped prompt) opened as unsaved work.
+// The offered autosave; with none offered, the current one, else the one before a skipped prompt.
+std::string App::recoveryPath() const {
+    if (!recoveryFile_.empty()) return recoveryFile_;
+    return fileExists(autosavePath(prefDir_)) ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
+}
+
+// The offered autosave opened as unsaved work.
 void App::restoreAutosave() {
-    std::error_code existsEc;
-    const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
-                                     ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
+    std::string autosave = recoveryPath();
+    recovery::takeBack(prefDir_, autosave);
+    recoveryFile_ = autosave;
     runCommand("open_project", {{"path", autosave}});
     if (doc_.path == autosave) {
         doc_.path.clear();     // Save asks where to put it
         doc_.modified = true;  // still unsaved work
         autosaveWritten_ = true;
+        recoveryUnanswered_ = false;
     }
 }
 
 void App::markBackgroundSaved() {
-    if (prefDir_.empty() || instanceLockWaiting_ || autosaveHeld()) return;
+    if (prefDir_.empty() || instanceLockWaiting_ || autosaveHeld() || recoveryUnanswered_) return; // (unanswered: ask again, never restore quietly)
     std::ofstream(fsPath(prefDir_ + "background_saved"), std::ios::binary | std::ios::trunc) << "saved on the way to the background\n";
 }
 
@@ -328,8 +332,8 @@ void App::finishProject() {
     finishSelfUpdate(); // an update left for Later installs now
     saveProjectPrefs();
     dropKeptAutosave();
-    if (autosaveHeld()) return; // (no clean_exit: the next start offers the autosave again)
-    std::ofstream(fsPath(prefDir_ + "clean_exit"), std::ios::binary | std::ios::trunc) << "SculptForge exited normally\n";
+    // (no clean_exit while the Welcome back card is unanswered, or a closed store gate holds the autosave: offered again)
+    if (!recoveryUnanswered_ && !autosaveHeld()) recovery::markCleanExit(prefDir_);
 }
 
 void App::saveProjectPrefs() {
@@ -464,6 +468,7 @@ void App::rememberRecent(const std::string& path) {
     if (ec) full = path;
     if (full == utf8(fsPath(autosavePath(prefDir_)).lexically_normal())) return;
     if (full == utf8(fsPath(autosavePrevPath(prefDir_)).lexically_normal())) return;
+    if (full == utf8(fsPath(recovery::heldFile(prefDir_)).lexically_normal())) return;
     for (int k = 0; k < 3; ++k)
         if (full == utf8(fsPath(aiReplacedPath(k)).lexically_normal())) return;
     recentFiles_ = addRecentFile(std::move(recentFiles_), full);
@@ -564,6 +569,10 @@ bool App::autosaveNow() {
     if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_ || autosaveHeld()) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
+    if (recoveryUnanswered_ && !recovery::setAside(prefDir_, recoveryFile_)) { // (never written over)
+        status_ = "Autosave failed: the autosave waiting to be restored couldn't be set aside";
+        return false;
+    }
     if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec)) {
         std::filesystem::rename(fsPath(autosavePath(prefDir_)), fsPath(autosavePrevPath(prefDir_)), ec);
         std::filesystem::rename(fsPath(recovery::infoPath(autosavePath(prefDir_))), fsPath(recovery::infoPath(autosavePrevPath(prefDir_))), ec);
@@ -594,6 +603,10 @@ std::string App::autosaveProjectName() const {
 void App::dropKeptAutosave() {
     if (!recoveryKept_ || prefDir_.empty() || autosaveHeld()) return;
     recoveryKept_ = false;
+    if (recoveryFile_ == recovery::heldFile(prefDir_)) { // the one declined; a later crash's autosave stays
+        recovery::removeAutosave(recoveryFile_);
+        return;
+    }
     std::error_code ec;
     for (const std::string& f : {autosavePrevPath(prefDir_), autosaveWritten_ ? std::string() : autosavePath(prefDir_)}) {
         if (f.empty()) continue;
@@ -1152,9 +1165,7 @@ void App::drawProjectPopups() {
     if (recoveryLater_ && !storeGateBlocking()) recoveryLater_ = false, offerRestore_ = true; // (the gate opened)
     // (while the store's first answer is awaited the card waits: its buttons depend on it)
     if (offerRestore_ && !(storeGateBlocking() && !storeGateLocked_)) { // the "Welcome back" card (PanelRecovery.cpp)
-        std::error_code existsEc;
-        openRecoveryCard(std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc) ? autosavePath(prefDir_)
-                                                                                                   : autosavePrevPath(prefDir_));
+        openRecoveryCard(recoveryPath());
         offerRestore_ = false;
     }
     if (showWhatsNew_ && !supportCard_ && !showWelcome_) { // after the membership card, if it showed

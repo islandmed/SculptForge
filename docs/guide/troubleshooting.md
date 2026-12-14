@@ -263,7 +263,8 @@ SculptForge keeps its settings in one folder per user:
 | `ai.json` | AI settings: providers, models, keys, ComfyUI address (readable only by your account) |
 | `project.json` | Recent files and the autosave interval |
 | `autosave.sfproj` | The autosaved copy of unsaved work (removed once you save) |
-| `clean_exit` | Marks a normal exit; without it, the autosave is offered for restore |
+| `autosave.unanswered.sfproj` | A copy still waiting on the **Welcome back** card, set aside so a newer autosave can't replace it (**Unrestored autosave** in the Library) |
+| `clean_exit` | Marks a normal exit or **Start fresh**; an autosave newer than it is offered for restore |
 | `sculptforge.log`, `sculptforge-previous.log` | What this session and the last one did, and what crashed (see [The log file](#the-log-file)) |
 | `console_history.txt` | The console's command history |
 | `recent_actions.txt` | Recently used entries of the command palette |
