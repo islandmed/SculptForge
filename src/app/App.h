@@ -2743,6 +2743,12 @@ private:
     bool recoveryLater_ = false;  // "Later": the card comes back when the gate opens, or from the gate screen's button
     bool autosaveHeld() const { return recoveryHeld_ && storeGateBlocking(); }
     bool recoveryCardShowing() const; // open, or opening this frame
+    // The Save name sheet, up or opening. While the gate is closed only its own Save As and Export get one (askSaveName).
+    bool saveSheetShowing() const;
+    // A pop-up the gate screen stands aside for: opening its modal would close it (PanelStoreMembership.cpp).
+    bool gatePopupShowing() const { return recoveryCardShowing() || saveSheetShowing(); }
+    unsigned saveNamePopupId_ = 0;  // the sheet's pop-up (ImGuiID)
+    bool gateAsking_ = false;       // the gate's own file button is running its action
     void openRecoveryCard(const std::string& autosave);
     void closeRecoveryCard();
     void drawRecoveryCard(const ImVec2& center);

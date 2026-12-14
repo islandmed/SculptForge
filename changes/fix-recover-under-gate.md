@@ -11,3 +11,5 @@ testers:
 ---
 The gate's pop-up closed the card as soon as it opened. tests/ui/store/recover_*.sfui and
 tests/store_build/check_recovery_under_gate.py (store billing builds).
+The Save name sheet (fix/ui-touch-file-menu, merged here) asked by the gate's Save As and Export stays in front of it; a
+save asked any other way while it is closed is cancelled: tests/store_build/check_gate_save.py (also the sign-in build).

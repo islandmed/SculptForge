@@ -2245,6 +2245,22 @@ if(SCULPTFORGE_BUILD_TESTS)
         set_tests_properties(ui_store_recovery_survives PROPERTIES LABELS ui TIMEOUT 300)
       endif()
     endif()
+    # Behind a closed gate a phone or iPad still saves and exports, through the Save name sheet its own buttons ask
+    # (tests/store_build/check_gate_save.py): a store build, and the members' build (sign-in, no store: the same screen).
+    if(SCULPTFORGE_STORE_BILLING OR SCULPTFORGE_MEMBER_SIGNIN)
+      set(_sf_kind "")
+      if(NOT SCULPTFORGE_STORE_BILLING)
+        set(_sf_kind signin)
+      endif()
+      foreach(device "1080x2424 263" "720x1600 200" "2752x2064 200" "1640x2360 200")
+        string(REGEX MATCH "^([0-9]+)x([0-9]+) ([0-9]+)$" _ "${device}")
+        add_test(NAME ui_store_gate_save_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_save.py $<TARGET_FILE:sculptforge>
+                 ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_save_${CMAKE_MATCH_1}x${CMAKE_MATCH_2}
+                 ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3} ${_sf_kind})
+        set_tests_properties(ui_store_gate_save_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} PROPERTIES LABELS ui TIMEOUT 600)
+      endforeach()
+    endif()
     # A store build's quick tour closes on the free trial, not the website's membership (tests/ui/store/quick_tour_trial.sfui).
     if(SCULPTFORGE_STORE_BILLING)
       add_test(NAME ui_store_quick_tour_trial COMMAND sculptforge --ui-test ${CMAKE_CURRENT_SOURCE_DIR}/tests/ui/store/quick_tour_trial.sfui

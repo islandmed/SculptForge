@@ -1173,6 +1173,8 @@ void App::drawProjectPopups() {
 
 void App::askSaveName(void* app, const dialogs::SaveNameRequest& request) {
     App* self = static_cast<App*>(app);
+    // No way past the gate screen: while it is closed, a save asked by anything but its own buttons is cancelled at once.
+    if (self->storeGateBlocking() && !self->gateAsking_) return dialogs::answerSaveName(request, "");
     if (self->saveName_) self->answerSaveNameSheet(false); // (one at a time: the older one is cancelled)
     self->saveName_ = request;
     std::string stem = request.name; // the name without the format's extension ("v1.2" stays "v1.2")
@@ -1215,6 +1217,10 @@ void App::answerSaveNameSheet(bool save) {
     redrawIn(0.0);
 }
 
+bool App::saveSheetShowing() const {
+    return saveName_ && (saveNameOpen_ || ImGui::IsPopupOpen(ImGuiID(saveNamePopupId_), 0));
+}
+
 // Save As on a phone (owner 12-13: "make them better, more intuitive"): the name, where it goes, Replace when that name is
 // taken, Cancel and Save at finger size. Near the top, so the on-screen keyboard never covers the field or the buttons.
 void App::drawSaveNameSheet() {
@@ -1232,6 +1238,7 @@ void App::drawSaveNameSheet() {
     }
     if (saveNameOpen_) {
         ImGui::OpenPopup(kId);
+        saveNamePopupId_ = ImGui::GetID(kId); // (the gate asks from another place in the frame)
         saveNameOpen_ = false;
     }
     const float s = uiScale_;

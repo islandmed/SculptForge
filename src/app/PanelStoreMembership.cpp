@@ -283,7 +283,7 @@ void App::drawStoreMembership() {
 // start), so no other window, menu or tray takes a click; the sculpt stays visible around it, and the app's own input
 // handling gets nothing (storeGateEvent). The file buttons use the system's file dialogs, which a modal doesn't block.
 void App::drawStoreGate() {
-    if (recoveryCardShowing()) return; // (the Welcome back card is in front: opening this modal would close it)
+    if (gatePopupShowing()) return; // (the Welcome back card or the Save name sheet is in front)
     const char* id = tr("Membership##store.gate");
     if (!ImGui::IsPopupOpen(id)) ImGui::OpenPopup(id); // (again if something closed every pop-up)
     const float s = uiScale_;
@@ -354,7 +354,11 @@ void App::drawStoreGate() {
     const auto fileButton = [&](const char* label, const char* action, bool enabled) {
         ImGui::BeginDisabled(!enabled);
         if (ImGui::Button(label, ImVec2(half, ui::TouchHit(ImGui::GetFrameHeight()))))
-            if (const Action* a = actions_.find(action); a && a->run) a->run();
+            if (const Action* a = actions_.find(action); a && a->run) {
+                gateAsking_ = true; // (a save it asks a name for stays in front of this screen)
+                a->run();
+                gateAsking_ = false;
+            }
         ImGui::EndDisabled();
     };
     // Open replaces the scene: with unsaved changes it waits for Save As (the usual "save first?" question can't show here).
