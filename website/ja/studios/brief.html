@@ -221,7 +221,7 @@
 
         <section id="performance" aria-labelledby="h-perf">
           <h2 id="h-perf">1. スケールとパフォーマンス</h2>
-          <p class="what">自社計測の数値のみを掲載しています。エントリー構成を優先し、該当する計測値がある場合はエントリー帯の結果を先頭に示し、すべての数値に計測マシンを明記しています。</p>
+          <p class="what">独自計測の数値のみを掲載しています。エントリー構成を優先し、該当する計測値がある場合はエントリー帯の結果を先頭に示し、すべての数値に計測マシンを明記しています。</p>
 
           <div class="tscroll" tabindex="0" role="region" aria-label="公開計測値（横スクロール可能）">
           <table class="t">
@@ -321,7 +321,7 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
               <tr><th scope="row">macOS 11 以降</th><td>ユニバーサル <code>.dmg</code>（arm64 および x86_64）、デプロイターゲット 11.0。アドホック署名済み、公証（Notarization）は未実施。</td><td class="src"><a href="../../guide/security.html#supply-chain">サプライチェーン</a><a href="https://github.com/islandmed/SculptForge/blob/main/.github/workflows/packages.yml">packages.yml</a></td></tr>
               <tr><th scope="row">Android</th><td>メンバー向けに Google Play で配信予定（.apk の直接配布なし）。Android 9 以降、OpenGL ES 3.2 対応。デスクトップレイアウトを使用しており、専用のタブレットレイアウトは未実装です。</td><td class="src"><a href="https://github.com/islandmed/SculptForge/blob/main/android/README.md">android/README.md</a><a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">CHANGELOG</a></td></tr>
               <tr><th scope="row">Rez</th><td><code>packaging/rez/package.py</code> で Rez パッケージをビルド・インストールできます。<code>bin/</code> を <code>PATH</code> に、Python モジュールを <code>PYTHONPATH</code> に追加し、<code>SCULPTFORGE_ROOT</code> を設定します。<code>SCULPTFORGE_STUDIO_BRUSHES</code> でスタジオ共有ブラシフォルダを追加できます。</td><td class="src"><a href="../../guide/studios.html#deploy-with-rez">Rez でのデプロイ</a><a href="https://github.com/islandmed/SculptForge/blob/main/packaging/rez/package.py">package.py</a></td></tr>
-              <tr><th scope="row">パッケージマネージャー</th><td>Homebrew cask：利用可能（<code>brew install --cask islandmed/tap/sculptforge</code>）。FlatPark（Flatpak）：利用可能。winget：申請済み・審査中のため未対応。AUR：準備済み・未公開。apt および dnf リポジトリ：未稼働。</td><td class="src"><a href="../../guide/installing.html#package-managers">パッケージマネージャー</a></td></tr>
+              <tr><th scope="row">パッケージマネージャー</th><td>Homebrew cask：利用可能（<code>brew install --cask islandmed/tap/sculptforge</code>）。FlatPark（Flatpak）：利用可能。winget：申請済み・審査中（まだインストール不可）。AUR：準備済み・未公開。apt および dnf リポジトリ：未稼働。</td><td class="src"><a href="../../guide/installing.html#package-managers">パッケージマネージャー</a></td></tr>
             </tbody>
           </table>
           </div>
@@ -361,7 +361,7 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
           <h3>フォーマット、LOD、UV、テクスチャ</h3>
           <ul class="facts">
             <li><strong>フォーマット：</strong>OpenUSD（<code>.usda</code>、<code>.usdz</code>）、FBX（全バージョン読み込み、7.4 バイナリ書き出し）、glTF/GLB、OBJ、PLY、STL（バイナリ・ASCII 読み込み、バイナリ書き出し）、ブリッジファイル、および JSON とバイナリ配列をまとめた仕様公開済みの ZIP 形式であるプロジェクトフォーマット <code>.sfproj</code>（<code>docs/project-format.md</code>）。</li>
-            <li><strong>単位：</strong>glTF、USD、OBJ は Y アップ、1 ユニット = 1 メートルで書き出します。FBX はセンチメートル、STL はミリメートル・Z アップで書き出します。</li>
+            <li><strong>単位：</strong>glTF、USD、OBJ は Y-up、1 ユニット = 1 メートルで書き出します。FBX はセンチメートル、STL はミリメートル・Z-up で書き出します。</li>
             <li><strong>LOD チェーン：</strong>二次誤差デシメーション、2〜6 レベル、各レベルの削減率 0.1〜0.9、全レベルでブレンドシェイプを保持。レベルごとの <code>.glb</code> 出力、FBX LOD グループとしてのエクスポート、または Unreal への送信に対応。ヘッドレス実行：<code>export_lods path=out/rock.glb levels=4 ratio=0.5</code>。</li>
             <li><strong>UVとUDIM:</strong> UVエディターでUDIMタイル上のレイアウトを確認できます。<code>udim=true</code>を指定すると、ベイク時にUDIMタイルごとに1ファイルを書き出します。ペイントはパーツごとに1枚のテクスチャに書き込まれ、0〜1の範囲外のUVへのペイントにはまだ対応していません。</li>
             <li><strong>ベイク:</strong> <code>normal</code>、<code>object_normal</code>、<code>displacement</code>、<code>ao</code>、<code>cavity</code>、<code>color</code>、<code>curvature</code>、<code>thickness</code>、<code>position</code>、<code>id</code>を、単一パーツ、全パーツ、サブディビジョンレベル、またはマイクロレベルから512〜8192ピクセルで書き出せます。</li>
@@ -383,7 +383,7 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
               <tr><th scope="row">ブレンドシェイプ</th><td>スカルプトレイヤーをUsdSkelブレンドシェイプとして書き出し、再読み込みできます。</td></tr>
               <tr><th scope="row">スプラット</th><td>ParticleFieldのGaussian Splatを読み書きします。</td></tr>
               <tr><th scope="row">UV、カラー、テクスチャ</th><td>UVは<code>primvars:st</code>、頂点ペイントは<code>displayColor</code>、ペイント済みテクスチャは<code>.usdz</code>内のプレビューマテリアル経由で保持されます。</td></tr>
-              <tr><th scope="row">選択セット</th><td>各セットの表示面は<code>GeomSubset</code>、フェイスグループは<code>GeomSubset</code>のパーティション、マスクと頂点ペイントは<code>sculptforge:selectionSets</code>で名前付けされた頂点プリムバーとして書き出されます。インポート時にはSculptForgeが再び選択セットとして復元します。</td></tr>
+              <tr><th scope="row">選択セット</th><td>各セットの表示面は<code>GeomSubset</code>、フェイスグループは<code>GeomSubset</code>のパーティション、マスクと頂点ペイントは頂点プリムバーとして書き出され、各セットの名前が<code>sculptforge:selectionSets</code>に記録されます。インポート時にはSculptForgeが再び選択セットとして復元します。</td></tr>
               <tr><th scope="row">フェイシャルアニメーション</th><td>ブレンドシェイプのウェイトをタイムサンプルとして保持します。</td></tr>
             </tbody>
           </table>
@@ -401,7 +401,7 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
             <li><strong>Rez:</strong> 「プラットフォーム」を参照してください。<code>SCULPTFORGE_BRUSH_PATH</code>と<code>SCULPTFORGE_STUDIO_BRUSHES</code>を指定すると、アプリ、CLI、モジュールから読み取り専用のスタジオ共有ブラシを参照できます。SculptForgeがそこに書き込むことはありません。</li>
             <li><p><strong>AIエージェント向けMCP：</strong><code>sculptforge-cli --mcp</code>は、ウィンドウなしで独立したシーンを持ち、標準入出力のみでModel Context Protocolを提供します。AIツールが子プロセスとして起動するため、ポートは一切待ち受けません。</p><p><code>sculptforge-cli --mcp --attach</code>を使うと、開いているSculptForgeのウィンドウ上でAIツールが操作できるようになります。デフォルトでは無効になっており、ポリシーファイルで禁止することもできます。</p><p>ガイドにはClaude Code、Claude Desktop、Cursor、Codex CLI、Antigravity CLIの設定手順を掲載しています。各コマンドはポリシーのカテゴリと照合され、監査ログに記録されます。</p></li>
             <li><p><strong>別機能のComfyUI連携：</strong><strong>3D生成</strong>で「ComfyUI - 自分のサーバー」を選ぶと、自分のPCやスタジオのGPUサーバー上で画像やテキストから3Dモデルを生成できます。</p><p>同梱の<code>text-to-3d</code>ワークフローはFLUX.1 schnellとHunyuan3D 2.1を使用しますが、他のComfyUIワークフローも自由に選択できます。</p><p>ComfyUIはデフォルトで<code>127.0.0.1:8188</code>で待ち受けます。別のマシンから使う場合は<code>--listen</code>を付けて起動しますが、ComfyUIにはログイン機能がないため、信頼できるネットワーク上でのみ使用してください。なお、これはMCPサーバーとは無関係です。</p></li>
-            <li><strong>AIはデフォルトでオンになっています</strong>が、オフにできます。<strong>編集 &gt; 環境設定 &gt; AI</strong>、<code>SF_AI=off</code>または<code>--no-ai</code>（アプリ、CLI、MCP、PythonのすべてのAI機能をオフにしてロック）、あるいはポリシーファイルで<code>ai.enabled: false</code>を設定します。AIをオフにしてもMCPサーバー自体は利用でき、AI関連コマンドだけがツール一覧から外れます。</li>
+            <li><strong>AIはデフォルトでオンになっています</strong>が、オフにできます。<strong>編集 &gt; 環境設定 &gt; AI</strong>から切り替えるほか、<code>SF_AI=off</code>や<code>--no-ai</code>の指定（アプリ、CLI、MCP、PythonのすべてのAI機能をオフにしてロック）、あるいはポリシーファイルでの<code>ai.enabled: false</code>の設定で無効化できます。AIをオフにしてもMCPサーバー自体は利用でき、AI関連コマンドだけがツール一覧から外れます。</li>
           </ul>
           <pre class="cmd"><code>sculptforge-cli --set in=/ingest/scan_042.ply --set usd=/assets/scan_042.usda --set glb=/assets/scan_042.glb -c '
   open path=$in
@@ -411,17 +411,17 @@ sculptforge --bench                       # per-brush and view costs, see docs/p
   export_usd path=$usd
   export_lods path=$glb levels=4 ratio=0.5
 '</code></pre>
-          <p class="note">参照: <a href="../../guide/scripting.html">スクリプティングと自動化</a>（<a href="../../guide/scripting.html#ai-agents-mcp">MCP</a>）、<a href="../../guide/studios.html#headless-and-farm-use">ヘッドレスおよびファーム運用</a>（上記の例はここから引用）、<a href="../../guide/generate-3d.html">画像・テキストからの3D生成</a>、<a href="../../guide/interface.html#what-leaves-your-computer">外部に送信されるデータ</a>、<a href="../../guide/studios.html#environment-variables">環境変数</a>。</p>
+          <p class="note">ソース：<a href="../../guide/scripting.html">スクリプティングと自動化</a>（<a href="../../guide/scripting.html#ai-agents-mcp">MCP</a>）、<a href="../../guide/studios.html#headless-and-farm-use">ヘッドレスおよびファーム運用</a>（上記の例はここから引用）、<a href="../../guide/generate-3d.html">画像・テキストからの3D生成</a>、<a href="../../guide/interface.html#what-leaves-your-computer">外部に送信されるデータ</a>、<a href="../../guide/studios.html#environment-variables">環境変数</a>。</p>
         </section>
 
         <section id="security" aria-labelledby="h-sec">
-          <h2 id="h-sec">7. セキュリティとIT管理</h2>
+          <h2 id="h-sec">7. セキュリティと IT</h2>
           <p class="what">IT審査で確認される項目をまとめています。1ページの<a href="../../guide/security.html">セキュリティ概要</a>を基準とし、このセクションではその内容を再掲したうえで実際に実施した検証結果を追記しています。</p>
           <div class="tscroll" tabindex="0" role="region" aria-label="セキュリティ仕様一覧（横スクロール可）">
           <table class="t">
             <thead><tr><th>項目</th><th>状況</th><th class="src">ソース</th></tr></thead>
             <tbody>
-              <tr><th scope="row">ライセンスとアカウント</th><td>GPL-3.0-or-later。ライセンスサーバー、アカウント、独自サーバーはいずれも不要です。サインイン中のユーザー権限のみで動作し、管理者権限は不要です。サービス、ドライバー、バックグラウンドプロセスもインストールしません。</td><td class="src"><a href="../../guide/security.html#what-sculptforge-is">SculptForgeとは</a><a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">LICENSE</a></td></tr>
+              <tr><th scope="row">ライセンスとアカウント</th><td>GPL-3.0-or-later。ライセンスサーバーやアカウントは不要で、開発元が運用するサーバーもありません。サインイン中のユーザー権限のみで動作し、管理者権限は不要です。サービス、ドライバー、バックグラウンドプロセスもインストールしません。</td><td class="src"><a href="../../guide/security.html#what-sculptforge-is">SculptForgeとは</a><a href="https://github.com/islandmed/SculptForge/blob/main/LICENSE">LICENSE</a></td></tr>
               <tr><th scope="row">テレメトリ</th><td>なし。利用状況の収集もクラッシュレポートの送信も行わず、クラッシュログはローカルPC内にとどまります。</td><td class="src"><a href="../../guide/security.html#network">ネットワーク</a></td></tr>
               <tr><th scope="row">待ち受けポート</th><td>デフォルトでは一切なく、AIツールやサインインでも使用しません。アーティストが利用中のみ待ち受ける機能が2つあります。スマホキャプチャ（スマートフォンから接続するためのローカルネットワーク）とUnrealリンクです。ポリシーでネットワークが無効の場合、<code>network.localNetwork</code>でスタジオ内ネットワークを許可しない限りローカルPC内のみに制限されます。Maya LiveリンクはローカルPC内のユーザーごとのソケットまたはパイプを使い、ポートは使用しません。</td><td class="src"><a href="../../guide/security.html#network">ネットワーク</a></td></tr>
               <tr><th scope="row">外部への通信</th><td>アーティストが利用する機能のみ（1日1回のアップデート確認、コミュニティブラシギャラリー、ユーザーが選択したAIサービス）。ポリシーで<code>"network": {"enabled": false}</code>を指定するか、<code>--offline</code>または<code>SF_OFFLINE=1</code>を使うと、単一のゲートが送信前に許可リスト以外の通信をすべて遮断し、リダイレクトも追跡しません。</td><td class="src"><a href="../../guide/studios.html#offline-deployment">オフライン導入</a></td></tr>
