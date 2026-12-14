@@ -178,7 +178,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -1944,6 +1944,12 @@ double Demo::query(const std::string& name, bool& known) const {
         SDL_GetWindowSize(app_.window_, &ww, &wh);
         return name == "window_w" ? double(ww) : double(wh);
     }
+    if (name == "dropdown_clearance") { // window px between the open drop-down's bottom edge and the window's bottom (the system's nav bar goes there)
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(app_.window_, &ww, &wh);
+        const ImVec4 r = app_.sculptForgeLayout() ? app_.menuRect_ : app_.dropdownRect_; // (x, y, w, h)
+        return double(wh) - double(r.y + r.w);
+    }
     // A shelf drawn (not hidden for being empty outside Customize Shelves, #139): 0 top, 1 left, 2 right, 3 bottom.
     if (name.rfind("shelf_shown_", 0) == 0) {
         const CanvasRect* r[] = {&app_.shell_.topShelf, &app_.shell_.leftShelf, &app_.shell_.rightShelf, &app_.shell_.bottomShelf};
@@ -1958,6 +1964,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(n);
     }
     if (name == "shell_narrow") return app_.shell_.narrow ? 1.0 : 0.0;
+    if (name == "touch_layout") return app_.touchLayout() ? 1.0 : 0.0; // fingers: no window buttons in the title bar
     // Spans (x from-to) drawn over each other last frame; names them in the log.
     auto overlaps = [](const std::vector<std::pair<float, float>>& b, const char* what) {
         int n = 0;

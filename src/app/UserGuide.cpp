@@ -722,7 +722,7 @@ void UserGuide::drawToolbar(App& app) {
     ui::DelayedTooltip("Contents");
     ImGui::SameLine();
     // In the main window: a button that moves the guide to a window of its own (another monitor, PanelWindows.cpp).
-    const bool canDetach = !app.panelHost_;
+    const bool canDetach = !app.panelHost_ && !app.touchLayout(); // (a touch app has one window)
     const float detachW = canDetach ? btn.x + ImGui::GetStyle().ItemSpacing.x : 0.0f;
     const float webW = ImGui::CalcTextSize(ICON_LC_GLOBE "  Open in browser").x + ImGui::GetStyle().FramePadding.x * 2.0f + detachW;
     ImGui::SetNextItemWidth(std::min(340.0f * s, ImGui::GetContentRegionAvail().x - webW - 12.0f * s));

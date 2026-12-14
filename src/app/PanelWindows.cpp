@@ -84,6 +84,10 @@ void App::detachPanel(const std::string& id, bool restoring) {
         if (PanelWindow* p = findPanel(id); p && p->window) SDL_RaiseWindow(p->window);
         return;
     }
+    if (touchLayout()) { // (a phone or tablet app has one window: the command palette's "in its own window" lands here)
+        status_ = "Separate windows aren't available here";
+        return;
+    }
     // Never mid-stroke: a new window (and its focus) waits until the stroke or drag ends.
     if (drag_ != Drag::None || doc_.sculptor.strokeActive()) {
         pendingDetach_ = id;
