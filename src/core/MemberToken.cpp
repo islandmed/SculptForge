@@ -207,11 +207,16 @@ Answer accept(State& s, std::string_view body, const Keys& keys, const uint8_t i
         s.flags = 0;
         s.revoked = t.kind == Kind::Revoked;
     }
+    Token o;
+    std::string own;
     if (saysOwned(t)) {
         s.own = encode(bytes);
         s.ownEnd = ownEndOf(t);
-    } else if (!(t.kind == Kind::Grant && (t.flags & kOwnUnchecked) && sameMember(s.own, t.sub))) {
-        s.own.clear(); // (kept only when the service couldn't count, for the same member, and never extended)
+    } else if (t.kind == Kind::Grant && (t.flags & kOwnUnchecked) && readStored(s.own, keys, install, o, own) && saysOwned(o) &&
+               std::equal(o.sub, o.sub + 16, t.sub)) {
+        s.ownEnd = ownEndOf(o); // (the service couldn't count: the same member's stands, to its own signed end)
+    } else {
+        s.own.clear();
         s.ownEnd = 0;
     }
     if (t.kind == Kind::Revoked) return Answer::Revoked;
@@ -240,7 +245,7 @@ bool restore(State& s, const Keys& keys, const uint8_t install[32]) {
             own = token;
             o = t;
             owned = true;
-        } else if (!(t.flags & kOwnUnchecked) || o.iat > t.iat || !std::equal(o.sub, o.sub + 16, t.sub)) {
+        } else if (!(t.flags & kOwnUnchecked) || o.iat >= t.iat || !std::equal(o.sub, o.sub + 16, t.sub)) {
             owned = false;
         }
     } else if (!s.token.empty()) {

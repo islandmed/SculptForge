@@ -302,6 +302,22 @@ TEST(member_token_unchecked_keeps_but_never_extends_or_creates) {
     CHECK(fold(another, fx::kGrantUncheckedOtherMember, kNow + 2 * kD) == Answer::Granted && !appOwned(another, kNow + 2 * kD));
 }
 
+TEST(member_token_unchecked_reads_the_held_ownership_again) {
+    // accept() too takes the end date from the signed token, not from what the state says.
+    State loaded = granted(fx::kGrant);
+    loaded.own = fx::kOwn; // as read from storage: no ownEnd yet
+    CHECK(fold(loaded, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && loaded.ownEnd == kNow + 90 * kD);
+    for (const char* body : {fx::kOwnOtherKey, fx::kOwnTooLong, fx::kGrant, "AAAA"}) {
+        State junk = granted(fx::kGrant);
+        junk.own = body;
+        junk.ownEnd = kNow + 900 * kD;
+        CHECK(fold(junk, fx::kGrantUnchecked, kNow + 2 * kD) == Answer::Granted && junk.own.empty() && !appOwned(junk, kNow + 2 * kD));
+    }
+    // With no membership held, the latest genuine "theirs" wins, as a newer grant does.
+    State s = owner();
+    CHECK(fold(s, fx::kOwnOtherMember, kNow + kD) == Answer::Owned && s.own == fx::kOwnOtherMember);
+}
+
 TEST(member_token_plain_grant_and_refusal_end_ownership) {
     State s = granted(fx::kGrantOwned);
     CHECK(fold(s, fx::kGrantNewer, kNow + 2 * kD) == Answer::Granted); // counted, and below the threshold
