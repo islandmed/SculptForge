@@ -32,6 +32,7 @@ const expect = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify
   await visit(page, '/index.html'); // another page in between: the code stays in this browser
   expect('remembered across pages', await visit(page, '/support.html'), 'ref-ab12cd');
   expect('utm_campaign wins', await visit(page, '/support.html?utm_campaign=app-launch-a'), 'app-launch-a');
+  expect('a share code beats the download card', await visit(page, '/support.html?utm_campaign=after-download'), 'ref-ab12cd');
   await page.evaluate(() => localStorage.setItem('sf-share', JSON.stringify({ c: 'ab12cd', t: Date.now() - 31 * 864e5 })));
   expect('expired after 30 days', await visit(page, '/support.html'), 'site');
   if (await page.evaluate(() => localStorage.getItem('sf-share'))) fail('expired code left in storage');
@@ -41,6 +42,11 @@ for (const badRef of ['abc', 'ab12cd7', 'AB-2cd', '"><x>', '%00%00%00%00%00%00']
   const ctx = await browser.newContext(); const page = await ctx.newPage();
   expect('bad ref ' + badRef, await visit(page, '/support.html?ref=' + encodeURIComponent(badRef)), 'site');
   if (await page.evaluate(() => localStorage.getItem('sf-share'))) fail('stored a malformed ref: ' + badRef);
+  await ctx.close();
+}
+{ // no share code: the download card's tag counts
+  const ctx = await browser.newContext(); const page = await ctx.newPage();
+  expect('download card, no ref', await visit(page, '/support.html?utm_campaign=after-download'), 'after-download');
   await ctx.close();
 }
 await browser.close(); server.close();
