@@ -2908,6 +2908,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # folder moved, it finds the value; without the marker it is per-user again. Needs no window.
     add_test(NAME portable_data COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/portable-data-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_data.cmake)
+    # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
+    # UI test runs on one settings folder: tests/recovery/check_recovery_card.py).
+    if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
+      foreach(half answer held)
+        add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
+                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
+        set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)
+      endforeach()
+    endif()
     # A Threads value saved in Preferences reaches the shared pool at the next start (#184; the 0.12.5 fix never ran in the
     # real app, the App's Document started the pool at 16 first). Starts the app twice, offscreen.
     if(NOT WIN32 AND Python3_Interpreter_FOUND)
