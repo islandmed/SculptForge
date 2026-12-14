@@ -1,6 +1,7 @@
-// The language choice on the landing pages (tools/brand/site_i18n.py): a first visit goes to the browser's language with
-// query and hash kept, a picked language is remembered, a /<lang>/ address is never redirected, and a translated page
-// loads everything an English one does (images, styles, the live data files).
+// The language choice on the site (tools/brand/site_i18n.py): a first visit goes to the browser's language with query
+// and hash kept, a picked language is remembered, a /<lang>/ address is never redirected, no link on a translated page
+// drops back into English (legal pages and the guide aside), and a translated page loads everything an English one does
+// (images, styles, the live data files).
 // Usage: node tools/brand/site_i18n_check.mjs    (needs playwright (PLAYWRIGHT_MJS) and chromium (CHROMIUM))
 import http from 'node:http';
 import fs from 'node:fs';
@@ -65,8 +66,13 @@ await open('en-US', async (page) => {
   await page.keyboard.press('Escape');
   expect('Escape closes the language list', await page.locator('.lang-menu ul').isVisible(), false);
 });
+// Every translated page, found on disk: the generator writes the same set for each language.
+const walk = (dir, out = []) => { for (const e of fs.readdirSync(path.join(root, 'de', dir), { withFileTypes: true })) { const p = path.posix.join(dir, e.name); if (e.isDirectory()) walk(p, out); else if (p.endsWith('.html')) out.push(p); } return out; };
+const pages = walk('').sort();
+expect('translated pages found', pages.length >= 23, true);
+
 for (const lang of ['de', 'ja']) // one Latin, one CJK: every language comes from the same generator; the edge check loads them all
-  for (const name of ['', 'why.html', 'community.html', 'ai.html', 'support.html'])
+  for (const name of pages.map((p) => p.replace(/(^|\/)index\.html$/, '$1')))
     await open('en-US', async (page, bad) => {
       await go(page, `/${lang}/${name}`);
       await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 20)); } });
@@ -80,6 +86,42 @@ await open('en-US', async (page, bad) => {
   expect('thank-you view', await page.locator('#thanks-view').isVisible(), true);
   expect('thank-you title translated', (await page.title()) !== 'Thank you - SculptForge', true);
   expect('thank-you page errors', bad.join(' '), '');
+});
+
+
+// No way back into English by clicking: a link to a page that exists in the reader's language goes to that one, and the
+// only English pages linked are the legal ones, the guide, the Japanese getting-started page and the shop's redirect.
+const ENGLISH = /^(guide\/|privacy\.html$|terms\.html$|code-signing\.html$|getting-started-ja\.html$|shop\.html$)/;
+const langs = fs.readdirSync(root).filter((d) => fs.existsSync(path.join(root, d, 'why.html')));
+expect('languages found', langs.length, 10);
+for (const lang of langs) {
+  const stray = [];
+  for (const name of pages) {
+    const text = fs.readFileSync(path.join(root, lang, name), 'utf8').replace(/<script[\s\S]*?<\/script>/g, '');
+    for (const [tag, , href] of text.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>/g)) {
+      if (tag.includes('data-sf-lang')) continue;
+      const url = new URL(href, `https://sculptforge.app/${lang}/${name}`);
+      if (url.host !== 'sculptforge.app') continue;
+      let to = url.pathname.slice(1);
+      const inLang = to.startsWith(lang + '/');
+      if (inLang) to = to.slice(lang.length + 1);
+      if (to === '' || to.endsWith('/')) to += 'index.html';
+      if (!to.endsWith('.html') && pages.includes(to + '.html')) to += '.html';
+      if (inLang ? !pages.includes(to) : to.endsWith('.html') && !ENGLISH.test(to)) stray.push(`${name} -> ${href}`);
+    }
+  }
+  expect(`${lang}: links that leave the language or break`, stray.slice(0, 5).join(', '), '');
+}
+
+await open('de-DE', async (page) => {
+  expect('a first visit inside a folder', await go(page, '/labs/?x=1'), '/de/labs/?x=1');
+  expect('folder index', await go(page, '/benchmarks/'), '/de/benchmarks/');
+});
+await open('en-US', async (page) => {
+  await go(page, '/de/how-its-built.html');
+  await page.locator('footer a[href="benchmarks/"]').click();
+  await page.waitForLoadState('load');
+  expect('a footer link keeps the language', page.url().slice(base.length), '/de/benchmarks/');
 });
 
 await browser.close();

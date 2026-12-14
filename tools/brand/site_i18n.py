@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SculptForge - open source digital sculpting
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The website's landing pages in the visitor's language: website/<lang>/<page>.html.
+"""The website's public pages in the visitor's language: website/<lang>/<page>.html.
 
     tools/brand/site_i18n.py             write the translated pages (and the language blocks in the English ones)
     tools/brand/site_i18n.py --check     name missing / unused strings; fail on a bad string or an out-of-date page
@@ -12,12 +12,16 @@ markup is written as <1>...</1> (a link, bold) or <2/> (a line break, an icon), 
 is missing or changed shows in English and --check names it, so English edits never drift silently. Edit the English
 page or a string file, run this, commit both. The site deploy runs it again (build_site.py --supporters), so a release
 that rewrites the home page also reaches the translated ones.
+
+Every page a header, footer or menu reaches is in PAGES; the legal pages and the guide stay English. So do lists that
+scripts and visitors write (LIVE_DATA): their headings and labels translate, the entries don't.
 """
 import argparse
 import collections
 import html
 import json
 import pathlib
+import posixpath
 import re
 import subprocess
 import sys
@@ -26,7 +30,31 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 WEB = ROOT / "website"
 STRINGS = pathlib.Path(__file__).resolve().parent / "site_i18n"
 SITE = "https://sculptforge.app/"
-PAGES = ["index.html", "why.html", "community.html", "ai.html", "support.html"]
+PAGES = ["index.html", "why.html", "community.html", "ai.html", "support.html", "how-its-built.html", "brushes.html",
+         "tutorials.html", "studios.html", "studios/brief.html", "labs/index.html", "labs/quantum.html",
+         "benchmarks/index.html", "performance/index.html", "jobs.html", "supporters.html", "press.html", "queue.html",
+         "referrals.html", "vote.html", "creators/index.html", "rising-star.html", "fast/index.html"]
+# Served without ".html" at this address (the page's canonical link).
+PRETTY = {"studios/brief.html": "studios/brief"}
+# Pages that scripts rewrite on their own (queue, vote, requests, credits, jobs), some pushing straight to main: an old
+# translated copy of one of these never fails the check, and the deploy writes it again.
+AUTO = {"brushes.html", "jobs.html", "queue.html", "supporters.html", "support.html", "vote.html"}
+
+
+def classes(node):
+    return node.attrs.get("class", "").split()
+
+
+# What visitors and feeds wrote: it stays as written (marked lang="en"), the page around it is translated. Each rule is
+# (element, the elements around it) -> keep it.
+LIVE_DATA = {
+    # idea texts in the open lists; every row of the Shipped tables
+    "queue.html": lambda n, up: "idea" in classes(n) or "detail" in classes(n) or n.name == "tbody",
+    # gallery cards, the app's own brush names and pictures, requested-brush titles
+    "brushes.html": lambda n, up: ("brush" in classes(n) and n.name == "article") or "requests" in classes(n)
+    or (any("pack-brush" in classes(a) for a in up) and n.name in ("h4", "img")),
+    "jobs.html": lambda n, up: "job" in classes(n) or (n.name == "option" and bool(n.attrs.get("value"))),
+}
 # code, the language's own name, short label for narrow screens
 LANGS = [("en", "English", "EN"), ("de", "Deutsch", "DE"), ("es", "Español", "ES"), ("fr", "Français", "FR"),
          ("it", "Italiano", "IT"), ("pt-BR", "Português (Brasil)", "PT"), ("ja", "日本語", "JA"), ("ko", "한국어", "KO"),
@@ -110,9 +138,10 @@ def is_inline(node):
 class Renderer:
     """One page in one language. table None = only collect the English keys."""
 
-    def __init__(self, table):
+    def __init__(self, table, page=None):
         self.table = table
         self.keys, self.missing, self.problems = [], [], []
+        self.live, self.up = LIVE_DATA.get(page), []
 
     def lookup(self, key):
         self.keys.append(key)
@@ -150,8 +179,15 @@ class Renderer:
     def element(self, node):
         if node.kind != "el" or kept_as_is(node):
             return node.source()
+        if self.live and self.live(node, self.up):
+            tag = node.src
+            if " lang=" not in tag and self.table is not None:
+                tag = re.sub(r"(/?>)$", r' lang="en"\1', tag)
+            return tag + "".join(c.source() for c in node.children) + node.end
         tag = self.start_tag(node)
+        self.up.append(node)
         body, english = self.children(node.children)
+        self.up.pop()
         if english and node.name != "#root" and " lang=" not in tag:
             tag = re.sub(r"(/?>)$", r' lang="en"\1', tag)
         return tag + body + node.end
@@ -160,7 +196,7 @@ class Renderer:
         """(markup, whether a string directly here stayed English)"""
         out, run, english = [], [], False
         for n in nodes + [None]:
-            if n is not None and (n.kind in ("text", "comment") or is_inline(n)):
+            if n is not None and (n.kind in ("text", "comment") or (is_inline(n) and not (self.live and n.kind == "el" and self.live(n, self.up)))):
                 run.append(n)
                 continue
             if run:
@@ -270,16 +306,27 @@ def bad_string(code, key, tr):
     return None
 
 
+def public_path(page):
+    """The page's address after the site root: "" for the home page, "labs/" for a folder's index."""
+    return PRETTY.get(page, page[:-len("index.html")] if posixpath.basename(page) == "index.html" else page)
+
+
 def lang_url(code, page):
-    return SITE + ("" if code == "en" else code + "/") + ("" if page == "index.html" else page)
+    return SITE + ("" if code == "en" else code + "/") + public_path(page)
+
+
+def lang_path(code, page):
+    """The page's file under website/."""
+    return page if code == "en" else f"{code}/{page}"
 
 
 def lang_href(here, there, page):
-    name = "index.html" if page == "index.html" else page
-    if there == here:
-        return name
-    up = "" if here == "en" else "../"
-    return up + (name if there == "en" else f"{there}/{name}")
+    return posixpath.relpath(lang_path(there, page), posixpath.dirname(lang_path(here, page)) or ".")
+
+
+def root_prefix(code, page):
+    """From a page, to website/."""
+    return "../" * lang_path(code, page).count("/")
 
 
 def head_block(code, page, script_strings):
@@ -287,7 +334,6 @@ def head_block(code, page, script_strings):
     alts += f'\n  <link rel="alternate" hreflang="x-default" href="{lang_url("en", page)}">'
     if code != "en":
         alts += f'\n  <meta property="og:locale" content="{OG_LOCALE[code]}">'
-    target = "" if page == "index.html" else page
     words = ""
     if script_strings:
         words = "\n  <script>window.SF_T=" + json.dumps(script_strings, ensure_ascii=False).replace("</", "<\\/") + "</script>"
@@ -307,9 +353,9 @@ def head_block(code, page, script_strings):
   for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
   if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
   if(L.indexOf(pick)<0)return;
-  sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/%s"+location.search+location.hash)}catch(x){}})();
-  </script>""" % (" ".join(TRANSLATED), target)
-    sheet = ("" if code == "en" else "../") + "i18n.css?v=1"
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace(%spick+"/%s"+location.search+location.hash)}catch(x){}})();
+  </script>""" % (" ".join(TRANSLATED), '"%s"+' % ("../" * page.count("/")) if "/" in page else "", page[:-len("index.html")] if posixpath.basename(page) == "index.html" else page)
+    sheet = root_prefix(code, page) + "i18n.css?v=2"
     return f'{alts}\n  <link rel="stylesheet" href="{sheet}">{words}{script}\n  '
 
 
@@ -331,9 +377,11 @@ def footer_block(code, page):
     return f'<nav class="lang-row" aria-label="{LANGUAGE_WORD[code]}" translate="no">{items}</nav>\n      '
 
 
-def fill(text, name, body, page):
+def fill(text, name, body, page, optional=False):
     pat = re.compile(r"(<!-- i18n-" + name + r":start -->).*?(<!-- i18n-" + name + r":end -->)", re.S)
     if not pat.search(text):
+        if optional:
+            return text
         sys.exit(f"website/{page}: the <!-- i18n-{name}:start --> ... <!-- i18n-{name}:end --> markers are missing")
     return pat.sub(lambda m: m.group(1) + body + m.group(2), text, count=1)
 
@@ -341,29 +389,42 @@ def fill(text, name, body, page):
 def with_blocks(text, code, page, script_strings=None):
     text = fill(text, "head", head_block(code, page, script_strings), page)
     text = fill(text, "switch", switch_block(code, page), page)
-    return fill(text, "footer", footer_block(code, page), page)
+    return fill(text, "footer", footer_block(code, page), page, optional=True)  # (a page without a footer)
 
 
-def relocate(url):
-    """A relative URL of an English page, seen from website/<lang>/."""
-    if not url or url.startswith(("#", "?", "/", "data:", "../")) or re.match(r"[a-zA-Z][\w+.-]*:", url):
+def relocate(url, code, page):
+    """A relative URL of an English page, seen from the same page under website/<lang>/: another translated page stays
+    in the language, everything else points back at the English site's file."""
+    if not url or url.startswith(("#", "?", "/", "data:")) or re.match(r"[a-zA-Z][\w+.-]*:", url):
         return url
-    if re.split(r"[?#]", url)[0] in PAGES:
+    path, mark, rest = re.match(r"([^?#]*)([?#]?)(.*)", url, re.S).groups()
+    here = posixpath.dirname(page)
+    target = posixpath.normpath(posixpath.join(here, path))
+    index = "index.html" if target == "." else target + "/index.html"
+    if target in PAGES or index in PAGES or target + ".html" in PAGES:
         return url
-    return "../" + url
+    new = posixpath.relpath(target, posixpath.join(code, here) if here else code)
+    return new + ("/" if path.endswith("/") else "") + mark + rest
 
 
-def relocate_page(text):
+def relocate_page(text, code, page):
+    def move(url):
+        return relocate(url, code, page)
+
     def srcset(value):
-        return ", ".join(" ".join([relocate(p.split()[0]), *p.split()[1:]]) for p in value.split(",") if p.strip())
+        return ", ".join(" ".join([move(p.split()[0]), *p.split()[1:]]) for p in value.split(",") if p.strip())
 
     def tag(m):
         t = m.group(0)
         if "data-sf-lang" in t or 'rel="alternate"' in t or "i18n.css" in t:
             return t
-        t = re.sub(r'(\s(?:href|src|poster)=")([^"]*)(")', lambda a: a.group(1) + relocate(a.group(2)) + a.group(3), t)
+        t = re.sub(r'(\s(?:href|src|poster)=")([^"]*)(")', lambda a: a.group(1) + move(a.group(2)) + a.group(3), t)
+        if t.startswith("<a"):  # our own pages written out in full ("sculptforge.app/...") stay in the language too
+            t = re.sub(r'(\shref=")' + re.escape(SITE) + r'([^"?#]*)',
+                       lambda a: a.group(1) + (lang_url(code, a.group(2) or "index.html")
+                                               if (a.group(2) or "index.html") in PAGES else SITE + a.group(2)), t)
         t = re.sub(r'(\s(?:srcset|imagesrcset)=")([^"]*)(")', lambda a: a.group(1) + srcset(a.group(2)) + a.group(3), t)
-        return re.sub(r"url\((['\"]?)([^)'\"]+)\1\)", lambda a: f"url({a.group(1)}{relocate(a.group(2))}{a.group(1)})", t)
+        return re.sub(r"url\((['\"]?)([^)'\"]+)\1\)", lambda a: f"url({a.group(1)}{move(a.group(2))}{a.group(1)})", t)
 
     parts = re.split(r"(?s)(?<=<script>)(.*?)(?=</script>)|(?<=<style>)(.*?)(?=</style>)", text)
     out, script, style = [parts[0]], parts[1::3], parts[2::3]
@@ -372,13 +433,13 @@ def relocate_page(text):
         if js is not None:
             out.append(js)
         else:
-            out.append(re.sub(r"url\((['\"]?)([^)'\"]+)\1\)", lambda a: f"url({a.group(1)}{relocate(a.group(2))}{a.group(1)})", css))
+            out.append(re.sub(r"url\((['\"]?)([^)'\"]+)\1\)", lambda a: f"url({a.group(1)}{move(a.group(2))}{a.group(1)})", css))
         out.append(re.sub(r"<[a-zA-Z]" + _ATTRS + ">", tag, rest))
     return "".join(out)
 
 
 def translate_page(source, code, page, table):
-    r = Renderer(table)
+    r = Renderer(table, page)
     tree = parse(with_blocks(source, code, page))
     body = r.element(tree)
     words = {}
@@ -391,10 +452,12 @@ def translate_page(source, code, page, table):
     if table is None:
         return "", r
     body = fill(body, "head", head_block(code, page, words), page)
-    body = body.replace('<html lang="en">', f'<html lang="{code}" data-root="../">', 1)
+    # data-root: from here to the English page's folder, for scripts that fetch data files beside it
+    root = posixpath.relpath(posixpath.dirname(page) or ".", posixpath.dirname(lang_path(code, page))) + "/"
+    body = body.replace('<html lang="en">', f'<html lang="{code}" data-root="{root}">', 1)
     body = body.replace(f'<link rel="canonical" href="{lang_url("en", page)}">', f'<link rel="canonical" href="{lang_url(code, page)}">', 1)
     body = body.replace(f'<meta property="og:url" content="{lang_url("en", page)}">', f'<meta property="og:url" content="{lang_url(code, page)}">', 1)
-    body = relocate_page(body)
+    body = relocate_page(body, code, page)
     note = f"<!-- Generated by tools/brand/site_i18n.py from website/{page} and tools/brand/site_i18n/{code}.json: edit those, not this file. -->"
     return body.replace("<!doctype html>", "<!doctype html>\n" + note, 1), r
 
@@ -448,7 +511,7 @@ def extract():
 
 def sources_changed():
     """Did this branch touch what the translated pages are made from? (Unknown = yes.)"""
-    paths = ["website/" + p for p in PAGES] + ["tools/brand/site_i18n.py", "tools/brand/site_i18n"]
+    paths = ["website/" + p for p in PAGES if p not in AUTO] + ["tools/brand/site_i18n.py", "tools/brand/site_i18n"]
     r = subprocess.run(["git", "diff", "--quiet", "origin/main", "--", *paths], cwd=ROOT, capture_output=True)
     return r.returncode != 0
 
@@ -479,7 +542,7 @@ def main():
         # site work, so an old copy fails the check only on a branch that edited what the pages are made from.
         return 1 if bad or (stale and sources_changed()) else 0
     for path in stale:
-        path.parent.mkdir(exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(files[path], encoding="utf-8")
     print(f"site_i18n: wrote {len(stale)} of {len(files)} files")
     return 1 if bad else 0
