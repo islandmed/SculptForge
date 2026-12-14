@@ -1197,7 +1197,6 @@
  "All roles": "所有職務",
  "Remote": "遠端工作",
  "Contract or freelance": "約聘或接案",
- "<1><2/>22<3/></1> roles from <4/>83<5/> companies, updated <6/>2026-11-07<7/>.": "<1><2/>22<3/></1> 個職缺，來自 <4/>83<5/> 家公司，更新於 <6/>2026-11-07<7/>。",
  "No roles match these filters right now. New ones arrive daily.": "目前沒有符合篩選條件的職缺。我們每天都會更新新職缺。",
  "Hiring sculptors or 3D modelers, or is a studio missing? Tell us on the <1>SculptForge Discord</1>.": "正在招募雕刻師或 3D 建模師，或發現漏掉了某間工作室？歡迎在 <1>SculptForge Discord</1> 告訴我們。",
  "The members who keep SculptForge free and open source for everyone.": "讓 SculptForge 得以持續免費且開源地提供給所有人的會員。",
@@ -1716,7 +1715,6 @@
  "They're built on your studio's branch, in your private repository, and you get them right away.": "這些功能會開發在您工作室專屬的分支與私人儲存庫中，您可以立即取得。",
  "General improvements, like a brush or a faster tool, may later reach everyone in a public release. Anything specific to your pipeline, your tools or your files stays private, and so does anything you ask us to keep private.": "通用性的改進（例如新筆刷或更快的工具）之後可能會透過公開版本提供給所有人。凡是專屬於您管線、工具或檔案的內容都會保持私密，任何您要求保密的項目也一樣。",
  "Listings come from the public job feeds companies publish for their own careers pages. We show the title as published, the company, the place and the date, and link to the original posting: apply there.": "職缺列表來自各公司於其官方徵才頁面公開發布的資訊源。我們如實顯示原始職稱、公司、地點與日期，並連結至原徵才頁面供直接應徵。",
- "A role leaves this page when its posting closes or after <1/>90<2/> days. SculptForge isn't affiliated with these companies.": "當職缺關閉或超過 <1/>90<2/> 天後，即會從本頁移除。SculptForge 與上述公司並無隸屬關係。",
  "Your build opens no connection to the internet or your local network by default: no update check against our website, no AI services, no community gallery, no Discord presence.": "您的版本預設不會建立任何網際網路或區域網路連線：不會向我們的網站檢查更新、沒有 AI 服務、沒有社群作品集、沒有 Discord 狀態顯示。",
  "Its only connection is to your own release channel or internal mirror, plus anything you ask us to allow (for example your own ComfyUI server).": "它只會連線到您自己的發布通道或內部鏡像伺服器，以及任何您要求允許的位址（例如您自架的 ComfyUI 伺服器）。",
  "The scene, strokes (scripted pen, 240 pointer samples a second, Clay at 25, 60 and 120 px, Move, Smooth, a 240 px Clay, then an orbit) and the meaning of frame p50, p95, p99 and worst stall are described on <1>Benchmarks</1>.": "測試場景、筆畫內容（腳本模擬繪圖筆、每秒 240 次指標取樣、25、60 與 120 px 的 Clay、Move、Smooth、240 px 的 Clay，接著旋轉視角）以及影格 p50、p95、p99 與最長卡頓的定義皆說明於<1>基準測試</1>。",
@@ -1732,5 +1730,7 @@
  "no real integrated-graphics laptop is in the measured set; the public benchmark results table has no submitted results yet.": "實測清單中尚未包含實體內顯筆電；公開效能基準結果表目前尚無社群提交數據。",
  "<1>Not read yet:</1> binary <2>.usdc</2> files, and USD references and payloads. Convert with <3>usdcat in.usd -o out.usda</3>.": "<1>尚未支援讀取：</1>二進位 <2>.usdc</2> 檔案，以及 USD 參照與 Payload。可使用 <3>usdcat in.usd -o out.usda</3> 進行轉換。",
  "Fuller USD authoring (layers, variants, references, <1>.usdc</1>) is not done. Sources: <2>Formats in a pipeline</2>, <3>Exporting</3>, <4>Selection sets</4>, <5>Facial shapes</5>. Output is checked with OpenUSD's validation framework by <6>tools/export_check/run.sh</6> (see Pipeline).": "更完整的 USD 編寫功能（圖層、變體、參照、<1>.usdc</1>）尚未完成。來源：<2>管線中的檔案格式</2>、<3>匯出</3>、<4>選取集</4>、<5>臉部形狀</5>。輸出結果透過 <6>tools/export_check/run.sh</6> 以 OpenUSD 驗證框架進行檢查（見「管線」一節）。",
- "On main, in each merge batch before it reaches main, and on request:": "於 main 分支、合併至 main 前的每個合併批次，以及手動觸發時："
+ "On main, in each merge batch before it reaches main, and on request:": "於 main 分支、合併至 main 前的每個合併批次，以及手動觸發時：",
+ "<1><2/></1> roles from <3/> companies, updated <4/>.": "<1><2/></1> 個職缺，來自 <3/> 家公司，更新於 <4/>。",
+ "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "當職缺關閉或超過 <1/> 天後，即會從本頁移除。SculptForge 與上述公司並無隸屬關係。"
 }

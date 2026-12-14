@@ -71,7 +71,10 @@ RAW = {"script", "style", "svg", "pre", "textarea"}
 ATTRS = ("alt", "title", "aria-label", "placeholder", "data-label", "data-title")
 METAS = ("description", "og:title", "og:description", "twitter:title", "twitter:description")
 _ATTRS = r'(?:[^>"\']|"[^"]*"|\'[^\']*\')*'
-TOKEN = re.compile(r"<!--.*?-->|<![^>]*>|<(script|style|svg|pre|textarea)\b" + _ATTRS + r">.*?</\1>|</?[a-zA-Z]" + _ATTRS + r">|[^<]+|<", re.S)
+# A filled-in number between two generated markers (<!-- jobs:count -->22<!-- /jobs:count -->) is one piece, never part
+# of the string to translate: the count changes daily and the translation must still match.
+TOKEN = re.compile(r"<!-- (?P<mark>[\w-]+:[\w-]+) -->[^<a-zA-Z]*<!-- /(?P=mark) -->|<!--.*?-->|<![^>]*>|<(?P<raw>script|style|svg|pre|textarea)\b"
+                   + _ATTRS + r">.*?</(?P=raw)>|</?[a-zA-Z]" + _ATTRS + r">|[^<]+|<", re.S)
 VERSION = re.compile(r"\b\d+\.\d+\.\d+\b")
 HOLE = re.compile(r"(</?\d+/?>)")
 SCRIPT_STRING = re.compile(r"""\bsft\(\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')""")
@@ -98,9 +101,9 @@ def parse(text):
     stack = [root]
     for m in TOKEN.finditer(text):
         t = m.group(0)
-        if m.group(1):
+        if m.group("raw"):
             open_tag = re.match(r"<\w+" + _ATTRS + ">", t).group(0)
-            stack[-1].children.append(Node("raw", t, m.group(1).lower(), attrs_of(open_tag)))
+            stack[-1].children.append(Node("raw", t, m.group("raw").lower(), attrs_of(open_tag)))
         elif t.startswith("<!"):
             stack[-1].children.append(Node("comment", t))
         elif t.startswith("</"):

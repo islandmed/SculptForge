@@ -1168,7 +1168,6 @@
  "All roles": "すべての職種",
  "Remote": "リモート",
  "Contract or freelance": "業務委託・フリーランス",
- "<1><2/>22<3/></1> roles from <4/>83<5/> companies, updated <6/>2026-11-07<7/>.": "<4/>83<5/>社から<1><2/>22<3/></1>件の求人（更新日：<6/>2026-11-07<7/>）。",
  "No roles match these filters right now. New ones arrive daily.": "現在、この条件に一致する求人はありません。新しい求人は毎日追加されます。",
  "Hiring sculptors or 3D modelers, or is a studio missing? Tell us on the <1>SculptForge Discord</1>.": "スカルプターや3Dモデラーを募集していますか？または掲載されていないスタジオがありますか？<1>SculptForge Discord</1> でお知らせください。",
  "The members who keep SculptForge free and open source for everyone.": "SculptForgeをすべての人に無料・オープンソースで届け続けるために支えてくださっているメンバーの皆さまです。",
@@ -1716,7 +1715,6 @@
  "They're built on your studio's branch, in your private repository, and you get them right away.": "スタジオ専用のプライベートリポジトリ内のブランチで開発され、すぐにご利用いただけます。",
  "General improvements, like a brush or a faster tool, may later reach everyone in a public release. Anything specific to your pipeline, your tools or your files stays private, and so does anything you ask us to keep private.": "ブラシや処理の高速化といった汎用的な改善は、後日パブリックリリースとして全ユーザーに提供される場合があります。スタジオ固有のパイプライン、ツール、ファイルに関わる内容や、非公開をご指定いただいた内容は公開されません。",
  "Listings come from the public job feeds companies publish for their own careers pages. We show the title as published, the company, the place and the date, and link to the original posting: apply there.": "求人情報は各社が自社採用ページ向けに公開している求人フィードから取得しています。掲載元の職種名、企業名、勤務地、公開日を表示し、元の募集ページへリンクしていますので、応募はリンク先から行ってください。",
- "A role leaves this page when its posting closes or after <1/>90<2/> days. SculptForge isn't affiliated with these companies.": "募集が終了するか、<1/>90<2/>日経過するとこのページから削除されます。SculptForgeはこれらの企業と提携関係にはありません。",
  "The scene, strokes (scripted pen, 240 pointer samples a second, Clay at 25, 60 and 120 px, Move, Smooth, a 240 px Clay, then an orbit) and the meaning of frame p50, p95, p99 and worst stall are described on <1>Benchmarks</1>.": "シーン構成、ストローク内容（毎秒 240 サンプルのスクリプトペン入力、25・60・120 px の Clay、Move、Smooth、240 px の Clay、その後のオービット）、およびフレームの p50・p95・p99・最大ストールの定義については<1>ベンチマーク</1>をご覧ください。",
  "The results table on that page lists the runs above, one row each.": "同ページの結果テーブルには、上記の各実行結果が 1 行ずつ掲載されています。",
  "Sources: <1>Formats table</1>, <2>Exporting</2>, <3>Baking</3> (<4>UDIM tiles</4>), <5>UV Editor</5>, <6>PBR painting</6>.": "参照: <1>対応フォーマット一覧</1>、<2>エクスポート</2>、<3>ベイク</3>（<4>UDIMタイル</4>）、<5>UVエディター</5>、<6>PBRペイント</6>。",
@@ -1732,5 +1730,7 @@
  "SculptForge uses no Qt, OpenEXR, Boost or TBB; its few dependencies (SDL3, Dear ImGui, GLM, ufbx) are linked into the binaries, so it cannot conflict with the libraries your other tools load.": "SculptForge は Qt、OpenEXR、Boost、TBB を使用せず、少数の依存ライブラリ（SDL3、Dear ImGui、GLM、ufbx）はバイナリにリンクされているため、他ツールが読み込むライブラリと競合しません。",
  "On main, in each merge batch before it reaches main, and on request:": "main上、mainへのマージ前の各バッチ、および手動リクエスト時:",
  "<1>Performance:</1> big brushes on very dense meshes are the weak spot (stroke timings are being re-measured); the slowest frame of a 104M-triangle orbit right after a stroke is about 348 ms on the RTX 3060;": "<1>パフォーマンス:</1> 超高密度メッシュに対する大径ブラシが弱点です（ストローク時間は再計測中）。ストローク直後の1億400万トライアングルのオービットにおける最遅フレームはRTX 3060で約348 msです。",
- "no real integrated-graphics laptop is in the measured set; the public benchmark results table has no submitted results yet.": "計測環境には実機の内蔵GPUノートPCが含まれておらず、公開ベンチマーク結果テーブルにもまだ投稿がありません。"
+ "no real integrated-graphics laptop is in the measured set; the public benchmark results table has no submitted results yet.": "計測環境には実機の内蔵GPUノートPCが含まれておらず、公開ベンチマーク結果テーブルにもまだ投稿がありません。",
+ "<1><2/></1> roles from <3/> companies, updated <4/>.": "<3/>社から<1><2/></1>件の求人（更新日：<4/>）。",
+ "A role leaves this page when its posting closes or after <1/> days. SculptForge isn't affiliated with these companies.": "募集が終了するか、<1/>日経過するとこのページから削除されます。SculptForgeはこれらの企業と提携関係にはありません。"
 }
