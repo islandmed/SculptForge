@@ -42,13 +42,14 @@ def run(name, end, **extra):
     with open(log, "wb") as out:
         p = subprocess.Popen([app], env=dict(env, **extra), stdout=out, stderr=out, cwd=root)
         try:
-            # Drawing its frames: its quit handler is in, and the stand-in store has answered (twice a second).
+            # Drawing: its quit handler is in. (An idle app on software GL draws few frames: then time, not more frames,
+            # for the stand-in store to answer, twice a second.)
             deadline = time.time() + 90
-            while "View frame 60" not in log.read_text(errors="replace"):
+            while "View frame 0" not in log.read_text(errors="replace"):
                 if p.poll() is not None or time.time() > deadline:
                     sys.exit(f"{name}: the app did not come up (rc {p.poll()}), see {log}")
                 time.sleep(0.2)
-            time.sleep(2.0)
+            time.sleep(4.0)
             p.send_signal(end)
             p.wait(60)
         finally:

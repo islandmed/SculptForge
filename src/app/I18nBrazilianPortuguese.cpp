@@ -2996,6 +2996,8 @@ constexpr Entry kPortuguese[] = {
     {"Faces up", "Voltado para cima"},
     {"Fit", "Ajustar"},
     {"Flip", "Inverter"},
+    {"A file with this name is already there: Replace writes over it.",
+     "Já existe um arquivo com este nome: Substituir o sobrescreve."},
     {"Folder: %s", "Pasta: %s"},
     {"Founding Members", "Membros fundadores"},
     {"Free and open-source digital sculpting.", "Escultura digital gratuita e de código aberto."},

@@ -20,6 +20,7 @@
 #include "app/Console.h"
 #include "app/I18n.h"
 #include "app/LibraryBrowser.h"
+#include "app/NativeDialog.h"
 #include "app/Pickers.h"
 #include "app/PhoneSheet.h"
 #include "app/FirstLoad.h"
@@ -2697,6 +2698,16 @@ private:
     void requestQuit();
     void openPathConfirmed(const std::string& path); // prompts first if the file replaces the scene
     void drawProjectPopups();
+    // The Save name sheet (PanelProject.cpp): Save As and every export on a phone or iPad, where no system picker asks the name
+    // (dialogs::SaveNameRequest). One at a time; Cancel or Back answers it as cancelled (a modal: a tap outside does nothing).
+    static void askSaveName(void* app, const dialogs::SaveNameRequest& request);
+    void drawSaveNameSheet();
+    void answerSaveNameSheet(bool save);
+    std::optional<dialogs::SaveNameRequest> saveName_;
+    char saveNameBuf_[160] = {};
+    bool saveNameOpen_ = false; // (the popup is to open next frame)
+    std::string saveNameChecked_; // the file name last looked for in the folder, and whether it was there
+    bool saveNameTaken_ = false;
     void drawFileMenuProjectItems();
     void rememberRecent(const std::string& path);
     void saveProjectPrefs();
@@ -2732,6 +2743,12 @@ private:
     bool recoveryLater_ = false;  // "Later": the card comes back when the gate opens, or from the gate screen's button
     bool autosaveHeld() const { return recoveryHeld_ && storeGateBlocking(); }
     bool recoveryCardShowing() const; // open, or opening this frame
+    // The Save name sheet, up or opening. While the gate is closed only its own Save As and Export get one (askSaveName).
+    bool saveSheetShowing() const;
+    // A pop-up the gate screen stands aside for: opening its modal would close it (PanelStoreMembership.cpp).
+    bool gatePopupShowing() const { return recoveryCardShowing() || saveSheetShowing(); }
+    unsigned saveNamePopupId_ = 0;  // the sheet's pop-up (ImGuiID)
+    bool gateAsking_ = false;       // the gate's own file button is running its action
     void openRecoveryCard(const std::string& autosave);
     void closeRecoveryCard();
     void drawRecoveryCard(const ImVec2& center);
