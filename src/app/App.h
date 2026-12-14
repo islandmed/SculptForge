@@ -813,6 +813,7 @@ private:
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
+    bool signinOwned() const;                    // SCULPTFORGE_STORE_OWN: the code says the app is theirs (access, no member perks)
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
     bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)

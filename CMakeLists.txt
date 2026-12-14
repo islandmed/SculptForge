@@ -2258,6 +2258,19 @@ if(SCULPTFORGE_BUILD_TESTS)
       else()
         sculptforge_store_test(off_members_only off_members_only 1280x900) # (the unlock and trial on offer change nothing)
       endif()
+      # With member sign-in too: a code that says the app is theirs (core/MemberToken.h appOwned) opens the gate only with
+      # SCULPTFORGE_STORE_OWN, gives no member perks, and is kept between starts (check_signin_own_kept.py).
+      if(SCULPTFORGE_MEMBER_SIGNIN AND SCULPTFORGE_STORE_OWN)
+        foreach(flow signin_own signin_own_member signin_own_unchecked signin_own_over_member)
+          sculptforge_store_test(${flow} ${flow} 1280x900)
+        endforeach()
+        add_test(NAME ui_store_signin_own_kept COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_signin_own_kept.py $<TARGET_FILE:sculptforge>
+                 ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_signin_own_kept)
+        set_tests_properties(ui_store_signin_own_kept PROPERTIES LABELS ui TIMEOUT 300)
+      elseif(SCULPTFORGE_MEMBER_SIGNIN)
+        sculptforge_store_test(signin_own_off signin_own_off 1280x900)
+      endif()
     endif()
     # The members' APK's gate (member sign-in alone, the desktop stand-in service), and nothing of the code or the token in the
     # log or the shots (tests/store_build/check_signin_log.py runs tests/ui/store/member_signin_gate.sfui).

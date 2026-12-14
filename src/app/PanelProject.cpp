@@ -178,6 +178,8 @@ void App::initProject() {
         // Member sign-in's token (core/MemberToken.h): counts only once it verifies for this install (tickMemberSignin).
         if (prefs["signin_token"].isString() && prefs["signin_token"].asString().size() <= membertoken::kAnswerMax)
             signinToken_.token = prefs["signin_token"].asString();
+        if (prefs["signin_own"].isString() && prefs["signin_own"].asString().size() <= membertoken::kAnswerMax)
+            signinToken_.own = prefs["signin_own"].asString(); // (verified like the token; when it ends is read from it)
         signinToken_.iat = int64_t(prefs["signin_iat"].asNumber(0));
         signinToken_.highestSeen = int64_t(prefs["signin_clock_seen"].asNumber(0));
         signinToken_.revoked = prefs["signin_revoked"].asBool(false);
@@ -372,6 +374,7 @@ void App::saveProjectPrefs() {
     if (storeCache_.trialStart > 0) prefs.set("store_trial_start", double(storeCache_.trialStart));
     if (storeCache_.trialSeen > 0) prefs.set("store_trial_seen", double(storeCache_.trialSeen));
     if (!signinToken_.token.empty()) prefs.set("signin_token", signinToken_.token); // (signed, bound to this install: not secret)
+    if (!signinToken_.own.empty()) prefs.set("signin_own", signinToken_.own);
     if (signinToken_.iat > 0) prefs.set("signin_iat", double(signinToken_.iat));
     if (signinToken_.highestSeen > 0) prefs.set("signin_clock_seen", double(signinToken_.highestSeen));
     if (signinToken_.revoked) prefs.set("signin_revoked", true);

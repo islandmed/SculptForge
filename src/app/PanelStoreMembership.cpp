@@ -58,7 +58,9 @@ bool App::membershipGateOn() const { return storebilling::gateOn() || membersign
 
 // The app is owned (the store's answer, else what this device remembers): the app opens, but it is no membership. Always
 // false without SCULPTFORGE_STORE_OWN (tickStoreBilling drops those facts).
-bool App::storeUnlocked() const { return storebilling::enabled() && store::isUnlocked(storeCache_, storeSnap_); }
+bool App::storeUnlocked() const {
+    return storebilling::enabled() && (store::isUnlocked(storeCache_, storeSnap_) || signinOwned());
+}
 
 store::Trial App::storeTrial() const {
     return storebilling::enabled() ? store::trialState(storeCache_, storeSnap_, memberClock()) : store::Trial::None;
@@ -99,7 +101,7 @@ void App::tickStoreMembership() {
     if (storebilling::enabled()) tickStoreBilling(now, t);
     if (!membershipGateOn()) return;
     const bool waitedOut = t - storeDecideSince_ >= store::kDecideWaitSeconds;
-    store::gateUpdate(storeGate_, gateSnapshot(storeSnap_, signinReport_), storeCache_, now, waitedOut, signinMember());
+    store::gateUpdate(storeGate_, gateSnapshot(storeSnap_, signinReport_), storeCache_, now, waitedOut, signinMember() || signinOwned());
     // The screen follows the latch, but never under a held stroke or drag: it closes once the hand is off.
     const bool closed = storeGate_.state != store::Gate::Member;
     if (closed != storeGateLocked_ && (!closed || drag_ == Drag::None)) {
@@ -315,7 +317,11 @@ void App::drawStoreOwnChoices() {
 // SCULPTFORGE_STORE_OWN: what the gate screen says above the choices.
 void App::drawStoreOwnGateText() {
     const store::Trial trial = storeTrial();
-    if (storeCache_.ended) {
+    if (storebilling::ownOffered() && signinRestored_ && !signinToken_.own.empty() && !signinOwned() && !signinMember()) {
+        // (the code said the app is theirs, and that answer is too old now: core/MemberToken.h kOwnLifetime)
+        ImGui::TextWrapped("%s", tr("Connect once to unlock SculptForge again. Your files are still here: open, save and export "
+                                    "them below."));
+    } else if (storeCache_.ended) {
         ImGui::TextWrapped("%s", tr("Your membership has ended."));
         ImGui::TextWrapped("%s", tr("Own the app or subscribe again to keep sculpting. Your files are still here: open, save "
                                     "and export them below."));

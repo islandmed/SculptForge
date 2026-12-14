@@ -13,22 +13,26 @@ mkdir -p "$out"; : > "$out/output.txt"
 start=$(date +%s); result=green; failed=""
 launcher=(); command -v ccache >/dev/null && launcher=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
 gen=(); [ ! -f "$b/CMakeCache.txt" ] && gen=(-G Ninja)
-for own in OFF ON; do
-  log="$out/own-$own.log"
+# The last two add member sign-in (only its one file compiles again) and run its flows alone: a code that says the app is
+# theirs opens the gate with the option on, never with it off.
+for pass in OFF:OFF ON:OFF ON:ON OFF:ON; do
+  own=${pass%:*}; signin=${pass#*:}; name=own-$own; only='^ui_store_'
+  if [ "$signin" = ON ]; then name=own-$own-signin; only='^ui_store_signin_'; fi
+  log="$out/$name.log"
   if ! { cmake -S . -B "$b" "${gen[@]}" -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF "${launcher[@]}" \
            -DSCULPTFORGE_STORE_BILLING=ON -DSCULPTFORGE_STORE_GATE=OFF -DSCULPTFORGE_EXTERNAL_PAYMENT_LINKS=OFF \
-           -DSCULPTFORGE_STORE_OWN=$own && cmake --build "$b" --parallel 4 --target sculptforge; } > "$log" 2>&1; then
-    result=red; failed+=" store_build_own_$own"
-    { echo "== store build, SCULPTFORGE_STORE_OWN=$own"; grep -E -A3 'error|FAILED' "$log" | head -100; } >> "$out/output.txt"
+           -DSCULPTFORGE_STORE_OWN=$own -DSCULPTFORGE_MEMBER_SIGNIN=$signin && cmake --build "$b" --parallel 4 --target sculptforge; } > "$log" 2>&1; then
+    result=red; failed+=" store_build_$name"
+    { echo "== store build, SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; grep -E -A3 'error|FAILED' "$log" | head -100; } >> "$out/output.txt"
     break
   fi
   gen=()
   if ! SDL_VIDEO_DRIVER=offscreen LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
-       ctest --test-dir "$b" -j 4 -R '^ui_store_' --no-tests=error --output-on-failure > "$out/ctest-$own.log" 2>&1; then
-    result=red; failed+=" store_flows_own_$own"
-    { echo "== store flows, SCULPTFORGE_STORE_OWN=$own"; tail -80 "$out/ctest-$own.log"; } >> "$out/output.txt"
+       ctest --test-dir "$b" -j 4 -R "$only" --no-tests=error --output-on-failure > "$out/ctest-$name.log" 2>&1; then
+    result=red; failed+=" store_flows_$name"
+    { echo "== store flows, SCULPTFORGE_STORE_OWN=$own, MEMBER_SIGNIN=$signin"; tail -80 "$out/ctest-$name.log"; } >> "$out/output.txt"
   fi
-  grep -E 'tests passed|tests failed' "$out/ctest-$own.log" | sed "s/^/store flows, own $own: /"
+  grep -E 'tests passed|tests failed' "$out/ctest-$name.log" | sed "s/^/store flows, $name: /"
 done
 python3 -I -c 'import json,sys; json.dump({"result": sys.argv[1], "failed": sys.argv[2].split(), "s": int(sys.argv[3])}, open(sys.argv[4], "w"))' \
   "$result" "$failed" "$(($(date +%s) - start))" "$out/store.json"
