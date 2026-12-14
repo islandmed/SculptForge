@@ -1,0 +1,290 @@
+# SculptForge - open source digital sculpting
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# The Eevee render script (ai/RenderBlender.h, docs/design/render-bridge.md). The app writes this file into the job
+# folder at each render and runs the user's own Blender on it:
+#   blender -b --factory-startup --disable-autoexec -noaudio --python-exit-code 2 --python <job>/render.py -- <job>
+# It reads only DATA from <job>/job.json (every field checked below), imports <job>/scene.usda, lights it with one of
+# three shipped presets, renders PNGs into <job> and exits. No network, no processes, no .blend files, nothing written
+# outside <job>. Exit codes: 0 done, 2 any Python error, 3 no Eevee engine, 4 the render failed (usually no GPU),
+# 5 bad job file, 6 the scene would not import.
+import json
+import math
+import os
+import sys
+
+EXIT_OK, EXIT_PYTHON, EXIT_NO_ENGINE, EXIT_RENDER, EXIT_BAD_JOB, EXIT_IMPORT = 0, 2, 3, 4, 5, 6
+PRESETS = ("studio", "rim", "outdoor")
+MODES = ("still", "turntable")
+# 4.2 to 4.5 call the engine BLENDER_EEVEE_NEXT; 3.6 to 4.1 and 5.x call it BLENDER_EEVEE. Detected from the engine list
+# of the running build, never from a version number.
+ENGINES = ("BLENDER_EEVEE_NEXT", "BLENDER_EEVEE")
+MAX_SIDE, MAX_FRAMES = 4096, 120
+
+
+class JobError(Exception):
+    def __init__(self, message, code=EXIT_BAD_JOB):
+        Exception.__init__(self, message)
+        self.code = code
+
+
+def pick_engine(available):
+    for name in ENGINES:
+        if name in available:
+            return name
+    return None
+
+
+def _number(data, key, lo, hi):
+    v = data.get(key)
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < lo or v > hi:
+        raise JobError("job.json: %s must be a number from %s to %s" % (key, lo, hi))
+    return float(v)
+
+
+def _vector(data, key, count, lo, hi):
+    v = data.get(key)
+    if not isinstance(v, list) or len(v) != count:
+        raise JobError("job.json: %s must be a list of %d numbers" % (key, count))
+    out = []
+    for x in v:
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or x < lo or x > hi:
+            raise JobError("job.json: %s has a bad number" % key)
+        out.append(float(x))
+    return out
+
+
+def validate_job(data):
+    """The job as clean values, or JobError. Nothing from the file is used before it passes."""
+    if not isinstance(data, dict) or data.get("format") != "sculptforge-render-job" or data.get("version") != 1:
+        raise JobError("job.json is not a SculptForge render job")
+    mode, preset = data.get("mode"), data.get("preset")
+    if mode not in MODES or preset not in PRESETS:
+        raise JobError("job.json: unknown mode or look")
+    big = 1e9
+    job = {
+        "mode": mode,
+        "preset": preset,
+        "frames": int(_number(data, "frames", 1, MAX_FRAMES)) if mode == "turntable" else 1,
+        "width": int(_number(data, "width", 16, MAX_SIDE)),
+        "height": int(_number(data, "height", 16, MAX_SIDE)),
+        "camera": _vector(data, "camera", 16, -big, big),
+        "ortho": data.get("ortho") is True,
+        "fov": _number(data, "fov", 0.01, 3.0),
+        "ortho_half_height": _number(data, "ortho_half_height", 1e-6, big),
+        "shift": _vector(data, "shift", 2, -4.0, 4.0),
+        "near": _number(data, "near", 1e-6, big),
+        "far": _number(data, "far", 1e-6, big),
+        "bbox_min": _vector(data, "bbox_min", 3, -big, big),
+        "bbox_max": _vector(data, "bbox_max", 3, -big, big),
+    }
+    if job["far"] <= job["near"]:
+        raise JobError("job.json: far must be beyond near")
+    return job
+
+
+def read_job(folder):
+    path = os.path.join(folder, "job.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise JobError("job.json can't be read: %s" % e)
+    return validate_job(data)
+
+
+def frame_name(index):
+    return "frame_%04d.png" % index
+
+
+def preset_lights(preset, radius):
+    """The lights of a look, in a frame where +Y is up and the camera looks down -Z from +Z, as
+    (kind, direction the light comes from, energy (W for area lights, strength for the sun), size factor, colour).
+    Pure data, so a plain Python can test it."""
+    if preset == "rim":
+        return [("AREA", (-0.9, 0.5, -1.0), 1500.0, 1.2, (1.0, 1.0, 1.0)),
+                ("AREA", (0.9, 0.4, -1.0), 1200.0, 1.2, (0.85, 0.92, 1.0)),
+                ("AREA", (0.0, 0.1, 1.0), 8.0, 2.0, (1.0, 0.95, 0.9))]
+    if preset == "outdoor":
+        return [("SUN", (-0.5, 0.8, 0.6), 4.0, 0.0, (1.0, 0.96, 0.88))]
+    return [("AREA", (-0.8, 0.9, 1.0), 600.0, 1.6, (1.0, 0.97, 0.92)),
+            ("AREA", (1.0, 0.1, 0.8), 220.0, 1.6, (0.9, 0.94, 1.0)),
+            ("AREA", (0.3, 0.8, -1.0), 400.0, 1.2, (1.0, 1.0, 1.0))]
+
+
+def world_for(preset):
+    """(background colour, strength, a sky gradient instead of the flat colour)."""
+    if preset == "rim":
+        return (0.01, 0.01, 0.012), 1.0, False
+    if preset == "outdoor":
+        return (0.5, 0.6, 0.8), 1.0, True
+    return (0.62, 0.62, 0.64), 0.6, False
+
+
+def orbit_angles(frames):
+    return [2.0 * math.pi * i / frames for i in range(frames)]
+
+
+def main(folder):
+    import bpy  # (only inside Blender)
+    from mathutils import Matrix, Vector
+
+    job = read_job(folder)
+
+    engines = [i.identifier for i in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
+    engine = pick_engine(engines)
+    if engine is None:
+        raise JobError("this Blender has no Eevee engine", EXIT_NO_ENGINE)
+
+    scene = bpy.context.scene
+    for o in list(scene.objects):  # (the factory scene's cube, light and camera)
+        bpy.data.objects.remove(o)
+    before = set(scene.objects)
+    try:
+        bpy.ops.wm.usd_import(filepath=os.path.join(folder, "scene.usda"), import_cameras=False, import_lights=False,
+                              import_materials=True)
+    except Exception as e:  # (Blender raises RuntimeError for a failed operator)
+        raise JobError("the scene would not import: %s" % e, EXIT_IMPORT)
+    meshes = [o for o in scene.objects if o not in before and o.type == "MESH"]
+    if not meshes:
+        raise JobError("the scene has no meshes after import", EXIT_IMPORT)
+
+    # Where the importer put the scene: it turns a Y-up stage to Z-up (x, -z, y); the camera follows the same way.
+    # Compared with the bounding box we sent, and the other way (no turn) is used when that is the one that matches.
+    bpy.context.view_layer.update()
+    lo = Vector((1e30, 1e30, 1e30))
+    hi = Vector((-1e30, -1e30, -1e30))
+    for o in meshes:
+        for corner in o.bound_box:
+            p = o.matrix_world @ Vector(corner)
+            lo = Vector((min(lo[i], p[i]) for i in range(3)))
+            hi = Vector((max(hi[i], p[i]) for i in range(3)))
+    bmin, bmax = job["bbox_min"], job["bbox_max"]
+    turned = (Vector((bmin[0], -bmax[2], bmin[1])), Vector((bmax[0], -bmin[2], bmax[1])))
+    def miss(a, b):
+        return sum(abs(lo[i] - a[i]) + abs(hi[i] - b[i]) for i in range(3))
+    to_z_up = miss(*turned) <= miss(Vector(bmin), Vector(bmax)) + 1e-6
+    turn = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))) if to_z_up else Matrix.Identity(4)
+
+    c = job["camera"]  # the app's camera-to-world, column-major (glm)
+    cam_world = turn @ Matrix(((c[0], c[4], c[8], c[12]), (c[1], c[5], c[9], c[13]), (c[2], c[6], c[10], c[14]),
+                               (c[3], c[7], c[11], c[15])))
+    centre = (lo + hi) * 0.5
+    radius = max((hi - lo).length * 0.5, 1e-3)
+
+    cam_data = bpy.data.cameras.new("SculptForgeCamera")
+    cam = bpy.data.objects.new("SculptForgeCamera", cam_data)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    cam_data.sensor_fit = "VERTICAL"
+    cam_data.clip_start, cam_data.clip_end = job["near"], job["far"]
+    if job["ortho"]:
+        cam_data.type = "ORTHO"
+        cam_data.ortho_scale = job["ortho_half_height"] * 2.0
+    else:
+        cam_data.type = "PERSP"
+        cam_data.sensor_height = 24.0
+        cam_data.lens = 12.0 / math.tan(job["fov"] * 0.5)
+    # (our lens shift moves the image by `shift` in clip space; Blender's shift is a fraction of the frame's long side)
+    aspect = job["width"] / job["height"]
+    cam_data.shift_x = -job["shift"][0] * 0.5 * aspect
+    cam_data.shift_y = -job["shift"][1] * 0.5
+
+    # The lights turn with the camera (a rig placed in the camera's frame), as the app's studio light does.
+    rig = bpy.data.objects.new("SculptForgeRig", None)
+    scene.collection.objects.link(rig)
+    for kind, source, energy, size, colour in preset_lights(job["preset"], radius):
+        data = bpy.data.lights.new("SculptForgeLight", kind)
+        data.color = colour
+        if kind == "SUN":
+            data.energy = energy
+            data.angle = math.radians(2.5)
+        else:
+            data.energy = energy * radius * radius
+            data.shape = "DISK"
+            data.size = size * radius
+        obj = bpy.data.objects.new("SculptForgeLight", data)
+        scene.collection.objects.link(obj)
+        obj.parent = rig
+        direction = Vector(source).normalized()
+        obj.location = direction * radius * 4.0
+        obj.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+
+    colour, strength, sky = world_for(job["preset"])
+    world = bpy.data.worlds.new("SculptForgeWorld")
+    world.use_nodes = True
+    scene.world = world
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    background = nodes.get("Background")
+    background.inputs["Strength"].default_value = strength
+    if sky:
+        # A sky made of nodes (the same in every Blender version): the world's direction (Generated coordinates) up to
+        # a blue sky, through a pale horizon, to a warm ground, so nothing under the horizon goes black.
+        coords = nodes.new("ShaderNodeTexCoord")
+        split = nodes.new("ShaderNodeSeparateXYZ")
+        ramp_in = nodes.new("ShaderNodeMapRange")
+        ramp = nodes.new("ShaderNodeValToRGB")
+        links.new(coords.outputs["Generated"], split.inputs["Vector"])
+        links.new(split.outputs["Z"], ramp_in.inputs["Value"])
+        ramp_in.inputs["From Min"].default_value, ramp_in.inputs["From Max"].default_value = -1.0, 1.0
+        links.new(ramp_in.outputs["Result"], ramp.inputs["Fac"])
+        stops = ramp.color_ramp.elements
+        stops[0].position, stops[0].color = 0.0, (0.42, 0.38, 0.33, 1.0)
+        stops[1].position, stops[1].color = 1.0, (0.18, 0.38, 0.85, 1.0)
+        middle = stops.new(0.5)
+        middle.color = (0.78, 0.82, 0.88, 1.0)
+        links.new(ramp.outputs["Color"], background.inputs["Color"])
+    else:
+        background.inputs["Color"].default_value = (colour[0], colour[1], colour[2], 1.0)
+
+    scene.render.engine = engine
+    scene.render.resolution_x, scene.render.resolution_y = job["width"], job["height"]
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    scene.render.film_transparent = False
+    samples = 64 if job["mode"] == "still" else 24
+    if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
+        scene.eevee.taa_render_samples = samples
+
+    # The turntable: the camera and its rig turn together about the (Z) up axis through the scene's centre.
+    pivot = Matrix.Translation(centre)
+    for index, angle in enumerate(orbit_angles(job["frames"]) if job["mode"] == "turntable" else [0.0], start=1):
+        spin = pivot @ Matrix.Rotation(angle, 4, "Z") @ pivot.inverted()
+        cam.matrix_world = spin @ cam_world
+        # (the rig keeps the camera's own frame: its lights are placed along the camera's axes)
+        rig.matrix_world = Matrix.Translation(centre) @ (spin @ cam_world).to_3x3().to_4x4()
+        scene.render.filepath = os.path.join(folder, "still.png" if job["mode"] == "still" else frame_name(index))
+        try:
+            bpy.ops.render.render(write_still=True)
+        except Exception as e:
+            raise JobError("the render failed: %s" % e, EXIT_RENDER)
+        if not os.path.isfile(scene.render.filepath):
+            raise JobError("the render wrote no image", EXIT_RENDER)
+    return EXIT_OK
+
+
+def run(argv):
+    if "--" not in argv:
+        sys.stderr.write("SculptForge render: no job folder\n")
+        return EXIT_BAD_JOB
+    rest = argv[argv.index("--") + 1:]
+    if len(rest) != 1 or not os.path.isdir(rest[0]):
+        sys.stderr.write("SculptForge render: the job folder is missing\n")
+        return EXIT_BAD_JOB
+    try:
+        return main(os.path.abspath(rest[0]))
+    except JobError as e:
+        sys.stderr.write("SculptForge render: %s\n" % e)
+        return e.code
+    except Exception as e:
+        sys.stderr.write("SculptForge render: %s: %s\n" % (type(e).__name__, e))
+        return EXIT_PYTHON
+
+
+if __name__ == "__main__":
+    code = run(sys.argv)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if code:
+        sys.exit(code)
