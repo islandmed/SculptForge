@@ -2590,6 +2590,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
     const float inv = 1.0f / c;
     // Many points share a cell (a cell holds about (cell / edge)^2 of them): every stride-th is enough for the sums' centres.
     const size_t stride = size_t(std::clamp(c * c / (std::max(edge, 1e-12f) * edge) / 16.0f, 1.0f, 8.0f));
+    const float flatCount = std::max(c * c / (std::max(edge, 1e-12f) * edge) / float(stride), 1e-3f); // (the points a flat cell holds)
 
     // One step: where each point's centre of its neighbours is, as an offset along its normal, in D (from the points P).
     const auto step = [&](const std::vector<glm::vec3>& P, std::vector<glm::vec3>& D) {
@@ -2689,8 +2690,23 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                         dirSum += wt * glm::vec3(g[4], g[5], g[6]);
                         count += wt;
                     }
+                // (the field's support here, against a flat cell's: a spike or a crease near the cell's size, or the two layers of a thin
+                // shell inside one cell (Extract, then Voxel Remesh), have little, and the centre it gives is then that feature's own
+                // points, so Smooth moved nothing: the vertex takes the mesh's own step, the mean of its ring, as much as the field lacks. Along
+                // the same direction as the field's step only: the whole step would draw an open border in. The ring is read where the dab
+                // began, also in the second Taubin step: on a mesh this dense it moves little but a spike)
+                const float support = std::clamp(count / (0.35f * flatCount), 0.0f, 1.0f);
+                glm::vec3 ringStep(0.0f);
+                if (support < 1.0f) {
+                    const auto ring = mesh.polygonNeighbors(verts_[i]);
+                    if (!ring.empty()) {
+                        glm::vec3 avg(0.0f);
+                        for (uint32_t w : ring) avg += pos[w];
+                        ringStep = avg / float(ring.size()) - P[i];
+                    }
+                }
                 if (!(count > 1e-12f)) {
-                    D[i] = glm::vec3(0.0f);
+                    D[i] = nv * glm::dot(ringStep, nv);
                     continue;
                 }
                 const glm::vec3 centre = origin + sum / count;
@@ -2698,7 +2714,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 // (along the local mean normal, not the vertex's own: a noisy surface's spike tip leans, and would be moved sideways)
                 const float dl = glm::length(dirSum);
                 const glm::vec3 dir = dl > 1e-6f ? dirSum / dl : nv;
-                D[i] = dir * std::clamp(glm::dot(centre - P[i], dir), -3.0f * c, 3.0f * c);
+                D[i] = dir * (std::clamp(glm::dot(centre - P[i], dir), -3.0f * c, 3.0f * c) * support + glm::dot(ringStep, dir) * (1.0f - support));
             }
         }, 2048);
     };
