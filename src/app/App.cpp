@@ -4248,7 +4248,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (r.ok && (name == "new_sphere" || name == "new_plane" || name == "new_head" || name == "new_starter_mesh" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
-        frameView(sceneBounds());
+        frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4453,6 +4453,7 @@ void App::processPendingFiles() {
         case FileAction::SaveProject: saveProjectTo(f.path); break;
         case FileAction::SaveVisibleParts:
             if (!f.path.empty()) runCommand("save_visible_parts", {{"path", f.path}});
+            if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
             runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});

@@ -2725,6 +2725,7 @@ private:
     std::string recoveryFile_; // the offered file ("": this start offered none)
     std::string recoveryPath() const;
     void findRecovery();       // initProject's crash check of the settings folder
+    std::string recoveryName_; // the scene came from a recovery copy, open as untitled: the name Save suggests
     // The "Welcome back" card after a crash (PanelRecovery.cpp): what was saved, Restore my work / Start fresh, the log, Details.
     struct RecoveryCard {
         std::string name;       // the project the autosave holds ("": untitled)

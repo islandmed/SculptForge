@@ -5324,7 +5324,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::Crashed: { // crashed: a real autosave of this scene, left by a crash and not yet restored
         run([this] {
-            app_.runCommand("save_project", {{"path", app_.prefDir_ + "autosave.sfproj"}});
+            std::string err;
+            saveProject(app_.prefDir_ + "autosave.sfproj", app_.doc_, err, /*autosave*/ true);
             app_.runCommand("new_sphere", {{"subdivisions", 2.0}});
             app_.offerRestore_ = app_.recoveryHeld_ = true;
         });
