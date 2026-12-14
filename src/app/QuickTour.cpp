@@ -143,7 +143,7 @@ TourSlide slideAt(int k, int trialDays, std::string& title, std::string& text) {
             text = out;
         } else {
             title = tr("SculptForge membership");
-            text = tr("A membership is optional: betas, requests, the roadmap vote and credits. You find it in Help > Membership.");
+            text = tr("A membership is optional: requests, the roadmap vote and credits. You find it in Help > Membership.");
         }
         return {"trial", title.c_str(), "", text.c_str(), nullptr, nullptr};
     }

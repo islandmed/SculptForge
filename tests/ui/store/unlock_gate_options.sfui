@@ -14,7 +14,7 @@ expect_text Try free for 7 days
 expect_text Own it, US$12.34
 expect_text One payment, no subscription. The app is yours to keep.
 expect_text Membership (optional)
-expect_text Betas, requests, the roadmap vote and credits. The app is included while you are a member.
+expect_text Requests, the roadmap vote and credits. The app is included while you are a member.
 expect_text Start the free trial, then US$4.99 a month
 expect_text Start the free trial, then US$47.99 a year
 expect_text Restore purchases

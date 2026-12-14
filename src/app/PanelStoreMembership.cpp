@@ -290,7 +290,7 @@ void App::drawStoreOwnChoices() {
     ImGui::Spacing();
     ImGui::Separator();
     ImGui::TextWrapped("%s", tr("Membership (optional)"));
-    note(tr("Betas, requests, the roadmap vote and credits. The app is included while you are a member."));
+    note(tr("Requests, the roadmap vote and credits. The app is included while you are a member."));
 #ifndef __ANDROID__ // (the keep rule is counted from the App Store's history: Play lists none, so no promise there)
     if (!owned) note(tr("After 4 paid months, or 1 yearly payment, the app is yours to keep."));
 #endif
