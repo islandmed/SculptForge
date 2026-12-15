@@ -407,6 +407,8 @@ public:
     // Smooth on a dense mesh takes the ring's mean where its grid has too little to go on (Sculpt.cpp, smoothWorld); off = the
     // grid's step alone (the test compares: on ordinary ground the two must move the same).
     bool smoothRing = true;
+    // Smooth on a dense mesh relaxes a solid Part's fold walls on the mesh (Sculpt.cpp, smoothWorld); off = they stay (the test compares speed).
+    bool smoothFold = true;
     uint32_t clayStartBudget = 1u << 18; // (test hook: the vertices a stroke keeps start positions for, at most; 262144 = 8 MB with their hash)
     // The brush's frame on the surface at the last dab's first (unmirrored) pass: the dab centre, the area normal
     // and the area centre its kernel used (the predictive stroke preview estimates the next dabs from it).

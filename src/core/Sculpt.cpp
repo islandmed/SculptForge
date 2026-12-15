@@ -2763,7 +2763,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                     }
                 }
                 if (!(count > 1e-12f)) {
-                    if (!partThin) { // (a solid Part's fold: its walls face each other inside the grid's cells; relaxed below)
+                    if (!partThin && smoothFold) { // (a solid Part's fold: its walls face each other inside the grid's cells; relaxed below)
                         smoothFold_[i] = 1;
                         D[i] = glm::vec3(0.0f);
                         continue;
