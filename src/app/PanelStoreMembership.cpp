@@ -140,7 +140,8 @@ void App::settleStoreRestore() {
     if (s.restore == "asking") return; // (the App Store may be asking for the password)
     const bool answered = s.gen > storeRestoreGen_;
     if (!answered && ImGui::GetTime() - storeRestoreSince_ < 2.0 * store::kDecideWaitSeconds) return;
-    if (!answered || !s.restore.empty() || s.purchases != store::Query::Ok) storeRestore_ = RestoreAsk::Failed;
+    if (s.restore == "cancelled") storeRestore_ = RestoreAsk::None; // (they closed the App Store's password window)
+    else if (!answered || !s.restore.empty() || s.purchases != store::Query::Ok) storeRestore_ = RestoreAsk::Failed;
     else storeRestore_ = s.pending ? RestoreAsk::None : RestoreAsk::Nothing;
     storeRestoreScroll_ = true;
     redrawIn(0.0);

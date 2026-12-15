@@ -31,6 +31,14 @@ expect_text Restore didn't work: couldn't reach the store.
 touch_tap "OK##store.restore_ok"
 wait 0.5
 expect_no_text Restore didn't work
+# They closed the App Store's password window: nothing to report.
+env SF_STORE_FAKE_RESTORE cancelled
+wait 1.0
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_no_text Asking the store for your purchases...
+expect_no_text No purchases found.
+expect_no_text Restore didn't work
 # Offline: the purchases query itself fails.
 env SF_STORE_FAKE_RESTORE done
 env SF_STORE_FAKE_OFFLINE 1

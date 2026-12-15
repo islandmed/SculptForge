@@ -25,7 +25,7 @@ private var billing = "starting"
 private var purchases = "unknown"
 private var flow = "idle"
 private var errorText = ""
-private var restoreState = "" // "asking" while Restore Purchases runs, "failed" when the sync didn't work
+private var restoreState = "" // "asking" while Restore Purchases runs, then "", "failed" or "cancelled" (the sync)
 private var environmentText = ""
 private var pendingPurchase = false
 private var gen = 0
@@ -118,14 +118,16 @@ private func loadProducts() async {
     }
 }
 
-// Reads every transaction and subscription state: the answer the gate decides from. One at a time.
-private func queryEntitlements() async {
+// Reads every transaction and subscription state: the answer the gate decides from. One at a time: false when another
+// run was already at it.
+@discardableResult
+private func queryEntitlements() async -> Bool {
     let proceed: Bool = locked {
         if refreshInFlight { return false }
         refreshInFlight = true
         return true
     }
-    if !proceed { return }
+    if !proceed { return false }
     var lines: [String] = []
     var seen = Set<UInt64>()
     var sawUnverified = false
@@ -169,6 +171,7 @@ private func queryEntitlements() async {
         gen += 1
         refreshInFlight = false
     }
+    return true
 }
 
 private func refreshAll() async {
@@ -218,13 +221,26 @@ public func sf_iap_refresh() {
 @_cdecl("sf_iap_restore")
 public func sf_iap_restore() {
     // Said before the Task: the app also asks for a plain refresh right away, whose answer is not the restore's.
-    locked { restoreState = "asking" }
+    let running: Bool = locked {
+        if restoreState == "asking" { return true } // (a second tap: the first one is still at it)
+        restoreState = "asking"
+        return false
+    }
+    if running { return }
     Task {
-        var synced = true
-        do { try await AppStore.sync() } catch { synced = false; locked { errorText = "couldn't restore" } }
-        while locked({ refreshInFlight }) { try? await Task.sleep(nanoseconds: 100_000_000) }
-        await refreshAll()
-        locked { restoreState = synced ? "" : "failed" }
+        var outcome = ""
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            outcome = "cancelled" // (they closed the password window: nothing to report)
+        } catch {
+            outcome = "failed"
+            locked { errorText = "couldn't restore" }
+        }
+        if locked({ products.isEmpty }) { await loadProducts() }
+        // Our own read, after the sync: not one that was already running.
+        while !(await queryEntitlements()) { try? await Task.sleep(nanoseconds: 100_000_000) }
+        locked { restoreState = outcome }
     }
 }
 

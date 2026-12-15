@@ -67,7 +67,7 @@ struct Snapshot {
     bool keyMissing = false;     // the build carries no store verification key: nothing can verify (fail closed)
     std::string environment;     // the App Store's environment ("Sandbox" in TestFlight and the simulator): shown to testers, never required
     std::string error;           // the store's last error, short, for the window's small print
-    std::string restore;         // Restore Purchases still at work ("asking") or it didn't work ("failed"); the App Store only
+    std::string restore;         // Restore Purchases: "asking" (at work), "failed" or "cancelled"; the App Store only
 };
 
 // "" and `out` filled, else why the text was refused (`out` left as it was). Unknown keys are skipped (newer glue);
