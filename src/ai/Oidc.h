@@ -59,6 +59,10 @@ std::string deviceBody(const std::string& clientId, const std::vector<std::strin
 std::string pollBody(const std::string& clientId, const std::string& deviceCode, const std::string& clientSecret = {});
 std::string refreshBody(const std::string& clientId, const std::string& refreshToken, const std::string& clientSecret = {});
 
+// application/x-www-form-urlencoded (a space is "+") and base64url (padding optional): also ai/ChatGpt.h's.
+std::string formEncode(const std::string& s);
+std::string base64UrlDecode(const std::string& in);
+
 // Who is signed in, from the ID token's payload (not verified: display only; services verify the access token).
 struct Identity {
     std::string subject, email, name;

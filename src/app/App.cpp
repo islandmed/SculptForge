@@ -373,6 +373,7 @@ bool App::init(const AppOptions& options) {
     if (!options.uiTest.empty()) policy::resetPolicyForTests(); // (a UI test's ui_policy never reaches the next one)
     if (!options.uiTest.empty()) ai::health::set({});          // (nor its ui_space_health)
     if (!options.uiTest.empty()) aiSettings_.sendAllowed.clear(); // UI tests: every online AI service asks first
+    if (!options.uiTest.empty()) ai::chatgpt::setTransportForTests({}); // (nor its ui_chatgpt account)
     // Preferences > AI: tests, renders and videos start with AI on whatever this computer chose (SF_AI still wins).
     ai::setAiEnabled(ai::aiFeaturesAllowed(headless || !options.demo.empty() || aiSettings_.enabled));
     // AI keys and the studio sign-in are in the OS keychain (ai/Secrets.h, ai/Oidc.h), read on a worker so no frame
@@ -388,6 +389,7 @@ bool App::init(const AppOptions& options) {
             if (!message.empty()) SDL_Log("%s", message.c_str());
             ai::secrets::preload();
             ai::oidc::loadSaved();
+            ai::chatgpt::loadSaved();
         }).detach();
     }
     ai::registerAiCommands(commands_, [this] { return aiSettings_; });
@@ -1170,7 +1172,7 @@ void wakeMainLoop() {
 
 bool App::backgroundBusy() const {
     auto running = [](const auto& f) { return f.valid() && f.wait_for(std::chrono::seconds(0)) != std::future_status::ready; };
-    return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) ||
+    return running(pendingBrush_) || running(localProbe_) || running(pendingGenerator_) || running(pendingBase_) || running(pendingModels_) || running(pendingUnreal_) || chatGptJob_ ||
            running(pendingComfyCheck_) || galleryBusy() || thumbs_.busy() || libraryScanner_.busy() || autoUv_ || generateCommand_ || booleanMake_ ||
            bakeBusy() || qremesh_ || voxelRemesh_ || updateJob_ || splatTrainBusy() || stillRenderBusy() || renderBridgeBusy() || sculptableBusy() || phoneBusy() || uvEditorBusy() ||
            renderer_.environmentPending() || meshMapsBusy();
@@ -4931,6 +4933,7 @@ void App::drawUi() {
     drawAiLink();        // live mode: Approve / Allow dialogs, the "AI connected" badge (PanelAiLink.cpp)
     drawMayaLinkDialog(); // the Maya Live link's warning (PanelMaya.cpp)
     drawConnectAi();     // Help > Connect an AI tool (PanelConnectAi.cpp)
+    drawAiSetup();       // Help > Connect your AI, Sign in with ChatGPT (PanelAiSetup.cpp)
     drawHelpConsoleUi(); // console, command palette, Controls (F1), Ctrl-hover help: last, on top
     drawWhatsNew();      // What's New after an update or from the Help menu (WhatsNewPopup.cpp)
     drawSupportCard();   // the support card at launch, over everything (PanelSupportCard.cpp)
@@ -5152,6 +5155,7 @@ void App::pollBrushRequest() {
     if (!pendingBrush_.valid() || pendingBrush_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
     BrushReply reply = pendingBrush_.get();
     scrollChat_ = true;
+    chatUsageLimit_ = reply.suggestion.usageLimit;
     if (!reply.suggestion.ok) {
         chat_.pop_back(); // keep the model's history to successful turns
         chatLog_.push_back({ChatLine::Kind::Error, reply.suggestion.error});
@@ -5252,17 +5256,37 @@ void App::drawAiSettings() {
         for (const ai::ProviderPreset& p : ai::providerPresets()) {
             const bool allowed = policy::aiProviderAllowed(p.id);
             ImGui::BeginDisabled(!allowed);
-            if (ImGui::Selectable(tr(p.label), current == p.id)) {
-                // Only the brush provider changes; the image-to-3D settings stay.
-                aiSettings_ = ai::withPreset(aiSettings_, p.id);
-                modelsChecked_ = false;
-            }
+            if (ImGui::Selectable(tr(p.label), current == p.id)) pickAiProvider(p.id);
             ImGui::EndDisabled();
             if (!allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", ui::ManagedByText().c_str());
         }
         ImGui::EndCombo();
     }
+    drawAiProviderFields();
+    if (ImGui::Button((std::string(ICON_LC_PLUG " ") + tr("Connect your AI...") + "##brush_lab").c_str(), ImVec2(-1, 0)))
+        showAiSetup_ = true;
+}
+
+// Only the brush provider changes; the image-to-3D settings stay.
+void App::pickAiProvider(const char* id) {
+    aiSettings_ = ai::withPreset(aiSettings_, id);
+    modelsChecked_ = false;
+    chatUsageLimit_ = false;
+    chatGptError_.clear();
+}
+
+void App::saveAiSettings() {
+    std::string err;
+    if (!uiConfigDeterministic_ && !aiSettingsPath_.empty() && !aiSettings_.save(aiSettingsPath_, err))
+        status_ = "Could not save AI settings " + err;
+    storeAiKeys();
+}
+
+void App::drawAiProviderFields() {
+    using P = ai::AiSettings::Provider;
+    const std::string current = ai::providerId(aiSettings_);
+    const ai::ProviderPreset* chosen = ai::findProviderPreset(current);
     if (!policy::current().aiProviders.empty()) ui::ManagedBadge();
     if (std::string why; !policy::aiProviderAllowed(current, &why)) { // (saved before the policy came)
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.6f, 0.4f, 1));
@@ -5302,7 +5326,8 @@ void App::drawAiSettings() {
                 aiSettings_.model = localModels_.models.front();
         }
     }
-    if (aiSettings_.provider != P::Free) {
+    if (aiSettings_.provider == P::ChatGpt) drawChatGptAccount(); // Sign in with ChatGPT (PanelAiSetup.cpp)
+    if (aiSettings_.provider != P::Free && aiSettings_.provider != P::ChatGpt) {
         textField(tr("Endpoint"), aiSettings_.endpoint);
         if (std::string why; !aiSettings_.endpoint.empty() && !policy::aiEndpointAllowed(aiSettings_.endpoint, &why)) {
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.6f, 0.4f, 1));
@@ -5391,6 +5416,8 @@ void App::drawAiSettings() {
     if (aiSettings_.provider == P::Free)
         ImGui::TextWrapped("%s", tr("Rate limited to a request every few seconds; if it can't be reached, a running "
                                     "Ollama is used instead."));
+    else if (aiSettings_.provider == P::ChatGpt)
+        ImGui::TextWrapped("%s", tr("Requests go only to OpenAI, with your sign-in (kept in your system keychain)."));
     else
         ImGui::TextWrapped("%s", tr("Requests go only to the endpoint above. Keys are kept in your system keychain "
                                     "(never in a settings file); leave empty to use the environment (ANTHROPIC_API_KEY, "
@@ -5474,6 +5501,16 @@ void App::drawBrushLab() {
         ImGui::SetKeyboardFocusHere(-1);
     }
     drawSendNotice(SendPanel::BrushLab);
+    if (aiSettings_.provider == ai::AiSettings::Provider::ChatGpt && ai::chatgpt::account().signedIn) {
+        // OpenAI's UI guidelines: say so by the composer, with the way to the plan's usage (primary at the limit).
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", tr("Using ChatGPT plan"));
+        ImGui::SameLine();
+        if (chatUsageLimit_) ui::PushRole(theme::Role::Warning);
+        if (ImGui::Button((std::string(tr("Manage usage")) + " " ICON_LC_EXTERNAL_LINK "##composer").c_str()))
+            sf::dialogs::openUrl(ai::chatgpt::kUsageUrl);
+        if (chatUsageLimit_) ui::PopRole();
+    }
     ImGui::BeginDisabled(!activeRecipe());
     ImGui::Checkbox(tr("Refine the selected brush"), &refineCurrent_);
     ImGui::EndDisabled();

@@ -212,7 +212,7 @@ HttpResponse httpGetRestricted(const std::string& url, const std::function<bool(
 }
 
 HttpResponse httpPostNoRedirect(const std::string& url, const std::vector<std::string>& headers, const std::string& body,
-                                int timeoutSeconds) {
+                                int timeoutSeconds, size_t maxBytes) {
     std::string received, location;
     HttpResponse r;
     if (url.rfind("https://", 0) != 0) {
@@ -220,7 +220,7 @@ HttpResponse httpPostNoRedirect(const std::string& url, const std::vector<std::s
         return r;
     }
     r = getOnce("POST", url, headers, body, timeoutSeconds, [&](const char* d, size_t n) {
-        if (received.size() + n > (1u << 20)) return false; // (a sign-in answer is a few hundred bytes)
+        if (received.size() + n > maxBytes) return false;
         received.append(d, n);
         return true;
     }, {}, location);

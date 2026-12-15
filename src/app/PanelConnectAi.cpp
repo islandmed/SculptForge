@@ -112,6 +112,10 @@ void App::drawConnectAi() {
     // The radio buttons and the switch on the button colour: an empty one must not vanish into the window (Classic).
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_Button));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
+    if (ImGui::Button((std::string(ICON_LC_ARROW_LEFT " ") + tr("Back to Connect your AI") + "##connect.back").c_str())) {
+        showConnectAi_ = false;
+        showAiSetup_ = true;
+    }
     ImGui::TextWrapped("%s", tr("The AI blocks out a starting point and shows you options; you do the art."));
 
     // 1. The tool: the three most asked for as buttons, every other one in a list.

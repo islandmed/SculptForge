@@ -22,7 +22,7 @@ struct AiSettings {
     bool liveControl = false;
     // Free: Pollinations' anonymous OpenAI-compatible endpoint (open models, no
     // key), falling back to a local Ollama if it is running.
-    enum class Provider { Free, Anthropic, OpenAICompatible };
+    enum class Provider { Free, Anthropic, OpenAICompatible, ChatGpt }; // ChatGpt: your plan, signed in (ai/ChatGpt.h)
     Provider provider = Provider::Free;
     std::string preset;   // the provider preset (ai/Providers.h: "ollama", "litellm", ...); "" = from provider/endpoint
     std::string endpoint;
@@ -31,6 +31,7 @@ struct AiSettings {
     // fields hold one typed in this session, or read from an older ai.json (moved to the keychain at start-up).
     std::string apiKey; // Free: unused; empty = the keychain, then ANTHROPIC_API_KEY / OPENAI_API_KEY / the preset's
     std::string effort = "low";
+    bool chatGptNoticeShown = false; // the one-time "You're using your ChatGPT plan" note
     // Image to 3D. service: "huggingface" (free Spaces), "fal", "meshy", "hyper3d" (Rodin direct), "tripo",
     // "comfyui" (your ComfyUI server), "command" (generatorCommand with
     // {input}/{output}) or "inflate" (offline).
@@ -63,7 +64,7 @@ struct AiSettings {
     std::string resolvedTripoKey() const;     // as resolvedHyper3dKey
 
     static AiSettings defaults(Provider provider);
-    static Provider providerFromName(const std::string& name); // "free", "anthropic", "openai-compatible"
+    static Provider providerFromName(const std::string& name); // "free", "anthropic", "openai-compatible", "chatgpt"
     static const char* providerName(Provider provider);
     std::string resolvedKey() const;
 
@@ -82,6 +83,7 @@ struct ChatMessage {
 
 struct BrushSuggestion {
     bool ok = false;
+    bool usageLimit = false; // a ChatGPT plan's limit is reached: offer "Manage usage"
     std::string reply; // short artist-facing explanation
     BrushRecipe recipe;
     std::string error;

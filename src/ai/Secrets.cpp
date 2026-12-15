@@ -35,7 +35,8 @@ std::string presetAccount(const std::string& presetId) { return "ai/" + presetId
 std::vector<std::string> allAccounts() {
     std::vector<std::string> out;
     for (const ProviderPreset& p : providerPresets())
-        if (p.kind != AiSettings::Provider::Free) out.push_back(presetAccount(p.id));
+        if (p.kind != AiSettings::Provider::Free && p.kind != AiSettings::Provider::ChatGpt) // (no API key: ai/ChatGpt.h)
+            out.push_back(presetAccount(p.id));
     out.push_back(kHuggingFace);
     out.push_back(kFal);
     out.push_back(kMeshy);
@@ -89,7 +90,7 @@ bool available() { return keychain::available(); }
 
 bool storeKeys(const AiSettings& s) {
     bool ok = true;
-    if (!s.apiKey.empty() && s.provider != AiSettings::Provider::Free) ok = put(presetAccount(providerId(s)), s.apiKey) && ok;
+    if (!s.apiKey.empty() && s.provider != AiSettings::Provider::Free && s.provider != AiSettings::Provider::ChatGpt) ok = put(presetAccount(providerId(s)), s.apiKey) && ok;
     if (!s.hfToken.empty()) ok = put(kHuggingFace, s.hfToken) && ok;
     if (!s.falKey.empty()) ok = put(kFal, s.falKey) && ok;
     if (!s.meshyKey.empty()) ok = put(kMeshy, s.meshyKey) && ok;

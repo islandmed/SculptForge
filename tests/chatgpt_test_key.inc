@@ -1,0 +1,20 @@
+// A throwaway 2048-bit RSA key for tests/test_chatgpt.cpp only: it signs the fake OpenAI's ID tokens and nothing else.
+constexpr const char* kModulus =
+    "b16f3d4efc81f2b75fda314561f5d228f923b8bfc08cf62ef30f7f9bac2d4b569602895efd814a6f8ac780ca769eb7801ebdcabac8df17a9"
+    "437a83cbfab3c84bde391aaf92462ebe7a3e44d126458d4df8d943d33ed8188cc820c3d9918e73ac2a07f4730775190dabc58c72513b4381"
+    "285be08ded32783a11c04e47a9780b8f22fe86a3e87ecfa0474d8f993ec3a6b5033d6652155bbbb920cc077f4eadc892cf7be4e23224b37e"
+    "44023359a1e0a72a7f5d2b2c85193742a76a63560e436158305dbff21795c85da993b0025c9c636ce0b34619479ac143dad0e83ad1e055bd"
+    "0a70a7f35699d64d2dd533fd1bb7b8d3eedfc028790a77bc828ab9ef06d5b85d";
+constexpr const char* kPrivateExponent =
+    "4903555f2358f5dfaf79c1bca34adc682fdd1b310cb2f4baed19fb90bb9107e7616339d3f4cd372c1f17694fe6eff8e2a7c3c1a08af8026c"
+    "8c6fe5bc1235d8be1f7bb0177f41920a9f92f00e80892e545f8a47f6ad6d8eec9f8d9c09f37382f5dd75d8895d103a76fdb014d315ca2545"
+    "08ae8600e1125b96c9a7308f1c95616b9db9b9f64b79149982b07502687d156cef50e3589c21bdcd94aeb787f0c3e6e69f8b788299ef49e6"
+    "8be6147f093a610e6dc0c32c44a290d77ba30a8c86ec67d3e6474fd1ac44284d425e2c364c6e28dca3c74b3c94cdb1b4fed779f0c08f0976"
+    "07d00fd907a2f04365a7fee08e9e152ae7bd591e8ab56490e4432bfb8b51f9a1";
+// Signed with that key by `openssl dgst -sha256 -sign`, so the check is proven against another implementation.
+constexpr const char* kOpensslToken =
+    "eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3QifQ.eyJpc3MiOiJodHRwczovL2F1dGgub3BlbmFpLmNvbSIsImF1ZCI6Im9haWFwcF90ZXN0Iiwic"
+    "3ViIjoidXNlci1vcGVuc3NsIiwiZXhwIjoyMDAwMDAwMDAwLCJub25jZSI6Im4tb3BlbnNzbCJ9.XjnmdyNqp65FGI2f6pDTe5pIMIThQlUvJLia"
+    "iS8cntJwyttGwlAx2CP1P0w98F6xqCwAQgNXEujUEvJQsmR1Y3ImIVO9aVgq3d2BcEjdZIMzbXqmaTx9C_M2ZEvKxNF2-zTG21Q24xpszRjmyz1y"
+    "6Y7uamcdIeIPZkpOBcB5zXnWSG2DRy9qa1KSDfRD7iGff2l9LO03BmZD7Q4adIx59iICMhFRvOiNiDxuL8lAm3t95LD7jt9u7uLoPxKyIhJuJvtB"
+    "C-Ixxul6PaRW_6xY-dSfGgQSRb3r-ogo_N71e1yltUITnm3ybXiLUPUfGe2JUz6nB8gpyOkoOHWWtkAdGQ";

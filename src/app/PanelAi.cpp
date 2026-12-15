@@ -11,6 +11,7 @@
 #include "app/I18n.h"
 #include "app/Ui.h"
 
+#include "ai/ChatGpt.h"
 #include "ai/Http.h"
 #include "app/SoftKeyboard.h"
 #include "ai/AiCommands.h"
@@ -83,6 +84,32 @@ void App::registerPolicyTestCommand() {
                        applyAiFeatures(ai::aiFeaturesAllowed(true), false); // (UI tests start with AI on)
                        applyUpdatePolicy();
                        return {true, policy::describe(policy::current())};
+                   }});
+    // UI tests only: signed in to ChatGPT with a made-up account whose requests are answered here (no network, no
+    // browser); "limit" answers that the plan's usage limit is reached; "signed_out" forgets it.
+    commands_.add({"ui_chatgpt", "UI tests: a made-up ChatGPT account (state=signed_in, limit or signed_out).",
+                   {{"state", ParamSpec::Type::String, "signed_in, limit or signed_out.", true}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       const std::string state = argString(a, "state");
+                       ai::chatgpt::Transport fake;
+                       fake.get = [](const std::string&, const std::vector<std::string>&) {
+                           ai::HttpResponse r;
+                           r.status = 200;
+                           r.body = R"({"models":[{"slug":"test-model","display_name":"Test model","visibility":"list"}]})";
+                           return r;
+                       };
+                       fake.post = [limit = state == "limit"](const std::string&, const std::vector<std::string>&,
+                                                               const std::string&) {
+                           ai::HttpResponse r;
+                           r.status = limit ? 429 : 200;
+                           r.body = limit ? R"({"error":{"code":"subscription_sharing_usage_limit_exceeded"}})"
+                                          : "data: {\"type\":\"response.completed\"}\n";
+                           return r;
+                       };
+                       ai::chatgpt::setTransportForTests(std::move(fake));
+                       ai::chatgpt::setAccountForTests(state == "signed_out" ? "" : "artist@example.com");
+                       chatGptModels_.clear();
+                       return {true, "ChatGPT test account: " + state};
                    }});
     // UI tests only: what the update feed's "ai3d" block would say about the free Spaces (ai/SpaceHealth.h), as
     // "id=state:note;id=state" (state up, slow or off); "" clears it.
@@ -168,6 +195,16 @@ void App::registerAiActions() {
          "Brush Lab: describe a brush in words and AI builds it; tweak the recipe with sliders.");
     flag("ui.generate3d", "Generate 3D", ICON_LC_WAND_SPARKLES, "Generate", &showImageTo3D_,
          "Turn an image or a description into a sculptable model (Hugging Face, fal.ai, Meshy, ComfyUI or offline).");
+    // Help > Connect your AI (PanelAiSetup.cpp): every way in, on one screen.
+    Action setup;
+    setup.id = "help.ai_setup";
+    setup.label = "Connect your AI...";
+    setup.icon = ICON_LC_SPARKLES;
+    setup.palette = "Help";
+    setup.description = "Choose the AI SculptForge works with: free with no account, sign in with ChatGPT, your own API "
+                        "key, a model on this computer, or your own AI tool. Says what is sent and to whom.";
+    setup.run = [this] { showAiSetup_ = true; };
+    actions_.add(std::move(setup));
     // Help > Connect an AI tool (PanelConnectAi.cpp): not when a studio's policy turns AI tools (MCP) off.
     if (!policy::mcpAllowed()) return;
     Action connect;
@@ -206,6 +243,8 @@ void App::applyAiFeatures(bool on, bool save) {
         actions_.removePrefix("ui.brush_lab");
         actions_.removePrefix("ui.generate3d");
         actions_.removePrefix("help.connect_ai");
+        actions_.removePrefix("help.ai_setup");
+        showAiSetup_ = false;
         showConnectAi_ = false;
         showBrushLab_ = false;
         showImageTo3D_ = false;
@@ -236,6 +275,9 @@ void App::drawAiPrefs() {
     ImGui::TextWrapped("%s", tr("AI Brush and Generate 3D. Off: they are hidden and SculptForge makes no AI network calls."));
     ImGui::TextWrapped("%s", tr(ai::kPrivacyLine));
     ImGui::PopStyleColor();
+    if (ai::aiEnabled() && ImGui::Button((std::string(ICON_LC_SPARKLES " ") + tr("Connect your AI...") + "##prefs.ai").c_str(),
+                                         ImVec2(-1, 0)))
+        showAiSetup_ = true;
     ImGui::Spacing();
     if (ai::aiEnabled()) drawAiSendPrefs(); // the online services and what each may receive (PanelAiConsent.cpp)
     ImGui::Spacing();

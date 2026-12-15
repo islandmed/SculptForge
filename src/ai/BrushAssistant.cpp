@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/BrushAssistant.h"
 #include "ai/AiPolicy.h"
+#include "ai/ChatGpt.h"
 #include "ai/Consent.h"
 
 #include "ai/Http.h"
@@ -67,6 +68,8 @@ bool extractJsonObject(const std::string& text, Json& out, std::string& error) {
     return true;
 }
 
+BrushSuggestion fromModelText(const std::string& text, std::string* rawAssistantJson);
+
 std::string apiErrorMessage(const Json& j) {
     const Json& e = j["error"];
     if (e.isObject() && e["message"].isString()) return e["message"].asString();
@@ -82,6 +85,8 @@ AiSettings AiSettings::defaults(Provider provider) {
     if (provider == Provider::Free) {
         s.endpoint = kFreeUrl;
         s.model = kFreeModel;
+    } else if (provider == Provider::ChatGpt) {
+        s.endpoint = chatgpt::kResponsesUrl; // ("" model: the account's first, ai/ChatGpt.h)
     } else if (provider == Provider::Anthropic) {
         s.endpoint = kAnthropicUrl;
         s.model = kAnthropicModel;
@@ -95,17 +100,19 @@ AiSettings AiSettings::defaults(Provider provider) {
 AiSettings::Provider AiSettings::providerFromName(const std::string& name) {
     if (name == "anthropic") return Provider::Anthropic;
     if (name == "openai-compatible") return Provider::OpenAICompatible;
+    if (name == chatgpt::kPresetId && chatgpt::offered()) return Provider::ChatGpt;
     return Provider::Free;
 }
 
 const char* AiSettings::providerName(Provider provider) {
+    if (provider == Provider::ChatGpt) return chatgpt::kPresetId;
     return provider == Provider::Anthropic          ? "anthropic"
            : provider == Provider::OpenAICompatible ? "openai-compatible"
                                                     : "free";
 }
 
 std::string AiSettings::resolvedKey() const {
-    if (provider == Provider::Free) return {};
+    if (provider == Provider::Free || provider == Provider::ChatGpt) return {}; // (ChatGPT takes no key)
     if (!apiKey.empty()) return apiKey;
     const std::string id = providerId(*this);
     if (std::string k = secrets::cached(secrets::presetAccount(id)); !k.empty()) return k;
@@ -160,6 +167,7 @@ Json AiSettings::toJson() const {
     j.set("hfModel", hfModel);
     j.set("hfModelChosen", hfModelChosen);
     j.set("hunyuanNoticeShown", hunyuanNoticeShown);
+    j.set("chatGptNoticeShown", chatGptNoticeShown);
     Json allowed = Json::array();
     for (const std::string& id : sendAllowed) allowed.push(id);
     j.set("sendAllowed", allowed);
@@ -187,10 +195,11 @@ AiSettings AiSettings::fromJson(const Json& j) {
         j["endpoint"].asString() == kAnthropicUrl)
         p = Provider::Free;
     AiSettings s = defaults(p);
-    const bool keepEndpoint = p == providerFromName(j["provider"].asString());
+    const bool keepEndpoint = p == providerFromName(j["provider"].asString()) && p != Provider::ChatGpt; // (its address is fixed)
     if (keepEndpoint && !j["endpoint"].asString().empty()) s.endpoint = j["endpoint"].asString();
     if (keepEndpoint && !j["model"].asString().empty()) s.model = j["model"].asString();
     if (keepEndpoint && findProviderPreset(j["preset"].asString())) s.preset = j["preset"].asString();
+    if (p == Provider::ChatGpt) s.model = j["model"].asString();
     s.apiKey = j["apiKey"].asString(); // (an older ai.json's key: moved to the keychain, ai/Secrets.h)
     if (!j["effort"].asString().empty()) s.effort = j["effort"].asString();
     s.generatorCommand = j["generatorCommand"].asString();
@@ -206,6 +215,7 @@ AiSettings AiSettings::fromJson(const Json& j) {
                                                   : !savedModel.empty() && (savedModel != "trellis-2" || !s.hfToken.empty());
     if (s.hfModelChosen && !savedModel.empty()) s.hfModel = savedModel;
     s.hunyuanNoticeShown = j["hunyuanNoticeShown"].asBool();
+    s.chatGptNoticeShown = j["chatGptNoticeShown"].asBool();
     for (const auto& id : j["sendAllowed"].items())
         if (id.isString() && !id.asString().empty()) s.sendAllowed.push_back(id.asString());
     text("falKey", s.falKey);
@@ -335,10 +345,14 @@ std::string nameForReply(const std::vector<BrushRecipe>& brushes, const std::str
     }
 }
 
-std::string requestUrl(const AiSettings& s) { return s.endpoint; }
+// The ChatGPT sign-in's token goes to OpenAI's own address, whatever an endpoint setting or argument says.
+std::string requestUrl(const AiSettings& s) {
+    return s.provider == AiSettings::Provider::ChatGpt ? chatgpt::kResponsesUrl : s.endpoint;
+}
 
 std::vector<std::string> requestHeaders(const AiSettings& s) {
     std::vector<std::string> h = {"Content-Type: application/json"};
+    if (s.provider == AiSettings::Provider::ChatGpt) return h; // (ai/ChatGpt.cpp adds its own token)
     const std::string key = s.resolvedKey();
     // The studio sign-in goes to the studio's own gateway (core/ManagedPolicy.h signIn.useFor), instead of a key.
     if (const std::string bearer = oidc::bearerHeaderFor(requestUrl(s)); !bearer.empty()) {
@@ -429,6 +443,14 @@ BrushSuggestion parseResponse(const AiSettings& s, long httpStatus, const std::s
         text = j["choices"][0]["message"]["content"].asString();
     }
 
+    return fromModelText(text, rawAssistantJson);
+}
+
+namespace {
+
+// The model's answer (JSON, maybe wrapped in prose) as a brush.
+BrushSuggestion fromModelText(const std::string& text, std::string* rawAssistantJson) {
+    BrushSuggestion out;
     Json result;
     if (!extractJsonObject(text, result, out.error)) return out;
     // Accept either {"reply", "brush"} or a bare recipe from less obedient local models.
@@ -439,6 +461,8 @@ BrushSuggestion parseResponse(const AiSettings& s, long httpStatus, const std::s
     if (rawAssistantJson) *rawAssistantJson = text;
     return out;
 }
+
+} // namespace
 
 std::string modelsUrl(const std::string& chatEndpoint) {
     std::string base = chatEndpoint;
@@ -453,6 +477,11 @@ std::vector<std::string> listModels(const AiSettings& s, std::string& error) {
     std::vector<std::string> out;
     if (!aiEnabled()) {
         error = aiOffError();
+        return out;
+    }
+    if (s.provider == AiSettings::Provider::ChatGpt) { // (no artwork in it: the sign-in is the permission)
+        if (!aiRequestAllowed(chatgpt::kPresetId, chatgpt::kModelsUrl, error)) return out;
+        for (const chatgpt::Model& m : chatgpt::listModels(error)) out.push_back(m.slug);
         return out;
     }
     if (!aiRequestAllowed(providerId(s), modelsUrl(s.endpoint), error)) return out;
@@ -516,6 +545,16 @@ BrushSuggestion requestBrush(const AiSettings& s, const std::vector<ChatMessage>
         return out;
     }
     if (BrushSuggestion out; !checkSendAllowed(s, brushTarget(s), out.error)) return out; // nothing sent before Allow
+    if (s.provider == AiSettings::Provider::ChatGpt) {
+        std::vector<chatgpt::Turn> turns;
+        for (const ChatMessage& m : history) turns.push_back({m.role == ChatMessage::Role::User, m.text});
+        const chatgpt::Reply reply = chatgpt::complete(s.model, brushSystemPrompt(), turns);
+        if (reply.ok) return fromModelText(reply.text, rawAssistantJson);
+        BrushSuggestion out;
+        out.usageLimit = reply.limit;
+        out.error = reply.error;
+        return out;
+    }
     const std::string body = buildRequestBody(s, history);
     HttpResponse r = httpPostJson(requestUrl(s), requestHeaders(s), body);
     if (s.provider == AiSettings::Provider::Free) {

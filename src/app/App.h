@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ai/ChatGpt.h"
 #include "ai/AiCommands.h"
 #include "ai/AiPolicy.h"
 #include "ai/BrushAssistant.h"
@@ -189,6 +190,7 @@ struct UiPanel; // python/PyHost.h
 }
 struct LengthUnit; // core/Units.h
 struct StudioSignInJob; // PanelAi.cpp: the studio sign-in on a worker (ai/Oidc.h)
+struct ChatGptJob;      // PanelAiSetup.cpp: a ChatGPT sign-in, sign-out or model list on a worker (ai/ChatGpt.h)
 
 // Wakes the main loop from any thread (SDL_PushEvent): the app draws only when something changed (#14), so work
 // that finishes off the main thread (a file dialog's answer, a phone message) calls this to be seen at once.
@@ -387,6 +389,16 @@ private:
     void openPath(const std::string& path);
     void drawRecipeEditor(BrushRecipe& recipe);
     void drawAiSettings();
+    void pickAiProvider(const char* id);    // the AI Brush's provider preset (ai/Providers.h)
+    void drawAiProviderFields();            // that provider's note, sign-in or key, and model
+    void saveAiSettings();                  // ai.json and the keys into the keychain
+    // PanelAiSetup.cpp: Help > Connect your AI, and Sign in with ChatGPT
+    void drawAiSetup();
+    void drawChatGptAccount();
+    void startChatGptSignIn(bool anotherAccount);
+    void startChatGptSignOut();
+    void startChatGptModels();
+    void pollChatGptJob();
     bool beginPanel(const char* name, bool* open, float width); // ImGui::Begin for auto-sized side panels
     void sendBrushRequest(const std::string& text);
     void pollBrushRequest();
@@ -730,6 +742,7 @@ private:
     bool showConnectAi_ = false; // Help > Connect an AI tool (PanelConnectAi.cpp; only while AI is on)
     std::string connectClient_ = "claude_code"; // its "Pick your tool" choice (a connect::Client id)
     float connectScale_ = 0.0f;                 // the UI scale it was last placed for
+    bool showAiSetup_ = false;                  // Help > Connect your AI (PanelAiSetup.cpp; only while AI is on)
     void drawConnectAi();
     // Supporting SculptForge (Support.h): the app only ever opens the membership page or its Stripe checkout links in the
     // browser; nothing else changes.
@@ -1061,6 +1074,11 @@ private:
         std::vector<std::string> models;
         std::string error;
     };
+    std::shared_ptr<ChatGptJob> chatGptJob_;
+    std::vector<ai::chatgpt::Model> chatGptModels_; // the signed-in account's (names for the picker)
+    std::string chatGptError_;
+    bool chatUsageLimit_ = false;     // the last request hit the plan's limit: "Manage usage"
+    bool openChatGptNotice_ = false;  // "You're using your ChatGPT plan", once
     std::future<ModelList> pendingModels_; // "Find models" on a local server
     ModelList localModels_;
     bool modelsChecked_ = false;

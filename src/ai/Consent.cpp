@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/Consent.h"
 
+#include "ai/ChatGpt.h"
 #include "ai/ComfyUI.h"
 #include "ai/Hyper3D.h"
 #include "ai/ImageTo3DService.h"
@@ -104,6 +105,11 @@ SendTarget brushTarget(const AiSettings& s) {
     const std::string url = requestUrl(s);
     if (s.provider == AiSettings::Provider::Free)
         return hostTarget(url, "Pollinations.ai", kBrushWhat, "Free: Pollinations.ai pays (rate limited), no account", "free");
+    if (s.provider == AiSettings::Provider::ChatGpt) {
+        SendTarget t = hostTarget(url, "OpenAI (your ChatGPT plan)", kBrushWhat, "Your ChatGPT plan", chatgpt::kPresetId);
+        t.id = chatgpt::kPresetId; // (its own Allow: an API key to the same host is another account)
+        return t;
+    }
     const ProviderPreset* p = findProviderPreset(providerId(s));
     const bool named = p && *p->endpoint && hostOf(url) == hostOf(p->endpoint) && !p->local;
     std::string payer = p && p->needsKey ? std::string("You: billed to your ") + (named ? p->label : "API") + " key"

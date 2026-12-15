@@ -38,7 +38,7 @@ way (see [IT deployment](guide/studios.md#it-deployment)).
 
 | Feature | Service (your choice) | What is sent | Key |
 |---|---|---|---|
-| Brush Lab | Free (default): Pollinations.ai's hosted open models, falling back to a running local Ollama. Or Anthropic (Claude), or any OpenAI-compatible endpoint such as a local Ollama / LM Studio | Your brush description and the current brush settings (text only) | None for Free and local models; your API key otherwise |
+| Brush Lab | Free (default): Pollinations.ai's hosted open models, falling back to a running local Ollama. Or Anthropic (Claude), your ChatGPT plan (Sign in with ChatGPT, to OpenAI), or any OpenAI-compatible endpoint such as a local Ollama / LM Studio | Your brush description and the current brush settings (text only) | None for Free and local models; your ChatGPT sign-in; your API key otherwise |
 | Generate 3D (image) | Hugging Face Spaces (free), fal.ai, Meshy, Hyper3D, Tripo, your own ComfyUI, or your own command | The image you chose, cropped and resized to at most 1024 px | Optional HF token; your fal.ai / Meshy / Hyper3D / Tripo key; none for ComfyUI |
 | Generate 3D (text) | Hugging Face Spaces (free), fal.ai, Meshy, Hyper3D, Tripo, your own ComfyUI | Your text description | As above |
 | Send to Unreal | Your own Unreal Editor (local network) | The exported FBX | None |
@@ -61,6 +61,18 @@ Service on Linux), never in a settings file, or read from environment variables 
 a LiteLLM proxy (a studio's own gateway, which can front Amazon Bedrock, Google Vertex AI and Azure OpenAI) and
 OpenRouter. Studios can limit which providers and addresses artists may use, require their single sign-on, and keep
 an audit log of every AI action: see [IT deployment](guide/studios.md#it-deployment).
+
+## Sign in with ChatGPT
+
+Desktop only. SculptForge uses OpenAI's sign-in for open-source, locally run apps: your browser opens OpenAI's
+page, and OpenAI sends it back to a port on this computer (127.0.0.1) that is open only until then. SculptForge
+registers itself during that sign-in, under its own name; it has no secret key. OpenAI receives the app's name, a
+random ID for this install and, with each request, your brush description and settings. Requests ask OpenAI not to
+store them (`store: false`). The tokens are kept in your system keychain (without one, until SculptForge quits),
+never in a settings file, a project, a log or command output. **Sign out of ChatGPT** asks OpenAI to revoke the
+session and removes the tokens here.
+
+The iPad and Android apps don't offer it. They have no AI requests yet.
 
 ## The free Brush Lab model
 

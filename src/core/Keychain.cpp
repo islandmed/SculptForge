@@ -43,6 +43,7 @@ const char* labelFor(const std::string& account) {
     if (account.rfind("member-builds", 0) == 0) return "SculptForge member builds (GitHub sign-in)";
     if (account.rfind("sso/", 0) == 0) return "SculptForge studio sign-in";
     if (account.rfind("ai/", 0) == 0) return "SculptForge AI provider key";
+    if (account.rfind("chatgpt/", 0) == 0) return "SculptForge ChatGPT sign-in";
     return "SculptForge";
 }
 

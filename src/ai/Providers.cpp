@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/Providers.h"
 
+#include "ai/ChatGpt.h"
+
 #include <iterator>
+#include <vector>
 
 namespace sf::ai {
 
@@ -15,7 +18,9 @@ constexpr ProviderPreset kPresets[] = {
      "An open model hosted by Pollinations.ai. Only your brush description and settings are sent."},
     {"anthropic", "Anthropic (Claude)", P::Anthropic, "https://api.anthropic.com/v1/messages", "claude-opus-5-5",
      "ANTHROPIC_API_KEY", true, false, "Your Anthropic API key (console.anthropic.com)."},
-    {"openai", "OpenAI", P::OpenAICompatible, "https://api.openai.com/v1/chat/completions", "", "OPENAI_API_KEY",
+    {chatgpt::kPresetId, "ChatGPT (your plan)", P::ChatGpt, chatgpt::kResponsesUrl, "", "", false, false,
+     "Sign in with ChatGPT: the AI Brush uses your ChatGPT plan. No API key."},
+    {"openai", "OpenAI (GPT)", P::OpenAICompatible, "https://api.openai.com/v1/chat/completions", "", "OPENAI_API_KEY",
      true, false, "Your OpenAI API key (platform.openai.com); then Find models."},
     {"ollama", "Ollama (this computer)", P::OpenAICompatible, "http://localhost:11434/v1/chat/completions",
      "qwen3:4b-instruct", "", false, true, "Private: the model runs on this computer. No key."},
@@ -37,10 +42,18 @@ constexpr ProviderPreset kPresets[] = {
 
 } // namespace
 
-std::span<const ProviderPreset> providerPresets() { return kPresets; }
+std::span<const ProviderPreset> providerPresets() {
+    static const std::vector<ProviderPreset> presets = [] {
+        std::vector<ProviderPreset> out;
+        for (const ProviderPreset& p : kPresets)
+            if (p.kind != P::ChatGpt || chatgpt::offered()) out.push_back(p);
+        return out;
+    }();
+    return presets;
+}
 
 const ProviderPreset* findProviderPreset(std::string_view id) {
-    for (const ProviderPreset& p : kPresets)
+    for (const ProviderPreset& p : providerPresets())
         if (id == p.id) return &p;
     return nullptr;
 }
@@ -49,6 +62,7 @@ std::string providerId(const AiSettings& s) {
     if (const ProviderPreset* p = findProviderPreset(s.preset); p && p->kind == s.provider) return p->id;
     if (s.provider == P::Free) return "free";
     if (s.provider == P::Anthropic) return "anthropic";
+    if (s.provider == P::ChatGpt) return chatgpt::kPresetId;
     for (const ProviderPreset& p : kPresets) // a file from before presets: its endpoint names the server
         if (p.kind == P::OpenAICompatible && *p.endpoint && s.endpoint == p.endpoint) return p.id;
     return "openai-compatible";

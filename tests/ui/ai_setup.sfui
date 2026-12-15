@@ -1,0 +1,90 @@
+# Help > Connect your AI (PanelAiSetup.cpp): every way to work with an AI on one screen, with what is sent to whom, and
+# Sign in with ChatGPT's account box: signed out, signed in (a made-up account answered inside the app: no network, no
+# browser), the plan's limit, sign out. Its doors lead back.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+run ai_features on=true
+click "Help##palette.help"
+click "Connect your AI...##help.ai_setup"
+expect_value ai_setup_open == 1
+expect_text What is sent, and to whom
+expect_text text.pollinations.ai
+expect_text "Your own AI tool works in SculptForge"
+shot setup-free
+
+# Signed out: one button, and no key field.
+click "ChatGPT (your plan)##ai_setup.chatgpt"
+expect "Continue with ChatGPT"
+expect_not "Endpoint"
+expect_not "Sign out of ChatGPT"
+expect_text api.openai.com
+shot setup-chatgpt-signed-out
+
+# The key provider says GPT.
+click "OpenAI (GPT)##ai_setup.openai"
+expect "Find models"
+expect "Endpoint"
+click "ChatGPT (your plan)##ai_setup.chatgpt"
+
+# Signed in: who, the plan, Manage usage, and Sign out right there.
+run ui_chatgpt state=signed_in
+expect_text artist@example.com
+expect_text Using ChatGPT plan
+expect "Sign out of ChatGPT"
+expect "Use a different ChatGPT account"
+expect_not "Continue with ChatGPT"
+shot setup-chatgpt-signed-in
+
+# The doors: Connect an AI tool and back.
+click "Connect an AI tool...##ai_setup.tool"
+expect_value connect_ai_open == 1
+expect_value ai_setup_open == 0
+shot setup-tool
+click "Back to Connect your AI##connect.back"
+expect_value ai_setup_open == 1
+expect_value connect_ai_open == 0
+
+# The AI Brush: says it uses the plan; at the limit, the message and Manage usage.
+click "Open AI Brush"
+expect_value ai_setup_open == 0
+expect "Brush Lab"
+expect_text Using ChatGPT plan
+run ui_chatgpt state=limit
+type "##prompt" a crisp crease
+click "Create"
+click "Allow and create"
+wait_idle 15
+expect_text usage limit is reached
+shot brush-lab-limit
+
+# Sign out is as easy as signing in.
+click "AI provider"
+click "Sign out of ChatGPT"
+wait_idle 15
+expect "Continue with ChatGPT"
+expect_not "Sign out of ChatGPT"
+click "Connect your AI...##brush_lab"
+expect_value ai_setup_open == 1
+shot setup-signed-out-again
+click "Close##ai_setup"
+expect_value ai_setup_open == 0
+
+# AI off: closed, and Help no longer offers it.
+click "Help##palette.help"
+click "Connect your AI...##help.ai_setup"
+run ai_features on=false
+expect_value ai_setup_open == 0
+click "Help##palette.help"
+expect_not "Connect your AI...##help.ai_setup"
+key Escape
+run ai_features on=true
+
+# 200% UI scale and a light look: everything still reachable.
+ui_scale 200
+run ui_look look=forge layout=sculptforge custom=true accent="#c2560a" panel="#eeeeee" text="#161616"
+run ui_chatgpt state=signed_out
+click "Help##palette.help"
+click "Connect your AI...##help.ai_setup"
+click "ChatGPT (your plan)##ai_setup.chatgpt"
+expect "Continue with ChatGPT"
+shot setup-200-light

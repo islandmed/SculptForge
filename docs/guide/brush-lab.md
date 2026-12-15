@@ -95,6 +95,40 @@ only. The choice is saved in the brush's `.sfbrush` file, so a shared brush keep
 > **Tip:** to adapt a built-in recipe such as Dragon Scales, select it and move the sliders. Your version is
 > saved to your library and replaces the built-in one; delete it to get the original back.
 
+## Connect your own AI
+
+**Help > Connect your AI** (also **Edit > Preferences > AI**) is one screen for every way SculptForge works with
+an AI. The free service needs nothing. To use your own, pick it there.
+
+**Sign in with ChatGPT.** If you have a ChatGPT Plus or Pro plan, Brush Lab can use it, with no API key:
+
+1. Pick **ChatGPT (your plan)**.
+2. Click **Continue with ChatGPT**. Your browser opens OpenAI's own page: sign in and allow SculptForge to use
+   your plan.
+3. Come back to SculptForge and pick a model, or keep the one it chose.
+
+Requests then count against the usage in your plan. **Manage usage** opens ChatGPT's usage page. **Sign out of
+ChatGPT** is right under your name; you can also disconnect SculptForge in ChatGPT's settings. OpenAI decides
+which plans and accounts qualify. Desktop only (Windows, macOS, Linux).
+
+**What is sent, and to whom**
+
+| You pick | Goes to | What is sent |
+|---|---|---|
+| Free | Pollinations.ai | Your brush description and the current brush settings |
+| ChatGPT (your plan) | OpenAI | The same, with your sign-in |
+| An API key (Anthropic, OpenAI, OpenRouter...) | That service | The same, with your key |
+| A model on this computer | Nobody | Nothing leaves the computer |
+| Your own AI tool (Claude Code, Codex CLI, Cursor...) | The tool's AI service | What the tool sees, including pictures of the viewport |
+
+Signing in with ChatGPT also tells OpenAI the app's name, SculptForge, and a random number for this install.
+SculptForge gets your email address to show who is signed in. It never sees your password or your ChatGPT
+conversations. The sign-in is kept in your system's keychain, and only on your computer. While you sign in,
+SculptForge listens on this computer only (127.0.0.1) for your browser to come back.
+
+For Generate 3D, see [Generate 3D](generate-3d.md). For your own AI tool, see
+[AI agents](scripting.md#ai-agents-mcp).
+
 ## Choose an AI provider
 
 Brush Lab works out of the box with no account or key. Open the **AI provider** section of Brush Lab (also in
@@ -105,7 +139,8 @@ Each choice fills in the address and a model:
 |---|---|---|
 | **Free - no account or key** (default) | Nothing | An open model (GPT-OSS 20B) hosted by Pollinations.ai. Only your description and settings are sent. Rate limited to about one request every few seconds. If it can't be reached, a running local Ollama is used instead. |
 | **Anthropic (Claude)** | An Anthropic API key | Uses `claude-opus-5-5` by default. **Effort** (low, medium, high) trades speed for more considered brushes. |
-| **OpenAI** | An OpenAI API key | Click **Find models** to pick one. |
+| **ChatGPT (your plan)** | A ChatGPT Plus or Pro plan | **Continue with ChatGPT**, no key. See [Connect your own AI](#connect-your-own-ai). |
+| **OpenAI (GPT)** | An OpenAI API key | Click **Find models** to pick one. |
 | **Ollama (this computer)**, **LM Studio (this computer)** | The app running on your computer | Private and offline, no key. See below. |
 | **vLLM server**, **llama.cpp server** | A server on your computer or at your studio | Change the address to your server's. |
 | **LiteLLM proxy (studio gateway)** | Your studio's gateway address | One address for every model your studio allows; a key from your studio, or your studio sign-in. See [IT deployment](studios.md#ai-providers). |

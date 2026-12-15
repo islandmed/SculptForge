@@ -15,8 +15,6 @@
 
 namespace sf::ai::oidc {
 
-namespace {
-
 std::string formEncode(const std::string& s) {
     static const char* hex = "0123456789ABCDEF";
     std::string out;
@@ -29,17 +27,6 @@ std::string formEncode(const std::string& s) {
             out += '%', out += hex[c >> 4], out += hex[c & 15];
     }
     return out;
-}
-
-bool endpointOk(const std::string& url) {
-    net::UrlParts u;
-    if (!net::parseUrl(url, u)) return false;
-    return u.scheme == "https" || (u.scheme == "http" && net::isLoopbackAddress(u.host));
-}
-
-std::string trimSlash(std::string s) {
-    while (!s.empty() && s.back() == '/') s.pop_back();
-    return s;
 }
 
 std::string base64UrlDecode(const std::string& in) {
@@ -64,6 +51,19 @@ std::string base64UrlDecode(const std::string& in) {
         }
     }
     return out;
+}
+
+namespace {
+
+bool endpointOk(const std::string& url) {
+    net::UrlParts u;
+    if (!net::parseUrl(url, u)) return false;
+    return u.scheme == "https" || (u.scheme == "http" && net::isLoopbackAddress(u.host));
+}
+
+std::string trimSlash(std::string s) {
+    while (!s.empty() && s.back() == '/') s.pop_back();
+    return s;
 }
 
 // Safe for every keychain (Windows target names are ASCII here).
