@@ -4,7 +4,8 @@
 alpha/##alphafilter  # search box (text typed, not a setting)
 brush/*  # the brush list: one tile per installed brush (a brush goes on a shelf as a brush slot: Brushes > Add to shelf)
 color/(no label)*  # the ten colour swatches: presets of the colour picker above, which is an entry
-draw/35  # focal length presets: shortcuts for the Focal Length slider above, which is an entry
+draw/24  # lens presets: shortcuts for the Lens slider above, which is an entry
+draw/35  # (same)
 draw/50  # (same)
 draw/85  # (same)
 draw/135  # (same)
@@ -33,6 +34,11 @@ preferences/preferences.input/(no label)*  # (same)
 preferences/preferences.input/(icon)  # (same: the move up / down buttons of a row)
 preferences/preferences.updates/Sign in with GitHub  # the account sign-in is a step with a screen of its own, never a shelf button
 render/##viewname  # the name typed for a saved view
+render/24  # lens presets (View > Lens): shortcuts for the Lens slider above, which is an entry
+render/35  # (same)
+render/50  # (same)
+render/85  # (same)
+render/135  # (same)
 splats/Tools  # a group header
 tool/tool.face/*  # group headers of the face shape sliders (the sliders under them are entries)
 tool/tool.layers/##newlayer  # the name typed for a new layer
