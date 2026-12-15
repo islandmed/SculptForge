@@ -144,7 +144,7 @@ The brush cursor shows two rings: the outer one is the Size, the inner one is Fa
 brushes made in Brush Lab and Clay Block's square tip keep their own tip shape at 0 and shift it like the others.
 
 The falloff eases from the core to the edge with no step at the rim. **Crease** digs a groove with soft walls: its depth follows the falloff
-with a gentler slope than before, the same volume out of the surface, a little shallower at the core.
+with a gentler slope than before.
 
 With an [alpha](#alphas), Falloff works: the alpha is multiplied by the round falloff. At -100
 the whole alpha shows, hard to its edges (a Square alpha stamps the full square); at 0 the falloff softens it and

@@ -50,7 +50,7 @@ TEST(falloff_smoother_profile_is_c1_and_monotone) {
     CHECK(std::abs(depthAt(0.0f) - depthAt(1e-3f)) < 1e-5f);
     CHECK(depthAt(1.0f) == 0.0f);
     std::printf("crease depth: steepest wall %.3f (was %.3f) per radius\n", maxSlope, oldMax);
-    CHECK(maxSlope < 0.80f * oldMax); // gentler walls (over a quarter)
+    CHECK(maxSlope < 0.80f * oldMax); // gentler walls
     CHECK(maxSlope > 1.2f);           // still a crease, not a smear
     // The slope in f the carried tangents use is the derivative of creaseDepth.
     for (float f = 0.05f; f < 1.0f; f += 0.1f) CHECK(std::abs((creaseDepth(f + 1e-3f) - creaseDepth(f - 1e-3f)) / 2e-3f - creaseSlope(f)) < 1e-3f);

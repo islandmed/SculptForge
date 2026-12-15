@@ -20,10 +20,10 @@ namespace sf {
 // before). Continuous at 0.5. The kernel, the micro grid and tiles, the brush ghost and Renderer.cpp's GLSL share it.
 inline float trimGain(float s) { return s < 0.5f ? 2.0f * s : 0.5f + s; }
 
-// Crease's depth across the dab, from the falloff `f` (0..1): 0.85 (f + f^2) / 2: the same volume out of a groove as f^2 took (the integrals match to 2%), so the groove is wider and shallower at the core instead of cutting deeper at its shoulders. It was f^2 alone, which narrowed the
+// Crease's depth across the dab, from the falloff `f` (0..1): 0.85 (f + f^2) / 2: scaled so the core is not deeper than before (the plain mix cut deeper at the shoulders and undercut a stacked groove on a thin tube), so the groove is wider and a touch shallower at the core. It was f^2 alone, which narrowed the
 // groove into a steep wall (up to 2 / radius, a third more than Standard's 1.5 / radius, so it felt harder than the other
 // brushes: members, 2026-12). Still 0 at the edge with zero slope (C1: no visible rim), 1 at the core, monotone, but the
-// walls are over a quarter gentler (1.42 / radius). The mix alone (1.67) cut deeper at the shoulders and undercut a stacked groove on a thin tube. Its slope in `f` is creaseSlope. The kernel, the micro grid, the brush ghost and
+// steepest wall 1.42 / radius against 1.98 on the flat profile; over real strokes on a surface the walls measure about 10% gentler (artist-qa), and 15% more volume comes out. Its slope in `f` is creaseSlope. The kernel, the micro grid, the brush ghost and
 // Renderer.cpp's GLSL share it.
 inline constexpr float kCreaseSoft = 0.5f, kCreaseGain = 0.85f; // the share of f in the depth (the rest is f^2); the groove's size
 inline float creaseDepth(float f) { return kCreaseGain * f * (kCreaseSoft + (1.0f - kCreaseSoft) * f); }
