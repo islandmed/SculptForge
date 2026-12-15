@@ -87,5 +87,17 @@ key ctrl+z
 expect_value moved_max > 0.01
 click "Project Morph##morph"
 expect_status Project Morph
+key ctrl+z
+# Switch: the bumpy surface and the stored shape trade places, and again.
+expect_value moved_max > 0.01
+click "Switch##morph"
+expect_status Switched
+expect_value moved_max < 0.001
+shot morph_switch
+click "Switch##morph"
+expect_status Switched
+expect_value moved_max > 0.01
+key ctrl+z
+expect_value moved_max < 0.001
 click "Delete Morph Target##morph"
 expect_value morph_target == 0
