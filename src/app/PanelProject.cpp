@@ -27,6 +27,7 @@
 #include "core/LitSphere.h"
 #include "core/Project.h"
 #include "core/SingleInstance.h"
+#include "render/CameraViews.h"
 
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
@@ -652,22 +653,9 @@ void App::storeProjectSettings() {
     cam.set("shift_x", double(camera_.shift.x));
     cam.set("shift_y", double(camera_.shift.y));
     s.set("camera", std::move(cam));
-    Json views = Json::array();
-    for (const SavedView& v : savedViews_) {
-        Json o = Json::object();
-        o.set("name", v.name);
-        o.set("target", vec3Json(v.camera.target));
-        o.set("distance", double(v.camera.distance));
-        o.set("yaw", double(v.camera.yaw));
-        o.set("pitch", double(v.camera.pitch));
-        o.set("roll", double(v.camera.roll));
-        o.set("fov_y", double(v.camera.fovY));
-        o.set("ortho", v.camera.ortho);
-        o.set("shift_x", double(v.camera.shift.x));
-        o.set("shift_y", double(v.camera.shift.y));
-        views.push(std::move(o));
-    }
-    s.set("views", std::move(views));
+    std::vector<NamedCamera> views;
+    for (const SavedView& v : savedViews_) views.push_back({v.name, v.camera});
+    s.set("views", savedViewsToJson(views));
 
     Json render = Json::object();
     render.set("wireframe", renderSettings_.wireframe);
@@ -812,27 +800,8 @@ void App::applyProjectSettings() {
         camera_.fovY = std::clamp(camera_.fovY, 0.05f, 3.0f);
     }
     savedViews_.clear();
-    lastSavedView_ = -1;
-    if (const Json& views = s["views"]; views.isArray())
-        for (size_t i = 0; i < views.size(); ++i) {
-            const Json& o = views[i];
-            if (!o.isObject() || !o["name"].isString()) continue;
-            SavedView v{o["name"].asString(), camera_};
-            readVec3(o["target"], v.camera.target);
-            readFloat(o, "distance", v.camera.distance);
-            readFloat(o, "yaw", v.camera.yaw);
-            readFloat(o, "pitch", v.camera.pitch);
-            readFloat(o, "roll", v.camera.roll);
-            readFloat(o, "fov_y", v.camera.fovY);
-            readBool(o, "ortho", v.camera.ortho);
-            v.camera.shift = glm::vec2(0.0f);
-            readFloat(o, "shift_x", v.camera.shift.x);
-            readFloat(o, "shift_y", v.camera.shift.y);
-            v.camera.shift = glm::clamp(v.camera.shift, glm::vec2(-1.0f), glm::vec2(1.0f));
-            v.camera.distance = std::max(v.camera.distance, 1e-4f);
-            v.camera.fovY = std::clamp(v.camera.fovY, 0.05f, 3.0f);
-            savedViews_.push_back(std::move(v));
-        }
+    lastSavedView_ = silhouetteSource_ = -1;
+    for (NamedCamera& v : savedViewsFromJson(s["views"], camera_)) savedViews_.push_back({std::move(v.name), v.camera});
     if (const Json& r = s["render"]; r.isObject()) {
         readBool(r, "wireframe", renderSettings_.wireframe);
         renderSettings_.xray = r["xray"].asBool(false); // (per scene: projects from before it open solid, at the default strength)

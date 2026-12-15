@@ -28,6 +28,7 @@
 #include <unordered_map>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -6190,6 +6191,61 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);
     thumbnailPass_ = false;
     proxyUsed_ = proxyUsed; // (what the view drew decides which proxies sync keeps current)
+    drawList_.swap(scene);
+
+    gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
+    gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    return ok;
+}
+
+uint64_t Renderer::shapeRevision() const {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+    for (const DrawItem& item : drawList_) {
+        mix(item.id);
+        if (item.moved) {
+            const float* m = &item.model[0][0];
+            for (int k = 0; k < 16; ++k) {
+                uint32_t u;
+                std::memcpy(&u, m + k, sizeof u);
+                mix(u);
+            }
+        }
+        for (const MeshSlot& s : slots_)
+            if (s.id == item.id) {
+                mix(s.fullUploads);
+                mix(s.vertexSyncs);
+                mix(uint64_t(s.drawnTriangles));
+            }
+    }
+    return h;
+}
+
+bool Renderer::renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                                std::vector<uint8_t>& rgba, std::string& error) {
+    if (drawList_.empty()) return false;
+    constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
+    GLint fbo = 0, viewport[4] = {};
+    gl::GetIntegerv(kFramebufferBinding, &fbo);
+    gl::GetIntegerv(kViewport, viewport);
+
+    RenderSettings sil = settings;
+    sil.showMask = sil.showFaceGroups = sil.wireframe = false;
+    sil.dimInactive = false;
+    sil.showMesh = true; // (the outline is the mesh's even while the view shows only splats or wireframe)
+    size_t triangles = 0;
+    for (const MeshSlot& s : slots_)
+        for (const DrawItem& item : drawList_)
+            if (item.id == s.id) triangles += size_t(s.drawnTriangles);
+    constexpr size_t kProxyTriangles = size_t(1) << 20; // a big scene: the lighter proxies, where current, are plenty at this size
+    sil.motionProxy = triangles >= kProxyTriangles;
+    std::vector<DrawItem> scene = drawList_; // (every visible Part, none active: no ghost, draft or mask)
+    for (DrawItem& item : drawList_) item.active = false;
+    const bool proxyUsed = proxyUsed_;
+    thumbnailPass_ = true; // (transparent background, no grid; the picture's alpha is the coverage)
+    const bool ok = renderToImage(camera, width, height, sil, rgba, error);
+    thumbnailPass_ = false;
+    proxyUsed_ = proxyUsed;
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));

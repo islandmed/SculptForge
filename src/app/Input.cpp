@@ -19,6 +19,7 @@
 #include "app/I18n.h"
 #include "core/FaceGroups.h"
 #include "core/Micro.h"
+#include "render/CameraViews.h"
 
 #include <IconsLucide.h>
 
@@ -200,7 +201,7 @@ void App::registerInputActions() {
     add("input.emulate_numpad", "Emulate Numpad", nullptr, "Preferences > Input", "",
         "Blender style: the number keys above the letters work as the numpad (1 front, 3 right, 7 top, 5 "
         "orthographic...), for keyboards without one.",
-        [this] { uiPrefs_.emulateNumpad = !uiPrefs_.emulateNumpad; }, [this] { return uiPrefs_.emulateNumpad; },
+        [this] { setEmulateNumpad(!uiPrefs_.emulateNumpad); }, [this] { return uiPrefs_.emulateNumpad; },
         [this] { return blenderStyle(); });
     add("input.right_click_menu", "Right click opens the Quick Menu", nullptr, "Preferences > Input", "",
         "A right click on the canvas, without dragging, opens the Quick Menu under the cursor (Space "
@@ -477,6 +478,95 @@ void App::registerViewActions() {
         [this] { saveView(savedViewName_); });
     add("view.restore_view", "Restore View", "Numpad 0", "Go back to the view saved or restored last (View > Views).",
         [this] { restoreView(lastSavedView_); });
+    add("view.three_quarter", "3/4 view", "", "Look at the model from a quarter turn off the front, a little above, in "
+        "perspective. Front, Side and Top are the numpad views.", [this] { lookThreeQuarterView(); });
+    // Keys 1-9 go to the Nth saved view (View > Views) where the style leaves those keys free: the Classic sculpting keys
+    // (1-8) and the Blender keys (1-9); on the SculptForge keys they pick brushes, so the views are unbound there (bind
+    // them in Preferences > Input). applyInputStyle sets the keys.
+    for (int n = 1; n <= 9; ++n) {
+        Action a;
+        a.id = "view.recall_" + std::to_string(n);
+        a.label = "Saved view " + std::to_string(n);
+        a.palette = "View";
+        a.description = "Go to the view saved " + std::to_string(n) + (n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th") +
+                        " in View > Views.";
+        a.run = [this, n] { recallViewSlot(n); };
+        actions_.add(std::move(a));
+    }
+    Action sil;
+    sil.id = "view.silhouette";
+    sil.label = "Silhouette view";
+    sil.icon = ICON_LC_CONTRAST;
+    sil.palette = "View";
+    sil.description = "A small window with the model as a flat dark outline on a light ground, from the view you work in "
+                      "(it follows as you orbit) or from a saved view. A quick check that the form reads at a glance. "
+                      "Costs nothing while it is closed.";
+    sil.run = [this] { showSilhouette_ = !showSilhouette_; };
+    sil.checked = [this] { return showSilhouette_; };
+    actions_.add(std::move(sil));
+}
+
+// Saved views on 1-9 where the digits are free: not on the SculptForge keys (brushes), not 9 on the Classic keys (Quick
+// save), not on the Blender keys while Emulate Numpad makes the number row the numpad.
+void App::applyViewSlotKeys() {
+    const int style = std::clamp(uiPrefs_.inputStyle, 0, 3) == 3 ? 0 : std::clamp(uiPrefs_.inputStyle, 0, 2);
+    for (int n = 1; n <= 9; ++n) {
+        const bool taken = style == 1 || (style == 0 && n == 9) || (style == 2 && uiPrefs_.emulateNumpad);
+        actions_.setDefaultShortcut("view.recall_" + std::to_string(n), taken ? "" : std::to_string(n));
+    }
+}
+
+void App::setEmulateNumpad(bool on) {
+    uiPrefs_.emulateNumpad = on;
+    applyViewSlotKeys();
+}
+
+void App::lookThreeQuarterView() {
+    lookThreeQuarter(camera_);
+    autoOrtho_ = false;
+    status_ = "3/4 view";
+}
+
+void App::recallViewSlot(int slot) {
+    if (slot < 1 || slot > int(savedViews_.size())) {
+        status_ = "No saved view " + std::to_string(slot) + " yet: Save View (Ctrl+Alt+Numpad 0) remembers the current one";
+        return;
+    }
+    restoreView(slot - 1);
+}
+
+void App::renameView(int index, const std::string& requested) {
+    if (index < 0 || index >= int(savedViews_.size())) return;
+    std::string name = requested;
+    name.erase(0, name.find_first_not_of(' '));
+    name.erase(name.find_last_not_of(' ') + 1);
+    if (name.empty()) return;
+    const std::string base = name;
+    for (int n = 2; std::any_of(savedViews_.begin(), savedViews_.end(), [&](const SavedView& v) {
+             return &v != &savedViews_[size_t(index)] && v.name == name;
+         }); ++n)
+        name = base + " " + std::to_string(n); // names stay unique: saving over a name replaces that view
+    savedViews_[size_t(index)].name = name;
+    doc_.modified = true;
+    status_ = "View renamed: " + name;
+}
+
+void App::updateView(int index) {
+    if (index < 0 || index >= int(savedViews_.size())) return;
+    savedViews_[size_t(index)].camera = camera_;
+    lastSavedView_ = index;
+    doc_.modified = true;
+    status_ = "View updated: " + savedViews_[size_t(index)].name;
+}
+
+void App::deleteView(int index) {
+    if (index < 0 || index >= int(savedViews_.size())) return;
+    savedViews_.erase(savedViews_.begin() + index);
+    if (lastSavedView_ == index) lastSavedView_ = -1;
+    else if (lastSavedView_ > index) --lastSavedView_;
+    if (silhouetteSource_ == index) silhouetteSource_ = -1;
+    else if (silhouetteSource_ > index) --silhouetteSource_;
+    doc_.modified = true;
 }
 
 void App::saveView(const std::string& requested) {
@@ -553,6 +643,7 @@ void App::applyInputStyle() {
     // Maya's own view keys on top of the Classic sculpting keys (#134): Alt+F frames the Part, Alt+H resets the view.
     actions_.setDefaultShortcut("view.frame_selected", mayaStyle() ? "Alt+F / Numpad ." : "Numpad .");
     actions_.setDefaultShortcut("view.reset", mayaStyle() ? "Alt+H" : "");
+    applyViewSlotKeys();
     // Brushes: 1-9 and 0 in the SculptForge style; Blender's sculpt-mode letters in the Blender style.
     static const std::pair<BrushType, const char*> kBlenderBrushes[] = {
         {BrushType::Standard, "V"}, {BrushType::Smooth, "S"},        {BrushType::Pinch, "P"},
@@ -983,7 +1074,7 @@ void App::drawInputSection() {
     drawInputStyleRow();
     if (blenderStyle()) {
         bool emulate = uiPrefs_.emulateNumpad;
-        if (ImGui::Checkbox(tr("Emulate Numpad"), &emulate)) uiPrefs_.emulateNumpad = emulate;
+        if (ImGui::Checkbox(tr("Emulate Numpad"), &emulate)) setEmulateNumpad(emulate);
         ui::HelpAction(*this, "input.emulate_numpad");
     }
     if (classicStyle()) {

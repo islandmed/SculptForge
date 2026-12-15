@@ -8940,6 +8940,22 @@ constexpr Entry kRussian[] = {
      "Использовать Blender, найденный на вашем компьютере (вы подтвердите его перед запуском)."},
     {"Use this Blender?",
      "Использовать этот Blender?"},
+    // --- Silhouette view, saved views, lens ---
+    {"3/4 view", "Вид 3/4"},
+    {"A light outline on a dark ground instead.", "Вместо этого светлый силуэт на тёмном фоне."},
+    {"A small window with the model as a flat dark outline on a light ground, from the view you work in (it follows as you orbit) or from a saved view. A quick check that the form reads at a glance. Costs nothing while it is closed.", "Небольшое окно с моделью в виде плоского тёмного силуэта на светлом фоне: из рабочего вида (следует за вращением) или из сохранённого вида. Быстрая проверка читаемости формы с первого взгляда. В закрытом виде не расходует ресурсы."},
+    {"From the view", "Из вида"},
+    {"From the view: the outline follows the view as you orbit. Or pick a saved view to keep checking the model against one fixed angle while you work from another.", "Из вида: силуэт следует за видом при вращении. Или выберите сохранённый вид, чтобы проверять модель с фиксированного ракурса, работая с другого."},
+    {"Go to this saved view (Numpad 0 goes to the last one used; the key before its name goes to it). Right-click to rename it, set it to the current view, or delete it.", "Перейти к этому сохранённому виду (Numpad 0 переходит к последнему использованному; клавиша перед именем переходит к этому виду). ПКМ: переименовать, задать текущий вид или удалить."},
+    {"Lens", "Объектив"},
+    {"Look at the model from a quarter turn off the front, a little above, in perspective. Front, Side and Top are the numpad views.", "Посмотреть на модель в перспективе с поворотом на четверть от вида спереди и слегка сверху. Спереди, Сбоку и Сверху - виды на цифровом блоке."},
+    {"Mirror the outline left to right: a quick way to see the form with fresh eyes.", "Отразить силуэт по горизонтали: быстрый способ взглянуть на форму свежим взглядом."},
+    {"Rename or update", "Переименовать или обновить"},
+    {"Rename this view, or set it to the current view.", "Переименовать этот вид или задать ему текущий вид."},
+    {"Set to the current view", "Задать текущий вид"},
+    {"Silhouette from", "Силуэт из"},
+    {"Silhouette view", "Вид силуэта"},
+    {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Объектив окна просмотра в миллиметрах, как на полнокадровой камере (плёнка 35 mm, высота кадра 24 mm): короткий (15-35 mm) усиливает перспективу, длинный (85-300 mm) выравнивает её, помогая оценивать пропорции. Рядом указан угол обзора в градусах. В ортогональных видах не используется. Сохраняется с проектом; Ctrl+click для ввода."},
 };
 
 } // namespace

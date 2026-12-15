@@ -5420,6 +5420,22 @@ constexpr Entry kPortuguese[] = {
      "Use o Blender encontrado no seu computador (você confirma antes de ele rodar)."},
     {"Use this Blender?",
      "Usar este Blender?"},
+    // --- Silhouette view, saved views, lens ---
+    {"3/4 view", "Vista 3/4"},
+    {"A light outline on a dark ground instead.", "Em vez disso, uma silhueta clara sobre fundo escuro."},
+    {"A small window with the model as a flat dark outline on a light ground, from the view you work in (it follows as you orbit) or from a saved view. A quick check that the form reads at a glance. Costs nothing while it is closed.", "Uma pequena janela com o modelo como uma silhueta escura chapada sobre fundo claro, da vista em que você trabalha (acompanha ao orbitar) ou de uma vista salva. Uma verificação rápida para ver se a forma funciona de relance. Não consome recursos enquanto fechada."},
+    {"From the view", "Da vista"},
+    {"From the view: the outline follows the view as you orbit. Or pick a saved view to keep checking the model against one fixed angle while you work from another.", "Da vista: a silhueta acompanha a vista enquanto você orbita. Ou escolha uma vista salva para continuar conferindo o modelo por um ângulo fixo enquanto trabalha em outro."},
+    {"Go to this saved view (Numpad 0 goes to the last one used; the key before its name goes to it). Right-click to rename it, set it to the current view, or delete it.", "Ir para esta vista salva (Numpad 0 vai para a última usada; a tecla antes do nome vai para ela). Clique com o botão direito para renomear, definir como a vista atual ou excluir."},
+    {"Lens", "Lente"},
+    {"Look at the model from a quarter turn off the front, a little above, in perspective. Front, Side and Top are the numpad views.", "Olhe o modelo a um quarto de volta da frente, um pouco acima, em perspectiva. Frente, Lado e Topo são as vistas do teclado numérico."},
+    {"Mirror the outline left to right: a quick way to see the form with fresh eyes.", "Espelhe a silhueta da esquerda para a direita: um jeito rápido de ver a forma com olhos novos."},
+    {"Rename or update", "Renomear ou atualizar"},
+    {"Rename this view, or set it to the current view.", "Renomeie esta vista ou defina-a como a vista atual."},
+    {"Set to the current view", "Definir como a vista atual"},
+    {"Silhouette from", "Silhueta de"},
+    {"Silhouette view", "Vista de silhueta"},
+    {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "A lente da viewport em milímetros, como em uma câmera full-frame (filme de 35 mm, quadro de 24 mm de altura): curta (15-35 mm) exagera a perspectiva, longa (85-300 mm) a achata, ajudando a julgar proporções. O campo de visão em graus aparece ao lado. Vistas ortográficas não a usam. Salva com o projeto; Ctrl+click para digitar."},
 };
 
 } // namespace

@@ -9186,6 +9186,22 @@ constexpr Entry kFrench[] = {
      "Utiliser le Blender trouvé sur votre ordinateur (vous confirmez avant son lancement)."},
     {"Use this Blender?",
      "Utiliser ce Blender ?"},
+    // --- Silhouette view, saved views, lens ---
+    {"3/4 view", "Vue 3/4"},
+    {"A light outline on a dark ground instead.", "Un contour clair sur fond sombre à la place."},
+    {"A small window with the model as a flat dark outline on a light ground, from the view you work in (it follows as you orbit) or from a saved view. A quick check that the form reads at a glance. Costs nothing while it is closed.", "Une petite fenêtre affichant le modèle en contour sombre plat sur fond clair, depuis la vue de travail (elle suit vos rotations) ou une vue enregistrée. Un moyen rapide de vérifier que la forme se lit au premier coup d'oeil. Ne coûte rien lorsqu'elle est fermée."},
+    {"From the view", "Depuis la vue"},
+    {"From the view: the outline follows the view as you orbit. Or pick a saved view to keep checking the model against one fixed angle while you work from another.", "Depuis la vue : le contour suit la vue lorsque vous tournez autour. Ou choisissez une vue enregistrée pour vérifier le modèle sous un angle fixe pendant que vous travaillez sous un autre."},
+    {"Go to this saved view (Numpad 0 goes to the last one used; the key before its name goes to it). Right-click to rename it, set it to the current view, or delete it.", "Aller à cette vue enregistrée (Numpad 0 revient à la dernière utilisée ; la touche avant son nom y accède). Clic droit pour la renommer, la définir sur la vue actuelle ou la supprimer."},
+    {"Lens", "Objectif"},
+    {"Look at the model from a quarter turn off the front, a little above, in perspective. Front, Side and Top are the numpad views.", "Regarder le modèle avec un quart de tour depuis la face, légèrement en plongée, en perspective. Face, Côté et Dessus sont les vues du pavé numérique."},
+    {"Mirror the outline left to right: a quick way to see the form with fresh eyes.", "Inverser le contour horizontalement : un moyen rapide de voir la forme d'un oeil neuf."},
+    {"Rename or update", "Renommer ou mettre à jour"},
+    {"Rename this view, or set it to the current view.", "Renommer cette vue ou la définir sur la vue actuelle."},
+    {"Set to the current view", "Définir sur la vue actuelle"},
+    {"Silhouette from", "Silhouette depuis"},
+    {"Silhouette view", "Vue silhouette"},
+    {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "L'objectif de la vue en millimètres, comme sur un appareil plein format (film 35 mm, cadre de 24 mm de haut) : court (15-35 mm) accentue la perspective, long (85-300 mm) l'aplatit, ce qui aide à juger les proportions. Le champ de vision en degrés est affiché à côté. Non utilisé en vue orthographique. Enregistré avec le projet ; Ctrl+click pour saisir."},
 };
 
 } // namespace

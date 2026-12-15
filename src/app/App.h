@@ -4099,6 +4099,29 @@ private:
     char savedViewName_[48] = "";
     void saveView(const std::string& name = {}); // a free name ("View 3") when empty; the same name replaces
     void restoreView(int index);
+    void renameView(int index, const std::string& name);
+    void updateView(int index); // the saved view takes the current camera
+    void deleteView(int index);
+    void recallViewSlot(int slot); // keys 1-9: the Nth saved view, where those keys are free (applyInputStyle)
+    void lookThreeQuarterView();
+    void applyViewSlotKeys(); // keys 1-9 for the saved views, where the style leaves them free
+    void setEmulateNumpad(bool on);
+    void drawLensControls(); // Palettes.cpp: the lens in mm, shared by Draw > Camera and View
+    // Silhouette view (PanelSilhouette.cpp): a floating window, nothing rendered while it is closed.
+    bool showSilhouette_ = false;
+    int silhouetteSource_ = -1; // -1: the main view; else a saved view
+    bool silhouetteFlip_ = false, silhouetteInvert_ = false;
+    unsigned silhouetteTex_ = 0;
+    int silhouetteW_ = 0, silhouetteH_ = 0;       // the picture's size
+    int silhouetteWantW_ = 256, silhouetteWantH_ = 256; // what the window has room for (drawSilhouette)
+    uint64_t silhouetteKey_ = 0;
+    double silhouetteAt_ = 0.0;
+    int silhouetteRenders_ = 0; // (tests: how often it rendered)
+    float silhouetteCoverage_ = 0.0f; // the share of the picture the outline covers (tests)
+    Camera silhouetteView() const;
+    void updateSilhouette();
+    void drawSilhouette();
+    void clearSilhouette();
     void drawViewsSection(); // Palettes.cpp, in View
     void viewOrbitStep(float yawDegrees, float pitchDegrees);
     void keyNavStep(const std::string& id);   // notes a press of a pan or zoom key

@@ -9066,6 +9066,22 @@ constexpr Entry kGerman[] = {
      "Das auf diesem Computer gefundene Blender verwenden (du bestätigst vor dem Start)."},
     {"Use this Blender?",
      "Dieses Blender nutzen?"},
+    // --- Silhouette view, saved views, lens ---
+    {"3/4 view", "3/4-Ansicht"},
+    {"A light outline on a dark ground instead.", "Stattdessen ein heller Umriss auf dunklem Grund."},
+    {"A small window with the model as a flat dark outline on a light ground, from the view you work in (it follows as you orbit) or from a saved view. A quick check that the form reads at a glance. Costs nothing while it is closed.", "Ein kleines Fenster mit dem Modell als flachem dunklem Umriss auf hellem Grund, aus der Arbeitsansicht (folgt beim Drehen) oder einer gespeicherten Ansicht. Ein schneller Test, ob die Form auf einen Blick wirkt. Kostet geschlossen nichts."},
+    {"From the view", "Aus der Ansicht"},
+    {"From the view: the outline follows the view as you orbit. Or pick a saved view to keep checking the model against one fixed angle while you work from another.", "Aus der Ansicht: Der Umriss folgt der Ansicht beim Drehen. Oder wähle eine gespeicherte Ansicht, um das Modell aus einem festen Winkel zu prüfen, während du aus einem anderen arbeitest."},
+    {"Go to this saved view (Numpad 0 goes to the last one used; the key before its name goes to it). Right-click to rename it, set it to the current view, or delete it.", "Zu dieser gespeicherten Ansicht wechseln (Numpad 0 geht zur zuletzt genutzten; die Taste vor ihrem Namen geht direkt dorthin). Rechtsklick, um sie umzubenennen, auf die aktuelle Ansicht zu setzen oder zu löschen."},
+    {"Lens", "Objektiv"},
+    {"Look at the model from a quarter turn off the front, a little above, in perspective. Front, Side and Top are the numpad views.", "Modell perspektivisch um eine Vierteldrehung seitlich von vorne und leicht von oben betrachten. Vorne, Seite und Oben sind die Ziffernblock-Ansichten."},
+    {"Mirror the outline left to right: a quick way to see the form with fresh eyes.", "Den Umriss horizontal spiegeln: eine schnelle Möglichkeit, die Form mit frischem Blick zu sehen."},
+    {"Rename or update", "Umbenennen oder aktualisieren"},
+    {"Rename this view, or set it to the current view.", "Diese Ansicht umbenennen oder auf die aktuelle Ansicht setzen."},
+    {"Set to the current view", "Auf aktuelle Ansicht setzen"},
+    {"Silhouette from", "Silhouette aus"},
+    {"Silhouette view", "Silhouettenansicht"},
+    {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Das Objektiv des Viewports in Millimetern, wie bei einer Vollformatkamera (35 mm Film, 24 mm Bildhöhe): kurz (15-35 mm) verstärkt die Perspektive, lang (85-300 mm) flacht sie ab, was beim Beurteilen von Proportionen hilft. Das Sichtfeld in Grad steht daneben. Orthografische Ansichten nutzen es nicht. Wird mit dem Projekt gespeichert; Ctrl+click zum Eingeben."},
 };
 
 } // namespace
