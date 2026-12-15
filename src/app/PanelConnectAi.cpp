@@ -82,7 +82,10 @@ void codeBox(const std::string& text, const std::string& id, ImFont* mono) {
 } // namespace
 
 void App::drawConnectAi() {
-    if (!showConnectAi_) return;
+    if (!showConnectAi_) {
+        connectFromSetup_ = false;
+        return;
+    }
     if (!policy::mcpAllowed()) { // (a studio's policy turned AI tools off: core/ManagedPolicy.h)
         showConnectAi_ = false;
         return;
@@ -112,7 +115,8 @@ void App::drawConnectAi() {
     // The radio buttons and the switch on the button colour: an empty one must not vanish into the window (Classic).
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_Button));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
-    if (ImGui::Button((std::string(ICON_LC_ARROW_LEFT " ") + tr("Back to Connect your AI") + "##connect.back").c_str())) {
+    if (connectFromSetup_ &&
+        ImGui::Button((std::string(ICON_LC_ARROW_LEFT " ") + tr("Back to Connect your AI") + "##connect.back").c_str())) {
         showConnectAi_ = false;
         showAiSetup_ = true;
     }

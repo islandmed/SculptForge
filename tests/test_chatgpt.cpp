@@ -188,7 +188,7 @@ std::string stored(const std::string& account) {
 
 TEST(chatgpt_pkce_and_ids) {
     // RFC 7636 appendix B
-    CHECK(cg::pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1wWZ7dHKm1ifMPP6o") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+    CHECK(cg::pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
     CHECK(cg::randomToken().size() == 43);
     CHECK(cg::randomToken() != cg::randomToken());
     const std::string id = cg::newHostId();

@@ -58,7 +58,8 @@ Bytes sha256(const std::string& text) {
 }
 
 Bytes randomBytes(size_t n) {
-    std::random_device rd; // the OS's random source
+    // The OS's random source in all three standard libraries we build with (MSVC's, libstdc++ on Linux, libc++ on macOS).
+    std::random_device rd;
     Bytes out(n);
     for (uint8_t& b : out) b = uint8_t(rd() & 0xff);
     return out;
@@ -339,9 +340,10 @@ bool awaitCallback(link::Socket& listener, uint16_t port, const std::string& sta
         link::Socket client;
         if (!listener.accept(client, 200)) continue;
         std::string request, chunk;
-        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        // A browser may open a spare connection and send nothing: don't let it hold up the real one for long.
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
         while (request.size() < 16384 && request.find("\r\n\r\n") == std::string::npos && std::chrono::steady_clock::now() < until) {
-            if (!client.receiveSome(chunk, 4096, 200)) continue;
+            if (!client.receiveSome(chunk, 4096, 100)) continue;
             request += chunk;
         }
         std::string sent;

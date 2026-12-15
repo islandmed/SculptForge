@@ -129,6 +129,11 @@ void App::pollChatGptJob() {
     if (!chatGptJob_) return;
     ChatGptJob& job = *chatGptJob_;
     if (!job.done) {
+        if (job.kind == ChatGptJob::Kind::SignIn && !ai::aiEnabled()) { // AI features off: the port closes too
+            job.cancel = true;
+            chatGptJob_.reset();
+            return;
+        }
         std::lock_guard lock(job.mutex);
         if (!job.opened && !job.url.empty() && !job.cancel) {
             if (options_.uiTest.empty()) sf::dialogs::openUrl(job.url.c_str()); // (UI tests never start a browser)
@@ -181,8 +186,9 @@ void App::drawChatGptAccount() {
             if (m.slug == aiSettings_.model) shown = m.name;
         ImGui::SetNextItemWidth(-ImGui::CalcTextSize(tr("Model")).x - ImGui::GetStyle().ItemInnerSpacing.x);
         if (ImGui::BeginCombo((std::string(tr("Model")) + "##chatgpt").c_str(), shown.empty() ? tr("Automatic") : shown.c_str())) {
-            if (chatGptModels_.empty() && !busy) startChatGptModels(); // (first opening)
-            if (chatGptModels_.empty()) ImGui::TextDisabled("%s", tr("Loading models..."));
+            // Asked once per opening: a list that fails says why below instead of being asked again every frame.
+            if (ImGui::IsWindowAppearing() && chatGptModels_.empty() && !busy) startChatGptModels();
+            if (chatGptModels_.empty() && chatGptJob_) ImGui::TextDisabled("%s", tr("Loading models..."));
             for (const ai::chatgpt::Model& m : chatGptModels_)
                 if (ImGui::Selectable(m.name.c_str(), m.slug == aiSettings_.model)) {
                     aiSettings_.model = m.slug;
@@ -205,9 +211,7 @@ void App::drawChatGptAccount() {
         ImGui::TextWrapped("%s", tr("Use your ChatGPT plan: AI Brush requests count against the usage in your plan, with no "
                                     "API key. OpenAI offers this to eligible Plus and Pro plans."));
         ImGui::BeginDisabled(busy);
-        ui::PushRole(theme::Role::Primary);
-        if (ImGui::Button(tr("Continue with ChatGPT"), ImVec2(-1, 0))) startChatGptSignIn(false);
-        ui::PopRole();
+        if (ui::AccentButton(tr("Continue with ChatGPT"), ImVec2(-1, 0))) startChatGptSignIn(false);
         if (account.remembered && ImGui::Button(tr("Use a different ChatGPT account"), ImVec2(-1, 0))) startChatGptSignIn(true);
         ImGui::EndDisabled();
         hint(tr("Signs in on OpenAI's own page in your browser. SculptForge never sees your password; the sign-in is kept "
@@ -258,13 +262,16 @@ void App::drawAiSetup() {
 
     ImGui::SeparatorText(tr("AI Brush: describe a brush, AI builds it"));
     const std::string current = ai::providerId(aiSettings_);
+    bool picked = false; // a click on a provider: bring its settings into view (a small window scrolls)
     if (ImGui::BeginTable("##providers", ImGui::GetContentRegionAvail().x > 420.0f * s ? 2 : 1, ImGuiTableFlags_SizingStretchSame)) {
         for (const ai::ProviderPreset& p : ai::providerPresets()) {
             ImGui::TableNextColumn();
             const bool allowed = policy::aiProviderAllowed(p.id);
             ImGui::BeginDisabled(!allowed);
-            if (ImGui::RadioButton((std::string(tr(p.label)) + "##ai_setup." + p.id).c_str(), current == p.id) && current != p.id)
-                pickAiProvider(p.id);
+            if (ImGui::RadioButton((std::string(tr(p.label)) + "##ai_setup." + p.id).c_str(), current == p.id)) {
+                if (current != p.id) pickAiProvider(p.id);
+                picked = true;
+            }
             ImGui::EndDisabled();
             if (!allowed && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", ui::ManagedByText().c_str());
         }
@@ -274,6 +281,7 @@ void App::drawAiSetup() {
     ImGui::PushID("ai_setup_fields");
     drawAiProviderFields();
     ImGui::PopID();
+    if (picked) ImGui::SetScrollHereY(1.0f);
 
     const ai::SendTarget target = ai::brushTarget(aiSettings_);
     ImGui::Spacing();
@@ -303,6 +311,7 @@ void App::drawAiSetup() {
                 "goes to its own AI service."));
         if (ImGui::Button((std::string(ICON_LC_PLUG " ") + tr("Connect an AI tool...") + "##ai_setup.tool").c_str(), ImVec2(-1, 0))) {
             showConnectAi_ = true;
+            connectFromSetup_ = true;
             showAiSetup_ = false;
         }
     }

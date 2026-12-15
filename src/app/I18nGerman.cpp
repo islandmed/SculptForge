@@ -9070,7 +9070,7 @@ constexpr Entry kGerman[] = {
     {"AI Brush: describe a brush, AI builds it",
      "AI Brush: Pinsel beschreiben, die KI baut ihn"},
     {"Back to Connect your AI",
-     "Zurück zu „KI verbinden“"},
+     "Zurück zu \"KI verbinden\""},
     {"Cancel sign-in",
      "Anmeldung abbrechen"},
     {"Choose the AI SculptForge works with: free with no account, sign in with ChatGPT, your own API key, a model on this computer, or your own AI tool. Says what is sent and to whom.",

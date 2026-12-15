@@ -63,11 +63,20 @@ click "Sign out of ChatGPT"
 wait_idle 15
 expect "Continue with ChatGPT"
 expect_not "Sign out of ChatGPT"
+expect_no_text did not confirm
 click "Connect your AI...##brush_lab"
 expect_value ai_setup_open == 1
 shot setup-signed-out-again
 click "Close##ai_setup"
 expect_value ai_setup_open == 0
+
+# Connect an AI tool straight from Help has nothing to go back to.
+click "Help##palette.help"
+click "Connect an AI tool...##help.connect_ai"
+expect_value connect_ai_open == 1
+expect_not "Back to Connect your AI##connect.back"
+run ai_features on=false
+run ai_features on=true
 
 # AI off: closed, and Help no longer offers it.
 click "Help##palette.help"
@@ -83,7 +92,7 @@ run ai_features on=true
 ui_scale 200
 run ui_look look=forge layout=sculptforge custom=true accent="#c2560a" panel="#eeeeee" text="#161616"
 run ui_chatgpt state=signed_out
-click "Help##palette.help"
+click "Help##menu.help"
 click "Connect your AI...##help.ai_setup"
 click "ChatGPT (your plan)##ai_setup.chatgpt"
 expect "Continue with ChatGPT"

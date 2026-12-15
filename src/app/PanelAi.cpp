@@ -42,12 +42,14 @@ void App::registerPolicyTestCommand() {
     // The iPad's and Android's state (no HTTP transport, ai/Http.h): AI and Community brushes hidden (tests/ui/ai_no_transport.sfui).
     commands_.add({"ui_no_http", "UI tests: act as a build with no HTTP transport (the iPad and Android apps).", {},
                    [this](Document&, const Args&) -> CommandResult {
+                       // Turning AI off removes commands, which moves this one (and its captured `this`): keep a copy.
+                       App* const app = this;
                        ai::setHttpTransportMissingForTests(true);
-                       applyAiFeatures(false, false);
-                       actions_.removePrefix("ui.brush_gallery");
-                       actions_.removePrefix("prefs.ai_");
-                       actions_.removePrefix("ai.live_disconnect");
-                       showBrushGallery_ = false;
+                       app->applyAiFeatures(false, false);
+                       app->actions_.removePrefix("ui.brush_gallery");
+                       app->actions_.removePrefix("prefs.ai_");
+                       app->actions_.removePrefix("ai.live_disconnect");
+                       app->showBrushGallery_ = false;
                        return {true, ai::kAiUnavailable};
                    }});
     // An on-screen keyboard over the window's bottom, as iPadOS reports one (tests/ui/brush_lab_touch_keyboard.sfui).
@@ -92,14 +94,17 @@ void App::registerPolicyTestCommand() {
                    [this](Document&, const Args& a) -> CommandResult {
                        const std::string state = argString(a, "state");
                        ai::chatgpt::Transport fake;
-                       fake.get = [](const std::string&, const std::vector<std::string>&) {
+                       fake.get = [](const std::string& url, const std::vector<std::string>&) {
                            ai::HttpResponse r;
                            r.status = 200;
-                           r.body = R"({"models":[{"slug":"test-model","display_name":"Test model","visibility":"list"}]})";
+                           r.body = url == ai::chatgpt::kDiscoveryUrl
+                                        ? R"({"issuer":"https://auth.openai.com","revocation_endpoint":"https://auth.openai.com/revoke"})"
+                                        : R"({"models":[{"slug":"test-model","display_name":"Test model","visibility":"list"}]})";
                            return r;
                        };
-                       fake.post = [limit = state == "limit"](const std::string&, const std::vector<std::string>&,
-                                                               const std::string&) {
+                       fake.post = [atLimit = state == "limit"](const std::string& url, const std::vector<std::string>&,
+                                                                 const std::string&) {
+                           const bool limit = atLimit && url == ai::chatgpt::kResponsesUrl;
                            ai::HttpResponse r;
                            r.status = limit ? 429 : 200;
                            r.body = limit ? R"({"error":{"code":"subscription_sharing_usage_limit_exceeded"}})"

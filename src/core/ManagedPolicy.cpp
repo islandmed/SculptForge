@@ -135,7 +135,7 @@ const std::vector<std::string>& mcpCategoryNames() {
 const std::vector<std::string>& aiProviderIds() {
     static const std::vector<std::string> ids = {
         // Brush Lab (ai/Providers.h)
-        "free", "anthropic", "openai", "ollama", "lmstudio", "vllm", "llamacpp", "litellm", "openrouter", "openai-compatible",
+        "free", "anthropic", "chatgpt", "openai", "ollama", "lmstudio", "vllm", "llamacpp", "litellm", "openrouter", "openai-compatible",
         // Generate 3D (ai/ImageTo3DService.h)
         "huggingface", "fal", "meshy", "hyper3d", "tripo", "comfyui", "command"};
     return ids;

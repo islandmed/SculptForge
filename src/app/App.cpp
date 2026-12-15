@@ -5293,7 +5293,7 @@ void App::drawAiProviderFields() {
         ImGui::TextWrapped("%s", tr(policy::current().ai == policy::Lock::Off ? why : std::string("Your studio doesn't allow this provider: pick another")).c_str());
         ImGui::PopStyleColor();
     }
-    if (chosen) {
+    if (chosen && aiSettings_.provider != P::ChatGpt) { // (its account box says it)
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("%s", tr(chosen->note));
         ImGui::PopStyleColor();
