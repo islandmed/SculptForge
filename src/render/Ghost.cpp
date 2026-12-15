@@ -98,7 +98,7 @@ glm::vec3 ghostMove(const GhostStroke& g, glm::vec3 x, const glm::vec3& n) {
             break;
         }
         case GhostKind::Crease:
-            x += an * (-sign * s * r * 0.05f * f * f) + onPlane(d.center - x, an) * (0.25f * s * f);
+            x += an * (-sign * s * r * 0.05f * creaseDepth(f)) + onPlane(d.center - x, an) * (0.25f * s * f);
             break;
         case GhostKind::Pinch: x += onPlane(d.center - x, an) * (sign * 0.2f * s * f); break;
         case GhostKind::SharpCrease:

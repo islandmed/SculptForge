@@ -172,11 +172,11 @@ vec3 ghostMove(vec3 x, vec3 n, int first, int end, inout vec3 g, inout float lap
             x -= an * (h * m * f);
             lap -= cn * m * (2.0 * F.y * dot(radial, dh) + f * cn * lap + h * radialLap);
             g -= cn * m * (f * dh + h * F.y * radial);
-        } else if (kind == 6) { // Crease: a valley of f^2, the sides pinched in
+        } else if (kind == 6) { // Crease: a valley of 0.85 (f + f^2) / 2 (creaseDepth), the sides pinched in
             float a = -sgn * s * r * 0.05;
-            x += an * (a * f * f) + onPlane(c - x, an) * (0.25 * s * f);
-            g += radial * (cn * a * 2.0 * f * F.y);
-            lap += cn * a * (2.0 * (F.y * F.y + f * F.z) + 2.0 * f * F.y * inv);
+            x += an * (a * 0.85 * f * (0.5 + 0.5 * f)) + onPlane(c - x, an) * (0.25 * s * f);
+            g += radial * (cn * a * 0.85 * (0.5 + f) * F.y);
+            lap += cn * a * 0.85 * (F.y * F.y + (0.5 + f) * (F.z + F.y * inv));
         } else if (kind == 7) { // Pinch: sideways only
             x += onPlane(c - x, an) * (sgn * 0.2 * s * f);
         } else if (kind == 8) { // Sharp Crease: f^4, the sides pinched in

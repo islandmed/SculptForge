@@ -843,7 +843,7 @@ void MicroStroke::dab(Mesh& m, const BVH& bvh, BrushType type, const glm::vec3& 
                     }
                     // (the pulls of the mesh brushes, core/SculptKernel.h)
                     case BrushType::Pinch: delta = pinch(sign * 0.2f * s * f, false); break;
-                    case BrushType::Crease: delta = -sign * s * r * 0.05f * f * f + pinch(0.25f * s * f, false); break;
+                    case BrushType::Crease: delta = -sign * s * r * 0.05f * creaseDepth(f) + pinch(0.25f * s * f, false); break;
                     case BrushType::SharpCrease:
                         delta = -sign * s * r * 0.08f * f * f * f * f + pinch(0.3f * s * f, true);
                         break;
