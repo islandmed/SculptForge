@@ -5264,8 +5264,6 @@ void App::drawAiSettings() {
         ImGui::EndCombo();
     }
     drawAiProviderFields();
-    if (ImGui::Button((std::string(ICON_LC_PLUG " ") + tr("Connect your AI...") + "##brush_lab").c_str(), ImVec2(-1, 0)))
-        showAiSetup_ = true;
 }
 
 // Only the brush provider changes; the image-to-3D settings stay.
@@ -5528,7 +5526,12 @@ void App::drawBrushLab() {
     if (BrushRecipe* recipe = doc_.activeBrush >= 0 ? &doc_.brushes[doc_.activeBrush] : nullptr) {
         if (ImGui::CollapsingHeader(("Recipe: " + recipe->name + "###recipe").c_str())) drawRecipeEditor(*recipe);
     }
-    if (ImGui::CollapsingHeader(tr("AI provider"))) drawAiSettings();
+    if (ImGui::CollapsingHeader(tr("AI provider"))) {
+        drawAiSettings();
+        // (Brush Lab only: Preferences > AI, which shows the same settings, has its own button above them.)
+        if (ImGui::Button((std::string(ICON_LC_SPARKLES " ") + tr("Connect your AI...") + "##brush_lab").c_str(), ImVec2(-1, 0)))
+            showAiSetup_ = true;
+    }
     ImGui::End();
     if (!pendingRename_.empty()) {
         runCommand("brush_rename", {{"to", pendingRename_}});
