@@ -1,0 +1,71 @@
+# Pose all Parts, the Gizmo during the pose (member report by _wacom): it stays where it was put while the mask changes and
+# the Pose Mesh is sculpted, and comes back with undo. It used to fall back to the world origin (nothing unmasked) or to the
+# new mask's centre, so the member had to place and turn it again after every mask step.
+run new_sphere subdivisions=6 ; part_rename to=Arm ; transform scale=3,0.6,0.6 masked=false pivot=origin
+run part_append type=sphere ; part_rename to=Hand ; transform scale=0.3 pivot=origin translate=2.6,0,0
+run part_select index=0
+key f
+# The Pose Mesh size is a labelled slider right above the button (Triangle count, 300000 by default).
+expect "Parts/##pose_triangles"
+shot size-field
+click "Parts/Pose all Parts"
+expect_value parts == 3
+run mask_rect x0=-1 x1=0 y0=-1 y1=1
+key w
+expect_value gizmo_mode == 1
+
+# Put the Gizmo on the hand end (Alt+drag moves only the Gizmo).
+hold alt
+gizmo_drag move_x 80 0
+hold none
+expect_value pivot_placed == 1
+expect_value pivot_x > 0.3
+remember pivot_x px
+remember pivot_y py
+remember pivot_z pz
+shot placed
+
+# A new mask: the Gizmo stays.
+run mask_invert
+expect_value pivot_x == $px
+expect_value pivot_y == $py
+expect_value pivot_z == $pz
+# Nothing left unmasked: it used to jump to the origin.
+run mask_all
+wait 0.2
+expect_value pivot_x == $px
+expect_value pivot_y == $py
+expect_value pivot_z == $pz
+run mask_clear
+wait 0.2
+expect_value pivot_x == $px
+expect_value pivot_z == $pz
+run mask_rect x0=0 x1=1 y0=-1 y1=1
+wait 0.2
+expect_value pivot_x == $px
+shot after-mask
+
+# A stroke on the Pose Mesh: the Gizmo stays.
+run stroke points="0.2,0.0,1 0.6,0.0,1" view=0,0,-1 radius=0.15
+wait 0.2
+expect_value pivot_x == $px
+expect_value pivot_y == $py
+expect_value pivot_z == $pz
+shot after-stroke
+
+# Undo and redo keep it sane (the stroke and the masks are undo steps).
+key ctrl+z
+key ctrl+z
+wait 0.2
+expect_value pivot_x == $px
+key ctrl+shift+z
+wait 0.2
+expect_value pivot_x == $px
+
+# Outside a pose session nothing changed: a new mask makes the Gizmo follow the masked part again.
+click "Parts/Cancel Pose"
+expect_value parts == 2
+run mask_clear
+run mask_rect x0=-1 x1=0 y0=-1 y1=1
+wait 0.2
+expect_value pivot_placed == 0

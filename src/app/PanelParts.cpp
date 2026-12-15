@@ -900,7 +900,16 @@ void App::drawPartsContents() {
         if (ImGui::Button(tr("Cancel Pose"), ImVec2(half, 0))) runCommand("figure_pose_cancel");
     } else {
         ImGui::BeginDisabled(visibleCount < 1);
-        if (ImGui::Button(tr("Pose all Parts"), ImVec2(-1, 0))) runCommand("figure_pose_begin");
+        // The Pose Mesh's size (figure_pose_begin triangles=N): fewer is lighter to pose, more keeps small Parts' detail.
+        poseTriangles_ = std::clamp(poseTriangles_, int(kFigurePoseMinTriangles), int(kFigurePoseMaxTriangles));
+        {
+            const std::string fmt = std::string(tr("Triangle count")) + ": %d";
+            ImGui::SetNextItemWidth(-1);
+            tray::SliderInt("##pose_triangles", &poseTriangles_, int(kFigurePoseMinTriangles), int(kFigurePoseMaxTriangles), fmt.c_str(),
+                            ImGuiSliderFlags_Logarithmic);
+        }
+        if (ImGui::Button(tr("Pose all Parts"), ImVec2(-1, 0)))
+            runCommand("figure_pose_begin", {{"triangles", double(poseTriangles_)}});
         ui::PinControl("Pose all Parts");
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
