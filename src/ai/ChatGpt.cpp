@@ -9,6 +9,7 @@
 #include "link/Socket.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
@@ -358,11 +359,14 @@ bool awaitCallback(link::Socket& listener, uint16_t port, const std::string& sta
 
 } // namespace
 
+// Set by the test hooks (setTransportForTests): tests keep covering the sign-in while it is switched off.
+std::atomic<bool> gInTests{false};
+
 bool offered() {
 #if defined(SF_IOS) || defined(__ANDROID__)
     return false;
 #else
-    return kOffered;
+    return kOffered || gInTests;
 #endif
 }
 
@@ -807,6 +811,7 @@ Reply complete(const std::string& model, const std::string& instructions, const 
 }
 
 void setTransportForTests(Transport t) {
+    gInTests = true;
     std::lock_guard use(gUseMutex);
     std::lock_guard lock(gMutex);
     gTransport = std::move(t);

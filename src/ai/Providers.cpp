@@ -43,13 +43,14 @@ constexpr ProviderPreset kPresets[] = {
 } // namespace
 
 std::span<const ProviderPreset> providerPresets() {
-    static const std::vector<ProviderPreset> presets = [] {
+    static const std::vector<ProviderPreset> all(std::begin(kPresets), std::end(kPresets));
+    static const std::vector<ProviderPreset> withoutChatGpt = [] {
         std::vector<ProviderPreset> out;
         for (const ProviderPreset& p : kPresets)
-            if (p.kind != P::ChatGpt || chatgpt::offered()) out.push_back(p);
+            if (p.kind != P::ChatGpt) out.push_back(p);
         return out;
     }();
-    return presets;
+    return chatgpt::offered() ? all : withoutChatGpt;
 }
 
 const ProviderPreset* findProviderPreset(std::string_view id) {
