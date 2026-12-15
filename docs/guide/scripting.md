@@ -12,6 +12,22 @@ inside the app, from script files, from the `sculptforge-cli` tool on a build fa
 agents through the Model Context Protocol (MCP). This chapter explains the script language, the console, both
 command-line programs, the Python module and connecting AI tools.
 
+## Use your own AI today
+
+On Windows, macOS and Linux, open **Help > Connect an AI tool...** in SculptForge, pick your tool and copy the command
+it shows. SculptForge asks you before the AI touches your window.
+
+| Your AI | How | What it costs |
+|---|---|---|
+| Claude | Claude Desktop or Claude Code | your Claude plan |
+| ChatGPT | Codex CLI (the ChatGPT app can't connect) | a paid ChatGPT plan |
+| Google | Antigravity CLI | **free with a Google account**; Google AI Pro and Ultra work too |
+| Grok | Grok Build (the Grok app can't connect) | your xAI account, or an xAI API key |
+| An API key: Claude, OpenAI, Gemini, xAI | [your own script](#your-own-agent) | the provider bills the use |
+| No key at all | [Brush Lab](brush-lab.md)'s free model or a local one, for brushes; Hugging Face for [Generate 3D](generate-3d.md) | free; Hugging Face has a daily limit |
+
+The steps: [Connect an AI tool](#connect-an-ai-tool). Plans and commands for each: [I have a subscription](#i-have-a-subscription).
+
 ## The script language
 
 A script is a list of statements. Each statement is a command name followed by `name=value` parameters:
