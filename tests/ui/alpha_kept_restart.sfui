@@ -17,11 +17,17 @@ wait 0.1
 expect_value alpha_index == -1
 expect_value brush_settings_saved == 1
 expect_status keeps it for next time
+shot picked
 
 # A restart: the picture is back.
 restart_brushes
 wait 0.1
 expect_value alpha_index == -1
+click "Alpha##palette.alpha"
+wait 0.2
+expect_text Grit
+shot after_restart
+key escape
 
 # Another alpha replaces the kept one for the next start too.
 run brush_set_alpha name=square

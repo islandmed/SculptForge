@@ -2404,6 +2404,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(brush_alpha_thumbnail_2880 brush_alpha_thumbnail --size 2880x1800)
     sculptforge_ui_test(brush_thumb_stable_1440 brush_thumb_stable --size 1440x900)
     sculptforge_ui_test(brush_thumb_stable_2880 brush_thumb_stable --size 2880x1800)
+    # A picture alpha is kept for the next start without Save Brush Settings (tests/ui/alpha_kept_restart.sfui).
+    sculptforge_ui_test(alpha_kept_restart_1440 alpha_kept_restart --size 1440x900)
+    sculptforge_ui_test(alpha_kept_restart_2880 alpha_kept_restart --size 2880x1800)
     # A custom brush that took over the alpha on keeps the clay ball as its tile (tests/ui/brush_thumb_inherited_alpha.sfui).
     sculptforge_ui_test(brush_thumb_inherited_alpha_1440 brush_thumb_inherited_alpha --size 1440x900)
     sculptforge_ui_test(brush_thumb_inherited_alpha_2880 brush_thumb_inherited_alpha --size 2880x1800)

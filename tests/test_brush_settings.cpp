@@ -446,7 +446,7 @@ TEST(brush_settings_inherited_alpha_thumbnail_invariant) {
 
 // A picture alpha picked for a brush is kept for the next start at once (no Save Brush Settings), and only the alpha goes
 // into the saved entry: the unsaved size and intensity of the live brush do not.
-TEST(brush_settings_picture_alpha_is_kept_by_itself) {
+TEST(brush_settings_invariant_picture_alpha_is_kept_by_itself) {
     BrushSettingsStore store;
     const std::string clay = brushSettingsKey("Clay");
     BrushToolSettings live;
