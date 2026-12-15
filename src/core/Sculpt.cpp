@@ -1580,6 +1580,7 @@ constexpr size_t kSmoothCells = size_t(5) << 19; // (2.6M cells at most, 8 float
 // millions of triangles: the ring step would move next to nothing, so blending it in could only weaken Smooth).
 constexpr float kSmoothRingFull = 4.0f, kSmoothRingNone = 8.0f;
 constexpr size_t kSmoothFoldMax = 40000; // (a fold's walls: the most vertices of a dab it relaxes; more is rough ground)
+constexpr size_t kSmoothFoldMaxTris = 12000000; // (a fold's walls: past this a model is a scan or a streamed core: the Part-wide thin check would read all of it)
 constexpr int kSmoothFoldIters = 48;     // (a fold's walls: the most steps of the mesh's own smoothing taken in one dab)
 constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
 constexpr float kSmoothAlike = 0.25f;    // (thin Parts: the share of them that must survive facing each other's normals)
@@ -2630,6 +2631,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
     // of millions of triangles it is not worked out for a dab that has no fold.
     const bool partThin = ringGate > 0.0f && thinness(mesh) * strokeDiagonal_ < kSmoothThinWall * c;
     const bool thin = partThin;
+    const bool foldOk = ringGate > 0.0f || mesh.triangles.size() <= kSmoothFoldMaxTris;
 
     // One step: where each point's centre of its neighbours is, as an offset along its normal, in D (from the points P).
     const auto step = [&](const std::vector<glm::vec3>& P, std::vector<glm::vec3>& D) {
@@ -2766,7 +2768,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                     }
                 }
                 if (!(count > 1e-12f)) {
-                    if (smoothFold && !partThin) { // (a fold's walls face each other inside the grid's cells; relaxed below if the Part is solid)
+                    if (smoothFold && !partThin && foldOk) { // (a fold's walls face each other inside the grid's cells; relaxed below if the Part is solid)
                         smoothFold_[i] = 1;
                         D[i] = glm::vec3(0.0f);
                         continue;
