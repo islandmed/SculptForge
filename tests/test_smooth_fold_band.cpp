@@ -15,6 +15,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <map>
 
 using namespace sf;
@@ -138,6 +140,22 @@ Measure measure(const Mesh& m) {
     return r;
 }
 
+// The zone round the fold as an OBJ (for looking at it in the app: SF_FOLD_DUMP=<folder>).
+void dumpZone(const Mesh& m, const std::string& path) {
+    std::vector<int> id(m.vertexCount(), -1);
+    std::vector<uint32_t> keep;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        const glm::vec3 p = m.positions[v];
+        if (std::abs(p.x) < 0.2f && std::abs(p.z) < 0.4f && p.y > -0.2f) id[v] = int(keep.size()), keep.push_back(v);
+    }
+    std::FILE* f = std::fopen(path.c_str(), "w");
+    if (!f) return;
+    for (uint32_t v : keep) std::fprintf(f, "v %.6f %.6f %.6f\n", m.positions[v].x, m.positions[v].y, m.positions[v].z);
+    for (const glm::uvec3& t : m.triangles)
+        if (id[t.x] >= 0 && id[t.y] >= 0 && id[t.z] >= 0) std::fprintf(f, "f %d %d %d\n", id[t.x] + 1, id[t.y] + 1, id[t.z] + 1);
+    std::fclose(f);
+}
+
 Measure smoothAlong(Document& d, float strength, int passes) {
     Symmetry sym{false, false, false};
     for (int pass = 0; pass < passes; ++pass) {
@@ -186,5 +204,21 @@ TEST(smooth_invariant_fold_in_a_fine_band_comes_down_like_the_plain_mesh) {
             CHECK(b1.depth < 1.4f * p1.depth); // (as far on the banded one)
             CHECK(b1.sharpest < p1.sharpest + 8.0f);
         }
+    }
+}
+
+// Not a check: with SF_FOLD_DUMP=<folder> writes the slit's start, and its state after the strokes without and with the fold step.
+TEST(smooth_fold_dump_for_the_shots) {
+    const char* dir = std::getenv("SF_FOLD_DUMP");
+    if (!dir) return;
+    gWidth = 0.004f, gDepth = 0.05f;
+    for (int fold = 0; fold < 3; ++fold) {
+        Document d = makeDoc(foldedSheet(360, 0.0f));
+        addBand(d, glm::distance(d.mesh.positions[0], d.mesh.positions[1]) / 3.0f);
+        if (fold > 0) {
+            d.sculptor.smoothFold = fold == 2;
+            smoothAlong(d, 0.99f, 3);
+        }
+        dumpZone(d.mesh, std::string(dir) + (fold == 0 ? "/start.obj" : fold == 1 ? "/nofix.obj" : "/fix.obj"));
     }
 }
