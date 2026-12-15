@@ -522,6 +522,7 @@ void App::shutdown() {
     shutdownRenderBridge(); // the still's texture
     shutdownStillRender();  // the Still Render's preview and shadow maps
     clearPartThumbnails();
+    clearSilhouette();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();

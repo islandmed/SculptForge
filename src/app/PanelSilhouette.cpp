@@ -23,7 +23,7 @@ namespace sf {
 
 namespace {
 
-constexpr int kMinSide = 64, kMaxSide = 512, kQuantum = 32;
+constexpr int kMinSide = 8, kMaxSide = 512;
 constexpr double kMinInterval = 1.0 / 30.0;   // a turning view re-renders at most this often
 constexpr ImU32 kLight = IM_COL32(236, 236, 232, 255), kDark = IM_COL32(24, 24, 28, 255);
 
@@ -58,15 +58,12 @@ void App::updateSilhouette() {
         redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, now + 0.25) : now + 0.25; // (come back once it has settled)
         return;
     }
-    const AABB scene = sceneBounds();
     const Camera view = silhouetteView();
     const int w = silhouetteWantW_, h = silhouetteWantH_;
-    const Camera cam = silhouetteCamera(view, scene, float(w) / float(h));
-
+    // (no bounds in the key: they walk every vertex, and only a change of shape, which the revision has, moves them)
     uint64_t key = renderer_.shapeRevision(); // (what is on screen changed shape: any upload, Part, copy or place)
-    for (float f : {cam.yaw, cam.pitch, cam.roll, cam.fovY, cam.distance, cam.target.x, cam.target.y, cam.target.z})
-        key = mix(key, bits(f));
-    key = mix(key, uint64_t(cam.ortho) + 2 * uint64_t(w) + 4099 * uint64_t(h));
+    for (float f : {view.yaw, view.pitch, view.roll, view.fovY}) key = mix(key, bits(f));
+    key = mix(key, uint64_t(view.ortho) + 2 * uint64_t(w) + 4099 * uint64_t(h));
     if (silhouetteTex_ && key == silhouetteKey_) return;
     if (silhouetteTex_ && now - silhouetteAt_ < kMinInterval) {
         redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, silhouetteAt_ + kMinInterval) : silhouetteAt_ + kMinInterval;
@@ -74,6 +71,8 @@ void App::updateSilhouette() {
     }
     silhouetteAt_ = now;
     silhouetteKey_ = key;
+    const AABB scene = sceneBounds();
+    const Camera cam = silhouetteCamera(view, scene, float(w) / float(h));
 
     std::vector<uint8_t> rgba;
     std::string error;
@@ -151,14 +150,15 @@ void App::drawSilhouette() {
     if (silhouetteTex_)
         dl->AddImage(ImTextureID(uintptr_t(silhouetteTex_)), at, end, ImVec2(silhouetteFlip_ ? 1.0f : 0.0f, 0), ImVec2(silhouetteFlip_ ? 0.0f : 1.0f, 1),
                      silhouetteInvert_ ? kLight : kDark);
-    // The size the next render should have: this window's content in framebuffer pixels, kept to a quantum so a
-    // resize doesn't render every frame, and to 512 px a side.
+    // The size the next render should have: the picture's own in framebuffer pixels (so it is never stretched), at
+    // most 512 px a side.
     const ImVec2 fb = ImGui::GetIO().DisplayFramebufferScale;
-    auto side = [](float px) { return std::clamp(int(px / kQuantum + 0.5f) * kQuantum, kMinSide, kMaxSide); };
     const float longest = std::max((end.x - at.x) * fb.x, (end.y - at.y) * fb.y);
     const float shrink = longest > kMaxSide ? kMaxSide / longest : 1.0f;
-    silhouetteWantW_ = side((end.x - at.x) * fb.x * shrink);
-    silhouetteWantH_ = side((end.y - at.y) * fb.y * shrink);
+    auto side = [shrink](float px) { return std::clamp(int(px * shrink + 0.5f), kMinSide, kMaxSide); };
+    silhouetteWantW_ = side((end.x - at.x) * fb.x);
+    silhouetteWantH_ = side((end.y - at.y) * fb.y);
+    if (silhouetteWantW_ != silhouetteW_ || silhouetteWantH_ != silhouetteH_) redrawIn(0.0); // (rendered next frame)
     ImGui::End();
 }
 
