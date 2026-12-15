@@ -17,9 +17,18 @@ using namespace sf;
 
 namespace {
 
-double strokeMs(bool fold) {
+// `rough`: every vertex off the surface by up to 1.5 edges (a scan's grain and hair: the cells' normals cancel in many places, the
+// case where the fold step must not turn into work on ground that is no fold).
+double strokeMs(bool fold, bool rough) {
     Mesh m = makeIcosphere(7);
     m.recomputeAllNormals();
+    if (rough) {
+        uint32_t seed = 12345;
+        const auto rnd = [&] { seed = seed * 1664525u + 1013904223u; return float(seed >> 8) / float(1u << 24) * 2.0f - 1.0f; };
+        const float edge = 0.0087f;
+        for (size_t v = 0; v < m.vertexCount(); ++v) m.positions[v] *= 1.0f + 1.5f * edge * rnd();
+        m.recomputeAllNormals();
+    }
     Document d;
     d.replaceMeshUndoable(std::move(m), "Sculpt", true);
     d.mesh.recomputeAllNormals();
@@ -42,11 +51,14 @@ double strokeMs(bool fold) {
 } // namespace
 
 TEST(nightly_smooth_fold_speed_dense_sphere_costs_the_same_with_the_fold_step) {
-    double on = 1e30, off = 1e30;
-    for (int round = 0; round < 5; ++round) { // (interleaved, best of five: the machine's noise cancels)
-        off = std::min(off, strokeMs(false));
-        on = std::min(on, strokeMs(true));
+    for (bool rough : {false, true}) {
+        double on = 1e30, off = 1e30;
+        for (int round = 0; round < 5; ++round) { // (interleaved, best of five: the machine's noise cancels)
+            off = std::min(off, strokeMs(false, rough));
+            on = std::min(on, strokeMs(true, rough));
+        }
+        std::printf("61 dabs on 163k triangles, %s: fold step off %.1f ms, on %.1f ms (%.1f%%)\n", rough ? "rough" : "smooth", off, on,
+                    100.0 * (on / off - 1.0));
+        CHECK(on < off * 1.10 + 2.0);
     }
-    std::printf("61 dabs on 163k triangles: fold step off %.1f ms, on %.1f ms (%.1f%%)\n", off, on, 100.0 * (on / off - 1.0));
-    CHECK(on < off * 1.10 + 2.0);
 }
