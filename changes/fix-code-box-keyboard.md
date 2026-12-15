@@ -1,5 +1,4 @@
 ---
-highlight: none
 tour: none (a fix, no slide)
 fixed: Phones and tablets: on the membership screen the on-screen keyboard no longer covers the member-code box. The screen
   stays above the keyboard, a **Paste** button sits by the box, and a code copied with the words around it is taken.
