@@ -106,11 +106,13 @@ def plan(matrix, run, tree):
     return kept, skipped
 
 
-def main():
+def main(now=None):
+    # `now`: the self-test's fixed clock (its fake runs are dated against it); the workflow passes nothing and the real clock is read.
+    now = now or datetime.now(timezone.utc)
     repo, matrix = os.environ["REPO"], json.loads(os.environ["MATRIX"])
     tree = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], capture_output=True, text=True, check=True).stdout.strip()
     try:
-        run, why = find(repo, tree, datetime.now(timezone.utc))
+        run, why = find(repo, tree, now)
     except Exception as e:  # noqa: BLE001 (a lookup that fails is no evidence: everything runs)
         run, why = None, f"lookup failed: {e}"
     kept, skipped = plan(matrix, run, tree)
@@ -228,7 +230,7 @@ def self_test():
             buf = io.StringIO()
             gh_api = fake([run(tree_id=tr)], {1: result()})
             with contextlib.redirect_stdout(buf):
-                assert main() == 0
+                assert main(now) == 0
             text = open(out).read()
             assert "reused T0 1 for tree " + tr + ": shards Linux x86_64 (1/2), Linux x86_64 (2/2) skipped" in buf.getvalue(), buf.getvalue()
             assert "t0_run=1" in text and '"key":"linux-x86_64"' not in text and '"key":"windows"' in text, text
@@ -236,14 +238,35 @@ def self_test():
             buf = io.StringIO()
             gh_api = fake([run(tree_id=other)], {1: result()})   # the commit's tree is not the T0's
             with contextlib.redirect_stdout(buf):
-                assert main() == 0
+                assert main(now) == 0
             text = open(out).read()
             assert "no T0 reused" in buf.getvalue() and "t0_run=\n" in text and text.count('"key":"linux-x86_64"') == 2, text
             os.remove(out)
             gh_api = boom
             with contextlib.redirect_stdout(io.StringIO()):
-                assert main() == 0
+                assert main(now) == 0
             assert open(out).read().count('"key":"linux-x86_64"') == 2, "a lookup that fails runs everything"
+            os.remove(out)
+            # The self-test's dates are fixed, so it must not depend on today's date (12-15: it went red three days after it was written):
+            # main(now) with the clock moved weeks on still reads only the `now` it is given, and a main() with no clock reads the real one.
+            real = globals()["datetime"]
+
+            class Later(real):
+                @classmethod
+                def now(cls, tz=None):
+                    return now + timedelta(days=30)
+            globals()["datetime"] = Later
+            try:
+                gh_api = fake([run(tree_id=tr)], {1: result()})
+                with contextlib.redirect_stdout(buf := io.StringIO()):
+                    assert main(now) == 0
+                assert "reused T0 1 for tree " in buf.getvalue(), "the self-test depends on the real clock: " + buf.getvalue()
+                os.remove(out)
+                with contextlib.redirect_stdout(buf := io.StringIO()):
+                    assert main() == 0  # (the workflow: no `now`; 30 days later the run is past MAX_AGE_H)
+                assert "no T0 reused" in buf.getvalue(), buf.getvalue()
+            finally:
+                globals()["datetime"] = real
         finally:
             os.chdir(cwd)
             gh_api = saved
