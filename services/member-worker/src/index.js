@@ -2,9 +2,10 @@
 //
 //   POST /v1/token  {"code","install_hash","app_version","device_key","device_name","ts","sig"}  (JSON, 1 KB max)
 //        -> 200 text/plain: a signed member token (src/token.js), a grant or a refusal, for that install;
-//           409 {"devices":[{id,name,last_seen}]}: the membership has 3 devices, sign one out first
+//           409 {"devices":[{id,name,last_seen}]}: the membership is at the device limit (MAX_DEVICES, 3 by default), sign
+//           one out first
 //   POST /v1/devices/remove  the same fields + "remove" (a device id from the 409): signs that device out
-//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): 4th-device attempts per customer, last 7 days
+//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): attempts past the device limit and sign-outs per customer, 7 days
 //   POST /v1/enrol  {"payload","sig"}  (the onboarding tool registers a member's code: a signed, fresh, one-time request)
 //        -> 200 {"ok":true}
 //   POST /v1/apk    form field "code"  (the members page of the website)
@@ -19,13 +20,13 @@ import * as token from "./token.js";
 
 export const MAX_BODY = 1024;
 export const MIN_TOKEN_MS = 600;          // every /v1/token answer takes at least this long (same timing for every refusal)
-export const MAX_INSTALLS = 3;            // devices per membership; a 4th gets the list to sign one out (409), nobody is evicted
+export const MAX_INSTALLS = 3;            // the device limit when MAX_DEVICES (wrangler.toml) is missing or bad
 export const MAX_REMOVED = 32;            // signed-out devices remembered per code (they get the refusal)
 export const MAX_REPLACED = 8;            // replaced codes remembered per member (they get the refusal with the member's id)
 export const REPLACED_KEEP_S = 30 * 86400; // ...this long: every pass made with one has run out after 14 days
 export const CHARGE_SLACK_S = 300;        // a period's first charge may be stamped this far before the period starts
 export const TS_SKEW_S = 600;             // a device's signed request time may be this far off
-export const OVER_LIMIT_KEEP_S = 8 * 86400; // per-day counts (4th-device attempts, sign-outs), for the weekly private report
+export const OVER_LIMIT_KEEP_S = 8 * 86400; // per-day counts (over the device limit, sign-outs), for the weekly private report
 export const ENROL_SKEW_S = 300;
 export const NONCE_TTL_S = 900;          // (longer than the whole +-ENROL_SKEW_S window)
 export const LIMITS = {
@@ -78,6 +79,13 @@ async function deviceSigned(keyB64, sigB64, route, install, ts) {
     } catch {
         return false;
     }
+}
+
+// The device limit per membership: MAX_DEVICES, an integer 1-10 (MAX_INSTALLS when missing or anything else). A new device
+// at or over it gets the list to sign one out (409); devices already signed in all stay, also above a lowered limit.
+export function deviceLimit(env) {
+    const v = String(env.MAX_DEVICES);
+    return /^([1-9]|10)$/.test(v) ? Number(v) : MAX_INSTALLS;
 }
 
 // A member code as typed: case, spaces and dashes ignored, Crockford's O/I/L read as 0/1/1. 26 characters (128 bits).
@@ -337,8 +345,8 @@ export class Issuer {
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
-        } else if (rec.installs.length >= MAX_INSTALLS) {
-            // A 4th device: nobody is signed out, the member picks one (409, unsigned: it can only show a list, never lock).
+        } else if (rec.installs.length >= deviceLimit(this.env)) {
+            // A new device past the device limit (MAX_DEVICES, 3 by default): nobody is signed out, the member picks one (409, unsigned: it can only show a list, never lock).
             await this.bump("o:", rec.cus);
             await this.count("full");
             const devices = rec.installs.map((i) => ({ id: i.h.slice(0, 12), name: i.n || "", last_seen: i.t - (i.t % 86400) }));
@@ -386,8 +394,8 @@ export class Issuer {
         return text(200, '{"ok":true}', { "Content-Type": "application/json" });
     }
 
-    // The weekly private report (the onboarding tool's abuse-report.py): per customer, 4th-device attempts and sign-outs in
-    // the last 7 days. Signed like an enrol (op "report"); counts only, flags only.
+    // The weekly private report (the onboarding tool's abuse-report.py): per customer, attempts past the device limit and
+    // sign-outs in the last 7 days. Signed like an enrol (op "report"); counts only, flags only.
     async reportRoute(request) {
         const p = await this.signedOp(request, ["report"]);
         if (p instanceof Response) return p;

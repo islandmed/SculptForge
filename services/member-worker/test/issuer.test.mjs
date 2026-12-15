@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import * as token from "../src/token.js";
-import { normalizeCode, sha256Hex, MIN_TOKEN_MS, MAX_INSTALLS, MAX_REPLACED, REPLACED_KEEP_S, derToRaw } from "../src/index.js";
+import { normalizeCode, sha256Hex, MIN_TOKEN_MS, MAX_INSTALLS, MAX_REPLACED, REPLACED_KEEP_S, deviceLimit, derToRaw } from "../src/index.js";
 import { fakeEnv, enrolBody, device, opBody } from "./fake-env.mjs";
 
 const DAY = 86400;
@@ -502,4 +502,42 @@ test("a later charge doesn't hide a refund or dispute in the current period; an 
         }
         assert.ok(env.calls.some((c) => c.url.includes("/v1/charges?") && c.url.endsWith("limit=10")));
     }
+});
+
+test("a lowered device limit: those signed in all stay, a new one signs out until there is a free place", async () => {
+    const env = await setup();
+    const [a, b, c, d] = ["1", "2", "3", "4"].map((x) => x.repeat(64));
+    const at = async (install) => {
+        env.clock += 61000;
+        return ask(env, { install });
+    };
+    for (const install of [a, b, c]) await at(install);
+    env.MAX_DEVICES = 2;
+    for (const install of [a, b, c]) assert.equal((await at(install)).kind, token.KIND_GRANT); // (nobody is evicted)
+    // As the app does it: ask, sign one out, ask again at once, twice over.
+    let full = await at(d);
+    assert.equal(full.status, 409);
+    assert.equal(full.devices.length, 3);
+    assert.equal((await signOut(env, d, a)).status, 200);
+    full = await ask(env, { install: d });
+    assert.equal(full.status, 409);
+    assert.deepEqual(full.devices.map((x) => x.id), [b, c].map((x) => x.slice(0, 12)));
+    assert.equal((await signOut(env, d, b)).status, 200);
+    assert.equal((await ask(env, { install: d })).kind, token.KIND_GRANT);
+    assert.equal((await at(c)).kind, token.KIND_GRANT);
+    assert.equal((await at(a)).kind, token.KIND_REVOKED);
+});
+
+test("the device limit: MAX_DEVICES 1 to 10, missing or bad means 3", async () => {
+    for (const [value, limit] of [[1, 1], ["2", 2], [10, 10], [undefined, 3], ["", 3], [0, 3], [11, 3], [-1, 3], [2.5, 3], ["two", 3],
+        [" 2", 3], [true, 3], [null, 3]])
+        assert.equal(deviceLimit({ MAX_DEVICES: value }), limit, JSON.stringify(value));
+    const env = await setup();
+    env.MAX_DEVICES = "lots";
+    for (const c of ["1", "2", "3"]) {
+        env.clock += 61000;
+        assert.equal((await ask(env, { install: c.repeat(64) })).kind, token.KIND_GRANT);
+    }
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: "4".repeat(64) })).status, 409);
 });
