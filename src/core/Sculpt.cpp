@@ -1579,6 +1579,7 @@ constexpr size_t kSmoothCells = size_t(5) << 19; // (2.6M cells at most, 8 float
 // a mesh coarse enough for that step to count: full up to a cell of kSmoothRingFull edges, none from kSmoothRingNone on (a scan of
 // millions of triangles: the ring step would move next to nothing, so blending it in could only weaken Smooth).
 constexpr float kSmoothRingFull = 4.0f, kSmoothRingNone = 8.0f;
+constexpr int kSmoothFoldIters = 48;     // (a fold's walls: the most steps of the mesh's own smoothing taken in one dab)
 constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
 constexpr float kSmoothAlike = 0.25f;    // (thin Parts: the share of them that must survive facing each other's normals)
 constexpr float kSmoothThinWall = 4.0f;  // (a Part whose walls (2 volume / area) are thinner than this many cells is a thin one)
@@ -2624,7 +2625,8 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
     // Many points share a cell (a cell holds about (cell / edge)^2 of them): every stride-th is enough for the sums' centres.
     const size_t stride = size_t(std::clamp(c * c / (std::max(edge, 1e-12f) * edge) / 16.0f, 1.0f, 8.0f));
     const float ringGate = smoothRing ? std::clamp((kSmoothRingNone - c / std::max(edge, 1e-12f)) / (kSmoothRingNone - kSmoothRingFull), 0.0f, 1.0f) : 0.0f;
-    const bool thin = ringGate > 0.0f && thinness(mesh) * strokeDiagonal_ < kSmoothThinWall * c;
+    const bool partThin = thinness(mesh) * strokeDiagonal_ < kSmoothThinWall * c;
+    const bool thin = ringGate > 0.0f && partThin;
 
     // One step: where each point's centre of its neighbours is, as an offset along its normal, in D (from the points P).
     const auto step = [&](const std::vector<glm::vec3>& P, std::vector<glm::vec3>& D) {
@@ -2709,6 +2711,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
             for (const glm::dvec2& s : sums) sum += s;
             if (sum.y > 0.0) enough = kSmoothEnough * float(sum.x / sum.y);
         }
+        smoothFold_.assign(n, 0);
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
                 if (!(smoothW_[i] > 0.0f)) { // (held by the mask, or at the edge of the brush: not moved)
@@ -2760,6 +2763,11 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                     }
                 }
                 if (!(count > 1e-12f)) {
+                    if (!partThin) { // (a solid Part's fold: its walls face each other inside the grid's cells; relaxed below)
+                        smoothFold_[i] = 1;
+                        D[i] = glm::vec3(0.0f);
+                        continue;
+                    }
                     D[i] = nv * glm::dot(ringStep, nv);
                     continue;
                 }
@@ -2773,6 +2781,51 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 D[i] = dir * along;
             }
         }, 2048);
+        // The walls of a fold on a solid Part, which no cell faces. The grid has nothing to say about what is smaller than its cell, and
+        // the mesh's own step on triangles much finer than the cell moves them next to nothing (a fold in a band of fine triangles stayed
+        // as it was while the same fold on the coarse quads smoothed). So they take that step as many times as it takes to reach the
+        // grid's scale (a ring step spreads over about an edge, taken k times over about sqrt(k) edges): a few dozen at most, over these
+        // few vertices only; the rest of the ring is where it was.
+        std::vector<uint32_t> fold;
+        for (size_t i = 0; i < n; ++i)
+            if (smoothFold_[i]) fold.push_back(uint32_t(i));
+        if (fold.empty()) return;
+        const size_t m = fold.size();
+        smoothSlot_.resize(mesh.vertexCount(), -1);
+        for (size_t s = 0; s < m; ++s) smoothSlot_[verts_[fold[s]]] = int32_t(s);
+        std::vector<glm::vec3> W(m), W2(m);
+        std::vector<uint8_t> iters(m);
+        int most = 0;
+        for (size_t s = 0; s < m; ++s) {
+            const uint32_t v = verts_[fold[s]];
+            W[s] = P[fold[s]];
+            float len = 0.0f;
+            const auto ring = mesh.polygonNeighbors(v);
+            for (uint32_t u : ring) len += glm::distance(pos[u], W[s]);
+            len = ring.empty() ? c : len / float(ring.size());
+            const int k = std::clamp(int(std::ceil(c * c / std::max(len * len, 1e-20f))), 1, kSmoothFoldIters);
+            iters[s] = uint8_t(k);
+            most = std::max(most, k);
+        }
+        for (int it = 0; it < most; ++it) {
+            poolFor(m, [&](size_t b, size_t e) {
+                for (size_t s = b; s < e; ++s) {
+                    if (it >= iters[s]) {
+                        W2[s] = W[s];
+                        continue;
+                    }
+                    const auto ring = mesh.polygonNeighbors(verts_[fold[s]]);
+                    glm::vec3 avg(0.0f);
+                    for (uint32_t u : ring) avg += smoothSlot_[u] >= 0 ? W[size_t(smoothSlot_[u])] : pos[u];
+                    W2[s] = ring.empty() ? W[s] : W[s] + 0.5f * (avg / float(ring.size()) - W[s]);
+                }
+            }, 512);
+            std::swap(W, W2);
+        }
+        for (size_t s = 0; s < m; ++s) {
+            D[fold[s]] = W[s] - P[fold[s]];
+            smoothSlot_[verts_[fold[s]]] = -1;
+        }
     };
 
     step(smoothP_, smoothD_);
