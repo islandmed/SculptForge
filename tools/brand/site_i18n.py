@@ -77,6 +77,7 @@ _ATTRS = r'(?:[^>"\']|"[^"]*"|\'[^\']*\')*'
 # of the string to translate: the count changes daily and the translation must still match.
 TOKEN = re.compile(r"<!-- (?P<mark>[\w-]+:[\w-]+) -->[^<a-zA-Z]*<!-- /(?P=mark) -->|<!--.*?-->|<![^>]*>|<(?P<raw>script|style|svg|pre|textarea)\b"
                    + _ATTRS + r">.*?</(?P=raw)>|</?[a-zA-Z]" + _ATTRS + r">|[^<]+|<", re.S)
+OLDER = re.compile(r"\b(Show )(\d+)( older shipped ideas)")
 VERSION = re.compile(r"\b\d+\.\d+\.\d+\b")
 HOLE = re.compile(r"(</?\d+/?>)")
 SCRIPT_STRING = re.compile(r"""\bsft\(\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')""")
@@ -228,12 +229,16 @@ class Renderer:
         if not any(n.kind == "text" and n.src.strip(" \t\r\n") for n in core):  # only elements: each is its own string
             return lead + "".join(n.source() if blank(n) else self.element(n) for n in core) + tail, False
         holes = []
-        encoded = self.encode(core, holes)
+        counts = []
+        encoded = self.encode(core, holes, counts)
         lead += re.match(r"[ \t\r\n]*", core[0].src if core[0].kind == "text" else "").group(0)
         if core[-1].kind == "text":
             tail = core[-1].src[len(core[-1].src.rstrip(" \t\r\n")):] + tail
         versions = VERSION.findall(encoded)
         key = VERSION.sub("{v}", WS.sub(" ", encoded).strip(" "))
+        for m in OLDER.finditer(key):  # the queue's "Show 163 older shipped ideas" grows with every release
+            counts.append(m.group(2))
+        key = OLDER.sub(r"\1{n}\3", key)
         original = "".join(n.source() for n in core).strip(" \t\r\n")
         if not any(c.isalpha() for c in HOLE.sub("", key).replace("{v}", "")):
             return lead + original + tail, False
@@ -242,13 +247,23 @@ class Renderer:
             return lead + original + tail, self.table is not None
         for v in versions:
             tr = tr.replace("{v}", v, 1)
+        for c in counts:
+            tr = tr.replace("{n}", c, 1)
         return lead + self.decode(tr, key, holes) + tail, False
 
-    def encode(self, nodes, holes):
+    def encode(self, nodes, holes, counts=None):
         out = []
         for n in nodes:
             if n.kind == "text":
                 out.append(WS.sub(" ", html.unescape(n.src)))
+                continue
+            if n.kind == "el" and "data-founding-taken" in n.attrs and counts is not None:
+                # the Founding Members count changes with every new member (votes/export.py, onboarding): one {n}
+                # placeholder in the key, so a new count never drops the sentence back to English
+                i = len(holes) + 1
+                holes.append((n, True))
+                counts.append("".join(c.src for c in n.children if c.kind == "text").strip())
+                out.append(f"<{i}>{{n}}</{i}>")
                 continue
             i = len(holes) + 1
             if n.kind != "el" or kept_as_is(n) or n.name in VOID:
@@ -256,7 +271,7 @@ class Renderer:
                 out.append(f"<{i}/>")
             else:
                 holes.append((n, True))
-                out.append(f"<{i}>" + self.encode(n.children, holes) + f"</{i}>")
+                out.append(f"<{i}>" + self.encode(n.children, holes, counts) + f"</{i}>")
         return "".join(out)
 
     def decode(self, tr, key, holes):
