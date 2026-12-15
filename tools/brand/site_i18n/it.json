@@ -1751,5 +1751,10 @@
  "Claude": "Claude",
  "Grok": "Grok",
  "ChatGPT": "ChatGPT",
- "Google": "Google"
+ "Google": "Google",
+ "Version {v}": "Versione {v}",
+ "Version {v} <1>new in {v}</1>": "Versione {v} <1>novità in {v}</1>",
+ "Silhouette view and saved camera angles": "Vista silhouette e angolazioni della camera salvate",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "Render con Eevee da File > Render con e un menu File che si adatta a telefoni e tablet.",
+ "Morph Switch button": "Pulsante di cambio morph"
 }

@@ -1751,5 +1751,10 @@
  "Claude": "Claude",
  "Grok": "Grok",
  "ChatGPT": "ChatGPT",
- "Google": "Google"
+ "Google": "Google",
+ "Version {v}": "版本 {v}",
+ "Version {v} <1>new in {v}</1>": "版本 {v} <1>{v} 新功能</1>",
+ "Silhouette view and saved camera angles": "剪影视图和已保存的相机视角",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "通过“文件 > 使用…渲染”进行 Eevee 渲染，文件菜单也适配了手机和平板屏幕。",
+ "Morph Switch button": "变形切换按钮"
 }

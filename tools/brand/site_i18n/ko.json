@@ -1751,5 +1751,10 @@
  "Claude": "Claude",
  "Grok": "Grok",
  "ChatGPT": "ChatGPT",
- "Google": "Google"
+ "Google": "Google",
+ "Version {v}": "버전 {v}",
+ "Version {v} <1>new in {v}</1>": "버전 {v} <1>{v}의 새로운 기능</1>",
+ "Silhouette view and saved camera angles": "실루엣 뷰 및 저장된 카메라 각도",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "파일 > 다음으로 렌더에서 Eevee 렌더링, 그리고 스마트폰과 태블릿 화면에 맞는 파일 메뉴.",
+ "Morph Switch button": "모프 전환 버튼"
 }
