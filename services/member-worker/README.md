@@ -21,7 +21,7 @@ counters keyed by HMAC(daily random salt, IP), deleted within two days. Hourly c
 Nothing is logged. The code is never stored; neither is any name, email or address.
 
 A refund or dispute on the latest charge, or on any charge of the current period (the last 10 charges are read), ends the
-membership like a cancellation. Every refusal (unknown code, membership
+membership like a cancellation. That includes a goodwill or partial refund: access ends until the next paid period. Every refusal (unknown code, membership
 ended, code replaced, device signed out) is the same signed refusal after the same
 minimum time, so the answer doesn't tell a guesser which it was. Limits: 10 requests per IP per minute and 100 a day, 30
 per code a day, 1 per install a minute, 5 APK downloads per code a day; 5 unknown codes from one IP in an hour block it

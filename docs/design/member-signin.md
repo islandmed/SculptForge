@@ -41,6 +41,7 @@ Desktop builds have none of this: they stay free and never contact the service.
   for a new code: every device signed in with the old one gets the refusal at its next check.
 - **Refunds and disputes:** a refund or a dispute on the latest payment, or on any payment for the current period, ends
   the membership at the next check, like a cancellation that reached its end.
+  A goodwill or partial refund in the current period counts too: access ends until the next paid period.
 - **A typo never signs anyone out:** a new code is kept only once the service grants it.
 
 ## On the device
