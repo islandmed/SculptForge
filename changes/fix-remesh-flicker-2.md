@@ -1,5 +1,6 @@
 ---
 whats_new: **Orbiting a big model** no longer flickers: on a fast graphics card it stays in full detail while you turn the view, and where it does show its lighter view, the insides and undersides shade the same as at rest.
+tour: none (a rendering fix: no slide changes)
 fixed: Dark patches/specks while orbiting after a Quad Remesh: on a fast graphics card the view used a budget meant for brushes
   instead of the one measured for the card, so a big Part switched to its lighter coarse view on every orbit and back to full detail
   at rest. The view now uses the measured budget (Preferences > Performance, View budget), still lowered when frames get slow; slower
