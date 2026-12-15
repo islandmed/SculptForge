@@ -541,3 +541,36 @@ test("the device limit: MAX_DEVICES 1 to 10, missing or bad means 3", async () =
     env.clock += 61000;
     assert.equal((await ask(env, { install: "4".repeat(64) })).status, 409);
 });
+
+test("what happens while Stripe is being asked is not written over: a sign-out, another device, a new code", async () => {
+    const env = await setup();
+    const [a, b, c, d, e] = ["1", "2", "3", "4", "5"].map((x) => x.repeat(64));
+    const at = async (install) => {
+        env.clock += 61000;
+        return ask(env, { install });
+    };
+    const stripe = env.issuer.fetchImpl;
+    const meanwhile = (during) => { // runs `during` while the next check waits for Stripe
+        let ran = false;
+        env.issuer.fetchImpl = async (...args) => {
+            env.issuer.fetchImpl = stripe;
+            if (!ran) {
+                ran = true; // (a check asks Stripe twice through the same function)
+                await during();
+            }
+            return stripe(...args);
+        };
+    };
+    for (const install of [a, b, c]) await at(install);
+    meanwhile(async () => assert.equal((await signOut(env, d, a)).status, 200));
+    assert.equal((await at(a)).kind, token.KIND_REVOKED);
+    assert.equal((await at(a)).kind, token.KIND_REVOKED); // (and stays out)
+    // Two new devices at once for one free place: one gets it, the other the list.
+    meanwhile(async () => assert.equal((await ask(env, { install: e })).kind, token.KIND_GRANT));
+    assert.equal((await at(d)).status, 409);
+    meanwhile(async () => assert.equal(await rotate(env, NEW_CODE), 200));
+    assert.equal((await at(b)).kind, token.KIND_REVOKED);
+    const old = env.storage.map.get(`c:${await sha256Hex(normalizeCode(CODE))}`);
+    assert.equal(old.replaced, true);
+    assert.equal((await at(b)).kind, token.KIND_REVOKED);
+});

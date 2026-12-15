@@ -319,7 +319,7 @@ export class Issuer {
             await this.count("refused");
             return pad(text(200, await this.answer(token.KIND_REVOKED, { sub, installHash }), { "Content-Type": "text/plain" }));
         };
-        const rec = await this.getLive(`c:${codeHash}`);
+        let rec = await this.getLive(`c:${codeHash}`);
         // A replaced code (no devices, no sign-ins) is still the member's: its refusal carries their id, so a device holding a
         // pass made with it ends that pass now. Only for a request that proves a key, which is their own old device as a
         // rule: no mark against its IP, and it may ask again at once (with the new code). Otherwise it is an unknown code.
@@ -332,16 +332,23 @@ export class Issuer {
             return refuse();
         }
         // The device proves it holds its key: the one it registered with, or (a new device) the one it brings.
-        const known = rec.installs.find((i) => i.h === install);
-        if (!(await deviceSigned(known ? known.k : r.key, r.sig, "token", install, r.ts))) return pad(text(403));
+        const deviceKey = rec.installs.find((i) => i.h === install)?.k ?? r.key;
+        if (!(await deviceSigned(deviceKey, r.sig, "token", install, r.ts))) return pad(text(403));
         if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
+        const member = unhex(rec.sub);
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, now);
         } catch {
             return pad(text(503));
         }
-        if (!status.active) return refuse(unhex(rec.sub));
+        if (!status.active) return refuse(member);
+        // Other requests ran while Stripe was asked (a new code, a sign-out, another device): go on from the record as it is
+        // now, so nothing they did is written over.
+        rec = await this.getLive(`c:${codeHash}`);
+        if (!rec || rec.replaced || rec.removed.includes(install)) return refuse(member);
+        const known = rec.installs.find((i) => i.h === install);
+        if (known && known.k !== deviceKey) return pad(text(403)); // (the same install, first seen with another key meanwhile)
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
@@ -356,10 +363,10 @@ export class Issuer {
         }
         await this.ctx.storage.put(`c:${codeHash}`, rec);
         const exp = token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd });
-        if (exp <= now) return refuse(unhex(rec.sub));
+        if (exp <= now) return refuse(member);
         const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0);
         await this.count("granted");
-        return pad(text(200, await this.answer(token.KIND_GRANT, { sub: unhex(rec.sub), installHash, flags, exp }), { "Content-Type": "text/plain" }));
+        return pad(text(200, await this.answer(token.KIND_GRANT, { sub: member, installHash, flags, exp }), { "Content-Type": "text/plain" }));
     }
 
     // "Sign out" one of the member's devices from a new one (the 409's list): the code and the new device's signature over
@@ -449,8 +456,8 @@ export class Issuer {
     }
 
     // The onboarding tool registers or replaces a customer's code: one code per customer, so a new one replaces the old
-    // (which is then refused, and stays on record as replaced; it never comes back). A stolen enrol key can only swap a real
-    // member's code, never mint more.
+    // (which is then refused, and can't be registered again while it is on record as replaced). A stolen enrol key can only
+    // swap a real member's code, never mint more.
     async enrolRoute(request) {
         const p = await this.signedOp(request, ["enrol", "rotate"]);
         if (p instanceof Response) return p;
