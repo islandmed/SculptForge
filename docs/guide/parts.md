@@ -396,7 +396,7 @@ Part:
 
 1. Click **Pose all Parts** under the Parts list. The visible Parts are merged into one light grey **Pose Mesh**
    (300,000 triangles in all by default, shared by size, so small Parts such as eyes keep their shape; the
-   **Triangle count** slider above the button changes it) and hidden while you
+   **Pose Mesh: up to N triangles** slider above the button changes it; the Pose Mesh comes out a little under it) and hidden while you
    pose. Each Part is one [face group](masking.md) on it, so Mask by Face group picks whole Parts. A Part with
    [subdivision levels](subdivision-levels.md) joins from a lower level, so even a heavy figure is ready in
    seconds.
