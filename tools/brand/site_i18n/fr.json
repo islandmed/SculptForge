@@ -1756,5 +1756,7 @@
  "Version {v} <1>new in {v}</1>": "Version {v} <1>nouveau dans {v}</1>",
  "Silhouette view and saved camera angles": "Vue silhouette et angles de caméra enregistrés",
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "Rendus Eevee depuis Fichier > Rendre avec, et un menu Fichier adapté aux téléphones et tablettes.",
- "Morph Switch button": "Bouton de bascule de morph"
+ "Morph Switch button": "Bouton de bascule de morph",
+ "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "Vue silhouette, un bouton de bascule de morph et une orbite fluide sur les grands modèles",
+ "Silhouette view <1>new in {v}</1>": "Vue silhouette <1>nouveau dans {v}</1>"
 }

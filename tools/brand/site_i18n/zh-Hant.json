@@ -1756,5 +1756,7 @@
  "Version {v} <1>new in {v}</1>": "版本 {v} <1>{v} 新功能</1>",
  "Silhouette view and saved camera angles": "剪影視圖與已儲存的相機視角",
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "透過「檔案 > 算繪工具」進行 Eevee 渲染，檔案選單也能配合手機與平板螢幕。",
- "Morph Switch button": "變形切換按鈕"
+ "Morph Switch button": "變形切換按鈕",
+ "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "剪影視圖、變形切換按鈕，以及大型模型上流暢的軌道旋轉",
+ "Silhouette view <1>new in {v}</1>": "剪影視圖 <1>{v} 新功能</1>"
 }

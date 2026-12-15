@@ -1756,5 +1756,7 @@
  "Version {v} <1>new in {v}</1>": "Версия {v} <1>новое в {v}</1>",
  "Silhouette view and saved camera angles": "Режим силуэта и сохранённые ракурсы камеры",
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "Рендеринг в Eevee через Файл > Срендерить с помощью и меню «Файл», которое помещается на телефонах и планшетах.",
- "Morph Switch button": "Кнопка переключения морфа"
+ "Morph Switch button": "Кнопка переключения морфа",
+ "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "Режим силуэта, кнопка переключения морфа и плавное вращение камеры вокруг больших моделей",
+ "Silhouette view <1>new in {v}</1>": "Режим силуэта <1>новое в {v}</1>"
 }
