@@ -1,5 +1,4 @@
 ---
-highlight: none
 tour: none (a fix, no slide)
 fixed: Phones and tablets: the **Got it** button on the first-run card is no longer cut off on dense screens.
 testers:
