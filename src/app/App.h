@@ -4228,6 +4228,7 @@ private:
     bool strokeAltSmooth_ = false;
     float rgbIntensity_ = 1.0f;   // paint strength (Colour intensity, 100 by default)
     uint8_t paintBlend_ = 0;      // the brush's Blend mode (core/PaintLayer.h: a BlendMode, or kBrushBlendErase); kept per brush
+    bool frontHeldToasted_ = false; // this Move stroke already said Front faces only is holding part of the surface (press or a long pull)
     std::bitset<64> frontHeldHinted_; // brushes that told this session that Front faces only is holding their grab still (press)
     float focalShift_ = 0.0f;     // -1..1 (Falloff -100..100)
     // Per-brush settings (#78, BrushSettingsUi.cpp, core/BrushSettings.h): each frame, a brush switch stores the

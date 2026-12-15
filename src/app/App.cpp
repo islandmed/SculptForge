@@ -3630,10 +3630,12 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        frontHeldToasted_ = false;
         // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
         // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
         if (p.frontFacesOnly && doc_.sculptor.grabFrontKeep() < 0.6f && !frontHeldHinted_.test(size_t(strokeBrush_))) {
             frontHeldHinted_.set(size_t(strokeBrush_));
+            frontHeldToasted_ = true;
             toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
         }
         liveMove_ = {};
@@ -4077,6 +4079,12 @@ void App::flushGrab() {
     doc_.sculptor.grabMoves(doc_.mesh, grabQueued_);
     grabQueued_.clear();
     doc_.sculptor.grabFinish(doc_.mesh, doc_.bvh);
+    // A long pull with Front faces only holding part of the surface (a member's spikes): the held band stretches into a lip,
+    // which the press hint (only when the press itself lands on held surface, once per brush a session) never explained.
+    if (!frontHeldToasted_ && frontFacesOnly_ && doc_.sculptor.grabFrontHeld() && doc_.sculptor.grabPulled() > 1.2f * doc_.sculptor.grabRadius()) {
+        frontHeldToasted_ = true;
+        toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0);
+    }
 }
 
 void App::endStroke() {

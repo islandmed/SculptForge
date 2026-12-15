@@ -3435,6 +3435,8 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
     grabLeaves_.clear();
     grabCaptured_ = false;
     grabFrontKeep_ = 1.0f;
+    grabFrontHeld_ = false;
+    grabRadius_ = p.radius;
     grabTotal_ = glm::vec3(0.0f);
     if (!active_) return;
     if (mesh.micro) inkMesh_ = &mesh;
@@ -3500,13 +3502,21 @@ void Sculptor::beginGrab(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym)
         for (size_t i = 0; i < verts_.size(); ++i) {
             const uint32_t v = verts_[i];
             float k = p.autoMask ? weights_[i] : 1.0f;
+            float heldShare = 0.0f; // (the share of this vertex's weight the option takes away)
             if (p.frontFacesOnly) {
                 const auto it = front.find(v);
-                if (it != front.end()) k *= std::min(1.0f, it->second / frontScale);
+                if (it != front.end()) {
+                    const float held = std::min(1.0f, it->second / frontScale);
+                    heldShare = k * (1.0f - held);
+                    k *= held;
+                }
             }
-            if (!(k > 0.0f)) continue;
+            if (!(k > 0.0f) && !(heldShare > 0.0f)) continue;
             const float dist = p.surfaceDistance ? grabSurface_[i] : brushDistance(mesh.positions[v], c, view, p.viewFalloff);
-            float w = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f) * k;
+            const float reach = brushFalloff(dist, p.radius, p.focal) * std::clamp(p.strength * 2.0f, 0.0f, 1.0f);
+            if (heldShare * reach > 0.1f) grabFrontHeld_ = true; // (a real share of the pull is held: not a vertex at the brush's rim)
+            if (!(k > 0.0f)) continue;
+            float w = reach * k;
             if (!(w > 0.0f)) continue;
             grabVerts_.push_back(v);
             grabWeights_.push_back(w);
