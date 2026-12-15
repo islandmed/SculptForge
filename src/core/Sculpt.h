@@ -404,6 +404,9 @@ public:
     SculptTimings timings;
     // Clay and Clay Block weigh a vertex by where the stroke first found it (Sculpt.cpp, dabSingle); off = by where it is now (the test compares).
     bool clayStartWeights = true;
+    // Smooth on a dense mesh takes the ring's mean where its grid has too little to go on (Sculpt.cpp, smoothWorld); off = the
+    // grid's step alone (the test compares: on ordinary ground the two must move the same).
+    bool smoothRing = true;
     uint32_t clayStartBudget = 1u << 18; // (test hook: the vertices a stroke keeps start positions for, at most; 262144 = 8 MB with their hash)
     // The brush's frame on the surface at the last dab's first (unmirrored) pass: the dab centre, the area normal
     // and the area centre its kernel used (the predictive stroke preview estimates the next dabs from it).
@@ -778,11 +781,12 @@ private:
     std::vector<uint64_t> touched_, masked_, colored_;
     std::vector<uint64_t> grouped_; // a bit per triangle: recorded in record_.facegroups
     uint64_t strokeId_ = 0;
-    // Trim on a thin Part (shell, wing, Extract sheet; Sculpt.cpp partThinness): decided once per Part (this mesh, this many
+    // partThinness, for Trim and Smooth on a thin Part (shell, wing, Extract sheet): read once per Part (this mesh, this many
     // triangles), not per stroke: a solid form folded by rough strokes (a huge brush with Front faces only) reads thin by volume.
     size_t thinTris_ = 0;
     const Mesh* thinMesh_ = nullptr;
-    bool thinPart_ = false;
+    float thinness_ = 0.0f;
+    float thinness(const Mesh& mesh);
     void clearRecorded();
 
     std::vector<uint32_t> verts_, dabVerts_; // one mirror's vertices; every mirror's (for the normals)
