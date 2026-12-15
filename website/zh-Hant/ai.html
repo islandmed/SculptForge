@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="../style.css?v=47">
   <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-  <style>.page-head .section-lede + .section-lede { margin-top: -24px; }</style>
+  <style>.page-head .section-lede + .section-lede { margin-top: -24px; } @media (min-width: 900px) { #your-own-ai .grid { grid-template-columns: repeat(3, 1fr); } }</style>
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -90,6 +90,40 @@
         <h1>SculptForge 中的 AI 工具</h1>
         <p class="section-lede">SculptForge 本質上是一款雕刻軟體，所有 AI 功能都只是額外選項。它們只會在你使用時執行、直接連線到你選擇的服務，且可在「偏好設定 &gt; AI」中完全關閉。</p>
         <p class="section-lede">SculptForge 沒有伺服器、無須帳號，也不收集遙測資料，你的作品絕不會被 SculptForge 上傳或用於訓練。</p>
+      </div>
+    </section>
+
+    <section id="your-own-ai" class="section alt">
+      <div class="wrap">
+        <h2>現在就用你自己的 AI</h2>
+        <p class="section-lede">在 Windows、macOS 和 Linux 上,開啟 SculptForge 的 <strong>說明 &gt; 連接 AI 工具</strong>,選擇你的工具並複製顯示的指令。在 AI 操作你的視窗之前,SculptForge 會先徵求你的同意。</p>
+        <div class="grid">
+          <article class="card">
+            <h3>Claude</h3>
+            <p>Claude Desktop 或 Claude Code,用你的 Claude 訂閱登入。</p>
+          </article>
+          <article class="card">
+            <h3>ChatGPT</h3>
+            <p>透過 Codex CLI,用付費的 ChatGPT 訂閱登入。ChatGPT 應用程式本身無法連接。</p>
+          </article>
+          <article class="card">
+            <h3>Google</h3>
+            <p>透過 Antigravity CLI,用你的 Google 帳號登入。<strong>免費帳號即可。</strong></p>
+          </article>
+          <article class="card">
+            <h3>Grok</h3>
+            <p>透過 Grok Build,用你的 xAI 帳號登入,或使用 xAI API 金鑰。Grok 應用程式無法連接。</p>
+          </article>
+          <article class="card">
+            <h3>API 金鑰</h3>
+            <p>你自己的指令稿可以用 Claude、OpenAI、Gemini 或 xAI 的 API 金鑰來操控 SculptForge。費用由服務商收取。</p>
+          </article>
+          <article class="card">
+            <h3>免費,無需金鑰</h3>
+            <p>設計筆刷可用 Brush Lab 的免費開放模型,或你自己電腦上的 Ollama 和 LM Studio。Generate 3D 可用 Hugging Face,有每日限額。</p>
+          </article>
+        </div>
+        <p style="margin-top: 22px"><a class="btn" href="../guide/scripting.html#i-have-a-subscription">設定你的 AI →</a></p>
       </div>
     </section>
 
