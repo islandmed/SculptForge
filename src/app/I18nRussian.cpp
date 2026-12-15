@@ -630,7 +630,7 @@ constexpr Entry kRussian[] = {
     {"Cancel Pose", "Отменить позу"},
     {"Pose Mesh: up to %s triangles", "Pose Mesh: до %s треугольников"},
     {"Pose Mesh size", "Размер Pose Mesh"},
-    {"The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts smaller than their share keep their own.", "Максимум треугольников у Pose Mesh: меньше — легче позировать, больше — сохраняется детализация мелких Частей. Части меньше своей доли сохраняют свои треугольники."},
+    {"The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts smaller than their share keep their own.", "Максимум треугольников у Pose Mesh: меньше: легче позировать, больше: сохраняется детализация мелких Частей. Части меньше своей доли сохраняют свои треугольники."},
     {"Give every Part the Pose Mesh's moves at full resolution, as one undo step", "Перенести перемещения Pose Mesh на каждую Часть в полном разрешении одним действием отмены"},
     {"Give every Part the Pose Mesh's moves at full resolution, as one undo step, and remove the Pose Mesh.", "Перенести перемещения Pose Mesh на каждую Часть в полном разрешении одним действием отмены и "
      "удалить Pose Mesh."},
