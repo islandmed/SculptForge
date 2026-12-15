@@ -7918,6 +7918,8 @@ constexpr Entry kSpanish[] = {
      "La fecha y la hora de este dispositivo parecen incorrectas. Ajústalas y vuelve a intentarlo."},
     {"Too many tries for now. Wait a few minutes, then try again.",
      "Demasiados intentos por ahora. Espera unos minutos y vuelve a intentarlo."},
+    {"No member code in what you copied. Copy it from your welcome mail, then tap Paste.",
+     "No hay ningún código de miembro en lo que copiaste. Cópialo de tu correo de bienvenida y toca Pegar."},
     {"Your member code is in your welcome mail.",
      "Tu código de miembro está en tu correo de bienvenida."},
     {"Your membership doesn't renew: it ends on %s.",

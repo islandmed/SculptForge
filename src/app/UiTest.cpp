@@ -2087,6 +2087,12 @@ double Demo::query(const std::string& name, bool& known) const {
         return g.PlatformImeData.WantVisible && top > 0.0f &&
                        g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight > top ? 1.0 : 0.0;
     }
+    // The member-code box with its Sign in button while typed in: 1 when the keyboard or its window's edge hides any of it.
+    if (name == "signin_box_hidden") {
+        const float top = softkb::keyboardTop(app_.window_);
+        if (!app_.signinTyping()) return -1.0;
+        return app_.signinBoxClipped_ || (top > 0.0f && app_.signinBoxBottom_ > top) ? 1.0 : 0.0;
+    }
     if (name == "field_bottom") { // the focused field's bottom, window px; -1 with none (SoftKeyboard.h)
         const ImGuiContext& g = *GImGui;
         return g.PlatformImeData.WantVisible ? double(g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight) : -1.0;

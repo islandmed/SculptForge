@@ -7423,6 +7423,8 @@ constexpr Entry kTraditionalChinese[] = {
      "此裝置的日期與時間似乎有誤。請設定正確後再試一次。"},
     {"Too many tries for now. Wait a few minutes, then try again.",
      "目前嘗試次數過多。請稍候幾分鐘後再試一次。"},
+    {"No member code in what you copied. Copy it from your welcome mail, then tap Paste.",
+     "複製的內容中沒有會員代碼。請從歡迎郵件中複製，然後點一下「貼上」。"},
     {"Your member code is in your welcome mail.",
      "您的會員代碼在您的歡迎郵件中。"},
     {"Your membership doesn't renew: it ends on %s.",

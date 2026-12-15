@@ -330,9 +330,11 @@ void App::drawStoreMembership() {
     const CanvasRect safe = safeRect(); // (inside the safe area, and on a finger layout wider and with bigger text: FirstLoad.h)
     const float boost = firstLoadTextBoost(touchLayout(), uiScale_);
     const float w = firstLoadNoteWidth(touchLayout(), 440.0f * boost, uiScale_, safe.w, std::min(safe.w, safe.h), 8.0f * uiScale_);
+    const CanvasRect room = signinRoom(safe); // (above the on-screen keyboard while the code box is typed in)
     ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(safe.h - 16.0f * uiScale_, 100.0f)));
-    ImGui::SetNextWindowPos(ImVec2(safe.x + safe.w * 0.5f, safe.y + safe.h * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(room.h - 16.0f * uiScale_, 100.0f)));
+    ImGui::SetNextWindowPos(ImVec2(room.x + room.w * 0.5f, room.y + room.h * 0.5f),
+                            signinKeyboardTop_ > 0.0f ? ImGuiCond_Always : ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::Begin(tr("Membership##store.window"), &showStoreMembership_,
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
         keepWindowInView(safe);
@@ -356,9 +358,10 @@ void App::drawStoreGate() {
     const bool cramped = safe.h < 520.0f * s; // (a sideways phone: no room for bigger text)
     const float boost = cramped ? 1.0f : firstLoadTextBoost(touchLayout(), s);
     const float width = firstLoadNoteWidth(touchLayout(), 480.0f * boost, s, safe.w, std::min(safe.w, safe.h), 8.0f * s);
+    const CanvasRect room = signinRoom(safe); // (above the on-screen keyboard while the code box is typed in)
     ImGui::SetNextWindowSize(ImVec2(width, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(safe.h - 16.0f * s, 100.0f)));
-    ImGui::SetNextWindowPos(ImVec2(safe.x + safe.w * 0.5f, safe.y + safe.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(room.h - 16.0f * s, 100.0f)));
+    ImGui::SetNextWindowPos(ImVec2(room.x + room.w * 0.5f, room.y + room.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (!ImGui::BeginPopupModal(id, nullptr, flags)) return;
     const StoreScope scope;

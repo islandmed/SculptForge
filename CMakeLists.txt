@@ -2302,6 +2302,19 @@ if(SCULPTFORGE_BUILD_TESTS)
                $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/member_signin_gate)
       set_tests_properties(ui_member_signin_gate PROPERTIES LABELS ui TIMEOUT 300)
     endif()
+    # The member-code box stays above the on-screen keyboard, with Paste (tests/store_build/check_gate_keyboard.py): iPads and
+    # phones both ways up, small screens, the review sizes.
+    if(SCULPTFORGE_MEMBER_SIGNIN)
+      foreach(device "2752x2064 200" "2064x2752 200" "2360x1640 200" "1640x2360 200" "1080x2424 263" "2424x1080 263"
+                     "720x1280 200" "1600x720 200" "1440x900 100" "2880x1800 200")
+        string(REGEX MATCH "^([0-9]+)x([0-9]+) ([0-9]+)$" _ "${device}")
+        add_test(NAME ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_keyboard.py $<TARGET_FILE:sculptforge>
+                 ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2}
+                 ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3})
+        set_tests_properties(ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} PROPERTIES LABELS ui TIMEOUT 300)
+      endforeach()
+    endif()
     if(TEST ui_tier_card_click)
       set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 ui_touch_dismiss_ipad_landscape ui_touch_dismiss_ipad_portrait ui_touch_dismiss_phone ui_touch_phone_cards_390 ui_touch_phone_cards_360 ui_touch_phone_cards_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()

@@ -7424,6 +7424,8 @@ constexpr Entry kSimplifiedChinese[] = {
      "此设备的日期和时间似乎有误。请设置正确后再试。"},
     {"Too many tries for now. Wait a few minutes, then try again.",
      "当前尝试次数过多。请等待几分钟后再试。"},
+    {"No member code in what you copied. Copy it from your welcome mail, then tap Paste.",
+     "复制的内容中没有会员代码。请从欢迎邮件中复制，然后轻点“粘贴”。"},
     {"Your member code is in your welcome mail.",
      "您的会员代码在您的欢迎邮件中。"},
     {"Your membership doesn't renew: it ends on %s.",

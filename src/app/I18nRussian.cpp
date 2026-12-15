@@ -8631,6 +8631,8 @@ constexpr Entry kRussian[] = {
      "Похоже, дата и время на этом устройстве настроены неверно. Установите их правильно и попробуйте ещё раз."},
     {"Too many tries for now. Wait a few minutes, then try again.",
      "Слишком много попыток. Подождите несколько минут и попробуйте ещё раз."},
+    {"No member code in what you copied. Copy it from your welcome mail, then tap Paste.",
+     "В скопированном тексте нет кода участника. Скопируйте его из приветственного письма и нажмите «Вставить»."},
     {"Your member code is in your welcome mail.",
      "Ваш код участника находится в приветственном письме."},
     {"Your membership doesn't renew: it ends on %s.",

@@ -40,6 +40,13 @@ inline float liftFor(float fieldBottom, float keyboardTop, float margin, float w
     return std::max(0.0f, std::min(over, windowTop - minTop));
 }
 
+// The height a screen holding a focused field may take from `top` down so all of it stays clear of a keyboard whose top is
+// at `keyboardTop` (0: none): at most `height`, and never under `least` (or `height`, when that is less).
+inline float roomAbove(float top, float height, float keyboardTop, float least) {
+    if (keyboardTop <= 0.0f) return height;
+    return std::max(std::min(keyboardTop - top, height), std::min(least, height));
+}
+
 // `text` with `clip` added at its end, kept under `capacity` bytes (with the terminator) and cut on a whole UTF-8 character;
 // on a one-line field line breaks and tabs become spaces.
 inline std::string withPasted(const std::string& text, const std::string& clip, size_t capacity, bool multiline) {
@@ -68,7 +75,7 @@ inline std::string withPasted(const std::string& text, const std::string& clip, 
 
 // iPadOS: ImGui's IME hook is ours (imeStep; no text area, so SDL never slides the view). Elsewhere ImGui's backend keeps it.
 void install(ImGuiPlatformIO& platformIo);
-// The keyboard's top in window pixels, 0 when none covers the window (iPadOS reports it; UI tests set it).
+// The keyboard's top in window pixels, 0 when none covers the window (iPadOS and Android 11+ report it; UI tests set it).
 float keyboardTop(SDL_Window* window);
 void setTestKeyboardTop(float px); // (UI tests: soft_keyboard; 0 = none)
 

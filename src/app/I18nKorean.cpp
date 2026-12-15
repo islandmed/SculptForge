@@ -7778,6 +7778,8 @@ constexpr Entry kKorean[] = {
      "이 기기의 날짜와 시간이 잘못된 것 같습니다. 올바르게 설정한 후 다시 시도하세요."},
     {"Too many tries for now. Wait a few minutes, then try again.",
      "시도 횟수가 너무 많습니다. 몇 분 기다린 후 다시 시도하세요."},
+    {"No member code in what you copied. Copy it from your welcome mail, then tap Paste.",
+     "복사한 내용에 멤버 코드가 없습니다. 환영 이메일에서 복사한 다음 붙여넣기를 누르세요."},
     {"Your member code is in your welcome mail.",
      "멤버 코드는 환영 이메일에 있습니다."},
     {"Your membership doesn't renew: it ends on %s.",
