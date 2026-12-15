@@ -622,6 +622,15 @@ HelperInfo probe(const std::string& helper, const std::vector<std::string>& envE
     return info;
 }
 
+HelperInfo probeTrusted(const std::string& helper, const std::string& expectedSha, const std::vector<std::string>& envEntries) {
+    HelperInfo info;
+    if (helper.empty() || expectedSha.empty() || fileFingerprint(helper) != expectedSha) {
+        info.error = "The render helper changed since it was confirmed: confirm it again in Preferences > Render bridge";
+        return info;
+    }
+    return probe(helper, envEntries);
+}
+
 Job::~Job() {
     if (prepare_.valid()) prepare_.wait(); // (the scene file is being written: it ends by itself)
     if (child_) child_->kill();

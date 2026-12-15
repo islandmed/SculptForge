@@ -429,9 +429,8 @@ CommandResult App::startRenderBridge() {
     }
     if (!ui.probed) { // (a first render: read what the helper can do on a worker, then render)
         if (!ui.probing.valid())
-            ui.probing = std::async(std::launch::async, [path = ui.settings.helper, env = userEnvironment()] {
-                return rb::probe(path, env);
-            });
+            ui.probing = std::async(std::launch::async, [path = ui.settings.helper, sha = ui.settings.helperSha256,
+                                                          env = userEnvironment()] { return rb::probeTrusted(path, sha, env); });
         ui.renderAfterProbe = true;
         return {true, "Reading what the render helper can do, then rendering"};
     }
@@ -512,7 +511,9 @@ void App::pollRenderBridge() {
             ui.save();
             ui.probed = false;
             ui.message.clear(); // ("Set up a render helper first" is answered; the probe says if it can't run)
-            ui.probing = std::async(std::launch::async, [abs, env = userEnvironment()] { return rb::probe(abs, env); });
+            ui.probing = std::async(std::launch::async, [abs, sha = ui.settings.helperSha256, env = userEnvironment()] {
+                return rb::probeTrusted(abs, sha, env);
+            });
             status_ = "Render helper: " + abs;
             break;
         }
@@ -815,7 +816,9 @@ void App::drawRenderBridgeOverlay() {
                     ui.renderAfterConfirm = false;
                     runCommand("render_bridge");
                 } else {
-                    ui.probing = std::async(std::launch::async, [path, env = userEnvironment()] { return rb::probe(path, env); });
+                    ui.probing = std::async(std::launch::async, [path, sha = ui.settings.helperSha256, env = userEnvironment()] {
+                        return rb::probeTrusted(path, sha, env);
+                    });
                 }
                 status_ = "Render helper: " + path;
             }
@@ -869,9 +872,8 @@ void App::drawRenderBridgeOverlay() {
         ImGui::BeginDisabled(busy);
         // Renderer: what the helper lists ("" = its default), and Eevee through Blender.
         if (!ui.probed && !ui.probing.valid() && ui.helperTrustedUi())
-            ui.probing = std::async(std::launch::async, [path = ui.settings.helper, env = userEnvironment()] {
-                return rb::probe(path, env);
-            });
+            ui.probing = std::async(std::launch::async, [path = ui.settings.helper, sha = ui.settings.helperSha256,
+                                                          env = userEnvironment()] { return rb::probeTrusted(path, sha, env); });
         if (ui.eevee() && !ui.bprobed && !ui.bprobing.valid() && ui.blenderTrustedUi())
             ui.bprobing = std::async(std::launch::async, [path = ui.settings.blender, sha = ui.settings.blenderSha256,
                                                           env = userEnvironment()] { return bl::probe(path, sha, env); });
