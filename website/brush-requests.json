@@ -1,7 +1,7 @@
 {
  "format": "sculptforge-brush-requests",
  "version": 1,
- "updated": "2026-12-15T18:37:14Z",
+ "updated": "2026-12-15T23:07:14Z",
  "source": "https://discord.com/channels/1566592020024266812/1568787293731561483",
  "brushes": [
   {
@@ -24,6 +24,15 @@
   },
   {
    "rank": 3,
+   "title": "Multi-Part Workflow and Character Posing",
+   "votes": 2,
+   "shipped": false,
+   "renamed": false,
+   "created": "2026-12-15",
+   "url": "https://discord.com/channels/1566592020024266812/1582462734518452284"
+  },
+  {
+   "rank": 4,
    "title": "Brush size",
    "votes": 1,
    "shipped": false,
@@ -32,7 +41,7 @@
    "url": "https://discord.com/channels/1566592020024266812/1568700704518832160"
   },
   {
-   "rank": 4,
+   "rank": 5,
    "title": "brushes #brushes wood detailing",
    "votes": 1,
    "shipped": false,
@@ -41,22 +50,13 @@
    "url": "https://discord.com/channels/1566592020024266812/1568923216314114069"
   },
   {
-   "rank": 5,
+   "rank": 6,
    "title": "Replay strokes",
    "votes": 1,
    "shipped": false,
    "renamed": false,
    "created": "2026-11-14",
    "url": "https://discord.com/channels/1566592020024266812/1571110009947951144"
-  },
-  {
-   "rank": 6,
-   "title": "Multi-Part Workflow and Character Posing",
-   "votes": 1,
-   "shipped": false,
-   "renamed": false,
-   "created": "2026-12-15",
-   "url": "https://discord.com/channels/1566592020024266812/1582462734518452284"
   },
   {
    "rank": 7,
