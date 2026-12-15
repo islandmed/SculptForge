@@ -30,15 +30,16 @@ camera 60 60
 wait 0.4
 expect_value coarse_clusters == 0
 shot orbit-60
-# A small budget (a slow GPU; SF_TRIANGLE_BUDGET, set before the mesh as at startup) still draws the coarse levels, and the
+# A small budget (a slow GPU; SF_TRIANGLE_BUDGET, set before the mesh as at startup; a lighter sheet, so a software renderer draws
+# enough frames in the waits for the levels to land) still draws the coarse levels, and the
 # sheet's underside (back faces: the inside of a sleeve or a visor on his suit) shades the same in the coarse frames as at
 # full detail: the coarse draw kept their normals unturned, lit while the view moved and dark at rest.
-env SF_TRIANGLE_BUDGET 1000000
-run new_plane resolution=1200
+env SF_TRIANGLE_BUDGET 40000
+run new_plane resolution=400
 run noise_apply type=Bumps scale=12 detail=2 strength=0.15
 camera 40 55
 wait 1.5
-expect_value view_budget < 1100000
+expect_value view_budget < 50000
 expect_value coarse_clusters > 0
 shot underside-coarse
 remember luma@0.41,0.51 coarse

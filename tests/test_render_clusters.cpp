@@ -581,6 +581,31 @@ TEST(view_budget_is_the_measured_one_not_the_brush_tier) {
     CHECK(still == view);
     CHECK(moving == view / 2);
     CHECK(moving > part); // his Part orbits in full: no coarse levels, no flicker
+    // A weak GPU keeps the coarse view while orbiting: an integrated Intel Xe measured at 400M triangles/s (Laptop profile too) gets
+    // its own half-frame budget, about 3.3M, so the same Part still orbits coarse (1.7M moving).
+    {
+        HardwareInfo w = h;
+        w.glVendor = "Intel";
+        w.glRenderer = "Mesa Intel(R) Xe Graphics (TGL GT2)";
+        w.gpuKind = classifyGpu(w.glVendor, w.glRenderer);
+        w.vramMB = 0;
+        w.ramMB = 16384;
+        w.cpuThreads = 8;
+        Calibration wc = c;
+        wc.trianglesPerSecondM = 400.0;
+        const HardwareProfile wp = mapProfile(w, wc);
+        const TierConfig wt = tierConfigFor(wp, PowerSource::AC, 60);
+        CHECK(wt.tier == ProfileTier::Laptop);
+        const size_t wm = viewTriangleBudget(wp.settings.renderTriangleBudget, wt.activeTriangleBudget, false, true);
+        std::printf("  Intel Xe (Laptop profile): view budget %llu, %zu moving\n", (unsigned long long)wp.settings.renderTriangleBudget, wm);
+        CHECK(wm < part);
+        CHECK(wm < 4'000'000);
+        // Slower than 240M/s: the profile's floor, 2M, the brush tier's own: exactly as before.
+        wc.trianglesPerSecondM = 150.0;
+        const HardwareProfile slow = mapProfile(w, wc);
+        CHECK(slow.settings.renderTriangleBudget == 2'000'000);
+        CHECK(viewTriangleBudget(slow.settings.renderTriangleBudget, wt.activeTriangleBudget, false, true) == 1'000'000);
+    }
     // The frame governor lowers the view budget when real frames are slow: that one is used, even under the tier's.
     CHECK(viewTriangleBudget(1'500'000, 2'000'000, false, false) == 1'500'000);
     // Not measured: the tier's.
