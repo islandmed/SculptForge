@@ -32,7 +32,9 @@ expect_value coarse_clusters == 0
 shot orbit-60
 # A small view budget (a slow GPU, or the governor lowering it) still draws the coarse levels.
 run set_performance_override name=render_triangle_budget value=1000000
-# (levels are built at a sync: an edit brings one)
+# (levels are built at a sync over the last frame's budget: an edit brings one, once a frame has drawn with the new budget)
+wait 0.5
+expect_value view_budget < 1100000
 run noise_apply type=Bumps scale=60 detail=1 strength=0.01
 wait 1.5
 expect_value view_budget < 1100000
