@@ -7,8 +7,10 @@
 #include "TestHarness.h"
 
 #include "core/Benchmark.h"
+#include "core/HardwareProfile.h"
 #include "core/Primitives.h"
 #include "core/ThreadPool.h"
+#include "core/TierConfig.h"
 #include "core/UploadOrder.h"
 #include "render/Clusters.h"
 #include "render/Renderer.h"
@@ -540,6 +542,52 @@ TEST(coarse_level_pick_stays_near_the_cheapest_when_none_fits) {
     for (uint32_t c = kNone + kTwo; c < kNone + kTwo + 40; ++c) dirty[c] = 1;
     const int editing = coarsePickLevel(L, visible, drawn, dirty, 1);
     CHECK(editing >= 0 && editing < CoarseLevels::kMaxLevels);
+}
+
+TEST(view_budget_is_the_measured_one_not_the_brush_tier) {
+    // rand_gogh, 0.16.11 to 0.16.14 (Windows): after a Quad Remesh his 2.8M-triangle Part flickered between a faceted look with
+    // dark patches (its coarse levels) while he orbited and the smooth one at rest. His machine: RTX 2070 8 GB, 64 GB RAM,
+    // 12 threads, 2,062M triangles/s measured: the Laptop profile (8 GB is under the Workstation's 16), whose brush budget is
+    // 2M. The view drew the smaller of that and the measured view budget: 2M, 1M while the view moved, on a GPU that draws the
+    // whole 7.9M scene in about 4 ms. The view budget is the measured one (Preferences > Performance "View budget").
+    HardwareInfo h;
+    h.glVendor = "NVIDIA Corporation";
+    h.glRenderer = "NVIDIA GeForce RTX 2070/PCIe/SSE2";
+    h.glVersion = "4.6.0 test";
+    h.gpuKind = classifyGpu(h.glVendor, h.glRenderer);
+    h.vramMB = 8192;
+    h.ramMB = 65536;
+    h.cpuThreads = 12;
+    h.maxTextureSize = 16384;
+    Calibration c;
+    c.trianglesPerSecondM = 2062.0;
+    c.uploadGBps = 2.4;
+    c.dabMs = 1.03;
+    c.dabVertices = 2500;
+    c.memoryGBps = 13.5;
+    c.runs = 5;
+    c.durationMs = 2000;
+    const HardwareProfile p = mapProfile(h, c);
+    const TierConfig t = tierConfigFor(p, PowerSource::AC, 60);
+    CHECK(t.tier == ProfileTier::Laptop);
+    CHECK(t.activeTriangleBudget == 2'000'000);
+    const uint64_t view = p.settings.renderTriangleBudget;
+    const size_t part = 2'793'636;
+    const size_t still = viewTriangleBudget(view, t.activeTriangleBudget, false, false);
+    const size_t moving = viewTriangleBudget(view, t.activeTriangleBudget, false, true);
+    std::printf("  RTX 2070 (Laptop profile): view budget %llu, frame budget %zu still, %zu moving (was %llu / %llu)\n",
+                (unsigned long long)view, still, moving, (unsigned long long)std::min<uint64_t>(view, t.activeTriangleBudget),
+                (unsigned long long)std::min<uint64_t>(view, t.activeTriangleBudget) / 2);
+    CHECK(still == view);
+    CHECK(moving == view / 2);
+    CHECK(moving > part); // his Part orbits in full: no coarse levels, no flicker
+    // The frame governor lowers the view budget when real frames are slow: that one is used, even under the tier's.
+    CHECK(viewTriangleBudget(1'500'000, 2'000'000, false, false) == 1'500'000);
+    // Not measured: the tier's.
+    CHECK(viewTriangleBudget(0, 2'000'000, false, true) == 1'000'000);
+    // Safe mode (a software renderer) keeps the smaller of the two, as before.
+    CHECK(viewTriangleBudget(4'000'000, 500'000, true, false) == 500'000);
+    CHECK(viewTriangleBudget(300'000, 500'000, true, false) == 300'000);
 }
 
 TEST(coarse_levels_follow_edits) {

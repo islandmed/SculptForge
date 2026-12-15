@@ -507,8 +507,8 @@ uniform int uLightCount;      // added lights (RenderSettings::lights; 0 = none,
 uniform vec3 uLightDir[4];    // towards each one, view space
 uniform vec3 uLightCol[4];    // its linear colour times its intensity
 vec3 gShadeN = vec3(0.0, 0.0, 1.0); // (main sets it: the normal the pixel is shaded with)
-uniform int uTwoSided;        // 1: back faces shade with the normal turned towards the viewer; 0: the motion proxy,
-                              // whose folds face backwards on the outside of the surface
+uniform int uTwoSided;        // 1: back faces shade with the normal turned; 0: the coarse levels and motion proxy, whose
+                              // folds face backwards on the outside of the surface: turned only where it points away
 out vec4 fragColor;
 // Masked areas: a cool dark tint that keeps the form readable (darkest at 1). The vertex mask is eased so its
 // edge is a soft band rather than a hard, stepped one along the triangles.
@@ -804,14 +804,14 @@ void main() {
     else if (uGroups == 0) albedo = tint = (uPaint == 1 ? V_COLOR : vec3(1.0)) * texture(uPaintTex, vUv).rgb;
 #endif
 #ifdef FLAT
-    // The triangle's own normal, from its plane's screen-space slopes, turned towards the viewer: a back face (seen
-    // through a hole) keeps it that way unless it is the motion proxy's, which shades back faces turned away.
+    // The triangle's own normal, from its plane's screen-space slopes, turned towards the viewer, a back face's too (seen
+    // through a hole, a sheet's underside), at full detail and on the coarse levels and motion proxy alike: turned away
+    // there, the coarse frames of an orbit shaded such faces unlike the still frame's.
     vec3 n = cross(dFdx(vViewPos), dFdy(vViewPos));
     n = dot(n, n) > 1e-30 ? normalize(n) : normalize(vNormalCurv.xyz);
     // Towards the viewer: against the pixel's view ray (in an orthographic view the eye can sit inside the
     // model, where the direction from it to the point would turn the facet the wrong way).
     if (dot(n, viewRay()) < 0.0) n = -n;
-    if (!gl_FrontFacing && uTwoSided == 0) n = -n;
 #else
     vec3 n = normalize(vNormalCurv.xyz);
 #endif
@@ -826,7 +826,12 @@ void main() {
     n = normalize(tn.x * T + tn.y * B + tn.z * n);
 #endif
 #ifndef FLAT
-    if (!gl_FrontFacing && uTwoSided == 1) n = -n;
+    // A back face shades with its normal turned: towards the viewer, as the front faces it stands for. On the coarse levels
+    // and the motion proxy (uTwoSided 0) only where it points away: a fold of those faces backwards on the outside of the
+    // surface with its normal already outward, while a real back face (a sheet's underside, inside a sleeve or a visor)
+    // turns as at full detail. Kept unturned there, such faces drew lit while the view moved and dark at rest: patches
+    // swapping on every orbit (rand_gogh, after a Quad Remesh, 0.16.11 to 0.16.14).
+    if (!gl_FrontFacing && (uTwoSided == 1 || dot(n, viewRay()) < 0.0)) n = -n;
 #endif
     gShadeN = n;
     if (uUnlit == 1) { // the base colour alone: vertex paint, texture or face groups, plus the mask tint
@@ -5041,12 +5046,14 @@ static glm::vec3 materialTintShift(const RenderSettings& settings, bool hasColor
     return settings.materialTint - glm::vec3(1.0f);
 }
 
-// The triangles a frame may draw: the tier's budget, lowered by the governed one (core/HardwareProfile.h: the frame
-// governor, SF_HW_SIMULATE=floor); half of it while the view moves (Fast Navigation), so orbiting stays smooth.
+// The triangles a frame may draw (render/Clusters.h viewTriangleBudget): the view budget, governed (core/HardwareProfile.h:
+// the frame governor, SF_HW_SIMULATE=floor), else the tier's; half of it while the view moves (Fast Navigation), so
+// orbiting stays smooth. RenderSettings::renderTriangleBudget and SF_TRIANGLE_BUDGET (tests) set it outright.
 size_t Renderer::triangleBudget(const RenderSettings& settings) const {
-    size_t full = settings.renderTriangleBudget ? settings.renderTriangleBudget : size_t(currentTierConfig().activeTriangleBudget);
+    const TierConfig& tier = currentTierConfig();
+    size_t full = viewTriangleBudget(renderTriangleBudget(), tier.activeTriangleBudget, tier.tier == ProfileTier::Software, false);
+    if (settings.renderTriangleBudget) full = settings.renderTriangleBudget;
     if (const char* forced = std::getenv("SF_TRIANGLE_BUDGET"); forced && std::atoll(forced) > 0) full = size_t(std::atoll(forced)); // (tests)
-    if (const uint64_t governed = renderTriangleBudget(); governed > 0) full = std::min(full, size_t(governed));
     return settings.motionProxy ? full / 2 : full;
 }
 

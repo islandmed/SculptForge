@@ -1,0 +1,54 @@
+# The view's triangle budget is the measured one (render/Clusters.h viewTriangleBudget), not the brush tier's. rand_gogh
+# (0.16.11 to 0.16.14, Windows, RTX 2070 8 GB: the Laptop profile, 2,062M triangles/s, view budget about 17M): a 2.8M
+# Part after a Quad Remesh drew at its coarse levels whenever the view moved (the tier's 2M, 1M moving) and in full at
+# rest, the model flickering between faceted with dark patches and smooth on every orbit. His profile here: the
+# Laptop tier with a 17M view budget, the governor off; the still-frame budget tiny, so any frame over the budget is
+# a coarse one (as an orbiting one is). An open sheet of 2.9M triangles (his suit is open: nothing culled as facing away).
+run ui_look look=classic layout=classic
+run set_performance_override name=governor value=off
+run set_performance_override name=tier value=Laptop
+run set_performance_override name=render_triangle_budget value=17000000
+env SF_STILL_FRAME_MS 0.001
+# (coarse levels built at once: the build on another thread for 2M+ triangles lands on a later sync)
+env SF_COARSE_ASIDE_TRIANGLES 100000000
+wait 1
+expect_value render_tier == 1
+expect_value view_budget > 16000000
+run new_plane resolution=1200
+run noise_apply type=Bumps scale=12 detail=2 strength=0.15
+expect_value triangles > 2700000
+camera 0 50
+wait 1.5
+expect_value coarse_clusters == 0
+expect_value drawn_triangles > 1000000
+shot orbit-0
+camera 30 55
+wait 0.4
+expect_value coarse_clusters == 0
+shot orbit-30
+camera 60 60
+wait 0.4
+expect_value coarse_clusters == 0
+shot orbit-60
+# A small view budget (a slow GPU, or the governor lowering it) still draws the coarse levels.
+run set_performance_override name=render_triangle_budget value=1000000
+# (levels are built at a sync: an edit brings one)
+run noise_apply type=Bumps scale=60 detail=1 strength=0.01
+wait 1.5
+expect_value view_budget < 1100000
+expect_value coarse_clusters > 0
+shot slow-gpu-coarse
+
+# The sheet's underside (back faces: the inside of a sleeve or a visor on his suit) shades the same in the coarse frames
+# as at full detail: the coarse draw kept their normals unturned, lit while the view moved and dark at rest.
+camera 40 55
+wait 1.5
+expect_value coarse_clusters > 0
+shot underside-coarse
+remember luma@0.41,0.51 coarse
+run set_performance_override name=render_triangle_budget value=17000000
+wait 1.5
+expect_value coarse_clusters == 0
+shot underside-full
+expect_value luma@0.41,0.51 > $coarse-12
+expect_value luma@0.41,0.51 < $coarse+12

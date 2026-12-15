@@ -566,6 +566,7 @@
 #include "core/Script.h"
 #include "core/SelectionSets.h"
 #include "core/ThreadPool.h"
+#include "core/TierConfig.h"
 #include "core/Timeline.h"
 #include "io/BridgeProtocol.h"
 #include "io/ObjIO.h"
@@ -2898,6 +2899,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
+    if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
+    if (name == "view_budget") { // the triangles a frame may draw before a mesh goes coarse (render/Clusters.h viewTriangleBudget)
+        RenderSettings still = app_.renderSettings_;
+        still.motionProxy = false;
+        return double(app_.renderer_.triangleBudget(still));
+    }
     if (name == "coarse_clusters") { // the 3D view drawn once more now: the clusters it drew at a coarse level
         app_.benchmarkDrawMs(0);
         return double(app_.renderer_.coarseDrawnClusters());
