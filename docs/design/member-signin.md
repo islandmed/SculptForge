@@ -36,7 +36,7 @@ Desktop builds have none of this: they stay free and never contact the service.
   when the app comes back to the front.
 - **The clock:** a token is refused while the device's clock reads more than a day before the latest time the app has
   seen. A newer genuine token resets that time, so a clock once set forward recovers at the next answer.
-- **3 devices per membership.** On a 4th, nobody is signed out: the app lists the three (model, the day each was last
+- **2 devices per membership.** On a third, nobody is signed out: the app lists the two (model, the day each was last
   used) and the member signs one out, which gets the refusal at its next check. Members can ask for a new code (the old one
   stops at its next check).
 - **Refunds and disputes:** a refund or a dispute on the latest payment ends the membership at the next check, like a
@@ -55,10 +55,10 @@ Desktop builds have none of this: they stay free and never contact the service.
 ## The service
 
 A Cloudflare Worker with one SQLite Durable Object. It keeps, per code, the SHA-256 of the code (never the code), the
-member's billing customer id, a random opaque id for tokens, and for up to 3 devices: the install hash, the device's
+member's billing customer id, a random opaque id for tokens, and for up to 2 devices: the install hash, the device's
 public key, its model and the day it was last seen. Rate limits are keyed by an HMAC of
 the IP with a random salt that changes daily and is deleted within two days, and per account (code). No request logs;
-hourly counts only, and per member a daily count of 4th-device attempts kept 8 days, for a weekly private report that
+hourly counts only, and per member a daily count of third-device attempts kept 8 days, for a weekly private report that
 also lists refund-then-resubscribe patterns. The report only flags: nothing acts on a member automatically. Every
 refusal is the same signed answer after the same minimum time, so it doesn't tell a guesser which case it was. The billing
 check uses a restricted, read-only key. The signing key exists only as a Worker secret plus two encrypted offline backups;
@@ -84,7 +84,7 @@ device or other ids (the device model).
 ## Accepted risks
 
 - A patched source build or a rooted device can unlock locally. The source is open; the gate is for the official builds.
-- A leaked code works until it is replaced, on at most 3 devices (a member who finds theirs signed out learns of it at
+- A leaked code works until it is replaced, on at most 2 devices (a member who finds theirs signed out learns of it at
   once), and for at most 14 days after the replacement.
 - The service is new attack surface. It takes three small JSON or form requests with fixed fields, has no other input,
   and its tests cover every route, limit and refusal.
@@ -94,5 +94,5 @@ device or other ids (the device model).
 `tests/test_member_token.cpp` reads tokens made by the service's own encoder (`tests/member_token_fixtures.h`): active,
 offline grace, expired, cancelled, past due, signed refusal (and a replayed old one), tampered bits, foreign keys and
 installs, key rotation, the clock turned back and set forward, the 4 KB cap. `tests/fuzz/fuzz_parsers.cpp` fuzzes the
-reader. `tests/test_store_membership.cpp` covers the gate with sign-in. `services/member-worker/test/` covers the service (grants, refusals, 3 devices and signing one out, device keys, refunds and
+reader. `tests/test_store_membership.cpp` covers the gate with sign-in. `services/member-worker/test/` covers the service (grants, refusals, the device limit and signing one out, device keys, refunds and
 disputes, limits, enrol, the report, the APK download).

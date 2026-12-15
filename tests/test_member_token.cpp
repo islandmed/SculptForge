@@ -242,6 +242,9 @@ TEST(member_token_report_lists_the_devices_of_a_full_membership) {
     CHECK(r.net == Net::Devices && r.removing && r.devices.size() == 3);
     CHECK(r.devices[0].id == "0123456789ab" && r.devices[0].lastSeen == 1799971200 && r.devices[0].name == "Pixel 10");
     CHECK(r.devices[1].name == "Tab S9" && r.devices[2].name.empty());
+    // The real case (2 devices per membership): a third device asking gets exactly these two, in the server's order.
+    CHECK(parseReport("sfsignin 1\nnet=devices\ndevices=0123456789ab,1799971200,UGl4ZWwgMTA;abcdef012345,1799884800,VGFiIFM5;\n", r).empty());
+    CHECK(r.net == Net::Devices && !r.removing && r.devices.size() == 2 && r.devices[1].name == "Tab S9");
     // Anything malformed: no list at all (a short id, a letter in the day, a control character in the name, too many).
     for (const char* bad : {"devices=0123,1,UGl4ZWwgMTA\n", "devices=0123456789ab,17x,UGl4ZWwgMTA\n", "devices=0123456789ab,1,AAo\n",
                             "devices=0123456789AB,1,\n", "devices=0123456789ab\n"}) {

@@ -7,15 +7,15 @@ the public key compiled into it. Design and threat model: [docs/design/member-si
 
 | Request | |
 |---|---|
-| `POST /v1/token` | `{"code","install_hash","app_version","device_key","device_name","ts","sig"}` (JSON, 1 KB max; `sig` = ECDSA P-256 by the device's Keystore key over the route, install and time) → `200` the token (base64url text), a grant or a signed refusal; `409` `{"devices":[…]}` the membership has its 3 devices; `400` malformed; `403` not signed by this device's key; `429` rate limited; `503` membership can't be checked right now (the app treats 400/403/429/503 as offline) |
+| `POST /v1/token` | `{"code","install_hash","app_version","device_key","device_name","ts","sig"}` (JSON, 1 KB max; `sig` = ECDSA P-256 by the device's Keystore key over the route, install and time) → `200` the token (base64url text), a grant or a signed refusal; `409` `{"devices":[…]}` the membership has all its devices (2); `400` malformed; `403` not signed by this device's key; `429` rate limited; `503` membership can't be checked right now (the app treats 400/403/429/503 as offline) |
 | `POST /v1/devices/remove` | the same fields plus `remove` (a device id from the 409), signed by the new device → signs that device out |
-| `POST /v1/report` | the weekly private report (onboarding tool, enrol key): 4th-device attempts per member, last 7 days |
+| `POST /v1/report` | the weekly private report (onboarding tool, enrol key): third-device attempts per member, last 7 days |
 | `POST /v1/enrol` | the onboarding tool registers a member's code: `{"payload","sig"}`, Ed25519 under the enrol key, at most 5 minutes old, each nonce once; one code per member, a new one replaces the old |
 | `POST /v1/apk` | the members page's form (`code`) → `303` to a link of ours signed for 5 minutes (`GET /v1/apk/file`: the APK streamed from the R2 bucket), or back to the page with `?e=code\|busy\|none\|down`. Without the bucket: GitHub's short-lived URL on the latest members' release |
 
 What it keeps (one SQLite Durable Object): per code, SHA-256 of the code, the member's billing customer id, a random
-opaque id that goes into tokens, and for up to 3 devices the install hash, the device's public key, its model and the
-day it was last seen (the install id itself never leaves the phone); daily counts of 4th-device attempts per member
+opaque id that goes into tokens, and for up to 2 devices the install hash, the device's public key, its model and the
+day it was last seen (the install id itself never leaves the phone); daily counts of third-device attempts per member
 (8 days). Rate-limit
 counters keyed by HMAC(daily random salt, IP), deleted within two days. Hourly counts of grants, refusals and limits.
 Nothing is logged. The code is never stored; neither is any name, email or address.
