@@ -16,7 +16,7 @@ run brush_set_alpha path=$SCRIPT_DIR/data/packs/demo/alphas/Grit.png
 wait 0.1
 expect_value alpha_index == -1
 expect_value brush_settings_saved == 1
-expect_status keeps it for next time
+expect_status kept for this brush
 shot picked
 
 # A restart: the picture is back.
