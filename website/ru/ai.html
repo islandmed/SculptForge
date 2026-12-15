@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="../style.css?v=47">
   <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-  <style>.page-head .section-lede + .section-lede { margin-top: -24px; }</style>
+  <style>.page-head .section-lede + .section-lede { margin-top: -24px; } @media (min-width: 900px) { #your-own-ai .grid { grid-template-columns: repeat(3, 1fr); } }</style>
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -90,6 +90,40 @@
         <h1>ИИ-инструменты в SculptForge</h1>
         <p class="section-lede">SculptForge — прежде всего приложение для скульптинга, а любая ИИ-функция — лишь дополнение. Они запускаются только по вашему запросу, общаются напрямую с выбранным вами сервисом и отключаются в Настройки &gt; ИИ.</p>
         <p class="section-lede">У SculptForge нет серверов, аккаунтов и телеметрии, а ваши работы никогда не загружаются и не используются SculptForge для обучения.</p>
+      </div>
+    </section>
+
+    <section id="your-own-ai" class="section alt">
+      <div class="wrap">
+        <h2>Используйте свой ИИ уже сегодня</h2>
+        <p class="section-lede">В Windows, macOS и Linux откройте в SculptForge <strong>Справка &gt; Подключить инструмент ИИ</strong>, выберите свой инструмент и скопируйте показанную команду. Прежде чем ИИ что-то сделает в вашем окне, SculptForge спросит разрешения.</p>
+        <div class="grid">
+          <article class="card">
+            <h3>Claude</h3>
+            <p>Claude Desktop или Claude Code со входом по вашей подписке Claude.</p>
+          </article>
+          <article class="card">
+            <h3>ChatGPT</h3>
+            <p>Через Codex CLI со входом по платной подписке ChatGPT. Само приложение ChatGPT подключиться не может.</p>
+          </article>
+          <article class="card">
+            <h3>Google</h3>
+            <p>Через Antigravity CLI со входом в аккаунт Google. <strong>Подойдёт и бесплатный аккаунт.</strong></p>
+          </article>
+          <article class="card">
+            <h3>Grok</h3>
+            <p>Через Grok Build со входом в аккаунт xAI или с API-ключом xAI. Приложение Grok подключиться не может.</p>
+          </article>
+          <article class="card">
+            <h3>API-ключи</h3>
+            <p>Ваши собственные скрипты могут управлять SculptForge с API-ключом Claude, OpenAI, Gemini или xAI. За использование выставляет счёт провайдер.</p>
+          </article>
+          <article class="card">
+            <h3>Бесплатно, без ключа</h3>
+            <p>Бесплатная открытая модель Brush Lab или Ollama и LM Studio на вашем компьютере — чтобы создавать кисти. Hugging Face для Generate 3D, с дневным лимитом.</p>
+          </article>
+        </div>
+        <p style="margin-top: 22px"><a class="btn" href="../guide/scripting.html#i-have-a-subscription">Настройте свой ИИ →</a></p>
       </div>
     </section>
 

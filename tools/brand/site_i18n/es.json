@@ -1736,5 +1736,20 @@
  "See what members get →": "Ver qué reciben los miembros →",
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets": "Renders de Eevee desde Archivo > Render con y un menú Archivo que se adapta a teléfonos y tabletas",
  "Generate 3D, File menu on phones and tablets, Android <1>new in {v}</1>": "Generar 3D, menú Archivo en teléfonos y tabletas, Android <1>nuevo en {v}</1>",
- "Eevee renders": "Renders de Eevee"
+ "Eevee renders": "Renders de Eevee",
+ "Use your own AI today": "Usa hoy tu propia IA",
+ "On Windows, macOS and Linux, open <1>Help > Connect an AI tool</1> in SculptForge, pick your tool and copy the command it shows. SculptForge asks you before the AI touches your window.": "En Windows, macOS y Linux, abre <1>Ayuda > Conectar una herramienta de IA</1> en SculptForge, elige tu herramienta y copia el comando que muestra. SculptForge te pregunta antes de que la IA toque tu ventana.",
+ "Claude Desktop or Claude Code, signed in with your Claude plan.": "Claude Desktop o Claude Code, con la sesión iniciada con tu plan de Claude.",
+ "Through Codex CLI, signed in with a paid ChatGPT plan. The ChatGPT app itself can’t connect.": "Con Codex CLI, con la sesión iniciada con un plan de pago de ChatGPT. La app de ChatGPT no puede conectarse.",
+ "Through Antigravity CLI, signed in with your Google account. <1>A free account works.</1>": "Con Antigravity CLI, con la sesión iniciada con tu cuenta de Google. <1>Una cuenta gratuita sirve.</1>",
+ "Through Grok Build, signed in with your xAI account or with an xAI API key. The Grok app can’t connect.": "Con Grok Build, con la sesión iniciada con tu cuenta de xAI o con una clave de API de xAI. La app de Grok no puede conectarse.",
+ "API keys": "Claves de API",
+ "Your own scripts can drive SculptForge with a Claude, OpenAI, Gemini or xAI API key. The provider bills the use.": "Tus propios scripts pueden manejar SculptForge con una clave de API de Claude, OpenAI, Gemini o xAI. El proveedor cobra el uso.",
+ "Free, with no key": "Gratis, sin clave",
+ "Brush Lab’s free open model, or Ollama and LM Studio on your own computer, for designing brushes. Hugging Face for Generate 3D, with a daily limit.": "El modelo abierto y gratuito de Brush Lab, u Ollama y LM Studio en tu propio ordenador, para diseñar pinceles. Hugging Face para Generate 3D, con un límite diario.",
+ "Set up your AI →": "Configura tu IA →",
+ "Claude": "Claude",
+ "Grok": "Grok",
+ "ChatGPT": "ChatGPT",
+ "Google": "Google"
 }

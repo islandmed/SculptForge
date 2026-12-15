@@ -56,7 +56,7 @@
   <link rel="stylesheet" href="../style.css?v=47">
   <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-  <style>.page-head .section-lede + .section-lede { margin-top: -24px; }</style>
+  <style>.page-head .section-lede + .section-lede { margin-top: -24px; } @media (min-width: 900px) { #your-own-ai .grid { grid-template-columns: repeat(3, 1fr); } }</style>
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -90,6 +90,40 @@
         <h1>Les outils IA dans SculptForge</h1>
         <p class="section-lede">SculptForge est avant tout une application de sculpture, et chaque fonction IA est un extra. Elles ne tournent que lorsque vous les utilisez, communiquent directement avec le service que vous choisissez et peuvent être désactivées dans Préférences &gt; IA.</p>
         <p class="section-lede">SculptForge n'a aucun serveur, aucun compte et aucune télémétrie, et vos créations ne sont jamais téléversées ni utilisées pour entraîner des modèles par SculptForge.</p>
+      </div>
+    </section>
+
+    <section id="your-own-ai" class="section alt">
+      <div class="wrap">
+        <h2>Utilisez votre propre IA dès aujourd’hui</h2>
+        <p class="section-lede">Sous Windows, macOS et Linux, ouvrez <strong>Aide &gt; Connecter un outil d'IA</strong> dans SculptForge, choisissez votre outil et copiez la commande affichée. SculptForge vous demande votre accord avant que l’IA ne touche à votre fenêtre.</p>
+        <div class="grid">
+          <article class="card">
+            <h3>Claude</h3>
+            <p>Claude Desktop ou Claude Code, connecté avec votre abonnement Claude.</p>
+          </article>
+          <article class="card">
+            <h3>ChatGPT</h3>
+            <p>Avec Codex CLI, connecté avec un abonnement ChatGPT payant. L’application ChatGPT ne peut pas se connecter.</p>
+          </article>
+          <article class="card">
+            <h3>Google</h3>
+            <p>Avec Antigravity CLI, connecté avec votre compte Google. <strong>Un compte gratuit suffit.</strong></p>
+          </article>
+          <article class="card">
+            <h3>Grok</h3>
+            <p>Avec Grok Build, connecté avec votre compte xAI ou avec une clé d’API xAI. L’application Grok ne peut pas se connecter.</p>
+          </article>
+          <article class="card">
+            <h3>Clés d’API</h3>
+            <p>Vos propres scripts peuvent piloter SculptForge avec une clé d’API Claude, OpenAI, Gemini ou xAI. Le fournisseur facture l’utilisation.</p>
+          </article>
+          <article class="card">
+            <h3>Gratuit, sans clé</h3>
+            <p>Le modèle ouvert et gratuit de Brush Lab, ou Ollama et LM Studio sur votre propre ordinateur, pour créer des brosses. Hugging Face pour Generate 3D, avec une limite quotidienne.</p>
+          </article>
+        </div>
+        <p style="margin-top: 22px"><a class="btn" href="../guide/scripting.html#i-have-a-subscription">Configurez votre IA →</a></p>
       </div>
     </section>
 
