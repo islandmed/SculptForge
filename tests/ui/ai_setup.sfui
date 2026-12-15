@@ -16,6 +16,7 @@ shot setup-free
 click "ChatGPT (your plan)##ai_setup.chatgpt"
 expect "Continue with ChatGPT"
 expect_not "Endpoint"
+expect_not "Save settings"
 expect_not "Sign out of ChatGPT"
 expect_text api.openai.com
 shot setup-chatgpt-signed-out
@@ -68,6 +69,13 @@ click "Connect your AI...##brush_lab"
 expect_value ai_setup_open == 1
 shot setup-signed-out-again
 click "Close##ai_setup"
+expect_value ai_setup_open == 0
+
+# Escape closes it too.
+click "Help##palette.help"
+click "Connect your AI...##help.ai_setup"
+expect_value ai_setup_open == 1
+key escape
 expect_value ai_setup_open == 0
 
 # Connect an AI tool straight from Help has nothing to go back to.

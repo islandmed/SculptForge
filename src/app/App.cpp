@@ -5272,6 +5272,7 @@ void App::pickAiProvider(const char* id) {
     modelsChecked_ = false;
     chatUsageLimit_ = false;
     chatGptError_.clear();
+    if (aiSettings_.provider == ai::AiSettings::Provider::ChatGpt && ai::chatgpt::account().signedIn) saveAiSettings();
 }
 
 void App::saveAiSettings() {
@@ -5403,13 +5404,15 @@ void App::drawAiProviderFields() {
         ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Endpoint").x - ImGui::GetStyle().ItemInnerSpacing.x);
         if (ImGui::Combo(tr("Effort"), &e, efforts, 3)) aiSettings_.effort = efforts[e];
     }
-    if (ImGui::Button(tr("Save settings"), ImVec2(-1, 0))) {
-        std::string err;
-        status_ = aiSettingsPath_.empty() || !aiSettings_.save(aiSettingsPath_, err) ? "Could not save AI settings " + err
-                                                                                     : "AI settings saved";
-        storeAiKeys();
+    if (aiSettings_.provider != P::ChatGpt) { // (the sign-in and the model save themselves)
+        if (ImGui::Button(tr("Save settings"), ImVec2(-1, 0))) {
+            std::string err;
+            status_ = aiSettingsPath_.empty() || !aiSettings_.save(aiSettingsPath_, err) ? "Could not save AI settings " + err
+                                                                                         : "AI settings saved";
+            storeAiKeys();
+        }
+        ui::PinControl("Save settings");
     }
-    ui::PinControl("Save settings");
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     if (aiSettings_.provider == P::Free)
         ImGui::TextWrapped("%s", tr("Rate limited to a request every few seconds; if it can't be reached, a running "
@@ -5527,7 +5530,9 @@ void App::drawBrushLab() {
         if (ImGui::CollapsingHeader(("Recipe: " + recipe->name + "###recipe").c_str())) drawRecipeEditor(*recipe);
     }
     if (ImGui::CollapsingHeader(tr("AI provider"))) {
+        aiSettingsInBrushLab_ = true;
         drawAiSettings();
+        aiSettingsInBrushLab_ = false;
         // (Brush Lab only: Preferences > AI, which shows the same settings, has its own button above them.)
         if (ImGui::Button((std::string(ICON_LC_SPARKLES " ") + tr("Connect your AI...") + "##brush_lab").c_str(), ImVec2(-1, 0)))
             showAiSetup_ = true;

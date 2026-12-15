@@ -196,10 +196,12 @@ void App::drawChatGptAccount() {
                 }
             ImGui::EndCombo();
         }
-        ImGui::TextUnformatted(tr("Using ChatGPT plan"));
-        ImGui::SameLine();
-        if (ImGui::SmallButton((std::string(tr("Manage usage")) + " " ICON_LC_EXTERNAL_LINK "##chatgpt").c_str()))
-            sf::dialogs::openUrl(ai::chatgpt::kUsageUrl);
+        if (!aiSettingsInBrushLab_) { // (the Brush Lab says it by its prompt box)
+            ImGui::TextUnformatted(tr("Using ChatGPT plan"));
+            ImGui::SameLine();
+            if (ImGui::SmallButton((std::string(tr("Manage usage")) + " " ICON_LC_EXTERNAL_LINK "##chatgpt").c_str()))
+                sf::dialogs::openUrl(ai::chatgpt::kUsageUrl);
+        }
         if (!account.kept) hint(tr("No system keychain on this computer: you'll sign in again after SculptForge quits."));
         ImGui::BeginDisabled(busy);
         if (ImGui::Button(busy && chatGptJob_->kind == ChatGptJob::Kind::SignOut ? tr("Signing out...") : tr("Sign out of ChatGPT"),
@@ -255,6 +257,9 @@ void App::drawAiSetup() {
         ImGui::End();
         return;
     }
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        showAiSetup_ = false;
     // The radio buttons on the button colour: an empty one must not vanish into the window (Classic).
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_Button));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));

@@ -743,6 +743,7 @@ private:
     std::string connectClient_ = "claude_code"; // its "Pick your tool" choice (a connect::Client id)
     float connectScale_ = 0.0f;                 // the UI scale it was last placed for
     bool showAiSetup_ = false;                  // Help > Connect your AI (PanelAiSetup.cpp; only while AI is on)
+    bool aiSettingsInBrushLab_ = false;         // drawAiSettings is being drawn under the Brush Lab's prompt box
     bool connectFromSetup_ = false;             // Connect an AI tool was opened from it: it shows the way back
     void drawConnectAi();
     // Supporting SculptForge (Support.h): the app only ever opens the membership page or its Stripe checkout links in the
