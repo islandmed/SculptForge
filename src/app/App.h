@@ -179,6 +179,7 @@ struct AppOptions {
     // --benchmark-script take.sfui: the take (a UI test script's input) played in real time with the benchmark HUD,
     // video and a per-frame CSV (BenchTake.cpp); benchmark is set too (isolated settings, --size 1920x1080).
     std::string benchmarkScript;
+    bool throwawayProfile = false; // settings live in a temporary folder (main.cpp isolateSettings): core/UpdateCheck.h
     std::string splashShotPath; // --splash-shot FILE: the start-up splash as a PNG at --size, no window (StartupSplash.h)
 };
 

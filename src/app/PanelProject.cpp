@@ -263,8 +263,11 @@ void App::initProject() {
 #if SF_UPDATE_CHECK
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     applyUpdatePolicy();
-    if (updateCheckWanted(checkUpdates_, std::getenv("SF_NO_UPDATE_CHECK") != nullptr,
-                          !options_.uiTest.empty() || !options_.benchmarkScript.empty(), // (a take: local only)
+    std::string mirror;
+    const bool localOnly = updateCheckLocalOnly(!options_.uiTest.empty() || !options_.benchmarkScript.empty(),
+                                                options_.throwawayProfile,
+                                                updateFeedSource(studioMode(), std::getenv("SF_UPDATE_FEED"), mirror));
+    if (updateCheckWanted(checkUpdates_, std::getenv("SF_NO_UPDATE_CHECK") != nullptr, localOnly,
                           updateCheckedAt_, now))
         startUpdateCheck(false);
 #endif
