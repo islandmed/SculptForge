@@ -66,8 +66,36 @@ std::vector<std::string> userEnvironment() {
 
 } // namespace
 
+// "Is this program still the one the user confirmed?" for drawing, every frame. The real check hashes the whole file (Blender's
+// exe is over 100 MB: 0.16.14 did it on every frame the Render window was open, which is the laggy cursor), so the window asks
+// this instead: the hash is redone only when the file's size or time changed (or the path / confirmed hash did). Starting a
+// program still runs the full check (Settings::helperTrusted / blenderTrusted).
+struct TrustCache {
+    std::string path, sha;
+    std::uintmax_t size = 0;
+    long long mtime = 0;
+    bool known = false, ok = false;
+    int hashes = 0; // (how many full hashes were made: a test reads it)
+    template <class Full> bool get(const std::string& p, const std::string& confirmed, Full full) {
+        if (p.empty() || confirmed.empty()) return false;
+        std::error_code ec;
+        const std::uintmax_t sz = fs::file_size(fsPath(p), ec);
+        const long long mt = ec ? 0 : (long long)fs::last_write_time(fsPath(p), ec).time_since_epoch().count();
+        if (ec) return known = false, ok = false; // (gone: not the confirmed file; looked at again next frame)
+        if (!known || p != path || confirmed != sha || sz != size || mt != mtime) {
+            path = p, sha = confirmed, size = sz, mtime = mt, known = true;
+            ok = full();
+            ++hashes;
+        }
+        return ok;
+    }
+};
+
 struct RenderBridgeUi {
     rb::Settings settings;
+    TrustCache helperTrust, blenderTrust;
+    bool helperTrustedUi() { return helperTrust.get(settings.helper, settings.helperSha256, [&] { return settings.helperTrusted(); }); }
+    bool blenderTrustedUi() { return blenderTrust.get(settings.blender, settings.blenderSha256, [&] { return settings.blenderTrusted(); }); }
     std::string settingsPath; // "" = not saved (UI tests)
     bool open = false;        // the Render window
     // The helper's abilities, read (--help) on a worker after it was confirmed.
@@ -647,14 +675,15 @@ double App::renderBridgeTestValue(const std::string& name) {
     RenderBridgeUi& ui = *renderBridge_;
     if (name == "render_bridge_state") return double(int(ui.state())); // 0 idle, 1 running, 2 done, 3 failed, 4 stopped
     if (name == "render_bridge_eevee") return ui.eevee() ? 1.0 : 0.0;
-    if (name == "render_bridge_blender_ready") return ui.settings.blenderTrusted() ? 1.0 : 0.0;
+    if (name == "render_bridge_blender_ready") return ui.blenderTrustedUi() ? 1.0 : 0.0;
+    if (name == "render_bridge_trust_hashes") return double(ui.blenderTrust.hashes + ui.helperTrust.hashes);
     if (name == "render_bridge_blender_version") return ui.binfo.ok ? double(ui.binfo.version.major * 100 + ui.binfo.version.minor) : 0.0;
     if (name == "render_bridge_blender_confirm") return ui.bconfirmPath.empty() ? 0.0 : 1.0;
     if (name == "render_bridge_frames") return double(ui.strip.ready());
     if (name == "render_bridge_frames_done") return double(ui.bjob.framesDone());
     if (name == "render_bridge_window") return ui.open ? 1.0 : 0.0;
     if (name == "render_bridge_confirm") return ui.confirmPath.empty() ? 0.0 : 1.0;
-    if (name == "render_bridge_ready") return ui.settings.helperTrusted() ? 1.0 : 0.0;
+    if (name == "render_bridge_ready") return ui.helperTrustedUi() ? 1.0 : 0.0;
     if (name == "render_bridge_renderers") return double(ui.info.renderers.size());
     if (name == "render_bridge_shown") return ui.texture && !ui.shown.empty() ? double(ui.texW) : 0.0;
     if (name == "render_bridge_command") return commands_.find("render_bridge") ? 1.0 : 0.0;
@@ -679,13 +708,13 @@ void App::drawRenderBridgePrefs() {
         if (!path.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", path.c_str());
     };
     pathRow("Render helper", ui.settings.helper, "not set up");
-    if (!ui.settings.helper.empty() && !ui.settings.helperTrusted())
+    if (!ui.settings.helper.empty() && !ui.helperTrustedUi())
         ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.4f, 1.0f), "%s", tr("Changed since you confirmed it"));
     ui::ActionButton(*this, "render.choose_helper", ImVec2((avail - gap) * 0.5f, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "render.use_found", ImVec2(-1, 0));
     pathRow("Blender (for Eevee)", ui.settings.blender, "not set up");
-    if (!ui.settings.blender.empty() && !ui.settings.blenderTrusted())
+    if (!ui.settings.blender.empty() && !ui.blenderTrustedUi())
         ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.4f, 1.0f), "%s", tr("Changed since you confirmed it"));
     ui::ActionButton(*this, "render.choose_blender", ImVec2((avail - gap) * 0.5f, 0));
     ImGui::SameLine();
@@ -802,9 +831,23 @@ void App::drawRenderBridgeOverlay() {
     ImGui::SetNextWindowSize(ImVec2(420.0f * s, 0.0f), ImGuiCond_Appearing);
     ImGui::SetNextWindowSizeConstraints(ImVec2(380.0f * s, 0.0f), ImVec2(460.0f * s, FLT_MAX)); // (full-width rows never grow it)
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w - 440.0f * s, c.y + 50.0f * s), ImGuiCond_Appearing);
-    if (!ImGui::Begin(tr("Render##render_bridge"), &ui.open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
+    // NoSavedSettings: no position or size of this window is ever stored in imgui.ini, so a bad one can't come back at the next
+    // start. No scrolling: the window fits its content (the full-width rows never grow it), so there is nothing to scroll away;
+    // 0.16.14 let a row spill past the right edge and a stray scroll then hid the left of every row, for good.
+    if (!ImGui::Begin(tr("Render##render_bridge"), &ui.open,
+                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
         ImGui::End();
         return;
+    }
+    if (ImGui::GetScrollX() != 0.0f) ImGui::SetScrollX(0.0f);
+    {   // On the screen, always: a dragged-away or old position is pulled back so the title bar (and its close button) can be reached.
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImVec2 pos = ImGui::GetWindowPos();
+        const ImVec2 size = ImGui::GetWindowSize();
+        float x = pos.x, y = pos.y;
+        clampWindowIntoArea(x, y, size.x, size.y, vp->Pos.x, vp->Pos.y, vp->Size.x, vp->Size.y, ImGui::GetFrameHeight());
+        if (x != pos.x || y != pos.y) ImGui::SetWindowPos(ImVec2(x, y));
     }
     const bool running = ui.job.state() == rb::State::Running || ui.bjob.state() == rb::State::Running;
     const bool busy = ui.anyRunning();
@@ -825,11 +868,11 @@ void App::drawRenderBridgeOverlay() {
     } else {
         ImGui::BeginDisabled(busy);
         // Renderer: what the helper lists ("" = its default), and Eevee through Blender.
-        if (!ui.probed && !ui.probing.valid() && ui.settings.helperTrusted())
+        if (!ui.probed && !ui.probing.valid() && ui.helperTrustedUi())
             ui.probing = std::async(std::launch::async, [path = ui.settings.helper, env = userEnvironment()] {
                 return rb::probe(path, env);
             });
-        if (ui.eevee() && !ui.bprobed && !ui.bprobing.valid() && ui.settings.blenderTrusted())
+        if (ui.eevee() && !ui.bprobed && !ui.bprobing.valid() && ui.blenderTrustedUi())
             ui.bprobing = std::async(std::launch::async, [path = ui.settings.blender, sha = ui.settings.blenderSha256,
                                                           env = userEnvironment()] { return bl::probe(path, sha, env); });
         const std::string current = ui.eevee()                      ? std::string(tr("Eevee (Blender)"))
@@ -872,7 +915,7 @@ void App::drawRenderBridgeOverlay() {
                 ImGui::SameLine();
                 ImGui::TextDisabled("%s", ui.binfo.ok ? ui.binfo.version.str().c_str() : utf8(fsPath(ui.settings.blender).filename()).c_str());
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ui.settings.blender.c_str());
-                if (!ui.settings.blenderTrusted())
+                if (!ui.blenderTrustedUi())
                     ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.4f, 1.0f), "%s", tr("Changed since you confirmed it"));
                 else if (ui.bprobing.valid())
                     ImGui::TextDisabled("%s", tr("Asking Blender which version it is..."));
@@ -932,7 +975,6 @@ void App::drawRenderBridgeOverlay() {
             if (ImGui::RadioButton(tr("EXR##render"), exr)) ui.settings.format = "exr", ui.save();
             ui::HelpText("Format", nullptr, "PNG for previews; EXR (linear, high dynamic range) for compositing.", kPath);
         }
-        ImGui::SameLine();
         if (ImGui::Checkbox(tr("Open in editor when done##render"), &ui.settings.openInEditor)) ui.save();
         ui::HelpText("Open in editor when done", nullptr,
                      "Open each finished still in your image editor (Preferences > Render bridge).", kPath);

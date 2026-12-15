@@ -32,6 +32,14 @@ dialog_answer ../data/render_bridge/fake_blender
 action render.choose_blender
 wait_value render_bridge_blender_ready == 1 10
 wait_value render_bridge_blender_version == 402 30
+# The window checks "is this still the Blender you confirmed?" every frame without hashing the program every frame (0.16.14 hashed
+# the whole exe on each frame the window was open: the cursor lagged). Frames pass; the full hash count does not grow.
+wait 1.0
+expect_value render_bridge_trust_hashes <= 3
+# Nothing spills out of the window sideways and nothing is scrolled away (0.16.14: the checkbox after the full-width frames slider
+# spilled; a stray scroll then hid the left of every row and the window never recentred, even after reopening).
+expect_value hscroll_windows == 0
+expect_value hscrolled_windows == 0
 expect "Hero Still##render.eevee_still"
 expect "Turntable##render.eevee_turntable"
 expect_value render_bridge_state == 0

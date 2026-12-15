@@ -65,6 +65,9 @@ quits. Nothing from your Blender setup is used (no add-ons, startup file or scri
    frames**, 2 to 120, default 36) from the current view; the frames are kept in a folder in your Renders folder
    (`My_Head_0001`) and play here as a loop. **Stop** ends either; the turntable shows which frame it is on.
 4. The **width** (up to 4096 pixels) and **Match view** work as above. Eevee renders are PNG.
+   Vertex paint is rendered as painted (the material reads it as its colour; a texture on the Part is used instead of it),
+   and the colours are shown with Blender's Standard view transform, not its default AgX/Filmic one, so the still is
+   not washed out. The Render window always stays on the screen (close and reopen it to bring it back to its place).
 
 SculptForge remembers a fingerprint of the Blender you confirmed and checks it again right before every run: a Blender
 that was updated or replaced asks you again. If it says **too old**, update to 3.6 or newer. Eevee draws with the

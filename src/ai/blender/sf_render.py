@@ -121,6 +121,64 @@ def world_for(preset):
     return (0.62, 0.62, 0.64), 0.6, False
 
 
+COLOR_NAMES = ("displayColor", "Col", "Color", "color")
+
+
+def pick_color_attribute(names):
+    """The vertex paint among a mesh's colour attributes: our exporter's `displayColor`, else a usual name, else the first.
+    None when there is none. Pure, so a plain Python can test it."""
+    names = list(names)
+    for wanted in COLOR_NAMES:
+        if wanted in names:
+            return wanted
+    return names[0] if names else None
+
+
+def wire_vertex_paint(nodes, links, attribute):
+    """Makes the material's Principled BSDF read the colour attribute `attribute` as its Base Color, unless something (a
+    texture, the importer's own Attribute node) already drives it. `nodes` / `links` are a node tree's collections. Returns
+    "wired", "kept" (already driven) or "none" (no Principled BSDF to wire). Blender's USD importer does not always turn the
+    UsdPrimvarReader of our materials into an Attribute node, and 0.16.14 rendered such paint as plain clay."""
+    principled = None
+    for n in nodes:
+        if getattr(n, "type", "") == "BSDF_PRINCIPLED":
+            principled = n
+            break
+    if principled is None:
+        return "none"
+    base = principled.inputs["Base Color"]
+    if base.is_linked:
+        return "kept"
+    node = nodes.new("ShaderNodeAttribute")
+    node.attribute_type = "GEOMETRY"
+    node.attribute_name = attribute
+    links.new(node.outputs["Color"], base)
+    return "wired"
+
+
+def use_vertex_paint(bpy, meshes):
+    """Every imported mesh that carries vertex paint shows it: its materials read the colour attribute (a mesh with no material
+    gets a plain one that does). Returns how many meshes were wired."""
+    count = 0
+    for obj in meshes:
+        attrs = getattr(obj.data, "color_attributes", None)
+        name = pick_color_attribute([a.name for a in attrs]) if attrs is not None else None
+        if name is None:
+            continue
+        if not obj.data.materials:
+            obj.data.materials.append(bpy.data.materials.new("SculptForgePaint"))
+        done = False
+        for m in obj.data.materials:
+            if m is None:
+                continue
+            if not m.use_nodes:
+                m.use_nodes = True
+            if wire_vertex_paint(m.node_tree.nodes, m.node_tree.links, name) == "wired":
+                done = True
+        count += 1 if done else 0
+    return count
+
+
 def orbit_angles(frames):
     return [2.0 * math.pi * i / frames for i in range(frames)]
 
@@ -141,13 +199,25 @@ def main(folder):
         bpy.data.objects.remove(o)
     before = set(scene.objects)
     try:
-        bpy.ops.wm.usd_import(filepath=os.path.join(folder, "scene.usda"), import_cameras=False, import_lights=False,
-                              import_materials=True)
+        path = os.path.join(folder, "scene.usda")
+        try:
+            # Vertex paint is a primvar: Blender 3.6 to 4.x leave `read_mesh_colors` off unless asked (the paint then never
+            # arrives and the still is plain clay). Older/newer builds that don't know a keyword are asked without it.
+            bpy.ops.wm.usd_import(filepath=path, import_cameras=False, import_lights=False, import_materials=True,
+                                  read_mesh_colors=True, read_mesh_attributes=True)
+        except TypeError:
+            try:
+                bpy.ops.wm.usd_import(filepath=path, import_cameras=False, import_lights=False, import_materials=True,
+                                      read_mesh_colors=True)
+            except TypeError:
+                bpy.ops.wm.usd_import(filepath=path, import_cameras=False, import_lights=False, import_materials=True)
     except Exception as e:  # (Blender raises RuntimeError for a failed operator)
         raise JobError("the scene would not import: %s" % e, EXIT_IMPORT)
     meshes = [o for o in scene.objects if o not in before and o.type == "MESH"]
     if not meshes:
         raise JobError("the scene has no meshes after import", EXIT_IMPORT)
+
+    use_vertex_paint(bpy, meshes)
 
     # Where the importer put the scene: it turns a Y-up stage to Z-up (x, -z, y); the camera follows the same way.
     # Compared with the bounding box we sent, and the other way (no turn) is used when that is the one that matches.
@@ -243,6 +313,15 @@ def main(folder):
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
     scene.render.film_transparent = False
+    # The colours as painted: the Standard view transform. Blender's default (AgX, Filmic before 4.0) lifts and flattens them,
+    # which 0.16.14 showed as a washed-out still.
+    try:
+        scene.view_settings.view_transform = "Standard"
+        scene.view_settings.look = "None"
+        scene.view_settings.exposure = 0.0
+        scene.view_settings.gamma = 1.0
+    except (TypeError, AttributeError):
+        pass  # (a build without that name keeps its own default; the render still runs)
     samples = 64 if job["mode"] == "still" else 24
     if hasattr(scene, "eevee") and hasattr(scene.eevee, "taa_render_samples"):
         scene.eevee.taa_render_samples = samples
