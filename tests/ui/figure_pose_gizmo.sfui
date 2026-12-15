@@ -5,7 +5,7 @@ run new_sphere subdivisions=6 ; part_rename to=Arm ; transform scale=3,0.6,0.6 m
 run part_append type=sphere ; part_rename to=Hand ; transform scale=0.3 pivot=origin translate=2.6,0,0
 run part_select index=0
 key f
-# The Pose Mesh size is a labelled slider right above the button (Triangle count, 300000 by default).
+# The Pose Mesh size is a labelled slider right above the button (Pose Mesh detail).
 expect "Parts/##pose_triangles"
 shot size-field
 click "Parts/Pose all Parts"

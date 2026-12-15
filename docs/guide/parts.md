@@ -395,8 +395,8 @@ A character made of many Parts (body, eyes, teeth, armour plates, belts) can be 
 Part:
 
 1. Click **Pose all Parts** under the Parts list. The visible Parts are merged into one light grey **Pose Mesh**
-   (300,000 triangles in all by default, shared by size, so small Parts such as eyes keep their shape; the
-   **Pose Mesh: up to N triangles** slider above the button changes it; the Pose Mesh comes out a little under it) and hidden while you
+   (the budget is shared by size, so small Parts such as eyes keep their shape; the slider above
+   the button (**Pose Mesh: up to N triangles**) sets how detailed it is) and hidden while you
    pose. Each Part is one [face group](masking.md) on it, so Mask by Face group picks whole Parts. A Part with
    [subdivision levels](subdivision-levels.md) joins from a lower level, so even a heavy figure is ready in
    seconds.
@@ -412,7 +412,7 @@ Only Gizmo moves carry over for now: a brush stroke on the Pose Mesh stops Apply
 while posing (by selecting it in the list) keeps your edit and is left out of the pose; the status line says which.
 
 A [linked copy](linked-duplicates.md) is left out too (shown, not posed): posing it would pose every copy; Make Unique
-first. Scripts: `figure_pose_begin triangles=300000`, `figure_pose_apply`, `figure_pose_cancel`, `figure_pose_info`.
+first. Scripts: `figure_pose_begin triangles=N`, `figure_pose_apply`, `figure_pose_cancel`, `figure_pose_info`.
 
 ## Pose with a skeleton
 

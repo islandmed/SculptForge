@@ -17,7 +17,7 @@ expect_value panel_drag_scroll_y > 50
 shot middle-drag
 
 # Back down with a left-drag on empty space (beside the section titles): it scrolls back to the top.
-drag 0.975 0.32 0.975 0.9 0.3   # (empty space beside the "Alt+click a Part" hint; was 0.18 before the Parts tray got its Triangle count row)
+drag 0.975 0.32 0.975 0.9 0.3   # (empty space beside the "Alt+click a Part" hint; was 0.18 before the Parts tray got its Pose Mesh detail row)
 expect_value panel_drag_scrolls == 2
 expect_value panel_drag_scroll_y == 0
 
