@@ -37,10 +37,10 @@ Desktop builds have none of this: they stay free and never contact the service.
 - **The clock:** a token is refused while the device's clock reads more than a day before the latest time the app has
   seen. A newer genuine token resets that time, so a clock once set forward recovers at the next answer.
 - **3 devices per membership.** On a 4th, nobody is signed out: the app lists the three (model, the day each was last
-  used) and the member signs one out, which gets the refusal at its next check. Members can ask for a new code (the old one
-  stops at its next check).
-- **Refunds and disputes:** a refund or a dispute on the latest payment ends the membership at the next check, like a
-  cancellation that reached its end.
+  used) and the member signs one out, which gets the refusal at its next check and can't sign out others. Members can ask
+  for a new code: every device signed in with the old one gets the refusal at its next check.
+- **Refunds and disputes:** a refund or a dispute on the latest payment, or on any payment for the current period, ends
+  the membership at the next check, like a cancellation that reached its end.
 - **A typo never signs anyone out:** a new code is kept only once the service grants it.
 
 ## On the device
@@ -56,9 +56,10 @@ Desktop builds have none of this: they stay free and never contact the service.
 
 A Cloudflare Worker with one SQLite Durable Object. It keeps, per code, the SHA-256 of the code (never the code), the
 member's billing customer id, a random opaque id for tokens, and for up to 3 devices: the install hash, the device's
-public key, its model and the day it was last seen. Rate limits are keyed by an HMAC of
+public key, its model and the day it was last seen. A replaced code keeps only its hash and the member's opaque id (the
+last 8 per member, for 30 days), so its refusal ends the passes made with it. Rate limits are keyed by an HMAC of
 the IP with a random salt that changes daily and is deleted within two days, and per account (code). No request logs;
-hourly counts only, and per member a daily count of 4th-device attempts kept 8 days, for a weekly private report that
+hourly counts only, and per member daily counts of 4th-device attempts and sign-outs kept 8 days, for a weekly private report that
 also lists refund-then-resubscribe patterns. The report only flags: nothing acts on a member automatically. Every
 refusal is the same signed answer after the same minimum time, so it doesn't tell a guesser which case it was. The billing
 check uses a restricted, read-only key. The signing key exists only as a Worker secret plus two encrypted offline backups;
@@ -85,7 +86,7 @@ device or other ids (the device model).
 
 - A patched source build or a rooted device can unlock locally. The source is open; the gate is for the official builds.
 - A leaked code works until it is replaced, on at most 3 devices (a member who finds theirs signed out learns of it at
-  once), and for at most 14 days after the replacement.
+  once). After the replacement a device using it ends at its next check; one kept offline, after at most 14 days.
 - The service is new attack surface. It takes three small JSON or form requests with fixed fields, has no other input,
   and its tests cover every route, limit and refusal.
 
