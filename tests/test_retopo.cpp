@@ -420,7 +420,7 @@ TEST(qremesh_vertexpaint_density) {
 TEST(qremesh_adaptive_size_varies_quads) {
     Document doc = sculptedSphere(5);
     // The groove again: Crease's walls are gentler since the falloff change, which left this fixture's one groove only just
-    // short of the margin on macOS (0.22 against 0.18). A deeper groove gives the adaptive size more to follow (Linux: 0.25 / 0.18).
+    // short of the margin on macOS (0.22 against 0.18). A deeper groove gives the size-by-curvature option more to follow (Linux: 0.25 / 0.18).
     CommandRegistry reg;
     CHECK(reg.execute(doc, "stroke", {{"points", std::string("-0.5,-0.3,2 0.5,-0.4,2")}, {"brush", std::string("Crease")}, {"radius", 0.12},
                                       {"strength", 1.0}, {"invert", false}}).ok);
