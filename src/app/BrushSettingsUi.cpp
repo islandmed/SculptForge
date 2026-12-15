@@ -134,7 +134,7 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     std::string err;
     if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) {
         status_ = "This brush's saved picture '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) +
-                  "' could not be loaded (moved or deleted?). Pick it again, then Save Brush Settings keeps it";
+                  "' could not be loaded (moved or deleted?). Pick it again and this brush keeps the new one";
         return;
     }
     doc_.brushAlpha = std::move(a);
@@ -402,6 +402,27 @@ void App::saveBrushSettings() {
     if (!brushSettingsOn_ || path.empty()) status_ = "Brush settings kept for this session";
     else if (!brushSettings_.save(path, err)) status_ = err;
     else status_ = "Saved this brush's settings: it starts with them from now on";
+}
+
+// A picture alpha (Load image..., the library's, a pack's) is the brush's own choice: it is remembered for the next start
+// without Save Brush Settings (a member lost it at every restart). Only the alpha goes into the saved entry.
+void App::keepPickedAlpha() {
+    if (!brushSettingsOn_ || brushSettingsPath().empty()) return;
+    syncBrushSettings();
+    if (!brushSettings_.storeAlpha(brushSettingsKey_, liveBrushSettings())) return;
+    std::string err;
+    if (!brushSettings_.save(brushSettingsPath(), err)) status_ = err;
+    else if (!doc_.brushAlpha.path.empty()) status_ += ". This brush keeps it for next time";
+}
+
+void App::restartBrushSettingsForTest() {
+    brushSettings_ = BrushSettingsStore();
+    BrushAlpha round;
+    if (BrushAlpha::builtin("Round", round)) doc_.brushAlpha = std::move(round);
+    std::string err;
+    if (const std::string path = brushSettingsPath(); !path.empty() && !brushSettings_.load(path, err)) status_ = err;
+    brushSettingsKey_ = currentBrushKey();
+    if (BrushToolSettings s; brushSettings_.savedFor(brushSettingsKey_, s)) applyBrushSettings(s);
 }
 
 void App::resetBrushSettings() {

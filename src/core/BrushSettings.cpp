@@ -155,6 +155,20 @@ bool BrushSettingsStore::peek(const std::string& key, BrushToolSettings& out) co
     return savedFor(key, out);
 }
 
+bool BrushSettingsStore::storeAlpha(const std::string& key, const BrushToolSettings& live) {
+    const auto it = saved_.find(key);
+    const bool hadPicture = it != saved_.end() && !it->second.alphaPath.empty();
+    if (live.alphaPath.empty() && !hadPicture) return false;
+    BrushToolSettings s = it != saved_.end() ? it->second : shipped(key);
+    if (s.alphaName == live.alphaName && s.alphaPath == live.alphaPath && s.alphaInvert == live.alphaInvert) return false;
+    s.alphaName = live.alphaName;
+    s.alphaPath = live.alphaPath;
+    s.alphaInvert = live.alphaInvert;
+    s.inheritedAlpha.clear();
+    saved_[key] = s;
+    return true;
+}
+
 void BrushSettingsStore::store(const std::string& key, const BrushToolSettings& s) {
     saved_[key] = s;
     session_[key] = s;

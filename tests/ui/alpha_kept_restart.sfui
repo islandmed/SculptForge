@@ -1,0 +1,31 @@
+# A picture alpha (Load image..., the library's, a pack's) is the brush's own choice and is kept for the next start
+# without Sculpt > Brush > Save Brush Settings (members: "a custom alpha isn't remembered after a restart or update").
+# Picking another alpha puts the kept one back in the list (alpha_imported_stays); only the alpha is saved, not the rest.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+click "Standard##brush.standard"
+expect_value brush_settings_saved == 0
+
+# A built-in alpha alone is not kept (as before).
+run brush_set_alpha name=square
+wait 0.1
+expect_value brush_settings_saved == 0
+
+# A picture is kept at once, and the status line says so.
+run brush_set_alpha path=$SCRIPT_DIR/data/packs/demo/alphas/Grit.png
+wait 0.1
+expect_value alpha_index == -1
+expect_value brush_settings_saved == 1
+expect_status keeps it for next time
+
+# A restart: the picture is back.
+restart_brushes
+wait 0.1
+expect_value alpha_index == -1
+
+# Another alpha replaces the kept one for the next start too.
+run brush_set_alpha name=square
+wait 0.1
+restart_brushes
+wait 0.1
+expect_value alpha_index > 0
