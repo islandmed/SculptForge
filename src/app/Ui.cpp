@@ -808,8 +808,9 @@ void TitleCloseHit(bool* open) {
     ImGuiWindow* w = ImGui::GetCurrentWindow();
     if (!open || !w->HasCloseButton || (w->Flags & ImGuiWindowFlags_NoTitleBar)) return;
     // (where ImGui puts it: the title bar's top right, a font size square inset by the frame padding)
-    const float pad = ImGui::GetStyle().FramePadding.y, fs = ImGui::GetFontSize();
-    const ImVec2 c(w->Pos.x + w->Size.x - pad - fs * 0.5f, w->Pos.y + pad + fs * 0.5f);
+    const ImVec2 pad = ImGui::GetStyle().FramePadding; // (x and y differ on a touch layout: each on its own axis)
+    const float fs = ImGui::GetFontSize();
+    const ImVec2 c(w->Pos.x + w->Size.x - pad.x - fs * 0.5f, w->Pos.y + pad.y + fs * 0.5f);
     if (!g_touchLayout) {
         fileDismiss(ImVec2(c.x - fs * 0.25f, c.y - fs * 0.25f), ImVec2(c.x + fs * 0.25f, c.y + fs * 0.25f)); // (its hit area: the middle half)
         return;

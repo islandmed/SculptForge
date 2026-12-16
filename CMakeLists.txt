@@ -719,6 +719,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelCut.cpp
     src/app/PanelView.cpp
     src/app/SplitView.cpp
+    src/app/PanelSilhouette.cpp
     src/app/PanelFaceGroups.cpp
     src/app/PanelFaceGroupBrush.cpp
     src/app/PanelSelectionSets.cpp
@@ -2457,6 +2458,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(key_sequence_2880 key_sequence --size 2880x1800)
     sculptforge_ui_test(double_tap_1440 double_tap --size 1440x900)
     sculptforge_ui_test(double_tap_2880 double_tap --size 2880x1800)
+    # Silhouette view, saved views and the lens at 1440 px of UI and at 200 % (tests/ui/silhouette_cameras.sfui).
+    sculptforge_ui_test(silhouette_cameras_1440 silhouette_cameras --size 1440x900)
+    sculptforge_ui_test(silhouette_cameras_2880 silhouette_cameras --size 2880x1800)
     # The shell layout again on a 1920x1080 window (docs/ui-design.md §2.3).
     # Studio mode: About shows the studio (tests/data/studio; core/StudioProfile.h).
     sculptforge_ui_test(studio_mode studio/studio_mode --studio ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/studio/studio.json)

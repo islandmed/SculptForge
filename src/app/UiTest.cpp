@@ -527,10 +527,11 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "app/App.h"
-#include "app/SoftKeyboard.h"
 #include "app/BooleanPreview.h"
-#include "app/Python.h"
 #include "app/OsModifiers.h"
+#include "app/Python.h"
+#include "app/SoftKeyboard.h"
+#include "render/CameraViews.h"
 #include "ai/Http.h"
 #include "ai/GradioClient.h"
 #include "ai/ImageTo3DService.h"
@@ -1639,6 +1640,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "dynamic") return app_.doc_.sculptor.dyntopo.enabled ? 1.0 : 0.0;
     if (name == "dynamic_detail") return std::round(app_.doc_.sculptor.dyntopo.detail * 100.0f);
     if (name == "saved_views") return double(app_.savedViews_.size());
+    if (name == "lens_mm") return std::round(double(fovToFocal(app_.camera_.fovY)));
+    if (name == "silhouette_open") return app_.showSilhouette_ ? 1.0 : 0.0;
+    if (name == "silhouette_renders") return double(app_.silhouetteRenders_);
+    if (name == "silhouette_texture") return app_.silhouetteTex_ ? 1.0 : 0.0;
+    if (name == "silhouette_coverage") return std::round(double(app_.silhouetteCoverage_) * 100.0); // % of the picture inked
+    if (name == "last_saved_view") return double(app_.lastSavedView_);
     if (name == "mask_colour_custom") return app_.renderSettings_.maskColorCustom ? 1.0 : 0.0;
     if (name == "mask_darkness") return std::round(app_.renderSettings_.maskDarkness * 100.0f);
     if (name == "brush_type") return app_.doc_.activeBrush >= 0 || app_.paintMode_ ? -1.0 : double(int(app_.brush_));

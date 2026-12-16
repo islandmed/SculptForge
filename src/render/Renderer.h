@@ -522,6 +522,15 @@ public:
     bool renderPartThumbnail(uint32_t id, float yaw, float pitch, int size, const RenderSettings& settings,
                                 std::vector<uint8_t>& rgba, std::string& error);
 
+    // The Silhouette view: every visible Part as last synced (its GPU buffers; nothing uploaded) from `camera`
+    // into a `width` x `height` top-down RGBA8 image with a transparent background, so alpha is the coverage.
+    // False when nothing is drawn. Keeps the caller's framebuffer and viewport.
+    // Changes whenever what renderSilhouette would draw changes shape: the drawn Parts (and copies), their places and
+    // any vertex upload. Cheap: a hash of the draw list and the upload counters.
+    uint64_t shapeRevision() const;
+    bool renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                          std::vector<uint8_t>& rgba, std::string& error);
+
 private:
     void drawFloorGrid(const Camera& camera, const glm::mat4& view, const glm::mat4& proj,
                        const RenderSettings& settings);

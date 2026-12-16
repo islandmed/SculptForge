@@ -278,6 +278,7 @@ test_map_export             io
 test_bake                   io
 test_camera                 render
 test_glass                  render
+test_camera_views           render
 test_backdrop               render
 test_environment            render
 test_still_render           render

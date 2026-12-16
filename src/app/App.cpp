@@ -522,6 +522,7 @@ void App::shutdown() {
     shutdownRenderBridge(); // the still's texture
     shutdownStillRender();  // the Still Render's preview and shadow maps
     clearPartThumbnails();
+    clearSilhouette();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
@@ -4616,6 +4617,8 @@ void App::syncScene() {
     updateUndoNotice();
     if (partPanelShown_) updatePartThumbnails(); // from the buffers just synced (PanelParts.cpp)
     partPanelShown_ = false;
+    if (showSilhouette_ && !cleanView_) updateSilhouette(); // (PanelSilhouette.cpp; nothing at all while it is closed)
+    else if (silhouetteTex_ && !showSilhouette_) clearSilhouette();
 }
 
 void App::setLayerWeight(int index, float weight) {
@@ -4719,6 +4722,7 @@ void App::drawUi() {
     drawPartPopups();
     if (!cleanView_) { // Clean view hides the floating windows and strips (they come back as they were)
         if (showBrushLab_) drawBrushLab();
+        if (showSilhouette_) drawSilhouette();
         drawBrushGallery();
         if (showImageTo3D_ && ai::aiEnabled()) drawImageTo3D(); // (closed when AI goes off; never drawn while it is)
         drawPhoneWindow(); // File > Capture from phone (PanelPhone.cpp)

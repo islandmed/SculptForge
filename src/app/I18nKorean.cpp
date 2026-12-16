@@ -8093,6 +8093,22 @@ constexpr Entry kKorean[] = {
      "컴퓨터에서 찾은 Blender를 사용해요 (실행 전에 직접 확인해요)."},
     {"Use this Blender?",
      "이 Blender를 사용할까요?"},
+    // --- Silhouette view, saved views, lens ---
+    {"3/4 view", "3/4 뷰"},
+    {"A light outline on a dark ground instead.", "대신 어두운 배경에 밝은 윤곽으로 표시합니다."},
+    {"A small window with the model as a flat dark outline on a light ground, from the view you work in (it follows as you orbit) or from a saved view. A quick check that the form reads at a glance. Costs nothing while it is closed.", "밝은 배경에 모델을 평면 어두운 윤곽으로 표시하는 작은 창입니다. 작업 중인 뷰(회전 시 따라감) 또는 저장된 뷰에서 볼 수 있습니다. 형태가 한눈에 읽히는지 빠르게 확인할 수 있으며, 닫혀 있을 때는 비용이 들지 않습니다."},
+    {"From the view", "뷰에서"},
+    {"From the view: the outline follows the view as you orbit. Or pick a saved view to keep checking the model against one fixed angle while you work from another.", "뷰에서: 회전할 때 윤곽이 뷰를 따라갑니다. 또는 저장된 뷰를 선택해 다른 각도에서 작업하면서도 고정된 각도로 모델을 계속 확인할 수 있습니다."},
+    {"Go to this saved view (Numpad 0 goes to the last one used; the key before its name goes to it). Right-click to rename it, set it to the current view, or delete it.", "이 저장된 뷰로 이동합니다 (Numpad 0은 마지막으로 사용한 뷰로, 이름 앞의 키는 이 뷰로 이동). 우클릭하여 이름 변경, 현재 뷰로 설정 또는 삭제할 수 있습니다."},
+    {"Lens", "렌즈"},
+    {"Look at the model from a quarter turn off the front, a little above, in perspective. Front, Side and Top are the numpad views.", "정면에서 1/4 회전하고 약간 위쪽에서 원근 뷰로 모델을 봅니다. 정면, 측면, 상단은 숫자 패드 뷰입니다."},
+    {"Mirror the outline left to right: a quick way to see the form with fresh eyes.", "윤곽을 좌우 반전합니다. 새로운 시선으로 형태를 빠르게 확인할 수 있습니다."},
+    {"Rename or update", "이름 변경 또는 업데이트"},
+    {"Rename this view, or set it to the current view.", "이 뷰의 이름을 변경하거나 현재 뷰로 설정합니다."},
+    {"Set to the current view", "현재 뷰로 설정"},
+    {"Silhouette from", "실루엣 기준"},
+    {"Silhouette view", "실루엣 뷰"},
+    {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "풀프레임 카메라(35 mm 필름, 24 mm 높이 프레임) 기준의 뷰포트 렌즈(mm)입니다. 짧으면(15-35 mm) 원근감이 과장되고, 길면(85-300 mm) 평탄해져 비율을 판단하는 데 도움이 됩니다. 옆에 시야각(도)이 표시됩니다. 직교 뷰에서는 사용되지 않습니다. 프로젝트와 함께 저장되며, Ctrl+click으로 직접 입력합니다."},
 };
 
 } // namespace
