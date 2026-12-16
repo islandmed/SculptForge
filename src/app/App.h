@@ -25,6 +25,7 @@
 #include "app/PhoneSheet.h"
 #include "app/FirstLoad.h"
 #include "app/ShellGeometry.h"
+#include "app/ToolFamilies.h"
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
 #include "app/Thumbnails.h"
@@ -2653,6 +2654,27 @@ private:
     void killDeck();        // the kill switch: Deck off, token changed, link closed
     std::string deckStateJson() const;
     bool showDeck_ = false;           // never saved: off at every app start
+
+    // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
+    void setPreview2027(bool on);
+    void drawExperimental2027();   // its switches in Preferences > Experimental
+    void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
+    void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
+    void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    void pickBrush2027(BrushType type);
+    struct Preview2027 {
+        int flyout = -1;                  // the family whose flyout is open, else -1
+        bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
+        bool closeOnRelease = false;      // the press was on the tile of the flyout that was already open
+        int hoverItem = -1;               // the flyout item under a held drag
+        std::array<BrushType, ui2027::kFamilyCount> last{}; // the brush each family last had
+        bool lastInit = false;
+        std::vector<CanvasRect> itemRects; // the open flyout's items, as last drawn (a held drag hit-tests them)
+        CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
+        int shelfColumns = 1;
+        std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
+        int dockRows = 1;
+    } p27_;
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;

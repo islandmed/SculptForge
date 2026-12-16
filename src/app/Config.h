@@ -242,6 +242,14 @@ struct UiPrefs {
     // Forge Deck prototype (PanelDeck.cpp), Preferences > Experimental: off by default. While off the File menu has
     // no entry for it and nothing about it runs; the Deck itself is off at every start even when this is on.
     bool forgeDeck = false;
+    // 2027 preview (Ui2027.cpp), Preferences > Experimental: off by default and Classic untouched while off. On: the Ember look
+    // (dark, or `preview2027Light`), the Tool Shelf and the Stroke Dock over the 3D view. `preview2027Layout` is the shell layout
+    // (0 Classic, 1 SculptForge) it found, put back when the preview goes off; -1 while off.
+    bool preview2027 = false;
+    bool preview2027Light = false;
+    int preview2027Layout = -1;
+    bool preview2027Solid = false; // solid panels instead of tinted glass
+    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills
     bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;

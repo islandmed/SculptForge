@@ -108,7 +108,8 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 46. [Glossary](glossary.md)
 47. [Show SculptForge on Discord](discord.md)
 48. [Forge Deck (prototype)](forge-deck.md)
-49. [Support and membership](support.md)
+49. [2027 preview (Ember look, Tool Shelf, Stroke Dock)](preview-2027.md)
+50. [Support and membership](support.md)
 
 ## Getting help
 

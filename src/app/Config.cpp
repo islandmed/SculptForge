@@ -230,6 +230,11 @@ Json toJson(const UiPrefs& p) {
     j.set("backgroundPreview", p.backgroundPreview);
     j.set("fastUpload", p.fastUpload);
     j.set("forgeDeck", p.forgeDeck);
+    j.set("preview2027", p.preview2027);
+    j.set("preview2027Light", p.preview2027Light);
+    j.set("preview2027Layout", double(p.preview2027Layout));
+    j.set("preview2027Solid", p.preview2027Solid);
+    j.set("preview2027Hidden", double(p.preview2027Hidden));
     j.set("fastBigBrushes", p.fastBigBrushes);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
@@ -415,6 +420,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.backgroundPreview = j["backgroundPreview"].asBool(p.backgroundPreview);
     p.fastUpload = j["fastUpload"].asBool(p.fastUpload);
     p.forgeDeck = j["forgeDeck"].asBool(p.forgeDeck);
+    p.preview2027 = j["preview2027"].asBool(p.preview2027);
+    p.preview2027Light = j["preview2027Light"].asBool(p.preview2027Light);
+    p.preview2027Layout = std::clamp(int(j["preview2027Layout"].asNumber(double(p.preview2027Layout))), -1, 1);
+    p.preview2027Solid = j["preview2027Solid"].asBool(p.preview2027Solid);
+    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 3);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
@@ -3379,6 +3389,7 @@ void App::drawLookSection() {
     const float cardW = std::floor((ImGui::GetContentRegionAvail().x - spacing) * 0.5f), cardH = 46.0f * s;
     for (int i = 0; i < int(looks::LookId::Count); ++i) {
         const looks::LookId id = looks::LookId(i);
+        if (id == looks::LookId::Ember) continue; // the 2027 preview's look: Preferences > Experimental
         if (i % 2) ImGui::SameLine();
         looks::Palette pal;
         if (id == looks::LookId::ForgeTerminal) {

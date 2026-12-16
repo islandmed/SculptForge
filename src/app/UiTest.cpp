@@ -1342,6 +1342,39 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "rgb_intensity") return std::round(app_.rgbIntensity_ * 100.0f);
     if (name == "paint_blend") return double(app_.paintBlend_);
     if (name == "focal_shift") return std::round(app_.focalShift_ * 100.0f);
+    // The 2027 preview's panels (Ui2027.cpp): where the shelf, its flyout and the dock were last drawn, in window pixels.
+    if (name == "preview2027") return app_.uiPrefs_.preview2027 ? 1.0 : 0.0;
+    if (name == "p27_flyout") return double(app_.p27_.flyout); // the open family (0 Build ... 6 Detail), else -1
+    if (name == "p27_shelf_x") return std::round(app_.p27_.shelf.x);
+    if (name == "p27_shelf_y") return std::round(app_.p27_.shelf.y);
+    if (name == "p27_shelf_w") return std::round(app_.p27_.shelf.w);
+    if (name == "p27_shelf_h") return std::round(app_.p27_.shelf.h);
+    if (name == "p27_shelf_cols") return double(app_.p27_.shelfColumns);
+    if (name == "p27_dock_x") return std::round(app_.p27_.dock.x);
+    if (name == "p27_dock_y") return std::round(app_.p27_.dock.y);
+    if (name == "p27_dock_w") return std::round(app_.p27_.dock.w);
+    if (name == "p27_dock_h") return std::round(app_.p27_.dock.h);
+    if (name == "p27_dock_rows") return double(app_.p27_.dockRows);
+    if (name == "p27_flyout_w") return std::round(app_.p27_.flyoutRect.w);
+    // From the open flyout's family tile to its second brush (centre to centre): a press-and-drag test glides there.
+    if (name == "p27_item1_dx" || name == "p27_item1_dy") {
+        if (app_.p27_.flyout < 0 || app_.p27_.itemRects.size() < 2) return 0.0;
+        const CanvasRect& r = app_.p27_.itemRects[1];
+        const ImVec2 t = app_.p27_.tileCenter[size_t(app_.p27_.flyout)];
+        return std::round(name == "p27_item1_dx" ? r.x + r.w * 0.5f - t.x : r.y + r.h * 0.5f - t.y);
+    }
+    // 1 when no two of the preview's pieces overlap, and none leaves the canvas (the no-crowding rule, ui-ux.md).
+    if (name == "p27_clear") {
+        const auto touches = [](const CanvasRect& a, const CanvasRect& b) {
+            return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        };
+        const CanvasRect c = app_.shell_.canvas;
+        const auto inside = [&](const CanvasRect& r) { return r.w <= 0 || (r.x >= c.x - 0.5f && r.y >= c.y - 0.5f && r.x + r.w <= c.x + c.w + 0.5f && r.y + r.h <= c.y + c.h + 0.5f); };
+        const CanvasRect& s = app_.p27_.shelf;
+        const CanvasRect& d = app_.p27_.dock;
+        const CanvasRect& f = app_.p27_.flyoutRect;
+        return !touches(s, d) && !touches(f, d) && !touches(f, s) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
+    }
     if (name == "draw_size") return std::round(app_.radiusPx_);
     if (name == "brush_settings_saved") return double(app_.brushSettingsStore().savedCount()); // (#78)
     // #122: the current brush's pen pressure switches (0 Use global, 1 On, 2 Off) and what they come to (0 / 1).
