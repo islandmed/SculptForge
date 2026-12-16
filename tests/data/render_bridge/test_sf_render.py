@@ -87,6 +87,99 @@ for p in sf.PRESETS:
 check(sf.world_for("outdoor")[2] and not sf.world_for("studio")[2], "only outdoor has a sky")
 check(sf.preset_lights("outdoor", 1.0)[0][0] == "SUN", "outdoor is lit by a sun")
 
+# --- vertex paint: carried over and wired into the material (0.16.14 rendered plain clay) ---
+check(sf.pick_color_attribute(["displayColor"]) == "displayColor", "our paint attribute is picked")
+check(sf.pick_color_attribute(["Other", "Col", "displayColor"]) == "displayColor", "displayColor wins")
+check(sf.pick_color_attribute(["Other", "Col"]) == "Col", "a usual name next")
+check(sf.pick_color_attribute(["Xyz"]) == "Xyz", "else the first")
+check(sf.pick_color_attribute([]) is None, "no colour attribute: none")
+
+
+class Sock:
+    def __init__(self):
+        self.is_linked = False
+        self.source = None
+
+
+class Node:
+    def __init__(self, kind):
+        self.type = kind
+        self.inputs = {"Base Color": Sock()}
+        self.outputs = {"Color": Sock()}
+        self.attribute_type = self.attribute_name = None
+
+
+class Nodes(list):
+    def new(self, idname):
+        n = Node("ATTRIBUTE" if idname == "ShaderNodeAttribute" else idname)
+        self.append(n)
+        return n
+
+
+class Links:
+    def new(self, out, inp):
+        inp.is_linked, inp.source = True, out
+
+
+def material(with_bsdf=True, linked=False):
+    nodes, links = Nodes(), Links()
+    if with_bsdf:
+        b = nodes.new("BSDF_PRINCIPLED")
+        b.inputs["Base Color"].is_linked = linked
+    return nodes, links
+
+
+nodes, links = material()
+check(sf.wire_vertex_paint(nodes, links, "displayColor") == "wired", "an unlinked Base Color is wired")
+attr = [n for n in nodes if n.type == "ATTRIBUTE"]
+check(len(attr) == 1 and attr[0].attribute_name == "displayColor" and attr[0].attribute_type == "GEOMETRY", "the Attribute node reads the paint")
+check(nodes[0].inputs["Base Color"].source is attr[0].outputs["Color"], "and feeds Base Color")
+nodes, links = material(linked=True)
+check(sf.wire_vertex_paint(nodes, links, "displayColor") == "kept" and len(nodes) == 1, "a texture / importer link is kept")
+nodes, links = material(with_bsdf=False)
+check(sf.wire_vertex_paint(nodes, links, "displayColor") == "none", "no Principled BSDF: nothing to wire")
+
+
+class Mat:
+    def __init__(self, bsdf=True):
+        self.use_nodes = False
+        self.node_tree = type("T", (), {})()
+        self.node_tree.nodes, self.node_tree.links = material(bsdf)
+
+
+class Slots(list):
+    pass
+
+
+class Obj:
+    def __init__(self, colors, mats):
+        self.data = type("D", (), {})()
+        self.data.color_attributes = [type("A", (), {"name": n}) for n in colors]
+        self.data.materials = Slots(mats)
+
+
+class FakeBpy:
+    class data:
+        class materials:
+            @staticmethod
+            def new(name):
+                m = Mat(False)
+                m.node_tree.nodes.new("BSDF_PRINCIPLED")  # (a new material's node tree has its Principled BSDF)
+                return m
+
+
+painted, plain, nocolor = Obj(["displayColor"], [Mat(True)]), Obj(["displayColor"], []), Obj([], [Mat(True)])
+check(sf.use_vertex_paint(FakeBpy, [painted, plain, nocolor]) == 2, "two painted meshes are wired")
+check(painted.data.materials[0].use_nodes and len(plain.data.materials) == 1, "a mesh with no material gets one")
+check(any(n.type == "ATTRIBUTE" for n in plain.data.materials[0].node_tree.nodes), "...that reads the paint")
+check(not any(n.type == "ATTRIBUTE" for n in nocolor.data.materials[0].node_tree.nodes), "an unpainted mesh is left alone")
+
+# --- the import asks for colours, the look is the Standard view transform (not AgX / Filmic) ---
+src = open(path, encoding="utf-8").read()
+check("read_mesh_colors=True" in src, "the import asks for the mesh colours")
+check('view_transform = "Standard"' in src, "the Standard view transform (not washed out)")
+check("use_vertex_paint(bpy, meshes)" in src, "the paint is wired after the import")
+
 # --- what the script must never do ---
 text = open(path, encoding="utf-8").read()
 code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
