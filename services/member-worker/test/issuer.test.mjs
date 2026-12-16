@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import * as token from "../src/token.js";
-import { normalizeCode, sha256Hex, MIN_TOKEN_MS, MAX_INSTALLS, derToRaw } from "../src/index.js";
+import { normalizeCode, sha256Hex, MIN_TOKEN_MS, MAX_INSTALLS, MAX_REPLACED, REPLACED_KEEP_S, deviceLimit, derToRaw } from "../src/index.js";
 import { fakeEnv, enrolBody, device, opBody } from "./fake-env.mjs";
 
 const DAY = 86400;
@@ -41,6 +41,19 @@ async function ask(env, { ip = IP, ...opts } = {}) {
         status: 200, signed: ok, kind: payload[6], flags: payload[7], sub: Buffer.from(payload.subarray(8, 24)).toString("hex"),
         install: Buffer.from(payload.subarray(24, 56)).toString("hex"), iat: Number(v.getBigInt64(56, true)), exp: Number(v.getBigInt64(64, true)),
     };
+}
+
+async function rotate(env, code, customer = CUS) {
+    const body = await enrolBody(env, { codeHash: await sha256Hex(normalizeCode(code)), customer, op: "rotate" });
+    return (await env.issuer.fetch(post("/v1/enrol", body))).status;
+}
+const NOBODY = "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA";
+const NEW_CODE = "BBBBB-CCCCC-DDDDD-EEEEE-FFFFFF";
+const NO_MEMBER = "0".repeat(32);
+// /v1/devices/remove as `install` asks it, to sign `target` out.
+function signOut(env, install, target, opts = {}) {
+    const id = target.slice(0, 12);
+    return env.issuer.fetch(post("/v1/devices/remove", deviceBody(env, { install, route: `remove:${id}`, extra: { remove: id }, ...opts })));
 }
 
 test("an active renewing member gets a signed 14-day grant bound to the install", async () => {
@@ -111,7 +124,8 @@ test("every token answer takes at least the same minimum time", async () => {
     delete env.NO_PAD;
     env.NOW = () => Date.now();
     env.issuer.now = env.NOW;
-    for (const code of [CODE, "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA"]) {
+    await rotate(env, "BBBBB-CCCCC-DDDDD-EEEEE-FFFFFF"); // (so CODE is a replaced one)
+    for (const code of ["BBBBB-CCCCC-DDDDD-EEEEE-FFFFFF", CODE, "AAAAA-AAAAA-AAAAA-AAAAA-AAAAAA"]) {
         const started = Date.now();
         await env.issuer.fetch(post("/v1/token", deviceBody(env, { code, install: hexOf(64).padEnd(64, "0") })));
         assert.ok(Date.now() - started >= MIN_TOKEN_MS - 5);
@@ -351,4 +365,212 @@ test("APK from R2: a 5-minute signed link of ours, then the file; tampered, late
     objects.clear();
     env.clock += 61000;
     assert.equal((await env.issuer.fetch(form(CODE))).headers.get("Location"), "https://sculptforge.app/android-members.html?e=none");
+});
+
+test("a replaced code: its devices are refused with the member's id, the new code works at once with its own devices", async () => {
+    const env = await setup();
+    const installs = ["1", "2", "3"].map((c) => c.repeat(64));
+    let member;
+    for (const install of installs) {
+        env.clock += 61000;
+        member = (await ask(env, { install })).sub;
+    }
+    assert.equal(await rotate(env, NEW_CODE), 200);
+    env.clock += 61000;
+    for (const install of installs) {
+        const t = await ask(env, { install });
+        assert.equal(t.kind, token.KIND_REVOKED);
+        assert.equal(t.signed, true);
+        assert.equal(t.sub, member); // (the app ends a pass only on its own member's id)
+        assert.equal(t.install, install);
+        assert.equal(t.exp, t.iat);
+        // Right after, the same device signs in with the new code (not "too many tries"): all three, a fresh list.
+        const again = await ask(env, { install, code: NEW_CODE });
+        assert.equal(again.kind, token.KIND_GRANT);
+        assert.equal(again.sub, member);
+    }
+    // Those old devices asking did not get their address blocked, however often.
+    for (let i = 0; i < 8; ++i) {
+        env.clock += 61000;
+        assert.equal((await ask(env, { install: installs[0] })).kind, token.KIND_REVOKED);
+    }
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: installs[0], code: NEW_CODE })).kind, token.KIND_GRANT);
+    // Nothing of the devices stays with the old code, and it can't be registered again, not even for its member.
+    const old = env.storage.map.get(`c:${await sha256Hex(normalizeCode(CODE))}`);
+    assert.deepEqual(Object.keys(old).sort(), ["replaced", "sub", "until"]);
+    assert.equal(await rotate(env, CODE), 409);
+    assert.equal(await rotate(env, CODE, "cus_Other0001"), 409);
+});
+
+test("a replaced code's refusal looks like an unknown one's, and the download and sign-out refuse it the same way", async () => {
+    const env = await setup({ releases: RELEASES });
+    await ask(env);
+    await rotate(env, NEW_CODE);
+    const raw = async (code, signer) => {
+        env.clock += 61000;
+        const res = await env.issuer.fetch(post("/v1/token", deviceBody(env, { code, signer })));
+        return { status: res.status, headers: [...res.headers], length: (await res.text()).length };
+    };
+    assert.deepEqual(await raw(CODE), await raw(NOBODY));
+    assert.deepEqual(await raw(CODE, "b".repeat(64)), await raw(NOBODY, "b".repeat(64))); // (not signed by its key)
+    // Without the proof of a key it is an unknown code in every way: no member id.
+    env.clock += 61000;
+    assert.equal((await ask(env, { signer: "b".repeat(64) })).sub, NO_MEMBER);
+    const download = async (code) => {
+        env.clock += 61000;
+        const res = await env.issuer.fetch(form(code));
+        return [res.status, res.headers.get("Location")];
+    };
+    assert.deepEqual(await download(CODE), await download(NOBODY));
+    env.clock += 2 * 86400 * 1000; // (those failures blocked the address for a day)
+    const remove = async (code) => {
+        env.clock += 61000;
+        const res = await signOut(env, "b".repeat(64), "a".repeat(64), { code });
+        return [res.status, await res.text()];
+    };
+    assert.deepEqual(await remove(CODE), await remove(NOBODY));
+    assert.equal(env.calls.filter((c) => c.url.startsWith("https://api.github.com/")).length, 0);
+});
+
+test("replaced codes are bounded per member and swept", async () => {
+    const env = await setup();
+    const codes = [CODE];
+    for (let i = 0; i < MAX_REPLACED + 2; ++i) {
+        codes.push(`CCCCC-CCCCC-CCCCC-CCCCC-CCCCC${i}`);
+        env.clock += 61000; // (the address's requests a minute)
+        assert.equal(await rotate(env, codes.at(-1)), 200);
+    }
+    const records = () => [...env.storage.map.keys()].filter((k) => k.startsWith("c:"));
+    assert.equal(records().length, MAX_REPLACED + 1); // (the current code and the last replaced ones)
+    env.clock += 61000;
+    assert.equal((await ask(env, { code: codes[0] })).sub, NO_MEMBER); // (too old: unknown again)
+    env.clock += 61000;
+    assert.notEqual((await ask(env, { code: codes.at(-2) })).sub, NO_MEMBER);
+    env.clock += REPLACED_KEEP_S * 1000;
+    assert.equal((await ask(env, { code: codes.at(-2) })).sub, NO_MEMBER); // (past its end, even before the sweep)
+    await env.issuer.alarm();
+    assert.deepEqual(records(), [`c:${await sha256Hex(normalizeCode(codes.at(-1)))}`]);
+    env.clock += 61000;
+    env.subs[CUS] = [sub({ current_period_end: T + 60 * DAY })]; // (a month on: still a member)
+    assert.equal((await ask(env, { code: codes.at(-1), install: "d".repeat(64) })).kind, token.KIND_GRANT);
+});
+
+test("a signed-out device can't sign another out; the weekly report counts sign-outs", async () => {
+    const env = await setup();
+    const [a, b, c, d] = ["1", "2", "3", "4"].map((x) => x.repeat(64));
+    for (const install of [a, b, c]) {
+        env.clock += 61000;
+        await ask(env, { install });
+    }
+    env.clock += 61000;
+    assert.equal((await signOut(env, d, a)).status, 200);
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: d })).kind, token.KIND_GRANT);
+    env.clock += 61000;
+    const refused = await signOut(env, a, b);
+    const unknown = await signOut(env, a, b, { code: NOBODY });
+    assert.deepEqual([refused.status, await refused.text()], [unknown.status, await unknown.text()]);
+    assert.equal(refused.status, 404);
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: b })).kind, token.KIND_GRANT); // (still in)
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: a })).kind, token.KIND_REVOKED); // (still out)
+    const report = async () => (await env.issuer.fetch(post("/v1/report", await opBody(env, "report")))).json();
+    assert.deepEqual((await report()).sign_outs, { [CUS]: 1 });
+    env.clock += 9 * 86400 * 1000;
+    await env.issuer.alarm();
+    assert.deepEqual((await report()).sign_outs, {});
+    assert.ok(![...env.storage.map.keys()].some((k) => k.startsWith("s:")));
+});
+
+test("a later charge doesn't hide a refund or dispute in the current period; an older one is over", async () => {
+    const start = T - 10 * DAY;
+    const ok = (created) => ({ created, refunded: false, amount_refunded: 0, disputed: false });
+    for (const subscription of [sub({ current_period_start: start }),
+        { status: "active", cancel_at_period_end: false, items: { data: [{ current_period_start: start, current_period_end: T + 20 * DAY }] } }]) {
+        const env = await setup({ subs: { [CUS]: [subscription] } });
+        for (const bad of [{ refunded: true }, { amount_refunded: 500 }, { disputed: true }]) {
+            for (const created of [start - 60, start + DAY]) { // (the period's own payment, and one during it)
+                env.clock += 61000;
+                env.charges[CUS] = [ok(T - DAY), { ...ok(created), ...bad }];
+                assert.equal((await ask(env)).kind, token.KIND_REVOKED, JSON.stringify([bad, created - start]));
+            }
+            env.clock += 61000;
+            env.charges[CUS] = [ok(start), { ...ok(start - 30 * DAY), ...bad }];
+            assert.equal((await ask(env)).kind, token.KIND_GRANT, JSON.stringify(bad));
+        }
+        assert.ok(env.calls.some((c) => c.url.includes("/v1/charges?") && c.url.endsWith("limit=10")));
+    }
+});
+
+test("a lowered device limit: those signed in all stay, a new one signs out until there is a free place", async () => {
+    const env = await setup();
+    const [a, b, c, d] = ["1", "2", "3", "4"].map((x) => x.repeat(64));
+    const at = async (install) => {
+        env.clock += 61000;
+        return ask(env, { install });
+    };
+    for (const install of [a, b, c]) await at(install);
+    env.MAX_DEVICES = 2;
+    for (const install of [a, b, c]) assert.equal((await at(install)).kind, token.KIND_GRANT); // (nobody is evicted)
+    // As the app does it: ask, sign one out, ask again at once, twice over.
+    let full = await at(d);
+    assert.equal(full.status, 409);
+    assert.equal(full.devices.length, 3);
+    assert.equal((await signOut(env, d, a)).status, 200);
+    full = await ask(env, { install: d });
+    assert.equal(full.status, 409);
+    assert.deepEqual(full.devices.map((x) => x.id), [b, c].map((x) => x.slice(0, 12)));
+    assert.equal((await signOut(env, d, b)).status, 200);
+    assert.equal((await ask(env, { install: d })).kind, token.KIND_GRANT);
+    assert.equal((await at(c)).kind, token.KIND_GRANT);
+    assert.equal((await at(a)).kind, token.KIND_REVOKED);
+});
+
+test("the device limit: MAX_DEVICES 1 to 10, missing or bad means 3", async () => {
+    for (const [value, limit] of [[1, 1], ["2", 2], [10, 10], [undefined, 3], ["", 3], [0, 3], [11, 3], [-1, 3], [2.5, 3], ["two", 3],
+        [" 2", 3], [true, 3], [null, 3]])
+        assert.equal(deviceLimit({ MAX_DEVICES: value }), limit, JSON.stringify(value));
+    const env = await setup();
+    env.MAX_DEVICES = "lots";
+    for (const c of ["1", "2", "3"]) {
+        env.clock += 61000;
+        assert.equal((await ask(env, { install: c.repeat(64) })).kind, token.KIND_GRANT);
+    }
+    env.clock += 61000;
+    assert.equal((await ask(env, { install: "4".repeat(64) })).status, 409);
+});
+
+test("what happens while Stripe is being asked is not written over: a sign-out, another device, a new code", async () => {
+    const env = await setup();
+    const [a, b, c, d, e] = ["1", "2", "3", "4", "5"].map((x) => x.repeat(64));
+    const at = async (install) => {
+        env.clock += 61000;
+        return ask(env, { install });
+    };
+    const stripe = env.issuer.fetchImpl;
+    const meanwhile = (during) => { // runs `during` while the next check waits for Stripe
+        let ran = false;
+        env.issuer.fetchImpl = async (...args) => {
+            env.issuer.fetchImpl = stripe;
+            if (!ran) {
+                ran = true; // (a check asks Stripe twice through the same function)
+                await during();
+            }
+            return stripe(...args);
+        };
+    };
+    for (const install of [a, b, c]) await at(install);
+    meanwhile(async () => assert.equal((await signOut(env, d, a)).status, 200));
+    assert.equal((await at(a)).kind, token.KIND_REVOKED);
+    assert.equal((await at(a)).kind, token.KIND_REVOKED); // (and stays out)
+    // Two new devices at once for one free place: one gets it, the other the list.
+    meanwhile(async () => assert.equal((await ask(env, { install: e })).kind, token.KIND_GRANT));
+    assert.equal((await at(d)).status, 409);
+    meanwhile(async () => assert.equal(await rotate(env, NEW_CODE), 200));
+    assert.equal((await at(b)).kind, token.KIND_REVOKED);
+    const old = env.storage.map.get(`c:${await sha256Hex(normalizeCode(CODE))}`);
+    assert.equal(old.replaced, true);
+    assert.equal((await at(b)).kind, token.KIND_REVOKED);
 });
