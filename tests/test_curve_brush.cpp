@@ -17,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <sstream>
 #include <string>
 
@@ -312,4 +313,45 @@ TEST(curve_brush_reapply_refusals) {
     CHECK(now >= 0);
     CHECK(!curveBrushCanReapply(doc, now));
     CHECK(!reg.execute(doc, "curve_reapply", {{"curve", double(now)}}).ok);
+}
+
+// Spacing (the Tool > Tube > Brush along curve slider, curve_stroke `spacing`, in dab radii): 2 puts one stamp after
+// another edge to edge, so the line has quiet gaps between the stamps (an alpha reads as a repeating pattern); the
+// brush's own 0.15 overlaps them into one unbroken band. Counts the dabs and the quiet stretches along the line.
+TEST(curve_brush_spacing_two_gives_one_clean_stamp_per_step) {
+    const float radius = 0.04f;
+    struct Run { int dabs = 0, gaps = 0; float peak = 0.0f; };
+    auto run = [&](double spacing) {
+        curveBrushForget();
+        Document doc = geom::denseSphere();
+        CommandRegistry reg;
+        const int curve = addCurve(doc, reg, arcOnSphere(0.1f), radius);
+        const std::vector<vec3> before = doc.mesh.positions;
+        Args a{{"curve", double(curve)}, {"brush", std::string("Standard")}, {"strength", 0.6}};
+        if (spacing > 0.0) a["spacing"] = spacing;
+        const CommandResult r = reg.execute(doc, "curve_stroke", a);
+        CHECK(r.ok);
+        Run out;
+        const size_t at = r.message.find(": ");
+        out.dabs = at == std::string::npos ? 0 : std::atoi(r.message.c_str() + at + 2);
+        std::vector<float> moved(before.size());
+        for (size_t i = 0; i < before.size(); ++i) out.peak = std::max(out.peak, moved[i] = glm::distance(before[i], doc.mesh.positions[i]));
+        // Walk the line: a point is quiet when no vertex within 0.1 radius of it moved more than 3% of the peak.
+        std::vector<vec3> loud;
+        for (size_t i = 0; i < before.size(); ++i)
+            if (moved[i] >= 0.03f * out.peak) loud.push_back(before[i]);
+        bool inGap = false;
+        for (const vec3& p : lineOf(doc, curve, radius * 0.125f)) {
+            const bool quiet = std::none_of(loud.begin(), loud.end(), [&](const vec3& v) { return glm::distance(v, p) < 0.1f * radius; });
+            if (quiet && !inGap) ++out.gaps;
+            inGap = quiet;
+        }
+        return out;
+    };
+    const Run own = run(0.0), two = run(2.0);
+    std::printf("  own spacing: %d dabs, %d quiet gaps; spacing 2: %d dabs, %d quiet gaps\n", own.dabs, own.gaps, two.dabs, two.gaps);
+    CHECK(own.dabs >= 5 * two.dabs); // 0.15 against 2 (the line is sampled every quarter radius, so about 7 times as many)
+    CHECK(own.gaps == 0);            // one unbroken band
+    CHECK(two.dabs >= 4);
+    CHECK(two.gaps >= two.dabs - 2); // a quiet stretch between every two stamps (the ends may lie off the line)
 }

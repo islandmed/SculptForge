@@ -41,6 +41,7 @@ namespace sf {
 namespace {
 
 constexpr const char* kTubePath = "Tool > Tube";
+constexpr float kCurveBrushSpacingMin = 0.05f; // the Brush along curve Spacing slider: below this it is the brush's own
 
 bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; } // as App.cpp
 
@@ -753,6 +754,14 @@ void App::drawCurveBrushControls(float full) {
                  "How wide the brush is, in thicknesses of the curve: make a point thicker or thinner to widen or narrow "
                  "the stroke there.",
                  kTubePath);
+    ImGui::SetNextItemWidth(full);
+    ui::SliderInside("##curvebrushspacing", &curveBrushSpacing_, 0.0f, 4.0f,
+                     curveBrushSpacing_ >= kCurveBrushSpacingMin ? tr("Spacing %.2f") : tr("Spacing: brush's own"));
+    ui::HelpText("Curve brush spacing", nullptr,
+                 "How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: "
+                 "stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha "
+                 "repeats as a pattern.",
+                 kTubePath);
     ui::Checkbox(tr("Follow thickness##curvebrush"), &curveBrushFollow_);
     ui::HelpText("Follow thickness", nullptr,
                  "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
@@ -779,6 +788,7 @@ void App::drawCurveBrushControls(float full) {
     if (ImGui::Button(label, ImVec2(full, 0))) {
         Args a{{"curve", std::to_string(picked)}, {"width", double(curveBrushWidth_)}, {"strength", double(strength_)},
                {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}};
+        if (curveBrushSpacing_ >= kCurveBrushSpacingMin) a["spacing"] = double(curveBrushSpacing_);
         if (!custom) a["brush"] = std::string(brushName(brush_));
         std::string axes;
         if (symmetry_.x) axes += 'x';
