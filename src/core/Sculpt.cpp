@@ -2815,41 +2815,56 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         const size_t m = fold.size();
         relaxed = fold;
         // The rings, once: each neighbour as its place in the list, or (-1) as a fixed point.
-        std::vector<uint32_t> ids(m), order(m);
-        for (size_t s = 0; s < m; ++s) ids[s] = verts_[fold[s]], order[s] = uint32_t(s);
-        std::sort(order.begin(), order.end(), [&](uint32_t x, uint32_t y) { return ids[x] < ids[y]; });
+        // (a small open-addressing table of just these vertices, built here and gone with the dab: O(1) lookups, read in parallel, no
+        // table the size of the mesh)
+        std::vector<uint32_t> ids(m);
+        for (size_t s = 0; s < m; ++s) ids[s] = verts_[fold[s]];
+        int tableBits = 4;
+        while ((size_t(1) << tableBits) < 2 * m) ++tableBits;
+        const uint32_t tableMask = (uint32_t(1) << tableBits) - 1u;
+        std::vector<uint32_t> tableKey(size_t(tableMask) + 1, ~0u);
+        std::vector<int32_t> tableSlot(size_t(tableMask) + 1, -1);
+        const auto hashOf = [&](uint32_t v) { return (v * 2654435761u) >> (32 - tableBits); };
+        for (size_t s = 0; s < m; ++s) {
+            uint32_t h = hashOf(ids[s]);
+            while (tableKey[h] != ~0u) h = (h + 1u) & tableMask;
+            tableKey[h] = ids[s], tableSlot[h] = int32_t(s);
+        }
         const auto slotOf = [&](uint32_t v) -> int32_t {
-            size_t lo = 0, hi = m;
-            while (lo < hi) {
-                const size_t mid = (lo + hi) / 2;
-                if (ids[order[mid]] < v) lo = mid + 1;
-                else hi = mid;
+            uint32_t h = hashOf(v);
+            while (tableKey[h] != ~0u) {
+                if (tableKey[h] == v) return tableSlot[h];
+                h = (h + 1u) & tableMask;
             }
-            return lo < m && ids[order[lo]] == v ? int32_t(order[lo]) : -1;
+            return -1;
         };
         std::vector<uint32_t> head(m + 1, 0);
-        for (size_t s = 0; s < m; ++s) head[s + 1] = head[s] + uint32_t(mesh.polygonNeighbors(ids[s]).size());
+        poolFor(m, [&](size_t b, size_t e) {
+            for (size_t s = b; s < e; ++s) head[s + 1] = uint32_t(mesh.polygonNeighbors(ids[s]).size());
+        }, 4096);
+        for (size_t s = 0; s < m; ++s) head[s + 1] += head[s];
         std::vector<int32_t> slot(head[m]);
         std::vector<glm::vec3> fixedAt(head[m]);
         std::vector<glm::vec3> W(m), W2(m);
         std::vector<uint8_t> iters(m);
-        int most = 0;
         const int itersCap = int(std::clamp<size_t>(kSmoothFoldWork / m, 1, size_t(kSmoothFoldIters)));
-        for (size_t s = 0; s < m; ++s) {
-            W[s] = P[fold[s]];
-            float len = 0.0f;
-            uint32_t at = head[s];
-            const auto ring = mesh.polygonNeighbors(ids[s]);
-            for (uint32_t u : ring) {
-                len += glm::distance(pos[u], W[s]);
-                slot[at] = slotOf(u);
-                fixedAt[at++] = pos[u];
+        poolFor(m, [&](size_t b, size_t e) {
+            for (size_t s = b; s < e; ++s) {
+                W[s] = P[fold[s]];
+                float len = 0.0f;
+                uint32_t at = head[s];
+                const auto ring = mesh.polygonNeighbors(ids[s]);
+                for (uint32_t u : ring) {
+                    len += glm::distance(pos[u], W[s]);
+                    slot[at] = slotOf(u);
+                    fixedAt[at++] = pos[u];
+                }
+                len = ring.empty() ? c : len / float(ring.size());
+                iters[s] = uint8_t(std::clamp(int(std::ceil(c * c / std::max(len * len, 1e-20f))), 1, itersCap));
             }
-            len = ring.empty() ? c : len / float(ring.size());
-            const int k = std::clamp(int(std::ceil(c * c / std::max(len * len, 1e-20f))), 1, itersCap);
-            iters[s] = uint8_t(k);
-            most = std::max(most, k);
-        }
+        }, 4096);
+        int most = 0;
+        for (size_t s = 0; s < m; ++s) most = std::max<int>(most, iters[s]);
         for (int it = 0; it < most; ++it) {
             poolFor(m, [&](size_t b, size_t e) {
                 for (size_t s = b; s < e; ++s) {
