@@ -5,6 +5,18 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.15
+
+```features
+date: 2026-12-16
+tagline: Silhouette view, a Morph Switch button, and smooth orbiting on big models
+highlight: Silhouette view and saved camera angles
+highlight: Morph Switch button
+title: Silhouette view
+line: View > Silhouette view opens a small window with your model as a flat dark outline, from the view you work in or a saved view.
+action: guide:navigation.md#silhouette-view
+```
+
 ## Version 0.16.14
 
 ```features
