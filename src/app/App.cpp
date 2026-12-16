@@ -2087,7 +2087,8 @@ void App::liftFieldOverKeyboard() {
     if (top <= 0.0f) return;
     ImGuiWindow* w = g.ActiveIdWindow->RootWindow;
     if (!w || (w->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus)) return;
-    const float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    if (signinTyping()) bottom = std::max(bottom, signinBoxBottom_); // (the member-code box: its button clears it too)
     const float lift = softkb::liftFor(bottom, top, 12.0f * uiScale_, w->Pos.y, safeInsets().t);
     if (lift < 0.5f) return;
     ImGui::SetWindowPos(w, ImVec2(w->Pos.x, w->Pos.y - lift));

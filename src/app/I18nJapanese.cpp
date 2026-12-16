@@ -8651,6 +8651,8 @@ constexpr Entry kJapanese[] = {
      "このデバイスの日付と時刻が正しくないようです。正しく設定してから、もう一度お試しください。"},
     {"Too many tries for now. Wait a few minutes, then try again.",
      "試行回数が多すぎます。数分待ってから、もう一度お試しください。"},
+    {"No member code in what you copied. Copy it from your welcome mail, then tap Paste.",
+     "コピーした内容にメンバーコードがありません。ウェルカムメールからコピーして、「貼り付け」をタップしてください。"},
     {"Your member code is in your welcome mail.",
      "メンバーコードはウェルカムメールに記載されています。"},
     {"Your membership doesn't renew: it ends on %s.",

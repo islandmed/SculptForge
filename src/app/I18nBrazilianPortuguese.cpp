@@ -5117,6 +5117,8 @@ constexpr Entry kPortuguese[] = {
      "A data e a hora deste dispositivo parecem incorretas. Ajuste-as e tente novamente."},
     {"Too many tries for now. Wait a few minutes, then try again.",
      "Muitas tentativas por enquanto. Aguarde alguns minutos e tente novamente."},
+    {"No member code in what you copied. Copy it from your welcome mail, then tap Paste.",
+     "Não há código de membro no que você copiou. Copie-o do seu e-mail de boas-vindas e toque em Colar."},
     {"Your member code is in your welcome mail.",
      "Seu código de membro está no seu e-mail de boas-vindas."},
     {"Your membership doesn't renew: it ends on %s.",

@@ -821,13 +821,23 @@ private:
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
     int64_t signinNextCheck_ = 0;                // signinClock() of the next request
     std::string signinMessage_;                  // the code box's last outcome ("" for none)
-    char signinCode_[72] = {};                   // the code box (cleared once sent; never saved, never shown again)
+    char signinCode_[256] = {};                  // the code box (cleared once sent; never saved, never shown again)
+    // The on-screen keyboard and the code box (PanelMemberSignin.cpp signinRoom): the screen holding the box keeps clear of
+    // the keyboard, and doesn't move while a press is down (tapping Sign in closes the keyboard: the button must stay put).
+    float signinKeyboardTop_ = 0.0f;             // the keyboard top the screen is laid out above (0: none)
+    int signinTypingFrame_ = -2;                 // the last frame the box had the keyboard
+    int signinScroll_ = 0;                       // frames left to scroll the box and its button into view
+    float signinBoxBottom_ = 0.0f;               // the Sign in button's bottom, window px (while the box has the keyboard)
+    bool signinBoxClipped_ = false;              // the box or its button is partly scrolled out of its window
+    std::string signinMessageSeen_;              // the last outcome brought into view (a new one may land below the fold)
     bool signinReplacing_ = false;               // "Replace code" opened the box again
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
+    CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
+    bool signinTyping() const;                   // the box had the keyboard this frame or the last
     bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)
     bool membershipGateOn() const;               // members-only (the Play gate, or a sign-in-only build)
     void tickStoreMembership();
