@@ -3,15 +3,22 @@
 #include "cli/McpTools.h"
 
 #include "ai/ImageTo3DService.h"
+#include "core/Commands.h"
 #include "core/DetailPass.h"
 #include "core/Document.h"
+#include "core/FileReplace.h"
 #include "core/Image.h"
 #include "core/PathStroke.h"
+#include "core/Script.h"
+#include "core/Utf8Path.h"
 
 #include <glm/glm.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <vector>
 
@@ -354,7 +361,10 @@ Json viewportImageTool() {
     return tool;
 }
 
-bool renderViewportImage(const Document& doc, const Json& args, Json& content, std::string& error) {
+namespace {
+
+// The picture itself, shared by the MCP tool and the CLI's save_image: the PNG and a line saying what is in it.
+bool viewportPng(const Document& doc, const Json& args, std::vector<uint8_t>& png, std::string& note, std::string& error) {
     const int size = std::clamp(int(args["size"].asNumber(kDefaultSize)), kMinSize, kMaxSize);
     // A preset, then explicit angles over it; nothing given: three-quarter.
     float yawDeg = 35.0f, elevationDeg = 20.0f;
@@ -405,16 +415,79 @@ bool renderViewportImage(const Document& doc, const Json& args, Json& content, s
     // The model faces +Z, so the front view looks down -Z; yaw 90 looks at the model's right side (-X), elevation
     // raises the camera.
     aim(view, glm::vec3(-std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)));
-    std::vector<uint8_t> png;
     size_t triangles = 0;
     if (!drawPng(doc, view, size, png, triangles, error)) return false;
+    note = std::to_string(size) + " px, yaw " + std::to_string(int(std::lround(glm::degrees(yaw)))) + ", elevation " +
+           std::to_string(int(std::lround(glm::degrees(pitch)))) + ", " + std::to_string(drawn.size()) +
+           " visible Part(s), " + std::to_string(triangles) + " triangles";
+    return true;
+}
+
+// save_image: viewport_image's picture, written to a file.
+CommandResult saveImage(const Document& doc, const Args& args) {
+    const std::string path = argString(args, "path");
+    std::string ext = extensionUtf8(path);
+    for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+    // Never over a model or project by a slip of the name (the picture replaces what is there, like an export).
+    if (ext != ".png") return {false, "path must end in .png"};
+    Json view = Json::object();
+    for (const char* key : {"size", "yaw", "elevation", "zoom"}) {
+        const auto it = args.find(key);
+        if (it == args.end()) continue;
+        const double* number = std::get_if<double>(&it->second);
+        if (!number || !std::isfinite(*number)) return {false, std::string(key) + " must be a number"};
+        view.set(key, *number);
+    }
+    for (const char* key : {"preset", "frame"}) { // (frame=2 reads as a number: a Part may be named that)
+        const auto it = args.find(key);
+        if (it == args.end()) continue;
+        const std::string* text = std::get_if<std::string>(&it->second);
+        view.set(key, text ? *text : formatValue(it->second));
+    }
+    std::vector<uint8_t> png;
+    std::string note, error;
+    if (!viewportPng(doc, view, png, note, error)) return {false, error};
+
+    // Written next to the target, then moved over it: a failed write keeps the old file.
+    const std::filesystem::path target = pathFromUtf8(path), temp = pathFromUtf8(path + ".part");
+    std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(png.data()), std::streamsize(png.size()));
+    out.close();
+    if (!out) {
+        std::error_code ec;
+        std::filesystem::remove(temp, ec);
+        return {false, "Cannot write " + path};
+    }
+    if (!replaceFile(temp, target, error)) return {false, error};
+    return {true, "Saved " + path + " (" + note + ")"};
+}
+
+} // namespace
+
+bool renderViewportImage(const Document& doc, const Json& args, Json& content, std::string& error) {
+    std::vector<uint8_t> png;
+    std::string note;
+    if (!viewportPng(doc, args, png, note, error)) return false;
     content = Json::array();
     content.push(imageContent(png));
-    content.push(textContent(std::to_string(size) + " px, yaw " + std::to_string(int(std::lround(glm::degrees(yaw)))) +
-                             ", elevation " + std::to_string(int(std::lround(glm::degrees(pitch)))) + ", " +
-                             std::to_string(drawn.size()) + " visible Part(s), " + std::to_string(triangles) +
-                             " triangles (headless clay view)."));
+    content.push(textContent(note + " (headless clay view)."));
     return true;
+}
+
+void registerPictureCommand(CommandRegistry& registry) {
+    using T = ParamSpec::Type;
+    registry.add({"save_image",
+                  "Write a picture of the visible Parts as a PNG, drawn on the CPU (no window, display or GPU): the same "
+                  "picture as the MCP tool viewport_image. Clay-shaded, vertex colours shown, orthographic. An existing "
+                  "file is replaced.",
+                  {{"path", T::String, "Output file (.png).", true},
+                   {"size", T::Number, "Width and height in pixels (256 to 1536, default 768).", false},
+                   {"preset", T::String, "front, back, left, right, top, bottom or three_quarter (the default).", false},
+                   {"yaw", T::Number, "Degrees around the model, over the preset: 0 = front, 90 = its right side.", false},
+                   {"elevation", T::Number, "Degrees above the model, -89 to 89, over the preset.", false},
+                   {"frame", T::String, "What to fit: all (default), active, or a Part's name.", false},
+                   {"zoom", T::Number, "Magnification of the framed Parts (default 1).", false}},
+                  [](Document& doc, const Args& a) -> CommandResult { return saveImage(doc, a); }});
 }
 
 Json viewCloseupTool() {

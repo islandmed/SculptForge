@@ -3,9 +3,10 @@
 //
 // Help > Connect an AI tool (app/ConnectAi.h): every client's snippet for this install, quoted right for paths with
 // spaces and backslashes; and what the headless MCP server shares with live mode (cli/McpTools.h): the recipes
-// (prompts) and viewport_image.
+// (prompts), viewport_image and the CLI's save_image (the same picture as a file).
 #include "TestHarness.h"
 
+#include "ai/ImageTo3DService.h"
 #include "app/ConnectAi.h"
 #include "cli/McpServer.h"
 #include "cli/McpTools.h"
@@ -15,6 +16,9 @@
 #include "core/Json.h"
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <set>
 #include <string>
 
@@ -167,4 +171,59 @@ TEST(mcp_viewport_image_headless) {
     Json::parse(handleMcpMessage(reg, d, R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"viewport_image","arguments":{"frame":"Nope"}}})"),
                 bad, err);
     CHECK(bad["result"]["isError"].asBool(false));
+}
+
+TEST(cli_save_image) {
+    namespace fs = std::filesystem;
+    CommandRegistry reg;
+    registerPictureCommand(reg);
+    Document d;
+    const fs::path dir = fs::temp_directory_path() / "sf_save_image_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const std::string out = (dir / "pic.png").generic_string(), model = (dir / "model.obj").generic_string();
+    auto save = [&](Args a) { return reg.execute(d, "save_image", a); };
+    auto bytes = [](const std::string& path) {
+        std::ifstream f(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    };
+    CHECK(!save({{"path", out}}).ok && !fs::exists(out)); // nothing to show yet
+
+    CHECK(reg.execute(d, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    CHECK(reg.execute(d, "save_obj", {{"path", model}}).ok);
+    d = Document();
+    CHECK(reg.execute(d, "open", {{"path", model}}).ok); // a model file from disk
+    CHECK(save({{"path", out}, {"size", 256.0}, {"preset", std::string("front")}}).ok);
+    Image img;
+    std::string error;
+    CHECK(Image::load(out, img, error) && img.width == 256 && img.height == 256);
+    // The very picture the MCP tool returns for those arguments.
+    Json args = Json::object(), content;
+    args.set("size", 256);
+    args.set("preset", "front");
+    CHECK(renderViewportImage(d, args, content, error));
+    const std::string file = bytes(out);
+    CHECK(content[0]["data"].asString() ==
+          ai::base64Encode(reinterpret_cast<const uint8_t*>(file.data()), file.size()));
+
+    // Replaced like an export; the view arguments change the picture; no temporary file is left.
+    CHECK(save({{"path", out}, {"size", 256.0}, {"yaw", 90.0}, {"elevation", 45.0}, {"zoom", 2.0}}).ok);
+    CHECK(bytes(out) != file);
+    CHECK(!fs::exists(out + ".part"));
+
+    // Bad input: a clear failure, and nothing written or overwritten.
+    const std::string before = bytes(model);
+    CHECK(!save({{"path", model}}).ok && bytes(model) == before); // not a .png
+    const std::string other = (dir / "other.png").generic_string();
+    CHECK(!save({}).ok);
+    CHECK(!save({{"path", other}, {"preset", std::string("sideways")}}).ok);
+    CHECK(!save({{"path", other}, {"frame", std::string("Nope")}}).ok);
+    CHECK(!save({{"path", other}, {"yaw", std::string("left")}}).ok);
+    CHECK(!save({{"path", other}, {"size", true}}).ok);
+    CHECK(!save({{"path", (dir / "no_such_folder" / "x.png").generic_string()}}).ok);
+    CHECK(!fs::exists(other));
+
+    // Agents have viewport_image; the file-writing command isn't one of their tools.
+    CHECK(mcpSchemaJson(reg).find("save_image") == std::string::npos);
+    fs::remove_all(dir);
 }
