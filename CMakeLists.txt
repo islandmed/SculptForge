@@ -2370,6 +2370,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # No frame without the card, even when ImGui hides its pop-up for one (tests/ui/whats_new_no_dropped_frame.sfui).
     sculptforge_ui_test(whats_new_no_dropped_frame_1366 whats_new_no_dropped_frame --size 1366x768)
     sculptforge_ui_test(whats_new_no_dropped_frame_1920 whats_new_no_dropped_frame --size 1920x1080)
+    # Tool > Morph > Switch, at the review sizes (tests/ui/morph_switch.sfui).
+    sculptforge_ui_test(morph_switch_1440 morph_switch --size 1440x900)
+    sculptforge_ui_test(morph_switch_2880 morph_switch --size 2880x1800)
     sculptforge_ui_test(selection_space_1440 selection_space --size 1440x900)
     sculptforge_ui_test(selection_space_2880 selection_space --size 2880x1800)
     # The Boolean blend slider and the rounded seam it previews and makes (tests/ui/boolean_blend.sfui), at the review sizes.

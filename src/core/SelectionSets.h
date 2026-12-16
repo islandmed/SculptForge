@@ -178,6 +178,12 @@ struct MorphAxes {
 bool storeMorphTarget(Document& doc, std::string& message);
 // Deletes the Part's morph target (the shape the Morph brush pulls toward, whichever set it is); one undo step.
 bool deleteMorphTarget(Document& doc, std::string& message);
+// Swaps the surface with the morph target: the surface becomes the stored shape and the target (the set "Morph Target")
+// becomes the shape it was. Positions only, the whole Part (mask and hidden faces hold nothing back, so a second Switch
+// returns exactly); one undo step. Needs the same topology.
+bool switchMorphTarget(Document& doc, std::string& message);
+// "" when Switch can run, else why not in one plain line (no target, the mesh changed since it was stored...).
+std::string morphSwitchBlocker(const Document& doc);
 // Moves the surface `amount` (0..1) of the way from where it is to the morph target, scaled by 1 - mask, hidden
 // faces and the axes; one undo step. amount 0 changes nothing, 1 puts every unmasked vertex on the stored shape.
 bool applyMorph(Document& doc, float amount, const MorphAxes& axes, std::string& message);
@@ -205,7 +211,7 @@ private:
 };
 
 // selection_set_store, _restore, _rename, _delete, _move, _merge, _flatten, _wipe, _list, _combine, _from_visible, _morph_target, _morph,
-// selection_sets_export, selection_sets_import; morph_store, morph_delete, morph_apply, morph_project.
+// selection_sets_export, selection_sets_import; morph_store, morph_delete, morph_switch, morph_apply, morph_project.
 void registerSelectionSetCommands(CommandRegistry& registry);
 
 } // namespace sf
