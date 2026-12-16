@@ -2588,6 +2588,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
     sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
     sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)
+    # ... Spacing: Rivets alpha along a curve, the brush's own spacing (a blurred band) against Spacing 2 (tests/ui/curve_brush_spacing.sfui).
+    sculptforge_ui_test(curve_brush_spacing_1440 curve_brush_spacing --size 1440x900)
+    sculptforge_ui_test(curve_brush_spacing_2880 curve_brush_spacing --size 2880x1800)
     # ... Hide curve after apply up close, and the crease following a dragged dot when let go (tests/ui/curve_follow.sfui).
     sculptforge_ui_test(curve_follow_1440 curve_follow --size 1440x900)
     sculptforge_ui_test(curve_follow_2880 curve_follow --size 2880x1800)
