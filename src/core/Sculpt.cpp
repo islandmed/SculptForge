@@ -1516,6 +1516,15 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         const SymCopy& m = all[ci];
         frameWanted_ = m.identity(); // (the unmirrored pass records lastFrame)
         const DabParams mp = m.identity() ? p : transformed(p, m);
+        // A Smooth dab on the mirror plane is its own mirror image: the copy reaches the same vertices with the same weights, and
+        // smoothing them a second time made the seam smooth twice as hard as the rest of the model (the member: it "happens more
+        // often at the mirror location"). The copies' regions are the same only when they do not depend on the view.
+        if ((type == BrushType::Smooth || type == BrushType::SmoothPeaks) && ci > 0 && !p.viewFalloff && !p.frontFacesOnly &&
+            !p.visibleOnly && !p.contactFacing && !(p.alpha && !p.alpha->empty()) && !p.stencil.active()) { // (Connected only follows the surface from the centre, not the view)
+            bool same = false;
+            for (size_t cj = 0; cj < ci && !same; ++cj) same = glm::distance(mp.center, all[cj].point(p.center)) < 0.02f * p.radius;
+            if (same) continue;
+        }
         // A copy that meets a later copy's brush hands it the moved surface's normals (the plane brushes' area plane
         // reads them): dabSingle carries them by the offset's derivative, as an adaptive dab does, and the exact ones
         // follow below with every copy's.
@@ -1579,7 +1588,8 @@ constexpr size_t kSmoothCells = size_t(5) << 19; // (2.6M cells at most, 8 float
 // a mesh coarse enough for that step to count: full up to a cell of kSmoothRingFull edges, none from kSmoothRingNone on (a scan of
 // millions of triangles: the ring step would move next to nothing, so blending it in could only weaken Smooth).
 constexpr float kSmoothRingFull = 4.0f, kSmoothRingNone = 8.0f;
-constexpr size_t kSmoothFoldMax = 40000; // (a fold's walls: the most vertices of a dab it relaxes; more is rough ground)
+constexpr size_t kSmoothFoldMax = 600000; // (a fold's walls: the most vertices of a dab it relaxes; a faceted dense Part under a big brush has a few 100k)
+constexpr size_t kSmoothFoldWork = 6000000; // (a fold's walls: the most vertex-steps of the mesh's own smoothing in one dab: the more vertices, the fewer steps each, so a dab never costs more)
 constexpr size_t kSmoothFoldMaxTris = 12000000; // (a fold's walls: past this a model is a scan or a streamed core: the Part-wide thin check would read all of it)
 constexpr int kSmoothFoldIters = 48;     // (a fold's walls: the most steps of the mesh's own smoothing taken in one dab)
 constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
@@ -2634,7 +2644,9 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
     const bool foldOk = ringGate > 0.0f || mesh.triangles.size() <= kSmoothFoldMaxTris;
 
     // One step: where each point's centre of its neighbours is, as an offset along its normal, in D (from the points P).
-    const auto step = [&](const std::vector<glm::vec3>& P, std::vector<glm::vec3>& D) {
+    // `relaxed`: the vertices (places in verts_) of a fold whose walls the step relaxed on the mesh, in order.
+    const auto step = [&](const std::vector<glm::vec3>& P, std::vector<glm::vec3>& D, std::vector<uint32_t>& relaxed) {
+        relaxed.clear();
         smoothGrid_.resize(cells * 8);
         smoothGridTmp_.resize(cells * 8);
         poolFor(cells, [&](size_t b, size_t e) { std::fill(smoothGrid_.begin() + std::ptrdiff_t(b * 8), smoothGrid_.begin() + std::ptrdiff_t(e * 8), 0.0f); }, 16384);
@@ -2794,24 +2806,19 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         std::vector<uint32_t> fold;
         for (size_t i = 0; i < n; ++i)
             if (smoothFold_[i]) fold.push_back(uint32_t(i));
-        // A fold is a few thousand vertices; more than that is rough ground (a scan's hair, creases of every size), and the old step
-        // (none) stands there: the cost of this step must not grow with a model's detail.
+        // A fold is a few thousand vertices, a faceted dense Part under a big brush a few hundred thousand (member chet9999: Dynamic off
+        // left such a surface as it was, Dynamic on relaxed it; a cap of 40000 here left the same). The cost does not grow with them:
+        // the steps each takes are cut so that all together stay within kSmoothFoldWork. Only past kSmoothFoldMax (a scan under a huge
+        // brush) the old step (none) stands.
         if (fold.empty() || fold.size() > kSmoothFoldMax) return;
         if (ringGate <= 0.0f && thinness(mesh) * strokeDiagonal_ < kSmoothThinWall * c) return; // (a thin Part's layers stay apart)
         const size_t m = fold.size();
+        relaxed = fold;
         // The rings, once: each neighbour as its place in the list, or (-1) as a fixed point.
-        std::vector<uint32_t> ids(m), order(m);
-        for (size_t s = 0; s < m; ++s) ids[s] = verts_[fold[s]], order[s] = uint32_t(s);
-        std::sort(order.begin(), order.end(), [&](uint32_t x, uint32_t y) { return ids[x] < ids[y]; });
-        const auto slotOf = [&](uint32_t v) -> int32_t {
-            size_t lo = 0, hi = m;
-            while (lo < hi) {
-                const size_t mid = (lo + hi) / 2;
-                if (ids[order[mid]] < v) lo = mid + 1;
-                else hi = mid;
-            }
-            return lo < m && ids[order[lo]] == v ? int32_t(order[lo]) : -1;
-        };
+        std::vector<uint32_t> ids(m);
+        if (smoothSlot_.size() != mesh.vertexCount()) smoothSlot_.assign(mesh.vertexCount(), -1); // (all -1 between dabs: reset below)
+        for (size_t s = 0; s < m; ++s) ids[s] = verts_[fold[s]], smoothSlot_[ids[s]] = int32_t(s);
+        const auto slotOf = [&](uint32_t v) -> int32_t { return smoothSlot_[v]; };
         std::vector<uint32_t> head(m + 1, 0);
         for (size_t s = 0; s < m; ++s) head[s + 1] = head[s] + uint32_t(mesh.polygonNeighbors(ids[s]).size());
         std::vector<int32_t> slot(head[m]);
@@ -2819,6 +2826,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         std::vector<glm::vec3> W(m), W2(m);
         std::vector<uint8_t> iters(m);
         int most = 0;
+        const int itersCap = int(std::clamp<size_t>(kSmoothFoldWork / m, 1, size_t(kSmoothFoldIters)));
         for (size_t s = 0; s < m; ++s) {
             W[s] = P[fold[s]];
             float len = 0.0f;
@@ -2830,10 +2838,11 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 fixedAt[at++] = pos[u];
             }
             len = ring.empty() ? c : len / float(ring.size());
-            const int k = std::clamp(int(std::ceil(c * c / std::max(len * len, 1e-20f))), 1, kSmoothFoldIters);
+            const int k = std::clamp(int(std::ceil(c * c / std::max(len * len, 1e-20f))), 1, itersCap);
             iters[s] = uint8_t(k);
             most = std::max(most, k);
         }
+        for (size_t s = 0; s < m; ++s) smoothSlot_[ids[s]] = -1;
         for (int it = 0; it < most; ++it) {
             poolFor(m, [&](size_t b, size_t e) {
                 for (size_t s = b; s < e; ++s) {
@@ -2852,20 +2861,36 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         for (size_t s = 0; s < m; ++s) D[fold[s]] = W[s] - P[fold[s]];
     };
 
-    step(smoothP_, smoothD_);
+    std::vector<uint32_t> relaxed1, relaxed2;
+    step(smoothP_, smoothD_, relaxed1);
     if (!keepVolume) {
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) scratch_[i] = smoothD_[i] * smoothW_[i];
         }, 4096);
         return;
     }
+    // A fold's walls take the mesh's own relaxation as one step, not the lambda | mu pair: the pair's second half works from where the
+    // first left the walls, and a wall the second step relaxes that the first did not (the grid's cells see the moved surface
+    // differently; a mirror's second dab at the plane begins on what the first moved) was pushed the other way by mu (a V's floor
+    // came out sharper than it was), and one the first relaxed that the second did not came out over-relaxed.
+    std::vector<glm::vec3> foldStep(relaxed1.size());
+    for (size_t k = 0; k < relaxed1.size(); ++k) foldStep[k] = smoothD_[relaxed1[k]];
     poolFor(n, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) smoothQ_[i] = smoothP_[i] + kTaubinLambda * smoothD_[i];
     }, 4096);
-    step(smoothQ_, smoothD_);
+    step(smoothQ_, smoothD_, relaxed2);
     poolFor(n, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) scratch_[i] = (smoothQ_[i] + kTaubinMu * smoothD_[i] - smoothP_[i]) * smoothW_[i];
     }, 4096);
+    if (relaxed1.empty() && relaxed2.empty()) return;
+    std::vector<uint8_t> first(n, 0);
+    for (size_t k = 0; k < relaxed1.size(); ++k) {
+        const uint32_t i = relaxed1[k];
+        first[i] = 1;
+        scratch_[i] = foldStep[k] * smoothW_[i];
+    }
+    for (const uint32_t i : relaxed2)
+        if (!first[i]) scratch_[i] = (smoothQ_[i] + smoothD_[i] - smoothP_[i]) * smoothW_[i];
 }
 
 // The BVH after a mirror's dab moved (some of) the vertices its query returned, verts_ (the kernel ran since
