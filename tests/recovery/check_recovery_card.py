@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
 
-  check_recovery_card.py APP DIR answer|held     DIR: emptied, then used; the two halves fit the test time budget
+  check_recovery_card.py APP DIR answer|answered|held     DIR: emptied, then used; the three parts each fit the test time budget
 
 Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
 answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
@@ -63,8 +63,8 @@ def real(name, end):
             while "View frame 0" not in log.read_text(errors="replace"):
                 if p.poll() is not None or time.time() > deadline:
                     sys.exit(f"{case}: {name}: the app did not come up (rc {p.poll()})\n{log.read_text(errors='replace')[-2000:]}")
-                time.sleep(0.2)
-            time.sleep(2.0)
+                time.sleep(0.05)
+            time.sleep(1.0)  # (the card is up by the first frame; this lets the app finish its start)
             p.send_signal(end)
             p.wait(60)
         finally:
@@ -112,6 +112,7 @@ if group == "answer":
     kept(autosave)
     ui("kill-next", CARD)
 
+if group == "answered":
     crashed("What's New (the first start after an update) waits behind the card")
     ui("news", "action help.whats_new\nwait 0.5\n" + CARD + 'click "Start fresh##recovery"\nwait 0.8\nexpect_value whats_new_open == 1\nclose_popups\n')
 
