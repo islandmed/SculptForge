@@ -108,7 +108,7 @@ struct RenderSettings {
     glm::vec3 gradientEdge{0.106f, 0.106f, 0.114f};
     // Micro-displacement levels (render/MicroRenderer.h): the most triangles a frame draws for them (their level
     // of detail drops to fit; a hardware profile may set it), and the micro edge length to aim for on screen.
-    size_t renderTriangleBudget = 0; // 0 = TierConfig::activeTriangleBudget (core/TierConfig.h)
+    size_t renderTriangleBudget = 0; // 0 = the view budget (render/Clusters.h viewTriangleBudget)
     float microTargetPx = 2.0f;
     // Viewport shading: Lit Sphere (the lit sphere or studio lights above) or PBR, which shades the material channels
     // (core/TextureChannels.h) with image-based lighting from an environment (core/EnvironmentMath.h): GGX
@@ -441,6 +441,8 @@ public:
     // Coarse levels (tests): the clusters the last frame drew at a coarse level, and the edited clusters whose levels
     // are still to be updated (drawn in full until then).
     size_t coarseDrawnClusters() const { return lastCoarseClusters_; }
+    // The triangles a frame may draw before a mesh goes to its coarse levels (render/Clusters.h viewTriangleBudget).
+    size_t triangleBudget(const RenderSettings& settings) const;
     size_t coarsePendingClusters() const;
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
@@ -752,7 +754,6 @@ private:
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
     void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
-    size_t triangleBudget(const RenderSettings& settings) const;
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;

@@ -536,6 +536,12 @@ int coarsePickLevel(const CoarseLevels& L, std::span<const uint32_t> visible, st
     return count - 1;
 }
 
+size_t viewTriangleBudget(uint64_t viewBudget, uint64_t tierBudget, bool softwareTier, bool moving) {
+    uint64_t full = viewBudget ? viewBudget : tierBudget;
+    if (softwareTier && viewBudget && tierBudget) full = std::min(viewBudget, tierBudget);
+    return size_t(moving ? full / 2 : full);
+}
+
 CoarseDraw coarseDraw(const CoarseFrame& f) {
     constexpr double kStillDelay = 0.15;
     if (f.moving) return CoarseDraw::Coarse;
