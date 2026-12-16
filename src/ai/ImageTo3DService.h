@@ -3,7 +3,7 @@
 //
 // Real image-to-3D reconstruction through hosted models, with your own key:
 //  - fal.ai: one key for TRELLIS.2 (Microsoft), Hunyuan3D 3.1 (Tencent),
-//    Meshy 6, Hyper3D Rodin 2.5 and other models, billed per generation
+//    Meshy 7.5, Meshy 6, Hyper3D Rodin 2.5 and other models, billed per generation
 //  - Hugging Face Spaces: free public demos of TRELLIS.2, Hunyuan3D 2 / 2.1 and
 //    Stable Fast 3D on shared GPUs (daily quota; a free HF token raises it)
 //  - Meshy: direct API
