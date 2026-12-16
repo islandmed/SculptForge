@@ -3005,6 +3005,7 @@ private:
     // Primitive settings (core/PrimitiveKit.h): the sliders edit this copy of the active primitive's spec, taken again
     // whenever the Part or its settings change (the key), and applied with part_primitive when a slider is let go.
     PrimitiveSpec primEdit_;
+    int poseTriangles_ = 300000; // Pose all Parts: the Pose Mesh's triangle count (PanelParts.cpp)
     uint64_t primEditKey_ = ~uint64_t(0);
     void drawPrimitiveSection();
     // Array (core/PartArray.h): the sliders edit this copy of the active Part's array. While one is held the Part shows
@@ -4039,6 +4040,7 @@ private:
         float falloff = 0.0f;       // fraction of the size (core/MeshTransform.h)
         bool snapNext = false;      // "Pivot to Surface": the next click on the model places the pivot
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
+        uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
         int edgeOnHint = -1;        // All: the axis whose faded ring the pointer rests on (its status hint is shown once)
         // The drag in progress.

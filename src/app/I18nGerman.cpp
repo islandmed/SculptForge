@@ -632,6 +632,9 @@ constexpr Entry kGerman[] = {
     {"Walking", "Gehend"},
     {"Apply Pose", "Pose anwenden"},
     {"Cancel Pose", "Pose abbrechen"},
+    {"Pose Mesh: up to %s triangles", "Pose Mesh: bis zu %s Dreiecke"},
+    {"Pose Mesh size", "Pose-Mesh-Größe"},
+    {"The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts smaller than their share keep their own.", "Die höchste Dreiecksanzahl des Pose Mesh: weniger lässt sich leichter posen, mehr erhält die Details kleiner Teile. Teile, die kleiner als ihr Anteil sind, behalten ihre eigenen Dreiecke."},
     {"Give every Part the Pose Mesh's moves at full resolution, as one undo step", "Jedem Teil die Bewegungen des Pose Mesh bei voller Auflösung als einen Rückgängig-Schritt zuweisen"},
     {"Give every Part the Pose Mesh's moves at full resolution, as one undo step, and remove the Pose Mesh.", "Jedem Teil die Bewegungen des Pose Mesh bei voller Auflösung als einen Rückgängig-Schritt "
      "zuweisen und das Pose Mesh entfernen."},

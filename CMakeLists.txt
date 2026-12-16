@@ -2093,6 +2093,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(glass_array_2880 glass_array --size 2880x1800)
     sculptforge_ui_test(primitives_pack_1440 primitives_pack --size 1440x900) # the shape pack: each kind, its icon, its settings
     sculptforge_ui_test(primitives_pack_2880 primitives_pack --size 2880x1800)
+    sculptforge_ui_test(figure_pose_gizmo_1440 figure_pose_gizmo --size 1440x900) # Pose all Parts: the Pose Mesh detail slider, the Gizmo through masks
+    sculptforge_ui_test(figure_pose_gizmo_2880 figure_pose_gizmo --size 2880x1800)
     sculptforge_ui_test(skeleton_pose_1440 skeleton_pose --size 1440x900) # Pose with a skeleton: pick a joint, turn it, apply
     sculptforge_ui_test(skeleton_pose_2880 skeleton_pose --size 2880x1800)
     sculptforge_ui_test(skeleton_bind_symmetry_1440 skeleton_bind_symmetry --size 1440x900) # Symmetry follows the bind pose: the mirror dot, the checkbox

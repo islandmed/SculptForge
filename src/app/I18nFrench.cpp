@@ -633,6 +633,9 @@ constexpr Entry kFrench[] = {
     {"Walking", "Marche"},
     {"Apply Pose", "Appliquer la pose"},
     {"Cancel Pose", "Annuler la pose"},
+    {"Pose Mesh: up to %s triangles", "Pose Mesh : jusqu'à %s triangles"},
+    {"Pose Mesh size", "Taille du Pose Mesh"},
+    {"The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts smaller than their share keep their own.", "Le maximum de triangles du Pose Mesh : moins, c'est plus léger à poser ; plus, cela garde le détail des petites Pièces. Une Pièce plus petite que sa part garde ses propres triangles."},
     {"Give every Part the Pose Mesh's moves at full resolution, as one undo step", "Appliquer à chaque Pièce les mouvements du Pose Mesh à pleine résolution, en une seule étape "
      "d'annulation"},
     {"Give every Part the Pose Mesh's moves at full resolution, as one undo step, and remove the Pose Mesh.", "Appliquer à chaque Pièce les mouvements du Pose Mesh à pleine résolution, en une seule étape "
