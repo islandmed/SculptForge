@@ -499,6 +499,7 @@ words_ok() {
     python3 tools/release/assemble_notes.py --check >/dev/null || die "a note fragment in changes/ doesn't parse: $(python3 tools/release/assemble_notes.py --check 2>&1)" "fix it (changes/README.md has the format), commit, push main"
     grep -q "^## Version ${BASE//./\\.}\$" docs/guide/whats-new.md || grep -qs '^whats_new:' changes/*.md ||
         die "docs/guide/whats-new.md has no '## Version $BASE'" "write that section at the top (Help > What's New shows it), commit, push main"
+    i18n_ok
     # Numbers still waiting for a measurement are written {{NAME}}; none may ship.
     local ph
     ph=$(grep -Hn '{{[A-Z0-9_]*}}' docs/guide/whats-new.md CHANGELOG.md changes/*.md ${HIGHLIGHTS:+"$HIGHLIGHTS"} 2>/dev/null | head -5 || true)
@@ -517,6 +518,19 @@ words_ok() {
     fi
     [ "${1:-}" = bump ] || python3 tools/release/pin_whats_new_test.py "$BASE" --check >/dev/null ||
         die "tests/ui/whats_new.sfui isn't pinned to $BASE's What's New" "run step bump (it pins it): $(resume bump)"
+}
+# The release writes its news into the home page, which is served in ten more languages: their strings are part of the
+# words (12-14: 0.16.14's news showed in English on all ten). A hotfix only warns: it is not held for translations.
+i18n_ok() {
+    local out
+    [ -z "$PRE" ] && [ -f tools/brand/site_i18n.py ] || return 0
+    out=$(python3 -I tools/brand/site_i18n.py --release "$BASE" 2>&1) && return 0
+    if [ -n "$HOTFIX" ]; then
+        printf '\033[1;33m   warning: the translated home pages will show English:\n%s\033[0m\n' "$out" >&2
+        return 0
+    fi
+    die "the translated home pages would show English once this release is written into them:
+$(sed 's/^/     /' <<<"$out")" "add each string to tools/brand/site_i18n/<language>.json (sohelp.py translate drafts them), commit, push main (site lane: sitepush.sh), run again"
 }
 # The guide's own check (links, images, characters, the What's New tagline), run before the bump touches anything: CI's
 # guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.

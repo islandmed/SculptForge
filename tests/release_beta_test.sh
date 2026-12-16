@@ -65,6 +65,9 @@ sed -i 's/{{[A-Z0-9_]*}}/measured/g' docs/guide/whats-new.md CHANGELOG.md
 # older main carry the trail) left step bump's regeneration uncommitted, and step check stopped on "uncommitted
 # changes": this test failed on T0 for those branches (11-09).
 python3 tools/guide/build_site.py >/dev/null
+# The made-up releases below have no website translations, which preflight's i18n_ok refuses (its own case:
+# tests/release_guide_check_test.sh). Without the translator it has nothing to ask.
+rm -f tools/brand/site_i18n.py
 git add -A . && git commit -q -m "sandbox"
 git init -q --bare "$S/origin.git"
 git remote set-url origin "$S/origin.git"

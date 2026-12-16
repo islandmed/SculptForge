@@ -6,6 +6,7 @@
     tools/brand/site_i18n.py             write the translated pages (and the language blocks in the English ones)
     tools/brand/site_i18n.py --check     name missing / unused strings; fail on a bad string or an out-of-date page
     tools/brand/site_i18n.py --extract   print the English strings as JSON (what a string file has to hold)
+    tools/brand/site_i18n.py --release X.Y.Z   fail if the home page that release writes would show English
 
 The English pages are the source. tools/brand/site_i18n/<lang>.json maps an English string to its translation; inline
 markup is written as <1>...</1> (a link, bold) or <2/> (a line break, an icon), version numbers as {v}. A string that
@@ -25,6 +26,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import types
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WEB = ROOT / "website"
@@ -499,12 +501,9 @@ def tables():
     return out
 
 
-def build():
-    """{path: content} for every page the script owns, plus the report."""
-    files, missing, unused, bad = {}, collections.defaultdict(dict), {}, []
-    strings = tables()
-    used = collections.defaultdict(set)
-    good = {}
+def usable(strings):
+    """(the tables without their bad strings, what is wrong with those)"""
+    good, bad = {}, []
     for code, table in strings.items():
         good[code] = {}
         for key, tr in table.items():
@@ -513,6 +512,33 @@ def build():
                 bad.append(f"{code}: {why}: {key!r} -> {tr!r}")
             else:
                 good[code][key] = tr
+    return good, bad
+
+
+def release_missing(version):
+    """{English string: [languages]} the home page would show in English once VERSION's news is written into it
+    (release.sh's step bump: the changes/ notes go into docs/guide/whats-new.md, tools/guide/build_site.py writes it)."""
+    sys.path[:0] = [str(ROOT / "tools" / "guide"), str(ROOT / "tools" / "release")]
+    import assemble_notes
+    import build_site
+    md = (ROOT / "docs/guide/whats-new.md").read_text(encoding="utf-8")
+    md = assemble_notes.whats_new(md, version, assemble_notes.fragments(ROOT))  # their highlights are card words too
+    _, versions, groups, _ = build_site.build_whats_new(md, version)
+    news = types.SimpleNamespace(versions=versions, groups=groups, detailed=min(build_site.WN_DETAILED, len(versions)))
+    source = build_site.home_html((WEB / "index.html").read_text(encoding="utf-8"), news)
+    out = collections.defaultdict(list)
+    for code, table in usable(tables())[0].items():
+        for key in dict.fromkeys(translate_page(source, code, "index.html", table)[1].missing):
+            out[key].append(code)
+    return out
+
+
+def build():
+    """{path: content} for every page the script owns, plus the report."""
+    files, missing, unused = {}, collections.defaultdict(dict), {}
+    strings = tables()
+    used = collections.defaultdict(set)
+    good, bad = usable(strings)
     for page in PAGES:
         source = (WEB / page).read_text(encoding="utf-8")
         files[WEB / page] = with_blocks(source, "en", page)
@@ -549,7 +575,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--extract", action="store_true")
+    ap.add_argument("--release", metavar="X.Y.Z")
     args = ap.parse_args()
+    if args.release:
+        missing = release_missing(args.release)
+        for key, codes in missing.items():
+            print(f"site_i18n: no translation ({'all languages' if codes == TRANSLATED else ', '.join(codes)}): "
+                  + json.dumps(key, ensure_ascii=False))
+        return 1 if missing else 0
     if args.extract:
         print(json.dumps(extract(), ensure_ascii=False, indent=1))
         return 0

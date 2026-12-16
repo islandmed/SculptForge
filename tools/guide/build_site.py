@@ -943,18 +943,23 @@ def write_readme_news(page: "WhatsNewPage") -> str:
     return t[:m.start()] + fresh + t[m.end():]
 
 
+def home_html(t: str, page: "WhatsNewPage") -> str:
+    """The home page T with PAGE's release area and announcement bar written in (site_i18n.py --release reads it too)."""
+    a = t.find(HOME_START)
+    b = t.find(HOME_END, a)
+    if a < 0 or b < 0:
+        sys.exit(f"{HOME}: no {HOME_START} ... {HOME_END} markers in #whats-new")
+    a = t.index("\n", a) + 1
+    return write_news_hero(t[:a] + home_whats_new(page) + "\n        " + t[b:], page)
+
+
 def write_home(page: "WhatsNewPage", check_only: bool) -> bool:
     """Writes the release area into website/index.html; with CHECK_ONLY, True when it is already up to date. A beta
     leaves the home page alone: it keeps showing the stable release until that version ships."""
     if project_prerelease():
         return True
     t = HOME.read_text(encoding="utf-8")
-    a = t.find(HOME_START)
-    b = t.find(HOME_END, a)
-    if a < 0 or b < 0:
-        sys.exit(f"{HOME}: no {HOME_START} ... {HOME_END} markers in #whats-new")
-    a = t.index("\n", a) + 1
-    new = write_news_hero(t[:a] + home_whats_new(page) + "\n        " + t[b:], page)
+    new = home_html(t, page)
     rd = write_readme_news(page)
     if check_only:
         return new == t and (not rd or rd == README.read_text(encoding="utf-8"))
