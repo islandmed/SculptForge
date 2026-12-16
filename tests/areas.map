@@ -88,6 +88,7 @@ ui_coarse_lod*              mesh
 ui_divide_*                 mesh
 ui_face_shapes              mesh
 ui_figure_pose              mesh
+ui_figure_pose_gizmo*       mesh
 ui_skeleton*                mesh
 ui_insert_*                 mesh
 ui_linked_duplicate         mesh
@@ -278,6 +279,7 @@ test_map_export             io
 test_bake                   io
 test_camera                 render
 test_glass                  render
+test_camera_views           render
 test_backdrop               render
 test_environment            render
 test_still_render           render

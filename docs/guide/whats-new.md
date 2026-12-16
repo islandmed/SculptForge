@@ -5,6 +5,38 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.15
+
+```features
+date: 2026-12-16
+tagline: Silhouette view, a Morph Switch button, and smooth orbiting on big models
+highlight: Silhouette view and saved camera angles
+highlight: Morph Switch button
+title: Silhouette view
+line: View > Silhouette view opens a small window with your model as a flat dark outline, from the view you work in or a saved view.
+action: guide:navigation.md#silhouette-view
+```
+
+- **Model pictures from the command line**: `sculptforge-cli` can now write a PNG of a model with `save_image`, with
+  no window, display or GPU. Choose the view and size.
+- **Brush along curve** has a **Spacing** slider: 2 lays the stamps edge to edge, so an alpha repeats along a curve as
+  a pattern.
+- **Morph panel**: a **Switch** button swaps the surface with the stored Morph Target, so you can keep the original as
+  the surface, the detailed version as the target, and bring detail back with the Morph brush.
+- **Silhouette view** (View > Silhouette view): a small window with the model as a flat dark outline, from the view
+  you work in or from a saved view. **Saved views** can be renamed and updated (the ... button or a right-click), keys
+  1-9 go to them, and there is a 3/4 view. The **Lens** shows degrees beside the mm, with a 24 mm preset.
+- **Thin walls with Dynamic**: stroking a thin, low-detail surface at a high Detail no longer knots it.
+- **Render with Eevee**: the Render window no longer lags, fits on screen, and now asks Blender for your vertex paint
+  colors (Standard view transform).
+- **Meshy 7.5 on fal.ai**: Generate 3D > fal.ai > Model lists Meshy 7.5, and Meshy models on fal now return the shape
+  only.
+- **Pose all Parts**: the Gizmo stays where you put it while you mask and sculpt on the Pose Mesh. New adjustable
+  **Pose Mesh detail** above the button.
+- **Orbiting a big model** no longer flickers: on a fast graphics card it stays in full detail while you turn the
+  view, and where it does show its lighter view, the insides and undersides shade the same as at rest.
+- **Smooth** works on a Part made with Extract and Voxel Remesh.
+
 ## Version 0.16.14
 
 ```features

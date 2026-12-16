@@ -527,10 +527,11 @@
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
 #include "app/App.h"
-#include "app/SoftKeyboard.h"
 #include "app/BooleanPreview.h"
-#include "app/Python.h"
 #include "app/OsModifiers.h"
+#include "app/Python.h"
+#include "app/SoftKeyboard.h"
+#include "render/CameraViews.h"
 #include "ai/Http.h"
 #include "ai/GradioClient.h"
 #include "ai/ImageTo3DService.h"
@@ -566,6 +567,7 @@
 #include "core/Script.h"
 #include "core/SelectionSets.h"
 #include "core/ThreadPool.h"
+#include "core/TierConfig.h"
 #include "core/Timeline.h"
 #include "io/BridgeProtocol.h"
 #include "io/ObjIO.h"
@@ -1180,6 +1182,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return m.tube.empty() ? -1.0 : 1000.0 * (name[5] == 'f' ? m.tube.points.front() : m.tube.points.back()).radius;
     if (name == "tube_profile") return double(int(m.tube.profile)); // 0 round, 1 square, 2 triangle, 3 ribbon, 4 rope, 5 braid, 6 sleeve, 7 star
     if (name == "tube_curve") return m.tube.curve ? 1.0 : 0.0; // the active Part is a Curve Part
+    if (name == "curve_brush_spacing") return double(app_.curveBrushSpacing_); // Brush along curve: Spacing (0: the brush's own)
     if (name == "tube_straight") return m.tube.straight ? 1.0 : 0.0; // ... a polyline (straight spans)
     if (name == "tube_selected_count") return double(app_.tubeSelectedPoints().size()); // points selected (Shift+click)
     if (name == "tube_points_style") return app_.tubePoints_ ? 1.0 : 0.0; // Draw > Points (click to place points)
@@ -1639,6 +1642,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "dynamic") return app_.doc_.sculptor.dyntopo.enabled ? 1.0 : 0.0;
     if (name == "dynamic_detail") return std::round(app_.doc_.sculptor.dyntopo.detail * 100.0f);
     if (name == "saved_views") return double(app_.savedViews_.size());
+    if (name == "lens_mm") return std::round(double(fovToFocal(app_.camera_.fovY)));
+    if (name == "silhouette_open") return app_.showSilhouette_ ? 1.0 : 0.0;
+    if (name == "silhouette_renders") return double(app_.silhouetteRenders_);
+    if (name == "silhouette_texture") return app_.silhouetteTex_ ? 1.0 : 0.0;
+    if (name == "silhouette_coverage") return std::round(double(app_.silhouetteCoverage_) * 100.0); // % of the picture inked
+    if (name == "last_saved_view") return double(app_.lastSavedView_);
     if (name == "mask_colour_custom") return app_.renderSettings_.maskColorCustom ? 1.0 : 0.0;
     if (name == "mask_darkness") return std::round(app_.renderSettings_.maskDarkness * 100.0f);
     if (name == "brush_type") return app_.doc_.activeBrush >= 0 || app_.paintMode_ ? -1.0 : double(int(app_.brush_));
@@ -2086,6 +2095,12 @@ double Demo::query(const std::string& name, bool& known) const {
         const float top = softkb::keyboardTop(app_.window_);
         return g.PlatformImeData.WantVisible && top > 0.0f &&
                        g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight > top ? 1.0 : 0.0;
+    }
+    // The member-code box with its Sign in button while typed in: 1 when the keyboard or its window's edge hides any of it.
+    if (name == "signin_box_hidden") {
+        const float top = softkb::keyboardTop(app_.window_);
+        if (!app_.signinTyping()) return -1.0;
+        return app_.signinBoxClipped_ || (top > 0.0f && app_.signinBoxBottom_ > top) ? 1.0 : 0.0;
     }
     if (name == "field_bottom") { // the focused field's bottom, window px; -1 with none (SoftKeyboard.h)
         const ImGuiContext& g = *GImGui;
@@ -2898,6 +2913,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "stroke_async") return app_.asyncStroke_ ? 1.0 : 0.0;
     if (name == "stroke_draining") return app_.strokeDraining() || app_.solverBusy() ? 1.0 : 0.0;
     if (name == "background_dabs") return app_.backgroundDabs() ? 1.0 : 0.0;
+    if (name == "render_tier") return double(int(currentTierConfig().tier)); // 0 Software, 1 Laptop, 2 Workstation (the render profile)
+    if (name == "view_budget") { // the triangles a frame may draw before a mesh goes coarse (render/Clusters.h viewTriangleBudget)
+        RenderSettings still = app_.renderSettings_;
+        still.motionProxy = false;
+        return double(app_.renderer_.triangleBudget(still));
+    }
     if (name == "coarse_clusters") { // the 3D view drawn once more now: the clusters it drew at a coarse level
         app_.benchmarkDrawMs(0);
         return double(app_.renderer_.coarseDrawnClusters());

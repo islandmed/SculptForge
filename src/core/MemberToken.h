@@ -138,4 +138,9 @@ std::string parseReport(std::string_view text, Report& out);
 // when it can't be one. Checked before anything is stored or sent.
 std::string normalizeCode(std::string_view typed);
 
+// The member code in pasted text (normalized), or "": the whole text as normalizeCode takes it, line breaks and the mail's
+// other dashes aside, or a code among other words written as the welcome mail writes it (26 in one piece, or groups of
+// 5-5-5-5-6). Dashed or one-piece codes win over space-separated groups, which must hold a digit (words don't).
+std::string codeInText(std::string_view text);
+
 } // namespace sf::membertoken

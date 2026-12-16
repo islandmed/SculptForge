@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.14 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.15 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -719,6 +719,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelCut.cpp
     src/app/PanelView.cpp
     src/app/SplitView.cpp
+    src/app/PanelSilhouette.cpp
     src/app/PanelFaceGroups.cpp
     src/app/PanelFaceGroupBrush.cpp
     src/app/PanelSelectionSets.cpp
@@ -2092,6 +2093,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(glass_array_2880 glass_array --size 2880x1800)
     sculptforge_ui_test(primitives_pack_1440 primitives_pack --size 1440x900) # the shape pack: each kind, its icon, its settings
     sculptforge_ui_test(primitives_pack_2880 primitives_pack --size 2880x1800)
+    sculptforge_ui_test(figure_pose_gizmo_1440 figure_pose_gizmo --size 1440x900) # Pose all Parts: the Pose Mesh detail slider, the Gizmo through masks
+    sculptforge_ui_test(figure_pose_gizmo_2880 figure_pose_gizmo --size 2880x1800)
     sculptforge_ui_test(skeleton_pose_1440 skeleton_pose --size 1440x900) # Pose with a skeleton: pick a joint, turn it, apply
     sculptforge_ui_test(skeleton_pose_2880 skeleton_pose --size 2880x1800)
     sculptforge_ui_test(skeleton_bind_symmetry_1440 skeleton_bind_symmetry --size 1440x900) # Symmetry follows the bind pose: the mirror dot, the checkbox
@@ -2230,6 +2233,28 @@ if(SCULPTFORGE_BUILD_TESTS)
         set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
       endforeach()
     endif()
+    # Android screens both ways up (WxH@dpi: a small, a 420 dpi and a large phone, a 10-inch tablet) and two desktop sizes
+    # (@0). The tier card's Got it is whole (every build); a store build's gate answers Restore purchases on screen.
+    foreach(shape 720x1280@320 1280x720@320 1080x2424@420 2424x1080@420 1440x3120@560 3120x1440@560 1600x2560@320 2560x1600@320
+                  1440x900@0 2880x1800@0)
+      string(REGEX MATCH "^(([0-9]+)x([0-9]+))@([0-9]+)$" _ "${shape}")
+      set(screen ${CMAKE_MATCH_1})
+      set(SF_SCREEN "touch_display ${CMAKE_MATCH_2} ${CMAKE_MATCH_3} ${CMAKE_MATCH_4} fresh")
+      if(CMAKE_MATCH_4 EQUAL 0)
+        set(SF_SCREEN "touch_display off")
+      endif()
+      configure_file(tests/ui/android_tier_card.sfui.in ui-scripts/android_tier_card_${screen}.sfui @ONLY)
+      add_test(NAME ui_android_tier_card_${screen} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/android_tier_card_${screen}.sfui
+               --size ${screen} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/android_tier_card_${screen})
+      set_tests_properties(ui_android_tier_card_${screen} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
+                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+      if(SCULPTFORGE_STORE_BILLING)
+        configure_file(tests/ui/store/gate_restore.sfui.in ui-scripts/gate_restore_${screen}.sfui @ONLY)
+        add_test(NAME ui_store_gate_restore_${screen} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/gate_restore_${screen}.sfui
+                 --size ${screen} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_restore_${screen})
+        set_tests_properties(ui_store_gate_restore_${screen} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      endif()
+    endforeach()
     # A crash's autosave behind a closed gate (cto 12-13): the Welcome back card works (iPad and phone, by finger), and the real
     # app keeps the autosave and goes on offering it across quits (tests/store_build/check_recovery_under_gate.py).
     if(SCULPTFORGE_STORE_BILLING)
@@ -2302,6 +2327,19 @@ if(SCULPTFORGE_BUILD_TESTS)
                $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/member_signin_gate)
       set_tests_properties(ui_member_signin_gate PROPERTIES LABELS ui TIMEOUT 300)
     endif()
+    # The member-code box stays above the on-screen keyboard, with Paste (tests/store_build/check_gate_keyboard.py): iPads and
+    # phones both ways up, small screens, the review sizes.
+    if(SCULPTFORGE_MEMBER_SIGNIN)
+      foreach(device "2752x2064 200" "2064x2752 200" "2360x1640 200" "1640x2360 200" "1080x2424 263" "2424x1080 263"
+                     "720x1280 200" "1600x720 200" "1440x900 100" "2880x1800 200")
+        string(REGEX MATCH "^([0-9]+)x([0-9]+) ([0-9]+)$" _ "${device}")
+        add_test(NAME ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_keyboard.py $<TARGET_FILE:sculptforge>
+                 ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2}
+                 ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3})
+        set_tests_properties(ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} PROPERTIES LABELS ui TIMEOUT 300)
+      endforeach()
+    endif()
     if(TEST ui_tier_card_click)
       set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 ui_touch_dismiss_ipad_landscape ui_touch_dismiss_ipad_portrait ui_touch_dismiss_phone ui_touch_phone_cards_390 ui_touch_phone_cards_360 ui_touch_phone_cards_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
@@ -2334,6 +2372,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # No frame without the card, even when ImGui hides its pop-up for one (tests/ui/whats_new_no_dropped_frame.sfui).
     sculptforge_ui_test(whats_new_no_dropped_frame_1366 whats_new_no_dropped_frame --size 1366x768)
     sculptforge_ui_test(whats_new_no_dropped_frame_1920 whats_new_no_dropped_frame --size 1920x1080)
+    # Tool > Morph > Switch, at the review sizes (tests/ui/morph_switch.sfui).
+    sculptforge_ui_test(morph_switch_1440 morph_switch --size 1440x900)
+    sculptforge_ui_test(morph_switch_2880 morph_switch --size 2880x1800)
     sculptforge_ui_test(selection_space_1440 selection_space --size 1440x900)
     sculptforge_ui_test(selection_space_2880 selection_space --size 2880x1800)
     # The Boolean blend slider and the rounded seam it previews and makes (tests/ui/boolean_blend.sfui), at the review sizes.
@@ -2435,6 +2476,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(key_sequence_2880 key_sequence --size 2880x1800)
     sculptforge_ui_test(double_tap_1440 double_tap --size 1440x900)
     sculptforge_ui_test(double_tap_2880 double_tap --size 2880x1800)
+    # Silhouette view, saved views and the lens at 1440 px of UI and at 200 % (tests/ui/silhouette_cameras.sfui).
+    sculptforge_ui_test(silhouette_cameras_1440 silhouette_cameras --size 1440x900)
+    sculptforge_ui_test(silhouette_cameras_2880 silhouette_cameras --size 2880x1800)
     # The shell layout again on a 1920x1080 window (docs/ui-design.md §2.3).
     # Studio mode: About shows the studio (tests/data/studio; core/StudioProfile.h).
     sculptforge_ui_test(studio_mode studio/studio_mode --studio ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/studio/studio.json)
@@ -2544,6 +2588,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
     sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
     sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)
+    # ... Spacing: Rivets alpha along a curve, the brush's own spacing (a blurred band) against Spacing 2 (tests/ui/curve_brush_spacing.sfui).
+    sculptforge_ui_test(curve_brush_spacing_1440 curve_brush_spacing --size 1440x900)
+    sculptforge_ui_test(curve_brush_spacing_2880 curve_brush_spacing --size 2880x1800)
     # ... Hide curve after apply up close, and the crease following a dragged dot when let go (tests/ui/curve_follow.sfui).
     sculptforge_ui_test(curve_follow_1440 curve_follow --size 1440x900)
     sculptforge_ui_test(curve_follow_2880 curve_follow --size 2880x1800)
@@ -2928,7 +2975,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A fast stroke in the interactive loop (dabs queued, placed a few milliseconds a frame): every dab lands on the
     # pointer's circle (#19).
     add_test(NAME ui_stroke_path COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
-    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NO_UPDATE_CHECK=1")
+    # (and a throwaway profile never asks the public feed: the guard ends the run if it does, core/UpdateCheck.h)
+    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NETWORK_GUARD=1")
     # The pan and zoom keys in the interactive loop (0.12.5: updateKeyNav was only in the UI test loop, no key worked): tap and
     # hold of each action on its default key and rebound (tests/ui/key_nav.sfui covers the logic in the test runner's loop).
     add_test(NAME ui_key_nav_loop COMMAND sculptforge --run "new_sphere" --measure-key-nav)

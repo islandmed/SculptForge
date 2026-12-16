@@ -11,6 +11,7 @@
 #include "ai/SplatTrainer.h"
 #include "cli/McpAttach.h"
 #include "cli/McpServer.h"
+#include "cli/McpTools.h"
 #include "core/Benchmark.h"
 #include "core/Utf8Path.h"
 #include "core/AuditLog.h"
@@ -69,6 +70,9 @@ void usage() {
         "\n"
         "Connect Claude Code:  claude mcp add sculptforge -- sculptforge-cli --mcp\n"
         "\n"
+        "Picture of a model, no window or GPU:\n"
+        "  sculptforge-cli -c 'open path=rock.obj; save_image path=rock.png preset=front size=1024'\n"
+        "\n"
         "Example (game LOD pipeline):\n"
         "  sculptforge-cli -c 'open_obj path=rock.obj; export_lods path=out/rock.glb levels=4 ratio=0.5'");
 }
@@ -111,6 +115,7 @@ int main(int argc, char** argv) {
     // render_bridge: a still through the render helper set up in the app (ai/RenderBridge.h), in the foreground.
     sf::renderbridge::registerCommands(registry, [] { return sf::renderbridge::Settings::load(sf::renderbridge::defaultSettingsPath()); },
                                       renderHelper, renderBlender);
+    sf::registerPictureCommand(registry); // save_image: viewport_image's picture as a file (cli/McpTools.h)
     std::string script;
     bool quiet = false;
     std::map<std::string, std::string> vars;

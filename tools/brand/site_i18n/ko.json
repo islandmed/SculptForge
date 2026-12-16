@@ -1279,7 +1279,7 @@
  "Ideas that are in the app now, newest first. They leave the lists above the day they ship.": "현재 앱에 반영된 아이디어를 최신순으로 정리했습니다. 출시 당일 위 목록에서 이쪽으로 이동합니다.",
  "Out in": "출시 버전",
  "Thanks": "감사 인사",
- "Show 161 older shipped ideas": "이전 출시 아이디어 161개 더 보기",
+ "Show {n} older shipped ideas": "이전 출시 아이디어 {n}개 더 보기",
  "Member referrals - SculptForge": "멤버 추천 프로그램 - SculptForge",
  "SculptForge member referrals: what a member earns when an artist joins through their share link, how it is paid and what does not count.": "SculptForge 멤버 추천 프로그램: 공유 링크로 아티스트가 가입할 때 멤버가 받는 보상, 지급 방식, 제외 대상 안내.",
  "What a member earns when an artist joins through their share link, and how it is paid.": "공유 링크로 아티스트가 가입할 때 멤버가 받는 보상과 지급 방식을 안내합니다.",
@@ -1306,7 +1306,7 @@
  "SculptForge feature vote": "SculptForge 기능 투표",
  "Feature vote": "기능 투표",
  "This month's vote closes <1>December 31</1>. Members pick what gets built next.": "이번 달 투표는 <1>12월 31일</1>에 마감됩니다. 다음에 개발할 기능을 멤버가 직접 결정합니다.",
- "Founding Members: <1>28</1> of <2>100</2>": "창립 멤버: <1>28</1> / <2>100</2>",
+ "Founding Members: <1>{n}</1> of <2>100</2>": "창립 멤버: <1>{n}</1> / <2>100</2>",
  "Members vote with a 👍 in Discord; the counts below are member votes only and update hourly. Bugs are not voted on: they are always fixed first. <1>Become a member</1> · <2>Feature queue</2>": "멤버는 Discord에서 👍로 투표합니다. 아래 수치는 멤버 투표만 집계한 것이며 매시간 업데이트됩니다. 버그는 투표 대상이 아니며 언제나 최우선으로 수정됩니다. <1>멤버 가입하기</1> · <2>기능 대기열</2>",
  "Areas": "분야",
  "🖌️ Brushes <1>4</1>": "🖌️ 브러시 <1>4</1>",
@@ -1751,5 +1751,12 @@
  "Claude": "Claude",
  "Grok": "Grok",
  "ChatGPT": "ChatGPT",
- "Google": "Google"
+ "Google": "Google",
+ "Version {v}": "버전 {v}",
+ "Version {v} <1>new in {v}</1>": "버전 {v} <1>{v}의 새로운 기능</1>",
+ "Silhouette view and saved camera angles": "실루엣 뷰 및 저장된 카메라 각도",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "파일 > 다음으로 렌더에서 Eevee 렌더링, 그리고 스마트폰과 태블릿 화면에 맞는 파일 메뉴.",
+ "Morph Switch button": "모프 전환 버튼",
+ "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "실루엣 뷰, 모프 전환 버튼, 큰 모델에서의 부드러운 오빗 회전",
+ "Silhouette view <1>new in {v}</1>": "실루엣 뷰 <1>{v}의 새로운 기능</1>"
 }

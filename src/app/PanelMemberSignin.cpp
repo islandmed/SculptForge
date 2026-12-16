@@ -10,11 +10,14 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/MemberSignin.h"
+#include "app/SoftKeyboard.h"
 #include "app/StoreBilling.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 
+#include <SDL3/SDL.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <cstdio>
 #include <algorithm>
@@ -103,6 +106,24 @@ void App::tickMemberSignin() {
     if (changed) saveProjectPrefs();
 }
 
+bool App::signinTyping() const { return ImGui::GetFrameCount() <= signinTypingFrame_ + 1; }
+
+CanvasRect App::signinRoom(const CanvasRect& safe) {
+    // Never while a press is down, or on the frame it lifts: a tap on Sign in or Paste takes the keyboard from the box, and
+    // a screen that moved right then would slide the button from under the finger.
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        const float top = signinTyping() ? softkb::keyboardTop(window_) : 0.0f;
+        if (top != signinKeyboardTop_) {
+            signinKeyboardTop_ = top;
+            signinScroll_ = 3; // (the window takes its new size over a frame or two)
+            redrawIn(0.0);
+        }
+    }
+    CanvasRect room = safe;
+    room.h = softkb::roomAbove(safe.y, safe.h, signinKeyboardTop_, 100.0f * uiScale_);
+    return room;
+}
+
 // The code box (not signed in, or replacing the code), or who is signed in.
 void App::drawMemberSignin(bool gate) {
     if (!membersignin::enabled()) return;
@@ -138,19 +159,65 @@ void App::drawMemberSignin(bool gate) {
         ImGui::TextWrapped("%s", tr("This device's date and time look wrong. Set them right, then try again."));
         ImGui::PopStyleColor();
     }
-    ImGui::SetNextItemWidth(w);
+    // Paste beside the box, or under it where the box would be too narrow to show a whole code. The clipboard is read on a
+    // press only; what was copied may be the whole mail line.
+    const float buttonHeight = ui::TouchHit(ImGui::GetFrameHeight());
+    const char* paste = tr("Paste##signin.paste");
+    const float pasteWidth = std::max(ImGui::CalcTextSize(paste, nullptr, true).x + 4.0f * ImGui::GetStyle().FramePadding.x, buttonHeight);
+    const float boxWidth = w - pasteWidth - ImGui::GetStyle().ItemSpacing.x;
+    const char* hint = tr("XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX");
+    const bool beside = boxWidth >= ImGui::CalcTextSize(hint).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    // A whole code is to be read back after a paste: on a narrow phone the box's text is made smaller to show all of it.
+    const float codeWidth = std::max(ImGui::CalcTextSize(hint).x,
+                                     std::strlen(signinCode_) <= std::strlen(hint) ? ImGui::CalcTextSize(signinCode_).x : 0.0f);
+    const float inner = (beside ? boxWidth : w) - 2.0f * ImGui::GetStyle().FramePadding.x;
+    const float fontScale = ImGui::GetCurrentWindow()->FontWindowScale;
+    ImGui::SetWindowFontScale(fontScale * std::clamp(inner / std::max(codeWidth, 1.0f), 0.7f, 1.0f));
+    ImGui::SetNextItemWidth(beside ? boxWidth : w);
     // (a finger layout: the field is as tall as the buttons, at least 44 px: ui::TouchHit)
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                         ImVec2(ImGui::GetStyle().FramePadding.x,
-                               std::max(ImGui::GetStyle().FramePadding.y, (ui::TouchHit(ImGui::GetFrameHeight()) - ImGui::GetFontSize()) * 0.5f)));
-    const bool enter = ImGui::InputTextWithHint("##signin.code", tr("XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX"), signinCode_, sizeof signinCode_,
+                               std::max(ImGui::GetStyle().FramePadding.y, (buttonHeight - ImGui::GetFontSize()) * 0.5f)));
+    const bool enter = ImGui::InputTextWithHint("##signin.code", hint, signinCode_, sizeof signinCode_,
                                                 ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CharsUppercase);
     ImGui::PopStyleVar();
-    ImGui::BeginDisabled(signinAwaiting_ || signinCode_[0] == '\0');
-    const bool send = ImGui::Button(tr("Sign in##signin.send"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) || (enter && signinCode_[0] != '\0');
+    ImGui::SetWindowFontScale(fontScale);
+    const bool typing = ImGui::IsItemActive();
+    const float boxTop = ImGui::GetItemRectMin().y;
+    if (beside) ImGui::SameLine();
+    ImGui::BeginDisabled(signinAwaiting_);
+    if (ImGui::Button(paste, ImVec2(beside ? pasteWidth : w, buttonHeight))) {
+        char* clip = SDL_GetClipboardText(); // (iPadOS asks the person first: "Allow Paste")
+        const std::string code = membertoken::codeInText(clip ? clip : "");
+        if (clip) std::memset(clip, 0, std::strlen(clip));
+        SDL_free(clip);
+        if (code.empty()) {
+            signinMessage_ = tr("No member code in what you copied. Copy it from your welcome mail, then tap Paste.");
+        } else {
+            std::snprintf(signinCode_, sizeof signinCode_, "%.5s-%.5s-%.5s-%.5s-%.6s", code.c_str(), code.c_str() + 5,
+                          code.c_str() + 10, code.c_str() + 15, code.c_str() + 20);
+            signinMessage_.clear();
+        }
+    }
     ImGui::EndDisabled();
+    ImGui::BeginDisabled(signinAwaiting_ || signinCode_[0] == '\0');
+    const bool send = ImGui::Button(tr("Sign in##signin.send"), ImVec2(w, buttonHeight)) || (enter && signinCode_[0] != '\0');
+    ImGui::EndDisabled();
+    if (typing) { // the box and its button stay where they can be seen above the keyboard
+        ImGuiWindow* window = ImGui::GetCurrentWindow();
+        const float bottom = ImGui::GetItemRectMax().y;
+        signinTypingFrame_ = ImGui::GetFrameCount();
+        signinBoxBottom_ = bottom;
+        signinBoxClipped_ = boxTop < window->InnerClipRect.Min.y - 0.5f || bottom > window->InnerClipRect.Max.y + 0.5f;
+        if (signinScroll_ > 0 && signinKeyboardTop_ > 0.0f) {
+            ImGui::ScrollToRect(window, ImRect(window->InnerClipRect.Min.x, boxTop, window->InnerClipRect.Min.x + 1.0f, bottom),
+                                ImGuiScrollFlags_KeepVisibleEdgeY);
+            --signinScroll_;
+            redrawIn(0.0);
+        }
+    }
     if (send && !signinAwaiting_) {
-        const std::string code = membertoken::normalizeCode(signinCode_);
+        const std::string code = membertoken::codeInText(signinCode_);
         if (code.empty()) {
             signinMessage_ = tr("That isn't a member code: it has 26 letters and digits, as in your welcome mail.");
         } else if (membersignin::submit(code)) {
@@ -193,6 +260,15 @@ void App::drawMemberSignin(bool gate) {
         ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
         ImGui::TextWrapped("%s", signinMessage_.c_str());
         ImGui::PopStyleColor();
+        // A new outcome is brought into view (nothing moves when it already shows), never under a press.
+        if (signinMessage_ != signinMessageSeen_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left) &&
+            !ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+            if (!typing) ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+            signinMessageSeen_ = signinMessage_;
+            redrawIn(0.0);
+        }
+    } else {
+        signinMessageSeen_.clear();
     }
     // The members' APK (a sideloaded build, no store): where the code comes from. The Play build says nothing more here.
     if (membersignin::signinOnly()) {

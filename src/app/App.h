@@ -179,6 +179,7 @@ struct AppOptions {
     // --benchmark-script take.sfui: the take (a UI test script's input) played in real time with the benchmark HUD,
     // video and a per-frame CSV (BenchTake.cpp); benchmark is set too (isolated settings, --size 1920x1080).
     std::string benchmarkScript;
+    bool throwawayProfile = false; // settings live in a temporary folder (main.cpp isolateSettings): core/UpdateCheck.h
     std::string splashShotPath; // --splash-shot FILE: the start-up splash as a PNG at --size, no window (StartupSplash.h)
 };
 
@@ -805,6 +806,12 @@ private:
     store::GateLatch storeGate_;
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
+    // Restore purchases was pressed: what the screen says under the button until OK (PanelStoreMembership.cpp).
+    enum class RestoreAsk { None, Asking, Nothing, Failed };
+    RestoreAsk storeRestore_ = RestoreAsk::None;
+    uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
+    double storeRestoreSince_ = 0.0;             // ImGui time of the press
+    bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -815,13 +822,23 @@ private:
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
     int64_t signinNextCheck_ = 0;                // signinClock() of the next request
     std::string signinMessage_;                  // the code box's last outcome ("" for none)
-    char signinCode_[72] = {};                   // the code box (cleared once sent; never saved, never shown again)
+    char signinCode_[256] = {};                  // the code box (cleared once sent; never saved, never shown again)
+    // The on-screen keyboard and the code box (PanelMemberSignin.cpp signinRoom): the screen holding the box keeps clear of
+    // the keyboard, and doesn't move while a press is down (tapping Sign in closes the keyboard: the button must stay put).
+    float signinKeyboardTop_ = 0.0f;             // the keyboard top the screen is laid out above (0: none)
+    int signinTypingFrame_ = -2;                 // the last frame the box had the keyboard
+    int signinScroll_ = 0;                       // frames left to scroll the box and its button into view
+    float signinBoxBottom_ = 0.0f;               // the Sign in button's bottom, window px (while the box has the keyboard)
+    bool signinBoxClipped_ = false;              // the box or its button is partly scrolled out of its window
+    std::string signinMessageSeen_;              // the last outcome brought into view (a new one may land below the fold)
     bool signinReplacing_ = false;               // "Replace code" opened the box again
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
+    CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
+    bool signinTyping() const;                   // the box had the keyboard this frame or the last
     bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)
     bool membershipGateOn() const;               // members-only (the Play gate, or a sign-in-only build)
     void tickStoreMembership();
@@ -831,6 +848,8 @@ private:
     void drawStoreMembershipPrefs();             // Preferences > Membership
     void drawStoreTerms();                       // the subscription's terms, Manage subscription, Privacy Policy, Terms of Use
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void settleStoreRestore();                   // the store has answered a Restore: what to say
+    void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
@@ -2444,6 +2463,7 @@ private:
     BridgeEdit tubeBridgeEdit_;      // a bridge strip's sliders while held (one undo step when let go)
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
+    float curveBrushSpacing_ = 0.0f; // ... dabs this many dab radii apart (below kCurveBrushSpacingMin: the brush's own)
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
     // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
@@ -2986,6 +3006,7 @@ private:
     // Primitive settings (core/PrimitiveKit.h): the sliders edit this copy of the active primitive's spec, taken again
     // whenever the Part or its settings change (the key), and applied with part_primitive when a slider is let go.
     PrimitiveSpec primEdit_;
+    int poseTriangles_ = 300000; // Pose all Parts: the Pose Mesh's triangle count (PanelParts.cpp)
     uint64_t primEditKey_ = ~uint64_t(0);
     void drawPrimitiveSection();
     // Array (core/PartArray.h): the sliders edit this copy of the active Part's array. While one is held the Part shows
@@ -4020,6 +4041,7 @@ private:
         float falloff = 0.0f;       // fraction of the size (core/MeshTransform.h)
         bool snapNext = false;      // "Pivot to Surface": the next click on the model places the pivot
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
+        uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
         int edgeOnHint = -1;        // All: the axis whose faded ring the pointer rests on (its status hint is shown once)
         // The drag in progress.
@@ -4099,6 +4121,29 @@ private:
     char savedViewName_[48] = "";
     void saveView(const std::string& name = {}); // a free name ("View 3") when empty; the same name replaces
     void restoreView(int index);
+    void renameView(int index, const std::string& name);
+    void updateView(int index); // the saved view takes the current camera
+    void deleteView(int index);
+    void recallViewSlot(int slot); // keys 1-9: the Nth saved view, where those keys are free (applyInputStyle)
+    void lookThreeQuarterView();
+    void applyViewSlotKeys(); // keys 1-9 for the saved views, where the style leaves them free
+    void setEmulateNumpad(bool on);
+    void drawLensControls(); // Palettes.cpp: the lens in mm, shared by Draw > Camera and View
+    // Silhouette view (PanelSilhouette.cpp): a floating window, nothing rendered while it is closed.
+    bool showSilhouette_ = false;
+    int silhouetteSource_ = -1; // -1: the main view; else a saved view
+    bool silhouetteFlip_ = false, silhouetteInvert_ = false;
+    unsigned silhouetteTex_ = 0;
+    int silhouetteW_ = 0, silhouetteH_ = 0;       // the picture's size
+    int silhouetteWantW_ = 256, silhouetteWantH_ = 256; // what the window has room for (drawSilhouette)
+    uint64_t silhouetteKey_ = 0;
+    double silhouetteAt_ = 0.0;
+    int silhouetteRenders_ = 0; // (tests: how often it rendered)
+    float silhouetteCoverage_ = 0.0f; // the share of the picture the outline covers (tests)
+    Camera silhouetteView() const;
+    void updateSilhouette();
+    void drawSilhouette();
+    void clearSilhouette();
     void drawViewsSection(); // Palettes.cpp, in View
     void viewOrbitStep(float yawDegrees, float pitchDegrees);
     void keyNavStep(const std::string& id);   // notes a press of a pan or zoom key
@@ -4228,6 +4273,7 @@ private:
     bool strokeAltSmooth_ = false;
     float rgbIntensity_ = 1.0f;   // paint strength (Colour intensity, 100 by default)
     uint8_t paintBlend_ = 0;      // the brush's Blend mode (core/PaintLayer.h: a BlendMode, or kBrushBlendErase); kept per brush
+    bool frontHeldToasted_ = false; // this Move stroke already said Front faces only is holding part of the surface (press or a long pull)
     std::bitset<64> frontHeldHinted_; // brushes that told this session that Front faces only is holding their grab still (press)
     float focalShift_ = 0.0f;     // -1..1 (Falloff -100..100)
     // Per-brush settings (#78, BrushSettingsUi.cpp, core/BrushSettings.h): each frame, a brush switch stores the

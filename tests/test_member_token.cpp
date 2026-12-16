@@ -232,6 +232,28 @@ TEST(member_token_platform_report_and_code_entry) {
     CHECK(normalizeCode(std::string(100, 'A')).empty());
 }
 
+// What people copy from the welcome mail: the code with spaces, line breaks, lower case, other dashes and words around it.
+TEST(member_token_finds_the_code_in_pasted_text) {
+    const std::string code = "7K3M9QXW2RHT5VB8NC4DZJ6FG1";
+    for (const char* pasted : {
+             "7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1", "  7k3m9-qxw2r-ht5vb-8nc4d-zj6fg1\r\n", "7K3M9QXW2RHT5VB8NC4DZJ6FG1",
+             "7K3M9 QXW2R HT5VB 8NC4D ZJ6FG1", "7K3M9-QXW2R-HT5VB-\n8NC4D-ZJ6FG1", "7K3M9 QXW 2RHT5VB8 NC4DZJ6FG1",
+             "Your member code: 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1", "Your member code is\n\n7k3m9-qxw2r-ht5vb-8nc4d-zj6fg1\n\nKeep it safe.",
+             "code 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1 for SculptForge", "(*7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1*).",
+             "Use 7K3M9QXW2RHT5VB8NC4DZJ6FG1 today", "My code 7K3M9 QXW2R HT5VB 8NC4D ZJ6FG1 thanks",
+             "Code: 7K3M9 - QXW2R - HT5VB - 8NC4D - ZJ6FG1!",
+             "7K3M9\xE2\x80\x91QXW2R\xE2\x80\x93HT5VB-8NC4D-ZJ6FG1", // non-breaking hyphen, en dash
+             "\xC2\xA0" "7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1\xE2\x80\x8B", // no-break and zero-width spaces
+             "there apple seven bread crowns 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1"}) // (five words of a code's shape come first
+        CHECK(codeInText(pasted) == code);
+    CHECK(codeInText("").empty() && codeInText("Your member code is in your welcome mail.").empty());
+    CHECK(codeInText("7K3M9-QXW2R-HT5VB-8NC4D").empty());                // cut short
+    CHECK(codeInText("7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG12").empty());        // one too many
+    CHECK(codeInText("7K3M9.QXW2R.HT5VB.8NC4D.ZJ6FG1").empty());         // as normalizeCode: not this way
+    CHECK(codeInText("Reply: UUUUU-UUUUU-UUUUU-UUUUU-UUUUUU").empty());  // letters no code has
+    CHECK(codeInText(std::string(100000, 'A')).empty());
+}
+
 TEST(member_token_report_lists_the_devices_of_a_full_membership) {
     // "Pixel 10" = UGl4ZWwgMTA, "Tab S9" = VGFiIFM5 (base64url); the third has no name.
     Report r;

@@ -372,6 +372,12 @@ public:
     // The share of its weight the surface at the grabbed point kept, of the last beginGrab: below 1 only with Front faces only,
     // where what faces away (a slit's wall) holds the surface round it still.
     float grabFrontKeep() const { return grabFrontKeep_; }
+    // Whether Front faces only holds any of the surface the last beginGrab reached still (some vertex keeps under 0.9 of its
+    // weight), how far the drag has pulled (the whole move so far) and the brush radius it began with: past about a radius the
+    // held band stretches into a lip, so the app says so then too, not only at the press.
+    bool grabFrontHeld() const { return grabFrontHeld_; }
+    float grabPulled() const { return glm::length(grabTotal_); }
+    float grabRadius() const { return grabRadius_; }
     void grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta); // grabMove, then grabFinish
     // The two halves: the positions (each pointer sample: each vertex from its start by the whole move so far), then
     // the normals and the BVH of what moved (once a frame: they depend only on where the vertices ended up, so the
@@ -404,6 +410,9 @@ public:
     SculptTimings timings;
     // Clay and Clay Block weigh a vertex by where the stroke first found it (Sculpt.cpp, dabSingle); off = by where it is now (the test compares).
     bool clayStartWeights = true;
+    // Smooth on a dense mesh takes the ring's mean where its grid has too little to go on (Sculpt.cpp, smoothWorld); off = the
+    // grid's step alone (the test compares: on ordinary ground the two must move the same).
+    bool smoothRing = true;
     uint32_t clayStartBudget = 1u << 18; // (test hook: the vertices a stroke keeps start positions for, at most; 262144 = 8 MB with their hash)
     // The brush's frame on the surface at the last dab's first (unmirrored) pass: the dab centre, the area normal
     // and the area centre its kernel used (the predictive stroke preview estimates the next dabs from it).
@@ -778,11 +787,12 @@ private:
     std::vector<uint64_t> touched_, masked_, colored_;
     std::vector<uint64_t> grouped_; // a bit per triangle: recorded in record_.facegroups
     uint64_t strokeId_ = 0;
-    // Trim on a thin Part (shell, wing, Extract sheet; Sculpt.cpp partThinness): decided once per Part (this mesh, this many
+    // partThinness, for Trim and Smooth on a thin Part (shell, wing, Extract sheet): read once per Part (this mesh, this many
     // triangles), not per stroke: a solid form folded by rough strokes (a huge brush with Front faces only) reads thin by volume.
     size_t thinTris_ = 0;
     const Mesh* thinMesh_ = nullptr;
-    bool thinPart_ = false;
+    float thinness_ = 0.0f;
+    float thinness(const Mesh& mesh);
     void clearRecorded();
 
     std::vector<uint32_t> verts_, dabVerts_; // one mirror's vertices; every mirror's (for the normals)
@@ -873,6 +883,8 @@ private:
     std::vector<uint8_t> grabFirst_;
     std::vector<float> grabSurface_; // beginGrab, Surface distance: each region vertex's distance along the surface from the grab point
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
+    bool grabFrontHeld_ = false; // Front faces only holds some of the grab's surface (beginGrab)
+    float grabRadius_ = 0.0f;
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);
