@@ -1588,8 +1588,8 @@ constexpr size_t kSmoothCells = size_t(5) << 19; // (2.6M cells at most, 8 float
 // a mesh coarse enough for that step to count: full up to a cell of kSmoothRingFull edges, none from kSmoothRingNone on (a scan of
 // millions of triangles: the ring step would move next to nothing, so blending it in could only weaken Smooth).
 constexpr float kSmoothRingFull = 4.0f, kSmoothRingNone = 8.0f;
-constexpr size_t kSmoothFoldMax = 600000; // (a fold's walls: the most vertices of a dab it relaxes; a faceted dense Part under a big brush has a few 100k)
-constexpr size_t kSmoothFoldWork = 6000000; // (a fold's walls: the most vertex-steps of the mesh's own smoothing in one dab: the more vertices, the fewer steps each, so a dab never costs more)
+constexpr size_t kSmoothFoldMax = 200000; // (a fold's walls: the most vertices of a dab it relaxes; a faceted dense Part under a big brush has a few 100k)
+constexpr size_t kSmoothFoldWork = 1500000; // (a fold's walls: the most vertex-steps of the mesh's own smoothing in one dab: the more vertices, the fewer steps each, so a dab never costs more)
 constexpr size_t kSmoothFoldMaxTris = 12000000; // (a fold's walls: past this a model is a scan or a streamed core: the Part-wide thin check would read all of it)
 constexpr int kSmoothFoldIters = 48;     // (a fold's walls: the most steps of the mesh's own smoothing taken in one dab)
 constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
@@ -2815,10 +2815,18 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         const size_t m = fold.size();
         relaxed = fold;
         // The rings, once: each neighbour as its place in the list, or (-1) as a fixed point.
-        std::vector<uint32_t> ids(m);
-        if (smoothSlot_.size() != mesh.vertexCount()) smoothSlot_.assign(mesh.vertexCount(), -1); // (all -1 between dabs: reset below)
-        for (size_t s = 0; s < m; ++s) ids[s] = verts_[fold[s]], smoothSlot_[ids[s]] = int32_t(s);
-        const auto slotOf = [&](uint32_t v) -> int32_t { return smoothSlot_[v]; };
+        std::vector<uint32_t> ids(m), order(m);
+        for (size_t s = 0; s < m; ++s) ids[s] = verts_[fold[s]], order[s] = uint32_t(s);
+        std::sort(order.begin(), order.end(), [&](uint32_t x, uint32_t y) { return ids[x] < ids[y]; });
+        const auto slotOf = [&](uint32_t v) -> int32_t {
+            size_t lo = 0, hi = m;
+            while (lo < hi) {
+                const size_t mid = (lo + hi) / 2;
+                if (ids[order[mid]] < v) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo < m && ids[order[lo]] == v ? int32_t(order[lo]) : -1;
+        };
         std::vector<uint32_t> head(m + 1, 0);
         for (size_t s = 0; s < m; ++s) head[s + 1] = head[s] + uint32_t(mesh.polygonNeighbors(ids[s]).size());
         std::vector<int32_t> slot(head[m]);
@@ -2842,7 +2850,6 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
             iters[s] = uint8_t(k);
             most = std::max(most, k);
         }
-        for (size_t s = 0; s < m; ++s) smoothSlot_[ids[s]] = -1;
         for (int it = 0; it < most; ++it) {
             poolFor(m, [&](size_t b, size_t e) {
                 for (size_t s = b; s < e; ++s) {
