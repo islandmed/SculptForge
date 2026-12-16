@@ -1575,6 +1575,13 @@ constexpr float kSmoothRefEdges = 200.0f;
 constexpr float kSmoothDenser = 1.2f;  // (the mesh's edge this much shorter than the reference's: the world step takes over)
 constexpr float kSmoothCell = 0.82f;   // (the grid's cell, in reference edges: the blurred splat then spreads as the reference step does)
 constexpr size_t kSmoothCells = size_t(5) << 19; // (2.6M cells at most, 8 floats each; a larger dab coarsens its grid)
+// Where the grid has too little to go on, the mesh's own step (the mean of the ring) helps (smoothWorld). Only there, and only on
+// a mesh coarse enough for that step to count: full up to a cell of kSmoothRingFull edges, none from kSmoothRingNone on (a scan of
+// millions of triangles: the ring step would move next to nothing, so blending it in could only weaken Smooth).
+constexpr float kSmoothRingFull = 4.0f, kSmoothRingNone = 8.0f;
+constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
+constexpr float kSmoothAlike = 0.25f;    // (thin Parts: the share of them that must survive facing each other's normals)
+constexpr float kSmoothThinWall = 4.0f;  // (a Part whose walls (2 volume / area) are thinner than this many cells is a thin one)
 // The grid's cell for a dab on a mesh with this typical edge on a model with this diagonal, or 0 for the usual step.
 static float smoothCellFor(float edge, float diagonal) {
     if (!(edge > 0.0f) || !(diagonal > 0.0f)) return 0.0f;
@@ -1778,11 +1785,7 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
     // Trim on a thin Part: the wall behind the skin is protected (keepTrimWalls); on anything else it is the plane it always was.
     bool trimSheet = false;
     if (type == BrushType::Trim && !p.invert) {
-        if (thinMesh_ != &mesh || thinTris_ != mesh.triangles.size()) {
-            thinPart_ = partThinness(mesh) < kTrimThinPart;
-            thinMesh_ = &mesh, thinTris_ = mesh.triangles.size();
-        }
-        trimSheet = thinPart_;
+        trimSheet = thinness(mesh) < kTrimThinPart;
     }
     // Scale-adaptive dabs (Sculpt.h, adaptiveDabs): a big region's plane from an even sample of its vertices.
     // Accumulate off: the cap moves what the brush offset (the exact path only: the carried normals follow the brush, not the cap).
@@ -2533,6 +2536,14 @@ void Sculptor::slideBack(Mesh& mesh, BVH& bvh) {
     timings.bvhMs += lapMs(clock);
 }
 
+float Sculptor::thinness(const Mesh& mesh) {
+    if (thinMesh_ != &mesh || thinTris_ != mesh.triangles.size()) {
+        thinness_ = partThinness(mesh);
+        thinMesh_ = &mesh, thinTris_ = mesh.triangles.size();
+    }
+    return thinness_;
+}
+
 // Taubin's lambda | mu smoothing ("A signal processing approach to fair surface design", 1995): a Laplacian step
 // forward (lambda), then a slightly larger one back (mu < -lambda). Bumps (high frequencies) shrink in both steps;
 // the large form (low frequencies) shrinks in the first and grows back in the second, so the volume stays.
@@ -2564,6 +2575,13 @@ void Sculptor::taubinShrink(const Mesh& mesh) {
 // of the reference edge would have taken it. With `keepVolume` the Taubin pair (taubinShrink's lambda then mu) is taken with the
 // same step. Offsets go to scratch_. The sums are added in a fixed order (blocks of the vertex list, in turn), so a dab gives the
 // same result every run.
+//
+// Two places leave the field with little to go on, and there the vertex takes its ring's mean instead, as much as the field
+// lacks (Extract then Voxel Remesh makes both: a member's thin shells did not smooth). A spike or a crease near the cell's size
+// has few points round it, so the centre it gets is its own: it counts its neighbours against what the dab's points typically
+// have (not against a count worked out from the edge length: triangles of a scan are too uneven for that). On a thin Part the two
+// walls share cells and their normals cancel. A solid Part's narrow folds cancel too, but the field smooths those as it always
+// did. Everywhere else the step is the field's alone.
 void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVolume) {
     const auto& pos = mesh.positions;
     const auto& nrm = mesh.normals;
@@ -2605,6 +2623,8 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
     const float inv = 1.0f / c;
     // Many points share a cell (a cell holds about (cell / edge)^2 of them): every stride-th is enough for the sums' centres.
     const size_t stride = size_t(std::clamp(c * c / (std::max(edge, 1e-12f) * edge) / 16.0f, 1.0f, 8.0f));
+    const float ringGate = smoothRing ? std::clamp((kSmoothRingNone - c / std::max(edge, 1e-12f)) / (kSmoothRingNone - kSmoothRingFull), 0.0f, 1.0f) : 0.0f;
+    const bool thin = ringGate > 0.0f && thinness(mesh) * strokeDiagonal_ < kSmoothThinWall * c;
 
     // One step: where each point's centre of its neighbours is, as an offset along its normal, in D (from the points P).
     const auto step = [&](const std::vector<glm::vec3>& P, std::vector<glm::vec3>& D) {
@@ -2669,12 +2689,26 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                                 } else {
                                     d[3] = 0.0f;
                                 }
+                                d[7] = count;
                             }
                         }
             }, 1);
             std::swap(from, to);
         }
         const float* grid = from->data();
+        // Under this much of the field around it a vertex is short of neighbours: a share of what the dab's points typically
+        // have (the blurred count where each cell's points are).
+        float enough = 0.0f;
+        if (ringGate > 0.0f) {
+            std::vector<glm::dvec2> sums(blocks, glm::dvec2(0.0));
+            poolFor(blocks, [&](size_t b, size_t e) {
+                for (size_t k = b; k < e; ++k)
+                    for (const SmoothRun& r : smoothRuns_[k]) sums[k] += glm::dvec2(double(r.v[6]) * grid[size_t(r.cell) * 8 + 7], r.v[6]);
+            }, 8);
+            glm::dvec2 sum(0.0);
+            for (const glm::dvec2& s : sums) sum += s;
+            if (sum.y > 0.0) enough = kSmoothEnough * float(sum.x / sum.y);
+        }
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
                 if (!(smoothW_[i] > 0.0f)) { // (held by the mask, or at the edge of the brush: not moved)
@@ -2704,8 +2738,29 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                         dirSum += wt * glm::vec3(g[4], g[5], g[6]);
                         count += wt;
                     }
+                // (the ring is read where the dab began, also in the second Taubin step: there it moves little but a spike)
+                float support = 1.0f;
+                glm::vec3 ringStep(0.0f);
+                if (count < enough) { // (rare on ordinary ground; never where enough is 0)
+                    float points = 0.0f, facing = 0.0f; // (the points round the vertex, and those whose normals do not cancel)
+                    for (int corner = 0; corner < 8; ++corner) {
+                        const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
+                        const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
+                        const float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z);
+                        points += wt * g[7], facing += wt * g[3];
+                    }
+                    float has = std::min(points / enough, 1.0f);
+                    if (thin) has = points > 0.0f ? std::min(has, facing / (kSmoothAlike * points)) : 0.0f;
+                    support = 1.0f - ringGate * (1.0f - std::max(has, count / enough)); // (count / enough: no jump at the threshold)
+                    const auto ring = mesh.polygonNeighbors(verts_[i]);
+                    if (support < 1.0f && !ring.empty()) {
+                        glm::vec3 avg(0.0f);
+                        for (uint32_t w : ring) avg += pos[w];
+                        ringStep = avg / float(ring.size()) - P[i];
+                    }
+                }
                 if (!(count > 1e-12f)) {
-                    D[i] = glm::vec3(0.0f);
+                    D[i] = nv * glm::dot(ringStep, nv);
                     continue;
                 }
                 const glm::vec3 centre = origin + sum / count;
@@ -2713,7 +2768,9 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 // (along the local mean normal, not the vertex's own: a noisy surface's spike tip leans, and would be moved sideways)
                 const float dl = glm::length(dirSum);
                 const glm::vec3 dir = dl > 1e-6f ? dirSum / dl : nv;
-                D[i] = dir * std::clamp(glm::dot(centre - P[i], dir), -3.0f * c, 3.0f * c);
+                float along = std::clamp(glm::dot(centre - P[i], dir), -3.0f * c, 3.0f * c);
+                if (support < 1.0f) along = along * support + glm::dot(ringStep, dir) * (1.0f - support);
+                D[i] = dir * along;
             }
         }, 2048);
     };
