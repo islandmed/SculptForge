@@ -2230,6 +2230,28 @@ if(SCULPTFORGE_BUILD_TESTS)
         set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
       endforeach()
     endif()
+    # Android screens both ways up (WxH@dpi: a small, a 420 dpi and a large phone, a 10-inch tablet) and two desktop sizes
+    # (@0). The tier card's Got it is whole (every build); a store build's gate answers Restore purchases on screen.
+    foreach(shape 720x1280@320 1280x720@320 1080x2424@420 2424x1080@420 1440x3120@560 3120x1440@560 1600x2560@320 2560x1600@320
+                  1440x900@0 2880x1800@0)
+      string(REGEX MATCH "^(([0-9]+)x([0-9]+))@([0-9]+)$" _ "${shape}")
+      set(screen ${CMAKE_MATCH_1})
+      set(SF_SCREEN "touch_display ${CMAKE_MATCH_2} ${CMAKE_MATCH_3} ${CMAKE_MATCH_4} fresh")
+      if(CMAKE_MATCH_4 EQUAL 0)
+        set(SF_SCREEN "touch_display off")
+      endif()
+      configure_file(tests/ui/android_tier_card.sfui.in ui-scripts/android_tier_card_${screen}.sfui @ONLY)
+      add_test(NAME ui_android_tier_card_${screen} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/android_tier_card_${screen}.sfui
+               --size ${screen} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/android_tier_card_${screen})
+      set_tests_properties(ui_android_tier_card_${screen} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
+                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+      if(SCULPTFORGE_STORE_BILLING)
+        configure_file(tests/ui/store/gate_restore.sfui.in ui-scripts/gate_restore_${screen}.sfui @ONLY)
+        add_test(NAME ui_store_gate_restore_${screen} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/gate_restore_${screen}.sfui
+                 --size ${screen} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_restore_${screen})
+        set_tests_properties(ui_store_gate_restore_${screen} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      endif()
+    endforeach()
     # A crash's autosave behind a closed gate (cto 12-13): the Welcome back card works (iPad and phone, by finger), and the real
     # app keeps the autosave and goes on offering it across quits (tests/store_build/check_recovery_under_gate.py).
     if(SCULPTFORGE_STORE_BILLING)

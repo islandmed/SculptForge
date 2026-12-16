@@ -805,6 +805,12 @@ private:
     store::GateLatch storeGate_;
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
+    // Restore purchases was pressed: what the screen says under the button until OK (PanelStoreMembership.cpp).
+    enum class RestoreAsk { None, Asking, Nothing, Failed };
+    RestoreAsk storeRestore_ = RestoreAsk::None;
+    uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
+    double storeRestoreSince_ = 0.0;             // ImGui time of the press
+    bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -831,6 +837,8 @@ private:
     void drawStoreMembershipPrefs();             // Preferences > Membership
     void drawStoreTerms();                       // the subscription's terms, Manage subscription, Privacy Policy, Terms of Use
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void settleStoreRestore();                   // the store has answered a Restore: what to say
+    void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
