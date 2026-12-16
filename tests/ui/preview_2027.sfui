@@ -51,10 +51,10 @@ expect_value p27_flyout == -1
 run ui_2027 flyout=move
 wait_idle 5
 expect_value p27_item1_dx == 226
-expect_value p27_item1_dy == 0
+expect_value p27_item1_dy == 43
 run ui_2027 flyout=none
 wait_idle 5
-drag_item "##shelf2027.move" 226 0 0.6
+drag_item "##shelf2027.move" 226 43 0.6
 wait_idle 5
 expect_value p27_flyout == -1
 expect_value main_brush == 13

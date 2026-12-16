@@ -2670,6 +2670,8 @@ private:
         std::array<BrushType, ui2027::kFamilyCount> last{}; // the brush each family last had
         bool lastInit = false;
         std::vector<CanvasRect> itemRects; // the open flyout's items, as last drawn (a held drag hit-tests them)
+        bool scrimDown = false;           // a press began on the scrim under an open flyout: it stays until the button is up
+        CanvasRect axisRect;              // the view-axis widget (the shelf keeps clear of it)
         CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
         int shelfColumns = 1;
         std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
@@ -3783,6 +3785,7 @@ private:
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
+    CanvasRect axisGizmoRect() const;                   // the disc and the name under it (the 2027 shelf keeps clear)
     bool axisGizmoMouseDown(float x, float y);          // a click on an end: that side view (#43); on the disc: orbit
     float axisGizmoUnit() const;                        // UI scale times Draw > Camera > Gizmo size
     float axisGizmoLabelHeight() const;                 // the room under the disc for the view's name

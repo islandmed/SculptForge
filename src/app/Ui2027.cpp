@@ -223,8 +223,11 @@ void App::pickBrush2027(BrushType type) {
 // ---------------------------------------------------------------------------------------------------------------------
 
 void App::drawPreview2027() {
-    p27_.shelf = p27_.dock = p27_.flyoutRect = {};
-    if (!uiPrefs_.preview2027 || cleanView_) return;
+    p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = {};
+    if (!uiPrefs_.preview2027 || cleanView_) {
+        p27_.scrimDown = false;
+        return;
+    }
     if (!p27_.lastInit) {
         for (int f = 0; f < ui2027::kFamilyCount; ++f) p27_.last[size_t(f)] = *ui2027::familyBrushes(Family(f)).begin();
         p27_.lastInit = true;
@@ -233,6 +236,7 @@ void App::drawPreview2027() {
     if (inFamily) p27_.last[size_t(ui2027::familyOf(brush_))] = brush_; // a brush picked any other way is the family's too
     const CanvasRect canvas = shell_.canvas;
     if (canvas.w <= 0.0f || canvas.h <= 0.0f) return;
+    p27_.axisRect = axisGizmoRect();
     CanvasRect dock;
     drawStrokeDock2027(canvas, dock);
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
@@ -384,9 +388,34 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float s = uiScale_;
     const float margin = 12.0f * s;
     const bool folded = (uiPrefs_.preview2027Hidden & 1) != 0;
-    const float top = canvas.y + std::max(48.0f * s, shell::kHistoryReserve * s + 8.0f * s);
+    float top = canvas.y + std::max(48.0f * s, shell::kHistoryReserve * s + 8.0f * s);
+    // The view-axis widget sits in a top corner of the view: when it is on the shelf's side, the shelf starts under its name (it
+    // is a control too: a click on a dot turns the view).
+    const CanvasRect& axis = p27_.axisRect;
+    if (axis.w > 0.0f && axis.x < canvas.x + margin + 260.0f * s && axis.x + axis.w > canvas.x + margin) top = std::max(top, axis.y + axis.h + 6.0f * s);
     p27_.shelf = {};
     p27_.flyoutRect = {};
+    const ImGuiIO& scrimIo = ImGui::GetIO();
+    // Under an open flyout the 3D view is covered by an invisible window: the press that closes the flyout lands on it, not on the
+    // model (menus do the same), so it never starts a stroke or a camera move. It stays until the button is up.
+    if (!folded && (p27_.flyout >= 0 || p27_.scrimDown)) {
+        const float scrimTop = canvas.y + shell::kHistoryReserve * s;
+        ImGui::SetNextWindowPos(ImVec2(canvas.x, scrimTop));
+        ImGui::SetNextWindowSize(ImVec2(canvas.w, std::max(1.0f, canvas.y + canvas.h - scrimTop)));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        if (ImGui::Begin("##shelf2027.scrim", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBringToFrontOnFocus)) {
+            ImGui::SetCursorScreenPos(ImVec2(canvas.x, scrimTop));
+            ImGui::InvisibleButton("##shelf2027.scrim.hit", ImVec2(canvas.w, std::max(1.0f, canvas.y + canvas.h - scrimTop)),
+                                   ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+            if (ImGui::IsItemActivated() && p27_.flyout >= 0) {
+                p27_.scrimDown = true;
+                p27_.flyout = -1;
+            }
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+    }
+    if (p27_.scrimDown && !scrimIo.MouseDown[0] && !scrimIo.MouseDown[1] && !scrimIo.MouseDown[2]) p27_.scrimDown = false;
     if (folded) {
         p27_.itemRects.clear();
         const ImVec2 size(std::max(88.0f * s, ImGui::CalcTextSize(tr("Tools")).x + 44.0f * s), 44.0f * s);

@@ -1373,7 +1373,8 @@ double Demo::query(const std::string& name, bool& known) const {
         const CanvasRect& s = app_.p27_.shelf;
         const CanvasRect& d = app_.p27_.dock;
         const CanvasRect& f = app_.p27_.flyoutRect;
-        return !touches(s, d) && !touches(f, d) && !touches(f, s) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
+        const CanvasRect& a = app_.p27_.axisRect;
+        return !touches(s, d) && !touches(f, d) && !touches(f, s) && !touches(a, s) && !touches(a, d) && !touches(a, f) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
     }
     if (name == "draw_size") return std::round(app_.radiusPx_);
     if (name == "brush_settings_saved") return double(app_.brushSettingsStore().savedCount()); // (#78)

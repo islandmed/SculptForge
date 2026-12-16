@@ -6235,6 +6235,12 @@ glm::vec2 App::axisGizmoCentre() const {
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);
 }
 
+CanvasRect App::axisGizmoRect() const {
+    const glm::vec2 c = axisGizmoCentre();
+    const float r = kAxisGizmoDisc * axisGizmoUnit();
+    return {c.x - r, c.y - r, 2.0f * r, 2.0f * r + axisGizmoLabelHeight()};
+}
+
 std::array<AxisGizmoEnd, 6> App::axisGizmoLayout() const {
     return axisGizmoEnds(glm::mat3(camera_.view()), axisGizmoCentre(), kAxisGizmoLength * axisGizmoUnit());
 }
