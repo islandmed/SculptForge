@@ -6,6 +6,78 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.15] - 2026-12-16
+
+### Added
+- **`save_image`** in `sculptforge-cli`: writes a PNG of the visible Parts, drawn on the CPU (no window, display or
+  GPU), the same picture as the headless MCP server's `viewport_image`, with its size, view, framing and zoom options.
+  For example `sculptforge-cli -c 'open path=bust.sfproj; save_image path=bust.png preset=front'`.
+- **Spacing** in Tool > Tube > Brush along curve: how far apart the stamps are, in brush radii (the same value as
+  `curve_stroke`'s `spacing`). Left at the start, the brush's own spacing is used, as before; 2 puts one stamp after
+  another edge to edge, so a stitch, rivet or scale alpha repeats along the curve instead of blurring into one band.
+  The guide's Tube chapter says how Width and Spacing make a pattern and that the stamps turn with the curve. Reported
+  by Clarois3D on Discord.
+- **Switch** (Tool > Morph): swaps the surface with the stored Morph Target (suggested in the 2026-12 members
+  session): the surface becomes the stored shape and the target becomes the shape it was. Whole Part, positions only
+  (the mask and hidden faces hold nothing back, so Switch again returns exactly), one undo step, works with the Morph
+  brush afterward. Greyed with a line saying why when there is no target or it was stored on a different mesh. Command
+  `morph_switch` for scripts and the AI assistant. <!-- queue: 1579662357058289827 -->
+- **Silhouette view** (View > Silhouette view, the `silhouette` command, bindable and shelf-able): a floating,
+  resizable window with the visible Parts as a flat dark outline on a light ground, from the view you work in (it
+  follows an orbit) or from a saved view you pick; Flip and Invert. It redraws only when the view's direction or lens,
+  the scene or the window's size change, not while a stroke or another edit drag runs (it catches up when you let go),
+  and costs nothing while closed. Saved views (View > Views): the ... button (or a right-click) renames one, sets it
+  to the current view or deletes it; keys 1-9 go to the 1st to 9th where the key style leaves them free (the Classic
+  keys 1-8, the Blender keys 1-9; on the SculptForge keys the digits pick brushes); new 3/4 view; the `saved_view`
+  command. Lens: the field of view in degrees beside the mm, a 24 mm preset, the `lens` command. Projects keep the
+  same fields: older projects open, newer ones open in older versions. On touch screens the close button of floating
+  windows is drawn once, not twice. Requested by Hameron on Discord.
+- **Meshy 7.5** in the fal.ai model list (Generate 3D). Meshy models on fal.ai (7.5 and 6) now skip texturing, as the
+  direct Meshy service already did: SculptForge sculpts the shape, so you save the texturing time and credits.
+  Suggested by @ChenZiHong-Gavin (#277).
+- **Pose all Parts**: an adjustable **Pose Mesh detail** above the button sets how detailed the Pose Mesh is (the same
+  value as `figure_pose_begin triangles=N`).
+
+### Changed
+- **Move with Front faces only**: pulled a long way (more than about a brush radius) while Front faces only is holding
+  part of the surface still, Move now says so in the status line, not only at the press: the held band stretches into
+  a lip and the hint tells how to pull the surface fully (turn the option off). Reported by a member.
+- The start-up update check is skipped in automated runs (benchmarks, scripts and tools that start SculptForge with a
+  temporary settings folder). A feed named with `SF_UPDATE_FEED` or by a studio is still read, and a normal start
+  checks once a day as before.
+
+### Fixed
+- Phones and tablets: on the membership screen the on-screen keyboard no longer covers the member-code box. The screen
+  stays above the keyboard, a **Paste** button sits by the box, and a code copied with the words around it is taken.
+- **Dynamic topology on thin walls** (#244, thanks @cheteron): raising the detail on a thin, low-detail surface (for
+  example Smooth at a high Detail) no longer folds the new triangles through each other along the rim. Sharp edges
+  stay where they are and flat faces stay flat. A knot already in a model is not removed by this.
+- **Render with Eevee** (File > Render with...): the cursor no longer lags while the Render window is open (the window
+  checked that your Blender was unchanged by reading the whole program every frame; it now does that once and again
+  only when the file changes). The window's contents no longer spill past its edge and can't be scrolled out of reach,
+  and the window stays on the screen (a position that left it is pulled back, and none is saved). The render now asks
+  Blender to read your vertex paint colors, uses them as the material's color, and is shown with the Standard view
+  transform instead of Blender's washed-out default. (reported by a member)
+- Phones and tablets: the **Got it** button on the first-run card is no longer cut off on dense screens.
+- **Pose Mesh Gizmo**: in Pose all Parts the Gizmo stays where you put it while you mask and sculpt on the Pose Mesh
+  (reported by _wacom on Discord). It used to jump to the new mask's centre, or to the world origin when nothing was
+  left unmasked, so it had to be placed and turned again after every mask step. Outside a pose it follows the mask as
+  before.
+- Dark patches/specks while orbiting after a Quad Remesh: on a fast graphics card the view used a budget meant for
+  brushes instead of the one measured for the card, so a big Part switched to its lighter coarse view on every orbit
+  and back to full detail at rest. The view now uses the measured budget (Preferences > Performance, View budget),
+  still lowered when frames get slow; slower machines keep the coarse view while orbiting as before. And in the coarse
+  view, back faces (a sheet's underside, inside a sleeve or visor) were lit while the view moved and dark at rest;
+  they now shade as at full detail (reported by rand_gogh on Discord).
+- **Smooth** did little, or left a rough, knotted patch, on a thin dense mesh such as an Extract shell after Voxel
+  Remesh (Resolution about 200) with Dynamic topology off. It now smooths these.
+
+### Security
+- **Member sign-in**: replacing a member code now ends the sign-in on every device that used the old one at its next
+  check (before: up to 14 days later). A signed-out device can no longer sign others out, and a refund or dispute in
+  the current period counts even after a later charge. A membership now works on 2 devices (was 3); those already
+  signed in on 3 keep them.
+
 ## [0.16.14] - 2026-12-14
 
 ### Added

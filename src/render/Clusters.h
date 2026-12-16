@@ -142,6 +142,15 @@ std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& levels, const Mesh& mesh,
 int coarsePickLevel(const CoarseLevels& levels, std::span<const uint32_t> visible, std::span<const int32_t> drawIndices,
                     std::span<const uint8_t> dirty, size_t budget);
 
+// The triangles one frame may draw before a mesh goes to its coarse levels: the view budget (core/HardwareProfile.h
+// renderTriangleBudget: half a 60 Hz frame of the GPU's measured rate, lowered by the frame governor when real frames are
+// slow; the number Preferences > Performance shows), else the tier's brush budget (TierConfig::activeTriangleBudget). Half
+// of it while the view moves. It was the smaller of the two, so any GPU on the Laptop profile got 2M (1M orbiting): an RTX
+// 2070 measured at 2,062M triangles/s drew a 2.8M Part at its coarse levels on every orbit and in full at rest, the model
+// flickering between faceted and smooth after a Quad Remesh (rand_gogh, 0.16.11 to 0.16.14). Safe mode (a software
+// renderer) keeps the smaller one.
+size_t viewTriangleBudget(uint64_t viewBudget, uint64_t tierBudget, bool softwareTier, bool moving);
+
 // A frame of a mesh that may draw at its coarse levels (over the triangle budget, levels built, no edit waiting for
 // them): what it draws. The view moving: coarse. Still: full detail once it has been still kStillDelay seconds and one
 // full frame fits the still-frame budget; coarse until then (UntilStill: one more frame is wanted), and for good if

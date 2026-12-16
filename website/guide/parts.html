@@ -275,17 +275,17 @@ Each Part&#x27;s Boolean is saved in the project.
 <p>A character made of many Parts (body, eyes, teeth, armour plates, belts) can be posed in one go instead of Part by Part:</p>
 <ol>
 <li>
-Click <strong>Pose all Parts</strong> under the Parts list. The visible Parts are merged into one light grey <strong>Pose Mesh</strong> (300,000 triangles in all, shared by size, so small Parts such as eyes keep their shape) and hidden while you pose. Each Part is one <a href="masking.html">face group</a> on it, so Mask by Face group picks whole Parts. A Part with <a href="subdivision-levels.html">subdivision levels</a> joins from a lower level, so even a heavy figure is ready in seconds.
+Click <strong>Pose all Parts</strong> under the Parts list. The visible Parts are merged into one light grey <strong>Pose Mesh</strong> (the budget is shared by size, so small Parts such as eyes keep their shape; the slider above the button (<strong>Pose Mesh: up to N triangles</strong>) sets how detailed it is) and hidden while you pose. Each Part is one <a href="masking.html">face group</a> on it, so Mask by Face group picks whole Parts. A Part with <a href="subdivision-levels.html">subdivision levels</a> joins from a lower level, so even a heavy figure is ready in seconds.
 </li>
 <li>
-Pose it with the <a href="gizmo.html">Gizmo</a> (W move, E scale, R rotate) and masks: mask the body, rotate an arm about the shoulder with a falloff for a soft joint. Symmetry poses both sides. The Pose Mesh is small, so every drag is instant, and Ctrl+Z steps back through the pose.
+Pose it with the <a href="gizmo.html">Gizmo</a> (W move, E scale, R rotate) and masks: mask the body, rotate an arm about the shoulder with a falloff for a soft joint. Symmetry poses both sides. The Pose Mesh is small, so every drag is instant, and Ctrl+Z steps back through the pose. The Gizmo stays where you put it (Alt+drag an arrow to place it on a joint) while you change the mask or sculpt, so you place it once per joint.
 </li>
 <li>
 Click <strong>Apply Pose</strong>. Every Part takes the same moves at full resolution, its sculpt layers, subdivision levels and micro level following; the Pose Mesh goes away. The whole pose is <strong>one undo step</strong> across every Part. <strong>Cancel Pose</strong> removes the Pose Mesh and changes nothing.
 </li>
 </ol>
 <p>Only Gizmo moves carry over for now: a brush stroke on the Pose Mesh stops Apply until you undo it. A Part you edit while posing (by selecting it in the list) keeps your edit and is left out of the pose; the status line says which.</p>
-<p>A <a href="linked-duplicates.html">linked copy</a> is left out too (shown, not posed): posing it would pose every copy; Make Unique first. Scripts: <code>figure_pose_begin triangles=300000</code>, <code>figure_pose_apply</code>, <code>figure_pose_cancel</code>, <code>figure_pose_info</code>.</p>
+<p>A <a href="linked-duplicates.html">linked copy</a> is left out too (shown, not posed): posing it would pose every copy; Make Unique first. Scripts: <code>figure_pose_begin triangles=N</code>, <code>figure_pose_apply</code>, <code>figure_pose_cancel</code>, <code>figure_pose_info</code>.</p>
 <h2 id="pose-with-a-skeleton">Pose with a skeleton<a class="anchor" href="#pose-with-a-skeleton" aria-label="Link to this section">#</a></h2>
 <p>A rigged model in a USD file (<code>.usda</code>, or a <code>.usdz</code> whose layer is text) keeps its skeleton when you open it: its joints, how they hang together, the pose it was modelled in (the <strong>bind pose</strong>) and the skin weights that tie each point to up to four joints. It opens in its <strong>rest pose</strong>, the pose the file shows the skeleton in (often the same as the bind pose). A Part with a skeleton shows a <strong>Skeleton</strong> section under the Parts list and its joints over the view (<strong>Show joints</strong>). Requested by Hameron.</p>
 <ol>

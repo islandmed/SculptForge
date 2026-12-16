@@ -336,6 +336,15 @@ void App::updateGizmoPivot() {
         gizmo_.pivotPlaced = false;
         return;
     }
+    // Pose all Parts: the Gizmo is the member's to place for the whole pose. A new pose starts from the centre; after that a
+    // mask change, a stroke or an undo never moves it (it used to fall back to the new mask's centre, or the origin when
+    // nothing was left unmasked).
+    const bool posing = figurePoseEditing(doc_);
+    if (posing != (gizmo_.poseSession != 0) || (posing && gizmo_.poseSession != doc_.activePartInfo().id)) {
+        gizmo_.poseSession = posing ? doc_.activePartInfo().id : 0;
+        gizmo_.pivotPlaced = false;
+        gizmo_.centreKey = ~uint64_t(0);
+    }
     // Recomputed only when the scene changes: a new undo step, another Part, the options.
     uint64_t key = uint64_t(doc_.activePartInfo().id) * 1000003u ^ doc_.undo.revision() * 7919u ^
                    doc_.mesh.vertexCount() * 31u ^ (gizmo_.all ? 2u : 0u) ^ (gizmo_.useMask ? 4u : 0u) ^
@@ -367,7 +376,7 @@ void App::updateGizmoPivot() {
     const uint64_t maskKey = gizmoMaskKey();
     if (maskKey != gizmo_.maskKey) {
         gizmo_.maskKey = maskKey;
-        gizmo_.pivotPlaced = false;
+        if (!posing) gizmo_.pivotPlaced = false; // (a pose keeps a placed Gizmo through new masks)
     }
     if (gizmo_.pivotPlaced) return;
     if (glm::vec3 c; !gizmo_.all && !gizmo_.folder && tubeGizmoPivot(c)) { // the selected points' centre
@@ -384,7 +393,8 @@ void App::updateGizmoPivot() {
             box.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
                                                c & 4 ? local.max.z : local.min.z, 1.0f)));
     }
-    gizmo_.pivot = box.valid() ? box.center() : glm::vec3(0.0f);
+    if (box.valid()) gizmo_.pivot = box.center();
+    else if (!posing) gizmo_.pivot = glm::vec3(0.0f); // (a pose with nothing unmasked keeps the Gizmo where it was)
 }
 
 // Origin tools: center_on_origin / drop_to_floor on what the gizmo moves, then the gizmo follows the Part again.

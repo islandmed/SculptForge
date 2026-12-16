@@ -177,7 +177,12 @@ public:
     // Most triangles a collapse may join at one vertex: twice that, so two mid-valence neighbours (11 or 12 each) can merge into 18-20
     // where a knot of them comes apart. Still a few dozen, not the thousands #244's hub walked every dab (head trajectories: max fan 15).
     static constexpr size_t kMaxCollapseValence = 2 * kMaxValence;
-    // Test-only hook: the names of guards to run without (split, needle, edge, valence), so a test
+    // Sharp edges are kept: no curved midpoint at or beside one. A sharp edge is where a face is more than 40
+    // degrees off the vertex normal (a box edge is 45, an icosahedron's vertex 37). Off for Tendril: it pulls a thin round horn,
+    // whose few sides look like sharp edges and must be curved round.
+    bool keepSharp = true;
+    static constexpr float kSharpCos = 0.766f;
+    // Test-only hook: the names of guards to run without (split, needle, edge, valence, crease), so a test
     // can measure each one's effect on its own (tests/test_dyn_fold_needle.cpp reads SF_DYN_GUARDS_OFF into it). Empty in the app.
     static void disableGuardsForTests(std::string names);
     static bool guardOff(const char* name);
@@ -229,6 +234,8 @@ private:
     void ring(uint32_t v, std::vector<uint32_t>& out) const;
     bool locked(uint32_t v) const;
     bool planeVertex(uint32_t v) const;
+    // Every face around v (slivers aside) is within acos(cosine) of `normal`.
+    bool facesWithin(uint32_t v, const glm::vec3& normal, float cosine) const;
     bool featureEdge(uint32_t a, uint32_t b) const;
     int featureEdges(uint32_t v, uint32_t* other) const;
     bool boundaryVertex(uint32_t v) const;

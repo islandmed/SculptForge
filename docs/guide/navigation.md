@@ -363,12 +363,37 @@ from a new primitive. Use it after panning far away, or when a model comes in at
 
 ## Saved views
 
-**View > Views** has a button for each axis view (Front, Back, Left, Right, Top, Bottom) and your own saved cameras.
-Type a name (or leave it empty for "View 1", "View 2" ...) and click **Save View**
-(<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Numpad 0</kbd>); saving under a name that exists replaces it.
+**View > Views** has a button for each axis view (Front, Back, Left, Right, Top, Bottom), a **3/4** view (a quarter
+turn off the front, a little above, in perspective) and your own saved cameras. Type a name (or leave it empty for
+"View 1", "View 2" ...) and click **Save View** (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Numpad 0</kbd>); saving under
+a name that exists replaces it. Click a name to go back to that view, or press <kbd>Numpad 0</kbd> for the one used
+last; **x** forgets it. The **...** button beside it (or a right-click on its name) lets you **Rename** it, **Set to
+the current view** (move it to where the camera is now) or **Delete** it. Saved views keep the camera's direction, distance, lens and orthographic setting, and
+are kept in the project.
 
-Click a name to go back to that view, or press <kbd>Numpad 0</kbd> for the one used last; **x** forgets it. Saved
-views are kept in the project.
+The keys <kbd>1</kbd> to <kbd>9</kbd> go to the first to ninth saved view (the number shows before its name) where
+the keyboard style leaves those keys free: the Classic sculpting keys (1-8; 9 is Quick save) and the Blender keys
+(1-9, unless Emulate Numpad turns the number row into the numpad). On the SculptForge keys the digits pick brushes, so
+the views have no key until you bind one in **Edit > Preferences > Input**.
+
+## Silhouette view
+
+**View > Silhouette view** opens a small window with the model as a flat dark outline on a light ground: the quickest
+way to check that a form reads at a glance. It follows the view as you orbit; pick a saved view in its drop-down to
+keep checking against one fixed angle while you work from another. **Flip** mirrors it left to right (fresh eyes on the
+form and symmetry), **Invert** shows a light outline on dark. It is a window you can move and resize anywhere over the
+canvas (drag its title or the picture), close it with the **x** in its corner, and bind it to a key or put it on a
+shelf like any command (`silhouette` in the console). It costs nothing while closed. Open, it redraws only when the
+view's direction or lens, the model or its size change, not on a pan or zoom, and not while you stroke or drag the
+model (it catches up when you let go).
+
+## Lens
+
+The perspective view's lens is shown in millimetres, as on a full-frame camera (a 24 mm tall frame), with the field of
+view in degrees beside it: **View > Views > Lens**, or **Sculpt > Draw & Tablet > Camera**. 15 to 300 mm; short lenses (15-35 mm)
+exaggerate perspective, long ones (85-300 mm) flatten it, which helps judge proportions. The presets are 24, 35, 50, 85
+and 135 mm; Ctrl+click the slider to type a value, or `lens mm=50` in the console. The lens is saved with the project
+and with each saved view. Orthographic views don't use it.
 
 ## Split view
 

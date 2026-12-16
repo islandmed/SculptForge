@@ -1,0 +1,58 @@
+# Brush along curve > Spacing (Tool > Tube, PanelTube.cpp drawCurveBrushControls; reported by Clarois3D on Discord): a
+# curve drawn on a sphere with the app's own clicks, the Rivets alpha stamped along it. The brush's own spacing overlaps
+# the stamps into one band (before); Spacing 2 lays them edge to edge, one clean 3x3 block per step (after). The shots
+# feed the guide's Tube chapter.
+run ui_look look=classic layout=classic
+wait 0.3
+run new_sphere subdivisions=7
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0
+key f
+click "Tube##tool.tube"
+click "Tube/Draw Tube"
+click "Tube/Curve"
+drag_path 0.3 0.6 0.42 0.4 0.55 0.6 0.68 0.4 0.8 0.6 S=1.2
+wait 0.3
+expect_status "Added Curve Part"
+click "Tube/Draw Tube"
+run part_select index=0
+run brush_set_alpha name=rivets
+click "Standard##brush.standard"
+wait 0.3
+expect "Tube/##curvebrushspacing"
+expect_value curve_brush_spacing == 0
+double_click "Tube/##curvebrushwidth"
+type_here 3
+key enter
+wait 0.2
+shot panel
+# Before: the brush's own spacing, the stamps blur into a band.
+click "Tube/###curvebrush.apply"
+wait 0.5
+expect_status "Stroked along the curve"
+shot before-own-spacing
+key ctrl+z
+wait 0.2
+# After: Spacing 2.
+double_click "Tube/##curvebrushspacing"
+type_here 2
+key enter
+wait 0.2
+expect_value curve_brush_spacing == 2
+shot panel-spacing
+click "Tube/###curvebrush.apply"
+wait 0.5
+expect_status "Stroked along the curve"
+shot after-spacing-2
+ui_scale 200
+wait 0.3
+shot after-spacing-2-200
+ui_scale 100
+wait 0.3
+# Stitches, turned with the curve.
+key ctrl+z
+run brush_set_alpha name=stitches
+click "Tube/###curvebrush.apply"
+wait 0.5
+expect_status "Stroked along the curve"
+shot stitches
