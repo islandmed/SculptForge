@@ -1,6 +1,6 @@
 {
   "limit": 100,
-  "taken": 28,
+  "taken": 29,
   "names": [
     "Richard Throgmorton (MakIt3D)",
     "Hameron",
@@ -15,7 +15,10 @@
     "fxrtst",
     "kammcorder",
     "Ionselat",
-    "arturodelpozo"
+    "arturodelpozo",
+    "marlog",
+    "Tpqz_",
+    "JimB"
   ],
   "members": [
     "Richard Throgmorton (MakIt3D)",
@@ -36,9 +39,12 @@
     "Ionselat",
     "arturodelpozo",
     "Rubén López Palacio (Ohmio)",
-    "sabrjenpho_xyz"
+    "sabrjenpho_xyz",
+    "Tpqz_",
+    "marlog",
+    "JimB"
   ],
-  "active": 29,
+  "active": 30,
   "studios": 0,
-  "updated": "2026-12-13T09:40"
+  "updated": "2026-12-15T12:13"
 }

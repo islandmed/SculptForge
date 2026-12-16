@@ -4931,16 +4931,7 @@ void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budge
     if (full <= budget) return;
     // (clusters facing away stay out: the coarse ones go to the GPU's culling as the full ones)
     const CoarseLevels& L = *s.coarse;
-    int pick = int(L.levels.size()) - 1;
-    for (int level = 0; level < int(L.levels.size()); ++level) {
-        size_t total = 0;
-        for (uint32_t c : drawClusters_)
-            total += s.coarseDirty[c] || L.clusters[c].levels <= level ? size_t(s.drawCount[c]) / 3 : L.clusters[c].count[level] / 3;
-        if (total <= budget) {
-            pick = level;
-            break;
-        }
-    }
+    const int pick = coarsePickLevel(L, drawClusters_, s.drawCount, s.coarseDirty, budget);
     size_t kept = 0;
     for (uint32_t c : drawClusters_) {
         if (s.coarseDirty[c] || L.clusters[c].levels <= pick) {

@@ -13,6 +13,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 fail() { echo "FAIL: $*" >&2; exit 1; }
+trap 'echo "FAIL: release_hotfix_test.sh line $LINENO: $BASH_COMMAND (exit $?; git $(git --version | cut -d" " -f3), bash $BASH_VERSION)" >&2' ERR # a command that stops the script under set -e without a fail line
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t HOME=$T/home
@@ -83,7 +84,9 @@ rel 0.1.2 --stage --hotfix v0.1.1 "$D" "$E" "$A" --only pick # the order given i
 grep -q "hotfix: PC suite skipped (eligible: [0-9]* files, all allowlisted)" <<<"$out" || fail "the record is missing: $out"
 [ "$(git rev-parse --abbrev-ref HEAD)" = hotfix/0.1.2 ] || fail "the checkout must be on hotfix/0.1.2"
 [ "$(git log --format=%s v0.1.1..HEAD | tr '\n' '|')" = "A: ios fix|E: ui again|D: ui|" ] || fail "picks out of order: $(git log --format=%s v0.1.1..HEAD)"
-git log --format=%B v0.1.1..HEAD | grep -q "(cherry picked from commit $A)" || fail "cherry-pick -x line missing"
+# (a variable, not `git log | grep -q`: grep -q quits at the first match, git then dies of SIGPIPE, and under pipefail that reads as "no match")
+picked=$(git log --format=%B v0.1.1..HEAD)
+grep -qF "(cherry picked from commit $A)" <<<"$picked" || fail "cherry-pick -x line missing: $picked"
 # run again: the picks already made are skipped
 rel 0.1.2 --stage --hotfix v0.1.1 "$D" "$E" "$A" --only pick
 [ $rc = 0 ] && [ "$(git rev-list --count v0.1.1..HEAD)" = 3 ] && grep -q "already picked" <<<"$out" || fail "a second run must skip the finished picks: rc=$rc $out"
@@ -107,7 +110,8 @@ main=$(git rev-parse origin/main)
 git merge-base --is-ancestor v0.1.2 "$main" || fail "the tag must be an ancestor of main"
 [ "$(git rev-parse "$main^1")" = "$before" ] || fail "main's first parent must be its old tip (--no-ff merge)"
 [ "$(git rev-parse "$main^2")" = "$(git rev-parse v0.1.2)" ] || fail "main's second parent must be the hotfix head"
-git show "$main:CMakeLists.txt" | grep -q "VERSION 0.1.2" || fail "main must have the bump"
+bumped=$(git show "$main:CMakeLists.txt")
+grep -q "VERSION 0.1.2" <<<"$bumped" || fail "main must have the bump: $bumped"
 [ "$(git show "$main:src/app/UiScale.cpp")" = "later" ] || fail "main's own later commit must stay"
 [ "$(git rev-parse HEAD)" = "$main" ] || fail "this checkout must end at main's tip"
 rel 0.1.2 --yes --hotfix --only merge

@@ -3,6 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/tutorials.html">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/tutorials.html">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/tutorials.html">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/tutorials.html">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/tutorials.html">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/tutorials.html">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/tutorials.html">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/tutorials.html">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/tutorials.html">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/tutorials.html">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/tutorials.html">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/tutorials.html">
+  <link rel="stylesheet" href="i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace(pick+"/tutorials.html"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>Tutorials - SculptForge</title>
   <meta name="description" content="Short SculptForge tutorials from the team and from artists: what you learn, who made it, the video and the matching guide page.">
   <meta name="theme-color" content="#111114">
@@ -13,7 +43,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge tutorials">
   <meta property="og:description" content="Short SculptForge tutorials from the team and from artists, each with the matching guide page.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/tutorials.html">
   <link rel="canonical" href="https://sculptforge.app/tutorials.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -57,7 +87,8 @@
         <a href="labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></span>
-        <a class="nav-support" href="support.html">Support</a>
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="tutorials.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="de/tutorials.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="es/tutorials.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="fr/tutorials.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="it/tutorials.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="pt-BR/tutorials.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="ja/tutorials.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="ko/tutorials.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="ru/tutorials.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="zh-Hans/tutorials.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="zh-Hant/tutorials.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --><a class="nav-support" href="support.html">Support</a>
         <a class="nav-dl" href="index.html#download">Download</a>
         <button class="nav-toggle" type="button" aria-controls="site-menu" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
       </nav>
@@ -141,7 +172,8 @@
         <a href="https://discord.gg/gWrYkEmQhH">Community Discord</a>
         <div class="social" role="group" aria-label="Follow SculptForge"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=footer" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="img/social.svg#facebook"/></svg></a></div>
       </div>
-      <p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
+      <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="tutorials.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="de/tutorials.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="es/tutorials.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="fr/tutorials.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="it/tutorials.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="pt-BR/tutorials.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="ja/tutorials.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="ko/tutorials.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="ru/tutorials.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="zh-Hans/tutorials.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="zh-Hant/tutorials.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end --><p class="fine trademarks">SculptForge is an independent project. Product names are trademarks of their respective owners. The site uses no cookies. Visits are counted anonymously with <a href="https://www.goatcounter.com/">GoatCounter</a>.</p>
     </div>
   </footer>
   <script>
@@ -162,17 +194,18 @@
         var m = /^https:\/\/(?:www\.)?(?:youtube\.com\/watch\?(?:[^#]*&)?v=|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[&?#]|$)/.exec(u);
         return m ? m[1] : "";
       }
+      var root = document.documentElement.dataset.root || "";
       function card(t) {
         var video = https(t.video), yt = youtubeId(video), art = el("article", "cv-card");
         var media = el("div", "cv-media");
-        var thumb = /^[A-Za-z0-9._-]+\.(?:jpg|png|webp)$/.test(t.thumb || "") ? "media/" + t.thumb : "";
+        var thumb = /^[A-Za-z0-9._-]+\.(?:jpg|png|webp)$/.test(t.thumb || "") ? root + "media/" + t.thumb : "";
         if (yt && thumb) {
           var img = el("img"); img.src = thumb; img.alt = ""; img.width = 1280; img.height = 720; img.loading = "lazy"; img.decoding = "async";
-          var btn = el("button", "cv-play"); btn.type = "button"; btn.setAttribute("aria-label", "Play: " + t.title);
+          var btn = el("button", "cv-play"); btn.type = "button"; btn.setAttribute("aria-label", sft("Play: {title}", { title: t.title }));
           var span = el("span"), svg = document.createElementNS(NS, "svg"), path = document.createElementNS(NS, "path");
           svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "16"); svg.setAttribute("height", "16"); svg.setAttribute("aria-hidden", "true");
           path.setAttribute("d", PLAY); path.setAttribute("fill", "currentColor"); svg.appendChild(path);
-          span.append(svg, "Play"); btn.appendChild(span); media.append(img, btn);
+          span.append(svg, sft("Play")); btn.appendChild(span); media.append(img, btn);
           btn.addEventListener("click", function () {
             var f = document.createElement("iframe");
             f.src = "https://www.youtube-nocookie.com/embed/" + yt + "?rel=0&autoplay=1";
@@ -181,25 +214,25 @@
             media.replaceChildren(f); f.focus();
           });
         } else if (video) {
-          var w = link(video, "Watch the video"); w.className = "tut-watch"; media.appendChild(w);
+          var w = link(video, sft("Watch the video")); w.className = "tut-watch"; media.appendChild(w);
         }
         var body = el("div", "cv-body");
         if (t.tag) body.appendChild(el("span", "tut-tag", t.tag));
         body.appendChild(el("p", "cv-caption", t.title));
         body.appendChild(el("p", "tut-learn", t.learn));
         var by = el("p", "cv-by"), byLink = https(t.by_link);
-        by.append("By ", byLink ? link(byLink, t.by) : document.createTextNode(t.by));
+        by.append(sft("By") + " ", byLink ? link(byLink, t.by) : document.createTextNode(t.by));
         var bits = [t.length, t.version ? "SculptForge " + t.version : ""].filter(Boolean).join(" \u00b7 ");
         if (bits) by.append(" \u00b7 " + bits);
         body.appendChild(by);
         if (/^[a-z0-9-]+\.html(?:#[A-Za-z0-9_-]+)?$/.test(t.guide || "")) {
-          var g = el("p", "tut-meta"), a = el("a", "", "Guide: read the steps"); a.href = "guide/" + t.guide;
+          var g = el("p", "tut-meta"), a = el("a", "", sft("Guide: read the steps")); a.href = root + "guide/" + t.guide;
           g.appendChild(a); body.appendChild(g);
         }
         art.append(media, body);
         return art;
       }
-      fetch("data/tutorials.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (d) {
+      fetch(root + "data/tutorials.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); }).then(function (d) {
         (d.tutorials || []).forEach(function (t) {
           if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(t.approved || "") || !t.title || !t.learn || !t.by) return;
           var kind = t.kind === "team" ? "team" : "artists", grid = document.getElementById("tut-" + kind);

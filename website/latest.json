@@ -1,13 +1,17 @@
 {
-  "version": "0.16.13",
+  "version": "0.16.14",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "On iPad in landscape, the app fills the whole screen when you come back to it (the 0.16.12 fix missed this case)"
+    "Eevee hero stills and turntables from File > Render with...",
+    "Generate 3D: paste a key, generate, done",
+    "File menu on phones and tablets: tabs, finger-sized rows, Save As asks for a name",
+    "Android: panels and menus stay above the navigation bar",
+    "A dense model keeps a finer shape while the view moves, instead of a few big flat facets (thanks rand_gogh on Discord)"
   ],
   "support": {
     "founding": {
-      "taken": 28,
+      "taken": 29,
       "limit": 100
     }
   }

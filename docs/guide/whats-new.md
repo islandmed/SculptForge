@@ -5,6 +5,35 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.14
+
+```features
+date: 2026-12-14
+tagline: Eevee renders from File > Render with, and a File menu that fits phones and tablets.
+highlight: Eevee hero stills and turntables from File > Render with...
+highlight: Generate 3D: paste a key, generate, done
+highlight: File menu on phones and tablets: tabs, finger-sized rows, Save As asks for a name
+highlight: Android: panels and menus stay above the navigation bar
+highlight: A dense model keeps a finer shape while the view moves, instead of a few big flat facets (thanks rand_gogh on Discord)
+title: Eevee renders
+line: File > Render with... now offers Eevee (Blender): with Blender 3.6 or newer on your computer, one click renders a hero still or a turntable of your model in a Studio, Rim or Outdoor look.
+action: guide:render-bridge.md
+```
+
+- **Generate 3D setup in three clicks**: paste a key and it is saved at once (**Key saved** with its last four
+  characters), press **Generate 3D model**, then **Allow and generate** in one confirm that shows where the image goes
+  and who pays (fal.ai bills your own key; see fal.ai's pricing page). Drop an image on the panel or the window to
+  start; extra settings are folded under **Options**.
+- **Eevee renders**: File > Render with... now offers **Eevee (Blender)** next to the other renderers. With Blender
+  3.6 or newer on your computer, one click renders a **hero still** or a **turntable** of the model in one of three
+  looks (**Studio**, **Rim**, **Outdoor**); the turntable plays here as a loop and its frames are kept in a folder.
+  Blender runs without a window, only to render, and your sculpting view stays as it is.
+- **Android**: panels and menus stay above the system's navigation bar, and a phone or tablet no longer shows the
+  desktop "open in its own window" button or the "drop images on the window" hint.
+- **File menu on phones and tablets**: the menu fits the screen with its sections as tabs, every row is finger-sized,
+  Android's Back closes it, and **Save As** asks for a name and shows where the file goes. The brush row keeps
+  readable names.
+
 ## Version 0.16.13
 
 ```features

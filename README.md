@@ -1,13 +1,13 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/banner-dark.png">
-    <img src="docs/images/readme/banner-light.png" width="800" alt="SculptForge: the free, open-source sculpting app for Linux, macOS and Windows">
+    <img src="docs/images/readme/banner-light.png" width="800" alt="SculptForge, the free, open-source sculpting app for Linux, macOS and Windows. Built by Artists, for Artists. Lion head: CC0 scan from Poly Haven by Tina, restyled with AI.">
   </picture>
 </p>
 
 
 <p align="center">
-  <strong>New in 0.16.13:</strong> on iPad in landscape, coming back to the app now fills the whole screen (<a href="https://sculptforge.app/guide/welcome.md">how it works</a>)
+  <strong>New in 0.16.14:</strong> Eevee renders from File &gt; Render with, and a File menu that fits phones and tablets (<a href="https://sculptforge.app/guide/render-bridge.html">how it works</a>)
 </p>
 
 <p align="center">
