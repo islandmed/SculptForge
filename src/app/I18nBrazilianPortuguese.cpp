@@ -5456,6 +5456,27 @@ constexpr Entry kPortuguese[] = {
     {"Silhouette from", "Silhueta de"},
     {"Silhouette view", "Vista de silhueta"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "A lente da viewport em milímetros, como em uma câmera full-frame (filme de 35 mm, quadro de 24 mm de altura): curta (15-35 mm) exagera a perspectiva, longa (85-300 mm) a achata, ajudando a julgar proporções. O campo de visão em graus aparece ao lado. Vistas ortográficas não a usam. Salva com o projeto; Ctrl+click para digitar."},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d quadros, %d x %d, %.1f graus de intervalo: uma volta completa em loop sem quadro repetido."},
+    {"%d px, long side", "%d px, lado maior"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "Um GIF parece menos fluido que um MP4: escolha MP4 sempre que o site aceitar."},
+    {"A file with this name is replaced.", "Um arquivo com este nome será substituído."},
+    {"Dark", "Escuro"},
+    {"Ease in/out", "Suavizar entrada/saída"},
+    {"Even", "Constante"},
+    {"Frame %d of %d, %d:%02d so far", "Quadro %d de %d, %d:%02d decorridos"},
+    {"Frame rate", "Taxa de quadros"},
+    {"MP4 video", "Vídeo MP4"},
+    {"Making the turntable", "Criando o vídeo giratório"},
+    {"Save PNG frames for an editor instead", "Em vez disso, salvar quadros PNG para um editor"},
+    {"Tall 9:16", "Vertical 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "O modelo gira uma volta completa, a partir do ângulo e da inclinação da visualização, em um único arquivo. As partes ocultas continuam ocultas."},
+    {"Transparent", "Transparente"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "Transparente funciona apenas para GIF ou quadros PNG: MP4 não tem transparência."},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "Gire o modelo uma volta completa em um vídeo MP4 ou um GIF em loop (ou quadros PNG para um editor)."},
+    {"Turntable video", "Vídeo giratório"},
+    {"Wide 16:9", "Horizontal 16:9"},
+    {"frames a second", "quadros por segundo"},
 };
 
 } // namespace

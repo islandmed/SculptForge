@@ -114,6 +114,64 @@ sculptforge-cli -c 'open path=bust.sfproj; export_fbx path=bust.fbx lods=3 ratio
 sculptforge-cli -c 'open path=bust.sfproj; export_stl path=bust.stl; export_ply path=bust.ply'
 ```
 
+## Turntable video and GIF
+
+**File > Export > Turntable video...** turns the model once round (360 degrees) and writes ONE file you can post: an MP4
+or a GIF. Parts you have hidden stay hidden. The camera keeps your view's tilt and starts from the angle you are looking
+from; the whole model is framed, so nothing leaves the picture at any angle.
+
+1. Pick **MP4 video** (the default: sharper, smaller, 30 or 60 frames a second) or **GIF** (plays anywhere, but at 25 frames
+   a second at most, so it looks choppier than the MP4: choose MP4 wherever the site accepts it).
+2. Set the **Length** (2 to 30 seconds, 6 by default), the **Size** on the long side (MP4 480 to 2160, 1080 by default;
+   GIF 240 to 960, 640 by default), the **Shape** (Wide 16:9, Square or Tall 9:16 for stories and reels) and the
+   **Background**: Dark (the viewport's), Light, or Transparent (a GIF or PNG frames only: an MP4 has no transparency).
+3. **Speed** is Even by default. **Ease in/out** starts and ends the turn slowly, so a looped clip rests at the seam.
+4. Tick **Save PNG frames for an editor instead** to get a folder of numbered pictures (with alpha for a transparent
+   background) for a video editor, instead of one file.
+5. Check the **File** name (beside your project by default) and press **Export**. A window shows the frame and the time
+   so far, with **Stop**. When it is done the status line says where the file is and how big it is. Past about 20 MB it
+   suggests a smaller size or a shorter length.
+
+It plays smoothly because of how it is made: every picture is drawn offline at an exact step (360 divided by the number of
+frames, 2 degrees apart for the default 6 seconds at 30 a second), never recorded from the live view; each is drawn with the
+full mesh, with the same anti-aliasing and lighting; the frame rate is constant; and the last picture is one step short of the
+first, so the loop has no repeated picture and no change of speed. An MP4 is H.264, yuv420p, with its index at the front (it
+starts playing before it has downloaded). A GIF uses one palette for the whole turn and a fixed dither, so the colours do not
+shimmer, and it repeats forever.
+
+**Without ffmpeg** the video can't be made, so the PNG frames are written to a folder named `<name>-frames` and the window says
+so in one line, with the command that makes the file from them and a **Copy command** button. ffmpeg is the same one **Export
+timelapse** uses: install it (`winget install Gyan.FFmpeg`, `brew install ffmpeg`, `sudo apt install ffmpeg`) or set
+`SCULPTFORGE_FFMPEG` to its path.
+
+### Looping a GIF on social sites
+
+The GIF is saved set to repeat forever, so there is nothing to switch on: upload the `.gif` file itself.
+
+- **Discord, Slack, Tumblr, Reddit and X** show an uploaded `.gif` looping. Send the file as it is (not a link to a page
+  that holds it). If a site shows it playing only once, it has converted the file: upload the MP4 there instead.
+- **Instagram, TikTok and YouTube Shorts** take video only: upload the MP4. They play a short clip on repeat, and because the
+  last picture is one step short of the first the repeat has no stutter. Use **Tall 9:16** for them.
+- Many sites limit the size of an upload (often about 10 MB for a chat): use a smaller **Size**, a shorter **Length** or the
+  frame rate 20 or 10 for a GIF, or post the MP4.
+
+### From a script
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.gif seconds=4 size=480 background=transparent'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4 seconds=10 size=2160 fps=60 shape=square ease=true'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4 frames_only=true'   # PNG frames in bust-frames/
+```
+
+`path` ends in `.mp4` or `.gif`; `seconds`, `size`, `fps` (MP4 30 or 60; GIF 25, 20 or 10), `shape` (`wide`, `square`,
+`tall`), `background` (`dark`, `light`, `transparent`), `ease` and `frames_only` are the window's choices. In
+`sculptforge-cli` it is drawn on the CPU (no window, display or GPU), orthographic and clay-shaded like `save_image`, and
+`yaw` and `elevation` set where the turn starts and the tilt. In the app the same command, with the viewport's look
+(shading, environment), runs in the background; add `wait=true` to wait until the file is written. Out-of-range numbers are
+brought to the nearest limit, and a result that is not the file asked for (no ffmpeg, so frames) says so and, in
+`sculptforge-cli`, exits with a non-zero status.
+
 ## Watch a USD file
 
 **File > Watch USD file...** (Classic shows it with Show newer menu rows) opens a `.usda`, `.usd` or `.usdz` file as Parts

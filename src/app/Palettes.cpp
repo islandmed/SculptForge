@@ -762,6 +762,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_usd");
     menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
+    menuAction(*this, "file.export_turntable"); // the model turned once round into an MP4 or a GIF (PanelTurntable.cpp)
     if (kDesktopExchange) menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
     if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)

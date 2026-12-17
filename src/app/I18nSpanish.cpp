@@ -8276,6 +8276,27 @@ constexpr Entry kSpanish[] = {
      "El objetivo de la vista en milímetros, como en una cámara de fotograma completo (película de 35 mm, fotograma de 24 mm de alto): corto (15-35 mm) exagera la perspectiva, largo (85-300 mm) la aplana, lo que ayuda a juzgar proporciones. El campo de visión en grados está al lado. Las vistas ortográficas no lo usan. Se guarda con el proyecto; Ctrl+clic para escribir."},
     {"Rename or update", "Renombrar o actualizar"},
     {"Rename this view, or set it to the current view.", "Renombra esta vista o fíjala a la vista actual."},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d fotogramas, %d x %d, %.1f grados de separación: una vuelta completa en bucle sin repetir imagen."},
+    {"%d px, long side", "%d px, lado largo"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "Un GIF se ve menos fluido que un MP4: elige MP4 siempre que el sitio lo acepte."},
+    {"A file with this name is replaced.", "Un archivo con este nombre se reemplazará."},
+    {"Dark", "Oscuro"},
+    {"Ease in/out", "Suavizado entrada/salida"},
+    {"Even", "Uniforme"},
+    {"Frame %d of %d, %d:%02d so far", "Fotograma %d de %d, %d:%02d transcurridos"},
+    {"Frame rate", "Tasa de fotogramas"},
+    {"MP4 video", "Video MP4"},
+    {"Making the turntable", "Creando el video giratorio"},
+    {"Save PNG frames for an editor instead", "Guardar fotogramas PNG para un editor en su lugar"},
+    {"Tall 9:16", "Vertical 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "El modelo gira una vuelta completa, desde el ángulo e inclinación de la vista actual, en un solo archivo. Las partes ocultas permanecen ocultas."},
+    {"Transparent", "Transparente"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "Transparente solo funciona para GIF o fotogramas PNG: un MP4 no tiene transparencia."},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "Gira el modelo una vuelta completa para crear un video MP4 o un GIF en bucle (o fotogramas PNG para un editor)."},
+    {"Turntable video", "Video giratorio"},
+    {"Wide 16:9", "Panorámico 16:9"},
+    {"frames a second", "fotogramas por segundo"},
 };
 
 } // namespace

@@ -8976,6 +8976,27 @@ constexpr Entry kRussian[] = {
     {"Silhouette from", "Силуэт из"},
     {"Silhouette view", "Вид силуэта"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Объектив окна просмотра в миллиметрах, как на полнокадровой камере (плёнка 35 mm, высота кадра 24 mm): короткий (15-35 mm) усиливает перспективу, длинный (85-300 mm) выравнивает её, помогая оценивать пропорции. Рядом указан угол обзора в градусах. В ортогональных видах не используется. Сохраняется с проектом; Ctrl+click для ввода."},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d кадров, %d x %d, шаг %.1f градуса: полный оборот в цикле без повторяющегося кадра."},
+    {"%d px, long side", "%d px, длинная сторона"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "GIF выглядит менее плавно, чем MP4: выбирайте MP4 везде, где сайт его принимает."},
+    {"A file with this name is replaced.", "Файл с таким именем будет заменён."},
+    {"Dark", "Тёмный"},
+    {"Ease in/out", "Плавный старт/стоп"},
+    {"Even", "Равномерно"},
+    {"Frame %d of %d, %d:%02d so far", "Кадр %d из %d, прошло %d:%02d"},
+    {"Frame rate", "Частота кадров"},
+    {"MP4 video", "Видео MP4"},
+    {"Making the turntable", "Создание кругового видео"},
+    {"Save PNG frames for an editor instead", "Сохранить кадры PNG для редактора вместо этого"},
+    {"Tall 9:16", "Вертикальный 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "Модель поворачивается на один полный оборот под углом и наклоном текущего вида в один файл. Скрытые части остаются скрытыми."},
+    {"Transparent", "Прозрачный"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "Прозрачность работает только для GIF или кадров PNG: у MP4 нет прозрачности."},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "Поверните модель на один полный оборот в видео MP4 или зацикленный GIF (либо кадры PNG для редактора)."},
+    {"Turntable video", "Круговое видео"},
+    {"Wide 16:9", "Широкий 16:9"},
+    {"frames a second", "кадров в секунду"},
 };
 
 } // namespace

@@ -7782,6 +7782,27 @@ constexpr Entry kSimplifiedChinese[] = {
      "视口的镜头，以 mm 表示，如同全画幅相机（35 mm 胶片，24 mm 高的画面）：短焦（15-35 mm）夸大透视，长焦（85-300 mm）压平透视，有助于判断比例。视角（度）显示在旁边。正交视图不使用它。随项目保存；Ctrl+点击可输入数值。"},
     {"Rename or update", "重命名或更新"},
     {"Rename this view, or set it to the current view.", "重命名此视图，或将其设为当前视图。"},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d 帧，%d x %d，每帧间隔 %.1f 度：完整旋转一圈，无重复画面的循环。"},
+    {"%d px, long side", "%d px，长边"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "GIF 看起来比 MP4 更卡顿：只要网站支持，建议选择 MP4。"},
+    {"A file with this name is replaced.", "同名文件将会被替换。"},
+    {"Dark", "深色"},
+    {"Ease in/out", "缓入/缓出"},
+    {"Even", "匀速"},
+    {"Frame %d of %d, %d:%02d so far", "第 %d / %d 帧，已耗时 %d:%02d"},
+    {"Frame rate", "帧率"},
+    {"MP4 video", "MP4 视频"},
+    {"Making the turntable", "正在制作转盘视频"},
+    {"Save PNG frames for an editor instead", "改为保存供剪辑软件使用的 PNG 帧"},
+    {"Tall 9:16", "竖屏 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "模型将按当前视图的角度和倾斜度完整旋转一圈，导出为单个文件。已隐藏的部件会保持隐藏。"},
+    {"Transparent", "透明"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "透明背景仅适用于 GIF 或 PNG 帧：MP4 不支持透明。"},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "将模型旋转一圈，导出为 MP4 视频或循环 GIF（或供剪辑软件使用的 PNG 帧）。"},
+    {"Turntable video", "转盘视频"},
+    {"Wide 16:9", "横屏 16:9"},
+    {"frames a second", "帧/秒"},
 };
 
 } // namespace

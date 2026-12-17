@@ -79,6 +79,33 @@ With an empty search, the palette lists what you used recently. See [The interfa
 > **Tip:** Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and point at a button to see the scripting parameters of the
 > command behind it.
 
+### A turntable video or GIF
+
+`turntable_video` turns the visible Parts once round and writes ONE file: an MP4 or a looping GIF by the name, or PNG frames. In
+`sculptforge-cli` it is drawn on the CPU like `save_image`, so it works with no display or GPU, and needs ffmpeg for the video (the
+app's **File > Export > Turntable video...** is the same thing with the viewport's look; see
+[Exporting](exporting.md#turntable-video-and-gif)).
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.gif seconds=4 size=480 background=transparent'
+```
+
+| Parameter | What it does |
+|---|---|
+| `path` (required) | The file to write: `.mp4` (H.264) or `.gif`. An existing file is replaced |
+| `seconds` | Length of one turn, 2 to 30 (default 6) |
+| `size` | Pixels on the long side: MP4 480 to 2160 (default 1080), GIF 240 to 960 (default 640) |
+| `fps` | MP4 30 (default) or 60; GIF 25 (default), 20 or 10. Constant: frames are exactly 360 / (seconds x fps) degrees apart |
+| `shape` | `wide` (16:9, default), `square` or `tall` (9:16) |
+| `background` | `dark` (default), `light` or `transparent` (GIF and PNG frames; an MP4 has none) |
+| `ease` | `true` eases in and out; the default is an even speed |
+| `frames_only` | `true` writes PNG frames to a folder named `<name>-frames` instead |
+| `yaw`, `elevation` | `sculptforge-cli`: where the turn starts (0 = the front) and the tilt, -89 to 89 (default 20). The app keeps the view's |
+
+Without ffmpeg the PNG frames are written, the message gives the command that makes the file from them, and
+`sculptforge-cli` exits with a non-zero status (the file asked for was not made). In the app the command runs in the background; add `wait=true` to wait.
+
 ## Commonly used commands
 
 `sculptforge-cli --list` (or `help` in the console) prints every command with all its parameters. These are

@@ -117,6 +117,9 @@ ui_navigation               render
 ui_orbit_lock               render
 ui_timelapse_flicker        render
 ui_timelapse_failure        io
+ui_turntable_window         io
+ui_turntable_render         io
+cli_turntable               io
 ui_timelapse_micro          render
 ui_remove_flat_background   render
 ui_frame_free_area*         render
@@ -248,6 +251,7 @@ test_phone_link             ai
 test_discord_presence       ai
 test_process_signals        ai
 test_video_encoder          ai
+test_turntable              io
 test_update_check           ai
 test_self_update            ai
 test_member_key             ai

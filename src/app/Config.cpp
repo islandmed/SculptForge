@@ -1321,6 +1321,7 @@ void App::initActions() {
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
     registerStillRenderUi();   // Material > Still Render (PanelStillRender.cpp)
+    registerTurntableUi();     // File > Export > Turntable video (PanelTurntable.cpp)
     registerSculptableUiActions(); // Splats > Make sculptable (PanelSculptable.cpp)
     registerVdmActions();      // Brush > Vector Displacement (PanelVdm.cpp)
     registerKelvinletActions(); // Brush > Kelvinlet & Capture: Capture from view (PanelKelvinlet.cpp)

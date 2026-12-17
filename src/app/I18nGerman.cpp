@@ -9102,6 +9102,27 @@ constexpr Entry kGerman[] = {
     {"Silhouette from", "Silhouette aus"},
     {"Silhouette view", "Silhouettenansicht"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Das Objektiv des Viewports in Millimetern, wie bei einer Vollformatkamera (35 mm Film, 24 mm Bildhöhe): kurz (15-35 mm) verstärkt die Perspektive, lang (85-300 mm) flacht sie ab, was beim Beurteilen von Proportionen hilft. Das Sichtfeld in Grad steht daneben. Orthografische Ansichten nutzen es nicht. Wird mit dem Projekt gespeichert; Ctrl+click zum Eingeben."},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d Bilder, %d x %d, %.1f Grad Abstand: eine volle Umdrehung als Schleife ohne doppeltes Bild."},
+    {"%d px, long side", "%d px, lange Seite"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "Ein GIF wirkt ruckeliger als ein MP4: Wähle MP4, wo immer die Website es akzeptiert."},
+    {"A file with this name is replaced.", "Eine Datei mit diesem Namen wird ersetzt."},
+    {"Dark", "Dunkel"},
+    {"Ease in/out", "Weicher Start/Stopp"},
+    {"Even", "Gleichmäßig"},
+    {"Frame %d of %d, %d:%02d so far", "Bild %d von %d, bisher %d:%02d"},
+    {"Frame rate", "Bildrate"},
+    {"MP4 video", "MP4-Video"},
+    {"Making the turntable", "Drehteller wird erstellt"},
+    {"Save PNG frames for an editor instead", "Stattdessen PNG-Bilder für ein Schnittprogramm speichern"},
+    {"Tall 9:16", "Hochformat 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "Das Modell wird einmal vollständig aus dem Winkel und der Neigung der Ansicht in eine Datei gedreht. Ausgeblendete Teile bleiben ausgeblendet."},
+    {"Transparent", "Transparent"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "Transparent funktioniert nur für GIF oder PNG-Bilder: MP4 unterstützt keine Transparenz."},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "Drehe das Modell einmal vollständig zu einem MP4-Video oder einer GIF-Schleife (oder zu PNG-Bildern für ein Schnittprogramm)."},
+    {"Turntable video", "Drehteller-Video"},
+    {"Wide 16:9", "Querformat 16:9"},
+    {"frames a second", "Bilder pro Sekunde"},
 };
 
 } // namespace

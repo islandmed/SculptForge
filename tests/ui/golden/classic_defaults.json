@@ -37,6 +37,7 @@
       "Export USD / USDZ...##file.export_usd",
       "Export FBX...##file.export_fbx_plain",
       "Export FBX for Unreal...##file.export_fbx",
+      "Turntable video...##file.export_turntable",
       "Send to Unreal##file.send_unreal",
       "Save Splats...##file.save_splats",
       "Install Pack...##pack.install",

@@ -5456,6 +5456,27 @@ constexpr Entry kItalian[] = {
     {"Silhouette from", "Silhouette da"},
     {"Silhouette view", "Vista silhouette"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "L'obiettivo della vista in millimetri, come su una fotocamera full-frame (pellicola 35 mm, fotogramma alto 24 mm): corto (15-35 mm) accentua la prospettiva, lungo (85-300 mm) la appiattisce, aiutando a valutare le proporzioni. Accanto è indicato il campo visivo in gradi. Non si usa nelle viste ortografiche. Salvato con il progetto; Ctrl+click per digitare."},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d fotogrammi, %d x %d, %.1f gradi di distanza: un giro completo in loop senza immagini ripetute."},
+    {"%d px, long side", "%d px, lato lungo"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "Una GIF appare meno fluida di un MP4: scegli MP4 ovunque il sito lo accetti."},
+    {"A file with this name is replaced.", "Un file con questo nome verrà sostituito."},
+    {"Dark", "Scuro"},
+    {"Ease in/out", "Entrata/uscita graduale"},
+    {"Even", "Costante"},
+    {"Frame %d of %d, %d:%02d so far", "Fotogramma %d di %d, %d:%02d trascorsi"},
+    {"Frame rate", "Frequenza fotogrammi"},
+    {"MP4 video", "Video MP4"},
+    {"Making the turntable", "Creazione del video rotante"},
+    {"Save PNG frames for an editor instead", "Salva invece fotogrammi PNG per un editor"},
+    {"Tall 9:16", "Verticale 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "Il modello compie un giro completo, dall'angolazione e inclinazione della vista, in un solo file. Le parti nascoste restano nascoste."},
+    {"Transparent", "Trasparente"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "Trasparente funziona solo per GIF o fotogrammi PNG: un MP4 non supporta la trasparenza."},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "Ruota il modello di un giro completo in un video MP4 o in una GIF in loop (o in fotogrammi PNG per un editor)."},
+    {"Turntable video", "Video rotante"},
+    {"Wide 16:9", "Orizzontale 16:9"},
+    {"frames a second", "fotogrammi al secondo"},
 };
 
 } // namespace

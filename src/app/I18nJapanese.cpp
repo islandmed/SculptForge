@@ -8993,6 +8993,27 @@ constexpr Entry kJapanese[] = {
     {"Silhouette from", "シルエットの参照元"},
     {"Silhouette view", "シルエットビュー"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "ビューポートのレンズ焦点距離(mm)です。フルサイズカメラ(35 mmフィルム、高さ24 mmフレーム)相当で、短い(15-35 mm)と遠近感が強調され、長い(85-300 mm)と平坦になりプロポーションの確認に役立ちます。隣に視野角(度)が表示されます。平行投影ビューでは使用されません。プロジェクトに保存されます。Ctrl+clickで数値入力。"},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d フレーム、%d x %d、%.1f 度間隔: 重複フレームなしでループする1回転です。"},
+    {"%d px, long side", "%d px、長辺"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "GIF は MP4 よりカクついて見えます。サイトが対応していれば MP4 を選んでください。"},
+    {"A file with this name is replaced.", "同名のファイルは上書きされます。"},
+    {"Dark", "ダーク"},
+    {"Ease in/out", "イーズイン/アウト"},
+    {"Even", "等速"},
+    {"Frame %d of %d, %d:%02d so far", "フレーム %d / %d、経過 %d:%02d"},
+    {"Frame rate", "フレームレート"},
+    {"MP4 video", "MP4 動画"},
+    {"Making the turntable", "ターンテーブルを作成中"},
+    {"Save PNG frames for an editor instead", "代わりに編集ソフト用の PNG フレームを保存"},
+    {"Tall 9:16", "縦長 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "現在のビューの角度と傾きのままモデルを1回転させ、1つのファイルに書き出します。非表示のパーツは非表示のままです。"},
+    {"Transparent", "透明"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "透明は GIF または PNG フレームでのみ利用できます。MP4 には透明度がありません。"},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "モデルを1回転させて MP4 動画またはループ GIF (または編集ソフト用の PNG フレーム) に書き出します。"},
+    {"Turntable video", "ターンテーブル動画"},
+    {"Wide 16:9", "横長 16:9"},
+    {"frames a second", "フレーム/秒"},
 };
 
 } // namespace

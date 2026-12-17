@@ -8123,6 +8123,27 @@ constexpr Entry kKorean[] = {
     {"Silhouette from", "실루엣 기준"},
     {"Silhouette view", "실루엣 뷰"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "풀프레임 카메라(35 mm 필름, 24 mm 높이 프레임) 기준의 뷰포트 렌즈(mm)입니다. 짧으면(15-35 mm) 원근감이 과장되고, 길면(85-300 mm) 평탄해져 비율을 판단하는 데 도움이 됩니다. 옆에 시야각(도)이 표시됩니다. 직교 뷰에서는 사용되지 않습니다. 프로젝트와 함께 저장되며, Ctrl+click으로 직접 입력합니다."},
+    // --- File > Export > Turntable video (PanelTurntable.cpp) ---
+    {"%d frames, %d x %d, %.1f degrees apart: a full turn that loops with no repeated picture.", "%d 프레임, %d x %d, %.1f도 간격: 중복 장면 없이 반복되는 한 바퀴 회전입니다."},
+    {"%d px, long side", "%d px, 긴 변"},
+    {"A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it.", "GIF는 MP4보다 덜 부드럽게 보입니다. 사이트에서 지원하면 MP4를 선택하세요."},
+    {"A file with this name is replaced.", "같은 이름의 파일은 덮어씌워집니다."},
+    {"Dark", "어두움"},
+    {"Ease in/out", "부드러운 시작/끝"},
+    {"Even", "일정"},
+    {"Frame %d of %d, %d:%02d so far", "프레임 %d / %d, 경과 %d:%02d"},
+    {"Frame rate", "프레임 속도"},
+    {"MP4 video", "MP4 동영상"},
+    {"Making the turntable", "턴테이블 생성 중"},
+    {"Save PNG frames for an editor instead", "대신 편집기용 PNG 프레임 저장"},
+    {"Tall 9:16", "세로 9:16"},
+    {"The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden.", "현재 뷰의 각도와 기울기에서 모델을 한 바퀴 회전시켜 하나의 파일로 저장합니다. 숨긴 파트는 계속 숨겨진 상태로 유지됩니다."},
+    {"Transparent", "투명"},
+    {"Transparent works for a GIF or PNG frames only: an MP4 has no transparency.", "투명 배경은 GIF 또는 PNG 프레임에서만 작동합니다. MP4는 투명도를 지원하지 않습니다."},
+    {"Turn the model once round into an MP4 video or a looping GIF (or PNG frames for an editor).", "모델을 한 바퀴 회전시켜 MP4 동영상이나 반복 GIF(또는 편집기용 PNG 프레임)로 만듭니다."},
+    {"Turntable video", "턴테이블 동영상"},
+    {"Wide 16:9", "가로 16:9"},
+    {"frames a second", "프레임/초"},
 };
 
 } // namespace
