@@ -209,7 +209,7 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSet
     ImGui::PopTextWrapPos();
 
     // The settings scroll in a box of their own, so the window stays on the screen; the buttons below the box stay in view.
-    const float boxHeight = std::clamp(ImGui::GetMainViewport()->Size.y * 0.42f, 220.0f, 640.0f);
+    const float boxHeight = std::clamp(ImGui::GetMainViewport()->Size.y * 0.30f, 180.0f, 560.0f);
     ImGui::BeginChild("##eevee_scroll", ImVec2(0, boxHeight), ImGuiChildFlags_Borders);
     ImGui::SetNextItemWidth(-1);
     changed |= ui::SliderInside("##exposure", &l.exposure, -5.0f, 5.0f, "Exposure %+.1f EV");
