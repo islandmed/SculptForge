@@ -420,23 +420,7 @@ void App::drawPartsContents() {
                 const ImGuiSelectableFlags rowFlags = ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap |
                                                       ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_NoAutoClosePopups;
                 const bool marked = partIsMarked(s.id);
-                // A linked Part's link badge sits at the name column's end: a name that reaches it is cut with "..." before
-                // it, so the badge never prints over the last letters (member report: "Sphere 2 link" + badge read as "+1 X").
-                std::string shownName = s.name;
-                if (doc_.linkCount(i) > 1) {
-                    const std::string badgeText = std::string(ICON_LC_LINK) + " " + std::to_string(doc_.linkCount(i));
-                    const float room = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Max.x - ImGui::GetCursorScreenPos().x -
-                                       ImGui::CalcTextSize(badgeText.c_str()).x - cellPad.x;
-                    if (ImGui::CalcTextSize(shownName.c_str()).x > room) {
-                        while (!shownName.empty() && ImGui::CalcTextSize((shownName + "...").c_str()).x > room) {
-                            size_t cut = shownName.size() - 1; // (back to the start of the last UTF-8 character)
-                            while (cut > 0 && (static_cast<unsigned char>(shownName[cut]) & 0xC0) == 0x80) --cut;
-                            shownName.erase(cut);
-                        }
-                        shownName += "...";
-                    }
-                }
-                const bool rowPressed = ImGui::Selectable(shownName.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
+                const bool rowPressed = ImGui::Selectable(s.name.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
                 if (rowPressed && (keyMods() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !isActive) { // Ctrl+click ticks a Part to be copied with the active one
                     if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
                     else partMarked_.push_back(s.id);
@@ -491,14 +475,6 @@ void App::drawPartsContents() {
                                       s.name.c_str(), doc_.partMesh(i).vertexCount(), doc_.partMesh(i).triangleCount(),
                                       subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
                                       subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
-                }
-                if (links > 1) { // a link and the count at the name's end (#94): these Parts share one mesh
-                    const std::string badge = std::string(ICON_LC_LINK) + " " + std::to_string(links);
-                    const ImVec2 r1 = ImGui::GetItemRectMax(), bs = ImGui::CalcTextSize(badge.c_str());
-                    const float x = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Max.x - bs.x - cellPad.x;
-                    ImVec4 col = isActive ? theme::accent : style.Colors[ImGuiCol_TextDisabled];
-                    ImGui::GetWindowDrawList()->AddText(ImVec2(x, r1.y - innerH * 0.5f - bs.y * 0.5f),
-                                                        ImGui::ColorConvertFloat4ToU32(col), badge.c_str());
                 }
                 if (ImGui::BeginPopupContextItem("##row")) {
                     ImGui::TextDisabled("%s", s.name.c_str());
@@ -559,6 +535,17 @@ void App::drawPartsContents() {
                 else
                     dl->AddCircle(ImVec2(thumbAt.x + thumb * 0.5f, thumbAt.y + thumb * 0.5f), thumb * 0.28f,
                                   ImGui::GetColorU32(style.Colors[ImGuiCol_TextDisabled]), 0, 1.0f * scale);
+                // Linked copies (#94): a chain and the count on the thumbnail's corner, so a Part's name keeps the whole name
+                // column (the badge used to sit at the name's end and print over it: member report, "Sphere 2 link" + badge).
+                if (const int links = doc_.linkCount(i); links > 1) {
+                    const std::string badge = std::string(ICON_LC_LINK) + std::to_string(links);
+                    const float fs = ImGui::GetFontSize() * 0.75f;
+                    const ImVec2 bs = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0.0f, badge.c_str());
+                    const ImVec2 b1(t1.x + 1.0f * scale, t1.y + 1.0f * scale), b0(b1.x - bs.x - 6.0f * scale, b1.y - bs.y - 2.0f * scale);
+                    dl->AddRectFilled(b0, b1, IM_COL32(18, 18, 20, 225), theme::rounding(3.0f * scale));
+                    dl->AddText(ImGui::GetFont(), fs, ImVec2(b0.x + 3.0f * scale, b0.y + 1.0f * scale),
+                                ImGui::ColorConvertFloat4ToU32(isActive ? theme::accent : style.Colors[ImGuiCol_Text]), badge.c_str());
+                }
             }
             ImGui::TableSetColumnIndex(1);
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
