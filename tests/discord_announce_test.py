@@ -127,6 +127,7 @@ if not step.startswith("- name: Mark the release as posted") or "steps.post.outp
 # 11-27: text only while website/media/TEXT_ONLY.md exists (owner 11-24: no generated cards public until new art is approved).
 # Under the marker the release path never asks for the card (no request, no wait); without it, it asks as before.
 import os
+import shutil
 import tempfile
 
 if "website/media/TEXT_ONLY.md" not in YML.split("sparse-checkout:")[1].split("sparse-checkout-cone-mode")[0]:
@@ -236,7 +237,8 @@ def run_script(tmp, event, changelog=CHANGELOG, extra=None):
     return r, list(Echo.seen), out
 
 
-with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:  # (git's read-only files on Windows)
+d = tempfile.mkdtemp()
+try:  # (not TemporaryDirectory(ignore_cleanup_errors=): that is Python 3.10+, CY2027 runs 3.9; git's read-only files on Windows)
     tmp = pathlib.Path(d)
     r, seen, out = run_script(tmp, "release")
     if r.returncode or TOKEN in r.stdout + r.stderr:
@@ -313,6 +315,8 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:  # (git's rea
     r, seen, _ = run_script(tmp, "release", changelog="# C\n\n## [0.1.0] - x\n\n### Added\n- **A**: b.\n")
     if r.returncode or len(seen) != 1 or "• Morph Switch button" not in seen[0][2]["content"]:
         fail(f"fallback: {r.stderr[-300:]} {seen}")
+finally:
+    shutil.rmtree(d, ignore_errors=True)
 
 # 7. the pieces: credits, logins, trimming
 f = load(["plain", "no_logins", "credit", "first_sentence", "compact", "shorten", "item_line"], re=re)
