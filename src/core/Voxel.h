@@ -138,8 +138,8 @@ std::string voxelRemeshNote(const VoxelRemeshNotes& notes);
 // from Mesh::quadPartners, else a triangle) takes the group of the source triangle nearest its centre, then isolated
 // polygons whose edge neighbours all agree on another group take that one (no salt and pepper along a border; a border
 // stays a hard line, one group per polygon). Nothing happens when `source` has no face groups. Safe to call from a
-// worker thread (read-only on `source`).
-void transferFaceGroups(const Mesh& source, Mesh& dst);
+// worker thread (read-only on `source`). `bvh` (optional): a tree over `source` the caller already has (transferHidden's too).
+void transferFaceGroups(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
 
 // Mask and vertex paint onto a rebuilt surface (what Voxel Remesh does): the mask from the nearest old vertex; the paint
 // interpolated (transferSmoothColors) when the new surface has more triangles than the old one, else from the nearest old

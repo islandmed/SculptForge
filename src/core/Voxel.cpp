@@ -2054,6 +2054,19 @@ void sealResidualHoles(Mesh& out) {
     out.recomputeAllNormals();
 }
 
+// Hidden faces (#244) and, with Keep Face Groups, the face groups onto the rebuilt surface: ONE tree over the source when both
+// need one (it is 80 bytes a triangle, and a stroke's remesh does this every stroke).
+void transferHiddenAndGroups(const Mesh& source, Mesh& out, bool keepGroups) {
+    const bool hides = source.hasHidden() && source.hidden.size() == source.triangleCount() &&
+                       std::any_of(source.hidden.begin(), source.hidden.end(), [](uint8_t h) { return h != 0; });
+    const bool groups = keepGroups && source.hasFaceGroups();
+    TriangleBVH bvh;
+    if (hides && groups) bvh.build(source.positions, source.triangles);
+    const TriangleBVH* shared = hides && groups && !bvh.empty() ? &bvh : nullptr;
+    if (hides) transferHidden(source, out, shared);
+    if (groups) transferFaceGroups(source, out, shared);
+}
+
 Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
                      bool allowSwap, bool keepGroups, VoxelRemeshNotes* notes) {
     VoxelGrid grid;
@@ -2133,8 +2146,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         noteFineCreases(mesh, resolution, creases, notes);
         if (!step(0.9f)) return {};
         transferRemeshPaint(source, out);
-        transferHidden(source, out);
-        if (keepGroups) transferFaceGroups(source, out);
+        transferHiddenAndGroups(source, out, keepGroups);
         step(1.0f);
         return out;
     }
@@ -2219,8 +2231,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     // nearest original triangle (#244), and face groups only with Keep Face Groups (the nearest original triangle's).
     // The original's quads don't either: the new surface is all quads of its own.
     transferRemeshPaint(source, out);
-    transferHidden(source, out);
-    if (keepGroups) transferFaceGroups(source, out);
+    transferHiddenAndGroups(source, out, keepGroups);
     step(1.0f);
     return out;
 }
@@ -2305,12 +2316,16 @@ void transferHidden(const Mesh& source, Mesh& dst, const TriangleBVH* given) {
     dst.markAllDirty();
 }
 
-void transferFaceGroups(const Mesh& source, Mesh& dst) {
+void transferFaceGroups(const Mesh& source, Mesh& dst, const TriangleBVH* given) {
     if (!source.hasFaceGroups() || source.facegroups.size() != source.triangleCount() || dst.triangleCount() == 0 ||
         source.triangleCount() == 0)
         return;
-    TriangleBVH bvh;
-    bvh.build(source.positions, source.triangles);
+    TriangleBVH own;
+    if (!given) {
+        own.build(source.positions, source.triangles);
+        given = &own;
+    }
+    const TriangleBVH& bvh = *given;
     if (bvh.empty()) return;
     // Polygons: a quad pair counts once (its first triangle leads; the partner follows it).
     const size_t nt = dst.triangleCount();
