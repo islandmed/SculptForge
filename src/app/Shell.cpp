@@ -4309,7 +4309,13 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         shelfClipped_[shelf] = int(std::count_if(rects.begin(), rects.end(), [&](const ImRect& rc) { return rc.Max.y > r.y + r.h + 0.5f; }));
         const bool foldedBefore = rightShelfFolded_;
         const float fitBefore = shelfFit_[shelf];
-        if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
+        // While the shelf eases open or shut (animateShell squeezes its width toward nothing) its content is laid out in a column that is not
+        // the real one: the fit and the fold keep what they had and settle on the first frame at the final size (GitHub #278: the tiles and the
+        // picker came back smaller after a fold, and smaller again each time, the "grow back" waiting for a taller shelf that never came).
+        const bool settling = shellAnimating_;
+        if (settling) {
+            // (the next frame, until it has arrived)
+        } else if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
             const int folds = int(std::count_if(list.begin(), list.end(), [](const std::string& id) { return foldsIntoView(id); }));
             if (!rightShelfFolded_ && folds > 0 && needed > r.h + 0.5f) {
                 rightShelfFolded_ = true;
@@ -4321,7 +4327,9 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             }
         }
         float& fit = shelfFit_[shelf];
-        if (scalable > 0.0f) {
+        if (settling) {
+            // (kept)
+        } else if (scalable > 0.0f) {
             const float fixed = needed - scalable;
             const float want = std::clamp(fit * (r.h - 1.0f * s - fixed) / scalable, shelf == kShelfRight ? 0.5f : 0.6f, 1.0f); // (the right shelf: icons alone)
             // Shrinking follows the overflow; growing back waits for a clear margin and for a taller shelf than the one it last
@@ -4564,6 +4572,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     } else if (item.rfind("widget.tile.", 0) == 0) {
         const float w = fitW(std::floor((shell_.narrow ? 60.0f : 76.0f) * s * shelfFit_[shelf]));
         const ImVec2 size(w, w + (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 4.0f * s);
+        shelfTileW_[shelf] = w;
         centre(w);
         if (item == "widget.tile.brush") drawBrushTile("##tile.brush", size);
         else if (item == "widget.tile.stroke") drawStrokeTile("##tile.stroke", size);

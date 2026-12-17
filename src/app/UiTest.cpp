@@ -2653,6 +2653,9 @@ double Demo::query(const std::string& name, bool& known) const {
     // Items of the left shelf (the brush tiles, the colour picker) past its visible bottom in the last frame.
     if (name == "left_shelf_width") return std::round(double(app_.shell_.leftShelf.w / app_.uiScale_)); // logical px
     if (name == "colour_cell_min") return std::floor(double(app_.colourCellMin_) + 0.5); // the shelf's smallest colour cell, logical px
+    if (name == "left_tile_w") return std::round(double(app_.shelfTileW_[kShelfLeft])); // the left shelf's brush tile width, px as drawn
+    if (name == "left_shelf_fit" || name == "right_shelf_fit") // the shrink-to-fit factor of a side shelf's tiles and picker, percent
+        return std::round(100.0 * double(app_.shelfFit_[name[0] == 'l' ? kShelfLeft : kShelfRight]));
     if (name == "left_column_clipped") return double(app_.shelfClipped_[kShelfLeft]);
     if (name == "right_shelf_changes") return double(app_.rightShelfChanges_);
     if (name == "right_shelf_folded") return app_.rightShelfFolded_ ? 1.0 : 0.0;
