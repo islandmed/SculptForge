@@ -64,10 +64,18 @@ Windows).
 - `name` is the exact Blender object name (UTF-8); the Bridge file's own name is GoB's ASCII escape of it. In SculptForge
   it is the Part's `bridgeName` (shared with the Bridge; saved in projects), so the next send updates the same object.
 - `file` must be a plain file name in the same folder (`..`, `/`, `\` and `:` are refused).
-- `matrix_world` (Blender -> SculptForge only): the object's matrix, rows as Blender prints them, Z-up. The Bridge file
-  holds the mesh in object space. SculptForge places it with `A * M * A^-1` where `A` maps Blender
-  `(x, y, z)` to SculptForge `(x, z, -y)` (metres both). SculptForge -> Blender sends world space without a
-  matrix; the add-on applies the inverse of the object's current `matrix_world`.
+- `matrix_world`: the object's matrix, rows as Blender prints them, Z-up. Blender -> SculptForge: the Bridge file
+  holds the mesh in object space and SculptForge places it with `A * M * A^-1` where `A` maps Blender
+  `(x, y, z)` to SculptForge `(x, z, -y)` (metres both). SculptForge -> Blender: a Part that was moved (a Linked Duplicate
+  moved on its own, #94) goes in its own space with its matrix (`A^-1 * M * A`, any rotation, scale, even mirrored);
+  the add-on sets it on a new object, and for an existing one puts the mesh into the object's own space with the
+  inverse of its current `matrix_world`. A Part that was not moved has no matrix: its mesh is in world space and the add-on
+  applies that inverse.
+- `instance_of` (SculptForge -> Blender, optional): the name of the entry whose mesh this one shares: a Linked Duplicate.
+  `file` is that entry's file (written once) and `matrix_world` places this copy; the add-on makes the object with the
+  same mesh data (Blender's linked duplicate) or relinks the object of that name from an earlier send. An older add-on
+  ignores the key and makes separate objects from the file, at the origin. The Part names go as the object names
+  ("Cube link 1"); a Part linked to others is sent by its own name, never the shared mesh's Bridge name.
 - `shapes` (optional, both directions): a file beside the Bridge file with the object's sculpt layers / shape keys. The Bridge
   file then holds the base shape (every layer at zero, the Basis). SculptForge -> Blender: the add-on turns it into shape
   keys (a Basis, then one key per layer with its name and weight; the 52 ARKit facial shapes keep their names); the offsets

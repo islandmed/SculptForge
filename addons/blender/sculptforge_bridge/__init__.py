@@ -21,7 +21,7 @@
 bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml instead)
     "name": "SculptForge Bridge",
     "author": "SculptForge contributors",
-    "version": (1, 2, 1),
+    "version": (1, 3, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar > SculptForge, Object menu, File > Import / Export",
     "description": "Send meshes and Gaussian splats to SculptForge and back, updating the objects in place",
@@ -30,6 +30,7 @@ bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml i
 }
 
 import contextlib
+import math
 import os
 import tempfile
 import time
@@ -514,14 +515,37 @@ def apply_multires(context, obj, info, folder):
     return n
 
 
-def new_object(context, name, g):
+def _link_object(context, obj):
+    collection = getattr(context, "collection", None) or context.scene.collection
+    collection.objects.link(obj)
+
+
+def new_object(context, name, g, matrix=None):
+    """A new mesh object from a received mesh; with `matrix` the mesh is in the object's own space and it is placed there."""
     me = bpy.data.meshes.new(name)
     loops = set_geometry(me, g.positions, g.faces)
     write_attributes(me, g, loops, np.tile(np.arange(4), (len(g.faces), 1)), np.arange(len(g.faces)), {})
     me.update()
     obj = bpy.data.objects.new(name, me)
-    collection = getattr(context, "collection", None) or context.scene.collection
-    collection.objects.link(obj)
+    _link_object(context, obj)
+    if matrix is not None:
+        obj.matrix_world = matrix
+    return obj
+
+
+def linked_object(context, name, prototype, matrix):
+    """A linked duplicate of `prototype` named `name`: shares its mesh data, placed by `matrix`. An object of that name
+    that is already there (an earlier send) is relinked to the prototype's mesh and moved."""
+    if prototype is None or prototype.type != "MESH":
+        raise ValueError("%s: the object to share a mesh with is not a mesh object" % name)
+    obj = bpy.data.objects.get(name)
+    if obj is None or obj.type != "MESH" or obj.library is not None:
+        obj = bpy.data.objects.new(name, prototype.data)
+        _link_object(context, obj)
+    elif obj.data is not prototype.data:
+        obj.data = prototype.data
+    if matrix is not None:
+        obj.matrix_world = matrix
     return obj
 
 
@@ -660,9 +684,17 @@ def import_splat_ply(context, path, name, matrix=None):
 
 
 def _entry_matrix(entry):
+    """The entry's matrix_world as a mathutils.Matrix, None when it has none. Raises ValueError unless it is 4 rows of 4
+    finite numbers (a bad manifest must not throw in the middle of a receive)."""
     rows = entry.get("matrix_world")
-    if not rows:
+    if rows is None or rows == []:
         return None
+    ok = isinstance(rows, list) and len(rows) == 4
+    for row in rows if ok else []:
+        ok = ok and isinstance(row, list) and len(row) == 4 and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in row)
+    if not ok:
+        raise ValueError("%s has a bad matrix_world (it must be 4 rows of 4 finite numbers)" % (entry.get("name") or "an object"))
     import mathutils
     return mathutils.Matrix(rows)
 
@@ -874,16 +906,32 @@ def receive(context):
     entries = manifest.get("objects", [])
     splat_entries = manifest.get("splats", [])
     meshes = []
+    instanced = {entry.get("instance_of") for entry in entries if entry.get("instance_of")}
     for entry in entries:
+        if entry.get("instance_of"):  # a linked copy: the prototype's mesh, placed by its own matrix
+            meshes.append((entry.get("name") or "Object", None, None, None, entry))
+            continue
         try:
             meshes.append((entry.get("name") or "Object", exchange.read_bridge(os.path.join(folder, entry["file"])),
-                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires")))
+                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires"), entry))
         except (OSError, ValueError) as e:
             return "ERROR", "Cannot read %s from SculptForge: %s" % (entry.get("name", "?"), e)
 
     def target(name):
         obj = bpy.data.objects.get(name)
         return obj if obj is not None and obj.type == "MESH" and obj.library is None else None
+
+    # Check the whole manifest before touching the scene: a bad matrix, or a copy whose prototype is neither in this send
+    # nor a mesh object here, stops the receive with a message instead of failing half way.
+    shared = {n for n, g, _, _, _ in meshes if g is not None}
+    for name, g, _, _, entry in meshes:
+        try:
+            _entry_matrix(entry)
+        except ValueError as e:
+            return "ERROR", "Cannot read SculptForge's send: %s" % e
+        proto = entry.get("instance_of")
+        if g is None and proto not in shared and target(proto) is None:
+            return "ERROR", "The linked copy %s has no mesh object %s to share with" % (name, proto)
 
     imported = []
     skipped = ""
@@ -896,7 +944,7 @@ def receive(context):
             if not meshes and str(e) == NEEDS_53:
                 return "ERROR", "SculptForge sent Gaussian splats. %s (this is Blender %s)" % (NEEDS_53, bpy.app.version_string)
             skipped = "; the splats were skipped: %s" % e
-    counts = {"updated": 0, "rebuilt": 0, "new": 0}
+    counts = {"updated": 0, "rebuilt": 0, "new": 0, "linked": 0}
     state.carried = []
     state.reset = []
     disabled = 0
@@ -904,18 +952,33 @@ def receive(context):
     levels = 0
     levels_note = []
     previous = context.mode
+    placed = {}  # name -> the object made or updated from that entry (the prototypes of linked copies)
     try:
-        with _object_mode(context, [target(n) for n, _, _, _ in meshes]):  # back to the previous mode afterwards
-            for name, g, shapes, multires in meshes:
+        with _object_mode(context, [target(n) for n, _, _, _, _ in meshes]):  # back to the previous mode afterwards
+            for name, g, shapes, multires, entry in meshes:
+                matrix = _entry_matrix(entry)  # SculptForge's placement: the mesh is then in the object's own space
+                if g is None:  # a linked copy
+                    proto = placed.get(entry["instance_of"]) or target(entry["instance_of"])
+                    if proto is None or proto.type != "MESH":
+                        return "ERROR", "The linked copy %s has no mesh object %s to share with" % (name, entry["instance_of"])
+                    placed[name] = linked_object(context, name, proto, matrix)
+                    counts["linked"] += 1
+                    continue
                 obj = target(name)
                 if obj is None:
-                    obj = new_object(context, name, g)
+                    obj = new_object(context, name, g, matrix)
+                    placed[name] = obj
                     counts["new"] += 1
                     if shapes:
                         keys += apply_shapes(obj, shapes)
                     if multires:
                         levels += _receive_multires(context, obj, multires, folder, levels_note)
                     continue
+                if matrix is not None:
+                    if name in instanced:  # its copies share the mesh and are placed by SculptForge's matrices: so is this one
+                        obj.matrix_world = matrix
+                    g.positions = exchange.transform_points(np.array(matrix, dtype=np.float64), g.positions)
+                placed[name] = obj
                 counts[update_object(obj, g)] += 1
                 if shapes:
                     keys += apply_shapes(obj, shapes)
@@ -937,6 +1000,8 @@ def receive(context):
         parts.append("%d with new topology" % counts["rebuilt"])
     if counts["new"]:
         parts.append("%d new" % counts["new"])
+    if counts["linked"]:
+        parts.append("%d linked" % counts["linked"])
     if imported:
         obj, replaced = imported[0]
         parts.append("Gaussian splats %s" % ("updated" if replaced else "new"))
