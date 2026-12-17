@@ -522,7 +522,8 @@ TEST(i18n_eevee_lighting_labels_are_translated) {
     std::set<std::string> texts{"Light", "Lights", "World"};
     int count = 0;
     const char* const* worlds = sf::renderbridge::blender::eeveeWorldTypes(count);
-    for (int i = 0; i < count; ++i) texts.insert(sf::renderbridge::blender::eeveeWorldLabel(worlds[i]));
+    for (int i = 0; i < count; ++i)
+        if (std::string(worlds[i]) != "hdri") texts.insert(sf::renderbridge::blender::eeveeWorldLabel(worlds[i])); // (HDRI: a name)
     const char* const* views = sf::renderbridge::blender::eeveeViewTransforms(count);
     for (int i = 0; i < count; ++i)
         if (std::string(views[i]) != "agx") texts.insert(sf::renderbridge::blender::eeveeViewTransformLabel(views[i]));

@@ -83,11 +83,16 @@ The Look buttons are starting points. Open **Lighting options** under them to se
   front, + to the right, 180 behind), **Height**, **Distance**, **Power**, **Size** or softness and **colour**. **All
   lights** scales every power and **Turn all lights** swings the whole set around the model. Moving a light never changes
   how bright it is.
-- **Reset to look** puts every value back to the chosen Look; **Studio**, **Rim** and **Outdoor** do the same.
+- **Reset to look** puts every value back to the chosen Look; **Studio**, **Rim**, **Outdoor** and **Studio clay** (soft softbox light with a blue rim, a plasticine clay look) do the same.
+- **Use viewport lighting** copies what you set up in the viewport into these options: its lights (direction, colour,
+  strength, shadow on or off; with no added light, the Lit Sphere or studio light), the exposure, the environment rotation
+  and the tone map. Eevee has no ACES view transform, so ACES becomes Filmic. The viewport's HDRI, shadow strength and
+  softness, ambient occlusion and roughness are not read; the World stays as you set it above. Each light has its own
+  **Shadows** switch.
 
 The values are saved in the project. The same keys work in `render_bridge` (from the app, `sculptforge-cli` and the AI
 assistant): `exposure`, `view_transform`, `world`, `world_strength`, `world_colour`, `hdri_rotation`, `light_strength`,
-`light_angle` and `lights` (a JSON list of lights).
+`light_angle` and `lights` (a JSON list of lights, each with `shadow`); `look=studio_clay` picks the Studio clay look.
 
 SculptForge remembers a fingerprint of the Blender you confirmed and checks it again right before every run: a Blender
 that was updated or replaced asks you again. If it says **too old**, update to 3.6 or newer. Eevee draws with the
