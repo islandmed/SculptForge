@@ -73,6 +73,11 @@ public:
         out->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
         out->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
         out->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
+        // BT.709 limited range in the stream's VUI, so players don't guess (12-17 PC: untagged without these)
+        out->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235);
+        out->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709);
+        out->SetUINT32(MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709);
+        out->SetUINT32(MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709);
         out->SetUINT32(MF_MT_MPEG2_PROFILE, eAVEncH264VProfile_High);
         MFSetAttributeSize(out, MF_MT_FRAME_SIZE, UINT32(spec.width), UINT32(spec.height));
         MFSetAttributeRatio(out, MF_MT_FRAME_RATE, UINT32(spec.fps), 1);

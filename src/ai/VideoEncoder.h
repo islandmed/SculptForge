@@ -33,7 +33,7 @@ struct VideoEncoderSpec {
     // An .mp4 may use the OS's own H.264 encoder (ai/OsVideoEncoder.h: Media Foundation, AVFoundation), with nothing to
     // install; ffmpeg (with outputArgs) when there is none or it can't start. Off: always ffmpeg (filters in outputArgs).
     bool osEncoder = false;
-    double bitsPerPixel = 0.2; // the OS encoder's bit rate (OsVideoSpec)
+    double bitsPerPixel = 0.04; // the OS encoder's bit rate (OsVideoSpec)
 };
 
 class VideoEncoder {

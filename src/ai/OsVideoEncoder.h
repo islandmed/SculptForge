@@ -20,7 +20,8 @@ struct OsVideoSpec {
     std::string output;        // the .mp4 to write (a temporary name: VideoEncoder renames it at the end)
     int width = 0, height = 0; // even sizes
     int fps = 30;
-    double bitsPerPixel = 0.2; // average bit rate = width * height * fps * this (0.2: 1080p30 ~12 Mbit/s, crf-18-like)
+    double bitsPerPixel = 0.04; // average bit rate = width * height * fps * this (0.04: 1080p30 ~2.5 Mbit/s, ~9 MB for 30 s;
+                                // 12-17 PC: Media Foundation fills the target, 0.2 made a 46.6 MB timelapse, too big to share)
 };
 
 class OsVideoEncoder {
