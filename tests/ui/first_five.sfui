@@ -1,0 +1,87 @@
+# cold
+# The first five minutes (BRIEF 12-17, "make a newcomer's first session easy"): a stranger starts SculptForge on a fresh settings
+# folder and goes from the first screen to a first sculpt they can recognise, then undoes, turns the view, zooms, saves and exports.
+# Every line that drives the app is one STEP the person must find; `wait` and `shot` are not steps. tools/ci/first_five_budget.py
+# counts them from this file and fails when the steps before the first stroke (@first_stroke) or in all (@end) grow past the
+# numbers in tools/ci/first_five_budget.json: a change that adds a card, a click or a setup choice before the first stroke has to
+# raise the budget on purpose, in review. Script seconds (the `wait`s) are counted too; a person is slower, the script is the floor.
+# CMake runs it at 1440x900, 2880x1800 and an iPad landscape (SF_HW_PROFILE_IN_TESTS=1 + SF_NO_CALIBRATION=1 + SF_HW_SIMULATE=high:
+# the first start's tier card; SF_FIRST_MOVES=1: the first-moves hint, which tests otherwise leave out of every picture).
+env SF_FIRST_MOVES 1
+
+# --- 1. The first screen: a sphere is already there, ready to sculpt (no setup dialog), and the welcome offers the way in.
+wait 0.6
+expect_value triangles > 0
+expect_value can_undo == 0
+expect_value symmetry_x == 1
+# @auto
+action help.welcome
+wait 0.8
+expect_value welcome_open == 1
+expect_text Start the 10-minute lesson
+shot 01-welcome
+
+# --- 2. Just start: Close is the way past the welcome.
+# @steps_before
+click "Close##welcome"
+wait 1.2
+expect_value welcome_open == 0
+shot 02-first-screen
+
+# --- 3. The machine note ("Tuned for your machine") is one tap; it sits along the bottom and never over the middle.
+expect_value first_load_note == 3
+click "Got it"
+wait 1.2
+expect_value first_load_note == 0
+shot 03-note-away
+
+# --- 4. The hint line: the camera and undo, in the words of the input in use.
+expect_text Turn:
+expect_text Undo:
+shot 04-hint
+
+# --- 5. The first good stroke: the default brush, a drag across the sphere. It is one undo step and it changed the model.
+remember triangles tris0
+# @first_stroke
+stroke 0.3 0.5 0.7 0.5 0.5
+wait 0.3
+expect_value undo_steps == 1
+expect_value last_stroke_dabs > 0
+shot 05-first-stroke
+
+# --- 6. A second stroke, then undo it: Undo is on screen, labelled, and one tap takes the stroke back.
+stroke 0.3 0.65 0.7 0.65 0.5
+wait 0.3
+expect_value undo_steps == 2
+shot 06-second-stroke
+expect "Undo##edit.undo"
+click "Undo##edit.undo"
+wait 0.3
+expect_value undo_steps == 1
+shot 07-undone
+
+# --- 7. Turn the view and zoom: the hint is still up until both are done, then it is gone for good.
+expect_text Turn:
+orbit 120 30
+wait 0.3
+expect_text Turn:
+wheel 0.5 0.5 3
+wait 0.5
+expect_no_text Turn:
+shot 08-turned-zoomed
+
+# --- 8. Save: the Save button is on the Tool panel and asks where.
+expect "Save##file.save"
+click "Save##file.save"
+wait 0.4
+expect_value dialogs_requested == 1
+shot 09-save
+
+# --- 9. Export: one button, the formats listed.
+click "Export##file.export"
+wait 0.3
+expect "Export OBJ...##file.export_obj"
+expect "Export GLB...##file.export_glb"
+shot 10-export
+key escape
+# @end

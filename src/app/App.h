@@ -3129,6 +3129,10 @@ private:
     void benchListPopup(ImVec2 at);                         // the chip's list of Benches, in the current window
     void benchMenuPopup(const std::string& open);           // a Bench's menu (rename, duplicate, reset, share), in the current window
     void drawBenchHint();                                   // one line under the tabs until the first switch (hint "benches")
+    // The first-moves hint (Config.cpp): how to turn, zoom and move the view and undo, in the words of the input in use (mouse by key
+    // style, fingers), along the bottom of the 3D view until the person has turned AND zoomed once; then it hides itself for good.
+    void drawFirstMovesHint();
+    int navLearned_ = 0; // bit 0: the view was turned by hand, bit 1: zoomed by hand (the first-moves hint is done when both)
     bool benchSectionHidden(const char* id) const;          // a Tool section the active Bench leaves out of the trays
     bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
     mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
