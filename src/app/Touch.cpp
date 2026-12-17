@@ -11,6 +11,7 @@
 // core/TouchGesture.h. User guide: docs/guide/navigation.md.
 #include "app/App.h"
 #include "app/Shell.h"
+#include "app/Ui.h"
 
 #include <glm/gtc/quaternion.hpp>
 
@@ -127,7 +128,7 @@ void App::touchEvent(const SDL_Event& e) {
     if (e.type == SDL_EVENT_FINGER_DOWN) {
         if (touch_.fingers() == 0) { // the first finger decides whether this touch is the view's
             const glm::vec2 at = touchDirect_ ? p : glm::vec2(mouseX_, mouseY_);
-            touchNavigates_ = !ImGui::GetIO().WantCaptureMouse && canvasRect().contains(at.x, at.y);
+            touchNavigates_ = !ImGui::GetIO().WantCaptureMouse && canvasRect().contains(at.x, at.y) && !ui::FloatingWindowAt(ImVec2(at.x, at.y));
         }
         const bool wasGesture = touch_.gesture();
         if (touchDirect_) { // (a trackpad's taps are the system's)
@@ -287,7 +288,8 @@ bool App::touchMouseEvent(const SDL_Event& e) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (e.button.which != SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT) return false;
         if (touchSwallowMouse_ || touch_.gesture()) return true;
-        if (ImGui::GetIO().WantCaptureMouse || !canvasRect().contains(e.button.x, e.button.y)) return false;
+        // (A floating window the finger only now reached: ImGui's hover is a frame behind, as for the mouse, #161.)
+        if (ImGui::GetIO().WantCaptureMouse || !canvasRect().contains(e.button.x, e.button.y) || ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y))) return false;
         touchPress_ = {true, e.button.x, e.button.y, e.button.clicks, now()};
         mouseX_ = e.button.x;
         mouseY_ = e.button.y;
