@@ -1,5 +1,5 @@
 # cold
-# The first five minutes (BRIEF 12-17, "make a newcomer's first session easy"): a stranger starts SculptForge on a fresh settings
+# The first five minutes ("make a newcomer's first session easy"): a stranger starts SculptForge on a fresh settings
 # folder and goes from the first screen to a first sculpt they can recognise, then undoes, turns the view, zooms, saves and exports.
 # Every line that drives the app is one STEP the person must find; `wait` and `shot` are not steps. tools/ci/first_five_budget.py
 # counts them from this file and fails when the steps before the first stroke (@first_stroke) or in all (@end) grow past the

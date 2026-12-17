@@ -2064,7 +2064,7 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     ImGui::PopStyleVar(3);
 }
 
-// How to turn, zoom and move the view and undo, for a first session (the BRIEF's first five minutes: a sculptor who cannot find
+// How to turn, zoom and move the view and undo, for a first session (a newcomer's first five minutes: a sculptor who cannot find
 // the camera quits). The words follow the input in use. It waits for the first-load notes and every card, hides while a stroke is
 // in hand, and hides for good (Preferences > Hints brings it back) once the view has been turned and zoomed by hand.
 void App::drawFirstMovesHint() {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3 -I
-"""The first-five-minutes budget (tests/ui/first_five*.sfui, BRIEF 12-17).
+"""The first-five-minutes budget (tests/ui/first_five*.sfui).
 
 A script's STEPS are the lines that drive the app like a person (click, key, stroke, orbit, wheel, touch_*, pen_*, action ...);
 `wait`, `shot`, `expect*`, `print`, `remember`, `env` and comments are not. Marker comments cut the script:
@@ -9,7 +9,7 @@ A script's STEPS are the lines that drive the app like a person (click, key, str
   # @end            the end of the flow
 Fails when the steps before the first stroke, the steps in all, or the script seconds (the `wait`s: the floor of a person's time)
 pass tools/ci/first_five_budget.json. The numbers there only go DOWN without review: raising one is a product call (a card, a click
-or a setup choice was added to the first session), so say why in the commit. `--table` prints the numbers for REPORT.md.
+or a setup choice was added to the first session), so say why in the commit. `--table` prints the numbers for a report.
 """
 import json, pathlib, re, sys
 
