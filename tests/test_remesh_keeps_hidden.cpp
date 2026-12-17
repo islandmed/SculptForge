@@ -57,7 +57,7 @@ Split count(const Mesh& m, float margin) {
 
 } // namespace
 
-TEST(remesh_voxel_keeps_hidden_faces) {
+TEST(remesh_voxel_invariant_keeps_hidden_faces) {
     const Mesh src = hiddenHalfCube();
     const Mesh out = voxelRemesh(src, 96);
     CHECK(out.triangleCount() > 0);
@@ -71,7 +71,7 @@ TEST(remesh_voxel_keeps_hidden_faces) {
     CHECK(s.hiddenBelow == 0);
 }
 
-TEST(remesh_voxel_sparse_path_keeps_hidden_faces) {
+TEST(remesh_voxel_invariant_sparse_path_keeps_hidden_faces) {
     setVoxelSparseAbove(32); // (the brick grid, as the high resolutions)
     const Mesh out = voxelRemesh(hiddenHalfCube(), 64);
     setVoxelSparseAbove(512);
@@ -80,7 +80,7 @@ TEST(remesh_voxel_sparse_path_keeps_hidden_faces) {
     CHECK(s.shownAbove == 0 && s.hiddenBelow == 0);
 }
 
-TEST(remesh_voxel_keeps_mask_and_groups_with_hidden) {
+TEST(remesh_voxel_invariant_keeps_mask_and_groups_with_hidden) {
     const Mesh src = hiddenHalfCube();
     const Mesh out = voxelRemesh(src, 96, nullptr, {}, false, true);
     CHECK(out.hasMask() && out.hasFaceGroups() && out.hasHidden());
@@ -100,13 +100,13 @@ TEST(remesh_voxel_keeps_mask_and_groups_with_hidden) {
     CHECK(checked > 1000 && groupWrong == 0);
 }
 
-TEST(remesh_voxel_no_hidden_stays_without_hidden) {
+TEST(remesh_voxel_invariant_no_hidden_stays_without_hidden) {
     Mesh m = makeCube(16, 2.0f);
     const Mesh out = voxelRemesh(m, 48);
     CHECK(!out.hasHidden());
 }
 
-TEST(remesh_quad_keeps_hidden_faces) {
+TEST(remesh_quad_invariant_keeps_hidden_faces) {
     const Mesh src = hiddenHalfCube();
     QRemeshOptions o;
     o.targetQuads = 6000;
@@ -127,7 +127,7 @@ TEST(remesh_quad_keeps_hidden_faces) {
     }
 }
 
-TEST(remesh_voxel_keep_masked_keeps_hidden_faces) {
+TEST(remesh_voxel_invariant_keep_masked_keeps_hidden_faces) {
     CommandRegistry reg;
     Document doc = makeDoc(hiddenHalfCube());
     const CommandResult r = reg.execute(doc, "remesh", {{"resolution", 96.0}, {"keep_masked", true}});
