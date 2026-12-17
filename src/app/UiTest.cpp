@@ -883,6 +883,23 @@ double Demo::query(const std::string& name, bool& known) const {
         // (rows as saved: top first)
         return 0.2126 * lastShot_[i] + 0.7152 * lastShot_[i + 1] + 0.0722 * lastShot_[i + 2];
     }
+    if (name.rfind("dark@", 0) == 0) { // dark@X0,Y0,X1,Y1,L: pixels of the last shot in that window-fraction box with brightness under L
+        float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f, below = 0.0f;
+        if (std::sscanf(name.c_str() + 5, "%f,%f,%f,%f,%f", &x0, &y0, &x1, &y1, &below) != 5) {
+            known = false;
+            return 0.0;
+        }
+        if (lastShot_.empty()) return -1.0;
+        const int ax = std::clamp(int(std::min(x0, x1) * float(lastShotW_)), 0, lastShotW_ - 1), bx = std::clamp(int(std::max(x0, x1) * float(lastShotW_)), 0, lastShotW_ - 1);
+        const int ay = std::clamp(int(std::min(y0, y1) * float(lastShotH_)), 0, lastShotH_ - 1), by = std::clamp(int(std::max(y0, y1) * float(lastShotH_)), 0, lastShotH_ - 1);
+        size_t count = 0;
+        for (int y = ay; y <= by; ++y)
+            for (int x = ax; x <= bx; ++x) {
+                const size_t i = size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4; // (rows as saved: top first)
+                count += 0.2126 * lastShot_[i] + 0.7152 * lastShot_[i + 1] + 0.0722 * lastShot_[i + 2] < double(below);
+            }
+        return double(count);
+    }
     if (name.rfind("darkest_x@", 0) == 0) { // darkest_x@Y,X0,X1: the window fraction X of the darkest pixel of row Y between X0 and X1
         float fy = 0.0f, x0 = 0.0f, x1 = 0.0f;
         if (std::sscanf(name.c_str() + 10, "%f,%f,%f", &fy, &x0, &x1) != 3) {
