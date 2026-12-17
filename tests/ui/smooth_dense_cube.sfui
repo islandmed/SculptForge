@@ -1,25 +1,42 @@
-# Smooth on a very dense cube after Crease (member cheteron, GH #244, 0.16.15): Dynamic topology off, a narrow slot creased down a face,
-# then Smooth at full strength with a big brush: the slot's walls crossed into a jagged knot / zigzag. The slot must stay clean (no knot).
+# Smooth on a very dense cube after Crease (member cheteron, GH #244, 0.16.15): Dynamic topology off, two narrow slots creased down a face
+# (symmetry off: it is not only on the mirror line), then Smooth at 100 with a big brush: the slots' walls crossed into a jagged knot / zigzag.
+# The slots must stay clean after the Smooth strokes (shots: before, after, and close-ups of the wire).
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
 run new_cube resolution=198
 wait_idle 60
 camera 0 0
-zoom 2
 key x
 expect_value symmetry_x == 0
 expect_value dynamic == 0
 action brush.crease
-brush_size 12
-stroke 0.62 0.3 0.62 0.7
-stroke 0.62 0.3 0.62 0.7
-stroke 0.62 0.3 0.62 0.7
+brush_size 22
+stroke 0.5 0.12 0.5 0.88 1.0
+stroke 0.5 0.12 0.5 0.88 1.0
+stroke 0.5 0.14 0.5 0.86 1.0
+stroke 0.3 0.12 0.3 0.88 1.0
+stroke 0.3 0.12 0.3 0.88 1.0
+stroke 0.3 0.14 0.3 0.86 1.0
 wait_idle 60
 shot cube_slot_before
 action brush.smooth
-brush_size 45
-stroke 0.62 0.28 0.62 0.72
-stroke 0.62 0.28 0.62 0.72
-stroke 0.62 0.28 0.62 0.72
-stroke 0.62 0.28 0.62 0.72
+key u
+key 1
+key 0
+key 0
+key enter
+expect_value smooth_intensity == 100
+brush_size 200
+stroke 0.5 0.1 0.5 0.9 1.0
+stroke 0.5 0.1 0.5 0.9 1.0
+stroke 0.3 0.1 0.3 0.9 1.0
+stroke 0.3 0.1 0.3 0.9 1.0
+stroke 0.5 0.1 0.5 0.9 0.5
+brush_size 320
+stroke 0.2 0.5 0.8 0.5 1.0
+stroke 0.3 0.1 0.3 0.9 1.0
 wait_idle 60
 shot cube_slot_after_smooth
+zoom 3
+action view.wireframe
+expect_value wireframe == 1
+shot cube_slot_after_smooth_wire
