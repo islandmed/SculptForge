@@ -1,0 +1,25 @@
+# Smooth on a very dense cube after Crease (member cheteron, GH #244, 0.16.15): Dynamic topology off, a narrow slot creased down a face,
+# then Smooth at full strength with a big brush: the slot's walls crossed into a jagged knot / zigzag. The slot must stay clean (no knot).
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_cube resolution=198
+wait_idle 60
+camera 0 0
+zoom 2
+key x
+expect_value symmetry_x == 0
+expect_value dynamic == 0
+action brush.crease
+brush_size 12
+stroke 0.62 0.3 0.62 0.7
+stroke 0.62 0.3 0.62 0.7
+stroke 0.62 0.3 0.62 0.7
+wait_idle 60
+shot cube_slot_before
+action brush.smooth
+brush_size 45
+stroke 0.62 0.28 0.62 0.72
+stroke 0.62 0.28 0.62 0.72
+stroke 0.62 0.28 0.62 0.72
+stroke 0.62 0.28 0.62 0.72
+wait_idle 60
+shot cube_slot_after_smooth
