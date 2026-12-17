@@ -928,6 +928,7 @@ private:
     bool discordAgentRun() const;                // agent or offscreen run: never (discord::agentRun)
     void drawIntegrationsPrefs();                // Preferences > Integrations
     bool supportCardQueued_ = false;            // the first start's full card waits for the welcome and the tier card
+    bool firstCardOwed_ = false;                // the first start's full card was queued and not shown yet: the next start brings it (saved)
     // The launch appeal (Support.h kLaunchAppeal, PanelLaunchAppeal.cpp): once per launch for anyone who isn't a member.
     bool launchAppealOn() const;                // kLaunchAppeal (UI tests of the older cards run with it off)
     bool launchAppealOff_ = false;              // UI tests: `support_card` and `member_card` test the cards it replaces
@@ -2753,6 +2754,12 @@ private:
     bool offerRestore_ = false;
     bool restoreQuietly_ = false; // the iPad: the autosave was written on the way to the background, restore it without asking
     void restoreAutosave();
+    // The Welcome back card's autosave (app/RecoveryFiles.h): unanswered until restored or declined, across quits too.
+    bool recoveryUnanswered_ = false;
+    std::string recoveryFile_; // the offered file ("": this start offered none)
+    std::string recoveryPath() const;
+    void findRecovery();       // initProject's crash check of the settings folder
+    std::string recoveryName_; // the scene came from a recovery copy, open as untitled: the name Save suggests
     // The "Welcome back" card after a crash (PanelRecovery.cpp): what was saved, Restore my work / Start fresh, the log, Details.
     struct RecoveryCard {
         std::string name;       // the project the autosave holds ("": untitled)
@@ -3129,6 +3136,27 @@ private:
     void benchListPopup(ImVec2 at);                         // the chip's list of Benches, in the current window
     void benchMenuPopup(const std::string& open);           // a Bench's menu (rename, duplicate, reset, share), in the current window
     void drawBenchHint();                                   // one line under the tabs until the first switch (hint "benches")
+    // The first-moves hint (Config.cpp): how to turn, zoom and move the view and undo, in the words of the input in use (mouse by key
+    // style, fingers), along the bottom of the 3D view until the person has turned AND zoomed once; then it hides itself for good.
+    void drawFirstMovesHint();
+    int navLearned_ = 0; // bit 0: the view was turned by hand, bit 1: zoomed by hand (the first-moves hint is done when both)
+    // The calm first start (PanelStartBar.cpp): a new install opens straight on the lit scene with the brush ready; no welcome, no
+    // card in front of it. One small bar asks once whether the person is new to sculpting or has sculpted before; the machine note and
+    // the membership card wait until the first moves are learned (startSettling). Never in tests, demos or benchmarks unless a
+    // test says `env SF_FIRST_MOVES 1`.
+    bool calmFirstStart_ = false;  // this run is a new install's first (initProject)
+    bool startKeysOffer_ = false;  // the bar's second step: "I've sculpted before" asked, the keys to offer are on screen
+    bool startBarShown_ = false;   // the bar drew this frame (Esc answers it)
+    bool calmStartAllowed() const; // a real first start, or a test that asked for it
+    bool calmStart() const;        // this run is a new install's first start (calmFirstStart_, or a test that asked)
+    bool calmSceneDone_ = false;   // the lit scene and the Clay brush were applied
+    double startBarShownAt_ = -1.0; // when the bar first drew (it folds itself away, as New, after a long while unanswered)
+    bool startBarWanted() const;   // the question or the keys offer is due and nothing in the way
+    bool startSettling() const;    // the first session is still being set up: the bar or the first-moves hint is up
+    void drawStartBar();
+    void answerStartBar(int experience);              // 0 New (also Esc, the close, a long wait), 1 experienced: offers the keys
+    bool startBarEvent(const SDL_Event& e);           // Esc answers the bar as New (the key still does its own job)
+    void applyCalmScene();                             // the lit starting scene: three soft lights, the Clay brush (a new install only)
     bool benchSectionHidden(const char* id) const;          // a Tool section the active Bench leaves out of the trays
     bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
     mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
@@ -3677,6 +3705,7 @@ private:
     // ---- Help/Console/Config (C): actions, help, command palette, console, config ----
 public:
     UiPrefs& uiPrefs() { return uiPrefs_; }
+    void setStartExperience(int experience, bool offerKeys); // the first start's question, and Preferences > Interface > Starting point (PanelStartBar.cpp)
     // Preferences > Interface > Units (core/Units.h): the unit sizes show in.
     const LengthUnit& lengthUnit() const;
     void drawExportSizeLine(); // File > Import / Export: the size exports write (Palettes.cpp)
@@ -4227,7 +4256,7 @@ private:
     bool hintShown(const char* id) const;
     // `actionLabel` adds a button before Don't show again: it runs `action`.
     void drawViewportHint(const char* id, const char* text, ImU32 colour, float top, const char* actionLabel = nullptr,
-                          const std::function<void()>& action = {});
+                          const std::function<void()>& action = {}, bool anchorBottom = false); // (anchorBottom: `top` is the line's bottom edge, a wrapped hint grows upward)
     // Symmetry is on and the active Part sits off its mirror plane (a Part appended beside the model): a note with a
     // Centre on origin button, a few seconds, once per Part (PanelParts.cpp).
     void drawSymmetryOriginHint();

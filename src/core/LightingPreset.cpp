@@ -55,7 +55,7 @@ LightingLight light(const char* role, float yaw, float pitch, int r, int g, int 
 
 std::vector<LightingPreset> makeBuiltins() {
     std::vector<LightingPreset> list;
-    // Studio clay: soft plasticine clay under a warm key, a strong blue rim and a faint cool fill. The look fxrtst shared on
+    // Studio clay: soft plasticine clay under a soft key, a strong blue rim and a faint cool fill. The look fxrtst shared on
     // Discord (an almost plasticine clay look on a white material), rebuilt with the environments we ship.
     LightingPreset clay;
     clay.name = "Studio clay";

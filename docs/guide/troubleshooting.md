@@ -215,7 +215,7 @@ scaling makes everything too large, go below 100%: the text is built sharp at th
 the scale of the monitor the window is on: on Windows that is **Settings > Display > Scale**, per monitor, and the
 interface follows when you drag the window to another monitor. On Linux under X11 it comes from the desktop's
 font DPI (Xft.dpi); if Automatic looks wrong there, pick a size. On an Android tablet it is the same
-slider; **Interface size...** in the **Edit** section of the **Edit** menu and the **Interface size** row of **Help > Welcome** go straight to it.
+slider; **Interface size...** in the **Edit** section of the **Edit** menu and the **Interface size** row of **Help > Getting started** go straight to it.
 
 ### My layout is gone after a restart
 
@@ -263,7 +263,8 @@ SculptForge keeps its settings in one folder per user:
 | `ai.json` | AI settings: providers, models, keys, ComfyUI address (readable only by your account) |
 | `project.json` | Recent files and the autosave interval |
 | `autosave.sfproj` | The autosaved copy of unsaved work (removed once you save) |
-| `clean_exit` | Marks a normal exit; without it, the autosave is offered for restore |
+| `autosave.unanswered.sfproj` | A copy still waiting on the **Welcome back** card, set aside so a newer autosave can't replace it (**Unrestored autosave** in the Library) |
+| `clean_exit` | Marks a normal exit or **Start fresh**; an autosave newer than it is offered for restore |
 | `sculptforge.log`, `sculptforge-previous.log` | What this session and the last one did, and what crashed (see [The log file](#the-log-file)) |
 | `console_history.txt` | The console's command history |
 | `recent_actions.txt` | Recently used entries of the command palette |

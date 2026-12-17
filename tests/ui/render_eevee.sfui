@@ -87,6 +87,17 @@ expect_value render_bridge_world_hdri == 0
 expect_value render_bridge_exposure == 0
 expect_value render_bridge_lights == 2
 shot lighting_viewport_lit_sphere
+# Longer translations on a short screen (Japanese, Studio clay, options open): the window still ends on the screen; the settings
+# box gives up height so Back to Renderers and the Render buttons stay in view (b00d8e05: half of Back to Renderers was cut off).
+ui_language ja
+run_fails render_bridge backend=eevee look=studio_clay
+click "ライティング設定"
+wait 0.5
+expect_text ACES
+expect_value offscreen_items == 0
+shot lighting_ja
+ui_language en
+wait 0.3
 click "Studio##look"
 click "Lighting options"
 

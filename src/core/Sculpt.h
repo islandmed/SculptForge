@@ -413,6 +413,8 @@ public:
     // Smooth on a dense mesh takes the ring's mean where its grid has too little to go on (Sculpt.cpp, smoothWorld); off = the
     // grid's step alone (the test compares: on ordinary ground the two must move the same).
     bool smoothRing = true;
+    // Smooth on a dense mesh relaxes a solid Part's fold walls on the mesh (Sculpt.cpp, smoothWorld); off = they stay (the test compares speed).
+    bool smoothFold = true;
     uint32_t clayStartBudget = 1u << 18; // (test hook: the vertices a stroke keeps start positions for, at most; 262144 = 8 MB with their hash)
     // The brush's frame on the surface at the last dab's first (unmirrored) pass: the dab centre, the area normal
     // and the area centre its kernel used (the predictive stroke preview estimates the next dabs from it).
@@ -851,6 +853,8 @@ private:
     std::vector<float> smoothW_, smoothOnes_, smoothGrid_, smoothGridTmp_;
     std::vector<glm::vec3> smoothP_, smoothN_, smoothQ_, smoothD_;
     std::vector<std::vector<SmoothRun>> smoothRuns_;
+    bool smoothBand_ = false;          // smoothWorld met a groove in a band of much finer triangles in this dab (the fold limit runs only then)
+    std::vector<uint8_t> smoothFold_;  // per dab point: no cell of the grid faces it (a fold's wall on a solid Part): relaxed on the mesh (smoothWorld)
     std::vector<float> weights_, influence_;
     // Contact facing (DabParams::contactFacing): each of verts_'s weight (the angle gate times the falloff along the surface
     // over the one in space, `reach` radii); keepFacing fills it and drops the vertices at 0.

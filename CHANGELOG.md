@@ -6,6 +6,72 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **First-moves hint**: a new install shows one line along the bottom of the 3D view, "Sculpt: drag on the model.
+  Turn: right-drag. Zoom: wheel. Move: Alt+drag. Undo: Ctrl+Z.", in the words of the input in use (Blender and Maya
+  keys, fingers). It waits for the welcome and the first-run notes, hides while a stroke is in hand, and goes away for
+  good once you have turned and zoomed the view by hand. Edit > Preferences > Hints lists it ("How to turn, zoom and
+  undo") and brings it back. In all 10 languages. The welcome now offers **Start from a head** and **More starter
+  meshes** right under the lesson and the quick tour, above the look and the keys, so it no longer sits below the fold
+  on an iPad.
+- **Calm first start**: a new install no longer opens the welcome. It opens on the scene with the brush ready; the
+  machine note and the other first-start cards wait until the first moves (turn, zoom) are learned (or ten minutes of
+  use); a card not yet shown at quit comes at the next start. One non-blocking bar, once, asks "Where are you starting
+  from?": **New to sculpting** (also Esc, the close, or no answer for two minutes) keeps the how-to line and its **New
+  here? Your first sculpt (10 min)** button; **I've sculpted before** hides the line and offers **Classic sculpting
+  keys**, **Blender keys** or keep the current keys (never switched silently). The answer is kept in ui.json and
+  changes in Edit > Preferences > Interface > Starting point. The welcome is now **Help > Getting started**. A new
+  install also starts with three soft lights (key, fill, rim) and the Clay brush, which lays a readable ridge where
+  Standard raised a faint one; an existing install keeps its look and brush. In all 10 languages.
+- **Save chip** in the top bar on iPad and other touch layouts: a labelled **Save** button with the state (an orange
+  dot: unsaved changes; a check, "Saved": everything saved), and an arrow (or a long press) for **Save As...** and
+  **Save Snapshot**. Before, Save was only in the File menu, two taps down. It keeps its place in a narrow top bar, in
+  landscape and portrait: the version, the tier chip, Turbo and the layout numbers give way first, then the last menus
+  go behind >>. Ctrl+S and the File menu are unchanged.
+
+### Fixed
+- Opening one of SculptForge's recovery copies (**Autosave**, **Autosave (previous session)**, an AI-replaced scene)
+  now gives untitled work: **Save** asks for a name, so what you save is no longer replaced by a later autosave.
+- **Send to Blender** (and the Maya, 3ds Max and Bridge sends) lost the transform of moved Parts: the Linked
+  Duplicates of a Part all arrived at the origin, on top of the first. Blender now gets each Part where it is: Linked
+  Duplicates are one shared mesh (Blender's linked duplicates, "Cube link 1" and so on keep their names), each with
+  its own location, rotation and scale; a moved Part comes with its matrix. Sending back keeps the Parts' transforms.
+- **Eevee Studio render washed out**: the Studio look lit a Part with far too much light and a bright world, so a
+  mid-grey surface came out near white, shadows were filled in and different sculpts all looked alike. Studio, Rim and
+  Outdoor now use a calibrated exposure (a mid-grey Part renders mid-grey, with readable shadows and no orange cast
+  beyond the Part's own paint). Reported by a member.
+- The timeline strip was a clock and "0/0" with no word; it now reads **History** (and its folded tab too). The brush
+  **Size** readout reads "Size 60 px, 36.2 mm", and hovering it explains that the mm is the brush radius on the model
+  under the cursor, in the model's own units; it says so even where the shelf is too narrow to print the mm.
+- **Welcome back** after a crash: closing SculptForge without answering the card no longer drops your recovered work.
+  The next start offers it again, and no later autosave writes over it until you choose **Restore my work** or **Start
+  fresh**. What's New after an update no longer takes the card's place.
+- Dark specks and lines over a model while orbiting, gone at rest (seen after a Quad Remesh): a model's thin parts
+  kept their full detail in the lighter view used while the view moves, and the seams between them and the lighter
+  parts around them opened into small cracks. The lighter view now never mixes the two: where a thin part is in view,
+  the model draws in full detail (or its motion view) while it moves (reported by rand_gogh on Discord).
+- **Remesh unhid the Part**: Remesh after each stroke (and Quick Remesh, the Voxel Remesh button and Quad Remesh)
+  rebuilt the surface with every face shown again, so a Hide Outside came undone after the first stroke. Hidden faces
+  now carry across every remesh (each new face is hidden when the old surface nearest it was; face groups still follow
+  Keep Face Groups). Voxel Remesh and Quad Remesh no longer ask to unhide first (@cheteron, part of #244).
+- **Smooth** with Dynamic topology off on a very dense model could turn the walls of a narrow groove or slot (made by
+  Crease, finer than Smooth's reach) over each other, leaving a jagged knot or a zigzag along its floor and rough slot
+  edges, anywhere on the model and not only on the mirror line. Smooth now keeps such a groove's walls from crossing
+  and never turns a triangle over (reported by cheteron on GitHub).
+- **Smooth** left a deep, narrow fold (a skin crease, a slot) as it was on a very dense model when the fold lay in a
+  band of much finer triangles, while the same fold on a smaller piece of the model smoothed. The fold now comes down
+  over a few strokes. On a very deep fold a hairline or a few specks can remain along the old line; another stroke
+  softens the hairline.
+- **Smooth** was twice as strong along the mirror line (Symmetry on) as on the rest of the model, because the mirrored
+  copy of a dab on the line smoothed the same surface a second time; strokes there now smooth exactly as they do with
+  Symmetry off, also with Connected only ticked (reported by chet9999 on Discord).
+- **Smooth keeps volume** on a dense model could make the bottom of a narrow V-shaped groove (where two tubes meet, a
+  skin fold) sharper than it was, most of all along the mirror line; the groove now softens as it does with the plain
+  Smooth (reported by chet9999 on Discord).
+- **Smooth** with Dynamic topology off did nothing on a very dense model whose surface is faceted or finely grooved,
+  when the brush was large (the same strokes with Dynamic on smoothed it): such a surface now relaxes under any brush
+  size (reported by chet9999 on Discord).
+
 ## [0.16.15] - 2026-12-16
 
 ### Added

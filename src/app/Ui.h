@@ -275,6 +275,9 @@ float KeycapsWidth(const std::string& chord);
 float KeycapsAt(ImDrawList* drawList, ImVec2 pos, const std::string& chord); // no layout; returns the width
 // A plain tooltip after the hover delay (icon-only buttons, clipped labels); suppressed while Ctrl is held.
 void DelayedTooltip(const char* text);
+// A tooltip that replaces the one ShortcutTooltip drew for the same item this frame (the caller checked the hover delay):
+// the key line plus a line only the caller knows (Size: what its mm is). Counts for TooltipShown like the others.
+void TooltipReplace(const std::string& text);
 // The tooltip of a control with a key: "Size (S)", the label as shown (already in the interface language) and the chord as the
 // user's setup binds it (ActionRegistry::shortcutText: rebinds and the Classic sculpting keys included; the key text is not
 // translated), after the hover delay, for the item drawn just before. No binding: no parentheses, and no tooltip at all unless

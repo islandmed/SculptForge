@@ -32,7 +32,7 @@ FirstLoadState App::firstLoadState() const {
                 doc_.sculptor.strokeActive() || ImGui::GetTopMostPopupModal() != nullptr;
     s.pendingLanguage = languageBar_ && language() == languageBarFor_;
     s.pendingTourOffer = quickTourOffer_ && !quickTourOpen_;
-    s.pendingTierCard = hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted;
+    s.pendingTierCard = hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !startSettling(); // (a new install: after the first moves)
     s.pendingNewLook = newLookCard_;
     s.pendingBigMesh = bigMeshTipOpen_;
     return s;

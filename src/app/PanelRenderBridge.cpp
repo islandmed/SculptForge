@@ -203,6 +203,10 @@ bl::ViewportLighting viewportLightingOf(const RenderSettings& s) {
     return v;
 }
 
+// How much the lighting box gives up so the Render window ends on the screen: what the window ran past the screen's bottom
+// last frame (long translations, a short screen), given back as room returns. The buttons below the box then stay in view.
+float gEeveeBoxShrink = 0.0f;
+
 bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSettings& viewport) {
     bool changed = false;
     if (!ImGui::CollapsingHeader(tr("Lighting options"))) return false;
@@ -212,7 +216,8 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSet
     ImGui::PopTextWrapPos();
 
     // The settings scroll in a box of their own, so the window stays on the screen; the buttons below the box stay in view.
-    const float boxHeight = std::clamp(ImGui::GetMainViewport()->Size.y * 0.30f, 180.0f, 560.0f);
+    const float fullBox = std::clamp(ImGui::GetMainViewport()->Size.y * 0.30f, 180.0f, 560.0f);
+    const float boxHeight = std::max(std::min(fullBox, 4.0f * ImGui::GetFrameHeightWithSpacing()), fullBox - gEeveeBoxShrink);
     ImGui::BeginChild("##eevee_scroll", ImVec2(0, boxHeight), ImGuiChildFlags_Borders);
     ImGui::SetNextItemWidth(-1);
     changed |= ui::SliderInside("##exposure", &l.exposure, -5.0f, 5.0f, "Exposure %+.1f EV");
@@ -1094,6 +1099,8 @@ void App::drawRenderBridgeOverlay() {
         float x = pos.x, y = pos.y;
         clampWindowIntoArea(x, y, size.x, size.y, vp->Pos.x, vp->Pos.y, vp->Size.x, vp->Size.y, ImGui::GetFrameHeight());
         if (x != pos.x || y != pos.y) ImGui::SetWindowPos(ImVec2(x, y));
+        const float over = y + size.y - (vp->Pos.y + vp->Size.y);  // > 0: the bottom rows are off the screen
+        if (over > 0.5f || over < -1.5f) gEeveeBoxShrink = std::clamp(gEeveeBoxShrink + over + (over > 0.0f ? 1.0f : 0.0f), 0.0f, 560.0f);
     }
     const bool running = ui.job.state() == rb::State::Running || ui.bjob.state() == rb::State::Running;
     const bool busy = ui.anyRunning();

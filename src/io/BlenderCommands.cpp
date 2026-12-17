@@ -18,7 +18,7 @@ void registerBlenderCommands(CommandRegistry& reg) {
              [](Document& doc, const Args& a) -> CommandResult {
                  const std::string root = argString(a, "folder", blenderExchangeRoot());
                  std::vector<int> indices;
-                 const auto objects = bridgeObjects(doc, indices);
+                 const auto objects = bridgeObjects(doc, indices, true);
                  std::vector<std::string> sent;
                  std::string msg;
                  if (!blenderSend(objects, root, msg, &sent, nullptr, &doc.splats)) return {false, msg};

@@ -4,7 +4,6 @@
 
 #include "ai/RenderBlender.h"
 #include "core/Document.h"
-#include "core/LightingPreset.h"
 #include "core/EnvironmentMath.h"
 #include "core/LitSphere.h"
 
@@ -210,24 +209,18 @@ EeveeLighting presetLighting(Look look) {
         l.lights = {lightFrom("sun", {-0.5f, 0.8f, 0.6f}, 2.6f, 2.5f, {1.0f, 0.96f, 0.88f})};
         break;
     case Look::StudioClay: {
-        // The viewport's built-in Studio clay itself (core/LightingPreset.cpp: a member's setup on the bundled Photo Studio
-        // environment turned to 180 degrees, key 0.45 / blue rim 2.16 / pale-blue fill 0.06, ACES, -0.3 EV): one set of numbers
-        // for the view and the render, read here and never copied, as "Use viewport lighting" turns that view into Eevee
-        // options: the same environment light, lights (key, fill, rim; its sRGB colours here linear) and exposure. The
-        // environment's big soft box is the warm key the look reads by; the rim gives the blue edge.
+        // The viewport's built-in Studio clay (feat/lighting-presets, core/LightingPreset.cpp: a member's setup on the bundled
+        // Photo Studio environment turned to 180 degrees, key 0.45 / blue rim 2.16 / pale-blue fill 0.06, ACES, -0.3 EV), as
+        // "Use viewport lighting" turns that view into Eevee options: the same environment light, lights, colours (its sRGB, here
+        // linear) and exposure. The environment's big soft box is the warm key the look reads by; the rim gives the blue edge.
         ViewportLighting v;
-        if (const LightingPreset* clay = findBuiltinLightingPreset("Studio clay")) {
-            auto linear = [](float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); };
-            for (const char* role : {"key", "fill", "rim"})
-                for (const LightingLight& x : clay->lights)
-                    if (x.role == role)
-                        v.lights.push_back({x.yaw, x.pitch, {linear(x.color[0]), linear(x.color[1]), linear(x.color[2])},
-                                            x.intensity, x.shadows});
-            v.environment = clay->environment;
-            v.toneMap = toneMapId(clay->toneMap);
-            v.exposure = clay->exposure;
-            v.environmentRotation = clay->rotation;
-        }
+        v.environment = "photo_studio";
+        v.lights = {{-41.0f, 35.0f, {1.0f, 0.947f, 0.879f}, 0.45f, true},
+                    {59.0f, 0.0f, {0.783f, 0.863f, 1.0f}, 0.06f, false},
+                    {141.0f, 43.0f, {0.098f, 0.539f, 1.0f}, 2.16f, false}};
+        v.toneMap = "aces";
+        v.exposure = -0.3f;
+        v.environmentRotation = 180.0f;
         { // the view scales its lights by this (render/Renderer.cpp viewLightsBalance: keep in step)
             float total = 0.0f, strongest = 0.0f;
             for (const ViewportLight& x : v.lights) {
