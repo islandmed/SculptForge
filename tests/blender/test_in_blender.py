@@ -12,6 +12,8 @@
 # removes its keymap items, each bound to a real operator with valid settings. Vector displacement maps that
 # SculptForge exports read in Blender with the same orientation, and Blender's EXRs load in SculptForge.
 # CMake runs it when `blender` is found.
+import json
+import math
 import os
 import subprocess
 import sys
@@ -27,7 +29,10 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "addons", "blender"))
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 CLI = argv[argv.index("--cli") + 1] if "--cli" in argv else "sculptforge-cli"
-ROOT = tempfile.mkdtemp(prefix="sf_blender_test_")
+# --linked-only --exchange DIR: only the Linked Duplicates check, on what sculptforge-cli already sent into DIR (a Blender
+# on another OS than the CLI, e.g. Windows Blender with the CLI in WSL).
+LINKED_ONLY = "--linked-only" in argv
+ROOT = argv[argv.index("--exchange") + 1] if "--exchange" in argv else tempfile.mkdtemp(prefix="sf_blender_test_")
 os.environ["SCULPTFORGE_BLENDER_EXCHANGE"] = ROOT
 
 import addon_utils  # noqa: E402
@@ -573,10 +578,125 @@ def test_multires():
         check(len(cube.data.vertices) == 8, "Multires: the base is still the 8 vertices")
 
 
+LINKED_STEPS = ["part_append type=sphere name=Ball", "part_append type=cube name=Cube"]
+LINKED_SPOTS = [("1", "offset=2,0,0", "transform translate=0,0,1"),                      # moved
+                ("2", "offset=0,0,-3", "transform scale=2 pivot=origin"),                # scaled
+                ("3", "offset=3,0,0", "transform rotate=0,90,0 pivot=origin"),           # turned
+                ("4", "offset=0,0,3", None)]                                             # only placed
+
+
+def linked_scene_commands():
+    steps = list(LINKED_STEPS)
+    for k, offset, move in LINKED_SPOTS:
+        steps += ["part_select name=Cube", "part_duplicate_linked " + offset, "part_rename to=\"Cube link %s\"" % k]
+        if move:
+            steps.append(move)
+    return steps + ["blender_send"]
+
+
+def test_bad_manifest_entries():
+    """A bad matrix_world, or a linked copy whose prototype is not a mesh object, stops the receive with a message: no
+    exception, and nothing in the scene changes."""
+    path = exchange.manifest_path(exchange.inbox(ROOT))
+    with open(path, "rb") as f:
+        good = f.read()
+    manifest = json.loads(good.decode("utf-8"))
+    bpy.data.objects.new("Lens", bpy.data.cameras.new("Lens"))
+    bpy.context.scene.collection.objects.link(bpy.data.objects["Lens"])
+    before = {o.name: np.array(o.matrix_world) for o in bpy.data.objects}
+    bad_matrices = {"three rows": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], "short row": [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]],
+                    "text": [["a", 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], "nan": [[float("nan"), 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                    "not a list": "identity"}
+    try:
+        for what, rows in bad_matrices.items():
+            edited = json.loads(good.decode("utf-8"))
+            edited["objects"][-1]["matrix_world"] = rows
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(edited, f)  # (NaN is written as NaN, which Python's reader takes back)
+            try:
+                level, message = bridge.receive(bpy.context)
+            except Exception as e:  # noqa: BLE001
+                level, message = "EXCEPTION", repr(e)
+            check(level == "ERROR" and "matrix_world" in message, "Bad matrix (%s): the receive says so: %s" % (what, message))
+        edited = json.loads(good.decode("utf-8"))
+        edited["objects"][-1]["instance_of"] = "Lens"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(edited, f)
+        try:
+            level, message = bridge.receive(bpy.context)
+        except Exception as e:  # noqa: BLE001
+            level, message = "EXCEPTION", repr(e)
+        check(level == "ERROR" and "Lens" in message, "Linked copy of a camera: the receive says so: " + message)
+    finally:
+        with open(path, "wb") as f:
+            f.write(good)
+    same = all(np.allclose(before[n], np.array(bpy.data.objects[n].matrix_world)) for n in before)
+    check(same and len(bpy.data.objects) == len(before), "Bad entries: the scene was not touched")
+    bpy.data.objects.remove(bpy.data.objects["Lens"])
+
+
+def test_linked_duplicates():
+    """Linked Duplicates sent from SculptForge arrive as Blender linked duplicates: one mesh, each object with its own
+    location, rotation and scale (reported: all of them sat at the origin, on top of the first), under their names; and
+    sending them back changes nothing."""
+    for obj in list(bpy.data.objects):
+        bpy.data.objects.remove(obj)
+    for me in list(bpy.data.meshes):
+        bpy.data.meshes.remove(me)
+    if not LINKED_ONLY:
+        sculptforge(linked_scene_commands())
+    check(bpy.ops.sculptforge.receive() == {"FINISHED"}, "Linked: receive: " + bridge.state.message)
+    check("4 linked" in bridge.state.message, "Linked: the message counts the linked copies: " + bridge.state.message)
+    cube = bpy.data.objects.get("Cube")
+    links = [bpy.data.objects.get("Cube link %d" % k) for k in range(1, 5)]
+    check(cube is not None and all(links), "Linked: Cube and Cube link 1-4 are there (%s)" % sorted(o.name for o in bpy.data.objects))
+    if not (cube and all(links)):
+        return
+    check(all(o.data is cube.data for o in links) and cube.data.users == 5, "Linked: one mesh shared by the five (%d users)" % cube.data.users)
+    check(len([m for m in bpy.data.meshes if m.users and m.name.startswith("Cube")]) == 1, "Linked: only one Cube mesh in the file")
+    loc = [np.array(o.matrix_world.translation) for o in links]
+    expect = [(2, -1, 0), (0, 6, 0), (0, 3, 0), (0, -3, 0)]  # SculptForge (x, y, z) is Blender (x, -z, y)
+    check(all(np.abs(l - np.array(e)).max() < 1e-4 for l, e in zip(loc, expect)),
+          "Linked: each copy has its own location (%s)" % ", ".join(str(tuple(np.round(l, 3))) for l in loc))
+    check(abs(links[1].matrix_world.to_scale().x - 2.0) < 1e-4 and abs(links[0].matrix_world.to_scale().x - 1.0) < 1e-4,
+          "Linked: scale kept (%.3f)" % links[1].matrix_world.to_scale().x)
+    check(abs(math.degrees(links[2].matrix_world.to_euler().z) - 90.0) < 1e-3, "Linked: rotation kept (%.2f degrees about Z)"
+          % math.degrees(links[2].matrix_world.to_euler().z))
+    check(len({tuple(np.round(l, 2)) for l in loc}) == 4, "Linked: four different places")
+    before = {o.name: (np.array(o.matrix_world), arr(o.data.vertices, "co", 3).copy()) for o in [cube] + links}
+    # Receiving the same send again (the objects exist now): the copies go back to SculptForge's places and keep sharing.
+    links[0].location = (9.0, 9.0, 9.0)
+    links[3].data = bpy.data.meshes.new("stray")  # (a copy somebody unlinked in Blender)
+    check(bpy.ops.sculptforge.receive() == {"FINISHED"}, "Linked: receive over the existing objects: " + bridge.state.message)
+    check(all(o.data is cube.data for o in links) and cube.data.users == 5, "Linked: shared again after a second receive")
+    again = [np.array(o.matrix_world.translation) for o in links]
+    check(all(np.abs(a - l).max() < 1e-4 for a, l in zip(again, loc)), "Linked: the moved copy is back in place")
+    check(np.abs(arr(cube.data.vertices, "co", 3) - before["Cube"][1]).max() < 1e-5, "Linked: the shared mesh is as it was")
+    test_bad_manifest_entries()
+    if LINKED_ONLY:
+        print("linked locations:", [tuple(np.round(l, 3)) for l in loc])
+        return
+    # Back to SculptForge and out again: nothing moves, and the copies still share their mesh.
+    sculptforge(["blender_receive", "blender_send"])
+    check(bpy.ops.sculptforge.receive() == {"FINISHED"}, "Linked: receive again: " + bridge.state.message)
+    check(all(o.data is cube.data for o in links), "Linked: still sharing one mesh after the round trip")
+    same = all(np.allclose(before[o.name][0], np.array(o.matrix_world), atol=1e-5) and
+               np.abs(before[o.name][1] - arr(o.data.vertices, "co", 3)).max() < 1e-5 for o in [cube] + links)
+    check(same, "Linked: transforms and mesh unchanged by the round trip")
+    # World-space size: copy 2 is twice the cube.
+    world = lambda o: np.array([o.matrix_world @ v.co for v in o.data.vertices])
+    check(abs(np.ptp(world(links[1])[:, 0]) / np.ptp(world(cube)[:, 0]) - 2.0) < 1e-3, "Linked: the scaled copy is twice as wide")
+    print("linked locations:", [tuple(np.round(l, 3)) for l in loc])
+
+
 def main():
     check(bridge.prefs() is not None, "add-on enabled with its preferences")
     # No real SculptForge here: never start one.
     exchange.find_sculptforge = lambda root, override="": ""
+    if LINKED_ONLY:
+        test_linked_duplicates()
+        print("%d failure(s)" % len(failures))
+        sys.exit(1 if failures else 0)
     names = build_scene()
     before = {n: snapshot(bpy.data.objects[n]) for n in names}
 
@@ -688,6 +808,7 @@ def main():
             err = max(np.abs(w[2] - g[2]).max() for w, g in zip(want, got))
             check(err < 1e-5, "shape keys round trip: points within 1e-5 (%.3g)" % err)
 
+    test_linked_duplicates()
     test_multires()
     test_splats()
     test_classic_keys()

@@ -822,8 +822,9 @@ private:
     // where it is built (proxyClusters_).
     void cull(const MeshSlot& s, const CullView& view, bool proxy = false);
     // The coarse-level cull: every visible cluster in full (drawClusters_) if that fits `budget`, else at one level
-    // (coarseClusters_, coarseLevel_), the finest that fits.
-    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget);
+    // (coarseClusters_, coarseLevel_), the finest that fits; never a level a visible cluster lacks (render/Clusters.h
+    // coarsePickLevel): then in full, or with `proxy` as cull's motion proxy.
+    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget, bool proxy);
     std::vector<uint32_t> coarseClusters_;
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;

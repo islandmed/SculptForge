@@ -87,7 +87,7 @@ const LengthUnit& App::lengthUnit() const {
 
 std::string App::drawSizeLabel(bool world) const {
     std::string s = radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px";
-    if (world && cursorWorldPerPx_ > 0.0f) s += "  " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
+    if (world && cursorWorldPerPx_ > 0.0f) s += ", " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
     return s;
 }
 
@@ -114,6 +114,16 @@ void App::drawSizeSlider(const char* id, const char* helpPath, const char* help,
         sizeSliderRingUntil_ = ImGui::GetTime() + 0.5;
     }
     ui::HelpTextKey(*this, "Size", "ui.size_popup", help, helpPath);
+    if (cursorWorldPerPx_ > 0.0f && !ImGui::GetIO().KeyCtrl && !ImGui::IsItemActive() &&
+        ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_NoSharedDelay)) { // what the mm is (also when the shelf is too tight to print it)
+        char px[32];
+        std::snprintf(px, sizeof px, radiusPx_ < 10.0f ? "%.1f px" : "%.0f px", double(radiusPx_));
+        char tip[320];
+        std::snprintf(tip, sizeof tip, tr("%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom)."),
+                      px, sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit()).c_str());
+        const std::string chord = actions().shortcutText("ui.size_popup");
+        ui::TooltipReplace((chord.empty() ? std::string(tr("Size")) : std::string(tr("Size")) + " (" + chord + ")") + "\n" + tip);
+    }
 }
 
 void App::drawFalloffPreviewRing(ImDrawList* dl, ImVec2 c, float radius, float alpha) {

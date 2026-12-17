@@ -230,7 +230,9 @@ void App::drawWhatsNew() {
         }
         shown *= 1.0f - easeInOut(c);
     }
-    if (supportCard_) { // the membership card (Try it) is on top; this one waits behind it, closing
+    // The membership card (Try it) or the Welcome back card is on top; this one waits behind it, closing (opening it
+    // here would close the Welcome back card, unanswered).
+    if (supportCard_ || recoveryCardShowing()) {
         pop.lastDrawnFrame = -1;
         return;
     }

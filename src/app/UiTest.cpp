@@ -475,6 +475,7 @@
 //   app_foreground           as the app coming back to the front (a store build's decision point)
 //   restore_autosave         opens the autosave file, to see what it holds
 //   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
+//   recovery_folder DIR      as a start whose settings folder is DIR (a test run's own is empty): its crash autosave is offered
 //   safe_area L T R B [GL GR] window px the system covers (camera cut-out, bars, gesture area; GL GR: Android's Back-swipe margins); `safe_area off` clears them
 //   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
 //   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
@@ -548,6 +549,7 @@
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 
+#include "core/Project.h"
 #include "core/BrushLibrary.h"
 #include "core/CloseHoles.h"
 #include "core/FaceGroups.h"
@@ -882,6 +884,23 @@ double Demo::query(const std::string& name, bool& known) const {
         const size_t i = size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4;
         // (rows as saved: top first)
         return 0.2126 * lastShot_[i] + 0.7152 * lastShot_[i + 1] + 0.0722 * lastShot_[i + 2];
+    }
+    if (name.rfind("dark@", 0) == 0) { // dark@X0,Y0,X1,Y1,L: pixels of the last shot in that window-fraction box with brightness under L
+        float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f, below = 0.0f;
+        if (std::sscanf(name.c_str() + 5, "%f,%f,%f,%f,%f", &x0, &y0, &x1, &y1, &below) != 5) {
+            known = false;
+            return 0.0;
+        }
+        if (lastShot_.empty()) return -1.0;
+        const int ax = std::clamp(int(std::min(x0, x1) * float(lastShotW_)), 0, lastShotW_ - 1), bx = std::clamp(int(std::max(x0, x1) * float(lastShotW_)), 0, lastShotW_ - 1);
+        const int ay = std::clamp(int(std::min(y0, y1) * float(lastShotH_)), 0, lastShotH_ - 1), by = std::clamp(int(std::max(y0, y1) * float(lastShotH_)), 0, lastShotH_ - 1);
+        size_t count = 0;
+        for (int y = ay; y <= by; ++y)
+            for (int x = ax; x <= bx; ++x) {
+                const size_t i = size_t(y) * size_t(lastShotW_) * 4 + size_t(x) * 4; // (rows as saved: top first)
+                count += 0.2126 * lastShot_[i] + 0.7152 * lastShot_[i + 1] + 0.0722 * lastShot_[i + 2] < double(below);
+            }
+        return double(count);
     }
     if (name.rfind("darkest_x@", 0) == 0) { // darkest_x@Y,X0,X1: the window fraction X of the darkest pixel of row Y between X0 and X1
         float fy = 0.0f, x0 = 0.0f, x1 = 0.0f;
@@ -2152,6 +2171,9 @@ double Demo::query(const std::string& name, bool& known) const {
         const AiProvenance& ai = app_.doc_.activePartInfo().ai;
         return ai.empty() ? 0.0 : ai.role == AiProvenance::kSculptingBase ? 2.0 : ai.role == AiProvenance::kReference ? 3.0 : 1.0;
     }
+    if (name == "start_bar") return app_.startBarShown_ ? (app_.startKeysOffer_ ? 2.0 : 1.0) : 0.0; // the first start's bar: 0 none, 1 the question, 2 the keys offer
+    if (name == "start_experience") return double(app_.uiPrefs_.startExperience);                    // -1 not asked, 0 new, 1 has sculpted before
+    if (name == "start_settling") return app_.startSettling() ? 1.0 : 0.0;
     // The first-load boxes drawn this frame (FirstLoad.h, PanelFirstLoad.cpp): the welcome and the notes along the bottom.
     if (name.rfind("first_load_", 0) == 0) {
         const int frame = ImGui::GetFrameCount();
@@ -3350,7 +3372,7 @@ enum class StepVerb { None,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
-    GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
+    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
@@ -3440,6 +3462,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"input_style", StepVerb::InputStyle},
         {"set_nav_drag", StepVerb::SetNavDrag},
         {"restart", StepVerb::Restart},
+        {"recovery_folder", StepVerb::RecoveryFolder},
         {"generator_stub", StepVerb::GeneratorStub},
         {"env", StepVerb::Env},
         {"run", StepVerb::Run},
@@ -5377,7 +5400,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     case StepVerb::Crashed: { // crashed: a real autosave of this scene, left by a crash and not yet restored
         run([this] {
-            app_.runCommand("save_project", {{"path", app_.prefDir_ + "autosave.sfproj"}});
+            std::string err;
+            saveProject(app_.prefDir_ + "autosave.sfproj", app_.doc_, err, /*autosave*/ true);
             app_.runCommand("new_sphere", {{"subdivisions", 2.0}});
             app_.offerRestore_ = app_.recoveryHeld_ = true;
         });
@@ -5475,6 +5499,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.restartPrefsForTest(from);
             app_.tierCardFromDisk();
         });
+        break;
+    }
+    case StepVerb::RecoveryFolder: { // recovery_folder DIR: DIR is the settings folder, checked for a crash's autosave as at a start
+        if (!need(1)) return false;
+        run([this, dir = w[1] + "/"] {
+            app_.prefDir_ = dir;
+            setProjectAutosaveFolder(dir);
+            app_.findRecovery();
+        });
+        wait(0.6f);
         break;
     }
     case StepVerb::GeneratorStub: {

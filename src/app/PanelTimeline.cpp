@@ -470,13 +470,13 @@ void App::drawTimelineUi() {
                                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                                         ImGuiWindowFlags_NoNav)) {
             ui::KeepUnderFloatingWindows(); // a floating window (the User Guide) is over the tab, never the tab over its header
-            const std::string label = std::string(ICON_LC_HISTORY " Timeline  ") + std::to_string(t->cursor()) + "/" +
+            const std::string label = std::string(ICON_LC_HISTORY " ") + tr("History") + "  " + std::to_string(t->cursor()) + "/" +
                                       std::to_string(t->path().size() - 1);
             if (ImGui::SmallButton(label.c_str())) {
                 s.visible = true;
                 savePrefs(s, configDir_, uiConfigDeterministic_);
             }
-            ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip.", "Edit");
+            ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip: every step you made, to go back to any of them.", "Edit");
             timelineStripY_ = ImGui::GetWindowPos().y;
             timelineStripH_ = ImGui::GetWindowSize().y;
             timelineBandX0_ = ImGui::GetWindowPos().x, timelineBandX1_ = timelineBandX0_ + ImGui::GetWindowSize().x;
@@ -526,7 +526,13 @@ void App::drawTimelineUi() {
         const float padX = 6 * sc, rowY = wp.y + padY + float(lanes) * (laneH + laneGap), mid = rowY + trackH * 0.5f;
         const float right = wp.x + ImGui::GetWindowWidth() - padX;
         ImGui::SetCursorScreenPos(ImVec2(wp.x + padX, std::floor(mid - ImGui::GetTextLineHeight() * 0.5f)));
-        ImGui::Text("%s %zu/%zu", ICON_LC_HISTORY, t->cursor(), n - 1);
+        // A word, not only a clock (first-session finding); a strip too narrow for the word and one button (a 360 dp phone between
+        // its shelves) keeps the clock and the count.
+        char countBuf[48];
+        std::snprintf(countBuf, sizeof countBuf, "%s %s %zu/%zu", ICON_LC_HISTORY, tr("History"), t->cursor(), n - 1);
+        if (ImGui::CalcTextSize(countBuf).x + 10 * sc + trackH + 24 * sc > right - (wp.x + padX))
+            std::snprintf(countBuf, sizeof countBuf, "%s %zu/%zu", ICON_LC_HISTORY, t->cursor(), n - 1);
+        ImGui::TextUnformatted(countBuf);
         timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         if (ImGui::IsItemHovered()) {
             std::string tip = std::string(tr("Sculpt Timeline")) + "\n";
@@ -623,7 +629,7 @@ void App::drawTimelineUi() {
             timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         };
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(ICON_LC_HISTORY);
+        ImGui::TextUnformatted((std::string(ICON_LC_HISTORY " ") + tr("History")).c_str());
         timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         {
             char stepText[64];
