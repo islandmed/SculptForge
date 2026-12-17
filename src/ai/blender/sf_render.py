@@ -102,14 +102,14 @@ def preset_lights(preset, radius):
     (kind, direction the light comes from, energy (W for area lights, strength for the sun), size factor, colour).
     Pure data, so a plain Python can test it."""
     if preset == "rim":
-        return [("AREA", (-0.9, 0.5, -1.0), 1500.0, 1.2, (1.0, 1.0, 1.0)),
-                ("AREA", (0.9, 0.4, -1.0), 1200.0, 1.2, (0.85, 0.92, 1.0)),
-                ("AREA", (0.0, 0.1, 1.0), 8.0, 2.0, (1.0, 0.95, 0.9))]
+        return [("AREA", (-0.9, 0.5, -1.0), 1000.0, 1.2, (1.0, 1.0, 1.0)),
+                ("AREA", (0.9, 0.4, -1.0), 800.0, 1.2, (0.85, 0.92, 1.0)),
+                ("AREA", (0.0, 0.1, 1.0), 45.0, 2.0, (1.0, 1.0, 1.0))]
     if preset == "outdoor":
-        return [("SUN", (-0.5, 0.8, 0.6), 4.0, 0.0, (1.0, 0.96, 0.88))]
-    return [("AREA", (-0.8, 0.9, 1.0), 600.0, 1.6, (1.0, 0.97, 0.92)),
-            ("AREA", (1.0, 0.1, 0.8), 220.0, 1.6, (0.9, 0.94, 1.0)),
-            ("AREA", (0.3, 0.8, -1.0), 400.0, 1.2, (1.0, 1.0, 1.0))]
+        return [("SUN", (-0.5, 0.8, 0.6), 3.0, 0.0, (1.0, 0.96, 0.88))]
+    return [("AREA", (-0.8, 0.9, 1.0), 190.0, 1.6, (1.0, 0.98, 0.95)),
+            ("AREA", (1.0, 0.1, 0.8), 55.0, 1.6, (0.95, 0.97, 1.0)),
+            ("AREA", (0.3, 0.8, -1.0), 120.0, 1.2, (1.0, 1.0, 1.0))]
 
 
 def world_for(preset):
@@ -117,8 +117,8 @@ def world_for(preset):
     if preset == "rim":
         return (0.01, 0.01, 0.012), 1.0, False
     if preset == "outdoor":
-        return (0.5, 0.6, 0.8), 1.0, True
-    return (0.62, 0.62, 0.64), 0.6, False
+        return (0.5, 0.6, 0.8), 0.5, True
+    return (0.62, 0.62, 0.62), 0.25, False
 
 
 COLOR_NAMES = ("displayColor", "Col", "Color", "color")
