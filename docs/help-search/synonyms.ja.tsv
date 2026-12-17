@@ -1,0 +1,151 @@
+# Help search: what a first-time sculptor types, and where it leads (read by src/core/HelpSearch.h).
+# Columns (TAB): phrases separated by " | "  <TAB>  targets separated by spaces (action:ID or guide:FILE#anchor).
+# Every word of a phrase has to be in what they type; "smooth" also matches "smoother". Plain words only: never another
+# program's feature names (docs/legal/trademarks.md). The first target of a row is its best answer.
+@stop	の に を は が で と も へ や から まで より か ね よ って わたし 自分 これ それ あれ ここ そこ この その あの どう どうやって どこ なに なぜ 方法 やり方 仕方 たい したい する して できる できますか ください お願い ある ない いる なる ます です こと もの ため
+# --- Undo, save, files ---
+元に戻す | やり直す | 取り消す | 一つ戻る | さっきのを取り消す | 間違えた | 失敗した | アンドゥ	action:edit.undo guide:sculpting.md#your-first-stroke
+やり直し | 進む | 元に戻すを取り消す | やっぱり戻す | 一つ進む | リドゥ	action:edit.redo
+保存 | データを保存 | 作品を保存 | モデルを保存 | セーブ | 消えないように保存 | 上書き保存	action:file.save action:file.save_as guide:projects.md#save-a-project
+名前を付けて保存 | 別名で保存 | コピーを保存 | ファイル名を変える | 別ファイルとして保存 | 複製して保存	action:file.save_as guide:projects.md#save-a-project
+開く | ファイルを開く | プロジェクトを開く | モデルを読み込む | 続きから開く | インポート | データを読み込む	action:file.open guide:projects.md#open-a-project-or-model
+新規作成 | 最初からやり直す | 新しいモデル | 全部消す | 真っ白にする | 新しく作る | リセットして始める	action:file.new_sphere action:file.new_plane
+頭から作る | 顔から作る | 人の頭 | 胸像 | ベースモデル | 体から作る | キャラの素体 | 素体を使う	action:file.new_starter guide:projects.md#start-from-a-starter-mesh
+自動保存 | オートセーブ | 落ちた | フリーズした | 復元する | データが消えた | クラッシュから復旧 | 強制終了	guide:projects.md#autosave-and-crash-recovery
+スナップショット | バックアップ | 途中経過を残す | チェックポイント | バージョンを保存 | 保険をかけておく	guide:projects.md#snapshots
+終了 | アプリを閉じる | やめる | 終わる | ソフトを閉じる	action:file.quit
+# --- Export and print ---
+書き出し | エクスポート | モデルを出力 | 人に送る | 共有する | objで保存 | 別形式で保存	action:file.export guide:exporting.md#export-a-model
+3Dプリント用に書き出す | 3Dプリンター | 印刷用データ | stl出力 | スライサー用 | 造形用に出力 | プリントできるようにする	action:file.export_stl guide:exporting.md#3d-printing
+ゲーム用に書き出す | ゲームエンジン用 | glb出力 | gltf形式 | ゲーム用モデル | ゲーム向けローポリ | ゲームに使う	action:file.export_glb guide:exporting.md#lod-chains-for-games
+obj書き出し | objファイル | obj形式で保存 | objエクスポート | obj出力	action:file.export_obj
+fbx書き出し | fbxファイル | fbx形式で保存 | アニメーション用ファイル | fbx出力	action:file.export_fbx_plain
+blenderに送る | ブレンダーに送る | ブレンダーで開く | blenderで使う | ブレンダー連携	action:file.send_blender guide:blender.md
+写真を撮る | スクショ | スクリーンショット | 画像として保存 | レンダリング | きれいな画像を作る | 完成画像を書き出す | モデルを撮影	action:render.still guide:first-sculpt.md#12-shade-it-and-save-a-render
+ターンテーブル | 回転動画 | くるくる回る動画 | 動画を作る | モデルのアニメーション | 360度動画	action:render.still_turntable
+# --- Camera and view ---
+視点を回す | カメラを回転 | ぐるっと見る | 裏側を見る | 角度を変える | 視点移動 | モデルを回して見る	guide:navigation.md#mouse-and-pen
+ズーム | 拡大 | 近づく | 寄る | アップにする | 大きく表示 | 近くで見る	action:view.zoom_in guide:navigation.md#how-the-camera-works
+ズームアウト | 縮小 | 離れる | 引く | 遠くから見る | 小さく表示 | 全体を見る	action:view.zoom_out
+画面を動かす | 視点をずらす | 平行移動 | パン | キャンバスを動かす | 横にスライド	guide:navigation.md#mouse-and-pen
+モデルが消えた | モデルが見つからない | どこいった | 画面に何もない | 真っ白になった | 表示されない | 見えなくなった | モデルを見失った	action:view.frame action:view.reset guide:navigation.md#framing
+見えない | 遠すぎる | 小さすぎて見えない | 画面の外に出た | 映っていない | 見えにくい | 豆粒みたい	action:view.frame action:view.reset guide:troubleshooting.md
+画面に収める | 真ん中に戻す | 全体を表示 | モデルを中央に | フォーカス | 全体を見る | モデルを探す	action:view.frame guide:navigation.md#framing
+視点をリセット | カメラを元に戻す | 初期視点 | 画面が傾いた | 視点がおかしい | まっすぐ直す | 通常の視点に戻す	action:view.reset action:view.front
+正面から見る | 正面ビュー | 前から見る | フロントビュー | 正面表示	action:view.front
+後ろから見る | 背面ビュー | 裏側から見る | 後ろ向き | バックビュー	action:view.back
+横から見る | 側面ビュー | 左から見る | 右から見る | サイドビュー | 横顔を見る	action:view.right action:view.left
+上から見る | 上面ビュー | 真上から見る | 見下ろす | トップビュー	action:view.top
+下から見る | 底面ビュー | 真下から見る | 見上げる | 裏から見る	action:view.bottom
+斜めから見る | 斜め前 | いい角度 | パース付きで見る | クォータービュー	action:view.three_quarter
+視点を保存 | カメラ位置を記憶 | この角度を保存 | 視点ブックマーク | アングルを登録	action:view.save_view guide:navigation.md#saved-views
+ワイヤーフレーム | 網目を見る | ポリゴンを表示 | メッシュの線を見る | 三角形を表示 | 辺を表示 | 面の流れを見る	action:view.wireframe
+透かして見る | 半透明にする | X線表示 | 中を見る | 後ろを透かす | ゴースト表示 | 透過表示	action:view.xray
+シルエット | 輪郭だけ見る | 影絵表示 | 形だけ確認 | 黒塗り表示 | アウトライン確認	action:view.silhouette guide:navigation.md#silhouette-view
+画面分割 | 二画面 | 正面と横を同時に見る | 見比べる | 複数視点 | ビューを分ける	action:view.split guide:navigation.md#split-view
+全画面表示 | フルスクリーン | メニューを隠す | 画面を広く使う | パネルを非表示 | ツールバーを消す | すっきり表示	action:view.clean action:view.fullscreen
+床を表示 | グリッド | 地面の線 | 床を消す | 方眼を表示 | 基準の床	action:view.floor_grid
+背景 | 背景色を変える | 背景を白くする | 背景のグラデーション | 後ろの色を変える | 背景変更	action:view.background_flat action:view.background_gradient
+パース | 遠近感 | 平行投影 | 歪みをなくす | レンズ設定 | 視野角 | パースを切る | カメラの焦点距離	action:view.ortho guide:navigation.md#lens
+# --- Brushes and strokes ---
+動かす | 引っ張る | 押し込む | つまんで動かす | 形を変える | ドラッグで変形 | 表面を動かす | つかむ	action:brush.move guide:sculpting.md#built-in-brushes
+滑らかにする | スムーズ | ぼかす | ならす | デコボコを直す | ツルツルにする | 表面をきれいにする | 磨く | ボコボコを消す | 柔らかくする	action:brush.smooth guide:sculpting.md#built-in-brushes
+もっと滑らかに | つるつるにしたい | ボコボコすぎる | ガタガタを直す | 表面が荒い | なめらかに仕上げる	action:brush.smooth action:geometry.smt
+粘土を盛る | クレイ | 盛り上げる | 肉付けする | 厚みを足す | ボリュームを増やす | 粘土を足す | ふくらませる	action:brush.clay action:brush.clayblock
+膨らませる | ぷっくりさせる | 風船みたいに膨らむ | 太らせる | 丸みをつける | インフレート | ふっくらさせる	action:brush.inflate
+線を彫る | 溝を作る | シワを描く | 折り目をつける | 筋を入れる | 引っかく | クリース | くっきり線を引く	action:brush.crease action:brush.sharpcrease
+つまむ | 角を立てる | シャープにする | エッジを鋭くする | くっきりさせる | ピンチ | 縁をとがらせる	action:brush.pinch
+平らにする | フラット | 平面を作る | たいらに削る | まっすぐにする | 面を揃える | 平坦にする	action:brush.flatten
+掘る | 削る | へこませる | くぼみを作る | 深く彫る | えぐる | 凹ませる	action:draw.lower action:brush.clay
+盛り上げる | 突き出させる | 出っ張りを作る | 浮かび上がらせる | 盛る | ふくらみを作る | 引き上げる	action:draw.raise
+ブラシを小さく | ブラシが大きすぎる | 細くする | サイズを下げる | 細かいブラシ | ペン先を細く | ブラシ縮小	action:brush.size_down
+ブラシを大きく | ブラシが小さすぎる | 太くする | サイズを上げる | 広いブラシ | ペン先を太く | ブラシ拡大	action:brush.size_up
+ブラシサイズ | ブラシの大きさ | 太さを変える | ブラシの半径 | サイズ変更	action:brush.size_up action:brush.size_down guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+ブラシの強さ | 強くする | 弱くする | 効きすぎる | 効きが弱い | 優しく塗る | 強度を変える | タッチを軽くする	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+ブラシのぼかし | 硬さ | 輪郭を柔らかく | 輪郭をくっきり | フォールオフ | ブラシの境界 | 柔らかさ	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+筆圧 | ペンタブ | 液タブ | スタイラスペン | ペンが効かない | タブレットが反応しない | 筆圧感知 | ペン設定	guide:troubleshooting.md#pen-tablets
+ブラシを選ぶ | ブラシ一覧 | 別のブラシに変える | どんなブラシがある | ブラシ切り替え | ブラシの種類	action:ui.picker.brush guide:sculpting.md#pick-a-brush
+ブラシ設定 | ブラシをリセット | ブラシの動きがおかしい | 初期設定に戻す | ブラシを元に戻す | ブラシが変	action:brush.reset_settings
+ストロークの種類 | 点線 | スプレー | ドット | ドラッグして配置 | 描き方を変える | スタンプ描き	action:ui.picker.stroke
+スタンプ | アルファ | 模様をつける | 肌の質感 | 毛穴 | ノイズブラシ | テクスチャブラシ | 柄を貼る	action:ui.picker.alpha
+手ぶれ補正 | 線がガタガタ | まっすぐ引きたい | ぶれないようにする | 滑らかな線 | 線が震える | ストローク補正	action:stroke.lazy
+# --- Symmetry ---
+左右対称 | シンメトリー | ミラー | 両側を同じにする | 左右同時に彫る | 反対側にも反映 | 対称モード	action:transform.symmetry_x guide:sculpting.md
+左右を揃える | 対称を直す | 左右がずれた | 片側を反対にコピー | 左右対称に戻す | ミラー結合 | 左右同じ形にする	action:geometry.mirror_weld
+左右対称をオフ | シンメトリー解除 | 片側だけ彫る | 両側動いてしまう | 対称を切る | 左右別々に作る	action:transform.symmetry_x
+放射対称 | ぐるっと一周同じに彫る | 花びらみたいに増やす | 円形に複製 | 回転対称 | 放射状に描く	action:transform.symmetry_radial
+# --- Mask, hide ---
+マスク | 保護する | 動かないようにする | 固定する | 触らない範囲を決める | ブラシが当たらないように | 範囲をロック	action:mask.brush guide:masking.md#how-masks-work
+マスクを塗る | マスクブラシ | 保護範囲を描く | 塗って保護する | ブラシでマスク	action:mask.brush guide:masking.md#paint-a-mask
+四角でマスク | 投げ縄でマスク | 囲んでマスク | 形で範囲保護 | 一気にマスクする	action:mask.lasso action:mask.rect guide:masking.md#mask-with-a-lasso-rectangle-or-circle
+マスクを消す | マスク解除 | マスクをクリア | 黒いのを消したい | マスクが取れない | 彫れなくなった | 保護を解除	action:mask.clear
+マスク反転 | 保護範囲を逆にする | 反対側をマスク | マスクを入れ替える | 選択を反転	action:mask.invert
+隠す | 非表示にする | 一時的に消す | 邪魔なパーツを隠す | 見えなくする | パーツを隠す	action:visibility.hide_group guide:face-groups.md#hide-and-show-parts
+全部表示 | 再表示 | 隠したのを戻す | パーツが消えた | 非表示を解除 | すべて表示する | 見えなくなったパーツを戻す	action:visibility.show_all
+これだけ表示 | 単独表示 | ソロモード | 一つのパーツに集中 | 他を隠す | 選択したものだけ見る	action:visibility.isolate_group action:part.solo
+隠した部分を削除 | 非表示を消す | 見えない部分を削除 | 非表示パーツを切り捨てる | 隠れた所を消去	action:visibility.delete_hidden
+# --- Cut, split, booleans ---
+穴を開ける | くり抜く | 貫通させる | 穴を掘る | 窓を開ける | 穴あけ	action:cut.circle action:cut.rect guide:cut.md#pick-a-shape
+切る | スライス | 切り落とす | カット | 切り取る | ナイフで切る | パーツを削ぎ落とす | まっすぐ切る	action:cut.line action:cut.lasso guide:cut.md
+分割する | 切り離す | パーツを分ける | 二つに分ける | バラバラにする | 分離する | 別パーツにする	action:part.split_masked action:part.split_unmasked action:part.split_hidden guide:parts.md
+結合する | 合体させる | 一つにまとめる | くっつける | パーツを統合 | マージ | 形を合わせる	action:part.make_boolean_mesh guide:parts.md
+ブーリアン | 形でくり抜く | 引き算する | 重なった部分を削る | 型抜き | 差分 | 形を切り抜く	action:part.make_boolean_mesh
+複製 | コピー | もう一つ作る | コピペ | パーツを増やす | 同じものをコピー | クローン	action:part.duplicate
+図形を追加 | 球を追加 | 四角を追加 | パーツを増やす | プリミティブ | 円柱を出す | 新しい形を足す | オブジェクト追加	action:ui.my_panel guide:parts.md#add-a-part
+パーツ一覧 | オブジェクト一覧 | 部品リスト | アウトライナー | シーン一覧 | パーツ管理 | 全パーツを見る	guide:parts.md#the-parts-list
+厚みをつける | 分厚くする | ペラペラを厚くする | 中を空洞にする | シェル化 | ソリッド化 | 壁の厚さ	action:part.solidify action:part.extract
+# --- Detail, mesh ---
+細かく彫りたい | カクカクする | ガタガタになる | 解像度が足りない | 細部が作れない | ポリゴンが粗い | 滑らかにならない | ディテールを増やす	action:geometry.divide guide:subdivision-levels.md
+細分化 | サブディバイド | ポリゴンを増やす | メッシュを細かくする | 解像度を上げる | 分割レベルを上げる | 面を増やす	action:geometry.divide guide:geometry.md#subdivide
+レベルを下げる | ポリゴンを減らす表示 | 粗く戻す | 低い分割レベル | 前の解像度に戻る	action:geometry.lower_res guide:subdivision-levels.md#stepping-between-levels
+レベルを上げる | 高い解像度に戻す | 次の分割レベル | 細かい表示に戻す | 上のレベルへ	action:geometry.higher_res
+リメッシュ | ボクセルリメッシュ | 網目を整える | 伸びたポリゴンを直す | メッシュを作り直す | ポリゴンを均一にする | 形をきれいに繋げる | メッシュ修復	action:geometry.remesh guide:geometry.md#voxel-remesh
+クイックリメッシュ | 素早くリメッシュ | 簡単にメッシュ整理 | 高速リメッシュ | 手早く網目を直す	action:geometry.quick_remesh guide:geometry.md#quick-remesh
+リトポ | リトポロジー | 四角ポリゴンにする | きれいなトポロジー | アニメーション用メッシュ | クワッドリメッシュ | 線の流れを整える	action:geometry.qremesh guide:retopology.md
+ダイナミックトポロジー | 彫った場所だけ細かく | 自動で細分化 | ダイナトポ | 描きながら解像度を上げる | 必要な所だけ細かく	action:draw.dynamic guide:dynamic-topology.md
+穴をふさぐ | 穴埋め | 隙間を閉じる | メッシュの穴を直す | フタをする | 水密にする | 穴を埋める	action:geometry.close_holes guide:geometry.md#fill-holes
+エラーを探す | メッシュチェック | 壊れたメッシュを直す | 修復する | 3Dプリント前チェック | 非多様体 | 問題を見つける	action:geometry.mesh_check guide:geometry.md#find-problems
+ポリゴンを減らす | 軽量化 | デシメート | ローポリにする | モデルが重すぎる | データを軽くする | 簡略化 | 最適化	action:cmd.decimate guide:geometry.md#decimate
+重い | カクつく | 動作が遅い | ラグい | 固まる | 軽くしたい | パフォーマンス改善 | 処理が遅い	guide:troubleshooting.md#the-viewport-is-slow guide:performance.md
+フェイスグループ | 色分けグループ | 部位ごとに分ける | 領域分け | 面のグループ | エリア分け	guide:face-groups.md#create-face-groups
+# --- Paint, colour, materials ---
+色を塗る | ペイント | 着色 | 塗装する | モデルに色をつける | カラーリング | 絵の具みたいに塗る	action:draw.paint guide:vertex-paint.md#paint-with-the-paint-brush
+色を選ぶ | カラーピッカー | 色を変える | パレット | 好きな色にする | 色見本	action:color.pick guide:vertex-paint.md#choose-a-colour
+スポイト | モデルから色を取る | 同じ色を拾う | 色をコピーする | 色を吸う	action:color.eyedropper
+塗りつぶす | 全体に色を塗る | 一色で塗る | まとめて着色 | 全部同じ色にする	action:color.fill guide:vertex-paint.md#fill-cavity-paint-and-clear
+グラデーション | 色をぼかす | 色を混ぜる | じわっと色を変える | ぼかし塗り	action:paint.line_gradient guide:vertex-paint.md#line-gradient
+ペイントレイヤー | 色塗りレイヤー | 塗りを分ける | 後から色を直す | 塗装レイヤー	guide:vertex-paint.md#paint-layers
+質感を変える | マテリアル | ツヤツヤにする | 金属っぽくする | 光沢 | プラスチック質感 | 肌っぽくする | ライティング | 光の当たり方 | 見た目を変える	action:ui.picker.material guide:pbr-painting.md
+テクスチャ | UV展開 | 展開図を作る | 画像を貼る | UVマップ | テクスチャ用に開く | 平らに開く	action:uv.unwrap guide:uv-editor.md#unwrapping
+ベイク | ノーマルマップ | 焼き込み | 細かい凹凸を転写 | ローポリに詳細を写す | テクスチャを焼く | ディスプレイスメント | AOマップ	guide:baking.md
+# --- Layers, morph, pose ---
+レイヤー | スカルプトレイヤー | 後から調整する | 差分を作る | バリエーションを試す | モーフ | 元を壊さず編集	guide:layers.md#how-layers-work
+ポーズをつける | 腕を曲げる | 足を動かす | 姿勢を変える | 関節を曲げる | ボーン | 骨格を入れる | リグ	guide:mannequins.md action:part.figure_pose
+パーツを動かす | 回転させる | 拡大縮小 | 大きさを変える | ギズモ | 矢印で移動 | 位置を変える | モデル全体を大きくする | トランスフォーム	action:tool.gizmo_all guide:gizmo.md
+原点に戻す | 真ん中に置く | 中央に揃える | 床に置く | 地面につける | 接地させる	action:transform.reset_local_axes guide:gizmo.md
+下絵 | 資料画像 | リファレンス画像 | 後ろに写真を置く | 見本を表示 | 写真をなぞる | 背景に画像を置く	guide:reference-images.md
+写真から3D | 画像からモデルを作る | AIで生成 | 文字から3D | テキストからモデル作成 | 自動生成	action:ui.generate3d guide:generate-3d.md
+3Dスキャン | フォトグラメトリ | スマホでスキャン | 顔をスキャン | 写真から取り込む | カメラで読み取る	guide:phone-capture.md
+# --- Help, interface, preferences ---
+ヘルプ | 使い方 | チュートリアル | 初心者ガイド | まず何をする | はじめて | マニュアル | 操作方法を教えて | 基本操作	action:help.first_sculpt action:help.guide guide:first-sculpt.md
+クイックツアー | 画面案内 | ボタンはどこ | 何がどこにある | 機能を案内して | 画面の見方	action:help.quick_tour
+ショートカット | キーボード操作 | ショートカット一覧 | どのキーを押す | ホットキー | 操作キー一覧	action:help.controls guide:shortcuts.md
+ショートカット変更 | キー割り当てを変える | 自分のキー設定 | キー配置を変更 | 操作スタイルを変える | クラシック操作	guide:shortcuts.md#changing-shortcuts
+環境設定 | 設定 | オプション | カスタマイズ | 設定を変える | 初期設定	action:ui.palette.preferences
+ボタンを大きく | 文字が小さい | 画面が見づらい | UIサイズを変える | メニューを大きく | 字が読めない | タッチしやすい大きさ	action:ui.menu_size guide:interface.md
+言語変更 | 日本語にする | 英語から日本語 | 表示言語を変える | 翻訳 | 言葉を変える | 多言語設定	guide:interface.md
+ダークモード | ライトモード | テーマ変更 | 画面の色を変える | 白背景にする | 黒背景にする | UIの見た目を変える	guide:interface.md#looks-and-layouts
+レイアウト | パネルが消えた | ツールバーがなくなった | メニューを戻す | パネルを動かす | 画面配置をリセット | ウィンドウを並べる	guide:interface.md#the-regions-at-a-glance
+アップデート | 更新 | 最新バージョン | 更新を確認 | バージョンアップ	action:help.check_updates
+新機能 | 更新内容 | リリースノート | 何が変わった | 変更点	action:help.whats_new
+バグ | 不具合 | エラーが出る | 動かない | 落ちた | バグ報告 | お問い合わせ | サポート | フィードバック	action:help.report guide:troubleshooting.md
+コマンド検索 | ツールを探す | 機能検索 | コマンドパレット | あの機能どこ | 全部から検索	action:ui.command_palette
+コンソール | スクリプト | マクロ | 自動化 | 作業を記録する | 同じ操作を繰り返す | pythonで操作	action:ui.console guide:scripting.md
+タイムライン | 作業履歴 | さっき何をした | 工程を見返す | 制作過程を再生 | タイムラプス録画 | 履歴を見る	guide:timeline.md
+ライブラリ | 素材一覧 | アセット | 自分のファイルを見る | ブラシライブラリ | 素材を探す	action:ui.library
+ブラシ追加 | ブラシをダウンロード | ブラシパック | カスタムブラシ | 自分でブラシを作る | ブラシをインストール | ブラシギャラリー | ブラシを共有	action:ui.brush_gallery guide:brush-lab.md
+散らす | たくさん並べる | ウロコをつける | 毛を生やす | 草を生やす | スタッズを並べる | 小石を撒く | 表面に敷き詰める	guide:scatter.md
+服を作る | 衣装 | 布 | 生地 | 縫い合わせる | シワを垂らす | マント | スカーフ | ドレス	guide:garments.md
+チューブ | パイプ | コード | 紐 | 角を作る | しっぽ | 触手 | 髪の房 | ロープ | 枝を作る	guide:tube.md
+表情を作る | 笑顔にする | 顔の表情 | 目や口を動かす | 眉を動かす | ブレンドシェイプ | 表情差分	guide:facial-shapes.md
+ガウシアンスプラット | スプラット | スキャンからスプラット | 3DGS | ガウススプラッティング	guide:splats.md

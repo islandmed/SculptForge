@@ -1,0 +1,151 @@
+# Help search: what a first-time sculptor types, and where it leads (read by src/core/HelpSearch.h).
+# Columns (TAB): phrases separated by " | "  <TAB>  targets separated by spaces (action:ID or guide:FILE#anchor).
+# Every word of a phrase has to be in what they type; "smooth" also matches "smoother". Plain words only: never another
+# program's feature names (docs/legal/trademarks.md). The first target of a row is its best answer.
+@stop	어떻게 어디 어디서 어디에 무엇 뭐 뭘 왜 언제 누가 나 내 내가 나의 저 제 제가 우리 이 이거 이것 그 그거 그것 저거 저것 여기 거기 좀 제발 그냥 너무 아주 매우 더 덜 다시 지금 하고 싶어요 싶어 해요 하나요 하는 방법 법 수 있어요 있나요 없어요 것 거
+# --- Undo, save, files ---
+실행 취소 | 되돌리기 | 이전으로 | 한 단계 뒤로 | 방금 거 취소 | 실수 | 잘못했어요 | 망했어요 | 원래대로	action:edit.undo guide:sculpting.md#your-first-stroke
+다시 실행 | 앞으로 가기 | 취소한 거 복구 | 되돌린 거 취소 | 다시 살리기 | 원래대로 다시	action:edit.redo
+저장 | 작업 저장 | 모델 저장 | 파일 저장 | 저장하기 | 작업물 보관 | 날아가지 않게 저장	action:file.save action:file.save_as guide:projects.md#save-a-project
+다른 이름으로 저장 | 사본 저장 | 복사본 저장 | 파일 이름 바꾸기 | 새 이름으로 저장 | 프로젝트 복사	action:file.save_as guide:projects.md#save-a-project
+열기 | 파일 열기 | 프로젝트 열기 | 모델 불러오기 | 작업 불러오기 | 이어서 하기 | 가져오기	action:file.open guide:projects.md#open-a-project-or-model
+새로 만들기 | 처음부터 다시 | 새 작업 | 새 모델 | 새 파일 | 빈 화면 | 다 지우고 새로 시작	action:file.new_sphere action:file.new_plane
+머리부터 시작 | 머리 | 얼굴 | 사람 머리 | 흉상 | 몸통 | 캐릭터 시작 | 기본 모델 | 시작 모델	action:file.new_starter guide:projects.md#start-from-a-starter-mesh
+자동 저장 | 강제 종료 | 복구 | 작업 날아감 | 튕겼을 때 복구 | 프로그램 꺼짐 | 저장 안 한 거 찾기	guide:projects.md#autosave-and-crash-recovery
+스냅샷 | 중간 저장 | 백업 | 버전 저장 | 임시 저장 | 망칠까 봐 저장 | 체크포인트	guide:projects.md#snapshots
+종료 | 나가기 | 앱 닫기 | 프로그램 끄기 | 끝내기	action:file.quit
+# --- Export and print ---
+내보내기 | 모델 내보내기 | 다른 사람한테 보내기 | 모델 공유 | 파일로 뽑기 | obj로 저장 | 외부로 보내기	action:file.export guide:exporting.md#export-a-model
+3d 프린트용 내보내기 | 3d 프린팅 | 출력 | 3d 프린터 | 출력용 파일 | stl | 슬라이서 | 프린터로 보내기	action:file.export_stl guide:exporting.md#3d-printing
+게임용 내보내기 | 게임 엔진 | glb | gltf | 게임용 모델 | 게임에 넣기 | 게임용 로우폴리 | 게임 파일	action:file.export_glb guide:exporting.md#lod-chains-for-games
+obj 내보내기 | obj 파일 | obj로 저장 | obj 변환	action:file.export_obj
+fbx 내보내기 | fbx 파일 | fbx로 저장 | 애니메이션 파일	action:file.export_fbx_plain
+외부 3d 앱으로 보내기 | 다른 프로그램에서 열기 | 다른 3d 툴로 보내기 | 외부 프로그램 연동 | 다른 앱에서 쓰기	action:file.send_blender guide:blender.md
+사진 찍기 | 스크린샷 | 캡처 | 모델 사진 | 렌더링 | 완성 이미지 | 이미지로 저장 | 예쁘게 찍기	action:render.still guide:first-sculpt.md#12-shade-it-and-save-a-render
+턴테이블 | 빙글빙글 도는 영상 | 회전 영상 | 동영상 저장 | 모델 애니메이션 | 360도 영상	action:render.still_turntable
+# --- Camera and view ---
+화면 회전 | 시점 돌리기 | 모델 돌려보기 | 둘러보기 | 뒤돌아보기 | 카메라 움직이기 | 각도 바꾸기	guide:navigation.md#mouse-and-pen
+확대 | 줌 | 줌인 | 가까이 보기 | 더 크게 보기 | 자세히 보기 | 당겨보기	action:view.zoom_in guide:navigation.md#how-the-camera-works
+축소 | 줌아웃 | 멀리 보기 | 작게 보기 | 전체 보기 | 뒤로 물러나기	action:view.zoom_out
+화면 이동 | 시점 이동 | 화면 옮기기 | 옆으로 밀기 | 캔버스 이동 | 패닝	guide:navigation.md#mouse-and-pen
+모델 잃어버림 | 모델을 못 찾겠어요 | 모델이 어디 갔지 | 모델이 사라졌어요 | 모델 없어짐 | 화면에 아무것도 없음 | 빈 화면 | 화면이 비었어요	action:view.frame action:view.reset guide:navigation.md#framing
+안 보여요 | 볼 수 없어요 | 너무 멀어요 | 너무 작게 보여요 | 화면 밖으로 나감 | 시야에서 벗어남 | 점처럼 작아요	action:view.frame action:view.reset guide:troubleshooting.md
+화면 맞춤 | 가운데로 | 화면에 꽉 차게 | 전체 모델 보기 | 모델 찾기 | 중앙 정렬 | 시점 가운데로	action:view.frame guide:navigation.md#framing
+시점 초기화 | 기본 시점 | 처음 화면으로 | 화면이 이상해요 | 화면이 기울어졌어요 | 시점 고치기 | 화면 똑바로	action:view.reset action:view.front
+정면 보기 | 앞에서 보기 | 앞모습 | 정면 시점	action:view.front
+뒷면 보기 | 뒤에서 보기 | 뒷모습 | 후면 시점	action:view.back
+측면 보기 | 옆에서 보기 | 옆모습 | 왼쪽 보기 | 오른쪽 보기	action:view.right action:view.left
+위에서 보기 | 윗면 보기 | 내려다보기 | 평면 시점	action:view.top
+아래에서 보기 | 아랫면 보기 | 올려다보기 | 밑면 시점	action:view.bottom
+반측면 보기 | 3/4 시점 | 얼짱 각도 | 비스듬히 보기 | 대각선 시점	action:view.three_quarter
+시점 저장 | 카메라 저장 | 이 각도 기억하기 | 시점 즐겨찾기 | 각도 저장	action:view.save_view guide:navigation.md#saved-views
+와이어프레임 | 메쉬 보기 | 삼각형 보기 | 폴리곤 보기 | 선 보기 | 그물망 보기 | 토폴로지 보기 | 격자선 보기	action:view.wireframe
+투명하게 보기 | 엑스레이 | x-ray | 반투명 | 안쪽 보기 | 뒤쪽 비쳐 보기 | 고스트 모드	action:view.xray
+실루엣 | 외곽선 보기 | 모양만 보기 | 윤곽 확인 | 검은 그림자로 보기	action:view.silhouette guide:navigation.md#silhouette-view
+화면 분할 | 두 화면 보기 | 시점 비교 | 정면 측면 같이 보기 | 창 나누기	action:view.split guide:navigation.md#split-view
+전체 화면 | 풀스크린 | 메뉴 숨기기 | 화면 넓게 쓰기 | 작업 공간 넓히기 | 깔끔하게 보기 | 패널 숨기기 | 도구창 숨기기	action:view.clean action:view.fullscreen
+바닥 | 그리드 | 바닥 격자 | 바닥 보이기 | 바닥 숨기기 | 지면 표시	action:view.floor_grid
+배경 | 배경색 | 배경 바꾸기 | 흰색 배경 | 그라데이션 배경 | 바탕색 변경	action:view.background_flat action:view.background_gradient
+원근감 | 투시 | 직교 시점 | 평면 보기 | 원근 끄기 | 카메라 렌즈 | 화각	action:view.ortho guide:navigation.md#lens
+# --- Brushes and strokes ---
+움직이기 | 밀기 | 당기기 | 모양 끌기 | 잡아서 당기기 | 표면 움직이기 | 형태 바꾸기 | 늘리기 | 모양 다듬기	action:brush.move guide:sculpting.md#built-in-brushes
+부드럽게 | 스무스 | 매끄럽게 | 울퉁불퉁 없애기 | 뭉개기 | 표면 정리 | 거친 면 다듬기 | 다림질 | 광내기 | 고르게 펴기	action:brush.smooth guide:sculpting.md#built-in-brushes
+더 부드럽게 | 매끈하게 만들기 | 너무 울퉁불퉁해요 | 표면이 거칠어요 | 둥글둥글하게	action:brush.smooth action:geometry.smt
+점토 붙이기 | 클레이 | 살 붙이기 | 볼륨 추가 | 두껍게 만들기 | 덩어리 쌓기 | 여기 부풀리기 | 덧대기	action:brush.clay action:brush.clayblock
+부풀리기 | 풍선처럼 | 통통하게 | 빵빵하게 | 불룩하게 | 살찌우기 | 둥글게 키우기	action:brush.inflate
+주름 넣기 | 선 파기 | 홈 파기 | 금 긋기 | 접힌 자국 | 긁기 | 새기기 | 깊은 선 그리기	action:brush.crease action:brush.sharpcrease
+꼬집기 | 날카롭게 | 뾰족하게 | 각 세우기 | 모서리 살리기 | 선명한 경계 | 엣지 날카롭게	action:brush.pinch
+납작하게 | 평평하게 | 판판하게 | 면 깎기 | 평면 만들기 | 고르게 깎기 | 반듯하게	action:brush.flatten
+파내기 | 조각하기 | 안으로 파기 | 오목하게 | 움푹 패이게 | 꾹 누르기 | 깊게 파기	action:draw.lower action:brush.clay
+쌓아 올리기 | 돋우기 | 튀어나오게 | 볼록하게 | 살 올리기 | 솟아오르게 | 돌출시키기	action:draw.raise
+브러시 작게 | 브러시가 너무 커요 | 브러시 줄이기 | 작은 브러시 | 얇은 브러시 | 가는 브러시 | 세밀한 브러시	action:brush.size_down
+브러시 크게 | 브러시가 너무 작아요 | 브러시 키우기 | 큰 브러시 | 넓은 브러시 | 굵은 브러시 | 두꺼운 브러시	action:brush.size_up
+브러시 크기 | 브러시 사이즈 | 크기 바꾸기 | 반경 | 붓 크기 조절	action:brush.size_up action:brush.size_down guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+브러시 세기 | 브러시 강도 | 더 세게 | 더 약하게 | 너무 세요 | 너무 약해요 | 살살 칠하기 | 힘 조절	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+부드러운 경계 | 딱딱한 경계 | 브러시 경계 | 브러시 부드러움 | 브러시 감쇠 | 붓 끝 경계	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+필압 | 태블릿 | 펜 | 스타일러스 | 펜 압력 | 펜이 안 먹어요 | 태블릿이 안 돼요 | 필압 설정	guide:troubleshooting.md#pen-tablets
+브러시 고르기 | 브러시 목록 | 전체 브러시 | 브러시 바꾸기 | 다른 브러시 | 어떤 브러시 쓸까 | 붓 선택	action:ui.picker.brush guide:sculpting.md#pick-a-brush
+브러시 설정 | 브러시 초기화 | 브러시가 이상해요 | 브러시 원래대로 | 기본 브러시 설정 | 브러시 리셋	action:brush.reset_settings
+스트로크 방식 | 점선 | 스프레이 | 점 찍기 | 끌어서 찍기 | 도장처럼 찍기 | 그리기 방식	action:ui.picker.stroke
+스탬프 | 알파 | 질감 브러시 | 패턴 찍기 | 피부 질감 | 모공 표현 | 노이즈 브러시 | 이미지 브러시	action:ui.picker.alpha
+손떨림 보정 | 선 떨림 방지 | 삐뚤빼뚤한 선 | 안정화 | 선 부드럽게 | 매끄럽게 그리기 | 떨리는 손 보정	action:stroke.lazy
+# --- Symmetry ---
+대칭 | 좌우 대칭 | 양쪽 똑같이 | 양쪽 같이 그리기 | 반대쪽 복사 | 거울 모드 | 좌우 맞추기	action:transform.symmetry_x guide:sculpting.md
+대칭 맞추기 | 대칭 고치기 | 좌우가 달라요 | 양쪽이 짝짝이 | 왼쪽을 오른쪽으로 복사 | 대칭 복구 | 양쪽 똑같게 만들기	action:geometry.mirror_weld
+대칭 끄기 | 비대칭 | 한쪽만 그리기 | 양쪽 다 그려져요 | 반대쪽도 같이 움직여요 | 대칭 해제	action:transform.symmetry_x
+방사형 대칭 | 둥글게 반복 | 꽃무늬처럼 그리기 | 원형 대칭 | 여러 방향 동시 그리기 | 빙 둘러서 대칭	action:transform.symmetry_radial
+# --- Mask, hide ---
+마스크 | 영역 보호 | 부분 잠그기 | 안 건드리게 막기 | 가리기 | 여기만 안 깎이게 | 부분 고정	action:mask.brush guide:masking.md#how-masks-work
+마스크 칠하기 | 마스크 브러시 | 마스크 그리기 | 보호 영역 칠하기	action:mask.brush guide:masking.md#paint-a-mask
+모양으로 마스크 | 사각형 마스크 | 올가미 마스크 | 영역 그려서 마스크 | 선택 영역 마스크	action:mask.lasso action:mask.rect guide:masking.md#mask-with-a-lasso-rectangle-or-circle
+마스크 지우기 | 마스크 해제 | 마스크 없애기 | 마스크 풀기 | 어두운 부분 없애기 | 마스크 때문에 안 깎여요 | 마스크 삭제	action:mask.clear
+마스크 반전 | 마스크 뒤집기 | 마스크 반대쪽 선택 | 보호 영역 바꾸기	action:mask.invert
+숨기기 | 일부 숨기기 | 부분 가리기 | 잠깐 안 보이게 | 방해되는 부분 숨기기 | 감추기	action:visibility.hide_group guide:face-groups.md#hide-and-show-parts
+모두 보이기 | 숨기기 해제 | 다 보여주기 | 숨긴 거 다시 꺼내기 | 안 보이는 부분 나타내기 | 조각이 사라졌어요	action:visibility.show_all
+이것만 보기 | 단독 보기 | 한 부분만 보기 | 솔로 모드 | 선택한 것만 남기기 | 하나만 집중해서 보기	action:visibility.isolate_group action:part.solo
+숨긴 부분 삭제 | 가린 부분 지우기 | 안 보이는 부분 잘라내기 | 숨겨진 면 없애기	action:visibility.delete_hidden
+# --- Cut, split, booleans ---
+구멍 뚫기 | 구멍 내기 | 뚫기 | 구멍 만들기 | 관통시키기 | 창문 뚫기	action:cut.circle action:cut.rect guide:cut.md#pick-a-shape
+자르기 | 잘라내기 | 반으로 자르기 | 조각 떼어내기 | 썰기 | 칼로 자르기 | 도려내기 | 다듬어 자르기	action:cut.line action:cut.lasso guide:cut.md
+분리하기 | 나누기 | 둘로 나누기 | 떼어내기 | 조각 분리 | 따로 떼기 | 쪼개기	action:part.split_masked action:part.split_unmasked action:part.split_hidden guide:parts.md
+합치기 | 하나로 합치기 | 붙이기 | 결합하기 | 이어 붙이기 | 두 도형 합치기 | 병합	action:part.make_boolean_mesh guide:parts.md
+빼기 | 불리언 | 모양대로 파내기 | 도형으로 깎기 | 차집합 | 교집합 | 겹치는 부분 자르기	action:part.make_boolean_mesh
+복제 | 복사 | 복사 붙여넣기 | 하나 더 만들기 | 똑같은 거 만들기 | 조각 복제 | 복붙	action:part.duplicate
+도형 추가 | 구 추가 | 정육면체 추가 | 새 파츠 추가 | 오브젝트 추가 | 기본 도형 넣기 | 공 넣기 | 원기둥 추가	action:ui.my_panel guide:parts.md#add-a-part
+파츠 목록 | 오브젝트 목록 | 조각 목록 | 전체 파츠 보기 | 부품 관리 | 씬 목록 | 레이어 목록	guide:parts.md#the-parts-list
+두께 주기 | 두껍게 만들기 | 속 비우기 | 껍질 만들기 | 벽 두께 | 얇은 면 두껍게 | 종이처럼 얇아요	action:part.solidify action:part.extract
+# --- Detail, mesh ---
+디테일 추가 | 더 정교하게 | 너무 각져요 | 계단 현상 | 깍두기처럼 보여요 | 해상도 높이기 | 거칠게 깨져요 | 로우폴리 같아요	action:geometry.divide guide:subdivision-levels.md
+면 나누기 | 세분화 | 서브디바이드 | 폴리곤 늘리기 | 면수 늘리기 | 해상도 올리기 | 메쉬 촘촘하게 | 더 매끈한 메쉬	action:geometry.divide guide:geometry.md#subdivide
+단계 낮추기 | 하위 단계 | 폴리곤 줄여서 보기 | 덜 정교하게 | 이전 해상도로 | 낮은 단계로	action:geometry.lower_res guide:subdivision-levels.md#stepping-between-levels
+단계 올리기 | 상위 단계 | 다음 단계로 | 높은 해상도로 | 디테일 단계 올리기	action:geometry.higher_res
+리메쉬 | 복셀 리메쉬 | 메쉬 다시 만들기 | 면 고르게 펴기 | 메쉬 늘어남 | 폴리곤이 찢어져요 | 메쉬 정리 | 덩어리 메쉬화 | 늘어난 면 고치기	action:geometry.remesh guide:geometry.md#voxel-remesh
+빠른 리메쉬 | 간단 리메쉬 | 리메쉬 빠르게 | 즉시 리메쉬	action:geometry.quick_remesh guide:geometry.md#quick-remesh
+리토폴로지 | 사각형 면 | 쿼드 메쉬 | 깔끔한 토폴로지 | 애니메이션용 메쉬 | 면 흐름 정리 | 엣지 루프 | 쿼드 리메쉬	action:geometry.qremesh guide:retopology.md
+다이나믹 토폴로지 | 자동 디테일 | 그리는 곳만 디테일 | 조각하면서 면 늘리기 | 실시간 세분화 | 브러시 닿는 곳만 촘촘하게	action:draw.dynamic guide:dynamic-topology.md
+구멍 메우기 | 구멍 막기 | 메쉬에 구멍이 났어요 | 틈 막기 | 열린 면 닫기 | 빈 공간 채우기 | 뚜껑 덮기	action:geometry.close_holes guide:geometry.md#fill-holes
+문제 찾기 | 메쉬 검사 | 메쉬 오류 | 깨진 메쉬 고치기 | 모델 수리 | 출력 가능 검사 | 이상한 면 찾기	action:geometry.mesh_check guide:geometry.md#find-problems
+폴리곤 줄이기 | 면수 줄이기 | 모델 가볍게 | 파일 용량 줄이기 | 너무 무거워요 | 폴리곤이 너무 많아요 | 단순화 | 로우폴리 만들기 | 최적화 | 데시메이트	action:cmd.decimate guide:geometry.md#decimate
+느려요 | 렉 걸려요 | 버벅거려요 | 끊겨요 | 너무 느림 | 속도 빠르게 | 성능 올리기 | 최적화	guide:troubleshooting.md#the-viewport-is-slow guide:performance.md
+면 그룹 | 구역 나누기 | 영역 구분 | 색깔 구역 | 부분 묶기 | 면 영역	guide:face-groups.md#create-face-groups
+# --- Paint, colour, materials ---
+색칠하기 | 페인트 | 색 입히기 | 채색 | 모델 색칠 | 브러시로 칠하기 | 컬러 넣기	action:draw.paint guide:vertex-paint.md#paint-with-the-paint-brush
+색 고르기 | 색상 선택 | 색 바꾸기 | 컬러 피커 | 팔레트 | 색 견본	action:color.pick guide:vertex-paint.md#choose-a-colour
+스포이드 | 모델에서 색 뽑기 | 색 복사하기 | 같은 색 맞추기 | 색 추출	action:color.eyedropper
+색 채우기 | 전체 색칠 | 한 색으로 덮기 | 모델 전체 칠하기 | 페인트 통	action:color.fill guide:vertex-paint.md#fill-cavity-paint-and-clear
+그라데이션 | 색 자연스럽게 섞기 | 색 번지기 | 두 색 이어서 칠하기 | 옴브레	action:paint.line_gradient guide:vertex-paint.md#line-gradient
+페인트 레이어 | 채색 레이어 | 층 나눠서 색칠하기 | 나중에 색만 수정 | 색칠 레이어	guide:vertex-paint.md#paint-layers
+반짝이게 | 광택 | 금속 재질 | 재질 바꾸기 | 플라스틱 느낌 | 나무 느낌 | 피부 느낌 | 쉐이딩 | 조명 바꾸기 | 표면 느낌	action:ui.picker.material guide:pbr-painting.md
+텍스처 | 이미지 입히기 | uv 펴기 | 전개도 | uv 맵 | 모델 펼치기 | 텍스처 입히기 | 평면으로 펴기	action:uv.unwrap guide:uv-editor.md#unwrapping
+베이크 | 노말맵 | 디테일 굽기 | 텍스처 굽기 | 로우폴리에 디테일 옮기기 | 디스플레이스먼트 맵 | ao 맵 | 음영 굽기	guide:baking.md
+# --- Layers, morph, pose ---
+레이어 | 조각 레이어 | 나중에 수정하기 | 원본 안 건드리기 | 여러 버전 시도 | 강도 조절 | 모프 | 블렌드 쉐입	guide:layers.md#how-layers-work
+포즈 잡기 | 팔 움직이기 | 팔 구부리기 | 다리 움직이기 | 자세 바꾸기 | 세우기 | 뼈대 넣기 | 본 | 리깅 | 관절 꺾기	guide:mannequins.md action:part.figure_pose
+파츠 이동 | 회전 | 크기 조절 | 위치 옮기기 | 화살표 핸들 | 기즈모 | 전체 크기 키우기 | 전체 작게 만들기 | 오브젝트 돌리기 | 변형	action:tool.gizmo_all guide:gizmo.md
+가운데로 옮기기 | 원점으로 이동 | 정중앙에 놓기 | 바닥에 붙이기 | 땅에 닿게 하기 | 모델 중앙 정렬	action:transform.reset_local_axes guide:gizmo.md
+참고 이미지 | 레퍼런스 | 보고 그릴 사진 | 뒤에 사진 깔기 | 사진 불러오기 | 배경 사진 | 따라 그리기 | 컨셉 아트	guide:reference-images.md
+사진으로 3d 만들기 | 이미지를 3d로 | ai 모델 생성 | 글로 3d 만들기 | 텍스트로 모델 생성 | 자동 모델 생성	action:ui.generate3d guide:generate-3d.md
+3d 스캔 | 사진 스캔 | 폰으로 스캔 | 얼굴 스캔 | 포토그래메트리 | 카메라로 찍어서 만들기	guide:phone-capture.md
+# --- Help, interface, preferences ---
+도움말 | 사용법 | 튜토리얼 | 배우기 | 가이드 | 설명서 | 입문자 | 처음이에요 | 뭐부터 해야 돼요 | 기초 강좌	action:help.first_sculpt action:help.guide guide:first-sculpt.md
+둘러보기 | 화면 안내 | 기능이 어디 있어요 | 메뉴 위치 | 인터페이스 안내 | 빠른 가이드	action:help.quick_tour
+단축키 | 키보드 단축키 | 단축키 목록 | 무슨 키 눌러요 | 핫키 | 키 안내	action:help.controls guide:shortcuts.md
+단축키 바꾸기 | 키 설정 변경 | 내 단축키 만들기 | 키 다시 지정 | 다른 단축키 스타일 | 기본 키 방식	guide:shortcuts.md#changing-shortcuts
+환경설정 | 설정 | 옵션 | 설정 바꾸기 | 기본 설정 | 내 입맛대로 설정 | 커스터마이즈	action:ui.palette.preferences
+버튼 크게 | 글자가 너무 작아요 | 화면 글씨 키우기 | 메뉴 크기 조절 | ui 크기 | 인터페이스가 너무 작아요 | 글씨가 안 보여요 | 터치 버튼 크게	action:ui.menu_size guide:interface.md
+언어 | 언어 바꾸기 | 한국어 설정 | 영어 변경 | 메뉴 번역 | 다른 언어 | 표시 언어	guide:interface.md
+다크 모드 | 라이트 모드 | 테마 바꾸기 | 어두운 화면 | 밝은 화면 | 화면 색깔 바꾸기 | 인터페이스 테마	guide:interface.md#looks-and-layouts
+화면 배치 | 레이아웃 | 패널 옮기기 | 도구창이 사라졌어요 | 메뉴가 없어졌어요 | 패널 다시 꺼내기 | 화면 초기화 | 창 정리	guide:interface.md#the-regions-at-a-glance
+업데이트 | 새 버전 | 최신 버전 확인 | 업그레이드 | 버전 올리기	action:help.check_updates
+새 기능 | 바뀐 점 | 업데이트 내용 | 변경 사항 | 릴리즈 노트	action:help.whats_new
+문제 생김 | 버그 | 오류 | 안 돼요 | 튕겼어요 | 버그 신고 | 문의하기 | 피드백 | 고객 지원 | 고장남	action:help.report guide:troubleshooting.md
+명령 찾기 | 기능 검색 | 도구 찾기 | 이 도구 어디 있어요 | 전체 검색 | 명령 팔레트	action:ui.command_palette
+콘솔 | 명령어 입력 | 스크립트 | 매크로 | 자동화 | 작업 반복 | 작업 녹화 | 코딩	action:ui.console guide:scripting.md
+타임라인 | 작업 기록 | 히스토리 | 내가 한 과정 보기 | 다시 재생 | 작업 과정 영상 | 조각 과정 녹화	guide:timeline.md
+라이브러리 | 내 파일 | 자료함 | 파일 둘러보기 | 에셋 보기 | 브러시 보관함	action:ui.library
+브러시 팩 | 브러시 더 받기 | 브러시 다운로드 | 브러시 설치 | 브러시 공유 | 브러시 갤러리 | 나만의 브러시 만들기 | 새 브러시	action:ui.brush_gallery guide:brush-lab.md
+흩뿌리기 | 여러 개 배치 | 비늘 깔기 | 털 심기 | 풀 깔기 | 징 박기 | 자갈 뿌리기 | 도형 덮기 | 반복 배치	guide:scatter.md
+옷 만들기 | 의상 | 드레스 | 셔츠 | 천 | 원단 | 바느질 | 천 늘어뜨리기 | 망토 | 스카프	guide:garments.md
+튜브 | 파이프 | 줄 | 뱀 | 촉수 | 뿔 | 꼬리 | 밧줄 | 호스 | 나뭇가지 | 긴 관 만들기	guide:tube.md
+표정 | 얼굴 표정 | 웃는 표정 | 눈 | 입 | 눈썹 | 표정 바꾸기 | 표정 모프	guide:facial-shapes.md
+가우시안 스플랫 | 스플랫 | 스캔 스플랫 | 3d 스플랫 | 점 구름 스캔	guide:splats.md

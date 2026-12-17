@@ -1,0 +1,65 @@
+# Search help (src/app/HelpSearch.h): the box at the top of the right-click QuickMenu and of Help. A beginner's plain words
+# find the control, Show me opens its panel, Do it runs a harmless command, Back to menu brings the menu back, and every
+# target of every language's synonym file still exists.
+run new_sphere subdivisions=4
+camera 0 0
+expect_value help_search_broken == 0
+expect_value help_search_providers >= 1
+expect_value help_search_ms < 500 # under 5 ms a search (x 100); the floor tier is checked in REPORT.md
+
+# Right-click: the box is at the top, with the menu under it.
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+expect_text "Search help"
+expect "##helpsearch.quickmenu"
+expect "Quick Remesh"
+shot help_search_quickmenu_empty
+
+# Plain words: "make it smoother" finds Smooth; the menu is replaced by the rows, Back to menu brings it back.
+type "##helpsearch.quickmenu" "make it smoother"
+expect_value help_search_rows >= 1
+expect_value help_search_rows <= 8
+expect_text "Smooth"
+expect "Show me"
+expect "Open guide"
+shot help_search_quickmenu_results
+click "Back to menu"
+expect_value help_search_rows == 0
+expect_not "Back to menu"
+
+# Nothing found: it says what to try and lists the starting points.
+type "##helpsearch.quickmenu" "qqzzxx"
+expect_text "Nothing found"
+expect_text "Where most people start"
+expect_text "Undo"
+shot help_search_quickmenu_empty_state
+click "Back to menu"
+key escape
+expect_value quickmenu_open == 0
+
+# Do it: "undo" is harmless and runs from the row.
+run new_sphere subdivisions=3
+stroke 0.4 0.5 0.6 0.5
+expect_value can_undo == 1
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+type "##helpsearch.quickmenu" "undo"
+expect "Do it"
+click "Do it"
+expect_value can_undo == 0
+expect_value quickmenu_open == 0
+
+# Esc closes the menu.
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+key escape
+expect_value quickmenu_open == 0
+
+# Help menu: the same box and results; Show me opens the panel that holds the control.
+action help.search
+expect "##helpsearch.help"
+type "##helpsearch.help" "lost my model"
+expect_value help_search_rows_help >= 1
+expect_text "Reset view"
+shot help_search_help_results
+click "Show me"

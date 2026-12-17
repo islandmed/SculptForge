@@ -1,0 +1,151 @@
+# Help search: what a first-time sculptor types, and where it leads (read by src/core/HelpSearch.h).
+# Columns (TAB): phrases separated by " | "  <TAB>  targets separated by spaces (action:ID or guide:FILE#anchor).
+# Every word of a phrase has to be in what they type; "smooth" also matches "smoother". Plain words only: never another
+# program's feature names (docs/legal/trademarks.md). The first target of a row is its best answer.
+@stop	我 我的 你 您 他 她 它 我們 這 那 這個 那個 這些 那些 個 的 得 地 了 著 過 嗎 呢 吧 啊 喔 哦 是 在 把 被 讓 給 用 從 到 和 跟 與 要 想 想要 可以 能夠 請 請問 幫 幫忙 怎麼 如何 什麼 一下 很 非常
+# --- Undo, save, files ---
+復原 | 上一步 | 退回 | 回到上一步 | 取消上一步 | 弄錯了 | 做錯了 | 回復 | 撤回	action:edit.undo guide:sculpting.md#your-first-stroke
+重做 | 下一步 | 取消復原 | 恢復剛剛的操作 | 找回剛剛的步驟	action:edit.redo
+存檔 | 儲存 | 儲存檔案 | 保存作品 | 存模型 | 存起來 | 不要弄丟作品	action:file.save action:file.save_as guide:projects.md#save-a-project
+另存新檔 | 另存 | 存成副本 | 換個名字存 | 改檔名 | 複製一份專案	action:file.save_as guide:projects.md#save-a-project
+開啟 | 開啟檔案 | 打開專案 | 載入模型 | 匯入模型 | 繼續做 | 打開舊檔	action:file.open guide:projects.md#open-a-project-or-model
+開新檔案 | 新增 | 重新開始 | 新模型 | 空白場景 | 全部清空 | 重來	action:file.new_sphere action:file.new_plane
+從頭像開始 | 人頭 | 臉 | 胸像 | 人體 | 角色基礎模型 | 起始模型 | 預設模型	action:file.new_starter guide:projects.md#start-from-a-starter-mesh
+自動存檔 | 當機 | 閃退 | 救回檔案 | 檔案不見了 | 當機復原 | 電腦當機	guide:projects.md#autosave-and-crash-recovery
+快照 | 紀錄點 | 備份 | 存一個版本 | 暫存版本 | 試試看不同做法	guide:projects.md#snapshots
+結束 | 離開 | 關閉程式 | 關掉軟體 | 退出	action:file.quit
+# --- Export and print ---
+匯出 | 匯出模型 | 分享模型 | 傳給別人 | 把模型存出來 | 存成obj	action:file.export guide:exporting.md#export-a-model
+匯出3D列印 | 3D列印 | 列印 | 印出來 | 轉成可列印 | stl | 切片軟體 | 傳到列印機	action:file.export_stl guide:exporting.md#3d-printing
+匯出給遊戲用 | 遊戲引擎 | 遊戲模型 | glb | gltf | 遊戲用低模 | 匯出遊戲素材	action:file.export_glb guide:exporting.md#lod-chains-for-games
+匯出obj | obj檔 | 存成obj | 輸出obj格式	action:file.export_obj
+匯出fbx | fbx檔 | 存成fbx | 動畫檔案 | 輸出fbx格式	action:file.export_fbx_plain
+傳送到其他3D軟體 | 匯出到外部軟體 | 在其他3D軟體開啟 | 同步到外部軟體 | 串接外部軟體	action:file.send_blender guide:blender.md
+拍照 | 截圖 | 拍模型照片 | 算圖 | 渲染 | 存成圖片 | 輸出圖片 | 漂亮成品圖	action:render.still guide:first-sculpt.md#12-shade-it-and-save-a-render
+轉盤 | 旋轉影片 | 轉一圈的影片 | 錄影 | 輸出影片 | 模型旋轉動畫	action:render.still_turntable
+# --- Camera and view ---
+旋轉視角 | 轉動畫面 | 轉動模型 | 環繞檢視 | 四處看看 | 移動鏡頭 | 轉鏡頭	guide:navigation.md#mouse-and-pen
+縮放 | 放大 | 拉近 | 看近一點 | 畫面放大 | 靠近一點 | 放大檢視	action:view.zoom_in guide:navigation.md#how-the-camera-works
+縮小 | 拉遠 | 退後一點 | 畫面縮小 | 看全部 | 看遠一點	action:view.zoom_out
+平移 | 移動畫面 | 拖曳畫面 | 滑動畫面 | 移動視角 | 移動畫布	guide:navigation.md#mouse-and-pen
+模型不見了 | 找不到模型 | 模型跑去哪了 | 模型消失了 | 畫面一片空白 | 什麼都沒有 | 螢幕是空的 | 模型跑不見	action:view.frame action:view.reset guide:navigation.md#framing
+看不到 | 看不見 | 太遠了 | 畫面裡太小 | 小到看不到 | 跑出畫面外 | 在視線外	action:view.frame action:view.reset guide:troubleshooting.md
+置中 | 聚焦模型 | 符合畫面 | 顯示全部 | 看整個模型 | 找回模型 | 回到中間	action:view.frame guide:navigation.md#framing
+重設視角 | 預設視角 | 恢復正常視角 | 回到一開始的視角 | 視角怪怪的 | 畫面歪了 | 轉正畫面	action:view.reset action:view.front
+前視圖 | 正面 | 從前面看 | 正面視角	action:view.front
+後視圖 | 背面 | 從後面看 | 背面視角	action:view.back
+側視圖 | 側面 | 從旁邊看 | 左視圖 | 右視圖 | 側面視角	action:view.right action:view.left
+上視圖 | 俯視圖 | 從上面看 | 往下看 | 頂視圖	action:view.top
+下視圖 | 仰視圖 | 從下面看 | 往上看 | 底視圖	action:view.bottom
+四分之三視角 | 3/4視角 | 斜角視角 | 好看的角度 | 斜側面	action:view.three_quarter
+儲存視角 | 記住視角 | 收藏這個角度 | 儲存鏡頭 | 書籤視角	action:view.save_view guide:navigation.md#saved-views
+線框 | 看網格 | 顯示三角面 | 顯示多邊形 | 顯示邊線 | 看格線 | 拓撲檢視 | 顯示線條	action:view.wireframe
+看穿 | 穿透顯示 | X光 | 半透明 | 看裡面 | 看到後面 | 幽靈模式	action:view.xray
+剪影 | 輪廓檢視 | 只看外型 | 檢查輪廓 | 看剪影	action:view.silhouette guide:navigation.md#silhouette-view
+分割畫面 | 雙視角 | 比較視角 | 同時看正面和側面 | 分割視窗	action:view.split guide:navigation.md#split-view
+全螢幕 | 隱藏介面 | 更大的畫布 | 乾淨畫面 | 隱藏面板 | 隱藏工具列 | 空間大一點	action:view.clean action:view.fullscreen
+地板 | 格線 | 地面 | 顯示地板 | 隱藏地板 | 地板格線	action:view.floor_grid
+背景 | 背景顏色 | 換背景 | 白色背景 | 漸層背景 | 背景色	action:view.background_flat action:view.background_gradient
+透視投影 | 正交視角 | 平面視角 | 無透視 | 鏡頭 | 視野角度 | 焦距	action:view.ortho guide:navigation.md#lens
+# --- Brushes and strokes ---
+移動 | 推拉 | 拖曳形狀 | 抓取 | 拉動表面 | 塑形 | 調整形狀 | 改變外型	action:brush.move guide:sculpting.md#built-in-brushes
+平滑 | 變平滑 | 變柔和 | 抹平 | 消除凹凸 | 撫平表面 | 放鬆 | 表面太粗糙 | 整理表面 | 拋光	action:brush.smooth guide:sculpting.md#built-in-brushes
+讓表面更平 | 弄平滑一點 | 變柔軟一點 | 太凹凸不平 | 太粗糙了 | 磨平一點	action:brush.smooth action:geometry.smt
+加黏土 | 黏土 | 堆疊 | 增加厚度 | 增加體積 | 讓這裡變厚 | 加一塊 | 補土	action:brush.clay action:brush.clayblock
+膨脹 | 鼓起來 | 氣球 | 變胖 | 圓鼓鼓 | 撐大 | 鼓起 | 變飽滿	action:brush.inflate
+摺痕 | 刻一條線 | 割一條線 | 皺紋 | 凹槽 | 刮痕 | 雕刻線條 | 壓出線條	action:brush.crease action:brush.sharpcrease
+捏尖 | 變尖銳 | 銳利邊緣 | 收緊 | 把邊緣變利 | 尖銳邊 | 捏出稜角	action:brush.pinch
+壓平 | 變平 | 弄平 | 平面 | 削平 | 刮平 | 弄直	action:brush.flatten
+挖洞 | 雕刻 | 挖進去 | 凹進去 | 壓出凹痕 | 往內推 | 刻深一點 | 挖槽	action:draw.lower action:brush.clay
+隆起 | 凸起來 | 拉出來 | 做出突起 | 凸塊 | 往上拉 | 堆高 | 鼓出來	action:draw.raise
+筆刷變小 | 筆刷太大 | 縮小筆刷 | 細筆刷 | 小筆刷 | 調小筆刷 | 筆觸太粗	action:brush.size_down
+筆刷變大 | 筆刷太小 | 放大筆刷 | 粗筆刷 | 大筆刷 | 調大筆刷 | 筆觸太細	action:brush.size_up
+筆刷大小 | 調整筆刷大小 | 改變大小 | 筆刷半徑 | 筆刷多大	action:brush.size_up action:brush.size_down guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+筆刷強度 | 強一點 | 弱一點 | 太強了 | 太弱了 | 輕一點 | 筆觸力道 | 筆刷力道 | 強度	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+柔邊 | 硬邊 | 筆刷衰減 | 筆刷邊緣 | 邊緣柔和度 | 筆刷硬度	guide:sculpting.md#size-intensity-colour-intensity-and-falloff
+筆壓 | 繪圖板 | 觸控筆 | 壓感 | 感壓 | 筆沒反應 | 繪圖板沒反應 | 筆壓設定	guide:troubleshooting.md#pen-tablets
+選筆刷 | 筆刷 | 換筆刷 | 筆刷清單 | 所有筆刷 | 要用哪支筆刷 | 其他筆刷	action:ui.picker.brush guide:sculpting.md#pick-a-brush
+筆刷設定 | 重設筆刷 | 筆刷怪怪的 | 筆刷不正常 | 恢復預設筆刷 | 筆刷還原	action:brush.reset_settings
+筆畫模式 | 虛線 | 噴灑 | 點狀 | 拖曳形狀 | 蓋章	action:ui.picker.stroke
+印章 | alpha筆刷 | 紋理筆刷 | 圖案 | 皮膚紋理 | 毛孔 | 雜訊筆刷 | 表面花紋 | 圖片筆刷	action:ui.picker.alpha
+防手震 | 手抖 | 線條歪七扭八 | 穩定筆畫 | 筆畫平滑 | 延遲筆畫 | 穩線 | 讓線條更順	action:stroke.lazy
+# --- Symmetry ---
+鏡像 | 對稱 | 兩邊一樣 | 左右對稱 | 複製到另一邊 | 鏡射作品 | 兩側同步	action:transform.symmetry_x guide:sculpting.md
+變成對稱 | 修正對稱 | 不對稱了 | 兩邊不一樣 | 左邊複製到右邊 | 鏡像合併 | 讓兩邊一致	action:geometry.mirror_weld
+關閉對稱 | 不要對稱 | 取消對稱 | 只畫一邊 | 單邊雕刻 | 兩邊一起動了 | 只要動一邊	action:transform.symmetry_x
+放射對稱 | 環形對稱 | 繞著中心重複 | 花朵 | 螺旋 | 一圈重複雕刻	action:transform.symmetry_radial
+# --- Mask, hide ---
+遮罩 | 保護區域 | 鎖定區域 | 凍結區域 | 蓋住不要動 | 不要畫到這裡 | 保護起來	action:mask.brush guide:masking.md#how-masks-work
+畫遮罩 | 遮罩筆刷 | 塗上遮罩 | 手繪遮罩	action:mask.brush guide:masking.md#paint-a-mask
+框選遮罩 | 矩形遮罩 | 套索遮罩 | 畫形狀遮罩 | 範圍遮罩	action:mask.lasso action:mask.rect guide:masking.md#mask-with-a-lasso-rectangle-or-circle
+清除遮罩 | 移除遮罩 | 取消遮罩 | 擦掉遮罩 | 刪掉遮罩 | 遮罩消不掉 | 被遮罩卡住不能雕	action:mask.clear
+反轉遮罩 | 反向遮罩 | 切換遮罩 | 換另一邊遮罩 | 遮罩顛倒	action:mask.invert
+隱藏 | 隱藏部分 | 隱藏區域 | 先藏起來 | 暫時隱藏 | 擋到了藏起來	action:visibility.hide_group guide:face-groups.md#hide-and-show-parts
+全部顯示 | 取消隱藏 | 顯示全部 | 找回隱藏的部分 | 恢復顯示 | 零件不見了	action:visibility.show_all
+單獨顯示 | 只看這個 | 專注單一零件 | 只顯示這塊 | 隔離顯示 | 只做這一部分	action:visibility.isolate_group action:part.solo
+刪除隱藏 | 移除隱藏部分 | 刪掉藏起來的 | 切掉隱藏區域	action:visibility.delete_hidden
+# --- Cut, split, booleans ---
+打洞 | 開洞 | 挖一個洞 | 鑽孔 | 穿洞 | 開口 | 挖穿	action:cut.circle action:cut.rect guide:cut.md#pick-a-shape
+切割 | 切開 | 切掉 | 修剪 | 切成兩半 | 切掉一塊 | 切出形狀 | 裁切工具	action:cut.line action:cut.lasso guide:cut.md
+拆分 | 分成兩塊 | 分離 | 拆開 | 切成好幾塊 | 獨立出來 | 分開零件	action:part.split_masked action:part.split_unmasked action:part.split_hidden guide:parts.md
+合併 | 結合 | 連在一起 | 焊接 | 黏起來 | 變成一塊 | 聯集 | 把兩個形狀合起來	action:part.make_boolean_mesh guide:parts.md
+相減 | 布林運算 | 差集 | 扣掉一個形狀 | 用形狀挖掉 | 交集 | 重疊切割	action:part.make_boolean_mesh
+複製 | 複製一塊 | 拷貝零件 | 再做一個 | 複製貼上 | 重複形狀 | 多做一個一樣的	action:part.duplicate
+新增形狀 | 加一顆球 | 加方塊 | 基本幾何體 | 新增物件 | 新零件 | 加圓柱 | 加個東西	action:ui.my_panel guide:parts.md#add-a-part
+零件 | 物件 | 物件清單 | 部件 | 場景清單 | 大綱視窗 | 所有零件	guide:parts.md#the-parts-list
+加厚 | 實體化 | 做出厚度 | 壁厚 | 空心外殼 | 外殼 | 薄片變厚 | 太薄了像紙一樣	action:part.solidify action:part.extract
+# --- Detail, mesh ---
+更多細節 | 增加細節 | 細節不夠 | 太方塊了 | 看起來像低模 | 有稜有角 | 鋸齒狀 | 顆粒感很重	action:geometry.divide guide:subdivision-levels.md
+細分 | 增加層級 | 增加多邊形 | 增加三角面 | 提高解析度 | 更細緻的網格 | 網格變細 | 增加面數	action:geometry.divide guide:geometry.md#subdivide
+降低層級 | 減少面數 | 細節變少 | 往下一層 | 上一個層級 | 回到低解析度	action:geometry.lower_res guide:subdivision-levels.md#stepping-between-levels
+提高層級 | 往上一層 | 下一個層級 | 回到高解析度 | 切到高細節	action:geometry.higher_res
+重建網格 | 體素重建 | 重新產生網格 | 三角面拉長了 | 面被拉壞了 | 修復拉扯網格 | 整理網格 | 均勻網格 | 粗模轉網格	action:geometry.remesh guide:geometry.md#voxel-remesh
+快速重建網格 | 快速重算網格 | 迅速重建 | 一鍵重建網格	action:geometry.quick_remesh guide:geometry.md#quick-remesh
+重拓撲 | 四邊面 | 四邊面網格 | 乾淨的拓撲 | 動畫用網格 | 好的布線 | 循環邊 | 重建四邊面	action:geometry.qremesh guide:retopology.md
+動態拓撲 | 自動加細節 | 邊雕邊細分 | 畫到哪裡加到哪裡 | 動態細分 | 局部自動增加面數	action:draw.dynamic guide:dynamic-topology.md
+補洞 | 填補破洞 | 模型破洞了 | 有縫隙 | 沒封口 | 開放網格 | 封口 | 把洞補起來	action:geometry.close_holes guide:geometry.md#fill-holes
+找問題 | 檢查網格 | 網格錯誤 | 模型壞掉了 | 修復錯誤 | 列印檢查 | 非流形 | 修復模型	action:geometry.mesh_check guide:geometry.md#find-problems
+減面 | 減少多邊形 | 減少三角面 | 讓模型變輕 | 檔案太大 | 面數太多 | 簡化模型 | 低模 | 最佳化 | 跑太慢面太多	action:cmd.decimate guide:geometry.md#decimate
+很慢 | 卡頓 | 很卡 | 延遲 | 畫面不順 | 幀數太低 | 跑好久 | 效能 | 加速	guide:troubleshooting.md#the-viewport-is-slow guide:performance.md
+面群組 | 群組 | 區域分組 | 模型分區 | 彩色區塊 | 分區上色	guide:face-groups.md#create-face-groups
+# --- Paint, colour, materials ---
+上色 | 塗色 | 顏色 | 幫模型上色 | 彩繪 | 繪製顏色 | 著色 | 筆刷上色	action:draw.paint guide:vertex-paint.md#paint-with-the-paint-brush
+選顏色 | 挑顏色 | 選色器 | 換顏色 | 色票 | 調色盤 | 改顏色	action:color.pick guide:vertex-paint.md#choose-a-colour
+滴管 | 吸色 | 從模型吸取顏色 | 複製顏色 | 取樣顏色 | 配對顏色	action:color.eyedropper
+填滿顏色 | 填色 | 全部塗滿 | 整個模型上色 | 單色填滿	action:color.fill guide:vertex-paint.md#fill-cavity-paint-and-clear
+漸層 | 漸層上色 | 顏色漸變 | 混色漸層 | 漸層色	action:paint.line_gradient guide:vertex-paint.md#line-gradient
+上色圖層 | 顏色圖層 | 在圖層上畫 | 之後再改顏色 | 繪圖圖層	guide:vertex-paint.md#paint-layers
+發亮 | 光澤 | 金屬 | 材質 | 反光 | 塑膠 | 木頭 | 皮膚質感 | 換外觀 | 著色模式 | 燈光 | 表面質感	action:ui.picker.material guide:pbr-painting.md
+貼圖 | 材質貼圖 | 圖片貼在模型上 | uv | 展開uv | 攤平模型 | uv貼圖 | 貼圖座標 | 攤平上色	action:uv.unwrap guide:uv-editor.md#unwrapping
+烘焙 | 法線貼圖 | 烘焙細節 | 轉移細節 | 高模轉低模 | 置換貼圖 | 烘焙貼圖 | 環境光遮蔽 | ao貼圖	guide:baking.md
+# --- Layers, morph, pose ---
+圖層 | 雕刻圖層 | 非破壞性編輯 | 之後再微調 | 試做不同版本 | 變化版本 | 變形目標	guide:layers.md#how-layers-work
+擺姿勢 | 移動手臂 | 彎曲手臂 | 動腳 | 換姿勢 | 讓角色站起來 | 調整動作 | 彎曲肢體 | 骨架 | 骨骼 | 綁骨	guide:mannequins.md action:part.figure_pose
+移動零件 | 旋轉零件 | 縮放零件 | 調整大小 | 變形 | 移動物件 | 操作軸 | 箭頭控制 | 整隻變大 | 整隻變小 | 整體縮放	action:tool.gizmo_all guide:gizmo.md
+置中到原點 | 移到中心 | 放到中間 | 歸零位置 | 落到地面 | 貼齊地板	action:transform.reset_local_axes guide:gizmo.md
+參考圖 | 參考圖片 | 墊圖 | 背景圖 | 照片 | 描圖 | 放照片參考 | 概念圖	guide:reference-images.md
+照片轉3D | 圖片轉3D | 用照片生模型 | AI生成 | 文字轉3D | 輸入文字做模型 | 生成模型	action:ui.generate3d guide:generate-3d.md
+掃描 | 拍照建3D | 攝影測量 | 手機掃描 | 掃描臉部 | 相機掃描 | 用手機掃成模型	guide:phone-capture.md
+# --- Help, interface, preferences ---
+說明 | 怎麼用 | 教學 | 學習 | 新手教學 | 指南 | 手冊 | 入門 | 新手 | 第一次用 | 教我做	action:help.first_sculpt action:help.guide guide:first-sculpt.md
+導覽 | 快速導覽 | 東西都在哪裡 | 功能在哪裡 | 帶我認識介面 | 工具在哪	action:help.quick_tour
+按鍵 | 鍵盤 | 快捷鍵 | 熱鍵 | 快捷鍵清單 | 按哪個鍵 | 鍵盤操作	action:help.controls guide:shortcuts.md
+改快捷鍵 | 換按鍵 | 自訂快捷鍵 | 重新設定按鍵 | 修改熱鍵 | 按鍵風格 | 經典按鍵	guide:shortcuts.md#changing-shortcuts
+偏好設定 | 設定 | 選項 | 調整設定 | 自訂設定 | 系統設定	action:ui.palette.preferences
+按鈕變大 | 字太小 | 介面太小 | 介面太大 | 介面縮放 | 把字放大 | 看不清楚字 | 選單大小 | 觸控大小	action:ui.menu_size guide:interface.md
+語言 | 切換語言 | 更改語言 | 翻譯介面 | 繁體中文 | 中文介面 | 英文介面 | 其他語言 | 語言設定	guide:interface.md
+深色模式 | 淺色模式 | 主題 | 介面顏色 | 換外觀風格 | 夜間模式 | 介面配色	guide:interface.md#looks-and-layouts
+版面配置 | 移動面板 | 面板 | 工具列 | 面板不見了 | 找回面板 | 工具列不見了 | 選單不見了 | 重設版面 | 排列畫面	guide:interface.md#the-regions-at-a-glance
+更新 | 新版本 | 檢查更新 | 最新版 | 升級軟體	action:help.check_updates
+有什麼新功能 | 更新內容 | 改版資訊 | 版本說明 | 新功能	action:help.whats_new
+問題 | 錯誤 | 哪裡怪怪的 | 當機了 | 不能用 | 回報問題 | 回報錯誤 | 意見回饋 | 聯絡客服 | 求助	action:help.report guide:troubleshooting.md
+找指令 | 搜尋功能 | 指令面板 | 搜尋全部 | 找工具 | 工具在哪裡	action:ui.command_palette
+主控台 | 輸入指令 | 腳本 | 寫程式 | 自動化 | 巨集 | 重複步驟 | 錄製操作	action:ui.console guide:scripting.md
+時間軸 | 歷史紀錄 | 我剛剛做了什麼 | 操作步驟 | 回顧步驟 | 重播 | 錄製雕刻過程 | 縮時錄影	guide:timeline.md
+素材庫 | 資源庫 | 我的檔案 | 瀏覽檔案 | 筆刷庫 | 瀏覽素材	action:ui.library
+筆刷包 | 更多筆刷 | 下載筆刷 | 安裝筆刷 | 分享筆刷 | 筆刷市集 | 自訂筆刷 | 製作筆刷 | 設計新筆刷	action:ui.brush_gallery guide:brush-lab.md
+散佈 | 大量複製 | 鋪滿物件 | 鱗片 | 毛髮 | 草地 | 鉚釘 | 小石頭 | 鋪滿表面 | 分身複製	guide:scatter.md
+服裝 | 衣服 | 洋裝 | 襯衫 | 布料 | 縫合 | 垂墜模擬 | 披風 | 圍巾 | 斗篷	guide:garments.md
+管子 | 管狀 | 電線 | 蛇 | 觸手 | 動物角 | 尾巴 | 繩子 | 水管 | 樹枝 | 做一根管子	guide:tube.md
+表情 | 臉部表情 | 表情變形 | 微笑 | 眼睛 | 嘴巴 | 眉毛 | 捏表情	guide:facial-shapes.md
+高斯潑濺 | 3D高斯 | 高斯點雲 | 3dgs | 掃描轉高斯潑濺	guide:splats.md

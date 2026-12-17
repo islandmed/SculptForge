@@ -197,7 +197,9 @@ bool App::controllerPress(const std::string& button, bool down) {
     const std::string id = cs.actionFor(button);
     if (id.empty()) return false;
     // Not under a card that wants the input, nor while typing: the button is for the canvas and the menus.
-    if (supportCard_ || whatsNew_ || ImGui::GetIO().WantTextInput || ui::TextFieldFocused()) return true;
+    // (A button is not text: the open Quick Menu's own button still closes it while Search help has the cursor.)
+    const bool closesQuickMenu = id == "ui.quickmenu" && quickMenu_.open;
+    if (supportCard_ || whatsNew_ || ((ImGui::GetIO().WantTextInput || ui::TextFieldFocused()) && !closesQuickMenu)) return true;
     const Action* a = actions_.find(id);
     if (!a || !a->run) {
         status_ = "Controller button " + controllerButtonText(button) + ": no action '" + id + "' in this version";

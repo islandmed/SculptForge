@@ -122,6 +122,9 @@ void SameLineAt(float cursorPosX);
 // Ctrl-hover help for the last item.
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path = nullptr);
 void HelpAction(App& app, const char* actionId);
+// Help search's Show me: the control drawn for ACTIONID (any button, menu row or segment that calls HelpAction) is
+// scrolled into view and outlined in the accent for SECONDS.
+void FlashAction(const std::string& actionId, double seconds);
 // HelpText for a control that has no button of its own (a slider, a title-bar field) but a key of its own: the key is the
 // action's chord now, so a rebind or the Classic sculpting keys show in its Ctrl-help and its plain tooltip.
 void HelpTextKey(App& app, const char* title, const char* actionId, const char* description, const char* path = nullptr);
