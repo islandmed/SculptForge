@@ -120,6 +120,9 @@ project's name, when it was saved and a small picture of it:
 - **Restore my work** opens the autosaved scene as an untitled, unsaved document. Save it to keep it.
 - **Start fresh** starts with an empty scene. The recovery copy stays until you next save or quit.
 
+Closing SculptForge without choosing either leaves the question open: the next start shows the card again, and the offered
+copy is not written over until you have answered.
+
 The card also has **Details**, **Show log folder**, **Copy log** and links to report the problem; see [Recovering work
 after a crash](troubleshooting.md#recovering-work-after-a-crash).
 

@@ -328,15 +328,17 @@ void LibraryBrowser::rootEntries(App& app, std::vector<AssetEntry>& out) {
                 out.push_back(std::move(e));
             }
         }
-        if (!app.prefDir_.empty()) { // the autosave a crashed session left, when a later session went on without restoring it
-            const std::string prev = app.prefDir_ + "autosave.prev.sfproj";
-            std::error_code ec;
-            if (fs::is_regular_file(fsPath(prev), ec)) {
+        if (!app.prefDir_.empty()) { // the autosaves a crashed session left, when a later session went on without restoring them
+            for (const auto& [file, label] : {std::pair{"autosave.unanswered.sfproj", "Unrestored autosave"}, // (Welcome back's)
+                                             std::pair{"autosave.prev.sfproj", "Autosave (previous session)"}}) {
+                const std::string kept = app.prefDir_ + file;
+                std::error_code ec;
+                if (!fs::is_regular_file(fsPath(kept), ec)) continue;
                 AssetEntry e;
                 e.kind = AssetKind::Project;
-                e.name = "Autosave (previous session)";
-                e.path = prev;
-                e.mtime = modifiedTime(prev);
+                e.name = label;
+                e.path = kept;
+                e.mtime = modifiedTime(kept);
                 out.push_back(std::move(e));
             }
         }
