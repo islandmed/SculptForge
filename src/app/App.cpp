@@ -2367,6 +2367,7 @@ void App::dispatchEvent(const SDL_Event& event) {
     if (radialMouseEvent(e)) return;  // clicks on an open radial menu, and the buttons that open one (RadialMenu.cpp)
     if (strokePopupMouseEvent(e)) return; // clicks on the open stroke popup (StrokePopup.cpp)
     if (tierCardEvent(e)) return;     // the first-run tier card's buttons and keys (PanelHardwareTier.cpp)
+    startBarEvent(e);                 // Esc answers the first start's question as New (PanelStartBar.cpp); the key still does its job
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat && !ui::TextFieldFocused() &&
         closeTopPopupOnEscape())
         return; // Esc closes the top context menu or combo list and nothing else sees it (#210; the Library's Esc would close it)
@@ -4794,6 +4795,7 @@ void App::drawUi() {
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
+    drawStartBar();           // the first start's one question, just above it (PanelStartBar.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)

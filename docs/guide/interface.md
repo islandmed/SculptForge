@@ -102,10 +102,10 @@ panels: tips and help in blue, the welcome and the quick tour in teal, What's Ne
 SculptForge orange, warnings in amber and deletes in red. The title and the icon say the same thing, so the colour is
 never the only cue. **Plain** draws pop-ups in the panels' own colours, as before. Nothing moves either way.
 
-**The first start** shows three looks to pick from in the welcome: **Neutral**, **Forge Terminal** (Tokyo Night)
+**Getting started** (the welcome, no longer shown by itself at the first start) shows three looks to pick from: **Neutral**, **Forge Terminal** (Tokyo Night)
 and **Classic layout** (Classic with the palette bar). **Coming from** sets the keys and the layout together:
 Classic sculpting keys (the keys and the Classic layout), Blender, Maya or New to sculpting (their keys, the SculptForge layout).
-Help > Welcome shows it again.
+Help > Getting started shows it again.
 
 Choosing Forge Terminal, Phosphor or Blueprint also switches to the SculptForge layout; you can pick the
 Classic layout again right after. The look and layout are remembered for the next start on their own, like every
@@ -801,7 +801,7 @@ it, with a small note along the bottom, *SculptForge is in Español. Change*, in
 **Change** opens Edit > Preferences > Interface.
 
 Any other computer language (French, German...) starts in English, and the **Language** row at the top of the
-welcome shows the eleven names, each in its own script: one click switches the whole interface. **Help > Welcome** shows
+welcome shows the eleven names, each in its own script: one click switches the whole interface. **Help > Getting started** shows
 the row again. Nothing is ever sent anywhere, and the choice is asked once.
 
 **UI scale** is a slider from **70%** to **300%** in steps of 5% (double-click it to type a value). The size applies
@@ -820,7 +820,7 @@ hit with a finger. On a big tablet (a 10 to 13 inch screen) it also looks at the
 about 800 pixels tall in logical units whatever the screen's density: a 12-inch 2560 x 1600 tablet in landscape shows
 both trays and every panel, and held upright it shows one tray at a time, as a sheet along the bottom (on a phone too) that
 leaves the model more than half of the height; tap the handle strip above the sheet to close it. If it is still not the size you like, the
-welcome's **Interface size** row (**Smaller**, **Larger**, **Automatic**; **Help > Welcome** shows it again) and **Interface size...** in the **Edit** section of the **Edit** menu are one tap from the slider.
+welcome's **Interface size** row (**Smaller**, **Larger**, **Automatic**; **Help > Getting started** shows it again) and **Interface size...** in the **Edit** section of the **Edit** menu are one tap from the slider.
 
 A chosen size is remembered **per monitor**: set 80% on a 4K monitor and leave the laptop's own screen on Automatic,
 and each keeps its setting as the window moves between them (monitors are told apart by their name and pixel size, so
