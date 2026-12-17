@@ -10,4 +10,4 @@ testers:
   - Pick the Look Studio clay and render a Hero Still of a sculpt: soft clay light, a blue edge on the shadow side, nothing blown out. Reset to look goes back to it; Studio goes back to the grey room.
   - Switch a light's Shadows off: its shadow is gone in the still.
 ---
-Stacked on feat/eevee-render-options (the lighting options themselves). The Studio clay numbers are the member's viewport setup (key 0.45 warm white, rim 2.16 blue, fill 0.06 pale blue, rotation 106, ACES) on our own softbox environment; a view light's watts are 160 x its intensity. The viewport's own Studio clay preset is built on feat/lighting-presets. Blender 5.2 and 4.3.2 render the clay look the same.
+Stacked on feat/eevee-render-options (the lighting options themselves). The Studio clay numbers are the member's viewport setup (key 0.45 warm white, rim 2.16 blue, fill 0.06 pale blue, -0.3 EV, rotation 180, ACES, as feat/lighting-presets builds it for the viewport) on our own softbox environment; a view light's watts are 160 x its intensity. The viewport's own Studio clay preset is built on feat/lighting-presets. Blender 5.2 and 4.3.2 render the clay look the same.

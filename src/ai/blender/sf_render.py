@@ -141,9 +141,9 @@ def preset_lights(preset, radius):
     if preset == "outdoor":
         return [("SUN", (-0.5, 0.8, 0.6), 2.6, 0.0, (1.0, 0.96, 0.88))]
     if preset == "studio_clay":  # (the app sends these as explicit lights, with its softboxes world and the key's shadow only)
-        return [("AREA", light_direction(-35.0, 30.0), 72.0, 1.6, (1.0, 0.96, 0.90)),
-                ("AREA", light_direction(55.0, -5.0), 9.6, 1.6, (0.75, 0.84, 1.0)),
-                ("AREA", light_direction(145.0, 35.0), 345.6, 1.2, (0.10, 0.50, 1.0))]
+        return [("AREA", light_direction(-41.0, 35.0), 72.0, 1.6, (1.0, 0.947, 0.879)),
+                ("AREA", light_direction(59.0, 0.0), 9.6, 1.6, (0.783, 0.863, 1.0)),
+                ("AREA", light_direction(141.0, 43.0), 345.6, 1.2, (0.098, 0.539, 1.0))]
     return [("AREA", (-0.8, 0.9, 1.0), 155.0, 1.6, (1.0, 0.98, 0.95)),
             ("AREA", (1.0, 0.1, 0.8), 35.0, 1.6, (0.95, 0.97, 1.0)),
             ("AREA", (0.3, 0.8, -1.0), 120.0, 1.2, (1.0, 1.0, 1.0))]

@@ -60,7 +60,7 @@ expect_value render_bridge_exposure == 0
 # Studio clay (a look of its own) and "Use viewport lighting": the viewport's lights, exposure and rotation copy into these options.
 click "Studio clay##look"
 expect_value render_bridge_lights == 3
-expect_value render_bridge_world_rotation == 106
+expect_value render_bridge_world_rotation == 180
 expect_text Use viewport lighting
 expect_text ACES becomes Filmic
 run viewport_shading exposure=-1.5 rotation=40 tone_map=agx

@@ -198,14 +198,16 @@ EeveeLighting presetLighting(Look look) {
         l.lights = {lightFrom("sun", {-0.5f, 0.8f, 0.6f}, 2.6f, 2.5f, {1.0f, 0.96f, 0.88f})};
         break;
     case Look::StudioClay: {
-        // A member's viewport setup (a studio HDRI, key 0.45 / blue rim 2.16 / pale-blue fill 0.06, rotation 106, ACES) on our
-        // own softbox environment: soft, low-contrast light with a blue edge, a plasticine look.
+        // The viewport's built-in Studio clay (core/LightingPreset.cpp: a member's setup, key 0.45 / blue rim 2.16 / pale-blue fill
+        // 0.06, ACES, -0.3 EV, rotation 180) with the same lights, colours (its sRGB, here linear) and numbers, on our own softbox
+        // environment: soft, low-contrast light with a blue edge, a plasticine look.
         ViewportLighting v;
-        v.lights = {{-35.0f, 30.0f, {1.0f, 0.96f, 0.90f}, 0.45f, true},
-                    {55.0f, -5.0f, {0.75f, 0.84f, 1.0f}, 0.06f, false},
-                    {145.0f, 35.0f, {0.10f, 0.50f, 1.0f}, 2.16f, false}};
+        v.lights = {{-41.0f, 35.0f, {1.0f, 0.947f, 0.879f}, 0.45f, true},
+                    {59.0f, 0.0f, {0.783f, 0.863f, 1.0f}, 0.06f, false},
+                    {141.0f, 43.0f, {0.098f, 0.539f, 1.0f}, 2.16f, false}};
         v.toneMap = "aces";
-        v.environmentRotation = 106.0f;
+        v.exposure = -0.3f;
+        v.environmentRotation = 180.0f;
         l.worldType = "softboxes";
         l.worldColour = {1.0f, 1.0f, 1.0f};
         l.worldStrength = 0.5f;

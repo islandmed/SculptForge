@@ -261,7 +261,8 @@ TEST(eevee_studio_clay_and_the_viewport_lighting_copy) {
     // Studio clay: a member's viewport setup (key 0.45, blue rim 2.16, pale fill 0.06, rotation 106, ACES) on our own softboxes.
     const bl::EeveeLighting clay = bl::presetLighting(bl::Look::StudioClay);
     CHECK(clay.look == "studio_clay" && bl::presetLighting("studio_clay") == clay && std::string(bl::lookLabel(bl::Look::StudioClay)) == "Studio clay");
-    CHECK(clay.lights.size() == 3 && clay.worldType == "softboxes" && clay.worldRotation == 106.0f && clay.viewTransform == "filmic");
+    CHECK(clay.lights.size() == 3 && clay.worldType == "softboxes" && clay.worldRotation == 180.0f && clay.viewTransform == "filmic" &&
+          clay.exposure == -0.3f);
     CHECK(clay.lights[0].shadow && !clay.lights[1].shadow && !clay.lights[2].shadow); // only the key casts a shadow
     CHECK(std::fabs(clay.lights[0].power - 72.0f) < 0.1f && std::fabs(clay.lights[2].power - 345.6f) < 0.1f);
     CHECK(clay.lights[2].colour.z > clay.lights[2].colour.x * 5.0f); // the rim is blue
