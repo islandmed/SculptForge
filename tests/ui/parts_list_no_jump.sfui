@@ -1,7 +1,6 @@
 # The Parts list never jumps under a click (member the_grass_trainer): a click on a row you can see leaves the list
 # exactly where it was; a Part chosen from outside the list (here the command, as a viewport pick is) scrolls the
 # list only as far as it takes to show its row.
-ui_scale 100
 run new_sphere subdivisions=2 ; part_rename to=P0
 run part_append type=sphere ; part_rename to=P1
 run part_append type=sphere ; part_rename to=P2
@@ -21,7 +20,8 @@ shot list-top
 # The newest Part is active and the list shows it (scrolled down to it).
 expect_value active_part == 11
 wait 0.3
-expect_value parts_scroll_y > 100   # (12 rows in a window of 6: scrolled well down)
+remember item_h:Parts/P11 rowh   # (a row's height: the checks below are in rows, whatever the scale)
+expect_value parts_scroll_y > $rowh*3   # (12 rows in a window of 6: scrolled well down)
 shot list-scrolled
 
 # Click a visible row (the one near the top of the window): the list does not move at all.
@@ -40,10 +40,10 @@ run part_select index=0
 wait 0.4
 expect_value active_part == 0
 expect_value parts_scroll_y == 0
-# One below the window (rows 0..5 show): row 7 comes in at the bottom edge, two rows down (~76 px), not centred (~170 px).
+# One below the window (rows 0..5 show): row 7 comes in at the bottom edge, two rows down (about 2.6 row heights), not centred (about 5.7).
 run part_select index=7
 wait 0.4
 expect_value active_part == 7
-expect_value parts_scroll_y > 60
-expect_value parts_scroll_y < 100
+expect_value parts_scroll_y > $rowh*1.5
+expect_value parts_scroll_y < $rowh*4
 shot from-outside

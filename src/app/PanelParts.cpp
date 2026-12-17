@@ -1896,7 +1896,7 @@ void App::drawSymmetryLine() {
     // drawn as a square a little wider than the Part, centred on the Part's bounds. Edge-on (a front view for X) it is a line.
     const glm::vec3 centre = 0.5f * (symmetryLineBox_.min + symmetryLineBox_.max);
     const glm::vec3 size = symmetryLineBox_.max - symmetryLineBox_.min;
-    const float half = 0.6f * std::max({size.x, size.y, size.z});
+    const float half = 0.55f * std::max({size.x, size.y, size.z});
     if (!(half > 0.0f) || !std::isfinite(half)) return;
     const glm::vec3 origin = symmetry_.local ? symmetry_.pivot : glm::vec3(0.0f);
     const glm::mat3 frame = symmetry_.local ? symmetry_.frame : glm::mat3(1.0f);

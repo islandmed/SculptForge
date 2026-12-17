@@ -61,6 +61,7 @@ run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 camera 0 0
 wait 0.3
+click "Transform##palette.transform"
 expect_value checked@view.symmetry_line == 0
 click "Show symmetry line##view.symmetry_line"
 expect_value symmetry_line == 1
