@@ -128,6 +128,23 @@ void App::tickStoreBilling(int64_t now, double t) {
             if (!wasMember && storeMember() && storeSnap_.flow == store::Flow::Done) status_ = tr("Thank you for becoming a member!");
         }
     }
+    settleStoreRestore();
+}
+
+// The answer to Restore purchases: the first one newer than the press, once the App Store's sync is over. A membership opens
+// the screen by itself and a waiting payment has its own line; anything else is said under the button.
+void App::settleStoreRestore() {
+    if (storeMember()) storeRestore_ = RestoreAsk::None;
+    if (storeRestore_ != RestoreAsk::Asking) return;
+    const store::Snapshot& s = storeSnap_;
+    if (s.restore == "asking") return; // (the App Store may be asking for the password)
+    const bool answered = s.gen > storeRestoreGen_;
+    if (!answered && ImGui::GetTime() - storeRestoreSince_ < 2.0 * store::kDecideWaitSeconds) return;
+    if (s.restore == "cancelled") storeRestore_ = RestoreAsk::None; // (they closed the App Store's password window)
+    else if (!answered || !s.restore.empty() || s.purchases != store::Query::Ok) storeRestore_ = RestoreAsk::Failed;
+    else storeRestore_ = s.pending ? RestoreAsk::None : RestoreAsk::Nothing;
+    storeRestoreScroll_ = true;
+    redrawIn(0.0);
 }
 
 // While closed, and while the start's first answer is awaited (the gate screen says "Checking").
@@ -220,7 +237,10 @@ void App::drawStorePlans(bool gate) {
 #ifndef SF_IOS // (the App Store text above already says it: no second grey line with the same news)
         if (!s.error.empty()) storeNote(s.error.c_str());
 #endif
-        if (storeButton(tr("Try again##store.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) storeForeground();
+        if (storeButton(tr("Try again##store.retry"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
+            storeRestore_ = RestoreAsk::None;
+            storeForeground();
+        }
     } else if (s.pending) {
         ImGui::TextWrapped(tr("Your payment is waiting to be completed in %s. SculptForge opens as soon as it goes through."),
                            storeName());
@@ -243,13 +263,20 @@ void App::drawStorePlans(bool gate) {
             else
                 std::snprintf(label, sizeof label, yearly ? tr("Yearly: %s a year##store.yearly") : tr("Monthly: %s a month##store.monthly"),
                               shown.c_str());
-            if (storeButton(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight()))) && !storebilling::buy(yearly))
-                status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
+            if (storeButton(label, ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
+                storeRestore_ = RestoreAsk::None;
+                if (!storebilling::buy(yearly))
+                    status_ = std::string(storeName()) + ": " + tr("the purchase window didn't open; try again in a moment");
+            }
         }
         ImGui::EndDisabled();
         if (s.flow == store::Flow::Error && !s.error.empty()) storeNote(s.error.c_str());
     }
     if (storeButton(tr("Restore purchases##store.restore"), ImVec2(w, ui::TouchHit(ImGui::GetFrameHeight())))) {
+        store::Snapshot before; // (read now: the polled one may be half a second old)
+        storeRestoreGen_ = store::parseSnapshot(storebilling::state(), before).empty() ? before.gen : storeSnap_.gen;
+        storeRestore_ = RestoreAsk::Asking;
+        storeRestoreSince_ = ImGui::GetTime();
         storebilling::restore(); // (the App Store syncs with the account first)
         storeForeground(); // (also a decision point: what the store says now counts)
         status_ = std::string(storeName()) + ": " + tr("asking for your purchases again");
@@ -257,7 +284,36 @@ void App::drawStorePlans(bool gate) {
     ui::HelpText("Restore purchases", nullptr,
                  "Already a member on this store account (another device, a reinstall)? This asks the store again.",
                  gate ? "Membership screen" : "Help > Membership");
+    drawStoreRestoreAnswer(w);
     drawStoreTerms();
+}
+
+// On the screen itself: the status bar is behind the gate (App Review presses this button on an account with nothing to restore).
+void App::drawStoreRestoreAnswer(float width) {
+    if (storeRestore_ == RestoreAsk::None) return;
+    if (storeRestore_ == RestoreAsk::Asking) {
+        char asking[256];
+        std::snprintf(asking, sizeof asking, tr("Asking %s for your purchases..."), storeName());
+        storeNote(asking);
+        redrawIn(0.5);
+        return;
+    }
+    char text[600];
+    std::snprintf(text, sizeof text,
+                  storeRestore_ == RestoreAsk::Nothing
+                      ? tr("No purchases found. If you bought with another account, sign in to it in %s, then try again.")
+                      : tr("Restore didn't work: couldn't reach %s. Check the connection and that you are signed in, then try again."),
+                  storeName());
+    ImGui::PushStyleColor(ImGuiCol_Text, theme::accent);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+    const bool ok = storeButton(tr("OK##store.restore_ok"), ImVec2(width, ui::TouchHit(ImGui::GetFrameHeight())));
+    if (storeRestoreScroll_) { // (a sideways phone scrolls the screen: OK comes up whole; where all fits, nothing moves)
+        ImGui::SetScrollHereY(1.0f);
+        storeRestoreScroll_ = false;
+        redrawIn(0.0);
+    }
+    if (ok) storeRestore_ = RestoreAsk::None;
 }
 
 // The subscription's terms (App Review: price and period are on the buttons above; here auto-renewal, how to cancel, the
@@ -330,9 +386,11 @@ void App::drawStoreMembership() {
     const CanvasRect safe = safeRect(); // (inside the safe area, and on a finger layout wider and with bigger text: FirstLoad.h)
     const float boost = firstLoadTextBoost(touchLayout(), uiScale_);
     const float w = firstLoadNoteWidth(touchLayout(), 440.0f * boost, uiScale_, safe.w, std::min(safe.w, safe.h), 8.0f * uiScale_);
+    const CanvasRect room = signinRoom(safe); // (above the on-screen keyboard while the code box is typed in)
     ImGui::SetNextWindowSize(ImVec2(w, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(safe.h - 16.0f * uiScale_, 100.0f)));
-    ImGui::SetNextWindowPos(ImVec2(safe.x + safe.w * 0.5f, safe.y + safe.h * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(room.h - 16.0f * uiScale_, 100.0f)));
+    ImGui::SetNextWindowPos(ImVec2(room.x + room.w * 0.5f, room.y + room.h * 0.5f),
+                            signinKeyboardTop_ > 0.0f ? ImGuiCond_Always : ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::Begin(tr("Membership##store.window"), &showStoreMembership_,
                      ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
         keepWindowInView(safe);
@@ -356,9 +414,10 @@ void App::drawStoreGate() {
     const bool cramped = safe.h < 520.0f * s; // (a sideways phone: no room for bigger text)
     const float boost = cramped ? 1.0f : firstLoadTextBoost(touchLayout(), s);
     const float width = firstLoadNoteWidth(touchLayout(), 480.0f * boost, s, safe.w, std::min(safe.w, safe.h), 8.0f * s);
+    const CanvasRect room = signinRoom(safe); // (above the on-screen keyboard while the code box is typed in)
     ImGui::SetNextWindowSize(ImVec2(width, 0), ImGuiCond_Always);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(safe.h - 16.0f * s, 100.0f)));
-    ImGui::SetNextWindowPos(ImVec2(safe.x + safe.w * 0.5f, safe.y + safe.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(FLT_MAX, std::max(room.h - 16.0f * s, 100.0f)));
+    ImGui::SetNextWindowPos(ImVec2(room.x + room.w * 0.5f, room.y + room.h * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (!ImGui::BeginPopupModal(id, nullptr, flags)) return;
     const StoreScope scope;

@@ -900,7 +900,23 @@ void App::drawPartsContents() {
         if (ImGui::Button(tr("Cancel Pose"), ImVec2(half, 0))) runCommand("figure_pose_cancel");
     } else {
         ImGui::BeginDisabled(visibleCount < 1);
-        if (ImGui::Button(tr("Pose all Parts"), ImVec2(-1, 0))) runCommand("figure_pose_begin");
+        // The Pose Mesh's size (figure_pose_begin triangles=N): fewer is lighter to pose, more keeps small Parts' detail.
+        poseTriangles_ = std::clamp(poseTriangles_, int(kFigurePoseMinTriangles), int(kFigurePoseMaxTriangles));
+        { // "Pose Mesh: up to 300,000 triangles": a budget (the Pose Mesh comes out a little under it), not this model's count
+            std::string n = std::to_string(poseTriangles_);
+            for (int i = int(n.size()) - 3; i > 0; i -= 3) n.insert(size_t(i), ",");
+            char label[160];
+            std::snprintf(label, sizeof label, tr("Pose Mesh: up to %s triangles"), n.c_str());
+            ImGui::SetNextItemWidth(-1);
+            tray::SliderInt("##pose_triangles", &poseTriangles_, int(kFigurePoseMinTriangles), int(kFigurePoseMaxTriangles), label,
+                            ImGuiSliderFlags_Logarithmic);
+            ui::HelpText("Pose Mesh size", nullptr,
+                         "The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts "
+                         "smaller than their share keep their own.",
+                         "Tool > Parts");
+        }
+        if (ImGui::Button(tr("Pose all Parts"), ImVec2(-1, 0)))
+            runCommand("figure_pose_begin", {{"triangles", double(poseTriangles_)}});
         ui::PinControl("Pose all Parts");
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))

@@ -23,7 +23,7 @@ Anything after the front matter is for reviewers and is not copied anywhere.
 | key | goes to | |
 |---|---|---|
 | `whats_new` | a bullet in the guide's What's New (the app shows it) | what users get, plain words, menu paths in bold |
-| `highlight` | the version's feature block and the update feed | optional; 3-5 per release in all, one short line |
+| `highlight` | the version's feature block and the update feed | optional; 3-5 per release in all, one short line. No highlight = leave the line out: `highlight: none` is refused (it would print "none") |
 | `added` `changed` `fixed` `removed` `security` (`deprecated`) | `CHANGELOG.md` `[Unreleased]`, that section | the full entry, issue numbers and credits |
 | `testers` | the #testers checklist (`assemble_notes.py X.Y.Z --testers`) | what to try, where, what "good" looks like |
 | `member_request` | `true`: the What's New bullets end *Requested by a member*, the highlights "(requested by a member)" | a change a member asked for (Member Requests); `assemble_notes.py X.Y.Z --member-requests` counts them for latest.json's `support.member_requests_this_release` |

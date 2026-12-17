@@ -25,6 +25,7 @@ private var billing = "starting"
 private var purchases = "unknown"
 private var flow = "idle"
 private var errorText = ""
+private var restoreState = "" // "asking" while Restore Purchases runs, then "", "failed" or "cancelled" (the sync)
 private var environmentText = ""
 private var pendingPurchase = false
 private var gen = 0
@@ -117,14 +118,16 @@ private func loadProducts() async {
     }
 }
 
-// Reads every transaction and subscription state: the answer the gate decides from. One at a time.
-private func queryEntitlements() async {
+// Reads every transaction and subscription state: the answer the gate decides from. One at a time: false when another
+// run was already at it.
+@discardableResult
+private func queryEntitlements() async -> Bool {
     let proceed: Bool = locked {
         if refreshInFlight { return false }
         refreshInFlight = true
         return true
     }
-    if !proceed { return }
+    if !proceed { return false }
     var lines: [String] = []
     var seen = Set<UInt64>()
     var sawUnverified = false
@@ -168,6 +171,7 @@ private func queryEntitlements() async {
         gen += 1
         refreshInFlight = false
     }
+    return true
 }
 
 private func refreshAll() async {
@@ -216,9 +220,27 @@ public func sf_iap_refresh() {
 // Restore Purchases: asks the App Store to sync (it may ask for the Apple ID's password), then reads everything again.
 @_cdecl("sf_iap_restore")
 public func sf_iap_restore() {
+    // Said before the Task: the app also asks for a plain refresh right away, whose answer is not the restore's.
+    let running: Bool = locked {
+        if restoreState == "asking" { return true } // (a second tap: the first one is still at it)
+        restoreState = "asking"
+        return false
+    }
+    if running { return }
     Task {
-        do { try await AppStore.sync() } catch { locked { errorText = "couldn't restore" } }
-        await refreshAll()
+        var outcome = ""
+        do {
+            try await AppStore.sync()
+        } catch StoreKitError.userCancelled {
+            outcome = "cancelled" // (they closed the password window: nothing to report)
+        } catch {
+            outcome = "failed"
+            locked { errorText = "couldn't restore" }
+        }
+        if locked({ products.isEmpty }) { await loadProducts() }
+        // Our own read, after the sync: not one that was already running.
+        while !(await queryEntitlements()) { try? await Task.sleep(nanoseconds: 100_000_000) }
+        locked { restoreState = outcome }
     }
 }
 
@@ -268,6 +290,7 @@ public func sf_iap_state(_ buffer: UnsafeMutablePointer<CChar>?, _ capacity: Int
     let text: String = locked {
         var s = "sfapple 1\nbilling=\(billing)\npurchases=\(purchases)\ngen=\(gen)\nflow=\(flow)\n"
         if pendingPurchase { s += "pending=1\n" }
+        if !restoreState.isEmpty { s += "restore=\(restoreState)\n" }
         if !errorText.isEmpty { s += "error=\(errorText)\n" }
         if !environmentText.isEmpty { s += "env=\(short(environmentText))\n" }
         if signedFloor > 0 { s += "signed=\(signedFloor)\n" }

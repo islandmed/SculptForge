@@ -368,6 +368,37 @@ TEST(render_bridge_renders_through_the_helper) {
 }
 #endif
 
+// The render window's --help probe runs a program: only the one whose full fingerprint is the one the user confirmed (a same-size,
+// same-time swap, touch -r, must not start). A helper that writes a marker file proves nothing ran.
+TEST(render_bridge_probe_runs_only_the_confirmed_helper) {
+    if (!canRunFake()) {
+        std::printf("  render_bridge_probe_runs_only_the_confirmed_helper: skipped (no Python 3 to run the stand-in helper)\n");
+        return;
+    }
+    const fs::path dir = scratch("sf_render_bridge_probe_trust");
+    const fs::path marker = dir / "ran.txt";
+    const fs::path helper = dir / "usdrecord";
+    {
+        std::ofstream f(helper, std::ios::binary);
+        f << "#!/usr/bin/env python3\nimport sys\nopen(" << "r'" << marker.string() << "', 'w').write('ran')\nprint('usage: usdrecord')\n";
+    }
+#if !defined(_WIN32)
+    fs::permissions(helper, fs::perms::owner_all);
+#endif
+    const std::vector<std::string> env = ai::currentEnvironment();
+    const std::string path = helper.string();
+    const std::string sha = rb::fileFingerprint(path);
+    CHECK(!sha.empty());
+    // a different fingerprint (the file was replaced after it was confirmed), and none at all: nothing starts
+    const rb::HelperInfo wrong = rb::probeTrusted(path, std::string(64, 'a'), env);
+    CHECK(!wrong.ok && wrong.error.find("changed") != std::string::npos);
+    CHECK(!rb::probeTrusted(path, "", env).ok);
+    CHECK(!fs::exists(marker));
+    // the confirmed fingerprint: it starts
+    rb::probeTrusted(path, sha, env);
+    CHECK(fs::exists(marker));
+}
+
 // The USD the bridge writes, rendered by OpenUSD's own usdrecord (Storm) when one is installed.
 TEST(render_bridge_usd_renders_in_openusd) {
     const std::string helper = rb::foundHelper();

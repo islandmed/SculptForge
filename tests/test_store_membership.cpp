@@ -169,6 +169,18 @@ TEST(store_membership_end_is_remembered_for_the_window) {
     CHECK(!fresh.ended); // never a member here: the first screen, not "ended"
 }
 
+TEST(store_snapshot_reads_a_restore_at_work_or_failed) { // (the App Store's glue; through its fold too)
+    Snapshot s;
+    CHECK(parseSnapshot("sfstore 1\n", s).empty());
+    CHECK(s.restore.empty());
+    std::string out;
+    CHECK(appleSnapshot("sfapple 1\npurchases=ok\ngen=2\nrestore=asking\n", 1, out).empty());
+    CHECK(parseSnapshot(out, s).empty());
+    CHECK(s.restore == "asking");
+    CHECK(parseSnapshot("sfstore 1\nrestore=failed\n", s).empty());
+    CHECK(s.restore == "failed");
+}
+
 TEST(store_snapshot_gen_is_a_bounded_count) {
     CHECK(parsed(snap("gen=7\n")).gen == 7);
     for (const char* bad : {"gen=\n", "gen=-1\n", "gen=1e3\n", "gen=12345678901\n", "gen=0x10\n", "gen= 3\n"})

@@ -99,6 +99,13 @@ def parse(path):
     out = {k: [unquote(v) for v in vs] for k, vs in out.items()}
     if not any(out.get(k) for k in NOTE_KEYS):
         raise NoteError(f"{path}: empty (give at least a whats_new or a CHANGELOG line)")
+    # 0.16.15: two notes said "highlight: none" and --highlights would have printed "none" into What's New and the feed.
+    # No highlight = no highlight line (only tour: takes "none (reason)").
+    for k in ("highlight", "whats_new"):
+        for v in out.get(k, []):
+            if re.fullmatch(r"(none|n/?a|no|nothing|-|\.)[.!]?", v.strip(), re.I):
+                raise NoteError(f"{path}: '{k}: {v}' would be printed as text in What's New and the feed: leave the {k} line out "
+                                "(a note with no highlight line has no highlight; only tour: takes 'none (reason)')")
     for v in out.get("no_test", []):
         if len(v.strip()) < 10:
             raise NoteError(f"{path}: 'no test:' needs a reason of at least 10 characters (why this src/ change has no test), got '{v}'")
@@ -301,6 +308,18 @@ def self_test():
             "Free notes for reviewers.\n")
         (t / "changes/fix-pen.md").write_text("---\nfixed: Pen pressure on Windows Ink (#72).\n---\n")
         assert run(t, "0.2.0", "--check") == 0
+        # "highlight: none" would print "none" in What's New: refused (0.16.15).
+        hn = t / "changes/fix-hn.md"
+        for key, val in (("highlight", "none"), ("highlight", "None."), ("whats_new", "n/a")):
+            hn.write_text(f"---\n{key}: {val}\nfixed: Thing.\ntour: none (a fix, no slide)\n---\n")
+            try:
+                parse(hn)
+                raise AssertionError(f"{key}: {val} accepted")
+            except NoteError:
+                pass
+        hn.write_text("---\ntour: none (a fix, no slide)\nfixed: Thing.\n---\n")
+        assert parse(hn)["tour"] == ["none (a fix, no slide)"]
+        hn.unlink()
         # member_request: tags the fragment's own bullets and highlights, is counted, never prints member_credit.
         (t / "changes/feat-req.md").write_text(
             "---\nwhats_new: **Soft clay**: a softer clay brush.\nhighlight: Soft clay brush\n"

@@ -89,6 +89,8 @@ std::string parseSnapshot(std::string_view text, Snapshot& out) {
             s.environment = cleanValue(v);
         } else if (k == "error") {
             s.error = cleanValue(v);
+        } else if (k == "restore") {
+            s.restore = cleanValue(v);
         }
     }
     if (s.member && s.product.empty()) s.member = false; // (a membership is always one of our two products)

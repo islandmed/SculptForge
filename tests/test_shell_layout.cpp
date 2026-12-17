@@ -1242,3 +1242,23 @@ TEST(edges_clear_of_the_history_strip) {
         CHECK(g.edge[kEdgeTopShelf].present && g.edge[kEdgeLibrary].present);
     }
 }
+
+// A floating window that was saved or dragged off the screen is brought back: wholly inside sideways, its title bar inside
+// vertically (the Render window of 0.16.14 sat partly off the screen and could not be reached).
+TEST(floating_window_is_clamped_onto_the_screen) {
+    float x = -300, y = -40;
+    clampWindowIntoArea(x, y, 420, 600, 0, 0, 1440, 900, 24);
+    CHECK(near(x, 0) && near(y, 0));
+    x = 1300, y = 880; // right edge and bottom past the screen
+    clampWindowIntoArea(x, y, 420, 600, 0, 0, 1440, 900, 24);
+    CHECK(near(x, 1020) && near(y, 876)); // title bar (24 px) still inside
+    x = 100, y = 50;   // already inside: untouched
+    clampWindowIntoArea(x, y, 420, 600, 0, 0, 1440, 900, 24);
+    CHECK(near(x, 100) && near(y, 50));
+    x = 500, y = 10;   // wider than the screen: its left edge at the screen's
+    clampWindowIntoArea(x, y, 2000, 300, 0, 0, 1440, 900, 24);
+    CHECK(near(x, 0) && near(y, 10));
+    x = 50, y = 50;    // a screen that does not start at 0 (another origin)
+    clampWindowIntoArea(x, y, 400, 300, 100, 20, 800, 600, 24);
+    CHECK(near(x, 100) && near(y, 50));
+}

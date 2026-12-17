@@ -109,7 +109,7 @@ Pick a <strong>Look</strong>: <strong>Studio</strong> (soft key, fill and rim li
 <strong>Hero Still</strong> renders one PNG from the current view. <strong>Turntable</strong> renders one turn around the model (<strong>Turntable: frames</strong>, 2 to 120, default 36) from the current view; the frames are kept in a folder in your Renders folder (<code>My_Head_0001</code>) and play here as a loop. <strong>Stop</strong> ends either; the turntable shows which frame it is on.
 </li>
 <li>
-The <strong>width</strong> (up to 4096 pixels) and <strong>Match view</strong> work as above. Eevee renders are PNG.
+The <strong>width</strong> (up to 4096 pixels) and <strong>Match view</strong> work as above. Eevee renders are PNG. Vertex paint is rendered as painted (the material reads it as its colour; a texture on the Part is used instead of it), and the colours are shown with Blender&#x27;s Standard view transform, not its default AgX/Filmic one, so the still is not washed out. The Render window always stays on the screen (close and reopen it to bring it back to its place).
 </li>
 </ol>
 <p>SculptForge remembers a fingerprint of the Blender you confirmed and checks it again right before every run: a Blender that was updated or replaced asks you again. If it says <strong>too old</strong>, update to 3.6 or newer. Eevee draws with the graphics card, so on a computer without one (a headless Linux machine, some virtual machines) Blender can&#x27;t render and the window says so; use a Hydra renderer there, or render on another machine.</p>

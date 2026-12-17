@@ -372,6 +372,12 @@ public:
     // The share of its weight the surface at the grabbed point kept, of the last beginGrab: below 1 only with Front faces only,
     // where what faces away (a slit's wall) holds the surface round it still.
     float grabFrontKeep() const { return grabFrontKeep_; }
+    // Whether Front faces only holds any of the surface the last beginGrab reached still (some vertex keeps under 0.9 of its
+    // weight), how far the drag has pulled (the whole move so far) and the brush radius it began with: past about a radius the
+    // held band stretches into a lip, so the app says so then too, not only at the press.
+    bool grabFrontHeld() const { return grabFrontHeld_; }
+    float grabPulled() const { return glm::length(grabTotal_); }
+    float grabRadius() const { return grabRadius_; }
     void grab(Mesh& mesh, BVH& bvh, const glm::vec3& delta); // grabMove, then grabFinish
     // The two halves: the positions (each pointer sample: each vertex from its start by the whole move so far), then
     // the normals and the BVH of what moved (once a frame: they depend only on where the vertices ended up, so the
@@ -881,6 +887,8 @@ private:
     std::vector<uint8_t> grabFirst_;
     std::vector<float> grabSurface_; // beginGrab, Surface distance: each region vertex's distance along the surface from the grab point
     float grabFrontKeep_ = 1.0f; // what Front faces only left of the weight of the surface at the grab point (beginGrab)
+    bool grabFrontHeld_ = false; // Front faces only holds some of the grab's surface (beginGrab)
+    float grabRadius_ = 0.0f;
     glm::vec3 grabTotal_{0.0f};
     bool grabCaptured_ = false;
     void captureGrab(Mesh& mesh);

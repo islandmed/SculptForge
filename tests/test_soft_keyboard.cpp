@@ -31,6 +31,14 @@ TEST(soft_keyboard_lifts_a_covered_field_just_clear) {
     CHECK(softkb::liftFor(1100.0f - 112.0f, 1000.0f, 12.0f, 500.0f - 112.0f, 40.0f) == 0.0f);
 }
 
+TEST(soft_keyboard_leaves_a_screen_the_room_above_it) {
+    CHECK(softkb::roomAbove(48.0f, 1984.0f, 0.0f, 200.0f) == 1984.0f);    // no keyboard: all of it
+    CHECK(softkb::roomAbove(48.0f, 1984.0f, 1032.0f, 200.0f) == 984.0f);  // down to the keyboard's top
+    CHECK(softkb::roomAbove(48.0f, 1984.0f, 2060.0f, 200.0f) == 1984.0f); // a bar below the screen's room takes none
+    CHECK(softkb::roomAbove(48.0f, 1984.0f, 100.0f, 200.0f) == 200.0f);   // never under `least`
+    CHECK(softkb::roomAbove(0.0f, 150.0f, 50.0f, 200.0f) == 150.0f);      // ...nor over what there is
+}
+
 TEST(soft_keyboard_paste_adds_within_the_field) {
     CHECK(softkb::withPasted("", "bark of an old oak", 64, false) == "bark of an old oak");
     CHECK(softkb::withPasted("rough", "bark", 64, false) == "rough bark");

@@ -210,3 +210,37 @@ TEST(move_front_faces_only_holds_on_a_micro_level) {
         CHECK(frontDiffers == 0);
     }
 }
+
+TEST(move_front_faces_only_invariant_says_when_it_holds_part_of_the_grab) {
+    // The app tells a member that Front faces only is holding surface still while a long pull stretches the held band into a lip
+    // (a member report, 0.16.14: spikes pulled far out, a hard step and stripe-stretched triangles): Sculptor::grabFrontHeld is
+    // the question. A grab facing the camera holds nothing, one on the silhouette does, and with the option off it never does.
+    const auto held = [](const glm::vec3& c, bool frontOnly) {
+        Document d = makeDoc(makeIcosphere(6, 1.0f));
+        CHECK(d.sculptor.beginStroke(d.mesh, "Move"));
+        d.sculptor.beginGrab(d.mesh, d.bvh, grabAt(glm::normalize(c), 0.5f, frontOnly, false), Symmetry{false, false, false});
+        CHECK(d.sculptor.grabRadius() == 0.5f);
+        CHECK(d.sculptor.grabPulled() == 0.0f);
+        d.sculptor.grab(d.mesh, d.bvh, glm::vec3(0.3f, 0.0f, 0.4f));
+        CHECK(std::fabs(d.sculptor.grabPulled() - 0.5f) < 1e-5f);
+        const bool r = d.sculptor.grabFrontHeld();
+        d.undo.push(d.sculptor.endStroke());
+        return r;
+    };
+    CHECK(!held(glm::vec3(0.1f, 0.05f, 1.0f), true));  // facing the camera: nothing faces away within reach
+    CHECK(held(glm::vec3(0.95f, 0.0f, 0.3f), true));   // on the silhouette: the far side is held
+    CHECK(!held(glm::vec3(0.95f, 0.0f, 0.3f), false)); // option off: never
+}
+
+TEST(move_front_faces_only_invariant_off_weights_are_untouched_by_the_hint) {
+    // The hint's bookkeeping (grabFrontHeld) never changes a position: a silhouette grab with the option off is the old grab, bit for bit,
+    // on a dense curved mesh, and no vertex of it stays out of reach of the pen on the near side.
+    Document a = makeDoc(makeIcosphere(6, 1.0f)), b = makeDoc(makeIcosphere(6, 1.0f));
+    const DabParams p = grabAt(glm::normalize(glm::vec3(0.95f, 0.0f, 0.3f)), 0.5f, false, false);
+    drag(a, p, Symmetry{false, false, false});
+    DabParams q;
+    q.center = p.center, q.viewDir = p.viewDir, q.radius = p.radius, q.strength = p.strength;
+    drag(b, q, Symmetry{false, false, false});
+    CHECK(a.mesh.positions == b.mesh.positions);
+    CHECK(!a.sculptor.grabFrontHeld());
+}

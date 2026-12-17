@@ -522,6 +522,7 @@ void App::shutdown() {
     shutdownRenderBridge(); // the still's texture
     shutdownStillRender();  // the Still Render's preview and shadow maps
     clearPartThumbnails();
+    clearSilhouette();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
@@ -2086,7 +2087,8 @@ void App::liftFieldOverKeyboard() {
     if (top <= 0.0f) return;
     ImGuiWindow* w = g.ActiveIdWindow->RootWindow;
     if (!w || (w->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus)) return;
-    const float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    if (signinTyping()) bottom = std::max(bottom, signinBoxBottom_); // (the member-code box: its button clears it too)
     const float lift = softkb::liftFor(bottom, top, 12.0f * uiScale_, w->Pos.y, safeInsets().t);
     if (lift < 0.5f) return;
     ImGui::SetWindowPos(w, ImVec2(w->Pos.x, w->Pos.y - lift));
@@ -3630,10 +3632,12 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        frontHeldToasted_ = false;
         // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
         // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
         if (p.frontFacesOnly && doc_.sculptor.grabFrontKeep() < 0.6f && !frontHeldHinted_.test(size_t(strokeBrush_))) {
             frontHeldHinted_.set(size_t(strokeBrush_));
+            frontHeldToasted_ = true;
             toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
         }
         liveMove_ = {};
@@ -4077,6 +4081,12 @@ void App::flushGrab() {
     doc_.sculptor.grabMoves(doc_.mesh, grabQueued_);
     grabQueued_.clear();
     doc_.sculptor.grabFinish(doc_.mesh, doc_.bvh);
+    // A long pull with Front faces only holding part of the surface (a member's spikes): the held band stretches into a lip,
+    // which the press hint (only when the press itself lands on held surface, once per brush a session) never explained.
+    if (!frontHeldToasted_ && frontFacesOnly_ && doc_.sculptor.grabFrontHeld() && doc_.sculptor.grabPulled() > 1.2f * doc_.sculptor.grabRadius()) {
+        frontHeldToasted_ = true;
+        toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0);
+    }
 }
 
 void App::endStroke() {
@@ -4616,6 +4626,8 @@ void App::syncScene() {
     updateUndoNotice();
     if (partPanelShown_) updatePartThumbnails(); // from the buffers just synced (PanelParts.cpp)
     partPanelShown_ = false;
+    if (showSilhouette_ && !cleanView_) updateSilhouette(); // (PanelSilhouette.cpp; nothing at all while it is closed)
+    else if (silhouetteTex_ && !showSilhouette_) clearSilhouette();
 }
 
 void App::setLayerWeight(int index, float weight) {
@@ -4719,6 +4731,7 @@ void App::drawUi() {
     drawPartPopups();
     if (!cleanView_) { // Clean view hides the floating windows and strips (they come back as they were)
         if (showBrushLab_) drawBrushLab();
+        if (showSilhouette_) drawSilhouette();
         drawBrushGallery();
         if (showImageTo3D_ && ai::aiEnabled()) drawImageTo3D(); // (closed when AI goes off; never drawn while it is)
         drawPhoneWindow(); // File > Capture from phone (PanelPhone.cpp)

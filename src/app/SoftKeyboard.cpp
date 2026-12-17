@@ -4,7 +4,11 @@
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 
@@ -31,6 +35,22 @@ void setImeData(ImGuiContext*, ImGuiViewport* viewport, ImGuiPlatformImeData* da
     }
 }
 #endif
+
+#ifdef __ANDROID__
+// SculptForgeActivity.keyboardHeight(): SDL says only that the keyboard shows, not how tall it is.
+float androidKeyboardPx() {
+    JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!env || !activity) return 0.0f;
+    jclass cls = env->GetObjectClass(activity); // (the activity's own class: no class loader needed)
+    jmethodID height = cls ? env->GetStaticMethodID(cls, "keyboardHeight", "()I") : nullptr;
+    const jint px = height ? env->CallStaticIntMethod(cls, height) : 0;
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return float(px);
+}
+#endif
 } // namespace
 
 void install(ImGuiPlatformIO& platformIo) {
@@ -46,6 +66,11 @@ float keyboardTop(SDL_Window* window) {
 #ifdef SF_IOS
     const float points = window ? iosKeyboardTopPoints(window) : 0.0f;
     return points > 0.0f ? points * SDL_GetWindowPixelDensity(window) : 0.0f;
+#elif defined(__ANDROID__)
+    const float keyboard = androidKeyboardPx();
+    int w = 0, h = 0;
+    if (keyboard <= 0.0f || !window || !SDL_GetWindowSizeInPixels(window, &w, &h)) return 0.0f;
+    return std::max(float(h) - keyboard, 1.0f);
 #else
     (void)window;
     return 0.0f;

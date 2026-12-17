@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace sf::membertoken {
 
@@ -327,6 +328,78 @@ std::string normalizeCode(std::string_view typed) {
         s.push_back(c);
     }
     return s.size() == 26 ? s : "";
+}
+
+std::string codeInText(std::string_view text) {
+    if (text.size() > 65536) return ""; // (far past any mail)
+    // The text as runs of ASCII letters and digits, and what stands between a run and the one before it: only blanks and
+    // dashes (they may be parts of one code), with a dash or without; anything else ends a code.
+    struct Run {
+        std::string text;
+        bool joined = false, dashed = false;
+    };
+    std::vector<Run> runs;
+    bool inRun = false, broken = false, dash = false, anyBreak = false;
+    for (size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
+            if (!inRun) runs.push_back({{}, !runs.empty() && !broken, dash});
+            runs.back().text.push_back(char(c));
+            inRun = true, broken = false, dash = false, ++i;
+            continue;
+        }
+        inRun = false;
+        const std::string_view rest = text.substr(i);
+        const auto is = [&](std::string_view s) { return rest.substr(0, s.size()) == s; };
+        size_t n = 1;
+        if (c == '-') {
+            dash = true;
+        } else if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+        } else if (is("\xC2\xA0")) { // no-break space
+            n = 2;
+        } else if (is("\xC2\xAD")) { // soft hyphen
+            n = 2;
+        } else if (is("\xE2\x80\x8B") || is("\xE2\x80\x8C") || is("\xE2\x80\x8D") || is("\xEF\xBB\xBF")) { // zero width
+            n = 3;
+        } else if (rest.size() >= 3 && c == 0xE2 && static_cast<unsigned char>(rest[1]) == 0x80 &&
+                   static_cast<unsigned char>(rest[2]) >= 0x90 && static_cast<unsigned char>(rest[2]) <= 0x95) { // U+2010..2015
+            dash = true, n = 3;
+        } else if (is("\xE2\x88\x92")) { // minus sign
+            dash = true, n = 3;
+        } else {
+            broken = anyBreak = true;
+        }
+        i += n;
+    }
+    if (!anyBreak) { // (nothing but the code, grouped any way)
+        std::string all;
+        for (const Run& r : runs) {
+            all += r.text;
+            if (all.size() > 64) break;
+        }
+        if (const std::string code = normalizeCode(all); !code.empty()) return code;
+    }
+    std::string spaced;
+    for (size_t i = 0; i < runs.size(); ++i) {
+        if (runs[i].text.size() == 26) {
+            if (const std::string code = normalizeCode(runs[i].text); !code.empty()) return code;
+        }
+        if (i + 5 > runs.size()) continue;
+        std::string joined;
+        bool fits = true, dashed = true;
+        for (size_t k = 0; k < 5 && fits; ++k) {
+            const Run& r = runs[i + k];
+            fits = r.text.size() == (k == 4 ? 6u : 5u) && (k == 0 || r.joined);
+            if (k > 0) dashed = dashed && r.dashed;
+            joined += r.text;
+        }
+        if (!fits) continue;
+        const std::string code = normalizeCode(joined);
+        if (code.empty()) continue;
+        if (dashed) return code;
+        if (spaced.empty() && joined.find_first_of("0123456789") != std::string::npos) spaced = code;
+    }
+    return spaced;
 }
 
 } // namespace sf::membertoken

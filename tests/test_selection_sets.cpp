@@ -426,6 +426,74 @@ TEST(morph_panel_store_apply_slider_axes_project) {
     CHECK(d.mesh.selectionSets && d.mesh.selectionSets->morphTarget == kMorphTargetName);
 }
 
+// Tool > Morph > Switch: the surface and the stored shape trade places (one undo step), again returns, the Morph brush pulls
+// toward the new target, a different mesh refuses, a sculpt layer takes the move.
+TEST(morph_switch_swaps_surface_and_target) {
+    Document d = makeDoc(makeIcosphere(4));
+    CHECK(!morphSwitchBlocker(d).empty());
+    CHECK(!registry().execute(d, "morph_switch").ok); // no target yet
+    const std::vector<glm::vec3> original = d.mesh.positions;
+    CHECK(run(d, "morph_store").ok);
+    CHECK(morphSwitchBlocker(d).empty());
+    CHECK(run(d, "stroke", {{"points", "-0.3,0,2 0.3,0,2"}, {"brush", "Standard"}, {"radius", 0.5}, {"strength", 1.0}}).ok);
+    const std::vector<glm::vec3> detailed = d.mesh.positions;
+    CHECK(maxDistance(detailed, original) > 0.01f);
+
+    // A mask and a hidden face hold nothing back: it is a swap, not a blend.
+    d.mesh.ensureMask();
+    for (size_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.mask[v] = v % 3 == 0 ? 1.0f : 0.0f;
+    CHECK(run(d, "morph_switch").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+    {
+        // The target is now the detailed shape.
+        SelectionSetData data;
+        std::string err;
+        const SelectionSetList* list = d.mesh.selectionSets.get();
+        CHECK(list && list->morphTarget == kMorphTargetName && setCount(d.mesh) == 1);
+        CHECK(selectionSetAt(d.mesh, *list->sets[size_t(list->find(kMorphTargetName))], kSetMorph, data, err));
+        CHECK(maxDistance(data.positions, detailed) < 1e-6f);
+    }
+    // Switch again returns both; every step is one undo step.
+    CHECK(run(d, "morph_switch").ok);
+    CHECK(maxDistance(d.mesh.positions, detailed) < 1e-6f);
+    CHECK(run(d, "undo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+    CHECK(run(d, "undo").ok); // (the first Switch)
+    CHECK(maxDistance(d.mesh.positions, detailed) < 1e-6f);
+    CHECK(run(d, "redo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+    d.mesh.clearMask();
+
+    // The Morph brush pulls toward the detailed shape now: reintroduce it selectively (a stroke moves part of the way).
+    {
+        Sculptor probe;
+        const std::vector<glm::vec3>* t = probe.morphTarget(d.mesh);
+        CHECK(t && maxDistance(*t, detailed) < 1e-6f);
+    }
+    CHECK(run(d, "stroke", {{"points", "-0.3,0,2 0.3,0,2"}, {"brush", "Morph"}, {"radius", 0.6}, {"strength", 1.0}}).ok);
+    CHECK(maxDistance(d.mesh.positions, original) > 0.005f);
+    CHECK(run(d, "undo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-6f);
+
+    // With a sculpt layer the move goes into the active layer's offsets and the evaluated surface still lands on the target.
+    CHECK(run(d, "layer_add").ok);
+    CHECK(run(d, "morph_switch").ok);
+    CHECK(maxDistance(d.mesh.positions, detailed) < 1e-4f);
+    CHECK(run(d, "undo").ok);
+    CHECK(maxDistance(d.mesh.positions, original) < 1e-4f);
+
+    // A different mesh refuses with a clear line and changes nothing: a target stored on 4 subdivisions put onto a coarser Part.
+    Document small = makeDoc(makeIcosphere(1));
+    auto list = std::make_shared<SelectionSetList>(*d.mesh.selectionSets);
+    small.mesh.selectionSets = std::shared_ptr<const SelectionSetList>(list);
+    const std::vector<glm::vec3> coarse = small.mesh.positions;
+    const std::string why = morphSwitchBlocker(small);
+    CHECK(!why.empty() && why.find("topology") != std::string::npos);
+    const CommandResult refused = registry().execute(small, "morph_switch");
+    CHECK(!refused.ok && refused.message.find("topology") != std::string::npos);
+    CHECK(small.mesh.positions == coarse);
+}
+
 // Project Morph on the two shapes artist-qa found rough: a ring-shaped bump and a bump cut with crease lines. Whatever Reach, the move
 // changes by a small part of itself from one vertex to its neighbour (no saw-toothed ring, no torn lines).
 TEST(morph_project_ring_and_creased_bump_move_is_smooth) {

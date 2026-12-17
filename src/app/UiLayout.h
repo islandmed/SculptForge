@@ -21,6 +21,16 @@ struct CanvasRect {
     bool contains(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; }
 };
 
+// A floating window kept reachable: wholly inside the area sideways (or at its left edge when wider than it), and its title bar
+// (`grabH` tall) inside it vertically. A saved or dragged position that left the screen (a smaller monitor, another scaling) is
+// brought back; the window always has a title bar to grab.
+inline void clampWindowIntoArea(float& x, float& y, float w, float h, float areaX, float areaY, float areaW, float areaH, float grabH) {
+    (void)h;
+    x = w >= areaW ? areaX : (x < areaX ? areaX : (x > areaX + areaW - w ? areaX + areaW - w : x));
+    const float maxY = areaY + (areaH > grabH ? areaH - grabH : 0.0f);
+    y = y < areaY ? areaY : (y > maxY ? maxY : y);
+}
+
 constexpr float kLibraryTileMin = 48.0f, kLibraryTileMax = 128.0f;
 
 struct UiLayout {

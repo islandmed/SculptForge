@@ -1278,7 +1278,7 @@
  "Ideas that are in the app now, newest first. They leave the lists above the day they ship.": "Идеи, которые уже есть в приложении, начиная с самых новых. Они исчезают из списков выше в день релиза.",
  "Out in": "Вышло в",
  "Thanks": "Благодарности",
- "Show 161 older shipped ideas": "Показать ещё 161 ранее вышедшую идею",
+ "Show {n} older shipped ideas": "Показать ещё {n} ранее вышедшую идею",
  "Member referrals - SculptForge": "Реферальная программа для участников — SculptForge",
  "SculptForge member referrals: what a member earns when an artist joins through their share link, how it is paid and what does not count.": "Реферальная программа SculptForge: сколько получает участник, когда художник присоединяется по его ссылке, как проходят выплаты и что не засчитывается.",
  "What a member earns when an artist joins through their share link, and how it is paid.": "Сколько получает участник, когда художник присоединяется по его ссылке, и как проходят выплаты.",
@@ -1305,7 +1305,7 @@
  "SculptForge feature vote": "Голосование за функции SculptForge",
  "Feature vote": "Голосование за функции",
  "This month's vote closes <1>December 31</1>. Members pick what gets built next.": "Голосование этого месяца закрывается <1>31 декабря</1>. Участники выбирают, что будет реализовано дальше.",
- "Founding Members: <1>28</1> of <2>100</2>": "Участники-основатели: <1>28</1> из <2>100</2>",
+ "Founding Members: <1>{n}</1> of <2>100</2>": "Участники-основатели: <1>{n}</1> из <2>100</2>",
  "Members vote with a 👍 in Discord; the counts below are member votes only and update hourly. Bugs are not voted on: they are always fixed first. <1>Become a member</1> · <2>Feature queue</2>": "Участники голосуют реакцией 👍 в Discord; ниже показаны только голоса участников, счётчик обновляется каждый час. За баги не голосуют: их всегда исправляют в первую очередь. <1>Стать участником</1> · <2>Очередь функций</2>",
  "Areas": "Разделы",
  "🖌️ Brushes <1>4</1>": "🖌️ Кисти <1>4</1>",
@@ -1751,5 +1751,12 @@
  "Claude": "Claude",
  "Grok": "Grok",
  "ChatGPT": "ChatGPT",
- "Google": "Google"
+ "Google": "Google",
+ "Version {v}": "Версия {v}",
+ "Version {v} <1>new in {v}</1>": "Версия {v} <1>новое в {v}</1>",
+ "Silhouette view and saved camera angles": "Режим силуэта и сохранённые ракурсы камеры",
+ "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "Рендеринг в Eevee через Файл > Срендерить с помощью и меню «Файл», которое помещается на телефонах и планшетах.",
+ "Morph Switch button": "Кнопка переключения морфа",
+ "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "Режим силуэта, кнопка переключения морфа и плавное вращение камеры вокруг больших моделей",
+ "Silhouette view <1>new in {v}</1>": "Режим силуэта <1>новое в {v}</1>"
 }
