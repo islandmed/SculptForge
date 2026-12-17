@@ -2697,6 +2697,9 @@ private:
         int shelfColumns = 1;
         std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
         int dockRows = 1;
+        bool dockAutoFold = false;        // the first start's bar/hint leave the shelf no room: the dock shows as its pill until the user opens it
+        float dockOpenH = 0.0f;           // the open dock's height at its last open draw (the room check)
+        float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
     } p27_;
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;

@@ -33,8 +33,7 @@ wait 0.4
 expect_value undo_steps == 1
 expect_value p27_clear == 1
 shot 04_first_start_2027_after_stroke
-click "New to sculpting##startbar.a"
-wait 0.4
-expect_value start_bar == 0
+# The bar goes under a stroke (first_launch_calm.sfui); the dock settles back where the hint line allows, nothing overlaps.
+wait 1.0
 expect_value p27_clear == 1
-shot 05_new_to_sculpting_2027
+shot 05_settled_2027

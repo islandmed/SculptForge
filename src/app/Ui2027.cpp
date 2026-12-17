@@ -251,12 +251,24 @@ void App::drawPreview2027() {
     CanvasRect dock;
     drawStrokeDock2027(canvas, dock);
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
+    // A tight view (the first start's bar and hint line stand where the dock does, an iPad's short canvas): when the open dock would
+    // leave the open shelf less than its smallest size, the dock waits as its pill (next frame). Opening it folds the shelf instead.
+    const float s = uiScale_;
+    const bool shelfOpen = (uiPrefs_.preview2027Hidden & 1) == 0;
+    const float reserve = firstStartReserve2027(canvas);
+    if (shelfOpen && reserve > 0.0f && p27_.dockOpenH > 0.0f && p27_.shelfTop > 0.0f) {
+        const float dockTopIfOpen = canvas.y + canvas.h - std::max(12.0f * s, reserve + 6.0f * s) - p27_.dockOpenH;
+        const float minShelfH = 2.0f * 8.0f * s + 22.0f * s + 2.0f * 52.0f * s + 8.0f * s;
+        p27_.dockAutoFold = dockTopIfOpen - p27_.shelfTop < minShelfH;
+    } else if (reserve <= 0.0f || !shelfOpen) {
+        p27_.dockAutoFold = false;
+    }
 }
 
 void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
     const float margin = 12.0f * s;
-    const bool folded = (uiPrefs_.preview2027Hidden & 2) != 0;
+    const bool folded = (uiPrefs_.preview2027Hidden & 2) != 0 || p27_.dockAutoFold;
     const float dockBottom = canvas.y + canvas.h - std::max(margin, firstStartReserve2027(canvas) + 6.0f * s); // above the first start's bar and hint line
     p27_.dock = {};
     dockOut = {};
@@ -271,7 +283,13 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         if (ImGui::Begin("##dock2027.pill", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ui::KeepUnderFloatingWindows();
-            if (foldHandle("##dock2027.show", size, tr("Stroke Dock"), 2, ImVec2(0, -1), s, true)) uiPrefs_.preview2027Hidden &= ~2;
+            if (foldHandle("##dock2027.show", size, tr("Stroke Dock"), 2, ImVec2(0, -1), s, true)) {
+                uiPrefs_.preview2027Hidden &= ~2;
+                if (p27_.dockAutoFold) { // opened on a tight view: the Tool Shelf takes the dock's place as its labeled pill
+                    p27_.dockAutoFold = false;
+                    uiPrefs_.preview2027Hidden |= 1;
+                }
+            }
             ui::DelayedTooltip(tr("Show the Stroke Dock"));
         }
         ImGui::End();
@@ -303,6 +321,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, dockBottom - h);
     p27_.dock = {pos.x, pos.y, w, h};
     p27_.dockRows = int(rows.size());
+    p27_.dockOpenH = h;
     dockOut = p27_.dock;
     ImGui::SetNextWindowPos(pos);
     ImGui::SetNextWindowSize(ImVec2(w, h));
@@ -454,6 +473,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float contentH = headH + gap + float(perCol) * tileH + float(perCol - 1) * gap;
     const float h = std::min(2.0f * pad + contentH, std::max(2.0f * pad + headH + 2.0f * tileH, dockTop - 8.0f * s - top));
     const ImVec2 pos(canvas.x + margin, top);
+    p27_.shelfTop = top;
     p27_.shelf = {pos.x, pos.y, w, h};
     p27_.shelfColumns = cols;
     const bool inFamily = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
