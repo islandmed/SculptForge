@@ -41,7 +41,7 @@
 儲存視角 | 記住視角 | 收藏這個角度 | 儲存鏡頭 | 書籤視角	action:view.save_view guide:navigation.md#saved-views
 線框 | 看網格 | 顯示三角面 | 顯示多邊形 | 顯示邊線 | 看格線 | 拓撲檢視 | 顯示線條	action:view.wireframe
 看穿 | 穿透顯示 | X光 | 半透明 | 看裡面 | 看到後面 | 幽靈模式	action:view.xray
-剪影 | 輪廓檢視 | 只看外型 | 檢查輪廓 | 看剪影	action:view.silhouette guide:navigation.md#silhouette-view
+剪影 | 輪廓檢視 | 只看外型 | 檢查輪廓 | 看剪影 | 輪廓 | 黑色外形 | 陰影檢視	action:view.silhouette guide:navigation.md#silhouette-view
 分割畫面 | 雙視角 | 比較視角 | 同時看正面和側面 | 分割視窗	action:view.split guide:navigation.md#split-view
 全螢幕 | 隱藏介面 | 更大的畫布 | 乾淨畫面 | 隱藏面板 | 隱藏工具列 | 空間大一點	action:view.clean action:view.fullscreen
 地板 | 格線 | 地面 | 顯示地板 | 隱藏地板 | 地板格線	action:view.floor_grid

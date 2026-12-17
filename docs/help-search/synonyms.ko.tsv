@@ -41,7 +41,7 @@ fbx 내보내기 | fbx 파일 | fbx로 저장 | 애니메이션 파일	action:fi
 시점 저장 | 카메라 저장 | 이 각도 기억하기 | 시점 즐겨찾기 | 각도 저장	action:view.save_view guide:navigation.md#saved-views
 와이어프레임 | 메쉬 보기 | 삼각형 보기 | 폴리곤 보기 | 선 보기 | 그물망 보기 | 토폴로지 보기 | 격자선 보기	action:view.wireframe
 투명하게 보기 | 엑스레이 | x-ray | 반투명 | 안쪽 보기 | 뒤쪽 비쳐 보기 | 고스트 모드	action:view.xray
-실루엣 | 외곽선 보기 | 모양만 보기 | 윤곽 확인 | 검은 그림자로 보기	action:view.silhouette guide:navigation.md#silhouette-view
+실루엣 | 외곽선 보기 | 모양만 보기 | 윤곽 확인 | 검은 그림자로 보기 | 윤곽 | 검은 형태 | 그림자 보기	action:view.silhouette guide:navigation.md#silhouette-view
 화면 분할 | 두 화면 보기 | 시점 비교 | 정면 측면 같이 보기 | 창 나누기	action:view.split guide:navigation.md#split-view
 전체 화면 | 풀스크린 | 메뉴 숨기기 | 화면 넓게 쓰기 | 작업 공간 넓히기 | 깔끔하게 보기 | 패널 숨기기 | 도구창 숨기기	action:view.clean action:view.fullscreen
 바닥 | 그리드 | 바닥 격자 | 바닥 보이기 | 바닥 숨기기 | 지면 표시	action:view.floor_grid

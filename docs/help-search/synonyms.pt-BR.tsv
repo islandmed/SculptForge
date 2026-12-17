@@ -41,7 +41,7 @@ vista três quartos | visão 3/4 | ângulo bonito | vista em ângulo | perspecti
 salvar câmera | salvar visão | guardar ângulo | marcar visão | lembrar câmera	action:view.save_view guide:navigation.md#saved-views
 wireframe | ver malha | mostrar triângulos | mostrar polígonos | mostrar linhas | ver grade da malha | ver topologia | mostrar arame	action:view.wireframe
 ver através | raio x | transparente | transparência | ver por dentro | ver atrás | fantasma	action:view.xray
-silhueta | contorno | só a forma | ver contorno | checar forma | sombra	action:view.silhouette guide:navigation.md#silhouette-view
+silhueta | contorno | só a forma | ver contorno | checar forma | sombra | forma preta | vista de sombra	action:view.silhouette guide:navigation.md#silhouette-view
 dividir tela | duas telas | duas visões | comparar ângulos | frente e lado juntos | tela dividida	action:view.split guide:navigation.md#split-view
 tela cheia | esconder interface | mais espaço | tela maior | visão limpa | esconder painéis | ocultar barras | sumir com menus	action:view.clean action:view.fullscreen
 chão | grade | piso | mostrar chão | esconder chão | grade do chão	action:view.floor_grid

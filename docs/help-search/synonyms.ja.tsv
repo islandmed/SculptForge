@@ -41,7 +41,7 @@ blenderに送る | ブレンダーに送る | ブレンダーで開く | blender
 視点を保存 | カメラ位置を記憶 | この角度を保存 | 視点ブックマーク | アングルを登録	action:view.save_view guide:navigation.md#saved-views
 ワイヤーフレーム | 網目を見る | ポリゴンを表示 | メッシュの線を見る | 三角形を表示 | 辺を表示 | 面の流れを見る	action:view.wireframe
 透かして見る | 半透明にする | X線表示 | 中を見る | 後ろを透かす | ゴースト表示 | 透過表示	action:view.xray
-シルエット | 輪郭だけ見る | 影絵表示 | 形だけ確認 | 黒塗り表示 | アウトライン確認	action:view.silhouette guide:navigation.md#silhouette-view
+シルエット | 輪郭だけ見る | 影絵表示 | 形だけ確認 | 黒塗り表示 | アウトライン確認 | 輪郭 | 黒い形 | 影で確認	action:view.silhouette guide:navigation.md#silhouette-view
 画面分割 | 二画面 | 正面と横を同時に見る | 見比べる | 複数視点 | ビューを分ける	action:view.split guide:navigation.md#split-view
 全画面表示 | フルスクリーン | メニューを隠す | 画面を広く使う | パネルを非表示 | ツールバーを消す | すっきり表示	action:view.clean action:view.fullscreen
 床を表示 | グリッド | 地面の線 | 床を消す | 方眼を表示 | 基準の床	action:view.floor_grid

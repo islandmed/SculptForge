@@ -41,7 +41,7 @@ vista tres cuartos | vista 3/4 | vista en ángulo | buen ángulo | vista diagona
 guardar vista | recordar vista | marcar esta vista | guardar cámara | vista favorita	action:view.save_view guide:navigation.md#saved-views
 malla de alambre | ver la malla | mostrar triángulos | mostrar polígonos | mostrar bordes | ver cuadrícula | vista de topología | ver líneas de malla	action:view.wireframe
 ver a través | rayos x | transparente | ver por dentro | ver detrás | modo fantasma | semitransparente	action:view.xray
-silueta | vista de contorno | solo forma | revisar la forma | ver silueta	action:view.silhouette guide:navigation.md#silhouette-view
+silueta | vista de contorno | solo forma | revisar la forma | ver silueta | contorno | forma negra | vista de sombra	action:view.silhouette guide:navigation.md#silhouette-view
 vista dividida | dos vistas | comparar vistas | frente y perfil a la vez | dividir pantalla	action:view.split guide:navigation.md#split-view
 pantalla completa | ocultar la interfaz | más espacio | lienzo más grande | vista limpia | ocultar paneles | ocultar barras de herramientas | modo limpio	action:view.clean action:view.fullscreen
 piso | suelo | cuadrícula | mostrar el piso | ocultar el piso | rejilla del suelo	action:view.floor_grid

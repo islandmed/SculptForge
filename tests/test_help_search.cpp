@@ -128,6 +128,12 @@ TEST(help_search_english_phrases) {
     CHECK(answers(en, "reset view", "action:view.reset"));
     CHECK(answers(en, "unwrap", "action:uv.unwrap"));
     CHECK(answers(en, "how do I make it flat", "action:uv.unwrap") || answers(en, "how do I make it flat", "action:brush.flatten"));
+    // Plain words for features a member could not find in a dense UI (Silhouette, 12-17).
+    CHECK(first(en, "silhouette") == "action:view.silhouette");
+    CHECK(answers(en, "outline", "action:view.silhouette"));
+    CHECK(answers(en, "black shape", "action:view.silhouette"));
+    CHECK(answers(en, "reference image", "guide:reference-images.md"));
+    CHECK(answers(en, "mask", "action:mask.brush"));
     // a word nothing here is known by finds nothing (the box then shows the starting points)
     CHECK(helpsearch::lookup("qqzzxx", en, nullptr, 4).empty());
 }

@@ -41,7 +41,7 @@
 保存视角 | 记住当前视角 | 收藏视角 | 保存镜头位置 | 视角书签	action:view.save_view guide:navigation.md#saved-views
 线框 | 显示线框 | 看网格 | 显示三角面 | 显示多边形 | 看布线 | 显示边线 | 网格线	action:view.wireframe
 透视显示 | 半透明 | 穿透看 | 看里面 | 看背面 | x光透视 | 透明显示	action:view.xray
-剪影 | 看剪影 | 只看轮廓 | 检查剪影 | 检查大形 | 外轮廓视图	action:view.silhouette guide:navigation.md#silhouette-view
+剪影 | 看剪影 | 只看轮廓 | 检查剪影 | 检查大形 | 外轮廓视图 | 轮廓 | 黑色外形 | 阴影视图	action:view.silhouette guide:navigation.md#silhouette-view
 分屏视图 | 双视图 | 两个视角一起看 | 正面侧面同时看 | 对比视角 | 拆分视图	action:view.split guide:navigation.md#split-view
 全屏 | 隐藏界面 | 隐藏面板 | 隐藏工具栏 | 画布大一点 | 腾出空间 | 简洁界面 | 关掉边框	action:view.clean action:view.fullscreen
 地面网格 | 显示地面 | 隐藏地面 | 地板参考线 | 网格底板 | 关掉地板格子	action:view.floor_grid

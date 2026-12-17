@@ -41,7 +41,7 @@ vista tre quarti | vista 3/4 | vista angolata | angolazione bella | di sbieco	ac
 salva vista | ricorda vista | salva angolazione | salva telecamera | segnalibro vista	action:view.save_view guide:navigation.md#saved-views
 reticolo | wireframe | vedi la maglia | mostra triangoli | mostra poligoni | mostra bordi | vedi griglia modello | mostra fili	action:view.wireframe
 trasparente | raggi x | vedi attraverso | vedi dentro | vedi dietro | fantasma | semitrasparente	action:view.xray
-sagoma | silhouette | solo contorno | solo forma | controlla la forma	action:view.silhouette guide:navigation.md#silhouette-view
+sagoma | silhouette | solo contorno | solo forma | controlla la forma | contorno | forma nera | vista ombra	action:view.silhouette guide:navigation.md#silhouette-view
 vista divisa | due viste | confronta viste | davanti e di lato insieme | schermo diviso	action:view.split guide:navigation.md#split-view
 schermo intero | tutto schermo | nascondi interfaccia | più spazio | area più grande | vista pulita | nascondi pannelli | nascondi barre	action:view.clean action:view.fullscreen
 pavimento | griglia | piano | terreno | mostra pavimento | nascondi pavimento | griglia a terra	action:view.floor_grid

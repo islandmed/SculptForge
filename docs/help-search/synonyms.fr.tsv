@@ -41,7 +41,7 @@ vue trois quarts | vue 3/4 | vue en angle | bel angle | vue de biais	action:view
 enregistrer la vue | mémoriser la vue | garder cet angle | enregistrer la caméra | vue favorite	action:view.save_view guide:navigation.md#saved-views
 fil de fer | voir le maillage | afficher les triangles | afficher les polygones | voir les arêtes | voir la grille du modèle | vue topologie | wireframe	action:view.wireframe
 voir à travers | rayons x | transparence | transparent | voir dedans | voir derrière | mode fantôme	action:view.xray
-silhouette | contour | forme seule | vérifier la forme | vue en ombre | voir la silhouette	action:view.silhouette guide:navigation.md#silhouette-view
+silhouette | contour | forme seule | vérifier la forme | vue en ombre | voir la silhouette | silhouette noire | forme noire | contour noir	action:view.silhouette guide:navigation.md#silhouette-view
 vue partagée | deux vues | comparer deux vues | face et profil en même temps | diviser l'écran | écran partagé	action:view.split guide:navigation.md#split-view
 plein écran | cacher l'interface | plus de place | agrandir l'écran | vue épurée | cacher les panneaux | masquer les barres d'outils | masquer les menus	action:view.clean action:view.fullscreen
 sol | grille | plancher | afficher le sol | cacher le sol | grille au sol | masquer la grille	action:view.floor_grid

@@ -41,7 +41,7 @@ three quarter view | 3/4 view | angle view | nice angle	action:view.three_quarte
 save view | remember view | bookmark this view | save camera	action:view.save_view guide:navigation.md#saved-views
 wireframe | see the mesh | show triangles | show polygons | show edges | see the grid | topology view | show wires	action:view.wireframe
 see through | x-ray | xray | transparent | see inside | see behind | ghost	action:view.xray
-silhouette | outline view | shape only | check the shape	action:view.silhouette guide:navigation.md#silhouette-view
+silhouette | outline view | shape only | check the shape | outline | contour | black shape | shadow view	action:view.silhouette guide:navigation.md#silhouette-view
 split view | two views | compare views | front and side at once	action:view.split guide:navigation.md#split-view
 fullscreen | full screen | hide the interface | more room | bigger canvas | clean view | hide panels | hide the toolbars	action:view.clean action:view.fullscreen
 floor | grid | ground | show the floor | hide the floor | floor grid	action:view.floor_grid

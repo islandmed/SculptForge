@@ -41,7 +41,7 @@ dreiviertelansicht | 3/4 ansicht | schräge ansicht | schöner blickwinkel | hal
 ansicht speichern | ansicht merken | kamera speichern | blickwinkel speichern | kameraposition merken	action:view.save_view guide:navigation.md#saved-views
 drahtgitter | gitter anzeigen | netz anzeigen | dreiecke zeigen | polygone anzeigen | kanten zeigen | wireframe | gitterstruktur | linien vom modell	action:view.wireframe
 durchsichtig | röntgenblick | röntgen | transparent | ins innere sehen | dahinter sehen | halbtransparent | geistansicht	action:view.xray
-silhouette | umriss | nur form sehen | umriss prüfen | schattenriss	action:view.silhouette guide:navigation.md#silhouette-view
+silhouette | umriss | nur form sehen | umriss prüfen | schattenriss | kontur | schwarze form | schattenansicht	action:view.silhouette guide:navigation.md#silhouette-view
 geteilte ansicht | zwei ansichten | ansichten vergleichen | vorne und seite gleichzeitig | bildschirm teilen | mehrfachansicht	action:view.split guide:navigation.md#split-view
 vollbild | vollbildmodus | menüs ausblenden | mehr platz | größere arbeitsfläche | freie sicht | leisten ausblenden | fenster ausblenden | oberfläche ausblenden	action:view.clean action:view.fullscreen
 boden | raster | bodenraster | boden anzeigen | boden ausblenden | grundfläche | gitter am boden	action:view.floor_grid
