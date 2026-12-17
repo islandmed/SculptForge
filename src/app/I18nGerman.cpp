@@ -9102,6 +9102,22 @@ constexpr Entry kGerman[] = {
     {"Silhouette from", "Silhouette aus"},
     {"Silhouette view", "Silhouettenansicht"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Das Objektiv des Viewports in Millimetern, wie bei einer Vollformatkamera (35 mm Film, 24 mm Bildhöhe): kurz (15-35 mm) verstärkt die Perspektive, lang (85-300 mm) flacht sie ab, was beim Beurteilen von Proportionen hilft. Das Sichtfeld in Grad steht daneben. Orthografische Ansichten nutzen es nicht. Wird mit dem Projekt gespeichert; Ctrl+click zum Eingeben."},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "Zurück zur Beleuchtung, die du vor der letzten Voreinstellung hattest. Sie bleibt erhalten, bis du eine andere wählst."},
+    {"Export yours...", "Deine exportieren..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "Gib einer deiner eigenen Voreinstellungen einen anderen Namen (wähle sie zuerst in der Liste aus; unsere behalten ihren)."},
+    {"Import presets...", "Voreinstellungen importieren..."},
+    {"Keep the look you have now under a name of your own, in the list.", "Behalte deinen aktuellen Look unter einem eigenen Namen in der Liste."},
+    {"Lighting presets", "Licht-Voreinstellungen"},
+    {"Lighting presets list", "Liste der Licht-Voreinstellungen"},
+    {"Ours", "Unsere"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "Wähle einen Look. Deine eigenen stehen hinter unseren; Voreinstellungen importieren... fügt eine Datei hinzu, die dir ein Freund geschickt hat, Deine exportieren... schreibt deine in eine Datei."},
+    {"Reset to the look before", "Auf vorherigen Look zurücksetzen"},
+    {"Save as...", "Speichern unter..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "Entferne eine deiner eigenen Voreinstellungen aus der Liste (wähle sie zuerst aus; der Look in der Ansicht bleibt)."},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "Der gesamte Licht-Look auf einen Klick: Shading, Umgebung, Belichtung, Tone Mapping, Materialwerte, Schatten, Ambient Occlusion und jedes Licht. Studio clay ist von uns; Speichern unter... speichert deine eigenen. Fahre über die Liste (oder nutze die Pfeiltasten), um jeden Look vor der Auswahl zu sehen; Zurücksetzen geht zurück zu dem Look, den du hattest."},
+    {"Your own lighting", "Deine eigene Beleuchtung"},
+    {"Yours", "Deine"},
 };
 
 } // namespace

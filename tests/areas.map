@@ -282,6 +282,7 @@ test_glass                  render
 test_camera_views           render
 test_backdrop               render
 test_environment            render
+test_lighting_preset        render
 test_still_render           render
 test_ghost                  render
 test_render_clusters        render

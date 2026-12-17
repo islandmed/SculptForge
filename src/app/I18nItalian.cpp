@@ -5456,6 +5456,22 @@ constexpr Entry kItalian[] = {
     {"Silhouette from", "Silhouette da"},
     {"Silhouette view", "Vista silhouette"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "L'obiettivo della vista in millimetri, come su una fotocamera full-frame (pellicola 35 mm, fotogramma alto 24 mm): corto (15-35 mm) accentua la prospettiva, lungo (85-300 mm) la appiattisce, aiutando a valutare le proporzioni. Accanto è indicato il campo visivo in gradi. Non si usa nelle viste ortografiche. Salvato con il progetto; Ctrl+click per digitare."},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "Torna all'illuminazione che avevi prima di scegliere l'ultimo preset. Rimane lì finché non ne scegli un altro."},
+    {"Export yours...", "Esporta i tuoi..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "Dai un altro nome a uno dei tuoi preset (sceglilo prima nell'elenco; i nostri mantengono il loro)."},
+    {"Import presets...", "Importa preset..."},
+    {"Keep the look you have now under a name of your own, in the list.", "Salva l'aspetto attuale nell'elenco con un nome tuo."},
+    {"Lighting presets", "Preset di illuminazione"},
+    {"Lighting presets list", "Elenco preset di illuminazione"},
+    {"Ours", "Nostri"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "Scegli un aspetto. I tuoi sono elencati dopo i nostri; Importa preset... aggiunge un file che ti ha inviato un amico, Esporta i tuoi... salva i tuoi in un file."},
+    {"Reset to the look before", "Ripristina l'aspetto precedente"},
+    {"Save as...", "Salva con nome..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "Rimuovi uno dei tuoi preset dall'elenco (sceglilo prima; l'aspetto nella vista resta)."},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "L'intero aspetto di illuminazione in una sola scelta: shading, ambiente, esposizione, tone map, valori del materiale, ombre, occlusione ambientale e ogni luce. Studio clay è nostro; Salva con nome... salva i tuoi. Passa sull'elenco (o usa i tasti freccia) per vedere ogni aspetto prima di sceglierlo; Ripristina torna all'aspetto che avevi."},
+    {"Your own lighting", "La tua illuminazione"},
+    {"Yours", "Tuoi"},
 };
 
 } // namespace

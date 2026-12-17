@@ -103,6 +103,14 @@ the light, emissive glows.
   SculptForge reads `.hdr` files and **uncompressed** `.exr` files. An `.exr` saved with ZIP, PIZ or another
   compression is listed greyed out ("can't be used") with the reason, and Add HDRI... refuses it with the
   same reason: save it again with compression off, or as `.hdr`.
+- **Lighting presets** (under the Lit Sphere | PBR buttons) apply a whole lit look in one pick: shading, environment and its
+  rotation, exposure, tone map, Roughness / Metallic / Cavity, shadows, ambient occlusion and every added light.
+  **Studio clay** is built in: a soft, plasticine clay look under a warm key, a strong blue rim and a faint cool fill.
+  Move the pointer over the list, or use the arrow keys, to see each look before you pick it; closing the list without
+  a pick gives your look back. **Save as...** keeps the look you have under a name of your own, **Rename** and **Delete**
+  work on your own presets, and **Reset to the look before** goes back to what you had before the last preset.
+  **Export yours...** and **Import presets...** share your presets as a small `.json` file. Scripts and the assistant use
+  the `lighting_preset` command (`lighting_preset name="Studio clay"`, `action=save name=...`, `action=get`).
 - **Exposure** in stops, **Rotation** of the environment, and the **Tone map**: ACES (filmic contrast), AgX
   (softer, keeps bright colours from going flat), Reinhard or None.
 - **Environment: Fixed in the world / Follows the view** chooses what the environment, and the background if

@@ -7781,6 +7781,22 @@ constexpr Entry kTraditionalChinese[] = {
      "視埠的鏡頭，以 mm 表示，如同全片幅相機（35 mm 底片，24 mm 高的畫面）：短焦（15-35 mm）誇大透視，長焦（85-300 mm）壓平透視，有助於判斷比例。視角（度）顯示在旁邊。正交視圖不使用它。隨專案儲存；Ctrl+點擊可輸入數值。"},
     {"Rename or update", "重新命名或更新"},
     {"Rename this view, or set it to the current view.", "重新命名此視圖，或將其設為目前視圖。"},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "回到選取上一個預設前的燈光設定。在你選取另一個之前，它都會保留。"},
+    {"Export yours...", "匯出你的預設..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "為你自己的某個預設重新命名（先在清單中選取；我們的會保留原名）。"},
+    {"Import presets...", "匯入預設..."},
+    {"Keep the look you have now under a name of your own, in the list.", "以你自訂的名稱將目前的外觀保留在清單中。"},
+    {"Lighting presets", "燈光預設"},
+    {"Lighting presets list", "燈光預設清單"},
+    {"Ours", "我們的"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "選擇一種外觀。你自己的會列在我們的之後；匯入預設... 會加入朋友傳給你的檔案，匯出你的預設... 會將你的寫入檔案。"},
+    {"Reset to the look before", "重設為先前的外觀"},
+    {"Save as...", "另存為..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "從清單中移除你自己的某個預設（先選取它；視圖中的外觀會保持不變）。"},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "一次選取整套燈光外觀：著色、環境、曝光、色調映射、材質數值、陰影、環境光遮蔽與每盞燈光。Studio clay 是我們的；另存為... 可保留你自己的。將游標移過清單（或使用方向鍵）即可在選取前預覽每種外觀；重設會回到原本的外觀。"},
+    {"Your own lighting", "你自己的燈光"},
+    {"Yours", "你的"},
 };
 
 } // namespace

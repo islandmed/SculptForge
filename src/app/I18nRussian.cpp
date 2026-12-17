@@ -8976,6 +8976,22 @@ constexpr Entry kRussian[] = {
     {"Silhouette from", "Силуэт из"},
     {"Silhouette view", "Вид силуэта"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Объектив окна просмотра в миллиметрах, как на полнокадровой камере (плёнка 35 mm, высота кадра 24 mm): короткий (15-35 mm) усиливает перспективу, длинный (85-300 mm) выравнивает её, помогая оценивать пропорции. Рядом указан угол обзора в градусах. В ортогональных видах не используется. Сохраняется с проектом; Ctrl+click для ввода."},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "Возвращает освещение, которое было до выбора последнего пресета. Оно сохраняется, пока вы не выберете другой."},
+    {"Export yours...", "Экспортировать ваши..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "Дать одному из ваших пресетов другое имя (сначала выберите его в списке; наши сохраняют свои)."},
+    {"Import presets...", "Импортировать пресеты..."},
+    {"Keep the look you have now under a name of your own, in the list.", "Сохранить текущий вид в списке под собственным именем."},
+    {"Lighting presets", "Пресеты освещения"},
+    {"Lighting presets list", "Список пресетов освещения"},
+    {"Ours", "Наши"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "Выберите вид. Ваши идут после наших; Импортировать пресеты... добавляет файл, который прислал друг, Экспортировать ваши... записывает ваши в файл."},
+    {"Reset to the look before", "Сбросить к прежнему виду"},
+    {"Save as...", "Сохранить как..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "Удалить один из ваших пресетов из списка (сначала выберите его; вид во вьюпорте останется)."},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "Весь световой вид за один выбор: шейдинг, окружение, экспозиция, тональная компрессия, параметры материала, тени, фоновое затенение и каждый источник света. Studio clay: наш; Сохранить как... сохраняет ваши. Проведите по списку (или используйте клавиши со стрелками), чтобы увидеть каждый вид перед выбором; Сброс возвращает прежний вид."},
+    {"Your own lighting", "Ваше освещение"},
+    {"Yours", "Ваши"},
 };
 
 } // namespace

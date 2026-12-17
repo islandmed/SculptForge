@@ -8123,6 +8123,22 @@ constexpr Entry kKorean[] = {
     {"Silhouette from", "실루엣 기준"},
     {"Silhouette view", "실루엣 뷰"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "풀프레임 카메라(35 mm 필름, 24 mm 높이 프레임) 기준의 뷰포트 렌즈(mm)입니다. 짧으면(15-35 mm) 원근감이 과장되고, 길면(85-300 mm) 평탄해져 비율을 판단하는 데 도움이 됩니다. 옆에 시야각(도)이 표시됩니다. 직교 뷰에서는 사용되지 않습니다. 프로젝트와 함께 저장되며, Ctrl+click으로 직접 입력합니다."},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "마지막 프리셋을 선택하기 전의 조명으로 돌아가요. 다른 프리셋을 선택하기 전까지 유지돼요."},
+    {"Export yours...", "내 프리셋 내보내기..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "내 프리셋 중 하나에 다른 이름을 붙여요 (먼저 목록에서 선택하세요; 기본 프리셋은 이름이 유지돼요)."},
+    {"Import presets...", "프리셋 가져오기..."},
+    {"Keep the look you have now under a name of your own, in the list.", "현재 모습을 나만의 이름으로 목록에 저장해요."},
+    {"Lighting presets", "조명 프리셋"},
+    {"Lighting presets list", "조명 프리셋 목록"},
+    {"Ours", "기본"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "모습을 선택하세요. 내 프리셋은 기본 뒤에 표시돼요; 프리셋 가져오기...는 친구가 보낸 파일을 추가하고, 내 프리셋 내보내기...는 내 프리셋을 파일로 저장해요."},
+    {"Reset to the look before", "이전 모습으로 재설정"},
+    {"Save as...", "다른 이름으로 저장..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "목록에서 내 프리셋 하나를 제거해요 (먼저 선택하세요; 뷰의 모습은 그대로 유지돼요)."},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "한 번의 선택으로 전체 조명 모습을 바꿔요: 셰이딩, 환경, 노출, 톤 맵, 머티리얼 값, 그림자, 앰비언트 오클루전, 모든 조명까지 포함돼요. Studio clay는 기본 프리셋이에요; 다른 이름으로 저장...으로 나만의 프리셋을 저장해요. 목록 위를 이동하거나(또는 화살표 키를 사용해) 선택 전에 각 모습을 미리 볼 수 있어요; 재설정은 이전 모습으로 돌아가요."},
+    {"Your own lighting", "나만의 조명"},
+    {"Yours", "내 프리셋"},
 };
 
 } // namespace
