@@ -24,6 +24,13 @@ expect_text Where are you starting from?
 shot 02_first_start_2027_light
 run ui_2027 light=false
 wait_idle 10
+# A finger on the dock's Hide / Show pill is not a dab on the model (artist-qa: one finger stroke counted 2 undo steps here).
+touch_tap "##dock2027.hide"
+wait_idle 10
+expect_value undo_steps == 0
+touch_tap "##dock2027.show"
+wait_idle 10
+expect_value undo_steps == 0
 touch_stroke 0.4 0.5 0.6 0.5
 wait 0.4
 expect_value undo_steps == 1
