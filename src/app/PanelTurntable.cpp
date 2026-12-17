@@ -69,12 +69,16 @@ namespace {
 
 // A row of labelled buttons, the chosen one in the accent colour (a radio dot is too faint on the dark look: ui-ux.md "visible at a
 // glance"). `disabled` greys one that can't be chosen now. True when the choice changed.
+float g_rowRight = 1e9f; // the screen x a row of choices may reach (the window's width, capped to the screen: a phone is narrow)
 bool choiceRow(const char* id, std::initializer_list<const char*> labels, int& value, int disabled = -1) {
     bool changed = false;
     int i = 0;
     ImGui::PushID(id);
     for (const char* label : labels) {
-        if (i) ImGui::SameLine();
+        if (i) {
+            const float w = ImGui::CalcTextSize(label).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + w <= g_rowRight) ImGui::SameLine(); // (else the next line)
+        }
         const bool on = value == i;
         ImGui::BeginDisabled(i == disabled);
         if (on) {
@@ -339,13 +343,19 @@ void App::drawTurntableUi() {
         if (ImGui::Button(tr("Close")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+    const ImVec2 screen = ImGui::GetMainViewport()->Size;
+    const float fit = std::max(200.0f, screen.x - 40.0f * sc); // never wider than the screen (a 1080 px phone)
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(fit, std::max(200.0f, screen.y - 40.0f * sc)));
     ui.windowShown = ImGui::BeginPopupModal(tr("Turntable video###turntable.window"), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (!ui.windowShown) return;
     TurntableOptions& o = ui.options;
     const bool gif = o.format == TurntableFormat::Gif;
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 540.0f * sc); // (a fixed width: an auto-sized window's first frame has none)
+    // One width for the whole window (an auto-sized window's first frame has none): every line wraps at it, every row of choices
+    // goes to the next line before it, and it is never wider than the screen.
+    const float W = std::min(540.0f * sc, fit - 2.0f * ImGui::GetStyle().WindowPadding.x);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + W);
+    g_rowRight = ImGui::GetCursorScreenPos().x + W;
     ImGui::TextUnformatted(tr("The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden."));
-    ImGui::PopTextWrapPos();
     ImGui::Spacing();
     int format = gif ? 1 : 0;
     ImGui::TextUnformatted(tr("Format"));
@@ -369,15 +379,15 @@ void App::drawTurntableUi() {
     float seconds = float(o.seconds);
     ImGui::TextUnformatted(tr("Length"));
     ImGui::SameLine(110 * sc);
-    ImGui::SetNextItemWidth(260 * sc);
+    ImGui::SetNextItemWidth(std::min(260 * sc, W - 120 * sc));
     if (ImGui::SliderFloat("##turntable_len", &seconds, float(kTurntableMinSeconds), float(kTurntableMaxSeconds), "%.0f s")) o.seconds = std::round(seconds);
     int size = o.size > 0 ? o.size : nowGif ? kTurntableGifDefaultSize : kTurntableMp4DefaultSize;
     ImGui::TextUnformatted(tr("Size"));
     ImGui::SameLine(110 * sc);
-    ImGui::SetNextItemWidth(260 * sc);
+    ImGui::SetNextItemWidth(std::min(260 * sc, W - 120 * sc));
     if (ImGui::SliderInt("##turntable_size", &size, nowGif ? kTurntableGifMinSize : kTurntableMinSize,
                          nowGif ? kTurntableGifMaxSize : kTurntableMaxSize, tr("%d px, long side")))
-        o.size = size;
+        o.size = std::max(nowGif ? kTurntableGifMinSize : kTurntableMinSize, size / 10 * 10); // (round numbers: 640, not 641)
     int shape = int(o.shape);
     ImGui::TextUnformatted(tr("Shape"));
     ImGui::SameLine(110 * sc);
@@ -388,20 +398,20 @@ void App::drawTurntableUi() {
     ImGui::SameLine(110 * sc);
     choiceRow("background", {tr("Dark"), tr("Light"), tr("Transparent")}, bg, !nowGif && !ui.savePng ? 2 : -1);
     o.background = TurntableBackground(bg);
-    ImGui::TextDisabled("%s", tr("Transparent works for a GIF or PNG frames only: an MP4 has no transparency."));
+    if (!nowGif && !ui.savePng) ImGui::TextDisabled("%s", tr("Transparent works for a GIF or PNG frames only: an MP4 has no transparency."));
     int fps = o.fps > 0 ? o.fps : nowGif ? kTurntableGifDefaultFps : kTurntableMp4DefaultFps;
     ImGui::TextUnformatted(tr("Frame rate"));
     ImGui::SameLine(110 * sc);
     if (nowGif) {
         int pick = fps >= 25 ? 0 : fps >= 20 ? 1 : 2;
         if (choiceRow("fps", {"25", "20", "10"}, pick)) fps = pick == 0 ? 25 : pick == 1 ? 20 : 10;
-        ImGui::SameLine();
+        if (ImGui::GetItemRectMax().x + 150.0f * sc < g_rowRight) ImGui::SameLine();
         ImGui::TextDisabled("%s", tr("frames a second"));
         ImGui::TextDisabled("%s", tr("A GIF looks choppier than an MP4: choose MP4 wherever the site accepts it."));
     } else {
         int pick = fps >= 45 ? 1 : 0;
         if (choiceRow("fps", {"30", "60"}, pick)) fps = pick == 1 ? 60 : 30;
-        ImGui::SameLine();
+        if (ImGui::GetItemRectMax().x + 150.0f * sc < g_rowRight) ImGui::SameLine();
         ImGui::TextDisabled("%s", tr("frames a second"));
     }
     o.fps = fps;
@@ -420,7 +430,7 @@ void App::drawTurntableUi() {
     }
     ImGui::TextUnformatted(tr("File"));
     ImGui::SameLine(110 * sc);
-    ImGui::SetNextItemWidth(420 * sc);
+    ImGui::SetNextItemWidth(std::min(420 * sc, W - 120 * sc));
     if (ImGui::InputText("##turntable_path", ui.path, sizeof ui.path)) ui.pathEdited = true;
     std::error_code ec;
     if (ui.path[0] && fs::exists(fsPathOf(ui.path), ec)) ImGui::TextDisabled("%s", tr("A file with this name is replaced."));
@@ -440,6 +450,7 @@ void App::drawTurntableUi() {
         ImGui::SameLine();
         ImGui::TextDisabled("%s", plan.error.c_str());
     }
+    ImGui::PopTextWrapPos();
     ImGui::EndPopup();
 }
 
