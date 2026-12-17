@@ -1396,6 +1396,11 @@ double Demo::query(const std::string& name, bool& known) const {
         const CanvasRect& d = app_.p27_.dock;
         const CanvasRect& f = app_.p27_.flyoutRect;
         const CanvasRect& a = app_.p27_.axisRect;
+        // The first start's bar and how-to hint line float bottom-centre too: the dock must clear them.
+        for (const char* wn : {"##startbar", "##hint.first_moves"}) {
+            const ImGuiWindow* w = ImGui::FindWindowByName(wn);
+            if (w && w->Active && w->LastFrameActive >= ImGui::GetFrameCount() - 1 && touches(d, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y})) return 0.0;
+        }
         return !touches(s, d) && !touches(f, d) && !touches(f, s) && !touches(a, s) && !touches(a, d) && !touches(a, f) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
     }
     if (name == "draw_size") return std::round(app_.radiusPx_);

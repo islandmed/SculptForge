@@ -222,6 +222,17 @@ void App::pickBrush2027(BrushType type) {
 // The panels
 // ---------------------------------------------------------------------------------------------------------------------
 
+// How far up from the canvas bottom the first start's floating pieces reach: the "Where are you starting from?" bar and the how-to hint
+// line sit bottom-centre, where the Stroke Dock lives, so the dock rises above them (0 when neither is up). Last frame's windows.
+static float firstStartReserve2027(const CanvasRect& canvas) {
+    float top = canvas.y + canvas.h;
+    for (const char* name : {"##startbar", "##hint.first_moves"}) {
+        const ImGuiWindow* w = ImGui::FindWindowByName(name);
+        if (w && w->Active && w->LastFrameActive >= ImGui::GetFrameCount() - 1) top = std::min(top, w->Pos.y);
+    }
+    return canvas.y + canvas.h - top;
+}
+
 void App::drawPreview2027() {
     p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = {};
     if (!uiPrefs_.preview2027 || cleanView_) {
@@ -246,6 +257,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float s = uiScale_;
     const float margin = 12.0f * s;
     const bool folded = (uiPrefs_.preview2027Hidden & 2) != 0;
+    const float dockBottom = canvas.y + canvas.h - std::max(margin, firstStartReserve2027(canvas) + 6.0f * s); // above the first start's bar and hint line
     p27_.dock = {};
     dockOut = {};
     ImGuiStyle& st = ImGui::GetStyle();
@@ -254,7 +266,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     const float pad = 8.0f * s, gap = 8.0f * s, headH = 22.0f * s;
     if (folded) { // the labeled way back
         const ImVec2 size(std::max(112.0f * s, ImGui::CalcTextSize(tr("Stroke Dock")).x + 44.0f * s), 44.0f * s);
-        ImGui::SetNextWindowPos(ImVec2(canvas.x + canvas.w * 0.5f - size.x * 0.5f, canvas.y + canvas.h - margin - size.y));
+        ImGui::SetNextWindowPos(ImVec2(canvas.x + canvas.w * 0.5f - size.x * 0.5f, dockBottom - size.y));
         ImGui::SetNextWindowSize(size);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         if (ImGui::Begin("##dock2027.pill", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
@@ -264,7 +276,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         }
         ImGui::End();
         ImGui::PopStyleVar();
-        p27_.dock = {canvas.x + canvas.w * 0.5f - size.x * 0.5f, canvas.y + canvas.h - margin - size.y, size.x, size.y};
+        p27_.dock = {canvas.x + canvas.w * 0.5f - size.x * 0.5f, dockBottom - size.y, size.x, size.y};
         dockOut = p27_.dock;
         return;
     }
@@ -288,7 +300,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
     }
     widest = std::max(widest, used);
     const float w = widest + 2.0f * pad, h = pad * 2.0f + headH + float(rows.size()) * rowH + float(rows.size() - 1) * gap;
-    const ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, canvas.y + canvas.h - margin - h);
+    const ImVec2 pos(canvas.x + (canvas.w - w) * 0.5f, dockBottom - h);
     p27_.dock = {pos.x, pos.y, w, h};
     p27_.dockRows = int(rows.size());
     dockOut = p27_.dock;
