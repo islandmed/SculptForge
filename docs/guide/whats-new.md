@@ -25,7 +25,7 @@ action: guide:navigation.md#silhouette-view
   the surface, the detailed version as the target, and bring detail back with the Morph brush.
 - **Silhouette view** (View > Silhouette view): a small window with the model as a flat dark outline, from the view
   you work in or from a saved view. **Saved views** can be renamed and updated (the ... button or a right-click), keys
-  1-9 go to them, and there is a 3/4 view. The **Lens** shows degrees beside the mm, with a 24 mm preset.
+  1-9 go to them, and there is a 3/4 view. The **Lens** shows degrees beside the mm, with a 24 mm preset. <!--open:view.silhouette-->
 - **Thin walls with Dynamic**: stroking a thin, low-detail surface at a high Detail no longer knots it.
 - **Render with Eevee**: the Render window no longer lags, fits on screen, and now asks Blender for your vertex paint
   colors (Standard view transform).

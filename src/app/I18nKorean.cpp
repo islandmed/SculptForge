@@ -5342,6 +5342,7 @@ constexpr Entry kKorean[] = {
      "아래 아이디어를 시도하거나 선택한 브러시에 대해 \"더 날카롭게\" 또는 \"축적 감소\"와 같은 변경을 요청하세요."},
     {"Try it",
      "사용해 보기"},
+    {"Open %s", "%s 열기"},
     {"Turn 90",
      "90도 회전"},
     {"Turn off VPNs on the phone and the computer.",
