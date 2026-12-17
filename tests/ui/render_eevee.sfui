@@ -33,6 +33,8 @@ click "Lighting options"
 expect_text These are Eevee's own lighting settings
 expect_text Reset to look
 expect_text View transform
+hover "##view_transform"
+expect_tooltip How Eevee turns light into the picture's colours
 expect_text Add light
 expect_value render_bridge_exposure == 0
 expect_value render_bridge_lights == 3

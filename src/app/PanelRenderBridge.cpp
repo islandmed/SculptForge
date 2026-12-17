@@ -214,6 +214,8 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
                  "How Eevee turns light into the picture's colours. Standard keeps your colours as painted; Filmic and AgX roll the "
                  "highlights off and look softer.",
                  path);
+    ui::DelayedTooltip("How Eevee turns light into the picture's colours. Standard keeps your colours as painted; Filmic and AgX roll the "
+                 "highlights off and look softer.");
 
     ImGui::SeparatorText(tr("World"));
     std::vector<std::pair<std::string, std::string>> worlds;
@@ -224,6 +226,8 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
                  "What surrounds the model: a flat colour or a built-in environment (sky, sunset, overcast, softboxes). It lights the "
                  "model and fills the background. No image files are read.",
                  path);
+    ui::DelayedTooltip("What surrounds the model: a flat colour or a built-in environment (sky, sunset, overcast, softboxes). It lights the "
+                 "model and fills the background. No image files are read.");
     changed |= colourEdit("##world_colour", l.worldColour);
     ImGui::SameLine();
     if (l.worldType == "colour") ImGui::TextUnformatted(tr("World colour"));
@@ -240,6 +244,8 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
                  "Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset and "
                  "Softboxes have a bright side to turn; the others look the same from every side.",
                  path);
+    ui::DelayedTooltip("Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset and "
+                 "Softboxes have a bright side to turn; the others look the same from every side.");
 
     ImGui::SeparatorText(tr("Lights"));
     ImGui::SetNextItemWidth(-1);
