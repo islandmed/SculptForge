@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Eevee in the render bridge: a hero still or a turntable (three looks: studio, rim, outdoor) through the artist's own
+// Eevee in the render bridge: a hero still or a turntable (four looks: studio, rim, outdoor, studio_clay) through the artist's own
 // Blender, run headless as a child process (ai/RenderBridge.h's machinery; docs/design/render-bridge.md, addendum
 // 2026-12-10). Opt-in: nothing runs until a Blender is chosen and confirmed (its SHA-256 is kept; a changed file asks
 // again, and the check is repeated right before every start). The app writes a job folder (scene.usda, the normal USD
@@ -12,6 +12,7 @@
 #pragma once
 
 #include "ai/Process.h"
+#include "ai/EeveeLighting.h"
 #include "ai/RenderBridge.h"
 
 #include <atomic>
@@ -48,14 +49,15 @@ std::string foundBlender();
 // A macOS application bundle becomes the program inside it; anything else is returned as it is.
 std::string resolveProgram(const std::string& chosen);
 
-enum class Look { Studio, Rim, Outdoor };
+enum class Look { Studio, Rim, Outdoor, StudioClay };
 enum class Mode { Still, Turntable };
-const char* lookId(Look look);                       // "studio" | "rim" | "outdoor"
+const char* lookId(Look look);                       // "studio" | "rim" | "outdoor" | "studio_clay"
 bool parseLook(const std::string& id, Look& look);
 const char* lookLabel(Look look);                    // "Studio" | "Rim" | "Outdoor"
 
 struct Request {
     Look look = Look::Studio;
+    EeveeLighting lighting = presetLighting(Look::Studio); // what lights the render (the look is where it started)
     Mode mode = Mode::Still;
     int frames = 36;                  // turntable frames (clamped 2..120)
     int width = 1280, height = 720;   // clamped 16..4096
@@ -65,7 +67,7 @@ struct Request {
 
 // --- Pieces (pure; tests/test_render_blender.cpp) ---
 
-// job.json: data only (sf_render.py checks every field).
+// job.json: data only (sf_render.py checks every field). An "hdri" world loads its environment's light (environmentRadiance).
 std::string jobJson(const Request& r);
 // Blender's arguments for a job folder: exactly the command line in the header.
 std::vector<std::string> blenderArgs(const std::string& jobFolder);
