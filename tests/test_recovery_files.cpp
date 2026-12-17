@@ -1,11 +1,14 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// app/RecoveryFiles.h: which autosave a start offers, and that an unanswered one is never rotated away. Real files; the app
-// itself is tests/recovery/check_recovery_card.py.
+// app/RecoveryFiles.h: which autosave a start offers, and that an unanswered one is never rotated away; core/Project.h: a
+// recovery copy opens as untitled work and no save command writes over it. Real files; the app itself is
+// tests/recovery/check_recovery_card.py.
 #include "TestHarness.h"
 
 #include "app/RecoveryFiles.h"
+#include "core/Commands.h"
+#include "core/Project.h"
 
 #include <chrono>
 #include <iterator>
@@ -85,4 +88,40 @@ TEST(an_answered_held_autosave_is_not_offered_and_newer_work_still_is) {
     put(cleanExitFile(f.dir), "", 30);
     put(autosaveFile(f.dir), "newer crash", 1);
     CHECK(offered(f.dir) == autosaveFile(f.dir));
+}
+
+TEST(a_recovery_copy_opens_untitled_and_is_never_saved_over) {
+    Folder f("sf_recovery_copies");
+    sf::setProjectAutosaveFolder(f.dir);
+    sf::CommandRegistry reg;
+    sf::Document doc;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 1.0}}).ok);
+    const std::string mine = f.dir + "mine.sfproj";
+    CHECK(reg.execute(doc, "save_project", {{"path", mine}}).ok);
+    for (const char* name : {"autosave", "autosave.prev", "autosave.unanswered", "ai-replaced", "ai-replaced.1", "ai-replaced.2"}) {
+        const std::string bare = f.dir + name, copy = bare + ".sfproj";
+        std::filesystem::copy_file(sf::pathFromUtf8(mine), sf::pathFromUtf8(copy));
+        const std::string before = bytes(copy);
+        for (const char* command : {"open_project", "open"}) {
+            CHECK(reg.execute(doc, command, {{"path", copy}}).ok);
+            CHECK(doc.path.empty() && doc.dirty());
+            CHECK(!reg.execute(doc, "save_project").ok); // (no path: one has to be given)
+        }
+        CHECK(!reg.execute(doc, "save_project", {{"path", copy}}).ok);
+        CHECK(!reg.execute(doc, "save_project", {{"path", bare}}).ok); // (the extension is added first)
+        CHECK(!reg.execute(doc, "save_visible_parts", {{"path", copy}}).ok);
+        CHECK(bytes(copy) == before);
+        std::filesystem::remove(sf::pathFromUtf8(copy));
+        CHECK(!reg.execute(doc, "save_project", {{"path", copy}}).ok); // (not there yet: still the app's)
+        CHECK(!isFile(copy));
+    }
+    CHECK(reg.execute(doc, "save_project", {{"path", mine}}).ok);
+    CHECK(reg.execute(doc, "open_project", {{"path", mine}}).ok);
+    CHECK(doc.path == mine && !doc.dirty()); // an ordinary project keeps its name
+    std::filesystem::create_directories(f.path / "elsewhere");
+    const std::string theirs = f.dir + "elsewhere/autosave.sfproj"; // the same name in a folder of the person's own
+    CHECK(reg.execute(doc, "save_project", {{"path", theirs}}).ok);
+    CHECK(reg.execute(doc, "open_project", {{"path", theirs}}).ok);
+    CHECK(doc.path == theirs);
+    sf::setProjectAutosaveFolder("");
 }

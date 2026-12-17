@@ -92,6 +92,23 @@ void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
     req->app->queueFile(req->action, files && files[0] ? std::string(files[0]) : std::string());
 }
 
+// What was typed as a file name: no folders or characters a file system refuses, no spaces at either end, the format's extension.
+std::string saveNameFile(const char* typed, const std::string& extension) {
+    std::string name;
+    for (const char* c = typed; *c; ++c)
+        if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    const std::string dotted = "." + extension;
+    if (name.empty() || name == dotted || name.front() == '.') return {}; // (no name, or a hidden file: ".sfproj" alone)
+    if (!extension.empty() &&
+        (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        })))
+        name += dotted;
+    return name;
+}
+
 } // namespace
 
 bool App::interactive() const { return projectTest_ || (options_.renderPath.empty() && options_.recordPath.empty() && !demo_); }
@@ -323,8 +340,9 @@ void App::restoreAutosave() {
     std::string autosave = recoveryPath();
     recovery::takeBack(prefDir_, autosave);
     recoveryFile_ = autosave;
+    lastCommandOk_ = false;
     runCommand("open_project", {{"path", autosave}});
-    if (doc_.path == autosave) {
+    if (lastCommandOk_) {
         doc_.path.clear();     // Save asks where to put it
         doc_.modified = true;  // still unsaved work
         autosaveWritten_ = true;
@@ -463,8 +481,9 @@ void App::recoverAiReplaced() {
         return;
     }
     confirmDiscard([this, path] {
+        lastCommandOk_ = false;
         runCommand("open_project", {{"path", path}});
-        if (doc_.path == path) { // as Restore does with an autosave
+        if (lastCommandOk_) { // as Restore does with an autosave
             doc_.path.clear();    // Save asks where to put it
             doc_.modified = true; // still unsaved work
             status_ = tr("AI-replaced scene recovered: save it to keep it");
@@ -477,11 +496,7 @@ void App::rememberRecent(const std::string& path) {
     std::error_code ec;
     std::string full = utf8(std::filesystem::absolute(fsPath(path), ec).lexically_normal());
     if (ec) full = path;
-    if (full == utf8(fsPath(autosavePath(prefDir_)).lexically_normal())) return;
-    if (full == utf8(fsPath(autosavePrevPath(prefDir_)).lexically_normal())) return;
-    if (full == utf8(fsPath(recovery::heldFile(prefDir_)).lexically_normal())) return;
-    for (int k = 0; k < 3; ++k)
-        if (full == utf8(fsPath(aiReplacedPath(k)).lexically_normal())) return;
+    if (isRecoveryCopy(full)) return; // (the app's own autosaves and AI-replaced copies)
     recentFiles_ = addRecentFile(std::move(recentFiles_), full);
     saveProjectPrefs();
 }
@@ -606,6 +621,7 @@ bool App::autosaveNow() {
 // The name the Welcome back card shows for the autosave: the project's file name, else its Part's (never the default "Sculpt").
 std::string App::autosaveProjectName() const {
     if (!doc_.path.empty()) return utf8(fsPath(doc_.path).stem());
+    if (!recoveryName_.empty()) return recoveryName_;
     const std::string& part = doc_.activePartInfo().name;
     return part == "Sculpt" ? std::string() : part;
 }
@@ -633,6 +649,13 @@ void App::saveProjectAs(bool forceDialog) {
     }
     std::string suggestion;
     if (!doc_.path.empty()) suggestion = utf8(fsPath(doc_.path).replace_extension(kProjectExtension));
+    else if (const std::string name = saveNameFile(recoveryName_.c_str(), "sfproj"); !name.empty()) { // a recovery copy's name
+        const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+        const std::filesystem::path folder = !recentFiles_.empty() ? fsPath(recentFiles_.front()).parent_path()
+                                             : docs                ? fsPath(docs)
+                                                                   : std::filesystem::path();
+        suggestion = utf8(folder / fsPath(name));
+    }
     sf::dialogs::saveFile(onProjectChosen, &dialogRequests_[int(FileAction::SaveProject)], window_, kProjectFilters, 2,
                            suggestion.empty() ? nullptr : suggestion.c_str());
 }
@@ -651,6 +674,10 @@ void App::saveProjectTo(const std::string& path) {
         return;
     }
     runCommand("save_project", {{"path", path}});
+    if (!lastCommandOk_ && isRecoveryCopy(path)) { // one of the recovery copies was picked: ask for another name
+        saveProjectAs(true);
+        return;
+    }
     if (lastCommandOk_) {
         countMemberSave(); // (the 100th save milestone: counted on this computer only)
         dropKeptAutosave();
@@ -1027,7 +1054,13 @@ void App::afterCommand(const std::string& name, const Args& args, const CommandR
     if (name == "uv_pack" || name == "uv_unwrap") uvPackGridUsed(args);
     const std::string path = argString(args, "path", doc_.path);
     const bool project = name == "open_project" || (name == "open" && isProjectPath(path));
+    if (name == "save_project") recoveryName_.clear(); // (saved: it has a file name of its own now)
     if (project) {
+        recoveryName_.clear(); // a recovery copy opens untitled: Save suggests the name it was autosaved with
+        if (isRecoveryCopy(path)) {
+            std::ifstream in(fsPath(recovery::infoPath(path)), std::ios::binary);
+            recoveryName_ = recovery::infoName(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+        }
         if (!doc_.projectSettings["camera"].isObject()) frameView(sceneBounds()); // e.g. saved by the CLI
         applyProjectSettings(); // after runCommand framed the camera, so the saved view wins
     }
@@ -1178,25 +1211,6 @@ void App::askSaveName(void* app, const dialogs::SaveNameRequest& request) {
     self->saveNameOpen_ = true;
     self->redrawIn(0.0);
 }
-
-namespace {
-// What was typed as a file name: no folders or characters a file system refuses, no spaces at either end, the format's extension.
-std::string saveNameFile(const char* typed, const std::string& extension) {
-    std::string name;
-    for (const char* c = typed; *c; ++c)
-        if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
-    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
-    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
-    const std::string dotted = "." + extension;
-    if (name.empty() || name == dotted || name.front() == '.') return {}; // (no name, or a hidden file: ".sfproj" alone)
-    if (!extension.empty() &&
-        (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-        })))
-        name += dotted;
-    return name;
-}
-} // namespace
 
 void App::answerSaveNameSheet(bool save) {
     if (!saveName_) return;
