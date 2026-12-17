@@ -104,6 +104,11 @@ From the command line, for a project saved with its history:
 sculptforge creature.sfproj --timelapse creature.mp4 --size 3840x2160 --timelapse-seconds 20
 ```
 
+**Which encoder makes the video:** on Windows 10/11 and macOS, nothing needs installing: SculptForge uses the system's
+own H.264 encoder (the graphics card's when it has one), and the MP4 plays in any player, browser or chat app. On
+Linux, and on Windows "N" editions without the Media Feature Pack, it uses ffmpeg. To use ffmpeg everywhere, set the
+environment variable `SF_VIDEO_ENCODER=ffmpeg`.
+
 ## Scripting
 
 The timeline is scriptable: `timeline_info list=true` lists the steps (with their ids), `timeline_seek index=N`
