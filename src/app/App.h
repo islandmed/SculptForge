@@ -3933,7 +3933,10 @@ private:
     std::string layoutSavedKey_;      // layoutKey() as ui.json's layout last has it (the autosave writes when it changes)
     bool prefsKeyKnown_ = false, actionsReady_ = false;
     bool uiConfigBackedUp_ = false; // ui.json copied to ui.prev.json before this session's first write
-    double prefsCheckedAt_ = 0.0, prefsSaveAt_ = 0.0; // the last look; when a pending change is written (0: none)
+    // The last look (-1: none yet, so the first look is never held back by the 0.25 s between looks: an app younger than that, or a
+    // script that runs its first steps at once, would take its first change for what the start read: 12-17, symmetry line not saved);
+    // when a pending change is written (0: none)
+    double prefsCheckedAt_ = -1.0, prefsSaveAt_ = 0.0;
     bool layoutHintShown_ = false;
     int layoutCheckFrame_ = 0;
     bool uiConfigDeterministic_ = false; // UI tests, renders, recordings: standard layout, nothing read
