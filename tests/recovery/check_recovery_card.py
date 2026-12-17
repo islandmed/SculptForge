@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
 
-  check_recovery_card.py APP DIR answer|answered|held     DIR: emptied, then used; the three parts each fit the test time budget
+  check_recovery_card.py APP DIR answer|answered|held|copies   DIR: emptied, then used; the four parts each fit the test time budget
 
 Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
 answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
 unless the script says `app_finish`. The crash's autosave is the same bytes all along, whatever it is called.
+
+`copies`: a recovery copy opened by hand (the autosaves, the AI-replaced scenes) is untitled work. Save asks for a name,
+picking the copy itself there asks again, and what was saved outlives Start fresh, a quit and the next rotation.
 """
 import hashlib
 import os
@@ -167,4 +170,61 @@ if group == "held":
     if held.exists() or sha(autosave) != newest:
         sys.exit(f"{case}: Start fresh and a quit drop the declined autosave only: {sorted(f.name for f in data.glob('*.sfproj'))}")
     ui("held4-next", NO_CARD)
+def save_as(n, path):
+    """Ctrl+S on untitled work asks for a name (the n-th dialog of this run), answered with `path`."""
+    return (f"expect_value dirty == 1\ndialog_answer {path.as_posix()}\nkey ctrl+s\nwait 0.5\nwait_idle 10\n"
+            f"expect_value dialogs_requested == {n}\nexpect_value dialog_kind == 2\n")
+
+
+def opened(path):
+    return f"run open_project path={path.as_posix()}\nwait_idle 10\n"
+
+
+if group == "copies":
+    crashed("each recovery copy opens untitled; Save asks for a name and never writes over it")
+    copies = [data / f"{n}.sfproj" for n in
+              ("autosave", "autosave.prev", "autosave.unanswered", "ai-replaced", "ai-replaced.1", "ai-replaced.2")]
+    for c in copies:
+        shutil.copy(work, c)
+        os.utime(c, (time.time() - 60,) * 2)
+        pathlib.Path(f"{c}.info").write_text("Dragon\n")
+    marker.write_text("")  # (all older than the last quit: no card)
+    script, asked = NO_CARD, 0
+    for i, c in enumerate(copies):
+        asked += 1
+        script += opened(c) + save_as(asked, root / f"saved{i}.sfproj") + "expect_value dirty == 0\n"
+    prev = copies[1]
+    # Dropped on the window, and through File > Open.
+    asked += 1
+    script += f"drop {prev.as_posix()}\nwait 0.5\nwait_idle 10\n" + save_as(asked, root / "dropped.sfproj")
+    asked += 2
+    script += (f"dialog_answer {prev.as_posix()}\naction file.open\nwait 0.5\nwait_idle 10\n" +
+               save_as(asked, root / "picked.sfproj"))
+    # The copy itself picked as the name: refused, and asked again (nothing answers the second dialog).
+    asked += 2
+    script += opened(prev) + save_as(asked, prev) + 'expect_value dirty == 1\nexpect_status recovery copies\n'
+    # The phone's name sheet: the autosave's own name is suggested.
+    script += opened(prev) + 'save_name_sheet named\nkey ctrl+s\nwait 0.5\nclick "Save##savename.save"\nwait 0.8\nexpect_value dirty == 0\n'
+    ui("each", script)
+    for c in copies:
+        kept(c)
+    for f in [root / f"saved{i}.sfproj" for i in range(len(copies))] + [root / "dropped.sfproj", root / "picked.sfproj",
+                                                                    root / "each-out" / "named" / "Dragon.sfproj"]:
+        if not f.is_file():
+            sys.exit(f"{case}: nothing saved as {f}")
+
+    crashed("saved from a recovery copy, then Start fresh, a quit and the next rotation")
+    shutil.copy(work, previous)
+    mine = root / "mine.sfproj"
+    ui("saved", 'click "Start fresh##recovery"\nwait 0.3\n' + opened(previous) + save_as(1, mine) + "app_finish\n")
+    saved = sha(mine)
+    ui("saved-next", NO_CARD + WORK.replace("close_popups\nwait 0.3\n", ""))  # (no card to get past)
+    if sha(mine) != saved:
+        sys.exit(f"{case}: the saved project changed")
+
+    crashed("opening the held copy is no answer to the card")
+    autosave.rename(held)
+    ui("peek", CARD + "close_popups\nwait 0.3\n" + opened(held) + save_as(1, root / "peeked.sfproj") + "app_finish\n")
+    kept(held)
+    ui("peek-next", CARD)
 print("ok")
