@@ -10,8 +10,12 @@
 #include "ai/OsVideoEncoder.h"
 #include "ai/VideoEncoder.h"
 
+#include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -142,5 +146,64 @@ TEST(os_video_sf_video_encoder_ffmpeg_turns_the_os_encoder_off) {
     setEnvVar("SF_VIDEO_ENCODER", "ffmpeg");
     CHECK(!makeOsVideoEncoder());
     setEnvVar("SF_VIDEO_ENCODER", "");
+}
+// SF_VIDEO_BENCH=1: the same frames through the system encoder and through ffmpeg (when installed), at the sizes the
+// exports use: a 30 s 1080p30 timelapse (900 frames) and a 360-degree turntable (360 frames 1080p60). Frames are a lit
+// sphere turning over a gradient, as a turntable looks. Prints seconds, MB and the bit rate per backend.
+TEST(nightly_video_encoder_bench) {
+    if (!std::getenv("SF_VIDEO_BENCH")) return;
+    const int w = 1920, h = 1080;
+    auto frameAt = [&](int i, int n, std::vector<uint8_t>& px) {
+        px.resize(size_t(w) * h * 4);
+        const double turn = 6.283185307 * double(i) / double(n);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                uint8_t* p = &px[(size_t(y) * w + x) * 4];
+                const double dx = (x - w * 0.5) / (h * 0.38), dy = (y - h * 0.5) / (h * 0.38);
+                const double r2 = dx * dx + dy * dy;
+                if (r2 < 1.0) {
+                    const double dz = std::sqrt(1.0 - r2);
+                    const double lon = std::atan2(dx, dz) + turn; // surface detail that turns with the model
+                    const double bump = 0.08 * std::sin(lon * 23.0) * std::sin(dy * 17.0);
+                    const double lit = std::clamp(0.25 + 0.75 * (0.5 * dz - 0.4 * dy + 0.3 * dx + bump), 0.0, 1.0);
+                    p[0] = uint8_t(200 * lit + 20), p[1] = uint8_t(180 * lit + 18), p[2] = uint8_t(165 * lit + 16);
+                } else {
+                    const uint8_t g = uint8_t(28 + 20 * double(y) / h);
+                    p[0] = g, p[1] = g, p[2] = uint8_t(g + 4);
+                }
+                p[3] = 255;
+            }
+    };
+    struct Case { const char* name; int frames, fps; } cases[] = {{"timelapse 30 s 1080p30", 900, 30}, {"turntable 360 1080p60", 360, 60}};
+    const fs::path dir = fs::temp_directory_path() / "sf-video-bench";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    std::vector<std::vector<uint8_t>> frames;
+    for (const Case& c : cases) {
+        frames.assign(size_t(c.frames), {});
+        for (int i = 0; i < c.frames; ++i) frameAt(i, c.frames, frames[size_t(i)]);
+        for (const char* backend : {"os", "ffmpeg"}) {
+            setEnvVar("SF_VIDEO_ENCODER", std::strcmp(backend, "ffmpeg") == 0 ? "ffmpeg" : "");
+            VideoEncoderSpec spec;
+            spec.output = (dir / (std::string(backend) + ".mp4")).string();
+            spec.width = w, spec.height = h, spec.fps = c.fps;
+            spec.osEncoder = true;
+            spec.outputArgs = {"-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"};
+            spec.log = [](const std::string&) {};
+            VideoEncoder enc;
+            std::string error;
+            const auto t0 = std::chrono::steady_clock::now();
+            bool ok = enc.start(spec, error);
+            for (size_t i = 0; ok && i < frames.size(); ++i) ok = enc.write(frames[i].data(), frames[i].size());
+            ok = ok && enc.finish(error);
+            const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            const double mb = double(fs::file_size(spec.output, ec)) / 1e6;
+            if (ok) std::printf("VIDEO BENCH %s: %s: %.2f s (%.0f fps), %.2f MB (%.1f Mbit/s)\n", c.name, enc.backend().c_str(), s,
+                                double(c.frames) / s, mb, mb * 8.0 / (double(c.frames) / c.fps));
+            else std::printf("VIDEO BENCH %s: %s: not run (%s)\n", c.name, backend, error.c_str());
+        }
+    }
+    setEnvVar("SF_VIDEO_ENCODER", "");
+    fs::remove_all(dir, ec);
 }
 #endif
