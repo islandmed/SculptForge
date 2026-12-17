@@ -38,3 +38,9 @@ shot help_search_6_touch_menu
 type "##helpsearch.quickmenu" "lost my model"
 expect_value help_search_rows >= 1
 shot help_search_7_touch_results
+
+# artist-qa 12-16, a tablet with the keyboard up: the menu stays at the top while it has answers, so the first tap on a row's
+# button (which closes the keyboard) lands on that row and runs it, instead of the menu dropping back under the finger.
+expect_value quickmenu_top < 200
+touch_tap "Do it##helpsearch.quickmenu.row0.do"
+expect_value quickmenu_open == 0

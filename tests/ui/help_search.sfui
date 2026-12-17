@@ -26,6 +26,9 @@ shot help_search_quickmenu_results
 click "Back to menu"
 expect_value help_search_rows == 0
 expect_not "Back to menu"
+# (artist-qa 12-16: the cursor goes back into the box, or the next words run as keys on the model.)
+wait 0.2
+expect_value help_search_focus == 1
 
 # Nothing found: it says what to try and lists the starting points.
 type "##helpsearch.quickmenu" "qqzzxx"

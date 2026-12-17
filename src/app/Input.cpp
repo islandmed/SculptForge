@@ -1420,7 +1420,9 @@ void App::drawQuickMenu() {
         ImGuiWindow* self = ImGui::FindWindowByName(tr("Quick Menu##quickmenu"));
         const float h = self ? self->Size.y : 360.0f * s, margin = 6.0f * s;
         float y = quickMenu_.at.y - tile * 0.5f;
-        if (ui::TouchLayout() && helpSearch_.fieldHasKeyboard("quickmenu")) y = shell_.title.y + shell_.title.h + 4.0f * s;
+        // (Kept there while there are answers, not only while the keyboard is up: a finger on a row's button closes the keyboard,
+        // and a menu that dropped back down under that finger ran the wrong row.)
+        if (ui::TouchLayout()) y = shell_.title.y + shell_.title.h + 4.0f * s;
         y = std::clamp(y, margin, std::max(margin, vp->Size.y - h - margin));
         ImGui::SetNextWindowPos(ImVec2(std::max(4.0f * s, std::min(quickMenu_.at.x - width * 0.5f, vp->Size.x - width - 4.0f * s)), y),
                                 ImGuiCond_Always);

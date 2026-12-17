@@ -485,6 +485,7 @@ HelpSearch::Drawn HelpSearch::draw(App& app, const char* idText, float width, bo
         ImGui::SameLine();
         if (ImGui::Button((std::string(tr("Back to menu")) + "##helpback").c_str(), ImVec2(0.0f, ui::TouchHit(0.0f)))) {
             reset(id);
+            requestFocus(id); // the cursor goes back into the field: the next words are typed there, not run as keys on the model
             ImGui::PopID();
             return result;
         }
@@ -557,7 +558,9 @@ HelpSearch::Drawn HelpSearch::draw(App& app, const char* idText, float width, bo
         ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), x0 + rowW - buttonsW - 4.0f * s));
         for (int k = 0; k < 3; ++k) {
             if (!has[k]) continue;
-            if (ImGui::Button(labels[k], ImVec2(0.0f, hit))) pressed = k == 0 ? 0 : k == 1 ? 1 : 2;
+            // (A label of its own per row and button: "Show me##helpsearch.quickmenu.row1.show"; tests and tools can tell the rows apart.)
+            const std::string label = std::string(labels[k]) + "##helpsearch." + id + ".row" + std::to_string(i) + (k == 0 ? ".do" : k == 1 ? ".show" : ".guide");
+            if (ImGui::Button(label.c_str(), ImVec2(0.0f, hit))) pressed = k == 0 ? 0 : k == 1 ? 1 : 2;
             ImGui::SameLine();
         }
         ImGui::NewLine();

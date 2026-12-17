@@ -50,7 +50,7 @@ blenderに送る | ブレンダーに送る | ブレンダーで開く | blender
 # --- Brushes and strokes ---
 動かす | 引っ張る | 押し込む | つまんで動かす | 形を変える | ドラッグで変形 | 表面を動かす | つかむ	action:brush.move guide:sculpting.md#built-in-brushes
 滑らかにする | スムーズ | ぼかす | ならす | デコボコを直す | ツルツルにする | 表面をきれいにする | 磨く | ボコボコを消す | 柔らかくする	action:brush.smooth guide:sculpting.md#built-in-brushes
-もっと滑らかに | つるつるにしたい | ボコボコすぎる | ガタガタを直す | 表面が荒い | なめらかに仕上げる	action:brush.smooth action:geometry.smt
+もっと滑らかに | なめらか | 滑らか | つるつるにしたい | ボコボコすぎる | ガタガタを直す | 表面が荒い | なめらかに仕上げる	action:brush.smooth action:geometry.smt
 粘土を盛る | クレイ | 盛り上げる | 肉付けする | 厚みを足す | ボリュームを増やす | 粘土を足す | ふくらませる	action:brush.clay action:brush.clayblock
 膨らませる | ぷっくりさせる | 風船みたいに膨らむ | 太らせる | 丸みをつける | インフレート | ふっくらさせる	action:brush.inflate
 線を彫る | 溝を作る | シワを描く | 折り目をつける | 筋を入れる | 引っかく | クリース | くっきり線を引く	action:brush.crease action:brush.sharpcrease
