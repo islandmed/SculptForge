@@ -105,7 +105,7 @@ the light, emissive glows.
   same reason: save it again with compression off, or as `.hdr`.
 - **Lighting presets** (under the Lit Sphere | PBR buttons) apply a whole lit look in one pick: shading, environment and its
   rotation, exposure, tone map, Roughness / Metallic / Cavity, shadows, ambient occlusion and every added light.
-  **Studio clay** is built in: a soft, plasticine clay look under a warm key, a strong blue rim and a faint cool fill.
+  **Studio clay** is built in: a soft, plasticine clay look under a soft key, a strong blue rim and a faint cool fill.
   Move the pointer over the list, or use the arrow keys, to see each look before you pick it; closing the list without
   a pick gives your look back. **Save as...** keeps the look you have under a name of your own, **Rename** and **Delete**
   work on your own presets, and **Reset to the look before** goes back to what you had before the last preset.
