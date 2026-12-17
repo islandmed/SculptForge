@@ -10,6 +10,7 @@
 
 #include "ai/RenderBlender.h"
 #include "core/Commands.h"
+#include "core/Json.h"
 #include "core/ManagedPolicy.h"
 #include "core/Primitives.h"
 
@@ -226,6 +227,100 @@ TEST(render_blender_job_file_has_the_view) {
     CHECK(jb.find("\"frames\": 1,") != std::string::npos); // (a still is one frame)
     bl::Look l;
     CHECK(bl::parseLook("outdoor", l) && l == bl::Look::Outdoor && !bl::parseLook("../x", l) && std::string(bl::lookId(bl::Look::Studio)) == "studio");
+}
+
+// --- The Eevee lighting (ai/EeveeLighting.h) ---
+
+TEST(eevee_lighting_presets_are_calibrated_and_clamped) {
+    const bl::EeveeLighting studio = bl::presetLighting(bl::Look::Studio), rim = bl::presetLighting(bl::Look::Rim),
+                            outdoor = bl::presetLighting(bl::Look::Outdoor);
+    CHECK(studio.look == "studio" && rim.look == "rim" && outdoor.look == "outdoor" && bl::presetLighting("nonsense").look == "studio");
+    CHECK(studio.lights.size() == 3 && rim.lights.size() == 3 && outdoor.lights.size() == 1 && outdoor.lights[0].kind == "sun");
+    // 0.16.15 Studio was washed out: its lights and world are held to the calibrated level (a mid-grey Part reads mid-grey).
+    float key = 0.0f;
+    for (const bl::EeveeLight& l : studio.lights) key = std::max(key, l.power);
+    CHECK(key <= 250.0f && studio.worldStrength * studio.worldColour.x <= 0.2f && studio.exposure == 0.0f && studio.viewTransform == "standard");
+    // the key light comes from the upper left in front: azimuth left (negative), elevation up
+    CHECK(studio.lights[0].azimuth < -20.0f && studio.lights[0].azimuth > -60.0f && studio.lights[0].elevation > 20.0f);
+    bl::EeveeLighting wild = studio;
+    wild.exposure = 99.0f;
+    wild.viewTransform = "../x";
+    wild.worldType = "hdr.exr";
+    wild.lights.assign(20, bl::EeveeLight{});
+    wild.lights[0].kind = "laser";
+    wild.lights[0].power = -5.0f;
+    wild.lights[0].elevation = 500.0f;
+    bl::clampLighting(wild);
+    CHECK(wild.exposure == 10.0f && wild.viewTransform == "standard" && wild.worldType == "colour");
+    CHECK(wild.lights.size() == size_t(bl::kMaxEeveeLights) && wild.lights[0].kind == "area" && wild.lights[0].power == 0.0f &&
+          wild.lights[0].elevation == 90.0f);
+}
+
+TEST(eevee_lighting_round_trips_through_the_project) {
+    Document doc;
+    bl::EeveeLighting l = bl::documentLighting(doc, "rim"); // nothing saved: the look's
+    CHECK(l == bl::presetLighting(bl::Look::Rim));
+    l.exposure = 1.5f;
+    l.worldType = "sunset";
+    l.worldRotation = 120.0f;
+    l.lights[1].on = false;
+    l.lights[2].kind = "point";
+    l.lightStrength = 0.5f;
+    doc.modified = false;
+    bl::storeDocumentLighting(doc, l);
+    CHECK(doc.modified);
+    doc.modified = false;
+    bl::storeDocumentLighting(doc, l);
+    CHECK(!doc.modified); // (the same values: nothing to save)
+    const bl::EeveeLighting back = bl::documentLighting(doc, "studio");
+    CHECK(back == l && back.look == "rim" && !back.lights[1].on && back.lights[2].kind == "point");
+    // a damaged entry keeps the base and stays in range
+    Json bad = Json::object();
+    bad.set("exposure", 1e9);
+    bad.set("lights", Json(std::string("nope")));
+    CHECK(bl::lightingFromJson(bad, bl::presetLighting(bl::Look::Studio)).exposure == 10.0f);
+}
+
+TEST(eevee_lighting_keys_apply_and_refuse_bad_values) {
+    bl::EeveeLighting l = bl::presetLighting(bl::Look::Studio);
+    CHECK(bl::applyEeveeArgs(l, {{"exposure", 1.0}, {"hdri_rotation", 45.0}, {"world", std::string("sunset")}, {"world_strength", 2.0},
+                                 {"world_colour", std::string("#ff8000")}, {"light_strength", 2.0}, {"light_angle", 90.0},
+                                 {"view_transform", std::string("agx")}}).empty());
+    CHECK(l.exposure == 1.0f && l.worldRotation == 45.0f && l.worldType == "sunset" && l.worldStrength == 2.0f && l.viewTransform == "agx" &&
+          l.lightStrength == 2.0f && l.lightAngle == 90.0f && l.worldColour.x == 1.0f && l.worldColour.z == 0.0f && l.worldColour.y > 0.2f &&
+          l.worldColour.y < 0.3f); // (#80 is 0.216 in linear light)
+    CHECK(bl::applyEeveeArgs(l, {{"look", std::string("outdoor")}}).empty() && l == bl::presetLighting(bl::Look::Outdoor)); // a look restarts
+    CHECK(bl::applyEeveeArgs(l, {{"lights", std::string("[{\"kind\":\"point\",\"azimuth\":30,\"power\":50,\"colour\":[1,0.5,0.25]}]")}}).empty() &&
+          l.lights.size() == 1 && l.lights[0].kind == "point" && l.lights[0].azimuth == 30.0f && l.lights[0].colour.y == 0.5f);
+    for (const Args& bad : {Args{{"look", std::string("../x")}}, Args{{"world", std::string("hdri.exr")}}, Args{{"view_transform", std::string("x")}},
+                            Args{{"world_colour", std::string("red")}}, Args{{"lights", std::string("{}")}}, Args{{"lights", std::string("[1]")}},
+                            Args{{"lights", std::string("[{\"kind\":\"laser\"}]")}}}) {
+        bl::EeveeLighting keep = l;
+        CHECK(!bl::applyEeveeArgs(keep, bad).empty());
+    }
+    // no image file name is ever taken: the world is one of the built-in names
+    int count = 0;
+    CHECK(bl::eeveeWorldTypes(count) != nullptr && count == 5);
+    bl::EeveeLighting ok = bl::presetLighting(bl::Look::Studio);
+    CHECK(bl::applyEeveeArgs(ok, {{"world", std::string("softboxes")}, {"view_transform", std::string("filmic")}}).empty() && ok.worldType == "softboxes");
+}
+
+TEST(eevee_lighting_goes_into_the_job_file) {
+    bl::Request r = smallRequest(640);
+    r.lighting = bl::presetLighting(bl::Look::Studio);
+    r.lighting.exposure = -0.5f;
+    r.lighting.lightStrength = 2.0f;
+    r.lighting.lightAngle = 30.0f;
+    r.lighting.lights[2].on = false;
+    const std::string j = bl::jobJson(r);
+    CHECK(j.find("\"exposure\": -0.5") != std::string::npos && j.find("\"view_transform\": \"standard\"") != std::string::npos);
+    CHECK(j.find("\"world\": {\"type\": \"colour\"") != std::string::npos && j.find("\"kind\": \"area\"") != std::string::npos);
+    CHECK(j.find("\"on\": false") != std::string::npos);
+    CHECK(j.find("\"power\": 310") != std::string::npos); // (the key light's 155, doubled by "All lights")
+    Json parsed;
+    std::string err;
+    CHECK(Json::parseStrict(j, parsed, err) && parsed["lights"].items().size() == 3); // (valid JSON)
+    CHECK(std::abs(parsed["lights"][0]["azimuth"].asNumber() - (r.lighting.lights[0].azimuth + 30.0)) < 0.01); // (turned by the trim)
 }
 
 TEST(render_blender_failures_read_clearly) {
