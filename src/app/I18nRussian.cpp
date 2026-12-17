@@ -8991,7 +8991,7 @@ constexpr Entry kRussian[] = {
     {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s на экране = %s на модели, в точке под курсором (собственные единицы модели; меняется при масштабировании)."},
     {"Save options", "Параметры сохранения"},
     {"Save, Save As and a quick snapshot of the model.", "Сохранить, Сохранить как и быстрый снимок модели."},
-    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Сохраняет проект. Оранжевая точка — есть несохранённые изменения, галочка — всё сохранено. Долгое нажатие или стрелка рядом — «Сохранить как»."},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Сохраняет проект. Оранжевая точка: есть несохранённые изменения, галочка: всё сохранено. Долгое нажатие или стрелка рядом открывают «Сохранить как»."},
 };
 
 } // namespace

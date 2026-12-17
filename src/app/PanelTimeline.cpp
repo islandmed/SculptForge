@@ -526,7 +526,13 @@ void App::drawTimelineUi() {
         const float padX = 6 * sc, rowY = wp.y + padY + float(lanes) * (laneH + laneGap), mid = rowY + trackH * 0.5f;
         const float right = wp.x + ImGui::GetWindowWidth() - padX;
         ImGui::SetCursorScreenPos(ImVec2(wp.x + padX, std::floor(mid - ImGui::GetTextLineHeight() * 0.5f)));
-        ImGui::Text("%s %s %zu/%zu", ICON_LC_HISTORY, tr("History"), t->cursor(), n - 1); // (a word, not only a clock: 12-17 first-session finding)
+        // A word, not only a clock (first-session finding); a strip too narrow for the word and one button (a 360 dp phone between
+        // its shelves) keeps the clock and the count.
+        char countBuf[48];
+        std::snprintf(countBuf, sizeof countBuf, "%s %s %zu/%zu", ICON_LC_HISTORY, tr("History"), t->cursor(), n - 1);
+        if (ImGui::CalcTextSize(countBuf).x + 10 * sc + trackH + 24 * sc > right - (wp.x + padX))
+            std::snprintf(countBuf, sizeof countBuf, "%s %zu/%zu", ICON_LC_HISTORY, t->cursor(), n - 1);
+        ImGui::TextUnformatted(countBuf);
         timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         if (ImGui::IsItemHovered()) {
             std::string tip = std::string(tr("Sculpt Timeline")) + "\n";
