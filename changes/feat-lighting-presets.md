@@ -8,4 +8,3 @@ testers:
   - Open the list and move the pointer (or the arrow keys) over it: the view shows each look; Escape gives back the look you had.
   - Save as... a name, change a slider, pick the saved look: it comes back. Export yours..., Import presets... on another machine.
 ---
-Built on the setup fxrtst posted in #show-your-sculpts (12-11); see REPORT.md for how close the bundled environment gets.
