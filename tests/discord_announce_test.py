@@ -219,20 +219,21 @@ def run_script(tmp, event, changelog=CHANGELOG, extra=None):
     if not (work / ".git").exists():
         subprocess.run(["git", "clone", "-q", src.as_uri(), str(work)], check=True, capture_output=True)
     (work / "website" / "media").mkdir(parents=True, exist_ok=True)
-    (work / "website" / "media" / "TEXT_ONLY.md").write_text("x\n")  # text only: no card request
+    (work / "website" / "media" / "TEXT_ONLY.md").write_text("x\n", encoding="utf-8")  # text only: no card request
     (work / ".github" / "announcements").mkdir(parents=True, exist_ok=True)
-    (work / ".github" / "announcements" / "note.md").write_text("A note.\n")
-    (tmp / "script.py").write_text(script())
+    (work / ".github" / "announcements" / "note.md").write_text("A note.\n", encoding="utf-8")
+    (tmp / "script.py").write_text(script(), encoding="utf-8")
     out = tmp / "gh_output"
     env = {**os.environ, "WEBHOOK": f"{BASE}/api/webhooks/123/{TOKEN}", "EVENT": event, "API_URL": BASE, "GH_TOKEN": "x",
            "REPO": "o/r", "BRANCH": "main", "REL_TAG": "v0.16.15", "REL_URL": "https://example.com/r", "REL_PRERELEASE": "false",
            "FEED_WAIT_MINUTES": "0", "CARD_WAIT_MINUTES": "0", "GITHUB_OUTPUT": str(out), **(extra or {})}
     Echo.seen.clear()
-    r = subprocess.run([sys.executable, "-I", str(tmp / "script.py")], cwd=work, env=env, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(tmp / "script.py")], cwd=work, env=env, capture_output=True,
+                       text=True, encoding="utf-8")
     return r, list(Echo.seen), out
 
 
-with tempfile.TemporaryDirectory() as d:
+with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:  # (git's read-only files on Windows)
     tmp = pathlib.Path(d)
     r, seen, out = run_script(tmp, "release")
     if r.returncode or TOKEN in r.stdout + r.stderr:
