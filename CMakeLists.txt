@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.15 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.16 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
 # "beta.1" while this is a beta of that version (title bar and About: "0.11.0 Beta 1"), "" for a stable release.
 # scripts/release.sh sets it; release.yml checks the tag against both (v0.11.0-beta.1).
-set(SCULPTFORGE_PRERELEASE "")
+set(SCULPTFORGE_PRERELEASE "beta.1")
 include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -795,6 +795,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
     src/app/PanelFirstLoad.cpp
+    src/app/PanelStartBar.cpp
     src/app/PanelPhoneSheet.cpp
     src/app/PanelStoreMembership.cpp
     src/app/PanelMemberSignin.cpp
@@ -1822,6 +1823,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/file_menu_desktop\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(first_five(_ipad)?|first_launch_calm(_esc)?)\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
     if(WIN32) # (its Blender is a Python stand-in, which Windows never runs as Blender: only a .exe does; ai/RenderBlender.h)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/render_eevee\\.sfui$")
@@ -1849,6 +1851,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/part_reorder\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/history_label_size_mm\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ipad_save_chip\\.sfui$") # (only at an iPad's sizes, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(ipad_top_bar|android_top_bar_(phone|phone_landscape|tablet))\\.sfui$") # (each at an iPad's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
@@ -2070,6 +2074,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(quickmenu_view_toggles_2880 quickmenu_view_toggles --size 2880x1800)
     sculptforge_ui_test(remesh_after_stroke_levels_1440 remesh_after_stroke_levels --size 1440x900) # the levels confirm after a stretching stroke (0.15)
     sculptforge_ui_test(remesh_after_stroke_levels_2880 remesh_after_stroke_levels --size 2880x1800)
+    sculptforge_ui_test(remesh_after_stroke_keeps_hidden_1440 remesh_after_stroke_keeps_hidden --size 1440x900) # #244: Hide Outside survives the remesh
+    sculptforge_ui_test(remesh_after_stroke_keeps_hidden_2880 remesh_after_stroke_keeps_hidden --size 2880x1800)
     # (gh#184, the stroke thread: settings read once at startup, so these run cold with their environment set here)
     sculptforge_ui_test(async_stroke_undo_view_1440 async_stroke_undo_view --size 1440x900)
     sculptforge_ui_test(async_stroke_undo_view_2880 async_stroke_undo_view --size 2880x1800)
@@ -2470,6 +2476,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(crisp_flatten_1440 crisp_flatten --size 1440x900)
     sculptforge_ui_test(crisp_flatten_2880 crisp_flatten --size 2880x1800)
     # Smooth Peaks (tests/ui/smooth_peaks.sfui), at 1440 px and at 200 % (2880 px).
+    sculptforge_ui_test(smooth_fold_band_1440 smooth_fold_band --size 1440x900)
+    sculptforge_ui_test(smooth_fold_band_2880 smooth_fold_band --size 2880x1800)
+    sculptforge_ui_test(smooth_seam_1440 smooth_seam --size 1440x900)
+    sculptforge_ui_test(smooth_seam_2880 smooth_seam --size 2880x1800)
+    # Smooth on a very dense cube after Crease (tests/ui/smooth_dense_cube.sfui), at 1440 px and at 200 % (2880 px).
+    sculptforge_ui_test(smooth_dense_cube_1440 smooth_dense_cube --size 1440x900)
+    sculptforge_ui_test(smooth_dense_cube_2880 smooth_dense_cube --size 2880x1800)
     sculptforge_ui_test(smooth_peaks_1440 smooth_peaks --size 1440x900)
     sculptforge_ui_test(smooth_peaks_2880 smooth_peaks --size 2880x1800)
     sculptforge_ui_test(key_sequence_1440 key_sequence --size 1440x900)
@@ -2588,6 +2601,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
     sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
     sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)
+    # The History strip has a word, and hovering Size says what its mm is (tests/ui/history_label_size_mm.sfui).
+    sculptforge_ui_test(history_label_size_mm_1440 history_label_size_mm --size 1440x900)
+    sculptforge_ui_test(history_label_size_mm_2880 history_label_size_mm --size 2880x1800)
     # ... Spacing: Rivets alpha along a curve, the brush's own spacing (a blurred band) against Spacing 2 (tests/ui/curve_brush_spacing.sfui).
     sculptforge_ui_test(curve_brush_spacing_1440 curve_brush_spacing --size 1440x900)
     sculptforge_ui_test(curve_brush_spacing_2880 curve_brush_spacing --size 2880x1800)
@@ -2729,6 +2745,18 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(ai_no_transport_tablet ai_no_transport --size 1366x1024)
     sculptforge_ui_test(ai_no_transport_1440 ai_no_transport --size 1440x900)
     sculptforge_ui_test(ai_no_transport_2880 ai_no_transport --size 2880x1800)
+    # The first five minutes of a stranger (first_five.sfui: first screen to first stroke, undo, turn, zoom, save, export; the iPad flow
+    # with fingers), READY shots at 1440, 2880 and an iPad landscape. tools/ci/first_five_budget.py fails when the steps grow.
+    sculptforge_ui_test(first_five_1440 first_five --size 1440x900)
+    sculptforge_ui_test(first_five_2880 first_five --size 2880x1800)
+    sculptforge_ui_test(first_five_ipad first_five_ipad --size 1366x1024)
+    # The calm first start's question bar, its keys offer, the hint chip and the machine note that waits for the first moves.
+    sculptforge_ui_test(first_launch_calm_1440 first_launch_calm --size 1440x900)
+    sculptforge_ui_test(first_launch_calm_2880 first_launch_calm --size 2880x1800)
+    sculptforge_ui_test(first_launch_calm_esc_1440 first_launch_calm_esc --size 1440x900)
+    set_tests_properties(ui_first_launch_calm_1440 ui_first_launch_calm_2880 ui_first_launch_calm_esc_1440 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+    set_tests_properties(ui_first_five_1440 ui_first_five_2880 ui_first_five_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+    add_test(NAME first_five_budget COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/first_five_budget.py)
     sculptforge_ui_test(first_load_tablet_landscape first_load_tablet --size 1366x1024)
     sculptforge_ui_test(first_load_tablet_portrait first_load_tablet --size 1024x1366)
     sculptforge_ui_test(first_load_phone_390 first_load_phone --size 390x844)
@@ -2792,6 +2820,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(ipad_top_bar_13_landscape ipad_top_bar --size 2752x2064)
     sculptforge_ui_test(ipad_top_bar_11_portrait ipad_top_bar --size 1668x2388)
     sculptforge_ui_test(ipad_top_bar_11_landscape ipad_top_bar --size 2388x1668)
+    # ... and its Save chip (state, arrow menu, long press): tests/ui/ipad_save_chip.sfui.
+    sculptforge_ui_test(ipad_save_chip_13_portrait ipad_save_chip --size 2064x2752)
+    sculptforge_ui_test(ipad_save_chip_13_landscape ipad_save_chip --size 2752x2064)
+    sculptforge_ui_test(ipad_save_chip_11_landscape ipad_save_chip --size 2388x1668)
     # Android at its own densities (touch_display): a 20:9 phone both ways up and a 10-inch tablet; the More pop-over stays on screen.
     sculptforge_ui_test(android_top_bar_phone android_top_bar_phone --size 1080x2400)
     sculptforge_ui_test(android_top_bar_phone_landscape android_top_bar_phone_landscape --size 2400x1080)
@@ -2955,6 +2987,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # folder moved, it finds the value; without the marker it is per-user again. Needs no window.
     add_test(NAME portable_data COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/portable-data-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_data.cmake)
+    # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
+    # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; three parts, each well under the 20 s budget).
+    if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
+      foreach(half answer answered held copies)
+        add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
+                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
+        set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)
+      endforeach()
+    endif()
     # A Threads value saved in Preferences reaches the shared pool at the next start (#184; the 0.12.5 fix never ran in the
     # real app, the App's Document started the pool at 16 first). Starts the app twice, offscreen.
     if(NOT WIN32 AND Python3_Interpreter_FOUND)

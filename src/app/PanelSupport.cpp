@@ -521,6 +521,23 @@ void App::drawSupportUi() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Short slides: remeshing, dynamic topology, Parts, posing, texturing and rendering, "
                                   "each with a Show me button."));
+            // A base mesh to start from (core/StarterMeshes.h), instead of the sphere: with the other ways in, above the look and the
+            // keys (first five minutes: what to do next comes before what to configure).
+            ImGui::Spacing();
+            if (ImGui::Button(tr(ICON_LC_USER_ROUND "  Start from a head##welcome"))) {
+                confirmDiscard([this] { runCommand("new_starter_mesh", {{"name", std::string("human-head")}}); });
+                showWelcome_ = false;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", tr("A neutral human head with clean quads and eye and mouth loops, ready for a portrait."));
+            sameLineWrap(tr("More starter meshes##welcome"));
+            if (ImGui::Button(tr("More starter meshes##welcome"))) {
+                showStarterMeshes();
+                showWelcome_ = false;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", tr("Bust, full body, hand, foot, ear, eye, stylised and creature heads, torso and "
+                                  "bevelled primitives: Library > Tool > Starter meshes."));
             drawFeaturedCard(); // PanelFeatured.cpp: nothing when there is no featured creator
             // The look (0.10.9, #U6): three cards, the first the default. Existing installs never see this window
             // unless they open Help > Welcome, so nobody's look changes by itself.
@@ -559,22 +576,6 @@ void App::drawSupportUi() {
                 if (on) ImGui::PopStyleColor();
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", o.help);
             }
-            // A base mesh to start from (core/StarterMeshes.h), instead of the sphere.
-            ImGui::Spacing();
-            if (ImGui::Button(tr(ICON_LC_USER_ROUND "  Start from a head##welcome"))) {
-                confirmDiscard([this] { runCommand("new_starter_mesh", {{"name", std::string("human-head")}}); });
-                showWelcome_ = false;
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", tr("A neutral human head with clean quads and eye and mouth loops, ready for a portrait."));
-            sameLineWrap(tr("More starter meshes##welcome"));
-            if (ImGui::Button(tr("More starter meshes##welcome"))) {
-                showStarterMeshes();
-                showWelcome_ = false;
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", tr("Bust, full body, hand, foot, ear, eye, stylised and creature heads, torso and "
-                                  "bevelled primitives: Library > Tool > Starter meshes."));
             // AI (Preferences > AI changes it later; saved at once). Not on a build that can't reach any AI service.
             if (ai::aiAvailable()) {
             ImGui::Spacing();
