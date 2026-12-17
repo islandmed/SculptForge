@@ -133,6 +133,8 @@ private:
 
 } // namespace
 
+bool osVideoEncoderAvailable() { return !osVideoEncoderDisabled(); }
+
 std::unique_ptr<OsVideoEncoder> makeOsVideoEncoder() {
     if (osVideoEncoderDisabled()) return nullptr;
     return std::make_unique<AvEncoder>();

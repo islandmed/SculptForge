@@ -38,6 +38,7 @@ void rgbaToNv12(const uint8_t* rgba, int width, int height, std::vector<uint8_t>
 
 #if !defined(_WIN32) && !defined(__APPLE__)
 std::unique_ptr<OsVideoEncoder> makeOsVideoEncoder() { return nullptr; } // (Linux, Android: ffmpeg)
+bool osVideoEncoderAvailable() { return false; }
 #endif
 
 bool osVideoEncoderDisabled() {

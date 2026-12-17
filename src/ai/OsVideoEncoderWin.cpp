@@ -166,6 +166,16 @@ private:
 
 } // namespace
 
+bool osVideoEncoderAvailable() {
+    if (osVideoEncoderDisabled()) return false;
+    static const bool started = [] { // (an "N" edition without the Media Feature Pack has no Media Foundation)
+        if (FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) return false;
+        MFShutdown();
+        return true;
+    }();
+    return started;
+}
+
 std::unique_ptr<OsVideoEncoder> makeOsVideoEncoder() {
     if (osVideoEncoderDisabled()) return nullptr;
     return std::make_unique<MfEncoder>();

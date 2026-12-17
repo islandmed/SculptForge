@@ -145,6 +145,7 @@ TEST(os_video_mp4_without_ffmpeg_where_the_os_has_an_encoder) {
 TEST(os_video_sf_video_encoder_ffmpeg_turns_the_os_encoder_off) {
     setEnvVar("SF_VIDEO_ENCODER", "ffmpeg");
     CHECK(!makeOsVideoEncoder());
+    CHECK(!osVideoEncoderAvailable());
     setEnvVar("SF_VIDEO_ENCODER", "");
 }
 // SF_VIDEO_BENCH=1: the same frames through the system encoder and through ffmpeg (when installed), at the sizes the
