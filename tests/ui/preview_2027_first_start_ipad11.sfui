@@ -3,7 +3,7 @@
 # the calm first screen (lit clay open, the "Where are you starting from?" bar, the how-to hint line) with the Tool Shelf and Stroke
 # Dock on beside it. Nothing may overlap (p27_clear), the bar and the hint stay readable, and a stroke still works through all of it.
 env SF_FIRST_MOVES 1
-touch_display 2388 1668 200 fresh
+touch_display 2388 1668 200
 ui_scale auto
 safe_area 0 24 0 20
 wait 0.6
