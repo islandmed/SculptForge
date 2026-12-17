@@ -731,8 +731,10 @@ void splitAtPoints(Mesh& m, uint32_t t, const std::vector<std::pair<double, uint
 
 // Sews T-junction cracks: an open edge a -> b with an open point m lying on it (the neighbour across the edge was split
 // there, this triangle not) splits the triangle at m. Returns how many points it sewed in. A few passes, a triangle
-// with two such edges taking one a pass.
-size_t sewCracks(Mesh& mesh) {
+// with two such edges taking one a pass. `relTol` is how far off the edge's line the point may sit, as a share of the edge (the
+// default: a point on it; a few percent: the two sides of a crack made on a curved surface, whose points are on the surface, not on
+// the chord).
+size_t sewCracks(Mesh& mesh, double relTol = 2e-4) {
     size_t sewn = 0;
     for (int pass = 0; pass < 4; ++pass) {
         const std::vector<OpenEdge> open = openEdges(mesh);
@@ -772,7 +774,7 @@ size_t sewCracks(Mesh& mesh) {
             const glm::dvec3 pa(mesh.positions[e.a]), d = glm::dvec3(mesh.positions[e.b]) - pa;
             const double len2 = glm::dot(d, d);
             if (!(len2 > 0.0)) continue;
-            const double len = std::sqrt(len2), tol = 2e-4 * len;
+            const double len = std::sqrt(len2), tol = relTol * len;
             const glm::dvec3 lo = glm::min(pa, pa + d) - tol, hi = glm::max(pa, pa + d) + tol;
             const int64_t x0 = cellId(lo.x), x1 = cellId(hi.x), y0 = cellId(lo.y), y1 = cellId(hi.y), z0 = cellId(lo.z), z1 = cellId(hi.z);
             if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 512) continue;
@@ -1069,6 +1071,16 @@ size_t closeSeamsFirst(Mesh& mesh, size_t* sewn) {
         if (const size_t n = sewCracks(w); n && others(w) <= base) {
             mesh = std::move(w);
             if (sewn) *sewn = n;
+        }
+    }
+    // 2b. The same where the two sides sit on a curved surface: the lone point is on the surface, a hair off the chord of the
+    // long edge across (a 128-around top on a 64-around bottom). Within 3% of that edge.
+    if (hasOpenBoundary(mesh)) {
+        Mesh w = mesh;
+        const size_t before = openEdges(w).size();
+        if (const size_t n = sewCracks(w, 0.03); n && openEdges(w).size() < before && others(w) <= base) {
+            mesh = std::move(w);
+            if (sewn) *sewn += n;
         }
     }
     // 3. A hairline gap along the seam: the points of open edges within a quarter of an open edge's median length of each other.

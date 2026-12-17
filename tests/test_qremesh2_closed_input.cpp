@@ -67,6 +67,44 @@ Mesh tJunctions() {
     return m;
 }
 
+// A UV sphere in two halves that meet at the equator without sharing a point: 128 around on top, 64 below, so every second top
+// point sits on a bottom edge (a T-junction, on the surface: a hair off the chord). Closed to the eye, 192 open edges.
+Mesh mismatchedHalves() {
+    Mesh m;
+    const float pi = 3.14159265f;
+    auto half = [&](int around, int rings, float sign) {
+        const uint32_t pole = uint32_t(m.positions.size());
+        m.positions.push_back({0.0f, sign, 0.0f});
+        std::vector<uint32_t> prev;
+        prev.assign(size_t(around), pole);
+        for (int k = 1; k <= rings; ++k) {
+            const float th = 0.5f * pi * float(k) / float(rings);
+            std::vector<uint32_t> ring;
+            ring.assign(size_t(around), 0u);
+            for (int j = 0; j < around; ++j) {
+                const float ph = 2.0f * pi * float(j) / float(around);
+                ring[size_t(j)] = uint32_t(m.positions.size());
+                m.positions.push_back({std::sin(th) * std::cos(ph), sign * std::cos(th), std::sin(th) * std::sin(ph)});
+            }
+            for (int j = 0; j < around; ++j) {
+                const int n = (j + 1) % around;
+                if (k > 1) m.triangles.push_back({prev[size_t(j)], ring[size_t(j)], prev[size_t(n)]});
+                m.triangles.push_back({prev[size_t(n)], ring[size_t(j)], ring[size_t(n)]});
+            }
+            prev = ring;
+        }
+    };
+    half(128, 32, 1.0f);
+    half(64, 16, -1.0f);
+    for (glm::uvec3& t : m.triangles) { // (outward: each wound by its own side of the centre)
+        const glm::vec3 a = m.positions[t.x], b = m.positions[t.y], c = m.positions[t.z];
+        if (glm::dot(glm::cross(b - a, c - a), a + b + c) < 0.0f) std::swap(t.y, t.z);
+    }
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
 struct Done {
     Mesh out;
     std::string notes;
@@ -99,7 +137,7 @@ TEST(qremesh_unwelded_seams_and_cracks_come_out_closed) {
         Mesh mesh;
     };
     const std::vector<Crack> cracks = {{"seam split", seamSplit(0.0f)}, {"seam gap 1e-5", seamSplit(1e-5f)}, {"seam gap 1e-3", seamSplit(1e-3f)},
-                                       {"t-junctions", tJunctions()}};
+                                       {"t-junctions", tJunctions()}, {"128/64 halves", mismatchedHalves()}};
     for (const Crack& c : cracks) {
         CHECK(hasOpenBoundary(c.mesh)); // (the case is real: open to the topology)
         for (QRemeshMethod method : {QRemeshMethod::V2, QRemeshMethod::Legacy}) {

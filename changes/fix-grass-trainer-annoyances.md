@@ -1,5 +1,6 @@
 ---
 whats_new: **Parts list** stays put when you click a Part; **View > Show symmetry line** draws where Symmetry mirrors; **Quad Remesh** no longer leaves a gap along an unwelded seam and never hands back holes in a closed model.
+queue: 1583005119950098513
 tour: none (small fixes and one view switch, no slide)
 added: **Show symmetry line** (View menu, and under the symmetry buttons in Sculpt > Symmetry & Gizmo; `symmetry_line on=true|false` in the command language):
   a thin line in the axis's colour where each Symmetry plane (X, Y, Z; with Local, the Part's own) cuts the active Part, so you see where
