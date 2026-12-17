@@ -4928,7 +4928,7 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
 // Clark 1976: the detail from what the screen can hold. Everything in full detail if it fits the budget; else every
 // visible cluster at one level, the finest that fits (the coarsest if none does): one level for all keeps the surface
 // closed (render/Clusters.h). Clusters an edit moved draw in full until updated (their seams may gap until then).
-void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budget) {
+void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budget, bool proxy) {
     cull(s, frame, false); // (the visible clusters, in full)
     coarseClusters_.clear();
     coarseLevel_.clear();
@@ -4937,7 +4937,11 @@ void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budge
     if (full <= budget) return;
     // (clusters facing away stay out: the coarse ones go to the GPU's culling as the full ones)
     const CoarseLevels& L = *s.coarse;
-    const int pick = coarsePickLevel(L, drawClusters_, s.drawCount, s.coarseDirty, budget);
+    const int pick = coarsePickLevel(L, drawClusters_, s.coarseDirty, budget);
+    if (pick < 0) { // (a visible cluster has no level: no coarse one beside it, the motion proxy while the view moves)
+        if (proxy) cull(s, frame, true);
+        return;
+    }
     size_t kept = 0;
     for (uint32_t c : drawClusters_) {
         if (s.coarseDirty[c] || L.clusters[c].levels <= pick) {
@@ -5578,7 +5582,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         std::fprintf(stderr, "coarse lod: not drawn (per-triangle %d, wireframe %d, drawn %zu, budget %zu)\n", int(perTriangle),
                      int(active && settings.wireframe), s.drawnTriangles, budget);
     if (coarse) {
-        cullCoarse(s, frameCull_, budget);
+        cullCoarse(s, frameCull_, budget, settings.motionProxy && !perTriangle);
     } else {
         coarseClusters_.clear();
         cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);

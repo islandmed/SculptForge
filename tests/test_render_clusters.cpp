@@ -499,49 +499,126 @@ TEST(coarse_levels_closed_at_each_level_and_light) {
     }
 }
 
-TEST(coarse_level_pick_stays_near_the_cheapest_when_none_fits) {
+TEST(coarse_level_pick_only_a_level_every_visible_cluster_has) {
     // The member's model (0.16.11, a figure after Quad Remesh at about 294k quads: 588k triangles, 144 clusters) while the view
     // moves: the budget is the governor's floor, 125k triangles. Its thin pieces (belts, visor, pads: 40 clusters) have no coarse
-    // level past the first two or none at all, and draw in full whichever level the frame picks, so no level fits. The pick was
-    // then the coarsest level: the whole body as a few big facets with those pieces poking through, and no fewer triangles
-    // than a finer level. (A body cluster of 4096 triangles keeps about 290, 75, 20, 6 and 2 on its five levels.)
+    // level past the first two or none at all. Drawn in full beside coarse neighbours they left cracks along every seam between
+    // them (dark specks and lines in every orbit, 0.16.11 to 0.16.15); before that the pick was the coarsest level. A frame
+    // draws one level for every visible cluster, or none. (A body cluster of 4096 triangles keeps about 290, 75, 20, 6 and 2.)
     constexpr uint32_t kNone = 30, kTwo = 10, kBody = 104;
     CoarseLevels L;
     L.levels.resize(CoarseLevels::kMaxLevels);
     L.clusters.resize(kNone + kTwo + kBody);
-    std::vector<int32_t> drawn(L.clusters.size(), 4096 * 3);
     std::vector<uint8_t> dirty(L.clusters.size(), 0);
-    std::vector<uint32_t> visible;
-    const uint32_t body[CoarseLevels::kMaxLevels] = {290, 75, 20, 6, 2}, two[2] = {300, 80};
+    std::vector<uint32_t> all, capped, body;
+    const uint32_t bodyCounts[CoarseLevels::kMaxLevels] = {290, 75, 20, 6, 2}, two[2] = {300, 80};
     for (uint32_t c = 0; c < L.clusters.size(); ++c) {
-        visible.push_back(c);
+        all.push_back(c);
+        if (c >= kNone) capped.push_back(c);
+        if (c >= kNone + kTwo) body.push_back(c);
         CoarseLevels::Lod& lod = L.clusters[c];
         lod.levels = c < kNone ? 0 : c < kNone + kTwo ? 2 : CoarseLevels::kMaxLevels;
-        for (int k = 0; k < lod.levels; ++k) lod.count[k] = (c < kNone + kTwo ? two[k] : body[k]) * 3;
+        for (int k = 0; k < lod.levels; ++k) lod.count[k] = (c < kNone + kTwo ? two[k] : bodyCounts[k]) * 3;
     }
-    const auto total = [&](int level) {
+    const auto total = [&](const std::vector<uint32_t>& visible, int level) {
         size_t sum = 0;
-        for (uint32_t c : visible) sum += L.clusters[c].levels <= level ? size_t(drawn[c]) / 3 : L.clusters[c].count[level] / 3;
+        for (uint32_t c : visible) sum += L.clusters[c].count[level] / 3;
         return sum;
     };
-    size_t cheapest = total(0);
-    for (int k = 1; k < CoarseLevels::kMaxLevels; ++k) cheapest = std::min(cheapest, total(k));
-    std::printf("  level totals %zu %zu %zu %zu %zu\n", total(0), total(1), total(2), total(3), total(4));
     constexpr size_t kBudget = 125000;
-    CHECK(cheapest > kBudget); // (no level fits)
-    // The coarsest level (the old pick) costs more than the second: the totals stop falling.
-    CHECK(total(CoarseLevels::kMaxLevels - 1) > total(1));
-    const int pick = coarsePickLevel(L, visible, drawn, dirty, kBudget);
-    std::printf("  budget %zu: level %d (%zu triangles, the cheapest %zu)\n", kBudget, pick, total(pick), cheapest);
-    CHECK(pick < CoarseLevels::kMaxLevels - 1);
-    CHECK(total(pick) <= cheapest + cheapest / 10);
-    // One fitting: the finest that does, as before.
-    CHECK(coarsePickLevel(L, visible, drawn, dirty, total(0)) == 0);
-    CHECK(coarsePickLevel(L, visible, drawn, dirty, total(1)) == 1);
-    // Clusters an edit waits on count in full at every level.
-    for (uint32_t c = kNone + kTwo; c < kNone + kTwo + 40; ++c) dirty[c] = 1;
-    const int editing = coarsePickLevel(L, visible, drawn, dirty, 1);
-    CHECK(editing >= 0 && editing < CoarseLevels::kMaxLevels);
+    // A visible cluster without a level: no coarse level at all (in full, or the motion proxy while the view moves).
+    CHECK(coarsePickLevel(L, all, dirty, kBudget) == -1);
+    CHECK(coarsePickLevel(L, all, dirty, 1) == -1);
+    // The two-level pieces in view: their levels only, the cheaper of the two when neither fits.
+    std::printf("  with the two-level pieces: level totals %zu %zu\n", total(capped, 0), total(capped, 1));
+    CHECK(total(capped, 1) > 1);
+    CHECK(coarsePickLevel(L, capped, dirty, 1) == 1);
+    CHECK(coarsePickLevel(L, capped, dirty, total(capped, 0)) == 0);
+    // The body alone: the finest that fits, as before.
+    CHECK(coarsePickLevel(L, body, dirty, total(body, 0)) == 0);
+    CHECK(coarsePickLevel(L, body, dirty, total(body, 2)) == 2);
+    CHECK(coarsePickLevel(L, body, dirty, 1) == CoarseLevels::kMaxLevels - 1);
+    // An edit waiting on a visible cluster: none.
+    dirty[kNone + kTwo] = 1;
+    CHECK(coarsePickLevel(L, body, dirty, 1) == -1);
+    std::vector<uint32_t> none;
+    CHECK(coarsePickLevel(L, none, dirty, 1) == -1);
+}
+
+namespace {
+
+// The edges of a frame's triangles with one triangle (the clusters in full by their vertices, the coarse ones by their cells:
+// a crack is an edge the triangles on its other side don't share). `pick` < 0: every cluster in full.
+size_t frameOpenEdges(const Mesh& m, const UploadOrder& order, const CoarseLevels& L, int pick) {
+    const uint32_t vbase = uint32_t(L.positions.size());
+    std::map<std::pair<uint32_t, uint32_t>, int> edges;
+    std::set<std::array<uint32_t, 3>> coarse;
+    auto add = [&](uint32_t a, uint32_t b, uint32_t c) {
+        ++edges[std::minmax(a, b)];
+        ++edges[std::minmax(b, c)];
+        ++edges[std::minmax(c, a)];
+    };
+    for (uint32_t c = 0; c < L.clusters.size(); ++c) {
+        const CoarseLevels::Lod& lod = L.clusters[c];
+        if (pick < 0 || lod.levels <= pick) {
+            for (uint32_t i = 0; i < order.clusterTriangles(c); ++i) {
+                const glm::uvec3 t = m.triangles[order.triangle(c, i)];
+                add(vbase + t.x, vbase + t.y, vbase + t.z);
+            }
+        } else {
+            for (uint32_t i = lod.first[pick]; i < lod.first[pick] + lod.count[pick]; i += 3)
+                coarse.insert({L.indices[i], L.indices[i + 1], L.indices[i + 2]}); // (a cluster drops repeats: as the level test)
+        }
+    }
+    for (const auto& t : coarse) add(t[0], t[1], t[2]);
+    size_t open = 0;
+    for (const auto& [e, n] : edges) open += n < 2;
+    return open;
+}
+
+} // namespace
+
+TEST(coarse_frame_has_no_cracks_beside_a_thin_shell) {
+    // rand_gogh (0.16.11 to 0.16.15, Windows, a hazmat suit after a Quad Remesh, 2.8M triangles): dark specks and lines over the
+    // model whenever the view moved, gone at rest. The suit's thin pieces (flaps, the visor's rim, folds pressed together) have
+    // fewer coarse levels than the body: a cell holding both faces of a shell would put them on one point. Those clusters drew
+    // in full beside coarse neighbours, and the seams between them opened: cracks, the inside and the background showing through
+    // (reproduced on Windows, RTX 3060, with a slab thick at one end and paper-thin at the other). A sphere flattened to a sheet
+    // over half of it stands in for the suit: whatever the budget, the frame's triangles close up (no edge with one triangle).
+    Mesh m = detailedSphere(400000);
+    for (glm::vec3& p : m.positions) {
+        const float t = std::clamp((p.x + 0.3f) / 0.6f, 0.0f, 1.0f); // 0 at x <= -0.3 (round), 1 at x >= 0.3 (a sheet)
+        p.z *= 1.0f - 0.985f * t;
+    }
+    m.recomputeAllNormals();
+    UploadOrder order;
+    order.build(m);
+    const CoarseLevels L = buildCoarseLevels(m, order);
+    CHECK(L.clusters.size() == order.clusters().size());
+    int fewest = CoarseLevels::kMaxLevels, most = 0;
+    for (const CoarseLevels::Lod& lod : L.clusters) fewest = std::min(fewest, lod.levels), most = std::max(most, lod.levels);
+    std::printf("  flattened sphere: %zu clusters, levels from %d to %d\n", L.clusters.size(), fewest, most);
+    CHECK(fewest < most); // (thin-shell clusters have fewer levels than the round part's)
+    CHECK(frameOpenEdges(m, order, L, -1) == 0); // (closed in full)
+    // What was drawn: a level the round half has, the sheet's clusters in full beside it.
+    const size_t mixed = frameOpenEdges(m, order, L, most - 1);
+    std::printf("  thin clusters in full beside coarse ones (the old draw): %zu edges with one triangle\n", mixed);
+    CHECK(mixed > 0);
+    std::vector<uint32_t> visible(L.clusters.size());
+    for (uint32_t c = 0; c < visible.size(); ++c) visible[c] = c;
+    const std::vector<uint8_t> dirty(L.clusters.size(), 0);
+    for (size_t budget : {size_t(1), size_t(20000), size_t(100000), size_t(1) << 40}) {
+        const int pick = coarsePickLevel(L, visible, dirty, budget);
+        const size_t open = frameOpenEdges(m, order, L, pick);
+        if (open) std::printf("  budget %zu: level %d, %zu edges with one triangle\n", budget, pick, open);
+        CHECK(open == 0);
+    }
+    // The round part alone in view: its coarse levels (the draw is still light where it can be).
+    std::vector<uint32_t> round;
+    for (uint32_t c = 0; c < L.clusters.size(); ++c)
+        if (L.clusters[c].levels == most) round.push_back(c);
+    CHECK(!round.empty());
+    CHECK(coarsePickLevel(L, round, dirty, 1) == most - 1);
 }
 
 TEST(view_budget_is_the_measured_one_not_the_brush_tier) {
