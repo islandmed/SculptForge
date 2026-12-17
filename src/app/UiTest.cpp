@@ -1401,10 +1401,10 @@ double Demo::query(const std::string& name, bool& known) const {
             const ImGuiWindow* w = ImGui::FindWindowByName(wn);
             if (w && (w->Active || w->WasActive) && touches(d, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y})) return 0.0;
         }
-        // An iPad's side shelves (the brush column, the right strip) lie over the canvas: no piece of the preview may touch them.
+        // An iPad's side shelves (the brush column, the right strip) lie over the canvas: the shelf and the dock may not touch them.
         if (app_.shell_.overlaySides && app_.shell_.shelves)
             for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
-                if (touches(s, *side) || touches(d, *side) || touches(f, *side)) return 0.0;
+                if (touches(s, *side) || touches(d, *side)) return 0.0; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
         return !touches(s, d) && !touches(f, d) && !touches(f, s) && !touches(a, s) && !touches(a, d) && !touches(a, f) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
     }
     if (name == "draw_size") return std::round(app_.radiusPx_);
