@@ -532,6 +532,14 @@ i18n_ok() {
     die "the translated home pages would show English once this release is written into them:
 $(sed 's/^/     /' <<<"$out")" "add each string to tools/brand/site_i18n/<language>.json (sohelp.py translate drafts them), commit, push main (site lane: sitepush.sh), run again"
 }
+# build_guide: writes website/guide (and the home page) the way the site publishes it. A stable release's commit becomes the tag,
+# so its own docs are the guide (--docs-ref WORKTREE); a beta never reaches the site (it is a tag of the private repository), so
+# its site stays what plain build_site.py writes (the newest stable tag's docs + the errata), which main's sitegate rebuilds.
+build_guide() {
+    if [ -n "$PRE" ]; then python3 tools/guide/build_site.py >/dev/null
+    else python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null
+    fi
+}
 # The guide's own check (links, images, characters, the What's New tagline), run before the bump touches anything: CI's
 # guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.
 guide_ok() {
@@ -867,8 +875,10 @@ PY
     python3 tools/guide/build_site.py --app-credits >/dev/null || die "build_site.py --app-credits failed" "fix website/members-live.json, $(resume bump)"
     # The site's guide is the last tag's docs (build_site.py --docs-ref, default); this commit becomes that tag, so it is built from
     # the worktree, and the errata (ERRATA.txt: guide files published early) are in the tag now, so the list is emptied.
-    [ ! -f docs/guide/ERRATA.txt ] || sed -i '/^[[:space:]]*[^#[:space:]]/d' docs/guide/ERRATA.txt
-    python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # the guide, and the home page's What's New area for $V (not a beta's)
+    # A beta (retro 147: 0.16.16-beta.1 put the unreleased What's New into 8 website pages, main's sitegate went red) leaves the site
+    # as the plain build_site.py writes it: the last stable tag's docs plus the errata, which stay listed (the stable tag is not this one).
+    [ -n "$PRE" ] || [ ! -f docs/guide/ERRATA.txt ] || sed -i '/^[[:space:]]*[^#[:space:]]/d' docs/guide/ERRATA.txt
+    build_guide # the guide, and the home page's What's New area for $V (not a beta's)
     [ -n "$PRE" ] || card_ok || die "website/index.html has no 'new in $V' card after build_site.py" "$card_fix"
     [ ! -f docs/guide/ERRATA.txt ] || git add docs/guide/ERRATA.txt
     # The Play notes of this release (retro 120: 0.16.5's tag had no changelogs/16005.txt and the Play run stopped at the guard):
@@ -1056,7 +1066,7 @@ step_check() {
     grep -q "^project(SculptForge VERSION ${BASE//./\\.}[ )]" CMakeLists.txt || die "CMakeLists.txt is not at $BASE" "$bump"
     prerelease_is "$PRE" || die "CMakeLists.txt's SCULPTFORGE_PRERELEASE is not \"$PRE\"" "$bump"
     if [ -n "$PRE" ]; then
-        python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # this commit becomes the tag: its docs are the guide
+        build_guide # a beta's site is the last stable tag's guide: what the bump committed
         [ -z "$(git status --porcelain -- website/guide website/index.html)" ] ||
             die "website/guide is not rebuilt from docs/guide, or the home page changed (a beta leaves it alone)" "$bump"
         if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ]; then
