@@ -245,22 +245,22 @@ void App::drawPreview2027() {
     }
     const bool inFamily = doc_.activeBrush < 0 && !paintMode_ && !guidesMode_ && !faceGroupMode_ && !maskBrushActive();
     if (inFamily) p27_.last[size_t(ui2027::familyOf(brush_))] = brush_; // a brush picked any other way is the family's too
-    const CanvasRect canvas = shell_.canvas;
+    const CanvasRect canvas = clearOfOverlaidShelves(shell_.canvas); // (an iPad's side shelves lie over the canvas: the panels sit between them)
     if (canvas.w <= 0.0f || canvas.h <= 0.0f) return;
     p27_.axisRect = axisGizmoRect();
     CanvasRect dock;
     drawStrokeDock2027(canvas, dock);
     drawToolShelf2027(canvas, dock.h > 0.0f ? dock.y : canvas.y + canvas.h - 12.0f * uiScale_);
-    // A tight view (the first start's bar and hint line stand where the dock does, an iPad's short canvas): when the open dock would
+    // A tight view (the first start's bar and hint line stand where the dock does, a short or narrow iPad canvas): when the open dock would
     // leave the open shelf less than its smallest size, the dock waits as its pill (next frame). Opening it folds the shelf instead.
     const float s = uiScale_;
     const bool shelfOpen = (uiPrefs_.preview2027Hidden & 1) == 0;
     const float reserve = firstStartReserve2027(canvas);
-    if (shelfOpen && reserve > 0.0f && p27_.dockOpenH > 0.0f && p27_.shelfTop > 0.0f) {
+    if (shelfOpen && p27_.dockOpenH > 0.0f && p27_.shelfTop > 0.0f) {
         const float dockTopIfOpen = canvas.y + canvas.h - std::max(12.0f * s, reserve + 6.0f * s) - p27_.dockOpenH;
         const float minShelfH = 2.0f * 8.0f * s + 22.0f * s + 2.0f * 52.0f * s + 8.0f * s;
         p27_.dockAutoFold = dockTopIfOpen - p27_.shelfTop < minShelfH;
-    } else if (reserve <= 0.0f || !shelfOpen) {
+    } else if (!shelfOpen) {
         p27_.dockAutoFold = false;
     }
 }
