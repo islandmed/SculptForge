@@ -71,14 +71,14 @@ std::string tailOfFile(const std::string& path, int lines, size_t maxBytes) {
 std::string VideoEncoder::notFoundMessage(const std::string& what) {
     std::string m = "The " + what + " needs ffmpeg, and it wasn't found. ";
 #if defined(_WIN32)
-    m += "Install it (in a terminal: winget install Gyan.FFmpeg), then export again. To use another copy, set "
-         "SCULPTFORGE_FFMPEG to the path of ffmpeg.exe.";
+    m += "Install it (in PowerShell: winget install -e --id Gyan.FFmpeg), or pick an ffmpeg.exe you already have (Export "
+         "timelapse shows how), then export again. Or set SCULPTFORGE_FFMPEG to the path of ffmpeg.exe.";
 #elif defined(__APPLE__)
-    m += "Install it (in Terminal: brew install ffmpeg), then export again. To use another copy, set "
-         "SCULPTFORGE_FFMPEG to its path.";
+    m += "Install it (in Terminal: brew install ffmpeg), or pick an ffmpeg you already have (Export timelapse shows how), "
+         "then export again. Or set SCULPTFORGE_FFMPEG to its path.";
 #else
-    m += "Install it with your package manager (for example: sudo apt install ffmpeg), then export again. To use "
-         "another copy, set SCULPTFORGE_FFMPEG to its path.";
+    m += "Install it with your package manager (for example: sudo apt install ffmpeg), or pick an ffmpeg you already have "
+         "(Export timelapse shows how), then export again. Or set SCULPTFORGE_FFMPEG to its path.";
 #endif
     return m;
 }

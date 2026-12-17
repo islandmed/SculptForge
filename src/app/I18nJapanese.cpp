@@ -8993,6 +8993,28 @@ constexpr Entry kJapanese[] = {
     {"Silhouette from", "シルエットの参照元"},
     {"Silhouette view", "シルエットビュー"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "ビューポートのレンズ焦点距離(mm)です。フルサイズカメラ(35 mmフィルム、高さ24 mmフレーム)相当で、短い(15-35 mm)と遠近感が強調され、長い(85-300 mm)と平坦になりプロポーションの確認に役立ちます。隣に視野角(度)が表示されます。平行投影ビューでは使用されません。プロジェクトに保存されます。Ctrl+clickで数値入力。"},
+    // Export timelapse: the "needs ffmpeg" dialog (PanelTimeline.cpp)
+    {"1. Install it: open a terminal, paste this command and press Enter:", "1. インストールする: ターミナルを開き、このコマンドを貼り付けて Enter を押してください:"},
+    {"1. Install it: open PowerShell (Start menu, type PowerShell), paste this command and press Enter. It works on Windows 10 and 11:", "1. インストールする: PowerShell を開き (スタートメニューで PowerShell と入力)、このコマンドを貼り付けて Enter を押してください。Windows 10 と 11 で動作します:"},
+    {"1. Install it: open Terminal (Applications > Utilities), paste this command and press Enter:", "1. インストールする: Terminal (アプリケーション > ユーティリティ) を開き、このコマンドを貼り付けて Enter を押してください:"},
+    {"2. Or, if you already have an ffmpeg program file (a static build you extracted), pick it. Nothing else to set up.", "2. または、すでに ffmpeg のプログラムファイル (展開済みの静的ビルド) をお持ちの場合は、それを選択してください。その他の設定は不要です。"},
+    {"2. Or, if you already have an ffmpeg program file, pick it. Nothing else to set up.", "2. または、すでに ffmpeg のプログラムファイルをお持ちの場合は、それを選択してください。その他の設定は不要です。"},
+    {"2. Or, if you already have ffmpeg (a zip you downloaded and extracted), pick ffmpeg.exe: it is in the zip's bin folder. Nothing else to set up.", "2. または、すでに ffmpeg (ダウンロードして展開した zip) をお持ちの場合は、ffmpeg.exe を選択してください: zip 内の bin フォルダにあります。その他の設定は不要です。"},
+    {"Back to sculpting; Export timelapse brings this back.", "スカルプトに戻ります。タイムラプスを書き出す で再度開けます。"},
+    {"Choose the ffmpeg program you already have; SculptForge remembers it.", "すでにお持ちの ffmpeg プログラムを選択してください。SculptForge が記憶します。"},
+    {"Copied. Paste it, press Enter, wait until it finishes, then press Check again.", "コピーしました。貼り付けて Enter を押し、完了するまで待ってから もう一度確認 を押してください。"},
+    {"Copy the install command, to paste in a terminal.", "ターミナルに貼り付けるためのインストールコマンドをコピーします。"},
+    {"ffmpeg is still not found. If the install just finished, wait a moment and press Check again; or pick the program (step 2).", "ffmpeg がまだ見つかりません。インストールが終わったばかりの場合は、少し待ってから もう一度確認 を押すか、プログラムを選択してください (手順 2)。"},
+    {"Found ffmpeg: ", "ffmpeg を検出: "},
+    {"If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.", "PowerShell で winget が認識されないと表示された場合は、Microsoft Store から \"App Installer\" をインストールするか、手順 2 を使用してください。"},
+    {"Look for ffmpeg again and, when it is there, export the timelapse.", "ffmpeg を再度検索し、見つかればタイムラプスを書き出します。"},
+    {"Pick ffmpeg", "ffmpeg を選択"},
+    {"Pick ffmpeg.exe...", "ffmpeg.exe を選択..."},
+    {"Pick ffmpeg...", "ffmpeg を選択..."},
+    {"SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. Two ways to get it:", "SculptForge は無料の動画プログラム ffmpeg を使って動画を作成します。このコンピュータにはまだ入っていません。入手方法は 2 つあります:"},
+    {"Then press Check again: the export starts. No restart needed.", "その後、もう一度確認 を押すと書き出しが始まります。再起動は不要です。"},
+    {"The timelapse needs ffmpeg", "タイムラプスには ffmpeg が必要です"},
+    {"This needs Homebrew (brew.sh). No Homebrew? Use step 2.", "Homebrew (brew.sh) が必要です。Homebrew がない場合は手順 2 を使用してください。"},
 };
 
 } // namespace

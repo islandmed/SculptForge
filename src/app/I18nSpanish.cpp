@@ -8276,6 +8276,28 @@ constexpr Entry kSpanish[] = {
      "El objetivo de la vista en milímetros, como en una cámara de fotograma completo (película de 35 mm, fotograma de 24 mm de alto): corto (15-35 mm) exagera la perspectiva, largo (85-300 mm) la aplana, lo que ayuda a juzgar proporciones. El campo de visión en grados está al lado. Las vistas ortográficas no lo usan. Se guarda con el proyecto; Ctrl+clic para escribir."},
     {"Rename or update", "Renombrar o actualizar"},
     {"Rename this view, or set it to the current view.", "Renombra esta vista o fíjala a la vista actual."},
+    // Export timelapse: the "needs ffmpeg" dialog (PanelTimeline.cpp)
+    {"1. Install it: open a terminal, paste this command and press Enter:", "1. Instálalo: abre una terminal, pega este comando y pulsa Enter:"},
+    {"1. Install it: open PowerShell (Start menu, type PowerShell), paste this command and press Enter. It works on Windows 10 and 11:", "1. Instálalo: abre PowerShell (menú Inicio, escribe PowerShell), pega este comando y pulsa Enter. Funciona en Windows 10 y 11:"},
+    {"1. Install it: open Terminal (Applications > Utilities), paste this command and press Enter:", "1. Instálalo: abre Terminal (Aplicaciones > Utilidades), pega este comando y pulsa Enter:"},
+    {"2. Or, if you already have an ffmpeg program file (a static build you extracted), pick it. Nothing else to set up.", "2. O, si ya tienes un archivo de programa de ffmpeg (una compilación estática que hayas extraído), selecciónalo. No hay nada más que configurar."},
+    {"2. Or, if you already have an ffmpeg program file, pick it. Nothing else to set up.", "2. O, si ya tienes un archivo de programa de ffmpeg, selecciónalo. No hay nada más que configurar."},
+    {"2. Or, if you already have ffmpeg (a zip you downloaded and extracted), pick ffmpeg.exe: it is in the zip's bin folder. Nothing else to set up.", "2. O, si ya tienes ffmpeg (un archivo zip que hayas descargado y extraído), selecciona ffmpeg.exe: está en la carpeta bin del zip. No hay nada más que configurar."},
+    {"Back to sculpting; Export timelapse brings this back.", "Volver a esculpir; Exportar timelapse vuelve a abrir esto."},
+    {"Choose the ffmpeg program you already have; SculptForge remembers it.", "Elige el programa ffmpeg que ya tienes; SculptForge lo recordará."},
+    {"Copied. Paste it, press Enter, wait until it finishes, then press Check again.", "Copiado. Pégalo, pulsa Enter, espera a que termine y luego pulsa Comprobar de nuevo."},
+    {"Copy the install command, to paste in a terminal.", "Copia el comando de instalación para pegarlo en una terminal."},
+    {"ffmpeg is still not found. If the install just finished, wait a moment and press Check again; or pick the program (step 2).", "Sigue sin encontrarse ffmpeg. Si la instalación acaba de terminar, espera un momento y pulsa Comprobar de nuevo; o selecciona el programa (paso 2)."},
+    {"Found ffmpeg: ", "ffmpeg encontrado: "},
+    {"If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.", "Si PowerShell dice que no se reconoce winget, instala \"App Installer\" desde Microsoft Store o usa el paso 2."},
+    {"Look for ffmpeg again and, when it is there, export the timelapse.", "Busca ffmpeg de nuevo y, cuando esté disponible, exporta el timelapse."},
+    {"Pick ffmpeg", "Seleccionar ffmpeg"},
+    {"Pick ffmpeg.exe...", "Seleccionar ffmpeg.exe..."},
+    {"Pick ffmpeg...", "Seleccionar ffmpeg..."},
+    {"SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. Two ways to get it:", "SculptForge crea el video con ffmpeg, un programa de video gratuito. Aún no está en este equipo. Dos formas de conseguirlo:"},
+    {"Then press Check again: the export starts. No restart needed.", "Luego pulsa Comprobar de nuevo: la exportación comenzará. No hace falta reiniciar."},
+    {"The timelapse needs ffmpeg", "El timelapse necesita ffmpeg"},
+    {"This needs Homebrew (brew.sh). No Homebrew? Use step 2.", "Esto necesita Homebrew (brew.sh). ¿No tienes Homebrew? Usa el paso 2."},
 };
 
 } // namespace

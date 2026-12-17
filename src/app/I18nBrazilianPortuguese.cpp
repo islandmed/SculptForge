@@ -5456,6 +5456,28 @@ constexpr Entry kPortuguese[] = {
     {"Silhouette from", "Silhueta de"},
     {"Silhouette view", "Vista de silhueta"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "A lente da viewport em milímetros, como em uma câmera full-frame (filme de 35 mm, quadro de 24 mm de altura): curta (15-35 mm) exagera a perspectiva, longa (85-300 mm) a achata, ajudando a julgar proporções. O campo de visão em graus aparece ao lado. Vistas ortográficas não a usam. Salva com o projeto; Ctrl+click para digitar."},
+    // Export timelapse: the "needs ffmpeg" dialog (PanelTimeline.cpp)
+    {"1. Install it: open a terminal, paste this command and press Enter:", "1. Instale: abra um terminal, cole este comando e pressione Enter:"},
+    {"1. Install it: open PowerShell (Start menu, type PowerShell), paste this command and press Enter. It works on Windows 10 and 11:", "1. Instale: abra o PowerShell (menu Iniciar, digite PowerShell), cole este comando e pressione Enter. Funciona no Windows 10 e 11:"},
+    {"1. Install it: open Terminal (Applications > Utilities), paste this command and press Enter:", "1. Instale: abra o Terminal (Aplicativos > Utilitários), cole este comando e pressione Enter:"},
+    {"2. Or, if you already have an ffmpeg program file (a static build you extracted), pick it. Nothing else to set up.", "2. Ou, se você já tiver um arquivo de programa do ffmpeg (uma compilação estática que você extraiu), selecione-o. Não precisa configurar mais nada."},
+    {"2. Or, if you already have an ffmpeg program file, pick it. Nothing else to set up.", "2. Ou, se você já tiver um arquivo de programa do ffmpeg, selecione-o. Não precisa configurar mais nada."},
+    {"2. Or, if you already have ffmpeg (a zip you downloaded and extracted), pick ffmpeg.exe: it is in the zip's bin folder. Nothing else to set up.", "2. Ou, se você já tiver o ffmpeg (um zip que você baixou e extraiu), selecione ffmpeg.exe: ele fica na pasta bin do zip. Não precisa configurar mais nada."},
+    {"Back to sculpting; Export timelapse brings this back.", "Voltar a esculpir; Exportar timelapse traz isso de volta."},
+    {"Choose the ffmpeg program you already have; SculptForge remembers it.", "Escolha o programa ffmpeg que você já tem; o SculptForge vai lembrá-lo."},
+    {"Copied. Paste it, press Enter, wait until it finishes, then press Check again.", "Copiado. Cole, pressione Enter, aguarde terminar e depois pressione Verificar novamente."},
+    {"Copy the install command, to paste in a terminal.", "Copie o comando de instalação para colar em um terminal."},
+    {"ffmpeg is still not found. If the install just finished, wait a moment and press Check again; or pick the program (step 2).", "ffmpeg ainda não foi encontrado. Se a instalação acabou de terminar, aguarde um momento e pressione Verificar novamente; ou selecione o programa (passo 2)."},
+    {"Found ffmpeg: ", "ffmpeg encontrado: "},
+    {"If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.", "Se o PowerShell disser que winget não é reconhecido, instale \"App Installer\" na Microsoft Store ou use o passo 2."},
+    {"Look for ffmpeg again and, when it is there, export the timelapse.", "Procure o ffmpeg novamente e, quando ele estiver lá, exporte o timelapse."},
+    {"Pick ffmpeg", "Selecionar ffmpeg"},
+    {"Pick ffmpeg.exe...", "Selecionar ffmpeg.exe..."},
+    {"Pick ffmpeg...", "Selecionar ffmpeg..."},
+    {"SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. Two ways to get it:", "O SculptForge cria o vídeo com o ffmpeg, um programa de vídeo gratuito. Ele ainda não está neste computador. Duas formas de obtê-lo:"},
+    {"Then press Check again: the export starts. No restart needed.", "Depois pressione Verificar novamente: a exportação começa. Não precisa reiniciar."},
+    {"The timelapse needs ffmpeg", "O timelapse precisa do ffmpeg"},
+    {"This needs Homebrew (brew.sh). No Homebrew? Use step 2.", "Isso precisa do Homebrew (brew.sh). Não tem Homebrew? Use o passo 2."},
 };
 
 } // namespace

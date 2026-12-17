@@ -1,6 +1,8 @@
-# Exporting a timelapse when ffmpeg isn't installed says so, in the status bar and in a dialog that stays until closed
-# (0.12.12 / 0.13: "ffmpeg stopped", or no message at all; the encoder was started through the shell). The path is the
-# user's: the film button on the timeline strip, Export.
+# Exporting a timelapse when ffmpeg isn't installed (0.12.12 / 0.13: "ffmpeg stopped", or no message at all; #off-topic
+# 12-17: a member stuck 3 h on "set SCULPTFORGE_FFMPEG"): a dialog with the steps for this computer stays until closed:
+# the install command with Copy command, Pick ffmpeg for a copy they already have (an unzipped download), Check again.
+# A file that isn't ffmpeg is refused in words; picking ffmpeg starts the export at once with the settings chosen.
+# The path is the user's: the film button on the timeline strip, Export. The "ffmpeg" is tests/data/ffmpeg/fake_ffmpeg.
 env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
@@ -10,12 +12,52 @@ expect_value timeline_steps == 2
 click "##timelapse"
 wait 0.3
 expect_text Length
+type "File" $UI_OUT/timelapse.mp4
+double_click "Length"
+type_here 5
+key enter
 click "Export"
 wait 0.5
 expect_status "needs ffmpeg"
-expect_text "wasn't found"
-expect_text Copy
+expect_value timelapse_ffmpeg_dialog == 1
+expect_text "It isn't on this computer yet"
+expect "Copy command##timelapse.ff_copy"
+expect "Pick ffmpeg...##timelapse.ff_pick"
+expect "Check again##timelapse.ff_check"
+click "Copy command##timelapse.ff_copy"
+wait 0.2
+expect_text "Copied."
 shot timelapse-needs-ffmpeg
-click "Close"
+
+# Check again with nothing there: says so, stays open.
+click "Check again##timelapse.ff_check"
+wait 0.2
+expect_text "still not found"
+expect_value timelapse_ffmpeg_dialog == 1
+
+# A file that isn't ffmpeg: refused in words, the dialog stays.
+dialog_answer timelapse_failure.sfui
+click "Pick ffmpeg...##timelapse.ff_pick"
+wait 0.5
+expect_value timelapse_ffmpeg_dialog == 1
+expect_text "timelapse_failure.sfui"
+shot timelapse-ffmpeg-refused
+
+# Close goes back to sculpting; Export brings the dialog back.
+click "Close##timelapse.ff_close"
 wait 0.3
-expect_not "wasn't found"
+expect_value timelapse_ffmpeg_dialog == 0
+click "##timelapse"
+wait 0.3
+click "Export"
+wait 0.5
+expect_value timelapse_ffmpeg_dialog == 1
+
+# ffmpeg picked: the dialog closes and the export runs at once, with the file chosen.
+dialog_answer ../data/ffmpeg/fake_ffmpeg
+click "Pick ffmpeg...##timelapse.ff_pick"
+wait 0.3
+expect_value timelapse_ffmpeg_dialog == 0
+wait_value timelapse_busy == 0 120
+expect_status "Timelapse saved"
+expect_status timelapse.mp4

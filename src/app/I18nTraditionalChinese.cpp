@@ -7781,6 +7781,28 @@ constexpr Entry kTraditionalChinese[] = {
      "視埠的鏡頭，以 mm 表示，如同全片幅相機（35 mm 底片，24 mm 高的畫面）：短焦（15-35 mm）誇大透視，長焦（85-300 mm）壓平透視，有助於判斷比例。視角（度）顯示在旁邊。正交視圖不使用它。隨專案儲存；Ctrl+點擊可輸入數值。"},
     {"Rename or update", "重新命名或更新"},
     {"Rename this view, or set it to the current view.", "重新命名此視圖，或將其設為目前視圖。"},
+    // Export timelapse: the "needs ffmpeg" dialog (PanelTimeline.cpp)
+    {"1. Install it: open a terminal, paste this command and press Enter:", "1. 安裝：開啟終端機，貼上此指令並按 Enter:"},
+    {"1. Install it: open PowerShell (Start menu, type PowerShell), paste this command and press Enter. It works on Windows 10 and 11:", "1. 安裝：開啟 PowerShell（在開始功能表中輸入 PowerShell），貼上此指令並按 Enter。適用於 Windows 10 和 11:"},
+    {"1. Install it: open Terminal (Applications > Utilities), paste this command and press Enter:", "1. 安裝：開啟 Terminal（應用程式 > 工具程式），貼上此指令並按 Enter:"},
+    {"2. Or, if you already have an ffmpeg program file (a static build you extracted), pick it. Nothing else to set up.", "2. 或者，如果您已有 ffmpeg 程式檔案（已解壓縮的靜態建置版本），直接選取即可。無需其他設定。"},
+    {"2. Or, if you already have an ffmpeg program file, pick it. Nothing else to set up.", "2. 或者，如果您已有 ffmpeg 程式檔案，直接選取即可。無需其他設定。"},
+    {"2. Or, if you already have ffmpeg (a zip you downloaded and extracted), pick ffmpeg.exe: it is in the zip's bin folder. Nothing else to set up.", "2. 或者，如果您已有 ffmpeg（已下載並解壓縮的 zip），請選取 ffmpeg.exe：它位於 zip 的 bin 資料夾中。無需其他設定。"},
+    {"Back to sculpting; Export timelapse brings this back.", "返回雕刻；按匯出縮時影片可再次開啟此視窗。"},
+    {"Choose the ffmpeg program you already have; SculptForge remembers it.", "選取您已有的 ffmpeg 程式；SculptForge 會記住它。"},
+    {"Copied. Paste it, press Enter, wait until it finishes, then press Check again.", "已複製。貼上後按 Enter，等待安裝完成，然後按重新檢查。"},
+    {"Copy the install command, to paste in a terminal.", "複製安裝指令，以便貼到終端機中。"},
+    {"ffmpeg is still not found. If the install just finished, wait a moment and press Check again; or pick the program (step 2).", "仍找不到 ffmpeg。如果安裝剛完成，請稍候片刻再按重新檢查；或直接選取程式（步驟 2）。"},
+    {"Found ffmpeg: ", "已找到 ffmpeg: "},
+    {"If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.", "如果 PowerShell 提示無法辨識 winget，請從 Microsoft Store 安裝 \"App Installer\"，或使用步驟 2。"},
+    {"Look for ffmpeg again and, when it is there, export the timelapse.", "再次尋找 ffmpeg，找到後匯出縮時影片。"},
+    {"Pick ffmpeg", "選取 ffmpeg"},
+    {"Pick ffmpeg.exe...", "選取 ffmpeg.exe..."},
+    {"Pick ffmpeg...", "選取 ffmpeg..."},
+    {"SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. Two ways to get it:", "SculptForge 使用免費影片程式 ffmpeg 製作影片。這部電腦尚未安裝它。有兩種取得方式:"},
+    {"Then press Check again: the export starts. No restart needed.", "然後按重新檢查：匯出就會開始。無需重新啟動。"},
+    {"The timelapse needs ffmpeg", "縮時影片需要 ffmpeg"},
+    {"This needs Homebrew (brew.sh). No Homebrew? Use step 2.", "這需要 Homebrew (brew.sh)。沒有 Homebrew？請使用步驟 2。"},
 };
 
 } // namespace
