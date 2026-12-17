@@ -13,7 +13,7 @@
 //   hover_model U V [S]      glide the mouse (no button) to a point on the model (fractions of its on-screen bounds,
 //                            snapped onto the sculpt like stroke), e.g. to show the brush cursor
 //   hover_window X Y [S]     the same to window fractions (anywhere, e.g. the background)
-//   type LABEL TEXT          click a text field and type into it ($UI_OUT: the test's screenshot folder)
+//   type LABEL TEXT          click a text field and type into it
 //   type_here TEXT           type over the text field that is open now (a slider's typed value, after a double-click), no click
 //   radial_import FILE       import a radial menu file (from the shots folder if radial_export wrote it there,
 //                            otherwise relative to the script), as Import... would
@@ -2924,7 +2924,6 @@ double Demo::query(const std::string& name, bool& known) const {
         app_.benchmarkDrawMs(0);
         return double(app_.renderer_.coarseDrawnClusters());
     }
-    if (name == "timelapse_busy") return app_.timelapseBusy() ? 1.0 : 0.0; // an export is rendering
     if (name == "timelapse_ffmpeg_dialog") return app_.timelapseFfmpegDialogOpen() ? 1.0 : 0.0; // "The timelapse needs ffmpeg"
     if (name == "timelapse_flicker") {
         // The timelapse's frames on a static camera (320x180, as renderTimelapseFrame draws them): through the
@@ -3803,10 +3802,6 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (!need(2)) return false;
         testClick(line, w[1], SDL_BUTTON_LEFT, false);
         auto text = std::make_shared<std::string>(restOf(lineText_, 2));
-        for (size_t at = text->find("$UI_OUT"); at != std::string::npos; at = text->find("$UI_OUT", at)) { // (the test's own folder:
-            text->replace(at, 7, shotDir_);                                                                  // variants never share a file)
-            at += shotDir_.size();
-        }
         steps_.push_back([this, text](float) {
             // Select what's there, then type over it like a person would.
             testKeyNow(SDLK_A, SDL_KMOD_LCTRL);

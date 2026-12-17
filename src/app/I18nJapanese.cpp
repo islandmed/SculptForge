@@ -9009,7 +9009,6 @@ constexpr Entry kJapanese[] = {
     {"If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.", "PowerShell で winget が認識されないと表示された場合は、Microsoft Store から \"App Installer\" をインストールするか、手順 2 を使用してください。"},
     {"Look for ffmpeg again and, when it is there, export the timelapse.", "ffmpeg を再度検索し、見つかればタイムラプスを書き出します。"},
     {"Pick ffmpeg", "ffmpeg を選択"},
-    {"Pick ffmpeg.exe...", "ffmpeg.exe を選択..."},
     {"Pick ffmpeg...", "ffmpeg を選択..."},
     {"SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. Two ways to get it:", "SculptForge は無料の動画プログラム ffmpeg を使って動画を作成します。このコンピュータにはまだ入っていません。入手方法は 2 つあります:"},
     {"Then press Check again: the export starts. No restart needed.", "その後、もう一度確認 を押すと書き出しが始まります。再起動は不要です。"},

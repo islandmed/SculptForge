@@ -9118,7 +9118,6 @@ constexpr Entry kGerman[] = {
     {"If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.", "Wenn PowerShell meldet, dass winget nicht erkannt wird, installieren Sie \"App Installer\" aus dem Microsoft Store oder nutzen Sie Schritt 2."},
     {"Look for ffmpeg again and, when it is there, export the timelapse.", "Sucht erneut nach ffmpeg und exportiert den Zeitraffer, sobald es gefunden wird."},
     {"Pick ffmpeg", "ffmpeg auswählen"},
-    {"Pick ffmpeg.exe...", "ffmpeg.exe auswählen..."},
     {"Pick ffmpeg...", "ffmpeg auswählen..."},
     {"SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. Two ways to get it:", "SculptForge erstellt das Video mit ffmpeg, einem kostenlosen Videoprogramm. Es ist noch nicht auf diesem Computer installiert. Zwei Möglichkeiten, es zu erhalten:"},
     {"Then press Check again: the export starts. No restart needed.", "Klicken Sie dann auf Erneut prüfen: Der Export startet. Kein Neustart erforderlich."},

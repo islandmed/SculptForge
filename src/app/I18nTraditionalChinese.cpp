@@ -7797,7 +7797,6 @@ constexpr Entry kTraditionalChinese[] = {
     {"If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.", "如果 PowerShell 提示無法辨識 winget，請從 Microsoft Store 安裝 \"App Installer\"，或使用步驟 2。"},
     {"Look for ffmpeg again and, when it is there, export the timelapse.", "再次尋找 ffmpeg，找到後匯出縮時影片。"},
     {"Pick ffmpeg", "選取 ffmpeg"},
-    {"Pick ffmpeg.exe...", "選取 ffmpeg.exe..."},
     {"Pick ffmpeg...", "選取 ffmpeg..."},
     {"SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. Two ways to get it:", "SculptForge 使用免費影片程式 ffmpeg 製作影片。這部電腦尚未安裝它。有兩種取得方式:"},
     {"Then press Check again: the export starts. No restart needed.", "然後按重新檢查：匯出就會開始。無需重新啟動。"},

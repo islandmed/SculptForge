@@ -227,7 +227,7 @@ void App::drawFfmpegNeeded() {
     }
     const std::string command = ai::ffmpegInstallCommand();
 #if defined(_WIN32)
-    const char* pickLabel = tr("Pick ffmpeg.exe...##timelapse.ff_pick");
+    const char* pickLabel = tr("Pick ffmpeg...##timelapse.ff_pick"); // (one label on every system: the steps name ffmpeg.exe)
     const char* step1 = tr("1. Install it: open PowerShell (Start menu, type PowerShell), paste this command and press Enter. It works on "
                         "Windows 10 and 11:");
     const char* step1b = tr("If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.");

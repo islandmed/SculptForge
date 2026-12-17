@@ -1,9 +1,0 @@
-#!/bin/sh
-# SculptForge - open source digital sculpting
-# SPDX-License-Identifier: GPL-3.0-or-later
-# A stand-in for ffmpeg in the UI tests (tests/ui/timelapse_ffmpeg.sfui): "-version" answers as ffmpeg does; an encode
-# reads the raw frames from stdin and writes a small file where the last argument says.
-case " $* " in *" -version "*) echo "ffmpeg version 0.0-sculptforge-test"; exit 0 ;; esac
-for a; do out=$a; done
-cat > /dev/null
-printf 'not a real video: the UI test stand-in for ffmpeg\n' > "$out"

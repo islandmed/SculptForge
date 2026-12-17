@@ -2,7 +2,8 @@
 # 12-17: a member stuck 3 h on "set SCULPTFORGE_FFMPEG"): a dialog with the steps for this computer stays until closed:
 # the install command with Copy command, Pick ffmpeg for a copy they already have (an unzipped download), Check again.
 # A file that isn't ffmpeg is refused in words; picking ffmpeg starts the export at once with the settings chosen.
-# The path is the user's: the film button on the timeline strip, Export. The "ffmpeg" is tests/data/ffmpeg/fake_ffmpeg.
+# The path is the user's: the film button on the timeline strip, Export. A good pick (checked, remembered, used before
+# SCULPTFORGE_FFMPEG) is tests/test_video_encoder.cpp's video_encoder_picked_ffmpeg_* (a real program on every system).
 env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
@@ -12,10 +13,6 @@ expect_value timeline_steps == 2
 click "##timelapse"
 wait 0.3
 expect_text Length
-type "File" $UI_OUT/timelapse.mp4
-double_click "Length"
-type_here 5
-key enter
 click "Export"
 wait 0.5
 expect_status "needs ffmpeg"
@@ -52,12 +49,3 @@ wait 0.3
 click "Export"
 wait 0.5
 expect_value timelapse_ffmpeg_dialog == 1
-
-# ffmpeg picked: the dialog closes and the export runs at once, with the file chosen.
-dialog_answer ../data/ffmpeg/fake_ffmpeg
-click "Pick ffmpeg...##timelapse.ff_pick"
-wait 0.3
-expect_value timelapse_ffmpeg_dialog == 0
-wait_value timelapse_busy == 0 120
-expect_status "Timelapse saved"
-expect_status timelapse.mp4
