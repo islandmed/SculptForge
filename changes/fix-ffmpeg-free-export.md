@@ -11,4 +11,4 @@ testers:
   - Any OS: download a static ffmpeg zip, extract it, Pick ffmpeg (ffmpeg.exe in its bin folder): the export starts at once. Restart the app: export again, no dialog.
   - Pick a file that isn't ffmpeg (a text file, ffprobe): it is refused in words, the dialog stays open.
 ---
-Option A (a built-in encoder) and Option B (a pinned download) are designs in the branch's REPORT, not in this change.
+The system's own video encoder (no ffmpeg at all on Windows and macOS) is a separate change.
