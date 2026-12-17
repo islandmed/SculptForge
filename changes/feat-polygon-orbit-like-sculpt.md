@@ -1,6 +1,5 @@
 ---
 whats_new: **Polygon mode**: dragging on empty space now turns the view exactly as in sculpt mode (same speed and pivot, Lock camera respected), and a click there still deselects. Box-select from empty space with Shift or Ctrl held, with Lock camera on, or with the new **Box select from empty space** checkbox in Tool > Polygon.
-highlight: Polygon mode orbits like sculpt mode
 tour: none (a setting and a gesture, no slide)
 changed: **Polygon mode view**: a drag that starts on empty space orbits the view, as it does in sculpt mode (mouse, pen and fingers; Alt still pans, the right or middle button and Space navigate as before). A click on empty space still deselects, and a drag that starts on the model still selects. To box-select from empty space hold Shift (add) or Ctrl (remove), turn on Lock camera (Shift+L), or tick **Tool > Polygon > Box select from empty space** (remembered). Requested by abhitar on Discord.
 testers:
