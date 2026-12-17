@@ -3039,7 +3039,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         else rollBy(x, y, dx, dy);
         break;
     case Drag::Pan: camera_.pan(dx, dy, canvasHeight()); break;
-    case Drag::Zoom: camera_.zoom(zoomDragAmount(dx, dy)); break;
+    case Drag::Zoom: navLearned_ |= 2; camera_.zoom(zoomDragAmount(dx, dy)); break;
     case Drag::MaskCanvas: maskCanvasMove(x, y); break;
     case Drag::PartClick: partClickMove(x, y); break;
     case Drag::Select: selectionMove(x, y); break;
@@ -3092,6 +3092,7 @@ void App::trackModOrder() {
 // the surface point under the pointer, which stays under it: the camera and its target scale about that point.
 // Beside the model, the point at the target's depth under the pointer.
 void App::wheelZoom(float x, float y, float steps) {
+    navLearned_ |= 2;
     const float before = camera_.distance;
     camera_.zoom(steps);
     if (!uiPrefs_.wheelZoomToPointer || before <= 0.0f) return;
@@ -3123,6 +3124,7 @@ void App::resetView() {
 }
 
 void App::orbitBy(float x, float y, float dx, float dy, bool mouse) {
+    navLearned_ |= 1;
     // Split view: a pane with a fixed lens (Front, Right, Top) keeps its direction; the drag turns nothing (not even about a
     // pivot, which would slide the target).
     if (uiPrefs_.splitView && uiPrefs_.splitLens[splitActive_]) return;
@@ -4791,6 +4793,7 @@ void App::drawUi() {
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
+    drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)

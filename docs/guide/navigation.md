@@ -86,6 +86,10 @@ camera.
 > turn the view everywhere, as that Blender preference does. The numpad views, <kbd>Numpad .</kbd> and <kbd>Home</kbd> frame as in Blender. See
 > [Blender keys](shortcuts.md#blender-keys).
 
+On a new install a line along the bottom of the view says how to sculpt, turn, zoom, move and undo in the words of your input (mouse, the Blender
+or Maya style, or fingers). It goes away once you have turned and zoomed the view by hand; **Edit > Preferences > Hints > How to turn, zoom and undo**
+brings it back.
+
 ## Mouse and pen
 
 | To | Do this |

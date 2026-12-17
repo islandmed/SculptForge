@@ -1,0 +1,4 @@
+{
+  "first_five.sfui": {"steps": 10, "clicks": 5, "steps_before_first_stroke": 2, "script_seconds": 7},
+  "first_five_ipad.sfui": {"steps": 11, "clicks": 6, "steps_before_first_stroke": 2, "script_seconds": 7}
+}
