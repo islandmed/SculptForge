@@ -1245,6 +1245,11 @@ void DelayedTooltip(const char* text) {
     noteTooltip(shown);
 }
 
+void TooltipReplace(const std::string& text) {
+    ImGui::SetTooltip("%s", text.c_str());
+    noteTooltip(text);
+}
+
 void ShortcutTooltip(const std::string& label, const std::string& chord, bool showUnbound) {
     if (label.empty() || (chord.empty() && !showUnbound) || !tooltipDue()) return;
     const std::string shown = chord.empty() ? label : label + " (" + chord + ")";

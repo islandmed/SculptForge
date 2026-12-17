@@ -9012,6 +9012,12 @@ constexpr Entry kRussian[] = {
     {"Silhouette from", "Силуэт из"},
     {"Silhouette view", "Вид силуэта"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Объектив окна просмотра в миллиметрах, как на полнокадровой камере (плёнка 35 mm, высота кадра 24 mm): короткий (15-35 mm) усиливает перспективу, длинный (85-300 mm) выравнивает её, помогая оценивать пропорции. Рядом указан угол обзора в градусах. В ортогональных видах не используется. Сохраняется с проектом; Ctrl+click для ввода."},
+    {"History", "История"},
+    {"Open the history strip: every step you made, to go back to any of them.", "Открывает ленту истории: каждый ваш шаг, к любому из них можно вернуться."},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s на экране = %s на модели, в точке под курсором (собственные единицы модели; меняется при масштабировании)."},
+    {"Save options", "Параметры сохранения"},
+    {"Save, Save As and a quick snapshot of the model.", "Сохранить, Сохранить как и быстрый снимок модели."},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Сохраняет проект. Оранжевая точка: есть несохранённые изменения, галочка: всё сохранено. Долгое нажатие или стрелка рядом открывают «Сохранить как»."},
 };
 
 } // namespace
