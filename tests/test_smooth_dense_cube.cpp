@@ -143,7 +143,7 @@ TEST(smooth_invariant_dense_cube_after_crease_does_not_fold) {
     gRemesh = std::getenv("SF_DC_REMESH") != nullptr;
     const int res = std::getenv("SF_DC_RES") ? std::atoi(std::getenv("SF_DC_RES")) : 198;
     // (cheteron: "it happens in any part of the geometry, not only on the mirror line": slots away from x = 0, the mirror on and off)
-    // (Crease's Intensity is the member's to set: the fold count must not swing with how deep the groove came out. The first
+    // (the invariant: Crease's Intensity is the member's to set, and the fold count must not swing with how deep the groove came out. The first
     // three are also run at 90, 80 and 70% of that strength: the same limits for every depth of groove.)
     const struct { const char* name; bool sym; float x, radius, strength; int passes; bool sweep; } variants[] = {
         {"groove on the mirror line, symmetry X", true, 0.0f, 0.3f, 0.6f, 2, true},
