@@ -208,6 +208,7 @@
 //                            WindowBg alpha: 1, opaque, in every look),
 //                            tablet_mouse_mode (Preferences > Tablet > Mouse mode),
 //                            ui_mouse_x / ui_mouse_y (where ImGui sees the pointer), backface_culling, drawn_triangles,
+//                            symmetry_line (View > Show symmetry line), symmetry_lines_drawn (mirror planes drawn),
 //                            floor_grid (View > Display > Floor grid), floor_grid_drawn (the 3D view drawn once more
 //                            now: 1 if it drew the grid), floor_height (the floor's y),
 //                            viewport_cursor (the system cursor: 0 arrow, 1 text, 7 hand, 100 crosshair; #73),
@@ -2770,6 +2771,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return -1.0;
     }
     if (name == "detached_panels") return double(app_.panelWindows_.size()); // in windows of their own (PanelWindows.cpp)
+    if (name == "symmetry_line") return app_.uiPrefs_.showSymmetryLine ? 1.0 : 0.0; // View > Show symmetry line
+    if (name == "symmetry_lines_drawn") return double(app_.symmetryLinesDrawn_); // (planes drawn last frame)
     if (name == "floor_grid") return app_.renderSettings_.floorGrid ? 1.0 : 0.0;
     if (name == "floor_height") return double(app_.renderSettings_.floorHeight); // (the visible Parts' lowest point)
     if (name == "floor_grid_fixed") return app_.uiPrefs_.floorGridFixed ? 1.0 : 0.0; // View > Display > Floor grid at Y=0

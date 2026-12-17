@@ -2530,6 +2530,9 @@ constexpr Entry kSpanish[] = {
      "se desvanece a lo lejos: una referencia para la perspectiva y para alinear Piezas; las líneas roja y azul "
      "son los ejes X y Z. Se mueve al terminar un trazo o un movimiento (Cuadrícula del suelo en Y=0 la deja fija). Desactivada por defecto; se guarda "
      "automáticamente."},
+    {"Show symmetry line", "Mostrar línea de simetría"},
+    {"Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+     "Dibuja la línea donde cada plano de simetría (X, Y o Z; con Local, el propio de la Parte) corta la Parte activa, para ver dónde se reflejan los trazos. Visto de lado, un plano es una línea. Desactivado por defecto; se guarda automáticamente."},
     {"Floor grid at Y=0", "Cuadrícula del suelo en Y=0"},
     {"Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
      "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "

@@ -2450,6 +2450,9 @@ constexpr Entry kKorean[] = {
      "a stroke or a move ends (Floor grid at Y=0 keeps it still). Off by default; saved automatically.",
      "모델이 서 있는 바닥(가장 낮은 지점, Y 상향)에 멀어질수록 흐려지는 희미한 그리드: 원근감 및 파트 정렬을 위한 기준선이며, 빨간색과 파란색 선은 X축과 Z축입니다. "
      "스트로크나 이동이 끝나면 이동합니다(Y=0에서 바닥 그리드는 고정 상태 유지). 기본적으로 꺼져 있음, 자동 저장됨."},
+    {"Show symmetry line", "대칭선 표시"},
+    {"Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+     "각 대칭 평면(X, Y, Z. 로컬일 때는 파트 자체의 평면)이 활성 파트를 가르는 곳에 선을 그려 스트로크가 어디에 대칭되는지 보여 줍니다. 옆에서 보면 평면은 선입니다. 기본값은 꺼짐이며 자동으로 저장됩니다."},
     {"Floor grid at Y=0", "Y=0에서 바닥 그리드"},
     {"Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
      "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "

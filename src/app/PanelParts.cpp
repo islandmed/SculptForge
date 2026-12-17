@@ -1880,6 +1880,48 @@ void App::drawSymmetryOriginHint() {
                      [this] { runCommand("center_on_origin", {}); });
 }
 
+void App::drawSymmetryLine() {
+    symmetryLinesDrawn_ = 0;
+    if (!uiPrefs_.showSymmetryLine || cleanView_ || polyMode_ || previewLod_ >= 0) return;
+    if (!(symmetry_.x || symmetry_.y || symmetry_.z) || doc_.mesh.vertexCount() == 0 || !doc_.activePartInfo().visible) return;
+    // The active Part's bounds, worked out again only when it changed (not every frame of a big mesh).
+    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
+    if (key != symmetryLineKey_) {
+        symmetryLineKey_ = key;
+        symmetryLineBox_ = doc_.mesh.bounds();
+    }
+    if (!symmetryLineBox_.valid()) return;
+    refreshSymmetryPivot();
+    // Each plane: through the origin (Local: the Part's centre) with the world axis (Local: the Part's own) as its normal;
+    // drawn as a square a little wider than the Part, centred on the Part's bounds. Edge-on (a front view for X) it is a line.
+    const glm::vec3 centre = 0.5f * (symmetryLineBox_.min + symmetryLineBox_.max);
+    const glm::vec3 size = symmetryLineBox_.max - symmetryLineBox_.min;
+    const float half = 0.6f * std::max({size.x, size.y, size.z});
+    if (!(half > 0.0f) || !std::isfinite(half)) return;
+    const glm::vec3 origin = symmetry_.local ? symmetry_.pivot : glm::vec3(0.0f);
+    const glm::mat3 frame = symmetry_.local ? symmetry_.frame : glm::mat3(1.0f);
+    const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
+    static constexpr ImU32 kColour[3] = {IM_COL32(236, 96, 96, 255), IM_COL32(104, 204, 118, 255), IM_COL32(100, 156, 240, 255)}; // (the axis gizmo's X, Y, Z)
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const CanvasRect cr = canvasRect();
+    dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
+    const auto alpha = [](ImU32 c, int a) { return (c & ~IM_COL32_A_MASK) | (ImU32(a) << IM_COL32_A_SHIFT); };
+    for (int a = 0; a < 3; ++a) {
+        if (!on[a]) continue;
+        const glm::vec3 n = frame[a], u = frame[(a + 1) % 3], v = frame[(a + 2) % 3];
+        const glm::vec3 c = centre - n * glm::dot(n, centre - origin); // the Part's middle, put on the plane
+        ImVec2 p[4];
+        bool ok = true;
+        const glm::vec3 corner[4] = {c - u * half - v * half, c + u * half - v * half, c + u * half + v * half, c - u * half + v * half};
+        for (int k = 0; k < 4 && ok; ++k) ok = partProject(corner[k], p[k]);
+        if (!ok) continue; // (behind the camera: a huge zoom)
+        dl->AddQuadFilled(p[0], p[1], p[2], p[3], alpha(kColour[a], 22));
+        dl->AddQuad(p[0], p[1], p[2], p[3], alpha(kColour[a], 170), 1.5f * uiScale_);
+        ++symmetryLinesDrawn_;
+    }
+    dl->PopClipRect();
+}
+
 const std::vector<std::string>& insertShapeTypes() {
     static const std::vector<std::string> types = {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"};
     return types;

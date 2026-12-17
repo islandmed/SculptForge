@@ -189,6 +189,9 @@ struct UiPrefs {
     // View > Display > Floor grid at Y=0 (Discord ask): the grid stays at world height zero instead of following the
     // lowest point of the visible Parts. Off by default (the grid follows the model, as before).
     bool floorGridFixed = false;
+    // View > Show symmetry line (a member's request): a thin line (a faint plane seen from the side) where each Symmetry mirror
+    // plane (X, Y, Z; Local: the Part's own) cuts the active Part, so you see where strokes mirror. Off by default; a preference.
+    bool showSymmetryLine = false;
     // UV Editor > Pack > Columns x Rows (#135): the UDIM grid the last pack filled, the default for new projects.
     int uvPackColumns = 1, uvPackRows = 1;
     // Preferences > Interface > Mask darkness (and Tool > Masking): how strongly masked areas show, 0-1

@@ -2713,6 +2713,9 @@ constexpr Entry kRussian[] = {
      "вдали: ориентир для перспективы и выравнивания Частей; красная и синяя линии - оси X и Z. "
      "Смещается по завершении мазка или перемещения (Floor grid at Y=0 оставляет ее неподвижной). По "
      "умолчанию выключено; сохраняется автоматически."},
+    {"Show symmetry line", "Показывать линию симметрии"},
+    {"Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+     "Рисует линию, где каждая плоскость симметрии (X, Y или Z; при режиме «Локально» — плоскость самой Части) пересекает активную Часть, чтобы было видно, где отражаются мазки. Сбоку плоскость выглядит как линия. По умолчанию выключено; сохраняется автоматически."},
     {"Floor grid at Y=0", "Сетка пола на Y=0"},
     {"Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
      "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "
