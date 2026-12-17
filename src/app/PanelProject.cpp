@@ -159,6 +159,7 @@ void App::initProject() {
         // 0.11.1 are honoured as they were: a member said so.)
         supportCardPrefs_.supporter = prefs["supporter"].asBool(false) || !prefs["support_card"].asBool(true);
         bigMeshTipDone_ = prefs["big_mesh_tip_done"].asBool(false);
+        firstCardOwed_ = prefs["first_card_owed"].asBool(false);
         supportCardPrefs_.shownAt = int64_t(prefs["support_card_shown_at"].asNumber(0));
         supportCardPrefs_.updateOwed = prefs["update_card_owed"].asBool(false);
         if (prefs["appeal_version"].isString()) supportCardPrefs_.appealVersion = prefs["appeal_version"].asString().substr(0, 40);
@@ -261,7 +262,7 @@ void App::initProject() {
     // The full membership card on the first start (Support.h); after an update, the small card's moment; then a
     // milestone due (the starts are counted above).
     startupUpdateMoment();
-    launchSupportCard(!hadPrefs,
+    launchSupportCard(!hadPrefs || firstCardOwed_,
                       std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
                       supportCardTestMode());
     memberMilestoneCheck();
@@ -363,6 +364,7 @@ void App::saveProjectPrefs() {
     prefs.set("member_builds", memberBuilds_ && !memberSessionOnly_);
     if (memberBuilds_ && !memberSessionOnly_ && !memberLogin_.empty()) prefs.set("member_login", memberLogin_);
     prefs.set("supporter", supportCardPrefs_.supporter); // the membership cards (Support.h)
+    if (firstCardOwed_) prefs.set("first_card_owed", true);
     prefs.set("big_mesh_tip_done", bigMeshTipDone_); // the one big-mesh tip (BigMeshTip.h)
     prefs.set("support_card_shown_at", double(supportCardPrefs_.shownAt));
     if (!supportCardPrefs_.appealVersion.empty()) prefs.set("appeal_version", supportCardPrefs_.appealVersion);

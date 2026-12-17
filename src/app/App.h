@@ -928,6 +928,7 @@ private:
     bool discordAgentRun() const;                // agent or offscreen run: never (discord::agentRun)
     void drawIntegrationsPrefs();                // Preferences > Integrations
     bool supportCardQueued_ = false;            // the first start's full card waits for the welcome and the tier card
+    bool firstCardOwed_ = false;                // the first start's full card was queued and not shown yet: the next start brings it (saved)
     // The launch appeal (Support.h kLaunchAppeal, PanelLaunchAppeal.cpp): once per launch for anyone who isn't a member.
     bool launchAppealOn() const;                // kLaunchAppeal (UI tests of the older cards run with it off)
     bool launchAppealOff_ = false;              // UI tests: `support_card` and `member_card` test the cards it replaces
