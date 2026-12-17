@@ -7818,6 +7818,12 @@ constexpr Entry kSimplifiedChinese[] = {
      "视口的镜头，以 mm 表示，如同全画幅相机（35 mm 胶片，24 mm 高的画面）：短焦（15-35 mm）夸大透视，长焦（85-300 mm）压平透视，有助于判断比例。视角（度）显示在旁边。正交视图不使用它。随项目保存；Ctrl+点击可输入数值。"},
     {"Rename or update", "重命名或更新"},
     {"Rename this view, or set it to the current view.", "重命名此视图，或将其设为当前视图。"},
+    {"History", "历史"},
+    {"Open the history strip: every step you made, to go back to any of them.", "打开历史栏：你做过的每一步，都可以回到其中任意一步。"},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "屏幕上 %s = 模型上 %s，位于光标下方的点（模型自身的单位；缩放时会变化）。"},
+    {"Save options", "保存选项"},
+    {"Save, Save As and a quick snapshot of the model.", "保存、另存为，以及模型的快速快照。"},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "保存项目。橙色圆点表示有未保存的更改，对勾表示全部已保存。长按或使用旁边的箭头可另存为。"},
 };
 
 } // namespace

@@ -8312,6 +8312,12 @@ constexpr Entry kSpanish[] = {
      "El objetivo de la vista en milímetros, como en una cámara de fotograma completo (película de 35 mm, fotograma de 24 mm de alto): corto (15-35 mm) exagera la perspectiva, largo (85-300 mm) la aplana, lo que ayuda a juzgar proporciones. El campo de visión en grados está al lado. Las vistas ortográficas no lo usan. Se guarda con el proyecto; Ctrl+clic para escribir."},
     {"Rename or update", "Renombrar o actualizar"},
     {"Rename this view, or set it to the current view.", "Renombra esta vista o fíjala a la vista actual."},
+    {"History", "Historial"},
+    {"Open the history strip: every step you made, to go back to any of them.", "Abre la tira del historial: todos tus pasos, para volver a cualquiera de ellos."},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s en pantalla = %s en el modelo, en el punto bajo el cursor (las unidades propias del modelo; cambia al hacer zoom)."},
+    {"Save options", "Opciones de guardado"},
+    {"Save, Save As and a quick snapshot of the model.", "Guardar, Guardar como y una instantánea rápida del modelo."},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Guarda el proyecto. El punto naranja indica cambios sin guardar; la marca, que todo está guardado. Mantén pulsado, o usa la flecha de al lado, para Guardar como."},
 };
 
 } // namespace
