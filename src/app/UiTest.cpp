@@ -475,6 +475,7 @@
 //   app_foreground           as the app coming back to the front (a store build's decision point)
 //   restore_autosave         opens the autosave file, to see what it holds
 //   ui_language CODE         the interface language, as Preferences > Interface sets it (es, ja, zh-TW ...)
+//   recovery_folder DIR      as a start whose settings folder is DIR (a test run's own is empty): its crash autosave is offered
 //   safe_area L T R B [GL GR] window px the system covers (camera cut-out, bars, gesture area; GL GR: Android's Back-swipe margins); `safe_area off` clears them
 //   expect_value tooltip_shown (a hover tooltip is up: 0 after a finger lifts), brush_ring_drawn (the brush ring is drawn: 0 once a finger lifts)
 //   expect_value welcome_text_px (the welcome window's text size, px; >= 14 on a phone)
@@ -548,6 +549,7 @@
 #include "app/Ui.h"
 #include "app/UserGlyphs.h"
 
+#include "core/Project.h"
 #include "core/BrushLibrary.h"
 #include "core/CloseHoles.h"
 #include "core/FaceGroups.h"
@@ -3336,7 +3338,7 @@ enum class StepVerb { None,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
-    GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
+    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
@@ -3426,6 +3428,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"input_style", StepVerb::InputStyle},
         {"set_nav_drag", StepVerb::SetNavDrag},
         {"restart", StepVerb::Restart},
+        {"recovery_folder", StepVerb::RecoveryFolder},
         {"generator_stub", StepVerb::GeneratorStub},
         {"env", StepVerb::Env},
         {"run", StepVerb::Run},
@@ -5461,6 +5464,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             app_.restartPrefsForTest(from);
             app_.tierCardFromDisk();
         });
+        break;
+    }
+    case StepVerb::RecoveryFolder: { // recovery_folder DIR: DIR is the settings folder, checked for a crash's autosave as at a start
+        if (!need(1)) return false;
+        run([this, dir = w[1] + "/"] {
+            app_.prefDir_ = dir;
+            setProjectAutosaveFolder(dir);
+            app_.findRecovery();
+        });
+        wait(0.6f);
         break;
     }
     case StepVerb::GeneratorStub: {

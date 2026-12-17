@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""The Welcome back card stays unanswered until it is answered: the real app, a settings folder of its own.
+
+  check_recovery_card.py APP DIR answer|answered|held     DIR: emptied, then used; the three parts each fit the test time budget
+
+Each case starts from a crash's autosave. Quit requests and kills go to the app as a person would run it; the card is
+answered (or dismissed and worked past) by UI test runs on the same folder, which end like a kill: they write no clean_exit
+unless the script says `app_finish`. The crash's autosave is the same bytes all along, whatever it is called.
+"""
+import hashlib
+import os
+import pathlib
+import shutil
+import signal
+import subprocess
+import sys
+import time
+
+app, root, group = sys.argv[1], pathlib.Path(sys.argv[2]).resolve(), sys.argv[3]
+shutil.rmtree(root, ignore_errors=True)
+base = root / "data"
+data = base / "SculptForge" / "SculptForge"  # (where the app keeps its files under SF_USER_DATA_DIR)
+for d in ("home", "xdg-data", "xdg-config", "live"):
+    (root / d).mkdir(parents=True)
+isolated = dict(os.environ, HOME=str(root / "home"), XDG_DATA_HOME=str(root / "xdg-data"),
+                XDG_CONFIG_HOME=str(root / "xdg-config"), SF_AI_LIVE_DIR=str(root / "live"), SDL_VIDEO_DRIVER="offscreen",
+                SF_NO_UPDATE_CHECK="1",
+                SF_STORE_FAKE_MEMBER="1")  # (a members-only store build: its gate open)
+env = dict(isolated, SF_ISOLATE="0", SF_USER_DATA_DIR=str(base) + "/")
+autosave, previous = data / "autosave.sfproj", data / "autosave.prev.sfproj"
+held, marker = data / "autosave.unanswered.sfproj", data / "clean_exit"
+
+CARD = 'expect "Restore my work##recovery"\n'
+NO_CARD = 'expect_not "Restore my work##recovery"\n'
+# Past the card without an answer, work, and an autosave right away (what Reset Layout does first).
+WORK = ("close_popups\nwait 0.3\nrun new_sphere subdivisions=2\nwait_idle 5\nrun subdivide\nwait_idle 5\n"
+        "expect_value dirty == 1\naction config.reset_layout\nclick \"Replace my layout##reset_confirm\"\nwait_idle 5\n")
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def ui(name, script, environment=env):
+    path = root / f"{name}.sfui"
+    if environment is env:  # (a UI test run has an empty settings folder of its own: it starts again on ours)
+        script = f"recovery_folder {data.as_posix()}\n" + script
+    path.write_text("wait 0.5\n" + script)
+    r = subprocess.run([app, "--offline", "--ui-test", str(path), "--ui-out", str(root / f"{name}-out"), "--size", "1440x900"],
+                       env=environment, capture_output=True, text=True, errors="replace", timeout=180)
+    if r.returncode:
+        sys.exit(f"{case}: {name} failed (rc {r.returncode})\n{(r.stdout + r.stderr)[-3000:]}")
+
+
+def real(name, end):
+    """The app as a person runs it, ended by a quit request (SIGTERM: what Alt+F4 and a logout send) or a kill."""
+    log = root / f"{name}.log"
+    with open(log, "wb") as out:
+        p = subprocess.Popen([app, "--offline"], env=env, stdout=out, stderr=out, cwd=root)
+        try:
+            deadline = time.time() + 90
+            # Its first frame: the main loop runs. (Not a later one: an idle app redraws the view only when something changes.)
+            while "View frame 0" not in log.read_text(errors="replace"):
+                if p.poll() is not None or time.time() > deadline:
+                    sys.exit(f"{case}: {name}: the app did not come up (rc {p.poll()})\n{log.read_text(errors='replace')[-2000:]}")
+                time.sleep(0.05)
+            time.sleep(1.0)  # (the card is up by the first frame; this lets the app finish its start)
+            p.send_signal(end)
+            p.wait(60)
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+
+
+def crashed(title):
+    """A fresh settings folder with the autosave a crash left a minute ago."""
+    global case
+    case = title
+    print(f"-- {title}")
+    shutil.rmtree(base, ignore_errors=True)
+    data.mkdir(parents=True)
+    shutil.copy(work, autosave)
+    os.utime(autosave, (time.time() - 60,) * 2)
+
+
+def kept(path):
+    if not path.is_file() or sha(path) != original:
+        sys.exit(f"{case}: the crash's autosave is gone or written over ({path.name}); "
+                 f"there: {sorted(f.name for f in data.glob('*.sfproj'))}")
+
+
+# A sculpt to stand for the crashed work.
+case = "seed"
+work = root / "work.sfproj"
+ui("seed", f"run new_sphere subdivisions=3\nwait_idle 5\nexpect_value triangles == 1280\n"
+           f"run save_project path={work.as_posix()}\nwait_idle 5\n", isolated)
+original = sha(work)
+
+if group == "answer":
+    crashed("a quit with the card unanswered")
+    real("quit1", signal.SIGTERM)
+    kept(autosave)
+    ui("quit1-next", CARD)
+    real("quit2", signal.SIGTERM)
+    kept(autosave)
+    ui("quit2-next", CARD)
+
+    crashed("two kills in a row")
+    real("kill1", signal.SIGKILL)
+    real("kill2", signal.SIGKILL)
+    kept(autosave)
+    ui("kill-next", CARD)
+
+if group == "answered":
+    crashed("What's New (the first start after an update) waits behind the card")
+    ui("news", "action help.whats_new\nwait 0.5\n" + CARD + 'click "Start fresh##recovery"\nwait 0.8\nexpect_value whats_new_open == 1\nclose_popups\n')
+
+    crashed("answered: start fresh")
+    ui("fresh", 'click "Start fresh##recovery"\nwait 0.3\n')  # (then killed: no save, no quit)
+    kept(autosave)
+    ui("fresh-next", NO_CARD)
+
+    crashed("answered: restore, then a quit")
+    ui("restore", 'click "Restore my work##recovery"\nwait_idle 10\nexpect_value triangles == 1280\napp_finish\n')
+    kept(autosave)
+    ui("restore-next", NO_CARD)
+
+    crashed("restore, then a crash before the next autosave: offered again")
+    ui("restore2", 'click "Restore my work##recovery"\nwait_idle 10\n')
+    kept(autosave)
+    ui("restore2-next", CARD)
+
+    crashed("a normal quit, no card")
+    autosave.unlink()
+    real("plain", signal.SIGTERM)
+    if not marker.is_file():
+        sys.exit(f"{case}: no clean_exit after a quit request")
+    ui("plain-next", NO_CARD)
+
+if group == "held":
+    crashed("work goes on past the unanswered card, two sessions that autosave")
+    ui("work1", CARD + WORK + "app_finish\n")  # (a quit with the card still unanswered)
+    kept(held)
+    ui("work2", CARD + WORK)  # (a kill)
+    kept(held)
+    if len(list(data.glob("autosave*.sfproj"))) != 3:
+        sys.exit(f"{case}: expected the held, current and previous autosaves: {sorted(f.name for f in data.glob('*.sfproj'))}")
+    ui("work3", 'click "Restore my work##recovery"\nwait_idle 10\nexpect_value triangles == 1280\napp_finish\n')
+    kept(autosave)
+    if held.exists():
+        sys.exit(f"{case}: the held autosave is still there after Restore")
+    ui("work3-next", NO_CARD)
+
+    crashed("the held autosave, declined")
+    ui("held1", CARD + WORK)
+    kept(held)
+    ui("held2", 'click "Start fresh##recovery"\nwait 0.3\n')
+    kept(held)
+    ui("held2-next", NO_CARD + "app_finish\n")
+    kept(held)  # (no card was answered in that run: nothing is dropped)
+
+    crashed("the held autosave, declined, then a quit")
+    ui("held3", CARD + WORK)
+    newest = sha(autosave)
+    ui("held4", 'click "Start fresh##recovery"\nwait 0.3\napp_finish\n')
+    if held.exists() or sha(autosave) != newest:
+        sys.exit(f"{case}: Start fresh and a quit drop the declined autosave only: {sorted(f.name for f in data.glob('*.sfproj'))}")
+    ui("held4-next", NO_CARD)
+print("ok")
