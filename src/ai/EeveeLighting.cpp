@@ -163,16 +163,16 @@ EeveeLighting presetLighting(Look look) {
     case Look::Outdoor:
         l.worldType = "sky";
         l.worldColour = {1.0f, 1.0f, 1.0f};
-        l.worldStrength = 0.5f;
-        l.lights = {lightFrom("sun", {-0.5f, 0.8f, 0.6f}, 3.0f, 2.5f, {1.0f, 0.96f, 0.88f})};
+        l.worldStrength = 0.7f;
+        l.lights = {lightFrom("sun", {-0.5f, 0.8f, 0.6f}, 2.6f, 2.5f, {1.0f, 0.96f, 0.88f})};
         break;
     case Look::Studio:
     default:
         l.worldType = "colour";
         l.worldColour = {0.62f, 0.62f, 0.62f};
         l.worldStrength = 0.25f;
-        l.lights = {lightFrom("area", {-0.8f, 0.9f, 1.0f}, 190.0f, 1.6f, {1.0f, 0.98f, 0.95f}),
-                    lightFrom("area", {1.0f, 0.1f, 0.8f}, 55.0f, 1.6f, {0.95f, 0.97f, 1.0f}),
+        l.lights = {lightFrom("area", {-0.8f, 0.9f, 1.0f}, 155.0f, 1.6f, {1.0f, 0.98f, 0.95f}),
+                    lightFrom("area", {1.0f, 0.1f, 0.8f}, 35.0f, 1.6f, {0.95f, 0.97f, 1.0f}),
                     lightFrom("area", {0.3f, 0.8f, -1.0f}, 120.0f, 1.2f, {1.0f, 1.0f, 1.0f})};
         break;
     }

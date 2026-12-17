@@ -316,7 +316,7 @@ TEST(eevee_lighting_goes_into_the_job_file) {
     CHECK(j.find("\"exposure\": -0.5") != std::string::npos && j.find("\"view_transform\": \"standard\"") != std::string::npos);
     CHECK(j.find("\"world\": {\"type\": \"colour\"") != std::string::npos && j.find("\"kind\": \"area\"") != std::string::npos);
     CHECK(j.find("\"on\": false") != std::string::npos);
-    CHECK(j.find("\"power\": 380") != std::string::npos); // (the key light's 190, doubled by "All lights")
+    CHECK(j.find("\"power\": 310") != std::string::npos); // (the key light's 155, doubled by "All lights")
     Json parsed;
     std::string err;
     CHECK(Json::parseStrict(j, parsed, err) && parsed["lights"].items().size() == 3); // (valid JSON)

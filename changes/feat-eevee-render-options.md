@@ -8,4 +8,4 @@ testers:
   - Windows, macOS or Linux with Blender: File > Render with... > Eevee (Blender) > Lighting options. Drag Exposure, change a light's Angle, switch a light off, pick Sunset and turn Environment rotation; Hero Still after each change shows it. Reset to look returns to the look's lighting.
   - Save the project, reopen it, open the Render window: the lighting you set is still there.
 ---
-Follows the Studio/Rim/Outdoor exposure fix (fix/eevee-studio-exposure). New strings are in all 10 languages.
+Follows the Studio/Rim/Outdoor exposure fix (fix/eevee-studio-exposure). Studio is a touch calmer than that fix (key 155 W, fill 35 W: unpainted clay no longer clips, more form) and the Outdoor sky bluer. Checked in Blender 4.3.2 and 5.2: the same pictures. New strings are in all 10 languages.
