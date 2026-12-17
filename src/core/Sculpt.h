@@ -853,6 +853,7 @@ private:
     std::vector<float> smoothW_, smoothOnes_, smoothGrid_, smoothGridTmp_;
     std::vector<glm::vec3> smoothP_, smoothN_, smoothQ_, smoothD_;
     std::vector<std::vector<SmoothRun>> smoothRuns_;
+    bool smoothBand_ = false;          // smoothWorld met a groove in a band of much finer triangles in this dab (the fold limit runs only then)
     std::vector<uint8_t> smoothFold_;  // per dab point: no cell of the grid faces it (a fold's wall on a solid Part): relaxed on the mesh (smoothWorld)
     std::vector<float> weights_, influence_;
     // Contact facing (DabParams::contactFacing): each of verts_'s weight (the angle gate times the falloff along the surface
