@@ -164,7 +164,7 @@ std::string closeHolesFirst(Mesh& mesh, bool close) {
 
 void App::startQRemesh() {
     if (qremesh_ || doc_.mesh.triangleCount() == 0) return;
-    if (!unhideAllows("Quad Remesh", [this] { startQRemesh(); })) return; // #163
+    // (#163 asked before a remesh on a partly hidden Part; #244: the hidden faces now carry across, so there is nothing to ask)
     if (!levelsAllow("Quad Remesh", [this] { startQRemesh(); })) return;  // #173
     if (doc_.sculptor.strokeActive()) endStroke();
     bool allMasked = false;
@@ -466,9 +466,7 @@ void App::drawVoxelHighResConfirm() {
 
 void App::startVoxelRemesh(RemeshTrigger trigger) {
     if (voxelRemesh_) return;
-    // #163: the button asks on a partly hidden Part (Quick Remesh and Remesh after each stroke just go).
-    if (!unhideAllows("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger != RemeshTrigger::Button))
-        return;
+    // (#163 asked on a partly hidden Part; #244: hidden faces, mask and Parts carry across the remesh, so nothing is asked.)
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
     // The key and the button's own remesh go on (the levels' undo notice says so); a remesh nobody asked for after a stroke
     // asks first, and a Cancel is remembered for the Part (its note says why, once, instead of asking after every stroke).
@@ -541,7 +539,8 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     }
     job->keepMasked = !keep.empty();
     job->keepTexture = keepTexture_;
-    job->keepGroups = voxelKeepGroups_ && doc_.mesh.hasFaceGroups();
+    // Remesh after each stroke only refreshes the surface: the face groups ride along whatever Keep Face Groups says (#244).
+    job->keepGroups = (voxelKeepGroups_ || trigger == RemeshTrigger::AfterStroke) && doc_.mesh.hasFaceGroups();
     job->allowSwap = allowSwap;
     const bool texture = hasTexture(doc_.mesh) && keepTexture_;
     std::promise<bool> promise;

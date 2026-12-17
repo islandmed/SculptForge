@@ -2133,6 +2133,7 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         noteFineCreases(mesh, resolution, creases, notes);
         if (!step(0.9f)) return {};
         transferRemeshPaint(source, out);
+        transferHidden(source, out);
         if (keepGroups) transferFaceGroups(source, out);
         step(1.0f);
         return out;
@@ -2214,10 +2215,11 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (open) sealResidualHoles(out);
     if (out.triangleCount() == 0 && error) *error = "Remesh produced no surface";
     if (!step(0.9f)) return {};
-    // Mask and vertex paint follow the nearest original vertex; hidden flags and UVs don't survive a rebuild (everything
-    // becomes visible group 0), and face groups only with Keep Face Groups (the nearest original triangle's).
+    // Mask and vertex paint follow the nearest original vertex; UVs don't survive a rebuild, hidden faces follow the
+    // nearest original triangle (#244), and face groups only with Keep Face Groups (the nearest original triangle's).
     // The original's quads don't either: the new surface is all quads of its own.
     transferRemeshPaint(source, out);
+    transferHidden(source, out);
     if (keepGroups) transferFaceGroups(source, out);
     step(1.0f);
     return out;
@@ -2261,6 +2263,46 @@ std::string vertexPaintNote(const Mesh& source, const Mesh& result) {
     if (result.positions.size() >= source.positions.size()) return {};
     return "; vertex paint now sits on " + std::to_string(result.positions.size()) + " vertices (was " +
            std::to_string(source.positions.size()) + "), so paint finer than that is softened: raise the Resolution to keep it";
+}
+
+void transferHidden(const Mesh& source, Mesh& dst, const TriangleBVH* given) {
+    if (!source.hasHidden() || source.hidden.size() != source.triangleCount() || dst.triangleCount() == 0) return;
+    if (std::none_of(source.hidden.begin(), source.hidden.end(), [](uint8_t h) { return h != 0; })) return;
+    TriangleBVH own;
+    if (!given) {
+        own.build(source.positions, source.triangles);
+        given = &own;
+    }
+    if (given->empty()) return;
+    const size_t nt = dst.triangleCount();
+    const size_t nq = std::min(dst.quadPartners.size(), nt);
+    const float reach = glm::length(source.bounds().extent()) + glm::length(dst.bounds().extent());
+    std::vector<uint8_t>& hidden = dst.ensureHidden();
+    hidden.assign(nt, 0);
+    poolFor(nt, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t t = uint32_t(i);
+            const uint32_t u = t < nq ? dst.quadPartners[t] : Mesh::kNoQuad;
+            if (u < nq && u < t && dst.quadPartners[u] == t) continue; // (the partner after its leader, below)
+            const glm::uvec3 a = dst.triangles[t];
+            glm::vec3 c = dst.positions[a.x] + dst.positions[a.y] + dst.positions[a.z];
+            float n = 3.0f;
+            if (u < nt && u > t && dst.quadPartners[u] == t) { // a quad: its four corners once each
+                const glm::uvec3 q = dst.triangles[u];
+                for (int k = 0; k < 3; ++k)
+                    if (q[k] != a.x && q[k] != a.y && q[k] != a.z) {
+                        c += dst.positions[q[k]];
+                        n = 4.0f;
+                        break;
+                    }
+            }
+            SurfaceHit hit;
+            const uint8_t h = given->closestPoint(c / n, reach, hit) && source.hidden[hit.prim] ? 1 : 0;
+            hidden[t] = h;
+            if (n == 4.0f) hidden[u] = h;
+        }
+    }, 1 << 12);
+    dst.markAllDirty();
 }
 
 void transferFaceGroups(const Mesh& source, Mesh& dst) {

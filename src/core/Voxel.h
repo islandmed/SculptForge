@@ -17,6 +17,8 @@
 
 namespace sf {
 
+class TriangleBVH;
+
 struct VoxelGrid {
     glm::ivec3 dims{0};
     glm::vec3 origin{0.0f}; // world position of sample (0,0,0)
@@ -143,6 +145,12 @@ void transferFaceGroups(const Mesh& source, Mesh& dst);
 // interpolated (transferSmoothColors) when the new surface has more triangles than the old one, else from the nearest old
 // vertex, which needs no tree (a source that dense is sampled finely enough, and its tree would cost 80 bytes a triangle).
 void transferRemeshPaint(const Mesh& source, Mesh& dst);
+
+// Hidden faces onto a rebuilt surface (every remesh: Voxel, Quad, after each stroke): each polygon of `dst` (a quad pair,
+// else a triangle) is hidden when the source triangle nearest its centre is, so a Hide Outside stays hidden after a
+// remesh (#244). Nothing happens when `source` hides nothing. Safe on a worker thread (read-only on `source`). `bvh`
+// (optional): a tree over `source` the caller already has.
+void transferHidden(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
 // Whether transferRemeshPaint interpolates, for a result of `resultTriangles`.
 bool remeshInterpolatesPaint(const Mesh& source, size_t resultTriangles);
 
