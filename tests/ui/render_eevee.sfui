@@ -57,6 +57,20 @@ run_fails render_bridge backend=eevee look=rim exposure=-1
 expect_value render_bridge_exposure == -1
 click "Studio##look"
 expect_value render_bridge_exposure == 0
+# Studio clay (a look of its own) and "Use viewport lighting": the viewport's lights, exposure and rotation copy into these options.
+click "Studio clay##look"
+expect_value render_bridge_lights == 3
+expect_value render_bridge_world_rotation == 106
+expect_text Use viewport lighting
+expect_text ACES becomes Filmic
+run viewport_shading exposure=-1.5 rotation=40 tone_map=agx
+run lights add=rim
+click "Use viewport lighting"
+expect_value render_bridge_exposure == -1.5
+expect_value render_bridge_world_rotation == 40
+expect_value render_bridge_lights == 1
+shot lighting_viewport
+click "Studio##look"
 click "Lighting options"
 
 # Blender chosen in the file dialog: confirmed by the choice, its version read on a worker.

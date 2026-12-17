@@ -9025,7 +9025,7 @@ constexpr Entry kJapanese[] = {
     {"Remove light", "ライトを削除"},
     {"Reset to look", "ルックに戻す"},
     {"Softness %.1f°", "柔らかさ %.1f°"},
-    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky.", "下のライティング設定を埋める出発点です。Studio：灰色の部屋に柔らかいキー・フィル・リムライト。Rim：暗い部屋に強い逆光が2つ。Outdoor：太陽と空。"},
+    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky. Studio clay: soft softbox light with a blue rim, for a plasticine clay look.", "下のライティング設定を埋める出発点です。Studio：灰色の部屋に柔らかいキー・フィル・リムライト。Rim：暗い部屋に強い逆光が2つ。Outdoor：太陽と空。Studio clay：青いリムライトを添えた柔らかいソフトボックス光で、粘土のような質感にします。"},
     {"Switch this light on or off.", "このライトのオン／オフを切り替えます。"},
     {"These are Eevee's own lighting settings. The viewport's PBR and Lit Sphere settings are not read by this render.", "これらは Eevee 独自のライティング設定です。ビューポートの PBR や Lit Sphere の設定はこのレンダーでは使われません。"},
     {"Turn all lights", "全ライトを回転"},
@@ -9048,6 +9048,12 @@ constexpr Entry kJapanese[] = {
     {"Area", "エリア"},
     {"Sun", "太陽"},
     {"Point light", "ポイントライト"},
+    {"Use viewport lighting", "ビューポートのライティングを使う"},
+    {"Copy the viewport's lights (direction, colour, strength, shadow on or off), exposure, environment rotation and tone map into these options.", "ビューポートのライト（向き、色、強さ、影のオン／オフ）、露出、環境の回転、トーンマップをこれらの設定にコピーします。"},
+    {"ACES becomes Filmic. The viewport's HDRI, shadow strength, ambient occlusion and roughness are not read.", "ACES は Filmic になります。ビューポートの HDRI、影の強さ、アンビエントオクルージョン、粗さは使われません。"},
+    {"Studio clay", "Studio クレイ"},
+    {"This light casts a shadow of the model.", "このライトはモデルの影を落とします。"},
+    {"Light shadows", "ライトの影"},
 };
 
 } // namespace

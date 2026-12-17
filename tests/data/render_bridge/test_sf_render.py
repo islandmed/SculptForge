@@ -95,6 +95,11 @@ studio_ambient = sf.world_for("studio")[0][0] * sf.world_for("studio")[1]
 check(studio_key <= 250.0, "Studio key light stays at its calibrated level (not over-exposed)")
 check(studio_ambient <= 0.2, "Studio ambient stays low enough for shadows to exist")
 check(sf.preset_lights("outdoor", 1.0)[0][2] <= 3.2, "the sun stays at its calibrated level")
+check("studio_clay" in sf.PRESETS and len(sf.preset_lights("studio_clay", 1.0)) == 3, "studio clay is a look: key, fill and a blue rim")
+check(max(l[2] for l in sf.preset_lights("studio_clay", 1.0)) <= 360.0, "studio clay stays at its calibrated level")
+check(sf.validate_job(dict(good(), lights=[dict(kind="area", on=True, azimuth=0, elevation=0, distance=4, power=10, size=1, colour=[1, 1, 1], shadow=False)]))["lights"][0]["shadow"] is False
+      and sf.validate_job(dict(good(), lights=[dict(kind="area", on=True, azimuth=0, elevation=0, distance=4, power=10, size=1, colour=[1, 1, 1])]))["lights"][0]["shadow"] is True,
+      "a light's shadow switch (on when not given)")
 
 # --- the Eevee settings of a job (0.16.16): all optional; the job's own lights replace the look's ---
 check("lights" not in job and "world" not in job and "exposure" not in job, "a job without them keeps the look's lighting")

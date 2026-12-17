@@ -7814,7 +7814,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Remove light", "移除光源"},
     {"Reset to look", "重置为外观"},
     {"Softness %.1f°", "柔和度 %.1f°"},
-    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky.", "用于填充下方光照选项的预设起点。Studio：灰色房间中的柔和主光、补光和轮廓光。Rim：暗房间配两盏强背光。Outdoor：太阳与天空。"},
+    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky. Studio clay: soft softbox light with a blue rim, for a plasticine clay look.", "用于填充下方光照选项的预设起点。Studio：灰色房间中的柔和主光、补光和轮廓光。Rim：暗房间配两盏强背光。Outdoor：太阳与天空。Studio clay：柔和的柔光箱光线配蓝色轮廓光，呈现粘土质感。"},
     {"Switch this light on or off.", "开启或关闭此光源。"},
     {"These are Eevee's own lighting settings. The viewport's PBR and Lit Sphere settings are not read by this render.", "这些是 Eevee 专属的光照设置。此渲染不会读取视口的 PBR 和 Lit Sphere 设置。"},
     {"Turn all lights", "旋转全部光源"},
@@ -7837,6 +7837,12 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Area", "面光"},
     {"Sun", "太阳光"},
     {"Point light", "点光源"},
+    {"Use viewport lighting", "使用视口光照"},
+    {"Copy the viewport's lights (direction, colour, strength, shadow on or off), exposure, environment rotation and tone map into these options.", "将视口的光线（方向、颜色、强度、阴影开关）、曝光、环境旋转和色调映射复制到这些选项中。"},
+    {"ACES becomes Filmic. The viewport's HDRI, shadow strength, ambient occlusion and roughness are not read.", "ACES 会变为 Filmic。视口的 HDRI、阴影强度、环境光遮蔽和粗糙度不会被读取。"},
+    {"Studio clay", "Studio 粘土"},
+    {"This light casts a shadow of the model.", "此光源会投射模型的阴影。"},
+    {"Light shadows", "光源阴影"},
 };
 
 } // namespace

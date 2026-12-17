@@ -9008,7 +9008,7 @@ constexpr Entry kRussian[] = {
     {"Remove light", "Удалить свет"},
     {"Reset to look", "Сбросить к стилю"},
     {"Softness %.1f°", "Мягкость %.1f°"},
-    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky.", "Готовые основы, заполняющие настройки света ниже. Studio: мягкий основной, заполняющий и контровой свет в серой комнате. Rim: тёмная комната с двумя сильными задними источниками. Outdoor: солнце и небо."},
+    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky. Studio clay: soft softbox light with a blue rim, for a plasticine clay look.", "Готовые основы, заполняющие настройки света ниже. Studio: мягкий основной, заполняющий и контровой свет в серой комнате. Rim: тёмная комната с двумя сильными задними источниками. Outdoor: солнце и небо. Studio clay: мягкий свет софтбоксов с синей контровой подсветкой, для вида пластилина."},
     {"Switch this light on or off.", "Включить или выключить этот свет."},
     {"These are Eevee's own lighting settings. The viewport's PBR and Lit Sphere settings are not read by this render.", "Это собственные настройки освещения Eevee. Настройки PBR и Lit Sphere окна просмотра в этом рендере не используются."},
     {"Turn all lights", "Повернуть весь свет"},
@@ -9031,6 +9031,12 @@ constexpr Entry kRussian[] = {
     {"Area", "Панель"},
     {"Sun", "Солнце"},
     {"Point light", "Точечный свет"},
+    {"Use viewport lighting", "Взять свет из окна просмотра"},
+    {"Copy the viewport's lights (direction, colour, strength, shadow on or off), exposure, environment rotation and tone map into these options.", "Копирует в эти настройки источники света окна просмотра (направление, цвет, силу, тени вкл. или выкл.), экспозицию, поворот окружения и тональную компрессию."},
+    {"ACES becomes Filmic. The viewport's HDRI, shadow strength, ambient occlusion and roughness are not read.", "ACES становится Filmic. HDRI, сила теней, Ambient occlusion и шероховатость окна просмотра не используются."},
+    {"Studio clay", "Studio глина"},
+    {"This light casts a shadow of the model.", "Этот свет отбрасывает тень от модели."},
+    {"Light shadows", "Тень света"},
 };
 
 } // namespace

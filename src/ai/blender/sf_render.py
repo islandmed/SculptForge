@@ -15,7 +15,7 @@ import os
 import sys
 
 EXIT_OK, EXIT_PYTHON, EXIT_NO_ENGINE, EXIT_RENDER, EXIT_BAD_JOB, EXIT_IMPORT = 0, 2, 3, 4, 5, 6
-PRESETS = ("studio", "rim", "outdoor")
+PRESETS = ("studio", "rim", "outdoor", "studio_clay")
 LIGHT_KINDS = ("area", "sun", "point")
 WORLD_TYPES = ("colour", "sky", "sunset", "overcast", "softboxes")  # built from nodes: no image files are ever read
 VIEW_TRANSFORMS = ("standard", "filmic", "agx")
@@ -111,7 +111,8 @@ def validate_job(data):
                 "kind": l["kind"], "on": l["on"],
                 "azimuth": _number(l, "azimuth", -360.0, 360.0), "elevation": _number(l, "elevation", -90.0, 90.0),
                 "distance": _number(l, "distance", 0.5, 50.0), "power": _number(l, "power", 0.0, 1e6),
-                "size": _number(l, "size", 0.0, 100.0), "colour": _vector(l, "colour", 3, 0.0, 1.0)})
+                "size": _number(l, "size", 0.0, 100.0), "colour": _vector(l, "colour", 3, 0.0, 1.0),
+                "shadow": l.get("shadow", True) is True})
     return job
 
 
@@ -139,6 +140,10 @@ def preset_lights(preset, radius):
                 ("AREA", (0.0, 0.1, 1.0), 45.0, 2.0, (1.0, 1.0, 1.0))]
     if preset == "outdoor":
         return [("SUN", (-0.5, 0.8, 0.6), 2.6, 0.0, (1.0, 0.96, 0.88))]
+    if preset == "studio_clay":  # (the app sends these as explicit lights, with its softboxes world and the key's shadow only)
+        return [("AREA", light_direction(-35.0, 30.0), 72.0, 1.6, (1.0, 0.96, 0.90)),
+                ("AREA", light_direction(55.0, -5.0), 9.6, 1.6, (0.75, 0.84, 1.0)),
+                ("AREA", light_direction(145.0, 35.0), 345.6, 1.2, (0.10, 0.50, 1.0))]
     return [("AREA", (-0.8, 0.9, 1.0), 155.0, 1.6, (1.0, 0.98, 0.95)),
             ("AREA", (1.0, 0.1, 0.8), 35.0, 1.6, (0.95, 0.97, 1.0)),
             ("AREA", (0.3, 0.8, -1.0), 120.0, 1.2, (1.0, 1.0, 1.0))]
@@ -153,13 +158,14 @@ def light_direction(azimuth, elevation):
 
 def lights_for(job):
     """The lights to build: the job's own list (switched-off ones left out), else its look's. As
-    (kind, direction, energy (W per radius squared; the sun's strength), size factor (the sun: degrees), colour, distance in radii)."""
+    (kind, direction, energy (W per radius squared; the sun's strength), size factor (the sun: degrees), colour, distance in radii,
+    casts a shadow)."""
     if "lights" not in job:
-        return [(k, d, e, sz, c, 4.0) for k, d, e, sz, c in preset_lights(job["preset"], 1.0)]
+        return [(k, d, e, sz, c, 4.0, True) for k, d, e, sz, c in preset_lights(job["preset"], 1.0)]
     out = []
     for l in job["lights"]:
         if l["on"]:
-            out.append((l["kind"].upper(), light_direction(l["azimuth"], l["elevation"]), l["power"], l["size"], tuple(l["colour"]), l["distance"]))
+            out.append((l["kind"].upper(), light_direction(l["azimuth"], l["elevation"]), l["power"], l["size"], tuple(l["colour"]), l["distance"], l["shadow"]))
     return out
 
 
@@ -169,6 +175,8 @@ def world_for(preset):
         return (0.01, 0.01, 0.012), 1.0, False
     if preset == "outdoor":
         return (0.5, 0.6, 0.8), 0.7, True
+    if preset == "studio_clay":
+        return (0.62, 0.62, 0.62), 0.5, False
     return (0.62, 0.62, 0.62), 0.25, False
 
 
@@ -420,9 +428,10 @@ def main(folder):
     # The lights turn with the camera (a rig placed in the camera's frame), as the app's studio light does.
     rig = bpy.data.objects.new("SculptForgeRig", None)
     scene.collection.objects.link(rig)
-    for kind, source, energy, size, colour, distance in lights_for(job):
+    for kind, source, energy, size, colour, distance, shadow in lights_for(job):
         data = bpy.data.lights.new("SculptForgeLight", kind)
         data.color = colour
+        data.use_shadow = shadow
         if kind == "SUN":
             data.energy = energy
             data.angle = math.radians(size if size > 0.0 else 2.5)

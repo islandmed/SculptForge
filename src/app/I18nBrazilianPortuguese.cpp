@@ -5488,7 +5488,7 @@ constexpr Entry kPortuguese[] = {
     {"Remove light", "Remover luz"},
     {"Reset to look", "Restaurar visual"},
     {"Softness %.1f°", "Suavidade %.1f°"},
-    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky.", "Pontos de partida que preenchem as opções de iluminação abaixo. Studio: luz principal, de preenchimento e de contorno suaves em uma sala cinza. Rim: uma sala escura com duas luzes traseiras fortes. Outdoor: sol e céu."},
+    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky. Studio clay: soft softbox light with a blue rim, for a plasticine clay look.", "Pontos de partida que preenchem as opções de iluminação abaixo. Studio: luz principal, de preenchimento e de contorno suaves em uma sala cinza. Rim: uma sala escura com duas luzes traseiras fortes. Outdoor: sol e céu. Studio clay: luz suave de softbox com contorno azul, para um visual de massinha de modelar."},
     {"Switch this light on or off.", "Liga ou desliga esta luz."},
     {"These are Eevee's own lighting settings. The viewport's PBR and Lit Sphere settings are not read by this render.", "Estas são as configurações de iluminação próprias do Eevee. As configurações de PBR e Lit Sphere da viewport não são lidas por esta renderização."},
     {"Turn all lights", "Girar todas as luzes"},
@@ -5511,6 +5511,12 @@ constexpr Entry kPortuguese[] = {
     {"Area", "Área"},
     {"Sun", "Sol"},
     {"Point light", "Luz pontual"},
+    {"Use viewport lighting", "Usar a iluminação da viewport"},
+    {"Copy the viewport's lights (direction, colour, strength, shadow on or off), exposure, environment rotation and tone map into these options.", "Copia para estas opções as luzes da viewport (direção, cor, intensidade, sombra ligada ou desligada), a exposição, a rotação do ambiente e o mapeamento de tom."},
+    {"ACES becomes Filmic. The viewport's HDRI, shadow strength, ambient occlusion and roughness are not read.", "ACES vira Filmic. O HDRI, a intensidade da sombra, a oclusão ambiental e a rugosidade da viewport não são lidos."},
+    {"Studio clay", "Studio argila"},
+    {"This light casts a shadow of the model.", "Esta luz projeta uma sombra do modelo."},
+    {"Light shadows", "Sombra da luz"},
 };
 
 } // namespace

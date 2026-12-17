@@ -8,7 +8,7 @@
 // in Preferences > Render bridge. Nothing runs until a helper is set up: a found usdrecord is only offered, and a
 // helper whose file changed since it was confirmed asks again. A studio policy can turn it all off.
 // The same window offers Eevee through the artist's own Blender (ai/RenderBlender.h; opt-in, confirmed once, SHA-pinned):
-// a hero still, or a turntable of frames that plays here as a loop, in one of three looks (studio, rim, outdoor).
+// a hero still, or a turntable of frames that plays here as a loop, in one of four looks (studio, rim, outdoor, studio clay).
 #include "app/App.h"
 #include "app/NativeDialog.h"
 #include "app/OpenUrl.h"
@@ -188,7 +188,19 @@ bool combo(const char* id, const char* current, const std::vector<std::pair<std:
     return changed;
 }
 
-bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
+// The viewport's lighting as plain numbers for lightingFromViewport: its added lights, else the Lit Sphere / studio light.
+bl::ViewportLighting viewportLightingOf(const RenderSettings& s) {
+    bl::ViewportLighting v;
+    for (const ViewLight& x : s.lights) v.lights.push_back({x.yaw, x.pitch, x.color, x.intensity, x.shadows});
+    v.balance = viewLightsBalance(s.lights);
+    v.mainYaw = s.lightYaw, v.mainPitch = s.lightPitch, v.mainIntensity = s.lightIntensity;
+    v.exposure = s.exposure;
+    v.toneMap = toneMapId(s.toneMap);
+    v.environmentRotation = s.environmentRotation;
+    return v;
+}
+
+bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSettings& viewport) {
     bool changed = false;
     if (!ImGui::CollapsingHeader(tr("Lighting options"))) return false;
     ImGui::PushID("eevee_lighting");
@@ -298,6 +310,8 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
             changed |= colourEdit("##colour", x.colour);
             ImGui::SameLine();
             ImGui::TextUnformatted(tr("Light colour"));
+            changed |= ImGui::Checkbox(tr("Shadows##light"), &x.shadow);
+            ui::HelpText("Light shadows", nullptr, "This light casts a shadow of the model.", path);
             ImGui::SameLine();
             if (ImGui::Button(tr("Remove light"))) removeAt = int(i);
             ui::HelpText("Remove light", nullptr, "Delete this light from the list.", path);
@@ -310,6 +324,19 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
         changed = true;
     }
     ImGui::EndChild();
+    if (ImGui::Button(tr("Use viewport lighting"), ImVec2(-1, 0))) {
+        const std::string look = l.look;
+        l = bl::lightingFromViewport(viewportLightingOf(viewport), l);
+        l.look = look;
+        changed = true;
+    }
+    ui::HelpText("Use viewport lighting", nullptr,
+                 "Copy the viewport's lights (direction, colour, strength, shadow on or off), exposure, environment rotation and tone map "
+                 "into these options.",
+                 path);
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("%s", tr("ACES becomes Filmic. The viewport's HDRI, shadow strength, ambient occlusion and roughness are not read."));
+    ImGui::PopTextWrapPos();
     ImGui::BeginDisabled(l.lights.size() >= size_t(bl::kMaxEeveeLights));
     if (ImGui::Button(tr("Add light"), ImVec2(ImGui::GetContentRegionAvail().x * 0.5f - 2.0f, 0))) {
         bl::EeveeLight x;
@@ -357,10 +384,10 @@ void App::registerRenderBridgeUi() {
                    "background; the still shows in the Render window, is kept in the Renders folder and opens in the "
                    "image editor when that is on. backend=eevee renders with the Blender set up in Preferences > Render "
                    "bridge instead: mode=still (a hero still) or mode=turntable (frames, kept in a folder in the Renders "
-                   "folder), in the look studio, rim or outdoor. A studio policy can turn this off.",
+                   "folder), in the look studio, rim, outdoor or studio_clay. A studio policy can turn this off.",
                    withEevee({{"renderer", T::String, "A renderer the helper lists. Default: the one chosen in the Render window.", false},
                     {"backend", T::String, "hydra (a render helper's renderers, default) or eevee (Blender).", false},
-                    {"look", T::String, "Eevee lighting: studio, rim or outdoor.", false},
+                    {"look", T::String, "Eevee lighting: studio, rim, outdoor or studio_clay.", false},
                     {"mode", T::String, "Eevee: still (default) or turntable.", false},
                     {"frames", T::Number, "Eevee turntable frames (2-120). Default 36.", false},
                     {"width", T::Number, "Width in pixels (16-16384).", false},
@@ -376,7 +403,7 @@ void App::registerRenderBridgeUi() {
                        }
                        if (a.count("look")) {
                            bl::Look look;
-                           if (!bl::parseLook(argString(a, "look"), look)) return {false, "look must be studio, rim or outdoor"};
+                           if (!bl::parseLook(argString(a, "look"), look)) return {false, "look must be studio, rim, outdoor or studio_clay"};
                            ui.settings.look = bl::lookId(look);
                        }
                        {   // The Eevee lighting keys go into the project's lighting (the Render window shows them).
@@ -1144,8 +1171,8 @@ void App::drawRenderBridgeOverlay() {
             bl::EeveeLighting light = bl::documentLighting(doc_, ui.settings.look);
             bool lightChanged = false;
             ImGui::TextUnformatted(tr("Look"));
-            for (const bl::Look l : {bl::Look::Studio, bl::Look::Rim, bl::Look::Outdoor}) {
-                ImGui::SameLine();
+            for (const bl::Look l : {bl::Look::Studio, bl::Look::Rim, bl::Look::Outdoor, bl::Look::StudioClay}) {
+                if (l != bl::Look::StudioClay) ImGui::SameLine();
                 const std::string label = std::string(tr(bl::lookLabel(l))) + "##look";
                 if (ImGui::RadioButton(label.c_str(), light.look == bl::lookId(l))) {
                     light = bl::presetLighting(l);
@@ -1154,9 +1181,9 @@ void App::drawRenderBridgeOverlay() {
             }
             ui::HelpText("Look", nullptr,
                          "Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: "
-                         "a dark room with two strong back lights. Outdoor: sun and sky.",
+                         "a dark room with two strong back lights. Outdoor: sun and sky. Studio clay: soft softbox light with a blue rim, for a plasticine clay look.",
                          kPath);
-            lightChanged |= drawLightingOptions(light, kPath);
+            lightChanged |= drawLightingOptions(light, kPath, renderSettings_);
             if (lightChanged) {
                 bl::storeDocumentLighting(doc_, light);
                 if (ui.settings.look != light.look) {

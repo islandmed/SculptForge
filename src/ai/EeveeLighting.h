@@ -36,10 +36,11 @@ struct EeveeLight {
     float power = 100.0f;      // area / point: watts for a model of radius 1 (scaled with the model); sun: its strength
     float size = 1.0f;         // area / point: in model radii; sun: its angular size in degrees
     glm::vec3 colour{1.0f};
+    bool shadow = true;        // the light casts a shadow
 };
 
 struct EeveeLighting {
-    std::string look = "studio";        // the preset these values started from (studio | rim | outdoor)
+    std::string look = "studio";        // the preset these values started from (studio | rim | outdoor | studio_clay)
     float exposure = 0.0f;              // EV
     std::string viewTransform = "standard"; // standard | filmic | agx
     std::string worldType = "colour";   // colour | sky | sunset | overcast | softboxes (built from nodes: no image files)
@@ -59,9 +60,31 @@ const char* const* eeveeViewTransforms(int& count);
 const char* eeveeViewTransformLabel(const std::string& id);
 const char* eeveeKindLabel(const std::string& kind);
 
-// The starting points: Studio, Rim, Outdoor (calibrated on a mid-grey and a skin-tone Part; sf_render.py header).
+// The starting points: Studio, Rim, Outdoor, Studio clay (calibrated on a mid-grey and a skin-tone Part; sf_render.py header).
 EeveeLighting presetLighting(Look look);
 EeveeLighting presetLighting(const std::string& lookId); // an unknown id gives Studio
+
+// What the viewport's lighting holds, as plain numbers (the app fills it from its RenderSettings): the added view lights
+// (directions in the camera's frame, as the Eevee lights have them), or the Lit Sphere / studio light when none is added.
+struct ViewportLight {
+    float yaw = 0.0f, pitch = 0.0f; // degrees, + to the right / up
+    glm::vec3 colour{1.0f};         // linear
+    float intensity = 1.0f;         // 0..3
+    bool shadows = false;
+};
+struct ViewportLighting {
+    std::vector<ViewportLight> lights;
+    float mainYaw = 0.0f, mainPitch = 0.0f, mainIntensity = 1.0f; // used when `lights` is empty
+    float balance = 1.0f;                // viewLightsBalance(lights): the factor the viewport scales the lights by
+    float exposure = 0.0f;               // stops
+    std::string toneMap = "aces";        // aces | agx | reinhard | none
+    float environmentRotation = 0.0f;    // degrees
+};
+// The Eevee options a viewport setup stands for. Lights, exposure and rotation copy over (a light's watts are 160 x its
+// intensity); the tone map goes to the nearest view transform Blender has (ACES -> Filmic, AgX -> AgX, else Standard). The
+// world (its environment choice and strength) is `current`'s; what has no Eevee counterpart (an HDRI file, shadow strength
+// and softness, ambient occlusion, roughness, cavity) is not read.
+EeveeLighting lightingFromViewport(const ViewportLighting& v, const EeveeLighting& current);
 
 // Every value into its range; unknown names back to the defaults; at most kMaxEeveeLights lights.
 void clampLighting(EeveeLighting& l);

@@ -17,6 +17,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -254,6 +255,49 @@ TEST(eevee_lighting_presets_are_calibrated_and_clamped) {
     CHECK(wild.exposure == 10.0f && wild.viewTransform == "standard" && wild.worldType == "colour");
     CHECK(wild.lights.size() == size_t(bl::kMaxEeveeLights) && wild.lights[0].kind == "area" && wild.lights[0].power == 0.0f &&
           wild.lights[0].elevation == 90.0f);
+}
+
+TEST(eevee_studio_clay_and_the_viewport_lighting_copy) {
+    // Studio clay: a member's viewport setup (key 0.45, blue rim 2.16, pale fill 0.06, rotation 106, ACES) on our own softboxes.
+    const bl::EeveeLighting clay = bl::presetLighting(bl::Look::StudioClay);
+    CHECK(clay.look == "studio_clay" && bl::presetLighting("studio_clay") == clay && std::string(bl::lookLabel(bl::Look::StudioClay)) == "Studio clay");
+    CHECK(clay.lights.size() == 3 && clay.worldType == "softboxes" && clay.worldRotation == 106.0f && clay.viewTransform == "filmic");
+    CHECK(clay.lights[0].shadow && !clay.lights[1].shadow && !clay.lights[2].shadow); // only the key casts a shadow
+    CHECK(std::fabs(clay.lights[0].power - 72.0f) < 0.1f && std::fabs(clay.lights[2].power - 345.6f) < 0.1f);
+    CHECK(clay.lights[2].colour.z > clay.lights[2].colour.x * 5.0f); // the rim is blue
+    bl::Look parsed;
+    CHECK(bl::parseLook("studio_clay", parsed) && parsed == bl::Look::StudioClay);
+    CHECK(bl::lightingJobFields(clay).find("\"shadow\": false") != std::string::npos);
+
+    // Use viewport lighting: lights, exposure, rotation and tone map copy; the world stays the current one.
+    bl::ViewportLighting v;
+    v.lights = {{200.0f, 40.0f, {1.0f, 0.5f, 0.25f}, 1.5f, true}, {-60.0f, -10.0f, {0.2f, 0.4f, 1.0f}, 0.5f, false}};
+    v.exposure = -1.5f;
+    v.toneMap = "aces";
+    v.environmentRotation = 470.0f;
+    bl::EeveeLighting cur = bl::presetLighting(bl::Look::Outdoor);
+    const bl::EeveeLighting got = bl::lightingFromViewport(v, cur);
+    CHECK(got.lights.size() == 2 && got.exposure == -1.5f && got.viewTransform == "filmic" && got.worldType == cur.worldType &&
+          got.worldStrength == cur.worldStrength && got.look == "outdoor");
+    CHECK(std::fabs(got.worldRotation - 110.0f) < 0.01f);                        // 470 turned into -180..180
+    CHECK(std::fabs(got.lights[0].azimuth - (-160.0f)) < 0.01f && got.lights[0].elevation == 40.0f && got.lights[0].shadow &&
+          !got.lights[1].shadow && got.lights[0].kind == "area");
+    CHECK(std::fabs(got.lights[0].power - 240.0f) < 0.1f && std::fabs(got.lights[1].power - 80.0f) < 0.1f); // 160 W per intensity
+    CHECK(got.lights[0].colour == glm::vec3(1.0f, 0.5f, 0.25f));
+    v.toneMap = "agx";
+    CHECK(bl::lightingFromViewport(v, cur).viewTransform == "agx");
+    v.toneMap = "reinhard";
+    CHECK(bl::lightingFromViewport(v, cur).viewTransform == "standard");
+    v.balance = 0.5f;
+    CHECK(std::fabs(bl::lightingFromViewport(v, cur).lights[0].power - 120.0f) < 0.1f); // the viewport's own balance carries over
+    // With no added light the viewport's own (Lit Sphere / studio) light is the key.
+    bl::ViewportLighting plain;
+    plain.mainYaw = -30.0f, plain.mainPitch = 20.0f, plain.mainIntensity = 1.0f;
+    const bl::EeveeLighting one = bl::lightingFromViewport(plain, cur);
+    CHECK(one.lights.size() == 1 && one.lights[0].azimuth == -30.0f && one.lights[0].shadow && std::fabs(one.lights[0].power - 160.0f) < 0.1f);
+    // A light's shadow switch survives the project and the job file.
+    bl::EeveeLighting l = clay;
+    CHECK(!bl::lightingFromJson(bl::lightingToJson(l), bl::presetLighting(bl::Look::Studio)).lights[1].shadow);
 }
 
 TEST(eevee_lighting_round_trips_through_the_project) {
@@ -510,7 +554,7 @@ TEST(render_blender_renders_through_blender) {
     std::string err;
 
     // A hero still, in each look.
-    for (bl::Look look : {bl::Look::Studio, bl::Look::Rim, bl::Look::Outdoor}) {
+    for (bl::Look look : {bl::Look::Studio, bl::Look::Rim, bl::Look::Outdoor, bl::Look::StudioClay}) {
         bl::Request r = smallRequest(80);
         r.look = look;
         bl::Job job;

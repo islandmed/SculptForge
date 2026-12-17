@@ -8155,7 +8155,7 @@ constexpr Entry kKorean[] = {
     {"Remove light", "조명 제거"},
     {"Reset to look", "스타일로 초기화"},
     {"Softness %.1f°", "부드러움 %.1f°"},
-    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky.", "아래 조명 옵션을 채워 주는 기본 구성입니다. Studio: 회색 방의 부드러운 주 조명, 보조 조명, 윤곽 조명. Rim: 강한 역광 두 개가 있는 어두운 방. Outdoor: 태양과 하늘."},
+    {"Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: a dark room with two strong back lights. Outdoor: sun and sky. Studio clay: soft softbox light with a blue rim, for a plasticine clay look.", "아래 조명 옵션을 채워 주는 기본 구성입니다. Studio: 회색 방의 부드러운 주 조명, 보조 조명, 윤곽 조명. Rim: 강한 역광 두 개가 있는 어두운 방. Outdoor: 태양과 하늘. Studio clay: 파란 윤곽 조명이 있는 부드러운 소프트박스 조명으로, 점토 같은 느낌을 냅니다."},
     {"Switch this light on or off.", "이 조명을 켜거나 끕니다."},
     {"These are Eevee's own lighting settings. The viewport's PBR and Lit Sphere settings are not read by this render.", "Eevee 자체 조명 설정입니다. 뷰포트의 PBR 및 Lit Sphere 설정은 이 렌더링에 반영되지 않습니다."},
     {"Turn all lights", "모든 조명 회전"},
@@ -8178,6 +8178,12 @@ constexpr Entry kKorean[] = {
     {"Area", "영역"},
     {"Sun", "태양"},
     {"Point light", "점광원"},
+    {"Use viewport lighting", "뷰포트 조명 사용"},
+    {"Copy the viewport's lights (direction, colour, strength, shadow on or off), exposure, environment rotation and tone map into these options.", "뷰포트의 조명(방향, 색상, 세기, 그림자 켜기/끄기), 노출, 환경 회전, 톤 맵을 이 옵션으로 복사합니다."},
+    {"ACES becomes Filmic. The viewport's HDRI, shadow strength, ambient occlusion and roughness are not read.", "ACES는 Filmic이 됩니다. 뷰포트의 HDRI, 그림자 강도, 앰비언트 오클루전, 거칠기는 반영되지 않습니다."},
+    {"Studio clay", "Studio 점토"},
+    {"This light casts a shadow of the model.", "이 조명은 모델의 그림자를 드리웁니다."},
+    {"Light shadows", "조명 그림자"},
 };
 
 } // namespace

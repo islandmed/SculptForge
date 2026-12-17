@@ -503,7 +503,7 @@ Settings Settings::load(const std::string& path) {
     str("backend", s.backend);
     if (s.backend != "hydra" && s.backend != "eevee") s.backend = "hydra";
     str("look", s.look);
-    if (s.look != "studio" && s.look != "rim" && s.look != "outdoor") s.look = "studio";
+    if (blender::Look ignored; !blender::parseLook(s.look, ignored)) s.look = "studio";
     s.frames = std::clamp(int(j["frames"].asNumber(s.frames)), 2, 120);
     return s;
 }
@@ -798,7 +798,7 @@ void registerCommands(CommandRegistry& registry, std::function<Settings()> setti
          "Render bridge instead (a hero still, or a turntable of frames in the folder `path`).",
          withEevee({{"path", T::String, "Output image (.png or .exr); for an Eevee turntable, the folder for the frames.", true},
           {"backend", T::String, "hydra (default) or eevee (Blender).", false},
-          {"look", T::String, "Eevee lighting: studio, rim or outdoor (the starting values of the lighting keys below).", false},
+          {"look", T::String, "Eevee lighting: studio, rim, outdoor or studio_clay (the starting values of the lighting keys below).", false},
           {"mode", T::String, "Eevee: still (default) or turntable.", false},
           {"frames", T::Number, "Eevee turntable frames (2-120). Default 36.", false},
           {"renderer", T::String, "A renderer the helper lists (render_bridge_renderers). Default: the helper's.", false},

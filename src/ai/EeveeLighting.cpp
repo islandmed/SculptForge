@@ -76,6 +76,7 @@ EeveeLight lightFromJson(const Json& j, const EeveeLight& base) {
     l.power = float(j["power"].asNumber(l.power));
     l.size = float(j["size"].asNumber(l.size));
     l.colour = vec3From(j["colour"], l.colour);
+    l.shadow = j["shadow"].asBool(l.shadow);
     return l;
 }
 
@@ -89,6 +90,7 @@ Json lightToJson(const EeveeLight& l) {
     j.set("power", double(l.power));
     j.set("size", double(l.size));
     j.set("colour", vec3ToJson(l.colour));
+    j.set("shadow", l.shadow);
     return j;
 }
 
@@ -145,6 +147,35 @@ bool EeveeLighting::operator==(const EeveeLighting& o) const {
     return lightingToJson(*this).dump() == lightingToJson(o).dump();
 }
 
+namespace {
+constexpr float kWattsPerViewIntensity = 160.0f; // a view light at intensity 1 is about Studio's key
+float wrapDegrees(float d) {
+    d = std::fmod(d, 360.0f);
+    return d > 180.0f ? d - 360.0f : d < -180.0f ? d + 360.0f : d;
+}
+} // namespace
+
+EeveeLighting lightingFromViewport(const ViewportLighting& v, const EeveeLighting& current) {
+    EeveeLighting l = current;
+    l.exposure = v.exposure;
+    l.viewTransform = v.toneMap == "aces" ? "filmic" : v.toneMap == "agx" ? "agx" : "standard";
+    l.worldRotation = wrapDegrees(v.environmentRotation);
+    l.lightStrength = 1.0f;
+    l.lightAngle = 0.0f;
+    l.lights.clear();
+    auto add = [&](float yaw, float pitch, glm::vec3 colour, float intensity, bool shadows) {
+        EeveeLight x = lightFrom("area", {0, 0, 1}, intensity * v.balance * kWattsPerViewIntensity, 1.6f, colour);
+        x.azimuth = wrapDegrees(yaw);
+        x.elevation = pitch;
+        x.shadow = shadows;
+        l.lights.push_back(x);
+    };
+    for (const ViewportLight& x : v.lights) add(x.yaw, x.pitch, x.colour, x.intensity, x.shadows);
+    if (v.lights.empty()) add(v.mainYaw, v.mainPitch, glm::vec3(1.0f), v.mainIntensity, true);
+    clampLighting(l);
+    return l;
+}
+
 EeveeLighting presetLighting(Look look) {
     // Calibrated in Blender on a mid-grey (sRGB 128), a skin-tone and a dark Part: a mid-grey reads mid-grey under Studio,
     // the lit side is clearly brighter than the shadow side, nothing is blown out. Keep in step with sf_render.py's
@@ -166,6 +197,22 @@ EeveeLighting presetLighting(Look look) {
         l.worldStrength = 0.7f;
         l.lights = {lightFrom("sun", {-0.5f, 0.8f, 0.6f}, 2.6f, 2.5f, {1.0f, 0.96f, 0.88f})};
         break;
+    case Look::StudioClay: {
+        // A member's viewport setup (a studio HDRI, key 0.45 / blue rim 2.16 / pale-blue fill 0.06, rotation 106, ACES) on our
+        // own softbox environment: soft, low-contrast light with a blue edge, a plasticine look.
+        ViewportLighting v;
+        v.lights = {{-35.0f, 30.0f, {1.0f, 0.96f, 0.90f}, 0.45f, true},
+                    {55.0f, -5.0f, {0.75f, 0.84f, 1.0f}, 0.06f, false},
+                    {145.0f, 35.0f, {0.10f, 0.50f, 1.0f}, 2.16f, false}};
+        v.toneMap = "aces";
+        v.environmentRotation = 106.0f;
+        l.worldType = "softboxes";
+        l.worldColour = {1.0f, 1.0f, 1.0f};
+        l.worldStrength = 0.5f;
+        l = lightingFromViewport(v, l);
+        l.look = lookId(look);
+        return l;
+    }
     case Look::Studio:
     default:
         l.worldType = "colour";
@@ -186,7 +233,7 @@ EeveeLighting presetLighting(const std::string& id) {
 }
 
 void clampLighting(EeveeLighting& l) {
-    if (l.look != "studio" && l.look != "rim" && l.look != "outdoor") l.look = "studio";
+    if (Look ignored; !parseLook(l.look, ignored)) l.look = "studio";
     if (!isViewTransform(l.viewTransform)) l.viewTransform = "standard";
     if (!isWorldType(l.worldType)) l.worldType = "colour";
     l.exposure = clampf(l.exposure, -10.0f, 10.0f);
@@ -279,7 +326,7 @@ std::vector<ParamSpec> eeveeParams() {
         {"hdri_rotation", T::Number, "Eevee environment rotation in degrees (sunset and softboxes have a bright side).", false},
         {"lights", T::String,
          "Eevee lights as a JSON array (at most 8, replaces the project's): [{\"kind\":\"area|sun|point\",\"on\":true,"
-         "\"azimuth\":-40,\"elevation\":35,\"distance\":4,\"power\":190,\"size\":1.6,\"colour\":[1,1,1]}]. Azimuth 0 is in front "
+         "\"azimuth\":-40,\"elevation\":35,\"distance\":4,\"power\":190,\"size\":1.6,\"colour\":[1,1,1],\"shadow\":true}]. Azimuth 0 is in front "
          "of the model, + to the right; power is watts for a model of radius 1 (the sun: strength); size is in model radii "
          "(the sun: degrees).",
          false}};
@@ -288,7 +335,7 @@ std::vector<ParamSpec> eeveeParams() {
 std::string applyEeveeArgs(EeveeLighting& l, const Args& a) {
     if (a.count("look")) {
         Look look;
-        if (!parseLook(argString(a, "look"), look)) return "look must be studio, rim or outdoor";
+        if (!parseLook(argString(a, "look"), look)) return "look must be studio, rim, outdoor or studio_clay";
         l = presetLighting(look);
     }
     if (a.count("exposure")) l.exposure = float(argNumber(a, "exposure", 0.0));
@@ -338,7 +385,7 @@ std::string lightingJobFields(const EeveeLighting& in) {
         s += std::string(i ? ",\n    " : "\n    ") + "{\"kind\": \"" + x.kind + "\", \"on\": " + (x.on ? "true" : "false") +
              ", \"azimuth\": " + num(az) + ", \"elevation\": " + num(x.elevation) + ", \"distance\": " + num(x.distance) +
              ", \"power\": " + num(std::min(double(x.power) * l.lightStrength, 1e6)) + ", \"size\": " + num(x.size) +
-             ", \"colour\": " + vec3Json(x.colour) + "}";
+             ", \"colour\": " + vec3Json(x.colour) + ", \"shadow\": " + (x.shadow ? "true" : "false") + "}";
     }
     s += l.lights.empty() ? "],\n" : "\n  ],\n";
     return s;
