@@ -256,6 +256,7 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
     spec.fps = job->fps;
     spec.what = "timelapse";
     spec.outputArgs = {"-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"};
+    spec.osEncoder = true; // Windows / macOS: the system's H.264 encoder, nothing to install; ffmpeg elsewhere or if it fails
     spec.log = [](const std::string& m) { SDL_Log("%s", m.c_str()); };
     std::string error;
     if (!job->encoder.start(spec, error)) { // (said once to the log by the encoder)
@@ -358,9 +359,16 @@ int App::runTimelapseCli() {
         std::fprintf(stderr, "%s\n", status_.c_str());
         return 1;
     }
+    const std::string backend = timelineUi_->job->encoder.backend();
+    const auto t0 = std::chrono::steady_clock::now();
     while (timelapseStep(0.0)) {
     }
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("%s\n", status_.c_str());
+    std::error_code ec;
+    const auto bytes = std::filesystem::file_size(fsPathOf(options_.timelapsePath), ec);
+    // (one line for comparisons: which encoder, how long, how big)
+    std::printf("Timelapse encoder: %s, %.1f s, %.1f MB\n", backend.c_str(), took, ec ? 0.0 : double(bytes) / 1e6);
     return lastCommandOk_ ? 0 : 1;
 }
 

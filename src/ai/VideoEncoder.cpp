@@ -111,8 +111,8 @@ bool VideoEncoder::start(const VideoEncoderSpec& spec, std::string& error) {
     };
     if (spec.output.empty()) return failed("The " + spec.what + " has no file name to write to");
     if (spec.width <= 0 || spec.height <= 0) return failed("The " + spec.what + " has no picture size (" + std::to_string(spec.width) + "x" + std::to_string(spec.height) + ")");
-    const std::string exe = findFfmpegExe();
-    if (exe.empty()) return failed(notFoundMessage(spec.what));
+    os_.reset();
+    backend_.clear();
 
     // Beside the target, so the last step is a rename; made here so a folder we can't write to is reported by name
     // before ffmpeg is started (and an existing good file survives a failed run).
@@ -137,8 +137,35 @@ bool VideoEncoder::start(const VideoEncoderSpec& spec, std::string& error) {
             return failed(m);
         }
     }
-    static std::atomic<int> counter{0};
     std::error_code ec;
+    // The OS's own encoder first (nothing to install); ffmpeg when there is none or it can't start.
+    std::string osError;
+    const fs::path outExt = target.extension();
+    if (spec.osEncoder && (outExt == ".mp4" || outExt == ".MP4") && spec.width % 2 == 0 && spec.height % 2 == 0) {
+        if (auto os = makeOsVideoEncoder()) {
+            OsVideoSpec o;
+            o.output = temp_;
+            o.width = spec.width, o.height = spec.height, o.fps = spec.fps;
+            o.bitsPerPixel = spec.bitsPerPixel;
+            if (os->start(o, osError)) {
+                os_ = std::move(os);
+                backend_ = os_->name();
+                started_ = true;
+                return true;
+            }
+            osError = std::string(os->name()) + ": " + osError;
+            const std::string note = "The " + spec.what + ": the system's video encoder couldn't start (" + osError + "); trying ffmpeg";
+            if (spec.log) spec.log(note);
+            else std::fprintf(stderr, "%s\n", note.c_str());
+            fs::remove(temp, ec);
+        }
+    }
+    const std::string exe = findFfmpegExe();
+    if (exe.empty()) {
+        fs::remove(temp, ec);
+        return failed(notFoundMessage(spec.what) + (osError.empty() ? std::string() : " (The system's video encoder couldn't start: " + osError + ".)"));
+    }
+    static std::atomic<int> counter{0};
     log_ = pathString(fs::temp_directory_path(ec) / u8path("sculptforge-ffmpeg-" + std::to_string(processId()) + "-" + std::to_string(++counter) + ".log"));
     fs::remove(u8path(log_), ec);
 
@@ -151,12 +178,24 @@ bool VideoEncoder::start(const VideoEncoderSpec& spec, std::string& error) {
         fs::remove(temp, ec);
         return failed("The " + spec.what + " couldn't start ffmpeg (" + exe + "): " + startError);
     }
+    backend_ = "ffmpeg";
     started_ = true;
     return true;
 }
 
 bool VideoEncoder::write(const void* rgba, size_t bytes) {
     if (!started_ || done_ || writeFailed_) return false;
+    if (os_) {
+        std::string err;
+        if (bytes != size_t(spec_.width) * size_t(spec_.height) * 4) err = "a frame of " + std::to_string(bytes) + " bytes, not " + std::to_string(spec_.width) + "x" + std::to_string(spec_.height) + " RGBA";
+        else if (os_->write(static_cast<const uint8_t*>(rgba), err)) {
+            ++frames_;
+            return true;
+        }
+        osWriteError_ = err;
+        writeFailed_ = true;
+        return false;
+    }
     if (!process_.writeStdin(rgba, bytes)) {
         writeFailed_ = true;
         return false;
@@ -167,7 +206,8 @@ bool VideoEncoder::write(const void* rgba, size_t bytes) {
 
 void VideoEncoder::cancel() {
     if (!started_) return;
-    process_.kill(0.5);
+    if (os_) os_->cancel();
+    else process_.kill(0.5);
     std::error_code ec;
     fs::remove(u8path(temp_), ec);
     fs::remove(u8path(log_), ec);
@@ -180,8 +220,9 @@ bool VideoEncoder::finish(std::string& error) {
         error = error_;
         return error_.empty() && started_ && done_;
     }
-    process_.closeStdin();
     std::error_code ec;
+    if (os_) return finishOs(error);
+    process_.closeStdin();
     // ffmpeg ends once its input does; never wait forever for it.
     const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(int(spec_.finishSeconds * 1000));
     bool timedOut = false;
@@ -227,6 +268,29 @@ bool VideoEncoder::finish(std::string& error) {
     const auto size = fs::file_size(u8path(temp_), sizeEc);
     if (sizeEc || size == 0)
         return bad("The " + spec_.what + " wasn't written: ffmpeg finished but " + spec_.output + " is empty." + hint);
+    std::string replaceError;
+    if (!replaceFile(u8path(temp_), u8path(spec_.output), replaceError))
+        return bad("The " + spec_.what + " couldn't be saved to " + spec_.output + (replaceError.empty() ? std::string() : ": " + replaceError));
+    done_ = true;
+    error.clear();
+    return true;
+}
+
+bool VideoEncoder::finishOs(std::string& error) {
+    std::error_code ec;
+    auto bad = [&](const std::string& m) {
+        os_->cancel();
+        fs::remove(u8path(temp_), ec);
+        fail(m);
+        error = error_;
+        return false;
+    };
+    if (writeFailed_) return bad("The " + spec_.what + " stopped: " + backend_ + ": " + osWriteError_);
+    if (frames_ == 0) return bad("The " + spec_.what + " recorded nothing: no frames were produced, so no file was written");
+    std::string err;
+    if (!os_->finish(err)) return bad("The " + spec_.what + " couldn't be finished: " + backend_ + ": " + err);
+    const auto size = fs::file_size(u8path(temp_), ec);
+    if (ec || size == 0) return bad("The " + spec_.what + " wasn't written: " + spec_.output + " is empty.");
     std::string replaceError;
     if (!replaceFile(u8path(temp_), u8path(spec_.output), replaceError))
         return bad("The " + spec_.what + " couldn't be saved to " + spec_.output + (replaceError.empty() ? std::string() : ": " + replaceError));
