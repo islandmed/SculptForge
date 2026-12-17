@@ -137,6 +137,7 @@ check(sf.light_direction(90, 0)[0] > 0.999 and sf.light_direction(-90, 0)[0] < -
 check(abs(sf.light_direction(180, 0)[2] + 1) < 1e-9 and abs(sf.light_direction(0, 90)[1] - 1) < 1e-9, "180 behind, elevation 90 above")
 for t in sf.WORLD_TYPES:
     check(t == "colour" or t in sf.ENVIRONMENTS, t + " has an environment")
+check('light_path.outputs["Is Camera Ray"]' in open(path, encoding="utf-8").read(), "an environment's bright patches light the model but are hidden from camera rays")
 check(not any(c in sf.WORLD_TYPES for c in ("hdri", "file", "image")), "no world reads an image file")
 
 # --- vertex paint: carried over and wired into the material (0.16.14 rendered plain clay) ---

@@ -197,7 +197,7 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
     ImGui::PopTextWrapPos();
 
     // The settings scroll in a box of their own, so the window stays on the screen; the buttons below the box stay in view.
-    const float boxHeight = std::clamp(ImGui::GetMainViewport()->Size.y * 0.34f, 200.0f, 560.0f);
+    const float boxHeight = std::clamp(ImGui::GetMainViewport()->Size.y * 0.42f, 220.0f, 640.0f);
     ImGui::BeginChild("##eevee_scroll", ImVec2(0, boxHeight), ImGuiChildFlags_Borders);
     ImGui::SetNextItemWidth(-1);
     changed |= ui::SliderInside("##exposure", &l.exposure, -5.0f, 5.0f, "Exposure %+.1f EV");
@@ -206,6 +206,9 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
     std::vector<std::pair<std::string, std::string>> views;
     const char* const* ids = bl::eeveeViewTransforms(n);
     for (int i = 0; i < n; ++i) views.push_back({ids[i], bl::eeveeViewTransformLabel(ids[i])});
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("View transform"));
+    ImGui::SameLine();
     changed |= combo("##view_transform", bl::eeveeViewTransformLabel(l.viewTransform), views, l.viewTransform);
     ui::HelpText("View transform", nullptr,
                  "How Eevee turns light into the picture's colours. Standard keeps your colours as painted; Filmic and AgX roll the "
@@ -231,7 +234,7 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
     const bool turns = l.worldType == "sunset" || l.worldType == "softboxes";
     ImGui::BeginDisabled(!turns);
     ImGui::SetNextItemWidth(-1);
-    changed |= ui::SliderInside("##world_rotation", &l.worldRotation, -180.0f, 180.0f, "Environment rotation %+.0f deg");
+    changed |= ui::SliderInside("##world_rotation", &l.worldRotation, -180.0f, 180.0f, "Environment rotation %+.0f°");
     ImGui::EndDisabled();
     ui::HelpText("Environment rotation", nullptr,
                  "Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset and "
@@ -243,7 +246,7 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
     changed |= ui::SliderInside("##light_strength", &l.lightStrength, 0.0f, 4.0f, "All lights x%.2f");
     ui::HelpText("All lights", nullptr, "A multiplier over every light's power below (1 = as set).", path);
     ImGui::SetNextItemWidth(-1);
-    changed |= ui::SliderInside("##light_angle", &l.lightAngle, -180.0f, 180.0f, "Turn all lights %+.0f deg");
+    changed |= ui::SliderInside("##light_angle", &l.lightAngle, -180.0f, 180.0f, "Turn all lights %+.0f°");
     ui::HelpText("Turn all lights", nullptr, "Turns every light around the model together, keeping how they sit against each other.", path);
     int removeAt = -1;
     for (size_t i = 0; i < l.lights.size(); ++i) {
@@ -268,10 +271,10 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
                          "sets a usual power and size.",
                          path);
             ImGui::SetNextItemWidth(-1);
-            changed |= ui::SliderInside("##azimuth", &x.azimuth, -180.0f, 180.0f, "Angle %+.0f deg");
+            changed |= ui::SliderInside("##azimuth", &x.azimuth, -180.0f, 180.0f, "Angle %+.0f°");
             ui::HelpText("Light angle", nullptr, "Where the light sits around the model: 0 in front, + to the right, 180 behind.", path);
             ImGui::SetNextItemWidth(-1);
-            changed |= ui::SliderInside("##elevation", &x.elevation, -90.0f, 90.0f, "Height %+.0f deg");
+            changed |= ui::SliderInside("##elevation", &x.elevation, -90.0f, 90.0f, "Height %+.0f°");
             ui::HelpText("Light height", nullptr, "How high the light is: 0 level with the model, 90 straight above.", path);
             if (x.kind != "sun") {
                 ImGui::SetNextItemWidth(-1);
@@ -283,7 +286,7 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
             else changed |= ui::SliderInside("##power", &x.power, 0.0f, 3000.0f, "Power %.0f", ImGuiSliderFlags_Logarithmic);
             ui::HelpText("Light power", nullptr, "How strong the light is (watts for a model of size 1; the sun: its strength).", path);
             ImGui::SetNextItemWidth(-1);
-            if (x.kind == "sun") changed |= ui::SliderInside("##size", &x.size, 0.0f, 30.0f, "Softness %.1f deg");
+            if (x.kind == "sun") changed |= ui::SliderInside("##size", &x.size, 0.0f, 30.0f, "Softness %.1f°");
             else changed |= ui::SliderInside("##size", &x.size, 0.05f, 6.0f, "Size %.2f");
             ui::HelpText("Light size", nullptr, "A bigger light makes softer shadows (the sun: how wide it looks, in degrees).", path);
             changed |= colourEdit("##colour", x.colour);

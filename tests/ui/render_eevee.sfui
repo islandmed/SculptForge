@@ -32,6 +32,7 @@ action render.use_eevee
 click "Lighting options"
 expect_text These are Eevee's own lighting settings
 expect_text Reset to look
+expect_text View transform
 expect_text Add light
 expect_value render_bridge_exposure == 0
 expect_value render_bridge_lights == 3

@@ -300,6 +300,15 @@ def build_world(bpy, scene, job):
         links.new(out, _port(mix.inputs, "A_Color"))
         _port(mix.inputs, "B_Color").default_value = (glow[0] * gain, glow[1] * gain, glow[2] * gain, 1.0)
         out = _port(mix.outputs, "Result_Color")
+    if patches:
+        # The bright patches light the model (and show in its reflections) but never in the picture itself: the camera sees the
+        # plain gradient, so a softbox or sun glow can't land as a white disc in the frame at some rotation.
+        light_path = nodes.new("ShaderNodeLightPath")
+        hide = new_mix(nodes, "MIX")
+        links.new(light_path.outputs["Is Camera Ray"], hide.inputs[0])
+        links.new(out, _port(hide.inputs, "A_Color"))
+        links.new(ramp.outputs["Color"], _port(hide.inputs, "B_Color"))
+        out = _port(hide.outputs, "Result_Color")
     tint = new_mix(nodes, "MULTIPLY")  # the world's colour tints the whole environment
     tint.inputs[0].default_value = 1.0
     links.new(out, _port(tint.inputs, "A_Color"))
