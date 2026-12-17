@@ -514,14 +514,35 @@ def apply_multires(context, obj, info, folder):
     return n
 
 
-def new_object(context, name, g):
+def _link_object(context, obj):
+    collection = getattr(context, "collection", None) or context.scene.collection
+    collection.objects.link(obj)
+
+
+def new_object(context, name, g, matrix=None):
+    """A new mesh object from a received mesh; with `matrix` the mesh is in the object's own space and it is placed there."""
     me = bpy.data.meshes.new(name)
     loops = set_geometry(me, g.positions, g.faces)
     write_attributes(me, g, loops, np.tile(np.arange(4), (len(g.faces), 1)), np.arange(len(g.faces)), {})
     me.update()
     obj = bpy.data.objects.new(name, me)
-    collection = getattr(context, "collection", None) or context.scene.collection
-    collection.objects.link(obj)
+    _link_object(context, obj)
+    if matrix is not None:
+        obj.matrix_world = matrix
+    return obj
+
+
+def linked_object(context, name, prototype, matrix):
+    """A linked duplicate of `prototype` named `name`: shares its mesh data, placed by `matrix`. An object of that name
+    that is already there (an earlier send) is relinked to the prototype's mesh and moved."""
+    obj = bpy.data.objects.get(name)
+    if obj is None or obj.type != "MESH" or obj.library is not None:
+        obj = bpy.data.objects.new(name, prototype.data)
+        _link_object(context, obj)
+    elif obj.data is not prototype.data:
+        obj.data = prototype.data
+    if matrix is not None:
+        obj.matrix_world = matrix
     return obj
 
 
@@ -874,10 +895,14 @@ def receive(context):
     entries = manifest.get("objects", [])
     splat_entries = manifest.get("splats", [])
     meshes = []
+    instanced = {entry.get("instance_of") for entry in entries if entry.get("instance_of")}
     for entry in entries:
+        if entry.get("instance_of"):  # a linked copy: the prototype's mesh, placed by its own matrix
+            meshes.append((entry.get("name") or "Object", None, None, None, entry))
+            continue
         try:
             meshes.append((entry.get("name") or "Object", exchange.read_bridge(os.path.join(folder, entry["file"])),
-                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires")))
+                           os.path.join(folder, entry["shapes"]) if entry.get("shapes") else None, entry.get("multires"), entry))
         except (OSError, ValueError) as e:
             return "ERROR", "Cannot read %s from SculptForge: %s" % (entry.get("name", "?"), e)
 
@@ -896,7 +921,7 @@ def receive(context):
             if not meshes and str(e) == NEEDS_53:
                 return "ERROR", "SculptForge sent Gaussian splats. %s (this is Blender %s)" % (NEEDS_53, bpy.app.version_string)
             skipped = "; the splats were skipped: %s" % e
-    counts = {"updated": 0, "rebuilt": 0, "new": 0}
+    counts = {"updated": 0, "rebuilt": 0, "new": 0, "linked": 0}
     state.carried = []
     state.reset = []
     disabled = 0
@@ -904,18 +929,33 @@ def receive(context):
     levels = 0
     levels_note = []
     previous = context.mode
+    placed = {}  # name -> the object made or updated from that entry (the prototypes of linked copies)
     try:
-        with _object_mode(context, [target(n) for n, _, _, _ in meshes]):  # back to the previous mode afterwards
-            for name, g, shapes, multires in meshes:
+        with _object_mode(context, [target(n) for n, _, _, _, _ in meshes]):  # back to the previous mode afterwards
+            for name, g, shapes, multires, entry in meshes:
+                matrix = _entry_matrix(entry)  # SculptForge's placement: the mesh is then in the object's own space
+                if g is None:  # a linked copy
+                    proto = placed.get(entry["instance_of"]) or target(entry["instance_of"])
+                    if proto is None:
+                        return "ERROR", "The linked copy %s has no object %s to share with" % (name, entry["instance_of"])
+                    placed[name] = linked_object(context, name, proto, matrix)
+                    counts["linked"] += 1
+                    continue
                 obj = target(name)
                 if obj is None:
-                    obj = new_object(context, name, g)
+                    obj = new_object(context, name, g, matrix)
+                    placed[name] = obj
                     counts["new"] += 1
                     if shapes:
                         keys += apply_shapes(obj, shapes)
                     if multires:
                         levels += _receive_multires(context, obj, multires, folder, levels_note)
                     continue
+                if matrix is not None:
+                    if name in instanced:  # its copies share the mesh and are placed by SculptForge's matrices: so is this one
+                        obj.matrix_world = matrix
+                    g.positions = exchange.transform_points(np.array(matrix, dtype=np.float64), g.positions)
+                placed[name] = obj
                 counts[update_object(obj, g)] += 1
                 if shapes:
                     keys += apply_shapes(obj, shapes)
@@ -937,6 +977,8 @@ def receive(context):
         parts.append("%d with new topology" % counts["rebuilt"])
     if counts["new"]:
         parts.append("%d new" % counts["new"])
+    if counts["linked"]:
+        parts.append("%d linked" % counts["linked"])
     if imported:
         obj, replaced = imported[0]
         parts.append("Gaussian splats %s" % ("updated" if replaced else "new"))
