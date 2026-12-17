@@ -18,7 +18,8 @@
 # - Run workflow: posts .github/announcements/<file> (at most 2000 characters), with an optional embed image: a
 #   path under website/ that is already live on sculptforge.app (refused while website/media/TEXT_ONLY.md exists).
 # - Edit a post (run workflow with edit_message_id + text, or + file): PATCHes that message of the channel in place (same
-#   webhook secret, text only, no mentions, no link previews) instead of deleting and reposting. The webhook URL never
+#   webhook secret, text only, no mentions, no link previews; the text goes through tools/check_marks.py first, as the push
+#   guard does for committed text) instead of deleting and reposting. The webhook URL never
 #   leaves the secret; the inputs reach the script through env.
 name: Discord announcement
 
@@ -68,6 +69,8 @@ jobs:
             .github/announcements/
             website/latest.json
             website/media/TEXT_ONLY.md
+            tools/check_marks.py
+            docs/legal/trademarks.md
           sparse-checkout-cone-mode: false
       - name: Post to Discord
         id: post
@@ -269,6 +272,18 @@ jobs:
                           return shown.stdout
               return ""
 
+          def check_marks_hits(text):
+              """Line numbers of `text` that hold a mark of tools/check_marks.py (what the push guard refuses). Fails closed:
+              without the checker or the list the answer is refusal. Never returns the marks themselves (public logs)."""
+              import importlib.util
+              try:
+                  spec = importlib.util.spec_from_file_location("check_marks", "tools/check_marks.py")
+                  mod = importlib.util.module_from_spec(spec)
+                  spec.loader.exec_module(mod)
+                  return [n for n, _ in mod.marks_in(text, mod.load_marks(pathlib.Path("docs/legal/trademarks.md").read_text(encoding="utf-8")))]
+              except BaseException as e:  # SystemExit too
+                  sys.exit(f"edit: the marks check could not run ({type(e).__name__}); nothing was sent")
+
           def send(method, url, body):
               req = urllib.request.Request(url, data=json.dumps(body).encode(), method=method,
                                            headers={"Content-Type": "application/json", "User-Agent": UA})
@@ -321,6 +336,10 @@ jobs:
                       sys.exit(f"edit_message_id: want the numeric id of the message, got {edit_id!r}")
                   if not text or len(text) > 2000:
                       sys.exit(f"edit: the new text has {len(text)} characters; want 1 to 2000 (text or file)")
+                  hits = check_marks_hits(text)  # text from the dispatch input never passed the push guard: same marks check
+                  if hits:
+                      sys.exit(f"edit: the text names a restricted mark on line(s) {hits} (docs/legal/trademarks.md); "
+                               "nothing was sent. The mark is not repeated here: this log is public.")
                   status = send("PATCH", hook.split("?")[0].rstrip("/") + "/messages/" + edit_id,
                                 {"content": text, "allowed_mentions": {"parse": []}, "flags": 4})
                   print(f"edited message {edit_id}: {len(text)} characters, {status}"); sys.exit(0)

@@ -220,6 +220,9 @@ def run_script(tmp, event, changelog=CHANGELOG, extra=None):
         subprocess.run(["git", "clone", "-q", src.as_uri(), str(work)], check=True, capture_output=True)
     (work / "website" / "media").mkdir(parents=True, exist_ok=True)
     (work / "website" / "media" / "TEXT_ONLY.md").write_text("x\n", encoding="utf-8")  # text only: no card request
+    for rel in ("tools/check_marks.py", "docs/legal/trademarks.md"):  # the workflow's sparse checkout has them
+        (work / rel).parent.mkdir(parents=True, exist_ok=True)
+        (work / rel).write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
     (work / ".github" / "announcements").mkdir(parents=True, exist_ok=True)
     (work / ".github" / "announcements" / "note.md").write_text("A note.\n", encoding="utf-8")
     (tmp / "script.py").write_text(script(), encoding="utf-8")
@@ -276,6 +279,15 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:  # (git's rea
         r, seen, _ = run_script(tmp, "workflow_dispatch", extra={**extra, "FILE": ""})
         if r.returncode == 0 or seen:
             fail(f"a bad edit went out: {extra['EDIT_ID']!r} {len(extra['EDIT_TEXT'])} {seen}")
+    # edit text goes through check_marks: a restricted mark is refused (and not echoed into the log), a clean text goes through
+    block = (ROOT / "docs/legal/trademarks.md").read_text(encoding="utf-8").split("<!-- marks:begin -->")[1].split("<!-- marks:end -->")[0]
+    word = next(l.strip() for l in block.splitlines() if re.fullmatch(r"[A-Za-z]{6,}", l.strip()))  # built here: no mark in this file
+    r, seen, _ = run_script(tmp, "workflow_dispatch", extra={"EDIT_ID": "1234567890123456789", "EDIT_TEXT": f"Now with {word} inside.", "FILE": ""})
+    if r.returncode == 0 or seen or word.lower() in (r.stdout + r.stderr).lower() or "restricted mark" not in r.stderr + r.stdout:
+        fail(f"a marked edit text: rc={r.returncode} sent={seen} (and the mark must not be echoed)")
+    r, seen, _ = run_script(tmp, "workflow_dispatch", extra={"EDIT_ID": "1234567890123456789", "EDIT_TEXT": "Silhouette view is out.", "FILE": ""})
+    if r.returncode or [m for m, _, _ in seen] != ["PATCH"]:
+        fail(f"a clean edit text was refused: {r.stdout[-200:]} {r.stderr[-300:]}")
     # edit from a file in .github/announcements/, and the ordinary file post still works
     r, seen, _ = run_script(tmp, "workflow_dispatch", extra={"EDIT_ID": "1234567890123456789", "FILE": "note.md"})
     if r.returncode or [m for m, _, _ in seen] != ["PATCH"] or seen[0][2]["content"] != "A note.":
