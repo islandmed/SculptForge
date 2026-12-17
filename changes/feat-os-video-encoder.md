@@ -1,6 +1,5 @@
 ---
 whats_new: **Export timelapse** on Windows and macOS needs nothing installed: the video is made by the system's own encoder (MP4, H.264). Linux uses ffmpeg as before.
-highlight: Timelapse videos with nothing to install on Windows and macOS
 tour: none (an export, no slide)
 changed: **Export timelapse** makes its MP4 with the system's own H.264 encoder on Windows 10/11 (Media Foundation; the
   graphics card's encoder when it has one) and macOS (AVFoundation): no ffmpeg to install. Linux, and a Windows "N"
