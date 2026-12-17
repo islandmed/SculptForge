@@ -69,6 +69,7 @@ namespace {
 
 // A row of labelled buttons, the chosen one in the accent colour (a radio dot is too faint on the dark look: ui-ux.md "visible at a
 // glance"). `disabled` greys one that can't be chosen now. True when the choice changed.
+float g_rowIndent = 0.0f; // where a row that breaks starts its next line (the label column)
 float g_rowRight = 1e9f; // the screen x a row of choices may reach (the window's width, capped to the screen: a phone is narrow)
 bool choiceRow(const char* id, std::initializer_list<const char*> labels, int& value, int disabled = -1) {
     bool changed = false;
@@ -77,7 +78,8 @@ bool choiceRow(const char* id, std::initializer_list<const char*> labels, int& v
     for (const char* label : labels) {
         if (i) {
             const float w = ImGui::CalcTextSize(label).x + 2.0f * ImGui::GetStyle().FramePadding.x;
-            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + w <= g_rowRight) ImGui::SameLine(); // (else the next line)
+            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + w <= g_rowRight) ImGui::SameLine();
+            else ImGui::SetCursorPosX(g_rowIndent); // (else the next line, under the first button)
         }
         const bool on = value == i;
         ImGui::BeginDisabled(i == disabled);
@@ -355,6 +357,7 @@ void App::drawTurntableUi() {
     const float W = std::min(540.0f * sc, fit - 2.0f * ImGui::GetStyle().WindowPadding.x);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + W);
     g_rowRight = ImGui::GetCursorScreenPos().x + W;
+    g_rowIndent = 110.0f * sc;
     ImGui::TextUnformatted(tr("The model turned once round, from the view's angle and tilt, into one file. Parts you hid stay hidden."));
     ImGui::Spacing();
     int format = gif ? 1 : 0;
@@ -420,7 +423,11 @@ void App::drawTurntableUi() {
     ImGui::SameLine(110 * sc);
     choiceRow("speed", {tr("Even"), tr("Ease in/out")}, ease);
     o.ease = ease == 1;
-    ImGui::Checkbox(tr("Save PNG frames for an editor instead##turntable"), &ui.savePng);
+    // (a bare box and a wrapping label: a Checkbox label never wraps, and a long translation ran off a phone's edge)
+    ImGui::Checkbox("##turntable.png", &ui.savePng);
+    ImGui::SameLine();
+    ImGui::TextUnformatted(tr("Save PNG frames for an editor instead"));
+    if (ImGui::IsItemClicked()) ui.savePng = !ui.savePng;
     if (!nowGif && !ui.savePng && o.background == TurntableBackground::Transparent) o.background = TurntableBackground::Dark; // (no transparency in an MP4)
     const TurntablePlan plan = planTurntable(currentOptions(ui));
     if (plan.ok) {

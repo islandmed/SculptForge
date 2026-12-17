@@ -1758,5 +1758,6 @@
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "「ファイル > レンダー」からのEeveeレンダリングと、スマートフォンやタブレットの画面に収まるファイルメニュー。",
  "Morph Switch button": "モーフ切り替えボタン",
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "シルエットビュー、モーフ切り替えボタン、大きなモデルでのスムーズなオービット操作",
- "Silhouette view <1>new in {v}</1>": "シルエットビュー <1>{v} の新機能</1>"
+ "Silhouette view <1>new in {v}</1>": "シルエットビュー <1>{v} の新機能</1>",
+ "Turntable video and GIF export": "ターンテーブル動画とGIFの書き出し"
 }
