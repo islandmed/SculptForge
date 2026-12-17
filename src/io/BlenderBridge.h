@@ -82,7 +82,8 @@ std::string bridgeManifestPath(const std::string& folder); // <folder>/manifest.
 
 bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::string& error);
 // Format version 1, or 2 when an object is placed by its matrix_world or shares another's mesh (instance_of): add-ons
-// before 1.3.0 ignore both and would stack the objects at the origin, so version 2 makes them say "update the add-on".
+// before 1.3.0 ignore both and would stack the objects at the origin, so version 2 makes them say "update the add-on"
+// (1.3.0, the 0.16.16 beta.1 add-on, says so too: it reads only version 1).
 std::string writeBridgeManifest(const BridgeManifest& manifest);
 bool readBridgeManifest(const std::string& path, BridgeManifest& out, std::string& error);
 

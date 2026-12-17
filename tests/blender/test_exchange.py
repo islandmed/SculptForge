@@ -189,7 +189,8 @@ def test_addon_versions(tmp):
     with open(os.path.join(root, "addon.json")) as f:
         check(json.load(f) == {"version": "1.3.1", "blender": "5.3.0"}, "addon.json names the add-on and Blender")
     for wanted, mine, says in (("1.3.1", "1.3.1", False), ("1.3.1", "1.2.1", True), ("1.10.0", "1.9.0", True),
-                               ("1.3.1", "1.10.0", False), ("", "1.2.1", False)):
+                               ("1.3.1", "1.10.0", False), ("", "1.2.1", False), (None, "1.2.1", False),
+                               ("1.3", "1.3.0", False), ("1.3.0", "1.3", False)):
         with open(os.path.join(root, "app.json"), "w") as f:
             json.dump({"path": "/x", "version": "0.16.16", "addon_version": wanted}, f)
         notice = exchange.addon_notice(root, mine)

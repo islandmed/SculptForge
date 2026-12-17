@@ -827,10 +827,24 @@ def _write_objects(context, objects, folder, prefix, apply):
     return entries
 
 
+_notice_cache = {}  # root -> (time read, notice): the panel draws often, the files change rarely
+
+
+def addon_notice(root, fresh=False):
+    """exchange.addon_notice for this add-on, read again at most every 2 s (always when `fresh`)."""
+    now = time.time()
+    hit = _notice_cache.get(root)
+    if fresh or hit is None or now - hit[0] > 2.0:
+        hit = _notice_cache[root] = (now, exchange.addon_notice(root, ADDON_VERSION))
+    return hit[1]
+
+
 def _with_notice(result, root):
-    """(level, message) with the add-on version notice (exchange.addon_notice) added; a WARNING at least."""
+    """(level, message) with the add-on version notice (exchange.addon_notice) added; a WARNING at least. Also tells
+    SculptForge which add-on is here (addon.json), in case the exchange folder changed since Blender started."""
+    exchange.write_addon_info(root, ADDON_VERSION, bpy.app.version_string)
     level, message = result
-    notice = exchange.addon_notice(root, ADDON_VERSION)
+    notice = addon_notice(root, fresh=True)
     if not notice:
         return level, message
     return ("ERROR" if level == "ERROR" else "WARNING"), message + ". " + notice
@@ -869,7 +883,6 @@ def send_meshes(context):
     if not entries and not splat_entries:
         return "ERROR", "The selected meshes have no faces" if objects else "The selected splat object has no splats"
     exchange.write_manifest(folder, entries, bpy.app.version_string, splat_entries, ADDON_VERSION)
-    exchange.write_addon_info(root, ADDON_VERSION, bpy.app.version_string)
     state.sent = True
     count = "%d object%s" % (len(entries), "" if len(entries) == 1 else "s")
     levels = sum(1 for e in entries if "multires" in e)
@@ -1228,7 +1241,7 @@ class SCULPTFORGE_PT_panel(bpy.types.Panel):
             layout.prop(p, "carry_uv_seams", text="Carry seams and UV maps")
         root = exchange_root(p)
         running = exchange.sculptforge_running(root)
-        notice = exchange.addon_notice(root, ADDON_VERSION)
+        notice = addon_notice(root)
         if notice:
             box = layout.box()
             box.alert = True
@@ -1237,9 +1250,10 @@ class SCULPTFORGE_PT_panel(bpy.types.Panel):
                 box.label(text=line)
         layout.label(text="SculptForge is running" if running else "SculptForge is not running",
                      icon="CHECKMARK" if running else "INFO")
-        if state.message:
+        message = state.message.replace(". " + notice, "") if notice else state.message  # (the box above says it)
+        if message:
             box = layout.box()
-            for line in _wrap(state.message, 36):
+            for line in _wrap(message, 36):
                 box.label(text=line)
 
 
@@ -1294,7 +1308,7 @@ class SculptForgePreferences(bpy.types.AddonPreferences):
 
     def draw(self, context):
         layout = self.layout
-        notice = exchange.addon_notice(exchange_root(self), ADDON_VERSION)
+        notice = addon_notice(exchange_root(self))
         if notice:
             box = layout.box()
             box.alert = True

@@ -597,12 +597,27 @@ TEST(blender_addon_notice) {
     CHECK(blenderAddonNotice(folder).empty());
     writeText(root / "addon.json", R"({"version": "1.10.0"})"); // numbers, not text
     CHECK(blenderAddonNotice(folder).empty());
+    writeText(root / "addon.json", "{not json"); // unreadable: nothing rather than something wrong
+    CHECK(blenderAddonNotice(folder).empty());
+    writeText(root / "addon.json", R"({"blender": "5.3.0"})");
+    CHECK(blenderAddonNotice(folder).empty());
+    // No addon.json, but the add-on's own manifest says its version.
+    fs::remove(root / "addon.json");
+    writeText(root / "to_sculptforge" / "manifest.json", std::string(R"({"format": "sculptforge-bridge", "version": 1, "revision": 1, )") +
+              "\"sender\": \"blender\", \"addon_version\": \"" + kBlenderAddonVersion + "\", \"objects\": []}");
+    CHECK(blenderAddonNotice(folder).empty());
     // Sends and receives carry it.
     writeText(root / "addon.json", R"({"version": "1.2.1"})");
     Mesh a = makeIcosphere(0);
     std::string msg;
     CHECK(blenderSend({{"Rock", &a}}, folder, msg));
     CHECK(msg.find("sculptforge_bridge.zip") != std::string::npos);
+    // (a receive of what was just sent, as if Blender had sent it)
+    fs::remove_all(root / "to_sculptforge");
+    fs::rename(root / "to_blender", root / "to_sculptforge");
+    std::vector<MeshObject> got;
+    BridgeManifest received;
+    CHECK(blenderReceive(folder, got, &received, msg) && msg.find("sculptforge_bridge.zip") != std::string::npos);
     fs::remove_all(root);
 }
 

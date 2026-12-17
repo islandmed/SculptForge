@@ -61,8 +61,8 @@ Windows).
 ```
 
 - `version` is 1, or 2 when SculptForge places an object by `matrix_world` or names an `instance_of`: add-ons before
-  1.3.0 ignore both (every such object would land at the origin), and refuse a newer version with "update the add-on".
-  The add-on writes 1 and reads up to 2.
+  1.3.0 ignore both (every such object would land at the origin), and refuse a newer version with "update the add-on"
+  (1.3.0 also refuses it: it reads version 1 only). The add-on writes 1 and reads up to 2 (1.3.1+).
 - Versions: SculptForge names the add-on it comes with in `app.json` (`kBlenderAddonVersion`, kept equal to
   `blender_manifest.toml` by `build_addon.py --check`); the add-on writes its own in `addon.json` and in its manifests
   (`addon_version`). When the add-on is older (no `addon.json` after a send from Blender means older than 1.3.1), SculptForge

@@ -853,9 +853,12 @@ def write_shapes(path, nv, shapes):
 def version_tuple(text):
     """(1, 3, 1) for "1.3.1"; () when it is not a version."""
     try:
-        return tuple(int(x) for x in str(text).split("-")[0].split("."))
+        parts = tuple(int(x) for x in str(text).split("-")[0].split("."))
     except ValueError:
         return ()
+    while len(parts) > 1 and parts[-1] == 0:  # 1.3 == 1.3.0
+        parts = parts[:-1]
+    return parts
 
 
 def write_addon_info(root, addon_version, blender_version):
@@ -882,8 +885,8 @@ def addon_notice(root, addon_version):
     try:
         with open(os.path.join(root, "app.json"), "rb") as f:
             app = json.loads(f.read().decode("utf-8"))
-        wanted = str(app.get("addon_version", ""))
-        app_version = str(app.get("version", ""))
+        wanted = str(app.get("addon_version") or "")
+        app_version = str(app.get("version") or "")
     except (OSError, ValueError, AttributeError):
         return ""
     if not version_tuple(wanted) or version_tuple(wanted) <= version_tuple(addon_version):

@@ -696,6 +696,7 @@ std::string blenderAddonNotice(const std::string& root) {
         Json j;
         std::string err;
         if (Json::parse(text, j, err) && j.isObject()) have = j["version"].asString();
+        if (versionParts(have).empty()) return {}; // unreadable: say nothing rather than something wrong
     } else {
         // No addon.json: an add-on before 1.3.1, if one has ever sent something (else nobody uses the bridge here).
         BridgeManifest m;
@@ -703,8 +704,13 @@ std::string blenderAddonNotice(const std::string& root) {
         if (!readBridgeManifest(bridgeManifestPath(blenderInbox(root)), m, err)) return {};
         have = m.addonVersion;
     }
-    const std::vector<int> want = versionParts(kBlenderAddonVersion);
-    const std::vector<int> got = versionParts(have);
+    std::vector<int> want = versionParts(kBlenderAddonVersion);
+    std::vector<int> got = versionParts(have);
+    if (!got.empty()) { // 1.3 == 1.3.0
+        const size_t n = std::max(want.size(), got.size());
+        want.resize(n, 0);
+        got.resize(n, 0);
+    }
     if (!got.empty() && !(got < want)) return {};
     return "Blender's SculptForge add-on is " + (got.empty() ? std::string("older than 1.3.1") : have) +
            "; this SculptForge comes with " + kBlenderAddonVersion +
