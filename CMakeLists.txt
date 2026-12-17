@@ -795,6 +795,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
     src/app/PanelFirstLoad.cpp
+    src/app/PanelStartBar.cpp
     src/app/PanelPhoneSheet.cpp
     src/app/PanelStoreMembership.cpp
     src/app/PanelMemberSignin.cpp
@@ -1822,7 +1823,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/file_menu_desktop\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/first_five(_ipad)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(first_five(_ipad)?|first_launch_calm(_esc)?)\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
     if(WIN32) # (its Blender is a Python stand-in, which Windows never runs as Blender: only a .exe does; ai/RenderBlender.h)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/render_eevee\\.sfui$")
@@ -2735,6 +2736,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(first_five_1440 first_five --size 1440x900)
     sculptforge_ui_test(first_five_2880 first_five --size 2880x1800)
     sculptforge_ui_test(first_five_ipad first_five_ipad --size 1366x1024)
+    # The calm first start's question bar, its keys offer, the hint chip and the machine note that waits for the first moves.
+    sculptforge_ui_test(first_launch_calm_1440 first_launch_calm --size 1440x900)
+    sculptforge_ui_test(first_launch_calm_2880 first_launch_calm --size 2880x1800)
+    sculptforge_ui_test(first_launch_calm_esc_1440 first_launch_calm_esc --size 1440x900)
+    set_tests_properties(ui_first_launch_calm_1440 ui_first_launch_calm_2880 ui_first_launch_calm_esc_1440 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     set_tests_properties(ui_first_five_1440 ui_first_five_2880 ui_first_five_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     add_test(NAME first_five_budget COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/first_five_budget.py)
     sculptforge_ui_test(first_load_tablet_landscape first_load_tablet --size 1366x1024)
