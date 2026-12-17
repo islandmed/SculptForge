@@ -25,9 +25,15 @@ namespace sf {
 
 namespace {
 
+constexpr size_t kLightingTextMax = size_t(1) << 20; // the inline json argument, as the file (core/LightingPreset.cpp)
+
 std::string lowerCase(std::string s) {
     for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
     return s;
+}
+
+bool hasJsonExtension(const std::string& path) {
+    return path.size() > 5 && lowerCase(path.substr(path.size() - 5)) == ".json";
 }
 
 std::string lowerRole(ViewLight::Role r) { return lowerCase(viewLightRoleName(r)); }
@@ -176,6 +182,7 @@ void App::registerLightingCommands() {
                  if (a.contains("json")) {
                      Json j;
                      std::string err;
+                     if (argString(a, "json").size() > kLightingTextMax) return {false, "lighting_preset: json is over 1 MiB"};
                      if (!Json::parse(argString(a, "json"), j, err)) return {false, "lighting_preset: json is not valid: " + err};
                      if (!lightingPresetFromJson(j, currentLighting(), p, err)) return {false, "lighting_preset: " + err};
                      if (p.name.empty()) p.name = "Custom lighting";
@@ -249,8 +256,9 @@ void App::registerLightingCommands() {
                  return {true, "Deleted lighting preset " + name};
              }
              if (action == "export") {
-                 const std::string path = argString(a, "path");
+                 std::string path = argString(a, "path");
                  if (path.empty()) return {false, "lighting_preset: export needs path=..."};
+                 if (!hasJsonExtension(path)) path += ".json"; // always a .json file: no call can overwrite another kind of file
                  std::vector<LightingPreset> out = mine;
                  if (!name.empty()) {
                      const LightingPreset* found = findLightingPreset(name);
@@ -266,6 +274,7 @@ void App::registerLightingCommands() {
              if (action == "import") {
                  const std::string path = argString(a, "path");
                  if (path.empty()) return {false, "lighting_preset: import needs path=..."};
+                 if (!hasJsonExtension(path)) return {false, "lighting_preset: import reads only a .json file"};
                  std::ifstream f(std::filesystem::path(std::u8string(path.begin(), path.end())), std::ios::binary);
                  if (!f) return {false, "Couldn't read " + path};
                  std::stringstream text;
