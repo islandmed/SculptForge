@@ -1592,6 +1592,9 @@ constexpr size_t kSmoothFoldMax = 200000; // (a fold's walls: the most vertices 
 constexpr size_t kSmoothFoldWork = 1500000; // (a fold's walls: the most vertex-steps of the mesh's own smoothing in one dab: the more vertices, the fewer steps each, so a dab never costs more)
 constexpr size_t kSmoothFoldMaxTris = 12000000; // (a fold's walls: past this a model is a scan or a streamed core: the Part-wide thin check would read all of it)
 constexpr int kSmoothFoldIters = 48;     // (a fold's walls: the most steps of the mesh's own smoothing taken in one dab)
+constexpr float kSmoothFineEdge = 0.35f; // (a vertex with an edge under this share of the dab's typical one is in a band of much finer triangles)
+constexpr float kSmoothWallCos = 0.6f;  // (a vertex whose normal is further than this (cosine) from its cells' mean one, in such a band, is a wall of a sub-cell groove)
+constexpr float kSmoothFade = 0.4f;      // (and there, with under this share of the points near it facing its way, its step fades out: see smoothWorld)
 constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
 constexpr float kSmoothAlike = 0.25f;    // (thin Parts: the share of them that must survive facing each other's normals)
 constexpr float kSmoothThinWall = 4.0f;  // (a Part whose walls (2 volume / area) are thinner than this many cells is a thin one)
@@ -2144,7 +2147,12 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         poolFor(verts_.size(), [&](size_t begin, size_t end) {
             for (size_t i = begin; i < end; ++i) scratch_[i] = offset(i, verts_[i], pos[verts_[i]]);
         });
-        if (smoothCell > 0.0f) smoothWorld(mesh, smoothCell, smoothEdge, keepVolume);
+        if (smoothCell > 0.0f) {
+            smoothWorld(mesh, smoothCell, smoothEdge, keepVolume);
+            // The grid's step moves each vertex along its own normal by what its cells say: the two flanks of a narrow groove read
+            // different cells and can cross each other. A triangle turned over is the one thing a dab must not do (limitFolds).
+            limitFolds(mesh, scratch_);
+        }
     } else {
         // The new normal from the displaced tangents: t + (offset(x + h t) - offset(x)) / h along two directions
         // on the surface (first order in the brush's slope, exact for a plane); the cavity term each vertex had
@@ -2758,6 +2766,30 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                         dirSum += wt * glm::vec3(g[4], g[5], g[6]);
                         count += wt;
                     }
+                // A narrow groove Crease pinched into a band of fine triangles (a slit narrower than the grid's cell): the cells of its two walls
+                // cancel, and a wall's vertex reads only the few faint cells that face it, whose centre is across the floor. It would move
+                // by what they say, its mirror on the other wall too, and the two cross: a knot along the groove (member cheteron). So
+                // where the points near a vertex face its way too little, and its own triangles are far finer than the dab's, its step fades.
+                float agreeing = 1.0f;
+                bool wall = false; // (a steep wall in a band of fine triangles: smaller than the grid's cell, the grid cannot say where it goes)
+                if (smoothFold && !partThin && foldOk) {
+                    float all = 0.0f, face = 0.0f;
+                    for (int corner = 0; corner < 8; ++corner) {
+                        const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
+                        const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
+                        const float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z);
+                        all += wt * g[7], face += wt * g[3];
+                    }
+                    if (all > 1e-9f) agreeing = face / all;
+                    const float dl0 = glm::length(dirSum);
+                    const bool steep = count > 1e-12f && dl0 > 1e-6f && glm::dot(nv, dirSum / dl0) < kSmoothWallCos;
+                    if (agreeing < kSmoothFade || steep) {
+                        float shortest = std::numeric_limits<float>::max();
+                        for (uint32_t w : mesh.neighbors(verts_[i])) shortest = std::min(shortest, glm::distance(pos[w], P[i]));
+                        if (!(shortest < kSmoothFineEdge * edge)) agreeing = 1.0f;
+                        else if (steep) wall = true;
+                    }
+                }
                 // (the ring is read where the dab began, also in the second Taubin step: there it moves little but a spike)
                 float support = 1.0f;
                 glm::vec3 ringStep(0.0f);
@@ -2779,7 +2811,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                         ringStep = avg / float(ring.size()) - P[i];
                     }
                 }
-                if (!(count > 1e-12f)) {
+                if (!(count > 1e-12f) || wall) {
                     if (smoothFold && !partThin && foldOk) { // (a fold's walls face each other inside the grid's cells; relaxed below if the Part is solid)
                         smoothFold_[i] = 1;
                         D[i] = glm::vec3(0.0f);
@@ -2794,6 +2826,10 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 const float dl = glm::length(dirSum);
                 const glm::vec3 dir = dl > 1e-6f ? dirSum / dl : nv;
                 float along = std::clamp(glm::dot(centre - P[i], dir), -3.0f * c, 3.0f * c);
+                if (agreeing < kSmoothFade) { // (a smooth ramp down to nothing)
+                    const float k = agreeing / kSmoothFade;
+                    along *= k * k * (3.0f - 2.0f * k);
+                }
                 if (support < 1.0f) along = along * support + glm::dot(ringStep, dir) * (1.0f - support);
                 D[i] = dir * along;
             }
