@@ -19,6 +19,8 @@ action help.welcome
 wait 0.8
 expect_value welcome_open == 1
 expect_text Start the 10-minute lesson
+# The ways in come before the look and the keys: a starter head is one click from the first screen of the welcome.
+expect_text Start from a head
 shot 01-welcome
 
 # --- 2. Just start: Close is the way past the welcome.

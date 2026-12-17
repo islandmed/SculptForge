@@ -12,6 +12,7 @@ expect_value can_undo == 0
 action help.welcome
 wait 0.8
 expect_value welcome_open == 1
+expect_text Start from a head
 shot 01-welcome
 
 # @steps_before
