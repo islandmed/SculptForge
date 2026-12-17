@@ -86,6 +86,14 @@ for p in sf.PRESETS:
     check(len(colour) == 3 and strength > 0, p + " has a world")
 check(sf.world_for("outdoor")[2] and not sf.world_for("studio")[2], "only outdoor has a sky")
 check(sf.preset_lights("outdoor", 1.0)[0][0] == "SUN", "outdoor is lit by a sun")
+# Exposure budget (0.16.15 Studio was washed out: a mid-grey Part rendered near white, shadows filled by a bright world).
+# Calibrated on a mid-grey and a skin-tone sphere in Blender 5.2 (mid-grey 128 reads about 123 under Studio).
+# The key area light's energy is per radius squared, the world is ambient radiance on every side.
+studio_key = max(l[2] for l in sf.preset_lights("studio", 1.0))
+studio_ambient = sf.world_for("studio")[0][0] * sf.world_for("studio")[1]
+check(studio_key <= 250.0, "Studio key light stays at its calibrated level (not over-exposed)")
+check(studio_ambient <= 0.2, "Studio ambient stays low enough for shadows to exist")
+check(sf.preset_lights("outdoor", 1.0)[0][2] <= 3.2, "the sun stays at its calibrated level")
 
 # --- vertex paint: carried over and wired into the material (0.16.14 rendered plain clay) ---
 check(sf.pick_color_attribute(["displayColor"]) == "displayColor", "our paint attribute is picked")
