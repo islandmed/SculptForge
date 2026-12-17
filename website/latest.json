@@ -1,13 +1,10 @@
 {
-  "version": "0.16.14",
+  "version": "0.16.15",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Eevee hero stills and turntables from File > Render with...",
-    "Generate 3D: paste a key, generate, done",
-    "File menu on phones and tablets: tabs, finger-sized rows, Save As asks for a name",
-    "Android: panels and menus stay above the navigation bar",
-    "A dense model keeps a finer shape while the view moves, instead of a few big flat facets (thanks rand_gogh on Discord)"
+    "Silhouette view and saved camera angles",
+    "Morph Switch button"
   ],
   "support": {
     "founding": {
