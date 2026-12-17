@@ -37,7 +37,7 @@ namespace {
 constexpr const char* kDoIt[] = {
     "edit.undo",       "edit.redo",           "view.frame",       "view.frame_scene",  "view.reset",
     "view.wireframe",  "view.xray",           "transform.symmetry_x", "view.front",    "view.top",
-    "view.right",      "view.left",           "view.back",        "view.three_quarter", "file.save",
+    "view.right",      "view.left",           "view.back",        "view.three_quarter", "view.silhouette", "file.save",
 };
 
 bool isDoIt(const std::string& id) {

@@ -52,6 +52,17 @@ click "Do it"
 expect_value can_undo == 0
 expect_value quickmenu_open == 0
 
+# Silhouette (a member could not find it): plain words find it, Do it turns it on, Enter on the row does too.
+button_drag right 0.3 0.35 0.3 0.35 0.1
+expect_value quickmenu_open == 1
+type "##helpsearch.quickmenu" "black shape"
+expect_text "Silhouette"
+expect "Do it"
+click "Do it"
+expect_value silhouette_open == 1
+action view.silhouette
+expect_value silhouette_open == 0
+
 # Esc closes the menu.
 button_drag right 0.3 0.35 0.3 0.35 0.1
 expect_value quickmenu_open == 1
