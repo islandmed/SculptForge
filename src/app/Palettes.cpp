@@ -988,8 +988,10 @@ void App::drawPalette_Render() {
         ImGui::Checkbox(tr("Floor grid at Y=0##render"), &uiPrefs_.floorGridFixed);
         ui::HelpAction(*this, "view.floor_grid_fixed");
     }
-    ImGui::Checkbox(tr("Show symmetry line##render"), &uiPrefs_.showSymmetryLine);
-    ui::HelpAction(*this, "view.symmetry_line");
+    if (newerMenuRows() || uiPrefs_.showSymmetryLine) { // (as Floor grid at Y=0: Classic keeps its old rows; its Transform palette has the toggle)
+        ImGui::Checkbox(tr("Show symmetry line##render"), &uiPrefs_.showSymmetryLine);
+        ui::HelpAction(*this, "view.symmetry_line");
+    }
     bool xray = renderSettings_.xray;
     if (ui::Checkbox("X-Ray##render", &xray)) runCommand("xray", {{"on", xray}});
     ui::HelpAction(*this, "view.xray");
