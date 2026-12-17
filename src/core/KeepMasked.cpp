@@ -743,6 +743,7 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
     const uint32_t offset = uint32_t(kept.vertexCount());
     const size_t keptTris = kept.triangleCount();
     const uint32_t bridgeGroup = merged.facegroups.size() > keptTris ? merged.facegroups[keptTris] : 0u;
+    const size_t joinStart = merged.triangleCount(); // (the bridge triangles are appended from here)
     std::vector<glm::uvec3> bridge;
     for (size_t l = 0; l < keptLoops.size(); ++l) {
         const auto& P = keptLoops[l];
@@ -795,6 +796,19 @@ bool stitchOnce(const Mesh& source, const std::vector<uint8_t>& keep, const Mesh
         if (!merged.hidden.empty()) merged.hidden.push_back(0);
         if (!merged.uvs.empty()) merged.uvs.insert(merged.uvs.end(), 3, glm::vec2(0.0f));
         if (!merged.quadPartners.empty()) merged.quadPartners.push_back(Mesh::kNoQuad);
+    }
+    // A bridge triangle is as hidden as the source surface nearest it (#244), not shown by default.
+    if (source.hasHidden() && merged.hidden.size() == merged.triangleCount() && merged.triangleCount() > joinStart) {
+        TriangleBVH tree;
+        if (tree.build(source.positions, source.triangles) && !tree.empty()) {
+            const float reach = glm::length(source.bounds().extent()) * 2.0f;
+            for (size_t t = joinStart; t < merged.triangleCount(); ++t) {
+                const glm::uvec3 a = merged.triangles[t];
+                SurfaceHit hit;
+                const glm::vec3 c = (merged.positions[a.x] + merged.positions[a.y] + merged.positions[a.z]) / 3.0f;
+                merged.hidden[t] = tree.closestPoint(c, reach, hit) && source.triangleHidden(hit.prim) ? 1 : 0;
+            }
+        }
     }
     merged.sanitizeAttributes();
     merged.rebuildTopology();

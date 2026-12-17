@@ -517,21 +517,25 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order) {
     return L;
 }
 
-int coarsePickLevel(const CoarseLevels& L, std::span<const uint32_t> visible, std::span<const int32_t> drawIndices,
-                    std::span<const uint8_t> dirty, size_t budget) {
-    const int count = int(L.levels.size());
-    if (count == 0) return 0;
+int coarsePickLevel(const CoarseLevels& L, std::span<const uint32_t> visible, std::span<const uint8_t> dirty, size_t budget) {
+    // The levels every visible cluster has: one without a level (a thin shell's, an edit waiting) means none.
+    int count = std::min(int(L.levels.size()), int(CoarseLevels::kMaxLevels));
+    for (uint32_t c : visible) {
+        if (dirty[c]) return -1;
+        count = std::min(count, L.clusters[c].levels);
+        if (count <= 0) return -1;
+    }
+    if (visible.empty()) return -1;
     size_t totals[CoarseLevels::kMaxLevels] = {};
     size_t cheapest = ~size_t(0);
-    for (int level = 0; level < count && level < CoarseLevels::kMaxLevels; ++level) {
+    for (int level = 0; level < count; ++level) {
         size_t total = 0;
-        for (uint32_t c : visible)
-            total += dirty[c] || L.clusters[c].levels <= level ? size_t(drawIndices[c]) / 3 : L.clusters[c].count[level] / 3;
+        for (uint32_t c : visible) total += L.clusters[c].count[level] / 3;
         if (total <= budget) return level;
         totals[level] = total;
         cheapest = std::min(cheapest, total);
     }
-    for (int level = 0; level < count && level < CoarseLevels::kMaxLevels; ++level)
+    for (int level = 0; level < count; ++level)
         if (totals[level] <= cheapest + cheapest / 10) return level;
     return count - 1;
 }

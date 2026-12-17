@@ -13,8 +13,9 @@ feature by its old name, describe what it does in the command search (<kbd>F3</k
 
 ## Set it up your way
 
-**Keys and layout together.** The welcome shown at the first start has a **Coming from** row: pick **Classic
-sculpting keys** and you get the Classic keys and the Classic layout (the alphabetical palette bar). **Help > Welcome**
+**Keys and layout together.** The welcome (**Help > Getting started**) has a **Coming from** row: pick **Classic
+sculpting keys** and you get the Classic keys and the Classic layout (the alphabetical palette bar). The first start's small bar
+offers just the keys, in one tap, after **I've sculpted before**. **Help > Getting started**
 shows it again whenever you want to change your mind.
 
 **Or one at a time**, in **Edit > Preferences**:
