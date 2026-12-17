@@ -33,6 +33,9 @@ struct BridgeObject {
     bool hasMatrix = false;      // the mesh is in object space and `matrix` places it in the scene
     glm::dmat4 matrix{1.0};      // Blender's matrix_world (Z-up, metres; glm column-major)
     std::string shapes;          // optional: blend shapes file (writeBridgeShapes) beside the Bridge
+    // A linked copy (sent by SculptForge): the name of the object whose mesh it shares. `file` is that object's file;
+    // `matrix` places this copy. A sender that writes `hasMatrix` for a mesh sends it in object space.
+    std::string instanceOf;
     // Optional: Divide levels for the Multires modifier (io/BlenderMultires.h). `file` then holds the base mesh,
     // `levelsTop` the top level and `levelsPure` the same level without detail (Bridge files).
     int levels = 0;
@@ -80,6 +83,7 @@ bool readBridgeManifest(const std::string& path, BridgeManifest& out, std::strin
 glm::dvec3 blenderToSculptForge(const glm::dvec3& p);
 glm::dvec3 sculptForgeToBlender(const glm::dvec3& p);
 glm::dmat4 blenderMatrixToSculptForge(const glm::dmat4& m);
+glm::dmat4 sculptForgeMatrixToBlender(const glm::mat4& m); // and back: M_blender = A^-1 * M_sf * A
 // A splat object's placement: SculptForge's SplatCloud::transform for splats in a Blender object's space with
 // matrix_world `m` (the axes turn the object into the scene; the splats themselves stay as they are, so
 // view-dependent colour keeps pointing the right way). Scale is made uniform (the cube root of |det|) and the
@@ -111,8 +115,11 @@ void setLayersFromShapes(Mesh& mesh, const std::vector<BridgeShape>& shapes, con
 bool blenderReceive(const std::string& root, std::vector<MeshObject>& out, BridgeManifest* manifest,
                     std::string& message, SplatCloud* splats = nullptr, bool* splatsFound = nullptr);
 
-// Writes the objects to <root>/to_blender (world space, so the add-on puts each mesh back into its object's own
-// space) with the next revision, and removes the files of earlier sends. Names are kept exactly (duplicates
+// Writes the objects to <root>/to_blender with the next revision. A Part that was moved (MeshObjectRef::transform) goes
+// in its own space with `matrix_world` (Blender's axes); the copies linked to it (MeshObjectRef::instanceOf) name its
+// file and the object ("instance_of") and carry only their matrix, so Blender shares one mesh among them. Meshes
+// without a transform are in world space, so the add-on puts each back into its object's own space. The files of
+// earlier sends are removed. Names are kept exactly (duplicates
 // get .001, .002... as Blender would name them); `sentNames` receives them.
 // `splats` (when not empty) goes along as a PLY with its placement; the cloud's name is the Blender object's.
 bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& root, std::string& message,

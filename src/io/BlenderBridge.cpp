@@ -147,6 +147,11 @@ glm::dmat4 blenderMatrixToSculptForge(const glm::dmat4& m) {
     return a * m * glm::transpose(a);
 }
 
+glm::dmat4 sculptForgeMatrixToBlender(const glm::mat4& m) {
+    const glm::dmat4 a = axesBlenderToSf();
+    return glm::transpose(a) * glm::dmat4(m) * a;
+}
+
 glm::mat4 splatPlacementFromBlender(const glm::dmat4& m) {
     glm::dmat4 t = axesBlenderToSf() * m;
     glm::dmat3 r(t);
@@ -215,6 +220,7 @@ bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::stri
             error = "Bridge manifest names a bad file: \"" + b.file + "\"";
             return false;
         }
+        b.instanceOf = o["instance_of"].asString();
         b.shapes = o["shapes"].asString();
         if (!b.shapes.empty() && !plainFileName(b.shapes)) {
             error = "Bridge manifest names a bad file: \"" + b.shapes + "\"";
@@ -273,6 +279,7 @@ std::string writeBridgeManifest(const BridgeManifest& m) {
         if (o.levels > 0)
             s += ", \"multires\": {\"levels\": " + std::to_string(o.levels) + ", \"top\": " + jsonQuote(o.levelsTop) +
                  ", \"pure\": " + jsonQuote(o.levelsPure) + "}";
+        if (!o.instanceOf.empty()) s += ", \"instance_of\": " + jsonQuote(o.instanceOf);
         if (o.hasMatrix) s += ", \"matrix_world\": " + matrixRows(o.matrix);
         s += "}";
     }
@@ -539,6 +546,23 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
         std::snprintf(file, sizeof file, "%03zu%s", k, bridgefile::kExt);
         BridgeObject b;
         b.name = name;
+        const MeshObjectRef& ref = objects[k];
+        if (ref.transform != glm::mat4(1.0f)) {
+            b.hasMatrix = true; // the mesh goes in its own space, this places it
+            b.matrix = sculptForgeMatrixToBlender(ref.transform);
+        }
+        if (ref.instanceOf >= 0 && size_t(ref.instanceOf) < k) {
+            // A linked copy: the first one's file and mesh, its own place (Blender makes it share the mesh data).
+            size_t first = size_t(ref.instanceOf);
+            while (!m.objects[first].instanceOf.empty() && objects[first].instanceOf >= 0 && size_t(objects[first].instanceOf) < first)
+                first = size_t(objects[first].instanceOf);
+            b.file = m.objects[first].file;
+            b.instanceOf = names[first];
+            b.hasMatrix = true;
+            b.matrix = sculptForgeMatrixToBlender(ref.transform);
+            m.objects.push_back(std::move(b));
+            continue;
+        }
         b.file = prefix + file;
         BridgeWriteOptions o;
         o.quads = objects[k].mesh->hasQuads(); // only kept quads: triangles of n-gons must stay triangles
