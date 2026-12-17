@@ -420,7 +420,23 @@ void App::drawPartsContents() {
                 const ImGuiSelectableFlags rowFlags = ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap |
                                                       ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_NoAutoClosePopups;
                 const bool marked = partIsMarked(s.id);
-                const bool rowPressed = ImGui::Selectable(s.name.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
+                // A linked Part's link badge sits at the name column's end: a name that reaches it is cut with "..." before
+                // it, so the badge never prints over the last letters (member report: "Sphere 2 link" + badge read as "+1 X").
+                std::string shownName = s.name;
+                if (doc_.linkCount(i) > 1) {
+                    const std::string badgeText = std::string(ICON_LC_LINK) + " " + std::to_string(doc_.linkCount(i));
+                    const float room = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Max.x - ImGui::GetCursorScreenPos().x -
+                                       ImGui::CalcTextSize(badgeText.c_str()).x - cellPad.x;
+                    if (ImGui::CalcTextSize(shownName.c_str()).x > room) {
+                        while (!shownName.empty() && ImGui::CalcTextSize((shownName + "...").c_str()).x > room) {
+                            size_t cut = shownName.size() - 1; // (back to the start of the last UTF-8 character)
+                            while (cut > 0 && (static_cast<unsigned char>(shownName[cut]) & 0xC0) == 0x80) --cut;
+                            shownName.erase(cut);
+                        }
+                        shownName += "...";
+                    }
+                }
+                const bool rowPressed = ImGui::Selectable(shownName.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
                 if (rowPressed && (keyMods() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !isActive) { // Ctrl+click ticks a Part to be copied with the active one
                     if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
                     else partMarked_.push_back(s.id);

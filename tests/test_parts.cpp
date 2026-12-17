@@ -726,3 +726,38 @@ TEST(part_duplicate_is_one_undo_step) {
     CHECK(reg.execute(doc, "undo").ok && scene() == start);
     CHECK(reg.execute(doc, "redo").ok && scene() == one);
 }
+
+// wacom (#members, beta.1): two mirrored cubes split off a sphere, Merge Down, then a Linked Duplicate of the merged Part:
+// the scene must hold exactly the triangles it had (no extra piece), whatever the Part order and symmetry.
+TEST(part_merge_down_then_linked_duplicate_adds_nothing) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    const AABB sphereBox = doc.partBounds(0);
+    CHECK(reg.execute(doc, "insert_primitive", {{"type", std::string("cube")}, {"x", double(sphereBox.max.x)}, {"y", 0.0}, {"z", 0.0},
+                                                {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.4}, {"symmetry", std::string("x")},
+                                                {"mask_original", true}}).ok);
+    CHECK(reg.execute(doc, "part_split_unmasked").ok);
+    CHECK(doc.partCount() == 2);
+    CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok); // (the new Part: both cubes)
+    CHECK(reg.execute(doc, "part_split_parts").ok);
+    const int n = doc.partCount();
+    CHECK(n == 3);
+    size_t total = 0;
+    for (int i = 0; i < n; ++i) total += doc.partMesh(i).triangleCount();
+    // Merge the two cubes (the pieces are the last two Parts).
+    CHECK(reg.execute(doc, "part_select", {{"index", double(n - 2)}}).ok);
+    CHECK(reg.execute(doc, "part_merge_down").ok);
+    CHECK(doc.partCount() == n - 1);
+    size_t after = 0;
+    for (int i = 0; i < doc.partCount(); ++i) after += doc.partMesh(i).triangleCount();
+    CHECK(after == total);
+    const AABB mergedBox = doc.partBounds(doc.activePart);
+    CHECK(reg.execute(doc, "part_duplicate_linked", {{"offset", std::string("5,0,0")}}).ok);
+    CHECK(doc.partCount() == n);
+    CHECK(doc.linkCount(doc.activePart) == 2);
+    const AABB linkBox = doc.partBounds(doc.activePart);
+    CHECK(std::abs((linkBox.max.x - linkBox.min.x) - (mergedBox.max.x - mergedBox.min.x)) < 1e-4f);
+    CHECK(std::abs((linkBox.min.x - mergedBox.min.x) - 5.0f) < 1e-4f);
+    CHECK(doc.partMesh(doc.activePart).triangleCount() == doc.partMesh(doc.activePart - 1).triangleCount());
+}
