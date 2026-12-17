@@ -228,7 +228,7 @@ static float firstStartReserve2027(const CanvasRect& canvas) {
     float top = canvas.y + canvas.h;
     for (const char* name : {"##startbar", "##hint.first_moves"}) {
         const ImGuiWindow* w = ImGui::FindWindowByName(name);
-        if (w && w->Active && w->LastFrameActive >= ImGui::GetFrameCount() - 1) top = std::min(top, w->Pos.y);
+        if (w && (w->Active || w->WasActive)) top = std::min(top, w->Pos.y); // (Active resets each NewFrame: a window drawn later this frame still has WasActive)
     }
     return canvas.y + canvas.h - top;
 }
