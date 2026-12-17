@@ -539,8 +539,7 @@ void App::startVoxelRemesh(RemeshTrigger trigger) {
     }
     job->keepMasked = !keep.empty();
     job->keepTexture = keepTexture_;
-    // Remesh after each stroke only refreshes the surface: the face groups ride along whatever Keep Face Groups says (#244).
-    job->keepGroups = (voxelKeepGroups_ || trigger == RemeshTrigger::AfterStroke) && doc_.mesh.hasFaceGroups();
+    job->keepGroups = voxelKeepGroups_ && doc_.mesh.hasFaceGroups();
     job->allowSwap = allowSwap;
     const bool texture = hasTexture(doc_.mesh) && keepTexture_;
     std::promise<bool> promise;
