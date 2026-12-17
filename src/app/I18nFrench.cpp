@@ -9232,6 +9232,9 @@ constexpr Entry kFrench[] = {
     {"Silhouette from", "Silhouette depuis"},
     {"Silhouette view", "Vue silhouette"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "L'objectif de la vue en millimètres, comme sur un appareil plein format (film 35 mm, cadre de 24 mm de haut) : court (15-35 mm) accentue la perspective, long (85-300 mm) l'aplatit, ce qui aide à juger les proportions. Le champ de vision en degrés est affiché à côté. Non utilisé en vue orthographique. Enregistré avec le projet ; Ctrl+click pour saisir."},
+    {"History", "Historique"},
+    {"Open the history strip: every step you made, to go back to any of them.", "Ouvre la bande d'historique : chaque étape réalisée, pour revenir à n'importe laquelle."},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s à l'écran = %s sur le modèle, au point sous le curseur (les unités propres au modèle ; change avec le zoom)."},
 };
 
 } // namespace

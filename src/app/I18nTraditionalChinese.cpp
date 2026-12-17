@@ -7791,6 +7791,9 @@ constexpr Entry kTraditionalChinese[] = {
      "視埠的鏡頭，以 mm 表示，如同全片幅相機（35 mm 底片，24 mm 高的畫面）：短焦（15-35 mm）誇大透視，長焦（85-300 mm）壓平透視，有助於判斷比例。視角（度）顯示在旁邊。正交視圖不使用它。隨專案儲存；Ctrl+點擊可輸入數值。"},
     {"Rename or update", "重新命名或更新"},
     {"Rename this view, or set it to the current view.", "重新命名此視圖，或將其設為目前視圖。"},
+    {"History", "歷史"},
+    {"Open the history strip: every step you made, to go back to any of them.", "開啟歷史列：你做過的每一步，都能回到其中任何一步。"},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "螢幕上 %s = 模型上 %s，位於游標下方的點（模型自己的單位；縮放時會改變）。"},
 };
 
 } // namespace

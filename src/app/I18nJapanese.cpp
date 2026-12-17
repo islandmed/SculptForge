@@ -9003,6 +9003,9 @@ constexpr Entry kJapanese[] = {
     {"Silhouette from", "シルエットの参照元"},
     {"Silhouette view", "シルエットビュー"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "ビューポートのレンズ焦点距離(mm)です。フルサイズカメラ(35 mmフィルム、高さ24 mmフレーム)相当で、短い(15-35 mm)と遠近感が強調され、長い(85-300 mm)と平坦になりプロポーションの確認に役立ちます。隣に視野角(度)が表示されます。平行投影ビューでは使用されません。プロジェクトに保存されます。Ctrl+clickで数値入力。"},
+    {"History", "履歴"},
+    {"Open the history strip: every step you made, to go back to any of them.", "履歴バーを開きます。これまでの操作の各ステップに戻れます。"},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "画面上の %s = モデル上の %s（カーソル下の点。モデル自身の単位で、ズームすると変わります）。"},
 };
 
 } // namespace

@@ -8986,6 +8986,9 @@ constexpr Entry kRussian[] = {
     {"Silhouette from", "Силуэт из"},
     {"Silhouette view", "Вид силуэта"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "Объектив окна просмотра в миллиметрах, как на полнокадровой камере (плёнка 35 mm, высота кадра 24 mm): короткий (15-35 mm) усиливает перспективу, длинный (85-300 mm) выравнивает её, помогая оценивать пропорции. Рядом указан угол обзора в градусах. В ортогональных видах не используется. Сохраняется с проектом; Ctrl+click для ввода."},
+    {"History", "История"},
+    {"Open the history strip: every step you made, to go back to any of them.", "Открывает ленту истории: каждый ваш шаг, к любому из них можно вернуться."},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s на экране = %s на модели, в точке под курсором (собственные единицы модели; меняется при масштабировании)."},
 };
 
 } // namespace

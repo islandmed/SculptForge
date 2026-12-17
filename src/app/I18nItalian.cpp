@@ -5466,6 +5466,9 @@ constexpr Entry kItalian[] = {
     {"Silhouette from", "Silhouette da"},
     {"Silhouette view", "Vista silhouette"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "L'obiettivo della vista in millimetri, come su una fotocamera full-frame (pellicola 35 mm, fotogramma alto 24 mm): corto (15-35 mm) accentua la prospettiva, lungo (85-300 mm) la appiattisce, aiutando a valutare le proporzioni. Accanto è indicato il campo visivo in gradi. Non si usa nelle viste ortografiche. Salvato con il progetto; Ctrl+click per digitare."},
+    {"History", "Cronologia"},
+    {"Open the history strip: every step you made, to go back to any of them.", "Apre la striscia della cronologia: ogni passo che hai fatto, per tornare a uno qualsiasi."},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s sullo schermo = %s sul modello, nel punto sotto il cursore (le unità proprie del modello; cambia con lo zoom)."},
 };
 
 } // namespace

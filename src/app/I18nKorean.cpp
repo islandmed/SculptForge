@@ -8133,6 +8133,9 @@ constexpr Entry kKorean[] = {
     {"Silhouette from", "실루엣 기준"},
     {"Silhouette view", "실루엣 뷰"},
     {"The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short (15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; Ctrl+click to type.", "풀프레임 카메라(35 mm 필름, 24 mm 높이 프레임) 기준의 뷰포트 렌즈(mm)입니다. 짧으면(15-35 mm) 원근감이 과장되고, 길면(85-300 mm) 평탄해져 비율을 판단하는 데 도움이 됩니다. 옆에 시야각(도)이 표시됩니다. 직교 뷰에서는 사용되지 않습니다. 프로젝트와 함께 저장되며, Ctrl+click으로 직접 입력합니다."},
+    {"History", "기록"},
+    {"Open the history strip: every step you made, to go back to any of them.", "기록 막대를 엽니다. 지금까지 한 모든 단계로 되돌아갈 수 있습니다."},
+    {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "화면의 %s = 모델상의 %s (커서 아래 지점 기준, 모델 자체 단위이며 확대/축소하면 달라집니다)."},
 };
 
 } // namespace
