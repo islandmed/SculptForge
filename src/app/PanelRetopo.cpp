@@ -220,6 +220,7 @@ void App::startQRemesh() {
             // Fill Holes First: the open Part is made watertight (cracks sewn, caps) so the quads come out clean and closed. (Keep
             // Masked picks triangles of the Part as it is: no holes are closed then.)
             std::string holes = keep.empty() ? dropDuplicateTrianglesFirst(*source) : std::string();
+            if (keep.empty()) holes += weldSeamsFirst(*source);
             if (keep.empty()) holes += closeHolesFirst(*source, closeHoles);
             // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
             const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;

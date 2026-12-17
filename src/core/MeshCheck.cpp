@@ -554,13 +554,14 @@ std::vector<OpenEdge> openEdges(const Mesh& mesh) {
     return open;
 }
 
-// Merges the points on open edges that sit on the same spot (a seam that came unwelded). Returns how many went.
-size_t weldOpenPoints(Mesh& mesh) {
+// Merges the points on open edges that sit on the same spot (a seam that came unwelded), or, with `tolerance` > 0, within that
+// distance of each other (a crack a hair wide). Returns how many went.
+size_t weldOpenPoints(Mesh& mesh, double tolerance = 0.0) {
     const std::vector<OpenEdge> open = openEdges(mesh);
     if (open.empty() || !mesh.bounds().valid()) return 0;
     const glm::vec3 ext = mesh.bounds().extent();
     const double diag = std::sqrt(double(glm::dot(ext, ext)));
-    const double tol = diag * 1e-6;
+    const double tol = tolerance > 0.0 ? tolerance : diag * 1e-6;
     if (!(tol > 0.0)) return 0;
     std::vector<uint32_t> points;
     for (const OpenEdge& e : open) points.insert(points.end(), {e.a, e.b});
@@ -1044,6 +1045,47 @@ std::string holeFixSummary(const HoleFixStats& s) {
 }
 
 bool hasOpenBoundary(const Mesh& mesh) { return !openEdges(mesh).empty(); }
+
+size_t closeSeamsFirst(Mesh& mesh, size_t* sewn) {
+    if (sewn) *sewn = 0;
+    if (!hasOpenBoundary(mesh)) return 0;
+    // (A step that makes another kind of problem, folded or doubled triangles, is not taken: as Fill Holes' own steps 1 and 2.)
+    const auto others = [](const Mesh& x) {
+        const MeshReport r = checkMesh(x);
+        return r.total() - r.count[int(MeshIssue::Holes)];
+    };
+    size_t base = others(mesh), merged = 0;
+    // 1. The same spot doubled along an edge, bit for bit.
+    {
+        Mesh w = mesh;
+        if (const size_t n = weldOpenPoints(w); n && others(w) <= base) {
+            mesh = std::move(w);
+            merged += n;
+        }
+    }
+    // 2. T-junction cracks: a point lying on a neighbour's edge, the triangle across not split there.
+    if (hasOpenBoundary(mesh)) {
+        Mesh w = mesh;
+        if (const size_t n = sewCracks(w); n && others(w) <= base) {
+            mesh = std::move(w);
+            if (sewn) *sewn = n;
+        }
+    }
+    // 3. A hairline gap along the seam: the points of open edges within a quarter of an open edge's median length of each other.
+    if (const std::vector<OpenEdge> open = openEdges(mesh); !open.empty()) {
+        std::vector<double> lengths;
+        lengths.reserve(open.size());
+        for (const OpenEdge& e : open) lengths.push_back(double(glm::length(mesh.positions[e.a] - mesh.positions[e.b])));
+        std::nth_element(lengths.begin(), lengths.begin() + std::ptrdiff_t(lengths.size() / 2), lengths.end());
+        Mesh w = mesh;
+        const size_t before = open.size();
+        if (const size_t n = weldOpenPoints(w, 0.25 * lengths[lengths.size() / 2]); n && openEdges(w).size() < before && others(w) <= base) {
+            mesh = std::move(w);
+            merged += n;
+        }
+    }
+    return merged;
+}
 
 bool fixMesh(const Mesh& mesh, MeshIssue issue, Mesh& out, size_t& fixed) {
     const size_t nv = mesh.vertexCount(), nt = mesh.triangleCount();
