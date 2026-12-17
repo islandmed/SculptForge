@@ -379,6 +379,7 @@ void App::drawPartsContents() {
         ImGui::TableSetupColumn("boolean", ImGuiTableColumnFlags_WidthFixed, eyeW);
         ImGui::TableSetupColumn("shade", ImGuiTableColumnFlags_WidthFixed, eyeW);
         ImGui::TableSetupColumn("eye", ImGuiTableColumnFlags_WidthFixed, eyeW);
+        partsScrollY_ = ImGui::GetScrollY(); // (for --ui-test: parts_scroll_y)
         // A Part dropped on a row: into that folder, or (on a Part outside folders) out of its folder.
         for (const Row& row : rows) {
             if (row.part < 0) {
@@ -427,6 +428,7 @@ void App::drawPartsContents() {
                 } else if (rowPressed && !isActive) {
                     selectIndex = i;
                     partMarked_.clear();
+                    listedActivePart_ = s.id; // a click on a row never scrolls the list (the row is already under the pointer)
                 }
                 ImGui::PopStyleVar();
                 if (!s.visible) ImGui::PopStyleColor();
@@ -527,7 +529,8 @@ void App::drawPartsContents() {
                     ImGui::EndPopup();
                 }
                 if (isActive && listedActivePart_ != s.id) {
-                    ImGui::SetScrollHereY(0.5f); // keep the active Part in view after Alt+click
+                    // Chosen from outside the list (viewport pick, Alt+click, keys): scroll the least that shows it.
+                    ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
                     listedActivePart_ = s.id;
                 }
             }

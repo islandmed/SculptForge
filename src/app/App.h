@@ -2941,7 +2941,8 @@ private:
     Uint64 clickClockNs() const; // the status bar names the new active Part and how it was chosen
     uint32_t renamingPart_ = 0; // Part id being renamed inline (0: none)
     uint32_t renamingFolder_ = 0; // Part folder id being renamed inline (0: none; #96)
-    uint32_t listedActivePart_ = 0; // the list scrolls to the active Part when it changes
+    uint32_t listedActivePart_ = 0; // the list scrolls (the least) to the active Part when it changes from outside the list
+    float partsScrollY_ = 0.0f;     // the Parts list's scroll, as drawn (--ui-test parts_scroll_y)
     // Part thumbnails (#43): rendered from each Part's GPU buffers while the Parts panel shows, one per frame
     // at most, a change once it has settled (PartThumbnails.h); GL textures by Part id.
     PartThumbnailSchedule partThumbSchedule_;
