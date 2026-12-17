@@ -12,6 +12,7 @@
 #pragma once
 
 #include "ai/Process.h"
+#include "ai/EeveeLighting.h"
 #include "ai/RenderBridge.h"
 
 #include <atomic>
@@ -56,6 +57,7 @@ const char* lookLabel(Look look);                    // "Studio" | "Rim" | "Outd
 
 struct Request {
     Look look = Look::Studio;
+    EeveeLighting lighting = presetLighting(Look::Studio); // what lights the render (the look is where it started)
     Mode mode = Mode::Still;
     int frames = 36;                  // turntable frames (clamped 2..120)
     int width = 1280, height = 720;   // clamped 16..4096
