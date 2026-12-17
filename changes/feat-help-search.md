@@ -1,6 +1,5 @@
 ---
 whats_new: **Search help**: type what you want in your own words ("make it smoother", "lost my model") at the top of the right-click menu or **Help**, and get the control, its key and the guide section, with **Show me** and **Do it**.
-highlight: Search help, in your own words
 tour: none (a search box in the right-click menu and the Help menu; the first-run note says "Lost? Right-click and search")
 added: **Search help** at the top of the right-click QuickMenu and of **Help** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>): plain words
   ("undo", "smaller brush", "make a hole", "export for 3D print", "lost my model") find menu items and commands, brushes and
