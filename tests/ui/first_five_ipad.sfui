@@ -8,31 +8,20 @@ safe_area 0 24 0 20
 wait 0.6
 expect_value triangles > 0
 expect_value can_undo == 0
-# @auto
-action help.welcome
-wait 0.8
-expect_value welcome_open == 1
-expect_text Start from a head
-shot 01-welcome
-
-# @steps_before
-touch_tap "Close##welcome"
-wait 1.2
 expect_value welcome_open == 0
-shot 02-first-screen
-expect_value first_load_note == 3
-touch_tap "Got it"
-wait 1.2
 expect_value first_load_note == 0
+expect_value start_bar == 1
+expect_text Where are you starting from?
 expect_text Turn:
 expect_text pinch
-shot 03-hint
+expect_text New here? Your first sculpt (10 min)
+shot 01-first-screen
 
 # @first_stroke
 touch_stroke 0.3 0.5 0.7 0.5
 wait 0.4
 expect_value undo_steps == 1
-shot 04-first-stroke
+shot 02-first-stroke
 touch_stroke 0.3 0.65 0.7 0.65
 wait 0.4
 expect_value undo_steps == 2
@@ -40,7 +29,7 @@ expect "Undo##edit.undo"
 touch_tap "Undo##edit.undo"
 wait 0.3
 expect_value undo_steps == 1
-shot 05-undone
+shot 03-undone
 
 # Turn (one finger beside the model), zoom (a pinch): the hint is gone once both are done.
 touch_drag_at 0.20 0.85 0.32 0.78
@@ -49,20 +38,20 @@ expect_text Turn:
 touch_pinch 0.5 0.5 1.5 0 0 0
 wait 0.5
 expect_no_text Turn:
-shot 06-turned-zoomed
+shot 04-turned-zoomed
 
 # (the Tool tray is folded on an iPad: Save is in the File menu, as is Export)
 touch_tap "File##menu.file"
 wait 0.3
-shot 07-file-menu
+shot 05-file-menu
 touch_tap "Save"
 wait 0.4
 expect_value dialogs_requested == 1
-shot 08-save
+shot 06-save
 # Export is further down the same File sheet ("Import / Export", past Autosave): a finger has to scroll to it.
 touch_tap "File##menu.file"
 wait 0.3
 expect_text Import / Export
-shot 09-export-below
+shot 07-export-below
 key escape
 # @end

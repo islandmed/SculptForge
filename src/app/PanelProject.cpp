@@ -234,13 +234,18 @@ void App::initProject() {
         const bool onNewLook = uiPrefs_.look.look == int(looks::LookId::ForgeTerminal) && uiPrefs_.shellLayout == 1;
         newLookCard_ = !newLookCardDone_ && !onNewLook && !uiConfigDeterministic_;
     } else {
-        showWelcome_ = options_.uiTest.empty() && options_.demo.empty() && !options_.benchmark; // the first start: no prefs yet
+        // The first start (no prefs yet) opens straight on the scene: no welcome in front of it (Help > Getting started brings it up).
+        const bool realStart = options_.uiTest.empty() && options_.demo.empty() && !options_.benchmark;
+        calmFirstStart_ = calmStartAllowed();
+#if SF_UPDATE_CHECK && defined(__ANDROID__)
+        showWelcome_ = realStart; // (the Android app's one network request is said in the welcome's first start: it stays there until it moves to a note of its own)
+#endif
         startInputStyle_ = uiPrefs_.inputStyle; // a new install: SculptForge's keys until the welcome's choice
         // The OS language, if SculptForge has it (PanelSupport.cpp). Never for a headless display, a test, a demo, a
         // studio build (its profile sets the language) or a ui.json someone already made.
         const char* driver = SDL_GetCurrentVideoDriver();
         const bool noScreen = driver && (std::strcmp(driver, "offscreen") == 0 || std::strcmp(driver, "dummy") == 0);
-        if (showWelcome_ && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
+        if (realStart && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
             offerFirstRunLanguage(osLanguageTag());
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }

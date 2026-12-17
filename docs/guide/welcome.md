@@ -6,11 +6,11 @@
 > - A free, open-source sculpting app for VFX, animation and games, on Windows, macOS and Linux.
 > - The brushes, symmetry, masking and navigation experienced sculptors already know.
 > - No account, no subscription, no licence server and no telemetry. It works offline.
-> - Coming from another sculpting app? Pick **Classic sculpting keys** on the first start.
+> - Coming from another sculpting app? Answer **I've sculpted before** on the first start, then pick **Classic sculpting keys**.
 
 ## Start here
 
-The first start opens a sphere you can sculpt at once; the welcome offers the ten-minute lesson, the quick tour and a starter head, and **Close** goes straight to the sphere.
+The first start opens straight on the sphere with the brush in hand: no window in the way, drag on it to sculpt. A line along the bottom says how to turn, zoom and undo, with a small **New here? Your first sculpt (10 min)** button that opens the lesson. One small bar asks once, "Where are you starting from?": **New to sculpting** keeps the how-to line, **I've sculpted before** hides it and offers, in one tap, the **Classic sculpting keys** or **Blender keys** (it never switches the keys by itself); Esc or the close button counts as New. **Help > Getting started** opens the welcome (the lesson, the quick tour, a starter head, the language, the look and the keys), and **Edit > Preferences > Interface > Starting point** changes the answer later.
 
 ```cards
 [Your first sculpt](first-sculpt.md) | images/first-sculpt/12-render.jpg | An owl head from the default sphere, in ten minutes.
@@ -27,8 +27,7 @@ Render, Help**. Shelves sit around the canvas, with a Library of thumbnails and 
 
 Prefer alphabetical palettes? The Classic layout is one click away, in **Edit > Preferences > Interface > Look > Layout > Classic**.
 
-The Classic sculpting keys and gestures are one choice away too: answer **Classic sculpting keys** when the first
-start asks what you are coming from, or pick **Classic** in **Edit > Preferences > Input**.
+The Classic sculpting keys and gestures are one choice away too: tap **Classic sculpting keys** when the first-start bar offers them (after **I've sculpted before**), or pick **Classic** in **Edit > Preferences > Input**.
 
 It is free software under the GNU General Public License v3.0 or later. You own everything you make with it: the
 GPL covers the program, not your models.
