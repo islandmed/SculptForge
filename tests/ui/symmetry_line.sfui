@@ -22,7 +22,7 @@ wait 0.4
 expect_value symmetry_lines_drawn == 1
 shot front-on
 
-# Seen from a corner the plane shows as a square; Y and Z add theirs; no axis on, no line.
+# Seen from a corner the plane shows as a square; turning on Y and Z draws theirs too; no axis on, no line.
 camera 40 -25
 wait 0.3
 shot corner-x
