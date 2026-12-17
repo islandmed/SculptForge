@@ -5612,6 +5612,7 @@ constexpr Entry kSpanish[] = {
      "Prueba una idea de abajo o pide cambios al pincel seleccionado, como \"más nítido\" o \"menos acumulación\"."},
     {"Try it",
      "Probarlo"},
+    {"Open %s", "Abrir %s"},
     {"Turn 90",
      "Girar 90"},
     {"Turn off VPNs on the phone and the computer.",

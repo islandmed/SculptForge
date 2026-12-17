@@ -6045,6 +6045,7 @@ constexpr Entry kRussian[] = {
      "buildup»."},
     {"Try it",
      "Опробовать"},
+    {"Open %s", "Открыть: %s"},
     {"Turn 90",
      "Повернуть на 90"},
     {"Turn off VPNs on the phone and the computer.",

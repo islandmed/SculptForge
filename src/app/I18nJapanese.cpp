@@ -6131,6 +6131,7 @@ constexpr Entry kJapanese[] = {
      "以下のアイデアを試すか、選択したブラシに対して「よりシャープに」や「蓄積を少なく」などの変更を指定してください。"},
     {"Try it",
      "試してみる"},
+    {"Open %s", "%sを開く"},
     {"Turn 90",
      "90度回転"},
     {"Turn off VPNs on the phone and the computer.",

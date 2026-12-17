@@ -3294,6 +3294,7 @@ constexpr Entry kItalian[] = {
     {"Training splat - %s", "Addestramento splat - %s"},
     {"Try an idea below, or ask for changes to the selected brush, like \"sharper\" or \"less buildup\".", "Prova un'idea qui sotto o richiedi modifiche al pennello selezionato, come \"più nitido\" o \"meno accumulo\"."},
     {"Try it", "Provalo"},
+    {"Open %s", "Apri %s"},
     {"Turn 90", "Ruota di 90"},
     {"Turn off VPNs on the phone and the computer.", "Disattiva le VPN su telefono e computer."},
     {"Turn upside down (most captures are)", "Capovolgi (come la maggior parte delle catture)"},

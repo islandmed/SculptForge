@@ -49,6 +49,7 @@ struct Block {
     std::vector<Spans> items; // callout: its bullets
     std::vector<Card> cards;  // card grid
     bool hero = false;        // image: the chapter's opening picture
+    std::string open;         // list item ending in "<!-- open: ID -->" (What's New): what its "Open it" link opens; "" = none
     int end = -1;             // details: the index of its DetailsEnd block
 };
 

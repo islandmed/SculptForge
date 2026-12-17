@@ -100,6 +100,10 @@ public:
     // Targets of every embedded synonym file that no longer exist: "es: action:edit.undo". Empty = all good.
     std::vector<std::string> brokenTargets(App& app);
     static std::vector<std::string> languageCodes();
+    // What's New's "Open it" (WhatsNewPopup.cpp): Show me for the action ACTIONID without a search row. CAN is false when the
+    // action is gone or has no palette to open, and the bullet then stays plain text; SHOW does what Show me does.
+    static bool canShowMe(App& app, const std::string& actionId);
+    bool showMe(App& app, const std::string& actionId);
 
 private:
     struct Box {
