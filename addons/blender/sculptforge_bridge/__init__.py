@@ -21,7 +21,7 @@
 bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml instead)
     "name": "SculptForge Bridge",
     "author": "SculptForge contributors",
-    "version": (1, 2, 1),
+    "version": (1, 3, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar > SculptForge, Object menu, File > Import / Export",
     "description": "Send meshes and Gaussian splats to SculptForge and back, updating the objects in place",
@@ -30,6 +30,7 @@ bl_info = {  # legacy add-on install (Blender 4.2+ reads blender_manifest.toml i
 }
 
 import contextlib
+import math
 import os
 import tempfile
 import time
@@ -535,6 +536,8 @@ def new_object(context, name, g, matrix=None):
 def linked_object(context, name, prototype, matrix):
     """A linked duplicate of `prototype` named `name`: shares its mesh data, placed by `matrix`. An object of that name
     that is already there (an earlier send) is relinked to the prototype's mesh and moved."""
+    if prototype is None or prototype.type != "MESH":
+        raise ValueError("%s: the object to share a mesh with is not a mesh object" % name)
     obj = bpy.data.objects.get(name)
     if obj is None or obj.type != "MESH" or obj.library is not None:
         obj = bpy.data.objects.new(name, prototype.data)
@@ -681,9 +684,17 @@ def import_splat_ply(context, path, name, matrix=None):
 
 
 def _entry_matrix(entry):
+    """The entry's matrix_world as a mathutils.Matrix, None when it has none. Raises ValueError unless it is 4 rows of 4
+    finite numbers (a bad manifest must not throw in the middle of a receive)."""
     rows = entry.get("matrix_world")
-    if not rows:
+    if rows is None or rows == []:
         return None
+    ok = isinstance(rows, list) and len(rows) == 4
+    for row in rows if ok else []:
+        ok = ok and isinstance(row, list) and len(row) == 4 and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in row)
+    if not ok:
+        raise ValueError("%s has a bad matrix_world (it must be 4 rows of 4 finite numbers)" % (entry.get("name") or "an object"))
     import mathutils
     return mathutils.Matrix(rows)
 
@@ -910,6 +921,18 @@ def receive(context):
         obj = bpy.data.objects.get(name)
         return obj if obj is not None and obj.type == "MESH" and obj.library is None else None
 
+    # Check the whole manifest before touching the scene: a bad matrix, or a copy whose prototype is neither in this send
+    # nor a mesh object here, stops the receive with a message instead of failing half way.
+    shared = {n for n, g, _, _, _ in meshes if g is not None}
+    for name, g, _, _, entry in meshes:
+        try:
+            _entry_matrix(entry)
+        except ValueError as e:
+            return "ERROR", "Cannot read SculptForge's send: %s" % e
+        proto = entry.get("instance_of")
+        if g is None and proto not in shared and target(proto) is None:
+            return "ERROR", "The linked copy %s has no mesh object %s to share with" % (name, proto)
+
     imported = []
     skipped = ""
     for entry in splat_entries[:1]:
@@ -936,8 +959,8 @@ def receive(context):
                 matrix = _entry_matrix(entry)  # SculptForge's placement: the mesh is then in the object's own space
                 if g is None:  # a linked copy
                     proto = placed.get(entry["instance_of"]) or target(entry["instance_of"])
-                    if proto is None:
-                        return "ERROR", "The linked copy %s has no object %s to share with" % (name, entry["instance_of"])
+                    if proto is None or proto.type != "MESH":
+                        return "ERROR", "The linked copy %s has no mesh object %s to share with" % (name, entry["instance_of"])
                     placed[name] = linked_object(context, name, proto, matrix)
                     counts["linked"] += 1
                     continue

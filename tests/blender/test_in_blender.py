@@ -12,6 +12,7 @@
 # removes its keymap items, each bound to a real operator with valid settings. Vector displacement maps that
 # SculptForge exports read in Blender with the same orientation, and Blender's EXRs load in SculptForge.
 # CMake runs it when `blender` is found.
+import json
 import math
 import os
 import subprocess
@@ -593,6 +594,47 @@ def linked_scene_commands():
     return steps + ["blender_send"]
 
 
+def test_bad_manifest_entries():
+    """A bad matrix_world, or a linked copy whose prototype is not a mesh object, stops the receive with a message: no
+    exception, and nothing in the scene changes."""
+    path = exchange.manifest_path(exchange.inbox(ROOT))
+    with open(path, "rb") as f:
+        good = f.read()
+    manifest = json.loads(good.decode("utf-8"))
+    bpy.data.objects.new("Lens", bpy.data.cameras.new("Lens"))
+    bpy.context.scene.collection.objects.link(bpy.data.objects["Lens"])
+    before = {o.name: np.array(o.matrix_world) for o in bpy.data.objects}
+    bad_matrices = {"three rows": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]], "short row": [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]],
+                    "text": [["a", 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]], "nan": [[float("nan"), 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]],
+                    "not a list": "identity"}
+    try:
+        for what, rows in bad_matrices.items():
+            edited = json.loads(good.decode("utf-8"))
+            edited["objects"][-1]["matrix_world"] = rows
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(edited, f)  # (NaN is written as NaN, which Python's reader takes back)
+            try:
+                level, message = bridge.receive(bpy.context)
+            except Exception as e:  # noqa: BLE001
+                level, message = "EXCEPTION", repr(e)
+            check(level == "ERROR" and "matrix_world" in message, "Bad matrix (%s): the receive says so: %s" % (what, message))
+        edited = json.loads(good.decode("utf-8"))
+        edited["objects"][-1]["instance_of"] = "Lens"
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(edited, f)
+        try:
+            level, message = bridge.receive(bpy.context)
+        except Exception as e:  # noqa: BLE001
+            level, message = "EXCEPTION", repr(e)
+        check(level == "ERROR" and "Lens" in message, "Linked copy of a camera: the receive says so: " + message)
+    finally:
+        with open(path, "wb") as f:
+            f.write(good)
+    same = all(np.allclose(before[n], np.array(bpy.data.objects[n].matrix_world)) for n in before)
+    check(same and len(bpy.data.objects) == len(before), "Bad entries: the scene was not touched")
+    bpy.data.objects.remove(bpy.data.objects["Lens"])
+
+
 def test_linked_duplicates():
     """Linked Duplicates sent from SculptForge arrive as Blender linked duplicates: one mesh, each object with its own
     location, rotation and scale (reported: all of them sat at the origin, on top of the first), under their names; and
@@ -630,6 +672,7 @@ def test_linked_duplicates():
     again = [np.array(o.matrix_world.translation) for o in links]
     check(all(np.abs(a - l).max() < 1e-4 for a, l in zip(again, loc)), "Linked: the moved copy is back in place")
     check(np.abs(arr(cube.data.vertices, "co", 3) - before["Cube"][1]).max() < 1e-5, "Linked: the shared mesh is as it was")
+    test_bad_manifest_entries()
     if LINKED_ONLY:
         print("linked locations:", [tuple(np.round(l, 3)) for l in loc])
         return
