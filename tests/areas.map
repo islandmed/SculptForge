@@ -217,6 +217,7 @@ reply_drafts*               site
 sbom                        site
 stale_tree                  site
 test_hook_guard*            site
+first_five_budget           ui
 apt_retry                   site
 *                           site
 

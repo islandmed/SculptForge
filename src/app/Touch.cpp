@@ -61,6 +61,7 @@ void App::touchEvent(const SDL_Event& e) {
         if (e.type == SDL_EVENT_PINCH_BEGIN) ++penDiag_.pinches;
         if (e.type == SDL_EVENT_PINCH_UPDATE && !ImGui::GetIO().WantCaptureMouse &&
             canvasRect().contains(mouseX_, mouseY_)) {
+            navLearned_ |= 2;
             camera_.zoom(pinchZoomSteps(e.pinch.scale));
             touchPinching_ = true;
         }
@@ -220,6 +221,7 @@ void App::touchApply(const TwoFingerStep& step) {
         camera_.pan(step.pan.x, step.pan.y, h);
     }
     if (step.scale != 1.0f && (touchDirect_ || !touchNativePinch_)) {
+        navLearned_ |= 2;
         camera_.zoom(pinchZoomSteps(step.scale));
         touchZoomSum_ += std::log(step.scale);
     }

@@ -10,6 +10,8 @@
 
 ## Start here
 
+The first start opens a sphere you can sculpt at once; the welcome offers the ten-minute lesson, the quick tour and a starter head, and **Close** goes straight to the sphere.
+
 ```cards
 [Your first sculpt](first-sculpt.md) | images/first-sculpt/12-render.jpg | An owl head from the default sphere, in ten minutes.
 [Quick tour](quick-tour.md) | images/quick-tour/01-where.jpg | For experienced sculptors: what is the same and what differs.

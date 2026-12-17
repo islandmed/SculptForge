@@ -5,6 +5,7 @@
 // the Preferences > Saving & Layouts / Interface / Hotkeys / Library sections, the F1
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
+#include <cstdlib>
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -2014,6 +2015,7 @@ constexpr HintInfo kHints[] = {
     {"face_landmarks", "Face landmark steps"},
     {"benches", "Bench tabs"},
     {"symmetry_off_plane", "A Part off the symmetry plane"},
+    {"first_moves", "How to turn, zoom and undo"},
 };
 } // namespace
 
@@ -2060,6 +2062,26 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
+}
+
+// How to turn, zoom and move the view and undo, for a first session (a newcomer's first five minutes: a sculptor who cannot find
+// the camera quits). The words follow the input in use. It waits for the first-load notes and every card, hides while a stroke is
+// in hand, and hides for good (Preferences > Hints brings it back) once the view has been turned and zoomed by hand.
+void App::drawFirstMovesHint() {
+    if (!hintShown("first_moves") || cleanView_ || previewLod_ >= 0) return;
+    if (!options_.demo.empty() || !options_.recordPath.empty() || options_.benchmark || !options_.benchmarkScript.empty()) return; // (videos, benches)
+    if (!options_.uiTest.empty() && !std::getenv("SF_FIRST_MOVES")) return; // (a test shows it only when its script asks: `env SF_FIRST_MOVES 1`)
+    if ((navLearned_ & 3) == 3) {
+        uiPrefs_.hiddenHints.insert("first_moves"); // (learned: it has done its job)
+        return;
+    }
+    if (firstLoadState().blocked || firstLoadNotesPending()) return;
+    const char* text = touchLayout() ? "Sculpt: drag on the model. Turn: drag beside it. Zoom: pinch. Move: two fingers. Undo: the Undo button."
+                       : blenderStyle() ? "Sculpt: drag on the model. Turn: middle-drag. Zoom: wheel. Move: Shift+middle-drag. Undo: Ctrl+Z."
+                       : mayaStyle()    ? "Sculpt: drag on the model. Turn: Alt+left-drag. Zoom: wheel. Move: Alt+middle-drag. Undo: Ctrl+Z."
+                                        : "Sculpt: drag on the model. Turn: right-drag. Zoom: wheel. Move: Alt+drag. Undo: Ctrl+Z.";
+    const CanvasRect c = wholeCanvasRect();
+    drawViewportHint("first_moves", tr(text), theme::u32(theme::textBright), c.y + c.h - ImGui::GetFrameHeight() - 20.0f * uiScale_);
 }
 
 void App::toastInViewport(const std::string& text, double seconds) {
