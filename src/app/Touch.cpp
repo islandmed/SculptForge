@@ -17,8 +17,20 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace sf {
+
+namespace {
+// A finger that lands on a floating panel (a pill, a dock) is the panel's: ImGui's hover is a frame behind a finger, so
+// WantCaptureMouse alone lets the press through as a dab (the mouse path has FloatingWindowAt for this, #161). The how-to
+// hint strips are text over the view: a finger there still turns it.
+bool touchOnPanel(float x, float y) {
+    const char* w = ui::FloatingWindowAt(ImVec2(x, y));
+    return w && std::strncmp(w, "##hint.", 7) != 0;
+}
+} // namespace
+
 
 namespace {
 
@@ -128,7 +140,7 @@ void App::touchEvent(const SDL_Event& e) {
     if (e.type == SDL_EVENT_FINGER_DOWN) {
         if (touch_.fingers() == 0) { // the first finger decides whether this touch is the view's
             const glm::vec2 at = touchDirect_ ? p : glm::vec2(mouseX_, mouseY_);
-            touchNavigates_ = !ImGui::GetIO().WantCaptureMouse && canvasRect().contains(at.x, at.y) && !ui::FloatingWindowAt(ImVec2(at.x, at.y));
+            touchNavigates_ = !ImGui::GetIO().WantCaptureMouse && canvasRect().contains(at.x, at.y) && !touchOnPanel(at.x, at.y);
         }
         const bool wasGesture = touch_.gesture();
         if (touchDirect_) { // (a trackpad's taps are the system's)
@@ -289,7 +301,7 @@ bool App::touchMouseEvent(const SDL_Event& e) {
         if (e.button.which != SDL_TOUCH_MOUSEID || e.button.button != SDL_BUTTON_LEFT) return false;
         if (touchSwallowMouse_ || touch_.gesture()) return true;
         // (A floating window the finger only now reached: ImGui's hover is a frame behind, as for the mouse, #161.)
-        if (ImGui::GetIO().WantCaptureMouse || !canvasRect().contains(e.button.x, e.button.y) || ui::FloatingWindowAt(ImVec2(e.button.x, e.button.y))) return false;
+        if (ImGui::GetIO().WantCaptureMouse || !canvasRect().contains(e.button.x, e.button.y) || touchOnPanel(e.button.x, e.button.y)) return false;
         touchPress_ = {true, e.button.x, e.button.y, e.button.clicks, now()};
         mouseX_ = e.button.x;
         mouseY_ = e.button.y;
