@@ -1,0 +1,23 @@
+# File > Blender says when Blender's add-on is older than the one this SculptForge comes with (its addon.json), and
+# how to update it; with the current add-on it says nothing. CMake also runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+env SCULPTFORGE_BLENDER_EXCHANGE sf_ui_blender_notice
+copy data/blender/old_addon sf_ui_blender_notice
+wait 0.2
+click "File##palette.file"
+hover "Blender"
+wait 0.2
+expect "Send to Blender##file.send_blender"
+expect_text add-on is 1.2.1
+expect_text sculptforge_bridge.zip
+shot old_addon
+key escape
+wait 0.2
+copy data/blender/current_addon sf_ui_blender_notice
+click "File##palette.file"
+hover "Blender"
+wait 0.2
+expect "Send to Blender##file.send_blender"
+expect_no_text sculptforge_bridge.zip
+shot current_addon

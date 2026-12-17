@@ -33,7 +33,8 @@ override it in its preferences).
 |---|---|---|
 | `to_sculptforge/manifest.json` + `r<rev>_<k>.<ext>` | the add-on | what Blender sent |
 | `to_blender/manifest.json` + `r<rev>_<k>.<ext>` | SculptForge | what SculptForge sent |
-| `app.json` | SculptForge, at start | `{"path": executable, "version": ...}`: the AppImage (`$APPIMAGE`), the `.app` bundle, or the binary |
+| `app.json` | SculptForge, at start | `{"path": executable, "version": ..., "addon_version": ...}`: the AppImage (`$APPIMAGE`), the `.app` bundle, or the binary; `addon_version` is the add-on this SculptForge comes with |
+| `addon.json` | the add-on (1.3.1+), at start when the folder exists and on every send | `{"version": add-on, "blender": Blender's version}` |
 | `alive.json` | SculptForge, every 2 s once `to_sculptforge/` exists | `{"pid": ..., "time": unix seconds}`; removed on exit |
 
 Writers write the Bridge files first, then the manifest through a temporary file and a rename, so a reader never
@@ -50,6 +51,7 @@ Windows).
   "revision": 12,
   "sender": "blender",
   "sender_version": "4.2.3",
+  "addon_version": "1.3.1",
   "time": 1761300000.5,
   "objects": [
     {"name": "Suzanne.001", "file": "r12_000.<ext>",
@@ -58,6 +60,14 @@ Windows).
 }
 ```
 
+- `version` is 1, or 2 when SculptForge places an object by `matrix_world` or names an `instance_of`: add-ons before
+  1.3.0 ignore both (every such object would land at the origin), and refuse a newer version with "update the add-on".
+  The add-on writes 1 and reads up to 2.
+- Versions: SculptForge names the add-on it comes with in `app.json` (`kBlenderAddonVersion`, kept equal to
+  `blender_manifest.toml` by `build_addon.py --check`); the add-on writes its own in `addon.json` and in its manifests
+  (`addon_version`). When the add-on is older (no `addon.json` after a send from Blender means older than 1.3.1), SculptForge
+  adds a plain "install sculptforge_bridge.zip from this release" sentence to its send and receive messages and to
+  **File > Blender**; the add-on shows the same in its panel, its preferences and its messages.
 - `revision` is the previous manifest's plus one. A reader loads a manifest whose revision differs from the one
   it loaded last (not "greater": a deleted folder restarts at 1). It reads the revision once a
   second rather than trusting file times (Windows copies keep them; FAT and network drives store them coarsely).
@@ -170,11 +180,12 @@ in an old SculptForge send); **Receive** always loads the current one.
 
 ## Packaging
 
-`addons/blender/build_addon.py --out DIR [--version X.Y.Z] [--check]` writes `sculptforge_bridge-X.Y.Z.zip` (an
+`addons/blender/build_addon.py --out DIR [--check]` writes `sculptforge_bridge-X.Y.Z.zip` (an
 extension: `blender_manifest.toml` at the root) and `sculptforge_bridge-X.Y.Z-legacy.zip` (a `sculptforge_bridge/`
 folder for **Add-ons > Install from Disk**), with fixed timestamps. CMake: `--target blender_addon`; ctest
-`blender_addon_package` runs the checks. The release workflow attaches both, plus `sculptforge_bridge.zip`
-(version-less, for the website's link).
+`blender_addon_package` runs the checks. The release workflow (betas too) attaches both, plus `sculptforge_bridge.zip`
+(version-less, for the website's link), under the add-on's own version: a stamped `--version` would no longer match
+`kBlenderAddonVersion`, and `--check` refuses it.
 
 ## Classic sculpting keys in Sculpt Mode
 

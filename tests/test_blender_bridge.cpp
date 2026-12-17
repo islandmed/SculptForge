@@ -94,7 +94,7 @@ TEST(blender_manifest_parse_and_write) {
     CHECK(!parseBridgeManifest("{\"format\": \"other\"}", back, err));
     CHECK(!parseBridgeManifest("not json", back, err));
     // (Raw strings stay out of CHECK: MSVC can't stringize them inside a macro argument.)
-    const std::string newer = R"({"format": "sculptforge-bridge", "version": 2, "objects": []})";
+    const std::string newer = R"({"format": "sculptforge-bridge", "version": 3, "objects": []})";
     CHECK(!parseBridgeManifest(newer, back, err));
     CHECK(err.find("newer") != std::string::npos);
     const std::string badStart = R"({"format": "sculptforge-bridge", "objects": [{"name": "x", "file": ")";
@@ -546,10 +546,63 @@ TEST(blender_bridge_names_and_app_info) {
         text.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
     }
     CHECK(text.find("\"/opt/SculptForge/bin/sculptforge\"") != std::string::npos && text.find("1.2.3") != std::string::npos);
+    CHECK(text.find(std::string("\"addon_version\": \"") + kBlenderAddonVersion + "\"") != std::string::npos);
     writeBridgeHeartbeat(folder);
     CHECK(fs::exists(root / "alive.json"));
     writeBridgeHeartbeat(folder, true);
     CHECK(!fs::exists(root / "alive.json"));
+    fs::remove_all(root);
+}
+
+// Format 2 exactly when an object is placed by its matrix or shares a mesh: add-ons before 1.3.0 refuse it instead of
+// stacking such objects at the origin; plain sends stay readable by every add-on.
+TEST(blender_manifest_version_for_placement) {
+    BridgeManifest m;
+    m.objects.push_back({});
+    m.objects[0].name = "Plain";
+    m.objects[0].file = "r1_000.Bridge";
+    m.addonVersion = "1.3.1";
+    std::string err;
+    CHECK(writeBridgeManifest(m).find("\"version\": 1,") != std::string::npos);
+    BridgeManifest back;
+    CHECK(parseBridgeManifest(writeBridgeManifest(m), back, err) && back.addonVersion == "1.3.1");
+    m.objects[0].hasMatrix = true;
+    CHECK(writeBridgeManifest(m).find("\"version\": 2,") != std::string::npos);
+    CHECK(parseBridgeManifest(writeBridgeManifest(m), back, err));
+    m.objects[0].hasMatrix = false;
+    m.objects.push_back(m.objects[0]);
+    m.objects[1].name = "Copy";
+    m.objects[1].instanceOf = "Plain";
+    CHECK(writeBridgeManifest(m).find("\"version\": 2,") != std::string::npos);
+}
+
+// The notice when Blender's add-on is older than the one this SculptForge comes with, and silence otherwise.
+TEST(blender_addon_notice) {
+    const fs::path root = fs::temp_directory_path() / "sf_blender_addon_notice";
+    fs::remove_all(root);
+    fs::create_directories(root / "to_sculptforge");
+    const std::string folder = root.string();
+    CHECK(blenderAddonNotice(folder).empty()); // never used: nothing to say
+    // A send from an add-on before 1.3.1 (no addon.json, no addon_version).
+    writeText(root / "to_sculptforge" / "manifest.json",
+              R"({"format": "sculptforge-bridge", "version": 1, "revision": 1, "sender": "blender", "objects": []})");
+    std::string notice = blenderAddonNotice(folder);
+    CHECK(notice.find("older than 1.3.1") != std::string::npos && notice.find("sculptforge_bridge.zip") != std::string::npos);
+    writeText(root / "addon.json", R"({"version": "1.2.1", "blender": "5.3.0"})");
+    notice = blenderAddonNotice(folder);
+    CHECK(notice.find("is 1.2.1") != std::string::npos && notice.find(kBlenderAddonVersion) != std::string::npos);
+    writeText(root / "addon.json", std::string("{\"version\": \"") + kBlenderAddonVersion + "\"}");
+    CHECK(blenderAddonNotice(folder).empty());
+    writeText(root / "addon.json", R"({"version": "9.0.0"})"); // a newer add-on reads older sends
+    CHECK(blenderAddonNotice(folder).empty());
+    writeText(root / "addon.json", R"({"version": "1.10.0"})"); // numbers, not text
+    CHECK(blenderAddonNotice(folder).empty());
+    // Sends and receives carry it.
+    writeText(root / "addon.json", R"({"version": "1.2.1"})");
+    Mesh a = makeIcosphere(0);
+    std::string msg;
+    CHECK(blenderSend({{"Rock", &a}}, folder, msg));
+    CHECK(msg.find("sculptforge_bridge.zip") != std::string::npos);
     fs::remove_all(root);
 }
 

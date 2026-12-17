@@ -52,10 +52,16 @@ struct BridgeSplats {
     glm::dmat4 matrix{1.0};      // Blender's matrix_world (Z-up, metres)
 };
 
+// The add-on version this SculptForge comes with (addons/blender/sculptforge_bridge/blender_manifest.toml; build_addon.py
+// --check keeps them equal). The app writes it into app.json; the add-on writes its own into addon.json and its
+// manifests; each side says so in plain words when the other one is older (blenderAddonNotice, exchange.addon_notice).
+inline constexpr const char* kBlenderAddonVersion = "1.3.1";
+
 struct BridgeManifest {
     int64_t revision = 0;        // changes on every send (each side keeps the last one it loaded)
     std::string sender;          // "blender" or "sculptforge"
     std::string senderVersion;
+    std::string addonVersion;    // the add-on's own version in what it sends (empty before add-on 1.3.1)
     std::vector<BridgeObject> objects;
     std::vector<BridgeSplats> splats;
 };
@@ -75,6 +81,8 @@ std::string blenderOutbox(const std::string& root); // <root>/to_blender
 std::string bridgeManifestPath(const std::string& folder); // <folder>/manifest.json
 
 bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::string& error);
+// Format version 1, or 2 when an object is placed by its matrix_world or shares another's mesh (instance_of): add-ons
+// before 1.3.0 ignore both and would stack the objects at the origin, so version 2 makes them say "update the add-on".
 std::string writeBridgeManifest(const BridgeManifest& manifest);
 bool readBridgeManifest(const std::string& path, BridgeManifest& out, std::string& error);
 
@@ -133,7 +141,12 @@ int64_t bridgeRevision(const std::string& folder);
 
 // Records where SculptForge is installed (<root>/app.json), so the add-on can start it. Writes only when the
 // content changes.
+// It also names the add-on version this SculptForge comes with (kBlenderAddonVersion), for the add-on's own notice.
 void writeBridgeAppInfo(const std::string& root, const std::string& executable, const std::string& version);
+// "" when the add-on is current or has never been used; else a plain sentence saying the Blender add-on (its
+// <root>/addon.json, or a send from Blender without one: older than 1.3.1) is older than kBlenderAddonVersion and how
+// to update it. Send and receive add it to their message; File > Blender shows it.
+std::string blenderAddonNotice(const std::string& root);
 // The heartbeat (<root>/alive.json: process id and time); the add-on treats SculptForge as running while it
 // is fresh. `remove` deletes it (on exit).
 void writeBridgeHeartbeat(const std::string& root, bool remove = false);
