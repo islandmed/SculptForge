@@ -193,6 +193,7 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
             }
             done.out = std::move(stitched);
         } else if (!qremesh(source, plan.options, done.out, error, progress, &done.stats)) {
+            if (qremeshLeftHoles(error)) error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
             return false;
         }
         done.notes = holesNote + carryTextureNote(source, done.out, plan.keepTexture) + carryUvsNote(source, done.out, plan.keepTexture) +

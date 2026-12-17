@@ -316,6 +316,7 @@ void App::drawPartsContents() {
     }
 
     // The list: name, levels, triangles, shading, eye. Row actions run after the loop (they change the list).
+    bool rowClicked = false; // a row was clicked this frame: the list scrolls for nothing
     int selectIndex = -1, toggleIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
     int linkIndex = -1, uniqueIndex = -1; // Linked Duplicate / Make Unique from the right-click menu
     int booleanIndex = -1; // a Part's Boolean picked (its mark's menu, or the right-click menu)
@@ -429,6 +430,7 @@ void App::drawPartsContents() {
                     selectIndex = i;
                     partMarked_.clear();
                     listedActivePart_ = s.id; // a click on a row never scrolls the list (the row is already under the pointer)
+                    rowClicked = true;        // (nor to the old active Part, if its row is below this one and out of view this frame)
                 }
                 ImGui::PopStyleVar();
                 if (!s.visible) ImGui::PopStyleColor();
@@ -528,7 +530,7 @@ void App::drawPartsContents() {
                     if (ImGui::MenuItem(tr("Delete..."), nullptr, false, count > 1)) deleteIndex = i;
                     ImGui::EndPopup();
                 }
-                if (isActive && listedActivePart_ != s.id) {
+                if (isActive && listedActivePart_ != s.id && !rowClicked) {
                     // Chosen from outside the list (viewport pick, Alt+click, keys): scroll the least that shows it.
                     ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
                     listedActivePart_ = s.id;
@@ -1915,7 +1917,7 @@ void App::drawSymmetryLine() {
         const glm::vec3 corner[4] = {c - u * half - v * half, c + u * half - v * half, c + u * half + v * half, c - u * half + v * half};
         for (int k = 0; k < 4 && ok; ++k) ok = partProject(corner[k], p[k]);
         if (!ok) continue; // (behind the camera: a huge zoom)
-        dl->AddQuadFilled(p[0], p[1], p[2], p[3], alpha(kColour[a], 22));
+        // (outline only: a tinted fill from a corner covers the model, and the far planes' edges draw over it)
         dl->AddQuad(p[0], p[1], p[2], p[3], alpha(kColour[a], 170), 1.5f * uiScale_);
         ++symmetryLinesDrawn_;
     }

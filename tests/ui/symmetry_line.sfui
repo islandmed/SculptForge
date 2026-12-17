@@ -5,7 +5,7 @@ run ui_look look=forge layout=sculptforge
 run new_sphere subdivisions=4
 camera 0 0
 key f
-wait 0.4
+wait 1.0    # (the preferences have been looked at once: a change after this is written, not taken for what the start read)
 expect_value symmetry_x == 1
 expect_value symmetry_line == 0
 expect_value symmetry_lines_drawn == 0
@@ -50,9 +50,12 @@ wait 0.2
 expect_value symmetry_line == 1
 
 # Kept after a restart.
+wait_value ui_config == 1 5
+wait 0.8
 restart
 expect_value symmetry_line == 1
 run symmetry_line on=false
+wait 0.8
 restart
 expect_value symmetry_line == 0
 

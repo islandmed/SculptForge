@@ -47,3 +47,20 @@ expect_value active_part == 7
 expect_value parts_scroll_y > $rowh*1.5
 expect_value parts_scroll_y < $rowh*4
 shot from-outside
+
+# The wheel takes the active Part (7) out of view; a click on a row you can see still leaves the list exactly where it is,
+# it does not scroll back to show the old active Part (a member's second report, artist-qa 12-17).
+wheel_item "Parts/P7" 0 600
+wait 0.4
+expect_value active_part == 7
+expect_value parts_scroll_y < $rowh*0.5
+remember parts_scroll_y wheeled
+click "Parts/P4"
+wait 0.4
+expect_value active_part == 4
+expect_value parts_scroll_y == $wheeled
+click "Parts/P2"
+wait 0.4
+expect_value active_part == 2
+expect_value parts_scroll_y == $wheeled
+shot wheeled-then-click

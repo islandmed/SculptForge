@@ -229,6 +229,7 @@ void App::startQRemesh() {
                 progress->store(f * share);
                 return !cancel->load();
             }, stats.get());
+            if (!ok && qremeshLeftHoles(*error)) *error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
             if (ok && !keep.empty()) {
                 Mesh stitched;
                 ok = stitchKeptTriangles(*source, keep, *result, stitched, *error);

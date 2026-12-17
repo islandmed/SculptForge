@@ -2729,7 +2729,7 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         }
     }
     error = "Quad Remesh left " + std::to_string(topologyReport(out).boundaryEdges) +
-            " open edges in a model that has none, and they could not be closed: the Part is unchanged (Fill Holes First or a different Target may help)";
+            " open edges in a model that has none, and they could not be closed";
     return false;
 }
 

@@ -141,6 +141,9 @@ bool qremesh(const Mesh& source, const QRemeshOptions& options, Mesh& out, std::
 // whose source had none; the Legacy method is tried when Quad Remesh 2's result cannot be closed, and a result that stays open is
 // an error ("never ship a hole").
 size_t closeRemeshHoles(Mesh& out);
+// qremesh's refusal to hand back a hole in a closed model: its error text starts so. The plain message names no panel; each caller
+// adds its own advice (Tool > Remesh: Fill Holes First / Target Quads; Generate: Resolution; Make sculptable: Detail).
+inline bool qremeshLeftHoles(const std::string& error) { return error.rfind("Quad Remesh left ", 0) == 0; }
 
 // Edge-manifold check used by the tests and the status line: faces as exported (quads counted once).
 struct TopologyReport {
