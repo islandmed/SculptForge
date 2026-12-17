@@ -14,6 +14,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -43,7 +44,9 @@ struct EeveeLighting {
     std::string look = "studio";        // the preset these values started from (studio | rim | outdoor | studio_clay)
     float exposure = 0.0f;              // EV
     std::string viewTransform = "standard"; // standard | filmic | agx
-    std::string worldType = "colour";   // colour | sky | sunset | overcast | softboxes (built from nodes: no image files)
+    std::string worldType = "colour";   // colour | sky | sunset | overcast | softboxes | hdri (built from nodes: no image files)
+    std::string environment = "studio"; // hdri: a viewport environment (core/EnvironmentMath.h environments() id); its light
+                                        // goes to Blender as numbers (environmentRadiance), never as the image file
     glm::vec3 worldColour{0.62f};       // a flat world's colour, else the tint of the environment
     float worldStrength = 0.25f;
     float worldRotation = 0.0f;         // degrees about the up axis (the environments with a bright side or box)
@@ -73,6 +76,9 @@ struct ViewportLight {
     bool shadows = false;
 };
 struct ViewportLighting {
+    std::string environment;             // PBR: the environment's id (it lights the view); "" for Lit Sphere / studio
+    int litSphere = -1;                  // Lit Sphere view: its material (core/LitSphere.h); -1 = the studio shading
+    float mainAmbient = 0.0f;            // the Lit Sphere / studio light's ambient lift
     std::vector<ViewportLight> lights;
     float mainYaw = 0.0f, mainPitch = 0.0f, mainIntensity = 1.0f; // used when `lights` is empty
     float balance = 1.0f;                // viewLightsBalance(lights): the factor the viewport scales the lights by
@@ -80,11 +86,29 @@ struct ViewportLighting {
     std::string toneMap = "aces";        // aces | agx | reinhard | none
     float environmentRotation = 0.0f;    // degrees
 };
-// The Eevee options a viewport setup stands for. Lights, exposure and rotation copy over (a light's watts are 160 x its
-// intensity); the tone map goes to the nearest view transform Blender has (ACES -> Filmic, AgX -> AgX, else Standard). The
-// world (its environment choice and strength) is `current`'s; what has no Eevee counterpart (an HDRI file, shadow strength
-// and softness, ambient occlusion, roughness, cavity) is not read.
+// The Eevee options a viewport setup stands for. Lights, exposure and rotation copy over (a light's watts are
+// kWattsPerViewIntensity x its intensity: the same brightness on the model); the tone map goes to the nearest view transform
+// Blender has (ACES -> Filmic, AgX -> AgX, else Standard). A PBR view's environment becomes an "hdri" world at strength 1
+// (it lights the model as in the view; the view's own studio light is not used under PBR); a Lit Sphere view keeps
+// `current`'s world and adds its studio light. A Lit Sphere view's image becomes its light (litSphereLighting). Shadow strength
+// and softness, ambient occlusion, roughness and cavity are not read.
+// Filmic sits darker than the viewport's ACES curve: the view's ACES becomes Filmic this many EV up (Blender 5.2, measured on a
+// clay head under Studio clay and the PBR default: face brightness within 2%).
+constexpr float kFilmicForAces = 0.7f;
+constexpr float kWattsPerViewIntensity = 140.0f; // measured in Blender 5.2: an area light at distance 4 lights a facing model as a view light of 1
 EeveeLighting lightingFromViewport(const ViewportLighting& v, const EeveeLighting& current);
+
+// A Lit Sphere view as Eevee options: its image, read as the light on our clay per normal facing the camera (the view turns
+// it by the light's yaw / pitch and scales it by its intensity), fitted by a flat world and one soft key light (camera frame:
+// the image turns with the view) that come closest; Standard view transform at 0 EV, as the Lit Sphere is shown.
+void litSphereLighting(const ViewportLighting& v, EeveeLighting& l);
+
+// An "hdri" world's light: environment `id`'s radiance as nine spherical-harmonic coefficients (linear RGB, the
+// environment's own frame: Y up, before its rotation; the basis of core/EnvironmentMath.h shBasis). That is the light the
+// viewport's diffuse shading uses (irradianceSH9 is these with the cosine lobe), so the model is lit as in the view; sharp
+// reflections of the image are not carried. Loads the environment once per id (cached); an unknown or unreadable one
+// falls back to the generated Studio, and `used` says which was used.
+std::array<glm::vec3, 9> environmentRadiance(const std::string& id, std::string* used = nullptr);
 
 // Every value into its range; unknown names back to the defaults; at most kMaxEeveeLights lights.
 void clampLighting(EeveeLighting& l);
@@ -102,7 +126,8 @@ std::vector<ParamSpec> eeveeParams();
 // Applies them on top of `l` (`look` first, which restarts from that preset). "" or the sentence for a bad value.
 std::string applyEeveeArgs(EeveeLighting& l, const Args& a);
 
-// The job.json lines for these values (with lightStrength and lightAngle applied), each ending ",\n".
-std::string lightingJobFields(const EeveeLighting& l);
+// The job.json lines for these values (with lightStrength and lightAngle applied), each ending ",\n". An "hdri" world
+// carries `sh` (environmentRadiance) as its "sh" list; without it, the world goes as a flat colour.
+std::string lightingJobFields(const EeveeLighting& l, const std::array<glm::vec3, 9>* sh = nullptr);
 
 } // namespace sf::renderbridge::blender

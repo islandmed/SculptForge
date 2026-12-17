@@ -28,7 +28,7 @@ expect_value render_bridge_eevee == 0
 action render.use_eevee
 
 # Lighting options: Eevee's own settings (exposure, view transform, world, a list of lights), kept in the project, with a labelled
-# way back. The viewport's PBR / Lit Sphere settings are not read by this render, and the window says so.
+# way back; Use viewport lighting copies the viewport's into them.
 click "Lighting options"
 expect_text These are Eevee's own lighting settings
 expect_text Reset to look
@@ -49,6 +49,11 @@ expect_value render_bridge_light0_azimuth == 25
 shot lighting_changed
 run_fails render_bridge backend=eevee world=hdri.exr
 expect_status "world must be colour"
+# An HDRI world takes a viewport environment's light (by its id or name, never a file).
+run_fails render_bridge backend=eevee hdri=photo_studio
+expect_value render_bridge_world_hdri == 1
+run_fails render_bridge backend=eevee hdri=/tmp/x.exr
+expect_status "hdri must be one of the viewport's environments"
 expect_value render_bridge_exposure == 1.5
 click "Reset to look"
 expect_value render_bridge_exposure == 0
@@ -57,19 +62,31 @@ run_fails render_bridge backend=eevee look=rim exposure=-1
 expect_value render_bridge_exposure == -1
 click "Studio##look"
 expect_value render_bridge_exposure == 0
-# Studio clay (a look of its own) and "Use viewport lighting": the viewport's lights, exposure and rotation copy into these options.
+# Studio clay (a look of its own: the viewport's Studio clay, its environment's light included) and "Use viewport lighting": the
+# viewport's lights, exposure, tone map and the light of its PBR environment (it was dropped before) or Lit Sphere.
 click "Studio clay##look"
 expect_value render_bridge_lights == 3
 expect_value render_bridge_world_rotation == 180
+expect_value render_bridge_world_hdri == 1
 expect_text Use viewport lighting
 expect_text ACES becomes Filmic
-run viewport_shading exposure=-1.5 rotation=40 tone_map=agx
+shot lighting_clay
+run viewport_shading mode=pbr exposure=-1.5 rotation=40 tone_map=agx
 run lights add=rim
 click "Use viewport lighting"
 expect_value render_bridge_exposure == -1.5
 expect_value render_bridge_world_rotation == 40
+expect_value render_bridge_world_hdri == 1
 expect_value render_bridge_lights == 1
+expect_text HDRI
 shot lighting_viewport
+# a Lit Sphere view: its image's light as a key (Light 1) before the added rim, and a flat world, at the Lit Sphere's 0 EV
+run viewport_shading mode=lit_sphere
+click "Use viewport lighting"
+expect_value render_bridge_world_hdri == 0
+expect_value render_bridge_exposure == 0
+expect_value render_bridge_lights == 2
+shot lighting_viewport_lit_sphere
 click "Studio##look"
 click "Lighting options"
 

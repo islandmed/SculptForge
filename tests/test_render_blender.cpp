@@ -10,7 +10,9 @@
 
 #include "ai/RenderBlender.h"
 #include "core/Commands.h"
+#include "core/EnvironmentMath.h"
 #include "core/Json.h"
+#include "core/LitSphere.h"
 #include "core/ManagedPolicy.h"
 #include "core/Primitives.h"
 
@@ -258,19 +260,23 @@ TEST(eevee_lighting_presets_are_calibrated_and_clamped) {
 }
 
 TEST(eevee_studio_clay_and_the_viewport_lighting_copy) {
-    // Studio clay: a member's viewport setup (key 0.45, blue rim 2.16, pale fill 0.06, rotation 106, ACES) on our own softboxes.
+    // Studio clay: the viewport's Studio clay (Photo Studio at 180 degrees, key 0.45, blue rim 2.16, pale fill 0.06, ACES, -0.3 EV),
+    // its environment's light included (the warm soft box that keys the look; without it the render was flat).
     const bl::EeveeLighting clay = bl::presetLighting(bl::Look::StudioClay);
     CHECK(clay.look == "studio_clay" && bl::presetLighting("studio_clay") == clay && std::string(bl::lookLabel(bl::Look::StudioClay)) == "Studio clay");
-    CHECK(clay.lights.size() == 3 && clay.worldType == "softboxes" && clay.worldRotation == 180.0f && clay.viewTransform == "filmic" &&
-          clay.exposure == -0.3f);
+    CHECK(clay.lights.size() == 3 && clay.worldType == "hdri" && clay.environment == "photo_studio" && clay.worldStrength == 1.0f &&
+          clay.worldRotation == 180.0f && clay.viewTransform == "filmic" &&
+          std::fabs(clay.exposure - (-0.3f + bl::kFilmicForAces)) < 1e-5f);
     CHECK(clay.lights[0].shadow && !clay.lights[1].shadow && !clay.lights[2].shadow); // only the key casts a shadow
-    CHECK(std::fabs(clay.lights[0].power - 72.0f) < 0.1f && std::fabs(clay.lights[2].power - 345.6f) < 0.1f);
+    // (the view's own balance of its three lights carries over: render/Renderer.cpp viewLightsBalance gives 0.68 for these)
+    CHECK(std::fabs(clay.lights[2].power / clay.lights[0].power - 2.16f / 0.45f) < 0.01f &&
+          std::fabs(clay.lights[2].power - 2.16f * bl::kWattsPerViewIntensity * 0.68f) < 2.0f);
     CHECK(clay.lights[2].colour.z > clay.lights[2].colour.x * 5.0f); // the rim is blue
     bl::Look parsed;
     CHECK(bl::parseLook("studio_clay", parsed) && parsed == bl::Look::StudioClay);
     CHECK(bl::lightingJobFields(clay).find("\"shadow\": false") != std::string::npos);
 
-    // Use viewport lighting: lights, exposure, rotation and tone map copy; the world stays the current one.
+    // Use viewport lighting (Lit Sphere): lights, exposure, rotation and tone map copy; the world stays the current one.
     bl::ViewportLighting v;
     v.lights = {{200.0f, 40.0f, {1.0f, 0.5f, 0.25f}, 1.5f, true}, {-60.0f, -10.0f, {0.2f, 0.4f, 1.0f}, 0.5f, false}};
     v.exposure = -1.5f;
@@ -278,24 +284,51 @@ TEST(eevee_studio_clay_and_the_viewport_lighting_copy) {
     v.environmentRotation = 470.0f;
     bl::EeveeLighting cur = bl::presetLighting(bl::Look::Outdoor);
     const bl::EeveeLighting got = bl::lightingFromViewport(v, cur);
-    CHECK(got.lights.size() == 2 && got.exposure == -1.5f && got.viewTransform == "filmic" && got.worldType == cur.worldType &&
+    CHECK(got.lights.size() == 2 && std::fabs(got.exposure - (-1.5f + bl::kFilmicForAces)) < 1e-5f && got.viewTransform == "filmic" && got.worldType == cur.worldType &&
           got.worldStrength == cur.worldStrength && got.look == "outdoor");
     CHECK(std::fabs(got.worldRotation - 110.0f) < 0.01f);                        // 470 turned into -180..180
     CHECK(std::fabs(got.lights[0].azimuth - (-160.0f)) < 0.01f && got.lights[0].elevation == 40.0f && got.lights[0].shadow &&
           !got.lights[1].shadow && got.lights[0].kind == "area");
-    CHECK(std::fabs(got.lights[0].power - 240.0f) < 0.1f && std::fabs(got.lights[1].power - 80.0f) < 0.1f); // 160 W per intensity
+    CHECK(std::fabs(got.lights[0].power - 1.5f * bl::kWattsPerViewIntensity) < 0.1f &&
+          std::fabs(got.lights[1].power - 0.5f * bl::kWattsPerViewIntensity) < 0.1f);
     CHECK(got.lights[0].colour == glm::vec3(1.0f, 0.5f, 0.25f));
     v.toneMap = "agx";
     CHECK(bl::lightingFromViewport(v, cur).viewTransform == "agx");
     v.toneMap = "reinhard";
     CHECK(bl::lightingFromViewport(v, cur).viewTransform == "standard");
     v.balance = 0.5f;
-    CHECK(std::fabs(bl::lightingFromViewport(v, cur).lights[0].power - 120.0f) < 0.1f); // the viewport's own balance carries over
+    CHECK(std::fabs(bl::lightingFromViewport(v, cur).lights[0].power - 0.75f * bl::kWattsPerViewIntensity) < 0.1f); // the view's balance carries over
     // With no added light the viewport's own (Lit Sphere / studio) light is the key.
     bl::ViewportLighting plain;
     plain.mainYaw = -30.0f, plain.mainPitch = 20.0f, plain.mainIntensity = 1.0f;
     const bl::EeveeLighting one = bl::lightingFromViewport(plain, cur);
-    CHECK(one.lights.size() == 1 && one.lights[0].azimuth == -30.0f && one.lights[0].shadow && std::fabs(one.lights[0].power - 160.0f) < 0.1f);
+    CHECK(one.lights.size() == 1 && one.lights[0].azimuth == -30.0f && one.lights[0].shadow &&
+          std::fabs(one.lights[0].power - bl::kWattsPerViewIntensity) < 0.1f);
+    // PBR (the render was 50 against the view's 119 without it): the environment that lights the view comes along as an
+    // hdri world at strength 1, and the view's studio light (not drawn under PBR) is not added.
+    bl::ViewportLighting pbr = plain;
+    pbr.environment = "studio";
+    pbr.environmentRotation = 40.0f;
+    const bl::EeveeLighting lit = bl::lightingFromViewport(pbr, cur);
+    CHECK(lit.worldType == "hdri" && lit.environment == "studio" && lit.worldStrength == 1.0f && lit.worldColour == glm::vec3(1.0f) &&
+          lit.worldRotation == 40.0f && lit.lights.empty());
+    pbr.lights = v.lights;
+    CHECK(bl::lightingFromViewport(pbr, cur).lights.size() == 2);
+    // Lit Sphere (the default view): its image becomes a soft key with a shadow and a flat world, Standard at 0 EV (the view
+    // shows the image as it is); the key turns with the view's light (Material > Light).
+    bl::ViewportLighting sphere = plain;
+    sphere.mainYaw = 0.0f, sphere.mainPitch = 0.0f;
+    sphere.litSphere = defaultLitSphere();
+    const bl::EeveeLighting fromLit = bl::lightingFromViewport(sphere, cur);
+    CHECK(fromLit.lights.size() == 1 && fromLit.lights[0].shadow && fromLit.lights[0].kind == "area" && fromLit.worldType == "colour" &&
+          fromLit.viewTransform == "standard" && fromLit.exposure == 0.0f);
+    CHECK(fromLit.worldColour.x > 0.02f && fromLit.worldColour.x < 1.0f && fromLit.lights[0].power > 20.0f && fromLit.lights[0].power < 1000.0f);
+    CHECK(fromLit.lights[0].elevation > 0.0f && std::fabs(fromLit.lights[0].azimuth) < 120.0f); // (Soft Clay: lit from above, in front)
+    sphere.mainYaw = 60.0f;
+    const float turned = bl::lightingFromViewport(sphere, cur).lights[0].azimuth - fromLit.lights[0].azimuth;
+    CHECK(std::fabs(std::remainder(turned - 60.0f, 360.0f)) < 15.0f);
+    sphere.lights = v.lights; // added lights come after its key
+    CHECK(bl::lightingFromViewport(sphere, cur).lights.size() == 3);
     // A light's shadow switch survives the project and the job file.
     bl::EeveeLighting l = clay;
     CHECK(!bl::lightingFromJson(bl::lightingToJson(l), bl::presetLighting(bl::Look::Studio)).lights[1].shadow);
@@ -338,14 +371,16 @@ TEST(eevee_lighting_keys_apply_and_refuse_bad_values) {
     CHECK(bl::applyEeveeArgs(l, {{"lights", std::string("[{\"kind\":\"point\",\"azimuth\":30,\"power\":50,\"colour\":[1,0.5,0.25]}]")}}).empty() &&
           l.lights.size() == 1 && l.lights[0].kind == "point" && l.lights[0].azimuth == 30.0f && l.lights[0].colour.y == 0.5f);
     for (const Args& bad : {Args{{"look", std::string("../x")}}, Args{{"world", std::string("hdri.exr")}}, Args{{"view_transform", std::string("x")}},
+                            Args{{"hdri", std::string("/tmp/x.exr")}}, Args{{"hdri", std::string("no such one")}},
                             Args{{"world_colour", std::string("red")}}, Args{{"lights", std::string("{}")}}, Args{{"lights", std::string("[1]")}},
                             Args{{"lights", std::string("[{\"kind\":\"laser\"}]")}}}) {
         bl::EeveeLighting keep = l;
         CHECK(!bl::applyEeveeArgs(keep, bad).empty());
     }
-    // no image file name is ever taken: the world is one of the built-in names
+    // no image file name is ever taken: the world is one of the built-in names, an hdri one of the viewport's environments
     int count = 0;
-    CHECK(bl::eeveeWorldTypes(count) != nullptr && count == 5);
+    CHECK(bl::eeveeWorldTypes(count) != nullptr && count == 6);
+    CHECK(bl::applyEeveeArgs(l, {{"hdri", std::string("Photo Studio")}}).empty() && l.worldType == "hdri" && l.environment == "photo_studio");
     bl::EeveeLighting ok = bl::presetLighting(bl::Look::Studio);
     CHECK(bl::applyEeveeArgs(ok, {{"world", std::string("softboxes")}, {"view_transform", std::string("filmic")}}).empty() && ok.worldType == "softboxes");
 }
@@ -366,6 +401,29 @@ TEST(eevee_lighting_goes_into_the_job_file) {
     std::string err;
     CHECK(Json::parseStrict(j, parsed, err) && parsed["lights"].items().size() == 3); // (valid JSON)
     CHECK(std::abs(parsed["lights"][0]["azimuth"].asNumber() - (r.lighting.lights[0].azimuth + 30.0)) < 0.01); // (turned by the trim)
+
+    // An hdri world goes as the environment's light, nine RGB numbers: the generated Studio's is brighter from above than below.
+    r.lighting = bl::presetLighting(bl::Look::StudioClay);
+    r.lighting.environment = "studio";
+    const std::string h = bl::jobJson(r);
+    CHECK(Json::parseStrict(h, parsed, err) && parsed["world"]["type"].asString() == "hdri" && parsed["world"]["sh"].items().size() == 9);
+    std::string used;
+    const std::array<glm::vec3, 9> sh = bl::environmentRadiance("studio", &used);
+    CHECK(used == "studio" && sh[0].x > 0.0f && std::fabs(parsed["world"]["sh"][0][0].asNumber() - double(sh[0].x)) < 1e-4);
+    const std::array<float, 9> up = shBasis({0.0f, 1.0f, 0.0f}), down = shBasis({0.0f, -1.0f, 0.0f});
+    float above = 0.0f, below = 0.0f;
+    for (size_t i = 0; i < 9; ++i) above += sh[i].y * up[i], below += sh[i].y * down[i];
+    CHECK(above > below);
+    // Its diffuse light is the viewport's: the radiance SH with the cosine lobe is irradianceSH9 of the same image.
+    EnvImage env = studioEnvironment();
+    while (env.width > 128) env = downsample(env);
+    const SH9 irr = irradianceSH9(env);
+    CHECK(std::fabs(sh[0].x - irr.c[0].x) < 1e-4f && std::fabs(sh[1].y / 1.5f - irr.c[1].y) < 1e-4f && std::fabs(sh[6].z / 4.0f - irr.c[6].z) < 1e-4f);
+    // an unknown environment falls back to the generated Studio (the render still runs)
+    bl::environmentRadiance("gone_file", &used);
+    CHECK(used == "studio");
+    // without its numbers an hdri world goes flat (never an hdri with no light)
+    CHECK(bl::lightingJobFields(r.lighting).find("\"type\": \"colour\"") != std::string::npos);
 }
 
 TEST(render_blender_failures_read_clearly) {

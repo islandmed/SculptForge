@@ -16,6 +16,7 @@
 
 #include "ai/RenderBlender.h"
 #include "ai/RenderBridge.h"
+#include "core/EnvironmentMath.h"
 #include "core/ManagedPolicy.h"
 #include "core/Parts.h"
 #include "render/GL.h"
@@ -191,9 +192,11 @@ bool combo(const char* id, const char* current, const std::vector<std::pair<std:
 // The viewport's lighting as plain numbers for lightingFromViewport: its added lights, else the Lit Sphere / studio light.
 bl::ViewportLighting viewportLightingOf(const RenderSettings& s) {
     bl::ViewportLighting v;
+    if (s.pbr() && environmentCount() > 0) v.environment = environments()[size_t(std::clamp(s.environment, 0, environmentCount() - 1))].id;
     for (const ViewLight& x : s.lights) v.lights.push_back({x.yaw, x.pitch, x.color, x.intensity, x.shadows});
     v.balance = viewLightsBalance(s.lights);
-    v.mainYaw = s.lightYaw, v.mainPitch = s.lightPitch, v.mainIntensity = s.lightIntensity;
+    v.mainYaw = s.lightYaw, v.mainPitch = s.lightPitch, v.mainIntensity = s.lightIntensity, v.mainAmbient = s.lightAmbient;
+    if (!s.pbr()) v.litSphere = s.litsphere;
     v.exposure = s.exposure;
     v.toneMap = toneMapId(s.toneMap);
     v.environmentRotation = s.environmentRotation;
@@ -205,7 +208,7 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSet
     if (!ImGui::CollapsingHeader(tr("Lighting options"))) return false;
     ImGui::PushID("eevee_lighting");
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", tr("These are Eevee's own lighting settings. The viewport's PBR and Lit Sphere settings are not read by this render."));
+    ImGui::TextDisabled("%s", tr("These are Eevee's own lighting settings. Use viewport lighting (below) copies the viewport's lighting into them."));
     ImGui::PopTextWrapPos();
 
     // The settings scroll in a box of their own, so the window stays on the screen; the buttons below the box stay in view.
@@ -235,11 +238,28 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSet
     for (int i = 0; i < n; ++i) worlds.push_back({ids[i], bl::eeveeWorldLabel(ids[i])});
     changed |= combo("##world_type", bl::eeveeWorldLabel(l.worldType), worlds, l.worldType);
     ui::HelpText("World", nullptr,
-                 "What surrounds the model: a flat colour or a built-in environment (sky, sunset, overcast, softboxes). It lights the "
-                 "model and fills the background. No image files are read.",
+                 "What surrounds the model: a flat colour, a built-in environment (sky, sunset, overcast, softboxes) or HDRI, the light "
+                 "of a viewport environment (smoothed: no sharp reflections). It lights the model and fills the background.",
                  path);
-    ui::DelayedTooltip("What surrounds the model: a flat colour or a built-in environment (sky, sunset, overcast, softboxes). It lights the "
-                 "model and fills the background. No image files are read.");
+    ui::DelayedTooltip("What surrounds the model: a flat colour, a built-in environment (sky, sunset, overcast, softboxes) or HDRI, the light "
+                 "of a viewport environment (smoothed: no sharp reflections). It lights the model and fills the background.");
+    if (l.worldType == "hdri") { // which of the viewport's environments (their names, as Material > Viewport Shading lists them)
+        const auto& envs = environments();
+        const int e = findEnvironment(l.environment);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(tr("HDRI"));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::BeginCombo("##hdri", e >= 0 ? envs[size_t(e)].label.c_str() : l.environment.c_str())) {
+            for (int i = 0; i < int(envs.size()); ++i)
+                if (ImGui::Selectable((envs[size_t(i)].label + "##hdri" + std::to_string(i)).c_str(), i == e) && i != e) {
+                    l.environment = envs[size_t(i)].id;
+                    changed = true;
+                }
+            ImGui::EndCombo();
+        }
+        ui::HelpText("HDRI", nullptr, "The viewport environment whose light this world gives (Material > Viewport Shading lists them).", path);
+    }
     changed |= colourEdit("##world_colour", l.worldColour);
     ImGui::SameLine();
     if (l.worldType == "colour") ImGui::TextUnformatted(tr("World colour"));
@@ -247,17 +267,17 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSet
     ImGui::SetNextItemWidth(-1);
     changed |= ui::SliderInside("##world_strength", &l.worldStrength, 0.0f, 5.0f, "World strength %.2f");
     ui::HelpText("World strength", nullptr, "How much light the world gives. Less makes deeper shadows; more fills them in.", path);
-    const bool turns = l.worldType == "sunset" || l.worldType == "softboxes";
+    const bool turns = l.worldType == "sunset" || l.worldType == "softboxes" || l.worldType == "hdri";
     ImGui::BeginDisabled(!turns);
     ImGui::SetNextItemWidth(-1);
     changed |= ui::SliderInside("##world_rotation", &l.worldRotation, -180.0f, 180.0f, "Environment rotation %+.0f°");
     ImGui::EndDisabled();
     ui::HelpText("Environment rotation", nullptr,
-                 "Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset and "
-                 "Softboxes have a bright side to turn; the others look the same from every side.",
+                 "Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset, "
+                 "Softboxes and HDRI have a bright side to turn; the others look the same from every side.",
                  path);
-    ui::DelayedTooltip("Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset and "
-                 "Softboxes have a bright side to turn; the others look the same from every side.");
+    ui::DelayedTooltip("Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset, "
+                 "Softboxes and HDRI have a bright side to turn; the others look the same from every side.");
 
     ImGui::SeparatorText(tr("Lights"));
     ImGui::SetNextItemWidth(-1);
@@ -331,11 +351,11 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSet
         changed = true;
     }
     ui::HelpText("Use viewport lighting", nullptr,
-                 "Copy the viewport's lights (direction, colour, strength, shadow on or off), exposure, environment rotation and tone map "
-                 "into these options.",
+                 "Copy the viewport's lighting into these options: its lights (direction, colour, strength, shadow on or off), "
+                 "exposure and tone map, and the light of its PBR environment or its Lit Sphere.",
                  path);
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", tr("ACES becomes Filmic. The viewport's HDRI, shadow strength, ambient occlusion and roughness are not read."));
+    ImGui::TextDisabled("%s", tr("ACES becomes Filmic, 0.7 EV brighter to match. An HDRI or Lit Sphere comes as its soft light, without sharp reflections; shadow strength, ambient occlusion and roughness are not read."));
     ImGui::PopTextWrapPos();
     ImGui::BeginDisabled(l.lights.size() >= size_t(bl::kMaxEeveeLights));
     if (ImGui::Button(tr("Add light"), ImVec2(ImGui::GetContentRegionAvail().x * 0.5f - 2.0f, 0))) {
@@ -902,8 +922,9 @@ double App::renderBridgeTestValue(const std::string& name) {
     if (name == "render_bridge_renderers") return double(ui.info.renderers.size());
     if (name == "render_bridge_shown") return ui.texture && !ui.shown.empty() ? double(ui.texW) : 0.0;
     if (name == "render_bridge_exposure" || name == "render_bridge_world_rotation" || name == "render_bridge_lights" ||
-        name == "render_bridge_light0_azimuth") {
+        name == "render_bridge_light0_azimuth" || name == "render_bridge_world_hdri") {
         const bl::EeveeLighting l = bl::documentLighting(doc_, ui.settings.look);
+        if (name == "render_bridge_world_hdri") return l.worldType == "hdri" ? 1.0 : 0.0;
         if (name == "render_bridge_exposure") return double(l.exposure);
         if (name == "render_bridge_world_rotation") return double(l.worldRotation);
         if (name == "render_bridge_lights") return double(l.lights.size());

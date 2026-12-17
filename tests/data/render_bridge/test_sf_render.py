@@ -141,9 +141,53 @@ check(abs(fx) < 1e-9 and abs(fy) < 1e-9 and abs(fz - 1) < 1e-9, "azimuth 0 is in
 check(sf.light_direction(90, 0)[0] > 0.999 and sf.light_direction(-90, 0)[0] < -0.999, "azimuth turns right / left")
 check(abs(sf.light_direction(180, 0)[2] + 1) < 1e-9 and abs(sf.light_direction(0, 90)[1] - 1) < 1e-9, "180 behind, elevation 90 above")
 for t in sf.WORLD_TYPES:
-    check(t == "colour" or t in sf.ENVIRONMENTS, t + " has an environment")
+    check(t in ("colour", "hdri") or t in sf.ENVIRONMENTS, t + " has an environment")
 check('light_path.outputs["Is Camera Ray"]' in open(path, encoding="utf-8").read(), "an environment's bright patches light the model but are hidden from camera rays")
-check(not any(c in sf.WORLD_TYPES for c in ("hdri", "file", "image")), "no world reads an image file")
+check(not any(c in sf.WORLD_TYPES for c in ("file", "image", "exr")), "no world reads an image file")
+src = open(path, encoding="utf-8").read()
+check("ShaderNodeTexEnvironment" not in src and "images.load" not in src, "an hdri world is built from numbers, never an image")
+
+# --- an hdri world (12-17: "Use viewport lighting" dropped the viewport's environment; the render was 50 against 119) ---
+SH_UP = [[0.0, 0.0, 0.0] for _ in range(9)]
+SH_UP[0] = [1.0 / 0.282095] * 3          # 1 everywhere
+SH_UP[1] = [0.5 / 0.488603] * 3          # + 0.5 y: brighter from above
+hd = good()
+hd["world"] = {"type": "hdri", "colour": [1, 1, 1], "strength": 1, "rotation": 30, "sh": SH_UP}
+hj = sf.validate_job(hd)
+check(hj["world"]["sh"][1][0] > 1.0 and len(hj["world"]["sh"]) == 9, "an hdri world's numbers pass")
+check(abs(sf.sh_radiance(hj["world"]["sh"], (0, 1, 0))[0] - 1.5) < 1e-4 and abs(sf.sh_radiance(SH_UP, (0, -1, 0))[1] - 0.5) < 1e-4,
+      "the radiance from above and below")
+neg = [[0.0] * 3 for _ in range(9)]
+neg[3] = [-5.0] * 3
+check(sf.sh_radiance(neg, (1, 0, 0)) == (0.0, 0.0, 0.0), "never below 0")
+for bad_sh, what in [(None, "no sh"), ([[1, 1, 1]] * 8, "8 coefficients"), ([[1, 1]] * 9, "2 channels"),
+                     ([[float("nan"), 0, 0]] + [[0, 0, 0]] * 8, "nan"), ([["x", 0, 0]] + [[0, 0, 0]] * 8, "a string"),
+                     ([[1e9, 0, 0]] + [[0, 0, 0]] * 8, "huge")]:
+    data = good()
+    data["world"] = {"type": "hdri", "colour": [1, 1, 1], "strength": 1, "rotation": 0}
+    if bad_sh is not None:
+        data["world"]["sh"] = bad_sh
+    try:
+        sf.validate_job(data)
+        failures.append("hdri " + what + ": accepted")
+    except sf.JobError:
+        pass
+
+
+def apply(m, v):
+    return tuple(sum(m[r][k] * v[k] for k in range(3)) for r in range(3))
+
+
+# Blender's up (+Z after the importer's turn) is the environment's up (+Y) at any rotation; the rotation turns as the viewport's
+# (Renderer.cpp: env = spin(yaw) * world, spin's first column (cos, 0, -sin)): the app's +X (Blender +X) goes to (cos, 0, -sin).
+for rot in (0, 40, 180):
+    up = apply(sf.environment_turn(rot, True), (0, 0, 1))
+    check(abs(up[1] - 1) < 1e-9 and abs(up[0]) < 1e-9 and abs(up[2]) < 1e-9, "up stays up at %d" % rot)
+x = apply(sf.environment_turn(40, True), (1, 0, 0))
+c, s_ = __import__("math").cos(__import__("math").radians(40)), __import__("math").sin(__import__("math").radians(40))
+check(abs(x[0] - c) < 1e-9 and abs(x[2] + s_) < 1e-9, "the rotation turns as the viewport's")
+check(apply(sf.environment_turn(0, True), (0, -1, 0)) == (0.0, 0.0, 1.0), "Blender's -Y is the app's +Z (the importer's turn undone)")
+check(apply(sf.environment_turn(0, False), (0, 0, 1)) == (0.0, 0.0, 1.0), "a scene that was not turned stays as it is")
 
 # --- vertex paint: carried over and wired into the material (0.16.14 rendered plain clay) ---
 check(sf.pick_color_attribute(["displayColor"]) == "displayColor", "our paint attribute is picked")

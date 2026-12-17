@@ -67,7 +67,7 @@ struct Request {
 
 // --- Pieces (pure; tests/test_render_blender.cpp) ---
 
-// job.json: data only (sf_render.py checks every field).
+// job.json: data only (sf_render.py checks every field). An "hdri" world loads its environment's light (environmentRadiance).
 std::string jobJson(const Request& r);
 // Blender's arguments for a job folder: exactly the command line in the header.
 std::vector<std::string> blenderArgs(const std::string& jobFolder);
