@@ -7795,6 +7795,9 @@ constexpr Entry kSimplifiedChinese[] = {
     {"History", "历史"},
     {"Open the history strip: every step you made, to go back to any of them.", "打开历史栏：你做过的每一步，都可以回到其中任意一步。"},
     {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "屏幕上 %s = 模型上 %s，位于光标下方的点（模型自身的单位；缩放时会变化）。"},
+    {"Save options", "保存选项"},
+    {"Save, Save As and a quick snapshot of the model.", "保存、另存为，以及模型的快速快照。"},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "保存项目。橙色圆点表示有未保存的更改，对勾表示全部已保存。长按或使用旁边的箭头可另存为。"},
 };
 
 } // namespace

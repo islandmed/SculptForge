@@ -5469,6 +5469,9 @@ constexpr Entry kItalian[] = {
     {"History", "Cronologia"},
     {"Open the history strip: every step you made, to go back to any of them.", "Apre la striscia della cronologia: ogni passo che hai fatto, per tornare a uno qualsiasi."},
     {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s sullo schermo = %s sul modello, nel punto sotto il cursore (le unità proprie del modello; cambia con lo zoom)."},
+    {"Save options", "Opzioni di salvataggio"},
+    {"Save, Save As and a quick snapshot of the model.", "Salva, Salva con nome e un'istantanea rapida del modello."},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Salva il progetto. Il punto arancione indica modifiche non salvate, la spunta che tutto è salvato. Tieni premuto, o usa la freccia accanto, per Salva con nome."},
 };
 
 } // namespace

@@ -5469,6 +5469,9 @@ constexpr Entry kPortuguese[] = {
     {"History", "Histórico"},
     {"Open the history strip: every step you made, to go back to any of them.", "Abre a faixa do histórico: cada passo que você deu, para voltar a qualquer um deles."},
     {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s na tela = %s no modelo, no ponto sob o cursor (as unidades do próprio modelo; muda com o zoom)."},
+    {"Save options", "Opções de salvamento"},
+    {"Save, Save As and a quick snapshot of the model.", "Salvar, Salvar como e um instantâneo rápido do modelo."},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Salva o projeto. O ponto laranja indica alterações não salvas; o visto, que tudo está salvo. Mantenha pressionado, ou use a seta ao lado, para Salvar como."},
 };
 
 } // namespace

@@ -2527,8 +2527,15 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const std::string tierText = tierChipLabel();
     const std::string tierLabel = tierText.empty() ? std::string() : std::string(ICON_LC_GAUGE) + " " + (caps ? upper(tr(tierText.c_str())) : std::string(tr(tierText.c_str())));
     const float tierW = tierLabel.empty() ? 0.0f : textW(monoSmall, tierLabel) + 16.0f * s;
+    // Save on touch (first-session finding: an iPad has no Ctrl+S, and Save was two taps down in the File menu): a labelled
+    // chip with the state (an orange dot: unsaved changes, a check: saved) and an arrow for Save As. It outlasts the
+    // version, the tier chip, the bolt and the presets; only the menus fold (behind >>) to make room for it.
+    const std::string saveWord = tr("Save"), savedWord = tr("Saved");
+    const float saveMainW = 14.0f * s + 6.0f * s + std::max(textW(monoSmall, saveWord), textW(monoSmall, savedWord)) + 18.0f * s;
+    const float saveW = saveMainW + buttonH;
+    const bool saveShown = touchLayout() && g.title.w >= 500.0f * s && !benchChipMode();
     auto menusRight = [&](bool presets, bool chip = false, bool bolt = false) { // where the menus must end
-        return right - searchW - 10.0f * s - (presets ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) -
+        return right - searchW - 10.0f * s - (saveShown ? saveW + 8.0f * s : 0.0f) - (presets ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) -
                (chip && tierW > 0.0f ? tierW + 8.0f * s : 0.0f) - (bolt ? boltW + 6.0f * s : 0.0f) -
                (mayaLink ? linkW + 10.0f * s : 0.0f) - 12.0f * s;
     };
@@ -2564,6 +2571,11 @@ void App::drawStatusBar(const ShellGeometry& g) {
     if (tierChip) {
         right = tierX - 8.0f * s;
         barSpans_.push_back({tierX, tierX + tierW});
+    }
+    const float saveX = right - saveW;
+    if (saveShown) {
+        right = saveX - 10.0f * s;
+        barSpans_.push_back({saveX, saveX + saveW});
     }
 
     if (showVersion) {
@@ -2882,6 +2894,71 @@ void App::drawStatusBar(const ShellGeometry& g) {
         }
     }
 
+    if (saveShown) {
+        const float y = o.y + (h - buttonH) * 0.5f;
+        const bool dirty = doc_.dirty();
+        ImGuiStorage* store = ImGui::GetStateStorage();
+        const ImGuiID longId = ImGui::GetID("##save.longpress");
+        ImGui::SetCursorScreenPos(ImVec2(saveX, y));
+        const bool pressed = ImGui::InvisibleButton((saveWord + "##file.save_chip").c_str(), ImVec2(saveMainW, buttonH));
+        const bool mainHovered = ImGui::IsItemHovered();
+        const bool held = ImGui::IsItemActive();
+        const ImVec2 p = ImGui::GetItemRectMin();
+        bool openMenu = false;
+        const bool wasLong = store->GetBool(longId, false);
+        if (held && !wasLong && ImGui::GetIO().MouseDownDuration[0] >= 0.45f) { // a long press (finger or Pencil): the menu, not a save
+            store->SetBool(longId, true);
+            openMenu = true;
+        }
+        if (!held) store->SetBool(longId, false);
+        if (pressed && !wasLong) {
+            if (const Action* a = actions_.find("file.save"); a && a->run) {
+                actions_.touch(a->id);
+                a->run();
+            }
+        }
+        ui::HelpTextKey(*this, "Save", "file.save",
+                        "Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.",
+                        "File");
+        ImGui::SetCursorScreenPos(ImVec2(saveX + saveMainW, y));
+        if (ImGui::InvisibleButton("##file.save_more", ImVec2(buttonH, buttonH))) openMenu = true;
+        const bool moreHovered = ImGui::IsItemHovered();
+        ui::HelpText("Save options", nullptr, "Save, Save As and a quick snapshot of the model.", "File");
+        const ImVec2 q(p.x + saveW, p.y + buttonH);
+        dl->AddRectFilled(p, q, theme::u32(dirty ? theme::accent : theme::frame, dirty ? 0.22f : 1.0f), 3.0f * s);
+        if (mainHovered || moreHovered || held) dl->AddRectFilled(p, q, theme::u32(theme::frameHover, 0.5f), 3.0f * s);
+        dl->AddRect(p, q, theme::u32(dirty ? theme::accent : theme::tileBorder), 3.0f * s, 0, std::max(1.0f, s));
+        dl->AddLine(ImVec2(p.x + saveMainW, p.y + 5.0f * s), ImVec2(p.x + saveMainW, q.y - 5.0f * s), theme::u32(theme::tileBorder));
+        const ImVec2 g0(p.x + 8.0f * s + 7.0f * s, p.y + buttonH * 0.5f); // the state glyph's centre
+        if (dirty) {
+            dl->AddCircleFilled(g0, 4.0f * s, theme::u32(theme::accent));
+        } else {
+            const float t = std::max(1.25f, 1.6f * s);
+            const ImVec2 pts[3] = {ImVec2(g0.x - 4.5f * s, g0.y), ImVec2(g0.x - 1.2f * s, g0.y + 3.5f * s), ImVec2(g0.x + 4.8f * s, g0.y - 3.8f * s)};
+            dl->AddPolyline(pts, 3, theme::u32(theme::textDim), 0, t);
+        }
+        const std::string& word = dirty ? saveWord : savedWord;
+        textAt(monoSmall, p.x + 8.0f * s + 14.0f * s + 6.0f * s, theme::textBright, word);
+        centredText(dl, nullptr, ImVec2(p.x + saveMainW, p.y), q, theme::u32(theme::textBright), ICON_LC_CHEVRON_DOWN);
+        ImGui::LogText("%s", dirty ? "Save (unsaved changes)" : "Saved"); // (UI tests read the bar)
+        if (openMenu) ImGui::OpenPopup("##save.menu");
+        ImGui::SetNextWindowPos(ImVec2(p.x, o.y + h));
+        if (ImGui::BeginPopup("##save.menu")) {
+            { // (the row style pops before the popup ends)
+                const ui::TouchRows rows(ui::kTouchRowPitch * s);
+                for (const char* id : {"file.save", "file.save_as", "file.quicksave"}) {
+                    const Action* a = actions_.find(id);
+                    if (!a || !a->run) continue;
+                    if (ImGui::Selectable((std::string(tr(a->label.c_str())) + "##save.menu." + id).c_str())) {
+                        actions_.touch(a->id);
+                        ImGui::CloseCurrentPopup();
+                        a->run();
+                    }
+                }
+            }
+            ImGui::EndPopup();
+        }
+    }
     if (tierChip) {
         ImGui::SetCursorScreenPos(ImVec2(tierX, o.y + (h - buttonH) * 0.5f));
         const bool clicked = ImGui::InvisibleButton((std::string(tr("Performance tier")) + "##perf.tier_chip").c_str(), ImVec2(tierW, buttonH));

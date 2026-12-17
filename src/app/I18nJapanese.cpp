@@ -9006,6 +9006,9 @@ constexpr Entry kJapanese[] = {
     {"History", "履歴"},
     {"Open the history strip: every step you made, to go back to any of them.", "履歴バーを開きます。これまでの操作の各ステップに戻れます。"},
     {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "画面上の %s = モデル上の %s（カーソル下の点。モデル自身の単位で、ズームすると変わります）。"},
+    {"Save options", "保存オプション"},
+    {"Save, Save As and a quick snapshot of the model.", "保存、名前を付けて保存、モデルのクイックスナップショット。"},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "プロジェクトを保存します。オレンジの点は未保存の変更、チェックはすべて保存済みの印です。長押し、または横の矢印で「名前を付けて保存」。"},
 };
 
 } // namespace

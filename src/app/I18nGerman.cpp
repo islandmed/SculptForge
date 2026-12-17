@@ -9115,6 +9115,9 @@ constexpr Entry kGerman[] = {
     {"History", "Verlauf"},
     {"Open the history strip: every step you made, to go back to any of them.", "Öffnet die Verlaufsleiste: jeder Schritt, den du gemacht hast, mit Rückkehr zu jedem davon."},
     {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "%s auf dem Bildschirm = %s am Modell, an der Stelle unter dem Cursor (die eigenen Einheiten des Modells; ändert sich beim Zoomen)."},
+    {"Save options", "Speicheroptionen"},
+    {"Save, Save As and a quick snapshot of the model.", "Speichern, Speichern unter und ein schneller Schnappschuss des Modells."},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Speichert das Projekt. Der orange Punkt bedeutet ungespeicherte Änderungen, das Häkchen, dass alles gespeichert ist. Lange drücken oder den Pfeil daneben benutzen für Speichern unter."},
 };
 
 } // namespace

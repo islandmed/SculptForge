@@ -8136,6 +8136,9 @@ constexpr Entry kKorean[] = {
     {"History", "기록"},
     {"Open the history strip: every step you made, to go back to any of them.", "기록 막대를 엽니다. 지금까지 한 모든 단계로 되돌아갈 수 있습니다."},
     {"%s on screen = %s on the model, at the point under the cursor (the model's own units; it changes as you zoom).", "화면의 %s = 모델상의 %s (커서 아래 지점 기준, 모델 자체 단위이며 확대/축소하면 달라집니다)."},
+    {"Save options", "저장 옵션"},
+    {"Save, Save As and a quick snapshot of the model.", "저장, 다른 이름으로 저장, 모델의 빠른 스냅샷."},
+    {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "프로젝트를 저장합니다. 주황색 점은 저장하지 않은 변경, 체크는 모두 저장됨을 뜻합니다. 길게 누르거나 옆의 화살표로 다른 이름으로 저장."},
 };
 
 } // namespace
