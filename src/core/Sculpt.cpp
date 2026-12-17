@@ -1594,6 +1594,7 @@ constexpr size_t kSmoothFoldMaxTris = 12000000; // (a fold's walls: past this a 
 constexpr int kSmoothFoldIters = 48;     // (a fold's walls: the most steps of the mesh's own smoothing taken in one dab)
 constexpr float kSmoothFineEdge = 0.35f; // (a vertex with an edge under this share of the dab's typical one is in a band of much finer triangles)
 constexpr float kSmoothWallCos = 0.6f;  // (a vertex whose normal is further than this (cosine) from its cells' mean one, in such a band, is a wall of a sub-cell groove)
+constexpr size_t kSmoothLimitVerts = 300000; // (the fold limit's reach: a dab of more vertices does not run it)
 constexpr float kSmoothFade = 0.4f;      // (and there, with under this share of the points near it facing its way, its step fades out: see smoothWorld)
 constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
 constexpr float kSmoothAlike = 0.25f;    // (thin Parts: the share of them that must survive facing each other's normals)
@@ -2150,8 +2151,10 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         if (smoothCell > 0.0f) {
             smoothWorld(mesh, smoothCell, smoothEdge, keepVolume);
             // The grid's step moves each vertex along its own normal by what its cells say: the two flanks of a narrow groove read
-            // different cells and can cross each other. A triangle turned over is the one thing a dab must not do (limitFolds).
-            limitFolds(mesh, scratch_);
+            // different cells and can cross each other. A triangle turned over is the one thing a dab must not do (limitFolds). Only
+            // where smoothWorld met such a groove in a band of much finer triangles, and for a dab of up to kSmoothLimitVerts vertices
+            // (it costs a few looks at every vertex of the region): ordinary dense ground, a scan's, pays nothing.
+            if (smoothBand_ && verts_.size() <= kSmoothLimitVerts) limitFolds(mesh, scratch_);
         }
     } else {
         // The new normal from the displaced tangents: t + (offset(x + h t) - offset(x)) / h along two directions
@@ -2604,6 +2607,7 @@ void Sculptor::taubinShrink(const Mesh& mesh) {
 // walls share cells and their normals cancel. A solid Part's narrow folds cancel too, but the field smooths those as it always
 // did. Everywhere else the step is the field's alone.
 void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVolume) {
+    smoothBand_ = false;
     const auto& pos = mesh.positions;
     const auto& nrm = mesh.normals;
     const size_t n = verts_.size();
@@ -2737,6 +2741,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
             if (sum.y > 0.0) enough = kSmoothEnough * float(sum.x / sum.y);
         }
         smoothFold_.assign(n, 0);
+        std::atomic<bool> bandHere{false};
         poolFor(n, [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
                 if (!(smoothW_[i] > 0.0f)) { // (held by the mask, or at the edge of the brush: not moved)
@@ -2748,15 +2753,17 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 glm::ivec3 i0 = glm::clamp(glm::ivec3(glm::floor(u)), glm::ivec3(0), dim - 2);
                 const glm::vec3 t = glm::clamp(u - glm::vec3(i0), 0.0f, 1.0f);
                 glm::vec3 sum(0.0f), dirSum(0.0f);
-                float count = 0.0f;
+                float count = 0.0f, allW = 0.0f, faceW = 0.0f; // (allW, faceW: the points near it, and those whose normals do not cancel)
                 // The cells that face this vertex; a cell of the other layer of a shell is no neighbour of it. A spike's tip, whose
                 // normal turns away from its own cells, takes them all (the second pass; rare).
                 for (int pass = 0; pass < 2 && !(count > 1e-12f); ++pass)
                     for (int corner = 0; corner < 8; ++corner) {
                         const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
                         const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
+                        const float w3 = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z);
+                        if (pass == 0) allW += w3 * g[7], faceW += w3 * g[3];
                         if (!(g[3] > 0.0f)) continue; // (no points, or normals that cancel: the two layers of a thin shell)
-                        float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z) * g[3];
+                        float wt = w3 * g[3];
                         if (pass == 0) {
                             const float agree = g[4] * nv.x + g[5] * nv.y + g[6] * nv.z;
                             if (!(agree > 0.0f)) continue;
@@ -2773,21 +2780,17 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 float agreeing = 1.0f;
                 bool wall = false; // (a steep wall in a band of fine triangles: smaller than the grid's cell, the grid cannot say where it goes)
                 if (smoothFold && !partThin && foldOk) {
-                    float all = 0.0f, face = 0.0f;
-                    for (int corner = 0; corner < 8; ++corner) {
-                        const int dx = corner & 1, dy = corner >> 1 & 1, dz = corner >> 2 & 1;
-                        const float* g = grid + (size_t(i0.x + dx) + strideY * size_t(i0.y + dy) + strideZ * size_t(i0.z + dz)) * 8;
-                        const float wt = (dx ? t.x : 1.0f - t.x) * (dy ? t.y : 1.0f - t.y) * (dz ? t.z : 1.0f - t.z);
-                        all += wt * g[7], face += wt * g[3];
-                    }
-                    if (all > 1e-9f) agreeing = face / all;
+                    if (allW > 1e-9f) agreeing = faceW / allW;
                     const float dl0 = glm::length(dirSum);
                     const bool steep = count > 1e-12f && dl0 > 1e-6f && glm::dot(nv, dirSum / dl0) < kSmoothWallCos;
                     if (agreeing < kSmoothFade || steep) {
                         float shortest = std::numeric_limits<float>::max();
                         for (uint32_t w : mesh.neighbors(verts_[i])) shortest = std::min(shortest, glm::distance(pos[w], P[i]));
                         if (!(shortest < kSmoothFineEdge * edge)) agreeing = 1.0f;
-                        else if (steep) wall = true;
+                        else {
+                            bandHere.store(true, std::memory_order_relaxed); // (a band of much finer triangles is here: the fold limit has work to do)
+                            if (steep) wall = true;
+                        }
                     }
                 }
                 // (the ring is read where the dab began, also in the second Taubin step: there it moves little but a spike)
@@ -2834,6 +2837,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 D[i] = dir * along;
             }
         }, 2048);
+        if (bandHere.load(std::memory_order_relaxed)) smoothBand_ = true;
         // The walls of a fold on a solid Part, which no cell faces. The grid has nothing to say about what is smaller than its cell, and
         // the mesh's own step on triangles much finer than the cell moves them next to nothing (a fold in a band of fine triangles stayed
         // as it was while the same fold on the coarse quads smoothed). So they take that step as many times as it takes to reach the
