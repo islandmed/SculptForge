@@ -10,6 +10,8 @@ expect_value triangles > 0
 expect_value can_undo == 0
 expect_value welcome_open == 0
 expect_value first_load_note == 0
+expect_value main_brush == 1
+expect_value light_count == 3
 expect_value start_bar == 1
 expect_text Where are you starting from?
 expect_text Turn:

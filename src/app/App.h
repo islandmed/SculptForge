@@ -3142,12 +3142,14 @@ private:
     bool startBarShown_ = false;   // the bar drew this frame (Esc answers it)
     bool calmStartAllowed() const; // a real first start, or a test that asked for it
     bool calmStart() const;        // this run is a new install's first start (calmFirstStart_, or a test that asked)
+    bool calmSceneDone_ = false;   // the lit scene and the Clay brush were applied
     double startBarShownAt_ = -1.0; // when the bar first drew (it folds itself away, as New, after a long while unanswered)
     bool startBarWanted() const;   // the question or the keys offer is due and nothing in the way
     bool startSettling() const;    // the first session is still being set up: the bar or the first-moves hint is up
     void drawStartBar();
     void answerStartBar(int experience);              // 0 New (also Esc, the close, a long wait), 1 experienced: offers the keys
     bool startBarEvent(const SDL_Event& e);           // Esc answers the bar as New (the key still does its own job)
+    void applyCalmScene();                             // the lit starting scene: three soft lights, the Clay brush (a new install only)
     bool benchSectionHidden(const char* id) const;          // a Tool section the active Bench leaves out of the trays
     bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
     mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray

@@ -72,6 +72,10 @@ bool App::startBarEvent(const SDL_Event& e) {
 
 void App::drawStartBar() {
     startBarShown_ = false;
+    if (!calmSceneDone_ && calmStart()) { // (once, on the first frame: the lit scene and the Clay brush of a new install)
+        calmSceneDone_ = true;
+        applyCalmScene();
+    }
     if (!startBarWanted()) return;
     const bool offer = startKeysOffer_;
     if (startBarShownAt_ < 0.0) startBarShownAt_ = ImGui::GetTime();
@@ -145,6 +149,14 @@ void App::drawStartBar() {
     ImGui::End();
     ImGui::PopStyleColor();
     ImGui::PopStyleVar(touch ? 4 : 3);
+}
+
+// The lit starting scene of a new install: a clay ball under three soft lights (key, fill, rim: balanced so together they add one
+// light's worth) and the Clay brush, which lays a readable, soft ridge where Standard raises a faint one. Everything shipped
+// already; an existing install keeps its own look and brush.
+void App::applyCalmScene() {
+    renderSettings_.lights = {viewLightPreset(ViewLight::Role::Key), viewLightPreset(ViewLight::Role::Fill), viewLightPreset(ViewLight::Role::Rim)};
+    if (const Action* a = actions_.find("brush.clay"); a && a->run) a->run();
 }
 
 } // namespace sf
