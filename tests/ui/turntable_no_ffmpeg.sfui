@@ -54,7 +54,7 @@ wait 0.2
 click "Export"
 wait 0.4
 expect_value turntable_ffmpeg_dialog == 1
-expect_value turntable_ffmpeg_mp4_offered == os
+expect_value turntable_ffmpeg_mp4_offered == $os
 shot turntable-gif-needs-ffmpeg
 click "Close##timelapse.ff_close"
 wait 0.3
@@ -63,4 +63,4 @@ expect_value turntable_ffmpeg_dialog == 0
 run turntable_video path=sf_ui_turntable_os.mp4 seconds=2 size=480 fps=60 wait=true
 expect_value turntable_ok == 1
 expect_value turntable_frames == 120
-expect_value turntable_frames_written != os
+expect_value turntable_frames_written != $os
