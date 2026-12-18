@@ -687,6 +687,7 @@ constexpr Entry kRussian[] = {
     {"Skull", "Череп"},
     {"Anvil", "Наковальня"},
     {"Hide View Figure", "Скрыть View Figure"},
+    {"View Figure hidden. To bring it back:", "View Figure скрыта. Чтобы вернуть:"},
     {"Jaw", "Челюсть"},
     {"Fang", "Клык"},
     {"Blade tooth", "Режущий зуб"},

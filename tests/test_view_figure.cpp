@@ -9,6 +9,9 @@
 #include "core/Primitives.h"
 #include "core/ViewFigure.h"
 
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <cmath>
 
@@ -33,29 +36,21 @@ bool indicesInRange(const Mesh& m) {
 }
 } // namespace
 
-TEST(view_figure_skull_is_bounded_and_not_the_head) {
-    const Mesh skull = makeViewFigureSkull();
-    CHECK(!skull.triangles.empty());
-    CHECK(skull.triangles.size() <= kViewFigureTriangles);
-    CHECK(skull.normals.size() == skull.positions.size());
-    CHECK(allFinite(skull) && indicesInRange(skull));
-    CHECK(reach(skull) <= kViewFigureRadius);
-    CHECK(reach(skull) > 0.6f * kViewFigureRadius);
-    // Not the default head: the same triangle count budget, a different shape.
-    const Mesh head = makeBenchHead(3000);
-    float diff = 0.0f;
-    for (size_t i = 0; i < std::min(head.positions.size(), skull.positions.size()); ++i)
-        diff = std::max(diff, glm::length(head.positions[i] - skull.positions[i]));
-    CHECK(diff > 0.1f);
-    // Eye sockets: the face (+z) at eye height is much deeper than the brow above it.
-    float brow = -10.0f, socket = 10.0f;
-    for (const glm::vec3& p : skull.positions) {
-        if (std::abs(p.x - 0.34f * 0.8f) < 0.06f && p.z > 0.0f) {
-            if (p.y > 0.30f && p.y < 0.40f) brow = std::max(brow, p.z);
-            if (p.y > 0.02f && p.y < 0.12f) socket = std::min(socket, p.z);
-        }
-    }
-    CHECK(brow > socket + 0.1f);
+// A baked figure is sound: within the triangle bound, normals, finite, indices in range, inside a sphere a little wider than the
+// figure's radius (the anvil's horn may pass it), and filling a good part of it.
+static void checkBaked(const Mesh& m) {
+    CHECK(!m.triangles.empty() && m.triangles.size() <= kViewFigureTriangles);
+    CHECK(m.normals.size() == m.positions.size());
+    CHECK(allFinite(m) && indicesInRange(m));
+    CHECK(reach(m) <= 1.12f * kViewFigureRadius);
+    CHECK(reach(m) > 0.8f * kViewFigureRadius);
+}
+
+TEST(view_figure_baked_figures_are_sound_and_different) {
+    const Mesh head = makeViewFigureHead(), skull = makeViewFigureSkull(), anvil = makeViewFigureAnvil();
+    for (const Mesh* m : {&head, &skull, &anvil}) checkBaked(*m);
+    CHECK(head.positions != skull.positions);
+    CHECK(skull.triangles.size() < 600); // the skull is made of big flat planes
 }
 
 TEST(view_figure_custom_mesh_decimation_bound) {
@@ -95,94 +90,54 @@ TEST(view_figure_custom_mesh_degenerate_sources) {
     CHECK(makeViewFigureFromMesh(dot).triangles.empty());
 }
 
-TEST(view_figure_head_has_bold_features) {
-    const Mesh head = makeViewFigureHead();
-    CHECK(!head.triangles.empty() && head.triangles.size() <= kViewFigureTriangles);
-    CHECK(head.normals.size() == head.positions.size());
-    CHECK(allFinite(head) && indicesInRange(head));
-    CHECK(reach(head) <= kViewFigureRadius);
-    CHECK(reach(head) > 0.9f * kViewFigureRadius);
-    // The face is +z. Depth of the surface at (x, y): the largest z among vertices near that spot.
-    auto depthAt = [&](float x, float y, float tol) {
-        float best = -10.0f;
-        for (const glm::vec3& p : head.positions)
-            if (std::abs(p.x - x) < tol && std::abs(p.y - y) < tol && p.z > 0.0f) best = std::max(best, p.z);
-        return best;
-    };
-    const float cx = 0.0f;
-    const float nose = depthAt(cx, 0.0f, 0.07f);   // the nose ridge
-    const float cheek = depthAt(0.42f, 0.0f, 0.07f); // beside it
-    const float brow = depthAt(0.28f, 0.42f, 0.06f);
-    const float socket = depthAt(0.28f, 0.16f, 0.06f);
-    CHECK(nose > cheek + 0.15f);  // a nose that sticks out: it is what makes a face read at 70 px
-    CHECK(brow > socket + 0.05f); // eyes set back under the brow
-    // The face is wider than the ears' bump makes it look: the silhouette from the front is an oval, taller than wide.
-    float minX = 10.0f, maxX = -10.0f, minY = 10.0f, maxY = -10.0f;
-    for (const glm::vec3& p : head.positions) {
-        minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
-        minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+TEST(view_figure_head_faces_front) {
+    // The face is +z and y up: the point farthest toward the viewer is the nose (near the middle, not high, not low), the
+    // figure from the front is taller than wide, and it is roughly symmetric left to right.
+    for (const Mesh& head : {makeViewFigureHead()}) {
+        size_t front = 0;
+        float minX = 10.0f, maxX = -10.0f, minY = 10.0f, maxY = -10.0f;
+        for (size_t i = 0; i < head.positions.size(); ++i) {
+            const glm::vec3& p = head.positions[i];
+            if (p.z > head.positions[front].z) front = i;
+            minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
+            minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+        }
+        const glm::vec3 nose = head.positions[front];
+        CHECK(std::abs(nose.x) < 0.2f * (maxX - minX));
+        CHECK(nose.y > minY + 0.25f * (maxY - minY) && nose.y < minY + 0.8f * (maxY - minY));
+        CHECK(maxY - minY > 1.1f * (maxX - minX));
+        CHECK(std::abs(minX + maxX) < 0.12f * (maxX - minX));
     }
-    CHECK(maxY - minY > 1.15f * (maxX - minX));
-    // Symmetric left to right.
-    CHECK(std::abs(minX + maxX) < 0.02f);
-    // Not the benchmark head and not the skull.
-    CHECK(makeViewFigureSkull().positions != head.positions);
 }
 
 TEST(view_figure_anvil_shape) {
+    // Long and low, with the horn (the far thin end) turned toward the viewer and a little to the right: the vertex farthest
+    // from the centre is the horn's tip, at +z and +x.
     const Mesh anvil = makeViewFigureAnvil();
-    CHECK(!anvil.triangles.empty() && anvil.triangles.size() <= kViewFigureTriangles);
-    CHECK(anvil.normals.size() == anvil.positions.size());
-    CHECK(allFinite(anvil) && indicesInRange(anvil));
-    CHECK(reach(anvil) <= kViewFigureRadius);
-    // In its own frame (the turn that points the horn at the viewer undone): the horn along +x.
-    const float yaw = glm::radians(-kViewFigureAnvilYawDeg), cs = std::cos(yaw), sn = std::sin(yaw);
-    std::vector<glm::vec3> own;
-    for (const glm::vec3& p : anvil.positions) own.emplace_back(p.x * cs + p.z * sn, p.y, -p.x * sn + p.z * cs);
-    float minX = 10.0f, maxX = -10.0f, minY = 10.0f, maxY = -10.0f, minZ = 10.0f, maxZ = -10.0f;
-    for (const glm::vec3& p : own) {
+    float minX = 10.0f, maxX = -10.0f, minY = 10.0f, maxY = -10.0f;
+    size_t tip = 0;
+    for (size_t i = 0; i < anvil.positions.size(); ++i) {
+        const glm::vec3& p = anvil.positions[i];
+        if (glm::length(p) > glm::length(anvil.positions[tip])) tip = i;
         minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
         minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
-        minZ = std::min(minZ, p.z); maxZ = std::max(maxZ, p.z);
     }
-    CHECK((maxX - minX) > 1.6f * (maxY - minY)); // long, low
-    CHECK((maxX - minX) > 1.6f * (maxZ - minZ)); // and narrow
-    // The waist is narrower than the foot and the top: slice the width at three heights.
-    auto width = [&](float y) {
-        float lo = 10.0f, hi = -10.0f;
-        for (const glm::vec3& p : own)
-            if (std::abs(p.y - y) < 0.03f) { lo = std::min(lo, p.x); hi = std::max(hi, p.x); }
-        return hi - lo;
-    };
-    const float h = maxY - minY;
-    const float foot = width(minY + 0.04f * h), waist = width(minY + 0.40f * h), top = width(minY + 0.80f * h);
-    CHECK(waist < 0.75f * foot);
-    CHECK(waist < 0.6f * top);
-    // The horn is on +x: its end is thin (in height and width), the heel's end on -x is the body's full size.
-    auto sizeNear = [&](float x, bool height) {
-        float lo = 10.0f, hi = -10.0f;
-        for (const glm::vec3& p : own)
-            if (std::abs(p.x - x) < 0.04f) { lo = std::min(lo, height ? p.y : p.z); hi = std::max(hi, height ? p.y : p.z); }
-        return hi - lo;
-    };
-    CHECK(sizeNear(maxX - 0.03f, true) < 0.7f * sizeNear(minX + 0.03f, true));
-    CHECK(sizeNear(maxX - 0.03f, false) < 0.7f * sizeNear(minX + 0.03f, false));
-    // The horn is the front: the point farthest toward the viewer (+z) is on the horn, in its thin half.
-    size_t front = 0;
-    for (size_t i = 0; i < anvil.positions.size(); ++i)
-        if (anvil.positions[i].z > anvil.positions[front].z) front = i;
-    CHECK(own[front].x > 0.5f * maxX);
+    CHECK((maxX - minX) > 1.3f * (maxY - minY));
+    CHECK(anvil.positions[tip].z > 0.2f && anvil.positions[tip].x > 0.2f);
 }
 
 TEST(view_figure_light_is_directional_and_never_flat) {
     // Facing the light is brighter than facing away; the rim adds light at the grazing edge; never black, never white.
-    const float lit = viewFigureLight(glm::normalize(glm::vec3(-0.58f, 0.62f, 0.45f)));
+    const float lit = viewFigureLight(glm::normalize(glm::vec3(-0.5f, 0.7f, 0.52f)));
     const float away = viewFigureLight(glm::normalize(glm::vec3(0.6f, -0.6f, 0.3f)));
     const float flat = viewFigureLight(glm::vec3(0.0f, 0.0f, 1.0f));
     const float grazing = viewFigureLight(glm::normalize(glm::vec3(0.6f, -0.6f, 0.0f)));
+    const float down = viewFigureLight(glm::normalize(glm::vec3(0.0f, -1.0f, 0.5f)));
+    const float up = viewFigureLight(glm::normalize(glm::vec3(0.5f, 1.0f, 0.5f))); // (away from the key sideways, but facing up)
     CHECK(lit > flat + 0.08f);
     CHECK(flat > away);
     CHECK(grazing > away); // the rim: the edge facing away from the light still separates from the background
+    CHECK(up > down);      // planes facing the ground are the darkest
     float lo = 1.0f, hi = 0.0f;
     for (float yaw = 0.0f; yaw < 6.28f; yaw += 0.3f)
         for (float pitch = -1.5f; pitch <= 1.5f; pitch += 0.3f) {
@@ -190,53 +145,60 @@ TEST(view_figure_light_is_directional_and_never_flat) {
             CHECK(std::isfinite(v) && v >= 0.0f && v <= 1.0f);
             lo = std::min(lo, v); hi = std::max(hi, v);
         }
-    CHECK(lo >= 0.05f);
-    CHECK(hi - lo > 0.5f); // contrast enough to read form at a glance
+    CHECK(lo >= 0.04f);
+    CHECK(hi - lo > 0.6f); // value contrast enough to read form at a glance
     CHECK(std::isfinite(viewFigureLight(glm::vec3(0.0f)))); // a zero normal does not blow up
 }
 
-TEST(view_figure_look_hollows_and_neighbours) {
+TEST(view_figure_look_finds_hollows) {
+    // A dent in a sphere is a hollow; the far side is not; empty meshes do not crash.
+    Mesh m = makeIcosphere(4, 1.0f);
+    for (glm::vec3& p : m.positions)
+        if (glm::length(p - glm::vec3(0.0f, 0.0f, 1.0f)) < 0.5f) p *= 0.65f;
+    m.recomputeAllNormals();
+    const ViewFigureLook look = makeViewFigureLook(m);
+    CHECK(look.cavity.size() == m.positions.size());
+    float dent = 0.0f, far = 0.0f;
+    for (size_t v = 0; v < m.positions.size(); ++v) {
+        CHECK(look.cavity[v] >= 0.0f && look.cavity[v] <= 1.0f);
+        if (m.positions[v].z > 0.3f) dent = std::max(dent, look.cavity[v]);
+        if (m.positions[v].z < -0.5f) far = std::max(far, look.cavity[v]);
+    }
+    CHECK(dent > 0.1f);
+    CHECK(far < 0.05f);
+    CHECK(makeViewFigureLook(Mesh()).cavity.empty());
+}
+
+TEST(view_figure_render_shades_a_figure) {
     const Mesh head = makeViewFigureHead();
     const ViewFigureLook look = makeViewFigureLook(head);
-    CHECK(look.cavity.size() == head.positions.size());
-    CHECK(look.across.size() == head.triangles.size());
-    // A closed surface: every triangle has all three neighbours, and the relation is mutual.
-    bool closed = true, mutual = true;
-    for (size_t t = 0; t < head.triangles.size(); ++t)
-        for (int e = 0; e < 3; ++e) {
-            const int32_t o = look.across[t][size_t(e)];
-            if (o < 0) { closed = false; continue; }
-            bool back = false;
-            for (int k = 0; k < 3; ++k) back = back || look.across[size_t(o)][size_t(k)] == int32_t(t);
-            mutual = mutual && back;
+    std::vector<uint8_t> a, b;
+    renderViewFigure(head, look, glm::mat3(1.0f), 96, a);
+    CHECK(a.size() == size_t(96) * 96 * 4);
+    auto at = [&](int x, int y, int c) { return a[(size_t(y) * 96 + x) * 4 + size_t(c)]; };
+    CHECK(at(0, 0, 3) == 0);   // the corner is empty
+    CHECK(at(95, 95, 3) == 0);
+    CHECK(at(48, 40, 3) == 255); // the face is solid
+    int lo = 255, hi = 0, opaque = 0;
+    for (int y = 0; y < 96; ++y)
+        for (int x = 0; x < 96; ++x)
+            if (at(x, y, 3) == 255) { ++opaque; lo = std::min(lo, int(at(x, y, 0))); hi = std::max(hi, int(at(x, y, 0))); }
+    CHECK(opaque > 96 * 96 / 5);  // a figure of some size
+    CHECK(opaque < 96 * 96 * 3 / 4);
+    CHECK(hi - lo > 90);          // value contrast within the figure
+    // Turned to its back it is a different picture; a dark outline rings the silhouette (partly covered edge pixels exist).
+    const glm::mat3 back(glm::rotate(glm::mat4(1.0f), glm::pi<float>(), glm::vec3(0.0f, 1.0f, 0.0f)));
+    renderViewFigure(head, look, back, 96, b);
+    CHECK(a != b);
+    int ring = 0;
+    for (int y = 0; y < 96; ++y)
+        for (int x = 0; x < 96; ++x) {
+            const uint8_t* px = &a[(size_t(y) * 96 + size_t(x)) * 4];
+            if (px[3] > 40 && px[3] < 255 && px[0] < 60) ++ring;
         }
-    CHECK(closed);
-    CHECK(mutual);
-    // Eye sockets are hollows, the nose ridge is not.
-    auto cavityNear = [&](float x, float y) {
-        float best = 0.0f;
-        for (size_t v = 0; v < head.positions.size(); ++v) {
-            const glm::vec3& p = head.positions[v];
-            if (p.z > 0.0f && std::abs(p.x - x) < 0.08f && std::abs(p.y - y) < 0.08f) best = std::max(best, look.cavity[v]);
-        }
-        return best;
-    };
-    CHECK(cavityNear(0.28f, 0.16f) > 0.2f);
-    CHECK(cavityNear(0.0f, 0.0f) < 0.05f);
-    for (float c : look.cavity) CHECK(c >= 0.0f && c <= 1.0f);
-
-    // An unwelded copy (every triangle with its own vertices) gets the same neighbours: seams are not edges.
-    Mesh split;
-    for (const glm::uvec3& t : head.triangles) {
-        const uint32_t base = uint32_t(split.positions.size());
-        for (int i = 0; i < 3; ++i) split.positions.push_back(head.positions[t[i]]);
-        split.triangles.push_back({base, base + 1, base + 2});
-    }
-    split.recomputeAllNormals();
-    const ViewFigureLook look2 = makeViewFigureLook(split);
-    for (size_t t = 0; t < split.triangles.size(); ++t)
-        for (int e = 0; e < 3; ++e) CHECK(look2.across[t][size_t(e)] >= 0);
-
-    // Empty and tiny meshes do not crash.
-    CHECK(makeViewFigureLook(Mesh()).across.empty());
+    CHECK(ring > 40);
+    // Nothing to draw: a transparent image of the right size.
+    renderViewFigure(Mesh(), ViewFigureLook(), glm::mat3(1.0f), 32, a);
+    CHECK(a.size() == size_t(32) * 32 * 4);
+    CHECK(std::all_of(a.begin(), a.end(), [](uint8_t v) { return v == 0; }));
 }

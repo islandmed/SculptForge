@@ -691,6 +691,7 @@ constexpr Entry kGerman[] = {
     {"Skull", "Schädel"},
     {"Anvil", "Amboss"},
     {"Hide View Figure", "Ansichtsfigur ausblenden"},
+    {"View Figure hidden. To bring it back:", "Ansichtsfigur ausgeblendet. Wieder einblenden:"},
     {"Jaw", "Kiefer"},
     {"Fang", "Fangzahn"},
     {"Blade tooth", "Reißzahn"},

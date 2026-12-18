@@ -1,17 +1,19 @@
 ---
-whats_new: **A View Figure that reads**: the head now has a strong brow, deep eyes, a nose, lips and a chin, lit and outlined so it shows at a glance; there is a built-in **Anvil** too, and a right click on the figure picks Head, Anvil, Model or Skull (**Draw > Camera > View Figure**).
+whats_new: **A View Figure that reads**: a calm head with a strong brow, a nose wedge, a jaw and ears sits in the corner under the compass by default, bigger and sharper, with a built-in **Anvil** too; a right click on it picks Head, Anvil, Model or Skull, or hides it (**Draw > Camera > View Figure** brings it back).
 tour: none (a small change to a corner widget, no slide)
 member_request: true
 queue: 1574335957002485801
-changed: **View Figure** (Draw > Camera): the default head is redrawn as a face that reads in the corner at any gizmo size: a strong brow, deep eye sockets, a long nose, lips and a chin. All figures (head, skull, your own model) are lit by a key light, a fill and a rim and darkened in their hollows, with a dark outline; the corner was a soft, nearly featureless egg before.
+changed: **View Figure** (Draw > Camera) is shown by default for a new profile (a saved choice is kept), about 60% bigger and scales with Gizmo size. It is shaded per pixel (a bright upper-left key, a deep terminator, a soft ambient, a thin rim and outline) instead of per triangle. The head is a calm clay head from our own CC0 starter head with its big forms (brow, nose, jaw, chin, ears) pushed out and no eye or lip detail; the skull is made of flat planes.
 added: **Anvil**, a built-in View Figure beside **Head**, **Skull** and **Model** (Draw > Camera > View Figure): the horn is its front, with a flat face on top, a waist and a foot, made in SculptForge. Saved in the preferences like the others.
-added: **Right-click the View Figure** to pick Head, Anvil, Model or Skull in one click, or to hide it (Draw > Camera > View Figure shows it again).
+added: **Right-click the View Figure** to pick Head, Anvil, Model or Skull in one click, or to hide it (the status line says Draw > Camera > View Figure brings it back).
+fixed: the **Anvil** choice (and the figure choice generally) is now kept between sessions.
 testers:
-  - Any OS: Draw > Camera > View Figure on; the head shows eyes, nose, mouth and chin; turn the view, the lit side and the outline follow.
+  - Any OS, new profile: the head is in the corner under the compass; turn the view, the lit side and the outline follow; Draw > Camera > View Figure turns it off and on.
   - Any OS: right-click the figure: the menu lists Head, Anvil, Model, Skull (a tick on the current one) and Hide View Figure; a right-drag on it still turns the view. Restart: the choice is kept.
   - Any OS: pick Anvil, then Skull, Head and Model; each reads at Small, Medium and Large gizmo size; clicking the figure still snaps to the nearest side view.
   - Both light and dark canvas backgrounds: the outline and the lit edge keep the figure separate from the background.
 ---
 Requested by tpqz.draw on Discord (#member-requests, December Member Request; first asked in #ideas, a 60 px thumbnail of the old head).
-Own formulas only (displaced sphere, bent cube): no third-party mesh. Per-frame cost: same triangle bound (4000), the hollows and
-neighbour table are built once with the figure; the outline is a few hundred lines.
+Meshes are baked by tools/view_figure/bake.cpp (src/core/ViewFigureData.cpp, generated) from our CC0 starter head and boxes: a better head is a data swap.
+The picture is shaded in software (renderViewFigure, 3x supersampled) only when the view or size changes, then drawn as one texture.
+kViewFigureShownByDefault (Config.h) is the one switch for "on for a new profile".

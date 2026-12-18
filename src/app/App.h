@@ -3882,8 +3882,15 @@ private:
     std::string viewFigureFile() const;
     void chooseViewFigureFile(); // Choose OBJ...: a file dialog (FileAction::ViewFigure)
     Mesh viewFigureMesh_;
-    ViewFigureLook viewFigureLook_; // its hollows and neighbours, built with it
+    ViewFigureLook viewFigureLook_; // its hollows, built with it
     int viewFigureBuilt_ = -1;   // the kind viewFigureMesh_ holds, -1 = none yet
+    // The figure is shaded into an image (renderViewFigure) only when the view, the size or the figure changes.
+    unsigned viewFigureTex_ = 0;
+    int viewFigureTexSize_ = 0;
+    int viewFigureTexSerial_ = -1;
+    int viewFigureSerial_ = 0; // bumped whenever viewFigureMesh_ changes
+    glm::mat3 viewFigureTexRot_{1.0f};
+    std::vector<uint8_t> viewFigurePixels_;
     // The orientation widget (OrientationWidget.h, CornerGizmo.cpp): Draw > Camera > Corner gizmo. The disc, the axes'
     // drawAxisGizmo or the widget, the view's name and the orbit-lock badge are one drawing (drawCornerGizmo).
     bool orientationWidgetOn() const; // the corner shows the widget (not the axes): the preference, else by layout

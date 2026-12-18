@@ -660,6 +660,7 @@ constexpr Entry kKorean[] = {
     {"Skull", "두개골"},
     {"Anvil", "모루"},
     {"Hide View Figure", "뷰 피규어 숨기기"},
+    {"View Figure hidden. To bring it back:", "뷰 피겨를 숨겼습니다. 다시 켜려면:"},
     {"Jaw", "턱"},
     {"Fang", "송곳니"},
     {"Blade tooth", "날카로운 이빨"},

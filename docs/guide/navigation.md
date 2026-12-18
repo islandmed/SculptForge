@@ -62,12 +62,12 @@ model. **Corner gizmo** picks the widget, the X / Y / Z axes (the Classic layout
 the preferences.
 
 **Sculpt > Draw & Tablet > Camera > Gizmo size** makes the axes **Small**, **Medium** (the default) or **Large**; they grow with the
-UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**, off until you turn it on)
-adds a small head in the corner that turns with the camera, so you can tell front from back at a glance: a face with
-a brow, eyes, a nose, lips and a chin, lit from the upper left, with a dark outline, so it reads even at the Small size.
-Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
+UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**; shown for a new profile, and **Draw > Camera > View Figure** turns it off and on) adds a small
+head in the corner that turns with the camera, so you can tell front from back at a glance: a calm head with a strong brow,
+a nose wedge, a jaw and chin, and ears, lit from the upper left with a thin rim and outline, so it reads even at the Small
+size and scales with the gizmo size. Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
 axes. Under it, **Head**, **Anvil**, **Model** and **Skull** choose what the figure is: the head (the default), an anvil built into
-SculptForge (its horn is the front), a model of your own, or a skull built into SculptForge. A right click on the figure opens the same choices in a small menu, with **Hide View Figure** at its end (a right-drag on it still turns the view). **Use active Part** makes a small copy of the active Part the figure, and **Choose
+SculptForge (its horn is the front), a model of your own, or a skull built into SculptForge. A right click on the figure opens the same choices in a small menu, with **Hide View Figure** at its end (the status line then names the way back; a right-drag on the figure still turns the view). **Use active Part** makes a small copy of the active Part the figure, and **Choose
 OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
 is not changed, and the choice is kept in the preferences.
 

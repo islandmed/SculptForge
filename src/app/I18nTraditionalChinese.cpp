@@ -602,6 +602,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Skull", "頭骨"},
     {"Anvil", "鐵砧"},
     {"Hide View Figure", "隱藏視圖人偶"},
+    {"View Figure hidden. To bring it back:", "已隱藏視圖人偶。要重新顯示："},
     {"Jaw", "下顎"},
     {"Fang", "獠牙"},
     {"Blade tooth", "刃齒"},

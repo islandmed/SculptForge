@@ -524,6 +524,8 @@ void App::shutdown() {
     shutdownStillRender();  // the Still Render's preview and shadow maps
     clearPartThumbnails();
     clearSilhouette();
+    if (viewFigureTex_) gl::DeleteTextures(1, &viewFigureTex_);
+    viewFigureTex_ = 0;
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
@@ -6289,7 +6291,7 @@ bool App::viewBackgroundLight() const {
     return glm::dot(c, glm::vec3(0.2126f, 0.7152f, 0.0722f)) > 0.5f;
 }
 
-float App::viewFigureRadius() const { return kAxisGizmoLength * axisGizmoUnit(); }
+float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit(); }
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
@@ -6433,6 +6435,7 @@ const Mesh& App::viewFigureMesh() {
         viewFigureLook_ = makeViewFigureLook(m);
         viewFigureMesh_ = std::move(m);
         viewFigureBuilt_ = kind;
+        ++viewFigureSerial_;
     }
     return viewFigureMesh_;
 }
@@ -6457,6 +6460,7 @@ void App::setViewFigureFromMesh(const Mesh& source) {
     }
     viewFigureLook_ = makeViewFigureLook(fit);
     viewFigureMesh_ = std::move(fit);
+    ++viewFigureSerial_;
     uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
     viewFigureBuilt_ = uiPrefs_.viewFigureKind;
     uiPrefs_.showViewFigure = true;
@@ -6468,88 +6472,35 @@ void App::chooseViewFigureFile() {
 }
 
 void App::drawViewFigure() {
-    // A low-resolution figure (the head, the skull or the anvil from core/ViewFigure.cpp, or the user's model:
-    // viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles
-    // only, far ones first. It has to read about seventy pixels wide, so the shading is the figure's own look
-    // (viewFigureLight: a key light, a fill and a rim; the hollows of the face darkened) and a dark line follows its
-    // outline. A click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
-    static std::vector<std::pair<float, uint32_t>> order;
-    static std::vector<uint8_t> facing;
+    // The figure (core/ViewFigure.cpp: a head, the skull, the anvil, ... or the user's model, viewFigureMesh) turned with
+    // the camera, shaded per pixel into an image (renderViewFigure: depth-tested, smooth normals, supersampled, a thin
+    // outline round the silhouette) that is redrawn only when the view, the size or the figure changes, and shown in the
+    // background draw list. A click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
     const Mesh& head = viewFigureMesh();
-    const ViewFigureLook& look = viewFigureLook_;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const glm::vec2 c = viewFigureCentre();
     const float r = viewFigureRadius();
-    const float k = r / 1.25f; // the head with its neck is about 2.5 units tall
     const glm::mat3 rot(camera_.view());
-    order.clear();
-    facing.assign(head.triangles.size(), 0);
-    for (uint32_t t = 0; t < uint32_t(head.triangles.size()); ++t) {
-        const glm::uvec3 f = head.triangles[t];
-        const glm::vec3 n = rot * (head.normals[f.x] + head.normals[f.y] + head.normals[f.z]);
-        if (n.z <= 0.0f) continue;
-        facing[t] = 1;
-        const float depth = (rot * (head.positions[f.x] + head.positions[f.y] + head.positions[f.z])).z;
-        order.emplace_back(depth, t);
+    const int size = std::clamp(int(std::lround(2.0f * r * std::max(1.0f, ImGui::GetIO().DisplayFramebufferScale.x))), 32, 640);
+    bool same = viewFigureTex_ && size == viewFigureTexSize_ && viewFigureSerial_ == viewFigureTexSerial_;
+    for (int i = 0; i < 3 && same; ++i)
+        for (int j = 0; j < 3; ++j) same = same && std::abs(viewFigureTexRot_[i][j] - rot[i][j]) < 1e-4f;
+    if (!same) {
+        renderViewFigure(head, viewFigureLook_, rot, size, viewFigurePixels_);
+        if (!viewFigureTex_) gl::GenTextures(1, &viewFigureTex_);
+        gl::BindTexture(GL_TEXTURE_2D, viewFigureTex_);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, viewFigurePixels_.data());
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        viewFigureTexSize_ = size;
+        viewFigureTexSerial_ = viewFigureSerial_;
+        viewFigureTexRot_ = rot;
     }
-    std::sort(order.begin(), order.end());
-    auto at = [&](uint32_t v) {
-        const glm::vec3 p = rot * head.positions[v];
-        return ImVec2(c.x + p.x * k, c.y - p.y * k);
-    };
-    // Raw triangles with a colour per corner (smooth shading, no anti-aliasing fringe between triangles).
-    const bool hollows = look.cavity.size() == head.positions.size();
-    auto shade = [&](uint32_t v) {
-        float lit = viewFigureLight(rot * head.normals[v]);
-        if (hollows) lit *= 1.0f - 0.62f * look.cavity[v];
-        const int g = int(std::clamp(lit, 0.0f, 1.0f) * 215.0f + 24.0f);
-        return IM_COL32(g, std::min(255, g + 4), std::min(255, g + 12), 255);
-    };
-    const ImVec2 uv = ImGui::GetDrawListSharedData()->TexUvWhitePixel;
-    dl->PrimReserve(int(order.size()) * 3, int(order.size()) * 3);
-    for (const auto& [depth, t] : order) {
-        const glm::uvec3 f = head.triangles[t];
-        const ImDrawIdx base = ImDrawIdx(dl->_VtxCurrentIdx);
-        for (int i = 0; i < 3; ++i) dl->PrimWriteVtx(at(f[i]), uv, shade(f[i]));
-        dl->PrimWriteIdx(base);
-        dl->PrimWriteIdx(ImDrawIdx(base + 1));
-        dl->PrimWriteIdx(ImDrawIdx(base + 2));
-    }
-    // The outline: an edge of a facing triangle whose neighbour faces away (or is missing) is on the silhouette; only
-    // the outer one is inked (a nose against the cheek would scribble at this size).
-    if (look.across.size() == head.triangles.size()) {
-        constexpr int kSectors = 32;
-        float reach[kSectors] = {};
-        auto sectorOf = [&](ImVec2 p) {
-            const float a = std::atan2(p.y - c.y, p.x - c.x); // -pi..pi
-            return std::clamp(int((a + 3.14159265f) * (float(kSectors) / 6.2831853f)), 0, kSectors - 1);
-        };
-        auto radius = [&](ImVec2 p) { return std::hypot(p.x - c.x, p.y - c.y); };
-        for (const auto& [depth, t] : order) {
-            const glm::uvec3 f = head.triangles[t];
-            for (int i = 0; i < 3; ++i) {
-                const ImVec2 p = at(f[size_t(i)]);
-                float& s = reach[sectorOf(p)];
-                s = std::max(s, radius(p));
-            }
-        }
-        const ImU32 ink = IM_COL32(10, 11, 16, 235);
-        const float width = std::max(1.2f, 1.6f * uiScale_);
-        for (const auto& [depth, t] : order) {
-            const glm::uvec3 f = head.triangles[t];
-            for (int e = 0; e < 3; ++e) {
-                const int32_t other = look.across[t][size_t(e)];
-                if (other >= 0 && facing[size_t(other)]) continue;
-                const ImVec2 a = at(f[size_t(e)]), b = at(f[size_t((e + 1) % 3)]);
-                const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
-                const int sec = sectorOf(mid);
-                const float outer = std::max({reach[sec], reach[(sec + 1) % kSectors], reach[(sec + kSectors - 1) % kSectors]});
-                if (radius(mid) < outer - std::max(3.0f * uiScale_, 0.1f * r)) continue; // (a tenth of the figure: the jaw and ears dip that far)
-                dl->AddLine(a, b, ink, width);
-                dl->AddCircleFilled(a, width * 0.5f, ink, 8); // (round joints: no nicks where two edges meet)
-            }
-        }
-    }
+    dl->AddImage(ImTextureID(uintptr_t(viewFigureTex_)), ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r));
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     if (!ImGui::GetIO().WantCaptureMouse && glm::length(glm::vec2(mouse.x, mouse.y) - c) <= r)
         dl->AddCircle(ImVec2(c.x, c.y), r, IM_COL32(255, 255, 255, 140), 0, 1.5f * uiScale_);
@@ -6577,7 +6528,11 @@ void App::drawViewFigureMenu() {
         if (ImGui::MenuItem(label.c_str(), nullptr, a->checked && a->checked()) && a->run) a->run();
     }
     ImGui::Separator();
-    if (ImGui::MenuItem(tr("Hide View Figure"))) uiPrefs_.showViewFigure = false;
+    if (ImGui::MenuItem(tr("Hide View Figure"))) {
+        uiPrefs_.showViewFigure = false;
+        // (the way back, named: nothing in the corner says where the figure went)
+        status_ = std::string(tr("View Figure hidden. To bring it back:")) + " " + tr("Draw") + " > " + tr("Camera") + " > " + tr("View Figure");
+    }
     ImGui::EndPopup();
 }
 

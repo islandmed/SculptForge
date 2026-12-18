@@ -192,6 +192,7 @@ add_library(sculptforge_core STATIC
   src/core/TransformCommands.cpp
   src/core/Decimate.cpp
   src/core/ViewFigure.cpp
+  src/core/ViewFigureData.cpp
   src/core/Script.cpp
   src/core/Macro.cpp
   src/core/Pack.cpp

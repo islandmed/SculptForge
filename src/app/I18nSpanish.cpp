@@ -655,6 +655,7 @@ constexpr Entry kSpanish[] = {
     {"Skull", "Cráneo"},
     {"Anvil", "Yunque"},
     {"Hide View Figure", "Ocultar la figura de vista"},
+    {"View Figure hidden. To bring it back:", "Figura de vista oculta. Para volver a verla:"},
     {"Jaw", "Mandíbula"},
     {"Fang", "Colmillo"},
     {"Blade tooth", "Diente cortante"},

@@ -602,6 +602,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Skull", "头骨"},
     {"Anvil", "铁砧"},
     {"Hide View Figure", "隐藏视图人偶"},
+    {"View Figure hidden. To bring it back:", "已隐藏视图人偶。要重新显示："},
     {"Jaw", "下颌"},
     {"Fang", "獠牙"},
     {"Blade tooth", "刃齿"},

@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The View Figure's shapes (Draw > Camera > View Figure): the small shaded model in the canvas corner that turns with
-// the view. The head, the skull and the anvil are made here, from our own formulas, with features bold enough to read
-// in a corner about seventy pixels wide; any other model is decimated to a few thousand triangles and fitted to the
-// same size (a Part or an OBJ the user picks). The look (viewFigureLight, makeViewFigureLook) is shared by all of them.
+// the view. The skull is made here from a formula. The heads, the bust and the anvil are small meshes baked by
+// tools/view_figure/bake.cpp (core/ViewFigureData.cpp) from our own starter heads (CC0) and from boxes: big calm forms
+// that read in a corner. Any other model is decimated to a few thousand triangles and fitted to the same size (a Part
+// or an OBJ the user picks). renderViewFigure shades them all the same way, per pixel, supersampled.
 #pragma once
 
 #include "core/Mesh.h"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -23,20 +23,17 @@ constexpr float kViewFigureRadius = 1.25f;
 
 enum class ViewFigureKind { Head, Skull, Model, Anvil }; // (stored as numbers in the preferences: only ever add at the end)
 
-// The head: a face with a strong brow, deep eye sockets, a long nose, lips and a chin, +z the face and y up, within
-// kViewFigureRadius of the origin; normals built, no more than kViewFigureTriangles triangles.
+// The head: a calm clay head with big forms (a tall brow, a long nose wedge, a defined jaw and chin, ears) and no eye or
+// lip detail, +z the face and y up, within kViewFigureRadius of the origin; normals built, no more than
+// kViewFigureTriangles triangles.
 Mesh makeViewFigureHead();
 
-// Turn of the anvil about y, in degrees: the horn is the anvil's front (as the nose is the head's), pointing at the viewer
-// of the front view and a little to the left, so that view shows the horn, the flat face and the waist at once.
-constexpr float kViewFigureAnvilYawDeg = -125.0f; // (from the horn on +x as it is built)
-
-// An anvil (horn = front, a flat face on top, a waist and a foot), within kViewFigureRadius of the origin;
-// normals built, no more than kViewFigureTriangles triangles.
+// An anvil (horn = front: it points at the viewer of the front view and a little to the right, so that view shows the
+// horn, the flat face and the waist at once), within kViewFigureRadius of the origin; normals built, no more than
+// kViewFigureTriangles triangles.
 Mesh makeViewFigureAnvil();
 
-// A skull, +z the face and y up, within kViewFigureRadius of the origin; normals built, no more than
-// kViewFigureTriangles triangles.
+// A skull, +z the face and y up, made of a few hundred flat planes (flat-shaded); normals built, within kViewFigureRadius.
 Mesh makeViewFigureSkull();
 
 // `src` as a figure: clustered first when it is huge (millions of triangles never reach the decimator whole),
@@ -44,17 +41,22 @@ Mesh makeViewFigureSkull();
 // Positions and triangles only (UVs, colours and levels are dropped). An empty or degenerate source gives an empty mesh.
 Mesh makeViewFigureFromMesh(const Mesh& src);
 
-// The look. Brightness 0..1 of a surface whose unit normal in view space is `n` (+z toward the viewer): a key light
-// from the upper left, a weak fill from the lower right and a rim at the edges, so the form turns away from the eye
-// instead of fading into the background. Never fully black or white: the darkest part still has a tone.
+// The look. Brightness 0..1 of a surface whose unit normal in view space is `n` (+z toward the viewer): a bright key from
+// the upper left with a deep terminator, a soft ambient from below right so the shadow side still reads, and a thin
+// bright rim at the edges so the form turns away from the eye instead of fading into the background. Never fully black:
+// the darkest part still has a tone.
 float viewFigureLight(const glm::vec3& n);
 
 // What a figure needs beside its triangles, computed once when it is built (not per frame).
 struct ViewFigureLook {
-    std::vector<float> cavity;                    // per vertex 0..1: how far it sits in a hollow (eye sockets, nostrils, the mouth)
-    std::vector<std::array<int32_t, 3>> across;   // per triangle: the triangle across its edge a->b, b->c, c->a (-1: none)
+    std::vector<float> cavity; // per vertex 0..1: how far it sits in a hollow (eye sockets, nostrils, the mouth)
 };
-// `m` needs normals (positions and triangles). Corners that are the same point (an unwelded model) count as one.
+// `m` needs normals (positions and triangles).
 ViewFigureLook makeViewFigureLook(const Mesh& m);
+
+// Shades `m` turned by `rot` (the camera's view rotation) into a `size` x `size` straight-alpha RGBA image: depth-tested
+// triangles, normals interpolated per pixel, the light above, a thin dark outline round the silhouette, supersampled 3x.
+// The figure fills about 94% of the image; the rest is transparent. `rgba` is resized to size*size*4.
+void renderViewFigure(const Mesh& m, const ViewFigureLook& look, const glm::mat3& rot, int size, std::vector<uint8_t>& rgba);
 
 } // namespace sf

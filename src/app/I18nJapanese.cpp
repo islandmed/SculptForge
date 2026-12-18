@@ -1004,6 +1004,7 @@ constexpr Entry kJapanese[] = {
      "頭蓋骨"},
     {"Anvil", "金床"},
     {"Hide View Figure", "ビューフィギュアを隠す"},
+    {"View Figure hidden. To bring it back:", "ビューフィギュアを隠しました。戻すには:"},
     {"Jaw",
      "顎骨"},
     {"Fang",
