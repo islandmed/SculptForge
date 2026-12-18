@@ -60,6 +60,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       full: ${{ steps.diff.outputs.full }}
+      vfxpy: ${{ steps.diff.outputs.vfxpy }}
       matrix: ${{ steps.t0.outputs.matrix || steps.diff.outputs.matrix }}
       t0_run: ${{ steps.t0.outputs.t0_run }}
     env:
@@ -122,6 +123,11 @@ jobs:
               done <<< "$files"
             fi
           fi
+          # The VFX legs run the Python tests on 3.9 (rockylinux:9): a branch that changes Python under tests/, tools/ or scripts/ runs
+          # them too, not only main and staging (a 3.10+ call in a test passed branch CI, then failed the stage).
+          vfxpy=false
+          grep -qE '^(tests|tools|scripts)/.*\.py$' <<< "${files:-}" && vfxpy=true
+          echo "vfxpy=$vfxpy" | tee -a "$GITHUB_OUTPUT"
           # T2 (docs/testing-flow.md): main only ever fast-forwards to a commit the merge queue tested on the branch
           # staging (scripts/merge-queue.sh staging). When this exact commit already passed a full run of this workflow
           # there (dispatched, full=true: its VFX Reference Platform jobs ran and passed), main's run reuses it.
@@ -417,7 +423,7 @@ jobs:
   vfx-platform:
     name: VFX Reference Platform ${{ matrix.cy }} build (${{ matrix.image }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.code == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vfxpy == 'true')
     runs-on: ${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}
     container:
       image: ${{ matrix.image }}
