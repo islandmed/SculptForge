@@ -6534,7 +6534,7 @@ void App::drawViewFigure() {
                 const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
                 const int sec = sectorOf(mid);
                 const float outer = std::max({reach[sec], reach[(sec + 1) % kSectors], reach[(sec + kSectors - 1) % kSectors]});
-                if (radius(mid) < outer - 3.0f * uiScale_) continue;
+                if (radius(mid) < outer - std::max(3.0f * uiScale_, 0.1f * r)) continue; // (a tenth of the figure: the jaw and ears dip that far)
                 dl->AddLine(a, b, ink, width);
                 dl->AddCircleFilled(a, width * 0.5f, ink, 8); // (round joints: no nicks where two edges meet)
             }

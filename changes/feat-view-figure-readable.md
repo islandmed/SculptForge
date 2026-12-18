@@ -1,6 +1,5 @@
 ---
 whats_new: **A View Figure that reads**: the head now has a strong brow, deep eyes, a nose, lips and a chin, lit and outlined so it shows at a glance; there is a built-in **Anvil** too, and a right click on the figure picks Head, Anvil, Model or Skull (**Draw > Camera > View Figure**).
-highlight: A View Figure that reads at a glance
 tour: none (a small change to a corner widget, no slide)
 member_request: true
 queue: 1574335957002485801
