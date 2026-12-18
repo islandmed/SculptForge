@@ -9042,6 +9042,7 @@ constexpr Entry kJapanese[] = {
     {"Ancestry", "ルーツ"},
     {"Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the average head.", "ルーツを均等な混合に、強さを 1 に、男性的 - 女性的とすべての顔の形スライダーを 0 に：平均的な頭部。"},
     {"Character: how far the face is from the average head, as a multiple of everything above and the face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so random people look clearly different. Double-click to put it back to 1.", "個性：顔が平均的な頭部からどれだけ離れるか。上の設定と顔の形すべてに掛ける倍率です（1 はそのまま、0 は平均的な頭部、3 までで誇張した顔）。ランダムな顔は 1.5 にするので、別人とはっきり分かります。ダブルクリックで 1 に戻ります。"},
+    {"Face shape", "顔の形"},
     {"Masculine - Feminine", "男性的 - 女性的"},
     {"Mouth and eye sliders", "口と目のスライダー"},
     {"African", "アフリカ系"},

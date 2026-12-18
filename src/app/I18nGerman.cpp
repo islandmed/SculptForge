@@ -9151,6 +9151,7 @@ constexpr Entry kGerman[] = {
     {"Ancestry", "Herkunft"},
     {"Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the average head.", "Herkunft zurück auf eine gleichmäßige Mischung, Stärke auf 1, Männlich - Weiblich und alle Gesichtsform-Regler auf 0: der Durchschnittskopf."},
     {"Character: how far the face is from the average head, as a multiple of everything above and the face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so random people look clearly different. Double-click to put it back to 1.", "Charakter: wie weit das Gesicht vom Durchschnittskopf abweicht, als Vielfaches von allem darüber und den Gesichtsformen (1 wie eingestellt, 0 der Durchschnittskopf, bis 3 eine Karikatur). Zufälliges Gesicht setzt 1,5, damit zufällige Menschen deutlich verschieden aussehen. Doppelklick setzt auf 1 zurück."},
+    {"Face shape", "Gesichtsform"},
     {"Masculine - Feminine", "Männlich - Weiblich"},
     {"Mouth and eye sliders", "Mund- und Augenregler"},
     {"African", "Afrikanisch"},

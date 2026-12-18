@@ -7831,6 +7831,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Ancestry", "血统"},
     {"Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the average head.", "血统恢复均匀混合，强度设为 1，男性 - 女性和所有面孔形状滑块归 0：平均头部。"},
     {"Character: how far the face is from the average head, as a multiple of everything above and the face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so random people look clearly different. Double-click to put it back to 1.", "个性：面孔离平均头部有多远，是上方所有设置和面孔形状的倍数（1 为原样，0 为平均头部，最高 3 为夸张漫画）。随机面孔设为 1.5，让随机的人明显不同。双击恢复为 1。"},
+    {"Face shape", "脸型"},
     {"Masculine - Feminine", "男性 - 女性"},
     {"Mouth and eye sliders", "嘴和眼睛滑块"},
     {"African", "非洲"},

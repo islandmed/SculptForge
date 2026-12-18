@@ -8325,6 +8325,7 @@ constexpr Entry kSpanish[] = {
     {"Ancestry", "Ascendencia"},
     {"Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the average head.", "Ascendencia a una mezcla pareja, Fuerza a 1, Masculino - Femenino y todos los deslizadores de forma de cara a 0: la cabeza media."},
     {"Character: how far the face is from the average head, as a multiple of everything above and the face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so random people look clearly different. Double-click to put it back to 1.", "Carácter: cuánto se aleja la cara de la cabeza media, como múltiplo de todo lo de arriba y de las formas de cara (1 es tal cual, 0 la cabeza media, hasta 3 una caricatura). Cara al azar pone 1,5 para que las personas al azar se vean claramente distintas. Doble clic para volver a 1."},
+    {"Face shape", "Forma de la cara"},
     {"Masculine - Feminine", "Masculino - Femenino"},
     {"Mouth and eye sliders", "Deslizadores de boca y ojos"},
     {"African", "Africano"},

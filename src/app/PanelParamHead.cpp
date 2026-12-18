@@ -178,7 +178,7 @@ void App::drawParamHeadContents() {
     // place once it is done).
     ui::ActionButton(*this, "head.apply", ImVec2(full, 0));
 
-    tray::GroupLabel(*this, "Face");
+    tray::GroupLabel(*this, "Face shape");
     {
         char fmt[96];
         std::snprintf(fmt, sizeof fmt, "%s: %%.2f", tr("Masculine - Feminine"));
@@ -251,7 +251,11 @@ void App::drawParamHeadContents() {
         std::snprintf(label, sizeof label, "%s##headpreset%zu", tr(p.name.c_str()), i);
         const bool on = paramHead_.expression == p.expression;
         if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::Button(label, ImVec2(cell, 0))) {
+        const bool pressed = ImGui::Button(label, ImVec2(cell, 0));
+        // (UI test: the grid counts only while its last name is inside the panel's visible area, not scrolled off)
+        if (i + 1 == m->presets.size() && !ImGui::IsRectVisible(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()))
+            paramHeadPresetsFrame_ = -100;
+        if (pressed) {
             paramHead_.expression = p.expression;
             // A one-sided expression (a wink) needs each eye's own sliders.
             for (int e = 0; e < kGnmEyeCount; ++e)

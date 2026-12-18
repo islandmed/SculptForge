@@ -8172,6 +8172,7 @@ constexpr Entry kKorean[] = {
     {"Ancestry", "혈통"},
     {"Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the average head.", "혈통을 고른 혼합으로, 강도를 1로, 남성적 - 여성적과 모든 얼굴 형태 슬라이더를 0으로: 평균 머리."},
     {"Character: how far the face is from the average head, as a multiple of everything above and the face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so random people look clearly different. Double-click to put it back to 1.", "개성: 얼굴이 평균 머리에서 얼마나 멀어지는지, 위의 모든 설정과 얼굴 형태에 곱하는 배수(1은 그대로, 0은 평균 머리, 3까지는 캐리커처). 무작위 얼굴은 1.5로 설정해 무작위 사람들이 뚜렷이 달라 보입니다. 더블클릭하면 1로 돌아갑니다."},
+    {"Face shape", "얼굴 형태"},
     {"Masculine - Feminine", "남성적 - 여성적"},
     {"Mouth and eye sliders", "입과 눈 슬라이더"},
     {"African", "아프리카계"},

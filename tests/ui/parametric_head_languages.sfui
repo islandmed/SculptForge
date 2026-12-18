@@ -1,6 +1,6 @@
 # Parametric Head's expression names in German and Russian, the longest translations: the grid takes as many columns
 # as the widest name allows (PanelParamHead.cpp), so no name is wider than its button (Wink Left and Wink Right stay
-# apart), on the desktop and on an iPad in landscape.
+# apart), on the desktop and on an iPad in landscape. The check counts only a grid that is in view.
 first_run_language os=de-DE
 run new_plane resolution=8
 action head.new
@@ -10,6 +10,10 @@ expect_value head_presets_clipped == 0
 shot parametric-head-de
 first_run_language os=ru-RU
 wait 0.2
+# One column on the narrow desktop panel runs past the bottom: scroll the panel to it (the check counts only a grid
+# that is in view: -1 otherwise)
+wheel_item "##headfeminine" 0 -30
+wait 0.3
 expect_value head_presets_clipped == 0
 shot parametric-head-ru
 window_size 1366 1024

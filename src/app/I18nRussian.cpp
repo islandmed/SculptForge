@@ -9025,6 +9025,7 @@ constexpr Entry kRussian[] = {
     {"Ancestry", "Происхождение"},
     {"Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the average head.", "Происхождение - к равной смеси, Сила - к 1, «Мужское - Женское» и все ползунки формы лица - к 0: средняя голова."},
     {"Character: how far the face is from the average head, as a multiple of everything above and the face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so random people look clearly different. Double-click to put it back to 1.", "Характер: насколько лицо отличается от средней головы, как множитель всего, что выше, и форм лица (1 - как задано, 0 - средняя голова, до 3 - карикатура). Случайное лицо ставит 1,5, чтобы случайные люди заметно различались. Двойной щелчок возвращает 1."},
+    {"Face shape", "Форма лица"},
     {"Masculine - Feminine", "Мужское - Женское"},
     {"Mouth and eye sliders", "Ползунки рта и глаз"},
     {"African", "Африканское"},

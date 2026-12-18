@@ -7830,6 +7830,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Ancestry", "血統"},
     {"Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the average head.", "血統恢復均勻混合，強度設為 1，男性 - 女性和所有臉孔形狀滑桿歸 0：平均頭部。"},
     {"Character: how far the face is from the average head, as a multiple of everything above and the face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so random people look clearly different. Double-click to put it back to 1.", "個性：臉孔離平均頭部有多遠，是上方所有設定和臉孔形狀的倍數（1 為原樣，0 為平均頭部，最高 3 為誇張漫畫）。隨機臉孔設為 1.5，讓隨機的人明顯不同。按兩下恢復為 1。"},
+    {"Face shape", "臉型"},
     {"Masculine - Feminine", "男性 - 女性"},
     {"Mouth and eye sliders", "嘴和眼睛滑桿"},
     {"African", "非洲"},
