@@ -1761,6 +1761,9 @@
  "Silhouette view <1>new in {v}</1>": "Режим силуэта <1>новое в {v}</1>",
  "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Игрушечный северный олень, который просыпается после закрытия фабрики: таймлапс скульптинга, созданный в SculptForge.",
  "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Воспроизвести: Игрушечный северный олень, который просыпается после закрытия фабрики: таймлапс скульптинга, созданный в SculptForge.",
+ "A calmer first start, a how-to line, and steadier Smooth on dense models": "Более спокойный первый запуск, строка с подсказкой и более устойчивое «Сгладить» на плотных моделях",
+ "A calmer first start": "Более спокойный первый запуск",
+ "A calmer first start <1>new in {v}</1>": "Более спокойный первый запуск <1>новое в {v}</1>",
  "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "Ранние сборки выходят в приватном репозитории на GitHub: пришлите нам свой логин GitHub (при оформлении, в ответе на письмо или в #members), и вы получите приглашение. Заходите в <1>Discord SculptForge</1> и сообщите о своем членстве для доступа в #members. <2>Для студий</2>.",
  "Turntable video and GIF export": "Экспорт кругового видео и GIF"
 }

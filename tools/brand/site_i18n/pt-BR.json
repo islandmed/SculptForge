@@ -1761,6 +1761,9 @@
  "Silhouette view <1>new in {v}</1>": "Vista de silhueta <1>novo em {v}</1>",
  "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Uma rena de brinquedo que acorda depois que a fábrica fecha: o timelapse de escultura, feito no SculptForge.",
  "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Reproduzir: Uma rena de brinquedo que acorda depois que a fábrica fecha: o timelapse de escultura, feito no SculptForge.",
+ "A calmer first start, a how-to line, and steadier Smooth on dense models": "Uma primeira abertura mais tranquila, uma linha de instruções e um Suavizar mais estável em modelos densos",
+ "A calmer first start": "Uma primeira abertura mais tranquila",
+ "A calmer first start <1>new in {v}</1>": "Uma primeira abertura mais tranquila <1>novo em {v}</1>",
  "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "Os builds antecipados vêm de um repositório privado no GitHub: envie seu nome de usuário do GitHub (no checkout, respondendo ao e-mail ou em #members) para receber o convite. Entre no <1>Discord do SculptForge</1> e informe sua assinatura para acessar #members. <2>Para estúdios</2>.",
  "Turntable video and GIF export": "Exportação de vídeo giratório e GIF"
 }
