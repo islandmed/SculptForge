@@ -223,6 +223,11 @@ Json toJson(const UiPrefs& p) {
     j.set("shadowSoftness", double(p.shadowSoftness));
     j.set("shadowStrength", double(p.shadowStrength));
     j.set("viewOcclusionLitSphere", p.viewOcclusionLitSphere);
+    if (!p.lightingPresets.empty()) {
+        Json list = Json::array();
+        for (const LightingPreset& l : p.lightingPresets) list.push(lightingPresetToJson(l));
+        j.set("lightingPresets", std::move(list));
+    }
     j.set("multithreading", p.multithreading);
     j.set("predictiveStrokes", p.predictiveStrokes);
     j.set("draftStrokes", p.draftStrokes);
@@ -409,6 +414,17 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.shadowSoftness = std::clamp(float(j["shadowSoftness"].asNumber(p.shadowSoftness)), 0.0f, 1.0f);
     p.shadowStrength = std::clamp(float(j["shadowStrength"].asNumber(p.shadowStrength)), 0.0f, 2.0f);
     p.viewOcclusionLitSphere = j["viewOcclusionLitSphere"].asBool(p.viewOcclusionLitSphere);
+    if (j["lightingPresets"].isArray()) {
+        p.lightingPresets.clear();
+        for (size_t i = 0; i < j["lightingPresets"].size() && i < 64; ++i) {
+            LightingPreset l;
+            std::string err;
+            if (lightingPresetFromJson(j["lightingPresets"][i], LightingPreset{}, l, err) && !l.name.empty() && !findBuiltinLightingPreset(l.name)) {
+                l.builtin = false;
+                p.lightingPresets.push_back(std::move(l));
+            }
+        }
+    }
     p.multithreading = j["multithreading"].asBool(p.multithreading);
     p.predictiveStrokes = j["predictiveStrokes"].asBool(p.predictiveStrokes);
     p.draftStrokes = j["draftStrokes"].asBool(p.draftStrokes);
@@ -444,7 +460,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kLightingExport, kLightingImport, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -464,6 +480,7 @@ const SDL_DialogFileFilter kBlenderKeymapFilters[] = {{"Blender keymap", "py"}, 
 const SDL_DialogFileFilter kHdriFilters[] = {{"HDR environment", "hdr;exr"}};
 const SDL_DialogFileFilter kRadialFilters[] = {{"SculptForge radial menu", "json"}};
 const SDL_DialogFileFilter kPoseFilters[] = {{"SculptForge pose", "json"}};
+const SDL_DialogFileFilter kLightingFilters[] = {{"SculptForge lighting presets", "json"}};
 const SDL_DialogFileFilter kBenchFilters[] = {{"SculptForge Bench", "sfbench"}};
 const SDL_DialogFileFilter kScriptFilters[] = {{"SculptForge script", "sfscript;txt"}, {"Python script", "py"}, {"All files", "*"}};
 
@@ -1958,6 +1975,14 @@ void App::exportBenchDialog(const std::string& id) {
     sf::dialogs::saveFile(onUiFileChosen, &g_requests[kBenchExport], window_, kBenchFilters, 1, nullptr);
 }
 
+void App::exportLightingDialog() { // Lighting presets > Export...: the member's own presets as a small text file
+    sf::dialogs::saveFile(onUiFileChosen, &g_requests[kLightingExport], window_, kLightingFilters, 1, nullptr);
+}
+
+void App::importLightingDialog() {
+    sf::dialogs::openFile(onUiFileChosen, &g_requests[kLightingImport], window_, kLightingFilters, 1, nullptr, false);
+}
+
 void App::importBenchDialog() {
     sf::dialogs::openFile(onUiFileChosen, &g_requests[kBenchImport], window_, kBenchFilters, 1, nullptr, false);
 }
@@ -2472,6 +2497,11 @@ void App::drawHelpConsoleUi() {
             } else if (kind == kBenchExport) {
                 if (fsPath(path).extension().empty()) path += ".sfbench";
                 status_ = exportBench(benchExport_, path, err) ? "Bench saved to " + path : err;
+            } else if (kind == kLightingExport) {
+                if (fsPath(path).extension().empty()) path += ".json";
+                runCommand("lighting_preset", {{"action", std::string("export")}, {"path", path}});
+            } else if (kind == kLightingImport) {
+                runCommand("lighting_preset", {{"action", std::string("import")}, {"path", path}});
             } else if (kind == kBenchImport) {
                 if (!importBench(path, err)) status_ = err;
             } else if (kind == kMayaFolder) {

@@ -763,6 +763,9 @@ void App::storeProjectSettings() {
         pbr.set("metallic", double(v.pbrMetallic));
         pbr.set("cavity", double(v.pbrCavity));
         render.set("viewport", std::move(pbr));
+        // The whole lit look as one object (core/LightingPreset.h): what the Eevee render options' "Use viewport lighting" and
+        // other tools read. Opening a project takes the values above; the shadows and AO stay the member's preferences.
+        render.set("lighting", lightingPresetToJson(currentLighting()));
     }
     // A custom Lit Sphere travels inside the project (a PNG attachment), so the project opens with it on any machine.
     for (auto it = doc_.projectFiles.begin(); it != doc_.projectFiles.end();)

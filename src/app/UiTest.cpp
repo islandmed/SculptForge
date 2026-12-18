@@ -2809,6 +2809,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "light_pitch") return double(app_.renderSettings_.lightPitch);
     if (name == "light_intensity") return double(app_.renderSettings_.lightIntensity);
     if (name == "light_ambient") return double(app_.renderSettings_.lightAmbient);
+    if (name == "lighting_studio_clay") // the view shows Studio clay exactly (Material > Viewport Shading > Lighting presets)
+        return app_.currentLighting().sameLook(*findBuiltinLightingPreset("Studio clay")) ? 1.0 : 0.0;
+    if (name == "lighting_mine") return double(app_.uiPrefs_.lightingPresets.size()); // the member's own presets
+    if (name == "lighting_can_reset") return app_.lightingBefore_ ? 1.0 : 0.0;
+    if (name == "lighting_previewing") return app_.lightingPreview_ ? 1.0 : 0.0; // the list is open and showing a look
+    if (name == "env_rotation") return double(app_.renderSettings_.environmentRotation);
     if (name == "light_count") return double(app_.renderSettings_.lights.size()); // added lights (Material > Light > Lights)
     if (name == "added_light_yaw") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().yaw);
     if (name == "added_light_intensity") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().intensity);

@@ -386,6 +386,15 @@ void App::runSaveRender() {
 
 // Material: Save Render with its size, shape and format.
 void App::applyViewEffects() {
+    // A Lighting presets preview shows only while its list is drawn: when the panel stops being drawn with the list open
+    // (Escape closed the palette, a window changed) the look it replaced comes back here (PanelLighting.cpp).
+    if (lightingPreview_ && ImGui::GetFrameCount() > lightingPreviewSeen_) {
+        const LightingPreset back = *lightingPreview_;
+        lightingPreview_.reset();
+        lightingPreviewName_.clear();
+        applyLighting(back); // (its own applyViewEffects finds no preview)
+        return;
+    }
     const TierConfig tier = currentTierConfig();
     if (!perTriangleNoted_ && !Renderer::perTriangleViews() &&
         (renderSettings_.showFaceGroups || (renderSettings_.showTexture && hasTexture(doc_.mesh)))) {
