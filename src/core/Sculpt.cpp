@@ -1594,7 +1594,6 @@ constexpr size_t kSmoothFoldMaxTris = 12000000; // (a fold's walls: past this a 
 constexpr int kSmoothFoldIters = 48;     // (a fold's walls: the most steps of the mesh's own smoothing taken in one dab)
 constexpr float kSmoothFineEdge = 0.35f; // (a vertex with an edge under this share of the dab's typical one is in a band of much finer triangles)
 constexpr float kSmoothWallCos = 0.6f;  // (a vertex whose normal is further than this (cosine) from its cells' mean one, in such a band, is a wall of a sub-cell groove)
-constexpr float kSmoothCrowd = 1.25f;   // (a vertex with more than this times the dab's typical blurred point count round it may be in such a band: its edges are looked at, whatever its slope)
 constexpr size_t kSmoothLimitVerts = 300000; // (the fold limit's reach: a dab of more vertices does not run it)
 constexpr float kSmoothFade = 0.4f;      // (and there, with under this share of the points near it facing its way, its step fades out: see smoothWorld)
 constexpr float kSmoothEnough = 0.35f;   // (the share of a typical point's neighbours under which a vertex is short of them)
@@ -2730,8 +2729,8 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         const float* grid = from->data();
         // Under this much of the field around it a vertex is short of neighbours: a share of what the dab's points typically
         // have (the blurred count where each cell's points are).
-        float enough = 0.0f, typical = 0.0f;
-        if (ringGate > 0.0f || (smoothFold && !partThin && foldOk)) {
+        float enough = 0.0f;
+        if (ringGate > 0.0f) {
             std::vector<glm::dvec2> sums(blocks, glm::dvec2(0.0));
             poolFor(blocks, [&](size_t b, size_t e) {
                 for (size_t k = b; k < e; ++k)
@@ -2739,7 +2738,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
             }, 8);
             glm::dvec2 sum(0.0);
             for (const glm::dvec2& s : sums) sum += s;
-            if (sum.y > 0.0) typical = float(sum.x / sum.y), enough = ringGate > 0.0f ? kSmoothEnough * typical : 0.0f;
+            if (sum.y > 0.0) enough = kSmoothEnough * float(sum.x / sum.y);
         }
         smoothFold_.assign(n, 0);
         std::atomic<bool> bandHere{false};
@@ -2779,21 +2778,18 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 // by what they say, its mirror on the other wall too, and the two cross: a knot along the groove (member cheteron). So
                 // where the points near a vertex face its way too little, and its own triangles are far finer than the dab's, its step fades.
                 float agreeing = 1.0f;
-                bool wall = false; // (a wall, or any ground, in a band of fine triangles: smaller than the grid's cell, the grid cannot say where it goes)
+                bool wall = false; // (a steep wall in a band of fine triangles: smaller than the grid's cell, the grid cannot say where it goes)
                 if (smoothFold && !partThin && foldOk) {
                     if (allW > 1e-9f) agreeing = faceW / allW;
                     const float dl0 = glm::length(dirSum);
                     const bool steep = count > 1e-12f && dl0 > 1e-6f && glm::dot(nv, dirSum / dl0) < kSmoothWallCos;
-                    // (a groove of any depth: a shallow one has walls no steeper than the plain ground's, yet is as much smaller than the
-                    // cell; what gives it away is the crowd of points the fine triangles put into the cells round it)
-                    const bool crowded = typical > 0.0f && allW > kSmoothCrowd * typical;
-                    if (agreeing < kSmoothFade || steep || crowded) {
+                    if (agreeing < kSmoothFade || steep) {
                         float shortest = std::numeric_limits<float>::max();
                         for (uint32_t w : mesh.neighbors(verts_[i])) shortest = std::min(shortest, glm::distance(pos[w], P[i]));
                         if (!(shortest < kSmoothFineEdge * edge)) agreeing = 1.0f;
                         else {
                             bandHere.store(true, std::memory_order_relaxed); // (a band of much finer triangles is here: the fold limit has work to do)
-                            if (steep || crowded) wall = true;
+                            if (steep) wall = true;
                         }
                     }
                 }
