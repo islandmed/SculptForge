@@ -390,7 +390,7 @@
  "<1>First response within 12 hours</1>, up to 3 custom items a month, a private Discord space for your team": "<1>12時間以内の初回応答</1>、月3件までのカスタム対応、チーム専用のDiscordスペース",
  "Get a quote": "見積もりを依頼",
  "What a studio gets": "スタジオ向けプランの内容",
- "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "先行ビルドはプライベートGitHubリポジトリから配布されます。GitHubユーザー名を（決済時、メール返信、または#membersで）お知らせいただければ招待をお送りします。<1>SculptForge Discord</1>に参加し、#members用にメンバーシップ情報をお伝えください。<2>スタジオ向け情報</2>。",
+ "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or by DM) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "先行ビルドはプライベートGitHubリポジトリから配布されます。GitHubユーザー名を（決済時、メール返信、またはDMで）お知らせいただければ招待をお送りします。<1>SculptForge Discord</1>に参加し、#members用にメンバーシップ情報をお伝えください。<2>スタジオ向け情報</2>。",
  "Studio builds are GPL-3.0 like every SculptForge build: the source is yours to share. What stays private is your studio's assets, settings and network. <1>Studio questions</1>.": "スタジオビルドも他のSculptForgeビルドと同じGPL-3.0であり、ソースコードは共有可能です。非公開に保たれるのはスタジオのアセット、設定、ネットワークです。<1>スタジオに関する質問</1>。",
  "Payments are handled by Stripe (cards, Apple Pay, Google Pay); SculptForge never sees your card details. Memberships are subscriptions to SculptForge benefits; cancel anytime in the <1>customer portal</1>. <2>Membership terms and refunds</2>.": "決済はStripe（クレジットカード、Apple Pay、Google Pay）で処理され、SculptForgeがカード情報を閲覧することはありません。メンバーシップはSculptForge特典のサブスクリプションであり、<1>カスタマーポータル</1>からいつでも解約できます。<2>メンバーシップ規約と返金ポリシー</2>。",
  "The desktop app for Windows, macOS and Linux is free for everyone: nothing in it is ever paywalled, and every desktop release stays free, with no ads, no accounts and no telemetry; bug-fix and security releases go out to everyone the same day.": "Windows、macOS、Linux向けのデスクトップ版は誰でも無料です。機能が課金制限されることは一切なく、すべてのデスクトップリリースが無料のまま、広告・アカウント・テレメトリもありません。バグ修正とセキュリティリリースは同じ日に全員へ公開されます。",
@@ -1759,5 +1759,8 @@
  "Morph Switch button": "モーフ切り替えボタン",
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "シルエットビュー、モーフ切り替えボタン、大きなモデルでのスムーズなオービット操作",
  "Silhouette view <1>new in {v}</1>": "シルエットビュー <1>{v} の新機能</1>",
+ "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "工場が閉まった後に目覚めるおもちゃのトナカイ：SculptForgeで制作したスカルプトのタイムラプス。",
+ "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "再生：工場が閉まった後に目覚めるおもちゃのトナカイ：SculptForgeで制作したスカルプトのタイムラプス。",
+ "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "先行ビルドはプライベートGitHubリポジトリから配布されます。GitHubユーザー名を（決済時、メール返信、または#membersで）お知らせいただければ招待をお送りします。<1>SculptForge Discord</1>に参加し、#members用にメンバーシップ情報をお伝えください。<2>スタジオ向け情報</2>。",
  "Turntable video and GIF export": "ターンテーブル動画とGIFの書き出し"
 }
