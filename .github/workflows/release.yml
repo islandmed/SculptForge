@@ -936,7 +936,7 @@ jobs:
           label="${TAG%%-*} $(sed -E 's/^rc/RC/; s/^./\U&/; s/\./ /g' <<<"$pre")"
           url="https://github.com/sculptforge/sculptforge-insiders/releases/tag/$TAG"
           jq -n --arg c "**SculptForge ${label#v} is up for members:** $url
-          Please report anything that goes wrong here, with your OS and graphics card. Not invited to the repository yet? Reply with your GitHub username." \
+          Please report anything that goes wrong here, with your OS and graphics card. Not invited to the repository yet? Message us (DM) or write hello@sculptforge.app." \
             '{content: $c, allowed_mentions: {parse: []}, flags: 4}' |
             curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" >/dev/null
           echo "Posted to #members"
