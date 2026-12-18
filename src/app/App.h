@@ -4113,6 +4113,8 @@ private:
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
     glm::mat3 gizmoFrame() const;
     float gizmoWorldSize() const; // world length of an axis arrow (constant on screen)
+    float gizmoRadius() const;    // an arrow's length / the rings' radius on screen at UI scale 1 (105 px x Gizmo handle size)
+    void drawGizmoLook(const char* idSuffix); // Handle size, Line weight, Opacity, Fade while dragging, Reset (Draw > Camera and the Gizmo panel)
     bool gizmoProject(const glm::vec3& p, ImVec2& out) const; // false behind the camera
     bool partProject(const glm::vec3& p, ImVec2& out) const;  // a point of the active Part's mesh
     GizmoHandle gizmoHandleAt(float x, float y) const;
@@ -4141,6 +4143,7 @@ private:
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
         uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
+        float alphaNow = 1.0f;      // the opacity the handles were drawn with last frame (Opacity x the drag fade; UI tests)
         int edgeOnHint = -1;        // All: the axis whose faded ring the pointer rests on (its status hint is shown once)
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;

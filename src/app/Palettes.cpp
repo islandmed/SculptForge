@@ -619,6 +619,8 @@ void App::drawPalette_Draw() {
         ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");
         segmented(*this, {"view.gizmo_small", "view.gizmo_medium", "view.gizmo_large"});
+        hint(*this, "Transform gizmo"); // the handles' size, lines, opacity and fade (Gizmo.cpp)
+        drawGizmoLook("_cam");
         ui::Checkbox("Screencast keys##draw.screencast_keys", &uiPrefs_.screencastKeys);
         ui::HelpText("Screencast keys", nullptr,
                      "For talks and tutorials: show the keys, mouse buttons and pen buttons you press in a small stack at the "
