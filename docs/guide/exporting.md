@@ -135,7 +135,7 @@ from; the whole model is framed, so nothing leaves the picture at any angle.
 It plays smoothly because of how it is made: every picture is drawn offline at an exact step (360 divided by the number of
 frames, 2 degrees apart for the default 6 seconds at 30 a second), never recorded from the live view; each is drawn with the
 full mesh, with the same anti-aliasing and lighting; the frame rate is constant; and the last picture is one step short of the
-first, so the loop has no repeated picture and no change of speed. An MP4 is H.264, yuv420p, with its index at the front (it
+first, so the loop has no repeated picture and no change of speed. An MP4 is H.264, yuv420p (made by ffmpeg or on a Mac, with its index at the front: it
 starts playing before it has downloaded). A GIF uses one palette for the whole turn and a fixed dither, so the colours do not
 shimmer, and it repeats forever.
 

@@ -21,4 +21,4 @@ testers:
 ---
 Reviewers: the in-app render uses the view's renderer at 4x MSAA (renderToImage), a transparent background is two renders (over
 black and white) matted; sculptforge-cli draws 2x2 supersampled orthographic clay like save_image. An MP4 goes through ai/VideoEncoder with
-osEncoder (Media Foundation / AVFoundation, now with the index first, as ffmpeg's +faststart); ffmpeg is started by argv, never a shell.
+osEncoder (Media Foundation / AVFoundation; AVFoundation now writes the index first, as ffmpeg's +faststart); ffmpeg is started by argv, never a shell.

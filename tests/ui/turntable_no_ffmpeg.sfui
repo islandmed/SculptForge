@@ -6,7 +6,6 @@
 env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
-remember turntable_os_encoder os
 
 # 1. No system encoder either: the window's Export opens the steps to get ffmpeg; Save PNG frames instead goes on
 env SF_VIDEO_ENCODER ffmpeg
@@ -47,6 +46,7 @@ wait 0.3
 
 # 2. A GIF where the system makes MP4s: Make an MP4 instead is offered (shown only there)
 env SF_VIDEO_ENCODER system
+remember turntable_os_encoder os
 action file.export_turntable
 wait 0.3
 click "GIF"
