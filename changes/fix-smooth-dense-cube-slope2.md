@@ -1,8 +1,0 @@
----
-fixed: **Smooth** on a very dense model, Dynamic topology off, no longer leaves a knot or a zigzag in a shallow groove either: the earlier fix held for a deep Crease groove, and a Crease at 70 to 90 percent Intensity could still fold the groove's walls over each other (reported by cheteron on GitHub).
-tour: none (a fix, no slide changes)
-testers:
-  - Any OS: a dense cube (Voxel Remesh at 300 or more), Dynamic off. Crease a slot at Intensity 70, 80 and 90 (and one at 100), away from the mirror line and along it, then Smooth at Intensity 100 with a big brush, several strokes: no jagged knot or zigzag appears along any of them; Symmetry on and off.
-  - Any OS: Smooth over an ordinary dense model, a head or a scan, with Dynamic off: it should feel and look as it did before.
----
-Cause in core/Sculpt.cpp smoothWorld. The first fix gave the mesh's own relaxation to the walls of a sub-cell groove found by their slope (normal more than about 53 degrees from the cells' mean). A groove from a lighter Crease has gentler walls, so its vertices took the grid step again and the walls crossed (headless, same strokes at 90, 80 and 70 percent Intensity: many folded neighbouring triangle pairs and turns past 120 degrees, where the first fix held only at full Intensity). Now every vertex of a band of triangles under 0.35 of the dab's typical edge takes that relaxation, found by the crowd of points such a band puts into the cells round it (over 1.25 times the dab's typical blurred count), whatever the slope; the edge check stays for those only, so an even mesh pays nothing. tests/test_smooth_dense_cube.cpp now runs the Crease at 100, 90, 80 and 70 percent of its strength with the same limits.
