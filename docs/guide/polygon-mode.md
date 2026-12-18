@@ -52,10 +52,11 @@ in the top bar) are greyed out while the mode is on; their tooltip says so. They
 | <kbd>Shift</kbd>+click | Add it. |
 | <kbd>Ctrl</kbd>+click | Remove it (it lights up red). |
 | Drag | Select everything inside the box that faces you. <kbd>Shift</kbd> adds the box, <kbd>Ctrl</kbd> removes it. |
+| Drag from empty space | Turns the view, exactly as in sculpt mode (same speed, pivot and **Lock camera** rules). <kbd>Shift</kbd> or <kbd>Ctrl</kbd> held, **Lock camera** (<kbd>Shift</kbd>+<kbd>L</kbd>) on, or **Box select from empty space** (**Tool > Polygon**) on: it draws a selection box instead. |
 | Double-click an edge | Select its edge loop: across the quads, on through every vertex with four edges, until it comes back round or meets a pole or a border. |
 | Double-click a face | Select its whole face group. |
 | Click the background | Deselect everything. |
-| <kbd>Alt</kbd>, right-drag | Navigate as usual. |
+| <kbd>Alt</kbd>, right-drag, middle-drag, <kbd>Space</kbd> | Navigate as usual (over the model too). |
 
 Switching between Points, Edges and Faces converts the selection: a face's points, a face's edges, or the faces
 whose points (or edges) are all selected.

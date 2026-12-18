@@ -2214,6 +2214,7 @@ private:
     void setPolyMode(bool on);
     void syncPolyMode();                                   // leaves the mode when another brush was picked
     bool polyMouseDown(float x, float y, SDL_Keymod mod);  // true if it took the click (a box drag starts)
+    bool polyBackgroundOrbit(float x, float y, bool fromPen); // a press on empty space turned into an orbit (PanelPolygon.cpp)
     void polySelectMouseUp();                              // the box, or the click's element
     // The element of the picked kind under a window point, or false off the model.
     bool polyElementAt(float x, float y, uint32_t& index, RayHit* hit = nullptr);
@@ -2222,6 +2223,7 @@ private:
     void drawPolygonContents();                            // Tool > Polygon
     bool polyMode_ = false;
     bool polyWireBefore_ = false;                          // the wireframe toggle as it was before the mode turned it on
+    bool polyOrbitPending_ = false;                        // the press was on empty space: a click deselects, a drag orbits
     int polyPressClicks_ = 1;                              // the click count at the press (a double-click selects a loop / group)
     std::map<std::string, Args> polyOpValues_;             // per op: the panel's parameter values
     struct PolyOverlay {

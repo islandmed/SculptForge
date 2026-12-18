@@ -3044,7 +3044,9 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
     case Drag::Zoom: navLearned_ |= 2; camera_.zoom(zoomDragAmount(dx, dy)); break;
     case Drag::MaskCanvas: maskCanvasMove(x, y); break;
     case Drag::PartClick: partClickMove(x, y); break;
-    case Drag::Select: selectionMove(x, y); break;
+    case Drag::Select:
+        if (!polyBackgroundOrbit(x, y, fromPen || withPen)) selectionMove(x, y); // (Polygon mode: empty space orbits)
+        break;
     case Drag::Gizmo:
         if (interactiveStrokes_) gizmo_.pending = true, gizmo_.pendingAt = ImVec2(x, y); // (flushGizmoDrag, once a frame)
         else gizmoDragTo(x, y);
