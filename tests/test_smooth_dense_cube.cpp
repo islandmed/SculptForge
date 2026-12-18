@@ -143,18 +143,23 @@ TEST(smooth_invariant_dense_cube_after_crease_does_not_fold) {
     gRemesh = std::getenv("SF_DC_REMESH") != nullptr;
     const int res = std::getenv("SF_DC_RES") ? std::atoi(std::getenv("SF_DC_RES")) : 198;
     // (cheteron: "it happens in any part of the geometry, not only on the mirror line": slots away from x = 0, the mirror on and off)
-    const struct { const char* name; bool sym; float x, radius, strength; int passes; } variants[] = {
-        {"groove on the mirror line, symmetry X", true, 0.0f, 0.3f, 0.6f, 2},
-        {"groove on the mirror line, no symmetry", false, 0.0f, 0.3f, 0.6f, 2},
-        {"slot at x 0.5, symmetry X (and its twin)", true, 0.5f, 0.15f, 0.8f, 2},
-        {"slot at x 0.5, no symmetry", false, 0.5f, 0.15f, 0.8f, 2},
-        {"slot at x -0.4, no symmetry", false, -0.4f, 0.1f, 1.0f, 3}};
-    for (const auto& v : variants) {
+    // (the invariant: Crease's Intensity is the member's to set, and the fold count must not swing with how deep the groove came out. The first
+    // three are also run at 90, 80 and 70% of that strength: the same limits for every depth of groove.)
+    const struct { const char* name; bool sym; float x, radius, strength; int passes; bool sweep; } variants[] = {
+        {"groove on the mirror line, symmetry X", true, 0.0f, 0.3f, 0.6f, 2, true},
+        {"groove on the mirror line, no symmetry", false, 0.0f, 0.3f, 0.6f, 2, false},
+        {"slot at x 0.5, symmetry X (and its twin)", true, 0.5f, 0.15f, 0.8f, 2, true},
+        {"slot at x 0.5, no symmetry", false, 0.5f, 0.15f, 0.8f, 2, true},
+        {"slot at x -0.4, no symmetry", false, -0.4f, 0.1f, 1.0f, 3, false}};
+    const float scales[] = {1.0f, 0.9f, 0.8f, 0.7f};
+    for (const auto& v : variants)
+      for (const float k : scales) {
+        if (k < 1.0f && !v.sweep) continue;
         Document d = makeDoc(makeCube(res, 2.0f));
         d.mesh.recomputeAllNormals();
         d.bvh.build(d.mesh);
-        std::printf("== %s: cube %zu triangles, remesh after each stroke %s\n", v.name, d.mesh.triangleCount(), gRemesh ? "ON" : "off");
-        stroke(d, BrushType::Crease, v.x, v.radius, v.strength, v.passes, v.sym);
+        std::printf("== %s, Crease at %.0f%%: cube %zu triangles, remesh after each stroke %s\n", v.name, k * 100.0f, d.mesh.triangleCount(), gRemesh ? "ON" : "off");
+        stroke(d, BrushType::Crease, v.x, v.radius, v.strength * k, v.passes, v.sym);
         const Fold f1 = measure(d.mesh);
         std::printf("  crease:  depth %.3f, folded pairs %zu, flipped %zu, needles %zu, sharpest %.1f deg\n", f1.depth, f1.pairs, f1.flipped, f1.needles, f1.sharpest);
         for (float radius : {0.3f, 0.6f, 0.3f, 0.6f}) {
@@ -169,7 +174,7 @@ TEST(smooth_invariant_dense_cube_after_crease_does_not_fold) {
                 if (radius == 0.6f) CHECK(f2.pairs <= f1.pairs + 30); // (what folded in the first strokes heals, it does not pile up)
             }
         }
-    }
+      }
 }
 
 // ---- A thin wall (cheteron, 86.7k triangles: a slab a couple of edges thick, irregular triangles, a crease across it) ------------------

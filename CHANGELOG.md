@@ -107,6 +107,9 @@ All notable changes to SculptForge are listed here. The format follows
 - **Silhouette view** in Japanese: opening the window no longer fails on two checkboxes with the same ID ("Flip" and
   "Invert" both read 反転). A new test opens every palette and panel in all 10 languages and refuses two items that
   share an ID.
+- **Smooth** on a very dense model, Dynamic topology off, no longer leaves a knot or a zigzag in a shallow groove
+  either: the earlier fix held for a deep Crease groove, and a Crease at 70 to 90 percent Intensity could still fold
+  the groove's walls over each other (reported by cheteron on GitHub).
 
 ### Changed
 - **Signed-in devices:** SculptForge now works on 2 devices per account (it was 3). On a third device, it lists the
