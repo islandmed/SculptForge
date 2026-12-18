@@ -6297,6 +6297,7 @@ constexpr Entry kFrench[] = {
      "\"plus net\" ou \"moins d'accumulation\"."},
     {"Try it",
      "Essayer"},
+    {"Open %s", "Ouvrir %s"},
     {"Turn 90",
      "Tourner de 90"},
     {"Turn off VPNs on the phone and the computer.",

@@ -45,7 +45,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]  # Keep a Changelog's order
 NOTE_KEYS = {"whats_new", "highlight", "testers"} | {s.lower() for s in SECTIONS}  # keys that carry release text
-KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue", "no_test", "tour"}  # no_test: written "no test: <why>" (ready.sh: src/ change without a tests/ change); tour: the quick tour slide it changes (tools/release/check_tour.py)
+KEYS = NOTE_KEYS | {"member_request", "member_credit", "queue", "no_test", "tour", "open"}  # no_test: written "no test: <why>" (ready.sh: src/ change without a tests/ change); tour: the quick tour slide it changes (tools/release/check_tour.py)
 TELLS_USERS = ("whats_new", "highlight")  # text users see in What's New / the feed ...
 ENTRY_KEYS = tuple(s.lower() for s in SECTIONS)  # ... which needs a CHANGELOG entry too (0.16.5: a whats_new without one left the section silent)
 BULLET_TAG = "*Requested by a member*"
@@ -106,6 +106,13 @@ def parse(path):
             if re.fullmatch(r"(none|n/?a|no|nothing|-|\.)[.!]?", v.strip(), re.I):
                 raise NoteError(f"{path}: '{k}: {v}' would be printed as text in What's New and the feed: leave the {k} line out "
                                 "(a note with no highlight line has no highlight; only tour: takes 'none (reason)')")
+    # open: what the bullet's "Open it" link in What's New opens (an action id; the app shows the link only while it exists).
+    opens = out.get("open", [])
+    if opens and (len(opens) > 1 or not out.get("whats_new")):
+        raise NoteError(f"{path}: open: goes with one whats_new bullet (one open: per note, and a whats_new line to hang it on)")
+    for v in opens:
+        if not re.fullmatch(r"[A-Za-z0-9_.:#-]{2,80}", v.strip()):
+            raise NoteError(f"{path}: open: '{v}' must be an action id such as view.silhouette (letters, digits and . _ : # - only)")
     for v in out.get("no_test", []):
         if len(v.strip()) < 10:
             raise NoteError(f"{path}: 'no test:' needs a reason of at least 10 characters (why this src/ change has no test), got '{v}'")
@@ -190,7 +197,8 @@ def changelog(text, frags):
 
 def whats_new(text, version, frags):
     """docs/guide/whats-new.md with the fragments' bullets (and highlights) in the version's section, made if new."""
-    bullets = [b for _, f in frags for b in tagged(f, "whats_new")]
+    # (text, open target or ""): a note's open: goes with its first bullet, as a trailing <!--open:ID--> the app turns into "Open it"
+    bullets = [(b, f["open"][0].strip() if n == 0 and f.get("open") else "") for _, f in frags for n, b in enumerate(tagged(f, "whats_new"))]
     highlights = [h for _, f in frags for h in tagged(f, "highlight")]
     if not bullets and not highlights:
         return text
@@ -218,12 +226,12 @@ def whats_new(text, version, frags):
         section = section[:fm.start(1)] + "\n".join(lines) + section[fm.end(1):]
     # A bullet whose bold title the section already has was written by hand (0.12.2/0.12.3 shipped it twice).
     titles = set(re.findall(r"^- (\*\*[^*]+\*\*)", section, re.M))
-    bullets = [b for b in bullets if not (re.match(r"\*\*[^*]+\*\*", b) and re.match(r"\*\*[^*]+\*\*", b).group(0) in titles)]
+    bullets = [(b, o) for b, o in bullets if not (re.match(r"\*\*[^*]+\*\*", b) and re.match(r"\*\*[^*]+\*\*", b).group(0) in titles)]
     if bullets:
         # Straight after the list if the section has one, else after a blank line.
         list_end = re.search(r"^- ", section, re.M) and section.rstrip("\n").split("\n")[-1].startswith(("- ", "  "))
         section = section.rstrip("\n") + ("\n" if list_end else "\n\n")
-        section += "".join(wrap(b, "- ", "  ") for b in bullets) + "\n"
+        section += "".join(wrap(b, "- ", "  ").rstrip("\n") + (f" <!--open:{o}-->" if o else "") + "\n" for b, o in bullets) + "\n"
     return text[:m.end()] + section + text[end:]
 
 
@@ -403,6 +411,30 @@ def self_test():
         assert not (t / "changes/feat-gizmo.md").exists() and (t / "changes/README.md").exists()
         # A second run with no fragments changes nothing.
         assert run(t, "0.2.0", "--apply") == 0 and (t / "CHANGELOG.md").read_text() == cl
+        # open: hangs "<!--open:ID-->" on the note's first bullet (the app turns it into an "Open it" link); a bad id, two of
+        # them or none with no whats_new is refused. The marker is never wrapped onto a line of its own.
+        on = t / "changes/feat-open.md"
+        on.write_text("---\nwhats_new: **Silhouette view**: a small window with the model as a flat dark outline, from the view you work in\n"
+                      "  or from a saved view, so a lopsided form shows at once.\nchanged: Silhouette view.\nopen: view.silhouette\n---\n")
+        assert run(t, "0.2.0", "--apply") == 0
+        wn2 = (t / "docs/guide/whats-new.md").read_text()
+        assert re.search(r"^- \*\*Silhouette view\*\*: [^\n]*\n?[^\n]*shows at once\. <!--open:view\.silhouette-->\n", wn2, re.M), wn2
+        assert not re.search(r"^\s*<!--open", wn2, re.M), wn2
+        assert "Gizmo size**: Small, Medium or Large.\n" in wn2 and wn2.count("<!--open:") == 1, wn2
+        for bad in ("open: two words", "open: a\nopen: b", "open: x/y"):
+            on.write_text(f"---\nwhats_new: **X**: y.\nchanged: x.\n{bad}\n---\n")
+            try:
+                parse(on)
+                raise AssertionError(f"{bad!r} accepted")
+            except NoteError:
+                pass
+        on.write_text("---\nchanged: x.\nopen: view.silhouette\n---\n")  # nothing to hang it on
+        try:
+            parse(on)
+            raise AssertionError("open: without whats_new accepted")
+        except NoteError:
+            pass
+        on.unlink()
         # #testers checklist
         (t / "changes/a.md").write_text("---\ntesters:\n  - Click each axis end;\n    the view snaps.\n---\n")
         assert testers("0.2.0", fragments(t)).endswith("- [ ] Click each axis end; the view snaps. (a)\n")

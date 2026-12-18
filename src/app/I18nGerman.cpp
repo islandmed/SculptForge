@@ -6192,6 +6192,7 @@ constexpr Entry kGerman[] = {
      "\"schärfer\" oder \"weniger Aufbau\"."},
     {"Try it",
      "Ausprobieren"},
+    {"Open %s", "%s öffnen"},
     {"Turn 90",
      "90 drehen"},
     {"Turn off VPNs on the phone and the computer.",

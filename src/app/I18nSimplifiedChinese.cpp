@@ -5168,6 +5168,7 @@ constexpr Entry kSimplifiedChinese[] = {
      "试试下面的点子，或要求修改所选笔刷，例如“更锐利”或“少一点堆积”。"},
     {"Try it",
      "试用"},
+    {"Open %s", "打开%s"},
     {"Turn 90",
      "旋转 90"},
     {"Turn off VPNs on the phone and the computer.",

@@ -423,6 +423,33 @@ void HelpSearch::setQuery(const std::string& id, const std::string& text) {
     b.selected = 0;
 }
 
+// Actions that open a window or move the camera, and nothing else (View > Silhouette view, the Library): What's New's Open it
+// opens them itself when they have no palette to show (the View menu of the SculptForge layout is not one).
+static bool opensItself(const Action& a) { return a.id.rfind("ui.", 0) == 0 || a.id.rfind("view.", 0) == 0; }
+
+bool HelpSearch::canShowMe(App& app, const std::string& actionId) {
+    const Action* a = app.actions_.find(actionId);
+    return a && a->run && !a->label.empty() && (paletteByName(a->palette) != nullptr || opensItself(*a));
+}
+
+bool HelpSearch::showMe(App& app, const std::string& actionId) {
+    if (!canShowMe(app, actionId)) return false;
+    const Action* a = app.actions_.find(actionId);
+    HelpRow row;
+    row.actionId = a->id;
+    row.title = trAction(a->id, a->label);
+    row.path = trPath(a->palette);
+    row.showMe = true;
+    if (!paletteByName(a->palette)) { // opens itself (a toggle already on is left on)
+        if ((!a->checked || !a->checked()) && (!a->enabled || a->enabled())) {
+            const std::function<void()> run = a->run;
+            app.actions_.touch(a->id);
+            run();
+        }
+    }
+    return runRow(app, row, 1);
+}
+
 // what: 0 Do it, 1 Show me, 2 Open guide. True when the menu should close.
 bool HelpSearch::runRow(App& app, const HelpRow& row, int what) {
     const Action* a = row.actionId.empty() ? nullptr : app.actions_.find(row.actionId);
