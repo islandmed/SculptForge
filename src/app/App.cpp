@@ -6295,9 +6295,11 @@ float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
-    const CanvasRect canvas = canvasRect();
+    const CanvasRect canvas = clearOfOverlaidShelves(canvasRect()); // (as the axes: not under an overlaid shelf)
     const float r = viewFigureRadius();
-    const float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, 18.0f * uiScale_ + r); // (the gizmo's corner)
+    // In line with the axes' disc, and never nearer the canvas edge than the figure's own size needs.
+    const float margin = std::max(kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_, r + 4.0f * uiScale_);
+    const float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, margin); // (the gizmo's corner)
     if (!uiPrefs_.showAxes) return glm::vec2(x, canvas.y + timelineTopInset_ + 18.0f * uiScale_ + r);
     const glm::vec2 c = axisGizmoCentre();
     return glm::vec2(x, c.y + kAxisGizmoDisc * axisGizmoUnit() + axisGizmoLabelHeight() + r);

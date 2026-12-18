@@ -62,7 +62,7 @@ model. **Corner gizmo** picks the widget, the X / Y / Z axes (the Classic layout
 the preferences.
 
 **Sculpt > Draw & Tablet > Camera > Gizmo size** makes the axes **Small**, **Medium** (the default) or **Large**; they grow with the
-UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**; shown for a new profile, and **Draw > Camera > View Figure** turns it off and on) adds a small
+UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**; shown for a new profile, and **Sculpt > Draw & Tablet > Camera > View Figure** turns it off and on) adds a small
 head in the corner that turns with the camera, so you can tell front from back at a glance: a calm head with a strong brow,
 a nose wedge, a jaw and chin, and ears, lit from the upper left with a thin rim and outline, so it reads even at the Small
 size and scales with the gizmo size. Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
