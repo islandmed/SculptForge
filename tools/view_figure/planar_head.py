@@ -18,10 +18,10 @@ R[1] = [(0, 0.97, 0.60), None, (0.37, 0.97, 0.44), (0.48, 0.98, 0.20), (0.53, 0.
 R[2] = [(0, 0.66, 0.80), (0.22, 0.66, 0.77), (0.42, 0.64, 0.64), (0.60, 0.62, 0.38), (0.69, 0.60, 0.08),
         (0.71, 0.58, -0.28), (0.68, 0.56, -0.64), (0.48, 0.55, -0.94), (0, 0.54, -1.02)]
 # brow shelf; ear top at the side; occiput at the back
-R[3] = [(0, 0.29, 0.855), (0.16, 0.31, 0.85), (0.31, 0.31, 0.79), (0.46, 0.27, 0.66), (0.61, 0.26, 0.36),
+R[3] = [(0, 0.29, 0.855), (0.16, 0.31, 0.835), (0.31, 0.31, 0.78), (0.46, 0.27, 0.66), (0.61, 0.26, 0.36),
         (0.69, 0.22, -0.04), (0.69, 0.20, -0.46), (0.50, 0.17, -0.94), (0, 0.15, -1.03)]
 # eye line
-R[4] = [(0, 0.15, 0.83), (0.13, 0.13, 0.715), (0.28, 0.14, 0.71), (0.44, 0.12, 0.65), (0.62, 0.08, 0.32),
+R[4] = [(0, 0.15, 0.83), (0.13, 0.13, 0.73), (0.28, 0.14, 0.725), (0.44, 0.12, 0.65), (0.62, 0.08, 0.32),
         (0.69, 0.02, -0.06), (0.69, 0.00, -0.46), 'r5c7', 'r5c8']
 # under the eye, cheekbone peak; the back drops to the occiput's base
 R[5] = [(0, -0.04, 0.90), (0.09, -0.04, 0.81), (0.27, -0.05, 0.75), (0.46, -0.07, 0.65), (0.63, -0.08, 0.30),
@@ -37,17 +37,17 @@ R[8] = [(0, -0.50, 0.815), (0.11, -0.50, 0.805), (0.22, -0.53, 0.735), (0.35, -0
 # lower lip
 R[9] = [(0, -0.58, 0.835), (0.12, -0.58, 0.82), 'r8c2', 'r8c3', 'r8c4', 'r8c5', *B]
 # chin front; the jaw line runs down to it
-R[10] = [(0, -0.77, 0.83), (0.11, -0.78, 0.79), (0.19, -0.76, 0.69), (0.30, -0.74, 0.53), (0.41, -0.70, 0.26),
+R[10] = [(0, -0.77, 0.82), (0.11, -0.775, 0.785), (0.19, -0.76, 0.69), (0.30, -0.74, 0.53), (0.41, -0.70, 0.26),
          'r8c5', *B]
 # under the jaw
-R[11] = [(0, -0.91, 0.71), (0.10, -0.91, 0.67), (0.17, -0.88, 0.57), (0.25, -0.85, 0.42), (0.35, -0.79, 0.20),
+R[11] = [(0, -0.895, 0.69), (0.10, -0.89, 0.655), (0.17, -0.87, 0.56), (0.25, -0.85, 0.42), (0.35, -0.79, 0.20),
          'r8c5', *B]
 # neck top (throat in front, nape at the back)
-R[12] = [(0, -0.98, 0.36), 'r12c2', (0.27, -0.95, 0.26), 'r12c4', (0.39, -0.84, -0.06), 'r12c4', (0.36, -0.66, -0.44),
-         'r12c8', (0, -0.58, -0.60)]
-# neck base
-R[13] = [(0, -1.16, 0.34), 'r13c2', (0.31, -1.16, 0.24), 'r13c4', (0.41, -1.16, -0.08), 'r13c4', (0.34, -1.16, -0.44),
-         'r13c8', (0, -1.16, -0.56)]
+R[12] = [(0, -0.97, 0.31), 'r12c2', (0.25, -0.93, 0.21), 'r12c4', (0.33, -0.84, -0.08), 'r12c4', (0.30, -0.68, -0.40),
+         'r12c8', (0, -0.60, -0.50)]
+# neck base: a bust cut, higher at the back; the neck widens a little into it
+R[13] = [(0, -1.12, 0.33), 'r13c2', (0.28, -1.12, 0.21), 'r13c4', (0.36, -1.10, -0.08), 'r13c4', (0.31, -1.06, -0.36),
+         'r13c8', (0, -1.04, -0.44)]
 
 # The ear: an outline (y, z) seen from the side, x out from the head; a concha point set in; a base inside the head.
 EAR = [((0.25, -0.11), 0.70), ((0.24, -0.30), 0.81), ((0.02, -0.40), 0.85), ((-0.32, -0.27), 0.77),
@@ -201,6 +201,20 @@ def planarize(V, F, iters=200, keep=0.04):
     print('max off-plane', round(err, 4), 'moved', round(max(math.dist(out[i], V0[i]) for i in range(len(V))), 3))
     return out
 
+REACH = 1.20   # A's reach (bbox centre to farthest point): the head fills the compass like A
+
+def roundcap(V):
+    # round the back of the dome: points of the cranium further than REACH from the box centre come in radially
+    c = [(min(p[i] for p in V) + max(p[i] for p in V)) / 2 for i in range(3)]
+    out = []
+    for p in V:
+        d = math.dist(p, c)
+        if p[1] > 0.3 and d > REACH:
+            k = REACH / d
+            p = tuple(c[i] + (p[i] - c[i]) * k for i in range(3))
+        out.append(p)
+    return out
+
 def mirror_write(path):
     pos, faces, top, bot = build()
     # half -> full: midline (x == 0) shared
@@ -262,7 +276,9 @@ def mirror_write(path):
     print('volume', round(vol, 3))
     for n in PINNED:
         p = pos[n]; PIN.add((round(p[0], 5), round(p[1], 5), round(p[2], 5)))
+    V = roundcap(V)
     V = planarize(V, F)
+    V = roundcap(V)
     F = tri(V, F)
     with open(path, 'w') as o:
         for p in V: o.write('v %.5f %.5f %.5f\n' % p)
