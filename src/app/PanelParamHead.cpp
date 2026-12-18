@@ -22,8 +22,7 @@ namespace sf {
 namespace {
 
 constexpr const char* kHeadPath = "Tool > Parametric Head";
-constexpr int kShapesShown = 8;   // face-shape sliders shown before "More face shapes"
-constexpr int kMouthShown = 6;    // mouth sliders shown before "More mouth shapes"
+constexpr int kPresetColumns = 3; // named expressions per row
 
 std::string paramList(const std::vector<float>& v) {
     std::string out;
@@ -59,25 +58,33 @@ void App::registerParamHeadUiActions() {
     };
     add("head.new", "New Parametric Head", ICON_LC_USER_ROUND,
         [this] { confirmDiscard([this] { newParamHeadUi({}); }); }, nullptr,
-        "Start from a realistic human head (skin and both eyes as Parts, all quads with UVs) and shape it with "
+        "Start from a realistic human head (skin, eyes, teeth and tongue as Parts, all quads with UVs) and shape it with "
         "sliders in Tool > Parametric Head: face shape, mouth and jaw, eyes. Sculpt It makes it ready for brushes.",
         "new_parametric_head");
     add("head.random", "Random Face", ICON_LC_DICES,
         [this] {
             const GnmHeadModel* m = gnmHeadModel();
             if (!m) return;
-            paramHead_.identity = randomGnmHeadParams(*m, paramHeadSeed_++).identity;
+            const GnmHeadParams r = randomGnmHeadParams(*m, paramHeadSeed_++);
+            paramHead_.identity = r.identity;
+            paramHead_.feminine = r.feminine;
+            paramHead_.ancestry = r.ancestry;
             setGnmHeadShape(doc_, paramHead_);
         },
         [this] { return isGnmHeadScene(doc_); },
-        "A new random face shape (the expression stays). Click again for another; Reset Face goes back to the average.",
+        "A new random face (the expression stays): a varied, natural face, never extreme. Click again for another; Reset "
+        "Face goes back to the average.",
         "");
     add("head.reset_face", "Reset Face", ICON_LC_ROTATE_CCW,
         [this] {
             std::fill(paramHead_.identity.begin(), paramHead_.identity.end(), 0.0f);
+            paramHead_.feminine = 0.0f;
+            paramHead_.ancestry.assign(kGnmAncestryNames.size(), kGnmAncestryDefault);
             setGnmHeadShape(doc_, paramHead_);
         },
-        [this] { return isGnmHeadScene(doc_); }, "Every face-shape slider back to 0: the average head.", "");
+        [this] { return isGnmHeadScene(doc_); },
+        "Ancestry back to an even mix, Masculine - Feminine and every face-shape slider back to 0: the average head.",
+        "");
     add("head.reset_expression", "Reset Expression", ICON_LC_ROTATE_CCW,
         [this] {
             std::fill(paramHead_.expression.begin(), paramHead_.expression.end(), 0.0f);
@@ -90,10 +97,12 @@ void App::registerParamHeadUiActions() {
             paramHeadHasApplied_ = true;
             runCommand("new_parametric_head", {{"shape", paramList(paramHead_.identity)},
                                                {"expression", paramList(paramHead_.expression)},
+                                               {"feminine", double(paramHead_.feminine)},
+                                               {"ancestry", paramList(paramHead_.ancestry)},
                                                {"levels", 2.0}});
         },
         [this] { return isGnmHeadScene(doc_); },
-        "Done shaping: divide the head twice (about 220,000 polygons, step down with the subdivision levels) so it is "
+        "Done shaping: divide the head twice (about 250,000 polygons, step down with the subdivision levels) so it is "
         "ready for brushes. The sliders stop here; Shape Again brings them back.",
         "new_parametric_head");
     add("head.shape_again", "Shape Again", ICON_LC_UNDO_2,
@@ -113,8 +122,12 @@ void App::newParamHeadUi(const GnmHeadParams& params) {
     paramHead_ = params;
     paramHead_.identity.resize(m->identity.size(), 0.0f);
     paramHead_.expression.resize(m->expression.size(), 0.0f);
+    paramHead_.ancestry.resize(kGnmAncestryNames.size(), kGnmAncestryDefault);
     runCommand("new_parametric_head",
-               {{"shape", paramList(paramHead_.identity)}, {"expression", paramList(paramHead_.expression)}});
+               {{"shape", paramList(paramHead_.identity)},
+                {"expression", paramList(paramHead_.expression)},
+                {"feminine", double(paramHead_.feminine)},
+                {"ancestry", paramList(paramHead_.ancestry)}});
     auto& open = layout_.openSubpalettes; // show the sliders
     if (std::find(open.begin(), open.end(), "tool.param_head") == open.end()) open.push_back("tool.param_head");
     revealSection_ = "tool.param_head";
@@ -132,15 +145,16 @@ void App::drawParamHeadContents() {
     }
     paramHead_.identity.resize(m->identity.size(), 0.0f);
     paramHead_.expression.resize(m->expression.size(), 0.0f);
+    paramHead_.ancestry.resize(kGnmAncestryNames.size(), kGnmAncestryDefault);
     bool changed = false;
-    auto slider = [&](float& v, const char* id, const char* label, int n) {
-        char fmt[64];
-        std::snprintf(fmt, sizeof fmt, "%s %d: %%.2f", label, n);
+    // A slider that shows its name and value inside; double-click (or right-click > Reset to default) puts it back to
+    // its default.
+    auto sliderText = [&](float& v, const char* id, const char* fmt, float lo, float hi, float def = 0.0f) {
         ImGui::SetNextItemWidth(-1);
-        ui::DefaultNext(0.0); // (right-click > Reset to default, too)
-        const bool c = ui::SliderInside(id, &v, -kGnmParamLimit, kGnmParamLimit, fmt);
-        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { // double-click: back to 0
-            v = 0.0f;
+        ui::DefaultNext(double(def));
+        const bool c = ui::SliderInside(id, &v, lo, hi, fmt);
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            v = def;
             changed = true;
             // A double-click also opens the slider's typed-value field, which would write the old text back when it
             // closes: close it now, so 0 stays.
@@ -148,60 +162,115 @@ void App::drawParamHeadContents() {
         }
         changed |= c;
     };
-    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    auto slider = [&](float& v, const char* id, const char* label, int n) {
+        char fmt[64];
+        std::snprintf(fmt, sizeof fmt, "%s %d: %%.2f", label, n);
+        sliderText(v, id, fmt, -kGnmParamLimit, kGnmParamLimit);
+    };
+    const float full = ImGui::GetContentRegionAvail().x;
+    const float half = (full - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     // Sculpt It first, where it is seen at a glance however many sliders are open below (Shape Again takes this
     // place once it is done).
-    ui::ActionButton(*this, "head.apply", ImVec2(ImGui::GetContentRegionAvail().x, 0));
+    ui::ActionButton(*this, "head.apply", ImVec2(full, 0));
 
-    tray::GroupLabel(*this, "Face shape");
+    tray::GroupLabel(*this, "Face");
+    {
+        char fmt[96];
+        std::snprintf(fmt, sizeof fmt, "%s: %%.2f", tr("Masculine - Feminine"));
+        sliderText(paramHead_.feminine, "##headfeminine", fmt, -kGnmFeminineLimit, kGnmFeminineLimit);
+        ui::HelpText("Masculine - Feminine", nullptr,
+                     "-1 is the average masculine face's shape and 1 the average feminine one's, as the head model "
+                     "learned them from real scans; 0 is in between, and out to -2 or 2 it goes as far again. "
+                     "Double-click to put it back to 0.",
+                     kHeadPath);
+    }
+    char id[48];
+    dimText(tr("Ancestry"));
+    ui::HelpText("Ancestry", nullptr,
+                 "A mix of the four groups the head model was trained with (Google's GNM): African, Asian, European, "
+                 "Middle Eastern. Each slider is a weight and only the proportions count; mixing them gives in-between "
+                 "faces, and the shape sliders refine from there. The model learned these from scans, so the "
+                 "differences are subtle, as between real people. Double-click a slider for the even mix.",
+                 kHeadPath);
+    for (size_t g = 0; g < kGnmAncestryNames.size(); ++g) {
+        char fmt[96];
+        std::snprintf(fmt, sizeof fmt, "%s: %%.2f", tr(kGnmAncestryNames[g]));
+        std::snprintf(id, sizeof id, "##headancestry%zu", g);
+        sliderText(paramHead_.ancestry[g], id, fmt, 0.0f, 1.0f, kGnmAncestryDefault);
+    }
     ui::ActionButton(*this, "head.random", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "head.reset_face", ImVec2(half, 0));
-    char id[48];
-    const char* shapeLabel = tr("Shape");
-    for (int i = 0; i < int(paramHead_.identity.size()); ++i) {
-        if (i == kShapesShown && !ImGui::TreeNode(tr("More face shapes"))) break;
-        std::snprintf(id, sizeof id, "##headshape%d", i);
-        slider(paramHead_.identity[size_t(i)], id, shapeLabel, i + 1);
-        if (i == 0)
-            ui::HelpText("Shape", nullptr,
-                         "Each slider is one way real heads differ, from the scans the model was learned from: the "
-                         "first ones change the most (overall size and proportions), later ones finer features. "
-                         "0 is the average; double-click a slider to put it back to 0.",
-                         kHeadPath);
-        if (i + 1 == int(paramHead_.identity.size()) && i >= kShapesShown) ImGui::TreePop();
+    if (ImGui::TreeNode(tr("More face shapes"))) {
+        ui::HelpText("Shape", nullptr,
+                     "Each slider is one way real heads differ, from the scans the model was learned from: the first "
+                     "ones change the most (overall size and proportions), later ones finer features. 0 is the "
+                     "average; double-click a slider to put it back to 0.",
+                     kHeadPath);
+        const char* shapeLabel = tr("Shape");
+        for (int i = 0; i < int(paramHead_.identity.size()); ++i) {
+            std::snprintf(id, sizeof id, "##headshape%d", i);
+            slider(paramHead_.identity[size_t(i)], id, shapeLabel, i + 1);
+        }
+        ImGui::TreePop();
     }
 
     tray::GroupLabel(*this, "Expression");
-    ui::ActionButton(*this, "head.reset_expression", ImVec2(ImGui::GetContentRegionAvail().x, 0));
-    const char* mouthLabel = tr("Mouth");
-    for (int i = 0; i < kGnmMouthCount; ++i) {
-        if (i == kMouthShown && !ImGui::TreeNode(tr("More mouth shapes"))) break;
-        std::snprintf(id, sizeof id, "##headmouth%d", i);
-        slider(paramHead_.expression[size_t(kGnmMouthFirst + i)], id, mouthLabel, i + 1);
-        if (i == 0)
-            ui::HelpText("Mouth", nullptr, "Mouth, lips, jaw and cheeks, from the biggest movement to the smallest.",
-                         kHeadPath);
-        if (i + 1 == kGnmMouthCount) ImGui::TreePop();
-    }
-    ImGui::Checkbox(tr("Both eyes alike##head"), &paramHeadEyesLinked_);
-    ui::HelpText("Both eyes alike", nullptr,
-                 "One set of sliders moves both eyes and lids as mirror images. Off: a set for each eye (a wink, "
-                 "an asymmetric squint).",
-                 kHeadPath);
-    const char* leftLabel = tr(paramHeadEyesLinked_ ? "Eyes" : "Left eye");
-    for (int i = 0; i < kGnmEyeCount; ++i) {
-        float& l = paramHead_.expression[size_t(kGnmLeftEyeFirst + i)];
-        std::snprintf(id, sizeof id, "##headeyel%d", i);
-        slider(l, id, leftLabel, i + 1);
-        if (paramHeadEyesLinked_) paramHead_.expression[size_t(kGnmRightEyeFirst + i)] = l;
-    }
-    if (!paramHeadEyesLinked_) {
-        const char* rightLabel = tr("Right eye");
-        for (int i = 0; i < kGnmEyeCount; ++i) {
-            std::snprintf(id, sizeof id, "##headeyer%d", i);
-            slider(paramHead_.expression[size_t(kGnmRightEyeFirst + i)], id, rightLabel, i + 1);
+    // Named expressions: each sets every mouth and eye slider (fine-tune them below).
+    const float cell = (full - ImGui::GetStyle().ItemSpacing.x * float(kPresetColumns - 1)) / float(kPresetColumns);
+    for (size_t i = 0; i < m->presets.size(); ++i) {
+        const GnmHeadModel::Preset& p = m->presets[i];
+        if (i % kPresetColumns) ImGui::SameLine();
+        char label[96];
+        std::snprintf(label, sizeof label, "%s##headpreset%zu", tr(p.name.c_str()), i);
+        const bool on = paramHead_.expression == p.expression;
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::Button(label, ImVec2(cell, 0))) {
+            paramHead_.expression = p.expression;
+            // A one-sided expression (a wink) needs each eye's own sliders.
+            for (int e = 0; e < kGnmEyeCount; ++e)
+                if (std::abs(p.expression[size_t(kGnmLeftEyeFirst + e)] -
+                             p.expression[size_t(kGnmRightEyeFirst + e)]) > 0.05f)
+                    paramHeadEyesLinked_ = false;
+            changed = true;
         }
+        if (on) ImGui::PopStyleColor();
+    }
+    ui::ActionButton(*this, "head.reset_expression", ImVec2(full, 0));
+    if (ImGui::TreeNode(tr("Mouth and eye sliders"))) {
+        const char* mouthLabel = tr("Mouth");
+        for (int i = 0; i < kGnmMouthCount; ++i) {
+            std::snprintf(id, sizeof id, "##headmouth%d", i);
+            slider(paramHead_.expression[size_t(kGnmMouthFirst + i)], id, mouthLabel, i + 1);
+            if (i == 0)
+                ui::HelpText("Mouth", nullptr,
+                             "Mouth, lips, jaw and cheeks, from the biggest movement to the smallest.", kHeadPath);
+        }
+        if (ImGui::Checkbox(tr("Both eyes alike##head"), &paramHeadEyesLinked_) && paramHeadEyesLinked_) {
+            for (int i = 0; i < kGnmEyeCount; ++i)
+                paramHead_.expression[size_t(kGnmRightEyeFirst + i)] =
+                    paramHead_.expression[size_t(kGnmLeftEyeFirst + i)];
+            changed = true;
+        }
+        ui::HelpText("Both eyes alike", nullptr,
+                     "One set of sliders moves both eyes and lids as mirror images. Off: a set for each eye (a wink, "
+                     "an asymmetric squint).",
+                     kHeadPath);
+        const char* leftLabel = tr(paramHeadEyesLinked_ ? "Eyes" : "Left eye");
+        for (int i = 0; i < kGnmEyeCount; ++i) {
+            float& l = paramHead_.expression[size_t(kGnmLeftEyeFirst + i)];
+            std::snprintf(id, sizeof id, "##headeyel%d", i);
+            slider(l, id, leftLabel, i + 1);
+            if (paramHeadEyesLinked_) paramHead_.expression[size_t(kGnmRightEyeFirst + i)] = l;
+        }
+        if (!paramHeadEyesLinked_) {
+            const char* rightLabel = tr("Right eye");
+            for (int i = 0; i < kGnmEyeCount; ++i) {
+                std::snprintf(id, sizeof id, "##headeyer%d", i);
+                slider(paramHead_.expression[size_t(kGnmRightEyeFirst + i)], id, rightLabel, i + 1);
+            }
+        }
+        ImGui::TreePop();
     }
     if (changed) setGnmHeadShape(doc_, paramHead_);
 }

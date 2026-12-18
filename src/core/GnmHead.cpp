@@ -55,10 +55,10 @@ constexpr uint32_t kMaxVertices = 1u << 20, kMaxComponents = 1024;
 float clampParam(float v) { return std::isfinite(v) ? std::clamp(v, -kGnmParamLimit, kGnmParamLimit) : 0.0f; }
 
 void addComponents(std::vector<glm::vec3>& out, const std::vector<GnmHeadComponent>& comps,
-                   const std::vector<float>& weights) {
+                   const std::vector<float>& weights, bool clamp = true) {
     const size_t nv = out.size();
     for (size_t c = 0; c < comps.size() && c < weights.size(); ++c) {
-        const float w = clampParam(weights[c]);
+        const float w = clamp ? clampParam(weights[c]) : (std::isfinite(weights[c]) ? weights[c] : 0.0f);
         if (w == 0.0f) continue;
         const float k = w * comps[c].scale;
         const int8_t* x = comps[c].data.data();
@@ -83,6 +83,7 @@ Mesh partMesh(const GnmHeadModel& model, const GnmHeadPart& part, const std::vec
         m.uvs.insert(m.uvs.end(), {uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]});
         m.pairQuad(t, t + 1);
     }
+    m.colors.assign(model.colors.begin() + part.firstVertex, model.colors.begin() + part.firstVertex + part.vertexCount);
     m.rebuildTopology();
     m.recomputeAllNormals();
     return m;
@@ -96,7 +97,7 @@ bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::stri
         size > 0 && size < (1u << 30) ? stbi_zlib_decode_malloc(reinterpret_cast<const char*>(data), int(size), &len)
                                       : nullptr,
         &std::free);
-    if (!raw || len <= 8 || std::memcmp(raw.get(), "SFGNMH01", 8) != 0) {
+    if (!raw || len <= 8 || std::memcmp(raw.get(), "SFGNMH02", 8) != 0) {
         error = "The parametric head data is damaged";
         return false;
     }
@@ -127,7 +128,7 @@ bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::stri
         error = "The parametric head data has bad Parts";
         return false;
     }
-    if (!r.need(size_t(nv) * 12 + size_t(nq) * 16 + size_t(nq) * 32 + size_t(nv) * 4)) {
+    if (!r.need(size_t(nv) * 12 + size_t(nq) * 16 + size_t(nq) * 32 + size_t(nv) * 4 + size_t(nv) * 3)) {
         error = "The parametric head data is cut short";
         return false;
     }
@@ -154,6 +155,11 @@ bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::stri
         v = r.get<uint32_t>();
         if (v >= nv) r.ok = false;
     }
+    m.colors.resize(nv);
+    for (auto& c : m.colors) {
+        const uint8_t rgb[3] = {r.get<uint8_t>(), r.get<uint8_t>(), r.get<uint8_t>()};
+        c = srgbToLinear(glm::vec3(rgb[0], rgb[1], rgb[2]) / 255.0f);
+    }
     for (const auto& v : m.templatePositions)
         if (!std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z)) r.ok = false;
     const uint32_t ni = r.get<uint32_t>(), ne = r.get<uint32_t>();
@@ -172,6 +178,48 @@ bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::stri
         comp.data.assign(reinterpret_cast<const int8_t*>(r.p), reinterpret_cast<const int8_t*>(r.p) + size_t(nv) * 3);
         r.p += size_t(nv) * 3;
         (c < ni ? m.identity : m.expression).push_back(std::move(comp));
+    }
+    // The sampler's outputs.
+    auto floats = [&](size_t n, std::vector<float>& v) {
+        if (!r.need(n * 4)) {
+            r.ok = false;
+            return;
+        }
+        v.resize(n);
+        for (float& x : v) {
+            x = r.get<float>();
+            if (!std::isfinite(x) || std::abs(x) > 100.0f) r.ok = false;
+        }
+    };
+    const uint32_t npre = r.get<uint32_t>();
+    if (npre > 256) r.ok = false;
+    for (uint32_t i = 0; i < npre && r.ok; ++i) {
+        GnmHeadModel::Preset p;
+        p.name = r.name();
+        floats(ne, p.expression);
+        if (p.name.empty()) r.ok = false;
+        m.presets.push_back(std::move(p));
+    }
+    floats(ni, m.feminine);
+    const uint32_t na = r.get<uint32_t>();
+    if (na > 16) r.ok = false;
+    for (uint32_t i = 0; i < na && r.ok; ++i) {
+        GnmHeadModel::Ancestry g;
+        g.name = r.name();
+        floats(ni, g.offset);
+        if (g.name.empty()) r.ok = false;
+        m.ancestry.push_back(std::move(g));
+    }
+    const uint32_t nf = r.get<uint32_t>();
+    if (nf > 65536) r.ok = false;
+    for (uint32_t i = 0; i < nf && r.ok; ++i) {
+        GnmHeadModel::Face f;
+        std::vector<float> one;
+        floats(1, one);
+        f.feminine = one.empty() ? 0.0f : one[0];
+        floats(na, f.ancestry);
+        floats(ni, f.identity);
+        m.faces.push_back(std::move(f));
     }
     if (!r.ok || r.p != r.end) {
         error = "The parametric head data has bad components";
@@ -198,21 +246,55 @@ const GnmHeadModel* gnmHeadModel(std::string* error) {
 
 void evaluateGnmHead(const GnmHeadModel& model, const GnmHeadParams& params, std::vector<glm::vec3>& out) {
     out = model.templatePositions;
-    addComponents(out, model.identity, params.identity);
+    std::vector<float> identity(model.identity.size(), 0.0f);
+    const float f = std::isfinite(params.feminine) ? std::clamp(params.feminine, -kGnmFeminineLimit, kGnmFeminineLimit)
+                                                   : 0.0f;
+    // (each shape slider clamped first, then the feminine direction and the ancestry mix added: the sum may pass the
+    // sliders' range)
+    for (size_t i = 0; i < identity.size(); ++i)
+        identity[i] = (i < params.identity.size() ? clampParam(params.identity[i]) : 0.0f) +
+                      (i < model.feminine.size() ? f * model.feminine[i] : 0.0f);
+    const std::vector<float> mix = gnmAncestryMix(model, params.ancestry);
+    for (size_t g = 0; g < model.ancestry.size(); ++g)
+        for (size_t i = 0; i < identity.size() && i < model.ancestry[g].offset.size(); ++i)
+            identity[i] += mix[g] * model.ancestry[g].offset[i];
+    addComponents(out, model.identity, identity, false);
     addComponents(out, model.expression, params.expression);
 }
 
-GnmHeadParams randomGnmHeadParams(const GnmHeadModel& model, uint32_t seed, float spread) {
-    std::mt19937 rng(seed);
+GnmHeadParams randomGnmHeadParams(const GnmHeadModel& model, uint32_t seed) {
     GnmHeadParams p;
-    p.identity.resize(model.identity.size());
-    spread = std::clamp(spread, 0.0f, 1.0f);
-    // Box-Muller from the raw generator (std::normal_distribution differs between standard libraries).
-    for (size_t i = 0; i < p.identity.size(); ++i) {
-        const double u1 = (double(rng()) + 1.0) / 4294967297.0, u2 = double(rng()) / 4294967296.0;
-        p.identity[i] = clampParam(float(std::sqrt(-2.0 * std::log(u1)) * std::cos(6.283185307179586 * u2)) * spread);
-    }
+    p.identity.assign(model.identity.size(), 0.0f);
+    if (model.faces.empty()) return p;
+    std::mt19937 rng(seed);
+    const GnmHeadModel::Face& f = model.faces[rng() % model.faces.size()];
+    for (size_t i = 0; i < p.identity.size() && i < f.identity.size(); ++i)
+        p.identity[i] = std::clamp(f.identity[i], -kGnmRandomLimit, kGnmRandomLimit);
+    p.feminine = std::clamp(f.feminine, -kGnmFeminineLimit, kGnmFeminineLimit);
+    // The face's mix as slider values: the largest weight at 1, the rest in proportion.
+    float big = 0.0f;
+    for (float w : f.ancestry) big = std::max(big, w);
+    p.ancestry.clear();
+    for (float w : f.ancestry) p.ancestry.push_back(big > 0.0f ? std::clamp(w / big, 0.0f, 1.0f) : kGnmAncestryDefault);
     return p;
+}
+
+std::vector<float> gnmAncestryMix(const GnmHeadModel& model, const std::vector<float>& sliders) {
+    const size_t n = model.ancestry.size();
+    std::vector<float> mix(n, n ? 1.0f / float(n) : 0.0f);
+    float sum = 0.0f;
+    for (size_t g = 0; g < n && g < sliders.size(); ++g)
+        if (std::isfinite(sliders[g])) sum += std::clamp(sliders[g], 0.0f, 1.0f);
+    if (sliders.size() < n || sum <= 1e-6f) return mix;
+    for (size_t g = 0; g < n; ++g)
+        mix[g] = std::isfinite(sliders[g]) ? std::clamp(sliders[g], 0.0f, 1.0f) / sum : 0.0f;
+    return mix;
+}
+
+const GnmHeadModel::Preset* findGnmPreset(const GnmHeadModel& model, const std::string& name) {
+    for (const auto& p : model.presets)
+        if (p.name == name) return &p;
+    return nullptr;
 }
 
 bool newGnmHead(Document& doc, const GnmHeadParams& params, int levels, std::string& error) {
@@ -305,20 +387,48 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
             error = "shape and expression are lists of numbers, e.g. \"1.2, -0.5, 0, 2\"";
             return false;
         }
+        p.feminine = float(argNumber(a, "feminine", 0.0));
+        if (!parseGnmParamList(argString(a, "ancestry"), p.ancestry) || p.ancestry.size() > kGnmAncestryNames.size()) {
+            error = "ancestry is up to 4 weights, 0..1 each (African, Asian, European, Middle Eastern)";
+            return false;
+        }
+        if (!p.ancestry.empty()) p.ancestry.resize(kGnmAncestryNames.size(), 0.0f);
+        const std::string preset = argString(a, "preset");
+        if (!preset.empty()) {
+            const GnmHeadModel* model = gnmHeadModel(&error);
+            if (!model) return false;
+            const GnmHeadModel::Preset* named = findGnmPreset(*model, preset);
+            if (!named) {
+                error = "Unknown expression preset \"" + preset + "\"";
+                return false;
+            }
+            p.expression = named->expression;
+        }
         return true;
     };
-    const std::string shapeHelp = "Face shape: up to 40 numbers, each about -3..3 (0 = the average head; the first "
+    const std::string shapeHelp = "Face shape: up to 40 numbers, each -2..2 (0 = the average head; the first "
                                   "ones change the most), comma-separated.";
-    const std::string exprHelp = "Expression: up to 32 numbers, -3..3: 1-16 mouth and jaw, 17-24 left eye, 25-32 "
+    const std::string exprHelp = "Expression: up to 32 numbers, -2..2: 1-16 mouth and jaw, 17-24 left eye, 25-32 "
                                  "right eye.";
+    std::string presetHelp = "A named expression (replaces expression):";
+    for (size_t i = 0; i < kGnmPresetNames.size(); ++i) presetHelp += std::string(i ? ", " : " ") + kGnmPresetNames[i];
+    presetHelp += ".";
+    const std::string ancestryHelp = "Ancestry mix: 4 weights 0..1 for African, Asian, European, Middle Eastern (the "
+                                     "four groups the head model was trained with), normalised; left out = an even "
+                                     "mix. Missing weights are 0.";
+    const std::string feminineHelp = "Masculine (-1, the average masculine face) to feminine (1, the average feminine "
+                                     "one), added to the face shape; 0 = neither; out to -2..2 exaggerates it.";
     registry.add({"new_parametric_head",
-                  "New scene from the Parametric Head: a realistic human head (skin, left and right eye as Parts; "
-                  "all quads with UVs; centimetres, standing on the ground) shaped by face-shape and expression "
-                  "numbers from a statistical head model. Without levels it stays reshapeable "
+                  "New scene from the Parametric Head: a realistic human head (skin, left and right eye, teeth and "
+                  "tongue as Parts; closed, all quads with UVs; centimetres, standing on the ground) shaped by "
+                  "face-shape, masculine-feminine, ancestry and expression values from a statistical head model. Without levels it stays reshapeable "
                   "(parametric_head_shape) until you divide or sculpt.",
                   {{"shape", T::String, shapeHelp, false},
                    {"expression", T::String, exprHelp, false},
-                   {"seed", T::Number, "A random face from this seed (overrides shape).", false},
+                   {"feminine", T::Number, feminineHelp, false},
+                   {"ancestry", T::String, ancestryHelp, false},
+                   {"preset", T::String, presetHelp, false},
+                   {"seed", T::Number, "A random face from this seed (overrides shape, feminine and ancestry).", false},
                    {"levels", T::Number, "Subdivision levels to add (0-4; default 0: reshapeable).", false}},
                   [readParams](Document& doc, const Args& a) -> CommandResult {
                       GnmHeadParams p;
@@ -327,7 +437,10 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                       if (a.count("seed")) {
                           const GnmHeadModel* model = gnmHeadModel(&error);
                           if (!model) return {false, error};
-                          p.identity = randomGnmHeadParams(*model, uint32_t(argNumber(a, "seed", 0))).identity;
+                          const GnmHeadParams r = randomGnmHeadParams(*model, uint32_t(argNumber(a, "seed", 0)));
+                          p.identity = r.identity;
+                          p.feminine = r.feminine;
+                          p.ancestry = r.ancestry;
                       }
                       if (!newGnmHead(doc, p, int(argNumber(a, "levels", 0)), error)) return {false, error};
                       size_t vertices = 0;
@@ -339,7 +452,11 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                   "Reshape the Parametric Head made by new_parametric_head (before it is divided or sculpted): sets "
                   "its face shape and expression; parameters left out are 0. Not an undo step: call it again "
                   "with other numbers.",
-                  {{"shape", T::String, shapeHelp, false}, {"expression", T::String, exprHelp, false}},
+                  {{"shape", T::String, shapeHelp, false},
+                   {"expression", T::String, exprHelp, false},
+                   {"feminine", T::Number, feminineHelp, false},
+                   {"ancestry", T::String, ancestryHelp, false},
+                   {"preset", T::String, presetHelp, false}},
                   [readParams](Document& doc, const Args& a) -> CommandResult {
                       GnmHeadParams p;
                       std::string error;

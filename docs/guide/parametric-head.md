@@ -1,15 +1,19 @@
 # Parametric Head
 
 > **In short:**
-> - A realistic human head you shape with sliders before you sculpt: face shape, mouth and jaw, eyes.
-> - **Random Face** for a new person, **Reset** to go back, double-click a slider to put it back to 0.
+> - A realistic human head you shape before you sculpt: Masculine - Feminine, an Ancestry mix, named expressions
+>   (Smile, Frown, Wink...), and fine sliders for the face, mouth and eyes.
+> - **Random Face** for a new person, **Reset** to go back, double-click a slider to put it back.
 > - **Sculpt It** divides it twice, ready for brushes. **Shape Again** goes back to the sliders.
 
 The Parametric Head starts you on a believable head instead of a sphere. It comes from a statistical model of real
-human heads learned from 3D scans, so every slider setting stays a plausible face. It is three
-[Parts](parts.md): **Head** (the skin, with the neck, the inside of the mouth and open eye sockets) and **Left Eye**
-and **Right Eye**, all quads with UVs, about 34 cm from the base of the neck to the top, in centimetres, standing on the ground and looking at the
-front view. At zero it is exactly mirror-symmetric, so X symmetry works from the first stroke.
+human heads learned from 3D scans, so every slider setting stays a plausible face. It is five [Parts](parts.md):
+**Head** (the skin, with the neck and the inside of the mouth), **Left Eye**, **Right Eye**, **Teeth** (with the
+gums) and **Tongue**, all quads with UVs and closed (no holes: the bust cut is capped). It is about 34 cm from the
+base of the neck to the top, in centimetres, standing on the ground and looking at the front view. The eyes, teeth,
+gums, tongue and the inside of the mouth are coloured so they read at a glance; the skin is left white for you to
+paint. It is mirror-symmetric, and every slider except the one-eyed ones keeps it so: X symmetry works from the
+first stroke.
 
 ## Start one
 
@@ -19,23 +23,37 @@ front view. At zero it is exactly mirror-symmetric, so X symmetry works from the
 
 It replaces the scene (you are asked to save first), and **Tool > Parametric Head** opens with the sliders.
 
-## Shape it
+## Shape the face
 
-**Face shape**: each slider is one way real heads differ. The first ones change the most (overall size, the
-proportions of the skull, jaw and face); later ones change finer features. Click a slider to set it, drag to
-change it, double-click to put it back to 0; 0 is the average head. **Random Face** picks a new face (click
-again for another), **Reset Face** goes back to the average. The first 8 sliders are shown; **More face shapes**
-has 32 more.
+- **Masculine - Feminine**: -1 is the average masculine face's shape and 1 the average feminine one's, as the model
+  learned them from the scans; 0 is in between. Out to -2 or 2 it goes as far again, an exaggeration.
+- **Ancestry**: four sliders that mix **African**, **Asian**, **European** and **Middle Eastern**. These are the four
+  groups the head model (Google's GNM) was trained with. Each slider is a weight and only the proportions count: all
+  four equal (the start) is an even mix, one at 1 and the rest at 0 is that group's average face, and mixing them
+  gives in-between faces. The differences are subtle, as between real people; the shape sliders refine from there.
+- **Random Face** picks a new, natural face (a random Masculine - Feminine, Ancestry mix and shape; never an extreme
+  one); click again for another. **Reset Face** goes back to the average head.
+- **More face shapes**: 40 sliders, each one way real heads differ. The first ones change the most (overall size,
+  the proportions of the skull, jaw and face); later ones change finer features. They run from -2 to 2 (two
+  standard deviations: still a real-looking person at either end).
 
-**Expression**: **Mouth** sliders open the jaw, move the lips and cheeks; **Eyes** sliders close, squint and widen
-the lids. **Both eyes alike** (on) moves both as mirror images; turn it off for a slider set per eye (a wink).
-**Reset Expression** gives a neutral face.
+Click a slider to set it, drag to change it, double-click to put it back (0, or the even mix for Ancestry).
+
+## Expression
+
+**Named expressions** set the whole face at once: Smile, Wide Smile, Frown, Surprise, Disgust, Snarl, Squint,
+Scrunch, Wide Mouth, Pucker, Oh, Puff Cheeks, Cheeks In, Lips In, Wink Left and Wink Right. An open mouth shows the
+teeth and tongue. **Reset Expression** gives a neutral face.
+
+**Mouth and eye sliders** fine-tune it: **Mouth** sliders open the jaw and move the lips and cheeks; **Eyes** sliders
+close, squint and widen the lids. **Both eyes alike** (on) moves both as mirror images; turn it off for a set per
+eye (a wink turns it off for you).
 
 The sliders reshape the head as you drag. They are not undo steps: Reset and double-click are the way back.
 
 ## Sculpt it
 
-**Sculpt It** divides every Part twice (about 220,000 polygons on the head; [subdivision levels](subdivision-levels.md)
+**Sculpt It** divides every Part twice (about 250,000 polygons on the head; [subdivision levels](subdivision-levels.md)
 let you step down to the cage) and the sliders stop: it is a sculpt now. **Shape Again** makes a new Parametric Head
 with the settings you last sculpted from, back on the sliders (the sculpting is discarded, so save it first if you
 want it).
@@ -45,8 +63,16 @@ shapes for animation, use [Facial shapes](facial-shapes.md) on the finished scul
 
 ## For scripts and AI
 
-`new_parametric_head` (`shape`, `expression`: lists of numbers; `seed`: a random face; `levels`) and
-`parametric_head_shape` (reshape the unsculpted head) are commands like any other ([Scripting](scripting.md)).
+`new_parametric_head` (`shape`, `expression`: lists of numbers; `feminine`; `ancestry`: 4 weights; `preset`: a
+named expression; `seed`: a random face; `levels`) and `parametric_head_shape` (reshape the unsculpted head) are
+commands like any other ([Scripting](scripting.md)).
+
+## How it is made
+
+Everything is computed on your computer from data built into SculptForge; nothing is downloaded and no images are
+made. The head is a linear model: a template plus weighted shapes. The named expressions, Masculine - Feminine,
+Ancestry and Random Face come from the head model's small pre-trained "sampler" networks, which were run once when
+SculptForge was built: only their results (slider values) ship, and SculptForge runs no neural network.
 
 ## Credit
 

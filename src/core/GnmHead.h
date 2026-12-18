@@ -8,9 +8,11 @@
 //     v = template + sum(identity[i] * identityBasis[i]) + sum(expression[j] * expressionBasis[j])
 // (GNM's own bind-pose maths; its joints and pose correctives do nothing at rest and are not kept).
 //
-// Kept: the skin ("Head") and both eyes ("Left Eye", "Right Eye") as Parts, all quads with UVs; 40 face-shape
-// (identity) components and 32 expression components (16 mouth and jaw, 8 per eye), int8 with a scale each.
-// Centimetres, Y up, looking down +Z, standing on Y = 0, exactly mirror-symmetric in X at zero.
+// Kept: the skin ("Head"), both eyes, the teeth with their gums and the tongue as Parts, all quads with UVs and a
+// colour per vertex (eye white, iris, pupil, teeth, gums, tongue, inside of the mouth); 40 face-shape and 16 mouth
+// components (the mirror-symmetric principal variation of GNM's identity and lower-face components, unit variance)
+// and 8 components per eye, int8 with a scale each. Centimetres, Y up, looking down +Z, standing on Y = 0, exactly
+// mirror-symmetric in X at zero (every shape and mouth slider keeps it so).
 #pragma once
 
 #include "core/Commands.h"
@@ -18,6 +20,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -41,16 +44,41 @@ struct GnmHeadModel {
     std::vector<glm::uvec4> quads;            // counter-clockwise from outside
     std::vector<glm::vec2> quadUvs;           // 4 per quad
     std::vector<uint32_t> mirror;             // each vertex's mirror image across X = 0
+    std::vector<glm::vec3> colors;            // per vertex, linear RGB
     std::vector<GnmHeadComponent> identity;   // face shape
     std::vector<GnmHeadComponent> expression; // 0..15 mouth and jaw, 16..23 left eye, 24..31 right eye
+    // From GNM's semantic sampler, decoded by the baker (the program runs no network): named expressions (each a
+    // full set of expression parameters), the masculine-feminine direction (identity parameters per +1), the four
+    // ancestry offsets (each group's average face less the even mix's) and random faces (each a feminine value, an
+    // ancestry mix and the identity parameters that go with them).
+    struct Preset {
+        std::string name; // English, shown through tr()
+        std::vector<float> expression;
+    };
+    struct Face {
+        float feminine = 0.0f;
+        std::vector<float> ancestry; // weights, summing to 1
+        std::vector<float> identity;
+    };
+    struct Ancestry {
+        std::string name; // English, shown through tr()
+        std::vector<float> offset;
+    };
+    std::vector<Preset> presets;
+    std::vector<float> feminine;
+    std::vector<Ancestry> ancestry;
+    std::vector<Face> faces;
     size_t vertexCount() const { return templatePositions.size(); }
 };
 
 // Slider groups of the expression components (indices into GnmHeadModel::expression).
 inline constexpr int kGnmMouthFirst = 0, kGnmMouthCount = 16;
 inline constexpr int kGnmLeftEyeFirst = 16, kGnmRightEyeFirst = 24, kGnmEyeCount = 8;
-// The parameters' useful range (GNM's are unit-variance: about -3..3).
-inline constexpr float kGnmParamLimit = 3.0f;
+// The sliders' range: the parameters are unit-variance, and two standard deviations either way still looks like a
+// person (checked at both ends of every slider); further out, faces and mouths stop looking natural.
+inline constexpr float kGnmParamLimit = 2.0f;
+// Random Face: a mild face (each parameter normal * spread, kept inside +-1).
+inline constexpr float kGnmRandomLimit = 1.0f;
 
 // Parses a baked file (zlib-compressed, as the baker writes it). False with `error` on anything malformed.
 bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::string& error);
@@ -61,15 +89,35 @@ const GnmHeadModel* gnmHeadModel(std::string* error = nullptr);
 struct GnmHeadParams {
     std::vector<float> identity;
     std::vector<float> expression;
+    float feminine = 0.0f; // -1 the average masculine face's shape .. +1 the average feminine one's (added to identity);
+                           // out to +-2 it goes as far again (exaggerated)
+    // Ancestry mix: a weight 0..1 per GnmHeadModel::ancestry group, normalised (only the proportions count; empty or
+    // all 0 = an even mix, the average head).
+    std::vector<float> ancestry;
 };
+inline constexpr float kGnmFeminineLimit = 2.0f;
+// The named expressions the baker writes, in order (GnmHeadModel::presets; a test checks they agree). Kept here so
+// the commands' help needs no model loaded.
+inline constexpr std::array<const char*, 16> kGnmPresetNames = {
+    "Smile", "Wide Smile", "Frown", "Surprise", "Disgust", "Snarl", "Squint", "Scrunch", "Wide Mouth", "Pucker", "Oh",
+    "Puff Cheeks", "Cheeks In", "Lips In", "Wink Left", "Wink Right"};
+// The ancestry groups, in order (GnmHeadModel::ancestry): the four groups GNM's head model was trained with.
+inline constexpr std::array<const char*, 4> kGnmAncestryNames = {"African", "Asian", "European", "Middle Eastern"};
+inline constexpr float kGnmAncestryDefault = 0.5f; // each slider's start (an even mix)
 // Every vertex of the model at `params` (centimetres, the model's vertex order: Part after Part).
 void evaluateGnmHead(const GnmHeadModel& model, const GnmHeadParams& params, std::vector<glm::vec3>& out);
-// A random face (the first 40 face-shape parameters from a normal distribution scaled by `spread`, 0..1; no
-// expression): the same seed gives the same face.
-GnmHeadParams randomGnmHeadParams(const GnmHeadModel& model, uint32_t seed, float spread = 0.8f);
+// A random face: one of the model's pre-decoded random faces (varied in the masculine-feminine weight and the rest),
+// each shape parameter kept inside +-kGnmRandomLimit; no expression. The same seed gives the same face.
+GnmHeadParams randomGnmHeadParams(const GnmHeadModel& model, uint32_t seed);
+// The ancestry mix the sliders give: weights summing to 1, one per GnmHeadModel::ancestry group (an even mix when the
+// sliders are empty or all 0).
+std::vector<float> gnmAncestryMix(const GnmHeadModel& model, const std::vector<float>& sliders);
+// The named expression (GnmHeadModel::presets), or null.
+const GnmHeadModel::Preset* findGnmPreset(const GnmHeadModel& model, const std::string& name);
 
-// Replaces the scene with the head at `params` (Parts Head, Left Eye, Right Eye; the Head active), divided `levels`
-// times (0-4). Clears the history and the path, like a starter mesh. On failure `doc` is untouched.
+// Replaces the scene with the head at `params` (Parts Head, Left Eye, Right Eye, Teeth, Tongue; the Head active),
+// divided `levels` times (0-4). Every Part is closed (the baker caps the bust cut and the backs of the eyes, teeth
+// and tongue with quads that follow the sliders). Clears the history and the path, like a starter mesh. On failure `doc` is untouched.
 bool newGnmHead(Document& doc, const GnmHeadParams& params, int levels, std::string& error);
 // Whether the scene is still the head newGnmHead made with no levels (Parts by name and vertex count, no sculpt
 // layers, no subdivision levels), so the sliders can reshape it.

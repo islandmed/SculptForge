@@ -4,6 +4,9 @@ Upstream:   https://github.com/google/GNM (code, Apache License 2.0) and the Hug
             (weights, Apache License 2.0)
 File:       gnm_head.npz, variant "head", version 4.0
 SHA-256:    89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44
+Sampler:    gnm/shape semantic sampler decoders (same repository, Apache License 2.0), read as data:
+              identity_decoder_model.npz    SHA-256 8fea40438bcf168a4e921964900576f45b480fad5bb7bd73601aab6f7b2ea309
+              expression_decoder_model.npz  SHA-256 c49f8c409bb179ead7765aaea1606eaf3b7d2220064f8bdfe3db4a1b833eec4a
 Fetched:    2026-12-18
 NOTICE:     none: upstream google/GNM has no NOTICE file (checked 2026-12-18: https://raw.githubusercontent.com/google/GNM/main/NOTICE
             answers 404 and the repository root lists none), so Apache License 2.0 section 4(d) asks for nothing more.
@@ -12,10 +15,18 @@ LICENSE:    the repository's LICENSE file as fetched that day (Apache License 2.
 
 What SculptForge made from it: assets/gnm/gnm-head.bin.z, by tools/gnm/bake_gnm_head.py (deterministic).
 Changes (Apache License 2.0, section 4(b)):
-  - Kept only the skin and the two eyes; the teeth, gums and tongue are dropped.
-  - Kept the first 40 head identity components and 32 expression components (the first 16 of the lower face, the
-    first 8 of each eye region); the other 213 identity and 351 expression components, the joints, skinning
-    weights, pose correctives and vertex groups are dropped.
-  - Each kept component is quantised to 8-bit integers with its own scale.
+  - Kept the skin, the two eyes, the teeth with their gums, and the tongue (five Parts); the joints, skinning weights,
+    pose correctives and vertex groups are dropped.
+  - Closed every open boundary (the bust cut, the backs of the eyes, teeth and tongue) with quad caps whose vertices
+    are fixed blends of their boundary's vertices (900 vertices added), and gave each vertex a colour (eye white,
+    iris, pupil, teeth, gums, tongue, the inside of the mouth; the skin white) from the model's vertex groups.
+  - Replaced the identity components with 40 derived ones: the principal components of the mirror-symmetric halves
+    of the 170 head identity components (unit variance, biggest first); likewise 16 from the 150 lower-face
+    expression components. Kept the first 8 components of each eye region; the eyeball, teeth, tongue and pupil
+    components and the rest are dropped.
+  - Ran the sampler decoders once (in the bake; the program runs no neural network) and kept only their outputs,
+    projected onto those components: 16 named expressions (each class at latent 0), a masculine-feminine direction
+    and four ancestry offsets (differences of average decoded faces), and 256 random faces.
+  - Each component is quantised to 8-bit integers with its own scale.
   - Metres became centimetres; the head was moved to stand on Y = 0, centred on X and Z.
   - The template was made exactly mirror-symmetric (averaged with its mirror image; it moves at most 2.2 mm).

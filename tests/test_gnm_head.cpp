@@ -9,6 +9,7 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/CloseHoles.h"
 #include "core/GnmHead.h"
 #include "core/Multires.h"
 
@@ -63,10 +64,21 @@ TEST(gnm_head_model_parses) {
         std::printf("  %s\n", error.c_str());
         return;
     }
-    CHECK(m->parts.size() == size_t(3));
+    CHECK(m->parts.size() == size_t(5));
     CHECK(m->parts[0].name == "Head" && m->parts[1].name == "Left Eye" && m->parts[2].name == "Right Eye");
+    CHECK(m->parts[3].name == "Teeth" && m->parts[4].name == "Tongue"); // (an open mouth shows a mouth, not a hollow)
+    CHECK(m->colors.size() == m->vertexCount());
+    // The eyes have a dark pupil and a white, the skin is left white (unpainted).
+    float darkest = 1.0f, lightest = 0.0f;
+    for (uint32_t v = m->parts[1].firstVertex; v < m->parts[1].firstVertex + m->parts[1].vertexCount; ++v) {
+        darkest = std::min(darkest, m->colors[v].x);
+        lightest = std::max(lightest, m->colors[v].x);
+    }
+    CHECK(darkest < 0.05f && lightest > 0.7f);
+    CHECK(m->colors[m->parts[0].firstVertex] == glm::vec3(1.0f));
     CHECK(m->identity.size() == size_t(40));
     CHECK(m->expression.size() == size_t(kGnmMouthCount + 2 * kGnmEyeCount));
+    CHECK(m->identity[0].name == "shape_000" && m->expression[0].name == "mouth_000");
     CHECK(m->expression[kGnmLeftEyeFirst].name == "left_eye_region_000");
     CHECK(m->expression[kGnmRightEyeFirst].name == "right_eye_region_000");
     CHECK(m->vertexCount() > 10000 && m->vertexCount() < 20000);
@@ -103,7 +115,7 @@ TEST(gnm_head_topology_symmetry_and_placement) {
     Document d;
     std::string error;
     CHECK(newGnmHead(d, {}, 0, error));
-    CHECK(d.partCount() == 3);
+    CHECK(d.partCount() == 5);
     CHECK(isGnmHeadScene(d));
     glm::vec3 lo(1e9f), hi(-1e9f);
     for (int i = 0; i < d.partCount(); ++i) {
@@ -158,7 +170,7 @@ TEST(gnm_head_reshape_in_place_until_sculpted) {
     // Same as a new head made at those parameters.
     Document fresh;
     CHECK(newGnmHead(fresh, p, 0, error));
-    for (int i = 0; i < 3; ++i) CHECK(fresh.partMesh(i).positions == d.partMesh(i).positions);
+    for (int i = 0; i < 5; ++i) CHECK(fresh.partMesh(i).positions == d.partMesh(i).positions);
     // Back to zero gives the template again.
     CHECK(setGnmHeadShape(d, {}));
     CHECK(d.partMesh(0).positions == before);
@@ -166,6 +178,131 @@ TEST(gnm_head_reshape_in_place_until_sculpted) {
     CHECK(subdivDivide(d.partMesh(0), true, error));
     CHECK(!isGnmHeadScene(d));
     CHECK(!setGnmHeadShape(d, p));
+}
+
+// Every shape and mouth slider keeps the head mirror-symmetric (so X symmetry keeps working on what is sculpted).
+TEST(gnm_head_sliders_keep_it_symmetric) {
+    const GnmHeadModel& model = *gnmHeadModel();
+    GnmHeadParams p;
+    p.identity.assign(model.identity.size(), 0.0f);
+    p.expression.assign(model.expression.size(), 0.0f);
+    for (size_t i = 0; i < p.identity.size(); ++i) p.identity[i] = (i % 2 ? -1.0f : 1.0f) * float(1 + i % 3) * 0.6f;
+    for (int i = 0; i < kGnmMouthCount; ++i) p.expression[size_t(i)] = (i % 2 ? 1.5f : -1.0f);
+    std::vector<glm::vec3> out;
+    evaluateGnmHead(model, p, out);
+    float asym = 0.0f;
+    for (size_t v = 0; v < out.size(); ++v) {
+        const glm::vec3 b = out[model.mirror[v]];
+        asym = std::max(asym, glm::length(out[v] - glm::vec3(-b.x, b.y, b.z)));
+    }
+    CHECK(asym < 0.05f); // centimetres (int8 rounding)
+    if (asym >= 0.05f) std::printf("  asymmetry %g cm\n", double(asym));
+    // The sliders stop at +-kGnmParamLimit, and Random Face stays mild.
+    GnmHeadParams far;
+    far.identity = {10.0f};
+    std::vector<glm::vec3> a, b;
+    evaluateGnmHead(model, far, a);
+    far.identity = {kGnmParamLimit};
+    evaluateGnmHead(model, far, b);
+    CHECK(a == b);
+    for (uint32_t seed = 1; seed < 20; ++seed)
+        for (float x : randomGnmHeadParams(model, seed).identity) CHECK(std::abs(x) <= kGnmRandomLimit);
+}
+
+// No holes, before and after Sculpt It (the bust cut and the backs of the eyes, teeth and tongue are capped), and
+// every Part wound one way (each edge runs both ways once: no flipped faces).
+TEST(gnm_head_sculpt_has_no_holes) {
+    Document d;
+    std::string error;
+    for (int levels : {0, 1}) {
+        CHECK(newGnmHead(d, {}, levels, error));
+        for (int i = 0; i < d.partCount(); ++i) {
+            BoundaryInfo info;
+            CHECK(boundaryLoops(d.partMesh(i), &info).empty());
+            CHECK(info.openEdges == 0 && info.nonManifoldEdges == 0);
+            std::map<std::pair<uint32_t, uint32_t>, int> directed;
+            for (const glm::uvec3& t : d.partMesh(i).triangles)
+                for (int k = 0; k < 3; ++k) ++directed[{t[k], t[(k + 1) % 3]}];
+            int flipped = 0;
+            for (const auto& [e, n] : directed) flipped += n != 1 || !directed.count({e.second, e.first});
+            CHECK(flipped == 0);
+        }
+    }
+    // Still standing on the ground: the cap of the bust is flat-ish at the bottom, not hanging below it.
+    float lo = 1e9f;
+    for (const glm::vec3& p : d.partMesh(0).positions) lo = std::min(lo, p.y);
+    CHECK(lo > -1.0f);
+}
+
+// The sampler's outputs: named expressions (matching the help's names), a masculine-feminine direction that moves
+// the face, and varied random faces.
+TEST(gnm_head_named_sliders) {
+    const GnmHeadModel& model = *gnmHeadModel();
+    CHECK(model.presets.size() == kGnmPresetNames.size());
+    for (size_t i = 0; i < model.presets.size() && i < kGnmPresetNames.size(); ++i) {
+        CHECK(model.presets[i].name == kGnmPresetNames[i]);
+        CHECK(model.presets[i].expression.size() == model.expression.size());
+    }
+    const GnmHeadModel::Preset* smile = findGnmPreset(model, "Smile");
+    const GnmHeadModel::Preset* frown = findGnmPreset(model, "Frown");
+    CHECK(smile && frown && !findGnmPreset(model, "Nope"));
+    CHECK(model.feminine.size() == model.identity.size());
+    std::vector<glm::vec3> base, fem, masc;
+    evaluateGnmHead(model, {}, base);
+    GnmHeadParams p;
+    p.feminine = 1.0f;
+    evaluateGnmHead(model, p, fem);
+    p.feminine = -1.0f;
+    evaluateGnmHead(model, p, masc);
+    float moved = 0.0f;
+    for (size_t v = 0; v < base.size(); ++v) moved = std::max(moved, glm::length(fem[v] - masc[v]));
+    CHECK(moved > 0.5f && moved < 5.0f); // centimetres
+    // Ancestry: the four groups by name; an even mix (or none given) is the average head; each group alone moves
+    // the face, and the mix is normalised (only the proportions count).
+    CHECK(model.ancestry.size() == kGnmAncestryNames.size());
+    for (size_t g = 0; g < model.ancestry.size() && g < kGnmAncestryNames.size(); ++g)
+        CHECK(model.ancestry[g].name == kGnmAncestryNames[g]);
+    GnmHeadParams even;
+    even.ancestry = {kGnmAncestryDefault, kGnmAncestryDefault, kGnmAncestryDefault, kGnmAncestryDefault};
+    std::vector<glm::vec3> evenOut;
+    evaluateGnmHead(model, even, evenOut);
+    float evenOff = 0.0f;
+    for (size_t v = 0; v < base.size(); ++v) evenOff = std::max(evenOff, glm::length(evenOut[v] - base[v]));
+    CHECK(evenOff < 1e-3f);
+    for (size_t g = 0; g < model.ancestry.size(); ++g) {
+        GnmHeadParams one, twice;
+        one.ancestry.assign(4, 0.0f);
+        one.ancestry[g] = 1.0f;
+        twice.ancestry.assign(4, 0.0f);
+        twice.ancestry[g] = 0.3f; // same proportions
+        std::vector<glm::vec3> a, b;
+        evaluateGnmHead(model, one, a);
+        evaluateGnmHead(model, twice, b);
+        float d = 0.0f, same = 0.0f;
+        for (size_t v = 0; v < base.size(); ++v) {
+            d = std::max(d, glm::length(a[v] - base[v]));
+            same = std::max(same, glm::length(a[v] - b[v]));
+        }
+        CHECK(d > 0.05f);
+        CHECK(same < 1e-4f);
+    }
+    CHECK(model.faces.size() >= 100);
+    for (const auto& f : model.faces) {
+        float sum = 0.0f;
+        for (float w : f.ancestry) sum += w;
+        CHECK(f.ancestry.size() == 4 && std::abs(sum - 1.0f) < 1e-3f);
+    }
+    // Random faces differ from each other and lean both ways.
+    int feminine = 0, masculine = 0;
+    std::vector<float> first = randomGnmHeadParams(model, 1).identity;
+    int same = 0;
+    for (uint32_t seed = 1; seed <= 40; ++seed) {
+        const GnmHeadParams r = randomGnmHeadParams(model, seed);
+        feminine += r.feminine > 0.3f;
+        masculine += r.feminine < -0.3f;
+        same += seed > 1 && r.identity == first;
+    }
+    CHECK(feminine > 5 && masculine > 5 && same < 3);
 }
 
 TEST(gnm_head_commands) {
@@ -182,6 +319,10 @@ TEST(gnm_head_commands) {
     CHECK(r.ok);
     CHECK(d.partMesh(0).positions != seeded);
     CHECK(!reg.execute(d, "parametric_head_shape", {{"shape", std::string("1, big")}}).ok);
+    CHECK(reg.execute(d, "parametric_head_shape", {{"preset", std::string("Smile")}, {"feminine", 0.5}}).ok);
+    CHECK(!reg.execute(d, "parametric_head_shape", {{"preset", std::string("Grin")}}).ok);
+    CHECK(reg.execute(d, "parametric_head_shape", {{"ancestry", std::string("1, 0, 0.5, 0")}}).ok);
+    CHECK(!reg.execute(d, "parametric_head_shape", {{"ancestry", std::string("1,0,0,0,1")}}).ok);
     r = reg.execute(d, "new_parametric_head", {{"levels", 1.0}});
     CHECK(r.ok);
     CHECK(subdivLevelCount(d.partMesh(0)) == 2); // the cage and one level

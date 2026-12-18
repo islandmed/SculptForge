@@ -1,13 +1,14 @@
-# Parametric Head (core/GnmHead.h, PanelParamHead.cpp): New Parametric Head makes the head (3 Parts) and opens
-# Tool > Parametric Head; Random Face and a dragged slider reshape it in place; Sculpt It divides it twice and the
+# Parametric Head (core/GnmHead.h, PanelParamHead.cpp): New Parametric Head makes the head (5 Parts) and opens
+# Tool > Parametric Head; Random Face, Masculine - Feminine, a named expression and a dragged slider reshape it in
+# place; Sculpt It divides it twice and the
 # sliders give way to Shape Again, which brings them back (at the same settings). The Library's Starter meshes
 # folder has its tile, and double-clicking it starts a new one.
 run new_plane resolution=8
 action head.new
 wait_idle 30
 expect_status New Parametric Head
-expect_value parts == 3
-expect_value vertices == 12466
+expect_value parts == 5
+expect_value vertices == 12797
 expect "Random Face##head.random"
 expect "Sculpt It##head.apply"
 key f
@@ -16,6 +17,14 @@ shot parametric-head
 action head.random
 wait 0.2
 shot parametric-head-random
+drag_item "##headfeminine" 80 0
+expect_value head_feminine > 0.2
+drag_item "##headancestry0" 60 0
+click "Smile##headpreset0"
+wait 0.2
+expect_value head_expression_moved > 0.3
+click "More face shapes"
+wait 0.2
 drag_item "##headshape0" 120 0
 expect_value head_shape1 > 0.5
 # Double-click puts a slider back to 0 (and its typed-value field doesn't write the old value back).
@@ -25,21 +34,23 @@ key escape
 wait 0.2
 expect_value head_shape1 == 0
 drag_item "##headshape0" 120 0
+click "Mouth and eye sliders"
+wait 0.2
 drag_item "##headmouth0" 120 0
 wait 0.2
 shot parametric-head-shaped
-expect_value parts == 3
+expect_value parts == 5
 
 action head.apply
 wait_idle 60
-expect_value parts == 3
+expect_value parts == 5
 expect_value vertices > 150000
 expect "Shape Again##head.shape_again"
 shot parametric-head-applied
 
 action head.shape_again
 wait_idle 30
-expect_value vertices == 12466
+expect_value vertices == 12797
 expect "Sculpt It##head.apply"
 
 action file.new_starter
@@ -49,5 +60,5 @@ expect "Library/Parametric Head"
 shot parametric-head-library
 double_click "Library/Parametric Head"
 wait_idle 30
-expect_value vertices == 12466
+expect_value vertices == 12797
 expect "Sculpt It##head.apply"
