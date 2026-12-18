@@ -133,6 +133,8 @@ mask; a Part moved as a whole just moves.
 
 The pivot is the point rotation and scaling turn about, and where the gizmo sits. It starts at the centre of what
 will move (the Part, or its unmasked part) and follows it when you change the mask or pick another Part.
+The gizmo travels with what you move: drag a Move handle and the pivot goes along with the Part during the drag and stays
+there after it (turning and scaling happen about the pivot, which stays).
 
 | To | Do this |
 |---|---|
