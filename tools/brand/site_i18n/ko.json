@@ -1760,5 +1760,8 @@
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "실루엣 뷰, 모프 전환 버튼, 큰 모델에서의 부드러운 오빗 회전",
  "Silhouette view <1>new in {v}</1>": "실루엣 뷰 <1>{v}의 새로운 기능</1>",
  "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "공장이 문을 닫은 후 깨어나는 장난감 순록: SculptForge에서 만든 스컬프팅 타임랩스.",
- "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "재생: 공장이 문을 닫은 후 깨어나는 장난감 순록: SculptForge에서 만든 스컬프팅 타임랩스."
+ "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "재생: 공장이 문을 닫은 후 깨어나는 장난감 순록: SculptForge에서 만든 스컬프팅 타임랩스.",
+ "A calmer first start, a how-to line, and steadier Smooth on dense models": "더 차분해진 첫 실행, 사용법 안내 한 줄, 고밀도 모델에서 더 안정적인 스무스",
+ "A calmer first start": "더 차분해진 첫 실행",
+ "A calmer first start <1>new in {v}</1>": "더 차분해진 첫 실행 <1>{v}의 새로운 기능</1>"
 }
