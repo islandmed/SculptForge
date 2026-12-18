@@ -258,6 +258,7 @@ add_library(sculptforge_core STATIC
   src/core/TextureCommands.cpp
   src/core/EdgeSelect.cpp
   src/core/PolyMode.cpp
+  src/core/PolySymmetry.cpp
   src/core/PolyOps.cpp
   src/core/EdgeLoopInsert.cpp
   src/core/PolyEdgeLoop.cpp
@@ -2659,7 +2660,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Polygon mode (tests/ui/polygon_mode.sfui) at 1440 px of UI, 100% and 200%.
     sculptforge_ui_test(polygon_mode_1440 polygon_mode --size 1440x900)
     sculptforge_ui_test(polygon_mode_2880 polygon_mode --size 2880x1800)
-    # Polygon mode greys out the symmetry toggles and says why (tests/ui/poly_symmetry_hint.sfui).
+    # Polygon mode follows the symmetry: the mirrored selection, Extrude and Gizmo moves mirror, the others say so
+    # (tests/ui/poly_symmetry_hint.sfui; it began as the greyed-toggle hint, hence the name).
     sculptforge_ui_test(poly_symmetry_hint_1440 poly_symmetry_hint --size 1440x900)
     sculptforge_ui_test(poly_symmetry_hint_2880 poly_symmetry_hint --size 2880x1800)
     # Extrude in Polygon mode (tests/ui/polygon_extrude.sfui): faces as a region, individual, undo, then open border edges.

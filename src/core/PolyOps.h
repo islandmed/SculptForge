@@ -89,6 +89,10 @@ struct PolyOp {
     PolyElement needs = PolyElement::Faces; // the selection kind the op wants (converted from the picked kind)
     bool anyElement = false;         // true: the op takes whichever kind is picked (needs is then only the default)
     bool preview = false;            // cheap enough to run live while a slider moves (previewPolyOp)
+    // The op follows the active symmetry (core/PolySymmetry.h): with `symmetry` / `radial` / `local` arguments the
+    // registry runs it on the selection plus its mirror partners. false = it runs on the selection alone and the status
+    // line says "symmetry not applied". An op sets this once its tests pass (tests/test_poly_symmetry.cpp).
+    bool mirrors = false;
     std::vector<PolyOpParam> params;
     // The checkboxes (params) that give the faces this op makes a face group of their own. The `auto_group` argument
     // (poly_op auto_group=true; Tool > Polygon > Auto Face group) turns them all on, so every op that makes faces does

@@ -50,10 +50,8 @@ glm::vec3 safeNormalize(const glm::vec3& v, const glm::vec3& fallback) {
 
 bool finite(const glm::vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
 
-glm::vec3 triangleAreaNormal(const Mesh& m, uint32_t t) {
-    const glm::uvec3& tri = m.triangles[t];
-    return glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
-}
+// (a quad's two halves share one value: polyFaceCross, so the cut of the quad doesn't tilt the normals)
+glm::vec3 triangleAreaNormal(const Mesh& m, uint32_t t) { return polyFaceCross(m, t); }
 
 // What insetFaces and insetMaxThickness share: the selection, its pieces, their borders as loops and the fans that
 // get a new vertex.
@@ -169,7 +167,7 @@ bool analyse(const Mesh& mesh, std::span<const uint32_t> triangles, bool individ
             const uint32_t c = 3 * t + k;
             const uint32_t f = fanOfRoot[fanSets.find(c)];
             a.fanOfCorner[c] = f;
-            if (f != kNone) a.fans[f].normal += triangleAreaNormal(mesh, t);
+            if (f != kNone && polyCornerOwned(mesh, t, mesh.triangles[t][k])) a.fans[f].normal += triangleAreaNormal(mesh, t);
         }
     std::vector<glm::vec3> regionNormal(a.regionCount, glm::vec3(0.0f));
     for (uint32_t t : a.selected) regionNormal[a.region[t]] += triangleAreaNormal(mesh, t);
@@ -423,7 +421,7 @@ void relaxInterior(const Mesh& mesh, const Analysis& a, const std::vector<uint32
             if (a.fanOfCorner[3 * t + k] == kNone) {
                 const uint32_t v = mesh.triangles[t][k];
                 isInterior[v] = 1;
-                interiorNormal[v] += triangleAreaNormal(mesh, t);
+                if (polyCornerOwned(mesh, t, v)) interiorNormal[v] += triangleAreaNormal(mesh, t);
             }
     std::vector<uint32_t> unknown(nv0, kNone), verts;
     for (uint32_t v = 0; v < nv0; ++v)
@@ -783,6 +781,7 @@ void registerPolyInsetOp(PolyOpRegistry& reg) {
                  {"rim_group", "Rim group", 0.0, 1.0, 0.0, "The rim joins one new face group instead of its faces' groups", true}};
     op.groupParams = {"rim_group"};
     op.run = polyInset;
+    op.mirrors = true; // runs once on the selection plus its mirror partners (core/PolySymmetry.h)
     reg.add(std::move(op));
 }
 

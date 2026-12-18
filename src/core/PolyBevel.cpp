@@ -1417,6 +1417,7 @@ void registerPolyBevelOp(PolyOpRegistry& reg) {
     };
     op.groupParams = {"new_group"};
     op.run = polyBevelOp;
+    op.mirrors = true; // runs once on the selection plus its mirror partners (core/PolySymmetry.h)
     reg.add(std::move(op));
 }
 

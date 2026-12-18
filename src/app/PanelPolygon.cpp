@@ -14,6 +14,7 @@
 #include "core/EdgeSelect.h"
 #include "core/PolyMode.h"
 #include "core/PolyOps.h"
+#include "core/PolySymmetry.h"
 
 #include <IconsLucide.h>
 
@@ -30,6 +31,7 @@ constexpr const char* kPolyPath = "Tool > Polygon";
 constexpr size_t kDrawnFaces = 60000, kDrawnEdges = 150000, kDrawnPoints = 100000;
 constexpr ImU32 kSelected = IM_COL32(255, 168, 48, 255), kSelectedFill = IM_COL32(255, 168, 48, 70),
                 kHover = IM_COL32(250, 246, 220, 255), kRemove = IM_COL32(255, 96, 80, 255),
+                kMirrored = IM_COL32(255, 168, 48, 125), kMirroredFill = IM_COL32(255, 168, 48, 28),
                 kPreview = IM_COL32(90, 205, 255, 235), kShadow = IM_COL32(12, 12, 16, 170);
 
 // The selection on the far side of the surface: about a third as opaque and a quarter thinner than the visible part.
@@ -264,7 +266,7 @@ void App::polySelectMouseUp() {
 void App::polyRunOp(const std::string& id) {
     const PolyOp* op = PolyOpRegistry::instance().find(id);
     if (!op) return;
-    Args args = polyOpValues_[id];
+    Args args = withSymmetryArgs(polyOpValues_[id]); // (symmetry on: the op also runs on the selection's mirror image)
     args["op"] = id;
     if (uiPrefs_.polyAutoGroup) args["auto_group"] = true;
     polyOverlay_.previewOk = false;
@@ -280,10 +282,19 @@ void App::drawPolyOverlay() {
     PolySelection& sel = doc_.polySelection;
     const EdgeTopology& topo = sel.sync(m, doc_.edgeSelection.topo);
     PolyOverlay& ov = polyOverlay_;
-    if (ov.topo != sel.topo.get() || ov.revision != sel.revision || ov.element != sel.element) {
+    // The mirrored selection (symmetry on): the partners of the selected elements are drawn dimmer after them.
+    const bool mirrorOn = symmetry_.x || symmetry_.y || symmetry_.z || symmetry_.radialOn();
+    uint64_t symKey = 0;
+    if (mirrorOn) {
+        symKey = 1u + (symmetry_.x ? 2u : 0u) + (symmetry_.y ? 4u : 0u) + (symmetry_.z ? 8u : 0u) + (symmetry_.local ? 16u : 0u) +
+                 (symmetry_.radialOn() ? 32u + 64u * uint64_t(symmetry_.radial) + 8192u * uint64_t(symmetry_.radialAxis) : 0u);
+        symKey = (symKey * 1099511628211ull) ^ doc_.undo.revision();
+    }
+    if (ov.topo != sel.topo.get() || ov.revision != sel.revision || ov.element != sel.element || ov.symKey != symKey) {
         ov.topo = sel.topo.get();
         ov.revision = sel.revision;
         ov.element = sel.element;
+        ov.symKey = symKey;
         ov.items.clear();
         switch (sel.element) {
         case PolyElement::Points:
@@ -298,6 +309,12 @@ void App::drawPolyOverlay() {
             for (uint32_t t = 0; t < sel.faces.size(); ++t)
                 if (sel.faces[t] && edgePolygon(m, t) == t) ov.items.push_back(t);
             break;
+        }
+        ov.mirrorFrom = ov.items.size();
+        if (mirrorOn && !ov.items.empty()) {
+            refreshSymmetryPivot();
+            const std::vector<uint32_t> partners = mirrorPolyItems(m, topo, PolyMirrorIndex(m, symmetry_), sel.element, ov.items);
+            ov.items.insert(ov.items.end(), partners.begin(), partners.end());
         }
         ov.visibleKey = 0;
     }
@@ -399,10 +416,12 @@ void App::drawPolyOverlay() {
             if (!front && seen++ % stride != 0) continue;
             const uint32_t id = ov.items[i];
             ++drawn;
+            const bool ghost = i >= ov.mirrorFrom; // a mirror partner: the same, dimmer
+            const ImU32 col = ghost ? kMirrored : kSelected;
             switch (sel.element) {
-            case PolyElement::Points: point(id, kSelected, 3.0f * s * w); break;
-            case PolyElement::Edges: line(topo.ends[id].x, topo.ends[id].y, kSelected, 2.0f * s * w); break;
-            case PolyElement::Faces: face(id, front ? kSelectedFill : 0, kSelected, 1.5f * s * w); break;
+            case PolyElement::Points: point(id, col, 3.0f * s * w); break;
+            case PolyElement::Edges: line(topo.ends[id].x, topo.ends[id].y, col, 2.0f * s * w); break;
+            case PolyElement::Faces: face(id, front ? (ghost ? kMirroredFill : kSelectedFill) : 0, col, 1.5f * s * w); break;
             }
         }
     }
@@ -472,6 +491,14 @@ void App::drawPolygonContents() {
 
     ImGui::Spacing();
     tray::GroupLabel(*this, "Operations");
+    if (polyMode_ && (symmetry_.x || symmetry_.y || symmetry_.z || symmetry_.radialOn())) { // what symmetry does here, and the way off
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", tr("Symmetry is on: operations and Gizmo moves of the selection also act on its mirror image (drawn dimmer). "
+                                    "An operation that doesn't mirror yet says so and applies to the selection only, not its mirror image."));
+        if (symmetry_.radialOn())
+            ImGui::TextWrapped("%s", tr("Radial: operations mirror; Gizmo moves of the selection don't follow it yet."));
+        ImGui::PopStyleColor();
+    }
     PolyOverlay& ov = polyOverlay_;
     std::string previewOp;
     Args previewArgs;
@@ -501,7 +528,7 @@ void App::drawPolygonContents() {
         }
         if (active && op.preview && polyMode_) {
             previewOp = op.id;
-            previewArgs = vals;
+            previewArgs = withSymmetryArgs(vals);
             if (uiPrefs_.polyAutoGroup) previewArgs["auto_group"] = true;
         }
         ImGui::PopID();
