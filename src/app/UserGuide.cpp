@@ -1000,18 +1000,28 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
         }
         // What's New: a bullet that names a control ends with a small "Open it" (Show me: its palette opens, the control flashes).
         // A target that is gone, or has no palette to open, leaves the bullet as plain text.
-        if (!b.open.empty() && HelpSearch::canShowMe(app, b.open)) {
+        std::string openId = b.open;
+        // SF_GUIDE_OPEN="Bullet start=ID" (tests only) gives the bullet that starts so an Open link, so ui_whats_new_open_it does not
+        // depend on a marker hand-edited into released notes (only the release assembles those). The id is gated like any other.
+        if (openId.empty() && b.kind == guide::BlockKind::Bullet) {
+            if (const char* o = std::getenv("SF_GUIDE_OPEN"); o && *o) {
+                const std::string spec = o;
+                const size_t eq = spec.rfind('=');
+                if (eq != std::string::npos && guide::plainText(b).rfind(spec.substr(0, eq), 0) == 0) openId = spec.substr(eq + 1);
+            }
+        }
+        if (!openId.empty() && HelpSearch::canShowMe(app, openId)) {
             Spans withOpen = b.spans;
             Span gap;
             gap.text = " ";
             withOpen.push_back(gap);
             Span link;
             // "Open Silhouette view": it names what it opens (a bullet can be about several things); it wraps as one unit.
-            const Action* target = app.actions().find(b.open);
+            const Action* target = app.actions().find(openId);
             char text[160];
             std::snprintf(text, sizeof text, tr("Open %s"), trAction(target->id, target->label));
             link.text = text;
-            link.link = "open:" + b.open;
+            link.link = "open:" + openId;
             withOpen.push_back(link);
             h = flow(withOpen, ImVec2(o.x + indent, o.y), width - indent, st);
         } else {
@@ -1316,17 +1326,7 @@ void UserGuide::prepareWhatsNew() {
     if (i < 0) return;
     // SF_GUIDE_VERSION shows the chapter as of another version (ui_whats_new pins the newest section it checks).
     const char* as = std::getenv("SF_GUIDE_VERSION");
-    guide::Document doc = book_.chapters()[size_t(i)].doc;
-    // SF_GUIDE_OPEN="Bullet start=ID" (tests only) gives the bullet that starts so an Open link, so ui_whats_new_open_it does not
-    // depend on a marker hand-edited into released notes (only the release assembles those).
-    if (const char* o = std::getenv("SF_GUIDE_OPEN"); o && *o) {
-        const std::string spec = o;
-        if (const size_t eq = spec.rfind('='); eq != std::string::npos)
-            for (auto& b : doc.blocks)
-                if (b.kind == guide::BlockKind::Bullet && guide::plainText(b).rfind(spec.substr(0, eq), 0) == 0)
-                    b.open = spec.substr(eq + 1);
-    }
-    whatsNew_ = whatsnew::build(doc, as && *as ? as : SCULPTFORGE_VERSION);
+    whatsNew_ = whatsnew::build(book_.chapters()[size_t(i)].doc, as && *as ? as : SCULPTFORGE_VERSION);
     expanded_.clear();
     if (!whatsNew_.versions.empty()) expanded_[whatsNew_.versions[0].anchor] = true; // the newest one is open
 }
