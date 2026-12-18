@@ -5,6 +5,8 @@ Upstream:   https://github.com/google/GNM (code, Apache License 2.0) and the Hug
 File:       gnm_head.npz, variant "head", version 4.0
 SHA-256:    89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44
 Fetched:    2026-12-18
+NOTICE:     none: upstream google/GNM has no NOTICE file (checked 2026-12-18: https://raw.githubusercontent.com/google/GNM/main/NOTICE
+            answers 404 and the repository root lists none), so Apache License 2.0 section 4(d) asks for nothing more.
 LICENSE:    the repository's LICENSE file as fetched that day (Apache License 2.0, then an MIT notice for the tongue
             animation meshes, which SculptForge does not use).
 

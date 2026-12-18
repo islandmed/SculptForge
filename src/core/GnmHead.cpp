@@ -145,7 +145,10 @@ bool parseGnmHead(const uint8_t* data, size_t size, GnmHeadModel& out, std::stri
             if (f[c] < part->firstVertex || f[c] >= part->firstVertex + part->vertexCount) r.ok = false;
     }
     m.quadUvs.resize(size_t(nq) * 4);
-    for (auto& uv : m.quadUvs) uv = {r.get<float>(), r.get<float>()};
+    for (auto& uv : m.quadUvs) {
+        uv = {r.get<float>(), r.get<float>()};
+        if (!std::isfinite(uv.x) || !std::isfinite(uv.y)) r.ok = false;
+    }
     m.mirror.resize(nv);
     for (auto& v : m.mirror) {
         v = r.get<uint32_t>();
