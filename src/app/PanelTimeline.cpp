@@ -115,6 +115,10 @@ struct TimelineUiState {
     bool ffmpegClose = false; // a good pick: the export runs, the dialog closes
     bool ffmpegDrawn = false; // the dialog was drawn on the last frame (UI tests: timelapse_ffmpeg_dialog)
     struct { std::string path; int width = 1920, height = 1080, fps = 30; float seconds = 20.0f; } pending; // the export to go on with
+    // The same dialog for File > Export > Turntable video (a GIF, or an MP4 where the system has no H.264 encoder): what goes
+    // on once ffmpeg is found, and the two ways on without it (PNG frames now; an MP4 where this computer makes one itself).
+    bool ffmpegTurntable = false;
+    std::function<void()> ffmpegThen, ffmpegFrames, ffmpegMp4;
 };
 
 namespace {
@@ -187,7 +191,11 @@ void App::drawFfmpegNeeded() {
         s.ffmpegNoteBad = false;
         SDL_Log("Timelapse: ffmpeg found: %s", exe.c_str());
         s.message.clear(); // the strip's "needs ffmpeg" (artist-qa 12-17: it stayed during the render)
-        startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+        if (s.ffmpegTurntable) {
+            if (s.ffmpegThen) s.ffmpegThen();
+        } else {
+            startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+        }
     };
     {
         std::string picked;
@@ -217,8 +225,21 @@ void App::drawFfmpegNeeded() {
     }
     const float sc = uiScale_;
     s.ffmpegDrawn = false;
-    if (!ImGui::BeginPopupModal(tr("The timelapse needs ffmpeg###timelapse.ffmpeg"), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    const bool turntable = s.ffmpegTurntable;
+    // Never wider than the screen (artist-qa 12-17: a phone held upright, de / ru, pushed Close off the right edge): the text
+    // wraps at the width that fits, and a row of buttons breaks onto the next line.
+    const ImVec2 screen = ImGui::GetMainViewport()->Size;
+    const float fit = std::max(200.0f, screen.x - 40.0f * sc);
+    const float wrapW = std::min(500.0f * sc, fit - 2.0f * ImGui::GetStyle().WindowPadding.x);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(0, 0), ImVec2(fit, std::max(200.0f, screen.y - 40.0f * sc)));
+    if (!ImGui::BeginPopupModal(turntable ? tr("The turntable needs ffmpeg###timelapse.ffmpeg") : tr("The timelapse needs ffmpeg###timelapse.ffmpeg"),
+                                nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (turntable) { // closed: the dialog goes back to the timelapse (and the turntable's costs nothing while closed)
+            s.ffmpegTurntable = false;
+            s.ffmpegThen = s.ffmpegFrames = s.ffmpegMp4 = nullptr;
+        }
         return;
+    }
     s.ffmpegDrawn = true;
     if (s.ffmpegClose) { // a good pick: the export runs, nothing more to say here
         s.ffmpegClose = false;
@@ -246,7 +267,7 @@ void App::drawFfmpegNeeded() {
     const char* step1b = "";
     const char* step2 = tr("2. Or, if you already have an ffmpeg program file (a static build you extracted), pick it. Nothing else to set up.");
 #endif
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 500 * sc);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW);
     ImGui::TextUnformatted(tr("SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. "
                               "Two ways to get it:"));
     ImGui::Spacing();
@@ -279,12 +300,17 @@ void App::drawFfmpegNeeded() {
     ImGui::TextUnformatted(tr("Then press Check again: the export starts. No restart needed."));
     ImGui::PopTextWrapPos();
     if (!s.ffmpegNote.empty()) {
-        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 500 * sc);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW);
         if (s.ffmpegNoteBad) ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", s.ffmpegNote.c_str());
         else ImGui::TextUnformatted(s.ffmpegNote.c_str());
         ImGui::PopTextWrapPos();
     }
     ImGui::Separator();
+    const float rowRight = ImGui::GetCursorScreenPos().x + wrapW;
+    auto nextButton = [&](const char* label) { // beside the last one when it fits, else on the next line
+        const float w = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + w <= rowRight) ImGui::SameLine();
+    };
     if (ImGui::Button(tr("Check again##timelapse.ff_check"))) {
         if (const std::string exe = ai::findFfmpegExe(); !exe.empty()) {
             ImGui::CloseCurrentPopup();
@@ -295,14 +321,34 @@ void App::drawFfmpegNeeded() {
             s.ffmpegNoteBad = true;
         }
     }
-    ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, export the timelapse.", "Export timelapse");
-    ImGui::SameLine();
+    if (turntable) ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, make the turntable.", "Turntable video");
+    else ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, export the timelapse.", "Export timelapse");
+    if (turntable && s.ffmpegMp4) nextButton(tr("Make an MP4 instead##timelapse.ff_mp4"));
+    if (turntable && s.ffmpegMp4 && ImGui::Button(tr("Make an MP4 instead##timelapse.ff_mp4"))) { // (this computer makes MP4s itself)
+        s.message.clear();
+        ImGui::CloseCurrentPopup();
+        s.ffmpegMp4();
+    }
+    if (turntable && s.ffmpegMp4) {
+        ui::HelpText("Make an MP4 instead", nullptr, "This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "Turntable video");
+    }
+    if (turntable && s.ffmpegFrames) nextButton(tr("Save PNG frames instead##timelapse.ff_frames"));
+    if (turntable && s.ffmpegFrames && ImGui::Button(tr("Save PNG frames instead##timelapse.ff_frames"))) {
+        s.message.clear();
+        ImGui::CloseCurrentPopup();
+        s.ffmpegFrames();
+    }
+    if (turntable && s.ffmpegFrames) {
+        ui::HelpText("Save PNG frames instead", nullptr, "Write the frames to a folder now, with the command that makes the video from them.", "Turntable video");
+    }
+    nextButton(tr("Close##timelapse.ff_close"));
     if (ImGui::Button(tr("Close##timelapse.ff_close")) ||
         (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::IsAnyItemActive())) {
         s.message.clear();
         ImGui::CloseCurrentPopup();
     }
-    ui::HelpText("Close", nullptr, "Back to sculpting; Export timelapse brings this back.", "Export timelapse");
+    if (turntable) ui::HelpText("Close", nullptr, "Back to sculpting; File > Export > Turntable video brings this back.", "Turntable video");
+    else ui::HelpText("Close", nullptr, "Back to sculpting; Export timelapse brings this back.", "Export timelapse");
     ImGui::EndPopup();
 }
 
@@ -428,6 +474,23 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
 
 bool App::timelapseBusy() const { return timelineUi_ && timelineUi_->job; }
 bool App::timelapseFfmpegDialogOpen() const { return timelineUi_ && timelineUi_->ffmpegDrawn; }
+
+void App::openFfmpegNeeded(const std::string& what, std::function<void()> then, std::function<void()> framesInstead,
+                           std::function<void()> mp4Instead) {
+    if (!timelineUi_) timelineUi_ = std::make_shared<TimelineUiState>();
+    TimelineUiState& s = *timelineUi_;
+    s.ffmpegTurntable = true;
+    s.ffmpegThen = std::move(then);
+    s.ffmpegFrames = std::move(framesInstead);
+    s.ffmpegMp4 = std::move(mp4Instead);
+    s.ffmpegNote.clear();
+    s.ffmpegOpen = true;
+    status_ = ai::VideoEncoder::notFoundMessage(what);
+    SDL_Log("%s", status_.c_str());
+}
+
+bool App::turntableFfmpegDialog() const { return timelineUi_ && timelineUi_->ffmpegTurntable; }
+bool App::turntableFfmpegMp4Offered() const { return turntableFfmpegDialog() && timelineUi_->ffmpegMp4 != nullptr; }
 
 bool App::timelapseStep(double budgetSeconds) {
     if (!timelineUi_ || !timelineUi_->job) return false;
@@ -605,6 +668,7 @@ void App::drawTimelineUi() {
             if (ai::findFfmpegExe().empty() && !ai::osVideoEncoderAvailable()) {
                 // No ffmpeg and no system encoder (Linux, Windows N without the Media Feature Pack): the steps to get it (not an error to read); the export goes on from there with these settings.
                 s.ffmpegNote.clear();
+                s.ffmpegTurntable = false;
                 s.ffmpegOpen = true;
                 status_ = s.message = ai::VideoEncoder::notFoundMessage("timelapse");
                 SDL_Log("%s", status_.c_str());
@@ -620,7 +684,7 @@ void App::drawTimelineUi() {
         ImGui::EndPopup();
     }
 
-    drawFfmpegNeeded();
+    if (!s.ffmpegTurntable) drawFfmpegNeeded(); // (the turntable's is drawn by drawTurntableUi: one owner a frame)
 
     // The strip: along the bottom of the canvas, or its top (Preferences > Interface > Timeline position, #63:
     // away from the brush shelf). At the top it sits below the top shelf (the canvas starts there) and what else

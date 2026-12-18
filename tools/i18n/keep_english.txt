@@ -3,6 +3,7 @@
 AI
 Kelvinlet
 PNG
+GIF
 JPG
 Rgb
 Mask Pen

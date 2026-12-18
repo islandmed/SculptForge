@@ -4792,6 +4792,7 @@ void App::drawUi() {
     drawSplatTrainOverlay(); // splat training progress (PanelSplatTrain.cpp)
     drawRenderBridgeOverlay(); // the Render window, the render helper prompt (PanelRenderBridge.cpp)
     drawStillRenderOverlay();  // the Still Render window (PanelStillRender.cpp)
+    drawTurntableUi();         // File > Export > Turntable video (PanelTurntable.cpp)
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)

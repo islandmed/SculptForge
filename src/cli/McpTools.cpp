@@ -3,6 +3,8 @@
 #include "cli/McpTools.h"
 
 #include "ai/ImageTo3DService.h"
+#include "ai/TurntableOutput.h"
+#include "core/TurntablePlan.h"
 #include "core/Commands.h"
 #include "core/DetailPass.h"
 #include "core/Document.h"
@@ -175,7 +177,7 @@ struct View {
     bool raking = false;     // a low key light that makes fine relief show (close-ups)
 };
 
-void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const View& view, int size,
+void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const View& view, int width, int height,
               std::vector<float>& depth, std::vector<glm::vec3>& color) {
     const glm::vec3 clay(0.78f, 0.74f, 0.70f);
     const glm::vec3 light = view.raking ? glm::normalize(-0.45f * view.forward + 0.8f * view.up + 0.4f * view.right)
@@ -184,12 +186,12 @@ void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const V
     // scene's Flat setting, which a headless document doesn't have: smooth.
     const bool smooth = shading != Shading::Flat && mesh.normals.size() == mesh.positions.size();
     const glm::mat3 turn(place);
-    const float toPixels = 0.5f * float(size) / view.halfExtent;
+    const float toPixels = 0.5f * float(std::min(width, height)) / view.halfExtent; // (the short side holds the model)
     std::vector<glm::vec3> screen(mesh.positions.size()); // x, y in pixels (y down), z = depth toward the viewer
     for (size_t v = 0; v < mesh.positions.size(); ++v) {
         const glm::vec3 d = glm::vec3(place * glm::vec4(mesh.positions[v], 1.0f)) - view.center;
-        screen[v] = {0.5f * float(size) + glm::dot(d, view.right) * toPixels,
-                     0.5f * float(size) - glm::dot(d, view.up) * toPixels, -glm::dot(d, view.forward)};
+        screen[v] = {0.5f * float(width) + glm::dot(d, view.right) * toPixels,
+                     0.5f * float(height) - glm::dot(d, view.up) * toPixels, -glm::dot(d, view.forward)};
     }
     for (const glm::uvec3& t : mesh.triangles) {
         const glm::vec3 &a = screen[t.x], &b = screen[t.y], &c = screen[t.z];
@@ -199,9 +201,9 @@ void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const V
         const glm::vec3 faceN = glm::normalize(turn * glm::cross(mesh.positions[t.y] - mesh.positions[t.x],
                                                                  mesh.positions[t.z] - mesh.positions[t.x]));
         const int x0 = std::max(0, int(std::floor(std::min({a.x, b.x, c.x}))));
-        const int x1 = std::min(size - 1, int(std::ceil(std::max({a.x, b.x, c.x}))));
+        const int x1 = std::min(width - 1, int(std::ceil(std::max({a.x, b.x, c.x}))));
         const int y0 = std::max(0, int(std::floor(std::min({a.y, b.y, c.y}))));
-        const int y1 = std::min(size - 1, int(std::ceil(std::max({a.y, b.y, c.y}))));
+        const int y1 = std::min(height - 1, int(std::ceil(std::max({a.y, b.y, c.y}))));
         for (int y = y0; y <= y1; ++y)
             for (int x = x0; x <= x1; ++x) {
                 const float px = float(x) + 0.5f, py = float(y) + 0.5f;
@@ -211,7 +213,7 @@ void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const V
                 if (w0 < 0.0f || w1 < 0.0f || w2 < 0.0f) continue;
                 const float z = w0 * a.z + w1 * b.z + w2 * c.z;
                 if (z > view.nearClip) continue;
-                float& stored = depth[size_t(y) * size_t(size) + size_t(x)];
+                float& stored = depth[size_t(y) * size_t(width) + size_t(x)];
                 if (z <= stored) continue;
                 stored = z;
                 glm::vec3 n = smooth ? turn * (w0 * mesh.normals[t.x] + w1 * mesh.normals[t.y] + w2 * mesh.normals[t.z]) : faceN;
@@ -222,7 +224,7 @@ void drawMesh(const Mesh& mesh, const glm::mat4& place, Shading shading, const V
                                            : clay;
                 const float diffuse = std::max(0.0f, glm::dot(n, light));
                 const float rim = std::pow(1.0f - std::abs(glm::dot(n, view.forward)), 3.0f);
-                color[size_t(y) * size_t(size) + size_t(x)] = base * (0.25f + 0.75f * diffuse) + glm::vec3(0.15f * rim);
+                color[size_t(y) * size_t(width) + size_t(x)] = base * (0.25f + 0.75f * diffuse) + glm::vec3(0.15f * rim);
             }
     }
 }
@@ -261,7 +263,7 @@ bool drawPng(const Document& doc, const View& view, int size, std::vector<uint8_
     triangles = 0;
     for (int i = 0; i < doc.partCount(); ++i) {
         if (!doc.parts[size_t(i)].visible) continue;
-        drawMesh(doc.partMesh(i), doc.parts[size_t(i)].transform, doc.parts[size_t(i)].shading, view, size, depth, color);
+        drawMesh(doc.partMesh(i), doc.parts[size_t(i)].transform, doc.parts[size_t(i)].shading, view, size, size, depth, color);
         triangles += doc.partMesh(i).triangles.size();
     }
 
@@ -280,6 +282,125 @@ bool drawPng(const Document& doc, const View& view, int size, std::vector<uint8_
         return false;
     }
     return true;
+}
+
+// One turntable frame: the Parts drawn at twice the size and averaged down (the same anti-aliasing every frame, so edges don't
+// crawl), over the dark gradient, a light flat colour or nothing (transparent: straight alpha from the coverage).
+void drawTurntableFrame(const Document& doc, const View& view, int width, int height, TurntableBackground background,
+                        std::vector<uint8_t>& rgba) {
+    const int W = width * 2, H = height * 2;
+    std::vector<float> depth(size_t(W) * size_t(H), -std::numeric_limits<float>::max());
+    std::vector<glm::vec3> color(size_t(W) * size_t(H), glm::vec3(0.0f));
+    for (int i = 0; i < doc.partCount(); ++i)
+        if (doc.parts[size_t(i)].visible)
+            drawMesh(doc.partMesh(i), doc.parts[size_t(i)].transform, doc.parts[size_t(i)].shading, view, W, H, depth, color);
+    rgba.resize(size_t(width) * size_t(height) * 4);
+    auto encode = [](float v) { return uint8_t(std::lround(std::pow(std::clamp(v, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f)); };
+    for (int y = 0; y < height; ++y) {
+        const glm::vec3 back = background == TurntableBackground::Light
+                                   ? glm::vec3(0.86f)
+                                   : glm::mix(glm::vec3(0.20f, 0.21f, 0.23f), glm::vec3(0.11f, 0.11f, 0.12f), float(y) / float(height));
+        for (int x = 0; x < width; ++x) {
+            glm::vec3 sum(0.0f);
+            int covered = 0;
+            for (int dy = 0; dy < 2; ++dy)
+                for (int dx = 0; dx < 2; ++dx) {
+                    const size_t at = size_t(2 * y + dy) * size_t(W) + size_t(2 * x + dx);
+                    if (depth[at] > -std::numeric_limits<float>::max()) sum += color[at], ++covered;
+                }
+            uint8_t* px = &rgba[(size_t(y) * size_t(width) + size_t(x)) * 4];
+            glm::vec3 c;
+            uint8_t a = 255;
+            if (background == TurntableBackground::Transparent) {
+                c = covered ? sum / float(covered) : glm::vec3(0.0f);
+                a = uint8_t(covered * 255 / 4);
+            } else {
+                c = (sum + back * float(4 - covered)) * 0.25f;
+            }
+            px[0] = encode(c.x), px[1] = encode(c.y), px[2] = encode(c.z), px[3] = a;
+        }
+    }
+}
+
+// turntable_video: the visible Parts turned once round into an MP4, a looping GIF or PNG frames, drawn on the CPU (no window
+// or GPU), every frame at its exact angle. Orthographic clay view like save_image, 2 x 2 anti-aliased.
+CommandResult turntableVideo(const Document& doc, const Args& args) {
+    TurntableOptions o;
+    const std::string path = argString(args, "path");
+    if (path.empty()) return {false, "turntable_video: path is required"};
+    if (!turntableFormatForPath(path, o.format)) return {false, "turntable_video: the name must end in .mp4 or .gif"};
+    auto number = [&](const char* key, double& out) {
+        const auto it = args.find(key);
+        if (it == args.end()) return true;
+        const double* n = std::get_if<double>(&it->second);
+        if (!n || !std::isfinite(*n)) return false;
+        out = *n;
+        return true;
+    };
+    double seconds = 6.0, size = 0, fps = 0, elevation = 20.0, yawDeg = 0.0;
+    for (const auto& [key, out] : std::initializer_list<std::pair<const char*, double*>>{
+             {"seconds", &seconds}, {"size", &size}, {"fps", &fps}, {"elevation", &elevation}, {"yaw", &yawDeg}})
+        if (!number(key, *out)) return {false, std::string("turntable_video: ") + key + " must be a number"};
+    o.seconds = seconds;
+    o.size = int(std::lround(size));
+    o.fps = int(std::lround(fps));
+    elevation = std::clamp(elevation, -89.0, 89.0);
+    const std::string shape = argString(args, "shape", "wide"), bg = argString(args, "background", "dark");
+    if (shape == "square") o.shape = TurntableShape::Square;
+    else if (shape == "tall") o.shape = TurntableShape::Tall;
+    else if (shape != "wide") return {false, "turntable_video: shape is wide, square or tall"};
+    if (bg == "light") o.background = TurntableBackground::Light;
+    else if (bg == "transparent") o.background = TurntableBackground::Transparent;
+    else if (bg != "dark") return {false, "turntable_video: background is dark, light or transparent"};
+    o.ease = argBool(args, "ease", false);
+    o.framesOnly = argBool(args, "frames_only", false);
+    const TurntablePlan plan = planTurntable(o);
+    if (!plan.ok) return {false, plan.error};
+
+    glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+    for (int i = 0; i < doc.partCount(); ++i) {
+        if (!doc.parts[size_t(i)].visible) continue;
+        for (const glm::vec3& p : doc.partMesh(i).positions) {
+            const glm::vec3 w = glm::vec3(doc.parts[size_t(i)].transform * glm::vec4(p, 1.0f));
+            lo = glm::min(lo, w), hi = glm::max(hi, w);
+        }
+    }
+    if (lo.x > hi.x) return {false, "Nothing to turn: the scene has no visible mesh (start with new_sphere or open)."};
+    View view;
+    view.center = 0.5f * (lo + hi);
+    const float pitch = glm::radians(float(elevation));
+    { // The turn is about the vertical axis through the centre: the model sits in a cylinder of radius R and half height H, which
+      // looks R wide at every angle and at most R sin(tilt) + H cos(tilt) tall. Fit that in the frame with a margin.
+        float radius = 1e-6f;
+        for (int i = 0; i < doc.partCount(); ++i) {
+            if (!doc.parts[size_t(i)].visible) continue;
+            for (const glm::vec3& p : doc.partMesh(i).positions) {
+                const glm::vec3 w = glm::vec3(doc.parts[size_t(i)].transform * glm::vec4(p, 1.0f)) - view.center;
+                radius = std::max(radius, std::hypot(w.x, w.z));
+            }
+        }
+        const float half = 0.5f * (hi.y - lo.y);
+        const float tall = radius * std::abs(std::sin(pitch)) + half * std::cos(pitch);
+        const float shortSide = float(std::min(plan.width, plan.height));
+        view.halfExtent = std::max(1e-6f, 1.1f * std::max(tall * shortSide / float(plan.height), radius * shortSide / float(plan.width)));
+    }
+
+    ai::TurntableOutput out;
+    std::string error;
+    if (!out.begin(plan, path, error)) return {false, error};
+    std::vector<uint8_t> rgba;
+    for (int k = 0; k < plan.frames; ++k) {
+        const float yaw = glm::radians(float(yawDeg)) + float(turntableAngle(plan, k));
+        aim(view, glm::vec3(-std::sin(yaw) * std::cos(pitch), std::sin(pitch), std::cos(yaw) * std::cos(pitch)));
+        drawTurntableFrame(doc, view, plan.width, plan.height, plan.options.background, rgba);
+        if (!out.write(rgba.data())) break; // (finish says why)
+    }
+    const ai::TurntableDone done = out.finish();
+    std::string message = done.message;
+    if (!plan.note.empty()) message += " (" + plan.note + ")";
+    if (!done.warning.empty()) message += " " + done.warning;
+    if (!done.command.empty()) message += "\nTo make it: " + done.command;
+    return {done.ok && !done.ffmpegMissing, message};
 }
 
 } // namespace
@@ -488,6 +609,25 @@ void registerPictureCommand(CommandRegistry& registry) {
                    {"frame", T::String, "What to fit: all (default), active, or a Part's name.", false},
                    {"zoom", T::Number, "Magnification of the framed Parts (default 1).", false}},
                   [](Document& doc, const Args& a) -> CommandResult { return saveImage(doc, a); }});
+    registry.add({"turntable_video",
+                  "Turn the visible Parts once round (360 degrees) into ONE file: an MP4 (H.264) or a looping GIF by the name, "
+                  "or PNG frames. Drawn on the CPU (no window, display or GPU), orthographic and clay-shaded like save_image, "
+                  "2 x 2 anti-aliased; every frame at an exact step (360 / frames degrees), so it plays smoothly and loops with "
+                  "no repeated picture. An MP4 uses the system's encoder on Windows and macOS (nothing to install); a GIF, and an "
+                  "MP4 on Linux, need ffmpeg: without it the PNG frames are written to a folder beside the name, and "
+                  "the message gives the command that makes the video (the exit status is then not 0). An existing file is "
+                  "replaced.",
+                  {{"path", T::String, "Output file: .mp4 or .gif.", true},
+                   {"seconds", T::Number, "Length of one turn, 2 to 30 (default 6).", false},
+                   {"size", T::Number, "Pixels on the long side: MP4 480 to 2160 (default 1080), GIF 240 to 960 (default 640).", false},
+                   {"fps", T::Number, "MP4: 30 (default) or 60. GIF: 25 (default), 20 or 10.", false},
+                   {"shape", T::String, "wide (16:9, default), square or tall (9:16).", false},
+                   {"background", T::String, "dark (default), light or transparent (GIF and PNG frames only).", false},
+                   {"ease", T::Bool, "Ease in/out: slow at the start of the turn (default off: even speed).", false},
+                   {"frames_only", T::Bool, "Write PNG frames to a folder named <name>-frames instead of a video.", false},
+                   {"yaw", T::Number, "Degrees the turn starts at: 0 = the front (default).", false},
+                   {"elevation", T::Number, "Degrees above the model, -89 to 89 (default 20).", false}},
+                  [](Document& doc, const Args& a) -> CommandResult { return turntableVideo(doc, a); }});
 }
 
 Json viewCloseupTool() {

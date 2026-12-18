@@ -61,6 +61,8 @@ public:
             attrs->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE); // the GPU's encoder when there is one
             attrs->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, FALSE);       // (write blocks rather than queueing every frame)
             attrs->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
+            // (no MF_MPEG4SINK_MOOV_BEFORE_MDAT: with a URL sink writer it fails Finalize with E_ACCESSDENIED, Windows CI 12-17;
+            // the index stays at the end, which every player and site takes)
         }
         h = MFCreateSinkWriterFromURL(widen(spec.output).c_str(), nullptr, attrs, &writer_);
         release(attrs);

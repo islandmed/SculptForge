@@ -31,6 +31,7 @@ public:
             NSError* e = nil;
             writer_ = [[AVAssetWriter alloc] initWithURL:url fileType:AVFileTypeMPEG4 error:&e];
             if (!writer_) return fail(error, "Creating the MP4 writer failed: " + say(e));
+            writer_.shouldOptimizeForNetworkUse = YES; // faststart: the index first, plays while it downloads (ffmpeg's +faststart)
             const double bitrate = double(spec.width) * spec.height * spec.fps * spec.bitsPerPixel;
             NSDictionary* settings = @{
                 AVVideoCodecKey : AVVideoCodecTypeH264,

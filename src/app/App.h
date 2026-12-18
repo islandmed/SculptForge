@@ -1899,6 +1899,16 @@ private:
     // still_width, still_height, still_frame, still_frames; NaN for other names.
     double stillRenderTestValue(const std::string& name);
     std::shared_ptr<struct StillRenderUi> stillRender_;
+    // File > Export > Turntable video... and `turntable_video` (PanelTurntable.cpp, core/TurntablePlan.h): the model turned once
+    // round into an MP4, a looping GIF or PNG frames, each frame drawn offline at its exact angle. Free while closed.
+    void registerTurntableUi();
+    CommandResult startTurntable(const struct TurntableOptions& options, const std::string& path);
+    bool renderTurntableFrame(int frame, std::string& err);
+    bool turntableStep(double budgetSeconds); // a few frames (0: all); true while more remain
+    bool turntableBusy() const;
+    void drawTurntableUi();
+    double turntableTestValue(const std::string& name); // turntable_running, _window, _frame, _frames, _ok, _ms_per_frame, _bytes
+    std::shared_ptr<struct TurntableUi> turntable_;
     std::string lastExportFolder_; // where the last export went: the default folder for baked maps
     // Cached UV wireframe of the active Part for the UV view: segments in 0..1 UV space.
     std::vector<glm::vec2> uvLines_;
@@ -5031,6 +5041,12 @@ private:
     void registerTimelineUiActions(); // view.timeline, timeline.timelapse, help.benchmark
     void startTimelapse(const std::string& path, int width, int height, float seconds, int fps);
     void drawFfmpegNeeded(); // "The timelapse needs ffmpeg": the steps, Copy command, Pick ffmpeg, Check again (PanelTimeline.cpp)
+    // The same dialog for the turntable (`what`: "turntable GIF" ...): `then` runs once ffmpeg is found; Save PNG frames
+    // instead and (where the system encodes MP4) Make an MP4 instead are the ways on without it.
+    void openFfmpegNeeded(const std::string& what, std::function<void()> then, std::function<void()> framesInstead,
+                          std::function<void()> mp4Instead);
+    bool turntableFfmpegDialog() const; // the dialog is the turntable's (drawn by drawTurntableUi)
+    bool turntableFfmpegMp4Offered() const; // ... with Make an MP4 instead (a GIF where the system makes MP4s)
     Camera timelapseCamera(Timeline* t, float aspect); // the turntable's camera, fitted to the history's bounds, not the live view
     bool timelapseStep(double budgetSeconds); // renders frames for up to the budget; false when finished
     bool timelapseBusy() const; // a timelapse is rendering (a few frames each app frame)
