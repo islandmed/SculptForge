@@ -1758,5 +1758,7 @@
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "「ファイル > レンダー」からのEeveeレンダリングと、スマートフォンやタブレットの画面に収まるファイルメニュー。",
  "Morph Switch button": "モーフ切り替えボタン",
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "シルエットビュー、モーフ切り替えボタン、大きなモデルでのスムーズなオービット操作",
- "Silhouette view <1>new in {v}</1>": "シルエットビュー <1>{v} の新機能</1>"
+ "Silhouette view <1>new in {v}</1>": "シルエットビュー <1>{v} の新機能</1>",
+ "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "工場が閉まった後に目覚めるおもちゃのトナカイ：SculptForgeで制作したスカルプトのタイムラプス。",
+ "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "再生：工場が閉まった後に目覚めるおもちゃのトナカイ：SculptForgeで制作したスカルプトのタイムラプス。"
 }

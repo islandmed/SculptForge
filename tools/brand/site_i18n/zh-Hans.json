@@ -1758,5 +1758,7 @@
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "通过“文件 > 使用…渲染”进行 Eevee 渲染，文件菜单也适配了手机和平板屏幕。",
  "Morph Switch button": "变形切换按钮",
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "剪影视图、变形切换按钮，以及大型模型上流畅的轨道旋转",
- "Silhouette view <1>new in {v}</1>": "剪影视图 <1>{v} 新功能</1>"
+ "Silhouette view <1>new in {v}</1>": "剪影视图 <1>{v} 新功能</1>",
+ "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "工厂关门后苏醒的玩具驯鹿：使用 SculptForge 制作的雕刻延时视频。",
+ "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "播放：工厂关门后苏醒的玩具驯鹿：使用 SculptForge 制作的雕刻延时视频。"
 }
