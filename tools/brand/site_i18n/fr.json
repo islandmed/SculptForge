@@ -1758,5 +1758,10 @@
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "Rendus Eevee depuis Fichier > Rendre avec, et un menu Fichier adapté aux téléphones et tablettes.",
  "Morph Switch button": "Bouton de bascule de morph",
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "Vue silhouette, un bouton de bascule de morph et une orbite fluide sur les grands modèles",
- "Silhouette view <1>new in {v}</1>": "Vue silhouette <1>nouveau dans {v}</1>"
+ "Silhouette view <1>new in {v}</1>": "Vue silhouette <1>nouveau dans {v}</1>",
+ "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Un jouet en forme de renne qui se réveille après la fermeture de l'usine : le timelapse de sculpture, réalisé dans SculptForge.",
+ "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Lire : Un jouet en forme de renne qui se réveille après la fermeture de l'usine : le timelapse de sculpture, réalisé dans SculptForge.",
+ "A calmer first start, a how-to line, and steadier Smooth on dense models": "Un premier démarrage plus calme, une ligne d'aide et un Smooth plus stable sur les modèles denses",
+ "A calmer first start": "Un premier démarrage plus calme",
+ "A calmer first start <1>new in {v}</1>": "Un premier démarrage plus calme <1>nouveau dans {v}</1>"
 }

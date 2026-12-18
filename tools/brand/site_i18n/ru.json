@@ -1758,5 +1758,10 @@
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "Рендеринг в Eevee через Файл > Срендерить с помощью и меню «Файл», которое помещается на телефонах и планшетах.",
  "Morph Switch button": "Кнопка переключения морфа",
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "Режим силуэта, кнопка переключения морфа и плавное вращение камеры вокруг больших моделей",
- "Silhouette view <1>new in {v}</1>": "Режим силуэта <1>новое в {v}</1>"
+ "Silhouette view <1>new in {v}</1>": "Режим силуэта <1>новое в {v}</1>",
+ "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Игрушечный северный олень, который просыпается после закрытия фабрики: таймлапс скульптинга, созданный в SculptForge.",
+ "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Воспроизвести: Игрушечный северный олень, который просыпается после закрытия фабрики: таймлапс скульптинга, созданный в SculptForge.",
+ "A calmer first start, a how-to line, and steadier Smooth on dense models": "Более спокойный первый запуск, строка с подсказкой и более устойчивое «Сгладить» на плотных моделях",
+ "A calmer first start": "Более спокойный первый запуск",
+ "A calmer first start <1>new in {v}</1>": "Более спокойный первый запуск <1>новое в {v}</1>"
 }
