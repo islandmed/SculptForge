@@ -1,0 +1,28 @@
+# Parametric Head's expression names in German and Russian, the longest translations: the grid takes as many columns
+# as the widest name allows (PanelParamHead.cpp), so no name is wider than its button (Wink Left and Wink Right stay
+# apart), on the desktop and on an iPad in landscape.
+first_run_language os=de-DE
+run new_plane resolution=8
+action head.new
+wait_idle 30
+expect_value parts == 5
+expect_value head_presets_clipped == 0
+shot parametric-head-de
+first_run_language os=ru-RU
+wait 0.2
+expect_value head_presets_clipped == 0
+shot parametric-head-ru
+window_size 1366 1024
+touch_display 1366 1024 100
+safe_area 0 0 0 0
+action head.new
+wait_idle 30
+expect_value head_presets_clipped == 0
+shot parametric-head-ru-ipad
+first_run_language os=de-DE
+wait 0.2
+expect_value head_presets_clipped == 0
+shot parametric-head-de-ipad
+first_run_language os=fr-FR
+wait 0.2
+expect_value head_presets_clipped == 0

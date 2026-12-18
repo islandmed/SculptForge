@@ -14,6 +14,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <random>
 
@@ -22,7 +23,7 @@ namespace sf {
 namespace {
 
 constexpr const char* kHeadPath = "Tool > Parametric Head";
-constexpr int kPresetColumns = 3; // named expressions per row
+constexpr int kPresetColumns = 3; // named expressions per row at most (fewer when a translated name is wider)
 
 std::string paramList(const std::vector<float>& v) {
     std::string out;
@@ -231,10 +232,21 @@ void App::drawParamHeadContents() {
 
     tray::GroupLabel(*this, "Expression");
     // Named expressions: each sets every mouth and eye slider (fine-tune them below).
-    const float cell = (full - ImGui::GetStyle().ItemSpacing.x * float(kPresetColumns - 1)) / float(kPresetColumns);
+    // As many columns as the widest translated name allows (German and Russian get 2), so no name is cut off.
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float widest = 0.0f;
+    for (const auto& p : m->presets) widest = std::max(widest, ImGui::CalcTextSize(tr(p.name.c_str())).x);
+    widest += 2.0f * st.FramePadding.x;
+    const int columns =
+        std::clamp(int(std::floor((full + st.ItemSpacing.x) / (widest + st.ItemSpacing.x))), 1, kPresetColumns);
+    const float cell = (full - st.ItemSpacing.x * float(columns - 1)) / float(columns);
+    paramHeadPresetsClipped_ = 0;
+    paramHeadPresetsFrame_ = ImGui::GetFrameCount();
     for (size_t i = 0; i < m->presets.size(); ++i) {
         const GnmHeadModel::Preset& p = m->presets[i];
-        if (i % kPresetColumns) ImGui::SameLine();
+        if (i % size_t(columns)) ImGui::SameLine();
+        if (ImGui::CalcTextSize(tr(p.name.c_str())).x + 2.0f * st.FramePadding.x > cell + 0.5f)
+            ++paramHeadPresetsClipped_;
         char label[96];
         std::snprintf(label, sizeof label, "%s##headpreset%zu", tr(p.name.c_str()), i);
         const bool on = paramHead_.expression == p.expression;

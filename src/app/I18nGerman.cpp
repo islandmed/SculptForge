@@ -9163,7 +9163,7 @@ constexpr Entry kGerman[] = {
     {"Surprise", "Überraschung"},
     {"Disgust", "Ekel"},
     {"Snarl", "Zähnefletschen"},
-    {"Squint", "Blinzeln"},
+    {"Squint", "Augen zukneifen"},
     {"Scrunch", "Zusammenkneifen"},
     {"Wide Mouth", "Strecken"},
     {"Pucker", "Kussmund"},

@@ -1005,6 +1005,8 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "vertices") return double(m.vertexCount());
     if (name == "head_shape1") return app_.paramHead_.identity.empty() ? 0.0 : double(app_.paramHead_.identity[0]); // (Tool > Parametric Head)
     if (name == "head_feminine") return double(app_.paramHead_.feminine);
+    if (name == "head_presets_clipped") // -1: the expression grid is not on screen
+        return ImGui::GetFrameCount() - app_.paramHeadPresetsFrame_ > 2 ? -1.0 : double(app_.paramHeadPresetsClipped_);
     if (name == "head_strength") return double(app_.paramHead_.strength);
     if (name == "head_expression_moved") { // the biggest expression slider's size (a named expression sets several)
         double big = 0.0;

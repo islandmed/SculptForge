@@ -2314,6 +2314,8 @@ private:
     GnmHeadParams paramHeadApplied_;                 // what Sculpt It last divided (Shape Again)
     bool paramHeadHasApplied_ = false;
     bool paramHeadEyesLinked_ = true;                // Both eyes alike
+    int paramHeadPresetsClipped_ = 0;                // Expression names wider than their button (UI test)
+    int paramHeadPresetsFrame_ = -100;               // The frame that last drew them
     uint32_t paramHeadSeed_ = 1;                     // Random Face's next seed
     mutable std::vector<std::string> savedPosesCache_; // savedPoses(), listed again once a second at most
     mutable uint64_t savedPosesAt_ = 0;                // SDL_GetTicks() of that listing (0 = list it now)
