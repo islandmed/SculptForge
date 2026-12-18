@@ -22,6 +22,7 @@
 #include "render/GL.h"
 
 #include <IconsLucide.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -206,6 +207,8 @@ bl::ViewportLighting viewportLightingOf(const RenderSettings& s) {
 // How much the lighting box gives up so the Render window ends on the screen: what the window ran past the screen's bottom
 // last frame (long translations, a short screen), given back as room returns. The buttons below the box then stay in view.
 float gEeveeBoxShrink = 0.0f;
+// How much more the box could give up last frame (0: at its floor, or not drawn): an overrun past that moves the window up.
+float gEeveeBoxRoom = 0.0f;
 
 bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSettings& viewport) {
     bool changed = false;
@@ -217,7 +220,9 @@ bool drawLightingOptions(bl::EeveeLighting& l, const char* path, const RenderSet
 
     // The settings scroll in a box of their own, so the window stays on the screen; the buttons below the box stay in view.
     const float fullBox = std::clamp(ImGui::GetMainViewport()->Size.y * 0.30f, 180.0f, 560.0f);
-    const float boxHeight = std::max(std::min(fullBox, 4.0f * ImGui::GetFrameHeightWithSpacing()), fullBox - gEeveeBoxShrink);
+    const float boxFloor = std::min(fullBox, 4.0f * ImGui::GetFrameHeightWithSpacing());
+    const float boxHeight = std::max(boxFloor, fullBox - gEeveeBoxShrink);
+    gEeveeBoxRoom = boxHeight - boxFloor;
     ImGui::BeginChild("##eevee_scroll", ImVec2(0, boxHeight), ImGuiChildFlags_Borders);
     ImGui::SetNextItemWidth(-1);
     changed |= ui::SliderInside("##exposure", &l.exposure, -5.0f, 5.0f, "Exposure %+.1f EV");
@@ -922,6 +927,10 @@ double App::renderBridgeTestValue(const std::string& name) {
     if (name == "render_bridge_frames") return double(ui.strip.ready());
     if (name == "render_bridge_frames_done") return double(ui.bjob.framesDone());
     if (name == "render_bridge_window") return ui.open ? 1.0 : 0.0;
+    if (name == "render_bridge_above_view") { // px the window's top sits above the 3D view (over the menus or tool bar); 0 = under them
+        const ImGuiWindow* w = ImGui::FindWindowByName(tr("Render##render_bridge"));
+        return w && ui.open ? std::max(0.0, double(canvasRect().y - w->Pos.y)) : 0.0;
+    }
     if (name == "render_bridge_confirm") return ui.confirmPath.empty() ? 0.0 : 1.0;
     if (name == "render_bridge_ready") return ui.helperTrustedUi() ? 1.0 : 0.0;
     if (name == "render_bridge_renderers") return double(ui.info.renderers.size());
@@ -1080,14 +1089,16 @@ void App::drawRenderBridgeOverlay() {
     }
     if (!ui.open) return;
     ImGui::SetNextWindowSize(ImVec2(420.0f * s, 0.0f), ImGuiCond_Appearing);
-    ImGui::SetNextWindowSizeConstraints(ImVec2(380.0f * s, 0.0f), ImVec2(460.0f * s, FLT_MAX)); // (full-width rows never grow it)
+    // (full-width rows never grow it; never taller than the room under the menu and tool bars: the rest scrolls)
+    const float roomH = ImGui::GetMainViewport()->Pos.y + ImGui::GetMainViewport()->Size.y - c.y;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(380.0f * s, 0.0f), ImVec2(460.0f * s, std::max(200.0f * s, roomH)));
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w - 440.0f * s, c.y + 50.0f * s), ImGuiCond_Appearing);
     // NoSavedSettings: no position or size of this window is ever stored in imgui.ini, so a bad one can't come back at the next
-    // start. No scrolling: the window fits its content (the full-width rows never grow it), so there is nothing to scroll away;
-    // 0.16.14 let a row spill past the right edge and a stray scroll then hid the left of every row, for good.
+    // start. No sideways scrolling: the window fits its content's width (the full-width rows never grow it); 0.16.14 let a row
+    // spill past the right edge and a stray scroll then hid the left of every row, for good. Up and down it scrolls only when it
+    // is taller than the screen even after the lighting box shrank and the window moved up (a short screen, a render shown).
     if (!ImGui::Begin(tr("Render##render_bridge"), &ui.open,
-                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
-                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                      ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::End();
         return;
     }
@@ -1098,9 +1109,17 @@ void App::drawRenderBridgeOverlay() {
         const ImVec2 size = ImGui::GetWindowSize();
         float x = pos.x, y = pos.y;
         clampWindowIntoArea(x, y, size.x, size.y, vp->Pos.x, vp->Pos.y, vp->Size.x, vp->Size.y, ImGui::GetFrameHeight());
+        // The height the window wants (ImGui caps an auto-sized window at the screen and clips the rest inside it)
+        const ImGuiWindow* w = ImGui::GetCurrentWindow();
+        const float wantH = std::max(size.y, w->ContentSizeIdeal.y + w->WindowPadding.y * 2.0f + w->DecoOuterSizeY1 + w->DecoOuterSizeY2);
+        float over = y + wantH - (vp->Pos.y + vp->Size.y);  // > 0: the bottom rows are off the screen
+        // What the box can't take (at its floor, options closed, the screen made shorter with the window open) moves the window
+        // up, never above the 3D view's top (the menus, tool bar and status line stay in view): the way back and Render stay in view.
+        const float up = std::min(std::max(0.0f, over - gEeveeBoxRoom), std::max(0.0f, y - c.y));
+        if (up > 0.5f) y -= up, over -= up;
         if (x != pos.x || y != pos.y) ImGui::SetWindowPos(ImVec2(x, y));
-        const float over = y + size.y - (vp->Pos.y + vp->Size.y);  // > 0: the bottom rows are off the screen
         if (over > 0.5f || over < -1.5f) gEeveeBoxShrink = std::clamp(gEeveeBoxShrink + over + (over > 0.0f ? 1.0f : 0.0f), 0.0f, 560.0f);
+        gEeveeBoxRoom = 0.0f;  // set again if the box is drawn this frame
     }
     const bool running = ui.job.state() == rb::State::Running || ui.bjob.state() == rb::State::Running;
     const bool busy = ui.anyRunning();

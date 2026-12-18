@@ -173,3 +173,18 @@ expect_value render_bridge_window == 0
 run_fails render_bridge backend=eevee mode=still
 expect_status "policy doesn't allow the render bridge"
 run ui_policy json=""
+
+# The screen made shorter with the window open (last: the size stays; a render is shown): the settings box gives up what it can,
+# the window moves up to the 3D view's top (never over the menus, tool bar or status line) and what is still too tall scrolls:
+# nothing of this window is off the screen (3f980325: 2 rows stayed off at 1440x900 -> 1440x720).
+ui_language ja
+action file.render_with
+wait 0.3
+expect_value render_bridge_window == 1
+expect_text ACES
+window_size 1440 720
+wait 0.5
+expect_value offscreen_items@##render_bridge == 0
+expect_value hscrolled_windows == 0
+expect_value render_bridge_above_view == 0
+shot lighting_ja_short
