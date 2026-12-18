@@ -4742,6 +4742,7 @@ void App::drawUi() {
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
     drawShell();
+    drawPreview2027(); // the 2027 preview's Tool Shelf and Stroke Dock (Ui2027.cpp); nothing while it is off
     drawLibraryBrowserUi(); // thumbnails, the Library over the canvas, pickers, size / strength pop-ups
     drawQuickMenu();  // Space (Input.cpp)
     drawRadialMenu(); // radial menus (RadialMenu.cpp)
@@ -6266,6 +6267,12 @@ glm::vec2 App::axisGizmoCentre() const {
     const float r = kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_;
     // Draw > Camera > Corner gizmo > Position: the top left (as always), or the top right.
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);
+}
+
+CanvasRect App::axisGizmoRect() const {
+    const glm::vec2 c = axisGizmoCentre();
+    const float r = kAxisGizmoDisc * axisGizmoUnit();
+    return {c.x - r, c.y - r, 2.0f * r, 2.0f * r + axisGizmoLabelHeight()};
 }
 
 std::array<AxisGizmoEnd, 6> App::axisGizmoLayout() const {

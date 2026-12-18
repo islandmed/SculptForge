@@ -13,9 +13,11 @@
 
 namespace sf::looks {
 
-enum class LookId { Classic = 0, ForgeTerminal, Phosphor, Blueprint, Count };
+// Ember is the 2027 preview's look (Preferences > Experimental > 2027 preview): graphite glass panels, ember for state, steel blue for
+// the machine. It is reached through that switch (and the ui_2027 command), not the Look cards.
+enum class LookId { Classic = 0, ForgeTerminal, Phosphor, Blueprint, Ember, Count };
 
-const char* lookKey(LookId look);  // "classic", "forge", "phosphor", "blueprint" (ui.json, the ui_look command)
+const char* lookKey(LookId look);  // "classic", "forge", "phosphor", "blueprint", "ember" (ui.json, the ui_look command)
 const char* lookName(LookId look); // "Classic", "Forge Terminal", ...
 LookId lookFromKey(std::string_view key); // Classic when unknown
 
@@ -46,6 +48,8 @@ const SchemeInfo* findScheme(std::string_view key); // nullptr when unknown
 // Phosphor's two screens and Blueprint's paper.
 Palette phosphorPalette(bool amber);
 Palette blueprintPalette();
+// Ember Glass (2027 preview): graphite and ember by default, the light variant a plaster studio with a bronze accent.
+Palette emberPalette(bool light);
 
 // "#7aa2f7" or "7aa2f7" -> 0x7aa2f7.
 bool parseHex(std::string_view text, unsigned& out);

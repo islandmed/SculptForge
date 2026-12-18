@@ -1,0 +1,188 @@
+# cold
+# The 2027 preview, slice 1 (Preferences > Experimental > 2027 preview, src/app/Ui2027.cpp): off, Classic is exactly as it was; on, the Ember
+# look, a Tool Shelf (seven brush families, Mask, Library) and a Stroke Dock (Raise / Lower, Size, Intensity, Falloff + its curve, symmetry)
+# float over the 3D view. Click AND drag work, every fold has a labeled way back, nothing overlaps at 1280x720, dark and light, Normal
+# and Compact. Shots: ui-shots/preview_2027/.
+window_size 1280 720
+run new_sphere subdivisions=3
+ui_scale 100
+menu_size 0
+wait_idle 10
+expect_value preview2027 == 0
+expect_value p27_shelf_w == 0
+expect_value p27_dock_w == 0
+shot 00_classic_off
+
+# On: the shelf and the dock draw, apart from each other and inside the 3D view.
+run ui_2027 on=true light=false
+wait_idle 20
+expect_value preview2027 == 1
+expect_value p27_shelf_w > 0
+expect_value p27_dock_w > 0
+expect_value p27_clear == 1
+shot 01_dark_normal_open
+
+# A family tile: a press opens its flyout (Build: Clay, Clay Block, Standard, Layer) and picks the family's brush.
+click "##shelf2027.build"
+wait_idle 5
+expect_value p27_flyout == 0
+expect_value main_brush == 0
+shot 02_flyout_build
+# A brush in the flyout: one click picks it and closes the flyout.
+click "##shelf2027.item.1"
+wait_idle 5
+expect_value main_brush == 9
+expect_value p27_flyout == -1
+# Esc closes a flyout; so does its labeled Close button.
+click "##shelf2027.carve"
+wait_idle 5
+expect_value p27_flyout == 1
+key escape
+wait_idle 5
+expect_value p27_flyout == -1
+click "##shelf2027.carve"
+wait_idle 5
+expect_value p27_flyout == 1
+click "##shelf2027.flyout.close"
+wait_idle 5
+expect_value p27_flyout == -1
+# A press that drags onto a brush picks it (Move > the second one, Nudge).
+# (p27_item1_dx / _dy: from the Move tile to Nudge, the flyout's second row, read from the app.)
+run ui_2027 flyout=move
+wait_idle 5
+expect_value p27_item1_dx == 226
+expect_value p27_item1_dy == 43
+run ui_2027 flyout=none
+wait_idle 5
+drag_item "##shelf2027.move" 226 43 0.6
+wait_idle 5
+expect_value p27_flyout == -1
+expect_value main_brush == 13
+# Inflate has no variants: one click picks it.
+click "##shelf2027.inflate"
+wait_idle 5
+expect_value p27_flyout == -1
+expect_value main_brush == 4
+# The family keeps the brush it last had.
+click "##shelf2027.build"
+wait_idle 5
+click "##shelf2027.item.3"
+wait_idle 5
+expect_value main_brush == 12
+click "##shelf2027.smooth"
+wait_idle 5
+key escape
+wait_idle 5
+expect_value main_brush == 2
+click "##shelf2027.build"
+wait_idle 5
+key escape
+wait_idle 5
+expect_value main_brush == 12
+
+# The dock's values are the app's own: drag Size, Intensity and Falloff; the curve is a handle (drag, double-click resets).
+remember draw_size size0
+drag_item "##dock2027.size" 40 0 0.3
+expect_value draw_size != $size0
+expect_value focal_shift == 0
+drag_item "##dock2027.curve" -40 0 0.3
+wait_idle 3
+expect_value focal_shift != 0
+double_click "##dock2027.curve"
+wait_idle 3
+expect_value focal_shift == 0
+drag_item "##dock2027.curve" 30 0 0.3
+expect_value focal_shift != 0
+shot 03_curve_dragged
+double_click "##dock2027.curve"
+
+# Symmetry and Raise / Lower are the toolbar's own actions.
+action draw.lower
+wait_idle 3
+shot 04_lower
+
+# Fold both panels: each leaves a labeled pill that brings it back (click, or a drag away from the edge).
+click "##dock2027.hide"
+wait_idle 5
+expect_value p27_dock_h <= 60
+click "##shelf2027.hide"
+wait_idle 5
+expect_value p27_clear == 1
+shot 05_dark_normal_folded
+click "##dock2027.show"
+wait_idle 5
+expect_value p27_dock_w > 200
+click "##shelf2027.show"
+wait_idle 5
+expect_value p27_shelf_w > 100
+# A handle that toggles on click also follows a drag.
+drag_item "##dock2027.hide" 0 40 0.3
+wait_idle 5
+expect_value p27_dock_h <= 60
+drag_item "##dock2027.show" 0 -40 0.3
+wait_idle 5
+expect_value p27_dock_w > 200
+
+# Dynamic topology adds Detail to the dock (a second row may appear); nothing overlaps.
+action draw.dynamic
+wait_idle 10
+expect_value p27_clear == 1
+shot 06_dark_dyntopo
+action draw.dynamic
+
+# Compact (menu size 85).
+menu_size 85
+wait_idle 20
+expect_value p27_clear == 1
+shot 07_dark_compact_open
+click "##dock2027.hide"
+click "##shelf2027.hide"
+wait_idle 5
+expect_value p27_clear == 1
+shot 08_dark_compact_folded
+click "##dock2027.show"
+click "##shelf2027.show"
+wait_idle 5
+menu_size 0
+
+# Light (Daylight Atelier).
+run ui_2027 light=true
+wait_idle 20
+expect_value p27_clear == 1
+shot 09_light_normal_open
+click "##shelf2027.trim"
+wait_idle 5
+shot 10_light_flyout
+key escape
+click "##dock2027.hide"
+click "##shelf2027.hide"
+wait_idle 5
+shot 11_light_normal_folded
+click "##dock2027.show"
+click "##shelf2027.show"
+wait_idle 5
+menu_size 85
+wait_idle 20
+expect_value p27_clear == 1
+shot 12_light_compact_open
+menu_size 0
+run ui_2027 solid=true
+wait_idle 10
+shot 13_light_solid
+run ui_2027 solid=false light=false
+
+# Clean view hides both; its own way back (Esc / View > Clean view) is unchanged.
+action view.clean
+wait_idle 10
+expect_value p27_shelf_w == 0
+expect_value p27_dock_w == 0
+action view.clean
+wait_idle 10
+expect_value p27_shelf_w > 0
+
+# Off: Classic comes back as it was (the SculptForge or the Classic layout it found).
+run ui_2027 on=false
+wait_idle 20
+expect_value preview2027 == 0
+expect_value p27_shelf_w == 0
+shot 14_off_again

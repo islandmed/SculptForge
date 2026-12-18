@@ -1037,6 +1037,7 @@ void App::registerShellActions() {
     // Preferences > Interface > Look: the looks and the two layouts, also from F3 and scripts (ui_look).
     for (int i = 0; i < int(looks::LookId::Count); ++i) {
         const looks::LookId look = looks::LookId(i);
+        if (look == looks::LookId::Ember) continue; // the 2027 preview's look: Preferences > Experimental (ui_2027)
         add({std::string("ui.look.") + looks::lookKey(look), std::string("Look: ") + looks::lookName(look), ICON_LC_PALETTE,
              std::string("Switch the interface to the ") + looks::lookName(look) + " look (Preferences > Interface > Look).",
              "Preferences > Interface > Look", "", "",
@@ -1080,6 +1081,7 @@ void App::registerShellActions() {
                            const std::string key = argString(a, "look");
                            const looks::LookId id = looks::lookFromKey(key);
                            if (id == looks::LookId::Classic && key != "classic") return {false, "look must be classic, forge, phosphor or blueprint"};
+                           if (id == looks::LookId::Ember) return {false, "the Ember look belongs to the 2027 preview: use ui_2027"};
                            l.look = int(id);
                            if (id != looks::LookId::Classic) layoutKind = 1;
                        }
@@ -1120,6 +1122,31 @@ void App::registerShellActions() {
                        if (a.contains("card")) newLookCard_ = argBool(a, "card", false);
                        return {true, std::string("Look: ") + looks::lookName(looks::LookId(l.look)) +
                                          (layoutKind == 1 ? ", SculptForge layout" : ", Classic layout")};
+                   }});
+    commands_.add({"ui_2027",
+                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. Off by default; off puts "
+                   "the Classic look and layout back as they were.",
+                   {{"on", ParamSpec::Type::Bool, "Turn the preview on or off (default: unchanged).", false},
+                    {"light", ParamSpec::Type::Bool, "The light variant, Daylight Atelier.", false},
+                    {"solid", ParamSpec::Type::Bool, "Solid panels instead of tinted glass.", false},
+                    {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) the Tool Shelf.", false},
+                    {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the Stroke Dock.", false},
+                    {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       if (a.contains("light")) uiPrefs_.preview2027Light = argBool(a, "light", false);
+                       if (a.contains("solid")) uiPrefs_.preview2027Solid = argBool(a, "solid", false);
+                       if (a.contains("shelf")) uiPrefs_.preview2027Hidden = argBool(a, "shelf", true) ? (uiPrefs_.preview2027Hidden & ~1) : (uiPrefs_.preview2027Hidden | 1);
+                       if (a.contains("dock")) uiPrefs_.preview2027Hidden = argBool(a, "dock", true) ? (uiPrefs_.preview2027Hidden & ~2) : (uiPrefs_.preview2027Hidden | 2);
+                       if (a.contains("on")) setPreview2027(argBool(a, "on", false));
+                       if (a.contains("flyout")) {
+                           const std::string key = argString(a, "flyout");
+                           p27_.flyout = -1;
+                           for (int f = 0; f < ui2027::kFamilyCount; ++f)
+                               if (key == ui2027::familyKey(ui2027::Family(f)) && ui2027::familyHasVariants(ui2027::Family(f))) p27_.flyout = f;
+                           if (p27_.flyout < 0 && key != "none") return {false, "flyout must be build, carve, smooth, move, trim, detail or none"};
+                       }
+                       lookDirty_ = true;
+                       return {true, uiPrefs_.preview2027 ? std::string("2027 preview on") : std::string("2027 preview off")};
                    }});
 
     int count = 0;
@@ -2330,7 +2357,13 @@ void App::applyLook() {
     const float hoverDelay = ImGui::GetStyle().HoverDelayNormal; // Preferences > Interface (Ui.cpp)
     ImGui::GetStyle() = ImGuiStyle();
     ImGui::GetStyle().HoverDelayNormal = hoverDelay;
-    theme::applyLook(uiPrefs_.look, &message);
+    theme::LookSettings lookNow = uiPrefs_.look;
+    if (uiPrefs_.preview2027) { // the 2027 preview (Ui2027.cpp) wears the Ember look; the saved look is left as it is for when it goes off
+        lookNow.look = int(looks::LookId::Ember);
+        lookNow.emberLight = uiPrefs_.preview2027Light;
+        lookNow.custom = false;
+    }
+    theme::applyLook(lookNow, &message);
     {
         ImGuiStyle& st = ImGui::GetStyle();
         const ImGuiStyle unscaled = st;
