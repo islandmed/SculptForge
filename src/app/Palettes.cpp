@@ -305,6 +305,20 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     const char* title = tr(englishTitle); // the interface language (I18n.h); the id keeps the item's identity
     auto& open = layout_.openSubpalettes;
     bool isOpen = pinAuditOpenAll_ || std::find(open.begin(), open.end(), id) != open.end();
+    if (!showMeSection_.empty() && englishTitle && showMeSection_ == englishTitle) { // Search help's Show me: open, scroll to, flash
+        if (!isOpen) {
+            if (uiPrefs_.oneSubpalette) {
+                const std::string prefix = std::string(id).substr(0, std::string(id).find('.') + 1);
+                open.erase(std::remove_if(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }), open.end());
+            }
+            open.push_back(id);
+            isOpen = true;
+        }
+        flashSubpalette_ = id;
+        flashSubpaletteStart_ = ImGui::GetTime();
+        revealSection_ = id;
+        showMeSection_.clear();
+    }
     const float s = uiScale_;
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -833,6 +847,18 @@ void App::drawPalette_Generate() {
 
 void App::drawPalette_Help() {
     const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); // (fingers: every row a 48 dp target)
+    // Search help at the top: the same box and results as the right-click QuickMenu. Typing replaces the list below with
+    // the results; clearing it (or Back to menu) brings the menu back.
+    {
+        const HelpSearch::Drawn d = helpSearch_.draw(*this, "help", ImGui::GetContentRegionAvail().x, false);
+        if (d.done && !dropdown_.empty()) {
+            dropdown_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        if (d.active) return;
+        ImGui::Separator();
+    }
+    menuAction(*this, "help.search");
     menuAction(*this, "help.controls");
     menuAction(*this, "help.guide");
     menuAction(*this, "help.first_sculpt");

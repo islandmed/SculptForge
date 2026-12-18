@@ -16,6 +16,7 @@
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
+#include "app/HelpSearch.h"
 #include "app/Config.h"
 #include "app/Console.h"
 #include "app/I18n.h"
@@ -3829,6 +3830,8 @@ private:
     friend class Console;
     friend class PythonScripting;
     friend class CommandPalette;
+    friend class HelpSearch;
+    friend class BundledProvider;
     friend void config::drawHotkeysSection(App&);
     friend void config::drawNavigationSection(App&);
     friend void config::drawShortcutCell(App&, const Action&, float, const char*);
@@ -3982,6 +3985,11 @@ private:
     UiPrefs uiPrefs_;
     Console console_;
     CommandPalette palette_;
+    // Search help (HelpSearch.cpp): the box in the QuickMenu and the Help menu. Show me opens the palette and leaves the
+    // section's name here for subpalette() to open, scroll to and flash.
+    HelpSearch helpSearch_;
+    std::string showMeSection_;
+    void registerHelpSearchCommand();
     cmd::Catalog commandCatalog_;     // rebuilt when the actions, the language or the brushes change
     std::string commandCatalogKey_;
     cmd::CommandHistory commandHistory_;
