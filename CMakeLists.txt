@@ -273,6 +273,7 @@ add_library(sculptforge_core STATIC
   src/core/TileImage.cpp
   src/core/Wavelet.cpp
   src/core/EnvironmentMath.cpp
+  src/core/LightingPreset.cpp
   src/core/StillRender.cpp
   src/core/MeshMaps.cpp
   src/core/LayerStack.cpp
@@ -333,6 +334,7 @@ add_library(sculptforge_core STATIC
   src/core/ExitWatchdog.cpp
   src/core/Project.cpp
   src/core/Guide.cpp
+  src/core/HelpSearch.cpp
   src/core/WhatsNew.cpp
   src/core/UpdateCheck.cpp
   src/core/Featured.cpp
@@ -491,7 +493,7 @@ set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/ti
 # --- Bring-your-own-AI (brush assistant). HTTPS via WinHTTP or libcurl. ---
 add_library(sculptforge_ai STATIC src/ai/Http.cpp src/ai/HttpWorkers.cpp src/ai/AiPolicy.cpp src/ai/Providers.cpp src/ai/Consent.cpp src/ai/Secrets.cpp src/ai/Oidc.cpp src/ai/BrushAssistant.cpp src/ai/Generator3D.cpp
   src/ai/ImageTo3DService.cpp src/ai/Hyper3D.cpp src/ai/GlbFetch.cpp src/ai/ArtCraft.cpp src/ai/SpaceHealth.cpp src/ai/Tripo.cpp src/ai/GradioClient.cpp src/ai/ComfyUI.cpp src/ai/AiCommands.cpp src/ai/BrushGalleryClient.cpp src/link/Socket.cpp
-  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/TurntableOutput.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp src/ai/RenderBlender.cpp)
+  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/TurntableOutput.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp src/ai/RenderBlender.cpp src/ai/EeveeLighting.cpp)
 # Eevee in the render bridge (ai/RenderBlender.h): the script the app writes into each job folder and runs in the user's own
 # Blender, embedded so it is only ever OUR text (never read from a user folder).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedBlenderScript.cpp sf::assets
@@ -680,6 +682,19 @@ if(SCULPTFORGE_BUILD_APP)
     foundingMembers ${CMAKE_CURRENT_SOURCE_DIR}/website/founding.json) # Help > About and the membership card
   include(cmake/EmbedGuide.cmake)
   embed_guide(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGuide.cpp ${CMAKE_CURRENT_SOURCE_DIR}/docs/guide)
+  # Help search (app/HelpSearch.h): the plain-word phrases a first-time sculptor types, one file per language.
+  embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHelpSearch.cpp sf::assets
+    helpSynEn ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.en.tsv
+    helpSynEs ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.es.tsv
+    helpSynZhTW ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.zh-TW.tsv
+    helpSynZhCN ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.zh-CN.tsv
+    helpSynJa ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.ja.tsv
+    helpSynIt ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.it.tsv
+    helpSynPtBR ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.pt-BR.tsv
+    helpSynFr ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.fr.tsv
+    helpSynDe ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.de.tsv
+    helpSynRu ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.ru.tsv
+    helpSynKo ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.ko.tsv)
   if(ANDROID)
     add_library(sculptforge SHARED) # SDL's Java activity loads libmain.so and calls SDL_main
     set_target_properties(sculptforge PROPERTIES OUTPUT_NAME main)
@@ -689,6 +704,7 @@ if(SCULPTFORGE_BUILD_APP)
   target_sources(sculptforge PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFonts.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGuide.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHelpSearch.cpp
     src/app/main.cpp
     src/app/Bench.cpp
     src/app/Calibration.cpp
@@ -711,12 +727,14 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/ValueReset.cpp
     src/app/UserGlyphs.cpp
     src/app/Shell.cpp
+    src/app/Ui2027.cpp
     src/app/PanelWindows.cpp
     src/app/PanelMyPanel.cpp
     src/app/Palettes.cpp
     src/app/PanelBenches.cpp
     src/app/Theme.cpp
     src/app/CommandPalette.cpp
+    src/app/HelpSearch.cpp
     src/app/CommandBar.cpp
     src/app/Console.cpp
     src/app/Python.cpp
@@ -731,6 +749,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelMasking.cpp
     src/app/PanelCut.cpp
     src/app/PanelView.cpp
+    src/app/PanelLighting.cpp
     src/app/SplitView.cpp
     src/app/PanelSilhouette.cpp
     src/app/PanelFaceGroups.cpp
@@ -1838,6 +1857,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/poly_orbit\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_file_menu\\.sfui$") # (a phone's window, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/file_menu_desktop\\.sfui$") # (only at 1440 and 2880, below)
@@ -1851,6 +1873,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/skeleton_(pose|bind_symmetry)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_symmetry\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/help_search_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_section_jump\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -1936,6 +1959,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(shelf_chips_slim_classic_2880 shelf_chips_slim_classic --size 2880x1800)
     sculptforge_ui_test(shelf_chips_slim_states_1440 shelf_chips_slim_states --size 1440x900)
     sculptforge_ui_test(shelf_chips_slim_states_2880 shelf_chips_slim_states --size 2880x1800)
+    sculptforge_ui_test(preview_2027_wide_1440 preview_2027_wide --size 1440x900)
+    sculptforge_ui_test(preview_2027_wide_2880 preview_2027_wide --size 2880x1800)
+    sculptforge_ui_test(preview_2027_first_start_1440 preview_2027_first_start --size 1440x900)
+    sculptforge_ui_test(preview_2027_first_start_2880 preview_2027_first_start --size 2880x1800)
+    sculptforge_ui_test(preview_2027_first_start_ipad preview_2027_first_start_ipad --size 1366x1024)
+    sculptforge_ui_test(preview_2027_first_start_ipad11 preview_2027_first_start_ipad11 --size 2388x1668)
+    sculptforge_ui_test(preview_2027_first_start_ipad11_portrait preview_2027_first_start_ipad11_portrait --size 1668x2388)
+    sculptforge_ui_test(preview_2027_first_start_ipad13 preview_2027_first_start_ipad13 --size 2752x2064)
+    set_tests_properties(ui_preview_2027_first_start_1440 ui_preview_2027_first_start_2880 ui_preview_2027_first_start_ipad ui_preview_2027_first_start_ipad11 ui_preview_2027_first_start_ipad11_portrait ui_preview_2027_first_start_ipad13 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     sculptforge_ui_test(insert_preview_1440 insert_preview --size 1440x900)
     sculptforge_ui_test(insert_preview_2880 insert_preview --size 2880x1800)
     sculptforge_ui_test(insert_brush_picker_1440 insert_brush_picker --size 1440x900)
@@ -2011,6 +2043,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(quickmenu_xray_slider_2880 quickmenu_xray_slider --size 2880x1800)
     sculptforge_ui_test(quickmenu_symmetry_1440 quickmenu_symmetry --size 1440x900) # the Quick Menu's X Y Z R switches
     sculptforge_ui_test(quickmenu_symmetry_2880 quickmenu_symmetry --size 2880x1800)
+    sculptforge_ui_test(help_search_shots_1440 help_search_shots --size 1440x900) # Search help: the right-click menu and Help with results, the empty state, touch
+    sculptforge_ui_test(help_search_shots_2880 help_search_shots --size 2880x1800)
     sculptforge_ui_test(curve_edit_1440 curve_edit --size 1440x900) # standalone curves: Points, Straight / Smooth, gizmo on points
     sculptforge_ui_test(curve_edit_2880 curve_edit --size 2880x1800)
     sculptforge_ui_test(tube_curve_polish_1440 tube_curve_polish --size 1440x900) # Points turns the view, select all / grow / shrink, Thickness
@@ -2689,6 +2723,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Polygon mode greys out the symmetry toggles and says why (tests/ui/poly_symmetry_hint.sfui).
     sculptforge_ui_test(poly_symmetry_hint_1440 poly_symmetry_hint --size 1440x900)
     sculptforge_ui_test(poly_symmetry_hint_2880 poly_symmetry_hint --size 2880x1800)
+    # Polygon mode orbits from empty space like sculpt mode; Shift / Ctrl / Box select / Lock camera box (tests/ui/poly_orbit.sfui).
+    sculptforge_ui_test(poly_orbit_1440 poly_orbit --size 1440x900)
+    sculptforge_ui_test(poly_orbit_2880 poly_orbit --size 2880x1800)
     # Extrude in Polygon mode (tests/ui/polygon_extrude.sfui): faces as a region, individual, undo, then open border edges.
     sculptforge_ui_test(polygon_extrude_1440 polygon_extrude --size 1440x900)
     sculptforge_ui_test(polygon_extrude_2880 polygon_extrude --size 2880x1800)

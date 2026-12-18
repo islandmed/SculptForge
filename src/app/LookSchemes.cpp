@@ -15,8 +15,8 @@ namespace sf::looks {
 
 namespace {
 
-constexpr const char* kLookKeys[] = {"classic", "forge", "phosphor", "blueprint"};
-constexpr const char* kLookNames[] = {"Classic", "Forge Terminal", "Phosphor", "Blueprint"};
+constexpr const char* kLookKeys[] = {"classic", "forge", "phosphor", "blueprint", "ember"};
+constexpr const char* kLookNames[] = {"Classic", "Forge Terminal", "Phosphor", "Blueprint", "Ember"};
 
 // crust, mantle, base, surface0, surface1, surface2, overlay, subtext, text, bright, accent, accent2, red, green,
 // yellow. Values from each scheme's published palette; crust and mantle are darkened from its background where the
@@ -148,6 +148,17 @@ Palette blueprintPalette() {
     // Cyanotype paper: deep Prussian blue, white and cyan line work.
     return {0x061833, 0x0a2142, 0x0c2750, 0x113463, 0x17427a, 0x2a5d9a, 0x6b93c4, 0xa9c4e6, 0xdbe8fa, 0xffffff,
             0x6fe3ff, 0xffffff, 0xff7a85, 0x7dffc4, 0xffe27a, false};
+}
+
+Palette emberPalette(bool light) {
+    // Ember Glass: graphite black (#06070A) under panels a step lighter, ember (#FF6B1F) marks state only (the current tool, the
+    // active stage, sliders), steel blue (#6CB8FF) marks the machine (AI, focus). Text is 4.5:1 or better on every panel step.
+    if (!light)
+        return {0x06070a, 0x0b0d12, 0x11141a, 0x1a1e26, 0x252a35, 0x353c4a, 0x7c8494, 0xa9b1c0, 0xe4e8f0, 0xffffff,
+                0xff6b1f, 0x6cb8ff, 0xff6a6a, 0x6fd08c, 0xffb347, false};
+    // Daylight Atelier, Ember's light variant: plaster panels, a bronze accent that holds 4.5:1 on them.
+    return {0xd9d3c8, 0xe6e1d7, 0xf3f0ea, 0xe4dfd5, 0xd6d0c4, 0xbfb8a9, 0x7a7366, 0x4f4a41, 0x24211c, 0x000000,
+            0xa8480f, 0x1f6fb8, 0xc23b3b, 0x2e7d4f, 0x8f5a00, true};
 }
 
 bool parseHex(std::string_view text, unsigned& out) {
