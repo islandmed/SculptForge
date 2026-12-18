@@ -3874,6 +3874,7 @@ private:
     bool viewBackgroundLight() const;                   // the 3D view's background is light (the gizmo's disc darkens)
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
+    bool phoneSizedWindow() const; // the shorter side is under 600 logical px
     bool viewFigureOn() const; // the figure is shown (not off, and not on a phone-sized window)
     void drawViewFigure();
     // The figure's shape (core/ViewFigure.h): the head, the skull or the user's model, built when first drawn. The model

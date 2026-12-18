@@ -4811,7 +4811,7 @@ void App::drawUi() {
     if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
     if (viewFigureOn() && !cleanView_) drawViewFigure();
-    else if (!cleanView_ && !shell_.narrow) drawViewFigureShowButton();
+    else if (!cleanView_) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
@@ -6294,8 +6294,14 @@ bool App::viewBackgroundLight() const {
 
 float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit(); }
 
-// On, and room for it: a phone-sized window (the narrow shell) has none, so the choice is kept but nothing is drawn there.
-bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !shell_.narrow; }
+// A phone-sized window: its shorter side is under 600 logical px (an iPad of any size is over it, and so is a desktop window).
+bool App::phoneSizedWindow() const {
+    const ImVec2 d = ImGui::GetIO().DisplaySize;
+    return std::min(d.x, d.y) / std::max(uiScale_, 0.01f) < 600.0f;
+}
+
+// On, and room for it: a phone-sized window has none, so the choice is kept but nothing is drawn there.
+bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !phoneSizedWindow(); }
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
@@ -6517,6 +6523,7 @@ void App::drawViewFigureShowButton() {
     // After Hide View Figure: a small labelled button where the figure was, for a few seconds. The way back is also
     // Draw > Camera > View Figure and F3 "Show View Figure".
     if (figHiddenAt_ < 0.0 || uiPrefs_.showViewFigure || ImGui::GetTime() - figHiddenAt_ > 15.0) return;
+    if (phoneSizedWindow()) return; // (a phone-sized window has no figure)
     const glm::vec2 c = viewFigureCentre();
     ImGui::SetNextWindowPos(ImVec2(c.x, c.y), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
