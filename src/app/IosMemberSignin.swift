@@ -10,7 +10,7 @@
 // - The device key is EC P-256, signing only: in the Secure Enclave when the device has one (every iPad that runs iPadOS 16), else a
 //   software key in the Keychain (the simulator). Each request is signed with it (proof of possession); its public half goes along.
 // - Requests: POST https://<host>/v1/token {code, install_hash, app_version, device_key, device_name, ts, sig}, and
-//   /v1/devices/remove (the same + remove) when the membership has its 3 devices and the member signs one out. One fixed host, https
+//   /v1/devices/remove (the same + remove) when the membership has its devices (2) and the member signs one out. One fixed host, https
 //   only (App Transport Security, nothing is excepted), no redirect is ever followed (the code could travel with it), no cookies,
 //   no cache, 10 s timeouts, at most 4 KB read back. The install id itself never leaves the device, only its hash.
 // - This file never decides who is a member: it hands the answer's body to the app, which checks the signature (core/MemberToken.h).
@@ -357,7 +357,7 @@ public func sf_signin_forget() {
     }
 }
 
-// The membership has its 3 devices: sign out the one with this id, then ask again with the pending code.
+// The membership has all its devices: sign out the one with this id, then ask again with the pending code.
 @_cdecl("sf_signin_remove_device")
 public func sf_signin_remove_device(_ text: UnsafePointer<CChar>?) {
     guard let text = text, let id = Optional(String(cString: text)), isHex(id, 12) else { return }
