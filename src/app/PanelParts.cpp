@@ -420,7 +420,21 @@ void App::drawPartsContents() {
                 const ImGuiSelectableFlags rowFlags = ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap |
                                                       ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_NoAutoClosePopups;
                 const bool marked = partIsMarked(s.id);
-                const bool rowPressed = ImGui::Selectable(s.name.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
+                // A name that doesn't fit its column ends in "..." (not clipped through a letter).
+                std::string shownName = s.name;
+                {
+                    const float room = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Max.x - ImGui::GetCursorScreenPos().x -
+                                       cellPad.x - 2.0f * scale;
+                    if (ImGui::CalcTextSize(shownName.c_str()).x > room) {
+                        while (!shownName.empty() && ImGui::CalcTextSize((shownName + "...").c_str()).x > room) {
+                            size_t cut = shownName.size() - 1; // (back to the start of the last UTF-8 character)
+                            while (cut > 0 && (static_cast<unsigned char>(shownName[cut]) & 0xC0) == 0x80) --cut;
+                            shownName.erase(cut);
+                        }
+                        shownName += "...";
+                    }
+                }
+                const bool rowPressed = ImGui::Selectable(shownName.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
                 if (rowPressed && (keyMods() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !isActive) { // Ctrl+click ticks a Part to be copied with the active one
                     if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
                     else partMarked_.push_back(s.id);
@@ -544,7 +558,7 @@ void App::drawPartsContents() {
                     const ImVec2 b1(t1.x + 1.0f * scale, t1.y + 1.0f * scale), b0(b1.x - bs.x - 6.0f * scale, b1.y - bs.y - 2.0f * scale);
                     dl->AddRectFilled(b0, b1, IM_COL32(18, 18, 20, 225), theme::rounding(3.0f * scale));
                     dl->AddText(ImGui::GetFont(), fs, ImVec2(b0.x + 3.0f * scale, b0.y + 1.0f * scale),
-                                ImGui::ColorConvertFloat4ToU32(isActive ? theme::accent : style.Colors[ImGuiCol_Text]), badge.c_str());
+                                isActive ? ImGui::ColorConvertFloat4ToU32(theme::accent) : IM_COL32(226, 226, 232, 255), badge.c_str()); // (light on the dark chip in every theme)
                 }
             }
             ImGui::TableSetColumnIndex(1);
