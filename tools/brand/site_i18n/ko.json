@@ -1758,5 +1758,7 @@
  "Eevee renders from File > Render with, and a File menu that fits phones and tablets.": "파일 > 다음으로 렌더에서 Eevee 렌더링, 그리고 스마트폰과 태블릿 화면에 맞는 파일 메뉴.",
  "Morph Switch button": "모프 전환 버튼",
  "Silhouette view, a Morph Switch button, and smooth orbiting on big models": "실루엣 뷰, 모프 전환 버튼, 큰 모델에서의 부드러운 오빗 회전",
- "Silhouette view <1>new in {v}</1>": "실루엣 뷰 <1>{v}의 새로운 기능</1>"
+ "Silhouette view <1>new in {v}</1>": "실루엣 뷰 <1>{v}의 새로운 기능</1>",
+ "A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "공장이 문을 닫은 후 깨어나는 장난감 순록: SculptForge에서 만든 스컬프팅 타임랩스.",
+ "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "재생: 공장이 문을 닫은 후 깨어나는 장난감 순록: SculptForge에서 만든 스컬프팅 타임랩스."
 }
