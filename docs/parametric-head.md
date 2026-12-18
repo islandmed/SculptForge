@@ -72,8 +72,9 @@ License 2.0, section 4(b)).
 ## Licence
 
 Apache License 2.0 (code and weights), compatible with SculptForge's GPL-3.0-or-later. The licence file as fetched
-is third_party/gnm/LICENSE (its MIT notice covers the tongue animation meshes, which are not used); the repository
-has no NOTICE file. The credit line, used in THIRD_PARTY_NOTICES.md, the About box and the guide, is exactly:
+is third_party/gnm/LICENSE; the repository has no NOTICE file. Its MIT notice covers GNM's tongue animation meshes
+(adapted from work by Salvador Medina); SculptForge ships the tongue, so that notice is reproduced in
+THIRD_PARTY_NOTICES.md under GNM Head. The credit line, used in THIRD_PARTY_NOTICES.md, the About box and the guide, is exactly:
 "GNM Head by Google, Apache-2.0". No other Google names or marks appear in the app.
 
 ## Rebuilding

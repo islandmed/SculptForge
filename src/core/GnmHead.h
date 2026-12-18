@@ -94,7 +94,12 @@ struct GnmHeadParams {
     // Ancestry mix: a weight 0..1 per GnmHeadModel::ancestry group, normalised (only the proportions count; empty or
     // all 0 = an even mix, the average head).
     std::vector<float> ancestry;
+    // Strength (character): how far the face is from the average head, as a multiple of all the above (1 = as set,
+    // 0 = the average head, up to 3 = a caricature). Expression is not scaled.
+    float strength = 1.0f;
 };
+inline constexpr float kGnmStrengthLimit = 3.0f;
+inline constexpr float kGnmRandomStrength = 1.5f; // Random Face's strength: visibly different people
 inline constexpr float kGnmFeminineLimit = 2.0f;
 // The named expressions the baker writes, in order (GnmHeadModel::presets; a test checks they agree). Kept here so
 // the commands' help needs no model loaded.
@@ -107,7 +112,8 @@ inline constexpr float kGnmAncestryDefault = 0.5f; // each slider's start (an ev
 // Every vertex of the model at `params` (centimetres, the model's vertex order: Part after Part).
 void evaluateGnmHead(const GnmHeadModel& model, const GnmHeadParams& params, std::vector<glm::vec3>& out);
 // A random face: one of the model's pre-decoded random faces (varied in the masculine-feminine weight and the rest),
-// each shape parameter kept inside +-kGnmRandomLimit; no expression. The same seed gives the same face.
+// each shape parameter kept inside +-kGnmRandomLimit, at strength kGnmRandomStrength; no expression. The same seed
+// gives the same face.
 GnmHeadParams randomGnmHeadParams(const GnmHeadModel& model, uint32_t seed);
 // The ancestry mix the sliders give: weights summing to 1, one per GnmHeadModel::ancestry group (an even mix when the
 // sliders are empty or all 0).

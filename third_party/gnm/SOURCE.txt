@@ -10,8 +10,9 @@ Sampler:    gnm/shape semantic sampler decoders (same repository, Apache License
 Fetched:    2026-12-18
 NOTICE:     none: upstream google/GNM has no NOTICE file (checked 2026-12-18: https://raw.githubusercontent.com/google/GNM/main/NOTICE
             answers 404 and the repository root lists none), so Apache License 2.0 section 4(d) asks for nothing more.
-LICENSE:    the repository's LICENSE file as fetched that day (Apache License 2.0, then an MIT notice for the tongue
-            animation meshes, which SculptForge does not use).
+LICENSE:    the repository's LICENSE file as fetched that day (Apache License 2.0, then an MIT notice: the tongue
+            animation meshes were adapted from work by Salvador Medina, Copyright (c) 2022, MIT License). SculptForge
+            ships the tongue, so that MIT notice is reproduced in THIRD_PARTY_NOTICES.md under GNM Head.
 
 What SculptForge made from it: assets/gnm/gnm-head.bin.z, by tools/gnm/bake_gnm_head.py (deterministic).
 Changes (Apache License 2.0, section 4(b)):

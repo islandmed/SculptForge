@@ -286,6 +286,26 @@ TEST(gnm_head_named_sliders) {
         CHECK(d > 0.05f);
         CHECK(same < 1e-4f);
     }
+    // Strength scales the whole identity offset: 0 is the average head, 2 doubles the change.
+    {
+        GnmHeadParams q;
+        q.identity = {1.0f, -0.5f, 0.5f};
+        q.feminine = 1.0f;
+        q.ancestry = {1.0f, 0.0f, 0.0f, 0.0f};
+        std::vector<glm::vec3> one, two, none;
+        evaluateGnmHead(model, q, one);
+        q.strength = 2.0f;
+        evaluateGnmHead(model, q, two);
+        q.strength = 0.0f;
+        evaluateGnmHead(model, q, none);
+        float off = 0.0f, zero = 0.0f;
+        for (size_t v = 0; v < base.size(); ++v) {
+            off = std::max(off, glm::length((two[v] - base[v]) - 2.0f * (one[v] - base[v])));
+            zero = std::max(zero, glm::length(none[v] - base[v]));
+        }
+        CHECK(off < 0.01f && zero < 1e-4f);
+        CHECK(randomGnmHeadParams(model, 3).strength == kGnmRandomStrength);
+    }
     CHECK(model.faces.size() >= 100);
     for (const auto& f : model.faces) {
         float sum = 0.0f;

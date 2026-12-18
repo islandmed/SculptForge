@@ -69,6 +69,7 @@ void App::registerParamHeadUiActions() {
             paramHead_.identity = r.identity;
             paramHead_.feminine = r.feminine;
             paramHead_.ancestry = r.ancestry;
+            paramHead_.strength = r.strength;
             setGnmHeadShape(doc_, paramHead_);
         },
         [this] { return isGnmHeadScene(doc_); },
@@ -80,10 +81,12 @@ void App::registerParamHeadUiActions() {
             std::fill(paramHead_.identity.begin(), paramHead_.identity.end(), 0.0f);
             paramHead_.feminine = 0.0f;
             paramHead_.ancestry.assign(kGnmAncestryNames.size(), kGnmAncestryDefault);
+            paramHead_.strength = 1.0f;
             setGnmHeadShape(doc_, paramHead_);
         },
         [this] { return isGnmHeadScene(doc_); },
-        "Ancestry back to an even mix, Masculine - Feminine and every face-shape slider back to 0: the average head.",
+        "Ancestry back to an even mix, Strength to 1, Masculine - Feminine and every face-shape slider back to 0: the "
+        "average head.",
         "");
     add("head.reset_expression", "Reset Expression", ICON_LC_ROTATE_CCW,
         [this] {
@@ -99,6 +102,7 @@ void App::registerParamHeadUiActions() {
                                                {"expression", paramList(paramHead_.expression)},
                                                {"feminine", double(paramHead_.feminine)},
                                                {"ancestry", paramList(paramHead_.ancestry)},
+                                               {"strength", double(paramHead_.strength)},
                                                {"levels", 2.0}});
         },
         [this] { return isGnmHeadScene(doc_); },
@@ -127,7 +131,8 @@ void App::newParamHeadUi(const GnmHeadParams& params) {
                {{"shape", paramList(paramHead_.identity)},
                 {"expression", paramList(paramHead_.expression)},
                 {"feminine", double(paramHead_.feminine)},
-                {"ancestry", paramList(paramHead_.ancestry)}});
+                {"ancestry", paramList(paramHead_.ancestry)},
+                {"strength", double(paramHead_.strength)}});
     auto& open = layout_.openSubpalettes; // show the sliders
     if (std::find(open.begin(), open.end(), "tool.param_head") == open.end()) open.push_back("tool.param_head");
     revealSection_ = "tool.param_head";
@@ -147,8 +152,7 @@ void App::drawParamHeadContents() {
     paramHead_.expression.resize(m->expression.size(), 0.0f);
     paramHead_.ancestry.resize(kGnmAncestryNames.size(), kGnmAncestryDefault);
     bool changed = false;
-    // A slider that shows its name and value inside; double-click (or right-click > Reset to default) puts it back to
-    // its default.
+    // A slider that shows its name and value inside; double-click puts it back to its default.
     auto sliderText = [&](float& v, const char* id, const char* fmt, float lo, float hi, float def = 0.0f) {
         ImGui::SetNextItemWidth(-1);
         ui::DefaultNext(double(def));
@@ -197,6 +201,16 @@ void App::drawParamHeadContents() {
         std::snprintf(fmt, sizeof fmt, "%s: %%.2f", tr(kGnmAncestryNames[g]));
         std::snprintf(id, sizeof id, "##headancestry%zu", g);
         sliderText(paramHead_.ancestry[g], id, fmt, 0.0f, 1.0f, kGnmAncestryDefault);
+    }
+    {
+        char fmt[96];
+        std::snprintf(fmt, sizeof fmt, "%s: %%.2fx", tr("Strength"));
+        sliderText(paramHead_.strength, "##headstrength", fmt, 0.0f, kGnmStrengthLimit, 1.0f);
+        ui::HelpText("Strength", nullptr,
+                     "Character: how far the face is from the average head, as a multiple of everything above and the "
+                     "face shapes (1 is as set, 0 the average head, up to 3 a caricature). Random Face sets 1.5 so "
+                     "random people look clearly different. Double-click to put it back to 1.",
+                     kHeadPath);
     }
     ui::ActionButton(*this, "head.random", ImVec2(half, 0));
     ImGui::SameLine();

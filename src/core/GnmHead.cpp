@@ -258,6 +258,9 @@ void evaluateGnmHead(const GnmHeadModel& model, const GnmHeadParams& params, std
     for (size_t g = 0; g < model.ancestry.size(); ++g)
         for (size_t i = 0; i < identity.size() && i < model.ancestry[g].offset.size(); ++i)
             identity[i] += mix[g] * model.ancestry[g].offset[i];
+    const float strength =
+        std::isfinite(params.strength) ? std::clamp(params.strength, 0.0f, kGnmStrengthLimit) : 1.0f;
+    for (float& x : identity) x *= strength;
     addComponents(out, model.identity, identity, false);
     addComponents(out, model.expression, params.expression);
 }
@@ -271,6 +274,7 @@ GnmHeadParams randomGnmHeadParams(const GnmHeadModel& model, uint32_t seed) {
     for (size_t i = 0; i < p.identity.size() && i < f.identity.size(); ++i)
         p.identity[i] = std::clamp(f.identity[i], -kGnmRandomLimit, kGnmRandomLimit);
     p.feminine = std::clamp(f.feminine, -kGnmFeminineLimit, kGnmFeminineLimit);
+    p.strength = kGnmRandomStrength;
     // The face's mix as slider values: the largest weight at 1, the rest in proportion.
     float big = 0.0f;
     for (float w : f.ancestry) big = std::max(big, w);
@@ -388,6 +392,7 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
             return false;
         }
         p.feminine = float(argNumber(a, "feminine", 0.0));
+        p.strength = float(argNumber(a, "strength", 1.0));
         if (!parseGnmParamList(argString(a, "ancestry"), p.ancestry) || p.ancestry.size() > kGnmAncestryNames.size()) {
             error = "ancestry is up to 4 weights, 0..1 each (African, Asian, European, Middle Eastern)";
             return false;
@@ -416,6 +421,9 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
     const std::string ancestryHelp = "Ancestry mix: 4 weights 0..1 for African, Asian, European, Middle Eastern (the "
                                      "four groups the head model was trained with), normalised; left out = an even "
                                      "mix. Missing weights are 0.";
+    const std::string strengthHelp = "Strength (character): how far the face is from the average head, as a multiple "
+                                     "of shape, feminine and ancestry (1 = as given, 0 = the average head, up to 3 = "
+                                     "a caricature).";
     const std::string feminineHelp = "Masculine (-1, the average masculine face) to feminine (1, the average feminine "
                                      "one), added to the face shape; 0 = neither; out to -2..2 exaggerates it.";
     registry.add({"new_parametric_head",
@@ -427,8 +435,9 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                    {"expression", T::String, exprHelp, false},
                    {"feminine", T::Number, feminineHelp, false},
                    {"ancestry", T::String, ancestryHelp, false},
+                   {"strength", T::Number, strengthHelp, false},
                    {"preset", T::String, presetHelp, false},
-                   {"seed", T::Number, "A random face from this seed (overrides shape, feminine and ancestry).", false},
+                   {"seed", T::Number, "A random face from this seed (overrides shape, feminine and ancestry; strength too unless given).", false},
                    {"levels", T::Number, "Subdivision levels to add (0-4; default 0: reshapeable).", false}},
                   [readParams](Document& doc, const Args& a) -> CommandResult {
                       GnmHeadParams p;
@@ -441,6 +450,7 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                           p.identity = r.identity;
                           p.feminine = r.feminine;
                           p.ancestry = r.ancestry;
+                          if (!a.count("strength")) p.strength = r.strength;
                       }
                       if (!newGnmHead(doc, p, int(argNumber(a, "levels", 0)), error)) return {false, error};
                       size_t vertices = 0;
@@ -456,6 +466,7 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                    {"expression", T::String, exprHelp, false},
                    {"feminine", T::Number, feminineHelp, false},
                    {"ancestry", T::String, ancestryHelp, false},
+                   {"strength", T::Number, strengthHelp, false},
                    {"preset", T::String, presetHelp, false}},
                   [readParams](Document& doc, const Args& a) -> CommandResult {
                       GnmHeadParams p;

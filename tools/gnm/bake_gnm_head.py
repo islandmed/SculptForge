@@ -162,6 +162,27 @@ def add_caps(m):
         last = ring_ids[-1]
         for j in range(0, n, 2):
             quads_here.append([centre, last[j], last[j + 1], last[(j + 2) % n]])
+        # A smooth membrane, not a cone: each cap vertex the average of its neighbours (a harmonic fill of the loop;
+        # still a fixed blend of the loop's vertices, so it follows the sliders), which keeps a curved bust cut from
+        # folding along the cap's middle.
+        first_row = len(rows) - (len(CAP_RINGS) * n + 1)
+        cap = list(range(base + first_row, base + len(rows)))
+        local = {v: i for i, v in enumerate(cap)}
+        lap = np.zeros((len(cap), len(cap)))
+        rhs = np.zeros((len(cap), base))
+        for q in quads_here:
+            for k in range(4):
+                a, b = q[k], q[(k + 1) % 4]
+                for x, y in ((a, b), (b, a)):
+                    if x in local:
+                        lap[local[x], local[x]] += 1.0
+                        if y in local:
+                            lap[local[x], local[y]] -= 1.0
+                        else:
+                            rhs[local[x], y] += 1.0
+        solved = np.linalg.solve(lap, rhs)
+        for i in range(len(cap)):
+            rows[first_row + i] = solved[i]
         # Wound like the rest: counter-clockwise seen from outside, which is away from the Part's middle.
         tt = np.vstack([t, np.array(rows) @ t]) if rows else t
         q0 = quads_here[0]
@@ -363,15 +384,27 @@ def colours(m, order, t):
     g = lambda n: (m["vertex_groups"][names.index(n)] > 0.5)[order]
     col = np.tile(np.array(SKIN, np.uint8), (len(order), 1))
     col[g("mouth_sock")] = MOUTH
-    eyes = g("eyes")
-    col[eyes] = SCLERA
-    col[g("irises")] = IRIS
-    col[g("pupils")] = PUPIL
-    # The cornea is a clear shell over the iris: it takes the colour of the eye surface right under it.
-    cornea = np.flatnonzero(g("eye_exteriors"))
-    inner = np.flatnonzero(g("eye_interiors"))
-    for v in cornea:
-        col[v] = col[inner[np.argmin(np.sum((t[inner] - t[v]) ** 2, axis=1))]]
+    # The eyes by the angle from each eye's axis (its centre to the pupil's), not by the model's pupil and iris
+    # vertices: round edges, softened over a band, instead of the vertex grid's square ones. The cornea (the clear
+    # outer shell) takes the colour of the eye right under it the same way.
+    for eye in ("left_eye", "right_eye"):
+        idx = np.flatnonzero(g(eye))
+        centre = t[idx].mean(0)
+        def angle(sel):
+            d = t[sel] - centre
+            return np.arccos(np.clip(d @ axis / np.linalg.norm(d, axis=1), -1.0, 1.0))
+        pupil = np.flatnonzero(g(eye) & g("pupils"))
+        axis = t[pupil].mean(0) - centre
+        axis /= np.linalg.norm(axis)
+        pupil_edge = np.percentile(angle(pupil), 75)
+        iris_edge = np.percentile(angle(np.flatnonzero(g(eye) & g("irises"))), 90)
+        a = angle(idx)
+        smooth = lambda x, lo, hi: np.clip((x - lo) / (hi - lo), 0.0, 1.0)
+        to_iris = smooth(a, pupil_edge * 0.85, pupil_edge * 1.1)[:, None]
+        to_sclera = smooth(a, iris_edge * 0.93, iris_edge * 1.05)[:, None]
+        c = np.array(PUPIL) * (1 - to_iris) + np.array(IRIS) * to_iris
+        c = c * (1 - to_sclera) + np.array(SCLERA) * to_sclera
+        col[idx] = np.round(c).astype(np.uint8)
     col[g("upper_teeth_and_gums") | g("lower_teeth_and_gums")] = GUMS
     col[g("teeth")] = TEETH
     col[g("tongue")] = TONGUE

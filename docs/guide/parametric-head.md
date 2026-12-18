@@ -1,7 +1,7 @@
 # Parametric Head
 
 > **In short:**
-> - A realistic human head you shape before you sculpt: Masculine - Feminine, an Ancestry mix, named expressions
+> - A realistic human head you shape before you sculpt: Masculine - Feminine, an Ancestry mix, Strength, named expressions
 >   (Smile, Frown, Wink...), and fine sliders for the face, mouth and eyes.
 > - **Random Face** for a new person, **Reset** to go back, double-click a slider to put it back.
 > - **Sculpt It** divides it twice, ready for brushes. **Shape Again** goes back to the sliders.
@@ -31,8 +31,11 @@ It replaces the scene (you are asked to save first), and **Tool > Parametric Hea
   groups the head model (Google's GNM) was trained with. Each slider is a weight and only the proportions count: all
   four equal (the start) is an even mix, one at 1 and the rest at 0 is that group's average face, and mixing them
   gives in-between faces. The differences are subtle, as between real people; the shape sliders refine from there.
-- **Random Face** picks a new, natural face (a random Masculine - Feminine, Ancestry mix and shape; never an extreme
-  one); click again for another. **Reset Face** goes back to the average head.
+- **Strength**: how far the face is from the average head, as a multiple of everything above and the face shapes:
+  1 is as set, 0 the average head, up to 3 a caricature. The model's differences between people are subtle, so
+  turning this up makes a face's character read at a glance.
+- **Random Face** picks a new, natural face (a random Masculine - Feminine, Ancestry mix and shape at Strength 1.5, so
+  random people look clearly different); click again for another. **Reset Face** goes back to the average head.
 - **More face shapes**: 40 sliders, each one way real heads differ. The first ones change the most (overall size,
   the proportions of the skull, jaw and face); later ones change finer features. They run from -2 to 2 (two
   standard deviations: still a real-looking person at either end).
@@ -63,7 +66,7 @@ shapes for animation, use [Facial shapes](facial-shapes.md) on the finished scul
 
 ## For scripts and AI
 
-`new_parametric_head` (`shape`, `expression`: lists of numbers; `feminine`; `ancestry`: 4 weights; `preset`: a
+`new_parametric_head` (`shape`, `expression`: lists of numbers; `feminine`; `ancestry`: 4 weights; `strength`; `preset`: a
 named expression; `seed`: a random face; `levels`) and `parametric_head_shape` (reshape the unsculpted head) are
 commands like any other ([Scripting](scripting.md)).
 

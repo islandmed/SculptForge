@@ -20,6 +20,8 @@ shot parametric-head-random
 drag_item "##headfeminine" 80 0
 expect_value head_feminine > 0.2
 drag_item "##headancestry0" 60 0
+drag_item "##headstrength" 60 0
+expect_value head_strength > 1.6
 click "Smile##headpreset0"
 wait 0.2
 expect_value head_expression_moved > 0.3
