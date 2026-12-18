@@ -10,10 +10,47 @@ three versions in full, then the older ones in groups. Every detail is in the
 ```features
 date: unreleased
 tagline: Render options for Blender, Polygon mode that turns and mirrors, and search in Help
+highlight: Turntable video and GIF export
 title: Polygon mode turns like sculpting
 line: Drag on empty space to turn the view; Extrude, Inset and the gizmo now follow symmetry.
 action: guide:polygon-mode.md
 ```
+
+- **Eevee lighting options**: the Render window's new **Lighting options** set Eevee's own exposure, view transform,
+  world (flat colour or a Sky, Sunset, Overcast or Softboxes environment with rotation) and a list of lights (angle,
+  height, distance, power, size, colour, on/off), kept in the project. *Requested by a member*
+- **Use viewport lighting** and a **Studio clay** look for Eevee renders: File > Render with... > Eevee > Lighting
+  options > **Use viewport lighting** copies the viewport's lighting into the render's options: its lights (direction,
+  colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere,
+  so the still comes out as bright and lit from the same side as the viewport. **Studio clay** is a new Look: the
+  viewport's soft studio light with a soft key and a blue rim for a plasticine clay look. *Requested by a member*
+- **Transform gizmo**: a thin outer ring in All mode scales the model evenly (drag out to grow, in to shrink), and
+  **Sculpt > Draw & Tablet > Camera > Transform gizmo** (also **Look** in the Gizmo panel) sets Handle size, Line
+  weight, Opacity and **Fade while dragging**, so the model shows through the gizmo while you drag.
+- **Search help**: type what you want in your own words ("make it smoother", "lost my model") at the top of the
+  right-click menu or **Help**, and get the control, its key and the guide section, with **Show me** and **Do it**.
+- **Lighting presets**: **Material > Viewport Shading > Lighting presets** applies a whole lit look in one pick,
+  starting with **Studio clay**. Save your own, share them as a small file.
+- **Export timelapse** on Windows and macOS needs nothing installed: the video is made by the system's own encoder
+  (MP4, H.264). Linux uses ffmpeg as before.
+- **Polygon mode follows symmetry (first slice)**: with X, Y, Z or Local on, **Extrude, Inset, Bevel, Delete and
+  Flip** and **gizmo moves, turns and scales of the selection** also act on the selection's mirror image, as one undo
+  step, and the mirrored selection is drawn dimmer. The symmetry toggles are no longer greyed in Polygon mode. Radial
+  mirrors the five operations but not gizmo moves yet; Edge loop, Span, Dissolve, Merge and Collapse do not mirror yet
+  (they say so in the status line).
+- **Polygon mode**: dragging on empty space now turns the view exactly as in sculpt mode (same speed and pivot, Lock
+  camera respected), and a click there still deselects. Box-select from empty space with Shift or Ctrl held, with Lock
+  camera on, or with the new **Box select from empty space** checkbox in Tool > Polygon.
+- **Turntable video and GIF**: **File > Export > Turntable video...** turns your model once round into an MP4 or a
+  looping GIF (or PNG frames for an editor), smooth and loop-ready.
+- **2027 preview** (Edit > Preferences > Experimental): the first piece of the 2027 interface, off by default. The
+  Ember look, a Tool Shelf with the brushes in seven families, and a Stroke Dock with Size, Intensity and a Falloff
+  curve you can drag.
+- **Open links in What's New**: a What's New line about a control now ends with a small link such as **Open Silhouette
+  view**, which opens the panel that holds it and outlines it. <!--open:view.silhouette-->
+- **Export timelapse** without ffmpeg now shows the steps for your computer: the install command with **Copy
+  command**, **Pick ffmpeg** for a copy you already have (no settings or variables), and **Check again**, which starts
+  the export.
 
 ## Version 0.16.16
 
