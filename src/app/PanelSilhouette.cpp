@@ -134,11 +134,11 @@ void App::drawSilhouette() {
                  "View > Silhouette view");
 
     // Flip (mirror it left to right: fresh eyes on the form and the symmetry) and Invert (light on dark).
-    ui::Checkbox("Flip##silhouette", &silhouetteFlip_);
+    ui::Checkbox("Flip##silhouette.flip", &silhouetteFlip_);
     ui::HelpText("Flip", nullptr, "Mirror the outline left to right: a quick way to see the form with fresh eyes.",
                  "View > Silhouette view");
     ImGui::SameLine();
-    ui::Checkbox("Invert##silhouette", &silhouetteInvert_);
+    ui::Checkbox("Invert##silhouette.invert", &silhouetteInvert_);
     ui::HelpText("Invert", nullptr, "A light outline on a dark ground instead.", "View > Silhouette view");
 
     const ImVec2 at = ImGui::GetCursorScreenPos();
