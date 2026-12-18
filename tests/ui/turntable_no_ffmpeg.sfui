@@ -1,0 +1,65 @@
+# Turntable video with no ffmpeg (fix/ffmpeg-free-export, feat/os-video-encoder): an MP4 is made by the system's own H.264
+# encoder where there is one (Windows 10/11, macOS: turntable_os_encoder 1), so Export writes the MP4 itself, no folder of
+# frames and no dialog. Where there is none (Linux, a Windows "N" edition: SF_VIDEO_ENCODER=ffmpeg stands in), and for a GIF
+# everywhere, Export opens Export timelapse's steps ("The turntable needs ffmpeg": Copy command, Pick ffmpeg..., Check again),
+# with Save PNG frames instead and, where the system makes MP4s, Make an MP4 instead. Close is the way back.
+env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+remember turntable_os_encoder os
+
+# 1. No system encoder either: the window's Export opens the steps to get ffmpeg; Save PNG frames instead goes on
+env SF_VIDEO_ENCODER ffmpeg
+action file.export_turntable
+wait 0.3
+expect_value turntable_window == 1
+click "Export"
+wait 0.4
+expect_value turntable_ffmpeg_dialog == 1
+expect_text "The turntable needs ffmpeg"
+expect "Copy command##timelapse.ff_copy"
+expect "Pick ffmpeg...##timelapse.ff_pick"
+expect "Check again##timelapse.ff_check"
+expect "Save PNG frames instead##timelapse.ff_frames"
+expect_no_text "Make an MP4 instead"
+expect_status "needs ffmpeg"
+shot turntable-needs-ffmpeg-dialog
+# Close: back to sculpting, nothing written
+click "Close##timelapse.ff_close"
+wait 0.3
+expect_value turntable_ffmpeg_dialog == 0
+expect_value turntable_running == 0
+# Again, then Save PNG frames instead: the frames and the command
+action file.export_turntable
+wait 0.3
+click "Export"
+wait 0.4
+expect_value turntable_ffmpeg_dialog == 1
+click "Save PNG frames instead##timelapse.ff_frames"
+wait_value turntable_running == 0 60
+wait 0.3
+expect_value turntable_ok == 1
+expect_value turntable_frames_written == 1
+expect_text "Copy command"
+click "Close"
+wait 0.3
+
+# 2. A GIF where the system makes MP4s: Make an MP4 instead is offered (shown only there)
+env SF_VIDEO_ENCODER system
+action file.export_turntable
+wait 0.3
+click "GIF"
+wait 0.2
+click "Export"
+wait 0.4
+expect_value turntable_ffmpeg_dialog == 1
+expect_value turntable_ffmpeg_mp4_offered == os
+shot turntable-gif-needs-ffmpeg
+click "Close##timelapse.ff_close"
+wait 0.3
+expect_value turntable_ffmpeg_dialog == 0
+# 3. An MP4 with no ffmpeg: a file where the system encodes (no frames), the frames and the command elsewhere (last: the result window shows only for the frames)
+run turntable_video path=sf_ui_turntable_os.mp4 seconds=2 size=480 fps=60 wait=true
+expect_value turntable_ok == 1
+expect_value turntable_frames == 120
+expect_value turntable_frames_written != os

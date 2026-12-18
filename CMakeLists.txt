@@ -2085,6 +2085,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(turntable_window_1440 turntable_window --size 1440x900) # File > Export > Turntable video...: the window, GIF note, no ffmpeg
     sculptforge_ui_test(turntable_window_2880 turntable_window --size 2880x1800)
     sculptforge_ui_test(turntable_window_phone turntable_window --size 1080x2424) # never wider than the screen: lines wrap, rows of choices break
+    sculptforge_ui_test(turntable_no_ffmpeg_1440 turntable_no_ffmpeg --size 1440x900) # no ffmpeg: the system's MP4, else the steps + PNG frames
+    sculptforge_ui_test(turntable_no_ffmpeg_2880 turntable_no_ffmpeg --size 2880x1800)
     sculptforge_ui_test(keep_strokes_editable_checkbox_1440 keep_strokes_editable_checkbox --size 1440x900)
     sculptforge_ui_test(keep_strokes_editable_checkbox_2880 keep_strokes_editable_checkbox --size 2880x1800)
     sculptforge_ui_test(undo_no_replay_lod_1440 undo_no_replay_lod --size 1440x900) # gh#184: the view after undo + a stroke

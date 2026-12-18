@@ -1,9 +1,9 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Where a turntable's frames go (core/TurntablePlan.h is what they are): an MP4 or a looping GIF through ffmpeg (the same
-// VideoEncoder and ffmpeg lookup as Export timelapse), or, when ffmpeg isn't installed or the artist wants editors' files,
-// a folder of PNG frames with the one command that makes the video from them. It never fails silently: a result always
+// Where a turntable's frames go (core/TurntablePlan.h is what they are): an MP4 through the system's own H.264 encoder
+// (Windows 10/11, macOS, iPad) or ffmpeg, a looping GIF through ffmpeg (the same VideoEncoder and ffmpeg lookup as Export
+// timelapse), or, when ffmpeg is needed and isn't installed or the artist wants editors' files, a folder of PNG frames with the one command that makes the video from them. It never fails silently: a result always
 // carries the message to show. Shared by the window, the in-app command and the headless CLI.
 //
 // Smooth playback: constant frame rate, MP4 H.264 yuv420p (BT.709) CRF 18 with faststart; GIF with one palette for the
@@ -53,10 +53,15 @@ public:
     static std::string framesFolderFor(const std::string& path);
     // The arguments ffmpeg is given after its input (tests read them).
     static std::vector<std::string> encoderArgs(const TurntablePlan& plan);
+    // ffmpeg is needed for this plan: a GIF, or an MP4 where the system has no H.264 encoder (Linux, Windows "N"). PNG frames
+    // need nothing.
+    static bool needsFfmpeg(const TurntablePlan& plan);
     // The ffmpeg command line that makes `out` from `folder`'s frame_0001.png ...
     static std::string commandFor(const TurntablePlan& plan, const std::string& folder, const std::string& out);
 
 private:
+    bool startEncoder(const TurntablePlan& plan, const std::string& path, std::string& error,
+                      std::function<void(const std::string&)> log);
     TurntablePlan plan_;
     std::string path_, folder_, error_;
     std::unique_ptr<VideoEncoder> encoder_; // (a new one for each file: a finished ChildProcess is not started again)

@@ -139,10 +139,12 @@ first, so the loop has no repeated picture and no change of speed. An MP4 is H.2
 starts playing before it has downloaded). A GIF uses one palette for the whole turn and a fixed dither, so the colours do not
 shimmer, and it repeats forever.
 
-**Without ffmpeg** the video can't be made, so the PNG frames are written to a folder named `<name>-frames` and the window says
-so in one line, with the command that makes the file from them and a **Copy command** button. ffmpeg is the same one **Export
-timelapse** uses: install it (`winget install Gyan.FFmpeg`, `brew install ffmpeg`, `sudo apt install ffmpeg`) or set
-`SCULPTFORGE_FFMPEG` to its path.
+**An MP4 needs nothing to install on Windows 10/11, macOS and iPad**: the system's own video encoder makes it. A **GIF**,
+and an MP4 on Linux (or a Windows "N" edition without the Media Feature Pack), need ffmpeg, the same one **Export timelapse**
+uses. Without it, **Export** opens the same steps as the timelapse: the install command with **Copy command**, **Pick
+ffmpeg...** for a copy you already have, and **Check again**, which goes on with the turntable. Or press **Save PNG frames
+instead** to get the frames in a folder named `<name>-frames` now, with the command that makes the file from them; on Windows
+and macOS **Make an MP4 instead** makes the same turn as an MP4 with nothing to install.
 
 ### Looping a GIF on social sites
 

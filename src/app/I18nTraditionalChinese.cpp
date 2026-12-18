@@ -7865,6 +7865,14 @@ constexpr Entry kTraditionalChinese[] = {
     {"Save options", "儲存選項"},
     {"Save, Save As and a quick snapshot of the model.", "儲存、另存新檔，以及模型的快速快照。"},
     {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "儲存專案。橘色圓點表示有未儲存的變更，打勾表示全部已儲存。長按或使用旁邊的箭頭可另存新檔。"},
+    // --- Turntable video without ffmpeg (PanelTimeline.cpp drawFfmpegNeeded) ---
+    {"The turntable needs ffmpeg", "轉盤影片需要 ffmpeg"},
+    {"Make an MP4 instead", "改為製作 MP4"},
+    {"Save PNG frames instead", "改為儲存 PNG 影格"},
+    {"Look for ffmpeg again and, when it is there, make the turntable.", "再次尋找 ffmpeg，找到後就製作轉盤影片。"},
+    {"This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "這台電腦不用安裝任何東西就能做 MP4 影片：同樣的旋轉畫面，存成 MP4。"},
+    {"Write the frames to a folder now, with the command that makes the video from them.", "現在就把影格存進資料夾，並附上把它們合成影片的指令。"},
+    {"Back to sculpting; File > Export > Turntable video brings this back.", "回到雕刻；檔案 > 匯出 > 轉盤影片 可以再次開啟這裡。"},
 };
 
 } // namespace

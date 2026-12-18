@@ -7,11 +7,13 @@
 // rate is constant (MP4 30 or 60, a GIF 25 / 20 / 10: its delays are whole hundredths), sizes are even and within limits, a
 // transparent MP4 is refused, and the transparent matte gives back what was drawn. With ffmpeg and ffprobe installed, a short
 // MP4 and GIF are written and ffprobe reads their rate, frame count, duration, codec, pixel format and loop; without ffmpeg
-// the PNG frames are written with the command that makes the video.
+// the PNG frames are written with the command that makes the video, except an MP4 where the system has its own H.264 encoder
+// (Windows, macOS, iPad): that one is made with no ffmpeg at all.
 #include "TestHarness.h"
 
 #ifndef SF_IOS // (the iPad starts no other programs)
 
+#include "ai/OsVideoEncoder.h"
 #include "ai/Process.h"
 #include "ai/TurntableOutput.h"
 #include "core/TurntablePlan.h"
@@ -291,6 +293,101 @@ TEST(turntable_writes_an_mp4_and_a_gif_ffprobe_agrees) {
         CHECK(field(info, "nb_read_frames") == "50");
     }
     fs::remove_all(dir, ec);
+}
+
+namespace {
+uint32_t be32(const std::string& s, size_t at) {
+    return (uint32_t(uint8_t(s[at])) << 24) | (uint32_t(uint8_t(s[at + 1])) << 16) | (uint32_t(uint8_t(s[at + 2])) << 8) |
+           uint32_t(uint8_t(s[at + 3]));
+}
+double mp4Seconds(const std::string& file) { // the mvhd box's duration (-1 without one)
+    const size_t at = file.find("mvhd");
+    if (at == std::string::npos || at + 24 > file.size()) return -1;
+    if (uint8_t(file[at + 4]) == 0) return double(be32(file, at + 20)) / double(be32(file, at + 16));
+    if (at + 36 > file.size()) return -1;
+    return (double(be32(file, at + 28)) * 4294967296.0 + double(be32(file, at + 32))) / double(be32(file, at + 24));
+}
+} // namespace
+
+// The smoothness bar the system encoder is held to: 6 s at 60 fps, 1080p = 360 frames exactly one degree apart.
+TEST(turntable_1080p60_is_360_even_frames) {
+    const TurntablePlan p = planOf(TurntableFormat::Mp4, 6.0, 1920, 60);
+    CHECK(p.ok && p.frames == 360 && p.width == 1920 && p.height == 1080 && p.fps == 60);
+    const double step = kTwoPi / 360.0;
+    for (int k = 1; k < p.frames; ++k) CHECK(std::abs(turntableAngle(p, k) - turntableAngle(p, k - 1) - step) < 1e-9);
+    const TurntablePlan g = planOf(TurntableFormat::Gif, 6.0, 640, 20); // a GIF: the same even steps at its own rate
+    CHECK(g.ok && g.frames == 120);
+    for (int k = 1; k < g.frames; ++k) CHECK(std::abs(turntableAngle(g, k) - turntableAngle(g, k - 1) - kTwoPi / 120.0) < 1e-9);
+}
+
+// No ffmpeg anywhere: an MP4 is made by the system's encoder where there is one (Windows 10/11, macOS), else (Linux, a
+// Windows "N" edition: SF_VIDEO_ENCODER=ffmpeg stands in for it) the PNG frames with the command. A GIF always needs ffmpeg.
+TEST(turntable_mp4_without_ffmpeg_uses_the_system_encoder) {
+    const fs::path dir = fs::temp_directory_path() / "sf-turntable-os";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir, ec);
+    setEnv("SCULPTFORGE_FFMPEG", (dir / "no-such-dir" / "ffmpeg").string());
+    setEnv("SF_VIDEO_ENCODER", "");
+    const TurntablePlan mp4 = planOf(TurntableFormat::Mp4, 2.0, 480, 60);
+    CHECK(mp4.frames == 120);
+    CHECK(ai::TurntableOutput::needsFfmpeg(mp4) == !ai::osVideoEncoderAvailable());
+    CHECK(ai::TurntableOutput::needsFfmpeg(planOf(TurntableFormat::Gif)));
+    {
+        ai::TurntableOutput out;
+        std::string error;
+        CHECK(out.begin(mp4, (dir / "spin.mp4").string(), error));
+        CHECK(out.toFrames() == !ai::osVideoEncoderAvailable());
+        for (int k = 0; k < mp4.frames; ++k) CHECK(out.write(picture(mp4.width, mp4.height, k).data()));
+        const ai::TurntableDone d = out.finish();
+        CHECK(d.ok);
+        if (ai::osVideoEncoderAvailable()) {
+            CHECK(!d.frames && !d.ffmpegMissing && d.command.empty());
+            std::ifstream f(dir / "spin.mp4", std::ios::binary);
+            const std::string file((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+            CHECK(file.size() > 1000 && file.compare(4, 4, "ftyp") == 0);
+            CHECK(file.find("avc1") != std::string::npos);                             // H.264
+            CHECK(file.find("moov") != std::string::npos && file.find("moov") < file.find("mdat")); // the index first
+            CHECK(std::abs(mp4Seconds(file) - 2.0) < 0.05);
+            CHECK(!fs::exists(dir / "spin-frames"));
+        } else {
+            CHECK(d.frames && d.ffmpegMissing && !d.command.empty());
+        }
+    }
+    { // A GIF: ffmpeg or the frames, on every system
+        ai::TurntableOutput out;
+        std::string error;
+        const TurntablePlan gif = planOf(TurntableFormat::Gif, 2.0, 240, 10);
+        CHECK(out.begin(gif, (dir / "spin.gif").string(), error) && out.toFrames());
+        for (int k = 0; k < gif.frames; ++k) out.write(picture(gif.width, gif.height, k).data());
+        const ai::TurntableDone d = out.finish();
+        CHECK(d.ok && d.frames && d.ffmpegMissing);
+    }
+    { // No system encoder either (SF_VIDEO_ENCODER=ffmpeg, as on Linux): the MP4's frames and the command
+        setEnv("SF_VIDEO_ENCODER", "ffmpeg");
+        CHECK(ai::TurntableOutput::needsFfmpeg(mp4));
+        ai::TurntableOutput out;
+        std::string error;
+        CHECK(out.begin(mp4, (dir / "n.mp4").string(), error) && out.toFrames());
+        out.write(picture(mp4.width, mp4.height, 0).data());
+        out.cancel();
+        CHECK(!fs::exists(dir / "n-frames"));
+        setEnv("SF_VIDEO_ENCODER", "");
+    }
+    setEnv("SCULPTFORGE_FFMPEG", "");
+    fs::remove_all(dir, ec);
+}
+
+// The command to paste survives a quote in a path (it never ends the string early).
+TEST(turntable_command_quotes_paths) {
+    const TurntablePlan p = planOf(TurntableFormat::Mp4, 2.0);
+    const std::string c = ai::TurntableOutput::commandFor(p, "/tmp/a\"b-frames", "/tmp/a\"b.mp4");
+#if defined(_WIN32)
+    CHECK(c.find("a`\"b") != std::string::npos);
+#else
+    CHECK(c.find("a\\\"b-frames") != std::string::npos && c.find("a\\\"b.mp4\"") != std::string::npos);
+#endif
+    CHECK(c.find("frame_%04d.png") != std::string::npos);
 }
 
 #endif

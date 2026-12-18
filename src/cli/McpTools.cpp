@@ -613,7 +613,8 @@ void registerPictureCommand(CommandRegistry& registry) {
                   "Turn the visible Parts once round (360 degrees) into ONE file: an MP4 (H.264) or a looping GIF by the name, "
                   "or PNG frames. Drawn on the CPU (no window, display or GPU), orthographic and clay-shaded like save_image, "
                   "2 x 2 anti-aliased; every frame at an exact step (360 / frames degrees), so it plays smoothly and loops with "
-                  "no repeated picture. Needs ffmpeg; without it the PNG frames are written to a folder beside the name, and "
+                  "no repeated picture. An MP4 uses the system's encoder on Windows and macOS (nothing to install); a GIF, and an "
+                  "MP4 on Linux, need ffmpeg: without it the PNG frames are written to a folder beside the name, and "
                   "the message gives the command that makes the video (the exit status is then not 0). An existing file is "
                   "replaced.",
                   {{"path", T::String, "Output file: .mp4 or .gif.", true},

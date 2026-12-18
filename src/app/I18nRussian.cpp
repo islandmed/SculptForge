@@ -9060,6 +9060,14 @@ constexpr Entry kRussian[] = {
     {"Save options", "Параметры сохранения"},
     {"Save, Save As and a quick snapshot of the model.", "Сохранить, Сохранить как и быстрый снимок модели."},
     {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Сохраняет проект. Оранжевая точка: есть несохранённые изменения, галочка: всё сохранено. Долгое нажатие или стрелка рядом открывают «Сохранить как»."},
+    // --- Turntable video without ffmpeg (PanelTimeline.cpp drawFfmpegNeeded) ---
+    {"The turntable needs ffmpeg", "Для кругового видео нужен ffmpeg"},
+    {"Make an MP4 instead", "Сделать вместо этого MP4"},
+    {"Save PNG frames instead", "Сохранить вместо этого кадры PNG"},
+    {"Look for ffmpeg again and, when it is there, make the turntable.", "Поискать ffmpeg ещё раз и сделать круговое видео, когда он появится."},
+    {"This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "Этот компьютер умеет делать MP4-видео без установки чего-либо: то же вращение в MP4."},
+    {"Write the frames to a folder now, with the command that makes the video from them.", "Сохранить кадры в папку прямо сейчас вместе с командой, которая соберёт из них видео."},
+    {"Back to sculpting; File > Export > Turntable video brings this back.", "Назад к лепке; через Файл > Экспорт > Круговое видео ты сможешь сюда вернуться."},
 };
 
 } // namespace

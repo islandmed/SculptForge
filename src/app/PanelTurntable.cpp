@@ -3,13 +3,16 @@
 //
 // File > Export > Turntable video...: the model turned once round (360 degrees) into ONE file, an MP4 or a looping GIF, or
 // PNG frames for an editor (docs/guide/exporting.md). The plan (core/TurntablePlan.h) fixes the frames; ai/TurntableOutput.h
-// writes them (through the same ffmpeg as Export timelapse, or to a folder when ffmpeg isn't there).
+// writes them (an MP4 through the system's own H.264 encoder on Windows / macOS / iPad, else ffmpeg as Export timelapse; a GIF
+// through ffmpeg; without it, Export timelapse's "needs ffmpeg" dialog, or PNG frames in a folder for a command or script).
 //
 // Smooth playback: every frame is drawn offline at its exact angle (360 * k / N), never from the live view or the clock,
 // with the full mesh (never the coarse orbit view), the same anti-aliasing and lighting every frame, at a constant rate.
 // Cost: nothing while the window is closed; a running export draws a few frames a screen frame under a modal with Stop,
 // and never while a stroke runs (the modal blocks the canvas).
 #include "app/App.h"
+#include "ai/OsVideoEncoder.h"
+#include "ai/Process.h"
 #include "ai/TurntableOutput.h"
 #include "app/I18n.h"
 #include "app/Theme.h"
@@ -127,8 +130,9 @@ void App::registerTurntableUi() {
          "Turn the visible Parts once round (360 degrees) into ONE file: an MP4 or a looping GIF (by the name), or PNG frames. "
          "The camera keeps the view's tilt and starts from its angle, the whole model framed; every frame is drawn offline at "
          "an exact step (360 / frames degrees) with the full mesh, so it plays smoothly and loops with no repeated picture. "
-         "Runs in the background (wait=true: until it is written). Needs ffmpeg; without it the PNG frames are written to a "
-         "folder and the message says how to make the video.",
+         "Runs in the background (wait=true: until it is written). An MP4 needs nothing on Windows and macOS (the system's "
+         "encoder); a GIF, and an MP4 on Linux, need ffmpeg: without it the PNG frames are written to a folder and the message "
+         "says how to make the video.",
          {{"path", T::String, "Output file: .mp4 (H.264) or .gif.", true},
           {"seconds", T::Number, "Length of one turn, 2 to 30 (default 6).", false},
           {"size", T::Number, "Pixels on the long side: MP4 480 to 2160 (default 1080), GIF 240 to 960 (default 640).", false},
@@ -293,6 +297,7 @@ void App::drawTurntableUi() {
     if (!turntable_) return;
     TurntableUi& ui = *turntable_;
     ui.windowShown = false;
+    if (turntableFfmpegDialog()) drawFfmpegNeeded(); // (no ffmpeg for a GIF: the steps to get it, PanelTimeline.cpp)
     if (!ui.openRequested && !ui.running && !ui.resultOpen && !ui.runningShown && !ImGui::IsPopupOpen("###turntable.window") &&
         !ImGui::IsPopupOpen("###turntable.result"))
         return; // (nothing is drawn, nothing costs, while it is closed)
@@ -444,8 +449,40 @@ void App::drawTurntableUi() {
     ImGui::Spacing();
     ImGui::BeginDisabled(!plan.ok || !ui.path[0]);
     if (ImGui::Button(tr("Export"), ImVec2(110 * sc, 0))) {
-        const CommandResult r = startTurntable(currentOptions(ui), ui.path);
-        if (!r.ok) status_ = r.message;
+        const TurntableOptions opts = currentOptions(ui);
+        const std::string path = ui.path;
+        if (ai::TurntableOutput::needsFfmpeg(plan) && ai::findFfmpegExe().empty()) {
+            // A GIF (or an MP4 on a system with no H.264 encoder of its own) and no ffmpeg: Export timelapse's dialog with the
+            // steps to get it; the turntable goes on from there. Or PNG frames now, or (where the system makes MP4s) an MP4.
+            auto start = [this](const TurntableOptions& o, const std::string& p) {
+                const CommandResult r = startTurntable(o, p);
+                if (!r.ok) status_ = r.message;
+            };
+            std::function<void()> mp4;
+            if (opts.format == TurntableFormat::Gif && ai::osVideoEncoderAvailable())
+                mp4 = [this, start, opts, path] {
+                    TurntableOptions o = opts;
+                    o.format = TurntableFormat::Mp4;
+                    o.size = o.fps = 0;
+                    if (o.background == TurntableBackground::Transparent) o.background = TurntableBackground::Dark;
+                    fs::path p = fsPathOf(path);
+                    p.replace_extension(".mp4");
+                    turntable_->options = o; // (the window shows what was made next time)
+                    std::snprintf(turntable_->path, sizeof turntable_->path, "%s", utf8Of(p).c_str());
+                    start(o, utf8Of(p));
+                };
+            openFfmpegNeeded(opts.format == TurntableFormat::Gif ? "turntable GIF" : "turntable video",
+                             [start, opts, path] { start(opts, path); },
+                             [start, opts, path] {
+                                 TurntableOptions o = opts;
+                                 o.framesOnly = true;
+                                 start(o, path);
+                             },
+                             mp4);
+        } else {
+            const CommandResult r = startTurntable(opts, path);
+            if (!r.ok) status_ = r.message;
+        }
         ImGui::CloseCurrentPopup();
     }
     ImGui::EndDisabled();
@@ -471,6 +508,10 @@ double App::turntableTestValue(const std::string& name) {
     if (name == "turntable_ok") return ui.done.ok ? 1.0 : 0.0;
     if (name == "turntable_ms_per_frame") return ui.lastMsPerFrame;
     if (name == "turntable_bytes") return double(ui.done.bytes);
+    if (name == "turntable_frames_written") return ui.done.frames ? 1.0 : 0.0;        // the result is a folder of PNG frames
+    if (name == "turntable_os_encoder") return ai::osVideoEncoderAvailable() ? 1.0 : 0.0; // an MP4 needs no ffmpeg here
+    if (name == "turntable_ffmpeg_mp4_offered") return turntableFfmpegMp4Offered() ? 1.0 : 0.0;
+    if (name == "turntable_ffmpeg_dialog") return turntableFfmpegDialog() && timelapseFfmpegDialogOpen() ? 1.0 : 0.0;
     return std::nan("");
 }
 

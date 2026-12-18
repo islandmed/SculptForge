@@ -4978,6 +4978,12 @@ private:
     void registerTimelineUiActions(); // view.timeline, timeline.timelapse, help.benchmark
     void startTimelapse(const std::string& path, int width, int height, float seconds, int fps);
     void drawFfmpegNeeded(); // "The timelapse needs ffmpeg": the steps, Copy command, Pick ffmpeg, Check again (PanelTimeline.cpp)
+    // The same dialog for the turntable (`what`: "turntable GIF" ...): `then` runs once ffmpeg is found; Save PNG frames
+    // instead and (where the system encodes MP4) Make an MP4 instead are the ways on without it.
+    void openFfmpegNeeded(const std::string& what, std::function<void()> then, std::function<void()> framesInstead,
+                          std::function<void()> mp4Instead);
+    bool turntableFfmpegDialog() const; // the dialog is the turntable's (drawn by drawTurntableUi)
+    bool turntableFfmpegMp4Offered() const; // ... with Make an MP4 instead (a GIF where the system makes MP4s)
     Camera timelapseCamera(Timeline* t, float aspect); // the turntable's camera, fitted to the history's bounds, not the live view
     bool timelapseStep(double budgetSeconds); // renders frames for up to the budget; false when finished
     bool timelapseBusy() const; // a timelapse is rendering (a few frames each app frame)

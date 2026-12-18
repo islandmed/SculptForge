@@ -54,14 +54,30 @@ std::vector<std::string> TurntableOutput::encoderArgs(const TurntablePlan& plan)
             "-movflags", "+faststart"};
 }
 
+// A path in double quotes for a terminal: a quote inside is escaped (\" for sh, PowerShell takes `" ), so pasting it never
+// ends the string early.
+static std::string quoted(const std::string& path) {
+    std::string q = "\"";
+    for (char c : path) {
+#if defined(_WIN32)
+        if (c == '"' || c == '`') q += '`';
+#else
+        if (c == '"' || c == '\\' || c == '$' || c == '`') q += '\\';
+#endif
+        q += c;
+    }
+    return q + "\"";
+}
+
 std::string TurntableOutput::commandFor(const TurntablePlan& plan, const std::string& folder, const std::string& out) {
-    const std::string in = "\"" + framePath(folder, 1).substr(0, framePath(folder, 1).size() - std::string("0001.png").size()) + "%04d.png\"";
+    const std::string first = framePath(folder, 1);
+    const std::string in = quoted(first.substr(0, first.size() - std::string("0001.png").size()) + "%04d.png");
     std::string c = "ffmpeg -framerate " + std::to_string(plan.fps) + " -i " + in + " ";
     if (plan.options.format == TurntableFormat::Gif)
         c += "-filter_complex \"" + gifFilter(plan.transparent(), false) + "\" -loop 0 ";
     else
         c += "-c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart ";
-    return c + "\"" + out + "\"";
+    return c + quoted(out);
 }
 
 bool TurntableOutput::begin(const TurntablePlan& plan, const std::string& path, std::string& error,
@@ -76,8 +92,17 @@ bool TurntableOutput::begin(const TurntablePlan& plan, const std::string& path, 
         error = "The turntable has no file name to write to";
         return false;
     }
-    ffmpegMissing_ = !plan.options.framesOnly && findFfmpegExe().empty();
+    // An MP4 goes to the system's own H.264 encoder where there is one (Windows 10/11, macOS, iPad): nothing to install. A GIF,
+    // and an MP4 on Linux or a Windows "N" edition, need ffmpeg; without it the frames go to a folder with the command.
+    ffmpegMissing_ = needsFfmpeg(plan) && findFfmpegExe().empty();
     frames_ = plan.options.framesOnly || ffmpegMissing_;
+    if (!frames_ && !startEncoder(plan, path, error, log)) {
+        // The system's encoder couldn't start (a size the hardware refuses ...) and there is no ffmpeg: the frames, as above.
+        // Anything else (a folder that can't be written, ffmpeg failing) is said as it is.
+        if (error.rfind(VideoEncoder::notFoundMessage("turntable video"), 0) != 0) return false;
+        ffmpegMissing_ = frames_ = true;
+        error.clear();
+    }
     if (frames_) {
         folder_ = framesFolderFor(path);
         std::error_code ec;
@@ -89,17 +114,33 @@ bool TurntableOutput::begin(const TurntablePlan& plan, const std::string& path, 
         begun_ = true;
         return true;
     }
+    begun_ = true;
+    return true;
+}
+
+bool TurntableOutput::needsFfmpeg(const TurntablePlan& plan) {
+    if (plan.options.framesOnly) return false;
+    return plan.options.format == TurntableFormat::Gif || !osVideoEncoderAvailable();
+}
+
+bool TurntableOutput::startEncoder(const TurntablePlan& plan, const std::string& path, std::string& error,
+                                   std::function<void(const std::string&)> log) {
     VideoEncoderSpec spec;
-    spec.output = path;
+    // A relative name starting with "-" would reach ffmpeg as an option: "./-name.mp4" (ffmpeg is started by argv, no shell)
+    spec.output = !path.empty() && path[0] == '-' ? "./" + path : path;
     spec.width = plan.width;
     spec.height = plan.height;
     spec.fps = plan.fps;
     spec.what = plan.options.format == TurntableFormat::Gif ? "turntable GIF" : "turntable video";
     spec.outputArgs = encoderArgs(plan);
+    spec.osEncoder = plan.options.format == TurntableFormat::Mp4; // (the system's H.264 first; ffmpeg's flags above otherwise)
     spec.log = log ? log : [](const std::string& m) { std::fprintf(stderr, "%s\n", m.c_str()); };
     encoder_ = std::make_unique<VideoEncoder>();
-    if (!encoder_->start(spec, error)) return false;
-    begun_ = true;
+    if (!encoder_->start(spec, error)) {
+        encoder_.reset();
+        return false;
+    }
+    spec.log("Turntable: " + spec.what + " through " + encoder_->backend());
     return true;
 }
 

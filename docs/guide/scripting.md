@@ -82,7 +82,7 @@ With an empty search, the palette lists what you used recently. See [The interfa
 ### A turntable video or GIF
 
 `turntable_video` turns the visible Parts once round and writes ONE file: an MP4 or a looping GIF by the name, or PNG frames. In
-`sculptforge-cli` it is drawn on the CPU like `save_image`, so it works with no display or GPU, and needs ffmpeg for the video (the
+`sculptforge-cli` it is drawn on the CPU like `save_image`, so it works with no display or GPU; an MP4 needs ffmpeg only where the system has no video encoder of its own (Linux), a GIF always (the
 app's **File > Export > Turntable video...** is the same thing with the viewport's look; see
 [Exporting](exporting.md#turntable-video-and-gif)).
 

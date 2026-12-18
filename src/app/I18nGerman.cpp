@@ -9186,6 +9186,14 @@ constexpr Entry kGerman[] = {
     {"Save options", "Speicheroptionen"},
     {"Save, Save As and a quick snapshot of the model.", "Speichern, Speichern unter und ein schneller Schnappschuss des Modells."},
     {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Speichert das Projekt. Der orange Punkt bedeutet ungespeicherte Änderungen, das Häkchen, dass alles gespeichert ist. Lange drücken oder den Pfeil daneben benutzen für Speichern unter."},
+    // --- Turntable video without ffmpeg (PanelTimeline.cpp drawFfmpegNeeded) ---
+    {"The turntable needs ffmpeg", "Das Drehteller-Video braucht ffmpeg"},
+    {"Make an MP4 instead", "Stattdessen ein MP4 erstellen"},
+    {"Save PNG frames instead", "Stattdessen PNG-Einzelbilder speichern"},
+    {"Look for ffmpeg again and, when it is there, make the turntable.", "Noch einmal nach ffmpeg suchen und das Drehteller-Video erstellen, sobald es da ist."},
+    {"This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "Dieser Computer erstellt MP4-Videos, ohne dass du etwas installieren musst: dieselbe Drehung als MP4."},
+    {"Write the frames to a folder now, with the command that makes the video from them.", "Die Einzelbilder jetzt in einen Ordner schreiben, zusammen mit dem Befehl, der daraus das Video macht."},
+    {"Back to sculpting; File > Export > Turntable video brings this back.", "Zurück zum Modellieren; über Datei > Exportieren > Drehteller-Video kommst du hierher zurück."},
 };
 
 } // namespace

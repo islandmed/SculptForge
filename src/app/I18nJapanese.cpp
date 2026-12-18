@@ -9077,6 +9077,14 @@ constexpr Entry kJapanese[] = {
     {"Save options", "保存オプション"},
     {"Save, Save As and a quick snapshot of the model.", "保存、名前を付けて保存、モデルのクイックスナップショット。"},
     {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "プロジェクトを保存します。オレンジの点は未保存の変更、チェックはすべて保存済みの印です。長押し、または横の矢印で「名前を付けて保存」。"},
+    // --- Turntable video without ffmpeg (PanelTimeline.cpp drawFfmpegNeeded) ---
+    {"The turntable needs ffmpeg", "ターンテーブル動画には ffmpeg が必要です"},
+    {"Make an MP4 instead", "代わりに MP4 を作成"},
+    {"Save PNG frames instead", "代わりに PNG フレームを保存"},
+    {"Look for ffmpeg again and, when it is there, make the turntable.", "ffmpeg をもう一度探し、見つかればターンテーブル動画を作成します。"},
+    {"This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "このパソコンは何もインストールせずに MP4 動画を作れます：同じ回転を MP4 で書き出します。"},
+    {"Write the frames to a folder now, with the command that makes the video from them.", "今すぐフォルダにフレームを書き出し、そこから動画を作るコマンドも一緒に出力します。"},
+    {"Back to sculpting; File > Export > Turntable video brings this back.", "スカルプトに戻ります。ファイル > エクスポート > ターンテーブル動画 でまた開けます。"},
 };
 
 } // namespace

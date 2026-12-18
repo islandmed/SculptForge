@@ -56,11 +56,12 @@ public:
                                               : hr("MFStartup", h));
         mfInit_ = true;
         IMFAttributes* attrs = nullptr;
-        MFCreateAttributes(&attrs, 3);
+        MFCreateAttributes(&attrs, 4);
         if (attrs) {
             attrs->SetUINT32(MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, TRUE); // the GPU's encoder when there is one
             attrs->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, FALSE);       // (write blocks rather than queueing every frame)
             attrs->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
+            attrs->SetUINT32(MF_MPEG4SINK_MOOV_BEFORE_MDAT, TRUE); // faststart: plays while it downloads (ffmpeg's +faststart)
         }
         h = MFCreateSinkWriterFromURL(widen(spec.output).c_str(), nullptr, attrs, &writer_);
         release(attrs);

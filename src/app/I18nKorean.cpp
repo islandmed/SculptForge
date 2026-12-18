@@ -8207,6 +8207,14 @@ constexpr Entry kKorean[] = {
     {"Save options", "저장 옵션"},
     {"Save, Save As and a quick snapshot of the model.", "저장, 다른 이름으로 저장, 모델의 빠른 스냅샷."},
     {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "프로젝트를 저장합니다. 주황색 점은 저장하지 않은 변경, 체크는 모두 저장됨을 뜻합니다. 길게 누르거나 옆의 화살표로 다른 이름으로 저장."},
+    // --- Turntable video without ffmpeg (PanelTimeline.cpp drawFfmpegNeeded) ---
+    {"The turntable needs ffmpeg", "턴테이블 동영상에는 ffmpeg가 필요해요"},
+    {"Make an MP4 instead", "대신 MP4 만들기"},
+    {"Save PNG frames instead", "대신 PNG 프레임 저장하기"},
+    {"Look for ffmpeg again and, when it is there, make the turntable.", "ffmpeg를 다시 찾아보고, 준비되면 턴테이블 동영상을 만들어요."},
+    {"This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "이 컴퓨터는 아무것도 설치하지 않아도 MP4 영상을 만들 수 있어요: 같은 회전을 MP4로 만들어요."},
+    {"Write the frames to a folder now, with the command that makes the video from them.", "지금 폴더에 프레임을 저장하고, 이를 영상으로 만드는 명령어도 함께 기록해요."},
+    {"Back to sculpting; File > Export > Turntable video brings this back.", "스컬프팅으로 돌아가요; 파일 > 내보내기 > 턴테이블 동영상에서 다시 열 수 있어요."},
 };
 
 } // namespace

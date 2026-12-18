@@ -5540,6 +5540,14 @@ constexpr Entry kItalian[] = {
     {"Save options", "Opzioni di salvataggio"},
     {"Save, Save As and a quick snapshot of the model.", "Salva, Salva con nome e un'istantanea rapida del modello."},
     {"Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.", "Salva il progetto. Il punto arancione indica modifiche non salvate, la spunta che tutto è salvato. Tieni premuto, o usa la freccia accanto, per Salva con nome."},
+    // --- Turntable video without ffmpeg (PanelTimeline.cpp drawFfmpegNeeded) ---
+    {"The turntable needs ffmpeg", "Il video rotante richiede ffmpeg"},
+    {"Make an MP4 instead", "Crea invece un MP4"},
+    {"Save PNG frames instead", "Salva invece i fotogrammi PNG"},
+    {"Look for ffmpeg again and, when it is there, make the turntable.", "Cerca di nuovo ffmpeg e, quando è presente, crea il video rotante."},
+    {"This computer makes MP4 videos with nothing to install: the same turn as an MP4.", "Questo computer crea video MP4 senza installare nulla: la stessa rotazione in MP4."},
+    {"Write the frames to a folder now, with the command that makes the video from them.", "Salva ora i fotogrammi in una cartella, con il comando per creare il video da essi."},
+    {"Back to sculpting; File > Export > Turntable video brings this back.", "Torna a scolpire; File > Esporta > Video rotante riapre questa finestra."},
 };
 
 } // namespace
