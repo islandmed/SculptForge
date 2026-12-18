@@ -22,6 +22,7 @@ VDM
 SpaceMouse
 Lit Sphere
 PBR
+HDRI
 %.0f / %.0f ms, %.0f / %.0f px
 %.0f ms
 %.1f ms

@@ -594,6 +594,18 @@ the left (the open chapter lists its sections), the chapter on the right, and li
 
 The guide is built into SculptForge, so it works offline and always matches your version.
 
+## Search help
+
+Lost? Right-click the model and type in the **Search help** box at the top of the menu, or open **Help > Search help**
+(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> on a Mac). Say what you want in your own
+words, such as "make it smoother", "lost my model" or "export for 3D print", and the box lists up to eight answers:
+the control, where it lives in the menus, its key in the key style you use, and the guide section that explains it.
+**Show me** opens the panel and flashes the control; **Do it** runs a harmless one-step command (Undo, Frame model,
+Save) right there; **Open guide** jumps to the exact section. Arrow keys and <kbd>Enter</kbd> work too, **Back to menu**
+brings the normal menu back, and nothing is sent anywhere: the search uses only what is installed with SculptForge, in
+the language of the interface (English words find things as well). The same search is the console command
+`help_search query=...`.
+
 ## The command palette
 
 Press <kbd>F3</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or click **Search** at the top right)

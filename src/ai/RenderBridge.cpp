@@ -503,7 +503,7 @@ Settings Settings::load(const std::string& path) {
     str("backend", s.backend);
     if (s.backend != "hydra" && s.backend != "eevee") s.backend = "hydra";
     str("look", s.look);
-    if (s.look != "studio" && s.look != "rim" && s.look != "outdoor") s.look = "studio";
+    if (blender::Look ignored; !blender::parseLook(s.look, ignored)) s.look = "studio";
     s.frames = std::clamp(int(j["frames"].asNumber(s.frames)), 2, 120);
     return s;
 }
@@ -778,6 +778,12 @@ std::string keepRenderBytes(const std::string& bytes, const std::string& ext, co
 void registerCommands(CommandRegistry& registry, std::function<Settings()> settings, std::string overrideHelper,
                       std::string overrideBlender) {
     using T = ParamSpec::Type;
+    // The Hydra and Eevee keys together (the Eevee lighting keys are shared with the app's command and the assistant).
+    const auto withEevee = [](std::vector<ParamSpec> keys) {
+        std::vector<ParamSpec> eevee = blender::eeveeParams();
+        keys.insert(keys.end(), eevee.begin(), eevee.end());
+        return keys;
+    };
     // (No helper parameter: commands are also MCP tools, and a tool must never name a program to run.)
     static const char* kNoHelper =
         "No render helper is set up (Preferences > Render bridge in the app, or sculptforge-cli --render-helper PATH)";
@@ -790,15 +796,15 @@ void registerCommands(CommandRegistry& registry, std::function<Settings()> setti
          "light. Runs in the foreground and saves the image to `path` (.png or .exr). The helper runs as its own "
          "program; a studio policy can turn this off. backend=eevee renders with the Blender set up in Preferences > "
          "Render bridge instead (a hero still, or a turntable of frames in the folder `path`).",
-         {{"path", T::String, "Output image (.png or .exr); for an Eevee turntable, the folder for the frames.", true},
+         withEevee({{"path", T::String, "Output image (.png or .exr); for an Eevee turntable, the folder for the frames.", true},
           {"backend", T::String, "hydra (default) or eevee (Blender).", false},
-          {"look", T::String, "Eevee lighting: studio, rim or outdoor.", false},
+          {"look", T::String, "Eevee lighting: studio, rim, outdoor or studio_clay (the starting values of the lighting keys below).", false},
           {"mode", T::String, "Eevee: still (default) or turntable.", false},
           {"frames", T::Number, "Eevee turntable frames (2-120). Default 36.", false},
           {"renderer", T::String, "A renderer the helper lists (render_bridge_renderers). Default: the helper's.", false},
           {"width", T::Number, "Width in pixels. Default 1920.", false},
           {"height", T::Number, "Height in pixels. Default 1080.", false},
-          {"light", T::Bool, "The studio light (key, fill, rim, dome). Default true.", false}},
+          {"light", T::Bool, "The studio light (key, fill, rim, dome). Default true (Hydra; Eevee lights: lights, light_strength).", false}}),
          [settings, overrideHelper, overrideBlender](Document& doc, const Args& a) -> CommandResult {
              std::string why;
              if (!policy::renderBridgeAllowed(&why)) return {false, why};

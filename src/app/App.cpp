@@ -392,6 +392,7 @@ bool App::init(const AppOptions& options) {
     }
     ai::registerAiCommands(commands_, [this] { return aiSettings_; });
     registerPaintUiCommands();
+    registerLightingCommands(); // lighting_preset (PanelLighting.cpp)
     registerViewUiCommands(); // light, xray, view_resolution, save_render (PanelView.cpp)
     std::snprintf(falKey_, sizeof falKey_, "%s", aiSettings_.falKey.c_str());
     std::snprintf(falModel_, sizeof falModel_, "%s", aiSettings_.falModel.c_str());
@@ -3043,7 +3044,9 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
     case Drag::Zoom: navLearned_ |= 2; camera_.zoom(zoomDragAmount(dx, dy)); break;
     case Drag::MaskCanvas: maskCanvasMove(x, y); break;
     case Drag::PartClick: partClickMove(x, y); break;
-    case Drag::Select: selectionMove(x, y); break;
+    case Drag::Select:
+        if (!polyBackgroundOrbit(x, y, fromPen || withPen)) selectionMove(x, y); // (Polygon mode: empty space orbits)
+        break;
     case Drag::Gizmo:
         if (interactiveStrokes_) gizmo_.pending = true, gizmo_.pendingAt = ImVec2(x, y); // (flushGizmoDrag, once a frame)
         else gizmoDragTo(x, y);
@@ -4728,6 +4731,7 @@ void App::drawUi() {
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
     drawShell();
+    drawPreview2027(); // the 2027 preview's Tool Shelf and Stroke Dock (Ui2027.cpp); nothing while it is off
     drawLibraryBrowserUi(); // thumbnails, the Library over the canvas, pickers, size / strength pop-ups
     drawQuickMenu();  // Space (Input.cpp)
     drawRadialMenu(); // radial menus (RadialMenu.cpp)
@@ -6251,6 +6255,12 @@ glm::vec2 App::axisGizmoCentre() const {
     const float r = kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_;
     // Draw > Camera > Corner gizmo > Position: the top left (as always), or the top right.
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);
+}
+
+CanvasRect App::axisGizmoRect() const {
+    const glm::vec2 c = axisGizmoCentre();
+    const float r = kAxisGizmoDisc * axisGizmoUnit();
+    return {c.x - r, c.y - r, 2.0f * r, 2.0f * r + axisGizmoLabelHeight()};
 }
 
 std::array<AxisGizmoEnd, 6> App::axisGizmoLayout() const {

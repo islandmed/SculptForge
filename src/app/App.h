@@ -16,6 +16,7 @@
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
+#include "app/HelpSearch.h"
 #include "app/Config.h"
 #include "app/Console.h"
 #include "app/I18n.h"
@@ -25,6 +26,7 @@
 #include "app/PhoneSheet.h"
 #include "app/FirstLoad.h"
 #include "app/ShellGeometry.h"
+#include "app/ToolFamilies.h"
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
 #include "app/Thumbnails.h"
@@ -2213,6 +2215,7 @@ private:
     void setPolyMode(bool on);
     void syncPolyMode();                                   // leaves the mode when another brush was picked
     bool polyMouseDown(float x, float y, SDL_Keymod mod);  // true if it took the click (a box drag starts)
+    bool polyBackgroundOrbit(float x, float y, bool fromPen); // a press on empty space turned into an orbit (PanelPolygon.cpp)
     void polySelectMouseUp();                              // the box, or the click's element
     // The element of the picked kind under a window point, or false off the model.
     bool polyElementAt(float x, float y, uint32_t& index, RayHit* hit = nullptr);
@@ -2221,6 +2224,7 @@ private:
     void drawPolygonContents();                            // Tool > Polygon
     bool polyMode_ = false;
     bool polyWireBefore_ = false;                          // the wireframe toggle as it was before the mode turned it on
+    bool polyOrbitPending_ = false;                        // the press was on empty space: a click deselects, a drag orbits
     int polyPressClicks_ = 1;                              // the click count at the press (a double-click selects a loop / group)
     std::map<std::string, Args> polyOpValues_;             // per op: the panel's parameter values
     struct PolyOverlay {
@@ -2674,6 +2678,32 @@ private:
     void killDeck();        // the kill switch: Deck off, token changed, link closed
     std::string deckStateJson() const;
     bool showDeck_ = false;           // never saved: off at every app start
+
+    // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
+    void setPreview2027(bool on);
+    void drawExperimental2027();   // its switches in Preferences > Experimental
+    void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
+    void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
+    void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    void pickBrush2027(BrushType type);
+    struct Preview2027 {
+        int flyout = -1;                  // the family whose flyout is open, else -1
+        bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
+        bool closeOnRelease = false;      // the press was on the tile of the flyout that was already open
+        int hoverItem = -1;               // the flyout item under a held drag
+        std::array<BrushType, ui2027::kFamilyCount> last{}; // the brush each family last had
+        bool lastInit = false;
+        std::vector<CanvasRect> itemRects; // the open flyout's items, as last drawn (a held drag hit-tests them)
+        bool scrimDown = false;           // a press began on the scrim under an open flyout: it stays until the button is up
+        CanvasRect axisRect;              // the view-axis widget (the shelf keeps clear of it)
+        CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
+        int shelfColumns = 1;
+        std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
+        int dockRows = 1;
+        bool dockAutoFold = false;        // the first start's bar/hint leave the shelf no room: the dock shows as its pill until the user opens it
+        float dockOpenH = 0.0f;           // the open dock's height at its last open draw (the room check)
+        float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
+    } p27_;
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;
@@ -3681,6 +3711,22 @@ private:
     void registerViewUiCommands();
     void drawLightControls();
     void drawAddedLightControls(); // Material > Light > Lights (PanelView.cpp)
+    // Lighting presets (PanelLighting.cpp): the whole lit look as one value (core/LightingPreset.h). currentLighting() is what
+    // the Eevee render options' "Use viewport lighting" reads; applyLighting() sets it all (no history, no console line).
+    LightingPreset currentLighting() const;
+    std::string applyLighting(const LightingPreset& p); // what could not be applied (a missing environment...), or ""
+    void registerLightingCommands();
+    void drawLightingPresetControls();
+    void exportLightingDialog(); // (Config.cpp: the file comes back through queueUiFile)
+    void importLightingDialog();
+    const LightingPreset* findLightingPreset(const std::string& name) const; // the member's own first, then ours
+    std::vector<std::string> lightingPresetNames() const;
+    std::optional<LightingPreset> lightingBefore_;   // the look before the last preset: Reset goes back to it
+    std::optional<LightingPreset> lightingPreview_;  // while the list is open: the look to give back if it closes unpicked
+    std::string lightingPreviewName_;
+    int lightingPreviewSeen_ = 0;                    // the last frame the open list drew (ImGui frame count)
+    char lightingNameBuf_[64] = "";
+    int lightingPopup_ = 0;                          // 1 Save as, 2 Rename, 3 Delete (the popup asks)
     void drawSaveRenderControls();
     LibraryRoots library_;
     FolderScanner libraryScanner_;
@@ -3776,6 +3822,8 @@ private:
     friend class Console;
     friend class PythonScripting;
     friend class CommandPalette;
+    friend class HelpSearch;
+    friend class BundledProvider;
     friend void config::drawHotkeysSection(App&);
     friend void config::drawNavigationSection(App&);
     friend void config::drawShortcutCell(App&, const Action&, float, const char*);
@@ -3811,6 +3859,7 @@ private:
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
+    CanvasRect axisGizmoRect() const;                   // the disc and the name under it (the 2027 shelf keeps clear)
     bool axisGizmoMouseDown(float x, float y);          // a click on an end: that side view (#43); on the disc: orbit
     float axisGizmoUnit() const;                        // UI scale times Draw > Camera > Gizmo size
     float axisGizmoLabelHeight() const;                 // the room under the disc for the view's name
@@ -3927,6 +3976,11 @@ private:
     UiPrefs uiPrefs_;
     Console console_;
     CommandPalette palette_;
+    // Search help (HelpSearch.cpp): the box in the QuickMenu and the Help menu. Show me opens the palette and leaves the
+    // section's name here for subpalette() to open, scroll to and flash.
+    HelpSearch helpSearch_;
+    std::string showMeSection_;
+    void registerHelpSearchCommand();
     cmd::Catalog commandCatalog_;     // rebuilt when the actions, the language or the brushes change
     std::string commandCatalogKey_;
     cmd::CommandHistory commandHistory_;

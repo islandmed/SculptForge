@@ -12,6 +12,7 @@
 #include "app/Theme.h"
 #include "app/UiScale.h"
 #include "core/Json.h"
+#include "core/LightingPreset.h"
 #include "core/ModifierBrush.h"
 #include "core/Controller.h"
 #include "core/SpaceMouse.h"
@@ -45,6 +46,7 @@ struct UiPrefs {
     bool exportActivePartOnly = false; // File > Active Part only: exports write the active Part, not every visible one (GH #184)
     bool appendLowPoly = false; // Parts > Append makes low-poly cages for Polygon mode (off: the dense sculpting meshes, as always)
     bool polyAutoGroup = false; // Polygon mode: every op that makes faces gives them a face group of their own (Tool > Polygon > Auto Face group)
+    bool polyBoxFromEmpty = false; // Polygon mode: a drag from empty space draws a selection box (off: it turns the view, as in sculpting)
     bool showHiddenSelection = true; // Polygon mode draws the selection behind the surface too, dimmer (Tool > Polygon)
     int newerMenuRows = -1;    // the menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts, > Render bridge): -1 = by layout (Classic off, SculptForge on), 0 off, 1 on
     // Preferences > Interface > Units (#148; core/Units.h ids): the unit sizes show in (brush ring, Part size, export
@@ -233,6 +235,7 @@ struct UiPrefs {
     float aoStrength = 0.8f, aoSoftness = 0.4f, shadowSoftness = 0.35f;
     float shadowStrength = 1.0f; // times the light's own share: 1 = the shipped darkness, 2 = black (RenderSettings::shadowStrength)
     bool viewOcclusionLitSphere = false;
+    std::vector<LightingPreset> lightingPresets; // Material > Viewport Shading > Lighting presets: the member's own
     bool multithreading = true; // brushes, normals and BVH updates on every core (off: one thread)
     // Sculpt strokes solved on their own thread with a GPU preview of the dabs still to come, the cursor and the
     // stroke's head predicted a frame ahead (app/AsyncStroke.cpp). Off: the dabs are placed in the frame loop.
@@ -252,6 +255,14 @@ struct UiPrefs {
     // Forge Deck prototype (PanelDeck.cpp), Preferences > Experimental: off by default. While off the File menu has
     // no entry for it and nothing about it runs; the Deck itself is off at every start even when this is on.
     bool forgeDeck = false;
+    // 2027 preview (Ui2027.cpp), Preferences > Experimental: off by default and Classic untouched while off. On: the Ember look
+    // (dark, or `preview2027Light`), the Tool Shelf and the Stroke Dock over the 3D view. `preview2027Layout` is the shell layout
+    // (0 Classic, 1 SculptForge) it found, put back when the preview goes off; -1 while off.
+    bool preview2027 = false;
+    bool preview2027Light = false;
+    int preview2027Layout = -1;
+    bool preview2027Solid = false; // solid panels instead of tinted glass
+    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills
     bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;
