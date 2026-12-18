@@ -1848,6 +1848,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_preview\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_brush_picker\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/symmetry_origin_hint\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(parts_list_no_jump|symmetry_line)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask_classic\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_pivot(_classic)?\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -1973,6 +1974,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(tooltip_shortcut_keys_2880 tooltip_shortcut_keys --size 2880x1800)
     sculptforge_ui_test(cut_split_1440 cut_split --size 1440x900) # Cut > Split: the mode in the tray and a line across the Part, shots at both sizes
     sculptforge_ui_test(cut_split_2880 cut_split --size 2880x1800)
+    sculptforge_ui_test(parts_list_no_jump_1440 parts_list_no_jump --size 1440x900) # the Parts list stays put under a click, shots at both sizes
+    sculptforge_ui_test(parts_list_no_jump_2880 parts_list_no_jump --size 2880x1800)
+    sculptforge_ui_test(symmetry_line_1440 symmetry_line --size 1440x900) # View > Show symmetry line, shots at both sizes
+    sculptforge_ui_test(symmetry_line_2880 symmetry_line --size 2880x1800)
     sculptforge_ui_test(tray_section_jump_1440 tray_section_jump --size 1440x900) # a header click that closes a section above keeps it in view, shots at both sizes
     sculptforge_ui_test(tray_section_jump_2880 tray_section_jump --size 2880x1800)
     sculptforge_ui_test(export_active_part_only_1440 export_active_part_only --size 1440x900) # File > Active Part only, shots at both sizes

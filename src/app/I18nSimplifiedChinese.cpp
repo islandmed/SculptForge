@@ -2296,6 +2296,9 @@ constexpr Entry kSimplifiedChinese[] = {
      "a stroke or a move ends (Floor grid at Y=0 keeps it still). Off by default; saved automatically.",
      "模型所站立地面上的淡淡网格（位于模型最低点，Y 轴向上），向远处渐隐：用作透视和对齐部件的参考；红线和蓝线是 X 轴和 "
      "Z 轴。笔触或移动结束时更新位置（“Y=0 处的地面网格”可使其保持静止）。默认关闭；自动保存。"},
+    {"Show symmetry line", "显示对称线"},
+    {"Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+     "在每个对称平面（X、Y 或 Z；启用区域时为部件自己的平面）切过当前部件之处画出线条，让你看到笔触在哪里镜像。从侧面看，平面就是一条线。默认关闭；自动保存。"},
     {"Floor grid at Y=0", "Y=0 处的地面网格"},
     {"Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
      "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "

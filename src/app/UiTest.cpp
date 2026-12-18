@@ -150,7 +150,7 @@
 //                            1 generated, 2 sculpting base, 3 reference),
 //                            brush_looks (different alpha + stroke looks the brush thumbnails were asked for, #208),
 //                            thumbnails_regenerated (brush thumbnails remade by right-click > Regenerate thumbnail),
-//                            parts (count), part_thumbnails (Part panel thumbnails rendered), active_part (index, 0 = top), visible_parts,
+//                            parts (count), part_thumbnails (Part panel thumbnails rendered), active_part (index, 0 = top), parts_scroll_y (the Parts list's scroll, px), visible_parts,
 //                            primitive_fresh (1 while the active Part is still the primitive Append made: its settings show), primitive_segments, open_edges (boundary edges; 0 = closed),
 //                            linked_parts (Parts sharing the active one's mesh, #94; 1 = none), part_moved, part_x (its
 //                            centre's x in the scene),
@@ -208,6 +208,7 @@
 //                            WindowBg alpha: 1, opaque, in every look),
 //                            tablet_mouse_mode (Preferences > Tablet > Mouse mode),
 //                            ui_mouse_x / ui_mouse_y (where ImGui sees the pointer), backface_culling, drawn_triangles,
+//                            symmetry_line (View > Show symmetry line), symmetry_lines_drawn (mirror planes drawn),
 //                            floor_grid (View > Display > Floor grid), floor_grid_drawn (the 3D view drawn once more
 //                            now: 1 if it drew the grid), floor_height (the floor's y),
 //                            viewport_cursor (the system cursor: 0 arrow, 1 text, 7 hand, 100 crosshair; #73),
@@ -2345,6 +2346,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "brush_builtin_looks") return double(app_.thumbs_.builtinLooksRequested()); // (built-in brushes that show an alpha)
     if (name == "thumbnails_regenerated") return double(app_.thumbs_.regenerated());
     if (name == "active_part") return double(doc.activePart);
+    if (name == "parts_scroll_y") return std::floor(double(app_.partsScrollY_) + 0.5); // the Parts list's scroll (px)
     if (name == "extract_preview") return doc.extractPreviewCurrent() ? 1.0 : 0.0;
     if (name == "panel_preview") return app_.panel_.panel ? double(app_.panel_.panel->triangleCount()) : 0.0;
     if (name == "panel_ms") return app_.panel_.ms;
@@ -2794,6 +2796,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return -1.0;
     }
     if (name == "detached_panels") return double(app_.panelWindows_.size()); // in windows of their own (PanelWindows.cpp)
+    if (name == "symmetry_line") return app_.uiPrefs_.showSymmetryLine ? 1.0 : 0.0; // View > Show symmetry line
+    if (name == "symmetry_lines_drawn") return double(app_.symmetryLinesDrawn_); // (planes drawn last frame)
     if (name == "floor_grid") return app_.renderSettings_.floorGrid ? 1.0 : 0.0;
     if (name == "floor_height") return double(app_.renderSettings_.floorHeight); // (the visible Parts' lowest point)
     if (name == "floor_grid_fixed") return app_.uiPrefs_.floorGridFixed ? 1.0 : 0.0; // View > Display > Floor grid at Y=0

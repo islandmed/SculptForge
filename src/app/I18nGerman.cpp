@@ -2823,6 +2823,9 @@ constexpr Entry kGerman[] = {
      "das in der Ferne verblasst: eine Referenz für die Perspektive und das Ausrichten von Teilen; "
      "die roten und blauen Linien sind die X- und Z-Achsen. Es bewegt sich, wenn ein Strich oder ein "
      "Verschieben endet (Floor grid at Y=0 hält es fest). Standardmäßig aus; automatisch gespeichert."},
+    {"Show symmetry line", "Symmetrielinie anzeigen"},
+    {"Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+     "Zeichnet die Linie, an der jede Symmetrieebene (X, Y oder Z; mit Lokal die des Teils selbst) das aktive Teil schneidet, damit du siehst, wo Striche gespiegelt werden. Von der Seite gesehen ist eine Ebene eine Linie. Standardmäßig aus; wird automatisch gespeichert."},
     {"Floor grid at Y=0", "Bodenraster bei Y=0"},
     {"Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
      "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "

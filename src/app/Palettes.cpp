@@ -988,6 +988,10 @@ void App::drawPalette_Render() {
         ImGui::Checkbox(tr("Floor grid at Y=0##render"), &uiPrefs_.floorGridFixed);
         ui::HelpAction(*this, "view.floor_grid_fixed");
     }
+    if (newerMenuRows() || uiPrefs_.showSymmetryLine) { // (as Floor grid at Y=0: Classic keeps its old rows; its Transform palette has the toggle)
+        ImGui::Checkbox(tr("Show symmetry line##render"), &uiPrefs_.showSymmetryLine);
+        ui::HelpAction(*this, "view.symmetry_line");
+    }
     bool xray = renderSettings_.xray;
     if (ui::Checkbox("X-Ray##render", &xray)) runCommand("xray", {{"on", xray}});
     ui::HelpAction(*this, "view.xray");
@@ -1378,6 +1382,7 @@ void App::drawPalette_Transform() {
     ImGui::TextDisabled("%s", tr("Symmetry"));
     segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z"});
     drawRadialSymmetryControls();
+    actionRow(*this, {"view.symmetry_line"}); // (next to the symmetry buttons: a member's request)
     actionRow(*this, {"view.frame", "part.solo"});
     actionRow(*this, {"view.wire"});
 }

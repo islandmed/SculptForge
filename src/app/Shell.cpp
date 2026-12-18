@@ -713,6 +713,11 @@ void App::registerShellActions() {
          "a stroke or a move ends (Floor grid at Y=0 keeps it still). Off by default; saved automatically.",
          "Render", "", "", [this] { uiPrefs_.floorGrid = renderSettings_.floorGrid = !renderSettings_.floorGrid; },
          [this] { return renderSettings_.floorGrid; }, nullptr});
+    add({"view.symmetry_line", "Show symmetry line", ICON_LC_FLIP_HORIZONTAL_2,
+         "Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you "
+         "see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+         "Render", "", "symmetry_line", [this] { runCommand("symmetry_line", {}); },
+         [this] { return uiPrefs_.showSymmetryLine; }, nullptr});
     add({"view.floor_grid_fixed", "Floor grid at Y=0", ICON_LC_GRID_2X2,
          "Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
          "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "

@@ -1374,7 +1374,10 @@ bool finishSculptable(const SplatCloud& cloud, const SculptableOptions& o, Sculp
                 if (r[axis] > 0.98f) q.symmetryAxis = axis;
             }
         }
-        if (!qremesh(res.scan, q, res.mesh, error, subProgress(progress, 0.0f, 0.7f), &res.qremesh)) return false;
+        if (!qremesh(res.scan, q, res.mesh, error, subProgress(progress, 0.0f, 0.7f), &res.qremesh)) {
+            if (qremeshLeftHoles(error)) error = "the quad remesh left holes it could not close: try another Detail, or turn the remesh off";
+            return false;
+        }
     } else {
         res.mesh = res.scan;
         res.mesh.clearColors();
