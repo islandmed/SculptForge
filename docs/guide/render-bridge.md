@@ -66,8 +66,33 @@ quits. Nothing from your Blender setup is used (no add-ons, startup file or scri
    (`My_Head_0001`) and play here as a loop. **Stop** ends either; the turntable shows which frame it is on.
 4. The **width** (up to 4096 pixels) and **Match view** work as above. Eevee renders are PNG.
    Vertex paint is rendered as painted (the material reads it as its colour; a texture on the Part is used instead of it),
-   and the colours are shown with Blender's Standard view transform, not its default AgX/Filmic one, so the still is
-   not washed out. The Render window always stays on the screen (close and reopen it to bring it back to its place).
+   and the colours are shown with Blender's Standard view transform (unless you pick another under **Lighting options**), so
+   the still is not washed out: a mid-grey Part renders mid-grey in all three looks. The Render window always stays on the screen (close and reopen it to bring it back to its place).
+
+### Lighting options: set Eevee's own lighting
+
+The Look buttons are starting points. Open **Lighting options** under them to set what Eevee itself offers, one to one
+(the viewport's PBR and Lit Sphere settings are **not** read by this render; Eevee is lit only by what you set here):
+
+- **Exposure** (in EV stops) and **View transform** (Standard keeps your colours as painted; Filmic and AgX roll highlights
+  off and look softer).
+- **World**: a **Flat colour** or a built-in environment (**Sky**, **Sunset**, **Overcast**, **Softboxes**), its **colour** or
+  tint, **strength** and **Environment rotation**. Sunset and Softboxes have a bright side that the rotation turns around
+  the model; the environments are made inside the render, so no image files are read.
+- **Lights**: up to 8. Each has **on/off**, a kind (**Area**, **Sun** or **Point light**), its **Angle** around the model (0 in
+  front, + to the right, 180 behind), **Height**, **Distance**, **Power**, **Size** or softness and **colour**. **All
+  lights** scales every power and **Turn all lights** swings the whole set around the model. Moving a light never changes
+  how bright it is.
+- **Reset to look** puts every value back to the chosen Look; **Studio**, **Rim**, **Outdoor** and **Studio clay** (soft softbox light with a blue rim, a plasticine clay look) do the same.
+- **Use viewport lighting** copies what you set up in the viewport into these options: its lights (direction, colour,
+  strength, shadow on or off; with no added light, the Lit Sphere or studio light), the exposure, the environment rotation
+  and the tone map. Eevee has no ACES view transform, so ACES becomes Filmic. The viewport's HDRI, shadow strength and
+  softness, ambient occlusion and roughness are not read; the World stays as you set it above. Each light has its own
+  **Shadows** switch.
+
+The values are saved in the project. The same keys work in `render_bridge` (from the app, `sculptforge-cli` and the AI
+assistant): `exposure`, `view_transform`, `world`, `world_strength`, `world_colour`, `hdri_rotation`, `light_strength`,
+`light_angle` and `lights` (a JSON list of lights, each with `shadow`); `look=studio_clay` picks the Studio clay look.
 
 SculptForge remembers a fingerprint of the Blender you confirmed and checks it again right before every run: a Blender
 that was updated or replaced asks you again. If it says **too old**, update to 3.6 or newer. Eevee draws with the

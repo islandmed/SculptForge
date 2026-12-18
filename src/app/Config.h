@@ -12,6 +12,7 @@
 #include "app/Theme.h"
 #include "app/UiScale.h"
 #include "core/Json.h"
+#include "core/LightingPreset.h"
 #include "core/ModifierBrush.h"
 #include "core/Controller.h"
 #include "core/SpaceMouse.h"
@@ -226,6 +227,7 @@ struct UiPrefs {
     float aoStrength = 0.8f, aoSoftness = 0.4f, shadowSoftness = 0.35f;
     float shadowStrength = 1.0f; // times the light's own share: 1 = the shipped darkness, 2 = black (RenderSettings::shadowStrength)
     bool viewOcclusionLitSphere = false;
+    std::vector<LightingPreset> lightingPresets; // Material > Viewport Shading > Lighting presets: the member's own
     bool multithreading = true; // brushes, normals and BVH updates on every core (off: one thread)
     // Sculpt strokes solved on their own thread with a GPU preview of the dabs still to come, the cursor and the
     // stroke's head predicted a frame ahead (app/AsyncStroke.cpp). Off: the dabs are placed in the frame loop.

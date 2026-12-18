@@ -3708,6 +3708,22 @@ private:
     void registerViewUiCommands();
     void drawLightControls();
     void drawAddedLightControls(); // Material > Light > Lights (PanelView.cpp)
+    // Lighting presets (PanelLighting.cpp): the whole lit look as one value (core/LightingPreset.h). currentLighting() is what
+    // the Eevee render options' "Use viewport lighting" reads; applyLighting() sets it all (no history, no console line).
+    LightingPreset currentLighting() const;
+    std::string applyLighting(const LightingPreset& p); // what could not be applied (a missing environment...), or ""
+    void registerLightingCommands();
+    void drawLightingPresetControls();
+    void exportLightingDialog(); // (Config.cpp: the file comes back through queueUiFile)
+    void importLightingDialog();
+    const LightingPreset* findLightingPreset(const std::string& name) const; // the member's own first, then ours
+    std::vector<std::string> lightingPresetNames() const;
+    std::optional<LightingPreset> lightingBefore_;   // the look before the last preset: Reset goes back to it
+    std::optional<LightingPreset> lightingPreview_;  // while the list is open: the look to give back if it closes unpicked
+    std::string lightingPreviewName_;
+    int lightingPreviewSeen_ = 0;                    // the last frame the open list drew (ImGui frame count)
+    char lightingNameBuf_[64] = "";
+    int lightingPopup_ = 0;                          // 1 Save as, 2 Rename, 3 Delete (the popup asks)
     void drawSaveRenderControls();
     LibraryRoots library_;
     FolderScanner libraryScanner_;
