@@ -41,6 +41,7 @@ wait 0.3
 expect_value turntable_ok == 1
 expect_value turntable_frames_written == 1
 expect_text "Copy command"
+shot turntable-frames-saved
 click "Close"
 wait 0.3
 
