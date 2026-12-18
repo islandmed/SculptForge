@@ -302,6 +302,7 @@ void App::drawQuickTour() {
         if (began) {
             ui::RoleStrip(theme::Role::Learn);
             ImGui::TextWrapped("%s", tr("New to SculptForge? A two-minute tour shows where everything is."));
+            ImGui::TextDisabled("%s", tr("Lost? Right-click and search.")); // (Search help, HelpSearch.h)
             if (ImGui::Button(tr("Take the tour##quicktour.offer"), ImVec2(0.0f, ui::TouchHit(0.0f)))) showQuickTour(0);
             sameLineFit(tr("No thanks##quicktour.offer"));
             if (ui::DismissButton(tr("No thanks##quicktour.offer"))) {

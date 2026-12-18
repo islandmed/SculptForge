@@ -9,6 +9,7 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/Palettes.h"
+#include "app/PolyPress.h"
 #include "app/Ui.h"
 
 #include "core/EdgeSelect.h"
@@ -168,7 +169,7 @@ void App::setPolyMode(bool on) {
         polyWireBefore_ = renderSettings_.wireframe;
         renderSettings_.wireframe = true; // the polygons are what is being edited
         status_ = "Polygon mode (" + std::string(elementStatus(doc_.polySelection.element)) +
-                  "): click selects, Shift adds, Ctrl removes, drag a box; double-click an edge for its loop, a face for its "
+                  "): click selects, Shift adds, Ctrl removes, drag a box (a drag from empty space turns the view); double-click an edge for its loop, a face for its "
                   "group; W / E / R move the selection; " +
                   polySelectionText(doc_.polySelection, doc_.mesh);
     } else {
@@ -225,7 +226,34 @@ bool App::polyMouseDown(float x, float y, SDL_Keymod mod) {
         return false;
     }
     polyPressClicks_ = mouseClicks_; // (reset after the press: read it at the release)
+    // Empty space turns the view as it does in sculpt mode (same speed, pivot and axis lock), unless the press is a selection
+    // gesture: Shift / Ctrl (add / remove), Box select from empty space, or Lock camera (the camera stays put, so the drag is
+    // the box). A click that never moves still deselects; the drag decides at its first steps (polyBackgroundOrbit).
+    RayHit hit;
+    polyOrbitPending_ = polyPressOrbits(pick(x, y, hit), (mod & SDL_KMOD_SHIFT) != 0, ctrlKey(mod), uiPrefs_.polyBoxFromEmpty, uiPrefs_.airStrokes);
     beginSelection(x, y, SelectTarget::Poly, SelectShape::Rect); // a click or a box, decided at the release
+    return true;
+}
+
+// The first steps of a press that began on empty space in Polygon mode: past the click slop the box gives way to an orbit
+// from the press, so the view turns exactly as a drag beside the model does in sculpt mode.
+bool App::polyBackgroundOrbit(float x, float y, bool fromPen) {
+    if (!polyOrbitPending_ || !polyMode_ || drag_ != Drag::Select || selectTarget_ != SelectTarget::Poly || selectPath_.empty()) return false;
+    const ImVec2 start = selectPath_.front();
+    constexpr float kSlopPx = 4.0f; // as selectionMove's click slop
+    if (std::abs(x - start.x) < kSlopPx && std::abs(y - start.y) < kSlopPx) return true; // still a click
+    polyOrbitPending_ = false;
+    selectPath_.clear();
+    selectMoved_ = false;
+    drag_ = Drag::Orbit;
+    panFromAlt_ = false;
+    rollPending_ = false;
+    float ox = x - start.x, oy = y - start.y; // everything since the press, so nothing is lost to the slop
+    if (fromPen) {
+        ox *= uiPrefs_.tablet.viewSpeed;
+        oy *= uiPrefs_.tablet.viewSpeed;
+    }
+    orbitBy(x, y, ox, oy, !fromPen);
     return true;
 }
 
@@ -480,6 +508,11 @@ void App::drawPolygonContents() {
     ImGui::SameLine();
     ui::ActionButton(*this, "polygon.group", ImVec2(-1, 0));
     if (polyMode_) ImGui::TextDisabled("%s", polySelectionText(doc_.polySelection, doc_.mesh).c_str());
+    ui::Checkbox(tr("Box select from empty space"), &uiPrefs_.polyBoxFromEmpty);
+    ui::HelpText("Box select from empty space", nullptr,
+                 "Off: a drag from empty space turns the view, as in sculpting (Alt, the right or middle button and Space still "
+                 "navigate too). On, with Lock camera on, or holding Shift (add) or Ctrl (remove): a drag from empty space draws a "
+                 "selection box. A drag that starts on the model always selects. Remembered in the preferences.", kPolyPath);
     ui::Checkbox(tr("Show hidden selection"), &uiPrefs_.showHiddenSelection);
     ui::HelpText("Show hidden selection", nullptr,
                  "Draw the selected points, edges and faces on the far side of the model too, dimmer than the visible ones.", kPolyPath);

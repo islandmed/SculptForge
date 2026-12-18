@@ -4,8 +4,9 @@
 # The Eevee render script (ai/RenderBlender.h, docs/design/render-bridge.md). The app writes this file into the job
 # folder at each render and runs the user's own Blender on it:
 #   blender -b --factory-startup --disable-autoexec -noaudio --python-exit-code 2 --python <job>/render.py -- <job>
-# It reads only DATA from <job>/job.json (every field checked below), imports <job>/scene.usda, lights it with one of
-# three shipped presets, renders PNGs into <job> and exits. No network, no processes, no .blend files, nothing written
+# It reads only DATA from <job>/job.json (every field checked below), imports <job>/scene.usda, lights it from the job's
+# Eevee settings (exposure, view transform, a world built from nodes (an "hdri" world from nine numbers the app sends, never an
+# image file), a list of lights; a job without them gets its look's lighting), renders PNGs into <job> and exits. No network, no processes, no .blend files, nothing written
 # outside <job>. Exit codes: 0 done, 2 any Python error, 3 no Eevee engine, 4 the render failed (usually no GPU),
 # 5 bad job file, 6 the scene would not import.
 import json
@@ -14,7 +15,12 @@ import os
 import sys
 
 EXIT_OK, EXIT_PYTHON, EXIT_NO_ENGINE, EXIT_RENDER, EXIT_BAD_JOB, EXIT_IMPORT = 0, 2, 3, 4, 5, 6
-PRESETS = ("studio", "rim", "outdoor")
+PRESETS = ("studio", "rim", "outdoor", "studio_clay")
+LIGHT_KINDS = ("area", "sun", "point")
+WORLD_TYPES = ("colour", "sky", "sunset", "overcast", "softboxes", "hdri")  # built from nodes: no image files are ever read
+VIEW_TRANSFORMS = ("standard", "filmic", "agx")
+MAX_LIGHTS = 8
+VIEW_NAMES = {"standard": "Standard", "filmic": "Filmic", "agx": "AgX"}  # (Blender's own names; one a build lacks keeps its default)
 MODES = ("still", "turntable")
 # 4.2 to 4.5 call the engine BLENDER_EEVEE_NEXT; 3.6 to 4.1 and 5.x call it BLENDER_EEVEE. Detected from the engine list
 # of the running build, never from a version number.
@@ -80,6 +86,38 @@ def validate_job(data):
     }
     if job["far"] <= job["near"]:
         raise JobError("job.json: far must be beyond near")
+    # The Eevee settings (all optional: a job without them is lit by its look, as before 0.16.16).
+    if "exposure" in data:
+        job["exposure"] = _number(data, "exposure", -10.0, 10.0)
+    if "view_transform" in data:
+        if data["view_transform"] not in VIEW_TRANSFORMS:
+            raise JobError("job.json: unknown view transform")
+        job["view_transform"] = data["view_transform"]
+    if "world" in data:
+        w = data["world"]
+        if not isinstance(w, dict) or w.get("type") not in WORLD_TYPES:
+            raise JobError("job.json: unknown world")
+        job["world"] = {"type": w["type"], "colour": _vector(w, "colour", 3, 0.0, 1000.0),
+                        "strength": _number(w, "strength", 0.0, 1000.0), "rotation": _number(w, "rotation", -720.0, 720.0)}
+        if w["type"] == "hdri":  # the environment's light: nine RGB spherical-harmonic coefficients
+            sh = w.get("sh")
+            if not isinstance(sh, list) or len(sh) != 9:
+                raise JobError("job.json: an hdri world needs sh, 9 lists of 3 numbers")
+            job["world"]["sh"] = [_vector({"sh": c}, "sh", 3, -1e6, 1e6) for c in sh]
+    if "lights" in data:
+        ls = data["lights"]
+        if not isinstance(ls, list) or len(ls) > MAX_LIGHTS:
+            raise JobError("job.json: lights must be a list of at most %d" % MAX_LIGHTS)
+        job["lights"] = []
+        for l in ls:
+            if not isinstance(l, dict) or l.get("kind") not in LIGHT_KINDS or not isinstance(l.get("on"), bool):
+                raise JobError("job.json: a light has a bad kind")
+            job["lights"].append({
+                "kind": l["kind"], "on": l["on"],
+                "azimuth": _number(l, "azimuth", -360.0, 360.0), "elevation": _number(l, "elevation", -90.0, 90.0),
+                "distance": _number(l, "distance", 0.5, 50.0), "power": _number(l, "power", 0.0, 1e6),
+                "size": _number(l, "size", 0.0, 100.0), "colour": _vector(l, "colour", 3, 0.0, 1.0),
+                "shadow": l.get("shadow", True) is True})
     return job
 
 
@@ -106,10 +144,34 @@ def preset_lights(preset, radius):
                 ("AREA", (0.9, 0.4, -1.0), 800.0, 1.2, (0.85, 0.92, 1.0)),
                 ("AREA", (0.0, 0.1, 1.0), 45.0, 2.0, (1.0, 1.0, 1.0))]
     if preset == "outdoor":
-        return [("SUN", (-0.5, 0.8, 0.6), 3.0, 0.0, (1.0, 0.96, 0.88))]
-    return [("AREA", (-0.8, 0.9, 1.0), 190.0, 1.6, (1.0, 0.98, 0.95)),
-            ("AREA", (1.0, 0.1, 0.8), 55.0, 1.6, (0.95, 0.97, 1.0)),
+        return [("SUN", (-0.5, 0.8, 0.6), 2.6, 0.0, (1.0, 0.96, 0.88))]
+    if preset == "studio_clay":  # (the app sends these as explicit lights, with its softboxes world and the key's shadow only)
+        return [("AREA", light_direction(-41.0, 35.0), 72.0, 1.6, (1.0, 0.947, 0.879)),
+                ("AREA", light_direction(59.0, 0.0), 9.6, 1.6, (0.783, 0.863, 1.0)),
+                ("AREA", light_direction(141.0, 43.0), 345.6, 1.2, (0.098, 0.539, 1.0))]
+    return [("AREA", (-0.8, 0.9, 1.0), 155.0, 1.6, (1.0, 0.98, 0.95)),
+            ("AREA", (1.0, 0.1, 0.8), 35.0, 1.6, (0.95, 0.97, 1.0)),
             ("AREA", (0.3, 0.8, -1.0), 120.0, 1.2, (1.0, 1.0, 1.0))]
+
+
+def light_direction(azimuth, elevation):
+    """Where a light is, as a unit vector in the camera's frame (+X right, +Y up, +Z toward the viewer): azimuth 0 is in front
+    of the model (behind the camera), positive turns to the viewer's right; elevation lifts it. Pure."""
+    az, el = math.radians(azimuth), math.radians(elevation)
+    return (math.sin(az) * math.cos(el), math.sin(el), math.cos(az) * math.cos(el))
+
+
+def lights_for(job):
+    """The lights to build: the job's own list (switched-off ones left out), else its look's. As
+    (kind, direction, energy (W per radius squared; the sun's strength), size factor (the sun: degrees), colour, distance in radii,
+    casts a shadow)."""
+    if "lights" not in job:
+        return [(k, d, e, sz, c, 4.0, True) for k, d, e, sz, c in preset_lights(job["preset"], 1.0)]
+    out = []
+    for l in job["lights"]:
+        if l["on"]:
+            out.append((l["kind"].upper(), light_direction(l["azimuth"], l["elevation"]), l["power"], l["size"], tuple(l["colour"]), l["distance"], l["shadow"]))
+    return out
 
 
 def world_for(preset):
@@ -117,7 +179,9 @@ def world_for(preset):
     if preset == "rim":
         return (0.01, 0.01, 0.012), 1.0, False
     if preset == "outdoor":
-        return (0.5, 0.6, 0.8), 0.5, True
+        return (0.5, 0.6, 0.8), 0.7, True
+    if preset == "studio_clay":
+        return (0.62, 0.62, 0.62), 0.5, False
     return (0.62, 0.62, 0.62), 0.25, False
 
 
@@ -177,6 +241,245 @@ def use_vertex_paint(bpy, meshes):
                 done = True
         count += 1 if done else 0
     return count
+
+
+def world_settings(job):
+    """The world as (type, colour, strength, rotation in degrees): the job's own, else its look's."""
+    if "world" in job:
+        w = job["world"]
+        return w["type"], tuple(w["colour"]), w["strength"], w["rotation"]
+    colour, strength, sky = world_for(job["preset"])
+    return ("sky" if sky else "colour"), colour, strength, 0.0
+
+
+# The built-in environments: a colour ramp over the direction's height (Generated coordinates, -1 ground to +1 zenith),
+# plus bright patches that make the rotation mean something. (height stop, colour), then (patch direction, colour with its brightness).
+ENVIRONMENTS = {
+    "sky": ([(0.0, (0.42, 0.38, 0.33)), (0.5, (0.78, 0.82, 0.88)), (1.0, (0.18, 0.38, 0.85))], []),
+    "sunset": ([(0.0, (0.10, 0.07, 0.06)), (0.45, (0.95, 0.45, 0.18)), (0.6, (0.55, 0.30, 0.35)), (1.0, (0.08, 0.12, 0.30))],
+               [((1.0, 0.0, 0.12), (1.0, 0.62, 0.30, 1.0), 0.2, 12.0)]),
+    "overcast": ([(0.0, (0.30, 0.30, 0.31)), (0.5, (0.62, 0.63, 0.65)), (1.0, (0.85, 0.87, 0.90)), ], []),
+    "softboxes": ([(0.0, (0.10, 0.10, 0.11)), (0.5, (0.25, 0.25, 0.26)), (1.0, (0.35, 0.35, 0.37))],
+                  [((-0.8, 0.6, 0.5), (1.0, 0.97, 0.92, 1.0), 0.10, 16.0), ((0.9, 0.2, 0.4), (0.92, 0.96, 1.0, 1.0), 0.08, 10.0),
+                   ((0.0, -0.3, -1.0), (1.0, 1.0, 1.0, 1.0), 0.10, 12.0)]),
+}
+
+
+# The real SH basis, band 0 to 2 (core/EnvironmentMath.cpp shBasis), as (constant, term) over the environment's direction (x, y, z),
+# Y up: the term names the product the nodes build. Pure, so a plain Python can test it.
+SH_TERMS = ((0.282095, "1"), (0.488603, "y"), (0.488603, "z"), (0.488603, "x"), (1.092548, "xy"), (1.092548, "yz"),
+            (0.315392, "3zz-1"), (1.092548, "xz"), (0.546274, "xx-yy"))
+
+
+def sh_term(term, d):
+    x, y, z = d
+    return {"1": 1.0, "y": y, "z": z, "x": x, "xy": x * y, "yz": y * z, "3zz-1": 3.0 * z * z - 1.0, "xz": x * z,
+            "xx-yy": x * x - y * y}[term]
+
+
+def sh_radiance(sh, d):
+    """The light an hdri world sends from direction d (the environment's frame, Y up): its SH, never below 0. Pure."""
+    out = [0.0, 0.0, 0.0]
+    for (k, term), c in zip(SH_TERMS, sh):
+        b = k * sh_term(term, d)
+        for i in range(3):
+            out[i] += c[i] * b
+    return tuple(max(v, 0.0) for v in out)
+
+
+# An area light's watts (per model radius squared, at distance 4) for an irradiance of 1 on a surface facing it: Blender 5.2
+# measured 140 W against a view light of intensity 1, which is an irradiance of pi (EeveeLighting.h kWattsPerViewIntensity).
+WATTS_PER_IRRADIANCE = 140.0 / math.pi
+LUMA = (0.2126, 0.7152, 0.0722)
+HDRI_BACKDROP = (0.05, 0.05, 0.05)  # what the camera sees of an hdri world: a dark neutral grey
+
+
+def environment_key(sh):
+    """The environment's key light, pulled out of its SH: Eevee lights diffuse from the world's first two bands only, so an
+    environment's soft box (its band 2, which the viewport's SH9 keeps) would be lost and the model lit flat. Returns
+    (direction in the environment's frame, irradiance per channel, the SH left for the world), or None for an even one.
+    The direction is the brightest side (band 1); the irradiance is what a light from there needs to give the environment's
+    band 2 in that direction, capped so the world keeps a positive average and band 1; the light's own SH is taken off the
+    world, so the light in total is the environment's. Pure."""
+    lum = [sum(LUMA[i] * c[i] for i in range(3)) for c in sh]
+    v = (lum[3], lum[1], lum[2])  # (band 1: y, z, x)
+    n = math.sqrt(sum(a * a for a in v))
+    if n < 1e-6:
+        return None
+    d = tuple(a / n for a in v)
+    b = [k * sh_term(term, d) for k, term in SH_TERMS]
+    b2 = sum(b[i] * b[i] for i in range(4, 9))
+    if b2 < 1e-9:
+        return None
+    cap = n / SH_TERMS[1][0]
+    e = []
+    for c in range(3):
+        x = sum(sh[i][c] * b[i] for i in range(4, 9)) / b2
+        e.append(max(0.0, min(x, cap, sh[0][c] / SH_TERMS[0][0])))
+    if sum(LUMA[i] * e[i] for i in range(3)) < 1e-3:
+        return None
+    rest = [[sh[i][c] - e[c] * b[i] for c in range(3)] for i in range(9)]
+    return d, tuple(e), rest
+
+
+def environment_turn(rotation, to_z_up):
+    """Blender's world direction -> the app environment's frame (Y up, turned by `rotation` degrees as the viewport turns it),
+    as a 3x3 row list. The importer turned a Y-up stage to Z-up (x, y, z) -> (x, -z, y); undone first. Pure."""
+    a = math.radians(rotation)
+    c, s = math.cos(a), math.sin(a)
+    spin = ((c, 0.0, s), (0.0, 1.0, 0.0), (-s, 0.0, c))  # (the viewport's spin, Renderer.cpp frameViewToEnv_)
+    back = ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (0.0, -1.0, 0.0)) if to_z_up else ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    return tuple(tuple(sum(spin[r][k] * back[k][col] for k in range(3)) for col in range(3)) for r in range(3))
+
+
+def build_sh_world(nodes, links, sh, turn, background):
+    """An hdri world: the SH radiance over the view direction, from math nodes (Eevee lights the model with it as the viewport
+    does)."""
+    coords = nodes.new("ShaderNodeTexCoord")
+    rows = []
+    for r in range(3):  # (the turn as three dot products: no Euler angles to get wrong)
+        dot = nodes.new("ShaderNodeVectorMath")
+        dot.operation = "DOT_PRODUCT"
+        links.new(coords.outputs["Generated"], dot.inputs[0])
+        dot.inputs[1].default_value = turn[r]
+        rows.append(dot.outputs["Value"])
+    x, y, z = rows
+
+    def math_node(op, a, b=None, c=None):
+        n = nodes.new("ShaderNodeMath")
+        n.operation = op
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                n.inputs[i].default_value = float(v)
+            else:
+                links.new(v, n.inputs[i])
+        return n.outputs["Value"]
+
+    terms = {"x": x, "y": y, "z": z, "xy": math_node("MULTIPLY", x, y), "yz": math_node("MULTIPLY", y, z),
+             "xz": math_node("MULTIPLY", x, z), "3zz-1": math_node("MULTIPLY_ADD", math_node("MULTIPLY", z, z), 3.0, -1.0),
+             "xx-yy": math_node("SUBTRACT", math_node("MULTIPLY", x, x), math_node("MULTIPLY", y, y))}
+    total = nodes.new("ShaderNodeVectorMath")  # the constant band first
+    total.operation = "ADD"
+    total.inputs[0].default_value = tuple(c * SH_TERMS[0][0] for c in sh[0])
+    total.inputs[1].default_value = (0.0, 0.0, 0.0)
+    out = total.outputs["Vector"]
+    for (k, term), c in list(zip(SH_TERMS, sh))[1:]:
+        scale = nodes.new("ShaderNodeVectorMath")
+        scale.operation = "SCALE"
+        scale.inputs[0].default_value = tuple(v * k for v in c)
+        links.new(terms[term], scale.inputs["Scale"])
+        add = nodes.new("ShaderNodeVectorMath")
+        add.operation = "ADD"
+        links.new(out, add.inputs[0])
+        links.new(scale.outputs["Vector"], add.inputs[1])
+        out = add.outputs["Vector"]
+    floor = nodes.new("ShaderNodeVectorMath")
+    floor.operation = "MAXIMUM"
+    links.new(out, floor.inputs[0])
+    floor.inputs[1].default_value = (0.0, 0.0, 0.0)
+    return floor.outputs["Vector"]
+
+
+def build_world(bpy, scene, job, to_z_up=True):
+    kind, colour, strength, rotation = world_settings(job)
+    world = bpy.data.worlds.new("SculptForgeWorld")
+    world.use_nodes = True
+    scene.world = world
+    nodes, links = world.node_tree.nodes, world.node_tree.links
+    background = nodes.get("Background")
+    background.inputs["Strength"].default_value = strength
+    if kind == "colour":
+        background.inputs["Color"].default_value = (colour[0], colour[1], colour[2], 1.0)
+        return
+    if kind == "hdri":
+        sh = job["world"]["sh"]
+        key = environment_key(sh)
+        light = build_sh_world(nodes, links, key[2] if key else sh, environment_turn(rotation, to_z_up), background)
+        # The camera sees a dark neutral backdrop, as the viewport's (the SH as a picture rings into dark and bright bands).
+        camera = nodes.new("ShaderNodeLightPath")
+        backdrop = new_mix(nodes, "MIX")
+        links.new(camera.outputs["Is Camera Ray"], backdrop.inputs[0])
+        links.new(light, _port(backdrop.inputs, "A_Color"))
+        _port(backdrop.inputs, "B_Color").default_value = HDRI_BACKDROP + (1.0,)
+        tint = new_mix(nodes, "MULTIPLY")
+        tint.inputs[0].default_value = 1.0
+        links.new(_port(backdrop.outputs, "Result_Color"), _port(tint.inputs, "A_Color"))
+        _port(tint.inputs, "B_Color").default_value = (colour[0], colour[1], colour[2], 1.0)
+        links.new(_port(tint.outputs, "Result_Color"), background.inputs["Color"])
+        return key
+    ramp_colours, patches = ENVIRONMENTS[kind]
+    coords = nodes.new("ShaderNodeTexCoord")
+    mapping = nodes.new("ShaderNodeMapping")  # (the rotation about the up axis)
+    mapping.inputs["Rotation"].default_value = (0.0, 0.0, math.radians(rotation))
+    links.new(coords.outputs["Generated"], mapping.inputs["Vector"])
+    split = nodes.new("ShaderNodeSeparateXYZ")
+    ramp_in = nodes.new("ShaderNodeMapRange")
+    ramp = nodes.new("ShaderNodeValToRGB")
+    links.new(mapping.outputs["Vector"], split.inputs["Vector"])
+    links.new(split.outputs["Z"], ramp_in.inputs["Value"])
+    ramp_in.inputs["From Min"].default_value, ramp_in.inputs["From Max"].default_value = -1.0, 1.0
+    links.new(ramp_in.outputs["Result"], ramp.inputs["Fac"])
+    stops = ramp.color_ramp.elements
+    while len(stops) > 2:
+        stops.remove(stops[len(stops) - 1])
+    stops[0].position, stops[0].color = ramp_colours[0][0], ramp_colours[0][1] + (1.0,)
+    stops[1].position, stops[1].color = ramp_colours[-1][0], ramp_colours[-1][1] + (1.0,)
+    for position, rgb in ramp_colours[1:-1]:
+        stop = stops.new(position)
+        stop.color = rgb + (1.0,)
+    out = ramp.outputs["Color"]
+    for direction, glow, width, gain in patches:  # a bright patch where the direction is near `direction`
+        d = _unit(direction)
+        dot = nodes.new("ShaderNodeVectorMath")
+        dot.operation = "DOT_PRODUCT"
+        links.new(mapping.outputs["Vector"], dot.inputs[0])
+        dot.inputs[1].default_value = d
+        edge = nodes.new("ShaderNodeMapRange")
+        edge.clamp = True
+        edge.inputs["From Min"].default_value = 1.0 - width
+        edge.inputs["From Max"].default_value = 1.0
+        links.new(dot.outputs["Value"], edge.inputs["Value"])
+        mix = new_mix(nodes, "MIX")
+        links.new(edge.outputs["Result"], mix.inputs[0])
+        links.new(out, _port(mix.inputs, "A_Color"))
+        _port(mix.inputs, "B_Color").default_value = (glow[0] * gain, glow[1] * gain, glow[2] * gain, 1.0)
+        out = _port(mix.outputs, "Result_Color")
+    if patches:
+        # The bright patches light the model (and show in its reflections) but never in the picture itself: the camera sees the
+        # plain gradient, so a softbox or sun glow can't land as a white disc in the frame at some rotation.
+        light_path = nodes.new("ShaderNodeLightPath")
+        hide = new_mix(nodes, "MIX")
+        links.new(light_path.outputs["Is Camera Ray"], hide.inputs[0])
+        links.new(out, _port(hide.inputs, "A_Color"))
+        links.new(ramp.outputs["Color"], _port(hide.inputs, "B_Color"))
+        out = _port(hide.outputs, "Result_Color")
+    tint = new_mix(nodes, "MULTIPLY")  # the world's colour tints the whole environment
+    tint.inputs[0].default_value = 1.0
+    links.new(out, _port(tint.inputs, "A_Color"))
+    _port(tint.inputs, "B_Color").default_value = (colour[0], colour[1], colour[2], 1.0)
+    links.new(_port(tint.outputs, "Result_Color"), background.inputs["Color"])
+
+
+def _port(ports, identifier):
+    """An input or output by its identifier (the Mix node has an "A" and a "B" for each data type; the names alone are ambiguous)."""
+    for port in ports:
+        if port.identifier == identifier:
+            return port
+    raise JobError("this Blender's Mix node has no %s" % identifier, EXIT_PYTHON)
+
+
+def new_mix(nodes, blend):
+    node = nodes.new("ShaderNodeMix")
+    node.data_type = "RGBA"
+    node.blend_type = blend
+    return node
+
+
+def _unit(v):
+    n = math.sqrt(sum(x * x for x in v))
+    return tuple(x / n for x in v)
 
 
 def orbit_angles(frames):
@@ -263,49 +566,47 @@ def main(folder):
     # The lights turn with the camera (a rig placed in the camera's frame), as the app's studio light does.
     rig = bpy.data.objects.new("SculptForgeRig", None)
     scene.collection.objects.link(rig)
-    for kind, source, energy, size, colour in preset_lights(job["preset"], radius):
+    for kind, source, energy, size, colour, distance, shadow in lights_for(job):
         data = bpy.data.lights.new("SculptForgeLight", kind)
         data.color = colour
+        data.use_shadow = shadow
         if kind == "SUN":
             data.energy = energy
-            data.angle = math.radians(2.5)
+            data.angle = math.radians(size if size > 0.0 else 2.5)
         else:
-            data.energy = energy * radius * radius
-            data.shape = "DISK"
-            data.size = size * radius
+            # (watts per radius squared, and the light's own distance squared: moving a light never changes its brightness)
+            data.energy = energy * radius * radius * (distance / 4.0) ** 2
+            if kind == "AREA":
+                data.shape = "DISK"
+                data.size = size * radius
+            else:
+                data.shadow_soft_size = size * radius
         obj = bpy.data.objects.new("SculptForgeLight", data)
         scene.collection.objects.link(obj)
         obj.parent = rig
         direction = Vector(source).normalized()
-        obj.location = direction * radius * 4.0
+        obj.location = direction * radius * distance
         obj.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
 
-    colour, strength, sky = world_for(job["preset"])
-    world = bpy.data.worlds.new("SculptForgeWorld")
-    world.use_nodes = True
-    scene.world = world
-    nodes, links = world.node_tree.nodes, world.node_tree.links
-    background = nodes.get("Background")
-    background.inputs["Strength"].default_value = strength
-    if sky:
-        # A sky made of nodes (the same in every Blender version): the world's direction (Generated coordinates) up to
-        # a blue sky, through a pale horizon, to a warm ground, so nothing under the horizon goes black.
-        coords = nodes.new("ShaderNodeTexCoord")
-        split = nodes.new("ShaderNodeSeparateXYZ")
-        ramp_in = nodes.new("ShaderNodeMapRange")
-        ramp = nodes.new("ShaderNodeValToRGB")
-        links.new(coords.outputs["Generated"], split.inputs["Vector"])
-        links.new(split.outputs["Z"], ramp_in.inputs["Value"])
-        ramp_in.inputs["From Min"].default_value, ramp_in.inputs["From Max"].default_value = -1.0, 1.0
-        links.new(ramp_in.outputs["Result"], ramp.inputs["Fac"])
-        stops = ramp.color_ramp.elements
-        stops[0].position, stops[0].color = 0.0, (0.42, 0.38, 0.33, 1.0)
-        stops[1].position, stops[1].color = 1.0, (0.18, 0.38, 0.85, 1.0)
-        middle = stops.new(0.5)
-        middle.color = (0.78, 0.82, 0.88, 1.0)
-        links.new(ramp.outputs["Color"], background.inputs["Color"])
-    else:
-        background.inputs["Color"].default_value = (colour[0], colour[1], colour[2], 1.0)
+    key = build_world(bpy, scene, job, to_z_up)
+    if key:  # the environment's key: fixed in the world as the environment is (not on the camera's rig), with the key's shadow
+        direction_env, irradiance, _ = key
+        kind_, colour_, strength_, rotation_ = world_settings(job)
+        m = environment_turn(rotation_, to_z_up)  # (Blender -> the environment; its transpose goes back)
+        d = Vector(tuple(sum(m[r][c] * direction_env[r] for r in range(3)) for c in range(3))).normalized()
+        e = [irradiance[i] * colour_[i] * strength_ for i in range(3)]
+        top = max(e)
+        if top > 1e-6:
+            data = bpy.data.lights.new("SculptForgeEnvironmentKey", "AREA")
+            data.color = tuple(x / top for x in e)
+            data.energy = top * WATTS_PER_IRRADIANCE * radius * radius
+            data.shape = "DISK"
+            data.size = 2.0 * radius
+            data.use_shadow = True
+            obj = bpy.data.objects.new("SculptForgeEnvironmentKey", data)
+            scene.collection.objects.link(obj)
+            obj.location = centre + d * radius * 4.0
+            obj.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
 
     scene.render.engine = engine
     scene.render.resolution_x, scene.render.resolution_y = job["width"], job["height"]
@@ -316,9 +617,9 @@ def main(folder):
     # The colours as painted: the Standard view transform. Blender's default (AgX, Filmic before 4.0) lifts and flattens them,
     # which 0.16.14 showed as a washed-out still.
     try:
-        scene.view_settings.view_transform = "Standard"
+        scene.view_settings.view_transform = VIEW_NAMES[job.get("view_transform", "standard")]
         scene.view_settings.look = "None"
-        scene.view_settings.exposure = 0.0
+        scene.view_settings.exposure = job.get("exposure", 0.0)
         scene.view_settings.gamma = 1.0
     except (TypeError, AttributeError):
         pass  # (a build without that name keeps its own default; the render still runs)

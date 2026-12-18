@@ -286,6 +286,33 @@ TEST(guide_whats_new_groups) {
     CHECK(next.versions[0].version == "0.10.8" && !next.groups.empty() && next.groups[0].label == "0.10.1 to 0.10.5");
 }
 
+TEST(guide_open_marker) {
+    // A What's New bullet may end in <!--open:ID-->: the parser takes it out of the text into Block::open (the app adds "Open it").
+    const guide::Document doc = parse(
+        "# T\n\n## Version 0.1.0\n\n"
+        "- **Plain**: nothing to open.\n"
+        "- **Silhouette**: a small window with the model as an outline,\n  from the view you work in. <!--open:view.silhouette-->\n"
+        "- **Own line**: wrapped so the marker starts a line\n  <!--open:tool.cloth.drape-->\n"
+        "- **Spaced**: <!-- open: view.wireframe -->\n"
+        "- **Bad id**: <!--open:no/slash-->\n"
+        "- **Other comment**: left alone. <!-- note -->\n"
+        "- **Last**: marker mid-text <!--open:view.x--> and more.\n\nAfter.\n");
+    std::vector<const guide::Block*> items;
+    for (const auto& b : doc.blocks)
+        if (b.kind == BlockKind::Bullet) items.push_back(&b);
+    CHECK(items.size() == 7);
+    if (items.size() != 7) return;
+    CHECK(items[0]->open.empty());
+    CHECK(items[1]->open == "view.silhouette");
+    CHECK(guide::plainText(*items[1]) == "Silhouette: a small window with the model as an outline, from the view you work in.");
+    CHECK(items[2]->open == "tool.cloth.drape" && guide::plainText(*items[2]).find("<!--") == std::string::npos);
+    CHECK(items[3]->open == "view.wireframe" && guide::plainText(*items[3]) == "Spaced:");
+    CHECK(items[4]->open.empty() && guide::plainText(*items[4]) == "Bad id:"); // dropped with the comment, never shown
+    CHECK(items[5]->open.empty());
+    CHECK(items[6]->open.empty()); // only a trailing marker counts
+    CHECK(doc.blocks.back().kind == BlockKind::Paragraph);
+}
+
 TEST(guide_whats_new_since) {
     // After an update: the cards of every version newer than the last one seen, newest version first, capped at 8.
     std::string md = "# What's new\n\nIntro.\n\n";
