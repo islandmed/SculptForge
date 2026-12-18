@@ -5,7 +5,7 @@ member_request: true
 queue: 1574335957002485801
 changed: **View Figure** (Draw > Camera) is shown by default for a new profile (a saved choice is kept), about 60% bigger and scales with Gizmo size. It is shaded per pixel (a bright upper-left key, a deep terminator, a soft ambient, a thin rim and outline) instead of per triangle. The head is a calm clay head from our own CC0 starter head with its big forms (brow, nose, jaw, chin, ears) pushed out and no eye or lip detail; the skull is made of flat planes.
 added: **Anvil**, a built-in View Figure beside **Head**, **Skull** and **Model** (Draw > Camera > View Figure): the horn is its front, with a flat face on top, a waist and a foot, made in SculptForge. Saved in the preferences like the others.
-added: **Right-click the View Figure** to pick Head, Anvil, Model or Skull in one click, or to hide it (the status line says Draw > Camera > View Figure brings it back).
+added: **Right-click the View Figure** to pick Head, Anvil, Model or Skull in one click, or to hide it: a labelled **Show View Figure** button then waits where it was for a few seconds, and **Show View Figure** is also in Search (F3) and under Draw > Camera > View Figure.
 fixed: the **Anvil** choice (and the figure choice generally) is now kept between sessions.
 testers:
   - Any OS, new profile: the head is in the corner under the compass; turn the view, the lit side and the outline follow; Draw > Camera > View Figure turns it off and on.

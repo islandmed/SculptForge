@@ -2300,6 +2300,8 @@ private:
         float x = 0.0f, y = 0.0f;
     } figMenu_;
     void drawViewFigureMenu();
+    void drawViewFigureShowButton(); // after Hide: a labelled "Show View Figure" button for a few seconds
+    double figHiddenAt_ = -1.0;
     bool figMenuShown_ = false; // the menu was drawn this frame (UI tests)
     // Delete, Insert (a joint on the link to its parent) or Set as root on sphere `i`, symmetric, one undo step.
     enum class ForgeSphereEdit { Delete, Insert, SetRoot };

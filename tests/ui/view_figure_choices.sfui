@@ -29,6 +29,15 @@ expect_value view_figure_menu == 1
 click "Hide View Figure"
 expect_value view_figure == 0
 expect_value view_figure_menu == 0
+# The way back is on screen, labelled, where the figure was.
+expect "Show View Figure"
+click "Show View Figure"
+expect_value view_figure == 1
+wait 0.3
+view_figure_click 0 0 right
+expect_value view_figure_menu == 1
+click "Hide View Figure"
+expect_value view_figure == 0
 
 # Choosing a figure shows it. Skull: its own shape, within the bound and the figure's radius.
 click "Draw##palette.draw"

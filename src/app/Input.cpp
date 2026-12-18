@@ -376,6 +376,8 @@ void App::registerViewActions() {
     add("view.figure_skull", "Skull", "", "View Figure: a skull, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Skull); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
+    add("view.figure_show", "Show View Figure", "", "View Figure: show the small head in the corner again.",
+        [this] { uiPrefs_.showViewFigure = true; }, [this] { return uiPrefs_.showViewFigure; });
     add("view.figure_anvil", "Anvil", "", "View Figure: an anvil, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Anvil); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Anvil); });

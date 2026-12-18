@@ -4811,6 +4811,7 @@ void App::drawUi() {
     if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
+    else if (!cleanView_) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
@@ -6508,6 +6509,21 @@ void App::drawViewFigure() {
         dl->AddCircle(ImVec2(c.x, c.y), r, IM_COL32(255, 255, 255, 140), 0, 1.5f * uiScale_);
 }
 
+void App::drawViewFigureShowButton() {
+    // After Hide View Figure: a small labelled button where the figure was, for a few seconds. The way back is also
+    // Draw > Camera > View Figure and F3 "Show View Figure".
+    if (figHiddenAt_ < 0.0 || uiPrefs_.showViewFigure || ImGui::GetTime() - figHiddenAt_ > 15.0) return;
+    const glm::vec2 c = viewFigureCentre();
+    ImGui::SetNextWindowPos(ImVec2(c.x, c.y), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                                        ImGuiWindowFlags_NoFocusOnAppearing;
+    if (ImGui::Begin("##viewfigure_show", nullptr, kFlags)) {
+        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) uiPrefs_.showViewFigure = true;
+    }
+    ImGui::End();
+}
+
 void App::drawViewFigureMenu() {
     // Right click on the figure: the same four choices as Draw > Camera > View Figure, and a way to hide it again
     // (Draw > Camera > View Figure brings it back). Esc or a click elsewhere closes the menu.
@@ -6532,8 +6548,7 @@ void App::drawViewFigureMenu() {
     ImGui::Separator();
     if (ImGui::MenuItem(tr("Hide View Figure"))) {
         uiPrefs_.showViewFigure = false;
-        // (the way back, named: nothing in the corner says where the figure went)
-        status_ = std::string(tr("View Figure hidden. To bring it back:")) + " " + tr("Draw") + " > " + tr("Camera") + " > " + tr("View Figure");
+        figHiddenAt_ = ImGui::GetTime(); // (drawViewFigureShowButton: the way back, named, where the figure was)
     }
     ImGui::EndPopup();
 }
