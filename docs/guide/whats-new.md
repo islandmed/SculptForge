@@ -5,6 +5,16 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.17
+
+```features
+date: unreleased
+tagline: Render options for Blender, Polygon mode that turns and mirrors, and search in Help
+title: Polygon mode turns like sculpting
+line: Drag on empty space to turn the view; Extrude, Inset and the gizmo now follow symmetry.
+action: guide:polygon-mode.md
+```
+
 ## Version 0.16.16
 
 ```features
