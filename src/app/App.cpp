@@ -6536,6 +6536,7 @@ void App::drawViewFigure() {
                 const float outer = std::max({reach[sec], reach[(sec + 1) % kSectors], reach[(sec + kSectors - 1) % kSectors]});
                 if (radius(mid) < outer - 3.0f * uiScale_) continue;
                 dl->AddLine(a, b, ink, width);
+                dl->AddCircleFilled(a, width * 0.5f, ink, 8); // (round joints: no nicks where two edges meet)
             }
         }
     }
@@ -6559,7 +6560,7 @@ void App::drawViewFigureMenu() {
     figMenuShown_ = true;
     ImGui::TextDisabled("%s", tr("View Figure"));
     ImGui::Separator();
-    for (const char* id : {"view.figure_head", "view.figure_skull", "view.figure_anvil", "view.figure_model"}) {
+    for (const char* id : {"view.figure_head", "view.figure_anvil", "view.figure_model", "view.figure_skull"}) {
         const Action* a = actions_.find(id);
         if (!a) continue;
         const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id;
