@@ -420,21 +420,7 @@ void App::drawPartsContents() {
                 const ImGuiSelectableFlags rowFlags = ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap |
                                                       ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_NoAutoClosePopups;
                 const bool marked = partIsMarked(s.id);
-                // A name that doesn't fit its column ends in "..." (not clipped through a letter).
-                std::string shownName = s.name;
-                {
-                    const float room = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Max.x - ImGui::GetCursorScreenPos().x -
-                                       cellPad.x - 2.0f * scale;
-                    if (ImGui::CalcTextSize(shownName.c_str()).x > room) {
-                        while (!shownName.empty() && ImGui::CalcTextSize((shownName + "...").c_str()).x > room) {
-                            size_t cut = shownName.size() - 1; // (back to the start of the last UTF-8 character)
-                            while (cut > 0 && (static_cast<unsigned char>(shownName[cut]) & 0xC0) == 0x80) --cut;
-                            shownName.erase(cut);
-                        }
-                        shownName += "...";
-                    }
-                }
-                const bool rowPressed = ImGui::Selectable(shownName.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
+                const bool rowPressed = ImGui::Selectable(s.name.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
                 if (rowPressed && (keyMods() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !isActive) { // Ctrl+click ticks a Part to be copied with the active one
                     if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
                     else partMarked_.push_back(s.id);

@@ -21,7 +21,3 @@ expect_value linked_parts == 2
 key f
 wait 0.5
 shot merged-then-linked
-# A name too long for the column ends in "..." (not cut through a letter) and the badge still sits on the thumbnail.
-run part_rename to=Cube2_linked_copy_with_a_very_long_name
-wait 0.3
-shot long-name
