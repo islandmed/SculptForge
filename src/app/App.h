@@ -3894,6 +3894,8 @@ private:
     int viewFigureTexSerial_ = -1;
     int viewFigureSerial_ = 0; // bumped whenever viewFigureMesh_ changes
     glm::mat3 viewFigureTexRot_{1.0f};
+    double viewFigureChangedAt_ = 0.0; // the last frame the picture changed (SDL clock, seconds)
+    bool viewFigureRefined_ = true;    // the picture is the full-quality one (false: drawn quick while turning, redrawn at rest)
     std::vector<uint8_t> viewFigurePixels_;
     // The orientation widget (OrientationWidget.h, CornerGizmo.cpp): Draw > Camera > Corner gizmo. The disc, the axes'
     // drawAxisGizmo or the widget, the view's name and the orbit-lock badge are one drawing (drawCornerGizmo).

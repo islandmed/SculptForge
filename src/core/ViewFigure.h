@@ -60,6 +60,9 @@ ViewFigureLook makeViewFigureLook(const Mesh& m);
 // Shades `m` turned by `rot` (the camera's view rotation) into a `size` x `size` straight-alpha RGBA image: depth-tested
 // triangles, normals interpolated per pixel, the light above, a thin dark outline round the silhouette, supersampled 3x.
 // The figure fills about 94% of the image; the rest is transparent. `rgba` is resized to size*size*4.
-void renderViewFigure(const Mesh& m, const ViewFigureLook& look, const glm::mat3& rot, int size, std::vector<uint8_t>& rgba);
+// `supersample` (1..4) is the samples per output pixel along each side: 3 is the crisp look; 2 is the cheap one for a figure that is
+// turning (about 0.45 of the work), refined with 3 once it rests.
+void renderViewFigure(const Mesh& m, const ViewFigureLook& look, const glm::mat3& rot, int size, std::vector<uint8_t>& rgba,
+                      int supersample = 3);
 
 } // namespace sf

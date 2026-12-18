@@ -6496,10 +6496,34 @@ void App::drawViewFigure() {
     const glm::mat3 rot(camera_.view());
     const int size = std::clamp(int(std::lround(2.0f * r * std::max(1.0f, ImGui::GetIO().DisplayFramebufferScale.x))), 32, 640);
     bool same = viewFigureTex_ && size == viewFigureTexSize_ && viewFigureSerial_ == viewFigureTexSerial_;
+    const bool figureOrSizeChanged = !same;
     for (int i = 0; i < 3 && same; ++i)
         for (int j = 0; j < 3; ++j) same = same && std::abs(viewFigureTexRot_[i][j] - rot[i][j]) < 1e-4f;
+    // While the view turns, the image is drawn small and with fewer samples (a few ms at any size) and stretched; a moment
+    // after it stops, it is drawn again in full (the redraw is asked for, so an idle app still gets it). A new figure or
+    // size is drawn in full at once. Under ~160 px the full draw is as cheap as the quick one: always full.
+    constexpr int kQuickMax = 224, kAlwaysFull = 160;
+    constexpr double kRestSeconds = 0.14;
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    int drawSize = 0, samples = 3; // (0: nothing to draw this frame)
     if (!same) {
-        renderViewFigure(head, viewFigureLook_, rot, size, viewFigurePixels_);
+        viewFigureChangedAt_ = now;
+        const bool quick = !figureOrSizeChanged && size > kAlwaysFull;
+        drawSize = quick ? std::min(size, kQuickMax) : size;
+        samples = quick ? 2 : (size > 360 ? 2 : 3);
+        viewFigureRefined_ = !quick;
+        if (quick) redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, now + kRestSeconds + 0.01) : now + kRestSeconds + 0.01;
+    } else if (!viewFigureRefined_) {
+        if (now - viewFigureChangedAt_ >= kRestSeconds) {
+            drawSize = size;
+            samples = size > 360 ? 2 : 3;
+            viewFigureRefined_ = true;
+        } else {
+            redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, viewFigureChangedAt_ + kRestSeconds + 0.01) : viewFigureChangedAt_ + kRestSeconds + 0.01;
+        }
+    }
+    if (drawSize > 0) {
+        renderViewFigure(head, viewFigureLook_, rot, drawSize, viewFigurePixels_, samples);
         if (!viewFigureTex_) gl::GenTextures(1, &viewFigureTex_);
         gl::BindTexture(GL_TEXTURE_2D, viewFigureTex_);
         gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -6507,7 +6531,7 @@ void App::drawViewFigure() {
         gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), size, size, 0, GL_RGBA, GL_UNSIGNED_BYTE, viewFigurePixels_.data());
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), drawSize, drawSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, viewFigurePixels_.data());
         gl::BindTexture(GL_TEXTURE_2D, 0);
         viewFigureTexSize_ = size;
         viewFigureTexSerial_ = viewFigureSerial_;

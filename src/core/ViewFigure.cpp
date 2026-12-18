@@ -164,8 +164,9 @@ Mesh makeViewFigureFromMesh(const Mesh& src) {
     return out;
 }
 
-void renderViewFigure(const Mesh& m, const ViewFigureLook& look, const glm::mat3& rot, int size, std::vector<uint8_t>& rgba) {
-    constexpr int SS = 3;
+void renderViewFigure(const Mesh& m, const ViewFigureLook& look, const glm::mat3& rot, int size, std::vector<uint8_t>& rgba,
+                      int supersample) {
+    const int SS = std::clamp(supersample, 1, 4);
     size = std::max(size, 8);
     rgba.assign(size_t(size) * size_t(size) * 4, 0);
     const size_t nv = m.positions.size();
@@ -212,20 +213,30 @@ void renderViewFigure(const Mesh& m, const ViewFigureLook& look, const glm::mat3
     }
     // The outline: the samples just outside the silhouette (a box of `ink` output pixels round it), no mesh edges involved,
     // so a fold inside the figure can never leave a mark.
+    // (a box of 2R+1 samples, done as two sliding-window passes: the cost is the same at any outline width)
     const int R = std::max(SS, int(std::lround(float(SS) * std::max(1.0f, float(size) / 120.0f))));
     std::vector<uint8_t> rowGrow(size_t(N) * N, 0), grown(size_t(N) * N, 0);
-    for (int y = 0; y < N; ++y)
+    for (int y = 0; y < N; ++y) {
+        const uint8_t* in = &covered[size_t(y) * N];
+        uint8_t* out = &rowGrow[size_t(y) * N];
+        int inWindow = 0;
+        for (int d = 0; d <= std::min(N - 1, R - 1); ++d) inWindow += in[d];
         for (int x = 0; x < N; ++x) {
-            uint8_t any = 0;
-            for (int d = std::max(0, x - R); d <= std::min(N - 1, x + R) && !any; ++d) any = covered[size_t(y) * N + d];
-            rowGrow[size_t(y) * N + x] = any;
+            if (x + R < N) inWindow += in[x + R];
+            if (x - R - 1 >= 0) inWindow -= in[x - R - 1];
+            out[x] = inWindow > 0;
         }
-    for (int y = 0; y < N; ++y)
-        for (int x = 0; x < N; ++x) {
-            uint8_t any = 0;
-            for (int d = std::max(0, y - R); d <= std::min(N - 1, y + R) && !any; ++d) any = rowGrow[size_t(d) * N + x];
-            grown[size_t(y) * N + x] = any;
-        }
+    }
+    std::vector<int> column(size_t(N), 0);
+    for (int d = 0; d <= std::min(N - 1, R - 1); ++d)
+        for (int x = 0; x < N; ++x) column[x] += rowGrow[size_t(d) * N + x];
+    for (int y = 0; y < N; ++y) {
+        if (y + R < N)
+            for (int x = 0; x < N; ++x) column[x] += rowGrow[size_t(y + R) * N + x];
+        if (y - R - 1 >= 0)
+            for (int x = 0; x < N; ++x) column[x] -= rowGrow[size_t(y - R - 1) * N + x];
+        for (int x = 0; x < N; ++x) grown[size_t(y) * N + x] = column[x] > 0;
+    }
     const glm::vec3 ink(9.0f, 10.0f, 15.0f);
     for (int y = 0; y < size; ++y)
         for (int x = 0; x < size; ++x) {

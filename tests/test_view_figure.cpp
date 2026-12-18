@@ -204,3 +204,45 @@ TEST(view_figure_render_shades_a_figure) {
     CHECK(a.size() == size_t(32) * 32 * 4);
     CHECK(std::all_of(a.begin(), a.end(), [](uint8_t v) { return v == 0; }));
 }
+
+TEST(view_figure_quick_render_is_the_same_figure) {
+    // The quick picture (2 samples a side, drawn while the view turns) shows the same figure as the full one (3): the same
+    // silhouette within an edge pixel and about the same shading, so the redraw at rest does not look like a pop.
+    const Mesh head = makeViewFigureHead();
+    const ViewFigureLook look = makeViewFigureLook(head);
+    const glm::mat3 turned(glm::rotate(glm::mat4(1.0f), 0.6f, glm::vec3(0.0f, 1.0f, 0.0f)));
+    std::vector<uint8_t> full, quick, one;
+    renderViewFigure(head, look, turned, 160, full, 3);
+    renderViewFigure(head, look, turned, 160, quick, 2);
+    renderViewFigure(head, look, turned, 160, one, 1);
+    CHECK(full.size() == quick.size());
+    CHECK(full.size() == one.size());
+    auto meanDiff = [&](const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
+        double d = 0.0;
+        for (size_t i = 0; i < a.size(); ++i) d += std::abs(int(a[i]) - int(b[i]));
+        return d / double(a.size());
+    };
+    CHECK(meanDiff(full, quick) < 2.0);
+    CHECK(meanDiff(full, one) < 6.0);
+    CHECK(full != quick); // (they are different pictures: the quick one is a cheaper one)
+}
+
+TEST(view_figure_outline_is_the_same_at_every_width) {
+    // The outline ring is a box grown from the silhouette: a wide ring (a big figure) is the same shape as a narrow one,
+    // only wider. Every opaque pixel's neighbour within the ring width is inked: no pixel inside the ring is left empty.
+    const Mesh head = makeViewFigureHead();
+    const ViewFigureLook look = makeViewFigureLook(head);
+    std::vector<uint8_t> a;
+    for (int size : {64, 240, 480}) {
+        renderViewFigure(head, look, glm::mat3(1.0f), size, a, 2);
+        CHECK(a.size() == size_t(size) * size * 4);
+        int rowFirst = -1, rowLast = -1;
+        const int y = size / 2;
+        for (int x = 0; x < size; ++x)
+            if (a[(size_t(y) * size + x) * 4 + 3] > 0) { if (rowFirst < 0) rowFirst = x; rowLast = x; }
+        CHECK(rowFirst > 0);                 // the ring stays inside the image
+        CHECK(rowLast < size - 1);
+        CHECK(rowLast - rowFirst > size / 2); // and the figure fills most of it
+        for (int x = rowFirst; x <= rowLast; ++x) CHECK(a[(size_t(y) * size + x) * 4 + 3] > 0); // no gap across the middle row
+    }
+}
