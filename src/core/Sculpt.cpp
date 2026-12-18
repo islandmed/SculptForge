@@ -2654,6 +2654,7 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
     // of millions of triangles it is not worked out for a dab that has no fold.
     const bool partThin = ringGate > 0.0f && thinness(mesh) * strokeDiagonal_ < kSmoothThinWall * c;
     const bool thin = partThin;
+    const float fineSq = kSmoothFineEdge * edge * kSmoothFineEdge * edge;
     const bool foldOk = ringGate > 0.0f || mesh.triangles.size() <= kSmoothFoldMaxTris;
 
     // One step: where each point's centre of its neighbours is, as an offset along its normal, in D (from the points P).
@@ -2732,13 +2733,13 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
         // have (the blurred count where each cell's points are).
         float enough = 0.0f, typical = 0.0f;
         if (ringGate > 0.0f || (smoothFold && !partThin && foldOk)) {
-            std::vector<glm::dvec2> sums(blocks, glm::dvec2(0.0));
-            poolFor(blocks, [&](size_t b, size_t e) {
-                for (size_t k = b; k < e; ++k)
-                    for (const SmoothRun& r : smoothRuns_[k]) sums[k] += glm::dvec2(double(r.v[6]) * grid[size_t(r.cell) * 8 + 7], r.v[6]);
-            }, 8);
+            // (one cheap pass over the runs, not worth a pool round trip: a dab's runs are a few thousand; same blocks, same order)
             glm::dvec2 sum(0.0);
-            for (const glm::dvec2& s : sums) sum += s;
+            for (size_t k = 0; k < blocks; ++k) {
+                glm::dvec2 part(0.0);
+                for (const SmoothRun& r : smoothRuns_[k]) part += glm::dvec2(double(r.v[6]) * grid[size_t(r.cell) * 8 + 7], r.v[6]);
+                sum += part;
+            }
             if (sum.y > 0.0) typical = float(sum.x / sum.y), enough = ringGate > 0.0f ? kSmoothEnough * typical : 0.0f;
         }
         smoothFold_.assign(n, 0);
@@ -2778,19 +2779,24 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 // cancel, and a wall's vertex reads only the few faint cells that face it, whose centre is across the floor. It would move
                 // by what they say, its mirror on the other wall too, and the two cross: a knot along the groove (member cheteron). So
                 // where the points near a vertex face its way too little, and its own triangles are far finer than the dab's, its step fades.
+                const float dl = glm::length(dirSum); // (the cells' mean normal's length: 1 where they agree; read for steep and for the step's direction)
                 float agreeing = 1.0f;
                 bool wall = false; // (a wall, or any ground, in a band of fine triangles: smaller than the grid's cell, the grid cannot say where it goes)
                 if (smoothFold && !partThin && foldOk) {
                     if (allW > 1e-9f) agreeing = faceW / allW;
-                    const float dl0 = glm::length(dirSum);
-                    const bool steep = count > 1e-12f && dl0 > 1e-6f && glm::dot(nv, dirSum / dl0) < kSmoothWallCos;
+                    const bool steep = count > 1e-12f && dl > 1e-6f && glm::dot(nv, dirSum / dl) < kSmoothWallCos;
                     // (a groove of any depth: a shallow one has walls no steeper than the plain ground's, yet is as much smaller than the
                     // cell; what gives it away is the crowd of points the fine triangles put into the cells round it)
                     const bool crowded = typical > 0.0f && allW > kSmoothCrowd * typical;
                     if (agreeing < kSmoothFade || steep || crowded) {
-                        float shortest = std::numeric_limits<float>::max();
-                        for (uint32_t w : mesh.neighbors(verts_[i])) shortest = std::min(shortest, glm::distance(pos[w], P[i]));
-                        if (!(shortest < kSmoothFineEdge * edge)) agreeing = 1.0f;
+                        // (is any edge under kSmoothFineEdge * edge: squared lengths, and the first one that is ends the look)
+                        bool fine = false;
+                        const glm::vec3 pv = P[i];
+                        for (uint32_t w : mesh.neighbors(verts_[i])) {
+                            const glm::vec3 d = pos[w] - pv;
+                            if (glm::dot(d, d) < fineSq) { fine = true; break; }
+                        }
+                        if (!fine) agreeing = 1.0f;
                         else {
                             bandHere.store(true, std::memory_order_relaxed); // (a band of much finer triangles is here: the fold limit has work to do)
                             if (steep || crowded) wall = true;
@@ -2830,7 +2836,6 @@ void Sculptor::smoothWorld(const Mesh& mesh, float cell, float edge, bool keepVo
                 const glm::vec3 centre = origin + sum / count;
                 // (no more than three cells in a dab: a spike far above its neighbours is brought down over a few dabs, not thrown a long way)
                 // (along the local mean normal, not the vertex's own: a noisy surface's spike tip leans, and would be moved sideways)
-                const float dl = glm::length(dirSum);
                 const glm::vec3 dir = dl > 1e-6f ? dirSum / dl : nv;
                 float along = std::clamp(glm::dot(centre - P[i], dir), -3.0f * c, 3.0f * c);
                 if (agreeing < kSmoothFade) { // (a smooth ramp down to nothing)
