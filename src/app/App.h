@@ -39,6 +39,7 @@
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "core/BrushSets.h"
+#include "core/GnmHead.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
 #include "core/ViewFigure.h"
@@ -2305,6 +2306,15 @@ private:
     int poseChoice_ = 0;               // the pose list's pick
     char poseName_[64] = "My Pose";    // Save Pose's name
     bool mannequinFilesTried_ = false;
+    // Parametric Head (PanelParamHead.cpp, core/GnmHead.h): a realistic head reshaped by sliders until Sculpt It.
+    void registerParamHeadUiActions();
+    void drawParamHeadContents();                    // Tool > Parametric Head
+    void newParamHeadUi(const GnmHeadParams& params); // a new head at `params`, the sliders shown
+    GnmHeadParams paramHead_;                        // the sliders
+    GnmHeadParams paramHeadApplied_;                 // what Sculpt It last divided (Shape Again)
+    bool paramHeadHasApplied_ = false;
+    bool paramHeadEyesLinked_ = true;                // Both eyes alike
+    uint32_t paramHeadSeed_ = 1;                     // Random Face's next seed
     mutable std::vector<std::string> savedPosesCache_; // savedPoses(), listed again once a second at most
     mutable uint64_t savedPosesAt_ = 0;                // SDL_GetTicks() of that listing (0 = list it now)
     struct ForgeSphereDrag {

@@ -1320,6 +1320,7 @@ void App::initActions() {
     registerPolygonUiActions(); // Tool > Polygon (PanelPolygon.cpp)
     registerForgeSphereUiActions(); // Tool > Forge Spheres (PanelForge Spheres.cpp)
     registerMannequinUiActions();   // Mannequins (PanelMannequins.cpp)
+    registerParamHeadUiActions();   // Tool > Parametric Head (PanelParamHead.cpp)
     registerTubeUiActions();        // Tool > Tube (PanelTube.cpp)
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)

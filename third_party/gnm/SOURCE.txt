@@ -1,0 +1,19 @@
+GNM Head v4 (Google's parametric human head model), used as data only: no code from it is copied.
+
+Upstream:   https://github.com/google/GNM (code, Apache License 2.0) and the Hugging Face model card google/gnm-v4
+            (weights, Apache License 2.0)
+File:       gnm_head.npz, variant "head", version 4.0
+SHA-256:    89bfb586614cf9baf7afbbe552877d6e96ea9d1877117fb8d01ebca0b0a2fc44
+Fetched:    2026-12-18
+LICENSE:    the repository's LICENSE file as fetched that day (Apache License 2.0, then an MIT notice for the tongue
+            animation meshes, which SculptForge does not use).
+
+What SculptForge made from it: assets/gnm/gnm-head.bin.z, by tools/gnm/bake_gnm_head.py (deterministic).
+Changes (Apache License 2.0, section 4(b)):
+  - Kept only the skin and the two eyes; the teeth, gums and tongue are dropped.
+  - Kept the first 40 head identity components and 32 expression components (the first 16 of the lower face, the
+    first 8 of each eye region); the other 213 identity and 351 expression components, the joints, skinning
+    weights, pose correctives and vertex groups are dropped.
+  - Each kept component is quantised to 8-bit integers with its own scale.
+  - Metres became centimetres; the head was moved to stand on Y = 0, centred on X and Z.
+  - The template was made exactly mirror-symmetric (averaged with its mirror image; it moves at most 2.2 mm).

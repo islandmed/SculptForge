@@ -26,6 +26,7 @@ licenses require.
 | [Poly Haven](https://polyhaven.com) HDRIs: Brown Photostudio 02, Studio Small 09 (Sergej Majboroda), Kloofendal 48d Partly Cloudy (Pure Sky) (Greg Zaal, sky edits by Jarod Guest) | 1K files, downsampled to 512 x 256 | CC0 1.0 (public domain) | Image-based lighting of the PBR viewport (Material > Viewport Shading). Vendored in assets/hdri and embedded. |
 | [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh hm08 and shape targets | commit a8bc2d5 (makehuman/data/3dobjs/base.obj, SHA-256 8e761e66...; 53 makehuman/data/targets/*.target files, tools/starter/makehuman-targets.sha256; licence text third_party/makehuman/LICENSE.ASSETS.md) | CC0 1.0 (public domain) | The human starter meshes (head, bust, full body, Human (male), hand, foot, ear, stylised head, torso), cut and reshaped by tools/starter/build_starter_meshes.py into assets/starter (embedded). Only the CC0 mesh asset is used, no MakeHuman code (AGPL). See docs/starter-meshes.md. |
 | [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) (ICT Face Model Light) | commit on master, 2020 | MIT License | The template head of Generate Facial Shapes (Tool > Facial Shapes): its neutral skin, mouth and eye sockets and its 53 ARKit-style expression shapes, converted by tools/face/build_ict_template.py into assets/face/ict-arkit.sfface (embedded). Not the separately licensed full ICT Face Model. |
+| [GNM Head](https://github.com/google/GNM) (Google's parametric human head model) | v4.0 (gnm_head.npz, SHA-256 89bfb586...; third_party/gnm/SOURCE.txt) | Apache License 2.0 | The Parametric Head (Tool > Parametric Head): a reduced, modified copy of the model (skin and eyes, 40 face-shape and 32 expression components, 8-bit) made by tools/gnm/bake_gnm_head.py into assets/gnm/gnm-head.bin.z (embedded). Data only, no code. See docs/parametric-head.md. |
 | [libcurl](https://curl.se) | system library | curl License (MIT/X derivate) | HTTPS for optional AI features on Linux and macOS. Linked dynamically from the operating system; Windows uses the built-in WinHTTP instead. |
 | [QR Code generator](https://github.com/nayuki/QR-Code-generator) | 1.8.0 | MIT License | The phone link's pairing QR code (File > Capture from phone). Vendored in third_party/qrcodegen. |
 | [libdatachannel](https://github.com/paullouisageneau/libdatachannel) | 0.24.6 | Mozilla Public License 2.0 | WebRTC data channels for the phone link's live face feed. Fetched at build time, linked statically; optional (`SCULPTFORGE_WEBRTC`). Its source is at the link. |
@@ -914,6 +915,16 @@ tools/starter/makehuman-targets.sha256):
 Section C of LICENSE.md names "targets and modifiers" among the assets released under CC0 1.0 Universal. Thanks to the
 MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier and contributors) for them. The MakeHuman program code
 (AGPL) is not used. The starter meshes in assets/starter made from it are released under CC0 too.
+
+## GNM Head
+
+https://github.com/google/GNM (the model weights: the Hugging Face model card google/gnm-v4) — Apache License 2.0,
+Copyright 2026 Google LLC. GNM Head by Google, Apache-2.0. SculptForge ships a reduced and modified copy of the
+model's data as the Parametric Head (assets/gnm/gnm-head.bin.z). Modified by SculptForge: only the skin and the two
+eyes, the first 40 head identity and 32 expression components, quantised to 8 bits, in centimetres, moved to stand
+on the ground and made mirror-symmetric (third_party/gnm/SOURCE.txt lists every change). The repository has no
+NOTICE file. Its licence file, as fetched, is third_party/gnm/LICENSE; the Apache License 2.0 text is also below,
+under Mbed TLS. No endorsement by Google is implied.
 
 ## ICT-FaceKit
 
