@@ -287,6 +287,7 @@
 //                            z_intensity, smooth_intensity, rgb_intensity (0-100), focal_shift (-100..100), draw_size,
 //                            size_popup_open (the S / U / I / O slider), size_knob_x / size_knob_y (its knob, pixels),
 //                            size_popup_x0 / _y0 / _x1 / _y1 (its window), size_popup_clear (1: the window does not touch the ring's box, 0: it does, -1: closed),
+//                            help_search_broken (synonym targets that no longer exist), help_search_ms (one search, ms x 100), help_search_focus (the QuickMenu box has the cursor), quickmenu_top (the open menu's top edge), help_search_rows / help_search_rows_help (rows in the QuickMenu's and the Help menu's search box),
 //                            quickmenu_open, right_click_menu, space_camera, space_held, air_strokes, radial_open / radial_menu (-1 none) / radial_held /
 //                            radial_hover / radial_ran (radial menus: open, the menu, held by its key or button, the
 //                            slot pointed at, the slot run last), radial_menus, radial_slots_N, stroke_popup_open / stroke_popup_held / stroke_popup_hover / stroke_popup_picked (the stroke popup: items are strokes 0-4, then Add, Sub, Smooth, Mask, Select, then the shapes 10-16), stroke_latch (0 none, 1 Smooth, 2 Mask, 3 Select), stroke_latch_badge (1: the "on, Esc turns it off" label is drawn in the corner of the canvas), invert_toggle, sculpt_mods (the held keys as sculpting reads them: Shift 1, Ctrl 2, Alt 4), lazy_mouse (the Lazy Stroke type),
@@ -1454,6 +1455,21 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::round(d);
     }
     if (name == "quickmenu_open") return app_.quickMenu_.open ? 1.0 : 0.0;
+    if (name == "help_search_broken") return double(app_.helpSearch_.brokenTargets(app_).size()); // synonym targets no longer in the registry or guide
+    if (name == "help_search_rows") return double(app_.helpSearch_.rowCount("quickmenu"));
+    if (name == "help_search_focus") return app_.helpSearch_.fieldHasKeyboard("quickmenu") ? 1.0 : 0.0; // the cursor is in the QuickMenu's box
+    if (name == "quickmenu_top") { // the open Quick Menu's top edge, px (-1 when it is not drawn)
+        ImGuiWindow* w = ImGui::FindWindowByName(tr("Quick Menu##quickmenu"));
+        return app_.quickMenu_.open && w ? std::round(w->Pos.y) : -1.0;
+    }
+    if (name == "help_search_rows_help") return double(app_.helpSearch_.rowCount("help"));
+    if (name == "help_search_ms") { // the average of 20 searches (the guide and the synonyms are loaded by the first), milliseconds x 100
+        app_.helpSearch_.search(app_, "make it smoother");
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 20; ++i) app_.helpSearch_.search(app_, i % 2 ? "lost my model" : "export for 3d print");
+        return std::round(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20.0 * 100.0);
+    }
+    if (name == "help_search_providers") return double(app_.helpSearch_.providerCount());
     if (name == "right_click_menu") return app_.uiPrefs_.rightClickQuickMenu ? 1.0 : 0.0;
     if (name == "space_camera") return app_.uiPrefs_.spaceCamera ? 1.0 : 0.0;
     if (name == "look_popup_colors") return app_.uiPrefs_.look.rolePopups ? 1.0 : 0.0; // 1 by role, 0 plain
