@@ -502,6 +502,18 @@ target_include_directories(sculptforge_ai PRIVATE third_party/tinyexr) # (the re
 if(NOT ANDROID) # (an APK runs nowhere near its source tree; the path in the library would also differ between two build folders)
   target_compile_definitions(sculptforge_ai PRIVATE SF_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
+# The OS's own H.264 encoder for MP4 exports with nothing to install (ai/OsVideoEncoder.h): Media Foundation on Windows,
+# AVAssetWriter on macOS / iPadOS; ffmpeg elsewhere and as the fallback. System libraries only, no new dependency.
+target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoder.cpp)
+if(WIN32)
+  target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderWin.cpp)
+  target_link_libraries(sculptforge_ai PRIVATE mfplat mfreadwrite mfuuid ole32)
+elseif(APPLE)
+  target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderApple.mm)
+  set_source_files_properties(src/ai/OsVideoEncoderApple.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+  target_link_libraries(sculptforge_ai PRIVATE "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo"
+                                               "-framework Foundation")
+endif()
 find_package(Threads REQUIRED)
 target_link_libraries(sculptforge_ai PUBLIC sculptforge_core Threads::Threads)
 # OFF: no HTTP transport at all (the Python wheels: no libcurl to bundle, and a library that never reaches the network);
@@ -1357,6 +1369,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_TEXTURE_16K_BENCH=1: 2K to 16K texture painting, PNG save / load and a layer composite (tests/test_texture_16k.cpp).
   add_test(NAME texture_16k_bench COMMAND sculptforge_tests --nightly nightly_texture_16k_bench)
   set_tests_properties(texture_16k_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_VIDEO_BENCH=1: the system's H.264 encoder vs ffmpeg on a 30 s 1080p timelapse and a 360 turntable (tests/test_os_video_encoder.cpp).
+  add_test(NAME video_encoder_bench COMMAND sculptforge_tests --nightly nightly_video_encoder_bench)
+  set_tests_properties(video_encoder_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_BOOLEAN_BENCH=1: Part Booleans on 2 x 100k and 2 x 1M triangles (tests/test_mesh_boolean.cpp).
   add_test(NAME boolean_bench COMMAND sculptforge_tests --nightly nightly_boolean_bench)
   set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)

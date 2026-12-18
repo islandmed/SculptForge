@@ -528,6 +528,7 @@
 //   expect_value weld_preview_points (Merge by Distance's orange dots drawn this frame: only while its distance is
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
+#include "ai/Process.h"
 #include "app/App.h"
 #include "app/BooleanPreview.h"
 #include "app/OsModifiers.h"
@@ -2962,6 +2963,7 @@ double Demo::query(const std::string& name, bool& known) const {
         app_.benchmarkDrawMs(0);
         return double(app_.renderer_.coarseDrawnClusters());
     }
+    if (name == "timelapse_ffmpeg_dialog") return app_.timelapseFfmpegDialogOpen() ? 1.0 : 0.0; // "The timelapse needs ffmpeg"
     if (name == "timelapse_flicker") {
         // The timelapse's frames on a static camera (320x180, as renderTimelapseFrame draws them): through the
         // history, then a hold on the last step. Held frames show the same model from the same place, so they must
@@ -7526,6 +7528,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
     }
     testing_ = true;
     dialogs::setScripted(true); // no native dialog or browser from a script, ever (NativeDialog.h)
+    ai::setPickedFfmpeg({}); // (a picked ffmpeg is a process-wide setting: never carried from one --ui-serve script to the next)
     scriptName_ = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().string();
     {
         std::error_code ec;
