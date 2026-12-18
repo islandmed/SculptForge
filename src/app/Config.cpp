@@ -189,8 +189,8 @@ Json toJson(const UiPrefs& p) {
     j.set("showAxes", p.showAxes);
     j.set("axisGizmoSize", std::string(p.axisGizmoSize == 0 ? "small" : p.axisGizmoSize == 2 ? "large" : "medium"));
     j.set("showViewFigure", p.showViewFigure);
-    if (p.viewFigureKind >= 1 && p.viewFigureKind <= 3) {
-        static const char* const kNames[] = {"head", "skull", "model", "anvil"};
+    if (p.viewFigureKind >= 1 && p.viewFigureKind <= 4) {
+        static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
         j.set("viewFigure", std::string(kNames[p.viewFigureKind]));
     }
     if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
@@ -377,9 +377,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     p.showViewFigure = j["showViewFigure"].asBool(p.showViewFigure);
     if (j["viewFigure"].isString()) {
-        static const char* const kNames[] = {"head", "skull", "model", "anvil"};
+        static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
         p.viewFigureKind = 0;
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < 5; ++i)
             if (j["viewFigure"].asString() == kNames[i]) p.viewFigureKind = i;
     }
     p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);

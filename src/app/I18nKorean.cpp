@@ -661,6 +661,8 @@ constexpr Entry kKorean[] = {
     {"Anvil", "모루"},
     {"Hide View Figure", "뷰 피규어 숨기기"},
     {"Show View Figure", "뷰 피규어 보이기"},
+    {"Planar head", "평면 머리"},
+    {"View Figure: a head of flat planes, made in SculptForge.", "뷰 피규어: 평평한 면으로 만든 머리, SculptForge에서 제작했습니다."},
     {"View Figure: show the small head in the corner again.", "뷰 피규어: 모서리의 작은 머리를 다시 표시합니다."},
     {"Jaw", "턱"},
     {"Fang", "송곳니"},

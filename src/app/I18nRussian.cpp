@@ -688,6 +688,8 @@ constexpr Entry kRussian[] = {
     {"Anvil", "Наковальня"},
     {"Hide View Figure", "Скрыть View Figure"},
     {"Show View Figure", "Показать View Figure"},
+    {"Planar head", "Граненая голова"},
+    {"View Figure: a head of flat planes, made in SculptForge.", "View Figure: голова из плоских граней, сделана в SculptForge."},
     {"View Figure: show the small head in the corner again.", "View Figure: снова показать маленькую голову в углу."},
     {"Jaw", "Челюсть"},
     {"Fang", "Клык"},

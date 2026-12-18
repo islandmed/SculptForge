@@ -47,9 +47,11 @@ static void checkBaked(const Mesh& m) {
 }
 
 TEST(view_figure_baked_figures_are_sound_and_different) {
-    const Mesh head = makeViewFigureHead(), skull = makeViewFigureSkull(), anvil = makeViewFigureAnvil();
-    for (const Mesh* m : {&head, &skull, &anvil}) checkBaked(*m);
+    const Mesh head = makeViewFigureHead(), skull = makeViewFigureSkull(), anvil = makeViewFigureAnvil(), planar = makeViewFigurePlanar();
+    for (const Mesh* m : {&head, &skull, &anvil, &planar}) checkBaked(*m);
     CHECK(head.positions != skull.positions);
+    CHECK(head.positions != planar.positions);
+    CHECK(planar.triangles.size() < 600); // a few hundred flat planes
     CHECK(skull.triangles.size() < 600); // the skull is made of big flat planes
 }
 
@@ -93,7 +95,7 @@ TEST(view_figure_custom_mesh_degenerate_sources) {
 TEST(view_figure_head_faces_front) {
     // The face is +z and y up: the point farthest toward the viewer is the nose (near the middle, not high, not low), the
     // figure from the front is taller than wide, and it is roughly symmetric left to right.
-    for (const Mesh& head : {makeViewFigureHead()}) {
+    for (const Mesh& head : {makeViewFigureHead(), makeViewFigurePlanar()}) {
         size_t front = 0;
         float minX = 10.0f, maxX = -10.0f, minY = 10.0f, maxY = -10.0f;
         for (size_t i = 0; i < head.positions.size(); ++i) {

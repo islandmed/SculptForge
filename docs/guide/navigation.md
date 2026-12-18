@@ -66,8 +66,8 @@ UI scale too, and clicking an end works at every size. **View Figure** (beside *
 head in the corner that turns with the camera, so you can tell front from back at a glance: a calm head with a strong brow,
 a nose wedge, a jaw and chin, and ears, lit from the upper left with a thin rim and outline, so it reads even at the Small
 size and scales with the gizmo size. Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
-axes. Under it, **Head**, **Anvil**, **Model** and **Skull** choose what the figure is: the head (the default), an anvil built into
-SculptForge (its horn is the front), a model of your own, or a skull built into SculptForge. A right click on the figure opens the same choices in a small menu, with **Hide View Figure** at its end (a **Show View Figure** button then waits where the figure was for a few seconds; **Show View Figure** is also in Search, F3, and the checkbox is under **View Figure** in the Camera section; a right-drag on the figure still turns the view). **Use active Part** makes a small copy of the active Part the figure, and **Choose
+axes. Under it, **Head**, **Planar head**, **Skull**, **Anvil** and **Model** choose what the figure is: the soft head (the default), a head of
+flat planes, a skull built into SculptForge, an anvil built into SculptForge (its horn is the front), or a model of your own. A right click on the figure opens the same choices in a small menu, with **Hide View Figure** at its end (a **Show View Figure** button then waits where the figure was for a few seconds; **Show View Figure** is also in Search, F3, and the checkbox is under **View Figure** in the Camera section; a right-drag on the figure still turns the view). **Use active Part** makes a small copy of the active Part the figure, and **Choose
 OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
 is not changed, and the choice is kept in the preferences.
 

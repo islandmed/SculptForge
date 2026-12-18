@@ -692,6 +692,8 @@ constexpr Entry kGerman[] = {
     {"Anvil", "Amboss"},
     {"Hide View Figure", "Ansichtsfigur ausblenden"},
     {"Show View Figure", "Ansichtsfigur einblenden"},
+    {"Planar head", "Flächenkopf"},
+    {"View Figure: a head of flat planes, made in SculptForge.", "Ansichtsfigur: ein Kopf aus flachen Flächen, in SculptForge gemacht."},
     {"View Figure: show the small head in the corner again.", "Ansichtsfigur: zeigt den kleinen Kopf in der Ecke wieder an."},
     {"Jaw", "Kiefer"},
     {"Fang", "Fangzahn"},

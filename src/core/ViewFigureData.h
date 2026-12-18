@@ -17,6 +17,6 @@ struct Baked {
     uint32_t triangles;
 };
 
-extern const Baked kHead, kAnvil, kSkull;
+extern const Baked kHead, kAnvil, kSkull, kPlanar;
 
 } // namespace sf::viewfig

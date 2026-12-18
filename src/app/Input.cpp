@@ -373,6 +373,9 @@ void App::registerViewActions() {
     add("view.figure_head", "Head", "", "View Figure: the shaded head (the default).",
         [this] { setViewFigure(ViewFigureKind::Head); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Head); });
+    add("view.figure_planar", "Planar head", "", "View Figure: a head of flat planes, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Planar); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Planar); });
     add("view.figure_skull", "Skull", "", "View Figure: a skull, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Skull); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });

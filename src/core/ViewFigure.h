@@ -21,12 +21,15 @@ constexpr size_t kViewFigureTriangles = 4000;
 // Radius of the unit every figure fits (the head with its neck is about 2.5 tall: drawViewFigure scales by 1/this).
 constexpr float kViewFigureRadius = 1.25f;
 
-enum class ViewFigureKind { Head, Skull, Model, Anvil }; // (stored as numbers in the preferences: only ever add at the end)
+enum class ViewFigureKind { Head, Skull, Model, Anvil, Planar }; // (stored as numbers in the preferences: only ever add at the end)
 
 // The head: a calm clay head with big forms (a tall brow, a long nose wedge, a defined jaw and chin, ears) and no eye or
 // lip detail, +z the face and y up, within kViewFigureRadius of the origin; normals built, no more than
 // kViewFigureTriangles triangles.
 Mesh makeViewFigureHead();
+// The planar head: a hand-modelled head of about three hundred flat planes (brow, nose wedge, cheeks, jaw, chin, ears),
+// flat-shaded, for those who read a head by its planes. +z the face, y up; baked like the others.
+Mesh makeViewFigurePlanar();
 
 // An anvil (horn = front: it points at the viewer of the front view and a little to the right, so that view shows the
 // horn, the flat face and the waist at once), within kViewFigureRadius of the origin; normals built, no more than

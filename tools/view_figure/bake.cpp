@@ -3,7 +3,7 @@
 //
 // Bakes the View Figure meshes into src/core/ViewFigureData.cpp (never edit that file by hand: change this and run it).
 //   build:  c++ -std=c++20 -O2 -DGLM_FORCE_XYZW_ONLY -Isrc -I<glm> tools/view_figure/bake.cpp libsculptforge_core.a ... -o bake
-//   run:    ./bake src/core/ViewFigureData.cpp
+//   run:    ./bake src/core/ViewFigureData.cpp   (from the repository root)
 // Sources, all ours to ship: the Human Head starter mesh (CC0, MakeHuman base mesh; see docs/starter-meshes.md) rounded by a
 // voxel remesh so its eyes and lips are gone, then its big forms pushed further (the mid-size detail minus a very smooth
 // copy of itself, added back); a skull cut to a few hundred flat planes; and an anvil built from boxes. A better head
@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 using namespace sf;
@@ -52,6 +53,26 @@ glm::vec3 skullPoint(glm::vec3 d) {
     p.z -= 0.10f * jaw * back;
     p.y = std::max(p.y, -0.92f);
     return p;
+}
+
+// A hand-modelled OBJ (v and f lines only; polygons are fanned), flat-shaded: every triangle keeps its own normal.
+Mesh objFile(const char* path) {
+    FILE* f = fopen(path, "r");
+    if (!f) { fprintf(stderr, "cannot open %s\n", path); exit(1); }
+    Mesh m;
+    char line[512];
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == 'v' && line[1] == ' ') {
+            glm::vec3 p;
+            if (sscanf(line + 2, "%f %f %f", &p.x, &p.y, &p.z) == 3) m.positions.push_back(p);
+        } else if (line[0] == 'f' && line[1] == ' ') {
+            std::vector<uint32_t> idx;
+            for (char* tok = strtok(line + 2, " \t\r\n"); tok; tok = strtok(nullptr, " \t\r\n")) idx.push_back(uint32_t(atoi(tok)) - 1);
+            for (size_t i = 2; i < idx.size(); ++i) m.triangles.push_back(glm::uvec3(idx[0], idx[i - 1], idx[i]));
+        }
+    }
+    fclose(f);
+    return m;
 }
 
 void fitTo(Mesh& m, float fill) {
@@ -247,6 +268,18 @@ int main(int argc, char** argv) {
     items.push_back({"head", "kHead", head("human-head", 64, 1.3f)});
     items.push_back({"anvil", "kAnvil", anvil()});
     items.push_back({"skull", "kSkull", planarSkull()});
+    // The hand-modelled planar head (planar_head.obj, made by planar_head.py; argv[2] overrides the path), flat-shaded.
+    {
+        Mesh p = objFile(argc > 2 ? argv[2] : "tools/view_figure/planar_head.obj");
+        fitTo(p, 0.96f);
+        items.push_back({"planar", "kPlanar", unweld(p)});
+    }
+    // A hand-modelled skull to try in place of the formula one (argv[3]; the sheet only).
+    if (argc > 3) {
+        Mesh sk = objFile(argv[3]);
+        fitTo(sk, 0.96f);
+        for (auto& it : items) if (std::string(it.name) == "skull") it.m = unweld(sk);
+    }
     FILE* f = fopen(argv[1], "w");
     if (!f) return 1;
     fprintf(f, "// SculptForge - open source digital sculpting\n// SPDX-License-Identifier: GPL-3.0-or-later\n//\n"

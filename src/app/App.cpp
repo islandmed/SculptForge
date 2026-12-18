@@ -2748,7 +2748,7 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     zsMenu_.armed = false;
     figMenu_.armed = false;
     // A right click on the View Figure opens its menu: pick the figure in one click (also under Draw > Camera).
-    if (button == SDL_BUTTON_RIGHT && uiPrefs_.showViewFigure && !cleanView_ && !ImGui::GetIO().WantCaptureMouse &&
+    if (button == SDL_BUTTON_RIGHT && viewFigureOn() && !cleanView_ && !ImGui::GetIO().WantCaptureMouse &&
         !(SDL_GetModState() & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) &&
         glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()) {
         figMenu_.armed = true;
@@ -4810,8 +4810,8 @@ void App::drawUi() {
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)
     if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
-    if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
-    else if (!cleanView_) drawViewFigureShowButton();
+    if (viewFigureOn() && !cleanView_) drawViewFigure();
+    else if (!cleanView_ && !shell_.narrow) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
@@ -6294,6 +6294,9 @@ bool App::viewBackgroundLight() const {
 
 float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit(); }
 
+// On, and room for it: a phone-sized window (the narrow shell) has none, so the choice is kept but nothing is drawn there.
+bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !shell_.narrow; }
+
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
     const CanvasRect canvas = clearOfOverlaidShelves(canvasRect()); // (as the axes: not under an overlaid shelf)
@@ -6308,7 +6311,7 @@ glm::vec2 App::viewFigureCentre() const {
 
 bool App::overViewNavigator(float x, float y) const {
     if (uiPrefs_.showAxes && axisGizmoOnDisc(axisGizmoCentre(), kAxisGizmoDisc * axisGizmoUnit(), x, y)) return true;
-    return uiPrefs_.showViewFigure && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius();
+    return viewFigureOn() && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius();
 }
 
 bool App::axisGizmoMouseDown(float x, float y) {
@@ -6327,7 +6330,7 @@ bool App::axisGizmoMouseDown(float x, float y) {
         rightClick_.pending = false;
         return true;
     }
-    if (hit < 0 && uiPrefs_.showViewFigure &&
+    if (hit < 0 && viewFigureOn() &&
         glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius())
         hit = axisGizmoFacing(ends);
     if (hit < 0) return false;
@@ -6429,6 +6432,7 @@ const Mesh& App::viewFigureMesh() {
         Mesh m;
         if (kind == int(ViewFigureKind::Skull)) m = makeViewFigureSkull();
         else if (kind == int(ViewFigureKind::Anvil)) m = makeViewFigureAnvil();
+        else if (kind == int(ViewFigureKind::Planar)) m = makeViewFigurePlanar();
         else if (kind == int(ViewFigureKind::Model)) {
             std::string error;
             Mesh loaded;
@@ -6539,7 +6543,7 @@ void App::drawViewFigureMenu() {
     figMenuShown_ = true;
     ImGui::TextDisabled("%s", tr("View Figure"));
     ImGui::Separator();
-    for (const char* id : {"view.figure_head", "view.figure_anvil", "view.figure_model", "view.figure_skull"}) {
+    for (const char* id : {"view.figure_head", "view.figure_planar", "view.figure_skull", "view.figure_anvil", "view.figure_model"}) {
         const Action* a = actions_.find(id);
         if (!a) continue;
         const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id;

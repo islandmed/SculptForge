@@ -1005,6 +1005,8 @@ constexpr Entry kJapanese[] = {
     {"Anvil", "金床"},
     {"Hide View Figure", "ビューフィギュアを隠す"},
     {"Show View Figure", "ビューフィギュアを表示"},
+    {"Planar head", "平面ヘッド"},
+    {"View Figure: a head of flat planes, made in SculptForge.", "ビューフィギュア：平面でできた頭。SculptForge で作成。"},
     {"View Figure: show the small head in the corner again.", "ビューフィギュア：隅の小さな頭をもう一度表示します。"},
     {"Jaw",
      "顎骨"},

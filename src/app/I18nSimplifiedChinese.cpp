@@ -603,6 +603,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Anvil", "铁砧"},
     {"Hide View Figure", "隐藏视图人偶"},
     {"Show View Figure", "显示视图人偶"},
+    {"Planar head", "平面头像"},
+    {"View Figure: a head of flat planes, made in SculptForge.", "视图人偶：由平面组成的头，在 SculptForge 中制作。"},
     {"View Figure: show the small head in the corner again.", "视图人偶：重新在角落显示小头像。"},
     {"Jaw", "下颌"},
     {"Fang", "獠牙"},

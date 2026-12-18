@@ -39,6 +39,20 @@ expect_value view_figure_menu == 1
 click "Hide View Figure"
 expect_value view_figure == 0
 
+# Planar head: a head of flat planes, third in the row.
+click "Draw##palette.draw"
+click "Planar head##view.figure_planar"
+expect_value view_figure == 1
+expect_value view_figure_kind == 4
+expect_value view_figure_triangles > 100
+expect_value view_figure_triangles < 600
+key escape
+shot planar
+click "Draw##palette.draw"
+click "Head##view.figure_head"
+expect_value view_figure_kind == 0
+key escape
+
 # Choosing a figure shows it. Skull: its own shape, within the bound and the figure's radius.
 click "Draw##palette.draw"
 click "Skull##view.figure_skull"

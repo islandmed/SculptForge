@@ -50,6 +50,7 @@ Mesh fromBaked(const viewfig::Baked& b) {
 } // namespace
 
 Mesh makeViewFigureHead() { return fromBaked(viewfig::kHead); }
+Mesh makeViewFigurePlanar() { return fromBaked(viewfig::kPlanar); }
 Mesh makeViewFigureAnvil() { return fromBaked(viewfig::kAnvil); }
 Mesh makeViewFigureSkull() { return fromBaked(viewfig::kSkull); }
 

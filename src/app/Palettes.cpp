@@ -600,7 +600,7 @@ void App::drawPalette_Draw() {
                      "from the nearest side (front, back, left, right, top or bottom).",
                      "Draw > Camera");
         // What the figure is: the head, a built-in anvil, a model of yours, or a built-in skull (the active Part or an .obj file, kept small).
-        segmented(*this, {"view.figure_head", "view.figure_anvil", "view.figure_model", "view.figure_skull"});
+        segmented(*this, {"view.figure_head", "view.figure_planar", "view.figure_skull", "view.figure_anvil", "view.figure_model"});
         ui::ActionButton(*this, "view.figure_from_part", ImVec2(-1, 0));
         ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");

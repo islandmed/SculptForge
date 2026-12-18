@@ -656,6 +656,8 @@ constexpr Entry kSpanish[] = {
     {"Anvil", "Yunque"},
     {"Hide View Figure", "Ocultar la figura de vista"},
     {"Show View Figure", "Mostrar la figura de vista"},
+    {"Planar head", "Cabeza de planos"},
+    {"View Figure: a head of flat planes, made in SculptForge.", "Figura de vista: una cabeza hecha de planos lisos, creada en SculptForge."},
     {"View Figure: show the small head in the corner again.", "Figura de vista: vuelve a mostrar la cabecita en la esquina."},
     {"Jaw", "Mandíbula"},
     {"Fang", "Colmillo"},

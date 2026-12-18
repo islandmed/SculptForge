@@ -603,6 +603,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Anvil", "鐵砧"},
     {"Hide View Figure", "隱藏視圖人偶"},
     {"Show View Figure", "顯示視圖人偶"},
+    {"Planar head", "平面頭像"},
+    {"View Figure: a head of flat planes, made in SculptForge.", "視圖人偶：由平面組成的頭，在 SculptForge 中製作。"},
     {"View Figure: show the small head in the corner again.", "視圖人偶：再次在角落顯示小頭像。"},
     {"Jaw", "下顎"},
     {"Fang", "獠牙"},
