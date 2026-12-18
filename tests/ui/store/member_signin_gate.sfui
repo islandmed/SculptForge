@@ -27,12 +27,12 @@ click "Sign in##signin.send"
 wait 1.2
 expect_text The membership service couldn't be reached.
 expect_text SculptForge on this device is for members.
-# The membership is on its 3 devices: the list, nobody signed out until the member picks one; then it signs in.
+# The membership is on its devices (2): the list, nobody signed out until the member picks one; then it signs in.
 env SF_SIGNIN_FAKE full
 type "##signin.code" 7K3M9-QXW2R-HT5VB-8NC4D-ZJ6FG1
 click "Sign in##signin.send"
 wait 1.2
-expect_text Your membership is in use on 3 devices.
+expect_text Your membership is in use on 2 devices.
 expect_text Galaxy Tab S9, last used
 expect_text SculptForge on this device is for members.
 shot signin-devices-phone

@@ -8,7 +8,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.16
 
 ```features
-date: unreleased
+date: 2026-12-18
 tagline: A calmer first start, a how-to line, and steadier Smooth on dense models
 title: A calmer first start
 line: A new install opens straight on a clay sphere with a short line on how to sculpt, turn, zoom and undo.
@@ -36,6 +36,14 @@ action: guide:welcome.md
   triangles than the rest.
 - **Smooth** along the symmetry line is as strong as everywhere else, and **Smooth keeps volume** no longer sharpens a
   V-shaped groove.
+- **Blender add-on 1.3.1**: SculptForge and Blender now say when the add-on is older than the one this SculptForge
+  comes with (**File > Blender**, the add-on's panel and its preferences), with how to update it.
+- **Parts list** stays put when you click a Part; **View > Show symmetry line** draws where Symmetry mirrors; **Quad
+  Remesh** no longer leaves a gap along an unwelded seam and never hands back holes in a closed model.
+- **Panels**: pulling a folded shelf, tray or the Library open with a drag brings it back at the size it had, as a
+  click on its edge line does.
+- **Brush shelf**: folding the left shelf with its edge line and opening it again keeps the brush tiles and the colour
+  picker at their size.
 
 ## Version 0.16.15
 

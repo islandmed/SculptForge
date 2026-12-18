@@ -2297,6 +2297,9 @@ constexpr Entry kTraditionalChinese[] = {
      "a stroke or a move ends (Floor grid at Y=0 keeps it still). Off by default; saved automatically.",
      "模型所站立地面上的淡淡網格（位於模型最低點，Y 軸向上），向遠處漸隱：用作透視和對齊部件的參考；紅線和藍線是 X 軸和 "
      "Z 軸。筆觸或移動結束時更新位置（「Y=0 處的地面網格」可使其保持靜止）。預設關閉；自動儲存。"},
+    {"Show symmetry line", "顯示對稱線"},
+    {"Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+     "在每個對稱平面（X、Y 或 Z；啟用區域時為部件自己的平面）切過目前部件之處畫出線條，讓你看到筆觸在哪裡鏡射。從側面看，平面就是一條線。預設關閉；自動儲存。"},
     {"Floor grid at Y=0", "Y=0 處的地面網格"},
     {"Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
      "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "
@@ -7487,8 +7490,8 @@ constexpr Entry kTraditionalChinese[] = {
      "會員資格畫面"},
     {"Help > Membership",
      "說明 > 會員資格"},
-    {"Your membership is in use on 3 devices. Sign out one of them to use it here:",
-     "您的會員資格正在 3 台裝置上使用。請登出其中一台，以便在此使用："},
+    {"Your membership is in use on 2 devices. Sign out one of them to use it here:",
+     "您的會員資格正在 2 台裝置上使用。請登出其中一台，以便在此使用："},
     {"%s, last used %s",
      "%s，上次使用：%s"},
     {"A device",

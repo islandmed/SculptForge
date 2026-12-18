@@ -238,6 +238,7 @@ Json toJson(const UiPrefs& p) {
     j.set("backfaceCulling", p.backfaceCulling);
     j.set("floorGrid", p.floorGrid);
     j.set("floorGridFixed", p.floorGridFixed);
+    j.set("showSymmetryLine", p.showSymmetryLine);
     j.set("uvPackColumns", double(p.uvPackColumns));
     j.set("uvPackRows", double(p.uvPackRows));
     j.set("maskDarkness", double(p.maskDarkness));
@@ -424,6 +425,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.backfaceCulling = j["backfaceCulling"].asBool(p.backfaceCulling);
     p.floorGrid = j["floorGrid"].asBool(p.floorGrid);
     p.floorGridFixed = j["floorGridFixed"].asBool(p.floorGridFixed);
+    p.showSymmetryLine = j["showSymmetryLine"].asBool(p.showSymmetryLine);
     p.uvPackColumns = std::clamp(int(j["uvPackColumns"].asNumber(p.uvPackColumns)), 1, 10);
     p.uvPackRows = std::clamp(int(j["uvPackRows"].asNumber(p.uvPackRows)), 1, 10);
     p.maskDarkness = std::clamp(float(j["maskDarkness"].asNumber(p.maskDarkness)), 0.0f, 1.0f);
@@ -1525,7 +1527,7 @@ void App::autosavePrefs(bool flush) {
     // tests do (their folder is a fresh one).
     if (uiConfigPath().empty() || !actionsReady_ || (uiConfigDeterministic_ && options_.uiTest.empty())) return;
     const double now = double(SDL_GetTicksNS()) * 1e-9;
-    if (!flush && now - prefsCheckedAt_ < 0.25) return; // a few looks a second while the app draws
+    if (!flush && prefsCheckedAt_ >= 0.0 && now - prefsCheckedAt_ < 0.25) return; // a few looks a second while the app draws
     prefsCheckedAt_ = now;
     std::string key = prefsKey(), lkey = layoutKey();
     if (!prefsKeyKnown_) { // the first look: what the start read (or the defaults) is already on disk

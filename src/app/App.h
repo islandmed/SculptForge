@@ -2960,7 +2960,8 @@ private:
     Uint64 clickClockNs() const; // the status bar names the new active Part and how it was chosen
     uint32_t renamingPart_ = 0; // Part id being renamed inline (0: none)
     uint32_t renamingFolder_ = 0; // Part folder id being renamed inline (0: none; #96)
-    uint32_t listedActivePart_ = 0; // the list scrolls to the active Part when it changes
+    uint32_t listedActivePart_ = 0; // the list scrolls (the least) to the active Part when it changes from outside the list
+    float partsScrollY_ = 0.0f;     // the Parts list's scroll, as drawn (--ui-test parts_scroll_y)
     // Part thumbnails (#43): rendered from each Part's GPU buffers while the Parts panel shows, one per frame
     // at most, a change once it has settled (PartThumbnails.h); GL textures by Part id.
     PartThumbnailSchedule partThumbSchedule_;
@@ -3630,6 +3631,7 @@ private:
     std::map<std::string, double> shelfBrushTried_; // shelf slots whose brush is missing: when its file was last looked for
     float bottomTileW_ = 58.0f; // bottom shelf tiles shrink (down to 44 px) before the shelf scrolls
     float shelfFit_[4] = {1.0f, 1.0f, 1.0f, 1.0f}; // a side shelf's tiles and colour picker shrink (to 0.6) before it scrolls
+    float shelfTileW_[4] = {0, 0, 0, 0};           // a side shelf's brush tile width as last drawn, px (UI tests: fold and open must give the same size)
     int shelfClipped_[4] = {0, 0, 0, 0};           // items past a side shelf's visible bottom last frame (UI tests)
     // The top shelf when its row doesn't fit (#105: 1280 logical px at Windows' 200 %): the sliders leave room for the
     // items after them (topShelfTailW_, measured last frame), then the icon buttons drop their labels.
@@ -3973,7 +3975,10 @@ private:
     std::string layoutSavedKey_;      // layoutKey() as ui.json's layout last has it (the autosave writes when it changes)
     bool prefsKeyKnown_ = false, actionsReady_ = false;
     bool uiConfigBackedUp_ = false; // ui.json copied to ui.prev.json before this session's first write
-    double prefsCheckedAt_ = 0.0, prefsSaveAt_ = 0.0; // the last look; when a pending change is written (0: none)
+    // The last look (-1: none yet, so the first look is never held back by the 0.25 s between looks: an app younger than that, or a
+    // script that runs its first steps at once, would take its first change for what the start read: 12-17, symmetry line not saved);
+    // when a pending change is written (0: none)
+    double prefsCheckedAt_ = -1.0, prefsSaveAt_ = 0.0;
     bool layoutHintShown_ = false;
     int layoutCheckFrame_ = 0;
     bool uiConfigDeterministic_ = false; // UI tests, renders, recordings: standard layout, nothing read
@@ -4259,6 +4264,10 @@ private:
     std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
     std::array<uint64_t, 3> symmetryBoundsKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryOffPlane_
     bool symmetryOffPlane_ = false;
+    void drawSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): the mirror planes on the active Part
+    std::array<uint64_t, 3> symmetryLineKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryLineBox_
+    AABB symmetryLineBox_;
+    int symmetryLinesDrawn_ = 0; // planes drawn last frame (--ui-test symmetry_lines_drawn)
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);

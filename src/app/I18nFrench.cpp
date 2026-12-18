@@ -2855,6 +2855,9 @@ constexpr Entry kFrench[] = {
      "lignes rouge et bleue représentent les axes X et Z. Elle se déplace lorsqu'un trait ou un "
      "déplacement se termine (Grille de sol à Y=0 la maintient fixe). Désactivé par défaut; "
      "enregistré automatiquement."},
+    {"Show symmetry line", "Afficher la ligne de symétrie"},
+    {"Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+     "Trace la ligne où chaque plan de symétrie (X, Y ou Z ; avec Local, celui de la Pièce) coupe la Pièce active, pour voir où les traits sont reflétés. Vu de côté, un plan est une ligne. Désactivé par défaut ; enregistré automatiquement."},
     {"Floor grid at Y=0", "Grille de sol à Y=0"},
     {"Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
      "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "
@@ -8941,8 +8944,8 @@ constexpr Entry kFrench[] = {
      "Écran d'abonnement"},
     {"Help > Membership",
      "Aide > Abonnement"},
-    {"Your membership is in use on 3 devices. Sign out one of them to use it here:",
-     "Votre abonnement est utilisé sur 3 appareils. Déconnectez l'un d'eux pour l'utiliser ici :"},
+    {"Your membership is in use on 2 devices. Sign out one of them to use it here:",
+     "Votre abonnement est utilisé sur 2 appareils. Déconnectez l'un d'eux pour l'utiliser ici :"},
     {"%s, last used %s",
      "%s, dernière utilisation : %s"},
     {"A device",

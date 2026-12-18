@@ -6,6 +6,8 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.16] - 2026-12-18
+
 ### Added
 - **First-moves hint**: a new install shows one line along the bottom of the 3D view, "Sculpt: drag on the model.
   Turn: right-drag. Zoom: wheel. Move: Alt+drag. Undo: Ctrl+Z.", in the words of the input in use (Blender and Maya
@@ -28,6 +30,17 @@ All notable changes to SculptForge are listed here. The format follows
   **Save Snapshot**. Before, Save was only in the File menu, two taps down. It keeps its place in a narrow top bar, in
   landscape and portrait: the version, the tier chip, Turbo and the layout numbers give way first, then the last menus
   go behind >>. Ctrl+S and the File menu are unchanged.
+- The Blender add-on (1.3.1) and SculptForge tell each other their versions: when the add-on is older than the one
+  SculptForge comes with, **File > Blender**, Send to Blender and Receive from Blender say so in plain words, and so
+  do the add-on's panel, its preferences (which now show the add-on and Blender versions) and its messages, with how
+  to install the new `sculptforge_bridge.zip`. A send that places Parts by their transform (moved Parts, Linked
+  Duplicates) is refused by an add-on before 1.3.0 with "update the add-on" instead of stacking the objects at the
+  origin. Beta builds carry the add-on under its own version (1.3.1), plus `sculptforge_bridge.zip`.
+- **Show symmetry line** (View menu, and under the symmetry buttons in Sculpt > Symmetry & Gizmo; `symmetry_line
+  on=true|false` in the command language): a thin line in the axis's colour where each Symmetry plane (X, Y, Z; with
+  Local, the Part's own) cuts the active Part, so you see where strokes mirror (a plane seen from the side is a line,
+  from a corner a square). Off by default, saved in the preferences. Requested by the_grass_trainer on Discord. <!--
+  queue: 1583005119950098513 -->
 
 ### Fixed
 - Opening one of SculptForge's recovery copies (**Autosave**, **Autosave (previous session)**, an AI-replaced scene)
@@ -71,6 +84,33 @@ All notable changes to SculptForge are listed here. The format follows
 - **Smooth** with Dynamic topology off did nothing on a very dense model whose surface is faceted or finely grooved,
   when the brush was large (the same strokes with Dynamic on smoothed it): such a surface now relaxes under any brush
   size (reported by chet9999 on Discord).
+- **Parts list** (Tool > Parts): a click on a Part you can see no longer scrolls the list (it used to centre the
+  clicked row). A Part chosen from outside the list (a click on the model, Alt+click, a key) scrolls the list only as
+  far as it takes to show its row. (reported by the_grass_trainer on Discord)
+- **Quad Remesh** on a Part that looks closed but whose halves share no points (a split seam, an unwelded import): the
+  two halves were remeshed as two open pieces and the result had a gap along the seam, with or without Fill Holes
+  First. The doubled points of the seam are now joined first (nothing else moves; the status line says so). And a
+  closed model that still comes out with open edges is no longer handed back open: the holes are capped, else the
+  Legacy method's closed result is used, else the Part stays as it was and the status line says why. (reported by
+  the_grass_trainer on Discord)
+- **Parts list**: a Linked Duplicate's link badge (the chain and its count) now sits on the Part's thumbnail instead
+  of at the end of its name, where it printed over the last letters ("Sphere 2 link" read as garbled text with a "+1"
+  after it); names keep the whole name column. Merge Down and Linked Duplicate themselves add no extra piece (checked
+  by a test).
+- Pulling a folded panel open by its edge line could open it wider than it was before the fold (the left shelf at its
+  widest wherever the pull ended) while a click brought it back at its own size. A pull now opens it at the size it
+  had; pull again from the open edge to resize it.
+- Folding the left brush shelf with its edge line and opening it again made the brush tiles and the colour picker come
+  back smaller, and smaller again on every cycle: the fold's easing squeezed the shelf's width, and the shrink-to-fit
+  ran on those frames and never grew back. The right shelf folded and opened the same way (reported by tristratos on
+  GitHub, #278).
+- **Silhouette view** in Japanese: opening the window no longer fails on two checkboxes with the same ID ("Flip" and
+  "Invert" both read 反転). A new test opens every palette and panel in all 10 languages and refuses two items that
+  share an ID.
+
+### Changed
+- **Signed-in devices:** SculptForge now works on 2 devices per account (it was 3). On a third device, it lists the
+  two (model and the day each was last used) so you can sign one out; nothing is signed out unless you pick it.
 
 ## [0.16.15] - 2026-12-16
 

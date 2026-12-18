@@ -309,6 +309,16 @@ void App::registerViewUiCommands() {
                        return {ok, message};
                    }});
 
+    // View > Show symmetry line (a member's request): the mirror planes drawn on the active Part.
+    commands_.add({"symmetry_line",
+                   "Show or hide the symmetry line (View > Show symmetry line): a thin line where each Symmetry plane "
+                   "(X, Y or Z) cuts the active Part. Off by default; saved with the preferences.",
+                   {{"on", T::Bool, "true to show it, false to hide it (default: toggle).", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       uiPrefs_.showSymmetryLine = argBool(a, "on", !uiPrefs_.showSymmetryLine);
+                       return {true, uiPrefs_.showSymmetryLine ? "Symmetry line: shown" : "Symmetry line: hidden"};
+                   }});
+
     // View > Orbit lock (a request from foirgairwolf on Discord): which way a rotation drag turns the view.
     commands_.add({"orbit_lock",
                    "Orbit lock (View > Orbit lock): how a rotation drag turns the view. free: about the screen's axes "

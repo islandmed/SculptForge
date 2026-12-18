@@ -897,9 +897,10 @@ jobs:
         run: python3 tools/release/verify_staged.py dist sums/SHA256SUMS.staged.txt --run "$RUN" --sha "$SHA" --sums-only && rm -r sums
       - name: Blender add-on and Maya shelf script
         run: |
-          V=${TAG#v}
-          V=${V%%-*} # a beta's packages carry its version without the prerelease (the app shows it)
-          python3 addons/blender/build_addon.py --check --version "$V" --out dist
+          # The add-on keeps its own version (Blender's Preferences show it; the app checks it, kBlenderAddonVersion),
+          # plus the version-less copy members are told to install.
+          python3 addons/blender/build_addon.py --check --out dist
+          cp dist/sculptforge_bridge-*[0-9].zip dist/sculptforge_bridge.zip
           MV=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' integrations/maya/sculptforge_maya.py)
           python3 -m zipfile -c "dist/sculptforge_maya-$MV.zip" integrations/maya/sculptforge_maya.py integrations/maya/README.md
       - name: Checksums
@@ -936,7 +937,7 @@ jobs:
           label="${TAG%%-*} $(sed -E 's/^rc/RC/; s/^./\U&/; s/\./ /g' <<<"$pre")"
           url="https://github.com/sculptforge/sculptforge-insiders/releases/tag/$TAG"
           jq -n --arg c "**SculptForge ${label#v} is up for members:** $url
-          Please report anything that goes wrong here, with your OS and graphics card. Not invited to the repository yet? Reply with your GitHub username." \
+          Please report anything that goes wrong here, with your OS and graphics card. Not invited to the repository yet? Message us (DM) or write hello@sculptforge.app." \
             '{content: $c, allowed_mentions: {parse: []}, flags: 4}' |
             curl -fsS -H 'Content-Type: application/json' -d @- "$WEBHOOK" >/dev/null
           echo "Posted to #members"
