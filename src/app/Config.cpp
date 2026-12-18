@@ -5,6 +5,7 @@
 // the Preferences > Saving & Layouts / Interface / Hotkeys / Library sections, the F1
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
+#include <cstdlib>
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -251,6 +252,7 @@ Json toJson(const UiPrefs& p) {
     Json hints = Json::array();
     for (const std::string& h : p.hiddenHints) hints.push(h);
     j.set("hiddenHints", std::move(hints));
+    if (p.startExperience >= 0) j.set("startExperience", p.startExperience);
     return j;
 }
 
@@ -430,6 +432,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.confirmRemeshLevels = j["confirmRemeshLevels"].asBool(p.confirmRemeshLevels);
     if (j["background"].isString()) p.gradientBackground = j["background"].asString() != "flat";
     p.showHints = j["showHints"].asBool(p.showHints);
+    if (j["startExperience"].isNumber()) p.startExperience = std::clamp(int(j["startExperience"].asNumber(-1)), -1, 1);
     if (const Json& hints = j["hiddenHints"]; hints.size() > 0) {
         p.hiddenHints.clear();
         for (size_t i = 0; i < hints.size() && i < 64; ++i)
@@ -1183,8 +1186,8 @@ void App::initActions() {
         nullptr, nullptr, nullptr,
         "The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in "
         "your browser. Bugs still go to Report a problem (GitHub issues).");
-    add("help.welcome", "Welcome", "Help", nullptr, [this] { showWelcome_ = true; }, ICON_LC_SPARKLES, nullptr, nullptr,
-        nullptr, "The welcome note shown the first time SculptForge starts.");
+    add("help.welcome", "Getting started", "Help", nullptr, [this] { showWelcome_ = true; }, ICON_LC_SPARKLES, nullptr, nullptr,
+        nullptr, "The lesson, the quick tour, a starter head, the language, the look and the keys, in one window.");
     add("help.website", "Website & documentation", "Help", nullptr, [] { sf::dialogs::openUrl("https://sculptforge.app/"); },
         ICON_LC_BOOK_OPEN, nullptr, nullptr, nullptr, "Open the SculptForge website and user guide in your browser.");
     add("help.report", "Report a problem", "Help", nullptr, [] { sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/issues"); },
@@ -2015,6 +2018,7 @@ constexpr HintInfo kHints[] = {
     {"face_landmarks", "Face landmark steps"},
     {"benches", "Bench tabs"},
     {"symmetry_off_plane", "A Part off the symmetry plane"},
+    {"first_moves", "How to turn, zoom and undo"},
 };
 } // namespace
 
@@ -2023,11 +2027,11 @@ bool App::hintShown(const char* id) const {
 }
 
 void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float top, const char* actionLabel,
-                           const std::function<void()>& action) {
+                           const std::function<void()>& action, bool anchorBottom) {
     if (!hintShown(id)) return;
     const CanvasRect c = wholeCanvasRect();
     const float s = uiScale_;
-    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, anchorBottom ? 1.0f : 0.0f));
     ImGui::SetNextWindowBgAlpha(0.72f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * s, 4.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -2051,7 +2055,15 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
         ImGui::PopStyleColor();
         if (oneLine) ImGui::SameLine(0.0f, 12.0f * s);
         if (!act.empty()) {
-            if (ImGui::SmallButton(act.c_str()) && action) action();
+            bool pressed;
+            if (touchLayout()) { // (a finger: the action is a button 44 px tall)
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(ImGui::GetStyle().FramePadding.y, (ui::kMinTouchTarget - ImGui::GetFontSize()) * 0.5f)));
+                pressed = ImGui::Button(act.c_str());
+                ImGui::PopStyleVar();
+            } else {
+                pressed = ImGui::SmallButton(act.c_str());
+            }
+            if (pressed && action) action();
             ImGui::SameLine(0.0f, 12.0f * s);
         }
         if (ui::DismissButton(button.c_str(), {}, true)) {
@@ -2061,6 +2073,29 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
+}
+
+// How to turn, zoom and move the view and undo, for a first session (a newcomer's first five minutes: a sculptor who cannot find
+// the camera quits). The words follow the input in use. It waits for the first-load notes and every card, hides while a stroke is
+// in hand, and hides for good (Preferences > Hints brings it back) once the view has been turned and zoomed by hand.
+void App::drawFirstMovesHint() {
+    if (!hintShown("first_moves") || cleanView_ || previewLod_ >= 0) return;
+    if (!options_.demo.empty() || !options_.recordPath.empty() || options_.benchmark || !options_.benchmarkScript.empty()) return; // (videos, benches)
+    if (!options_.uiTest.empty() && !std::getenv("SF_FIRST_MOVES")) return; // (a test shows it only when its script asks: `env SF_FIRST_MOVES 1`)
+    if ((navLearned_ & 3) == 3) {
+        uiPrefs_.hiddenHints.insert("first_moves"); // (learned: it has done its job)
+        return;
+    }
+    if (firstLoadState().blocked || firstLoadNotesPending()) return;
+    const char* text = touchLayout() ? "Sculpt: drag on the model. Turn: drag beside it. Zoom: pinch. Move: two fingers. Undo: the Undo button."
+                       : blenderStyle() ? "Sculpt: drag on the model. Turn: middle-drag. Zoom: wheel. Move: Shift+middle-drag. Undo: Ctrl+Z."
+                       : mayaStyle()    ? "Sculpt: drag on the model. Turn: Alt+left-drag. Zoom: wheel. Move: Alt+middle-drag. Undo: Ctrl+Z."
+                                        : "Sculpt: drag on the model. Turn: right-drag. Zoom: wheel. Move: Alt+drag. Undo: Ctrl+Z.";
+    const CanvasRect c = wholeCanvasRect();
+    // The quiet chip beside the line: the guide's first-sculpt lesson (the same page as Help > Your first sculpt).
+    // (anchored by its bottom edge: on a narrow view the line wraps and grows upward, never over the brush shelf; the question bar sits above it)
+    drawViewportHint("first_moves", tr(text), theme::u32(theme::textBright), c.y + c.h - 12.0f * uiScale_,
+                     "New here? Your first sculpt (10 min)", [this] { guide_.open("first-sculpt.md"); }, true);
 }
 
 void App::toastInViewport(const std::string& text, double seconds) {
@@ -2691,6 +2726,19 @@ void drawConfigSection(App& app) {
 void drawInterfaceSection(App& app) {
     UiPrefs& p = app.uiPrefs();
     app.drawLookSection();
+    // Starting point (the first start's one question, PanelStartBar.cpp): new to sculpting keeps the first-moves hint on, experienced
+    // hides it. Neither locks anything.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Starting point"));
+    for (const int choice : {0, 1}) {
+        ImGui::SameLine();
+        const std::string label = std::string(tr(choice == 0 ? "New to sculpting" : "I've sculpted before")) + "##start.experience." + std::to_string(choice);
+        if (ImGui::RadioButton(label.c_str(), p.startExperience == choice)) app.setStartExperience(choice, false);
+    }
+    ui::HelpText("Starting point", nullptr,
+                 "New to sculpting keeps the short how-to line over the 3D view (how to turn, zoom and undo); I've sculpted before hides it. "
+                 "Nothing is locked either way; Preferences > Hints and Preferences > Input change the rest.",
+                 "Preferences > Interface");
     // Language (#44): each name in its own language, never translated, so it can be found in either.
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(tr("Language"));

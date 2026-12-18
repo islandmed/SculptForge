@@ -2367,6 +2367,7 @@ void App::dispatchEvent(const SDL_Event& event) {
     if (radialMouseEvent(e)) return;  // clicks on an open radial menu, and the buttons that open one (RadialMenu.cpp)
     if (strokePopupMouseEvent(e)) return; // clicks on the open stroke popup (StrokePopup.cpp)
     if (tierCardEvent(e)) return;     // the first-run tier card's buttons and keys (PanelHardwareTier.cpp)
+    startBarEvent(e);                 // Esc answers the first start's question as New (PanelStartBar.cpp); the key still does its job
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat && !ui::TextFieldFocused() &&
         closeTopPopupOnEscape())
         return; // Esc closes the top context menu or combo list and nothing else sees it (#210; the Library's Esc would close it)
@@ -3039,7 +3040,7 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         else rollBy(x, y, dx, dy);
         break;
     case Drag::Pan: camera_.pan(dx, dy, canvasHeight()); break;
-    case Drag::Zoom: camera_.zoom(zoomDragAmount(dx, dy)); break;
+    case Drag::Zoom: navLearned_ |= 2; camera_.zoom(zoomDragAmount(dx, dy)); break;
     case Drag::MaskCanvas: maskCanvasMove(x, y); break;
     case Drag::PartClick: partClickMove(x, y); break;
     case Drag::Select: selectionMove(x, y); break;
@@ -3092,6 +3093,7 @@ void App::trackModOrder() {
 // the surface point under the pointer, which stays under it: the camera and its target scale about that point.
 // Beside the model, the point at the target's depth under the pointer.
 void App::wheelZoom(float x, float y, float steps) {
+    navLearned_ |= 2;
     const float before = camera_.distance;
     camera_.zoom(steps);
     if (!uiPrefs_.wheelZoomToPointer || before <= 0.0f) return;
@@ -3123,6 +3125,7 @@ void App::resetView() {
 }
 
 void App::orbitBy(float x, float y, float dx, float dy, bool mouse) {
+    navLearned_ |= 1;
     // Split view: a pane with a fixed lens (Front, Right, Top) keeps its direction; the drag turns nothing (not even about a
     // pivot, which would slide the target).
     if (uiPrefs_.splitView && uiPrefs_.splitLens[splitActive_]) return;
@@ -4258,7 +4261,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (r.ok && (name == "new_sphere" || name == "new_plane" || name == "new_head" || name == "new_starter_mesh" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
-        frameView(sceneBounds());
+        frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4463,6 +4466,7 @@ void App::processPendingFiles() {
         case FileAction::SaveProject: saveProjectTo(f.path); break;
         case FileAction::SaveVisibleParts:
             if (!f.path.empty()) runCommand("save_visible_parts", {{"path", f.path}});
+            if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
             runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
@@ -4792,6 +4796,8 @@ void App::drawUi() {
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
+    drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
+    drawStartBar();           // the first start's one question, just above it (PanelStartBar.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)

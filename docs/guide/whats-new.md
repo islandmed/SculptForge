@@ -5,6 +5,38 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.16
+
+```features
+date: unreleased
+tagline: A calmer first start, a how-to line, and steadier Smooth on dense models
+title: A calmer first start
+line: A new install opens straight on a clay sphere with a short line on how to sculpt, turn, zoom and undo.
+action: guide:welcome.md
+```
+
+- **A line that says how to sculpt, turn, zoom, move and undo** along the bottom of the view on a new install, in the
+  words of your input (mouse, Blender or Maya keys, fingers); it goes away once you have turned and zoomed.
+- **A calmer first start**: a new install opens straight on a lit clay sphere with the Clay brush in hand, no welcome
+  window in front. One small bar asks once whether you are new to sculpting or have sculpted before (the latter offers
+  the Classic sculpting keys or Blender keys in one tap), and **New here? Your first sculpt (10 min)** sits beside the
+  how-to line. **Help > Getting started** opens the welcome any time.
+- **Send to Blender** keeps the place of every Part: Linked Duplicates arrive as Blender linked duplicates (one shared
+  mesh, each with its own location, rotation and scale).
+- **Eevee renders**: the Studio, Rim and Outdoor looks are no longer washed out; a mid-grey Part renders mid-grey and
+  shadows show.
+- **iPad: Save is on screen.** A labelled **Save** chip in the top bar shows whether the project has unsaved changes;
+  its arrow (or a long press) has Save As.
+- The strip along the top of the view says **History**, and hovering **Size** tells you what its mm means.
+- **Orbiting a model with thin parts** (flaps, a visor, folds, a shell) no longer shows dark specks and lines while
+  the view moves.
+- **Remesh keeps what you hid**: a remesh (Voxel, Quad, Remesh after each stroke) no longer shows hidden faces again.
+- **Smooth** no longer folds a narrow groove or slot on a very dense model into a knot or a zigzag.
+- **Smooth** takes down a narrow fold or crease on a dense model, also where the surface there is made of much finer
+  triangles than the rest.
+- **Smooth** along the symmetry line is as strong as everywhere else, and **Smooth keeps volume** no longer sharpens a
+  V-shaped groove.
+
 ## Version 0.16.15
 
 ```features

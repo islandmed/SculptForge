@@ -2088,6 +2088,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
                 surface.build(fused.positions, fused.triangles);
                 unfoldCorners(out, surface, glm::length(fused.bounds().extent()));
                 out.recomputeAllNormals();
+                transferHidden(source, out); // (the fused surface carries none: the pieces as they were)
             }
             fusedStats.fusedPieces = count;
             fusedStats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -2475,7 +2476,8 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
     if (!report(0.96f)) return false;
 
     // Attributes from the closest point of the original sculpt.
-    const bool needAttr = source.hasMask() || source.hasColors() || opt.keepGroups;
+    const bool hides = source.hasHidden();
+    const bool needAttr = source.hasMask() || source.hasColors() || opt.keepGroups || hides;
     if (needAttr) {
         if (!buildFull()) return false;
         const float reach = diag;
@@ -2515,6 +2517,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             }
         }
     }
+    if (needAttr && hides) transferHidden(source, m, &full); // a Hide Outside stays hidden (#244)
     m.rebuildTopology();
     m.recomputeAllNormals();
 

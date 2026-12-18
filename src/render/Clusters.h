@@ -134,13 +134,12 @@ void coarseGroups(CoarseLevels& levels, const Mesh& mesh);
 std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& levels, const Mesh& mesh, const std::vector<uint32_t>& tris);
 
 // The coarse level every visible cluster draws at when the frame is over `budget` triangles: the finest whose triangles
-// fit. A cluster without that level (a thin shell, an edit waiting: `dirty`) draws in full whatever level is picked, so
-// the totals need not fall level by level and may never reach the budget (a figure's belts, visor and pads are such
-// clusters); then the coarsest level was no cheaper than a finer one, but drew the whole body as big facets with the
-// full-detail pieces poking through it (the model flipping between faceted and smooth after a Quad Remesh, 0.16.11).
-// None fitting: the finest level within a tenth of the cheapest total. `drawIndices` per cluster (what it draws in full).
-int coarsePickLevel(const CoarseLevels& levels, std::span<const uint32_t> visible, std::span<const int32_t> drawIndices,
-                    std::span<const uint8_t> dirty, size_t budget);
+// fit, else the finest within a tenth of the cheapest total. Only a level every visible cluster has: -1 (none, the frame
+// draws in full or with the motion proxy) when one has no level (a thin shell's, an edit waiting: `dirty`). A cluster in
+// full beside coarse ones leaves cracks along their seams, its vertices where the neighbours' cell points are not: dark
+// specks and lines over the model in every orbit, at rest gone (rand_gogh after a Quad Remesh, 0.16.11 to 0.16.15: his
+// suit's flaps, visor and folds are thin shells).
+int coarsePickLevel(const CoarseLevels& levels, std::span<const uint32_t> visible, std::span<const uint8_t> dirty, size_t budget);
 
 // The triangles one frame may draw before a mesh goes to its coarse levels: the view budget (core/HardwareProfile.h
 // renderTriangleBudget: half a 60 Hz frame of the GPU's measured rate, lowered by the frame governor when real frames are

@@ -12,6 +12,7 @@
 #include "app/CrashLog.h"
 #include "app/I18n.h"
 #include "app/NativeDialog.h"
+#include "app/RecoveryFiles.h"
 #include "app/Support.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
@@ -450,8 +451,12 @@ void App::drawRecoveryCard(const ImVec2& /*center*/) {
         return;
     }
     if (choice == Restore) restoreAutosave();
-    else if (choice == Later) recoveryLater_ = true;
-    else recoveryKept_ = true; // the autosave stays until the next save or a normal quit (dropKeptAutosave)
+    else if (choice == Later) recoveryLater_ = true; // (still unanswered)
+    else { // the autosave stays until the next save or a normal quit (dropKeptAutosave), and is not offered again
+        recoveryKept_ = true;
+        recoveryUnanswered_ = false;
+        recovery::markCleanExit(prefDir_);
+    }
 }
 
 } // namespace sf

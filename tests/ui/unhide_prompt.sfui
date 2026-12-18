@@ -1,4 +1,4 @@
-# #163 (@TheLycanFenrir): Quad Remesh, Voxel Remesh, Decimate and Merge by Distance on a partly hidden Part ask first,
+# #163 (@TheLycanFenrir): Decimate and Merge by Distance on a partly hidden Part ask first (Quad and Voxel Remesh carry the hidden faces, #244),
 # in the app (not a system dialog): Unhide and continue shows everything and goes on, Cancel changes nothing. Merge by
 # Distance with Masked only (and the mask shown) just merges the masked points.
 run new_sphere subdivisions=4
@@ -26,17 +26,19 @@ expect_value triangles == 5120
 key ctrl+z
 expect_value hidden > 0
 
-# Quad Remesh and Voxel Remesh ask too.
+# Quad Remesh and Voxel Remesh don't ask (#244): the hidden faces carry across, so what was hidden stays hidden.
 click "QRemesh/Quad Remesh"
-expect "Hidden/Unhide and continue"
-expect_text "Quad Remesh works on all of it"
-click "Hidden/Cancel##unhide"
-action geometry.remesh
-expect "Hidden/Unhide and continue"
-expect_text "Voxel Remesh works on all of it"
-shot prompt-voxel
-key escape
 expect_not "Hidden/Unhide and continue"
+wait_idle 300
+expect_value hidden > 0
+key ctrl+z
+expect_value triangles == 5120
+action geometry.remesh
+expect_not "Hidden/Unhide and continue"
+wait_idle 300
+expect_value hidden > 0
+expect_value triangles != 5120
+key ctrl+z
 expect_value hidden > 0
 expect_value triangles == 5120
 

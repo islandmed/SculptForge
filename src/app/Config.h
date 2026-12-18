@@ -168,6 +168,9 @@ struct UiPrefs {
     // adds its id here; showHints off hides them all.
     bool showHints = true;
     std::set<std::string> hiddenHints;
+    // The first start's one question (PanelStartBar.cpp), also Preferences > Interface > Starting point: -1 not asked yet, 0 new to
+    // sculpting, 1 has sculpted before. It sets the hints and what is offered first; it never locks anything.
+    int startExperience = -1;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
     bool timelineTop = true;

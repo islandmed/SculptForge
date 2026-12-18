@@ -7,7 +7,10 @@
 // Right-click a stroke to re-tune its strength. Timelapse renders the history as a turntable video. The data
 // side is core/Timeline.h; Help > Benchmark (proof mode) is in ProofMode.cpp.
 #include "app/App.h"
+#include "ai/OsVideoEncoder.h"
+#include "ai/SplatTrainer.h"
 #include "ai/VideoEncoder.h"
+#include "app/NativeDialog.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
@@ -25,6 +28,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 
 namespace sf {
@@ -104,6 +108,13 @@ struct TimelineUiState {
     float timelapseSeconds = 20.0f;
     char timelapsePath[1024] = "";
     std::unique_ptr<TimelapseJob> job;
+    // ffmpeg isn't found: a dialog with the steps (install command, or pick a copy), then the export goes on
+    bool ffmpegOpen = false;
+    std::string ffmpegNote; // what Check again / the pick found ("" = nothing yet)
+    bool ffmpegNoteBad = false;
+    bool ffmpegClose = false; // a good pick: the export runs, the dialog closes
+    bool ffmpegDrawn = false; // the dialog was drawn on the last frame (UI tests: timelapse_ffmpeg_dialog)
+    struct { std::string path; int width = 1920, height = 1080, fps = 30; float seconds = 20.0f; } pending; // the export to go on with
 };
 
 namespace {
@@ -135,6 +146,7 @@ void loadPrefs(TimelineUiState& s, const std::string& configDir, bool determinis
     s.record = j["record"].asBool(s.record);
     s.saveHistory = j["save_history"].asBool(s.saveHistory);
     s.compact = j["compact"].asBool(s.compact);
+    if (j["ffmpeg"].isString()) ai::setPickedFfmpeg(j["ffmpeg"].asString()); // (Pick ffmpeg: used while the file is there)
 }
 
 void savePrefs(const TimelineUiState& s, const std::string& configDir, bool deterministic) {
@@ -144,11 +156,155 @@ void savePrefs(const TimelineUiState& s, const std::string& configDir, bool dete
     j.set("record", s.record);
     j.set("save_history", s.saveHistory);
     j.set("compact", s.compact);
+    if (const std::string ff = ai::pickedFfmpeg(); !ff.empty()) j.set("ffmpeg", ff);
     std::ofstream f(fsPathOf(prefsFile(configDir)));
     f << j.dump(true);
 }
 
+// The ffmpeg the user picked (a native dialog's callback, maybe on another thread), taken by the next frame.
+std::mutex g_ffmpegPickMutex;
+std::string g_ffmpegPicked;
+bool g_ffmpegPickedSet = false;
+
+void SDLCALL onFfmpegPicked(void*, const char* const* files, int) {
+    std::lock_guard lock(g_ffmpegPickMutex);
+    if (!files || !files[0]) return; // cancelled (or failed): nothing changes
+    g_ffmpegPicked = files[0];
+    g_ffmpegPickedSet = true;
+    wakeMainLoop();
+}
+
 } // namespace
+
+// "The timelapse needs ffmpeg" (#off-topic 12-17: a member stuck 3 h on "set SCULPTFORGE_FFMPEG"): the steps for this computer
+// in plain words, the install command with a Copy button, a Pick button for a copy they already have (an unzipped download:
+// no PATH or environment variable needed), and Check again, which goes on with the export. Remembered for next time.
+void App::drawFfmpegNeeded() {
+    if (!timelineUi_) return;
+    TimelineUiState& s = *timelineUi_;
+    auto found = [&](const std::string& exe) {
+        s.ffmpegNote = std::string(tr("Found ffmpeg: ")) + exe;
+        s.ffmpegNoteBad = false;
+        SDL_Log("Timelapse: ffmpeg found: %s", exe.c_str());
+        s.message.clear(); // the strip's "needs ffmpeg" (artist-qa 12-17: it stayed during the render)
+        startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+    };
+    {
+        std::string picked;
+        {
+            std::lock_guard lock(g_ffmpegPickMutex);
+            if (g_ffmpegPickedSet) picked = g_ffmpegPicked;
+            g_ffmpegPickedSet = false;
+        }
+        if (!picked.empty()) {
+            std::string why;
+            if (ai::checkFfmpeg(picked, why, configDir_.empty() ? std::string() : configDir_ + "ffmpeg-check")) {
+                ai::setPickedFfmpeg(picked);
+                savePrefs(s, configDir_, uiConfigDeterministic_);
+                s.ffmpegClose = true;
+                found(picked);
+            } else {
+                s.ffmpegNote = why;
+                s.ffmpegNoteBad = true;
+                SDL_Log("Timelapse: picked ffmpeg refused: %s", why.c_str());
+            }
+        }
+    }
+    if (s.ffmpegOpen) {
+        s.ffmpegClose = false;
+        ImGui::OpenPopup("###timelapse.ffmpeg");
+        s.ffmpegOpen = false;
+    }
+    const float sc = uiScale_;
+    s.ffmpegDrawn = false;
+    if (!ImGui::BeginPopupModal(tr("The timelapse needs ffmpeg###timelapse.ffmpeg"), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+        return;
+    s.ffmpegDrawn = true;
+    if (s.ffmpegClose) { // a good pick: the export runs, nothing more to say here
+        s.ffmpegClose = false;
+        s.ffmpegDrawn = false;
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const std::string command = ai::ffmpegInstallCommand();
+#if defined(_WIN32)
+    const char* pickLabel = tr("Pick ffmpeg...##timelapse.ff_pick"); // (one label on every system: the steps name ffmpeg.exe)
+    const char* step1 = tr("1. Install it: open PowerShell (Start menu, type PowerShell), paste this command and press Enter. It works on "
+                        "Windows 10 and 11:");
+    const char* step1b = tr("If PowerShell says winget is not recognized, install \"App Installer\" from the Microsoft Store, or use step 2.");
+    const char* step2 = tr("2. Or, if you already have ffmpeg (a zip you downloaded and extracted), pick ffmpeg.exe: it is in the zip's "
+                        "bin folder. Nothing else to set up.");
+#elif defined(__APPLE__)
+    const char* pickLabel = tr("Pick ffmpeg...##timelapse.ff_pick");
+    const char* step1 = tr("1. Install it: open Terminal (Applications > Utilities), paste this command and press Enter:");
+    const char* step1b = tr("This needs Homebrew (brew.sh). No Homebrew? Use step 2.");
+    const char* step2 = tr("2. Or, if you already have an ffmpeg program file, pick it. Nothing else to set up.");
+#else
+    const char* pickLabel = tr("Pick ffmpeg...##timelapse.ff_pick");
+    const char* step1 = tr("1. Install it: open a terminal, paste this command and press Enter:");
+    const char* step1b = "";
+    const char* step2 = tr("2. Or, if you already have an ffmpeg program file (a static build you extracted), pick it. Nothing else to set up.");
+#endif
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 500 * sc);
+    ImGui::TextUnformatted(tr("SculptForge makes the video with ffmpeg, a free video program. It isn't on this computer yet. "
+                              "Two ways to get it:"));
+    ImGui::Spacing();
+    ImGui::TextUnformatted(step1);
+    ImGui::Indent(12 * sc);
+    ImGui::TextUnformatted(command.c_str()); // (normal colour: the text people copy)
+    if (ImGui::Button(tr("Copy command##timelapse.ff_copy"))) {
+        ImGui::SetClipboardText(command.c_str());
+        s.ffmpegNote = tr("Copied. Paste it, press Enter, wait until it finishes, then press Check again.");
+        s.ffmpegNoteBad = false;
+    }
+    ui::HelpText("Copy command", nullptr, "Copy the install command, to paste in a terminal.", "Export timelapse");
+    ImGui::Unindent(12 * sc);
+    if (step1b[0]) ImGui::TextDisabled("%s", step1b);
+    ImGui::Spacing();
+    ImGui::TextUnformatted(step2);
+    ImGui::Indent(12 * sc);
+    if (ImGui::Button(pickLabel)) {
+#if defined(_WIN32)
+        static const SDL_DialogFileFilter filters[] = {{"ffmpeg.exe", "exe"}, {"All files", "*"}};
+        sf::dialogs::openFile(onFfmpegPicked, nullptr, window_, filters, 2, nullptr, false, "Pick ffmpeg.exe");
+#else
+        static const SDL_DialogFileFilter filters[] = {{"All files", "*"}};
+        sf::dialogs::openFile(onFfmpegPicked, nullptr, window_, filters, 1, nullptr, false, "Pick ffmpeg");
+#endif
+    }
+    ui::HelpText("Pick ffmpeg", nullptr, "Choose the ffmpeg program you already have; SculptForge remembers it.", "Export timelapse");
+    ImGui::Unindent(12 * sc);
+    ImGui::Spacing();
+    ImGui::TextUnformatted(tr("Then press Check again: the export starts. No restart needed."));
+    ImGui::PopTextWrapPos();
+    if (!s.ffmpegNote.empty()) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 500 * sc);
+        if (s.ffmpegNoteBad) ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1), "%s", s.ffmpegNote.c_str());
+        else ImGui::TextUnformatted(s.ffmpegNote.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::Separator();
+    if (ImGui::Button(tr("Check again##timelapse.ff_check"))) {
+        if (const std::string exe = ai::findFfmpegExe(); !exe.empty()) {
+            ImGui::CloseCurrentPopup();
+            found(exe);
+        } else {
+            s.ffmpegNote = tr("ffmpeg is still not found. If the install just finished, wait a moment and press Check again; "
+                              "or pick the program (step 2).");
+            s.ffmpegNoteBad = true;
+        }
+    }
+    ui::HelpText("Check again", nullptr, "Look for ffmpeg again and, when it is there, export the timelapse.", "Export timelapse");
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Close##timelapse.ff_close")) ||
+        (ImGui::IsKeyPressed(ImGuiKey_Escape) && !ImGui::IsAnyItemActive())) {
+        s.message.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ui::HelpText("Close", nullptr, "Back to sculpting; Export timelapse brings this back.", "Export timelapse");
+    ImGui::EndPopup();
+}
 
 void App::registerTimelineUiActions() {
     auto add = [this](const char* id, const char* label, const char* icon, const char* palette, const char* description,
@@ -256,6 +412,7 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
     spec.fps = job->fps;
     spec.what = "timelapse";
     spec.outputArgs = {"-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"};
+    spec.osEncoder = true; // Windows / macOS: the system's H.264 encoder, nothing to install; ffmpeg elsewhere or if it fails
     spec.log = [](const std::string& m) { SDL_Log("%s", m.c_str()); };
     std::string error;
     if (!job->encoder.start(spec, error)) { // (said once to the log by the encoder)
@@ -270,6 +427,7 @@ void App::startTimelapse(const std::string& path, int width, int height, float s
 }
 
 bool App::timelapseBusy() const { return timelineUi_ && timelineUi_->job; }
+bool App::timelapseFfmpegDialogOpen() const { return timelineUi_ && timelineUi_->ffmpegDrawn; }
 
 bool App::timelapseStep(double budgetSeconds) {
     if (!timelineUi_ || !timelineUi_->job) return false;
@@ -358,9 +516,16 @@ int App::runTimelapseCli() {
         std::fprintf(stderr, "%s\n", status_.c_str());
         return 1;
     }
+    const std::string backend = timelineUi_->job->encoder.backend();
+    const auto t0 = std::chrono::steady_clock::now();
     while (timelapseStep(0.0)) {
     }
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     std::printf("%s\n", status_.c_str());
+    std::error_code ec;
+    const auto bytes = std::filesystem::file_size(fsPathOf(options_.timelapsePath), ec);
+    // (one line for comparisons: which encoder, how long, how big)
+    std::printf("Timelapse encoder: %s, %.1f s, %.1f MB\n", backend.c_str(), took, ec ? 0.0 : double(bytes) / 1e6);
     return lastCommandOk_ ? 0 : 1;
 }
 
@@ -436,7 +601,16 @@ void App::drawTimelineUi() {
         ImGui::InputText(tr("File"), s.timelapsePath, sizeof s.timelapsePath);
         if (ImGui::Button(tr("Export"))) {
             const bool k4 = s.timelapseRes == 1;
-            startTimelapse(s.timelapsePath, k4 ? 3840 : 1920, k4 ? 2160 : 1080, s.timelapseSeconds, 30);
+            s.pending = {s.timelapsePath, k4 ? 3840 : 1920, k4 ? 2160 : 1080, 30, s.timelapseSeconds};
+            if (ai::findFfmpegExe().empty() && !ai::osVideoEncoderAvailable()) {
+                // No ffmpeg and no system encoder (Linux, Windows N without the Media Feature Pack): the steps to get it (not an error to read); the export goes on from there with these settings.
+                s.ffmpegNote.clear();
+                s.ffmpegOpen = true;
+                status_ = s.message = ai::VideoEncoder::notFoundMessage("timelapse");
+                SDL_Log("%s", status_.c_str());
+            } else {
+                startTimelapse(s.pending.path, s.pending.width, s.pending.height, s.pending.seconds, s.pending.fps);
+            }
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -445,6 +619,8 @@ void App::drawTimelineUi() {
             ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+
+    drawFfmpegNeeded();
 
     // The strip: along the bottom of the canvas, or its top (Preferences > Interface > Timeline position, #63:
     // away from the brush shelf). At the top it sits below the top shelf (the canvas starts there) and what else
@@ -470,13 +646,13 @@ void App::drawTimelineUi() {
                                                         ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                                                         ImGuiWindowFlags_NoNav)) {
             ui::KeepUnderFloatingWindows(); // a floating window (the User Guide) is over the tab, never the tab over its header
-            const std::string label = std::string(ICON_LC_HISTORY " Timeline  ") + std::to_string(t->cursor()) + "/" +
+            const std::string label = std::string(ICON_LC_HISTORY " ") + tr("History") + "  " + std::to_string(t->cursor()) + "/" +
                                       std::to_string(t->path().size() - 1);
             if (ImGui::SmallButton(label.c_str())) {
                 s.visible = true;
                 savePrefs(s, configDir_, uiConfigDeterministic_);
             }
-            ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip.", "Edit");
+            ui::HelpText("Sculpt Timeline", nullptr, "Open the history strip: every step you made, to go back to any of them.", "Edit");
             timelineStripY_ = ImGui::GetWindowPos().y;
             timelineStripH_ = ImGui::GetWindowSize().y;
             timelineBandX0_ = ImGui::GetWindowPos().x, timelineBandX1_ = timelineBandX0_ + ImGui::GetWindowSize().x;
@@ -526,7 +702,13 @@ void App::drawTimelineUi() {
         const float padX = 6 * sc, rowY = wp.y + padY + float(lanes) * (laneH + laneGap), mid = rowY + trackH * 0.5f;
         const float right = wp.x + ImGui::GetWindowWidth() - padX;
         ImGui::SetCursorScreenPos(ImVec2(wp.x + padX, std::floor(mid - ImGui::GetTextLineHeight() * 0.5f)));
-        ImGui::Text("%s %zu/%zu", ICON_LC_HISTORY, t->cursor(), n - 1);
+        // A word, not only a clock (first-session finding); a strip too narrow for the word and one button (a 360 dp phone between
+        // its shelves) keeps the clock and the count.
+        char countBuf[48];
+        std::snprintf(countBuf, sizeof countBuf, "%s %s %zu/%zu", ICON_LC_HISTORY, tr("History"), t->cursor(), n - 1);
+        if (ImGui::CalcTextSize(countBuf).x + 10 * sc + trackH + 24 * sc > right - (wp.x + padX))
+            std::snprintf(countBuf, sizeof countBuf, "%s %zu/%zu", ICON_LC_HISTORY, t->cursor(), n - 1);
+        ImGui::TextUnformatted(countBuf);
         timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         if (ImGui::IsItemHovered()) {
             std::string tip = std::string(tr("Sculpt Timeline")) + "\n";
@@ -623,7 +805,7 @@ void App::drawTimelineUi() {
             timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         };
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(ICON_LC_HISTORY);
+        ImGui::TextUnformatted((std::string(ICON_LC_HISTORY " ") + tr("History")).c_str());
         timelineSpans_.push_back({ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().x});
         {
             char stepText[64];
