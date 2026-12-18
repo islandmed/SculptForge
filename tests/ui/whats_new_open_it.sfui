@@ -1,9 +1,10 @@
 # What's New's "Open it": a plain bullet can name a control (<!--open:ID--> at the end of the bullet, from a note's open: key).
 # The chapter shows a small "Open Silhouette view" link (the action's name); it opens the palette that holds the control and outlines it (Search help's Show me), and an
-# action that opens a window itself (View > Silhouette view, which has no palette) opens it. 0.16.15's Silhouette bullet has one; the
+# action that opens a window itself (View > Silhouette view, which has no palette) opens it. The test gives 0.16.15's Silhouette bullet one (SF_GUIDE_OPEN); the
 # chapter is pinned to 0.16.15 (SF_GUIDE_VERSION), so this stays valid after releases.
 env SF_WHATS_NEW_VERSION 0.12.0
 env SF_GUIDE_VERSION 0.16.15
+env SF_GUIDE_OPEN Silhouette view (View=view.silhouette
 run ui_look look=classic layout=classic
 action help.whats_new
 wait 0.4

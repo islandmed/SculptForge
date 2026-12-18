@@ -1316,7 +1316,17 @@ void UserGuide::prepareWhatsNew() {
     if (i < 0) return;
     // SF_GUIDE_VERSION shows the chapter as of another version (ui_whats_new pins the newest section it checks).
     const char* as = std::getenv("SF_GUIDE_VERSION");
-    whatsNew_ = whatsnew::build(book_.chapters()[size_t(i)].doc, as && *as ? as : SCULPTFORGE_VERSION);
+    guide::Document doc = book_.chapters()[size_t(i)].doc;
+    // SF_GUIDE_OPEN="Bullet start=ID" (tests only) gives the bullet that starts so an Open link, so ui_whats_new_open_it does not
+    // depend on a marker hand-edited into released notes (only the release assembles those).
+    if (const char* o = std::getenv("SF_GUIDE_OPEN"); o && *o) {
+        const std::string spec = o;
+        if (const size_t eq = spec.rfind('='); eq != std::string::npos)
+            for (auto& b : doc.blocks)
+                if (b.kind == guide::BlockKind::Bullet && guide::plainText(b).rfind(spec.substr(0, eq), 0) == 0)
+                    b.open = spec.substr(eq + 1);
+    }
+    whatsNew_ = whatsnew::build(doc, as && *as ? as : SCULPTFORGE_VERSION);
     expanded_.clear();
     if (!whatsNew_.versions.empty()) expanded_[whatsNew_.versions[0].anchor] = true; // the newest one is open
 }
