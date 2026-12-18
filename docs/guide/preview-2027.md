@@ -1,0 +1,50 @@
+# 2027 preview (Ember look, Tool Shelf, Stroke Dock)
+
+> **In short:**
+> - A first look at the 2027 interface, for people who want to try it early. It is off until you switch it on in **Edit > Preferences > Experimental > 2027 preview**.
+> - You get the **Ember** look, a **Tool Shelf** with the brushes in seven families, and a **Stroke Dock** with Size, Intensity and a Falloff curve, floating over the 3D view.
+> - Every brush and every key works exactly as before. Switching it off brings the Classic look back as it was.
+
+## Switch it on and off
+
+1. Open **Edit > Preferences > Experimental** and check **2027 preview**. The shell takes the SculptForge layout (the preview needs it) and the Ember look.
+2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of tinted glass (clearest text over bright clay).
+3. Uncheck **2027 preview** to go back. The look and layout you had before come back exactly as they were; nothing is migrated.
+
+**Tool Shelf** and **Stroke Dock** have a check box each in the same place, to show or hide them.
+
+## The Tool Shelf
+
+The shelf sits at the left of the 3D view. Its tiles are the brush families **Build, Carve, Smooth, Move, Inflate, Trim, Detail**, then **Mask** and **Library**.
+
+- **Click a family** to pick its brush. A small corner tick on a tile means the family has more brushes: its **flyout** opens beside the tile. The family remembers the brush it last had.
+- **Press and drag** from a family tile onto a brush in the flyout and let go: that brush is picked. Or click a brush in the flyout.
+- Close a flyout with its **Close** button, by clicking anywhere outside it, or with <kbd>Esc</kbd>.
+- **Mask** is the mask brush (the same as the Mask brush action); **Library** opens and closes the Library.
+- No brush was renamed or removed: the families only group the brushes you already have, and every brush key (1 to 0, and the ones you set) still works.
+
+| Family | Brushes |
+|---|---|
+| Build | Clay, Clay Block, Standard, Layer |
+| Carve | Crease, Sharp Crease, Pinch |
+| Smooth | Smooth, Smooth Peaks |
+| Move | Move, Nudge, KelvinGrab, KelvinTwist, KelvinScale, Elastic Tendril, Tendril, Cloth, Morph |
+| Inflate | Inflate |
+| Trim | Trim, Flatten |
+| Detail | DetailClone, VDM |
+
+## The Stroke Dock
+
+The dock sits along the bottom of the 3D view. From left to right: **Raise / Lower**, **Size**, **Intensity**, **Falloff** with its **curve**, **Detail** (only while Dynamic is on) and the **X / Y / Z** symmetry switches. On a narrow window it wraps to a second row.
+
+- Every value is the one **Sculpt > Draw & Tablet** has: drag a slider, or <kbd>Ctrl</kbd>+click to type a number, or right-click to reset it.
+- The **Falloff curve** draws how the brush gives up strength from the centre (left) to the edge (right), with the brush's own function. The dot marks where it is at half strength, the same place as the brush cursor's inner ring. **Drag the dot** (or click on the curve) to make the tip harder or softer; double-click resets it.
+
+## Hiding the panels, and the way back
+
+Each panel has a **Hide** button in its header (or drag the header toward the edge). It folds to a labeled pill, **Tools** or **Stroke Dock**, in the same place: click or drag it to bring the panel back. **Clean view** hides both, and its usual way back works as before. Nothing is hidden unless you hide it.
+
+## Notes
+
+- This is slice 1 of the new interface: the glass here is a tint over the 3D view (a blur behind it comes later), and the Parts, Layers and History panels, the top strip and the touch layouts are still the ones you know.
+- The preview is saved with your preferences. Tell us what works and what doesn't in the Discord #testers channel.
