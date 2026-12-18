@@ -170,7 +170,7 @@
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
 //                            gizmo_axis_y_x / _y / _z (the Transform gizmo's Y axis in the scene: the selection's normal in Polygon mode),
-//                            poly_mode (Tool > Polygon on), poly_element (0 Points, 1 Edges, 2 Faces), poly_selected / poly_total
+//                            poly_mode (Tool > Polygon on), poly_box_from_empty (its Box select from empty space), poly_element (0 Points, 1 Edges, 2 Faces), poly_selected / poly_total
 //                            (of that kind), poly_shown (drawn facing the camera), poly_drawn_front / poly_drawn_hidden (the selected elements the overlay drew last frame: facing the camera / dimmed on the far side), poly_hovered (the element under the cursor, -1 none), from_mask_preview / from_mask_drawn / from_mask_takes (the faces the From Mask preview outlines while its button is hovered, 0 otherwise / the ones drawn last frame / the faces From Mask would take now),
 //                            poly_ops (operations in the registry), poly_preview (1 while an op's live preview is drawn),
 //                            poly_selected_min_edge (the shortest edge of the selected faces, scene units: a sliver check after Inset),
@@ -236,7 +236,7 @@
 //                            hide_ring_while_stroking (Preferences > Cursor, 1 on),
 //                            cursor_follows_surface (Preferences > Input, 1 on),
 //                            saved_views (View > Views), mask_darkness (0-100), mask_colour_custom (1: a picked Mask colour),
-//                            camera_yaw / camera_pitch / camera_roll (degrees),
+//                            camera_yaw / camera_pitch / camera_roll (degrees), camera_yaw_tenth / camera_pitch_tenth (rounded to 0.1 degree),
 //                            camera_up (the view's up vector . world Y), camera_aligned (1 when looking along a world
 //                            axis), camera_distance, camera_pan (target offset), flying (1 in Fly navigation),
 //                            fly_speed (its speed in view lengths a second * 1000), camera_eye_x_mm / camera_eye_z_mm (the eye, rounded to 0.001);
@@ -1148,6 +1148,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     // Polygon mode (Tool > Polygon, PanelPolygon.cpp, core/PolyMode.h)
     if (name == "poly_mode") return app_.polyMode_ ? 1.0 : 0.0;
+    if (name == "poly_box_from_empty") return app_.uiPrefs_.polyBoxFromEmpty ? 1.0 : 0.0; // Tool > Polygon > Box select from empty space
     if (name == "poly_element") return double(int(app_.doc_.polySelection.element)); // 0 Points, 1 Edges, 2 Faces
     if (name == "poly_selected") return double(app_.doc_.polySelection.count());
     if (name == "gizmo_axis_y_x" || name == "gizmo_axis_y_y" || name == "gizmo_axis_y_z") // the gizmo's Y axis in the scene
@@ -3126,6 +3127,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::max(double((hi.x - lo.x) / std::max(x1 - x0, 1e-6f)), double((hi.y - lo.y) / std::max(y1 - y0, 1e-6f)));
     }
     if (name == "camera_yaw") return glm::degrees(app_.camera_.yaw);
+    if (name == "camera_yaw_tenth") return std::round(double(glm::degrees(app_.camera_.yaw)) * 10.0); // (tenths of a degree: two drags that took different steps to the same place)
+    if (name == "camera_pitch_tenth") return std::round(double(glm::degrees(app_.camera_.pitch)) * 10.0);
     if (name == "camera_target_x") return app_.camera_.target.x; // the orbit target (centre view on the pointer)
     if (name == "camera_target_y") return app_.camera_.target.y;
     if (name == "camera_target_z") return app_.camera_.target.z;

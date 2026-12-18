@@ -4,6 +4,7 @@
 #include "TestHarness.h"
 
 #include "app/AirStroke.h"
+#include "app/PolyPress.h"
 
 using namespace sf;
 
@@ -14,4 +15,13 @@ TEST(air_stroke_starts) {
     CHECK(airStrokeStarts(false, true, false, false));   // over another Part, or just off the active one: always
     CHECK(!airStrokeStarts(true, false, true, false));   // Ctrl+Shift: the hide / show shapes
     CHECK(!airStrokeStarts(true, true, false, true));    // a LOD preview or a pending Insert
+}
+
+TEST(poly_press_orbits_from_empty_space) {
+    CHECK(polyPressOrbits(false, false, false, false, false));  // empty space: the view turns, as in sculpt mode
+    CHECK(!polyPressOrbits(true, false, false, false, false));  // on the model: selects
+    CHECK(!polyPressOrbits(false, true, false, false, false));  // Shift: add by box
+    CHECK(!polyPressOrbits(false, false, true, false, false));  // Ctrl: remove by box
+    CHECK(!polyPressOrbits(false, false, false, true, false));  // Box select from empty space
+    CHECK(!polyPressOrbits(false, false, false, false, true));  // Lock camera: the camera stays put
 }
