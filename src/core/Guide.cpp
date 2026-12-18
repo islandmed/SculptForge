@@ -621,6 +621,7 @@ std::string withoutLinksTo(std::string_view markdown, std::string_view file) {
 
 bool Book::load(Loader loader, void* user, std::string& error) {
     chapters_.clear();
+    searchText_.clear();
     std::string text;
     if (!loader("index.md", text, user)) {
         error = "index.md not found";
@@ -676,17 +677,26 @@ std::vector<SearchHit> Book::search(std::string_view query, size_t limit) const 
     }
     std::vector<SearchHit> hits;
     if (words.empty()) return hits;
+    if (searchText_.size() != chapters_.size()) {
+        searchText_.assign(chapters_.size(), {});
+        for (size_t c = 0; c < chapters_.size(); ++c)
+            for (const Block& b : chapters_[c].doc.blocks) {
+                std::string text = plainText(b);
+                std::string low = lower(text);
+                searchText_[c].emplace_back(std::move(text), std::move(low));
+            }
+    }
     for (size_t c = 0; c < chapters_.size(); ++c) {
         const Chapter& ch = chapters_[c];
         std::string section, anchor;
         for (size_t bi = 0; bi < ch.doc.blocks.size(); ++bi) {
             const Block& b = ch.doc.blocks[bi];
-            const std::string text = plainText(b);
+            const std::string& text = searchText_[c][bi].first;
             if (b.kind == BlockKind::Heading && b.level >= 2) {
                 section = text;
                 anchor = b.anchor;
             }
-            const std::string low = lower(text);
+            const std::string& low = searchText_[c][bi].second;
             size_t first = std::string::npos;
             bool all = true;
             for (const auto& w : words) {

@@ -443,6 +443,50 @@ std::string UserGuide::chapterTitle(const std::string& file) {
     return i >= 0 ? book_.chapters()[size_t(i)].title : std::string();
 }
 
+std::vector<UserGuide::Section> UserGuide::searchSections(const std::string& query, size_t limit) {
+    std::vector<Section> out;
+    if (query.empty() || !ensureLoaded()) return out;
+    for (const guide::SearchHit& h : book_.search(query, limit)) {
+        if (h.chapter < 0 || size_t(h.chapter) >= book_.chapters().size()) continue;
+        const guide::Chapter& c = book_.chapters()[size_t(h.chapter)];
+        const bool heading = h.block >= 0 && size_t(h.block) < c.doc.blocks.size() && c.doc.blocks[size_t(h.block)].kind == guide::BlockKind::Heading;
+        out.push_back({c.file, h.anchor, h.snippet, heading});
+    }
+    return out;
+}
+
+bool UserGuide::describe(const std::string& file, const std::string& anchor, std::string& title, std::string& line,
+                         std::string* chapter) {
+    if (!ensureLoaded()) return false;
+    const int i = book_.find(file);
+    if (i < 0) return false;
+    const guide::Chapter& c = book_.chapters()[size_t(i)];
+    if (chapter) *chapter = c.title;
+    size_t from = 0;
+    title = c.title;
+    if (!anchor.empty()) {
+        bool found = false;
+        for (size_t b = 0; b < c.doc.blocks.size(); ++b)
+            if (c.doc.blocks[b].kind == guide::BlockKind::Heading && c.doc.blocks[b].anchor == anchor) {
+                title = guide::plainText(c.doc.blocks[b]);
+                from = b + 1;
+                found = true;
+                break;
+            }
+        if (!found) return false;
+    }
+    line.clear();
+    for (size_t b = from; b < c.doc.blocks.size(); ++b) { // the first paragraph under it
+        const guide::Block& blk = c.doc.blocks[b];
+        if (blk.kind == guide::BlockKind::Heading && b > from) break;
+        if (blk.kind == guide::BlockKind::Paragraph || blk.kind == guide::BlockKind::Bullet) {
+            line = guide::plainText(blk);
+            break;
+        }
+    }
+    return true;
+}
+
 const guide::Document* UserGuide::document(const std::string& file) {
     if (!ensureLoaded()) return nullptr;
     const int i = book_.find(file);

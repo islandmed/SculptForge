@@ -120,6 +120,9 @@ public:
 private:
     Document index_;
     std::vector<Chapter> chapters_;
+    // Each block's plain text and its lower-case form, made on the first search (every keystroke of Help search searches the
+    // whole guide: the text is not rebuilt each time).
+    mutable std::vector<std::vector<std::pair<std::string, std::string>>> searchText_;
 };
 
 } // namespace sf::guide

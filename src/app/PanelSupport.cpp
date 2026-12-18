@@ -538,6 +538,7 @@ void App::drawSupportUi() {
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s", tr("Bust, full body, hand, foot, ear, eye, stylised and creature heads, torso and "
                                   "bevelled primitives: Library > Tool > Starter meshes."));
+            ImGui::TextDisabled("%s", tr("Lost? Right-click and search.")); // (Search help, HelpSearch.h: every key style, not only the Classic tour offer)
             drawFeaturedCard(); // PanelFeatured.cpp: nothing when there is no featured creator
             // The look (0.10.9, #U6): three cards, the first the default. Existing installs never see this window
             // unless they open Help > Welcome, so nobody's look changes by itself.
