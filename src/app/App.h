@@ -2290,6 +2290,14 @@ private:
     float zoomDragAmount(float dx, float dy) const; // Drag::Zoom's step (App.cpp)
     void drawForgeSphereMenu();
     bool zsMenuShown_ = false; // the menu was drawn this frame (UI tests)
+    // The right-click menu on the View Figure (Head / Skull / Anvil / Model, Hide): armed by a right press on the figure,
+    // opened if it was a click (a drag still turns the view).
+    struct ViewFigureMenu {
+        bool armed = false, open = false;
+        float x = 0.0f, y = 0.0f;
+    } figMenu_;
+    void drawViewFigureMenu();
+    bool figMenuShown_ = false; // the menu was drawn this frame (UI tests)
     // Delete, Insert (a joint on the link to its parent) or Set as root on sphere `i`, symmetric, one undo step.
     enum class ForgeSphereEdit { Delete, Insert, SetRoot };
     void forgesphereEdit(ForgeSphereEdit edit, int i);
@@ -3828,6 +3836,7 @@ private:
     std::string viewFigureFile() const;
     void chooseViewFigureFile(); // Choose OBJ...: a file dialog (FileAction::ViewFigure)
     Mesh viewFigureMesh_;
+    ViewFigureLook viewFigureLook_; // its hollows and neighbours, built with it
     int viewFigureBuilt_ = -1;   // the kind viewFigureMesh_ holds, -1 = none yet
     // The orientation widget (OrientationWidget.h, CornerGizmo.cpp): Draw > Camera > Corner gizmo. The disc, the axes'
     // drawAxisGizmo or the widget, the view's name and the orbit-lock badge are one drawing (drawCornerGizmo).

@@ -600,6 +600,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"A Part off the symmetry plane", "偏離對稱平面的部件"},
     {"Creature bones", "生物骨骼"},
     {"Skull", "頭骨"},
+    {"Anvil", "Anvil"}, // (the font subset has no character for it yet: tools/i18n/subset_cjk_font.py, then 鐵砧)
+    {"Hide View Figure", "隱藏視圖人偶"},
     {"Jaw", "下顎"},
     {"Fang", "獠牙"},
     {"Blade tooth", "刃齒"},
@@ -6927,6 +6929,8 @@ constexpr Entry kTraditionalChinese[] = {
      "使用作用中部件"},
     {"View Figure: a skull, made in SculptForge.",
      "視圖人偶：在 SculptForge 中製作的頭骨。"},
+    {"View Figure: an anvil, made in SculptForge.",
+     "視圖人偶：在 SculptForge 中製作的 Anvil。"},
     {"View Figure: pick an .obj file to show in the corner (decimated to a few thousand triangles).",
      "視圖人偶：選擇一個 .obj 檔案顯示於角落（減面為少量三角形）。"},
     {"View Figure: show a small copy of the active Part in the corner (decimated, the Part itself is not touched).",

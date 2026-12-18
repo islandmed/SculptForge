@@ -376,6 +376,9 @@ void App::registerViewActions() {
     add("view.figure_skull", "Skull", "", "View Figure: a skull, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Skull); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
+    add("view.figure_anvil", "Anvil", "", "View Figure: an anvil, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Anvil); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Anvil); });
     add("view.figure_model", "Model", "",
         "View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when "
         "you have not picked one yet).",
@@ -1373,6 +1376,11 @@ void App::rightClickRelease() {
     if (zsMenu_.armed) { // on a Forge Sphere: its menu instead (PanelForge Spheres.cpp)
         zsMenu_.armed = false;
         zsMenu_.open = click;
+        return;
+    }
+    if (figMenu_.armed) { // on the View Figure: its menu instead
+        figMenu_.armed = false;
+        figMenu_.open = click;
         return;
     }
     if (!click || !uiPrefs_.rightClickQuickMenu) return;

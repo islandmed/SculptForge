@@ -2743,6 +2743,17 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     centreClick_.y = y;
     centreClick_.dx = centreClick_.dy = 0.0f;
     zsMenu_.armed = false;
+    figMenu_.armed = false;
+    // A right click on the View Figure opens its menu: pick the figure in one click (also under Draw > Camera).
+    if (button == SDL_BUTTON_RIGHT && uiPrefs_.showViewFigure && !cleanView_ && !ImGui::GetIO().WantCaptureMouse &&
+        !(SDL_GetModState() & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) &&
+        glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()) {
+        figMenu_.armed = true;
+        const glm::vec2 fc = viewFigureCentre(); // (the menu sits beside the figure, not over it)
+        figMenu_.x = fc.x + 0.9f * viewFigureRadius();
+        figMenu_.y = fc.y - 0.5f * viewFigureRadius();
+        rightClick_.pending = true; // a click opens the menu; a drag past the slop still turns the view
+    }
     // A right click on a Forge Sphere opens its menu (#8): Delete, Insert Between, Set as Root.
     if (button == SDL_BUTTON_RIGHT && forgesphereActive() && !doc_.mesh.forgespherePreview &&
         !(SDL_GetModState() & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)))
@@ -4775,6 +4786,7 @@ void App::drawUi() {
     drawWeldPreviewOverlay(); // the points Merge by Distance would merge (PanelMeshCheck.cpp)
     drawForgeSphereOverlay(); // the sphere under the cursor (PanelForge Spheres.cpp)
     drawForgeSphereMenu();    // a right click on a sphere
+    drawViewFigureMenu();     // a right click on the View Figure
     // A brush picked any way (shelf, picker, Library, a key): Draw Tube and Insert end (PanelTube.cpp).
     const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, (guidesMode_ ? 1 : 0) | (faceGroupMode_ ? 2 : 0)};
     if (brushNow != drawModesBrush_) {
@@ -6401,14 +6413,14 @@ const Mesh& App::viewFigureMesh() {
     if (viewFigureBuilt_ != kind) {
         Mesh m;
         if (kind == int(ViewFigureKind::Skull)) m = makeViewFigureSkull();
+        else if (kind == int(ViewFigureKind::Anvil)) m = makeViewFigureAnvil();
         else if (kind == int(ViewFigureKind::Model)) {
             std::string error;
             Mesh loaded;
             if (loadObj(viewFigureFile(), loaded, error)) m = makeViewFigureFromMesh(loaded);
         }
-        if (m.triangles.empty()) {
-            m = makeBenchHead(3000);
-        }
+        if (m.triangles.empty()) m = makeViewFigureHead();
+        viewFigureLook_ = makeViewFigureLook(m);
         viewFigureMesh_ = std::move(m);
         viewFigureBuilt_ = kind;
     }
@@ -6433,6 +6445,7 @@ void App::setViewFigureFromMesh(const Mesh& source) {
         status_ = "View Figure: the model could not be kept (" + (error.empty() ? std::string("no user folder") : error) + ")";
         return;
     }
+    viewFigureLook_ = makeViewFigureLook(fit);
     viewFigureMesh_ = std::move(fit);
     uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
     viewFigureBuilt_ = uiPrefs_.viewFigureKind;
@@ -6445,22 +6458,27 @@ void App::chooseViewFigureFile() {
 }
 
 void App::drawViewFigure() {
-    // A low-resolution figure (the benchmark's procedural head, our own formula, core/Benchmark.cpp, or the skull or
-    // the user's model: viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
-    // click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
+    // A low-resolution figure (the head, the skull or the anvil from core/ViewFigure.cpp, or the user's model:
+    // viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles
+    // only, far ones first. It has to read about seventy pixels wide, so the shading is the figure's own look
+    // (viewFigureLight: a key light, a fill and a rim; the hollows of the face darkened) and a dark line follows its
+    // outline. A click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
     static std::vector<std::pair<float, uint32_t>> order;
+    static std::vector<uint8_t> facing;
     const Mesh& head = viewFigureMesh();
+    const ViewFigureLook& look = viewFigureLook_;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const glm::vec2 c = viewFigureCentre();
     const float r = viewFigureRadius();
     const float k = r / 1.25f; // the head with its neck is about 2.5 units tall
     const glm::mat3 rot(camera_.view());
-    const glm::vec3 light = glm::normalize(glm::vec3(-0.45f, 0.6f, 0.75f));
     order.clear();
+    facing.assign(head.triangles.size(), 0);
     for (uint32_t t = 0; t < uint32_t(head.triangles.size()); ++t) {
         const glm::uvec3 f = head.triangles[t];
         const glm::vec3 n = rot * (head.normals[f.x] + head.normals[f.y] + head.normals[f.z]);
         if (n.z <= 0.0f) continue;
+        facing[t] = 1;
         const float depth = (rot * (head.positions[f.x] + head.positions[f.y] + head.positions[f.z])).z;
         order.emplace_back(depth, t);
     }
@@ -6470,9 +6488,11 @@ void App::drawViewFigure() {
         return ImVec2(c.x + p.x * k, c.y - p.y * k);
     };
     // Raw triangles with a colour per corner (smooth shading, no anti-aliasing fringe between triangles).
+    const bool hollows = look.cavity.size() == head.positions.size();
     auto shade = [&](uint32_t v) {
-        const float lit = 0.22f + 0.78f * std::max(0.0f, glm::dot(glm::normalize(rot * head.normals[v]), light));
-        const int g = int(std::clamp(lit, 0.0f, 1.0f) * 205.0f + 30.0f);
+        float lit = viewFigureLight(rot * head.normals[v]);
+        if (hollows) lit *= 1.0f - 0.62f * look.cavity[v];
+        const int g = int(std::clamp(lit, 0.0f, 1.0f) * 215.0f + 24.0f);
         return IM_COL32(g, std::min(255, g + 4), std::min(255, g + 12), 255);
     };
     const ImVec2 uv = ImGui::GetDrawListSharedData()->TexUvWhitePixel;
@@ -6485,9 +6505,69 @@ void App::drawViewFigure() {
         dl->PrimWriteIdx(ImDrawIdx(base + 1));
         dl->PrimWriteIdx(ImDrawIdx(base + 2));
     }
+    // The outline: an edge of a facing triangle whose neighbour faces away (or is missing) is on the silhouette; only
+    // the outer one is inked (a nose against the cheek would scribble at this size).
+    if (look.across.size() == head.triangles.size()) {
+        constexpr int kSectors = 32;
+        float reach[kSectors] = {};
+        auto sectorOf = [&](ImVec2 p) {
+            const float a = std::atan2(p.y - c.y, p.x - c.x); // -pi..pi
+            return std::clamp(int((a + 3.14159265f) * (float(kSectors) / 6.2831853f)), 0, kSectors - 1);
+        };
+        auto radius = [&](ImVec2 p) { return std::hypot(p.x - c.x, p.y - c.y); };
+        for (const auto& [depth, t] : order) {
+            const glm::uvec3 f = head.triangles[t];
+            for (int i = 0; i < 3; ++i) {
+                const ImVec2 p = at(f[size_t(i)]);
+                float& s = reach[sectorOf(p)];
+                s = std::max(s, radius(p));
+            }
+        }
+        const ImU32 ink = IM_COL32(10, 11, 16, 235);
+        const float width = std::max(1.2f, 1.6f * uiScale_);
+        for (const auto& [depth, t] : order) {
+            const glm::uvec3 f = head.triangles[t];
+            for (int e = 0; e < 3; ++e) {
+                const int32_t other = look.across[t][size_t(e)];
+                if (other >= 0 && facing[size_t(other)]) continue;
+                const ImVec2 a = at(f[size_t(e)]), b = at(f[size_t((e + 1) % 3)]);
+                const ImVec2 mid((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+                const int sec = sectorOf(mid);
+                const float outer = std::max({reach[sec], reach[(sec + 1) % kSectors], reach[(sec + kSectors - 1) % kSectors]});
+                if (radius(mid) < outer - 3.0f * uiScale_) continue;
+                dl->AddLine(a, b, ink, width);
+            }
+        }
+    }
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     if (!ImGui::GetIO().WantCaptureMouse && glm::length(glm::vec2(mouse.x, mouse.y) - c) <= r)
         dl->AddCircle(ImVec2(c.x, c.y), r, IM_COL32(255, 255, 255, 140), 0, 1.5f * uiScale_);
+}
+
+void App::drawViewFigureMenu() {
+    // Right click on the figure: the same four choices as Draw > Camera > View Figure, and a way to hide it again
+    // (Draw > Camera > View Figure brings it back). Esc or a click elsewhere closes the menu.
+    constexpr const char* kMenu = "View Figure##viewfigure_menu";
+    const bool appearing = figMenu_.open;
+    if (figMenu_.open) {
+        ImGui::OpenPopup(kMenu);
+        figMenu_.open = false;
+    }
+    if (appearing) ImGui::SetNextWindowPos(ImVec2(figMenu_.x, figMenu_.y));
+    figMenuShown_ = false;
+    if (!ImGui::BeginPopup(kMenu)) return;
+    figMenuShown_ = true;
+    ImGui::TextDisabled("%s", tr("View Figure"));
+    ImGui::Separator();
+    for (const char* id : {"view.figure_head", "view.figure_skull", "view.figure_anvil", "view.figure_model"}) {
+        const Action* a = actions_.find(id);
+        if (!a) continue;
+        const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id;
+        if (ImGui::MenuItem(label.c_str(), nullptr, a->checked && a->checked()) && a->run) a->run();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem(tr("Hide View Figure"))) uiPrefs_.showViewFigure = false;
+    ImGui::EndPopup();
 }
 
 void App::drawBrushCursor() {

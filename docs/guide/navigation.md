@@ -63,10 +63,11 @@ the preferences.
 
 **Sculpt > Draw & Tablet > Camera > Gizmo size** makes the axes **Small**, **Medium** (the default) or **Large**; they grow with the
 UI scale too, and clicking an end works at every size. **View Figure** (beside **Axes**, off until you turn it on)
-adds a small shaded head in the corner that turns with the camera, so you can tell front from back at a glance.
+adds a small head in the corner that turns with the camera, so you can tell front from back at a glance: a face with
+a brow, eyes, a nose, lips and a chin, lit from the upper left, with a dark outline, so it reads even at the Small size.
 Click it to look from the nearest side: the front, back, left, right, top or bottom view, orthographic like the
-axes. Under it, **Head**, **Skull** and **Model** choose what the figure is: the head (the default), a skull built into
-SculptForge, or a model of your own. **Use active Part** makes a small copy of the active Part the figure, and **Choose
+axes. Under it, **Head**, **Skull**, **Anvil** and **Model** choose what the figure is: the head (the default), a skull or an
+anvil built into SculptForge (the anvil's horn is its front), or a model of your own. A right click on the figure opens the same choices in a small menu, with **Hide View Figure** at its end (a right-drag on it still turns the view). **Use active Part** makes a small copy of the active Part the figure, and **Choose
 OBJ...** does the same with an .obj file; the model is reduced to a few thousand triangles and fitted to the corner, your Part
 is not changed, and the choice is kept in the preferences.
 

@@ -6,6 +6,30 @@ key f
 expect_value view_figure == 0
 expect_value view_figure_kind == 0
 
+# The head is the default: a face with a brow, eyes, a nose, lips and a chin that reads in the corner.
+click "Draw##palette.draw"
+click "Head##view.figure_head"
+expect_value view_figure == 1
+expect_value view_figure_triangles > 1000
+expect_value view_figure_triangles <= 4000
+expect_value view_figure_reach <= 1.25
+key escape
+shot head
+
+# Right click on the figure: the same choices in one click, and a labelled way to hide it (Draw > Camera brings it back).
+view_figure_click 0 0 right
+expect_value view_figure_menu == 1
+shot menu
+click "Anvil##view.figure_anvil"
+expect_value view_figure_kind == 3
+expect_value view_figure_menu == 0
+wait 0.3
+view_figure_click 0 0 right
+expect_value view_figure_menu == 1
+click "Hide View Figure"
+expect_value view_figure == 0
+expect_value view_figure_menu == 0
+
 # Choosing a figure shows it. Skull: its own shape, within the bound and the figure's radius.
 click "Draw##palette.draw"
 click "Skull##view.figure_skull"
@@ -25,6 +49,19 @@ expect_value camera_yaw < 90.1
 axis_click +z
 expect_value camera_yaw == 0
 shot skull_front
+
+# Anvil: a built-in shape of its own (horn on one side, a flat face on top), shown from the front and from an angle.
+click "Draw##palette.draw"
+click "Anvil##view.figure_anvil"
+expect_value view_figure_kind == 3
+expect_value view_figure_triangles > 1000
+expect_value view_figure_triangles <= 4000
+expect_value view_figure_reach <= 1.25
+key escape
+shot anvil
+key numpad6
+key numpad6
+shot anvil_turned
 click "Draw##palette.draw"
 click "Head##view.figure_head"
 expect_value view_figure_kind == 0
