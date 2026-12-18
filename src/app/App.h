@@ -3618,6 +3618,7 @@ private:
     std::map<std::string, double> shelfBrushTried_; // shelf slots whose brush is missing: when its file was last looked for
     float bottomTileW_ = 58.0f; // bottom shelf tiles shrink (down to 44 px) before the shelf scrolls
     float shelfFit_[4] = {1.0f, 1.0f, 1.0f, 1.0f}; // a side shelf's tiles and colour picker shrink (to 0.6) before it scrolls
+    float shelfTileW_[4] = {0, 0, 0, 0};           // a side shelf's brush tile width as last drawn, px (UI tests: fold and open must give the same size)
     int shelfClipped_[4] = {0, 0, 0, 0};           // items past a side shelf's visible bottom last frame (UI tests)
     // The top shelf when its row doesn't fit (#105: 1280 logical px at Windows' 200 %): the sliders leave room for the
     // items after them (topShelfTailW_, measured last frame), then the icon buttons drop their labels.
