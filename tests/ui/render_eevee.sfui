@@ -27,6 +27,38 @@ action render.use_hydra
 expect_value render_bridge_eevee == 0
 action render.use_eevee
 
+# Lighting options: Eevee's own settings (exposure, view transform, world, a list of lights), kept in the project, with a labelled
+# way back. The viewport's PBR / Lit Sphere settings are not read by this render, and the window says so.
+click "Lighting options"
+expect_text These are Eevee's own lighting settings
+expect_text Reset to look
+expect_text View transform
+hover "##view_transform"
+expect_tooltip How Eevee turns light into the picture's colours
+expect_text Add light
+expect_value render_bridge_exposure == 0
+expect_value render_bridge_lights == 3
+expect_value hscroll_windows == 0
+shot lighting
+# The same keys through the command (render_bridge, sculptforge-cli and the assistant share them): saved, and shown here.
+run_fails render_bridge backend=eevee exposure=1.5 world=sunset hdri_rotation=90 lights="[{\"kind\":\"sun\",\"azimuth\":25,\"power\":4}]"
+expect_value render_bridge_exposure == 1.5
+expect_value render_bridge_world_rotation == 90
+expect_value render_bridge_lights == 1
+expect_value render_bridge_light0_azimuth == 25
+shot lighting_changed
+run_fails render_bridge backend=eevee world=hdri.exr
+expect_status "world must be colour"
+expect_value render_bridge_exposure == 1.5
+click "Reset to look"
+expect_value render_bridge_exposure == 0
+expect_value render_bridge_lights == 3
+run_fails render_bridge backend=eevee look=rim exposure=-1
+expect_value render_bridge_exposure == -1
+click "Studio##look"
+expect_value render_bridge_exposure == 0
+click "Lighting options"
+
 # Blender chosen in the file dialog: confirmed by the choice, its version read on a worker.
 dialog_answer ../data/render_bridge/fake_blender
 action render.choose_blender

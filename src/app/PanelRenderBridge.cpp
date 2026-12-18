@@ -160,6 +160,176 @@ void showImage(RenderBridgeUi& ui, const Image& image, int shapeW, int shapeH) {
     ui.texH = shapeH;
 }
 
+
+// --- Eevee lighting options (Render window > Lighting options): the Eevee settings one to one, edited in `l` ---
+
+float toSrgb(float c) { return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f; }
+float toLinear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
+
+// A colour swatch that edits a linear colour as the sRGB the eye expects. True when it changed.
+bool colourEdit(const char* id, glm::vec3& linear) {
+    float c[3] = {toSrgb(linear.x), toSrgb(linear.y), toSrgb(linear.z)};
+    if (!ImGui::ColorEdit3(id, c, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel)) return false;
+    linear = {toLinear(c[0]), toLinear(c[1]), toLinear(c[2])};
+    return true;
+}
+
+bool combo(const char* id, const char* current, const std::vector<std::pair<std::string, std::string>>& items, std::string& value) {
+    bool changed = false;
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::BeginCombo(id, tr(current))) {
+        for (const auto& [key, label] : items)
+            if (ImGui::Selectable(tr(label.c_str()), value == key) && value != key) {
+                value = key;
+                changed = true;
+            }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+bool drawLightingOptions(bl::EeveeLighting& l, const char* path) {
+    bool changed = false;
+    if (!ImGui::CollapsingHeader(tr("Lighting options"))) return false;
+    ImGui::PushID("eevee_lighting");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("%s", tr("These are Eevee's own lighting settings. The viewport's PBR and Lit Sphere settings are not read by this render."));
+    ImGui::PopTextWrapPos();
+
+    // The settings scroll in a box of their own, so the window stays on the screen; the buttons below the box stay in view.
+    const float boxHeight = std::clamp(ImGui::GetMainViewport()->Size.y * 0.42f, 220.0f, 640.0f);
+    ImGui::BeginChild("##eevee_scroll", ImVec2(0, boxHeight), ImGuiChildFlags_Borders);
+    ImGui::SetNextItemWidth(-1);
+    changed |= ui::SliderInside("##exposure", &l.exposure, -5.0f, 5.0f, "Exposure %+.1f EV");
+    ui::HelpText("Exposure", nullptr, "Eevee's exposure in stops (EV): up brightens the whole render, down darkens it. 0 is the look's own.", path);
+    int n = 0;
+    std::vector<std::pair<std::string, std::string>> views;
+    const char* const* ids = bl::eeveeViewTransforms(n);
+    for (int i = 0; i < n; ++i) views.push_back({ids[i], bl::eeveeViewTransformLabel(ids[i])});
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("View transform"));
+    ImGui::SameLine();
+    changed |= combo("##view_transform", bl::eeveeViewTransformLabel(l.viewTransform), views, l.viewTransform);
+    ui::HelpText("View transform", nullptr,
+                 "How Eevee turns light into the picture's colours. Standard keeps your colours as painted; Filmic and AgX roll the "
+                 "highlights off and look softer.",
+                 path);
+    ui::DelayedTooltip("How Eevee turns light into the picture's colours. Standard keeps your colours as painted; Filmic and AgX roll the "
+                 "highlights off and look softer.");
+
+    ImGui::SeparatorText(tr("World"));
+    std::vector<std::pair<std::string, std::string>> worlds;
+    ids = bl::eeveeWorldTypes(n);
+    for (int i = 0; i < n; ++i) worlds.push_back({ids[i], bl::eeveeWorldLabel(ids[i])});
+    changed |= combo("##world_type", bl::eeveeWorldLabel(l.worldType), worlds, l.worldType);
+    ui::HelpText("World", nullptr,
+                 "What surrounds the model: a flat colour or a built-in environment (sky, sunset, overcast, softboxes). It lights the "
+                 "model and fills the background. No image files are read.",
+                 path);
+    ui::DelayedTooltip("What surrounds the model: a flat colour or a built-in environment (sky, sunset, overcast, softboxes). It lights the "
+                 "model and fills the background. No image files are read.");
+    changed |= colourEdit("##world_colour", l.worldColour);
+    ImGui::SameLine();
+    if (l.worldType == "colour") ImGui::TextUnformatted(tr("World colour"));
+    else ImGui::TextUnformatted(tr("Environment tint"));
+    ImGui::SetNextItemWidth(-1);
+    changed |= ui::SliderInside("##world_strength", &l.worldStrength, 0.0f, 5.0f, "World strength %.2f");
+    ui::HelpText("World strength", nullptr, "How much light the world gives. Less makes deeper shadows; more fills them in.", path);
+    const bool turns = l.worldType == "sunset" || l.worldType == "softboxes";
+    ImGui::BeginDisabled(!turns);
+    ImGui::SetNextItemWidth(-1);
+    changed |= ui::SliderInside("##world_rotation", &l.worldRotation, -180.0f, 180.0f, "Environment rotation %+.0f°");
+    ImGui::EndDisabled();
+    ui::HelpText("Environment rotation", nullptr,
+                 "Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset and "
+                 "Softboxes have a bright side to turn; the others look the same from every side.",
+                 path);
+    ui::DelayedTooltip("Turns the environment about the up axis, moving its bright sun or softboxes around the model. Only Sunset and "
+                 "Softboxes have a bright side to turn; the others look the same from every side.");
+
+    ImGui::SeparatorText(tr("Lights"));
+    ImGui::SetNextItemWidth(-1);
+    changed |= ui::SliderInside("##light_strength", &l.lightStrength, 0.0f, 4.0f, "All lights x%.2f");
+    ui::HelpText("All lights", nullptr, "A multiplier over every light's power below (1 = as set).", path);
+    ImGui::SetNextItemWidth(-1);
+    changed |= ui::SliderInside("##light_angle", &l.lightAngle, -180.0f, 180.0f, "Turn all lights %+.0f°");
+    ui::HelpText("Turn all lights", nullptr, "Turns every light around the model together, keeping how they sit against each other.", path);
+    int removeAt = -1;
+    for (size_t i = 0; i < l.lights.size(); ++i) {
+        bl::EeveeLight& x = l.lights[i];
+        ImGui::PushID(int(i));
+        changed |= ImGui::Checkbox("##on", &x.on);
+        ui::HelpText("Light on", nullptr, "Switch this light on or off.", path);
+        ImGui::SameLine();
+        const std::string title = std::string(tr("Light")) + " " + std::to_string(i + 1) + " - " + tr(bl::eeveeKindLabel(x.kind));
+        if (ImGui::TreeNodeEx((title + "###light").c_str(), i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None)) {
+            for (const char* k : {"area", "sun", "point"}) {
+                if (k != std::string("area")) ImGui::SameLine();
+                if (ImGui::RadioButton((std::string(tr(bl::eeveeKindLabel(k))) + "##kind").c_str(), x.kind == k) && x.kind != k) {
+                    x.kind = k;
+                    if (x.kind == "sun") x.power = 3.0f, x.size = 2.5f;
+                    else x.power = 100.0f, x.size = 1.5f;
+                    changed = true;
+                }
+            }
+            ui::HelpText("Light kind", nullptr,
+                         "Area: a soft panel facing the model. Sun: parallel light from far away. Point: a small bulb. Changing the kind "
+                         "sets a usual power and size.",
+                         path);
+            ImGui::SetNextItemWidth(-1);
+            changed |= ui::SliderInside("##azimuth", &x.azimuth, -180.0f, 180.0f, "Angle %+.0f°");
+            ui::HelpText("Light angle", nullptr, "Where the light sits around the model: 0 in front, + to the right, 180 behind.", path);
+            ImGui::SetNextItemWidth(-1);
+            changed |= ui::SliderInside("##elevation", &x.elevation, -90.0f, 90.0f, "Height %+.0f°");
+            ui::HelpText("Light height", nullptr, "How high the light is: 0 level with the model, 90 straight above.", path);
+            if (x.kind != "sun") {
+                ImGui::SetNextItemWidth(-1);
+                changed |= ui::SliderInside("##distance", &x.distance, 1.0f, 12.0f, "Distance %.1f");
+                ui::HelpText("Light distance", nullptr, "How far the light is, in model sizes. Moving it never changes how bright it is.", path);
+            }
+            ImGui::SetNextItemWidth(-1);
+            if (x.kind == "sun") changed |= ui::SliderInside("##power", &x.power, 0.0f, 20.0f, "Strength %.2f");
+            else changed |= ui::SliderInside("##power", &x.power, 0.0f, 3000.0f, "Power %.0f", ImGuiSliderFlags_Logarithmic);
+            ui::HelpText("Light power", nullptr, "How strong the light is (watts for a model of size 1; the sun: its strength).", path);
+            ImGui::SetNextItemWidth(-1);
+            if (x.kind == "sun") changed |= ui::SliderInside("##size", &x.size, 0.0f, 30.0f, "Softness %.1f°");
+            else changed |= ui::SliderInside("##size", &x.size, 0.05f, 6.0f, "Size %.2f");
+            ui::HelpText("Light size", nullptr, "A bigger light makes softer shadows (the sun: how wide it looks, in degrees).", path);
+            changed |= colourEdit("##colour", x.colour);
+            ImGui::SameLine();
+            ImGui::TextUnformatted(tr("Light colour"));
+            ImGui::SameLine();
+            if (ImGui::Button(tr("Remove light"))) removeAt = int(i);
+            ui::HelpText("Remove light", nullptr, "Delete this light from the list.", path);
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+    if (removeAt >= 0) {
+        l.lights.erase(l.lights.begin() + removeAt);
+        changed = true;
+    }
+    ImGui::EndChild();
+    ImGui::BeginDisabled(l.lights.size() >= size_t(bl::kMaxEeveeLights));
+    if (ImGui::Button(tr("Add light"), ImVec2(ImGui::GetContentRegionAvail().x * 0.5f - 2.0f, 0))) {
+        bl::EeveeLight x;
+        x.azimuth = -40.0f, x.elevation = 35.0f, x.power = 100.0f, x.size = 1.5f;
+        l.lights.push_back(x);
+        changed = true;
+    }
+    ImGui::EndDisabled();
+    ui::HelpText("Add light", nullptr, "Add another light (up to 8).", path);
+    ImGui::SameLine();
+    if (ImGui::Button(tr("Reset to look"), ImVec2(-1, 0))) {
+        l = bl::presetLighting(l.look);
+        changed = true;
+    }
+    ui::HelpText("Reset to look", nullptr, "Put every lighting value back to the look chosen above (Studio, Rim or Outdoor).", path);
+    ImGui::PopID();
+    if (changed) bl::clampLighting(l);
+    return changed;
+}
+
 } // namespace
 
 bool App::renderBridgeSetUp() const {
@@ -176,6 +346,11 @@ void App::registerRenderBridgeUi() {
         r.settings.rendersDir = "sf_ui_renders"; // (the working directory: never the artist's Pictures folder)
     }
     using T = ParamSpec::Type;
+    const auto withEevee = [](std::vector<ParamSpec> keys) { // (the Eevee lighting keys, shared with sculptforge-cli)
+        std::vector<ParamSpec> eevee = bl::eeveeParams();
+        keys.insert(keys.end(), eevee.begin(), eevee.end());
+        return keys;
+    };
     commands_.add({"render_bridge",
                    "Render a still of the visible Parts from the current view with a Hydra render delegate, through "
                    "the render helper set up in Preferences > Render bridge (OpenUSD's usdrecord). Runs in the "
@@ -183,7 +358,7 @@ void App::registerRenderBridgeUi() {
                    "image editor when that is on. backend=eevee renders with the Blender set up in Preferences > Render "
                    "bridge instead: mode=still (a hero still) or mode=turntable (frames, kept in a folder in the Renders "
                    "folder), in the look studio, rim or outdoor. A studio policy can turn this off.",
-                   {{"renderer", T::String, "A renderer the helper lists. Default: the one chosen in the Render window.", false},
+                   withEevee({{"renderer", T::String, "A renderer the helper lists. Default: the one chosen in the Render window.", false},
                     {"backend", T::String, "hydra (a render helper's renderers, default) or eevee (Blender).", false},
                     {"look", T::String, "Eevee lighting: studio, rim or outdoor.", false},
                     {"mode", T::String, "Eevee: still (default) or turntable.", false},
@@ -191,8 +366,8 @@ void App::registerRenderBridgeUi() {
                     {"width", T::Number, "Width in pixels (16-16384).", false},
                     {"height", T::Number, "Height in pixels (16-16384).", false},
                     {"format", T::String, "png or exr.", false},
-                    {"light", T::Bool, "The studio light (key, fill, rim, dome).", false}},
-                   [this](Document&, const Args& a) -> CommandResult {
+                    {"light", T::Bool, "The studio light (key, fill, rim, dome; Hydra). Eevee lights: lights, light_strength.", false}}),
+                   [this](Document& doc, const Args& a) -> CommandResult {
                        RenderBridgeUi& ui = *renderBridge_;
                        if (a.count("backend")) {
                            const std::string b = argString(a, "backend");
@@ -203,6 +378,16 @@ void App::registerRenderBridgeUi() {
                            bl::Look look;
                            if (!bl::parseLook(argString(a, "look"), look)) return {false, "look must be studio, rim or outdoor"};
                            ui.settings.look = bl::lookId(look);
+                       }
+                       {   // The Eevee lighting keys go into the project's lighting (the Render window shows them).
+                           bool any = a.count("look") > 0;
+                           for (const ParamSpec& p : bl::eeveeParams()) any = any || a.count(p.name) > 0;
+                           if (any) {
+                               bl::EeveeLighting light = bl::documentLighting(doc, ui.settings.look);
+                               if (const std::string bad = bl::applyEeveeArgs(light, a); !bad.empty()) return {false, bad};
+                               bl::storeDocumentLighting(doc, light);
+                               ui.settings.look = light.look;
+                           }
                        }
                        if (a.count("frames")) ui.settings.frames = std::clamp(int(argNumber(a, "frames", 36)), 2, bl::kMaxFrames);
                        if (ui.eevee()) {
@@ -379,6 +564,8 @@ CommandResult App::startRenderBridge() {
         }
         bl::Request req;
         if (!bl::parseLook(ui.settings.look, req.look)) req.look = bl::Look::Studio;
+        req.lighting = bl::documentLighting(doc_, ui.settings.look); // (the project's, else the look's)
+        bl::parseLook(req.lighting.look, req.look);
         req.mode = ui.turntable ? bl::Mode::Turntable : bl::Mode::Still;
         req.frames = ui.settings.frames;
         const CanvasRect c = canvasRect();
@@ -687,6 +874,14 @@ double App::renderBridgeTestValue(const std::string& name) {
     if (name == "render_bridge_ready") return ui.helperTrustedUi() ? 1.0 : 0.0;
     if (name == "render_bridge_renderers") return double(ui.info.renderers.size());
     if (name == "render_bridge_shown") return ui.texture && !ui.shown.empty() ? double(ui.texW) : 0.0;
+    if (name == "render_bridge_exposure" || name == "render_bridge_world_rotation" || name == "render_bridge_lights" ||
+        name == "render_bridge_light0_azimuth") {
+        const bl::EeveeLighting l = bl::documentLighting(doc_, ui.settings.look);
+        if (name == "render_bridge_exposure") return double(l.exposure);
+        if (name == "render_bridge_world_rotation") return double(l.worldRotation);
+        if (name == "render_bridge_lights") return double(l.lights.size());
+        return l.lights.empty() ? none : double(l.lights[0].azimuth);
+    }
     if (name == "render_bridge_command") return commands_.find("render_bridge") ? 1.0 : 0.0;
     return none;
 }
@@ -945,20 +1140,30 @@ void App::drawRenderBridgeOverlay() {
         if (ImGui::Checkbox(tr("Match view##render"), &ui.settings.matchView)) ui.save();
         ui::HelpText("Match view", nullptr, "The still has the viewport's shape; off: the width and height you type.", kPath);
         if (ui.eevee()) {
-            // Look: three lighting presets (Blender renders: key/fill/rim lights, dark rim lights, sun and sky).
+            // Look: three starting points for the lighting below (Blender renders: key/fill/rim lights, dark rim lights, sun and sky).
+            bl::EeveeLighting light = bl::documentLighting(doc_, ui.settings.look);
+            bool lightChanged = false;
             ImGui::TextUnformatted(tr("Look"));
             for (const bl::Look l : {bl::Look::Studio, bl::Look::Rim, bl::Look::Outdoor}) {
                 ImGui::SameLine();
                 const std::string label = std::string(tr(bl::lookLabel(l))) + "##look";
-                if (ImGui::RadioButton(label.c_str(), ui.settings.look == bl::lookId(l))) {
-                    ui.settings.look = bl::lookId(l);
-                    ui.save();
+                if (ImGui::RadioButton(label.c_str(), light.look == bl::lookId(l))) {
+                    light = bl::presetLighting(l);
+                    lightChanged = true;
                 }
             }
             ui::HelpText("Look", nullptr,
-                         "Studio: soft key, fill and rim lights on a light grey room. Rim: a dark room with two strong back "
-                         "lights. Outdoor: sun and sky.",
+                         "Starting points that fill the lighting options below. Studio: soft key, fill and rim lights on a grey room. Rim: "
+                         "a dark room with two strong back lights. Outdoor: sun and sky.",
                          kPath);
+            lightChanged |= drawLightingOptions(light, kPath);
+            if (lightChanged) {
+                bl::storeDocumentLighting(doc_, light);
+                if (ui.settings.look != light.look) {
+                    ui.settings.look = light.look;
+                    ui.save();
+                }
+            }
             ImGui::SetNextItemWidth(-1);
             if (ImGui::SliderInt("##rframes", &ui.settings.frames, 2, bl::kMaxFrames, tr("Turntable: %d frames"))) {
                 ui.settings.frames = std::clamp(ui.settings.frames, 2, bl::kMaxFrames);
