@@ -4002,7 +4002,9 @@ void App::drawEdges() {
                 setEdgeOpen(id, true);
                 d.startOpen = true;
                 d.start = edgeSize(id) - across / s;
-                if (id == kEdgeTopShelf || id == kEdgeRightShelf) d.cancelled = true; // (one size: done)
+                // (done for every panel: it comes back at the size it had, as a tap brings it, however far the pull goes; a second pull from
+                // the open edge resizes it. A pull that kept widening it opened at 168 what a tap opened at 88: GitHub #278 follow-up, artist-qa 12-17)
+                d.cancelled = true;
             }
             if (d.dragging && !d.cancelled) edgeDragTo(id, d.start + across / s, release);
             else if (release && !d.dragging && !d.cancelled) setEdgeOpen(id, !e.open); // a tap
