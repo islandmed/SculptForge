@@ -7892,6 +7892,22 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Studio clay", "Studio 粘土"},
     {"This light casts a shadow of the model.", "此光源会投射模型的阴影。"},
     {"Light shadows", "光源阴影"},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "回到选择上一个预设前的灯光效果。在你选择另一个之前，它会一直保留。"},
+    {"Export yours...", "导出你的预设..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "为你自己的某个预设重命名（先在列表中选中；我们的保留原名）。"},
+    {"Import presets...", "导入预设..."},
+    {"Keep the look you have now under a name of your own, in the list.", "以你自定义的名称将当前外观保存在列表中。"},
+    {"Lighting presets", "灯光预设"},
+    {"Lighting presets list", "灯光预设列表"},
+    {"Ours", "我们的"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "选择一种外观。你自己的会排在我们的后面；导入预设... 会添加朋友发给你的文件，导出你的预设... 会将你的写入文件。"},
+    {"Reset to the look before", "重置为之前的外观"},
+    {"Save as...", "另存为..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "从列表中移除你自己的某个预设（先选中它；视图中的外观会保持不变）。"},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "一次选取整套灯光外观：着色、环境、曝光、色调映射、材质数值、阴影、环境光遮蔽和每一盏灯光。Studio clay 是我们的；另存为... 可保存你自己的。将光标移过列表（或使用方向键）即可在选取前预览每种外观；重置会回到你原本的外观。"},
+    {"Your own lighting", "你自己的灯光"},
+    {"Yours", "你的"},
 };
 
 } // namespace

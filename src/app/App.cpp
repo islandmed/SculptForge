@@ -392,6 +392,7 @@ bool App::init(const AppOptions& options) {
     }
     ai::registerAiCommands(commands_, [this] { return aiSettings_; });
     registerPaintUiCommands();
+    registerLightingCommands(); // lighting_preset (PanelLighting.cpp)
     registerViewUiCommands(); // light, xray, view_resolution, save_render (PanelView.cpp)
     std::snprintf(falKey_, sizeof falKey_, "%s", aiSettings_.falKey.c_str());
     std::snprintf(falModel_, sizeof falModel_, "%s", aiSettings_.falModel.c_str());

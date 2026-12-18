@@ -14,6 +14,7 @@
 #include "core/Json.h"
 #include "core/LitSphere.h"
 #include "core/ManagedPolicy.h"
+#include "core/LightingPreset.h"
 #include "core/Primitives.h"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -269,6 +270,19 @@ TEST(eevee_studio_clay_and_the_viewport_lighting_copy) {
           std::fabs(clay.exposure - (-0.3f + bl::kFilmicForAces)) < 1e-5f);
     CHECK(clay.lights[0].shadow && !clay.lights[1].shadow && !clay.lights[2].shadow); // only the key casts a shadow
     // (the view's own balance of its three lights carries over: render/Renderer.cpp viewLightsBalance gives 0.68 for these)
+    {   // one Studio clay: the render's lights are the built-in preset's (core/LightingPreset.cpp), balanced as the view balances them
+        const sf::LightingPreset* src = sf::findBuiltinLightingPreset("Studio clay");
+        CHECK(src != nullptr);
+        if (src) {
+            const float balance = 0.68f; // what the view's balance of these three lights is (render/Renderer.cpp viewLightsBalance)
+            for (size_t i = 0; i < clay.lights.size(); ++i) {   // key, fill, rim in that order
+                const char* role = i == 0 ? "key" : i == 1 ? "fill" : "rim";
+                for (const sf::LightingLight& x : src->lights)
+                    if (x.role == role)
+                        CHECK(std::fabs(clay.lights[i].power - x.intensity * bl::kWattsPerViewIntensity * balance) < 2.0f);
+            }
+        }
+    }
     CHECK(std::fabs(clay.lights[2].power / clay.lights[0].power - 2.16f / 0.45f) < 0.01f &&
           std::fabs(clay.lights[2].power - 2.16f * bl::kWattsPerViewIntensity * 0.68f) < 2.0f);
     CHECK(clay.lights[2].colour.z > clay.lights[2].colour.x * 5.0f); // the rim is blue

@@ -9332,6 +9332,22 @@ constexpr Entry kFrench[] = {
     {"Studio clay", "Studio argile"},
     {"This light casts a shadow of the model.", "Cette lumière projette une ombre du modèle."},
     {"Light shadows", "Ombre de la lumière"},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "Revenir à l'éclairage que vous aviez avant de choisir le dernier préréglage. Il reste disponible jusqu'à ce que vous en choisissiez un autre."},
+    {"Export yours...", "Exporter les vôtres..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "Donner un autre nom à l'un de vos préréglages (choisissez-le d'abord dans la liste ; les nôtres gardent le leur)."},
+    {"Import presets...", "Importer des préréglages..."},
+    {"Keep the look you have now under a name of your own, in the list.", "Conserver l'aspect actuel dans la liste sous un nom à vous."},
+    {"Lighting presets", "Préréglages d'éclairage"},
+    {"Lighting presets list", "Liste des préréglages d'éclairage"},
+    {"Ours", "Les nôtres"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "Choisissez un aspect. Les vôtres apparaissent après les nôtres ; Importer des préréglages... ajoute un fichier envoyé par un ami, Exporter les vôtres... enregistre les vôtres dans un fichier."},
+    {"Reset to the look before", "Revenir à l'aspect précédent"},
+    {"Save as...", "Enregistrer sous..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "Retirer l'un de vos préréglages de la liste (choisissez-le d'abord ; l'aspect dans la vue reste)."},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "Tout l'aspect d'éclairage en un seul choix : ombrage, environnement, exposition, mappage des tons, valeurs de matériau, ombres, occlusion ambiante et chaque lumière. Studio clay est à nous ; Enregistrer sous... garde les vôtres. Parcourez la liste (ou utilisez les touches fléchées) pour voir chaque aspect avant de le choisir ; Réinitialiser revient à l'aspect que vous aviez."},
+    {"Your own lighting", "Votre propre éclairage"},
+    {"Yours", "Les vôtres"},
 };
 
 } // namespace

@@ -1,0 +1,127 @@
+# Lighting presets (Material > Viewport Shading > Lighting presets, core/LightingPreset.h): the whole lit look as one value.
+# Studio clay is ours; a member saves their own, renames, deletes, imports a friend's file; Reset goes back to the look
+# before. One command, lighting_preset, does it all (the panel runs it). Hovering the list shows a look before it is picked.
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+run new_head
+camera 25 5
+key f
+run viewport_shading mode=lit_sphere
+run lights remove=all
+run view_shadows ao=off shadows=off lit_sphere=false
+expect_value lighting_studio_clay == 0
+expect_value lighting_can_reset == 0
+run_fails lighting_preset action=reset
+shot before
+
+# Studio clay: PBR, its environment, three lights, shadows and AO on.
+run lighting_preset name="Studio clay"
+expect_status "Lighting: Studio clay"
+wait_value environment_pending == 0
+wait 0.3
+expect_value lighting_studio_clay == 1
+expect_value light_count == 3
+expect_value view_shadows == 1
+expect_value view_ao == 1
+expect_value env_rotation == 180
+expect_value lighting_can_reset == 1
+shot studio-clay
+
+# Reset: the look before the preset, lights and all.
+run lighting_preset action=reset
+wait 0.3
+expect_value lighting_studio_clay == 0
+expect_value light_count == 0
+expect_value view_shadows == 0
+expect_value lighting_can_reset == 0
+shot reset
+
+# Your own: save the current look, change it, apply it back; rename, delete.
+run lighting_preset name="Studio clay"
+run lights add=key
+run lighting_preset action=save name="Mine"
+expect_value lighting_mine == 1
+run viewport_shading exposure=1.5 rotation=10
+run lighting_preset name=mine
+expect_value env_rotation == 180
+expect_value light_count == 4
+run_fails lighting_preset action=save name="Studio clay"
+run_fails lighting_preset action=rename name="Studio clay" to=Other
+run_fails lighting_preset action=delete name="Studio clay"
+run lighting_preset action=rename name=Mine to="Clay plus key"
+run_fails lighting_preset name=Mine
+run lighting_preset name="Clay plus key"
+run lighting_preset action=delete name="Clay plus key"
+expect_value lighting_mine == 0
+run_fails lighting_preset name="Clay plus key"
+
+# A friend's file: imported under free names; a look given as keys; bad words are refused.
+run lighting_preset action=import path=$SCRIPT_DIR/data/lighting/friend_presets.json
+expect_value lighting_mine == 1
+run lighting_preset name="Friend's warm studio"
+wait_value environment_pending == 0
+expect_value light_count == 1
+run lighting_preset action=import path=$SCRIPT_DIR/data/lighting/friend_presets.json
+expect_value lighting_mine == 2
+run_fails lighting_preset action=import path=$SCRIPT_DIR/data/lighting/missing.json
+# The file is always a .json: export adds the extension, import reads nothing else.
+run lighting_preset action=export path=sf_ui_lighting_export
+run lighting_preset action=import path=sf_ui_lighting_export.json
+expect_value lighting_mine == 4
+run_fails lighting_preset action=import path=sf_ui_lighting_export
+run_fails lighting_preset action=import path=$SCRIPT_DIR/lighting_presets.sfui
+run lighting_preset json="{\"exposure\":-1,\"lights\":[]}"
+expect_value light_count == 0
+run_fails lighting_preset json="{\"tone_map\":\"sepia\"}"
+run_fails lighting_preset name=nothing
+
+# The panel: open the list over a look that is not Studio clay, move onto Studio clay (the view shows it), close without
+# picking (the look comes back), then pick it (it stays, with Reset to go back).
+run lighting_preset json="{\"shading\":\"lit_sphere\",\"lights\":[],\"shadows\":\"off\",\"ao\":\"off\",\"exposure\":0}"
+click "Material##palette.material"
+wait 0.3
+expect_value lighting_studio_clay == 0
+shot panel-before
+click "##lightingpresets"
+wait 0.3
+hover "Studio clay##lpb"
+wait_value environment_pending == 0
+wait 0.4
+expect_value lighting_previewing == 1
+expect_value lighting_studio_clay == 1
+shot panel-list-previewing
+key escape
+wait 0.3
+expect_value lighting_previewing == 0
+expect_value lighting_studio_clay == 0
+expect_value light_count == 0
+click "Material##palette.material"
+wait 0.3
+click "##lightingpresets"
+wait 0.3
+click "Studio clay##lpb"
+wait_value environment_pending == 0
+wait 0.4
+expect_value lighting_studio_clay == 1
+expect_value lighting_can_reset == 1
+expect_value lighting_previewing == 0
+shot panel-after
+click "Reset to the look before##lpreset"
+wait 0.3
+expect_value lighting_studio_clay == 0
+expect_value light_count == 0
+expect_value lighting_can_reset == 0
+shot panel-reset
+key escape
+
+# A plain grey Part: before (the Lit Sphere look) and after.
+run new_sphere
+key f
+run viewport_shading mode=lit_sphere
+run view_shadows ao=off shadows=off
+run lights remove=all
+wait 0.3
+shot sphere-before
+run lighting_preset name="Studio clay"
+wait_value environment_pending == 0
+wait 0.4
+shot sphere-studio-clay

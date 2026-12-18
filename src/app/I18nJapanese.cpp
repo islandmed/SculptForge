@@ -9103,6 +9103,22 @@ constexpr Entry kJapanese[] = {
     {"Studio clay", "Studio クレイ"},
     {"This light casts a shadow of the model.", "このライトはモデルの影を落とします。"},
     {"Light shadows", "ライトの影"},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "直前のプリセットを選ぶ前のライティングに戻します。別のものを選ぶまで保持されます。"},
+    {"Export yours...", "自分用を書き出す..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "自分用のプリセットに別の名前を付けます（先に一覧で選択してください; 標準の名前は変更されません）。"},
+    {"Import presets...", "プリセットを読み込む..."},
+    {"Keep the look you have now under a name of your own, in the list.", "現在の見た目に好きな名前を付けて一覧に保存します。"},
+    {"Lighting presets", "ライティングプリセット"},
+    {"Lighting presets list", "ライティングプリセット一覧"},
+    {"Ours", "標準"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "見た目を選びます。自分用のものは標準の後に並びます; プリセットを読み込む... は友人から受け取ったファイルを追加し、自分用を書き出す... は自分用のものをファイルに書き出します。"},
+    {"Reset to the look before", "前の見た目に戻す"},
+    {"Save as...", "名前を付けて保存..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "自分用のプリセットを一覧から削除します（先に選択してください; ビューの見た目はそのまま残ります）。"},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "ライティング全体の見た目を一度に選択できます: シェーディング、環境、露出、トーンマップ、マテリアル値、影、アンビエントオクルージョン、すべてのライトが含まれます。Studio clay は標準です; 名前を付けて保存... で自分用のものを保存できます。一覧の上を移動する（または矢印キーを使う）と選ぶ前に各見た目を確認でき; リセットで元の見た目に戻ります。"},
+    {"Your own lighting", "自分用のライティング"},
+    {"Yours", "自分用"},
 };
 
 } // namespace

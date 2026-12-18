@@ -272,6 +272,7 @@ add_library(sculptforge_core STATIC
   src/core/TileImage.cpp
   src/core/Wavelet.cpp
   src/core/EnvironmentMath.cpp
+  src/core/LightingPreset.cpp
   src/core/StillRender.cpp
   src/core/MeshMaps.cpp
   src/core/LayerStack.cpp
@@ -718,6 +719,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelMasking.cpp
     src/app/PanelCut.cpp
     src/app/PanelView.cpp
+    src/app/PanelLighting.cpp
     src/app/SplitView.cpp
     src/app/PanelSilhouette.cpp
     src/app/PanelFaceGroups.cpp

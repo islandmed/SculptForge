@@ -5566,6 +5566,22 @@ constexpr Entry kPortuguese[] = {
     {"Studio clay", "Studio argila"},
     {"This light casts a shadow of the model.", "Esta luz projeta uma sombra do modelo."},
     {"Light shadows", "Sombra da luz"},
+    // --- Lighting presets (Material > Viewport Shading) ---
+    {"Back to the lighting you had before you picked the last preset. It is there until you pick another.", "Volta para a iluminação que você tinha antes de escolher a última predefinição. Ela fica guardada até você escolher outra."},
+    {"Export yours...", "Exportar as suas..."},
+    {"Give one of your own presets another name (pick it in the list first; ours keep theirs).", "Dê outro nome a uma das suas predefinições (escolha-a na lista primeiro; as nossas mantêm o nome delas)."},
+    {"Import presets...", "Importar predefinições..."},
+    {"Keep the look you have now under a name of your own, in the list.", "Guarde o visual que você tem agora na lista, com um nome seu."},
+    {"Lighting presets", "Predefinições de iluminação"},
+    {"Lighting presets list", "Lista de predefinições de iluminação"},
+    {"Ours", "Nossas"},
+    {"Pick a look. Your own are listed after ours; Import presets... adds a file a friend sent you, Export yours... writes yours to one.", "Escolha um visual. As suas aparecem depois das nossas; Importar predefinições... adiciona um arquivo que um amigo enviou, Exportar as suas... grava as suas em um arquivo."},
+    {"Reset to the look before", "Redefinir para o visual anterior"},
+    {"Save as...", "Salvar como..."},
+    {"Take one of your own presets out of the list (pick it first; the look in the view stays).", "Remove uma das suas predefinições da lista (escolha-a primeiro; o visual na tela continua igual)."},
+    {"The whole lit look in one pick: shading, environment, exposure, tone map, material values, shadows, ambient occlusion and every light. Studio clay is ours; Save as... keeps your own. Move over the list (or use the arrow keys) to see each look before you pick it; Reset goes back to the look you had.", "Todo o visual de iluminação em uma escolha: sombreamento, ambiente, exposição, mapeamento de tons, valores de material, sombras, oclusão ambiente e cada luz. Studio clay é nossa; Salvar como... guarda as suas. Passe pela lista (ou use as setas do teclado) para ver cada visual antes de escolher; Redefinir volta ao visual que você tinha."},
+    {"Your own lighting", "Sua própria iluminação"},
+    {"Yours", "Suas"},
 };
 
 } // namespace
