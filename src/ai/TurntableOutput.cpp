@@ -54,13 +54,13 @@ std::vector<std::string> TurntableOutput::encoderArgs(const TurntablePlan& plan)
             "-movflags", "+faststart"};
 }
 
-// A path in double quotes for a terminal: a quote inside is escaped (\" for sh, PowerShell takes `" ), so pasting it never
+// A path in double quotes for a terminal: a quote inside is escaped (\" for sh; PowerShell takes `" and `$ ), so pasting it never
 // ends the string early.
 static std::string quoted(const std::string& path) {
     std::string q = "\"";
     for (char c : path) {
 #if defined(_WIN32)
-        if (c == '"' || c == '`') q += '`';
+        if (c == '"' || c == '`' || c == '$') q += '`';
 #else
         if (c == '"' || c == '\\' || c == '$' || c == '`') q += '\\';
 #endif
