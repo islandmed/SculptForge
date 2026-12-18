@@ -11,6 +11,7 @@
 #include "core/GnmHead.h"
 
 #include <IconsLucide.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -124,9 +125,9 @@ void App::drawParamHeadContents() {
     const GnmHeadModel* m = gnmHeadModel();
     const bool live = m && isGnmHeadScene(doc_);
     if (!live) {
+        if (paramHeadHasApplied_) ui::ActionButton(*this, "head.shape_again", ImVec2(ImGui::GetContentRegionAvail().x, 0));
         dimText(tr("A realistic human head you shape with sliders, then sculpt."));
         ui::ActionButton(*this, "head.new", ImVec2(ImGui::GetContentRegionAvail().x, 0));
-        if (paramHeadHasApplied_) ui::ActionButton(*this, "head.shape_again", ImVec2(ImGui::GetContentRegionAvail().x, 0));
         return;
     }
     paramHead_.identity.resize(m->identity.size(), 0.0f);
@@ -136,14 +137,21 @@ void App::drawParamHeadContents() {
         char fmt[64];
         std::snprintf(fmt, sizeof fmt, "%s %d: %%.2f", label, n);
         ImGui::SetNextItemWidth(-1);
+        ui::DefaultNext(0.0); // (right-click > Reset to default, too)
         const bool c = ui::SliderInside(id, &v, -kGnmParamLimit, kGnmParamLimit, fmt);
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) { // double-click: back to 0
             v = 0.0f;
             changed = true;
+            // A double-click also opens the slider's typed-value field, which would write the old text back when it
+            // closes: close it now, so 0 stays.
+            if (ImGui::GetActiveID() == ImGui::GetItemID()) ImGui::ClearActiveID();
         }
         changed |= c;
     };
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    // Sculpt It first, where it is seen at a glance however many sliders are open below (Shape Again takes this
+    // place once it is done).
+    ui::ActionButton(*this, "head.apply", ImVec2(ImGui::GetContentRegionAvail().x, 0));
 
     tray::GroupLabel(*this, "Face shape");
     ui::ActionButton(*this, "head.random", ImVec2(half, 0));
@@ -196,9 +204,6 @@ void App::drawParamHeadContents() {
         }
     }
     if (changed) setGnmHeadShape(doc_, paramHead_);
-
-    ImGui::Spacing();
-    ui::ActionButton(*this, "head.apply", ImVec2(ImGui::GetContentRegionAvail().x, 0));
 }
 
 } // namespace sf

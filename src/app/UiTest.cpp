@@ -1003,6 +1003,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "micro_pending_shading") return double(app_.renderer_.microPendingShading()); // (without Focus Detail: pending + stale patches)
     if (name == "full_uploads") return double(app_.renderer_.fullUploads());
     if (name == "vertices") return double(m.vertexCount());
+    if (name == "head_shape1") return app_.paramHead_.identity.empty() ? 0.0 : double(app_.paramHead_.identity[0]); // (Tool > Parametric Head)
     if (name == "layers") return double(m.layers.size());
     if (name == "brushes") return double(app_.doc_.brushes.size());
     if (name == "colored") return m.hasColors() ? 1.0 : 0.0;

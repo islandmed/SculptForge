@@ -9,12 +9,21 @@ expect_status New Parametric Head
 expect_value parts == 3
 expect_value vertices == 12466
 expect "Random Face##head.random"
+expect "Sculpt It##head.apply"
 key f
 shot parametric-head
 
 action head.random
 wait 0.2
 shot parametric-head-random
+drag_item "##headshape0" 120 0
+expect_value head_shape1 > 0.5
+# Double-click puts a slider back to 0 (and its typed-value field doesn't write the old value back).
+double_click "##headshape0"
+wait 0.2
+key escape
+wait 0.2
+expect_value head_shape1 == 0
 drag_item "##headshape0" 120 0
 drag_item "##headmouth0" 120 0
 wait 0.2
