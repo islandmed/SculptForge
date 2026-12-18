@@ -897,12 +897,6 @@ void Segmented(App& app, std::initializer_list<const char*> actionIds, float wid
     ImGui::PopStyleVar();
 }
 
-// Why a symmetry toggle is greyed out: only Polygon mode does that (its operations and gizmo moves don't read symmetry yet).
-static std::string symmetryOffWhy(const Action& a) {
-    if (a.id.rfind("transform.symmetry_", 0) != 0 || !a.enabled || a.enabled()) return std::string();
-    return tr("Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)");
-}
-
 static std::string g_flashAction;
 static double g_flashUntil = 0.0, g_flashStart = 0.0;
 
@@ -929,11 +923,9 @@ void HelpAction(App& app, const char* actionId) {
         }
     }
     if (!g_inActionButton) pinLastItem(a->id, trAction(a->id, a->label));
-    const std::string why = symmetryOffWhy(*a);
     // The Eyedropper button has no key of its own: its tooltip shows the key that picks over the model (C).
     const std::string key = a->id == "color.eyedropper" ? app.actions().shortcutText("color.pick") : app.actions().shortcutText(a->id);
-    if (why.empty()) ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
-    else ShortcutTooltip(std::string(trAction(a->id, a->label)) + "\n" + why, std::string(), true);
+    ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;
@@ -945,7 +937,6 @@ void HelpAction(App& app, const char* actionId) {
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
     g_help.description = tr(a->description);
-    if (!why.empty()) g_help.description += " " + why;
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
         g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
                                                      "Ctrl to use it instead of the mask.");

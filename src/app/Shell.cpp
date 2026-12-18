@@ -644,15 +644,14 @@ void App::registerShellActions() {
          "Pen pressure scales the brush strength.");
     flag("draw.pressure_size", "Pressure > Size", nullptr, "Draw > Tablet", "", &pressureSize_,
          "Pen pressure scales the brush size.");
-    // Polygon mode's operations and gizmo moves don't read symmetry (yet): the toggles grey out there (ui::HelpAction says why).
-    const auto symmetryApplies = [this] { return !polyMode_; };
-    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).", symmetryApplies);
-    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).", symmetryApplies);
-    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).", symmetryApplies);
+    // (Polygon mode follows them too: its Extrude, Inset, Bevel, Delete, Flip and Gizmo moves of the selection mirror.)
+    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).");
+    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).");
+    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).");
     flag("transform.symmetry_radial", "R", nullptr, "Transform", "", &symmetry_.radialEnabled,
-         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).", symmetryApplies);
+         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
-         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.", symmetryApplies);
+         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
     add({"transform.set_local_axes", "Set local axes from gizmo", nullptr,
          "Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it "
          "(Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror "

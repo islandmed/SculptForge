@@ -196,7 +196,7 @@
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
 //                            and selection_w / selection_h (from there to the cursor), symmetry_x / symmetry_y / symmetry_z,
-//                            symmetry_enabled (0 while Polygon mode greys the toggles out), symmetry_off_plane (1: Symmetry is on and the active Part is off a mirror plane, the Center on origin note),
+//                            symmetry_enabled (0 when the symmetry toggles are greyed out), poly_mirror_items (Polygon mode: the mirror partners drawn dimmer), mesh_mirror_gap_x (the worst gap between a point and its X mirror twin, 0 = symmetric), symmetry_off_plane (1: Symmetry is on and the active Part is off a mirror plane, the Center on origin note),
 //                            symmetry_radial (the radial copies, 0 off), radial_axis (0 X, 1 Y, 2 Z), symmetry_local,
 //                            symmetry_copies (copies every stroke makes), cursor_copies (brush cursors drawn),
 //                            symmetry_pivot_x (local symmetry's centre), local_axes_turned (1: the Part's axes are turned), timeline_top (1: the strip at the top),
@@ -1182,6 +1182,20 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "poly_ops") return double(PolyOpRegistry::instance().all().size());
     if (name == "poly_preview") return app_.polyOverlay_.previewOk ? 1.0 : 0.0;
+    // Symmetry in Polygon mode: the mirror partners the overlay draws dimmer (not selected themselves), and how far the mesh is from
+    // its own X mirror image (the worst distance from a point to the nearest point at its mirrored place; 0 = symmetric; the
+    // mesh is read in full up to 6000 points, 0 beyond).
+    if (name == "poly_mirror_items") return double(app_.polyOverlay_.items.size() - std::min(app_.polyOverlay_.mirrorFrom, app_.polyOverlay_.items.size()));
+    if (name == "mesh_mirror_gap_x") {
+        if (m.vertexCount() > 6000) return 0.0;
+        float worst = 0.0f;
+        for (const glm::vec3& p : m.positions) {
+            float best = 1e9f;
+            for (const glm::vec3& q : m.positions) best = std::min(best, glm::length(q - glm::vec3(-p.x, p.y, p.z)));
+            worst = std::max(worst, best);
+        }
+        return double(worst);
+    }
     if (name == "poly_selected_min_edge") { // the shortest polygon edge of the selected faces (quad diagonals skipped), scene units; 0 with none
         const std::vector<uint8_t>& faces = app_.doc_.polySelection.faces;
         double best = std::numeric_limits<double>::infinity();

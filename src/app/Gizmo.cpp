@@ -11,6 +11,7 @@
 #include "app/App.h"
 #include "app/Ui.h"
 #include "core/FigurePose.h"
+#include "core/PolySymmetry.h"
 #include "core/UndoBatch.h"
 
 #include <IconsLucide.h>
@@ -849,6 +850,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     gizmo_.sessions.clear();
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
+    gizmo_.mirrorNote.clear();
     if (!gizmo_.pivotOnly && !gizmo_.all && !gizmo_.folder && skeletonGizmoBegin(isRotate(h))) { // Pose joints: the joint turns
         if (drag_ != Drag::Gizmo) gizmo_.handle = H::None;
         return true;
@@ -864,6 +866,11 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
         std::vector<const PartData*> meshes; // a mesh linked Parts share is edited once
         // Polygon mode: the selected points / edges / faces of the active Part move, nothing else (PanelPolygon.cpp).
         const bool bySelection = polyMode_ && !doc_.polySelection.empty();
+        if (bySelection && symmetry_.radialOn()) { // (the mirror planes follow it below; the turns of Radial do not yet)
+            status_ = "Radial symmetry doesn't follow a Gizmo move of the selection yet: turn Radial off to move it";
+            gizmo_.handle = H::None;
+            return true;
+        }
         for (int i : bySelection ? std::vector<int>{doc_.activePart} : gizmoTargets()) {
             Mesh& m = doc_.partMesh(i);
             const Part& s = doc_.parts[size_t(i)];
@@ -885,8 +892,15 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
                 sym.frame = m.frame.axes;
             }
             const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(gizmo_.pivot, 1.0f)) : gizmo_.pivot;
-            if (!session.begin(m, bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff),
-                               bySelection ? Symmetry{false, false, false} : sym, pivot, layer))
+            // Polygon mode: the selection's mirror image moves with it, the transform mirrored (the planes of X / Y / Z / Local).
+            std::vector<float> weights = bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff);
+            if (bySelection && (sym.x || sym.y || sym.z)) {
+                size_t lost = 0;
+                weights = mirrorPolyWeights(m, std::move(weights), PolyMirrorIndex(m, sym), &lost);
+                if (lost) gizmo_.mirrorNote = polyMirrorLostText(lost) + ": "; // (leads the status after the drag)
+            }
+            if (!session.begin(m, std::move(weights), bySelection && !(sym.x || sym.y || sym.z) ? Symmetry{false, false, false} : sym, pivot,
+                               layer))
                 continue;
             session.towards(s.moved() ? glm::mat3(glm::inverse(s.transform)) * toward : toward);
             if (i == doc_.activePart && figurePoseEditing(doc_)) session.keepOp(); // a Pose Mesh move (core/FigurePose.h)
@@ -1149,11 +1163,13 @@ void App::gizmoRelease() {
     if (symmetry_.x) sym += 'x';
     if (symmetry_.y) sym += 'y';
     if (symmetry_.z) sym += 'z';
-    if (!sym.empty() && doc_.mesh.hasMask() && gizmo_.useMask) args["symmetry"] = sym;
+    const bool bySelection = polyMode_ && !doc_.polySelection.empty();
+    if (!sym.empty() && ((doc_.mesh.hasMask() && gizmo_.useMask) || bySelection)) args["symmetry"] = sym;
+    if (bySelection && !sym.empty() && symmetry_.local) args["local"] = true;
     if (gizmo_.all) args["all"] = true;
     else if (gizmo_.folder && doc_.activePartInfo().folder) args["folder"] = true;
-    if (polyMode_ && !doc_.polySelection.empty()) args["selection"] = true; // Polygon mode moved the selection
-    status_ = std::string(label) + " " + readout + ": " + vertexCountText(moved);
+    if (bySelection) args["selection"] = true; // Polygon mode moved the selection
+    status_ = gizmo_.mirrorNote + std::string(label) + " " + readout + ": " + vertexCountText(moved);
     consoleEcho("transform", args, {true, status_});
     updateTitle();
 }

@@ -39,8 +39,22 @@ Polygon mode works on a plain mesh. When a Part can't enter it, the status line 
 | A Forge Sphere or Tube Part | **Make Mesh** or **Bake** it first: Polygon mode needs a mesh |
 | Over 2 million triangles | Quad Remesh it (**Tool > Remesh**) or Decimate it (**Tool > Geometry**) first |
 
-Polygon mode's operations and gizmo moves of a selection don't mirror yet, so the symmetry toggles (**X**, **Y**, **Z**, **R** and **Local**
-in the top bar) are greyed out while the mode is on; their tooltip says so. They keep their setting and work again when you leave.
+## Symmetry
+
+The symmetry toggles (**X**, **Y**, **Z**, **R** and **Local** in the top bar) work in Polygon mode. With one on, the
+selection's mirror partners are drawn dimmer next to it, and these act on both sides as one undo step:
+
+| Does | Under |
+| --- | --- |
+| **Extrude**, **Inset**, **Bevel**, **Delete**, **Flip** | X, Y, Z, Local and Radial |
+| A **gizmo move, turn or scale** of the selection | X, Y, Z and Local (the far side makes the mirrored move; points on the plane stay on it) |
+
+A partner is found by position (within 1/10,000 of the Part's size): a face's partner is the face on the mirrored
+corners, an edge's the edge between them. On a mesh that isn't symmetric some elements have no partner; the operation
+still runs on the rest and the status line starts with how many were not found. Radial symmetry mirrors the operations but a
+gizmo move of the selection says it doesn't follow it yet: turn Radial off to move it. Operations that don't mirror yet
+(**Edge loop**, **Span**, **Dissolve**, **Merge**, **Collapse**) are applied to the selection only, not its mirror image, and the status line starts with
+"Not mirrored (selection only)"; they work as before.
 
 ## Selecting
 
@@ -295,5 +309,5 @@ Polygon mode is driven by three commands (the console shows every click as one o
 | --- | --- |
 | `poly_mode` | whether the active Part can enter Polygon mode and its counts; `element=points` / `edges` / `faces` picks what is selected |
 | `poly_select` | `op=point` / `edge` / `face` with `index=N`; `loop` / `ring` with an edge's index; `group` with `group=N`; `rect` with `x0 y0 x1 y1`; `grow`, `shrink`, `all`, `none`, `invert`, `info`; `add` / `remove` instead of replacing |
-| `poly_op` | `op=list` names the operations and their parameters; `op=delete`, `op=flip`, `op=extrude distance=0.1`, `op=inset thickness=0.1 depth=-0.05`, `op=bevel width=0.02 segments=3`, `op=edge_loop count=2 position=0.3`, `op=span segments=2`; parameters as `name=value` |
-| `transform` | `selection=true` moves only the selection (what a gizmo drag runs) |
+| `poly_op` | `op=list` names the operations and their parameters; `symmetry=x` (and `radial=6 radial_axis=y`, `local=true`) also runs it on the mirror image; `op=delete`, `op=flip`, `op=extrude distance=0.1`, `op=inset thickness=0.1 depth=-0.05`, `op=bevel width=0.02 segments=3`, `op=edge_loop count=2 position=0.3`, `op=span segments=2`; parameters as `name=value` |
+| `transform` | `selection=true` moves only the selection (what a gizmo drag runs); with `symmetry=x` its mirror image moves the mirrored way |
