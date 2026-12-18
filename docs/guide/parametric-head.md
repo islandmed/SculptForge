@@ -34,6 +34,12 @@ It replaces the scene (you are asked to save first), and **Tool > Parametric Hea
 - **Strength**: how far the face is from the average head, as a multiple of everything above and the face shapes:
   1 is as set, 0 the average head, up to 3 a caricature. The model's differences between people are subtle, so
   turning this up makes a face's character read at a glance.
+
+> **What to expect.** On a bald, single-colour clay head, faces differ less than you might think: there is no hair,
+> skin tone or eyebrows to tell people apart, and the model's average masculine and feminine faces, and its four
+> ancestry groups, differ by only a few millimetres. At Strength 1 several heads can look like relatives; 1.5 to 2
+> reads as different people. From about 2 upward the fine skin detail in the model is exaggerated too, so creases
+> can crinkle around the eyes and nose: smooth them after **Sculpt It**, or turn Strength down.
 - **Random Face** picks a new, natural face (a random Masculine - Feminine, Ancestry mix and shape at Strength 1.5, so
   random people look clearly different); click again for another. **Reset Face** goes back to the average head.
 - **More face shapes**: 40 sliders, each one way real heads differ. The first ones change the most (overall size,
