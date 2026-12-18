@@ -197,12 +197,17 @@ std::string resolveProgram(const std::string& chosen) {
     return chosen;
 }
 
-const char* lookId(Look l) { return l == Look::Rim ? "rim" : l == Look::Outdoor ? "outdoor" : "studio"; }
-const char* lookLabel(Look l) { return l == Look::Rim ? "Rim" : l == Look::Outdoor ? "Outdoor" : "Studio"; }
+const char* lookId(Look l) {
+    return l == Look::Rim ? "rim" : l == Look::Outdoor ? "outdoor" : l == Look::StudioClay ? "studio_clay" : "studio";
+}
+const char* lookLabel(Look l) {
+    return l == Look::Rim ? "Rim" : l == Look::Outdoor ? "Outdoor" : l == Look::StudioClay ? "Studio clay" : "Studio";
+}
 bool parseLook(const std::string& id, Look& l) {
     if (id == "studio") l = Look::Studio;
     else if (id == "rim") l = Look::Rim;
     else if (id == "outdoor") l = Look::Outdoor;
+    else if (id == "studio_clay") l = Look::StudioClay;
     else return false;
     return true;
 }
@@ -216,7 +221,12 @@ std::string jobJson(const Request& r) {
     s += "  \"format\": \"sculptforge-render-job\",\n  \"version\": 1,\n";
     s += std::string("  \"mode\": \"") + (turntable ? "turntable" : "still") + "\",\n";
     s += std::string("  \"preset\": \"") + lookId(r.look) + "\",\n";
-    s += lightingJobFields(r.lighting);
+    if (r.lighting.worldType == "hdri") { // (the environment's light as numbers: Blender never reads the image)
+        const std::array<glm::vec3, 9> sh = environmentRadiance(r.lighting.environment);
+        s += lightingJobFields(r.lighting, &sh);
+    } else {
+        s += lightingJobFields(r.lighting);
+    }
     s += "  \"frames\": " + std::to_string(turntable ? std::clamp(r.frames, 2, kMaxFrames) : 1) + ",\n";
     s += "  \"width\": " + std::to_string(std::clamp(r.width, 16, kMaxSide)) + ",\n";
     s += "  \"height\": " + std::to_string(std::clamp(r.height, 16, kMaxSide)) + ",\n";
@@ -695,7 +705,7 @@ CommandResult renderForCli(Document& doc, const Args& a, const CliRun& run) {
     if (!info.ok) return {false, info.error};
     Request r;
     const std::string look = argString(a, "look", s.look);
-    if (!parseLook(look, r.look)) return {false, "look must be studio, rim or outdoor"};
+    if (!parseLook(look, r.look)) return {false, "look must be studio, rim, outdoor or studio_clay"};
     // The lighting: the project's saved values (or the look's), then this call's keys on top.
     r.lighting = a.count("look") ? presetLighting(r.look) : documentLighting(doc, look);
     if (const std::string bad = applyEeveeArgs(r.lighting, a); !bad.empty()) return {false, bad};
