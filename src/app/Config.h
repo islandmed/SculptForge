@@ -161,6 +161,13 @@ struct UiPrefs {
     // X / Y / Z axes, SculptForge the orientation widget), 0 the axes, 1 the orientation widget (OrientationWidget.h).
     int cornerWidget = -1;
     int cornerPosition = 0; // Draw > Camera > Corner gizmo > Position: 0 top left (as always), 1 top right (a member's ask)
+    // Transform gizmo look (Draw > Camera > Transform gizmo, and the Gizmo panel's Look): the handles' size, the line weight, the
+    // opacity, and how much it fades while you drag (so the model shows through). All are multipliers; 1 / 1 / 1 / on 50% = as it was.
+    float gizmoSize = 1.0f;         // 0.7 .. 1.6: the handles' size on screen (1 = 105 px at UI scale 1)
+    float gizmoLineWeight = 1.0f;   // 0.5 .. 2.0: the lines' thickness
+    float gizmoOpacity = 1.0f;      // 0.3 .. 1.0
+    bool gizmoFadeWhileDragging = true;
+    float gizmoFadeTo = 0.5f;       // 0.2 .. 0.8: the opacity share left while a handle is dragged
     bool gizmoArrowsOutside = false;  // Gizmo panel (All mode) > Arrows outside: the move arrows' heads stand outside the rings (a member's ask; off = as always)
     bool cursorFollowsSurface = true; // the brush ring lies on the surface under the pointer (#25)
     bool hideRingWhileStroking = false; // Preferences > Cursor (#88): only the centre dot while a stroke runs

@@ -306,6 +306,7 @@
 //                            unfolded or resized it; steady = no change), focus_mode and focus_hint_seen (Shift+Tab: every panel out of sight), right_shelf_folded, mask_brush (Blender's Mask brush on), shortcut_conflicts (keys two actions
 //                            claim), brush_type (BrushType
 //                            index, -1 for a custom brush or Paint), last_dab_x / last_dab_y (window pixels), paint_r, recent_colors (the left shelf's recent paint colours)
+//                            gizmo_size / gizmo_line_weight / gizmo_opacity / gizmo_fade_to (percent), gizmo_fade, gizmo_alpha_now (x100), gizmo_radius_px,
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
 //                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z, pivot_placed,
 //                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot, unmasked (vertices the mask leaves free),
@@ -1683,6 +1684,15 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "paint_r") return std::round(255.0f * linearToSrgb(app_.doc_.paintColor).x);
     if (name == "gizmo_mode") return double(int(app_.gizmo_.mode));
     if (name == "gizmo_hover") return double(int(app_.gizmo_.hover));
+    // The gizmo's look (Draw > Camera > Transform gizmo): handle size / line weight / opacity / fade-to in percent, the fade switch,
+    // the opacity the handles were drawn with last frame (x100) and the handles' radius on screen (px).
+    if (name == "gizmo_size") return std::round(double(app_.uiPrefs_.gizmoSize) * 100.0);
+    if (name == "gizmo_line_weight") return std::round(double(app_.uiPrefs_.gizmoLineWeight) * 100.0);
+    if (name == "gizmo_opacity") return std::round(double(app_.uiPrefs_.gizmoOpacity) * 100.0);
+    if (name == "gizmo_fade") return app_.uiPrefs_.gizmoFadeWhileDragging ? 1.0 : 0.0;
+    if (name == "gizmo_fade_to") return std::round(double(app_.uiPrefs_.gizmoFadeTo) * 100.0);
+    if (name == "gizmo_alpha_now") return std::round(double(app_.gizmo_.alphaNow) * 100.0);
+    if (name == "gizmo_radius_px") return double(app_.gizmoRadius() * app_.uiScale_);
     if (name == "cursor_gizmo_r") { // the pointer's distance from the gizmo's centre, in the rings' radii (where a hovered handle lies)
         const gizmo_all::Screen sc = app_.gizmoAllScreen();
         return double(glm::length(glm::vec2(app_.mouseX_, app_.mouseY_) - sc.centre) / sc.unit);

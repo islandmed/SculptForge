@@ -193,6 +193,11 @@ Json toJson(const UiPrefs& p) {
     if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
+    if (p.gizmoSize != 1.0f) j.set("gizmoSize", double(p.gizmoSize)); // (the defaults are not written)
+    if (p.gizmoLineWeight != 1.0f) j.set("gizmoLineWeight", double(p.gizmoLineWeight));
+    if (p.gizmoOpacity != 1.0f) j.set("gizmoOpacity", double(p.gizmoOpacity));
+    if (!p.gizmoFadeWhileDragging) j.set("gizmoFadeWhileDragging", false);
+    if (p.gizmoFadeTo != 0.5f) j.set("gizmoFadeTo", double(p.gizmoFadeTo));
     if (p.gizmoArrowsOutside) j.set("gizmoArrowsOutside", true); // (off is the default: not written)
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
     j.set("appendAtOrigin", p.appendAtOrigin);
@@ -366,6 +371,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
+    p.gizmoSize = std::clamp(float(j["gizmoSize"].asNumber(p.gizmoSize)), 0.7f, 1.6f);
+    p.gizmoLineWeight = std::clamp(float(j["gizmoLineWeight"].asNumber(p.gizmoLineWeight)), 0.5f, 2.0f);
+    p.gizmoOpacity = std::clamp(float(j["gizmoOpacity"].asNumber(p.gizmoOpacity)), 0.3f, 1.0f);
+    p.gizmoFadeWhileDragging = j["gizmoFadeWhileDragging"].asBool(p.gizmoFadeWhileDragging);
+    p.gizmoFadeTo = std::clamp(float(j["gizmoFadeTo"].asNumber(p.gizmoFadeTo)), 0.2f, 0.8f);
     p.gizmoArrowsOutside = j["gizmoArrowsOutside"].asBool(p.gizmoArrowsOutside);
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
     p.appendAtOrigin = j["appendAtOrigin"].asBool(p.appendAtOrigin);
