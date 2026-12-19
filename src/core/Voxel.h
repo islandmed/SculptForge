@@ -17,6 +17,8 @@
 
 namespace sf {
 
+class TriangleBVH;
+
 struct VoxelGrid {
     glm::ivec3 dims{0};
     glm::vec3 origin{0.0f}; // world position of sample (0,0,0)
@@ -136,13 +138,19 @@ std::string voxelRemeshNote(const VoxelRemeshNotes& notes);
 // from Mesh::quadPartners, else a triangle) takes the group of the source triangle nearest its centre, then isolated
 // polygons whose edge neighbours all agree on another group take that one (no salt and pepper along a border; a border
 // stays a hard line, one group per polygon). Nothing happens when `source` has no face groups. Safe to call from a
-// worker thread (read-only on `source`).
-void transferFaceGroups(const Mesh& source, Mesh& dst);
+// worker thread (read-only on `source`). `bvh` (optional): a tree over `source` the caller already has (transferHidden's too).
+void transferFaceGroups(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
 
 // Mask and vertex paint onto a rebuilt surface (what Voxel Remesh does): the mask from the nearest old vertex; the paint
 // interpolated (transferSmoothColors) when the new surface has more triangles than the old one, else from the nearest old
 // vertex, which needs no tree (a source that dense is sampled finely enough, and its tree would cost 80 bytes a triangle).
 void transferRemeshPaint(const Mesh& source, Mesh& dst);
+
+// Hidden faces onto a rebuilt surface (every remesh: Voxel, Quad, after each stroke): each polygon of `dst` (a quad pair,
+// else a triangle) is hidden when the source triangle nearest its centre is, so a Hide Outside stays hidden after a
+// remesh (#244). Nothing happens when `source` hides nothing. Safe on a worker thread (read-only on `source`). `bvh`
+// (optional): a tree over `source` the caller already has.
+void transferHidden(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
 // Whether transferRemeshPaint interpolates, for a result of `resultTriangles`.
 bool remeshInterpolatesPaint(const Mesh& source, size_t resultTriangles);
 

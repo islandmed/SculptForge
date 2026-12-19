@@ -76,6 +76,8 @@ std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QR
     else if (st.targetUsed > st.targetAsked && st.targetAsked > 0)
         sym += "; Target Quads " + std::to_string(st.targetAsked) + " raised to " + std::to_string(st.targetUsed) +
                " (this shape needs about that many quads for a clean layout)";
+    if (st.legacyForHoles) sym += "; Quad Remesh 2 left holes in this closed model, so the Legacy method's closed result is used";
+    else if (st.holesClosed) sym += "; closed " + std::to_string(st.holesClosed) + " open edges the remesh left in this closed model";
     if (st.fusedPieces) sym += "; fused " + std::to_string(st.fusedPieces) + " overlapping pieces into one surface first";
     if (st.guides) sym += "; followed " + std::to_string(st.guides) + (st.guides == 1 ? " guide" : " guides");
     if (st.guidesSkipped)
@@ -103,6 +105,15 @@ std::string dropDuplicateTrianglesFirst(Mesh& mesh) {
     if (!fixMesh(mesh, MeshIssue::Duplicate, once, dropped) || dropped == 0 || once.triangleCount() == 0) return {};
     mesh = std::move(once);
     return "; dropped " + std::to_string(dropped) + (dropped == 1 ? " duplicate triangle" : " duplicate triangles") + " first";
+}
+
+std::string weldSeamsFirst(Mesh& mesh) {
+    size_t sewn = 0;
+    const size_t merged = closeSeamsFirst(mesh, &sewn);
+    std::string said;
+    if (merged) said += "joined " + std::to_string(merged) + (merged == 1 ? " doubled point" : " doubled points") + " along a seam";
+    if (sewn) said += std::string(said.empty() ? "" : ", ") + "sewed " + std::to_string(sewn) + (sewn == 1 ? " crack" : " cracks");
+    return said.empty() ? std::string() : "; " + said + " first";
 }
 
 bool planQRemeshCommand(const Document& doc, const Args& a, QRemeshCommandPlan& plan, std::string& error) {
@@ -154,6 +165,7 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
         std::string holesNote;
         if (!plan.keeping) {
             holesNote = dropDuplicateTrianglesFirst(source); // (before the holes: a duplicate's edges are no hole's rim)
+            holesNote += weldSeamsFirst(source);
             if (plan.fillHoles) {
                 HoleFixOptions ho;
                 ho.newGroup = false;
@@ -181,6 +193,7 @@ bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& done, std
             }
             done.out = std::move(stitched);
         } else if (!qremesh(source, plan.options, done.out, error, progress, &done.stats)) {
+            if (qremeshLeftHoles(error)) error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
             return false;
         }
         done.notes = holesNote + carryTextureNote(source, done.out, plan.keepTexture) + carryUvsNote(source, done.out, plan.keepTexture) +

@@ -401,6 +401,7 @@ const std::vector<ServiceModel>& falModels() {
         {"fal-ai/trellis-2", "TRELLIS.2 (Microsoft) - detailed, open model"},
         {"fal-ai/hunyuan-3d/v3.1/pro/image-to-3d", "Hunyuan3D 3.1 Pro (Tencent)"},
         {"fal-ai/hunyuan-3d/v3.1/rapid/image-to-3d", "Hunyuan3D 3.1 Rapid (Tencent) - fast"},
+        {"meshy/v7.5/image-to-3d", "Meshy 7.5"}, // (fal lists the newer Meshy models without the "fal-ai/" owner)
         {"fal-ai/meshy/v6/image-to-3d", "Meshy 6"},
         {"fal-ai/hyper3d/rodin/v2.5", "Rodin 2.5 (Hyper3D)"},
         {"fal-ai/hyper3d/rodin/v2.5/fast", "Rodin 2.5 Fast (Hyper3D) - cheaper"},
@@ -589,6 +590,7 @@ std::string falSubmitBody(const std::string& model, const std::string& dataUri) 
     const bool hunyuan = model.find("hunyuan") != std::string::npos;
     body.set(hunyuan ? "input_image_url" : "image_url", dataUri);
     if (model.find("hunyuan-3d/v3.1/rapid") != std::string::npos) body.set("enable_geometry", true); // shape only: we sculpt it
+    if (model.find("meshy/") != std::string::npos) body.set("should_texture", false); // as the direct Meshy path: skip texturing time and credits
     return body.dump();
 }
 

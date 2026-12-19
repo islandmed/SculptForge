@@ -392,6 +392,7 @@ bool App::init(const AppOptions& options) {
     }
     ai::registerAiCommands(commands_, [this] { return aiSettings_; });
     registerPaintUiCommands();
+    registerLightingCommands(); // lighting_preset (PanelLighting.cpp)
     registerViewUiCommands(); // light, xray, view_resolution, save_render (PanelView.cpp)
     std::snprintf(falKey_, sizeof falKey_, "%s", aiSettings_.falKey.c_str());
     std::snprintf(falModel_, sizeof falModel_, "%s", aiSettings_.falModel.c_str());
@@ -522,6 +523,7 @@ void App::shutdown() {
     shutdownRenderBridge(); // the still's texture
     shutdownStillRender();  // the Still Render's preview and shadow maps
     clearPartThumbnails();
+    clearSilhouette();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
@@ -2086,7 +2088,8 @@ void App::liftFieldOverKeyboard() {
     if (top <= 0.0f) return;
     ImGuiWindow* w = g.ActiveIdWindow->RootWindow;
     if (!w || (w->Flags & ImGuiWindowFlags_NoBringToFrontOnFocus)) return;
-    const float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    float bottom = g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight;
+    if (signinTyping()) bottom = std::max(bottom, signinBoxBottom_); // (the member-code box: its button clears it too)
     const float lift = softkb::liftFor(bottom, top, 12.0f * uiScale_, w->Pos.y, safeInsets().t);
     if (lift < 0.5f) return;
     ImGui::SetWindowPos(w, ImVec2(w->Pos.x, w->Pos.y - lift));
@@ -2365,6 +2368,7 @@ void App::dispatchEvent(const SDL_Event& event) {
     if (radialMouseEvent(e)) return;  // clicks on an open radial menu, and the buttons that open one (RadialMenu.cpp)
     if (strokePopupMouseEvent(e)) return; // clicks on the open stroke popup (StrokePopup.cpp)
     if (tierCardEvent(e)) return;     // the first-run tier card's buttons and keys (PanelHardwareTier.cpp)
+    startBarEvent(e);                 // Esc answers the first start's question as New (PanelStartBar.cpp); the key still does its job
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE && !e.key.repeat && !ui::TextFieldFocused() &&
         closeTopPopupOnEscape())
         return; // Esc closes the top context menu or combo list and nothing else sees it (#210; the Library's Esc would close it)
@@ -3037,10 +3041,12 @@ void App::onMouseMove(float x, float y, float dx, float dy, bool fromPen) {
         else rollBy(x, y, dx, dy);
         break;
     case Drag::Pan: camera_.pan(dx, dy, canvasHeight()); break;
-    case Drag::Zoom: camera_.zoom(zoomDragAmount(dx, dy)); break;
+    case Drag::Zoom: navLearned_ |= 2; camera_.zoom(zoomDragAmount(dx, dy)); break;
     case Drag::MaskCanvas: maskCanvasMove(x, y); break;
     case Drag::PartClick: partClickMove(x, y); break;
-    case Drag::Select: selectionMove(x, y); break;
+    case Drag::Select:
+        if (!polyBackgroundOrbit(x, y, fromPen || withPen)) selectionMove(x, y); // (Polygon mode: empty space orbits)
+        break;
     case Drag::Gizmo:
         if (interactiveStrokes_) gizmo_.pending = true, gizmo_.pendingAt = ImVec2(x, y); // (flushGizmoDrag, once a frame)
         else gizmoDragTo(x, y);
@@ -3090,6 +3096,7 @@ void App::trackModOrder() {
 // the surface point under the pointer, which stays under it: the camera and its target scale about that point.
 // Beside the model, the point at the target's depth under the pointer.
 void App::wheelZoom(float x, float y, float steps) {
+    navLearned_ |= 2;
     const float before = camera_.distance;
     camera_.zoom(steps);
     if (!uiPrefs_.wheelZoomToPointer || before <= 0.0f) return;
@@ -3121,6 +3128,7 @@ void App::resetView() {
 }
 
 void App::orbitBy(float x, float y, float dx, float dy, bool mouse) {
+    navLearned_ |= 1;
     // Split view: a pane with a fixed lens (Front, Right, Top) keeps its direction; the drag turns nothing (not even about a
     // pivot, which would slide the target).
     if (uiPrefs_.splitView && uiPrefs_.splitLens[splitActive_]) return;
@@ -3630,10 +3638,12 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         grabPending_ = false;
         grabQueued_.clear();
         doc_.sculptor.beginGrab(doc_.mesh, doc_.bvh, p, symmetry_);
+        frontHeldToasted_ = false;
         // Front faces only holds what faces away still, and that can be the surface round the grabbed point (a slit's wall): say
         // so once per brush a session, not while the setting is off, so a grab that won't follow the pen is not a mystery.
         if (p.frontFacesOnly && doc_.sculptor.grabFrontKeep() < 0.6f && !frontHeldHinted_.test(size_t(strokeBrush_))) {
             frontHeldHinted_.set(size_t(strokeBrush_));
+            frontHeldToasted_ = true;
             toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0); // (also the status; its bar shows the first words only)
         }
         liveMove_ = {};
@@ -4077,6 +4087,12 @@ void App::flushGrab() {
     doc_.sculptor.grabMoves(doc_.mesh, grabQueued_);
     grabQueued_.clear();
     doc_.sculptor.grabFinish(doc_.mesh, doc_.bvh);
+    // A long pull with Front faces only holding part of the surface (a member's spikes): the held band stretches into a lip,
+    // which the press hint (only when the press itself lands on held surface, once per brush a session) never explained.
+    if (!frontHeldToasted_ && frontFacesOnly_ && doc_.sculptor.grabFrontHeld() && doc_.sculptor.grabPulled() > 1.2f * doc_.sculptor.grabRadius()) {
+        frontHeldToasted_ = true;
+        toastInViewport(tr("Front faces only is holding part of this surface still. Turn it off to pull it fully."), 5.0);
+    }
 }
 
 void App::endStroke() {
@@ -4248,7 +4264,7 @@ void App::runCommand(const std::string& name, const Args& args) {
     if (r.ok && (name == "new_sphere" || name == "new_plane" || name == "new_head" || name == "new_starter_mesh" ||
                  name == "open_obj" || name == "open" || name == "image_relief" || name == "image_inflate" || name == "splat_to_mesh" ||
                  (name == "splat_transform" && args.contains("fit"))))
-        frameView(sceneBounds());
+        frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
     // A new Part lands beside the model: bring it into view only if it isn't already.
     if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
@@ -4453,6 +4469,7 @@ void App::processPendingFiles() {
         case FileAction::SaveProject: saveProjectTo(f.path); break;
         case FileAction::SaveVisibleParts:
             if (!f.path.empty()) runCommand("save_visible_parts", {{"path", f.path}});
+            if (!f.path.empty() && isRecoveryCopy(f.path)) saveVisiblePartsAs(); // (refused: ask for another name)
             break;
         case FileAction::AppendPart:
             runCommand("part_append", {{"path", f.path}, {"at_origin", uiPrefs_.appendAtOrigin}});
@@ -4616,6 +4633,8 @@ void App::syncScene() {
     updateUndoNotice();
     if (partPanelShown_) updatePartThumbnails(); // from the buffers just synced (PanelParts.cpp)
     partPanelShown_ = false;
+    if (showSilhouette_ && !cleanView_) updateSilhouette(); // (PanelSilhouette.cpp; nothing at all while it is closed)
+    else if (silhouetteTex_ && !showSilhouette_) clearSilhouette();
 }
 
 void App::setLayerWeight(int index, float weight) {
@@ -4712,6 +4731,7 @@ void App::drawUi() {
     if (hideUi_) return; // demos: clean beauty shots
     // Draw order (ui-spec §12): shells, Library, floating windows, then pop-ups and help.
     drawShell();
+    drawPreview2027(); // the 2027 preview's Tool Shelf and Stroke Dock (Ui2027.cpp); nothing while it is off
     drawLibraryBrowserUi(); // thumbnails, the Library over the canvas, pickers, size / strength pop-ups
     drawQuickMenu();  // Space (Input.cpp)
     drawRadialMenu(); // radial menus (RadialMenu.cpp)
@@ -4719,6 +4739,7 @@ void App::drawUi() {
     drawPartPopups();
     if (!cleanView_) { // Clean view hides the floating windows and strips (they come back as they were)
         if (showBrushLab_) drawBrushLab();
+        if (showSilhouette_) drawSilhouette();
         drawBrushGallery();
         if (showImageTo3D_ && ai::aiEnabled()) drawImageTo3D(); // (closed when AI goes off; never drawn while it is)
         drawPhoneWindow(); // File > Capture from phone (PanelPhone.cpp)
@@ -4745,6 +4766,7 @@ void App::drawUi() {
                          c.y + c.h - ImGui::GetFrameHeight() - 20.0f * uiScale_);
     }
     drawSymmetryOriginHint();
+    drawSymmetryLine();
     const ImVec2 mouse(mouseX_, mouseY_);
     drawStencilOverlay(); // the Stencil and, in Adjust, its handles (StencilOverlay.cpp)
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
@@ -4770,6 +4792,7 @@ void App::drawUi() {
     drawSplatTrainOverlay(); // splat training progress (PanelSplatTrain.cpp)
     drawRenderBridgeOverlay(); // the Render window, the render helper prompt (PanelRenderBridge.cpp)
     drawStillRenderOverlay();  // the Still Render window (PanelStillRender.cpp)
+    drawTurntableUi();         // File > Export > Turntable video (PanelTurntable.cpp)
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)
@@ -4778,6 +4801,8 @@ void App::drawUi() {
     if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
+    drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
+    drawStartBar();           // the first start's one question, just above it (PanelStartBar.cpp)
     drawViewportToast();
     drawUndoNote(); // "Material left the tray  Undo" and the like (Config.cpp)
     drawExportFormats(); // the Export action asked from elsewhere than the Tool panel (Palettes.cpp)
@@ -6232,6 +6257,12 @@ glm::vec2 App::axisGizmoCentre() const {
     const float r = kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_;
     // Draw > Camera > Corner gizmo > Position: the top left (as always), or the top right.
     return glm::vec2(orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, r), canvas.y + timelineTopInset_ + r);
+}
+
+CanvasRect App::axisGizmoRect() const {
+    const glm::vec2 c = axisGizmoCentre();
+    const float r = kAxisGizmoDisc * axisGizmoUnit();
+    return {c.x - r, c.y - r, 2.0f * r, 2.0f * r + axisGizmoLabelHeight()};
 }
 
 std::array<AxisGizmoEnd, 6> App::axisGizmoLayout() const {

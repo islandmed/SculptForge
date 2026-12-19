@@ -23,10 +23,16 @@ concurrency:
 
 # Compiler cache (ccache). Every job compiles through ccache and starts from the newest cache of the same job; ccache
 # hashes the compiler and the preprocessed source with every flag, so a hit is the object file that compiler would
-# produce, and anything changed compiles fresh. Caches are saved only by push and workflow_dispatch runs (main, or a
-# maintainer's own branch): pull_request runs, forks included, only restore them (actions/cache/restore), so nothing a
-# pull request builds can end up in another run. GitHub scopes caches by branch as well: a branch reads its own and
-# main's, never another branch's. Release packages (packages.yml) restore main's caches and never save from a tag.
+# produce, and anything changed compiles fresh. Caches are saved only by push and workflow_dispatch runs:
+# pull_request runs, forks included, only restore them (actions/cache/restore), so nothing a pull request builds can
+# end up in another run. GitHub scopes caches by branch as well: a branch reads its own and main's, never another
+# branch's. Release packages (packages.yml) restore main's caches and never save from a tag.
+# The repository's 10 GB is shared and the least recently used entry goes first, so only main and staging (the refs
+# that run again and again) save: what a t0/ or feature branch saves no other branch can read, and it pushed main's
+# entries out within hours (12-14). Exception: the Windows compiler cache is saved by every dispatch, because a job
+# starting from main's older one took 53 of its 60 minutes. Linux x86_64 starts from T0's ccache-t0-linux (t0.yml saves it on
+# every push to main), so it has a warm cache on a branch without saving one there. It builds with Ninja as T0 does:
+# the compile lines must match, or ccache misses (from the same T0 cache: Ninja 99.9% hits, Unix Makefiles 60%).
 # Keys are ccache-ci-<job>.<commit>: the dot keeps one job's prefix from matching another's (one key may start with another's).
 # The suite runs as parallel ctest entries (sculptforge_tests is split into shards, CMakeLists.txt), every test as before.
 # Free runners in parallel: the slowest test sets are split over several standard runners (matrix shard K of N runs
@@ -54,6 +60,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       full: ${{ steps.diff.outputs.full }}
+      vfxpy: ${{ steps.diff.outputs.vfxpy }}
       matrix: ${{ steps.t0.outputs.matrix || steps.diff.outputs.matrix }}
       t0_run: ${{ steps.t0.outputs.t0_run }}
     env:
@@ -116,6 +123,11 @@ jobs:
               done <<< "$files"
             fi
           fi
+          # The VFX legs run the Python tests on 3.9 (rockylinux:9): a branch that changes Python under tests/, tools/ or scripts/ runs
+          # them too, not only main and staging (a 3.10+ call in a test passed branch CI, then failed the stage).
+          vfxpy=false
+          grep -qE '^(tests|tools|scripts)/.*\.py$' <<< "${files:-}" && vfxpy=true
+          echo "vfxpy=$vfxpy" | tee -a "$GITHUB_OUTPUT"
           # T2 (docs/testing-flow.md): main only ever fast-forwards to a commit the merge queue tested on the branch
           # staging (scripts/merge-queue.sh staging). When this exact commit already passed a full run of this workflow
           # there (dispatched, full=true: its VFX Reference Platform jobs ran and passed), main's run reuses it.
@@ -203,7 +215,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo ./packaging/linux/install-build-deps.sh
-          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache xvfb libgl1-mesa-dri mold # mold: faster links (docs/build-speed.md)
+          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache ninja-build xvfb libgl1-mesa-dri mold # mold: faster links (docs/build-speed.md)
       - name: ccache (macOS; the release binary, pinned by hash)
         if: runner.os == 'macOS'
         run: |
@@ -235,7 +247,10 @@ jobs:
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.key }}.${{ github.sha }}
-          restore-keys: ccache-ci-${{ matrix.key }}.
+          # (this ref's caches are searched first, then main's; an empty line is ignored)
+          restore-keys: |
+            ${{ matrix.key == 'linux-x86_64' && 'ccache-t0-linux.' || '' }}
+            ccache-ci-${{ matrix.key }}.
       - name: NumPy and pytest for the Python API tests
         run: python -m pip install numpy pytest
       # The configured build folder (CMake's cache with every compiler and library check, the fetched dependency
@@ -251,11 +266,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
-          key: cmake-ci-${{ matrix.key }}${{ runner.os == 'Windows' && '-clangcl' || '' }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
+          key: cmake-ci-${{ matrix.key }}${{ runner.os == 'Windows' && '-clangcl' || '' }}${{ matrix.key == 'linux-x86_64' && '-ninja' || '' }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
       - name: Configure
         if: runner.os != 'Windows'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
+          cmake -S . -B build ${{ matrix.key == 'linux-x86_64' && '-G Ninja' || '' }} -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}/bin/python3"
       - name: Configure (Windows; clang-cl with the MSVC STL and linker, Ninja Multi-Config, as the release builds)
@@ -264,8 +279,8 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cmake -S . -B build -G "Ninja Multi-Config" -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}\python.exe"
-      - name: Configure cache (save; a miss, not from pull requests; one shard saves)
-        if: steps.cmake-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
+      - name: Configure cache (save; a miss, main and staging only; one shard saves)
+        if: steps.cmake-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging') && matrix.shard == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
@@ -284,8 +299,8 @@ jobs:
           ccache -z
           cmake --build build --config Release --parallel 4 || exit /b 1
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests; one shard saves)
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
+      - name: Compiler cache (save; main and staging, Windows on any dispatch; one shard saves)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || matrix.key == 'windows') && matrix.shard == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -390,8 +405,8 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --target sculptforge-cli --parallel 4
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Compiler cache (save; main and staging only)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -408,7 +423,7 @@ jobs:
   vfx-platform:
     name: VFX Reference Platform ${{ matrix.cy }} build (${{ matrix.image }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.code == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vfxpy == 'true')
     runs-on: ${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}
     container:
       image: ${{ matrix.image }}
@@ -468,8 +483,8 @@ jobs:
           ccache -z
           cmake --build build --parallel 4
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Compiler cache (save; main and staging only)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache

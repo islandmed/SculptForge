@@ -1427,6 +1427,26 @@ bool detailFileOf(const std::string& project, const std::string& name, std::file
 
 void setProjectAutosaveFolder(const std::string& folder) { autosaveFolder() = folder; }
 
+bool isRecoveryCopy(const std::string& path) {
+    if (autosaveFolder().empty() || path.empty()) return false;
+    auto lower = [](const std::filesystem::path& p) {
+        auto s = p.u8string();
+        for (auto& c : s)
+            if (c >= u8'A' && c <= u8'Z') c = char8_t(c - u8'A' + u8'a');
+        return s;
+    };
+    std::error_code ec;
+    const std::filesystem::path folder = fsPath(autosaveFolder()), file = fsPath(path);
+    for (const char* name : {"autosave.sfproj", "autosave.prev.sfproj", "autosave.unanswered.sfproj", "ai-replaced.sfproj",
+                             "ai-replaced.1.sfproj", "ai-replaced.2.sfproj"}) {
+        if (std::filesystem::equivalent(file, folder / name, ec)) return true; // (there now: any spelling of it, or a link)
+        if (lower(file.filename()) == lower(name) &&
+            std::filesystem::equivalent(std::filesystem::absolute(file, ec).parent_path(), folder, ec))
+            return true; // (not written yet)
+    }
+    return false;
+}
+
 bool loadProject(const std::string& path, Document& doc, std::string& error) {
     Reader r;
     if (!r.open(path, error)) return false;
@@ -1819,9 +1839,19 @@ CommandResult openProjectCommand(Document& doc, const std::string& path) {
     if (layers) msg += ", " + std::to_string(layers) + " layers";
     if (!doc.splats.empty()) msg += ", " + std::to_string(doc.splats.size()) + " splats";
     if (histories > 0) msg += ", with its history";
+    if (isRecoveryCopy(path)) { // still unsaved work: Save asks for a name, the recovery copy stays as it is
+        doc.path.clear();
+        doc.modified = true;
+    }
     return {true, msg + ")"};
 }
 
+
+namespace {
+std::string recoveryCopyRefusal(const std::string& path) {
+    return fileNameUtf8(path) + " is one of SculptForge's recovery copies: save under another name";
+}
+} // namespace
 
 void registerProjectCommands(CommandRegistry& registry) {
     using T = ParamSpec::Type;
@@ -1835,6 +1865,7 @@ void registerProjectCommands(CommandRegistry& registry) {
                       // Any other extension too: "head.obj" must not overwrite an OBJ with a ZIP
                       // that open, isProjectPath and Ctrl+S would not recognise.
                       if (!isProjectPath(path)) path += kProjectExtension;
+                      if (isRecoveryCopy(path)) return {false, recoveryCopyRefusal(path)};
                       std::string err;
                       subdivCommit(doc.mesh); // fold pending edits into the levels, so they're written once
                       if (!saveProject(path, doc, err)) return {false, err};
@@ -1853,6 +1884,7 @@ void registerProjectCommands(CommandRegistry& registry) {
                       std::string path = argString(a, "path");
                       if (path.empty()) return {false, "No path given"};
                       if (!isProjectPath(path)) path += kProjectExtension;
+                      if (isRecoveryCopy(path)) return {false, recoveryCopyRefusal(path)};
                       std::string err;
                       subdivCommit(doc.mesh);
                       if (!saveProject(path, doc, err, false, /*visibleOnly*/ true)) return {false, err};

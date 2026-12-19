@@ -1,5 +1,5 @@
 # A panel alone on its edge takes the whole edge, and the History strip along it leaves the line on that edge (ebarranco 12-12, 0.16.8:
-# the Timeline at the Bottom, its strip hidden behind the "Timeline 0/0" tab, Large menus: the brushes shelf's line was half wide and
+# the Timeline at the Bottom, its strip hidden behind the "History 0/0" tab, Large menus: the brushes shelf's line was half wide and
 # floated over the model above the tab). The line stays on the shelf's edge under the tab, full width; a click on it still folds and
 # opens the shelf, and the tab keeps its own click.
 run new_sphere subdivisions=3

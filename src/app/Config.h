@@ -12,6 +12,7 @@
 #include "app/Theme.h"
 #include "app/UiScale.h"
 #include "core/Json.h"
+#include "core/LightingPreset.h"
 #include "core/ModifierBrush.h"
 #include "core/Controller.h"
 #include "core/SpaceMouse.h"
@@ -45,6 +46,7 @@ struct UiPrefs {
     bool exportActivePartOnly = false; // File > Active Part only: exports write the active Part, not every visible one (GH #184)
     bool appendLowPoly = false; // Parts > Append makes low-poly cages for Polygon mode (off: the dense sculpting meshes, as always)
     bool polyAutoGroup = false; // Polygon mode: every op that makes faces gives them a face group of their own (Tool > Polygon > Auto Face group)
+    bool polyBoxFromEmpty = false; // Polygon mode: a drag from empty space draws a selection box (off: it turns the view, as in sculpting)
     bool showHiddenSelection = true; // Polygon mode draws the selection behind the surface too, dimmer (Tool > Polygon)
     int newerMenuRows = -1;    // the menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts, > Render bridge): -1 = by layout (Classic off, SculptForge on), 0 off, 1 on
     // Preferences > Interface > Units (#148; core/Units.h ids): the unit sizes show in (brush ring, Part size, export
@@ -161,6 +163,13 @@ struct UiPrefs {
     // X / Y / Z axes, SculptForge the orientation widget), 0 the axes, 1 the orientation widget (OrientationWidget.h).
     int cornerWidget = -1;
     int cornerPosition = 0; // Draw > Camera > Corner gizmo > Position: 0 top left (as always), 1 top right (a member's ask)
+    // Transform gizmo look (Draw > Camera > Transform gizmo, and the Gizmo panel's Look): the handles' size, the line weight, the
+    // opacity, and how much it fades while you drag (so the model shows through). All are multipliers; 1 / 1 / 1 / on 50% = as it was.
+    float gizmoSize = 1.0f;         // 0.7 .. 1.6: the handles' size on screen (1 = 105 px at UI scale 1)
+    float gizmoLineWeight = 1.0f;   // 0.5 .. 2.0: the lines' thickness
+    float gizmoOpacity = 1.0f;      // 0.3 .. 1.0
+    bool gizmoFadeWhileDragging = true;
+    float gizmoFadeTo = 0.5f;       // 0.2 .. 0.8: the opacity share left while a handle is dragged
     bool gizmoArrowsOutside = false;  // Gizmo panel (All mode) > Arrows outside: the move arrows' heads stand outside the rings (a member's ask; off = as always)
     bool cursorFollowsSurface = true; // the brush ring lies on the surface under the pointer (#25)
     bool hideRingWhileStroking = false; // Preferences > Cursor (#88): only the centre dot while a stroke runs
@@ -168,6 +177,9 @@ struct UiPrefs {
     // adds its id here; showHints off hides them all.
     bool showHints = true;
     std::set<std::string> hiddenHints;
+    // The first start's one question (PanelStartBar.cpp), also Preferences > Interface > Starting point: -1 not asked yet, 0 new to
+    // sculpting, 1 has sculpted before. It sets the hints and what is offered first; it never locks anything.
+    int startExperience = -1;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
     bool timelineTop = true;
@@ -189,6 +201,9 @@ struct UiPrefs {
     // View > Display > Floor grid at Y=0 (Discord ask): the grid stays at world height zero instead of following the
     // lowest point of the visible Parts. Off by default (the grid follows the model, as before).
     bool floorGridFixed = false;
+    // View > Show symmetry line (a member's request): a thin line (a faint plane seen from the side) where each Symmetry mirror
+    // plane (X, Y, Z; Local: the Part's own) cuts the active Part, so you see where strokes mirror. Off by default; a preference.
+    bool showSymmetryLine = false;
     // UV Editor > Pack > Columns x Rows (#135): the UDIM grid the last pack filled, the default for new projects.
     int uvPackColumns = 1, uvPackRows = 1;
     // Preferences > Interface > Mask darkness (and Tool > Masking): how strongly masked areas show, 0-1
@@ -223,6 +238,7 @@ struct UiPrefs {
     float aoStrength = 0.8f, aoSoftness = 0.4f, shadowSoftness = 0.35f;
     float shadowStrength = 1.0f; // times the light's own share: 1 = the shipped darkness, 2 = black (RenderSettings::shadowStrength)
     bool viewOcclusionLitSphere = false;
+    std::vector<LightingPreset> lightingPresets; // Material > Viewport Shading > Lighting presets: the member's own
     bool multithreading = true; // brushes, normals and BVH updates on every core (off: one thread)
     // Sculpt strokes solved on their own thread with a GPU preview of the dabs still to come, the cursor and the
     // stroke's head predicted a frame ahead (app/AsyncStroke.cpp). Off: the dabs are placed in the frame loop.
@@ -242,6 +258,14 @@ struct UiPrefs {
     // Forge Deck prototype (PanelDeck.cpp), Preferences > Experimental: off by default. While off the File menu has
     // no entry for it and nothing about it runs; the Deck itself is off at every start even when this is on.
     bool forgeDeck = false;
+    // 2027 preview (Ui2027.cpp), Preferences > Experimental: off by default and Classic untouched while off. On: the Ember look
+    // (dark, or `preview2027Light`), the Tool Shelf and the Stroke Dock over the 3D view. `preview2027Layout` is the shell layout
+    // (0 Classic, 1 SculptForge) it found, put back when the preview goes off; -1 while off.
+    bool preview2027 = false;
+    bool preview2027Light = false;
+    int preview2027Layout = -1;
+    bool preview2027Solid = false; // solid panels instead of tinted glass
+    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills
     bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;

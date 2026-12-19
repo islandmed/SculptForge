@@ -5,6 +5,125 @@ shows its main features, each with a **Try it** button; **Help > What's New** op
 three versions in full, then the older ones in groups. Every detail is in the
 [changelog](https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md).
 
+## Version 0.16.17
+
+```features
+date: unreleased
+tagline: Render options for Blender, Polygon mode that turns and mirrors, and search in Help
+highlight: Turntable video and GIF export
+title: Polygon mode turns like sculpting
+line: Drag on empty space to turn the view; Extrude, Inset and the gizmo now follow symmetry.
+action: guide:polygon-mode.md
+```
+
+- **Eevee lighting options**: the Render window's new **Lighting options** set Eevee's own exposure, view transform,
+  world (flat colour or a Sky, Sunset, Overcast or Softboxes environment with rotation) and a list of lights (angle,
+  height, distance, power, size, colour, on/off), kept in the project. *Requested by a member*
+- **Use viewport lighting** and a **Studio clay** look for Eevee renders: File > Render with... > Eevee > Lighting
+  options > **Use viewport lighting** copies the viewport's lighting into the render's options: its lights (direction,
+  colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere,
+  so the still comes out as bright and lit from the same side as the viewport. **Studio clay** is a new Look: the
+  viewport's soft studio light with a soft key and a blue rim for a plasticine clay look. *Requested by a member*
+- **Transform gizmo**: a thin outer ring in All mode scales the model evenly (drag out to grow, in to shrink), and
+  **Sculpt > Draw & Tablet > Camera > Transform gizmo** (also **Look** in the Gizmo panel) sets Handle size, Line
+  weight, Opacity and **Fade while dragging**, so the model shows through the gizmo while you drag.
+- **Search help**: type what you want in your own words ("make it smoother", "lost my model") at the top of the
+  right-click menu or **Help**, and get the control, its key and the guide section, with **Show me** and **Do it**.
+- **Lighting presets**: **Material > Viewport Shading > Lighting presets** applies a whole lit look in one pick,
+  starting with **Studio clay**. Save your own, share them as a small file.
+- **Export timelapse** on Windows and macOS needs nothing installed: the video is made by the system's own encoder
+  (MP4, H.264). Linux uses ffmpeg as before.
+- **Polygon mode follows symmetry (first slice)**: with X, Y, Z or Local on, **Extrude, Inset, Bevel, Delete and
+  Flip** and **gizmo moves, turns and scales of the selection** also act on the selection's mirror image, as one undo
+  step, and the mirrored selection is drawn dimmer. The symmetry toggles are no longer greyed in Polygon mode. Radial
+  mirrors the five operations but not gizmo moves yet; Edge loop, Span, Dissolve, Merge and Collapse do not mirror yet
+  (they say so in the status line).
+- **Polygon mode**: dragging on empty space now turns the view exactly as in sculpt mode (same speed and pivot, Lock
+  camera respected), and a click there still deselects. Box-select from empty space with Shift or Ctrl held, with Lock
+  camera on, or with the new **Box select from empty space** checkbox in Tool > Polygon.
+- **Turntable video and GIF**: **File > Export > Turntable video...** turns your model once round into an MP4 or a
+  looping GIF (or PNG frames for an editor), smooth and loop-ready.
+- **2027 preview** (Edit > Preferences > Experimental): the first piece of the 2027 interface, off by default. The
+  Ember look, a Tool Shelf with the brushes in seven families, and a Stroke Dock with Size, Intensity and a Falloff
+  curve you can drag.
+- **Open links in What's New**: a What's New line about a control now ends with a small link such as **Open Silhouette
+  view**, which opens the panel that holds it and outlines it. <!--open:view.silhouette-->
+- **Export timelapse** without ffmpeg now shows the steps for your computer: the install command with **Copy
+  command**, **Pick ffmpeg** for a copy you already have (no settings or variables), and **Check again**, which starts
+  the export.
+
+## Version 0.16.16
+
+```features
+date: 2026-12-18
+tagline: A calmer first start, a how-to line, and steadier Smooth on dense models
+title: A calmer first start
+line: A new install opens straight on a clay sphere with a short line on how to sculpt, turn, zoom and undo.
+action: guide:welcome.md
+```
+
+- **A line that says how to sculpt, turn, zoom, move and undo** along the bottom of the view on a new install, in the
+  words of your input (mouse, Blender or Maya keys, fingers); it goes away once you have turned and zoomed.
+- **A calmer first start**: a new install opens straight on a lit clay sphere with the Clay brush in hand, no welcome
+  window in front. One small bar asks once whether you are new to sculpting or have sculpted before (the latter offers
+  the Classic sculpting keys or Blender keys in one tap), and **New here? Your first sculpt (10 min)** sits beside the
+  how-to line. **Help > Getting started** opens the welcome any time.
+- **Send to Blender** keeps the place of every Part: Linked Duplicates arrive as Blender linked duplicates (one shared
+  mesh, each with its own location, rotation and scale).
+- **Eevee renders**: the Studio, Rim and Outdoor looks are no longer washed out; a mid-grey Part renders mid-grey and
+  shadows show.
+- **iPad: Save is on screen.** A labelled **Save** chip in the top bar shows whether the project has unsaved changes;
+  its arrow (or a long press) has Save As.
+- The strip along the top of the view says **History**, and hovering **Size** tells you what its mm means.
+- **Orbiting a model with thin parts** (flaps, a visor, folds, a shell) no longer shows dark specks and lines while
+  the view moves.
+- **Remesh keeps what you hid**: a remesh (Voxel, Quad, Remesh after each stroke) no longer shows hidden faces again.
+- **Smooth** no longer folds a narrow groove or slot on a very dense model into a knot or a zigzag.
+- **Smooth** takes down a narrow fold or crease on a dense model, also where the surface there is made of much finer
+  triangles than the rest.
+- **Smooth** along the symmetry line is as strong as everywhere else, and **Smooth keeps volume** no longer sharpens a
+  V-shaped groove.
+- **Blender add-on 1.3.1**: SculptForge and Blender now say when the add-on is older than the one this SculptForge
+  comes with (**File > Blender**, the add-on's panel and its preferences), with how to update it.
+- **Parts list** stays put when you click a Part; **View > Show symmetry line** draws where Symmetry mirrors; **Quad
+  Remesh** no longer leaves a gap along an unwelded seam and never hands back holes in a closed model.
+- **Panels**: pulling a folded shelf, tray or the Library open with a drag brings it back at the size it had, as a
+  click on its edge line does.
+- **Brush shelf**: folding the left shelf with its edge line and opening it again keeps the brush tiles and the colour
+  picker at their size.
+
+## Version 0.16.15
+
+```features
+date: 2026-12-16
+tagline: Silhouette view, a Morph Switch button, and smooth orbiting on big models
+highlight: Silhouette view and saved camera angles
+highlight: Morph Switch button
+title: Silhouette view
+line: View > Silhouette view opens a small window with your model as a flat dark outline, from the view you work in or a saved view.
+action: guide:navigation.md#silhouette-view
+```
+
+- **Model pictures from the command line**: `sculptforge-cli` can now write a PNG of a model with `save_image`, with
+  no window, display or GPU. Choose the view and size.
+- **Brush along curve** has a **Spacing** slider: 2 lays the stamps edge to edge, so an alpha repeats along a curve as
+  a pattern.
+- **Morph panel**: a **Switch** button swaps the surface with the stored Morph Target, so you can keep the original as
+  the surface, the detailed version as the target, and bring detail back with the Morph brush.
+- **Silhouette view** (View > Silhouette view): a small window with the model as a flat dark outline, from the view
+  you work in or from a saved view. **Saved views** can be renamed and updated (the ... button or a right-click), keys
+  1-9 go to them, and there is a 3/4 view. The **Lens** shows degrees beside the mm, with a 24 mm preset.
+- **Thin walls with Dynamic**: stroking a thin, low-detail surface at a high Detail no longer knots it.
+- **Render with Eevee**: the Render window no longer lags, fits on screen, and now asks Blender for your vertex paint
+  colors (Standard view transform).
+- **Meshy 7.5 on fal.ai**: Generate 3D > fal.ai > Model lists Meshy 7.5, and Meshy models on fal now return the shape
+  only.
+- **Pose all Parts**: the Gizmo stays where you put it while you mask and sculpt on the Pose Mesh. New adjustable
+  **Pose Mesh detail** above the button.
+- **Orbiting a big model** no longer flickers: on a fast graphics card it stays in full detail while you turn the
+  view, and where it does show its lighter view, the insides and undersides shade the same as at rest.
+- **Smooth** works on a Part made with Extract and Voxel Remesh.
+
 ## Version 0.16.14
 
 ```features

@@ -503,6 +503,7 @@ static int runMain(int argc, char** argv) {
     // The saved thread count before the App exists: its Document builds the built-in stamps on the shared pool, which
     // takes its size at first use (#184: a count set after that stayed at 16 on a 48-thread machine).
     if (sf::App::usesProfileThreads(options)) sf::applyCachedThreadCount();
+    options.throwawayProfile = !g_isolatedDir.empty();
     auto app = std::make_unique<sf::App>();
     if (!app->init(options)) {
         // A double-clicked app that can't start says why (#109: on a laptop it just vanished, not even in the

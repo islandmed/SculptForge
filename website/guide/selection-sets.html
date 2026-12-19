@@ -147,6 +147,9 @@ a shape travels as its difference from that level&#x27;s own surface, so the det
 <strong>Store Morph Target</strong> keeps the Part&#x27;s shape as its morph target (storing again replaces it); <strong>Delete Morph Target</strong> removes it. Both are one undo step, and the target is saved in the project. It is the set called &quot;Morph Target&quot; in <span class="path"><span>Tool</span><i>&#8250;</i><span>Selection Sets</span></span>, so the <strong>Morph</strong> brush pulls toward it too.
 </li>
 <li>
+<strong>Switch</strong> swaps the surface with the stored shape: the surface becomes the stored shape and the <strong>Morph Target</strong> becomes the shape the surface was (positions only, the whole Part, one undo step; it needs the same mesh, and says why it is greyed out when there is no target or the mesh changed). Store the original, sculpt heavy detail, press Switch: the original is the surface again and the detailed version is the target, so the <strong>Morph</strong> brush brings it back where you stroke. Press Switch again to flip back.
+</li>
+<li>
 The <strong>Morph</strong> slider blends the surface from where it is (0) to the stored shape (1) while you drag; letting go is one undo step and the slider returns to 0, the new &quot;current&quot;. The mask and hidden faces hold vertices back.
 </li>
 <li>

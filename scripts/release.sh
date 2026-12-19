@@ -499,6 +499,7 @@ words_ok() {
     python3 tools/release/assemble_notes.py --check >/dev/null || die "a note fragment in changes/ doesn't parse: $(python3 tools/release/assemble_notes.py --check 2>&1)" "fix it (changes/README.md has the format), commit, push main"
     grep -q "^## Version ${BASE//./\\.}\$" docs/guide/whats-new.md || grep -qs '^whats_new:' changes/*.md ||
         die "docs/guide/whats-new.md has no '## Version $BASE'" "write that section at the top (Help > What's New shows it), commit, push main"
+    i18n_ok
     # Numbers still waiting for a measurement are written {{NAME}}; none may ship.
     local ph
     ph=$(grep -Hn '{{[A-Z0-9_]*}}' docs/guide/whats-new.md CHANGELOG.md changes/*.md ${HIGHLIGHTS:+"$HIGHLIGHTS"} 2>/dev/null | head -5 || true)
@@ -517,6 +518,27 @@ words_ok() {
     fi
     [ "${1:-}" = bump ] || python3 tools/release/pin_whats_new_test.py "$BASE" --check >/dev/null ||
         die "tests/ui/whats_new.sfui isn't pinned to $BASE's What's New" "run step bump (it pins it): $(resume bump)"
+}
+# The release writes its news into the home page, which is served in ten more languages: their strings are part of the
+# words (12-14: 0.16.14's news showed in English on all ten). A hotfix only warns: it is not held for translations.
+i18n_ok() {
+    local out
+    [ -z "$PRE" ] && [ -f tools/brand/site_i18n.py ] || return 0
+    out=$(python3 -I tools/brand/site_i18n.py --release "$BASE" 2>&1) && return 0
+    if [ -n "$HOTFIX" ]; then
+        printf '\033[1;33m   warning: the translated home pages will show English:\n%s\033[0m\n' "$out" >&2
+        return 0
+    fi
+    die "the translated home pages would show English once this release is written into them:
+$(sed 's/^/     /' <<<"$out")" "add each string to tools/brand/site_i18n/<language>.json (sohelp.py translate drafts them), commit, push main (site lane: sitepush.sh), run again"
+}
+# build_guide: writes website/guide (and the home page) the way the site publishes it. A stable release's commit becomes the tag,
+# so its own docs are the guide (--docs-ref WORKTREE); a beta never reaches the site (it is a tag of the private repository), so
+# its site stays what plain build_site.py writes (the newest stable tag's docs + the errata), which main's sitegate rebuilds.
+build_guide() {
+    if [ -n "$PRE" ]; then python3 tools/guide/build_site.py >/dev/null
+    else python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null
+    fi
 }
 # The guide's own check (links, images, characters, the What's New tagline), run before the bump touches anything: CI's
 # guide_site test runs it an hour into a stage (0.14.0: a colon in the tagline). --out keeps it from rewriting website/guide.
@@ -764,6 +786,10 @@ step_bump() {
     fi
     # Note fragments (changes/<branch>.md) into CHANGELOG [Unreleased] and What's New X.Y.Z; the fragments go.
     out=$(python3 tools/release/assemble_notes.py "$BASE" --apply 2>&1) || die "$out" "fix that fragment in changes/, commit, push main"
+    # The notes this bump folded in and deleted, by its own list: named in the commit, so tools/ci/no_revert.py --stale (T0 on the
+    # bump) doesn't read a note main just got as a stale tree. Only these: a note lost some other way is still refused.
+    local folded
+    folded=$(sed -n 's/^\(changes\/.*\.md\): deleted$/\1/p' <<<"$out" | tr '\n' ' ')
     if [ -n "$mr" ]; then
         mkdir -p "$(dirname "$(member_requests_file)")"
         echo $(( mr + $(cat "$(member_requests_file)" 2>/dev/null || echo 0) )) >"$(member_requests_file)"
@@ -849,8 +875,10 @@ PY
     python3 tools/guide/build_site.py --app-credits >/dev/null || die "build_site.py --app-credits failed" "fix website/members-live.json, $(resume bump)"
     # The site's guide is the last tag's docs (build_site.py --docs-ref, default); this commit becomes that tag, so it is built from
     # the worktree, and the errata (ERRATA.txt: guide files published early) are in the tag now, so the list is emptied.
-    [ ! -f docs/guide/ERRATA.txt ] || sed -i '/^[[:space:]]*[^#[:space:]]/d' docs/guide/ERRATA.txt
-    python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # the guide, and the home page's What's New area for $V (not a beta's)
+    # A beta (retro 147: 0.16.16-beta.1 put the unreleased What's New into 8 website pages, main's sitegate went red) leaves the site
+    # as the plain build_site.py writes it: the last stable tag's docs plus the errata, which stay listed (the stable tag is not this one).
+    [ -n "$PRE" ] || [ ! -f docs/guide/ERRATA.txt ] || sed -i '/^[[:space:]]*[^#[:space:]]/d' docs/guide/ERRATA.txt
+    build_guide # the guide, and the home page's What's New area for $V (not a beta's)
     [ -n "$PRE" ] || card_ok || die "website/index.html has no 'new in $V' card after build_site.py" "$card_fix"
     [ ! -f docs/guide/ERRATA.txt ] || git add docs/guide/ERRATA.txt
     # The Play notes of this release (retro 120: 0.16.5's tag had no changelogs/16005.txt and the Play run stopped at the guard):
@@ -867,9 +895,9 @@ PY
         return
     fi
     if [ -n "$PRE" ]; then
-        commit -m "Beta $V: CMake version $BASE $PRE, notes, guide"
+        commit -m "Beta $V: CMake version $BASE $PRE, notes, guide" ${folded:+-m "Removed on purpose: ${folded% }"}
     else
-        commit -m "Release $V: version files, CHANGELOG section, guide"
+        commit -m "Release $V: version files, CHANGELOG section, guide" ${folded:+-m "Removed on purpose: ${folded% }"}
     fi
     if [ -n "$STAGED" ]; then
         ok "version files at $V, guide rebuilt, committed $(git rev-parse --short HEAD) (not pushed: scripts/merge-queue.sh staging HEAD lands it)"
@@ -1038,7 +1066,7 @@ step_check() {
     grep -q "^project(SculptForge VERSION ${BASE//./\\.}[ )]" CMakeLists.txt || die "CMakeLists.txt is not at $BASE" "$bump"
     prerelease_is "$PRE" || die "CMakeLists.txt's SCULPTFORGE_PRERELEASE is not \"$PRE\"" "$bump"
     if [ -n "$PRE" ]; then
-        python3 tools/guide/build_site.py --docs-ref WORKTREE >/dev/null # this commit becomes the tag: its docs are the guide
+        build_guide # a beta's site is the last stable tag's guide: what the bump committed
         [ -z "$(git status --porcelain -- website/guide website/index.html)" ] ||
             die "website/guide is not rebuilt from docs/guide, or the home page changed (a beta leaves it alone)" "$bump"
         if git rev-parse -q --verify "refs/tags/$T" >/dev/null && [ "$(git rev-list -n1 "$T")" != "$(git rev-parse HEAD)" ]; then

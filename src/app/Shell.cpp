@@ -644,15 +644,14 @@ void App::registerShellActions() {
          "Pen pressure scales the brush strength.");
     flag("draw.pressure_size", "Pressure > Size", nullptr, "Draw > Tablet", "", &pressureSize_,
          "Pen pressure scales the brush size.");
-    // Polygon mode's operations and gizmo moves don't read symmetry (yet): the toggles grey out there (ui::HelpAction says why).
-    const auto symmetryApplies = [this] { return !polyMode_; };
-    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).", symmetryApplies);
-    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).", symmetryApplies);
-    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).", symmetryApplies);
+    // (Polygon mode follows them too: its Extrude, Inset, Bevel, Delete, Flip and Gizmo moves of the selection mirror.)
+    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).");
+    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).");
+    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).");
     flag("transform.symmetry_radial", "R", nullptr, "Transform", "", &symmetry_.radialEnabled,
-         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).", symmetryApplies);
+         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
-         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.", symmetryApplies);
+         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
     add({"transform.set_local_axes", "Set local axes from gizmo", nullptr,
          "Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it "
          "(Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror "
@@ -713,6 +712,11 @@ void App::registerShellActions() {
          "a stroke or a move ends (Floor grid at Y=0 keeps it still). Off by default; saved automatically.",
          "Render", "", "", [this] { uiPrefs_.floorGrid = renderSettings_.floorGrid = !renderSettings_.floorGrid; },
          [this] { return renderSettings_.floorGrid; }, nullptr});
+    add({"view.symmetry_line", "Show symmetry line", ICON_LC_FLIP_HORIZONTAL_2,
+         "Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you "
+         "see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+         "Render", "", "symmetry_line", [this] { runCommand("symmetry_line", {}); },
+         [this] { return uiPrefs_.showSymmetryLine; }, nullptr});
     add({"view.floor_grid_fixed", "Floor grid at Y=0", ICON_LC_GRID_2X2,
          "Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
          "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "
@@ -1037,6 +1041,7 @@ void App::registerShellActions() {
     // Preferences > Interface > Look: the looks and the two layouts, also from F3 and scripts (ui_look).
     for (int i = 0; i < int(looks::LookId::Count); ++i) {
         const looks::LookId look = looks::LookId(i);
+        if (look == looks::LookId::Ember) continue; // the 2027 preview's look: Preferences > Experimental (ui_2027)
         add({std::string("ui.look.") + looks::lookKey(look), std::string("Look: ") + looks::lookName(look), ICON_LC_PALETTE,
              std::string("Switch the interface to the ") + looks::lookName(look) + " look (Preferences > Interface > Look).",
              "Preferences > Interface > Look", "", "",
@@ -1080,6 +1085,7 @@ void App::registerShellActions() {
                            const std::string key = argString(a, "look");
                            const looks::LookId id = looks::lookFromKey(key);
                            if (id == looks::LookId::Classic && key != "classic") return {false, "look must be classic, forge, phosphor or blueprint"};
+                           if (id == looks::LookId::Ember) return {false, "the Ember look belongs to the 2027 preview: use ui_2027"};
                            l.look = int(id);
                            if (id != looks::LookId::Classic) layoutKind = 1;
                        }
@@ -1120,6 +1126,31 @@ void App::registerShellActions() {
                        if (a.contains("card")) newLookCard_ = argBool(a, "card", false);
                        return {true, std::string("Look: ") + looks::lookName(looks::LookId(l.look)) +
                                          (layoutKind == 1 ? ", SculptForge layout" : ", Classic layout")};
+                   }});
+    commands_.add({"ui_2027",
+                   "The 2027 preview (Preferences > Experimental): the Ember look, the Tool Shelf and the Stroke Dock. Off by default; off puts "
+                   "the Classic look and layout back as they were.",
+                   {{"on", ParamSpec::Type::Bool, "Turn the preview on or off (default: unchanged).", false},
+                    {"light", ParamSpec::Type::Bool, "The light variant, Daylight Atelier.", false},
+                    {"solid", ParamSpec::Type::Bool, "Solid panels instead of tinted glass.", false},
+                    {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) the Tool Shelf.", false},
+                    {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the Stroke Dock.", false},
+                    {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       if (a.contains("light")) uiPrefs_.preview2027Light = argBool(a, "light", false);
+                       if (a.contains("solid")) uiPrefs_.preview2027Solid = argBool(a, "solid", false);
+                       if (a.contains("shelf")) uiPrefs_.preview2027Hidden = argBool(a, "shelf", true) ? (uiPrefs_.preview2027Hidden & ~1) : (uiPrefs_.preview2027Hidden | 1);
+                       if (a.contains("dock")) uiPrefs_.preview2027Hidden = argBool(a, "dock", true) ? (uiPrefs_.preview2027Hidden & ~2) : (uiPrefs_.preview2027Hidden | 2);
+                       if (a.contains("on")) setPreview2027(argBool(a, "on", false));
+                       if (a.contains("flyout")) {
+                           const std::string key = argString(a, "flyout");
+                           p27_.flyout = -1;
+                           for (int f = 0; f < ui2027::kFamilyCount; ++f)
+                               if (key == ui2027::familyKey(ui2027::Family(f)) && ui2027::familyHasVariants(ui2027::Family(f))) p27_.flyout = f;
+                           if (p27_.flyout < 0 && key != "none") return {false, "flyout must be build, carve, smooth, move, trim, detail or none"};
+                       }
+                       lookDirty_ = true;
+                       return {true, uiPrefs_.preview2027 ? std::string("2027 preview on") : std::string("2027 preview off")};
                    }});
 
     int count = 0;
@@ -2330,7 +2361,13 @@ void App::applyLook() {
     const float hoverDelay = ImGui::GetStyle().HoverDelayNormal; // Preferences > Interface (Ui.cpp)
     ImGui::GetStyle() = ImGuiStyle();
     ImGui::GetStyle().HoverDelayNormal = hoverDelay;
-    theme::applyLook(uiPrefs_.look, &message);
+    theme::LookSettings lookNow = uiPrefs_.look;
+    if (uiPrefs_.preview2027) { // the 2027 preview (Ui2027.cpp) wears the Ember look; the saved look is left as it is for when it goes off
+        lookNow.look = int(looks::LookId::Ember);
+        lookNow.emberLight = uiPrefs_.preview2027Light;
+        lookNow.custom = false;
+    }
+    theme::applyLook(lookNow, &message);
     {
         ImGuiStyle& st = ImGui::GetStyle();
         const ImGuiStyle unscaled = st;
@@ -2527,8 +2564,15 @@ void App::drawStatusBar(const ShellGeometry& g) {
     const std::string tierText = tierChipLabel();
     const std::string tierLabel = tierText.empty() ? std::string() : std::string(ICON_LC_GAUGE) + " " + (caps ? upper(tr(tierText.c_str())) : std::string(tr(tierText.c_str())));
     const float tierW = tierLabel.empty() ? 0.0f : textW(monoSmall, tierLabel) + 16.0f * s;
+    // Save on touch (first-session finding: an iPad has no Ctrl+S, and Save was two taps down in the File menu): a labelled
+    // chip with the state (an orange dot: unsaved changes, a check: saved) and an arrow for Save As. It outlasts the
+    // version, the tier chip, the bolt and the presets; only the menus fold (behind >>) to make room for it.
+    const std::string saveWord = tr("Save"), savedWord = tr("Saved");
+    const float saveMainW = 14.0f * s + 6.0f * s + std::max(textW(monoSmall, saveWord), textW(monoSmall, savedWord)) + 18.0f * s;
+    const float saveW = saveMainW + buttonH;
+    const bool saveShown = touchLayout() && g.title.w >= 500.0f * s && !benchChipMode();
     auto menusRight = [&](bool presets, bool chip = false, bool bolt = false) { // where the menus must end
-        return right - searchW - 10.0f * s - (presets ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) -
+        return right - searchW - 10.0f * s - (saveShown ? saveW + 8.0f * s : 0.0f) - (presets ? 3.0f * wsW + 2.0f * s + 14.0f * s : 0.0f) -
                (chip && tierW > 0.0f ? tierW + 8.0f * s : 0.0f) - (bolt ? boltW + 6.0f * s : 0.0f) -
                (mayaLink ? linkW + 10.0f * s : 0.0f) - 12.0f * s;
     };
@@ -2564,6 +2608,11 @@ void App::drawStatusBar(const ShellGeometry& g) {
     if (tierChip) {
         right = tierX - 8.0f * s;
         barSpans_.push_back({tierX, tierX + tierW});
+    }
+    const float saveX = right - saveW;
+    if (saveShown) {
+        right = saveX - 10.0f * s;
+        barSpans_.push_back({saveX, saveX + saveW});
     }
 
     if (showVersion) {
@@ -2882,6 +2931,71 @@ void App::drawStatusBar(const ShellGeometry& g) {
         }
     }
 
+    if (saveShown) {
+        const float y = o.y + (h - buttonH) * 0.5f;
+        const bool dirty = doc_.dirty();
+        ImGuiStorage* store = ImGui::GetStateStorage();
+        const ImGuiID longId = ImGui::GetID("##save.longpress");
+        ImGui::SetCursorScreenPos(ImVec2(saveX, y));
+        const bool pressed = ImGui::InvisibleButton((saveWord + "##file.save_chip").c_str(), ImVec2(saveMainW, buttonH));
+        const bool mainHovered = ImGui::IsItemHovered();
+        const bool held = ImGui::IsItemActive();
+        const ImVec2 p = ImGui::GetItemRectMin();
+        bool openMenu = false;
+        const bool wasLong = store->GetBool(longId, false);
+        if (held && !wasLong && ImGui::GetIO().MouseDownDuration[0] >= 0.45f) { // a long press (finger or Pencil): the menu, not a save
+            store->SetBool(longId, true);
+            openMenu = true;
+        }
+        if (!held) store->SetBool(longId, false);
+        if (pressed && !wasLong) {
+            if (const Action* a = actions_.find("file.save"); a && a->run) {
+                actions_.touch(a->id);
+                a->run();
+            }
+        }
+        ui::HelpTextKey(*this, "Save", "file.save",
+                        "Saves the project. The orange dot means unsaved changes, the check means everything is saved. Long-press, or use the arrow beside it, for Save As.",
+                        "File");
+        ImGui::SetCursorScreenPos(ImVec2(saveX + saveMainW, y));
+        if (ImGui::InvisibleButton("##file.save_more", ImVec2(buttonH, buttonH))) openMenu = true;
+        const bool moreHovered = ImGui::IsItemHovered();
+        ui::HelpText("Save options", nullptr, "Save, Save As and a quick snapshot of the model.", "File");
+        const ImVec2 q(p.x + saveW, p.y + buttonH);
+        dl->AddRectFilled(p, q, theme::u32(dirty ? theme::accent : theme::frame, dirty ? 0.22f : 1.0f), 3.0f * s);
+        if (mainHovered || moreHovered || held) dl->AddRectFilled(p, q, theme::u32(theme::frameHover, 0.5f), 3.0f * s);
+        dl->AddRect(p, q, theme::u32(dirty ? theme::accent : theme::tileBorder), 3.0f * s, 0, std::max(1.0f, s));
+        dl->AddLine(ImVec2(p.x + saveMainW, p.y + 5.0f * s), ImVec2(p.x + saveMainW, q.y - 5.0f * s), theme::u32(theme::tileBorder));
+        const ImVec2 g0(p.x + 8.0f * s + 7.0f * s, p.y + buttonH * 0.5f); // the state glyph's centre
+        if (dirty) {
+            dl->AddCircleFilled(g0, 4.0f * s, theme::u32(theme::accent));
+        } else {
+            const float t = std::max(1.25f, 1.6f * s);
+            const ImVec2 pts[3] = {ImVec2(g0.x - 4.5f * s, g0.y), ImVec2(g0.x - 1.2f * s, g0.y + 3.5f * s), ImVec2(g0.x + 4.8f * s, g0.y - 3.8f * s)};
+            dl->AddPolyline(pts, 3, theme::u32(theme::textDim), 0, t);
+        }
+        const std::string& word = dirty ? saveWord : savedWord;
+        textAt(monoSmall, p.x + 8.0f * s + 14.0f * s + 6.0f * s, theme::textBright, word);
+        centredText(dl, nullptr, ImVec2(p.x + saveMainW, p.y), q, theme::u32(theme::textBright), ICON_LC_CHEVRON_DOWN);
+        ImGui::LogText("%s", dirty ? "Save (unsaved changes)" : "Saved"); // (UI tests read the bar)
+        if (openMenu) ImGui::OpenPopup("##save.menu");
+        ImGui::SetNextWindowPos(ImVec2(p.x, o.y + h));
+        if (ImGui::BeginPopup("##save.menu")) {
+            { // (the row style pops before the popup ends)
+                const ui::TouchRows rows(ui::kTouchRowPitch * s);
+                for (const char* id : {"file.save", "file.save_as", "file.quicksave"}) {
+                    const Action* a = actions_.find(id);
+                    if (!a || !a->run) continue;
+                    if (ImGui::Selectable((std::string(tr(a->label.c_str())) + "##save.menu." + id).c_str())) {
+                        actions_.touch(a->id);
+                        ImGui::CloseCurrentPopup();
+                        a->run();
+                    }
+                }
+            }
+            ImGui::EndPopup();
+        }
+    }
     if (tierChip) {
         ImGui::SetCursorScreenPos(ImVec2(tierX, o.y + (h - buttonH) * 0.5f));
         const bool clicked = ImGui::InvisibleButton((std::string(tr("Performance tier")) + "##perf.tier_chip").c_str(), ImVec2(tierW, buttonH));
@@ -3925,7 +4039,9 @@ void App::drawEdges() {
                 setEdgeOpen(id, true);
                 d.startOpen = true;
                 d.start = edgeSize(id) - across / s;
-                if (id == kEdgeTopShelf || id == kEdgeRightShelf) d.cancelled = true; // (one size: done)
+                // (done for every panel: it comes back at the size it had, as a tap brings it, however far the pull goes; a second pull from
+                // the open edge resizes it. A pull that kept widening it opened at 168 what a tap opened at 88: GitHub #278 follow-up, artist-qa 12-17)
+                d.cancelled = true;
             }
             if (d.dragging && !d.cancelled) edgeDragTo(id, d.start + across / s, release);
             else if (release && !d.dragging && !d.cancelled) setEdgeOpen(id, !e.open); // a tap
@@ -4232,7 +4348,13 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         shelfClipped_[shelf] = int(std::count_if(rects.begin(), rects.end(), [&](const ImRect& rc) { return rc.Max.y > r.y + r.h + 0.5f; }));
         const bool foldedBefore = rightShelfFolded_;
         const float fitBefore = shelfFit_[shelf];
-        if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
+        // While the shelf eases open or shut (animateShell squeezes its width toward nothing) its content is laid out in a column that is not
+        // the real one: the fit and the fold keep what they had and settle on the first frame at the final size (GitHub #278: the tiles and the
+        // picker came back smaller after a fold, and smaller again each time, the "grow back" waiting for a taller shelf that never came).
+        const bool settling = shellAnimating_;
+        if (settling) {
+            // (the next frame, until it has arrived)
+        } else if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
             const int folds = int(std::count_if(list.begin(), list.end(), [](const std::string& id) { return foldsIntoView(id); }));
             if (!rightShelfFolded_ && folds > 0 && needed > r.h + 0.5f) {
                 rightShelfFolded_ = true;
@@ -4244,7 +4366,9 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             }
         }
         float& fit = shelfFit_[shelf];
-        if (scalable > 0.0f) {
+        if (settling) {
+            // (kept)
+        } else if (scalable > 0.0f) {
             const float fixed = needed - scalable;
             const float want = std::clamp(fit * (r.h - 1.0f * s - fixed) / scalable, shelf == kShelfRight ? 0.5f : 0.6f, 1.0f); // (the right shelf: icons alone)
             // Shrinking follows the overflow; growing back waits for a clear margin and for a taller shelf than the one it last
@@ -4398,7 +4522,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
         // Never narrower than the longest readout they show ("Size 800 px  1355 m", "Intensity 100"): a label cut mid-word loses
         // its unit, and a width that follows the readout would make the row jump as the pointer moves over the mesh.
         const float avail = ImGui::GetContentRegionAvail().x - (item == "widget.draw_size" ? 4.0f * s : 0.0f) - topShelfTailW_;
-        const char* longest = item == "widget.draw_size" ? (topShelfTight_ ? "Size 800 px" : "Size 800 px  8888 mm") : "Intensity 100";
+        const char* longest = item == "widget.draw_size" ? (topShelfTight_ ? "Size 800 px" : "Size 800 px, 8888 mm") : "Intensity 100";
         const float least = std::max(topShelfTight_ ? 90.0f * s : 120.0f * s, ImGui::CalcTextSize(longest).x + 2.0f * 8.0f * s + 4.0f * s);
         ImGui::SetNextItemWidth(vertical ? 180.0f * s
                                          : topShelfInMore_ ? std::min(std::max(170.0f * s, least), ImGui::GetMainViewport()->Size.x - 32.0f * s)
@@ -4487,6 +4611,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     } else if (item.rfind("widget.tile.", 0) == 0) {
         const float w = fitW(std::floor((shell_.narrow ? 60.0f : 76.0f) * s * shelfFit_[shelf]));
         const ImVec2 size(w, w + (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 4.0f * s);
+        shelfTileW_[shelf] = w;
         centre(w);
         if (item == "widget.tile.brush") drawBrushTile("##tile.brush", size);
         else if (item == "widget.tile.stroke") drawStrokeTile("##tile.stroke", size);

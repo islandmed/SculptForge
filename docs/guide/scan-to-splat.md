@@ -24,7 +24,7 @@ game engine. Nothing is uploaded: everything runs on your own computer.
 |---|---|---|
 | [Brush](https://github.com/ArthurBrussee/brush) (Apache-2.0) | Trains the splat | SculptForge offers to download it the first time (about 45 MB on Linux and macOS, 160 MB on Windows) |
 | [COLMAP](https://colmap.github.io) (BSD) | Works out where each photo was taken | Windows: offered as a download (128 MB). Linux: your distribution's `colmap` package. macOS: `brew install colmap` |
-| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Not installed with Windows or macOS. Windows: run `winget install Gyan.FFmpeg` in a terminal. macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
+| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Not installed with Windows or macOS. Windows: run `winget install -e --id Gyan.FFmpeg` in PowerShell. macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
 
 Captures from the SculptForge phone link that carry the phone's own camera positions, and COLMAP or nerfstudio
 datasets, don't need COLMAP. Photo folders don't need ffmpeg. Neither does a video from the phone link: the phone

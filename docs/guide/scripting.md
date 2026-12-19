@@ -79,6 +79,33 @@ With an empty search, the palette lists what you used recently. See [The interfa
 > **Tip:** Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and point at a button to see the scripting parameters of the
 > command behind it.
 
+### A turntable video or GIF
+
+`turntable_video` turns the visible Parts once round and writes ONE file: an MP4 or a looping GIF by the name, or PNG frames. In
+`sculptforge-cli` it is drawn on the CPU like `save_image`, so it works with no display or GPU; an MP4 needs ffmpeg only where the system has no video encoder of its own (Linux), a GIF always (the
+app's **File > Export > Turntable video...** is the same thing with the viewport's look; see
+[Exporting](exporting.md#turntable-video-and-gif)).
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.gif seconds=4 size=480 background=transparent'
+```
+
+| Parameter | What it does |
+|---|---|
+| `path` (required) | The file to write: `.mp4` (H.264) or `.gif`. An existing file is replaced |
+| `seconds` | Length of one turn, 2 to 30 (default 6) |
+| `size` | Pixels on the long side: MP4 480 to 2160 (default 1080), GIF 240 to 960 (default 640) |
+| `fps` | MP4 30 (default) or 60; GIF 25 (default), 20 or 10. Constant: frames are exactly 360 / (seconds x fps) degrees apart |
+| `shape` | `wide` (16:9, default), `square` or `tall` (9:16) |
+| `background` | `dark` (default), `light` or `transparent` (GIF and PNG frames; an MP4 has none) |
+| `ease` | `true` eases in and out; the default is an even speed |
+| `frames_only` | `true` writes PNG frames to a folder named `<name>-frames` instead |
+| `yaw`, `elevation` | `sculptforge-cli`: where the turn starts (0 = the front) and the tilt, -89 to 89 (default 20). The app keeps the view's |
+
+Without ffmpeg the PNG frames are written, the message gives the command that makes the file from them, and
+`sculptforge-cli` exits with a non-zero status (the file asked for was not made). In the app the command runs in the background; add `wait=true` to wait.
+
 ## Commonly used commands
 
 `sculptforge-cli --list` (or `help` in the console) prints every command with all its parameters. These are
@@ -179,6 +206,30 @@ sculptforge-cli -c 'open path=bust.sfproj; paint_from_cavity color="#3a2a20" str
 
 > **Warning:** Without the quotes, `#3a2a20` would start a comment. In a shell, put the whole script in single
 > quotes so the double quotes reach SculptForge.
+
+### A picture of a model
+
+`save_image` writes a PNG of the visible Parts. It is drawn on the CPU, so it works on a server with no display or
+GPU. It is the picture the headless MCP server's `viewport_image` tool gives an AI agent: a clay-shaded,
+orthographic view with vertex colours (no materials or textures).
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; save_image path=bust.png'
+sculptforge-cli -c 'open path=rock.obj; save_image path=rock_side.png preset=right size=1024'
+```
+
+| Parameter | What it does |
+|---|---|
+| `path` (required) | The file to write, ending in `.png`. An existing file is replaced, like an export |
+| `size` | Width and height in pixels, 256 to 1536 (default 768) |
+| `preset` | `front`, `back`, `left`, `right`, `top`, `bottom` or `three_quarter` (the default) |
+| `yaw`, `elevation` | Camera angles in degrees, over the preset: yaw 0 is the front, 90 the model's right side; elevation -89 to 89 |
+| `frame` | What fills the picture: `all` (default), `active`, or a Part's name |
+| `zoom` | Magnification of the framed Parts (default 1) |
+
+Numbers outside their range are brought to the nearest limit. `save_image` is a `sculptforge-cli` command only.
+For the picture the app's viewport draws, use **Save Render** (**Render > Materials**) or `sculptforge --render`
+(below).
 
 ## The SculptForge app on the command line
 
@@ -467,7 +518,8 @@ machine. The headless server works on its own scene; to see the result, open the
 use live mode, above, to watch it work).
 
 - **viewport_image** gives the agent a picture of the scene (a clay-shaded view of the visible Parts, any angle) to
-  check each step by eye. Every tool call is one undo step, so the agent can take back what went wrong.
+  check each step by eye. Every tool call is one undo step, so the agent can take back what went wrong. From a
+  script, [`save_image`](#a-picture-of-a-model) writes the same picture to a file.
 - **Recipes**: the server offers ready-made prompts that walk an agent through a whole job. In Claude Desktop and
   other tools that show MCP prompts, pick one from the prompt menu: a creature head from a description, a stylised
   bust from a reference image, a game-ready asset (retopology, UVs, baked maps and LODs for Unreal or Godot),

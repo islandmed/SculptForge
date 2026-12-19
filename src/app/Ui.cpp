@@ -785,9 +785,12 @@ bool DismissButton(const char* label, ImVec2 size, bool small) {
     } else {
         const ImGuiStyle& st = ImGui::GetStyle();
         if (size.x <= 0.0f) size.x = ImGui::CalcTextSize(label, nullptr, true).x + 2.0f * st.FramePadding.x;
+        // (no height given: a text button's own, which on a dense phone is past 44 px; 44 alone cut the label in half)
+        if (size.y <= 0.0f) size.y = ImGui::GetFrameHeight();
         size.x = std::max(size.x, kMinTouchTarget);
         size.y = std::max(size.y, kMinTouchTarget);
         clicked = ImGui::Button(label, size);
+        if (ImGui::GetItemRectSize().y < ImGui::GetFrameHeight() - 0.5f) Demo::noteClippedLabel(label);
     }
     fileDismiss(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     return clicked;
@@ -805,8 +808,9 @@ void TitleCloseHit(bool* open) {
     ImGuiWindow* w = ImGui::GetCurrentWindow();
     if (!open || !w->HasCloseButton || (w->Flags & ImGuiWindowFlags_NoTitleBar)) return;
     // (where ImGui puts it: the title bar's top right, a font size square inset by the frame padding)
-    const float pad = ImGui::GetStyle().FramePadding.y, fs = ImGui::GetFontSize();
-    const ImVec2 c(w->Pos.x + w->Size.x - pad - fs * 0.5f, w->Pos.y + pad + fs * 0.5f);
+    const ImVec2 pad = ImGui::GetStyle().FramePadding; // (x and y differ on a touch layout: each on its own axis)
+    const float fs = ImGui::GetFontSize();
+    const ImVec2 c(w->Pos.x + w->Size.x - pad.x - fs * 0.5f, w->Pos.y + pad.y + fs * 0.5f);
     if (!g_touchLayout) {
         fileDismiss(ImVec2(c.x - fs * 0.25f, c.y - fs * 0.25f), ImVec2(c.x + fs * 0.25f, c.y + fs * 0.25f)); // (its hit area: the middle half)
         return;
@@ -893,21 +897,35 @@ void Segmented(App& app, std::initializer_list<const char*> actionIds, float wid
     ImGui::PopStyleVar();
 }
 
-// Why a symmetry toggle is greyed out: only Polygon mode does that (its operations and gizmo moves don't read symmetry yet).
-static std::string symmetryOffWhy(const Action& a) {
-    if (a.id.rfind("transform.symmetry_", 0) != 0 || !a.enabled || a.enabled()) return std::string();
-    return tr("Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)");
+static std::string g_flashAction;
+static double g_flashUntil = 0.0, g_flashStart = 0.0;
+
+void FlashAction(const std::string& actionId, double seconds) {
+    g_flashAction = actionId;
+    g_flashStart = ImGui::GetTime();
+    g_flashUntil = g_flashStart + seconds;
 }
 
 void HelpAction(App& app, const char* actionId) {
     const Action* a = app.actions().find(actionId);
     if (!a) return;
+    if (!g_flashAction.empty() && g_flashAction == a->id) { // Help search's Show me
+        const double now = ImGui::GetTime();
+        if (now >= g_flashUntil) {
+            g_flashAction.clear();
+        } else {
+            if (now - g_flashStart < 0.15) ImGui::SetScrollHereY(0.5f);
+            const float pulse = 0.55f + 0.45f * std::sin(float(now - g_flashStart) * 9.0f);
+            ImGui::GetForegroundDrawList()->AddRect(ImVec2(ImGui::GetItemRectMin().x - 2.0f, ImGui::GetItemRectMin().y - 2.0f),
+                                                     ImVec2(ImGui::GetItemRectMax().x + 2.0f, ImGui::GetItemRectMax().y + 2.0f),
+                                                     theme::u32(theme::accent, pulse), 3.0f, 0, 2.5f);
+            app.redrawIn(0.03);
+        }
+    }
     if (!g_inActionButton) pinLastItem(a->id, trAction(a->id, a->label));
-    const std::string why = symmetryOffWhy(*a);
     // The Eyedropper button has no key of its own: its tooltip shows the key that picks over the model (C).
     const std::string key = a->id == "color.eyedropper" ? app.actions().shortcutText("color.pick") : app.actions().shortcutText(a->id);
-    if (why.empty()) ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
-    else ShortcutTooltip(std::string(trAction(a->id, a->label)) + "\n" + why, std::string(), true);
+    ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;
@@ -919,7 +937,6 @@ void HelpAction(App& app, const char* actionId) {
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
     g_help.description = tr(a->description);
-    if (!why.empty()) g_help.description += " " + why;
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
         g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
                                                      "Ctrl to use it instead of the mask.");
@@ -1239,6 +1256,11 @@ void DelayedTooltip(const char* text) {
     const std::string shown = tr(text);
     ImGui::SetTooltip("%s", shown.c_str());
     noteTooltip(shown);
+}
+
+void TooltipReplace(const std::string& text) {
+    ImGui::SetTooltip("%s", text.c_str());
+    noteTooltip(text);
 }
 
 void ShortcutTooltip(const std::string& label, const std::string& chord, bool showUnbound) {

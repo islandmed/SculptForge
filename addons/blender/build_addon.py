@@ -64,6 +64,13 @@ def check(manifest, init):
     nums = re.search(r'"version": \(([^)]*)\)', init)
     if not nums or ".".join(x.strip() for x in nums.group(1).split(",")) != manifest_value(manifest, "version"):
         errors.append("bl_info version must match blender_manifest.toml")
+    app_header = os.path.join(HERE, "..", "..", "src", "io", "BlenderBridge.h")
+    if os.path.exists(app_header):  # (the zip alone, outside the repository, has no app to check against)
+        with open(app_header, "r", encoding="utf-8") as f:
+            m = re.search(r'kBlenderAddonVersion = "([^"]*)"', f.read())
+        if not m or m.group(1) != manifest_value(manifest, "version"):
+            errors.append("src/io/BlenderBridge.h kBlenderAddonVersion (%s) must match blender_manifest.toml (%s): the app "
+                          "tells members which add-on it comes with" % (m.group(1) if m else "missing", manifest_value(manifest, "version")))
     if re.search(r"^\s*import\s+sculptforge_bridge|^\s*from\s+sculptforge_bridge", init, re.M):
         errors.append("extensions must use relative imports")
     imported = set()

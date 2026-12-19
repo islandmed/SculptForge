@@ -395,13 +395,15 @@ A character made of many Parts (body, eyes, teeth, armour plates, belts) can be 
 Part:
 
 1. Click **Pose all Parts** under the Parts list. The visible Parts are merged into one light grey **Pose Mesh**
-   (300,000 triangles in all, shared by size, so small Parts such as eyes keep their shape) and hidden while you
+   (the budget is shared by size, so small Parts such as eyes keep their shape; the slider above
+   the button (**Pose Mesh: up to N triangles**) sets how detailed it is) and hidden while you
    pose. Each Part is one [face group](masking.md) on it, so Mask by Face group picks whole Parts. A Part with
    [subdivision levels](subdivision-levels.md) joins from a lower level, so even a heavy figure is ready in
    seconds.
 2. Pose it with the [Gizmo](gizmo.md) (W move, E scale, R rotate) and masks: mask the body, rotate an arm
    about the shoulder with a falloff for a soft joint. Symmetry poses both sides. The Pose Mesh is small, so every
-   drag is instant, and Ctrl+Z steps back through the pose.
+   drag is instant, and Ctrl+Z steps back through the pose. The Gizmo stays where you put it (Alt+drag an arrow
+   to place it on a joint) while you change the mask or sculpt, so you place it once per joint.
 3. Click **Apply Pose**. Every Part takes the same moves at full resolution, its sculpt layers, subdivision levels
    and micro level following; the Pose Mesh goes away. The whole pose is **one undo step** across every Part.
    **Cancel Pose** removes the Pose Mesh and changes nothing.
@@ -410,7 +412,7 @@ Only Gizmo moves carry over for now: a brush stroke on the Pose Mesh stops Apply
 while posing (by selecting it in the list) keeps your edit and is left out of the pose; the status line says which.
 
 A [linked copy](linked-duplicates.md) is left out too (shown, not posed): posing it would pose every copy; Make Unique
-first. Scripts: `figure_pose_begin triangles=300000`, `figure_pose_apply`, `figure_pose_cancel`, `figure_pose_info`.
+first. Scripts: `figure_pose_begin triangles=N`, `figure_pose_apply`, `figure_pose_cancel`, `figure_pose_info`.
 
 ## Pose with a skeleton
 

@@ -113,7 +113,7 @@ struct Settings {
     std::string blender;
     std::string blenderSha256;
     std::string backend = "hydra";
-    std::string look = "studio"; // studio | rim | outdoor
+    std::string look = "studio"; // studio | rim | outdoor | studio_clay
     int frames = 36;             // turntable frames (2-120)
 
     static Settings load(const std::string& path);
@@ -128,6 +128,10 @@ std::string defaultRendersDir(); // ~/Pictures/SculptForge Renders (the platform
 
 // Probes `helper --help` (a few seconds at most; killed after 20 s). Runs only the given, trusted helper.
 HelperInfo probe(const std::string& helper, const std::vector<std::string>& env);
+// The same, but only for the program the user confirmed: its full fingerprint (not size and time) must equal `expectedSha`
+// before anything runs; else nothing is started and the error says it changed. Every start of a helper goes through this or
+// through Settings::helperTrusted() first.
+HelperInfo probeTrusted(const std::string& helper, const std::string& expectedSha, const std::vector<std::string>& env);
 
 // --- A render ---
 

@@ -16,6 +16,7 @@
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
+#include "app/HelpSearch.h"
 #include "app/Config.h"
 #include "app/Console.h"
 #include "app/I18n.h"
@@ -25,6 +26,7 @@
 #include "app/PhoneSheet.h"
 #include "app/FirstLoad.h"
 #include "app/ShellGeometry.h"
+#include "app/ToolFamilies.h"
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
 #include "app/Thumbnails.h"
@@ -179,6 +181,7 @@ struct AppOptions {
     // --benchmark-script take.sfui: the take (a UI test script's input) played in real time with the benchmark HUD,
     // video and a per-frame CSV (BenchTake.cpp); benchmark is set too (isolated settings, --size 1920x1080).
     std::string benchmarkScript;
+    bool throwawayProfile = false; // settings live in a temporary folder (main.cpp isolateSettings): core/UpdateCheck.h
     std::string splashShotPath; // --splash-shot FILE: the start-up splash as a PNG at --size, no window (StartupSplash.h)
 };
 
@@ -805,6 +808,12 @@ private:
     store::GateLatch storeGate_;
     double storeDecideSince_ = 0.0;              // ImGui time of the last decision point (start, back in front)
     bool storeGateLocked_ = false;
+    // Restore purchases was pressed: what the screen says under the button until OK (PanelStoreMembership.cpp).
+    enum class RestoreAsk { None, Asking, Nothing, Failed };
+    RestoreAsk storeRestore_ = RestoreAsk::None;
+    uint32_t storeRestoreGen_ = 0;               // the store's answers before the press
+    double storeRestoreSince_ = 0.0;             // ImGui time of the press
+    bool storeRestoreScroll_ = false;            // the answer just came: bring it into view
     // Member sign-in (the Android builds for members: app/MemberSignin.h, core/MemberToken.h, PanelMemberSignin.cpp). The
     // token is checked again against this install before it counts (signinRestored_). Off in every other build.
     membertoken::State signinToken_;             // project.json
@@ -815,13 +824,23 @@ private:
     double signinNextPoll_ = 0.0;                // ImGui time of the next look at the report
     int64_t signinNextCheck_ = 0;                // signinClock() of the next request
     std::string signinMessage_;                  // the code box's last outcome ("" for none)
-    char signinCode_[72] = {};                   // the code box (cleared once sent; never saved, never shown again)
+    char signinCode_[256] = {};                  // the code box (cleared once sent; never saved, never shown again)
+    // The on-screen keyboard and the code box (PanelMemberSignin.cpp signinRoom): the screen holding the box keeps clear of
+    // the keyboard, and doesn't move while a press is down (tapping Sign in closes the keyboard: the button must stay put).
+    float signinKeyboardTop_ = 0.0f;             // the keyboard top the screen is laid out above (0: none)
+    int signinTypingFrame_ = -2;                 // the last frame the box had the keyboard
+    int signinScroll_ = 0;                       // frames left to scroll the box and its button into view
+    float signinBoxBottom_ = 0.0f;               // the Sign in button's bottom, window px (while the box has the keyboard)
+    bool signinBoxClipped_ = false;              // the box or its button is partly scrolled out of its window
+    std::string signinMessageSeen_;              // the last outcome brought into view (a new one may land below the fold)
     bool signinReplacing_ = false;               // "Replace code" opened the box again
     bool signinAwaiting_ = false;                // a code was just sent: the next answer is reported in the box
     int64_t signinClock() const;                 // memberClock() (+ the desktop stand-in's shift)
     bool signinMember() const;                   // a valid token now
     void tickMemberSignin();
     void drawMemberSignin(bool gate);            // the code box, or who is signed in
+    CanvasRect signinRoom(const CanvasRect& safe); // `safe` cut to what the keyboard leaves while the box is typed in
+    bool signinTyping() const;                   // the box had the keyboard this frame or the last
     bool membershipBuild() const;                // store billing or member sign-in (an Android build for members)
     bool membershipGateOn() const;               // members-only (the Play gate, or a sign-in-only build)
     void tickStoreMembership();
@@ -831,6 +850,8 @@ private:
     void drawStoreMembershipPrefs();             // Preferences > Membership
     void drawStoreTerms();                       // the subscription's terms, Manage subscription, Privacy Policy, Terms of Use
     void drawStorePlans(bool gate);              // the plan buttons, the trial line, Restore and the small print
+    void settleStoreRestore();                   // the store has answered a Restore: what to say
+    void drawStoreRestoreAnswer(float width);    // ...said under the button, with OK
     void storeForeground();                      // back in front: ask the store again (a decision point)
     bool storeMember() const;
     bool storeSculptLocked();                    // the gate is closed (also refuses a stroke that got through)
@@ -909,6 +930,7 @@ private:
     bool discordAgentRun() const;                // agent or offscreen run: never (discord::agentRun)
     void drawIntegrationsPrefs();                // Preferences > Integrations
     bool supportCardQueued_ = false;            // the first start's full card waits for the welcome and the tier card
+    bool firstCardOwed_ = false;                // the first start's full card was queued and not shown yet: the next start brings it (saved)
     // The launch appeal (Support.h kLaunchAppeal, PanelLaunchAppeal.cpp): once per launch for anyone who isn't a member.
     bool launchAppealOn() const;                // kLaunchAppeal (UI tests of the older cards run with it off)
     bool launchAppealOff_ = false;              // UI tests: `support_card` and `member_card` test the cards it replaces
@@ -1877,6 +1899,16 @@ private:
     // still_width, still_height, still_frame, still_frames; NaN for other names.
     double stillRenderTestValue(const std::string& name);
     std::shared_ptr<struct StillRenderUi> stillRender_;
+    // File > Export > Turntable video... and `turntable_video` (PanelTurntable.cpp, core/TurntablePlan.h): the model turned once
+    // round into an MP4, a looping GIF or PNG frames, each frame drawn offline at its exact angle. Free while closed.
+    void registerTurntableUi();
+    CommandResult startTurntable(const struct TurntableOptions& options, const std::string& path);
+    bool renderTurntableFrame(int frame, std::string& err);
+    bool turntableStep(double budgetSeconds); // a few frames (0: all); true while more remain
+    bool turntableBusy() const;
+    void drawTurntableUi();
+    double turntableTestValue(const std::string& name); // turntable_running, _window, _frame, _frames, _ok, _ms_per_frame, _bytes
+    std::shared_ptr<struct TurntableUi> turntable_;
     std::string lastExportFolder_; // where the last export went: the default folder for baked maps
     // Cached UV wireframe of the active Part for the UV view: segments in 0..1 UV space.
     std::vector<glm::vec2> uvLines_;
@@ -2193,6 +2225,7 @@ private:
     void setPolyMode(bool on);
     void syncPolyMode();                                   // leaves the mode when another brush was picked
     bool polyMouseDown(float x, float y, SDL_Keymod mod);  // true if it took the click (a box drag starts)
+    bool polyBackgroundOrbit(float x, float y, bool fromPen); // a press on empty space turned into an orbit (PanelPolygon.cpp)
     void polySelectMouseUp();                              // the box, or the click's element
     // The element of the picked kind under a window point, or false off the model.
     bool polyElementAt(float x, float y, uint32_t& index, RayHit* hit = nullptr);
@@ -2201,13 +2234,16 @@ private:
     void drawPolygonContents();                            // Tool > Polygon
     bool polyMode_ = false;
     bool polyWireBefore_ = false;                          // the wireframe toggle as it was before the mode turned it on
+    bool polyOrbitPending_ = false;                        // the press was on empty space: a click deselects, a drag orbits
     int polyPressClicks_ = 1;                              // the click count at the press (a double-click selects a loop / group)
     std::map<std::string, Args> polyOpValues_;             // per op: the panel's parameter values
     struct PolyOverlay {
         const void* topo = nullptr;
         uint64_t revision = 0, visibleKey = 0;
         PolyElement element = PolyElement::Faces;
-        std::vector<uint32_t> items;  // the selected elements of the picked kind (faces: one half per polygon)
+        std::vector<uint32_t> items;  // the selected elements of the picked kind (faces: one half per polygon), then their mirror partners
+        size_t mirrorFrom = 0;        // items[mirrorFrom..] are the mirrored (not selected) ones, drawn dimmer
+        uint64_t symKey = 0;          // the symmetry (and the mesh) the partners were found for
         std::vector<uint8_t> visible; // per item: facing the camera
         uint32_t hovered = ~0u;
         size_t drawnFront = 0, drawnHidden = 0; // the selected elements drawn last frame: facing the camera / on the far side (dim)
@@ -2444,6 +2480,7 @@ private:
     BridgeEdit tubeBridgeEdit_;      // a bridge strip's sliders while held (one undo step when let go)
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
+    float curveBrushSpacing_ = 0.0f; // ... dabs this many dab radii apart (below kCurveBrushSpacingMin: the brush's own)
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
     // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
@@ -2653,6 +2690,32 @@ private:
     void killDeck();        // the kill switch: Deck off, token changed, link closed
     std::string deckStateJson() const;
     bool showDeck_ = false;           // never saved: off at every app start
+
+    // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
+    void setPreview2027(bool on);
+    void drawExperimental2027();   // its switches in Preferences > Experimental
+    void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
+    void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
+    void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    void pickBrush2027(BrushType type);
+    struct Preview2027 {
+        int flyout = -1;                  // the family whose flyout is open, else -1
+        bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
+        bool closeOnRelease = false;      // the press was on the tile of the flyout that was already open
+        int hoverItem = -1;               // the flyout item under a held drag
+        std::array<BrushType, ui2027::kFamilyCount> last{}; // the brush each family last had
+        bool lastInit = false;
+        std::vector<CanvasRect> itemRects; // the open flyout's items, as last drawn (a held drag hit-tests them)
+        bool scrimDown = false;           // a press began on the scrim under an open flyout: it stays until the button is up
+        CanvasRect axisRect;              // the view-axis widget (the shelf keeps clear of it)
+        CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
+        int shelfColumns = 1;
+        std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
+        int dockRows = 1;
+        bool dockAutoFold = false;        // the first start's bar/hint leave the shelf no room: the dock shows as its pill until the user opens it
+        float dockOpenH = 0.0f;           // the open dock's height at its last open draw (the room check)
+        float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
+    } p27_;
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;
@@ -2733,6 +2796,12 @@ private:
     bool offerRestore_ = false;
     bool restoreQuietly_ = false; // the iPad: the autosave was written on the way to the background, restore it without asking
     void restoreAutosave();
+    // The Welcome back card's autosave (app/RecoveryFiles.h): unanswered until restored or declined, across quits too.
+    bool recoveryUnanswered_ = false;
+    std::string recoveryFile_; // the offered file ("": this start offered none)
+    std::string recoveryPath() const;
+    void findRecovery();       // initProject's crash check of the settings folder
+    std::string recoveryName_; // the scene came from a recovery copy, open as untitled: the name Save suggests
     // The "Welcome back" card after a crash (PanelRecovery.cpp): what was saved, Restore my work / Start fresh, the log, Details.
     struct RecoveryCard {
         std::string name;       // the project the autosave holds ("": untitled)
@@ -2921,7 +2990,8 @@ private:
     Uint64 clickClockNs() const; // the status bar names the new active Part and how it was chosen
     uint32_t renamingPart_ = 0; // Part id being renamed inline (0: none)
     uint32_t renamingFolder_ = 0; // Part folder id being renamed inline (0: none; #96)
-    uint32_t listedActivePart_ = 0; // the list scrolls to the active Part when it changes
+    uint32_t listedActivePart_ = 0; // the list scrolls (the least) to the active Part when it changes from outside the list
+    float partsScrollY_ = 0.0f;     // the Parts list's scroll, as drawn (--ui-test parts_scroll_y)
     // Part thumbnails (#43): rendered from each Part's GPU buffers while the Parts panel shows, one per frame
     // at most, a change once it has settled (PartThumbnails.h); GL textures by Part id.
     PartThumbnailSchedule partThumbSchedule_;
@@ -2986,6 +3056,7 @@ private:
     // Primitive settings (core/PrimitiveKit.h): the sliders edit this copy of the active primitive's spec, taken again
     // whenever the Part or its settings change (the key), and applied with part_primitive when a slider is let go.
     PrimitiveSpec primEdit_;
+    int poseTriangles_ = 300000; // Pose all Parts: the Pose Mesh's triangle count (PanelParts.cpp)
     uint64_t primEditKey_ = ~uint64_t(0);
     void drawPrimitiveSection();
     // Array (core/PartArray.h): the sliders edit this copy of the active Part's array. While one is held the Part shows
@@ -3108,6 +3179,27 @@ private:
     void benchListPopup(ImVec2 at);                         // the chip's list of Benches, in the current window
     void benchMenuPopup(const std::string& open);           // a Bench's menu (rename, duplicate, reset, share), in the current window
     void drawBenchHint();                                   // one line under the tabs until the first switch (hint "benches")
+    // The first-moves hint (Config.cpp): how to turn, zoom and move the view and undo, in the words of the input in use (mouse by key
+    // style, fingers), along the bottom of the 3D view until the person has turned AND zoomed once; then it hides itself for good.
+    void drawFirstMovesHint();
+    int navLearned_ = 0; // bit 0: the view was turned by hand, bit 1: zoomed by hand (the first-moves hint is done when both)
+    // The calm first start (PanelStartBar.cpp): a new install opens straight on the lit scene with the brush ready; no welcome, no
+    // card in front of it. One small bar asks once whether the person is new to sculpting or has sculpted before; the machine note and
+    // the membership card wait until the first moves are learned (startSettling). Never in tests, demos or benchmarks unless a
+    // test says `env SF_FIRST_MOVES 1`.
+    bool calmFirstStart_ = false;  // this run is a new install's first (initProject)
+    bool startKeysOffer_ = false;  // the bar's second step: "I've sculpted before" asked, the keys to offer are on screen
+    bool startBarShown_ = false;   // the bar drew this frame (Esc answers it)
+    bool calmStartAllowed() const; // a real first start, or a test that asked for it
+    bool calmStart() const;        // this run is a new install's first start (calmFirstStart_, or a test that asked)
+    bool calmSceneDone_ = false;   // the lit scene and the Clay brush were applied
+    double startBarShownAt_ = -1.0; // when the bar first drew (it folds itself away, as New, after a long while unanswered)
+    bool startBarWanted() const;   // the question or the keys offer is due and nothing in the way
+    bool startSettling() const;    // the first session is still being set up: the bar or the first-moves hint is up
+    void drawStartBar();
+    void answerStartBar(int experience);              // 0 New (also Esc, the close, a long wait), 1 experienced: offers the keys
+    bool startBarEvent(const SDL_Event& e);           // Esc answers the bar as New (the key still does its own job)
+    void applyCalmScene();                             // the lit starting scene: three soft lights, the Clay brush (a new install only)
     bool benchSectionHidden(const char* id) const;          // a Tool section the active Bench leaves out of the trays
     bool drawingTray_ = false;                              // drawTray is drawing palette bodies (the Bench's section filter applies)
     mutable int benchHidden_ = 0;                           // Tool sections the filter left out while drawing the tray
@@ -3569,6 +3661,7 @@ private:
     std::map<std::string, double> shelfBrushTried_; // shelf slots whose brush is missing: when its file was last looked for
     float bottomTileW_ = 58.0f; // bottom shelf tiles shrink (down to 44 px) before the shelf scrolls
     float shelfFit_[4] = {1.0f, 1.0f, 1.0f, 1.0f}; // a side shelf's tiles and colour picker shrink (to 0.6) before it scrolls
+    float shelfTileW_[4] = {0, 0, 0, 0};           // a side shelf's brush tile width as last drawn, px (UI tests: fold and open must give the same size)
     int shelfClipped_[4] = {0, 0, 0, 0};           // items past a side shelf's visible bottom last frame (UI tests)
     // The top shelf when its row doesn't fit (#105: 1280 logical px at Windows' 200 %): the sliders leave room for the
     // items after them (topShelfTailW_, measured last frame), then the icon buttons drop their labels.
@@ -3632,6 +3725,22 @@ private:
     void registerViewUiCommands();
     void drawLightControls();
     void drawAddedLightControls(); // Material > Light > Lights (PanelView.cpp)
+    // Lighting presets (PanelLighting.cpp): the whole lit look as one value (core/LightingPreset.h). currentLighting() is what
+    // the Eevee render options' "Use viewport lighting" reads; applyLighting() sets it all (no history, no console line).
+    LightingPreset currentLighting() const;
+    std::string applyLighting(const LightingPreset& p); // what could not be applied (a missing environment...), or ""
+    void registerLightingCommands();
+    void drawLightingPresetControls();
+    void exportLightingDialog(); // (Config.cpp: the file comes back through queueUiFile)
+    void importLightingDialog();
+    const LightingPreset* findLightingPreset(const std::string& name) const; // the member's own first, then ours
+    std::vector<std::string> lightingPresetNames() const;
+    std::optional<LightingPreset> lightingBefore_;   // the look before the last preset: Reset goes back to it
+    std::optional<LightingPreset> lightingPreview_;  // while the list is open: the look to give back if it closes unpicked
+    std::string lightingPreviewName_;
+    int lightingPreviewSeen_ = 0;                    // the last frame the open list drew (ImGui frame count)
+    char lightingNameBuf_[64] = "";
+    int lightingPopup_ = 0;                          // 1 Save as, 2 Rename, 3 Delete (the popup asks)
     void drawSaveRenderControls();
     LibraryRoots library_;
     FolderScanner libraryScanner_;
@@ -3640,6 +3749,7 @@ private:
     // ---- Help/Console/Config (C): actions, help, command palette, console, config ----
 public:
     UiPrefs& uiPrefs() { return uiPrefs_; }
+    void setStartExperience(int experience, bool offerKeys); // the first start's question, and Preferences > Interface > Starting point (PanelStartBar.cpp)
     // Preferences > Interface > Units (core/Units.h): the unit sizes show in.
     const LengthUnit& lengthUnit() const;
     void drawExportSizeLine(); // File > Import / Export: the size exports write (Palettes.cpp)
@@ -3726,6 +3836,8 @@ private:
     friend class Console;
     friend class PythonScripting;
     friend class CommandPalette;
+    friend class HelpSearch;
+    friend class BundledProvider;
     friend void config::drawHotkeysSection(App&);
     friend void config::drawNavigationSection(App&);
     friend void config::drawShortcutCell(App&, const Action&, float, const char*);
@@ -3761,6 +3873,7 @@ private:
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
+    CanvasRect axisGizmoRect() const;                   // the disc and the name under it (the 2027 shelf keeps clear)
     bool axisGizmoMouseDown(float x, float y);          // a click on an end: that side view (#43); on the disc: orbit
     float axisGizmoUnit() const;                        // UI scale times Draw > Camera > Gizmo size
     float axisGizmoLabelHeight() const;                 // the room under the disc for the view's name
@@ -3877,6 +3990,11 @@ private:
     UiPrefs uiPrefs_;
     Console console_;
     CommandPalette palette_;
+    // Search help (HelpSearch.cpp): the box in the QuickMenu and the Help menu. Show me opens the palette and leaves the
+    // section's name here for subpalette() to open, scroll to and flash.
+    HelpSearch helpSearch_;
+    std::string showMeSection_;
+    void registerHelpSearchCommand();
     cmd::Catalog commandCatalog_;     // rebuilt when the actions, the language or the brushes change
     std::string commandCatalogKey_;
     cmd::CommandHistory commandHistory_;
@@ -3911,7 +4029,10 @@ private:
     std::string layoutSavedKey_;      // layoutKey() as ui.json's layout last has it (the autosave writes when it changes)
     bool prefsKeyKnown_ = false, actionsReady_ = false;
     bool uiConfigBackedUp_ = false; // ui.json copied to ui.prev.json before this session's first write
-    double prefsCheckedAt_ = 0.0, prefsSaveAt_ = 0.0; // the last look; when a pending change is written (0: none)
+    // The last look (-1: none yet, so the first look is never held back by the 0.25 s between looks: an app younger than that, or a
+    // script that runs its first steps at once, would take its first change for what the start read: 12-17, symmetry line not saved);
+    // when a pending change is written (0: none)
+    double prefsCheckedAt_ = -1.0, prefsSaveAt_ = 0.0;
     bool layoutHintShown_ = false;
     int layoutCheckFrame_ = 0;
     bool uiConfigDeterministic_ = false; // UI tests, renders, recordings: standard layout, nothing read
@@ -3994,6 +4115,8 @@ private:
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
     glm::mat3 gizmoFrame() const;
     float gizmoWorldSize() const; // world length of an axis arrow (constant on screen)
+    float gizmoRadius() const;    // an arrow's length / the rings' radius on screen at UI scale 1 (105 px x Gizmo handle size)
+    void drawGizmoLook(const char* idSuffix); // Handle size, Line weight, Opacity, Fade while dragging, Reset (Draw > Camera and the Gizmo panel)
     bool gizmoProject(const glm::vec3& p, ImVec2& out) const; // false behind the camera
     bool partProject(const glm::vec3& p, ImVec2& out) const;  // a point of the active Part's mesh
     GizmoHandle gizmoHandleAt(float x, float y) const;
@@ -4012,6 +4135,7 @@ private:
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)
+        std::string mirrorNote;     // Polygon mode, symmetry on: "2 mirror partners not found: " leads the status after a drag
         glm::mat3 selFrame{1.0f};  // ... that frame in the scene (updateGizmoPivot), identity when not in use
         bool selFrameOn = false;
         bool useMask = true, all = false, folder = false; // folder: the active Part's folder moves together (#96)
@@ -4020,7 +4144,9 @@ private:
         float falloff = 0.0f;       // fraction of the size (core/MeshTransform.h)
         bool snapNext = false;      // "Pivot to Surface": the next click on the model places the pivot
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
+        uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
+        float alphaNow = 1.0f;      // the opacity the handles were drawn with last frame (Opacity x the drag fade; UI tests)
         int edgeOnHint = -1;        // All: the axis whose faded ring the pointer rests on (its status hint is shown once)
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;
@@ -4099,6 +4225,29 @@ private:
     char savedViewName_[48] = "";
     void saveView(const std::string& name = {}); // a free name ("View 3") when empty; the same name replaces
     void restoreView(int index);
+    void renameView(int index, const std::string& name);
+    void updateView(int index); // the saved view takes the current camera
+    void deleteView(int index);
+    void recallViewSlot(int slot); // keys 1-9: the Nth saved view, where those keys are free (applyInputStyle)
+    void lookThreeQuarterView();
+    void applyViewSlotKeys(); // keys 1-9 for the saved views, where the style leaves them free
+    void setEmulateNumpad(bool on);
+    void drawLensControls(); // Palettes.cpp: the lens in mm, shared by Draw > Camera and View
+    // Silhouette view (PanelSilhouette.cpp): a floating window, nothing rendered while it is closed.
+    bool showSilhouette_ = false;
+    int silhouetteSource_ = -1; // -1: the main view; else a saved view
+    bool silhouetteFlip_ = false, silhouetteInvert_ = false;
+    unsigned silhouetteTex_ = 0;
+    int silhouetteW_ = 0, silhouetteH_ = 0;       // the picture's size
+    int silhouetteWantW_ = 256, silhouetteWantH_ = 256; // what the window has room for (drawSilhouette)
+    uint64_t silhouetteKey_ = 0;
+    double silhouetteAt_ = 0.0;
+    int silhouetteRenders_ = 0; // (tests: how often it rendered)
+    float silhouetteCoverage_ = 0.0f; // the share of the picture the outline covers (tests)
+    Camera silhouetteView() const;
+    void updateSilhouette();
+    void drawSilhouette();
+    void clearSilhouette();
     void drawViewsSection(); // Palettes.cpp, in View
     void viewOrbitStep(float yawDegrees, float pitchDegrees);
     void keyNavStep(const std::string& id);   // notes a press of a pan or zoom key
@@ -4166,13 +4315,17 @@ private:
     bool hintShown(const char* id) const;
     // `actionLabel` adds a button before Don't show again: it runs `action`.
     void drawViewportHint(const char* id, const char* text, ImU32 colour, float top, const char* actionLabel = nullptr,
-                          const std::function<void()>& action = {});
+                          const std::function<void()>& action = {}, bool anchorBottom = false); // (anchorBottom: `top` is the line's bottom edge, a wrapped hint grows upward)
     // Symmetry is on and the active Part sits off its mirror plane (a Part appended beside the model): a note with a
     // Centre on origin button, a few seconds, once per Part (PanelParts.cpp).
     void drawSymmetryOriginHint();
     std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
     std::array<uint64_t, 3> symmetryBoundsKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryOffPlane_
     bool symmetryOffPlane_ = false;
+    void drawSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): the mirror planes on the active Part
+    std::array<uint64_t, 3> symmetryLineKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryLineBox_
+    AABB symmetryLineBox_;
+    int symmetryLinesDrawn_ = 0; // planes drawn last frame (--ui-test symmetry_lines_drawn)
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
@@ -4228,6 +4381,7 @@ private:
     bool strokeAltSmooth_ = false;
     float rgbIntensity_ = 1.0f;   // paint strength (Colour intensity, 100 by default)
     uint8_t paintBlend_ = 0;      // the brush's Blend mode (core/PaintLayer.h: a BlendMode, or kBrushBlendErase); kept per brush
+    bool frontHeldToasted_ = false; // this Move stroke already said Front faces only is holding part of the surface (press or a long pull)
     std::bitset<64> frontHeldHinted_; // brushes that told this session that Front faces only is holding their grab still (press)
     float focalShift_ = 0.0f;     // -1..1 (Falloff -100..100)
     // Per-brush settings (#78, BrushSettingsUi.cpp, core/BrushSettings.h): each frame, a brush switch stores the
@@ -4892,9 +5046,17 @@ private:
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)
     void registerTimelineUiActions(); // view.timeline, timeline.timelapse, help.benchmark
     void startTimelapse(const std::string& path, int width, int height, float seconds, int fps);
+    void drawFfmpegNeeded(); // "The timelapse needs ffmpeg": the steps, Copy command, Pick ffmpeg, Check again (PanelTimeline.cpp)
+    // The same dialog for the turntable (`what`: "turntable GIF" ...): `then` runs once ffmpeg is found; Save PNG frames
+    // instead and (where the system encodes MP4) Make an MP4 instead are the ways on without it.
+    void openFfmpegNeeded(const std::string& what, std::function<void()> then, std::function<void()> framesInstead,
+                          std::function<void()> mp4Instead);
+    bool turntableFfmpegDialog() const; // the dialog is the turntable's (drawn by drawTurntableUi)
+    bool turntableFfmpegMp4Offered() const; // ... with Make an MP4 instead (a GIF where the system makes MP4s)
     Camera timelapseCamera(Timeline* t, float aspect); // the turntable's camera, fitted to the history's bounds, not the live view
     bool timelapseStep(double budgetSeconds); // renders frames for up to the budget; false when finished
     bool timelapseBusy() const; // a timelapse is rendering (a few frames each app frame)
+    bool timelapseFfmpegDialogOpen() const; // "The timelapse needs ffmpeg" was drawn on the last frame (UI tests)
     int runTimelapseCli();                    // sculptforge FILE --timelapse out.mp4
     bool renderTimelapseFrame(const Camera& cam, int width, int height, std::vector<uint8_t>& rgba, std::string& err);
     void startProofMode();                    // Help > Benchmark, sculptforge --benchmark

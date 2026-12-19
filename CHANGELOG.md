@@ -6,6 +6,271 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Eevee lighting options** (File > Render with... > Eevee > Lighting options): Exposure and View transform
+  (Standard, Filmic, AgX); a World (Flat colour, Sky, Sunset, Overcast or Softboxes, built into the render so no image
+  files are read) with colour or tint, strength and environment rotation; and up to 8 lights (Area, Sun or Point
+  light) with on/off, angle, height, distance, power, size and colour, plus All lights and Turn all lights trims and
+  Reset to look. Studio, Rim and Outdoor are starting points that fill these values. The values are saved in the
+  project and the same keys (`exposure`, `view_transform`, `world`, `world_strength`, `world_colour`, `hdri_rotation`,
+  `light_strength`, `light_angle`, `lights`) work in `render_bridge` from the app, sculptforge-cli and the AI
+  assistant. The viewport's PBR and Lit Sphere settings are not read by this render. Asked for by a member.
+- **Use viewport lighting** (File > Render with... > Eevee > Lighting options): copies the viewport's lighting into
+  the Eevee options in one click. In PBR the viewport's environment comes along as a new World type, **HDRI** (its
+  light, smoothed: no sharp reflections; any of the viewport's environments, `hdri=` in `render_bridge`), with its
+  soft box as a real key light that casts the shadow; a Lit Sphere view becomes a soft key light and a flat world that
+  match its image. ACES becomes Filmic, 0.7 EV brighter to match; shadow strength and softness, ambient occlusion and
+  roughness are not read. Each Eevee light has a **Shadows** switch now (`shadow` in the `lights` list of
+  `render_bridge`). **Studio clay**, a fourth Eevee Look (`look=studio_clay`), suggested by fxrtst on Discord: the
+  viewport's Studio clay light (the Photo Studio environment's soft box as a soft key, a blue rim and a pale fill),
+  with a Filmic view transform.
+- **Gizmo outer ring** (All mode): the four even-scale tabs are now one thin ring all the way round the view ring.
+  Drag it away from the pivot to grow, toward it to shrink (100% where you grab it); Shift snaps to 10%, one undo
+  step, and it labels itself **Scale all** while it is lit.
+- **Gizmo look** (Draw > Camera > Transform gizmo, and Look in the Gizmo panel): Handle size (70-160%), Line weight
+  (50-200%), Opacity (30-100%), Fade while dragging (on, half) with its own level, and Reset gizmo look. They show
+  live and are saved with the preferences.
+- **Search help** at the top of the right-click QuickMenu and of **Help**
+  (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>): plain words ("undo", "smaller brush", "make a hole", "export for 3D
+  print", "lost my model") find menu items and commands, brushes and tools, their keys in the active key style, and
+  the guide's sections. Up to eight answers, each with where it lives, its key, **Show me** (opens the panel and
+  flashes the control), **Do it** (harmless one-step commands only) and **Open guide**. Works offline, in all ten
+  languages (it also matches the English names); the console command `help_search query=...` returns the same rows as
+  text.
+- **Lighting presets** (Material > Viewport Shading): the viewport's whole lit look as one value (shading, environment
+  and its rotation, exposure, tone map, roughness / metallic / cavity, shadows, ambient occlusion, the Lit Sphere and
+  every added light). A list of looks with **Save as...**, **Rename**, **Delete** and **Reset to the look before**;
+  moving over the list (or arrowing through it) shows each look before it is picked. **Studio clay** is built in: a
+  soft, plasticine clay look under a soft key, a strong blue rim and a faint cool fill. Your own presets are kept in
+  the preferences and exported / imported as a small JSON file (**Export yours...**, **Import presets...**). The new
+  `lighting_preset` command does all of it for scripts and the assistant, with the same keys the project now writes as
+  `render.lighting`. Studio clay lighting look, from fxrtst's shared setup on Discord.
+- **Turntable video and GIF** (File > Export): the model turned once round, 360 degrees, into ONE file to post. MP4
+  (H.264, 30 or 60 fps, 480 to 2160 px) or a GIF (25, 20 or 10 fps, up to 960 px, one palette so colours don't
+  shimmer, repeats forever), 2 to 30 seconds, Wide, Square or Tall, a Dark, Light or (GIF and PNG frames) Transparent
+  background, an even speed or ease in/out, from your view's tilt with the whole model framed. Every frame is drawn
+  offline at an exact 360 / N degree step with the full mesh, and the last is one step short of the first, so it plays
+  and loops without stutter. Shows the time so far with Stop, and says the file's size when done (it suggests a
+  smaller size past 20 MB). An MP4 needs nothing installed on Windows, macOS and iPad (the system's own encoder); a
+  GIF, and an MP4 on Linux, use ffmpeg, with the timelapse's steps to get it, or PNG frames now with the one command
+  that makes the video.
+- `turntable_video path=out.mp4|out.gif seconds= size= fps= shape= background= ease= frames_only=` for scripts and the
+  AI assistant (`wait=true` waits in the app); `sculptforge-cli` draws it on the CPU with no window or GPU. The
+  guide's Export chapter shows how to loop a GIF on social sites.
+- **2027 preview** (Edit > Preferences > Experimental, off by default; the Classic look and layout are untouched and
+  come back exactly when it is switched off). It brings the Ember look (graphite glass with ember for what is active,
+  and a light variant), a **Tool Shelf** over the 3D view (Build, Carve, Smooth, Move, Inflate, Trim and Detail
+  families with flyouts of the existing brushes, plus Mask and Library; click, or press and drag onto a brush) and a
+  **Stroke Dock** (Raise / Lower, Size, Intensity, Falloff with a draggable curve, Detail with dynamic topology,
+  symmetry). Each panel folds to a labeled pill that brings it back, and Clean view hides both. On a new install the
+  Stroke Dock sits above the first-start question and the how-to line (on a short view it waits as its pill). The
+  `ui_2027` command sets it for scripts.
+- **Open links** in What's New (Help > What's New > Full release notes): a line about a control can end with a small
+  link that names it (**Open Silhouette view**) that opens the panel holding the control and outlines it, the same as
+  **Show me** in Search help. A control that no longer exists leaves the line as plain text. Notes name the control
+  with a new `open:` key (changes/README.md).
+
+### Changed
+- **Export timelapse** makes its MP4 with the system's own H.264 encoder on Windows 10/11 (Media Foundation; the
+  graphics card's encoder when it has one) and macOS (AVFoundation): no ffmpeg to install. Linux, and a Windows "N"
+  edition without the Media Feature Pack, use ffmpeg as before; `SF_VIDEO_ENCODER=ffmpeg` chooses ffmpeg everywhere.
+- **Polygon mode symmetry, first slice**: the X, Y, Z and Local toggles now work in Polygon mode. Follow symmetry:
+  Extrude, Inset, Bevel, Delete and Flip (also under Radial), and gizmo moves, turns and scales of the selection (X,
+  Y, Z and Local only: a gizmo move says it does not follow Radial yet). Do not follow it yet: Edge loop, Span,
+  Dissolve, Merge and Collapse are applied to the selection only, not its mirror image, and the status line starts
+  with "Not mirrored (selection only)". On a mesh that isn't symmetric the elements without a mirror partner are
+  counted in the status line. Requested by abhitar on Discord.
+- **Polygon mode view**: a drag that starts on empty space orbits the view, as it does in sculpt mode (mouse, pen and
+  fingers; Alt still pans, the right or middle button and Space navigate as before). A click on empty space still
+  deselects, and a drag that starts on the model still selects. To box-select from empty space hold Shift (add) or
+  Ctrl (remove), turn on Lock camera (Shift+L), or tick **Tool > Polygon > Box select from empty space** (remembered).
+  Requested by abhitar on Discord.
+
+### Fixed
+- Export timelapse when ffmpeg isn't installed: instead of an error telling you to set SCULPTFORGE_FFMPEG, a dialog
+  gives the steps for Windows, macOS or Linux (PowerShell's winget command, now `winget install -e --id Gyan.FFmpeg`,
+  which no longer stops at "multiple packages found"), a **Copy command** button, **Pick ffmpeg** to choose an ffmpeg
+  you already have (such as ffmpeg.exe in an unzipped download; SculptForge checks it is ffmpeg and remembers it, also
+  for scan to splat videos) and **Check again**, which goes on with the export you chose. No restart needed.
+
+## [0.16.16] - 2026-12-18
+
+### Added
+- **First-moves hint**: a new install shows one line along the bottom of the 3D view, "Sculpt: drag on the model.
+  Turn: right-drag. Zoom: wheel. Move: Alt+drag. Undo: Ctrl+Z.", in the words of the input in use (Blender and Maya
+  keys, fingers). It waits for the welcome and the first-run notes, hides while a stroke is in hand, and goes away for
+  good once you have turned and zoomed the view by hand. Edit > Preferences > Hints lists it ("How to turn, zoom and
+  undo") and brings it back. In all 10 languages. The welcome now offers **Start from a head** and **More starter
+  meshes** right under the lesson and the quick tour, above the look and the keys, so it no longer sits below the fold
+  on an iPad.
+- **Calm first start**: a new install no longer opens the welcome. It opens on the scene with the brush ready; the
+  machine note and the other first-start cards wait until the first moves (turn, zoom) are learned (or ten minutes of
+  use); a card not yet shown at quit comes at the next start. One non-blocking bar, once, asks "Where are you starting
+  from?": **New to sculpting** (also Esc, the close, or no answer for two minutes) keeps the how-to line and its **New
+  here? Your first sculpt (10 min)** button; **I've sculpted before** hides the line and offers **Classic sculpting
+  keys**, **Blender keys** or keep the current keys (never switched silently). The answer is kept in ui.json and
+  changes in Edit > Preferences > Interface > Starting point. The welcome is now **Help > Getting started**. A new
+  install also starts with three soft lights (key, fill, rim) and the Clay brush, which lays a readable ridge where
+  Standard raised a faint one; an existing install keeps its look and brush. In all 10 languages.
+- **Save chip** in the top bar on iPad and other touch layouts: a labelled **Save** button with the state (an orange
+  dot: unsaved changes; a check, "Saved": everything saved), and an arrow (or a long press) for **Save As...** and
+  **Save Snapshot**. Before, Save was only in the File menu, two taps down. It keeps its place in a narrow top bar, in
+  landscape and portrait: the version, the tier chip, Turbo and the layout numbers give way first, then the last menus
+  go behind >>. Ctrl+S and the File menu are unchanged.
+- The Blender add-on (1.3.1) and SculptForge tell each other their versions: when the add-on is older than the one
+  SculptForge comes with, **File > Blender**, Send to Blender and Receive from Blender say so in plain words, and so
+  do the add-on's panel, its preferences (which now show the add-on and Blender versions) and its messages, with how
+  to install the new `sculptforge_bridge.zip`. A send that places Parts by their transform (moved Parts, Linked
+  Duplicates) is refused by an add-on before 1.3.0 with "update the add-on" instead of stacking the objects at the
+  origin. Beta builds carry the add-on under its own version (1.3.1), plus `sculptforge_bridge.zip`.
+- **Show symmetry line** (View menu, and under the symmetry buttons in Sculpt > Symmetry & Gizmo; `symmetry_line
+  on=true|false` in the command language): a thin line in the axis's colour where each Symmetry plane (X, Y, Z; with
+  Local, the Part's own) cuts the active Part, so you see where strokes mirror (a plane seen from the side is a line,
+  from a corner a square). Off by default, saved in the preferences. Requested by the_grass_trainer on Discord. <!--
+  queue: 1583005119950098513 -->
+
+### Fixed
+- Opening one of SculptForge's recovery copies (**Autosave**, **Autosave (previous session)**, an AI-replaced scene)
+  now gives untitled work: **Save** asks for a name, so what you save is no longer replaced by a later autosave.
+- **Send to Blender** (and the Maya, 3ds Max and Bridge sends) lost the transform of moved Parts: the Linked
+  Duplicates of a Part all arrived at the origin, on top of the first. Blender now gets each Part where it is: Linked
+  Duplicates are one shared mesh (Blender's linked duplicates, "Cube link 1" and so on keep their names), each with
+  its own location, rotation and scale; a moved Part comes with its matrix. Sending back keeps the Parts' transforms.
+- **Eevee Studio render washed out**: the Studio look lit a Part with far too much light and a bright world, so a
+  mid-grey surface came out near white, shadows were filled in and different sculpts all looked alike. Studio, Rim and
+  Outdoor now use a calibrated exposure (a mid-grey Part renders mid-grey, with readable shadows and no orange cast
+  beyond the Part's own paint). Reported by a member.
+- The timeline strip was a clock and "0/0" with no word; it now reads **History** (and its folded tab too). The brush
+  **Size** readout reads "Size 60 px, 36.2 mm", and hovering it explains that the mm is the brush radius on the model
+  under the cursor, in the model's own units; it says so even where the shelf is too narrow to print the mm.
+- **Welcome back** after a crash: closing SculptForge without answering the card no longer drops your recovered work.
+  The next start offers it again, and no later autosave writes over it until you choose **Restore my work** or **Start
+  fresh**. What's New after an update no longer takes the card's place.
+- Dark specks and lines over a model while orbiting, gone at rest (seen after a Quad Remesh): a model's thin parts
+  kept their full detail in the lighter view used while the view moves, and the seams between them and the lighter
+  parts around them opened into small cracks. The lighter view now never mixes the two: where a thin part is in view,
+  the model draws in full detail (or its motion view) while it moves (reported by rand_gogh on Discord).
+- **Remesh unhid the Part**: Remesh after each stroke (and Quick Remesh, the Voxel Remesh button and Quad Remesh)
+  rebuilt the surface with every face shown again, so a Hide Outside came undone after the first stroke. Hidden faces
+  now carry across every remesh (each new face is hidden when the old surface nearest it was; face groups still follow
+  Keep Face Groups). Voxel Remesh and Quad Remesh no longer ask to unhide first (@cheteron, part of #244).
+- **Smooth** with Dynamic topology off on a very dense model could turn the walls of a narrow groove or slot (made by
+  Crease, finer than Smooth's reach) over each other, leaving a jagged knot or a zigzag along its floor and rough slot
+  edges, anywhere on the model and not only on the mirror line. Smooth now keeps such a groove's walls from crossing
+  and never turns a triangle over (reported by cheteron on GitHub).
+- **Smooth** left a deep, narrow fold (a skin crease, a slot) as it was on a very dense model when the fold lay in a
+  band of much finer triangles, while the same fold on a smaller piece of the model smoothed. The fold now comes down
+  over a few strokes. On a very deep fold a hairline or a few specks can remain along the old line; another stroke
+  softens the hairline.
+- **Smooth** was twice as strong along the mirror line (Symmetry on) as on the rest of the model, because the mirrored
+  copy of a dab on the line smoothed the same surface a second time; strokes there now smooth exactly as they do with
+  Symmetry off, also with Connected only ticked (reported by chet9999 on Discord).
+- **Smooth keeps volume** on a dense model could make the bottom of a narrow V-shaped groove (where two tubes meet, a
+  skin fold) sharper than it was, most of all along the mirror line; the groove now softens as it does with the plain
+  Smooth (reported by chet9999 on Discord).
+- **Smooth** with Dynamic topology off did nothing on a very dense model whose surface is faceted or finely grooved,
+  when the brush was large (the same strokes with Dynamic on smoothed it): such a surface now relaxes under any brush
+  size (reported by chet9999 on Discord).
+- **Parts list** (Tool > Parts): a click on a Part you can see no longer scrolls the list (it used to centre the
+  clicked row). A Part chosen from outside the list (a click on the model, Alt+click, a key) scrolls the list only as
+  far as it takes to show its row. (reported by the_grass_trainer on Discord)
+- **Quad Remesh** on a Part that looks closed but whose halves share no points (a split seam, an unwelded import): the
+  two halves were remeshed as two open pieces and the result had a gap along the seam, with or without Fill Holes
+  First. The doubled points of the seam are now joined first (nothing else moves; the status line says so). And a
+  closed model that still comes out with open edges is no longer handed back open: the holes are capped, else the
+  Legacy method's closed result is used, else the Part stays as it was and the status line says why. (reported by
+  the_grass_trainer on Discord)
+- **Parts list**: a Linked Duplicate's link badge (the chain and its count) now sits on the Part's thumbnail instead
+  of at the end of its name, where it printed over the last letters ("Sphere 2 link" read as garbled text with a "+1"
+  after it); names keep the whole name column. Merge Down and Linked Duplicate themselves add no extra piece (checked
+  by a test).
+- Pulling a folded panel open by its edge line could open it wider than it was before the fold (the left shelf at its
+  widest wherever the pull ended) while a click brought it back at its own size. A pull now opens it at the size it
+  had; pull again from the open edge to resize it.
+- Folding the left brush shelf with its edge line and opening it again made the brush tiles and the colour picker come
+  back smaller, and smaller again on every cycle: the fold's easing squeezed the shelf's width, and the shrink-to-fit
+  ran on those frames and never grew back. The right shelf folded and opened the same way (reported by tristratos on
+  GitHub, #278).
+- **Silhouette view** in Japanese: opening the window no longer fails on two checkboxes with the same ID ("Flip" and
+  "Invert" both read 反転). A new test opens every palette and panel in all 10 languages and refuses two items that
+  share an ID.
+
+### Changed
+- **Signed-in devices:** SculptForge now works on 2 devices per account (it was 3). On a third device, it lists the
+  two (model and the day each was last used) so you can sign one out; nothing is signed out unless you pick it.
+
+## [0.16.15] - 2026-12-16
+
+### Added
+- **`save_image`** in `sculptforge-cli`: writes a PNG of the visible Parts, drawn on the CPU (no window, display or
+  GPU), the same picture as the headless MCP server's `viewport_image`, with its size, view, framing and zoom options.
+  For example `sculptforge-cli -c 'open path=bust.sfproj; save_image path=bust.png preset=front'`.
+- **Spacing** in Tool > Tube > Brush along curve: how far apart the stamps are, in brush radii (the same value as
+  `curve_stroke`'s `spacing`). Left at the start, the brush's own spacing is used, as before; 2 puts one stamp after
+  another edge to edge, so a stitch, rivet or scale alpha repeats along the curve instead of blurring into one band.
+  The guide's Tube chapter says how Width and Spacing make a pattern and that the stamps turn with the curve. Reported
+  by Clarois3D on Discord.
+- **Switch** (Tool > Morph): swaps the surface with the stored Morph Target (suggested in the 2026-12 members
+  session): the surface becomes the stored shape and the target becomes the shape it was. Whole Part, positions only
+  (the mask and hidden faces hold nothing back, so Switch again returns exactly), one undo step, works with the Morph
+  brush afterward. Greyed with a line saying why when there is no target or it was stored on a different mesh. Command
+  `morph_switch` for scripts and the AI assistant. <!-- queue: 1579662357058289827 -->
+- **Silhouette view** (View > Silhouette view, the `silhouette` command, bindable and shelf-able): a floating,
+  resizable window with the visible Parts as a flat dark outline on a light ground, from the view you work in (it
+  follows an orbit) or from a saved view you pick; Flip and Invert. It redraws only when the view's direction or lens,
+  the scene or the window's size change, not while a stroke or another edit drag runs (it catches up when you let go),
+  and costs nothing while closed. Saved views (View > Views): the ... button (or a right-click) renames one, sets it
+  to the current view or deletes it; keys 1-9 go to the 1st to 9th where the key style leaves them free (the Classic
+  keys 1-8, the Blender keys 1-9; on the SculptForge keys the digits pick brushes); new 3/4 view; the `saved_view`
+  command. Lens: the field of view in degrees beside the mm, a 24 mm preset, the `lens` command. Projects keep the
+  same fields: older projects open, newer ones open in older versions. On touch screens the close button of floating
+  windows is drawn once, not twice. Requested by Hameron on Discord.
+- **Meshy 7.5** in the fal.ai model list (Generate 3D). Meshy models on fal.ai (7.5 and 6) now skip texturing, as the
+  direct Meshy service already did: SculptForge sculpts the shape, so you save the texturing time and credits.
+  Suggested by @ChenZiHong-Gavin (#277).
+- **Pose all Parts**: an adjustable **Pose Mesh detail** above the button sets how detailed the Pose Mesh is (the same
+  value as `figure_pose_begin triangles=N`).
+
+### Changed
+- **Move with Front faces only**: pulled a long way (more than about a brush radius) while Front faces only is holding
+  part of the surface still, Move now says so in the status line, not only at the press: the held band stretches into
+  a lip and the hint tells how to pull the surface fully (turn the option off). Reported by a member.
+- The start-up update check is skipped in automated runs (benchmarks, scripts and tools that start SculptForge with a
+  temporary settings folder). A feed named with `SF_UPDATE_FEED` or by a studio is still read, and a normal start
+  checks once a day as before.
+
+### Fixed
+- Phones and tablets: on the membership screen the on-screen keyboard no longer covers the member-code box. The screen
+  stays above the keyboard, a **Paste** button sits by the box, and a code copied with the words around it is taken.
+- **Dynamic topology on thin walls** (#244, thanks @cheteron): raising the detail on a thin, low-detail surface (for
+  example Smooth at a high Detail) no longer folds the new triangles through each other along the rim. Sharp edges
+  stay where they are and flat faces stay flat. A knot already in a model is not removed by this.
+- **Render with Eevee** (File > Render with...): the cursor no longer lags while the Render window is open (the window
+  checked that your Blender was unchanged by reading the whole program every frame; it now does that once and again
+  only when the file changes). The window's contents no longer spill past its edge and can't be scrolled out of reach,
+  and the window stays on the screen (a position that left it is pulled back, and none is saved). The render now asks
+  Blender to read your vertex paint colors, uses them as the material's color, and is shown with the Standard view
+  transform instead of Blender's washed-out default. (reported by a member)
+- Phones and tablets: the **Got it** button on the first-run card is no longer cut off on dense screens.
+- **Pose Mesh Gizmo**: in Pose all Parts the Gizmo stays where you put it while you mask and sculpt on the Pose Mesh
+  (reported by _wacom on Discord). It used to jump to the new mask's centre, or to the world origin when nothing was
+  left unmasked, so it had to be placed and turned again after every mask step. Outside a pose it follows the mask as
+  before.
+- Dark patches/specks while orbiting after a Quad Remesh: on a fast graphics card the view used a budget meant for
+  brushes instead of the one measured for the card, so a big Part switched to its lighter coarse view on every orbit
+  and back to full detail at rest. The view now uses the measured budget (Preferences > Performance, View budget),
+  still lowered when frames get slow; slower machines keep the coarse view while orbiting as before. And in the coarse
+  view, back faces (a sheet's underside, inside a sleeve or visor) were lit while the view moved and dark at rest;
+  they now shade as at full detail (reported by rand_gogh on Discord).
+- **Smooth** did little, or left a rough, knotted patch, on a thin dense mesh such as an Extract shell after Voxel
+  Remesh (Resolution about 200) with Dynamic topology off. It now smooths these.
+
+### Security
+- **Member sign-in**: replacing a member code now ends the sign-in on every device that used the old one at its next
+  check (before: up to 14 days later). A signed-out device can no longer sign others out, and a refund or dispute in
+  the current period counts even after a later charge. A membership now works on 2 devices (was 3); those already
+  signed in on 3 keep them.
+
 ## [0.16.14] - 2026-12-14
 
 ### Added
