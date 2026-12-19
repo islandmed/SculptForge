@@ -312,6 +312,31 @@ cover the class (src/app/UiTestModes.cpp); both run in T0 whenever the app chang
   `expect_sculpts`, `expect_status_not TEXT`, `snapshot_start` / `undo_all` / `expect_restored`, `expect_mesh_valid`,
   `action ID`. A new mode's state belongs in `App::latchedForTest()` (one line) so failures can name it.
 
+## Human-like strokes and seed sweeps
+
+Evenly spaced, frame-timed strokes miss what hands do: speed up and slow down, shake, overshoot, stop dead. The
+Tendril mouse100 folds came from an abrupt stop that hand testing found and the tests didn't. `stroke_synth`
+(src/app/UiTestSynth.cpp, generator in src/core/StrokeSynth.h) makes strokes that move like a hand, and `sweep` runs
+a scenario for many seeds as a property test.
+
+- **`stroke_synth U0 V0 U1 V1 [U V ...] seed=N profile=mouse|pen stop=smooth|abrupt [seconds= pressure= tremor= overshoot=]`**:
+  a minimum-jerk path through the waypoints (points on the model) with a slight bow and a skewed speed profile,
+  8-12 Hz tremor, samples 4-16 ms apart that carry their own timestamps, then an overshoot and its correction
+  (smooth) or a release at speed (abrupt). Mouse samples are whole pixels; pen samples are motion then pressure, the
+  pressure ramping in and out with noise. **The same seed gives the same samples on every platform**:
+  `tests/test_stroke_synth.cpp` checks golden hashes on every CI runner. Don't update a hash that differs on one
+  runner: find the float difference (a fused multiply-add, a libm call) in StrokeSynth.cpp.
+- **`sweep FROM TO | LINE | LINE ...`**: the lines once per seed, `{seed}` replaced. Each seed is a generated case: a
+  failure names it (`[seed 17]`), the next seed runs, and the failing seed's lines go to `ui-out/replay-*.sfui`, which
+  replays it exactly. `SF_SWEEP_SEEDS=N` runs N seeds instead.
+- **Values:** `folded_edges` (edges whose two triangles face more than 120 degrees apart), `spike_verts` (vertices
+  further than 2.5 mean edges from their neighbours' centre), `last_stroke_ms` (the last stroke's sculpting time),
+  `synth_samples`, `synth_end_speed`, `synth_hash`.
+- **`ui_stroke_synth_sweep`** (tests/ui/stroke_synth_sweep.sfui, T0, seconds): Smooth, Crease, Tendril and Clay, a mouse
+  stroke with an abrupt stop and a crossing pen stroke per seed: no folds, no spikes, cost under budget.
+  **`ui_stroke_synth_sweep_night`** (labels ui;nightly) runs the same script for 200 seeds.
+- **A brush bug found by hand:** write it as a sweep line with the profile and stop that showed it, then fix it.
+
 ## End-to-end scenarios (label `e2e`)
 
 `tests/e2e/*.sfui` are real modelling workflows, run headless in the real app with numeric asserts (mesh stats, colour,
