@@ -175,6 +175,9 @@ void App::drawVisibilitySection() {
     ui::Segmented(*this, {"select.rect", "select.lasso", "select.circle"});
     if (hideShape_ == SelectShape::Circle) drawCircleOptions("select");
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    ui::ActionButton(*this, "visibility.grow_ring", ImVec2(half, 0), ui::Look::IconLabel);
+    ImGui::SameLine();
+    ui::ActionButton(*this, "visibility.shrink_ring", ImVec2(half, 0), ui::Look::IconLabel);
     ui::ActionButton(*this, "visibility.grow_groups", ImVec2(half, 0), ui::Look::IconLabel);
     ImGui::SameLine();
     ui::ActionButton(*this, "visibility.shrink_groups", ImVec2(half, 0), ui::Look::IconLabel);
