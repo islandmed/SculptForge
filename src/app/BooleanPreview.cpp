@@ -28,7 +28,9 @@ namespace sf {
 namespace {
 
 constexpr double kLiveMs = 120.0; // runs this quick follow an edit live
-constexpr double kFollowMs = 700.0; // runs this quick still follow a cutter's Gizmo drag, at their own pace
+// Results up to this many land during a Gizmo drag: laptop, drag frames while runs land, p95 12 ms at 82k and 15.7 ms at
+// 325k triangles; 60.7 ms at 1.3M (each landing a whole upload), 8.9 ms there with the cutter alone over the last result.
+constexpr size_t kDragTriangles = 350000;
 
 uint64_t mix(uint64_t h, uint64_t v) {
     h ^= v + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2);
@@ -325,11 +327,15 @@ void App::updateBooleanPreview() {
     if (p.synced && booleanPreviewDrawn(basePart.id)) syncBase(p.shown, baseMesh, basePart.transform, basePart.moved());
     if (p.job.valid() || sig == p.started) return;
     // Too slow to follow every frame: a stroke waits for its release (the exact run then). A Gizmo drag of a cutter (not of
-    // the base) keeps following at the pace runs allow, the newest place each time (a few a second on a 3M base): the cutter
-    // is drawn as it is meanwhile, see-through over the last result (booleanGhostPart).
-    const char* followEnv = std::getenv("SF_BOOLEAN_FOLLOW_MS"); // (UI tests: 0 = a drag never follows a slow run)
-    const double followMs = followEnv && *followEnv ? std::atof(followEnv) : kFollowMs;
-    const bool follow = drag_ == Drag::Gizmo && !baseEdited && !baseDragged && p.lastMs <= followMs;
+    // the base) keeps following at the pace runs allow, the newest place each time: the cutter is drawn as it is meanwhile,
+    // see-through over the last result (booleanGhostPart). Only while a result lands within about a frame, though: each one
+    // is uploaded whole (a 1.3M result is a 55 ms frame, cto 12-18); above kDragTriangles the drag shows the cutter over the
+    // last result and the release lands the new one.
+    const char* capEnv = std::getenv("SF_BOOLEAN_DRAG_TRIANGLES"); // (UI tests and benches: the cap; 0 = never during a drag)
+    const size_t cap = capEnv && *capEnv ? size_t(std::atof(capEnv)) : kDragTriangles;
+    const bool light = !p.shown.mesh || p.shown.mesh->triangleCount() <= cap;
+    if (drag_ == Drag::Gizmo && !light) return;
+    const bool follow = drag_ == Drag::Gizmo && !baseEdited && !baseDragged;
     if (interacting && slow && !follow) return; // (the release starts the exact run)
     p.started = sig;
     p.cancel = std::make_shared<std::atomic<bool>>(false);

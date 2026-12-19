@@ -4785,6 +4785,16 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
                 drawItem(*s, item, settings);
             }
         }
+        // Where it is hidden (inside or behind the other Parts): faintly, so a cutter sunk into the base still shows where it is.
+        gl::DepthFunc(GL_GREATER);
+        for (const DrawItem& item : drawList_) {
+            if (!(item.ghost > 0.0f) || seeThrough(item)) continue;
+            const MeshSlot* s = findSlot(item.id);
+            if (!s || s->drawnTriangles == 0) continue;
+            drawAlpha_ = item.ghost * 0.35f;
+            drawItem(*s, item, settings);
+        }
+        gl::DepthFunc(GL_LEQUAL);
         drawAlpha_ = 1.0f;
         gl::DepthMask(GL_TRUE);
         gl::Disable(GL_BLEND);

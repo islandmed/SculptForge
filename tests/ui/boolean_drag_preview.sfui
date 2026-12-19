@@ -43,3 +43,18 @@ wait 0.2
 expect_value part_x < $x0
 expect_value undo_steps > $u0
 expect_value boolean_preview != $cut0
+# A result too big to upload within a frame (here: any over 1000 triangles) doesn't land during the drag: the cutter moves
+# over the last result and the release brings the new one.
+env SF_BOOLEAN_DRAG_TRIANGLES 1000
+wait_real 1
+remember boolean_preview_runs runs2
+remember boolean_preview cut2
+gizmo_drag move_x 120 0 0.5 keep
+wait_real 1
+expect_value boolean_preview_runs == $runs2
+expect_value boolean_preview == $cut2
+expect_value boolean_ghost == 1
+release
+wait_real 1
+wait 0.2
+expect_value boolean_preview_runs > $runs2

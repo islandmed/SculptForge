@@ -301,9 +301,10 @@ or keep only where they overlap.
    (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>): the cut slides along with it. The cutter you pick (Subtract or Intersect) is
    drawn see-through over the result, so you see the cut under it; **See-through cutter** under **Preview** turns that
    off. <kbd>Esc</kbd> while the button is still down puts the cutter back where the drag started (no undo step).
-   Cutters that don't reach each other are cut in one go, so many cutters cost little more than one. Light scenes follow
-   every move; on a base of a million triangles or more a dragged cutter's result comes a few times a second (the cutter
-   itself moves smoothly over the last one), and a stroke on a cutter shows its new result when you let go.
+   A cutter inside the base shows faintly through it. Cutters that don't reach each other are cut in one go, so many
+   cutters cost little more than one. Results up to about 350,000 triangles follow the drag; on heavier scenes the
+   cutter moves smoothly over the last result and the new one comes when you let go, as it does after a stroke on a
+   cutter.
    Sculpting the base of such a scene sculpts the result you see, cuts and all; where the brush reaches a cut edge,
    the edge catches up when you let go. The text beside **Preview** says
    how long the last result took, or that it can't be shown (point at it for why).
