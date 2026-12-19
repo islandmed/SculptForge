@@ -58,8 +58,10 @@ def sh(*cmd, cwd=None, ok=(0,)):
 
 
 def git_files(base, tip, cwd=None):
+    # --no-renames: a moved file is a deleted path and an added one; rename detection would list only the new path, and a src/
+    # file moved into docs/ would look notes-only.
     mb = sh("git", "merge-base", base, tip, cwd=cwd).strip() or base
-    return sorted(f for f in sh("git", "diff", "--name-only", mb, tip, cwd=cwd).split("\n") if f)
+    return sorted(f for f in sh("git", "diff", "--name-only", "--no-renames", mb, tip, cwd=cwd).split("\n") if f)
 
 
 def default_range(cwd=None):
@@ -340,6 +342,14 @@ def self_test():
         os.environ["GITHUB_REF_NAME"] = "t0/release/0.16.17"
         assert "release" in full_requested("HEAD", cwd=d)
         os.environ.pop("GITHUB_REF_NAME")
+        # a rename out of src/ lists both paths (git's rename detection would show only docs/moved.txt)
+        git = lambda *a: subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+        w("src/moved.cpp", "int x;\n" * 20)
+        git("add", "-A"), git("commit", "-qm", "src file")
+        git("mv", "src/moved.cpp", "docs/moved.txt"), git("commit", "-qm", "move it")
+        moved = git_files("HEAD~1", "HEAD", cwd=d)
+        assert moved == ["docs/moved.txt", "src/moved.cpp"], moved
+        assert not classify(d, moved)["notes"]
         cmds = cmake_commands(d, "/scratch")
         assert cmds["marks"][0] == ["python3", f"{d}/tools/check_marks.py", "--cache", "/scratch/c.json"], cmds["marks"]
         assert "tour_check" not in cmds, "bash command: not a Python-only check"
