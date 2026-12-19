@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Document.h"
 
+#include "core/FigurePose.h"
 #include "core/Multires.h"
 #include "core/SelectionSets.h"
 
@@ -237,6 +238,7 @@ bool Document::applyPartStep(PartStep& step) {
             partMesh(at).topologyDirty = true;
         }
         showHid(false);
+        if (step.isPose && step.pose && !figurePose) std::swap(figurePose, step.pose); // (another pose running: a plain Part)
         modified = true;
         return true;
     }
@@ -275,6 +277,7 @@ bool Document::applyPartStep(PartStep& step) {
             partFolders.erase(partFolders.begin() + f);
         }
     }
+    if (step.isPose && !step.pose && figurePose && figurePose->poseMesh == step.id) std::swap(figurePose, step.pose);
     modified = true;
     return true;
 }
@@ -284,7 +287,10 @@ bool Document::awayRedoValid() const {
            awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
 }
 
+bool Document::canRedo() const { return undo.canRedo() || awayRedoValid() || figurePoseRedoHost(*this) >= 0; }
+
 const std::string& Document::redoLabel() const {
+    if (const int host = figurePoseRedoHost(*this); host >= 0) return partUndo(host).redoLabel();
     return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
 }
 

@@ -839,7 +839,7 @@ void App::initActions() {
     add("part.figure_pose_apply", "Apply Pose", "Tool > Parts", nullptr, [this] { runCommand("figure_pose_apply"); },
         nullptr, "figure_pose_apply", nullptr, [this] { return figurePoseActive(doc_); },
         "Give every Part the Pose Mesh's moves at full resolution, as one undo step, and remove the Pose Mesh.");
-    add("part.figure_pose_cancel", "Cancel Pose", "Tool > Parts", nullptr, [this] { runCommand("figure_pose_cancel"); },
+    add("part.figure_pose_cancel", "Cancel Pose", "Tool > Parts", nullptr, [this] { askCancelPose(); },
         nullptr, "figure_pose_cancel", nullptr, [this] { return figurePoseActive(doc_); },
         "Remove the Pose Mesh and show the Parts again; nothing changes.");
     // Solidify (core/Solidify.h, PanelExtract.cpp): thickness for a flat, single-sided Part, in place.

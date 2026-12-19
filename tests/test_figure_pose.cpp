@@ -206,9 +206,11 @@ TEST(figure_pose_and_edge_creases_undo_redo_round_trip) {
     const auto armPosed = d.partMesh(0).positions, eyePosed = d.partMesh(1).positions;
     CHECK(!sameBits(armPosed, arm));
     CHECK(sameBits(d.partMesh(0).creases, creased)); // posing moves points, never the creases
-    CHECK(run(d, "undo").ok); // the pose
+    CHECK(run(d, "undo").ok); // the pose (it comes back: the Pose Mesh is active again)
     CHECK(sameBits(d.partMesh(0).positions, arm) && sameBits(d.partMesh(1).positions, eye));
     CHECK(sameBits(d.partMesh(0).creases, creased));
+    CHECK(figurePoseEditing(d));
+    d.selectPart(0);
     CHECK(run(d, "undo").ok); // the crease
     CHECK(d.partMesh(0).creases.empty() || std::all_of(d.partMesh(0).creases.begin(), d.partMesh(0).creases.end(),
                                                         [](float c) { return c == 0.0f; }));
@@ -264,13 +266,128 @@ TEST(figure_pose_leaves_parts_edited_during_the_pose) {
     CHECK(sameBits(d.partMesh(1).positions, eye));
 }
 
+// A brush stroke on the Pose Mesh: a step that moved points without a transform.
+void brushStroke(Document& d, const char* label, glm::vec3 by) {
+    UndoRecord r;
+    r.label = label;
+    for (uint32_t v = 0; v < 8 && v < d.mesh.vertexCount(); ++v) r.positions.add(v, d.mesh.positions[v]);
+    for (uint32_t v = 0; v < 8 && v < d.mesh.vertexCount(); ++v) d.mesh.positions[v] += by;
+    d.undo.push(std::move(r));
+}
+
+// Brush moves only (wacom, beta.1): Apply can't carry any of it, so it keeps the pose and says why, never a silent
+// no-op; the pose and its strokes are all still there.
+TEST(figure_pose_brush_only_keeps_the_pose_and_says_why) {
+    Document d = makeFigure(4);
+    const auto arm = d.partMesh(0).positions;
+    CHECK(figurePoseBegin(d, 50000).ok);
+    brushStroke(d, "Clay", glm::vec3(0.0f, 0.1f, 0.0f));
+    brushStroke(d, "Move", glm::vec3(0.0f, 0.1f, 0.0f));
+    brushStroke(d, "Move", glm::vec3(0.0f, 0.1f, 0.0f));
+    CHECK(figurePoseMoves(d) == 3);
+    CHECK(figurePoseBrushSteps(d).size() == 3);
+    const auto posed = d.mesh.positions;
+    const FigurePoseResult res = figurePoseApply(d);
+    CHECK(!res.ok);
+    CHECK(res.message.find("\"Clay\", \"Move\" x2") != std::string::npos);
+    CHECK(res.message.find("still here") != std::string::npos);
+    CHECK(res.skipped.size() == 3);
+    CHECK(figurePoseEditing(d));
+    CHECK(sameBits(d.mesh.positions, posed));
+    CHECK(sameBits(d.partMesh(0).positions, arm));
+}
+
+// Gizmo and brush moves: Apply carries the Gizmo moves and names the strokes it left out.
+TEST(figure_pose_gizmo_and_brush_applies_the_gizmo_moves_and_names_the_rest) {
+    Document d = makeFigure(4);
+    const auto arm = d.partMesh(0).positions;
+    CHECK(figurePoseBegin(d, 50000).ok);
+    CHECK(run(d, "transform", {{"translate", std::string("0,1,0")}}).ok);
+    brushStroke(d, "Move", glm::vec3(0.0f, 0.0f, 0.2f));
+    const FigurePoseResult res = figurePoseApply(d);
+    CHECK(res.ok && res.steps == 1 && res.parts == 2);
+    CHECK(res.skipped.size() == 1);
+    CHECK(res.message.find("Not carried over: 1 brush stroke (\"Move\")") != std::string::npos);
+    CHECK(res.message.find("Ctrl+Z brings the pose back") != std::string::npos);
+    bool exact = true;
+    for (size_t v = 0; v < arm.size(); ++v)
+        exact = exact && glm::length(d.partMesh(0).positions[v] - (arm[v] + glm::vec3(0, 1, 0))) < 1e-5f;
+    CHECK(exact);
+}
+
+// Never lose a pose: Ctrl+Z after Apply brings the Pose Mesh back with its moves (brush strokes too), on the Pose
+// Mesh, with every Part as before; Apply again gives the same result, and redo from the Pose Mesh ends it again.
+TEST(figure_pose_undo_after_apply_brings_the_pose_back) {
+    Document d = makeFigure(5);
+    const auto arm = d.partMesh(0).positions, eye = d.partMesh(1).positions;
+    CHECK(figurePoseBegin(d, 50000).ok);
+    maskBelowX(d.mesh, 0.0f);
+    CHECK(run(d, "transform", {{"rotate", std::string("0,0,30")}, {"pivot", std::string("0,0,0")}, {"falloff", 0.1}}).ok);
+    brushStroke(d, "Move", glm::vec3(0.0f, 0.0f, 0.2f));
+    const auto pose = d.mesh.positions;
+    CHECK(figurePoseApply(d).ok);
+    CHECK(!figurePoseActive(d) && d.partCount() == 2);
+    const auto armPosed = d.partMesh(0).positions, eyePosed = d.partMesh(1).positions;
+
+    CHECK(run(d, "undo").ok);
+    CHECK(figurePoseEditing(d));
+    CHECK(d.partCount() == 3);
+    CHECK(!d.parts[0].visible && !d.parts[1].visible && d.activePartInfo().visible);
+    CHECK(sameBits(d.mesh.positions, pose));              // the pose, strokes and all
+    CHECK(figurePoseBrushSteps(d).size() == 1);
+    CHECK(sameBits(d.partMesh(0).positions, arm) && sameBits(d.partMesh(1).positions, eye));
+
+    CHECK(d.canRedo());                                   // redo from the Pose Mesh: Apply's step again
+    CHECK(run(d, "redo").ok);
+    CHECK(!figurePoseActive(d) && d.partCount() == 2);
+    CHECK(d.parts[0].visible && d.parts[1].visible);
+    CHECK(sameBits(d.partMesh(0).positions, armPosed) && sameBits(d.partMesh(1).positions, eyePosed));
+
+    CHECK(run(d, "undo").ok);                             // back again, and Apply takes every Part (none "edited")
+    CHECK(figurePoseEditing(d));
+    const FigurePoseResult again = figurePoseApply(d);
+    CHECK(again.ok && again.parts == 2);
+    CHECK(again.message.find("edited") == std::string::npos);
+    CHECK(sameBits(d.partMesh(0).positions, armPosed) && sameBits(d.partMesh(1).positions, eyePosed));
+
+    // From another Part: its undo takes the whole step, the pose comes back too.
+    d.selectPart(1);
+    CHECK(run(d, "undo").ok);
+    CHECK(figurePoseEditing(d));
+    CHECK(sameBits(d.partMesh(0).positions, arm) && sameBits(d.partMesh(1).positions, eye));
+    // A new move on the resumed pose starts a new branch: redo no longer ends the pose.
+    CHECK(run(d, "transform", {{"translate", std::string("0,0.5,0")}, {"masked", false}}).ok);
+    CHECK(!d.canRedo());
+}
+
+// Cancel is one undo step too: Ctrl+Z brings the pose back, moves and all; redo cancels again.
+TEST(figure_pose_undo_after_cancel_brings_the_pose_back) {
+    Document d = makeFigure(4);
+    const auto arm = d.partMesh(0).positions;
+    CHECK(figurePoseBegin(d, 50000).ok);
+    CHECK(run(d, "transform", {{"translate", std::string("0,1,0")}}).ok);
+    brushStroke(d, "Clay", glm::vec3(0.0f, 0.0f, 0.1f));
+    const auto pose = d.mesh.positions;
+    CHECK(run(d, "figure_pose_cancel").ok);
+    CHECK(!figurePoseActive(d) && d.partCount() == 2);
+    CHECK(sameBits(d.mesh.positions, arm));
+    CHECK(d.undo.undoLabel() == "Cancel Pose");
+    CHECK(run(d, "undo").ok);
+    CHECK(figurePoseEditing(d));
+    CHECK(sameBits(d.mesh.positions, pose));
+    CHECK(figurePoseMoves(d) == 2);
+    CHECK(run(d, "redo").ok);
+    CHECK(!figurePoseActive(d) && d.partCount() == 2);
+    CHECK(d.parts[0].visible && d.parts[1].visible);
+    CHECK(run(d, "undo").ok);
+    const FigurePoseResult r = figurePoseApply(d); // the Gizmo move still applies after the round trip
+    CHECK(r.ok && r.parts == 2 && r.skipped.size() == 1);
+}
+
 TEST(figure_pose_refuses_moves_it_cannot_replay) {
     Document d = makeFigure(4);
     CHECK(figurePoseBegin(d, 50000).ok);
-    UndoRecord r; // a step that moved positions without a transform (a brush stroke)
-    r.label = "Clay";
-    r.positions.add(0, d.mesh.positions[0]);
-    d.undo.push(std::move(r));
+    brushStroke(d, "Clay", glm::vec3(0.0f, 0.1f, 0.0f));
     const FigurePoseResult res = figurePoseApply(d);
     CHECK(!res.ok);
     CHECK(res.message.find("Clay") != std::string::npos);
@@ -325,8 +442,9 @@ TEST(figure_pose_sculpt_layers_turn_with_the_surface) {
     float err = 0.0f;
     for (size_t v = 0; v < delta.size(); ++v) err = std::max(err, glm::length(d.mesh.layers[0].delta[v] - R * delta[v]));
     CHECK(err < 1e-5f);
-    CHECK(run(d, "undo").ok);
-    CHECK(sameBits(d.mesh.layers[0].delta, delta));
+    CHECK(run(d, "undo").ok); // (the pose comes back: the Pose Mesh is active again)
+    CHECK(figurePoseEditing(d));
+    CHECK(sameBits(d.partMesh(0).layers[0].delta, delta));
 }
 
 TEST(figure_pose_saved_mid_pose_reopens_as_before) {
@@ -340,6 +458,47 @@ TEST(figure_pose_saved_mid_pose_reopens_as_before) {
     CHECK(e.partCount() == 3);
     CHECK(e.parts[0].visible && e.parts[1].visible && !e.parts[2].visible); // the Pose Mesh comes back hidden
     std::filesystem::remove(path);
+}
+
+// Saved after Ctrl+Z brought a pose back (the pose's end undone): the same as mid-pose, the Parts unposed and shown.
+TEST(figure_pose_saved_after_undoing_apply_reopens_unposed) {
+    Document d = makeFigure(3);
+    const auto arm = d.partMesh(0).positions;
+    CHECK(figurePoseBegin(d, 50000).ok);
+    CHECK(run(d, "transform", {{"translate", std::string("0,1,0")}}).ok);
+    CHECK(figurePoseApply(d).ok);
+    CHECK(run(d, "undo").ok);
+    CHECK(figurePoseEditing(d));
+    const std::string path = tempPath("sf_figure_pose_resumed_test.sfproj");
+    std::string err;
+    CHECK(saveProject(path, d, err));
+    Document e;
+    CHECK(loadProject(path, e, err));
+    CHECK(e.partCount() == 3);
+    CHECK(e.parts[0].visible && e.parts[1].visible && !e.parts[2].visible);
+    CHECK(sameBits(e.partMesh(0).positions, arm));
+    std::filesystem::remove(path);
+}
+
+// Parts of very different density (a dense arm and a 20-triangle stud): both take a rigid move exactly.
+TEST(figure_pose_parts_of_very_different_density) {
+    Document d = makeFigure(6);
+    Mesh stud = makeIcosphere(0, 0.05f);
+    for (auto& p : stud.positions) p += glm::vec3(-2.0f, 0.7f, 0.0f);
+    stud.recomputeAllNormals();
+    d.addPart(std::move(stud), "Stud", false);
+    const auto arm = d.partMesh(0).positions, studBefore = d.partMesh(2).positions;
+    CHECK(figurePoseBegin(d, 50000).ok);
+    CHECK(run(d, "transform", {{"rotate", std::string("20,0,0")}, {"pivot", std::string("0,0,0")}, {"masked", false}}).ok);
+    const FigurePoseResult r = figurePoseApply(d);
+    CHECK(r.ok && r.parts == 3);
+    MeshTransform t;
+    t.rotate = eulerRotation(glm::vec3(20, 0, 0));
+    float err = 0.0f;
+    for (size_t v = 0; v < arm.size(); ++v) err = std::max(err, glm::length(d.partMesh(0).positions[v] - t.apply(arm[v])));
+    for (size_t v = 0; v < studBefore.size(); ++v)
+        err = std::max(err, glm::length(d.partMesh(2).positions[v] - t.apply(studBefore[v])));
+    CHECK(err < 1e-4f);
 }
 
 // Bench (docs/design/pose-all.md §4), off unless SF_FIGURE_POSE_MTRIS lists sizes in millions of triangles (e.g.
