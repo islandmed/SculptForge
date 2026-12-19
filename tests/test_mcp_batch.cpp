@@ -655,7 +655,7 @@ TEST(mcp_undo_and_redo_part_append) {
 TEST(mcp_undo_and_redo_part_append_of_a_file_with_several_objects) {
     CommandRegistry reg;
     Document d = sphere(reg);
-    const std::string path = (std::filesystem::temp_directory_path() / "sf_266_two_objects.obj").string();
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_266_two_objects.obj").generic_string(); // (forward slashes: a Windows path in JSON needs no escaping)
     {
         std::ofstream f(path);
         f << "o First\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\no Second\nv 0 0 1\nv 1 0 1\nv 0 1 1\nf 4 5 6\n";
