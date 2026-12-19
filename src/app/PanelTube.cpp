@@ -1561,6 +1561,7 @@ bool App::tubeKey(SDL_Keycode key, SDL_Keymod mod) {
     if (key != SDLK_ESCAPE && !(a && (a->id == "edit.undo" || a->id == "edit.redo"))) return false;
     if (drag_ == Drag::Gizmo) { // the gizmo's drag on the curve's points: put them back
         tubeGizmoCancel();
+        gizmo_.pivot = gizmo_.startPivot; // (the drag carried the gizmo along)
         gizmo_.handle = GizmoHandle::None;
         gizmo_.readout.clear();
         drag_ = Drag::None;
