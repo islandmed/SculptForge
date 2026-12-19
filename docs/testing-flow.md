@@ -15,8 +15,23 @@ four times: by the agent, by the merger's full local ctest, by CI on main, and b
 | tier | when | what | replay of 98 Actions T0s (11-11) |
 |---|---|---|---|
 | **push** | every push while working: `SF_T0_TIER=push` on the T0 runner (ref `t0/push/<branch>`) | impacted.py's direct picks (build graph, own files, hand map, name words) + `PUSH_SMOKE` (start, open a model and sculpt on the real frame loop, undo, save and open a project) + `marks` + `stale_tree` | tests 331 -> 161 s median; 0 failures left for READY |
+| **notes** | automatic: a diff of only `changes/`, `docs/` and `website/` that no test or the app reads (`tools/ci/t0_notes.py`) | marks, the guide site, T0's guards and the Python-only tests impacted.py picks for such files (note fragments, tour, guide menu paths, public email, brush packs, betas, stale tree). No configure, build or tests; about 2 minutes. `result.json` says `"tier": "notes"` | the same checks the train and ready.sh use for notes |
 | **ready** | before READY (the default) | the T0 below: smoke incl. the mode matrix shards and the monkey, the changed areas, co-changed UI tests | the verdict a reviewer reads |
 | **batch** / **nightly** / **release** | T1 + T2, T3, release stage | the whole suite; nightly labels, floor benches; packages | unchanged |
+
+**Notes tier.** `docs/guide/`, `docs/help-search/`, `docs/legal/`, `docs/supporters.txt`, `website/founding.json`, a page a test reads, or any
+path named in `tests/`, `src/`, `cmake/` or `CMakeLists.txt` is not notes-only: the whole T0 runs. ready.sh does not trust the run's
+`notes` flag: it classifies the diff again with `origin/main`'s copy of `t0_notes.py` and refuses a notes-tier green on a diff that is not notes-only.
+
+**Reuse by code tree** (`~/Work/.sf/t0-ci.sh`, `t0-trees.py`, `state/t0-trees.tsv`). The code tree is `git ls-tree -r` without `changes/`, `docs/` and
+`website/`, hashed. A commit whose code tree and base code tree equal those of a commit with a real green READY-tier T0 reuses that verdict: no run
+starts, the notes checks run on the commit itself (about 20 s), and the READY line says `reused from <sha> run <id>`. Never reused: `SF_T0_FULL=1`,
+`[t0 full]` in the subject, the push tier, release branches, uncommitted work, rows older than 72 h, or a difference in a file the app or a test reads.
+Rows are written only from a result downloaded from a finished run. `SF_T0_NO_REUSE=1` runs it anyway. A reused verdict starts no Windows/macOS CI run.
+
+**Compiler cache.** `build.log` of every run carries `ccache -s` before and after the build; `result.json` and the run summary carry
+`ccache_hit_pct`, size, cap and cleanups. Measured 12-19 on 8 runs: the cache restored from main is about 303 MB of the 500 MB cap and no run showed a
+cleanup, so the cap is not what makes a build slow; a branch that touches a core header misses about half the objects (14-20 min), others hit 88-99%.
 
 A push-tier result says "push tier: not a READY verdict" and is never cached as a verdict. A green READY verdict is
 kept by tree hash and base tree hash in the T0 runner's verdict log: a squash, a reworded commit or a re-push
