@@ -297,14 +297,15 @@ or keep only where they overlap.
 2. The shown Parts with a Boolean combine **in list order**. The first one is the base; each one below it is added to,
    subtracted from or intersected with what the ones above it made. Move a Part up or down to change the order.
 3. While **Preview** is on (in the **Boolean** row under the list), the view shows the result in place of those Parts.
-   Sculpt or move a Part and the result follows as you go, also while you drag a cutter with the Transform gizmo
-   (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>): the cut slides along with it. The cutter you pick (Subtract or Intersect) is
-   drawn see-through over the result, so you see the cut under it; **See-through cutter** under **Preview** turns that
-   off. <kbd>Esc</kbd> while the button is still down puts the cutter back where the drag started (no undo step).
-   A cutter inside the base shows faintly through it. Cutters that don't reach each other are cut in one go, so many
-   cutters cost little more than one. Results up to about 350,000 triangles follow the drag; on heavier scenes the
-   cutter moves smoothly over the last result and the new one comes when you let go, as it does after a stroke on a
-   cutter.
+   The Part you are working on shows its mask on the result like any Part (mask it, and the masked area darkens
+   in every shading mode). Sculpt or move a Part and the result follows as you go, also while you drag a cutter with
+   the Transform gizmo (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>): the cut slides along with it. The cutter you pick
+   (Subtract or Intersect) is drawn see-through over the result, so you see the cut under it; **See-through cutter**
+   under **Preview** turns that off. <kbd>Esc</kbd> while the button is still down puts the cutter back where the drag
+   started (no undo step). A cutter inside the base shows faintly through it. Cutters that don't reach each other are
+   cut in one go, so many cutters cost little more than one. Results up to about 350,000 triangles follow the drag; on
+   scenes too heavy for that, the last result stays while you move or sculpt a cutter (the cutter itself is drawn as
+   it is) and the new result comes when you let go.
    Sculpting the base of such a scene sculpts the result you see, cuts and all; where the brush reaches a cut edge,
    the edge catches up when you let go. The text beside **Preview** says
    how long the last result took, or that it can't be shown (point at it for why).

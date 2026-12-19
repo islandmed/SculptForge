@@ -192,6 +192,7 @@ void syncBase(BooleanPreviewResult& r, const Mesh& base, const glm::mat4& transf
     Mesh& out = *r.mesh;
     const glm::mat3 turn = glm::transpose(glm::inverse(glm::mat3(transform))); // (normals: a stretch too)
     const bool normals = base.normals.size() == base.positions.size() && out.normals.size() == out.positions.size();
+    const bool maskOn = r.hasMask && out.mask.size() == out.positions.size() && base.mask.size() == base.positions.size();
     const uint32_t end = std::min<uint32_t>(base.dirtyEnd, uint32_t(base.positions.size()));
     const size_t lastBlock = end == 0 ? 0 : std::min(base.dirtyBlocks.size(), size_t((end - 1) >> Mesh::kDirtyBlockShift) + 1);
     for (size_t blk = base.dirtyBegin >> Mesh::kDirtyBlockShift; blk < lastBlock; ++blk) {
@@ -202,6 +203,13 @@ void syncBase(BooleanPreviewResult& r, const Mesh& base, const glm::mat4& transf
             if (!(base.dirtyBits[v >> 6] >> (v & 63) & 1)) continue;
             const uint32_t o = r.baseTo[v];
             if (o == BooleanPreviewResult::kNoVertex) continue;
+            if (maskOn) { // (a mask stroke on the base shows as it is drawn)
+                const float m = base.maskAt(v);
+                if (out.mask[o] != m) {
+                    out.mask[o] = m;
+                    out.markDirty(o);
+                }
+            }
             const glm::vec3 p = moved ? glm::vec3(transform * glm::vec4(base.positions[v], 1.0f)) : base.positions[v];
             glm::vec3 n = normals ? base.normals[v] : glm::vec3(0.0f);
             if (normals && moved) {
@@ -254,6 +262,7 @@ void App::updateBooleanPreview() {
     const bool interacting = drag_ == Drag::Stroke || drag_ == Drag::Gizmo;
     bool editing = false;
     uint64_t sig = 0x51F0B001ull;
+    const uint32_t activeId = doc_.activePartInfo().id;
     for (int i : parts) {
         const Part& s = doc_.parts[size_t(i)];
         const Mesh& m = doc_.partMesh(i);
@@ -265,6 +274,7 @@ void App::updateBooleanPreview() {
             sig = mix(sig, bits);
         }
         sig = mix(sig, doc_.partUndo(i).revision());
+        if (s.id == activeId && m.hasMask()) sig = mix(sig, 0x4D41534Bull); // (its mask is drawn on the result: Part switches and mask edits re-run)
         sig = mix(sig, m.vertexCount() * 31 + m.triangleCount());
         for (int c = 0; c < 4; ++c)
             for (int r = 0; r < 4; ++r) {
@@ -359,6 +369,19 @@ void App::updateBooleanPreview() {
     o.baseClosed = p.closedBase == baseKey;
     std::vector<uint32_t> ids;
     for (int i : parts) ids.push_back(doc_.parts[size_t(i)].id);
+    // The active Part's mask, drawn on the result like on any Part: its vertices (with its mask, the other Parts' places
+    // unmasked) are what each result vertex takes the nearest mask of (transferVertexAttributes).
+    Mesh maskSource;
+    for (int i : parts) {
+        const Mesh& m = doc_.partMesh(i);
+        if (doc_.parts[size_t(i)].id != activeId || !m.hasMask() || m.mask.size() != m.positions.size()) continue;
+        for (const BooleanOperand& op : ops) {
+            maskSource.positions.insert(maskSource.positions.end(), op.mesh.positions.begin(), op.mesh.positions.end());
+            if (op.partId == activeId && op.mesh.positions.size() == m.mask.size()) maskSource.mask.insert(maskSource.mask.end(), m.mask.begin(), m.mask.end());
+            else maskSource.mask.resize(maskSource.positions.size(), 0.0f);
+        }
+        break;
+    }
     // The base vertex map (syncBase): for a base big enough that its strokes outrun the runs.
     std::vector<glm::vec3> basePositions;
     if (baseMesh.positions.size() >= kMapVertices || (liveEnv && *liveEnv)) basePositions = ops.front().mesh.positions;
@@ -366,7 +389,7 @@ void App::updateBooleanPreview() {
     std::vector<glm::uvec3> sample = basePositions.empty() ? std::vector<glm::uvec3>() : triangleSample(baseMesh);
     p.job = std::async(std::launch::async, [ops = std::move(ops), o, sig, ids = std::move(ids), cancel = p.cancel, baseKey,
                                             basePositions = std::move(basePositions), shape, place = basePart.transform,
-                                            sample = std::move(sample)]() mutable {
+                                            sample = std::move(sample), maskSource = std::move(maskSource)]() mutable {
         BooleanPreviewResult r;
         const auto t0 = std::chrono::steady_clock::now();
         Mesh out;
@@ -374,6 +397,10 @@ void App::updateBooleanPreview() {
         o.cancel = cancel.get();
         if (combineOperands(std::move(ops), o, out, r.error, &info)) {
             out.topologyDirty = true;
+            if (!maskSource.mask.empty() && !cancel->load()) {
+                transferVertexAttributes(maskSource, out, false);
+                r.hasMask = out.mask.size() == out.positions.size();
+            }
             r.mesh = std::make_shared<Mesh>(std::move(out));
             r.voxel = info.voxel;
             if (info.voxel) r.error = info.exactError;

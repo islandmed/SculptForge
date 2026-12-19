@@ -156,6 +156,7 @@
 //                            centre's x in the scene),
 //                            boolean_preview (triangles of the Boolean result the view shows in place of its Parts, 0
 //                            none), boolean_parts (shown Parts with a Boolean), boolean_blend (the active Part's Boolean blend radius),
+//                            boolean_preview_masked (masked vertices of that result: the active Part's mask on it),
 //                            boolean_preview_ms (the last preview run's time), boolean_preview_runs (preview runs finished), boolean_preview_raw (1 while
 //                            the base is being edited and runs are too slow to follow: the Parts are drawn as they
 //                            are), boolean_preview_raw_part (the id of a Part drawn as it is over the last result while
@@ -2447,6 +2448,13 @@ double Demo::query(const std::string& name, bool& known) const {
         return r ? double(r->triangleCount()) : 0.0;
     }
     if (name == "boolean_preview_voxel") return app_.boolPreview_ && app_.boolPreview_->shown.mesh && app_.boolPreview_->shown.voxel ? 1.0 : 0.0; // the shown result is a voxel one
+    if (name == "boolean_preview_masked") { // masked vertices of the Boolean result the view shows (the active Part's mask drawn on it)
+        const Mesh* r = app_.booleanPreviewMesh();
+        size_t n = 0;
+        if (r)
+            for (float v : r->mask) n += v > 0.5f;
+        return double(n);
+    }
     if (name == "boolean_parts") return double(booleanPartIndices(doc).size());
     if (name == "boolean_cutters_hidden") return double(app_.hiddenCutters().size());
     if (name == "boolean_ghost") return app_.booleanGhostPart() >= 0 ? 1.0 : 0.0; // the picked cutter is drawn see-through
