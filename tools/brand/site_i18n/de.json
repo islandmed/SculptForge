@@ -1765,5 +1765,10 @@
  "A calmer first start": "Ein ruhigerer Start",
  "A calmer first start <1>new in {v}</1>": "Ein ruhigerer Start <1>neu in {v}</1>",
  "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "Frühe Builds kommen aus einem privaten GitHub-Repository: Schick uns deinen GitHub-Benutzernamen (beim Checkout, per E-Mail-Antwort oder in #members), und du bekommst eine Einladung. Komm auf den <1>SculptForge-Discord</1> und nenne uns deine Mitgliedschaft für #members. <2>Für Studios</2>.",
- "Turntable video and GIF export": "Drehteller-Video und GIF-Export"
+ "Turntable video and GIF export": "Drehteller-Video und GIF-Export",
+ "Render options for Blender, Polygon mode that turns and mirrors, and search in Help": "Render-Optionen für Blender, ein Polygon-Modus, der dreht und spiegelt, und Suche in der Hilfe",
+ "Polygon mode turns like sculpting <1>new in {v}</1>": "Der Polygon-Modus dreht wie beim Sculpting <1>neu in {v}</1>",
+ "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help": "Ein parametrischer Kopf als Startpunkt, alle Parts mit Pinselbewegungen posieren, eine Boolean-Vorschau beim Ziehen, dazu Render-Optionen für Blender und Suche in der Hilfe",
+ "Start from a parametric head": "Mit einem parametrischen Kopf beginnen",
+ "Start from a parametric head <1>new in {v}</1>": "Mit einem parametrischen Kopf beginnen <1>neu in {v}</1>"
 }
