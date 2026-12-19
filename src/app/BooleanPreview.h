@@ -20,6 +20,7 @@ struct BooleanPreviewResult {
     std::shared_ptr<Mesh> mesh; // null: the run failed (`error`)
     std::string error;
     bool voxel = false;
+    bool hasMask = false; // the mesh carries the active Part's mask (the view draws it like on any Part)
     bool cancelled = false; // stopped (a newer run replaces it): nothing to show
     double ms = 0.0;
     uint64_t signature = 0;
