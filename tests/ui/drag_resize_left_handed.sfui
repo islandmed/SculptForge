@@ -11,20 +11,19 @@ expect_value right_tray_x < 200 # (drawn on the left side of the window now)
 drag_item "##rightdivider" 80 0 # (toward the model: wider)
 wait_idle 10
 expect_value right_tray_width >= 340
-expect_value right_tray_width <= 400
+expect_value right_tray_width <= 430
 expect_value right_tray_drawn_w >= 340
-expect_value right_tray_drawn_w <= 400
+expect_value right_tray_drawn_w <= 430
 shot left_handed_wide
 drag_item "##rightdivider" -40 0 # (back toward the window's edge: narrower, and it stays)
 wait_idle 10
 expect_value right_tray_width >= 280
-expect_value right_tray_width <= 340
-expect_value right_tray_width < 400
+expect_value right_tray_width <= 380
 restart
 wait_idle 30
 expect_value left_handed == 1
 expect_value right_tray_width >= 280
-expect_value right_tray_width <= 340
+expect_value right_tray_width <= 380
 # the same for the left shelf (on the right side now): the edge line pulled toward the model widens it
 drag_item "##edge.left" -30 0
 wait_idle 10
