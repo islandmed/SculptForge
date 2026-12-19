@@ -1077,10 +1077,12 @@ void App::registerShellActions() {
                     {"popup_colors", ParamSpec::Type::String, "Pop-up colours: role (the default) or plain.", false},
                     {"layout", ParamSpec::Type::String, "sculptforge or classic (default: the look's, else unchanged).", false},
                     {"card", ParamSpec::Type::Bool, "Show the one-time \"SculptForge has a new look\" card (for tests).", false},
-                    {"newer_rows", ParamSpec::Type::Bool, "Show the menu rows added after 0.13.0 (default: by layout).", false}},
+                    {"newer_rows", ParamSpec::Type::Bool, "Show the menu rows added after 0.13.0 (default: by layout).", false},
+                    {"view_figure", ParamSpec::Type::Bool, "Show the View Figure in the corner (for tests; default: unchanged).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        theme::LookSettings& l = uiPrefs_.look;
                        int layoutKind = uiPrefs_.shellLayout;
+                       if (a.contains("view_figure")) uiPrefs_.showViewFigure = argBool(a, "view_figure", true);
                        if (a.contains("look")) {
                            const std::string key = argString(a, "look");
                            const looks::LookId id = looks::lookFromKey(key);

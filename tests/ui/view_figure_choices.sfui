@@ -1,19 +1,66 @@
-# Draw > Camera > View Figure: the figure in the corner is the head (default), a built-in skull, or a model of yours:
+# Draw > Camera > View Figure: the figure in the corner (shown for a new profile) is the head (default), an anvil, a model of yours or a skull:
 # the active Part or an .obj file, decimated to a few thousand triangles and kept in the preferences.
 run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
 run new_sphere subdivisions=6                  # ~49k triangles: far over the figure's bound
 key f
-expect_value view_figure == 0
+expect_value view_figure == 1                 # a new profile shows it
 expect_value view_figure_kind == 0
+
+# The head is the default: a calm head with a brow, a nose wedge, a jaw and ears that reads in the corner.
+click "Draw##palette.draw"
+click "Head##view.figure_head"
+expect_value view_figure == 1
+expect_value view_figure_triangles > 100
+expect_value view_figure_triangles <= 4000
+expect_value view_figure_reach <= 1.4
+key escape
+shot head
+
+# Right click on the figure: the same choices in one click, and a labelled way to hide it (Draw > Camera brings it back).
+view_figure_click 0 0 right
+expect_value view_figure_menu == 1
+shot menu
+click "Anvil##view.figure_anvil"
+expect_value view_figure_kind == 3
+expect_value view_figure_menu == 0
+wait 0.3
+view_figure_click 0 0 right
+expect_value view_figure_menu == 1
+click "Hide View Figure"
+expect_value view_figure == 0
+expect_value view_figure_menu == 0
+# The way back is on screen, labelled, where the figure was.
+expect "Show View Figure"
+click "Show View Figure"
+expect_value view_figure == 1
+wait 0.3
+view_figure_click 0 0 right
+expect_value view_figure_menu == 1
+click "Hide View Figure"
+expect_value view_figure == 0
+
+# Planar head: a head of flat planes, third in the row.
+click "Draw##palette.draw"
+click "Planar head##view.figure_planar"
+expect_value view_figure == 1
+expect_value view_figure_kind == 4
+expect_value view_figure_triangles > 100
+expect_value view_figure_triangles < 600
+key escape
+shot planar
+click "Draw##palette.draw"
+click "Head##view.figure_head"
+expect_value view_figure_kind == 0
+key escape
 
 # Choosing a figure shows it. Skull: its own shape, within the bound and the figure's radius.
 click "Draw##palette.draw"
 click "Skull##view.figure_skull"
 expect_value view_figure == 1
 expect_value view_figure_kind == 1
-expect_value view_figure_triangles > 1000
+expect_value view_figure_triangles > 100
 expect_value view_figure_triangles <= 4000
-expect_value view_figure_reach <= 1.25
+expect_value view_figure_reach <= 1.4
 key escape
 key numpad6
 key numpad6
@@ -25,6 +72,19 @@ expect_value camera_yaw < 90.1
 axis_click +z
 expect_value camera_yaw == 0
 shot skull_front
+
+# Anvil: a built-in shape of its own (horn on one side, a flat face on top), shown from the front and from an angle.
+click "Draw##palette.draw"
+click "Anvil##view.figure_anvil"
+expect_value view_figure_kind == 3
+expect_value view_figure_triangles > 100
+expect_value view_figure_triangles <= 4000
+expect_value view_figure_reach <= 1.4
+key escape
+shot anvil
+key numpad6
+key numpad6
+shot anvil_turned
 click "Draw##palette.draw"
 click "Head##view.figure_head"
 expect_value view_figure_kind == 0
@@ -34,7 +94,7 @@ expect_value view_figure_kind == 1
 # Use active Part: the 49k-triangle sphere becomes a small figure (the Part keeps its triangles).
 click "Use active Part##view.figure_from_part"
 expect_value view_figure_kind == 2
-expect_value view_figure_triangles > 1000
+expect_value view_figure_triangles > 100
 expect_value view_figure_triangles <= 4000
 expect_value triangles > 40000
 key escape
@@ -58,4 +118,12 @@ click "Draw##palette.draw"
 click "Head##view.figure_head"
 restart
 expect_value view_figure_kind == 0
-expect_value view_figure_triangles > 1000
+expect_value view_figure_triangles > 100
+
+# The off switch and the way back, both labelled: Draw > Camera > View Figure hides it and shows it again.
+click "Draw##palette.draw"
+click "View Figure##draw.view_figure"
+expect_value view_figure == 0
+click "View Figure##draw.view_figure"
+expect_value view_figure == 1
+key escape

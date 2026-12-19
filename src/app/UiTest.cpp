@@ -1306,6 +1306,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "forgesphere_selected") return double(app_.forgesphereSelection());
     if (name == "forgesphere_menu") return app_.zsMenuShown_ ? 1.0 : 0.0;
+    if (name == "view_figure_menu") return app_.figMenuShown_ ? 1.0 : 0.0; // the View Figure's right-click menu
     if (name == "forgesphere_child_size") return std::round(double(app_.forgesphereChildSize_) * 100.0);
     if (name == "forgesphere_place_child") return app_.forgespherePlaceChild_ ? 1.0 : 0.0;
     if (name == "forgesphere_hint") return double(app_.forgesphereHint_); // what a Draw drag would do: 0 -, 1 move, 2 resize, 3 add
@@ -2684,6 +2685,7 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    if (name == "view_figure_drawn") return app_.viewFigureOn() ? 1.0 : 0.0; // (on, and not a phone-sized window)
     // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
     // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
     if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
@@ -4226,6 +4228,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::ViewFigureClick: {
         // view_figure_click [DX DY]: click the View Figure (Draw > Camera), DX DY its radii from the centre
         const float dx = num(1, 0.0f), dy = num(2, 0.0f);
+        if (w.size() > 3 && w[3] == "right") { // view_figure_click 0 0 right: the menu
+            run([this, dx, dy] {
+                const glm::vec2 c = app_.viewFigureCentre() + glm::vec2(dx, dy) * app_.viewFigureRadius();
+                mouseMotion(c.x, c.y);
+                mouseButton(true, SDL_BUTTON_RIGHT);
+                mouseButton(false, SDL_BUTTON_RIGHT);
+            });
+            wait(0.2f);
+            break;
+        }
         auto at = std::make_shared<ImVec2>();
         run([this, at, dx, dy] {
             const glm::vec2 c = app_.viewFigureCentre() + glm::vec2(dx, dy) * app_.viewFigureRadius();

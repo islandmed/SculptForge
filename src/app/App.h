@@ -2312,6 +2312,16 @@ private:
     float zoomDragAmount(float dx, float dy) const; // Drag::Zoom's step (App.cpp)
     void drawForgeSphereMenu();
     bool zsMenuShown_ = false; // the menu was drawn this frame (UI tests)
+    // The right-click menu on the View Figure (Head / Skull / Anvil / Model, Hide): armed by a right press on the figure,
+    // opened if it was a click (a drag still turns the view).
+    struct ViewFigureMenu {
+        bool armed = false, open = false;
+        float x = 0.0f, y = 0.0f;
+    } figMenu_;
+    void drawViewFigureMenu();
+    void drawViewFigureShowButton(); // after Hide: a labelled "Show View Figure" button for a few seconds
+    double figHiddenAt_ = -1.0;
+    bool figMenuShown_ = false; // the menu was drawn this frame (UI tests)
     // Delete, Insert (a joint on the link to its parent) or Set as root on sphere `i`, symmetric, one undo step.
     enum class ForgeSphereEdit { Delete, Insert, SetRoot };
     void forgesphereEdit(ForgeSphereEdit edit, int i);
@@ -3950,6 +3960,8 @@ private:
     bool viewBackgroundLight() const;                   // the 3D view's background is light (the gizmo's disc darkens)
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
+    bool phoneSizedWindow() const; // the shorter side is under 600 logical px
+    bool viewFigureOn() const; // the figure is shown (not off, and not on a phone-sized window)
     void drawViewFigure();
     // The figure's shape (core/ViewFigure.h): the head, the skull or the user's model, built when first drawn. The model
     // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
@@ -3960,7 +3972,15 @@ private:
     std::string viewFigureFile() const;
     void chooseViewFigureFile(); // Choose OBJ...: a file dialog (FileAction::ViewFigure)
     Mesh viewFigureMesh_;
+    ViewFigureLook viewFigureLook_; // its hollows, built with it
     int viewFigureBuilt_ = -1;   // the kind viewFigureMesh_ holds, -1 = none yet
+    // The figure is shaded into an image (renderViewFigure) only when the view, the size or the figure changes.
+    unsigned viewFigureTex_ = 0;
+    int viewFigureTexSize_ = 0;
+    int viewFigureTexSerial_ = -1;
+    int viewFigureSerial_ = 0; // bumped whenever viewFigureMesh_ changes
+    glm::mat3 viewFigureTexRot_{1.0f};
+    std::vector<uint8_t> viewFigurePixels_;
     // The orientation widget (OrientationWidget.h, CornerGizmo.cpp): Draw > Camera > Corner gizmo. The disc, the axes'
     // drawAxisGizmo or the widget, the view's name and the orbit-lock badge are one drawing (drawCornerGizmo).
     bool orientationWidgetOn() const; // the corner shows the widget (not the axes): the preference, else by layout

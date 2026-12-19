@@ -255,7 +255,7 @@
     "timelinePosition": "top",
     "showAxes": true,
     "axisGizmoSize": "medium",
-    "showViewFigure": false,
+    "showViewFigure": true,
     "alphabeticalPalettes": false,
     "appendAtOrigin": false,
     "appendLowPoly": false,
