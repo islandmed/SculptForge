@@ -1483,11 +1483,19 @@ void registerPartCommands(CommandRegistry& reg) {
                  }
                  const int n = int(which.size());
                  if (n == 0) return {false, "No Parts given"};
+                 auto step = std::make_shared<PartStep>(); // one undo step: each Part's state before
+                 step->isVisibility = true;
+                 step->id = doc.activePartInfo().id;
                  for (int i : which) {
                      Part& s = doc.parts[size_t(i)];
+                     step->vis.emplace_back(s.id, s.visible, s.shownBeforeSolo);
                      s.visible = show;
                      s.shownBeforeSolo = -1; // a hand edit ends Solo's memory
                  }
+                 UndoRecord rec;
+                 rec.label = show ? "Show Parts" : "Hide Parts";
+                 rec.part = std::move(step);
+                 doc.undo.push(std::move(rec));
                  doc.modified = true;
                  return {true, std::to_string(n) + (n == 1 ? " Part " : " Parts ") + (show ? "shown" : "hidden")};
              }});

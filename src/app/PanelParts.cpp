@@ -623,7 +623,7 @@ void App::drawPartsContents() {
             const bool eyeHovered = ImGui::IsItemHovered();
             eyeRows.push_back({i, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y});
             if (ImGui::IsItemActivated() && partEyeFrom_ < 0) { // pressed: a click, or the start of a drag down / up the column
-                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false;
+                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeAlt_ = (keyMods() & SDL_KMOD_ALT) != 0;
                 partEyeSet_.assign(1, i);
             }
             const bool dragging = partEyeFrom_ >= 0 && partEyeSet_.size() > 1;
@@ -671,7 +671,7 @@ void App::drawPartsContents() {
                 partEyeSet_.clear();
                 for (int k = std::min(from, to); k <= std::max(from, to); ++k) partEyeSet_.push_back(eyeRows[size_t(k)].part);
                 if (from > to) std::reverse(partEyeSet_.begin(), partEyeSet_.end());
-                if (partEyeSet_.size() == 1 && !io.KeyAlt && ui::PointerIsFingerOrPen() && io.MouseDownDuration[0] >= 0.5f) {
+                if (partEyeSet_.size() == 1 && !partEyeAlt_ && ui::PointerIsFingerOrPen() && io.MouseDownDuration[0] >= 0.5f) {
                     partEyeLongPressed_ = true; // a finger or pen resting on the eye: Show only this / Show all
                     partEyeMenu_ = partEyeFrom_;
                     ImGui::OpenPopup("##parteyemenu");
@@ -687,7 +687,7 @@ void App::drawPartsContents() {
                 std::string list;
                 for (int p : set) list += (list.empty() ? "" : ",") + std::to_string(p);
                 runCommand("part_visibility_set", {{"indices", list}, {"visible", partEyeTarget_}});
-            } else if (io.KeyAlt) {
+            } else if (partEyeAlt_) {
                 runCommand("part_solo", {{"index", double(part)}});
             } else {
                 runCommand("part_visibility", {{"index", double(part)}});

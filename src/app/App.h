@@ -3429,6 +3429,7 @@ private:
     ImVec2 partPressAt_;
     // The eye column's drag (press an eye, move down/up: every Part passed gets the first one's new state, one undo step).
     int partEyeFrom_ = -1;          // the Part whose eye is held (-1: none)
+    bool partEyeAlt_ = false;       // Alt was down when it was pressed (show only this Part)
     bool partEyeTarget_ = false;    // the state the drag sets
     bool partEyeLongPressed_ = false; // a finger / pen rested on the eye: its menu opened, the release does nothing
     std::vector<int> partEyeSet_;   // the Parts the drag has passed (preview and what the release sets)

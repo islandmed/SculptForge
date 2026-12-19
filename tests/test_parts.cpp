@@ -128,6 +128,15 @@ TEST(part_eye_solo_by_index_and_run_set) {
     CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
     CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("3,2")}, {"visible", true}}).ok);
     CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && doc.parts[3].visible);
+    // Undo takes the whole run back at once, redo does it again.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.parts[2].visible && doc.parts[3].visible);
     CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("1,7")}, {"visible", true}}).ok);
     CHECK(!doc.parts[1].visible); // a bad index changes nothing
     CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("")}, {"visible", true}}).ok);
