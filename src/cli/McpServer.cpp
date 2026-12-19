@@ -36,7 +36,8 @@ constexpr const char* kLatestProtocol = "2025-06-18";
 // user runs them (core/Plugin.h).
 bool hiddenFromAgents(const std::string& name) {
     return name == "pack_install" || name == "pack_remove" || name == "pack_enable" || name == "pack_disable" ||
-           name.rfind("plugin_", 0) == 0 || name == "save_image"; // (agents have viewport_image, the same picture)
+           name.rfind("plugin_", 0) == 0 || name == "save_image" || // (agents have viewport_image, the same picture)
+           name == "turntable_video"; // (writes a file and runs for minutes: the user's script, or the app)
 }
 
 std::vector<std::string> paramNames(const Command& c) {

@@ -848,6 +848,7 @@ void App::drawViewportShadingControls() {
                  "reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still "
                  "draw. Saved with the project.",
                  "Material > Viewport Shading");
+    drawLightingPresetControls(); // PanelLighting.cpp
     if (!renderSettings_.pbr()) return;
     RenderSettings& v = renderSettings_;
     const auto& envs = environments();

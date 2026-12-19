@@ -62,10 +62,15 @@ TEST(gizmo_all_centre_ball_tab_and_ring_priorities) {
         CHECK(pick(s, lerp(a.from, a.ballAt, 0.4f)) == Handle(MoveX + i));
         CHECK(pick(s, lerp(a.ballAt, a.tip, 0.6f)) == Handle(MoveX + i));
     }
-    // The even-scale tabs on the diagonals; the same radius between them picks nothing.
+    // The outer ring scales evenly all the way round (the diagonals and between them); just inside and outside it picks nothing.
     for (int k = 0; k < 4; ++k) CHECK(pick(s, tabPoint(s, k)) == ScaleUniform);
-    CHECK(pick(s, s.centre + glm::vec2(0.0f, -kTabs * s.unit)) == None);
-    // The view ring between the rings and the tabs.
+    for (int k = 0; k < 24; ++k) {
+        const float t = float(k) / 24.0f * 6.2831853f;
+        const glm::vec2 d(std::cos(t), -std::sin(t));
+        CHECK(pick(s, s.centre + d * (kTabs * s.unit)) == ScaleUniform);
+        CHECK(pick(s, s.centre + d * (kTabs * s.unit + 14.0f * s.scale)) == None);
+    }
+    // The view ring between the rings and the outer ring.
     CHECK(pick(s, s.centre + glm::vec2(-kViewRing * s.unit, 0.0f)) == RotateView);
     // An arrow wins over a ring crossing it; off the arrow the ring is picked.
     for (int i = 0; i < 3; ++i)
@@ -191,8 +196,7 @@ bool nearOther(const Screen& s, glm::vec2 p, Handle self) {
                 if (ringPointPicks(s, a, a.ring[k]) && segmentDistance(p, a.ring[k - 1], a.ring[k]) < tol + kPickPx * s.scale * 0.6f)
                     return true;
     }
-    for (int k = 0; k < 4; ++k)
-        if (!is(ScaleUniform) && glm::length(p - tabPoint(s, k)) < tol + 10.0f * s.scale) return true;
+    if (!is(ScaleUniform) && std::abs(glm::length(p - s.centre) - kTabs * s.unit) < tol + 10.0f * s.scale) return true;
     return !is(RotateView) && std::abs(glm::length(p - s.centre) - kViewRing * s.unit) < tol;
 }
 

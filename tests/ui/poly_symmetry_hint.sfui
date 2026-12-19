@@ -1,24 +1,67 @@
-# Polygon mode's operations and selection don't read symmetry (yet): the top-bar symmetry toggles grey out there and say
-# why (tooltip), instead of silently doing nothing; they work again the moment the mode is left (rand_gogh).
-run new_sphere subdivisions=1
-expect_value symmetry_enabled == 1
-expect_value symmetry_x == 1
-click "X##transform.symmetry_x"
-expect_value symmetry_x == 0
-click "X##transform.symmetry_x"
-expect_value symmetry_x == 1
+# Polygon mode follows the active symmetry (asked for three times in #testers): with X on, the selection's mirror partners
+# are drawn dimmer, Extrude (and Delete, Flip, Inset, Bevel) also act on the mirror image as ONE undo step, a Gizmo move of the
+# selection makes the mirrored move; an operation that doesn't mirror yet says so and changes the selection only.
+# The symmetry toggles are no longer greyed in the mode.
+run new_sphere triangles=192
+remember undo_steps base
+remember triangles tris
+orbit 120 -60
+key f
+zoom 0.7
 click "Polygon##tool.polygon"
 click "Polygon/Polygon mode"
 expect_value poly_mode == 1
-expect_value symmetry_enabled == 0
-hover "X##transform.symmetry_x"
-expect_tooltip "Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)"
-shot poly-symmetry-hint
-# A click on the greyed toggle changes nothing.
-click "X##transform.symmetry_x"
 expect_value symmetry_x == 1
-key escape
-expect_value poly_mode == 0
 expect_value symmetry_enabled == 1
+expect_value mesh_mirror_gap_x < 0.0001
+
+# One face selected: its partner across X is drawn too (dimmer), and it is not part of the selection.
+run poly_select op=face index=0
+expect_value poly_selected == 1
+wait_value poly_mirror_items == 1
+shot poly-symmetry-selection
+
+# Extrude takes both: one undo step, both caps selected, the mesh stays symmetric.
+click "Polygon/Extrude"
+expect_status "mirrored"
+expect_value triangles > $tris
+expect_value mesh_mirror_gap_x < 0.0001
+expect_value undo_steps == $base+1
+expect_value poly_selected == 2
+shot poly-symmetry-extrude
+key ctrl+z
+expect_value triangles == $tris
+expect_value mesh_mirror_gap_x < 0.0001
+run poly_select op=face index=0
+expect_value poly_selected == 1
+
+# Symmetry off: the same Extrude touches one side only, and the partner is no longer drawn.
 click "X##transform.symmetry_x"
 expect_value symmetry_x == 0
+wait_value poly_mirror_items == 0
+click "Polygon/Extrude"
+expect_value triangles > $tris
+expect_value mesh_mirror_gap_x > 0.01
+key ctrl+z
+run poly_select op=face index=0
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 1
+wait_value poly_mirror_items == 1
+
+# A Gizmo move of the selection: its mirror image moves the mirrored way (one undo step, symmetric again after).
+snapshot
+key w
+gizmo_drag move_x 60 0
+expect_value undo_steps == $base+1
+expect_value moved >= 2
+expect_value mesh_mirror_gap_x < 0.0001
+key ctrl+z
+expect_value moved == 0
+
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0
+ui_scale 200
+key f
+zoom 0.7
+shot poly-symmetry-off-200
+ui_scale 100

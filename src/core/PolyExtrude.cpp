@@ -21,10 +21,8 @@ namespace {
 
 constexpr float kMinMiter = 0.3f; // the mitre never scales an offset by more than 1 / kMinMiter (sharp corners stay put)
 
-glm::vec3 triangleCross(const Mesh& m, uint32_t t) {
-    const glm::uvec3& tri = m.triangles[t];
-    return glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
-}
+// (a quad's two halves share one value: polyFaceCross, so the cut of the quad doesn't tilt the directions)
+glm::vec3 triangleCross(const Mesh& m, uint32_t t) { return polyFaceCross(m, t); }
 
 glm::vec3 safeNormalize(const glm::vec3& v, const glm::vec3& fallback) {
     const float len = glm::length(v);
@@ -398,8 +396,10 @@ ExtrudePlan planExtrude(const Mesh& mesh, std::span<const uint8_t> selected, con
             for (int k = 0; k < 3; ++k) {
                 const uint32_t v = mesh.triangles[t][k];
                 Gather& g = gather[capOrder[v]];
-                if (options.along == ExtrudeAlong::Region) g.regionSum += regionNormal[region[t]];
-                else if (glm::dot(n, n) > 0.0f) g.normals.push_back(n);
+                if (polyCornerOwned(mesh, t, v)) { // (a polygon counts once per corner, whichever way a quad is cut)
+                    if (options.along == ExtrudeAlong::Region) g.regionSum += regionNormal[region[t]];
+                    else if (glm::dot(n, n) > 0.0f) g.normals.push_back(n);
+                }
                 plan.triangles[t][k] = capIndex[v];
             }
         }
@@ -779,6 +779,7 @@ void registerPolyExtrudeOp(PolyOpRegistry& reg) {
         {"normals", "Edges along normals", 0.0, 1.0, 0.0, "Edges: the strip stands on the surface instead of extending it.", true},
     };
     op.run = polyExtrude;
+    op.mirrors = true; // the op runs once on the selection plus its mirror partners (core/PolySymmetry.h)
     reg.add(std::move(op));
 }
 
