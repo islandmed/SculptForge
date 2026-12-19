@@ -120,8 +120,12 @@ bool GlassBackdrop::ensure(int width, int height) {
             return false;
         }
         gl::GenVertexArrays(1, &vao_);
+        uSrc_ = gl::GetUniformLocation(prog_, "uSrc");
+        uSigma_ = gl::GetUniformLocation(prog_, "uSigma");
+        uStep_ = gl::GetUniformLocation(prog_, "uStep");
     }
     if (halfFbo_ && width == w_ && height == h_) return true;
+    verified_ = false;
     for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {
     }
     const int hw = std::max(1, width / 2), hh = std::max(1, height / 2), qw = std::max(1, width / 4), qh = std::max(1, height / 4);
@@ -175,8 +179,11 @@ bool GlassBackdrop::prepare(int width, int height) {
 
 bool GlassBackdrop::capture(int width, int height, float radiusPx) {
     if (width < 8 || height < 8 || !ensure(width, height)) return false;
-    for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {
-    }
+    // (GL errors are looked for on the first capture at a size only: a glGetError each frame can make the driver wait for the GPU)
+    const bool check = !verified_;
+    if (check)
+        for (int i = 0; i < 16 && gl::GetError() != GL_NO_ERROR; ++i) {
+        }
     const int hw = std::max(1, width / 2), hh = std::max(1, height / 2), qw = std::max(1, width / 4), qh = std::max(1, height / 4);
     // The frame, halved, halved again (each a plain 2x2 average: no tap is missed on the way down).
     GLint src = 0, samples = 0; // (the frame is wherever the view and the interface are being drawn: the window's, or a capture target)
@@ -200,7 +207,7 @@ bool GlassBackdrop::capture(int width, int height, float radiusPx) {
     gl::BindFramebuffer(GL_READ_FRAMEBUFFER, halfFbo_);
     gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo_[0]);
     gl::BlitFramebuffer(0, 0, hw, hh, 0, 0, qw, qh, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-    if (gl::GetError() != GL_NO_ERROR) {
+    if (check && gl::GetError() != GL_NO_ERROR) {
         SDL_Log("Glass blur: the window's frame can't be read here, panels stay tinted only");
         failed_ = true;
         result_ = 0;
@@ -217,23 +224,25 @@ bool GlassBackdrop::capture(int width, int height, float radiusPx) {
     gl::UseProgram(prog_);
     gl::BindVertexArray(vao_);
     gl::ActiveTexture(GL_TEXTURE0);
-    gl::Uniform1i(gl::GetUniformLocation(prog_, "uSrc"), 0);
-    gl::Uniform1f(gl::GetUniformLocation(prog_, "uSigma"), std::clamp(radiusPx / 4.0f, 0.5f, 12.0f)); // (the quarter-size texels)
+    gl::Uniform1i(uSrc_, 0);
+    gl::Uniform1f(uSigma_, std::clamp(radiusPx / 4.0f, 0.5f, 12.0f)); // (the quarter-size texels)
     for (int pass = 0; pass < 2; ++pass) {
         gl::BindFramebuffer(GL_FRAMEBUFFER, fbo_[1 - pass]);
         gl::BindTexture(GL_TEXTURE_2D, tex_[pass]);
-        gl::Uniform2f(gl::GetUniformLocation(prog_, "uStep"), pass == 0 ? 1.0f / float(qw) : 0.0f, pass == 0 ? 0.0f : 1.0f / float(qh));
+        gl::Uniform2f(uStep_, pass == 0 ? 1.0f / float(qw) : 0.0f, pass == 0 ? 0.0f : 1.0f / float(qh));
         gl::DrawArrays(GL_TRIANGLES, 0, 3);
     }
     gl::BindTexture(GL_TEXTURE_2D, 0);
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(src)); // (back to what was being drawn to)
     gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    if (!check) return true;
     if (const GLenum err = gl::GetError(); err != GL_NO_ERROR) {
         SDL_Log("Glass blur: GL error 0x%x in the blur, panels stay tinted only", unsigned(err));
         failed_ = true;
         result_ = 0;
         return false;
     }
+    verified_ = true;
     return true;
 }
 

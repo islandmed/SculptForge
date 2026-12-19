@@ -33,6 +33,8 @@ private:
     GLuint fbo_[2] = {}, tex_[2] = {};
     GLuint result_ = 0;
     int w_ = 0, h_ = 0, fullW_ = 0, fullH_ = 0;
+    GLint uSrc_ = -1, uSigma_ = -1, uStep_ = -1; // the blur's uniforms, looked up once
+    bool verified_ = false;                      // a capture at this size ran without a GL error: the next ones skip glGetError
     bool failed_ = false;
 };
 
