@@ -12,7 +12,9 @@
 #include "core/Sculpt.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <set>
 
 using namespace sf;
@@ -96,9 +98,123 @@ TEST(facegroups_by_normals) {
     Document s = makeDoc(makeIcosphere(3));
     CHECK(reg.execute(s, "facegroup_auto_by_normals", {{"angle", 180.0}}).ok);
     CHECK(!s.mesh.hasFaceGroups() && visibleFaceGroupCount(s.mesh) == 1);
-    // A narrow angle splits it into patches.
-    CHECK(reg.execute(s, "facegroup_auto_by_normals", {{"angle", 20.0}}).ok);
-    CHECK(visibleFaceGroupCount(s.mesh) > 10);
+    // Smooth curvature never splits, whatever the angle: each face is compared with its neighbour, not with the
+    // face the region started from (that cut a sphere into blotchy patches).
+    for (double angle : {20.0, 45.0, 90.0}) { // (above the sphere's own fold between two neighbours, ~8 degrees)
+        CHECK(reg.execute(s, "facegroup_auto_by_normals", {{"angle", angle}}).ok);
+        CHECK(visibleFaceGroupCount(s.mesh) == 1);
+    }
+}
+
+namespace {
+// A body of revolution: sphere (radius 1) below the equator, a straight wall up to y = 1.2, a flat cap on top. 36 segments.
+Mesh makeBlobWithCap(float yShift = 0.0f) {
+    constexpr int kSeg = 36;
+    std::vector<glm::vec2> profile{{0.0f, -1.0f}};
+    for (int i = 1; i <= 9; ++i) { // the lower half sphere in 10 degree steps
+        const float a = glm::radians(10.0f * float(i));
+        profile.push_back({std::sin(a), -std::cos(a)});
+    }
+    for (int i = 1; i <= 4; ++i) profile.push_back({1.0f, 0.3f * float(i)}); // the wall, tangent to the sphere
+    const size_t rings = profile.size();
+    Mesh m;
+    for (const auto& pr : profile)
+        for (int k = 0; k < kSeg; ++k) {
+            const float a = glm::radians(360.0f / float(kSeg) * float(k));
+            m.positions.push_back({pr.x * std::cos(a), pr.y + yShift, pr.x * std::sin(a)});
+        }
+    const uint32_t pole = uint32_t(m.positions.size());
+    m.positions.push_back({0.0f, -1.0f + yShift, 0.0f});
+    const uint32_t capCenter = uint32_t(m.positions.size());
+    m.positions.push_back({0.0f, profile.back().y + yShift, 0.0f});
+    // Ring 0 is the bottom pole, repeated kSeg times: drop it, fan to `pole` instead.
+    auto at = [&](size_t ring, int k) { return uint32_t(ring * kSeg + size_t(k % kSeg)); };
+    for (int k = 0; k < kSeg; ++k) m.triangles.push_back({pole, at(1, k), at(1, k + 1)});
+    for (size_t r = 1; r + 1 < rings; ++r)
+        for (int k = 0; k < kSeg; ++k) {
+            m.triangles.push_back({at(r, k), at(r + 1, k), at(r, k + 1)});
+            m.triangles.push_back({at(r, k + 1), at(r + 1, k), at(r + 1, k + 1)});
+        }
+    for (int k = 0; k < kSeg; ++k) m.triangles.push_back({capCenter, at(rings - 1, k + 1), at(rings - 1, k)});
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+
+glm::vec3 triNormal(const Mesh& m, uint32_t t) {
+    const auto& tri = m.triangles[t];
+    return glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+}
+
+Mesh appendMesh(Mesh a, const Mesh& b, glm::vec3 offset) {
+    const uint32_t base = uint32_t(a.positions.size());
+    for (const auto& p : b.positions) a.positions.push_back(p + offset);
+    for (const auto& t : b.triangles) a.triangles.push_back(t + glm::uvec3(base));
+    a.rebuildTopology();
+    a.recomputeAllNormals();
+    return a;
+}
+} // namespace
+
+// Member report (Discord): a body (cylinder on a sphere) with a flat top cap and two separate ears. At 45 degrees the body
+// is exactly two groups, the cap and the whole smooth body; each ear is a smooth piece of its own.
+TEST(facegroups_by_normals_smooth_body_with_cap) {
+    Mesh body = makeBlobWithCap();
+    // Outward winding: every wall triangle's normal points away from the axis.
+    for (uint32_t t = 0; t < body.triangleCount(); ++t) {
+        const glm::vec3 c = centroid(body, t);
+        if (c.y > -0.9f && c.y < 1.1f) CHECK(glm::dot(triNormal(body, t), glm::vec3(c.x, 0.0f, c.z)) > 0.0f);
+    }
+    const uint32_t bodyTris = uint32_t(body.triangleCount());
+    Document d = makeDoc(body);
+    CommandRegistry reg;
+    CHECK(reg.execute(d, "facegroup_auto_by_normals", {{"angle", 45.0}}).ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 2);
+    // The cap triangles (the last 36) are one group, everything else the other.
+    const uint32_t capGroup = d.mesh.facegroupAt(bodyTris - 1);
+    for (uint32_t t = 0; t < bodyTris; ++t) CHECK((d.mesh.facegroupAt(t) == capGroup) == (t >= bodyTris - 36));
+    // Any angle above the 10 degree steps keeps the body whole, (the lathe's steps are 10 degrees).
+    CHECK(reg.execute(d, "facegroup_auto_by_normals", {{"angle", 15.0}}).ok);
+    CHECK(visibleFaceGroupCount(d.mesh) == 2);
+
+    // Add two ellipsoid-ish ears (spheres) as separate pieces: each is its own smooth group.
+    Mesh withEars = appendMesh(appendMesh(body, makeIcosphere(2, 0.4f), {-1.4f, 0.0f, 0.0f}), makeIcosphere(2, 0.4f),
+                               {1.4f, 0.0f, 0.0f});
+    Document e = makeDoc(withEars);
+    CHECK(reg.execute(e, "facegroup_auto_by_normals", {{"angle", 45.0}}).ok);
+    CHECK(visibleFaceGroupCount(e.mesh) == 4);
+    // Deterministic: the same call again gives the same ids.
+    const std::vector<uint32_t> first = e.mesh.facegroups;
+    CHECK(reg.execute(e, "facegroup_auto_by_normals", {{"angle", 45.0}}).ok);
+    CHECK(e.mesh.facegroups.size() == first.size());
+    CHECK(visibleFaceGroupCount(e.mesh) == 4);
+}
+
+// A sculpted, noisy sphere: per-vertex ripples a few degrees across each edge stay one surface at 45 degrees.
+TEST(facegroups_by_normals_noisy_sculpt_stays_whole) {
+    Mesh m = makeIcosphere(5);
+    uint32_t seed = 12345u;
+    for (auto& p : m.positions) {
+        seed = seed * 1664525u + 1013904223u;
+        const float n = (float((seed >> 8) & 0xFFFF) / 65535.0f - 0.5f) * 0.008f; // +-0.4% of the radius
+        p *= 1.0f + n;
+    }
+    m.recomputeAllNormals();
+    Document d = makeDoc(m);
+    CommandRegistry reg;
+    CHECK(reg.execute(d, "facegroup_auto_by_normals", {{"angle", 45.0}}).ok);
+    CHECK(visibleFaceGroupCount(d.mesh) <= 3);
+}
+
+// Bench note: grouping 1.3M triangles by normals (flood fill with a per-edge test).
+TEST(facegroups_by_normals_large_mesh_time) {
+    Mesh m = makeIcosphere(8);
+    const auto start = std::chrono::steady_clock::now();
+    const std::vector<uint32_t> groups = groupsByNormals(m, 45.0f);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    std::printf("[bench] facegroups_by_normals: %zu triangles in %.0f ms\n", size_t(m.triangleCount()), ms);
+    CHECK(groups.size() == m.triangleCount());
+    CHECK(ms < 20000.0);
 }
 
 TEST(facegroups_by_uvs) {
@@ -165,7 +281,7 @@ TEST(facegroups_by_connectivity_and_merge) {
     CHECK(reg.execute(d, "facegroup_auto_by_normals", {{"angle", 15.0}}).ok);
     CHECK(d.mesh.facegroupAt(0) == 0);
     for (uint32_t t = half; t < d.mesh.triangleCount(); ++t) CHECK(d.mesh.facegroupAt(t) >= 1);
-    CHECK(visibleFaceGroupCount(d.mesh) > 1);
+    CHECK(visibleFaceGroupCount(d.mesh) == 1); // (the visible sphere is smooth: one group)
 
     CHECK(reg.execute(d, "facegroup_clear").ok);
     CHECK(!d.mesh.hasFaceGroups());

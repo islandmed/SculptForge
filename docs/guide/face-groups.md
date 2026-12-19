@@ -36,7 +36,7 @@ groups. So you can isolate one part and regroup just that part.
 
 | Control | What it does | Command |
 |---|---|---|
-| **By normals** | A new group wherever the surface turns more than the angle next to it (1 to 90 degrees, default 30). Each flat side of a box becomes its own group. | `facegroup_auto_by_normals` |
+| **By normals** | A new group wherever the surface folds more than the angle between two neighbouring faces (1 to 90 degrees, default 30). Each flat side of a box becomes its own group; a smooth, curved surface such as a sphere or a rounded body stays one group however far it bends, and only a crease sharper than the angle starts a new one. | `facegroup_auto_by_normals` |
 | **By pieces** | One group per disconnected piece, such as separate eyes or buttons in one mesh. | `facegroup_by_connectivity` |
 | **From mask** | Masked triangles move into a new group. A quad goes in or out as a whole (by the average mask of its four corners), so the border never cuts a quad along its diagonal; the mesh itself is never changed. | `facegroup_from_mask` |
 | **Group by UVs** | One group per UV island: triangles that touch without a UV seam between them share a group. Needs UVs (**Tool > Texture Image > Auto UV** or an imported model's). | `facegroup_uv` |
