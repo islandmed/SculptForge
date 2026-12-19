@@ -4177,6 +4177,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             run([this, dx, dy] {
                 const glm::vec2 c = app_.viewFigureCentre() + glm::vec2(dx, dy) * app_.viewFigureRadius();
                 mouseMotion(c.x, c.y);
+            });
+            wait(0.12f); // (a pointer arrives before it presses: the frames in between show what it is over)
+            run([this] {
                 mouseButton(true, SDL_BUTTON_RIGHT);
                 mouseButton(false, SDL_BUTTON_RIGHT);
             });
