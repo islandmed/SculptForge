@@ -19,4 +19,4 @@ testers:
 For reviewers. UiLayout gained myPanelFree / myPanelCell / myPanelPopup / myPanelW,H / myPanelCells (all written only when not default,
 so old files round-trip byte for byte); grid placement is pure logic in UiLayout.cpp (tests/test_shell_layout.cpp my_panel_free_grid).
 The own-window drop is pointerOverPanelWindow (test my_panel_window_drop_pointer); the right-click duplicates were one popup id for
-every entry. The flicker report: see REPORT.md.
+every entry.
