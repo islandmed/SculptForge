@@ -3642,14 +3642,13 @@ void App::drawDivider(bool right, const CanvasRect& r) {
     const float sheetNow = right ? shell_.rightTray.h / s : shell_.leftTray.h / s;
     if (open && ImGui::IsItemActivated()) store->SetFloat(rawId, sheetGrip ? sheetNow : trayWidth(width, logicalW));
     if (active && open && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 3.0f * s)) {
-        const float delta = sheetGrip ? -io.MouseDelta.y : (right ? -io.MouseDelta.x : io.MouseDelta.x);
+        const float delta = sheetGrip ? -io.MouseDelta.y : sideDragDelta(io.MouseDelta.x, right != layout_.leftHanded); // (the mirrored layout draws the right tray on the left)
         if (delta != 0.0f) {
             const float raw = store->GetFloat(rawId, sheetGrip ? sheetNow : trayWidth(width, logicalW)) + delta / s;
             store->SetFloat(rawId, raw);
             if (sheetGrip) layout_.sheetDragH = std::max(raw, 1.0f);
             else {
-                width = std::clamp(raw, shell::kTrayMinW, shell::kTrayMaxW);
-                if (width == 300.0f) width = 300.5f; // a deliberate 300 isn't the "grow on wide screens" default
+                width = dragTrayWidth(raw);
             }
             noteLayoutChanged();
         }
@@ -3659,14 +3658,16 @@ void App::drawDivider(bool right, const CanvasRect& r) {
             setTrayOpen(right, !open);
         } else if (open) {
             const float raw = store->GetFloat(rawId, 0.0f);
-            const int step = sheetGrip ? snapStep(raw, shell_.sheetCompactH / s, shell_.sheetFullH / s)
-                                       : snapStep(raw, shell::kTrayMinW, shell::kTrayMaxW);
             layout_.sheetDragH = 0.0f;
-            if (step == 0) setTrayOpen(right, false); // (what stays stored is what it reopens to)
             if (sheetGrip) {
-                if (step != 0) layout_.sheetStep = step;
+                const int step = snapStep(raw, shell_.sheetCompactH / s, shell_.sheetFullH / s);
+                if (step == 0) setTrayOpen(right, false);
+                else layout_.sheetStep = step;
+            } else if (dragFoldsTray(raw)) {
+                setTrayOpen(right, false); // (what stays stored is what it reopens to)
+                width = shell::kTrayMinW;
             } else
-                width = step == 0 ? shell::kTrayMinW : trayStepWidth(step);
+                width = dragTrayWidth(raw); // (the width it was dragged to stays, and is saved with the layout)
             noteLayoutChanged();
         }
     }
@@ -3862,17 +3863,13 @@ void App::edgeDragTo(int id, float raw, bool release) {
         }
         if (!release) {
             if (open || raw >= shell::kFoldShare * shell::kTrayMinW) {
-                width = std::clamp(raw, shell::kTrayMinW, shell::kTrayMaxW);
-                if (width == 300.0f) width = 300.5f; // a deliberate 300 isn't the "grow on wide screens" default
+                width = dragTrayWidth(raw);
             }
-        } else {
-            const int step = snapStep(raw, shell::kTrayMinW, shell::kTrayMaxW);
-            if (step == 0) {
-                if (open) setEdgeOpen(id, false); // (what stays stored is what it reopens to)
-                width = d.startOpen ? d.start : width;
-            } else
-                width = trayStepWidth(step);
-        }
+        } else if (dragFoldsTray(raw)) {
+            if (open) setEdgeOpen(id, false); // (what stays stored is what it reopens to)
+            width = d.startOpen ? d.start : width;
+        } else
+            width = dragTrayWidth(raw); // (it stays where it was let go: no jump to a step)
         noteLayoutChanged();
         break;
     }
@@ -3887,8 +3884,10 @@ void App::edgeDragTo(int id, float raw, bool release) {
         } else if (raw < shell::kFoldShare * base) {
             layout_.leftShelfWidth = d.startOpen && d.start > base ? d.start : 0.0f; // (it reopens at the width it had)
             if (open) setEdgeOpen(id, false);
-        } else
-            layout_.leftShelfWidth = snapLeftShelfWidth(raw, logicalW);
+        } else {
+            const float w = leftShelfWidth(raw, logicalW); // (it stays where it was let go)
+            layout_.leftShelfWidth = w <= base ? 0.0f : std::floor(w);
+        }
         noteLayoutChanged();
         break;
     }
