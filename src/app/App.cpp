@@ -2357,6 +2357,17 @@ void App::dispatchEvent(const SDL_Event& event) {
     trackModOrder();    // (before the event: Maya's Alt, then Ctrl roll, #134)
     wintabEvent(event); // Windows Ink off: the tablet driver's pressure for its mouse events (Tablet.cpp)
     SDL_Event e = event;
+    // A shortcut typed with a character the layout puts on another key's Shift level (Ctrl+Shift+/ on a Russian layout is the backslash
+    // key): the key is the character it types, when the keycode itself has no action (Actions.h actionForTypedKey).
+    if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !ui::TextFieldFocused() && e.key.scancode != SDL_SCANCODE_UNKNOWN) {
+        SDL_Keycode k = e.key.key;
+        SDL_Keymod m = SDL_Keymod(e.key.mod);
+        const SDL_Keycode typed = SDL_GetKeyFromScancode(e.key.scancode, SDL_Keymod(e.key.mod), false);
+        if (typed != k && actions_.actionForTypedKey(k, typed, SDL_Keymod(e.key.mod), &k, &m)) {
+            e.key.key = k;
+            e.key.mod = m;
+        }
+    }
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
     screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
