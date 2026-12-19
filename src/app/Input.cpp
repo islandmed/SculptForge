@@ -271,6 +271,14 @@ void App::registerInputActions() {
         "Show only the face group under the cursor; again, with it isolated, shows everything (Blender: toggle "
         "visibility).",
         [this] { hideGroupUnderCursor(true); });
+    add("visibility.grow_ring", "Grow visible", ICON_LC_EXPAND, "Tool > Visibility", "Ctrl+]",
+        "Show one more ring of faces around the shown part (Ctrl+]); press again to keep walking outwards. With symmetry "
+        "on, the mirrored side grows too. One undo step.",
+        [this] { runCommand("grow_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.shrink_ring", "Shrink visible", ICON_LC_SHRINK, "Tool > Visibility", "Ctrl+[",
+        "Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back "
+        "what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step.",
+        [this] { runCommand("shrink_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
     add("visibility.grow_groups", "Grow by groups", ICON_LC_PLUS, "Tool > Visibility", "",
         "Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). "
         "One undo step.",

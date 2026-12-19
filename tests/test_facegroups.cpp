@@ -12,8 +12,11 @@
 #include "core/Sculpt.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <set>
+#include <tuple>
 
 using namespace sf;
 
@@ -453,6 +456,184 @@ TEST(facegroup_grow_shrink_visible_by_groups) {
     CHECK(reg.execute(d, "facegroup_shrink_visible").ok); // the four around touch the hidden opposite side; the first side doesn't
     CHECK(visibleFaceGroupCount(d.mesh) == 1 && wholeGroups() && !d.mesh.triangleHidden(0));
     CHECK(reg.execute(d, "undo").ok && visibleFaceGroupCount(d.mesh) == 5);
+}
+
+// Grow / shrink visible by one ring of faces (Visibility > Grow visible / Shrink visible). Invariants on a dense curved
+// quad mesh with a shown cap: grow reveals exactly the hidden triangles that share a point with the shown part (never a
+// second ring), a quad's halves always agree, shrink takes the same ring back, each press is one undo step, repeated
+// presses walk to everything shown and back, and shrink refuses to hide everything.
+namespace {
+// By brute force: the hidden triangles that share a point with the shown part (ofShown = false: what grow shows) or the
+// shown triangles that share a point with the hidden part (ofShown = true: what shrink hides).
+std::set<uint32_t> touchingOther(const Mesh& m, bool ofShown) {
+    std::set<uint32_t> points, out;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        if (m.triangleHidden(t) == ofShown)
+            for (uint32_t v : {m.triangles[t].x, m.triangles[t].y, m.triangles[t].z}) points.insert(v);
+    for (uint32_t t = 0; t < m.triangleCount(); ++t)
+        if (m.triangleHidden(t) == !ofShown)
+            for (uint32_t v : {m.triangles[t].x, m.triangles[t].y, m.triangles[t].z})
+                if (points.count(v)) out.insert(t);
+    for (uint32_t t : std::set<uint32_t>(out)) { // (a quad's two halves go together)
+        const uint32_t u = m.quadPartnerAt(t);
+        if (u != Mesh::kNoQuad && m.triangleHidden(u) == m.triangleHidden(t)) out.insert(u);
+    }
+    return out;
+}
+std::vector<uint8_t> hiddenOf(const Mesh& m) {
+    std::vector<uint8_t> h(m.triangleCount());
+    for (uint32_t t = 0; t < h.size(); ++t) h[t] = m.triangleHidden(t) ? 1 : 0;
+    return h;
+}
+bool quadsAgree(const Mesh& m) {
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+        const uint32_t u = m.quadPartnerAt(t);
+        if (u != Mesh::kNoQuad && m.triangleHidden(t) != m.triangleHidden(u)) return false;
+    }
+    return true;
+}
+// Shows the triangles whose centre satisfies `keep` (the rest hidden), a quad as a whole.
+template <class Keep>
+void showOnly(Document& d, Keep keep) {
+    Mesh& m = d.mesh;
+    m.ensureHidden();
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+        const uint32_t u = m.quadPartnerAt(t);
+        const glm::uvec3 a = m.triangles[t];
+        glm::vec3 c = (m.positions[a.x] + m.positions[a.y] + m.positions[a.z]) / 3.0f;
+        if (u != Mesh::kNoQuad) {
+            const glm::uvec3 b = m.triangles[u];
+            c = (m.positions[a.x] + m.positions[a.y] + m.positions[a.z] + m.positions[b.x] + m.positions[b.y] + m.positions[b.z]) / 6.0f;
+        }
+        m.hidden[t] = keep(c) ? 0 : 1;
+    }
+    m.facesDirty = true;
+}
+} // namespace
+
+TEST(visibility_grow_shrink_by_ring_invariant) {
+    Document d = makeDoc(makeQuadSphere(24));
+    CommandRegistry reg;
+    CHECK(d.mesh.hasQuads());
+    CHECK(!reg.execute(d, "grow_visible").ok && !reg.execute(d, "shrink_visible").ok); // nothing hidden
+    showOnly(d, [](glm::vec3 c) { return c.y > 0.6f; }); // a cap on top
+    const Mesh& m = d.mesh;
+    CHECK(m.hasHidden() && quadsAgree(m));
+    const std::vector<uint8_t> start = hiddenOf(m);
+    const size_t depth = d.undo.undoCount();
+    // One press shows exactly the ring: every hidden triangle that touched the shown part, and only those.
+    const std::set<uint32_t> ring = touchingOther(m, false);
+    CHECK(!ring.empty());
+    CHECK(reg.execute(d, "grow_visible").ok);
+    CHECK(d.undo.undoCount() == depth + 1 && quadsAgree(m));
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+        const bool wasHidden = start[t] != 0;
+        CHECK(m.triangleHidden(t) == (wasHidden && !ring.count(t)));
+        if (!wasHidden) CHECK(!m.triangleHidden(t)); // nothing shown is hidden by a grow
+    }
+    // The ring is one triangle wide in the cap's own rows: the new boundary is a different, larger set (grow again shows more).
+    const std::vector<uint8_t> grown = hiddenOf(m);
+    CHECK(grown != start);
+    // Shrink hides exactly the shown triangles that touch the hidden part. That takes the ring back, except where the jagged
+    // edge of the cap left a notch whose triangle grow filled from inside (all three points already shown): it stays.
+    const std::set<uint32_t> outer = touchingOther(m, true);
+    CHECK(reg.execute(d, "shrink_visible").ok);
+    CHECK(quadsAgree(m));
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+        CHECK(m.triangleHidden(t) == (grown[t] || outer.count(t)));
+        if (!start[t]) CHECK(!m.triangleHidden(t)); // what was shown before the grow is still shown
+    }
+    size_t notAsBefore = 0;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) notAsBefore += m.triangleHidden(t) != (start[t] != 0);
+    CHECK(notAsBefore * 4 < ring.size()); // (a minority of the ring: the notch triangles)
+    CHECK(reg.execute(d, "undo").ok && hiddenOf(m) == grown);
+    CHECK(reg.execute(d, "undo").ok && hiddenOf(m) == start);
+    CHECK(reg.execute(d, "redo").ok && hiddenOf(m) == grown);
+    // Walk outwards: every press shows strictly more, never skipping a ring, until nothing is hidden; then it refuses.
+    size_t shown = 0, presses = 0;
+    for (; m.hasHidden() && presses < 200; ++presses) {
+        size_t now = 0;
+        for (uint32_t t = 0; t < m.triangleCount(); ++t) now += !m.triangleHidden(t);
+        CHECK(now > shown);
+        shown = now;
+        const std::set<uint32_t> next = touchingOther(m, false);
+        const std::vector<uint8_t> before = hiddenOf(m);
+        CHECK(reg.execute(d, "grow_visible").ok);
+        for (uint32_t t = 0; t < m.triangleCount(); ++t) CHECK(m.triangleHidden(t) == (before[t] && !next.count(t)));
+    }
+    CHECK(!m.hasHidden() && presses >= 10 && presses < 40); // (a cap to the south pole: about 24 rows)
+    CHECK(!reg.execute(d, "grow_visible").ok);
+    // Shrink walks inwards and stops one ring short of hiding everything.
+    showOnly(d, [](glm::vec3 c) { return c.y > 0.3f; });
+    int inward = 0;
+    while (reg.execute(d, "shrink_visible").ok && inward < 100) ++inward;
+    CHECK(inward >= 3 && inward < 40);
+    size_t left = 0;
+    for (uint32_t t = 0; t < m.triangleCount(); ++t) left += !m.triangleHidden(t);
+    CHECK(left > 0 && quadsAgree(m));
+}
+
+// With symmetry the ring is the same on every side: a cap shown on the right only grows on the left as well, and the shown
+// part stays mirror-symmetric (centres matched by position); without symmetry only the shown side grows.
+TEST(visibility_grow_shrink_by_ring_follows_symmetry) {
+    auto mirrored = [](const Mesh& m) { // is the shown part symmetric across x = 0, by triangle centres
+        std::set<std::tuple<int, int, int>> shown;
+        auto key = [](glm::vec3 c) { return std::make_tuple(int(std::lround(c.x * 1000)), int(std::lround(c.y * 1000)), int(std::lround(c.z * 1000))); };
+        std::vector<glm::vec3> centres;
+        for (uint32_t t = 0; t < m.triangleCount(); ++t) {
+            const glm::uvec3 a = m.triangles[t];
+            const glm::vec3 c = (m.positions[a.x] + m.positions[a.y] + m.positions[a.z]) / 3.0f;
+            if (!m.triangleHidden(t)) shown.insert(key(c));
+            centres.push_back(c);
+        }
+        for (uint32_t t = 0; t < m.triangleCount(); ++t)
+            if (!m.triangleHidden(t) && !shown.count(key(glm::vec3(-centres[t].x, centres[t].y, centres[t].z)))) return false;
+        return true;
+    };
+    CommandRegistry reg;
+    for (bool symmetric : {false, true}) {
+        Document d = makeDoc(makeIcosphere(4)); // (an icosphere is mirror-symmetric across x = 0 in position)
+        showOnly(d, [](glm::vec3 c) { return c.x > 0.35f && c.y > -0.2f; });
+        CHECK(!mirrored(d.mesh));
+        Args args;
+        if (symmetric) args["symmetry"] = std::string("x");
+        CHECK(reg.execute(d, "grow_visible", args).ok);
+        if (symmetric) {
+            CHECK(mirrored(d.mesh)); // the left side was shown by the mirror image
+            const size_t before = d.mesh.triangleCount();
+            (void)before;
+        } else {
+            for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+                const glm::uvec3 a = d.mesh.triangles[t];
+                const glm::vec3 c = (d.mesh.positions[a.x] + d.mesh.positions[a.y] + d.mesh.positions[a.z]) / 3.0f;
+                if (c.x < -0.6f) CHECK(d.mesh.triangleHidden(t)); // (far on the left: still hidden)
+            }
+        }
+        CHECK(reg.execute(d, "shrink_visible", args).ok);
+        CHECK(reg.execute(d, "undo").ok);
+    }
+    // A bad symmetry argument is refused like the other visibility commands.
+    Document d = makeDoc(makeIcosphere(2));
+    showOnly(d, [](glm::vec3 c) { return c.y > 0.0f; });
+    CHECK(!reg.execute(d, "grow_visible", {{"symmetry", std::string("w")}}).ok);
+}
+
+// 2M triangles (a 400-segment quad sphere): a press of Grow or Shrink visible, symmetry included, stays quick.
+TEST(visibility_grow_shrink_by_ring_is_fast_on_two_million_triangles) {
+    Document d = makeDoc(makeQuadSphere(400));
+    CHECK(d.mesh.triangleCount() > 1900000);
+    CommandRegistry reg;
+    showOnly(d, [](glm::vec3 c) { return c.y > 0.2f; });
+    using Clock = std::chrono::steady_clock;
+    for (const char* sym : {"", "x"}) {
+        for (const char* command : {"grow_visible", "shrink_visible"}) {
+            const auto t0 = Clock::now();
+            CHECK(reg.execute(d, command, {{"symmetry", std::string(sym)}}).ok);
+            const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+            std::printf("  %s%s on %zu triangles: %.0f ms\n", command, *sym ? " (symmetry x)" : "", d.mesh.triangleCount(), ms);
+            CHECK(ms < timeLimit(2500.0)); // (about 100-300 ms measured; the bound only catches a quadratic walk)
+        }
+    }
 }
 
 // Invariant: the hide / keep shapes (Select Lasso, Rectangle) judge a quad as a whole, so the border never cuts one along its
