@@ -1401,6 +1401,11 @@ void App::rightClickRelease() {
         zsMenu_.open = click;
         return;
     }
+    if (tubeMenu_.armed) { // on a point of the active tube: its menu instead (PanelTube.cpp)
+        tubeMenu_.armed = false;
+        tubeMenu_.open = click;
+        return;
+    }
     if (figMenu_.armed) { // on the View Figure: its menu instead
         figMenu_.armed = false;
         figMenu_.open = click;

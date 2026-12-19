@@ -9550,6 +9550,9 @@ constexpr Entry kGerman[] = {
      "Normalenlinie des Pinsels anzeigen"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "Die kurze Linie aus der Mitte des Pinselrings, in Richtung der Oberfläche darunter. Aus: Ring und Punkt, an dem der Pinsel berührt, bleiben, die Linie verschwindet. Benötigt \"Zeiger folgt Oberfläche\". Derselbe Schalter in Einstellungen > Cursor."},
+    {"Sharp corner", "Scharfe Ecke"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Macht die ausgewählten Punkte zu Ecken: Die Kurve verläuft glatt bis zu einem scharfen Punkt, knickt dort ab, und die Röhre wird dort auf Gehrung verbunden, ohne Einschnürung. Erneut klicken für Glatt. Eckige Punkte sind scharf, runde sind glatt. Auch im Rechtsklickmenü eines Punkts."},
 };
 
 } // namespace

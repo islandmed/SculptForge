@@ -8571,6 +8571,9 @@ constexpr Entry kKorean[] = {
      "브러시 법선 선 표시"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "브러시 링의 중심에서 아래 표면 방향으로 나오는 짧은 선입니다. 끄면 링과 브러시가 닿는 점은 그대로 남고 선만 사라집니다. \"커서가 표면을 따름\"이 필요합니다. 환경설정 > 커서에도 같은 스위치가 있습니다."},
+    {"Sharp corner", "날카로운 모서리"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "선택한 점을 모서리로 만듭니다. 곡선은 날카로운 점까지 부드럽게 이어지다가 급하게 꺾이고, 튜브는 그곳에서 오므라듦 없이 마이터로 접합됩니다. 다시 누르면 스무스로 돌아갑니다. 사각 점은 날카로운 점, 원형 점은 부드러운 점입니다. 점의 오른쪽 클릭 메뉴에서도 사용할 수 있습니다."},
 };
 
 } // namespace

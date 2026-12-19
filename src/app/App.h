@@ -2390,6 +2390,19 @@ private:
     int tubePointAt(float x, float y, int* part = nullptr) const; // control point under the cursor (of `part`), or -1
     int tubeSelection() const;                              // tubeSelected_ when it is still a point, else -1
     glm::vec3 tubeViewDir() const;                          // into the screen
+    // Sharp / Smooth: the selected points of the active tube or curve (or `point` alone) become corners, or smooth again.
+    // `sharp`: 1 sharp, 0 smooth, -1 toggle (all sharp when any is smooth). One undo step (tube_corner).
+    void tubeSetCorner(const std::vector<int>& points, int sharp);
+    bool tubeSelectionSharp() const; // every selected inner point is a corner
+    // The right-click menu on a point of the active tube: armed by a right press on it, opened if it was a click.
+    struct TubeMenu {
+        bool armed = false, open = false;
+        int point = -1;
+        float x = 0.0f, y = 0.0f;
+    } tubeMenu_;
+    bool tubeRightDown(float x, float y); // a right press on a point of the active tube arms the menu
+    void drawTubeMenu();
+    bool tubeMenuShown_ = false; // the menu was drawn this frame (UI tests)
     bool tubeGrabsPoints(SDL_Keymod keys) const;            // a press on a dot edits it (Draw Tube on: Shift/Ctrl/Alt)
     // Where a press at x, y draws (the depth rule and Snap to surfaces), and how thick: as a stroke's first sample.
     glm::vec3 tubeDrawPoint(float x, float y, float& radius, glm::vec3& planeNormal);

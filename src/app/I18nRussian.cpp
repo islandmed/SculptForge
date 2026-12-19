@@ -9424,6 +9424,9 @@ constexpr Entry kRussian[] = {
      "Показывать линию нормали кисти"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "Короткая линия из центра кольца кисти вдоль направления поверхности под ней. Выкл.: кольцо и точка касания кисти остаются, линия исчезает. Требуется, чтобы курсор следовал за поверхностью. Тот же переключатель есть в Настройки > Курсор."},
+    {"Sharp corner", "Острый угол"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Превращает выбранные точки в углы: кривая плавна до острой точки, затем резко поворачивает, а трубка стыкуется там под углом без сужения. Нажмите еще раз, чтобы вернуть плавную. Квадратные точки острые, круглые плавные. Также в меню правой кнопки на точке."},
 };
 
 } // namespace

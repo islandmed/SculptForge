@@ -9441,6 +9441,9 @@ constexpr Entry kJapanese[] = {
      "ブラシの法線を表示"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "ブラシのリングの中心から、その下の面の向きに伸びる短い線です。オフ: リングとブラシが触れる点は残り、線だけが消えます。\"カーソルがサーフェスに追従\"が必要です。環境設定 > カーソルにも同じスイッチがあります。"},
+    {"Sharp corner", "シャープなコーナー"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "選択したポイントをコーナーにします。カーブはシャープなポイントまでスムーズに進み、そこで鋭く曲がり、チューブはくびれずに留め継ぎされます。もう一度押すとスムーズに戻ります。四角いドットはシャープ、丸いドットはスムーズです。ポイントの右クリックメニューからも使えます。"},
 };
 
 } // namespace

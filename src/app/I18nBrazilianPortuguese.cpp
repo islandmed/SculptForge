@@ -5904,6 +5904,9 @@ constexpr Entry kPortuguese[] = {
      "Mostrar a linha normal do pincel"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "A linha curta que sai do centro do anel do pincel, na direção da superfície sob ele. Desligado: o anel e o ponto onde o pincel toca ficam, a linha some. Requer que o cursor siga a superfície. O mesmo botão está em Preferências > Cursor."},
+    {"Sharp corner", "Canto vivo"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Transforma os pontos selecionados em cantos: a curva é suave até um ponto vivo, depois vira de forma brusca, e o tubo é unido em meia-esquadria, sem estrangulamento. Clique de novo para voltar a Suave. Pontos quadrados são cantos, pontos redondos são suaves. Também está no menu de clique direito em um ponto."},
 };
 
 } // namespace

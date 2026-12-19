@@ -2773,6 +2773,9 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     if (button == SDL_BUTTON_RIGHT && forgesphereActive() && !doc_.mesh.forgespherePreview &&
         !(SDL_GetModState() & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)))
         forgesphereRightDown(x, y);
+    // A right click on a point of the active tube or curve opens its menu: Sharp or Smooth, Insert, Delete.
+    if (button == SDL_BUTTON_RIGHT && !zsMenu_.armed && tubeActive() && !(SDL_GetModState() & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)))
+        tubeRightDown(x, y);
     // Preferences > Navigation: a Hold to orbit / pan / zoom key held, or a custom drag gesture (button + modifiers), in
     // every key style and with any button or the pen's tip (NavBindings.h). The drag goes on to the release, as Space's.
     if (const int move = navMoveForPress(button); move >= 0) {
@@ -3295,6 +3298,7 @@ void App::onMouseUp() {
         if (fire) centreViewOnPointer(centreClick_.upX, centreClick_.upY);
     }
     zsMenu_.armed = false;
+    tubeMenu_.armed = false;
     orbitStarted_ = false;
     orbitPivotPicked_ = false;
     orbitPivot_.reset();
@@ -3476,7 +3480,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     }
     // Esc leaves Clean view once nothing else wants it: no drag, and no menu, pop-up, picker or text field (each closes
     // itself on this same Esc when it is drawn, a frame later; the Quick Menu and the pickers are windows, not pop-ups).
-    const bool escBusy = quickMenu_.open || pickerOpen() || palette_.isOpen() || zsMenu_.open ||
+    const bool escBusy = quickMenu_.open || pickerOpen() || palette_.isOpen() || zsMenu_.open || tubeMenu_.open ||
                          ui::TextFieldFocused() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     if (key == SDLK_ESCAPE && cleanView_ && !(mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_SHIFT | SDL_KMOD_GUI)) &&
         drag_ == Drag::None && !escBusy && !actions_.actionForKey(key, mod)) {
@@ -4810,6 +4814,7 @@ void App::drawUi() {
     drawWeldPreviewOverlay(); // the points Merge by Distance would merge (PanelMeshCheck.cpp)
     drawForgeSphereOverlay(); // the sphere under the cursor (PanelForge Spheres.cpp)
     drawForgeSphereMenu();    // a right click on a sphere
+    drawTubeMenu();           // a right click on a tube's point (PanelTube.cpp)
     drawViewFigureMenu();     // a right click on the View Figure
     // A brush picked any way (shelf, picker, Library, a key): Draw Tube and Insert end (PanelTube.cpp).
     const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, (guidesMode_ ? 1 : 0) | (faceGroupMode_ ? 2 : 0)};

@@ -8724,6 +8724,9 @@ constexpr Entry kSpanish[] = {
      "Mostrar la línea normal del pincel"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "La línea corta que sale del centro del anillo del pincel, en la dirección de la superficie que tiene debajo. Desactivado: el anillo y el punto donde toca el pincel se quedan, la línea desaparece. Necesita \"El cursor sigue la superficie\". El mismo interruptor está en Preferencias > Cursor."},
+    {"Sharp corner", "Esquina viva"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Convierte los puntos seleccionados en esquinas: la curva es suave hasta un punto vivo, luego gira en seco, y el tubo se une en inglete sin estrecharse. Haz clic de nuevo para volver a Suave. Los puntos cuadrados son esquinas, los redondos son suaves. También está en el menú del clic derecho sobre un punto."},
 };
 
 } // namespace

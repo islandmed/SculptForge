@@ -1268,6 +1268,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "tube_profile") return double(int(m.tube.profile)); // 0 round, 1 square, 2 triangle, 3 ribbon, 4 rope, 5 braid, 6 sleeve, 7 star
     if (name == "tube_curve") return m.tube.curve ? 1.0 : 0.0; // the active Part is a Curve Part
     if (name == "curve_brush_spacing") return double(app_.curveBrushSpacing_); // Brush along curve: Spacing (0: the brush's own)
+    if (name == "tube_sharp_count") { // the active Tube Part's sharp corners (Sharp corner, PanelTube.cpp)
+        double n = 0.0;
+        for (const TubePoint& p : m.tube.points) n += p.sharp ? 1.0 : 0.0;
+        return n;
+    }
+    if (name == "tube_menu") return app_.tubeMenuShown_ ? 1.0 : 0.0; // the right-click menu on a tube point is open
     if (name == "tube_straight") return m.tube.straight ? 1.0 : 0.0; // ... a polyline (straight spans)
     if (name == "tube_selected_count") return double(app_.tubeSelectedPoints().size()); // points selected (Shift+click)
     if (name == "tube_points_style") return app_.tubePoints_ ? 1.0 : 0.0; // Draw > Points (click to place points)
@@ -4471,15 +4477,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragTubePoint: {
-        // drag_tube_point K DX DY [seconds] [keep]: press on control point K of the active Tube Part (else the first
+        // drag_tube_point K DX DY [seconds] [keep|right]: press on control point K of the active Tube Part (else the first
         // visible one; Tube, PanelTube.cpp) and drag it DX, DY pixels; 0 0 is a click. keep: the button stays down
-        // (release lets go).
+        // (release lets go). right: the right button (0 0 opens the point's menu).
         if (!need(3)) return false;
         const int index = int(num(1, 0));
-        const bool keep = w.back() == "keep";
-        const float dx = num(2, 0), dy = num(3, 0), seconds = w.size() > 4 && w[4] != "keep" ? num(4, 0.4f) : 0.4f;
+        const bool keep = w.back() == "keep", right = w.back() == "right";
+        const float dx = num(2, 0), dy = num(3, 0), seconds = w.size() > 4 && w[4] != "keep" && w[4] != "right" ? num(4, 0.4f) : 0.4f;
         auto start = std::make_shared<ImVec2>();
-        steps_.push_back([this, line, index, dx, dy, seconds, start, keep](float t) {
+        auto sent = std::make_shared<bool>(false);
+        steps_.push_back([this, line, index, dx, dy, seconds, start, sent, keep, right](float t) {
             if (t == 0.0f) {
                 const Document& doc = app_.doc_;
                 int part = doc.mesh.tube.empty() ? -1 : doc.activePart;
@@ -4494,11 +4501,14 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 mouseMotion(start->x, start->y);
                 return false;
             }
-            if (!buttonDown_ && t < seconds) mouseButton(true, SDL_BUTTON_LEFT);
+            if (right ? !*sent && t < seconds : !buttonDown_ && t < seconds) { // (buttonDown_ follows the left button only)
+                *sent = true;
+                mouseButton(true, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
+            }
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(start->x + dx * u, start->y + dy * u);
             if (t >= seconds) {
-                if (!keep) mouseButton(false, SDL_BUTTON_LEFT);
+                if (!keep) mouseButton(false, right ? SDL_BUTTON_RIGHT : SDL_BUTTON_LEFT);
                 return true;
             }
             return false;

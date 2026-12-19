@@ -8229,6 +8229,9 @@ constexpr Entry kTraditionalChinese[] = {
      "顯示筆刷法線"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "從筆刷圓環中心伸出、沿其下表面方向的短線。關閉:圓環和筆刷接觸點保留,短線消失。需要開啟游標貼合表面。偏好設定 > 游標中也有同一開關。"},
+    {"Sharp corner", "尖角"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "將選取的點變成尖角：曲線平滑地通向尖點，然後急轉彎，管子在此處斜接相連，不會收縮。再按一次恢復平滑。方形點為尖角，圓形點為平滑。也可在點上按右鍵選單使用。"},
 };
 
 } // namespace

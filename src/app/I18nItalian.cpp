@@ -5904,6 +5904,9 @@ constexpr Entry kItalian[] = {
      "Mostra la linea normale del pennello"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "La breve linea che parte dal centro dell'anello del pennello, nella direzione della superficie sottostante. Disattivato: l'anello e il punto in cui il pennello tocca restano, la linea scompare. Richiede che il cursore segua la superficie. Lo stesso interruttore è in Preferenze > Cursore."},
+    {"Sharp corner", "Spigolo vivo"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Trasforma i punti selezionati in spigoli: la curva è levigata fino a un punto vivo, poi gira di scatto, e il tubo si unisce a sbieco senza strozzarsi. Fai di nuovo clic per tornare a Levigato. I punti quadrati sono spigoli, quelli tondi sono levigati. Anche nel menu del clic destro su un punto."},
 };
 
 } // namespace

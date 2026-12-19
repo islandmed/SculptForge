@@ -9670,6 +9670,9 @@ constexpr Entry kFrench[] = {
      "Afficher la ligne normale du pinceau"},
     {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
      "La courte ligne qui part du centre de l'anneau du pinceau, dans la direction de la surface dessous. Désactivé : l'anneau et le point de contact du pinceau restent, la ligne disparaît. Nécessite \"Le curseur suit la surface\". Le même réglage est dans Préférences > Curseur."},
+    {"Sharp corner", "Angle vif"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Transforme les points sélectionnés en angles : la courbe est lisse jusqu'à un point vif, puis tourne net, et le tube est raccordé en onglet sans pincement. Cliquez à nouveau pour revenir à Lisse. Les points carrés sont vifs, les ronds sont lisses. Aussi dans le menu du clic droit sur un point."},
 };
 
 } // namespace
