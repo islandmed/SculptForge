@@ -932,6 +932,7 @@ void main() {
 // normal and the view direction) + 0.1 px), measured against the old fill offset on a thin rod and a head at 1440. A constant
 // bias or glDepthRange fails at grazing angles (lines vanish into the fill, or shine through it at silhouettes), so the
 // slope is clamped and the bias fades to zero at the silhouette.
+// In perspective the shift is a true view-depth one (see the code), so it stays a few pixels' worth at any distance from the eye.
 const char* kWireVS = R"(#version 330 core
 layout(location = 0) in uvec2 aPos;
 layout(location = 1) in uint aNormal;
@@ -963,9 +964,19 @@ void main() {
     // lines, but the far side of a thin form (lips, eyelids, a rod's back) doesn't shine through.
     float side = facing > 0.0 ? smoothstep(0.0, 0.12, facing) : 0.25 * smoothstep(0.0, 0.12, -facing);
     float bias = pixel * (0.3 * slope + 0.1) * side;
-    bias = ortho ? bias : min(bias, 0.5 * w); // never past the eye
     vec4 clip = uProj * p;
-    clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen
+    if (ortho) {
+        clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen
+    } else {
+        // The same in perspective: x, y and w stay, and z becomes the depth of a point `s` nearer the eye. (Adding
+        // uProj[2][2] * bias to clip z, as the orthographic view does, moves the depth by bias * w / |uProj[3][2]| of view
+        // space there: with the pixel-sized bias that grows with the square of the distance, past half the way to the eye
+        // when the model is ~30x the orbit distance away, so lines of the far side shone through the front: the wireframe
+        // "leaked" after a pan or a pivot set on a near surface.) 50 = 1 / (2 x the near plane's share of the orbit
+        // distance, 0.01, Camera::nearPlane): s equals the old shift at the orbit distance, and grows with w from there.
+        float s = min(bias * 50.0, 0.5 * w); // never past the eye
+        clip.z += uProj[3][2] * s / (w - s);
+    }
     gl_Position = clip;
 }
 )";
