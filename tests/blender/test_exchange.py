@@ -168,6 +168,35 @@ def test_manifest(tmp):
         check(False, "a manifest naming ../evil is refused")
     except ValueError:
         pass
+    # Format 2 (placed or linked objects) reads; a newer one says "update the add-on".
+    for version, ok in ((2, True), (3, False)):
+        with open(exchange.manifest_path(folder), "w") as f:
+            f.write('{"format": "sculptforge-bridge", "version": %d, "objects": []}' % version)
+        try:
+            exchange.read_manifest(folder)
+            check(ok, "manifest version %d is refused" % version)
+        except ValueError as e:
+            check(not ok and "update the add-on" in str(e), "manifest version %d reads (%s)" % (version, e))
+    exchange.write_manifest(folder, [], addon_version="1.3.1")
+    check(exchange.read_manifest(folder).get("addon_version") == "1.3.1", "the add-on's version in its manifest")
+
+
+def test_addon_versions(tmp):
+    """addon.json for SculptForge, and the add-on's notice when SculptForge comes with a newer add-on."""
+    root = os.path.join(tmp, "versions")
+    check(exchange.addon_notice(root, "1.3.1") == "", "no app.json: nothing to say")
+    exchange.write_addon_info(root, "1.3.1", "5.3.0")
+    with open(os.path.join(root, "addon.json")) as f:
+        check(json.load(f) == {"version": "1.3.1", "blender": "5.3.0"}, "addon.json names the add-on and Blender")
+    for wanted, mine, says in (("1.3.1", "1.3.1", False), ("1.3.1", "1.2.1", True), ("1.10.0", "1.9.0", True),
+                               ("1.3.1", "1.10.0", False), ("", "1.2.1", False), (None, "1.2.1", False),
+                               ("1.3", "1.3.0", False), ("1.3.0", "1.3", False)):
+        with open(os.path.join(root, "app.json"), "w") as f:
+            json.dump({"path": "/x", "version": "0.16.16", "addon_version": wanted}, f)
+        notice = exchange.addon_notice(root, mine)
+        check(bool(notice) == says, "notice for add-on %s when SculptForge comes with %r: %r" % (mine, wanted, notice))
+        if says:
+            check("sculptforge_bridge.zip" in notice and wanted in notice and "0.16.16" in notice, "the notice says what to do")
 
 
 # ---------------------------------------------------------------------------- Gaussian splats
@@ -1123,6 +1152,7 @@ def main():
         test_canonical_and_reverse()
         test_bridge_round_trip(tmp)
         test_manifest(tmp)
+        test_addon_versions(tmp)
         test_write_read_shapes(tmp)
         test_splat_files(tmp)
         test_splat_bake()

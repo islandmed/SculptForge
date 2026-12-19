@@ -114,6 +114,38 @@ TEST(video_encoder_ffmpeg_not_found_says_how_to_get_it) {
     setEnv("SCULPTFORGE_FFMPEG", "");
 }
 
+// "Pick ffmpeg" in the missing-ffmpeg dialog (#off-topic 12-17): a picked program is checked with -version (a file that
+// isn't ffmpeg is refused in words), then used before SCULPTFORGE_FFMPEG and PATH, so the export runs with nothing else
+// set up; cleared, the usual search is back.
+TEST(video_encoder_picked_ffmpeg_is_checked_and_used_first) {
+    std::string why;
+    CHECK(checkFfmpeg(SF_FAKE_FFMPEG, why));
+    Run r("picked");
+    const fs::path text = r.dir / "notes.txt";
+    std::ofstream(text) << "not a program";
+    CHECK(!checkFfmpeg(text.string(), why));
+    CHECK(has(why, "notes.txt"));
+    CHECK(!checkFfmpeg((r.dir / "missing.exe").string(), why));
+    CHECK(has(why, "isn't a file"));
+
+    setEnv("SCULPTFORGE_FFMPEG", (fs::temp_directory_path() / "no-such-dir" / "ffmpeg").string());
+    setEnv("FAKE_FFMPEG_MODE", "ok");
+    CHECK(findFfmpegExe().empty());
+    setPickedFfmpeg(SF_FAKE_FFMPEG);
+    CHECK(findFfmpegExe() == SF_FAKE_FFMPEG);
+    VideoEncoder enc;
+    std::string error;
+    CHECK(enc.start(r.spec, error));
+    const std::vector<uint8_t> frame(r.frameBytes(), 7);
+    for (int i = 0; i < 3; ++i) CHECK(enc.write(frame.data(), frame.size()));
+    CHECK(enc.finish(error));
+    CHECK(fs::file_size(r.dir / "out.mp4") == 3 * r.frameBytes());
+    setPickedFfmpeg((r.dir / "gone" / "ffmpeg").string()); // a picked file that was deleted: not used
+    CHECK(findFfmpegExe().empty());
+    setPickedFfmpeg({});
+    setEnv("SCULPTFORGE_FFMPEG", "");
+}
+
 TEST(video_encoder_ffmpeg_exiting_reports_its_code_and_last_words) {
     FakeFfmpeg fake("exit1");
     Run r("exit1");

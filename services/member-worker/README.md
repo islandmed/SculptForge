@@ -31,7 +31,7 @@ for a day; 10 device sign-outs per code a day.
 
 The device limit (MAX_DEVICES, 3 by default) is a `[vars]` entry in `wrangler.toml`: an integer 1-10, anything else means
 3. A new device at or over it gets the list and signs out until there is a free place. Lowering it signs nobody out. The
-apps show at most 8 devices of a longer list, and their wording names 3 devices: change that before shipping another limit.
+apps show at most 8 devices of a longer list, and their wording names 2 devices: change that before shipping another limit.
 
 ## Test
 

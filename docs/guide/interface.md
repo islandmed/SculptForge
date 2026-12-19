@@ -230,7 +230,7 @@ turn on **Edit > Preferences > Interface > Palettes strictly A-Z (strict order)*
 | **Generate** | Mesh > Generate 3D (Mesh > From Image while Edit > Preferences > AI is off) | Generate 3D (image or text to 3D), Relief, Inflate and Stamp from an image, and the AI brush provider settings; with AI off only Relief, Inflate and Stamp |
 | **Material** | Render > Materials | The Lit Sphere materials (Soft Clay, the default, first), your own (**Load Lit Sphere...**) and Studio, Base colour, Smooth / Flat shading for the scene and the active Part |
 | **Preferences** | Edit > Preferences | Config, Interface, Input, Hotkeys, Display, Library, Tablet, Performance, Updates and Autosave sub-palettes (see [Customizing the interface](#customizing-the-interface)) |
-| **Render** | View | Wireframe, Show Mesh, Show Vertex Paint, Show Mask, Show Face Groups, Floor grid, Floor grid at Y=0, Show Splats, Background, Frame, Fullscreen |
+| **Render** | View | Wireframe, Show Mesh, Show Vertex Paint, Show Mask, Show Face Groups, Floor grid, Floor grid at Y=0, Show symmetry line, Show Splats, Background, Frame, Fullscreen |
 | **Script** | File > Script | Console, Run script file, Copy session as script, Clear console |
 | **Splats** | Render > Gaussian Splats | Gaussian splat tools: show, flip, turn, fit, clean floaters, Make sculptable, sculpt to splats, save, clear |
 | **Stroke** | Sculpt > Stroke | The stroke types (Dots, Drag Stamp, Spray, Lazy Stroke) and their settings |
@@ -593,6 +593,18 @@ the left (the open chapter lists its sections), the chapter on the right, and li
   website.
 
 The guide is built into SculptForge, so it works offline and always matches your version.
+
+## Search help
+
+Lost? Right-click the model and type in the **Search help** box at the top of the menu, or open **Help > Search help**
+(<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>, <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> on a Mac). Say what you want in your own
+words, such as "make it smoother", "lost my model" or "export for 3D print", and the box lists up to eight answers:
+the control, where it lives in the menus, its key in the key style you use, and the guide section that explains it.
+**Show me** opens the panel and flashes the control; **Do it** runs a harmless one-step command (Undo, Frame model,
+Save) right there; **Open guide** jumps to the exact section. Arrow keys and <kbd>Enter</kbd> work too, **Back to menu**
+brings the normal menu back, and nothing is sent anywhere: the search uses only what is installed with SculptForge, in
+the language of the interface (English words find things as well). The same search is the console command
+`help_search query=...`.
 
 ## The command palette
 

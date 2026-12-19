@@ -10,6 +10,7 @@
 //   stall       never reads stdin (a hung encoder): sleeps a minute
 //   hangfinish  reads stdin to its end, then sleeps a minute (never finishes)
 //   window      reads stdin; writes "window=1" or "window=0" (does this process own a console window?) to the output
+// "-version" (any mode) answers as ffmpeg does: the app's check of an ffmpeg the user picked (ai::checkFfmpeg).
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -31,6 +32,11 @@ int main(int argc, char** argv) {
     const char* modeEnv = std::getenv("FAKE_FFMPEG_MODE");
     const std::string mode = modeEnv ? modeEnv : "ok";
     const std::string out = argc > 1 ? argv[argc - 1] : "";
+    for (int i = 1; i < argc; ++i)
+        if (std::string(argv[i]) == "-version") {
+            std::printf("ffmpeg version 0.0-sculptforge-fake Copyright (c) the test\n");
+            return 0;
+        }
     auto readAll = [] {
         std::vector<char> buf(1 << 16);
         size_t total = 0;

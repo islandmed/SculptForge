@@ -233,10 +233,10 @@ void App::drawMemberSignin(bool gate) {
         signinMessage_.clear();
         std::memset(signinCode_, 0, sizeof signinCode_);
     }
-    // The membership has its 3 devices: sign one out to use it here (nobody is signed out without asking).
+    // The membership has all its devices (the server's count, now 2): sign one out to use it here (nobody is signed out without asking).
     if (signinReport_.net == membertoken::Net::Devices && !signinReport_.devices.empty() && !signinAwaiting_) {
         ImGui::Spacing();
-        ImGui::TextWrapped("%s", tr("Your membership is in use on 3 devices. Sign out one of them to use it here:"));
+        ImGui::TextWrapped("%s", tr("Your membership is in use on 2 devices. Sign out one of them to use it here:"));
         const float button = ImGui::CalcTextSize(tr("Sign out")).x + ImGui::GetStyle().FramePadding.x * 4.0f;
         for (const membertoken::Device& d : signinReport_.devices) {
             ImGui::PushID(d.id.c_str());

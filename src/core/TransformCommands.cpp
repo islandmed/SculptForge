@@ -5,6 +5,7 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/MeshTransform.h"
+#include "core/PolySymmetry.h"
 #include "core/PathStroke.h"
 
 #include <algorithm>
@@ -186,11 +187,23 @@ CommandResult runTransform(Document& doc, const Args& a) {
 
     // selection: Polygon mode's selected points / edges / faces of the active Part (core/PolyMode.h) move, nothing else.
     std::vector<float> selected;
+    std::string mirrorNote;
     const bool selection = argBool(a, "selection", false);
     if (selection) {
         doc.polySelection.sync(doc.mesh, doc.edgeSelection.topo);
         selected = doc.polySelection.weights(doc.mesh);
         if (selected.empty()) return {false, "Nothing selected: pick points, edges or faces in Polygon mode first (Tool > Polygon)"};
+        // With a mirror on, the selection's mirror image moves with it (the transform mirrored: TransformSession's M T M).
+        if (sym.x || sym.y || sym.z) {
+            Symmetry planes = sym;
+            if (planes.local) {
+                planes.pivot = symmetryPivot(doc.mesh);
+                planes.frame = doc.mesh.frame.axes;
+            }
+            size_t lost = 0;
+            selected = mirrorPolyWeights(doc.mesh, std::move(selected), PolyMirrorIndex(doc.mesh, planes), &lost);
+            if (lost) mirrorNote = polyMirrorLostText(lost) + ": ";
+        }
     }
     const std::vector<int> targets = selection ? std::vector<int>{doc.activePart} : transformTargets(doc, all, folder, useMask);
 
@@ -233,7 +246,7 @@ CommandResult runTransform(Document& doc, const Args& a) {
     const char* verb = int(moves) + int(turns) + int(scales) > 1 ? "Transformed" : moves ? "Moved" : turns ? "Turned" : "Scaled";
     std::string msg = std::string(verb) + " " + vertexCountText(moved);
     if (targets.size() > 1) msg += " in " + std::to_string(targets.size()) + " Parts";
-    return {true, msg};
+    return {true, mirrorNote + msg};
 }
 
 } // namespace

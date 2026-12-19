@@ -4779,6 +4779,7 @@ void App::drawUi() {
                          c.y + c.h - ImGui::GetFrameHeight() - 20.0f * uiScale_);
     }
     drawSymmetryOriginHint();
+    drawSymmetryLine();
     const ImVec2 mouse(mouseX_, mouseY_);
     drawStencilOverlay(); // the Stencil and, in Adjust, its handles (StencilOverlay.cpp)
     drawReferenceOverlay(); // Adjust Reference's outlines and handles (ReferenceImages.cpp)
@@ -4805,6 +4806,7 @@ void App::drawUi() {
     drawSplatTrainOverlay(); // splat training progress (PanelSplatTrain.cpp)
     drawRenderBridgeOverlay(); // the Render window, the render helper prompt (PanelRenderBridge.cpp)
     drawStillRenderOverlay();  // the Still Render window (PanelStillRender.cpp)
+    drawTurntableUi();         // File > Export > Turntable video (PanelTurntable.cpp)
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)

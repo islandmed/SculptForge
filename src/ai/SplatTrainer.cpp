@@ -245,7 +245,7 @@ std::string findFfmpeg(const SplatTrainSettings& settings) {
 std::string ffmpegInstallCommand(const std::string& osRelease) {
 #if defined(_WIN32)
     (void)osRelease;
-    return "winget install Gyan.FFmpeg";
+    return "winget install -e --id Gyan.FFmpeg";
 #elif defined(__APPLE__)
     (void)osRelease;
     return "brew install ffmpeg";

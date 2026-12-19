@@ -184,7 +184,7 @@ bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::stri
         error = "Not a SculptForge bridge manifest";
         return false;
     }
-    if (j["version"].asNumber(1) > 1) {
+    if (j["version"].asNumber(1) > 2) {
         error = "The bridge manifest is from a newer add-on or SculptForge (version " +
                 std::to_string(int(j["version"].asNumber())) + "); update the older one";
         return false;
@@ -212,6 +212,7 @@ bool parseBridgeManifest(const std::string& text, BridgeManifest& out, std::stri
     m.revision = int64_t(j["revision"].asNumber(0));
     m.sender = j["sender"].asString();
     m.senderVersion = j["sender_version"].asString();
+    m.addonVersion = j["addon_version"].asString();
     for (const Json& o : j["objects"].items()) {
         BridgeObject b;
         b.name = o["name"].asString();
@@ -265,10 +266,13 @@ static std::string matrixRows(const glm::dmat4& m) {
 }
 
 std::string writeBridgeManifest(const BridgeManifest& m) {
-    std::string s = "{\n  \"format\": \"sculptforge-bridge\",\n  \"version\": 1,\n";
+    const bool placed = std::any_of(m.objects.begin(), m.objects.end(),
+                                    [](const BridgeObject& o) { return o.hasMatrix || !o.instanceOf.empty(); });
+    std::string s = "{\n  \"format\": \"sculptforge-bridge\",\n  \"version\": " + std::string(placed ? "2" : "1") + ",\n";
     s += "  \"revision\": " + std::to_string(m.revision) + ",\n";
     s += "  \"sender\": " + jsonQuote(m.sender) + ",\n";
     s += "  \"sender_version\": " + jsonQuote(m.senderVersion) + ",\n";
+    if (!m.addonVersion.empty()) s += "  \"addon_version\": " + jsonQuote(m.addonVersion) + ",\n";
     s += "  \"time\": " + number(nowSeconds()) + ",\n";
     s += "  \"objects\": [";
     for (size_t i = 0; i < m.objects.size(); ++i) {
@@ -496,6 +500,7 @@ bool blenderReceive(const std::string& root, std::vector<MeshObject>& out, Bridg
         if (!cloud.empty()) message += ", " + std::to_string(cloud.size()) + " Gaussian splats";
         message += ")" + warnings;
     }
+    if (const std::string notice = blenderAddonNotice(root); !notice.empty()) message += ". " + notice;
     if (!cloud.empty()) {
         if (splats) *splats = std::move(cloud);
         if (splatsFound) *splatsFound = true;
@@ -631,6 +636,7 @@ bool blenderSend(const std::vector<MeshObjectRef>& objects, const std::string& r
     message = "Sent " + std::to_string(objects.size()) + (objects.size() == 1 ? " object" : " objects") +
               (sendSplats ? " and " + std::to_string(splats->size()) + " Gaussian splats" : std::string()) +
               " to Blender: press Receive in Blender's SculptForge panel if it doesn't update by itself" + notes;
+    if (const std::string notice = blenderAddonNotice(root); !notice.empty()) message += ". " + notice;
     if (sentNames) *sentNames = std::move(names);
     if (revision) *revision = m.revision;
     return true;
@@ -651,13 +657,65 @@ int64_t bridgeRevision(const std::string& folder) {
 
 void writeBridgeAppInfo(const std::string& root, const std::string& executable, const std::string& version) {
     if (root.empty() || executable.empty()) return;
-    const std::string text = "{\n  \"path\": " + jsonQuote(executable) + ",\n  \"version\": " + jsonQuote(version) + "\n}\n";
+    const std::string text = "{\n  \"path\": " + jsonQuote(executable) + ",\n  \"version\": " + jsonQuote(version) +
+                             ",\n  \"addon_version\": " + jsonQuote(kBlenderAddonVersion) + "\n}\n";
     const fs::path p = utf8Path(root) / "app.json";
     std::string old;
     if (readFile(p, old) && old == text) return;
     std::error_code ec;
     fs::create_directories(utf8Path(root), ec);
     writeAtomically(p, text);
+}
+
+namespace {
+// (1, 3, 1) for "1.3.1"; empty when it is not a version.
+std::vector<int> versionParts(const std::string& text) {
+    std::vector<int> out;
+    std::string part;
+    for (const char c : text + ".") {
+        if (c == '.' || c == '-') {
+            if (part.empty()) return {};
+            out.push_back(std::atoi(part.c_str()));
+            part.clear();
+            if (c == '-') break;
+        } else if (c >= '0' && c <= '9' && part.size() < 6) {
+            part += c;
+        } else {
+            return {};
+        }
+    }
+    return out;
+}
+} // namespace
+
+std::string blenderAddonNotice(const std::string& root) {
+    if (root.empty()) return {};
+    std::string have;
+    std::string text;
+    if (readFile(utf8Path(root) / "addon.json", text)) {
+        Json j;
+        std::string err;
+        if (Json::parse(text, j, err) && j.isObject()) have = j["version"].asString();
+        if (versionParts(have).empty()) return {}; // unreadable: say nothing rather than something wrong
+    } else {
+        // No addon.json: an add-on before 1.3.1, if one has ever sent something (else nobody uses the bridge here).
+        BridgeManifest m;
+        std::string err;
+        if (!readBridgeManifest(bridgeManifestPath(blenderInbox(root)), m, err)) return {};
+        have = m.addonVersion;
+    }
+    std::vector<int> want = versionParts(kBlenderAddonVersion);
+    std::vector<int> got = versionParts(have);
+    if (!got.empty()) { // 1.3 == 1.3.0
+        const size_t n = std::max(want.size(), got.size());
+        want.resize(n, 0);
+        got.resize(n, 0);
+    }
+    if (!got.empty() && !(got < want)) return {};
+    return "Blender's SculptForge add-on is " + (got.empty() ? std::string("older than 1.3.1") : have) +
+           "; this SculptForge comes with " + kBlenderAddonVersion +
+           ". Install sculptforge_bridge.zip from this release in Blender (Edit > Preferences > Get Extensions > "
+           "Install from Disk), or moved and linked Parts may arrive at the origin";
 }
 
 void writeBridgeHeartbeat(const std::string& root, bool remove) {

@@ -98,10 +98,19 @@ std::vector<std::string> currentEnvironment();
 // The full path of `name` on PATH (with .exe on Windows), or "" when it isn't there.
 std::string findOnPath(const std::string& name);
 
-// ffmpeg: $SCULPTFORGE_FFMPEG, then PATH, then where installers put it that a desktop-launched app's PATH misses
+// ffmpeg: the copy the user picked in the app (setPickedFfmpeg), then $SCULPTFORGE_FFMPEG, then PATH, then where installers put it that a desktop-launched app's PATH misses
 // (macOS: Homebrew's /opt/homebrew/bin, MacPorts; Windows: winget's Links folder and package folders, Chocolatey,
 // Scoop; Linux: Homebrew on Linux, snap). "" when it isn't installed.
 std::string findFfmpegExe();
+
+// The ffmpeg the user picked in the app (the "Pick ffmpeg" button: a copy unzipped anywhere, no PATH or environment
+// variable needed). Used by findFfmpegExe while the file is there; "" clears it. The app saves it with its settings.
+void setPickedFfmpeg(const std::string& path);
+std::string pickedFfmpeg();
+
+// True when `path` is an ffmpeg that runs ("ffmpeg -version" answers "ffmpeg version ..."). False with `why` in
+// plain words (not a file, a different program such as ffprobe, it couldn't start).
+bool checkFfmpeg(const std::string& path, std::string& why, const std::string& scratchDir = {});
 
 // The first regular file `name` in each directory of `dirs`; a "*" ending a folder name matches any folder with that
 // prefix (winget's Gyan.FFmpeg_<hash>/ffmpeg-<version>-full_build/bin), newest name first.

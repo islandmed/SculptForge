@@ -316,6 +316,7 @@ class Page:
             nonlocal pending_item
             if pending_item:
                 lvl, tag, text = pending_item
+                text = re.sub(r"\s*<!--\s*open:[^>]*-->\s*$", "", text)  # What's New: the app's "Open it" link, nothing on the site
                 rendered = inline(text, self.links)
                 out.append(rendered)
                 search_text.append(plain(rendered))

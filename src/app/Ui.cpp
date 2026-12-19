@@ -897,21 +897,35 @@ void Segmented(App& app, std::initializer_list<const char*> actionIds, float wid
     ImGui::PopStyleVar();
 }
 
-// Why a symmetry toggle is greyed out: only Polygon mode does that (its operations and gizmo moves don't read symmetry yet).
-static std::string symmetryOffWhy(const Action& a) {
-    if (a.id.rfind("transform.symmetry_", 0) != 0 || !a.enabled || a.enabled()) return std::string();
-    return tr("Symmetry doesn't apply in Polygon mode yet (operations and gizmo moves)");
+static std::string g_flashAction;
+static double g_flashUntil = 0.0, g_flashStart = 0.0;
+
+void FlashAction(const std::string& actionId, double seconds) {
+    g_flashAction = actionId;
+    g_flashStart = ImGui::GetTime();
+    g_flashUntil = g_flashStart + seconds;
 }
 
 void HelpAction(App& app, const char* actionId) {
     const Action* a = app.actions().find(actionId);
     if (!a) return;
+    if (!g_flashAction.empty() && g_flashAction == a->id) { // Help search's Show me
+        const double now = ImGui::GetTime();
+        if (now >= g_flashUntil) {
+            g_flashAction.clear();
+        } else {
+            if (now - g_flashStart < 0.15) ImGui::SetScrollHereY(0.5f);
+            const float pulse = 0.55f + 0.45f * std::sin(float(now - g_flashStart) * 9.0f);
+            ImGui::GetForegroundDrawList()->AddRect(ImVec2(ImGui::GetItemRectMin().x - 2.0f, ImGui::GetItemRectMin().y - 2.0f),
+                                                     ImVec2(ImGui::GetItemRectMax().x + 2.0f, ImGui::GetItemRectMax().y + 2.0f),
+                                                     theme::u32(theme::accent, pulse), 3.0f, 0, 2.5f);
+            app.redrawIn(0.03);
+        }
+    }
     if (!g_inActionButton) pinLastItem(a->id, trAction(a->id, a->label));
-    const std::string why = symmetryOffWhy(*a);
     // The Eyedropper button has no key of its own: its tooltip shows the key that picks over the model (C).
     const std::string key = a->id == "color.eyedropper" ? app.actions().shortcutText("color.pick") : app.actions().shortcutText(a->id);
-    if (why.empty()) ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
-    else ShortcutTooltip(std::string(trAction(a->id, a->label)) + "\n" + why, std::string(), true);
+    ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;
@@ -923,7 +937,6 @@ void HelpAction(App& app, const char* actionId) {
     g_help.command = a->command;
     g_help.disabled = a->enabled && !a->enabled();
     g_help.description = tr(a->description);
-    if (!why.empty()) g_help.description += " " + why;
     if (brushTypeOfAction(a->id) >= 0) // (ModifierBrush.cpp)
         g_help.description += std::string(" ") + tr("Shift+click: hold Shift to use it instead of Smooth. Ctrl+click: hold "
                                                      "Ctrl to use it instead of the mask.");

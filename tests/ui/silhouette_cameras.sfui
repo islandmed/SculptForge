@@ -33,11 +33,11 @@ remember silhouette_renders drawn
 wait_real 0.3
 expect_value silhouette_renders == $drawn
 shot silhouette_open
-click "Flip##silhouette"
-click "Invert##silhouette"
+click "Flip##silhouette.flip"
+click "Invert##silhouette.invert"
 shot silhouette_flipped
-click "Flip##silhouette"
-click "Invert##silhouette"
+click "Flip##silhouette.flip"
+click "Invert##silhouette.invert"
 
 # Orbit: it follows the view live. Zoom and pan: the outline does not change, so nothing is rendered again.
 camera 100 -30
@@ -108,7 +108,7 @@ expect_value camera_ortho == 0
 
 # Dragging the picture moves the window; the X closes it.
 remember item_x:##silhouettesource at
-drag_item "Flip##silhouette" 0 120
+drag_item "Flip##silhouette.flip" 0 120
 expect_value item_x:##silhouettesource == $at
 click "Silhouette view/#CLOSE"
 expect_value silhouette_open == 0

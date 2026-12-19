@@ -644,15 +644,14 @@ void App::registerShellActions() {
          "Pen pressure scales the brush strength.");
     flag("draw.pressure_size", "Pressure > Size", nullptr, "Draw > Tablet", "", &pressureSize_,
          "Pen pressure scales the brush size.");
-    // Polygon mode's operations and gizmo moves don't read symmetry (yet): the toggles grey out there (ui::HelpAction says why).
-    const auto symmetryApplies = [this] { return !polyMode_; };
-    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).", symmetryApplies);
-    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).", symmetryApplies);
-    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).", symmetryApplies);
+    // (Polygon mode follows them too: its Extrude, Inset, Bevel, Delete, Flip and Gizmo moves of the selection mirror.)
+    flag("transform.symmetry_x", "X", nullptr, "Transform", "X", &symmetry_.x, "Mirror strokes across X (left and right).");
+    flag("transform.symmetry_y", "Y", nullptr, "Transform", "", &symmetry_.y, "Mirror strokes across Y (top and bottom).");
+    flag("transform.symmetry_z", "Z", nullptr, "Transform", "", &symmetry_.z, "Mirror strokes across Z (front and back).");
     flag("transform.symmetry_radial", "R", nullptr, "Transform", "", &symmetry_.radialEnabled,
-         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).", symmetryApplies);
+         "Radial symmetry: repeat strokes around an axis (Radial Copies copies, Transform palette).");
     flag("transform.symmetry_local", "Local", nullptr, "Transform", "", &symmetry_.local,
-         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.", symmetryApplies);
+         "Local symmetry: mirror and turn strokes about the active Part's centre instead of the world origin.");
     add({"transform.set_local_axes", "Set local axes from gizmo", nullptr,
          "Local symmetry for a head that is already turned (in its file, or imported turned): turn the gizmo to match it "
          "(Orient > Surface, then Alt+drag a rotate ring: the gizmo turns, the model stays), then click this. The mirror "
@@ -713,6 +712,11 @@ void App::registerShellActions() {
          "a stroke or a move ends (Floor grid at Y=0 keeps it still). Off by default; saved automatically.",
          "Render", "", "", [this] { uiPrefs_.floorGrid = renderSettings_.floorGrid = !renderSettings_.floorGrid; },
          [this] { return renderSettings_.floorGrid; }, nullptr});
+    add({"view.symmetry_line", "Show symmetry line", ICON_LC_FLIP_HORIZONTAL_2,
+         "Draw the line where each Symmetry plane (X, Y or Z; with Local, the Part's own) cuts the active Part, so you "
+         "see where strokes mirror. Seen from the side a plane is a line. Off by default; saved automatically.",
+         "Render", "", "symmetry_line", [this] { runCommand("symmetry_line", {}); },
+         [this] { return uiPrefs_.showSymmetryLine; }, nullptr});
     add({"view.floor_grid_fixed", "Floor grid at Y=0", ICON_LC_GRID_2X2,
          "Keep the floor grid at world height zero (Y=0) instead of under the lowest point of the visible Parts: a "
          "fixed reference while you move Parts up and down or work on a base. Off by default (the grid follows the "
@@ -4037,7 +4041,9 @@ void App::drawEdges() {
                 setEdgeOpen(id, true);
                 d.startOpen = true;
                 d.start = edgeSize(id) - across / s;
-                if (id == kEdgeTopShelf || id == kEdgeRightShelf) d.cancelled = true; // (one size: done)
+                // (done for every panel: it comes back at the size it had, as a tap brings it, however far the pull goes; a second pull from
+                // the open edge resizes it. A pull that kept widening it opened at 168 what a tap opened at 88: GitHub #278 follow-up, artist-qa 12-17)
+                d.cancelled = true;
             }
             if (d.dragging && !d.cancelled) edgeDragTo(id, d.start + across / s, release);
             else if (release && !d.dragging && !d.cancelled) setEdgeOpen(id, !e.open); // a tap
@@ -4344,7 +4350,13 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         shelfClipped_[shelf] = int(std::count_if(rects.begin(), rects.end(), [&](const ImRect& rc) { return rc.Max.y > r.y + r.h + 0.5f; }));
         const bool foldedBefore = rightShelfFolded_;
         const float fitBefore = shelfFit_[shelf];
-        if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
+        // While the shelf eases open or shut (animateShell squeezes its width toward nothing) its content is laid out in a column that is not
+        // the real one: the fit and the fold keep what they had and settle on the first frame at the final size (GitHub #278: the tiles and the
+        // picker came back smaller after a fold, and smaller again each time, the "grow back" waiting for a taller shelf that never came).
+        const bool settling = shellAnimating_;
+        if (settling) {
+            // (the next frame, until it has arrived)
+        } else if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
             const int folds = int(std::count_if(list.begin(), list.end(), [](const std::string& id) { return foldsIntoView(id); }));
             if (!rightShelfFolded_ && folds > 0 && needed > r.h + 0.5f) {
                 rightShelfFolded_ = true;
@@ -4356,7 +4368,9 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             }
         }
         float& fit = shelfFit_[shelf];
-        if (scalable > 0.0f) {
+        if (settling) {
+            // (kept)
+        } else if (scalable > 0.0f) {
             const float fixed = needed - scalable;
             const float want = std::clamp(fit * (r.h - 1.0f * s - fixed) / scalable, shelf == kShelfRight ? 0.5f : 0.6f, 1.0f); // (the right shelf: icons alone)
             // Shrinking follows the overflow; growing back waits for a clear margin and for a taller shelf than the one it last
@@ -4599,6 +4613,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     } else if (item.rfind("widget.tile.", 0) == 0) {
         const float w = fitW(std::floor((shell_.narrow ? 60.0f : 76.0f) * s * shelfFit_[shelf]));
         const ImVec2 size(w, w + (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 4.0f * s);
+        shelfTileW_[shelf] = w;
         centre(w);
         if (item == "widget.tile.brush") drawBrushTile("##tile.brush", size);
         else if (item == "widget.tile.stroke") drawStrokeTile("##tile.stroke", size);
