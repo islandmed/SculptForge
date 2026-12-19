@@ -96,6 +96,7 @@ struct ForgeSphere {
 struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
+    bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
 };
 struct TubeShape {
     std::vector<TubePoint> points;

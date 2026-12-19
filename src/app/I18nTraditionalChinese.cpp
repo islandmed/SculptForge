@@ -8055,6 +8055,9 @@ constexpr Entry kTraditionalChinese[] = {
      "拖曳把手時操縱器保留多少不透明度（讀數仍保持清晰）。"},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "把手大小、線條粗細、不透明度和淡化恢復為初始狀態。"},
+    {"Sharp corner", "尖角"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "將選取的點變成尖角：曲線平滑地通向尖點，然後急轉彎，管子在此處斜接相連，不會收縮。再按一次恢復平滑。方形點為尖角，圓形點為平滑。也可在點上按右鍵選單使用。"},
 };
 
 } // namespace

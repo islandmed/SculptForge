@@ -9376,6 +9376,9 @@ constexpr Entry kGerman[] = {
      "Wie viel von der Deckkraft des Gizmos beim Ziehen eines Griffs bleibt (die Anzeige bleibt klar)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Griffgröße, Linienstärke, Deckkraft und Ausblenden zurück auf die Ausgangswerte."},
+    {"Sharp corner", "Scharfe Ecke"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Macht die ausgewählten Punkte zu Ecken: Die Kurve verläuft glatt bis zu einem scharfen Punkt, knickt dort ab, und die Röhre wird dort auf Gehrung verbunden, ohne Einschnürung. Erneut klicken für Glatt. Eckige Punkte sind scharf, runde sind glatt. Auch im Rechtsklickmenü eines Punkts."},
 };
 
 } // namespace

@@ -8550,6 +8550,9 @@ constexpr Entry kSpanish[] = {
      "Cuánta opacidad del gizmo queda mientras arrastras un tirador (la lectura sigue nítida)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Tamaño de los tiradores, grosor de línea, opacidad y atenuación vuelven a como venían."},
+    {"Sharp corner", "Esquina viva"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Convierte los puntos seleccionados en esquinas: la curva es suave hasta un punto vivo, luego gira en seco, y el tubo se une en inglete sin estrecharse. Haz clic de nuevo para volver a Suave. Los puntos cuadrados son esquinas, los redondos son suaves. También está en el menú del clic derecho sobre un punto."},
 };
 
 } // namespace

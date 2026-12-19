@@ -233,6 +233,13 @@ selected or the next one you draw: the points never move, only the line between 
 few clicks becomes a flowing curve, and back. Resample, Tube from curve and Repeat along curve follow whichever line
 the curve has.
 
+**Sharp corner** makes single points corners on an otherwise smooth curve: select the points and press it (or
+<kbd>Shift</kbd>+<kbd>K</kbd>, or right-click a dot > **Sharp corner**). The curve is smooth up to a Sharp point and
+leaves it in a new direction, and the tube is mitred there, a clean bend that keeps its width, with no pinch or twist.
+Press it again to make the points Smooth, so the curve bends round them. Sharp points show as square dots, smooth ones
+as round dots; each toggle is one undo step and the corners are saved with the project. The two ends of a curve have no
+corner. Simplify, Fit Smooth and Resample keep the Sharp points. `tube_corner` does the same from a script.
+
 ### Select points, move them with the gizmo
 
 <kbd>Shift</kbd>+click a dot to select it (orange), and more dots to select several; <kbd>Shift</kbd>+click again to
@@ -288,6 +295,8 @@ Part show, but a plain drag always draws a new tube, even over a dot: hold <kbd>
 - <kbd>Alt</kbd>+click a dot to delete it.
 - The dot you last dragged is selected (orange): **Radius** sets its thickness exactly, **Insert Point** adds a
   point halfway to the next one, **Delete Point** removes it.
+- **Right-click** a dot for its menu: **Sharp corner** (ticked when the selected points are all corners), **Insert Point**
+  and **Delete Point**.
 - **Rounded** and **Flat** change the ends of the selected tube.
 - **Simplify** takes out about a third of the points, the ones the curve needs least (the ends stay). Press it
   again for fewer still.
@@ -377,7 +386,7 @@ side faces.
 Each point is `x,y,z` or `x,y,z,radius`. With `smooth=0.5` the points are treated as raw pen samples: smoothed and
 simplified into control points, as a drawn stroke is (`spacing=` sets how far apart, in radii). `merge=true` puts the tube into the active Part.
 `tube_cut` makes the active Tube Part a Subtract cutter of `target` (a Part's name or index; default: the shown Part the tube reaches most), the same as the button.
-`straight=true` makes a polyline (`tube_set straight=false` smooths it, the points stay); `tube_add_point` adds a point
+`straight=true` makes a polyline (`tube_set straight=false` smooths it, the points stay); `tube_corner indices="1 3"` makes points sharp corners (`sharp=false` smooths them, no `sharp` toggles; `tube_list` marks them); `tube_add_point` adds a point
 at the end (or after `index`; `snap=true` puts it on the nearest other Part); `tube_delete_point indices=` removes
 several; `tube_snap_points` lays the points on the other Parts' surfaces (`sink` radii below it). `tube_fit` keeps the
 fewest points whose smooth curve stays within `tolerance` radii of the line now (default 0.5). `curve_from_edges`

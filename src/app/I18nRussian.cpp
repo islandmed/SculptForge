@@ -9250,6 +9250,9 @@ constexpr Entry kRussian[] = {
      "Сколько непрозрачности гизмо остаётся, пока вы тянете маркер (показание остаётся чётким)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Размер маркеров, толщина линий, непрозрачность и затухание возвращаются к исходным."},
+    {"Sharp corner", "Острый угол"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Превращает выбранные точки в углы: кривая плавна до острой точки, затем резко поворачивает, а трубка стыкуется там под углом без сужения. Нажмите еще раз, чтобы вернуть плавную. Квадратные точки острые, круглые плавные. Также в меню правой кнопки на точке."},
 };
 
 } // namespace

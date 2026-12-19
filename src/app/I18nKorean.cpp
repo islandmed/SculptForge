@@ -8397,6 +8397,9 @@ constexpr Entry kKorean[] = {
      "핸들을 드래그하는 동안 기즈모의 불투명도가 얼마나 남는지입니다(수치 표시는 선명하게 유지됩니다)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "핸들 크기, 선 굵기, 불투명도, 흐리게 하기를 처음 상태로 되돌립니다."},
+    {"Sharp corner", "날카로운 모서리"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "선택한 점을 모서리로 만듭니다. 곡선은 날카로운 점까지 부드럽게 이어지다가 급하게 꺾이고, 튜브는 그곳에서 오므라듦 없이 마이터로 접합됩니다. 다시 누르면 스무스로 돌아갑니다. 사각 점은 날카로운 점, 원형 점은 부드러운 점입니다. 점의 오른쪽 클릭 메뉴에서도 사용할 수 있습니다."},
 };
 
 } // namespace

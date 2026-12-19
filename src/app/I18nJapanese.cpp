@@ -9267,6 +9267,9 @@ constexpr Entry kJapanese[] = {
      "ハンドルをドラッグしている間に残るギズモの不透明度です（数値表示ははっきりしたままです）。"},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "ハンドルのサイズ、線の太さ、不透明度、薄くする設定を初期状態に戻します。"},
+    {"Sharp corner", "シャープなコーナー"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "選択したポイントをコーナーにします。カーブはシャープなポイントまでスムーズに進み、そこで鋭く曲がり、チューブはくびれずに留め継ぎされます。もう一度押すとスムーズに戻ります。四角いドットはシャープ、丸いドットはスムーズです。ポイントの右クリックメニューからも使えます。"},
 };
 
 } // namespace

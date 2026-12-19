@@ -5730,6 +5730,9 @@ constexpr Entry kItalian[] = {
      "Quanta opacità del gizmo resta mentre trascini una maniglia (la lettura resta nitida)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Dimensione delle maniglie, spessore delle linee, opacità e attenuazione tornano come erano."},
+    {"Sharp corner", "Spigolo vivo"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Trasforma i punti selezionati in spigoli: la curva è levigata fino a un punto vivo, poi gira di scatto, e il tubo si unisce a sbieco senza strozzarsi. Fai di nuovo clic per tornare a Levigato. I punti quadrati sono spigoli, quelli tondi sono levigati. Anche nel menu del clic destro su un punto."},
 };
 
 } // namespace

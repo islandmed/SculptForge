@@ -9496,6 +9496,9 @@ constexpr Entry kFrench[] = {
      "Part d'opacité du gizmo qui reste pendant le glissement d'une poignée (l'affichage reste net)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "La taille des poignées, l'épaisseur des lignes, l'opacité et l'atténuation reviennent à leurs valeurs d'origine."},
+    {"Sharp corner", "Angle vif"},
+    {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
+     "Transforme les points sélectionnés en angles : la courbe est lisse jusqu'à un point vif, puis tourne net, et le tube est raccordé en onglet sans pincement. Cliquez à nouveau pour revenir à Lisse. Les points carrés sont vifs, les ronds sont lisses. Aussi dans le menu du clic droit sur un point."},
 };
 
 } // namespace

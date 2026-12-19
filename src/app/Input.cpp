@@ -1376,6 +1376,11 @@ void App::rightClickRelease() {
         zsMenu_.open = click;
         return;
     }
+    if (tubeMenu_.armed) { // on a point of the active tube: its menu instead (PanelTube.cpp)
+        tubeMenu_.armed = false;
+        tubeMenu_.open = click;
+        return;
+    }
     if (!click || !uiPrefs_.rightClickQuickMenu) return;
     // Opened as a tap of Space would: it stays until a click elsewhere or Esc.
     quickMenu_.open = true;
