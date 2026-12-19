@@ -239,6 +239,7 @@ private:
     bool featureEdge(uint32_t a, uint32_t b) const;
     int featureEdges(uint32_t v, uint32_t* other) const;
     bool boundaryVertex(uint32_t v) const;
+    int fanValence(uint32_t v, bool* boundary) const; // ring(v)'s size without building it (-1: a fan past 32 triangles)
     float len2(uint32_t a, uint32_t b) const;
     bool inside(uint32_t a, uint32_t b, bool mirrored = false) const;
     // An edge to remesh: under the brush, or under a mirror image of it with no image on the brush's side (an
@@ -249,6 +250,11 @@ private:
     uint32_t mirrorOf(size_t mirror, uint32_t v) const;
     void setMirror(size_t mirror, uint32_t v, uint32_t w);
     void matchMirrors(const std::vector<uint32_t>& verts);
+    static uint64_t gridKey(const glm::ivec3& cell);
+    size_t gridSlot(uint64_t key) const;
+    uint32_t nearestListed(const glm::vec3& p) const;
+    uint32_t resolveMirror(size_t mirror, uint32_t v) const;
+    void forgetMirror(size_t mirror, uint32_t v);
     void orbit(uint32_t a, uint32_t b, std::vector<std::pair<uint32_t, uint32_t>>& out) const;
     bool orbitSharesTriangle(const std::vector<std::pair<uint32_t, uint32_t>>& edges) const;
     // Operations.
@@ -291,7 +297,14 @@ private:
     std::vector<MirrorMap> mirrorMaps_;
     uint32_t mirrorStamp_ = 0;
     std::vector<uint64_t> gridKeys_; // matchMirrors' search grid
+    std::vector<uint32_t> lockStamp_; // flipPass: locked() per vertex, (epoch << 1) | locked
+    uint32_t lockEpoch_ = 0;
+    std::vector<uint32_t> matchSlot_; // matchMirrors: each listed vertex's place in its list (valid for the listed ones only)
     std::vector<uint32_t> gridHead_, gridNext_;
+    std::vector<glm::vec3> gridPos_; // matchMirrors: the listed vertices' positions, in list order
+    float gridCell_ = 1.0f;
+    size_t listed_ = 0;                  // matchMirrors: how many vertices it listed
+    std::vector<uint8_t> lazyMirror_;    // per mirror: pairs worked out on first use (resolveMirror)
     std::vector<uint32_t> seen_, regionVerts_; // gatherRegion: vertices listed this remesh (seen_ == mirrorStamp_)
     std::vector<float> capDist_;
     bool cut_ = false; // the current remesh's region was cut (limitRegion)
