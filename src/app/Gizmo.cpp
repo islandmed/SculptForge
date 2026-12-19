@@ -714,16 +714,19 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     const GizmoHandle h = gizmoHandleAt(x, y);
     // Ctrl+drag a handle (or the panel's Duplicate on drag, for touch and pen) copies the unmasked part inside the Part
     // first and drags the copy; anywhere else Ctrl still masks, as before.
-    bool copy = false;
+    bool copy = false, copyTube = false;
     if (ctrlDown(mod) || (gizmo_.duplicate && h != H::None)) {
-        copy = h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask && !skeletonPosing() &&
-               doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2;
+        // A Tube Part copies as a whole Part (its points, the gizmo moves the copy's); any other copies the unmasked part inside the Part.
+        copyTube = h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && !skeletonPosing() && tubeActive() &&
+                   !doc_.mesh.tube.points.empty();
+        copy = copyTube || (h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask &&
+                            !skeletonPosing() && doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2);
         if (!copy && ctrlDown(mod)) return false;
         if (previewLod_ >= 0) clearLods();
     }
     gizmo_.duplicated = false;
     if (copy) {
-        runCommand("duplicate_unmasked");
+        runCommand(copyTube ? "part_duplicate" : "duplicate_unmasked");
         if (!lastCommandOk_) return true; // (the status line says why: nothing unmasked, or a mesh that can't take a copy)
         gizmo_.duplicated = true;
         updateGizmoPivot();
@@ -1105,6 +1108,7 @@ void App::gizmoRelease() {
         const bool surfaceBefore = gizmo_.orientSurface;
         if (!tubeGizmoEnd(isRotate(h) ? "Curve points turned" : isScale(h) ? "Curve points scaled" : "Curve points moved")) {
             gizmo_.pivot = gizmo_.startPivot;
+            if (copied && undoOnce(doc_)) status_ = "Nothing moved: no copy made"; // (a click, not a drag)
             return;
         }
         status_ += " (" + readout + ")";

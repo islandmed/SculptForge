@@ -2114,6 +2114,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(gizmo_all_arrows_outside_2880 gizmo_all_arrows_outside --size 2880x1800)
     sculptforge_ui_test(gizmo_pivot_follows_1440 gizmo_pivot_follows --size 1440x900) # a Move drag carries the pivot with the Part, mid-drag and after
     sculptforge_ui_test(gizmo_pivot_follows_2880 gizmo_pivot_follows --size 2880x1800)
+    sculptforge_ui_test(gizmo_copy_drag_modes_1440 gizmo_copy_drag_modes --size 1440x900) # Ctrl+drag a handle copies in every stroke mode, and a Tube Part
+    sculptforge_ui_test(gizmo_copy_drag_modes_2880 gizmo_copy_drag_modes --size 2880x1800)
     sculptforge_ui_test(gizmo_appearance_1440 gizmo_appearance --size 1440x900) # All: the outer scale ring, and the gizmo's look (size, lines, opacity, fade)
     sculptforge_ui_test(gizmo_appearance_2880 gizmo_appearance --size 2880x1800)
     sculptforge_ui_test(gizmo_all_ortho_boolean_1440 gizmo_all_ortho_boolean --size 1440x900) # the same in a scene with Boolean previews

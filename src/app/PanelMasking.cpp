@@ -174,6 +174,8 @@ void App::maskCanvasRelease() {
 bool App::maskSelectMouseDown(float x, float y, SDL_Keymod mod) {
     const bool ctrl = (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0;
     if (!ctrl || (mod & SDL_KMOD_SHIFT) || maskShape_ == SelectShape::Pen || previewLod_ >= 0) return false;
+    // Ctrl+drag a gizmo handle copies (gizmoMouseDown), whichever stroke mode is picked: the handle comes before the shape.
+    if (gizmoActive() && gizmoHandleAt(x, y) != GizmoHandle::None) return false;
     beginSelection(x, y, SelectTarget::Mask, maskShape_);
     return true;
 }
