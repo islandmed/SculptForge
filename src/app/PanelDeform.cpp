@@ -188,6 +188,37 @@ void App::drawDeformSize() {
     Demo::popScope();
 }
 
+void App::smoothGroupBorders() {
+    Args a = {{"strength", double(groupBorderStrength_)}, {"iterations", double(groupBorderIterations_)}};
+    std::string axes; // the mirror planes through the origin the border keeps its points on
+    if (symmetry_.mirrorOnly()) {
+        if (symmetry_.x) axes += 'x';
+        if (symmetry_.y) axes += 'y';
+        if (symmetry_.z) axes += 'z';
+    }
+    if (!axes.empty()) a["symmetry"] = axes;
+    runCommand("smooth_group_borders", a);
+}
+
+void App::drawGroupBordersSection(bool title) {
+    Demo::pushScope("Face group borders");
+    ImGui::PushID(title ? "group_borders_reshape" : "group_borders_facegroups"); // (both sections can be on screen at once)
+    if (title) tray::GroupLabel(*this, "Face group borders");
+    ui::ActionButton(*this, "facegroup.smooth_borders", ImVec2(-1, 0));
+    ImGui::SetNextItemWidth(-1);
+    ui::SliderInside("##group_border_strength", &groupBorderStrength_, 1.0f, 100.0f, tr("Strength %.0f%%"));
+    ui::HelpText("Strength", nullptr,
+                 "How far each pass moves a border point toward the middle of its two border neighbours. Low and "
+                 "many iterations is gentle; 100 is the strongest each pass goes.",
+                 "Tool > Reshape > Face group borders");
+    ImGui::SetNextItemWidth(-1);
+    tray::SliderInt("##group_border_iterations", &groupBorderIterations_, 1, 100, tr("Iterations %d"));
+    ui::HelpText("Iterations", nullptr, "How many passes Smooth group borders makes. More passes: a cleaner curve.",
+                 "Tool > Reshape > Face group borders");
+    ImGui::PopID();
+    Demo::popScope();
+}
+
 void App::drawDeformStack() {
     DeformStackUi& ds = deformStack_;
     // Another undo step since the preview: it is part of the history now (kept, never undone behind your back).

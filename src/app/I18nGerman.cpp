@@ -9376,6 +9376,20 @@ constexpr Entry kGerman[] = {
      "Wie viel von der Deckkraft des Gizmos beim Ziehen eines Griffs bleibt (die Anzeige bleibt klar)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Griffgröße, Linienstärke, Deckkraft und Ausblenden zurück auf die Ausgangswerte."},
+    {"Face group borders",
+     "Rand der Flächengruppen"},
+    {"How far each pass moves a border point toward the middle of its two border neighbours. Low and many iterations is gentle; 100 is the strongest each pass goes.",
+     "Wie weit jeder Durchgang einen Randpunkt zur Mitte seiner beiden Randnachbarn bewegt. Wenig Stärke mit vielen Iterationen ist sanft; 100 ist das Stärkste pro Durchgang."},
+    {"How many passes Smooth group borders makes. More passes: a cleaner curve.",
+     "Wie viele Durchgänge Gruppenränder glätten macht. Mehr Durchgänge: eine sauberere Kurve."},
+    {"Iterations",
+     "Iterationen"},
+    {"Iterations %d",
+     "Iterationen %d"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
+     "Entspannt jeden Rand einer Flächengruppe mit einem Klick zu einer sauberen Kurve (Stärke und Iterationen daneben einstellen, in Werkzeug > Reshape oder Werkzeug > Flächengruppen). Die Randpunkte gleiten an der Oberfläche entlang: Form und Größe bleiben; Punkte, an denen drei Gruppen zusammenstoßen, bleiben stehen. Die Maske hält, was sie bedeckt, Spiegelachsen werden beachtet, versteckte Flächen bleiben; ein Rückgängig-Schritt. Es braucht Flächengruppen."},
+    {"Smooth group borders",
+     "Gruppenränder glätten"},
 };
 
 } // namespace

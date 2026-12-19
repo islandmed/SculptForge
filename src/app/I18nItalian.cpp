@@ -5730,6 +5730,20 @@ constexpr Entry kItalian[] = {
      "Quanta opacità del gizmo resta mentre trascini una maniglia (la lettura resta nitida)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Dimensione delle maniglie, spessore delle linee, opacità e attenuazione tornano come erano."},
+    {"Face group borders",
+     "Bordi dei gruppi di facce"},
+    {"How far each pass moves a border point toward the middle of its two border neighbours. Low and many iterations is gentle; 100 is the strongest each pass goes.",
+     "Di quanto ogni passata sposta un punto del bordo verso il centro dei suoi due vicini di bordo. Poca forza con molte iterazioni è delicato; 100 è il massimo per passata."},
+    {"How many passes Smooth group borders makes. More passes: a cleaner curve.",
+     "Quante passate fa Leviga bordi dei gruppi. Più passate: una curva più pulita."},
+    {"Iterations",
+     "Iterazioni"},
+    {"Iterations %d",
+     "Iterazioni %d"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
+     "Rilassa ogni bordo dei gruppi di facce in una curva pulita con un clic (imposta Forza e Iterazioni accanto, in Strumento > Reshape o Strumento > Gruppi di facce). I punti del bordo scivolano lungo la superficie, quindi forma e dimensioni restano; i punti dove si incontrano tre gruppi non si muovono. La maschera protegge ciò che copre, gli assi di simmetria sono rispettati, le facce nascoste restano; un solo passo di annullamento. Servono gruppi di facce."},
+    {"Smooth group borders",
+     "Leviga bordi dei gruppi"},
 };
 
 } // namespace

@@ -8397,6 +8397,20 @@ constexpr Entry kKorean[] = {
      "핸들을 드래그하는 동안 기즈모의 불투명도가 얼마나 남는지입니다(수치 표시는 선명하게 유지됩니다)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "핸들 크기, 선 굵기, 불투명도, 흐리게 하기를 처음 상태로 되돌립니다."},
+    {"Face group borders",
+     "페이스 그룹 경계"},
+    {"How far each pass moves a border point toward the middle of its two border neighbours. Low and many iterations is gentle; 100 is the strongest each pass goes.",
+     "각 패스가 경계점을 두 경계 이웃의 중간 쪽으로 얼마나 움직이는지 정합니다. 낮은 강도에 반복 횟수를 많이 주면 부드럽고, 100이 패스당 가장 강한 값입니다."},
+    {"How many passes Smooth group borders makes. More passes: a cleaner curve.",
+     "그룹 경계 스무스가 몇 번 패스를 돌지 정합니다. 패스가 많을수록 곡선이 더 깔끔해집니다."},
+    {"Iterations",
+     "반복 횟수"},
+    {"Iterations %d",
+     "반복 횟수 %d"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
+     "클릭 한 번으로 모든 페이스 그룹 경계를 깔끔한 곡선으로 풀어 줍니다(옆에서 강도와 반복 횟수를 설정, 도구 > Reshape 또는 도구 > 페이스 그룹). 경계점이 표면을 따라 미끄러지므로 형태와 크기가 유지되고, 세 그룹이 만나는 점은 움직이지 않습니다. 마스크가 덮은 부분은 지켜지고, 대칭 축을 따르며, 숨긴 페이스는 그대로이고, 실행 취소는 한 단계입니다. 페이스 그룹이 필요합니다."},
+    {"Smooth group borders",
+     "그룹 경계 스무스"},
 };
 
 } // namespace

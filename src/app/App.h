@@ -3563,6 +3563,12 @@ private:
         bool uniform = true;
     } deformSize_;
     void drawDeformSize();
+    // Smooth Face Group Borders (PanelDeform.cpp, core/Deform.h; tysoares on Discord): Strength and Iterations with one button, in
+    // Tool > Reshape and Tool > Face Groups; the same settings drive the action (menu, search, keys).
+    float groupBorderStrength_ = 50.0f;
+    int groupBorderIterations_ = 10;
+    void drawGroupBordersSection(bool title);
+    void smoothGroupBorders(); // runs smooth_group_borders with the settings above and the current mirror axes
     // Reshape > Noise (PanelNoise.cpp, core/Noise.h): Make Noise opens the Noise window; while it is open with Preview on,
     // a copy of the active Part with the noise is drawn in its place (nothing changes until Apply). The copy is made
     // again when the Part changes (undo revision, Part, vertex count) and its noise again when a setting changes.

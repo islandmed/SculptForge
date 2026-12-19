@@ -111,6 +111,7 @@ void App::drawFaceGroupsSection() {
     if (ImGui::Button(tr("Clear groups"), ImVec2(half, 0))) runCommand("facegroup_clear");
     ui::PinControl("Clear groups");
     ui::ActionButton(*this, "facegroup.uv_groups", ImVec2(half, 0));
+    drawGroupBordersSection(false); // Smooth group borders: a clean curve along every border (PanelDeform.cpp)
 }
 
 // The faces From Mask (and Ctrl+W) would take, outlined and tinted while its button is hovered or focused. The list comes

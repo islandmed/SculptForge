@@ -8550,6 +8550,20 @@ constexpr Entry kSpanish[] = {
      "Cuánta opacidad del gizmo queda mientras arrastras un tirador (la lectura sigue nítida)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Tamaño de los tiradores, grosor de línea, opacidad y atenuación vuelven a como venían."},
+    {"Face group borders",
+     "Bordes de los grupos de caras"},
+    {"How far each pass moves a border point toward the middle of its two border neighbours. Low and many iterations is gentle; 100 is the strongest each pass goes.",
+     "Cuánto mueve cada pasada un punto del borde hacia el centro de sus dos vecinos del borde. Poca fuerza con muchas iteraciones es suave; 100 es lo más fuerte por pasada."},
+    {"How many passes Smooth group borders makes. More passes: a cleaner curve.",
+     "Cuántas pasadas hace Suavizar bordes de grupos. Más pasadas: una curva más limpia."},
+    {"Iterations",
+     "Iteraciones"},
+    {"Iterations %d",
+     "Iteraciones %d"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
+     "Relaja todos los bordes de los grupos de caras en una curva limpia con un clic (ajusta Fuerza e Iteraciones al lado, en Herramienta > Reshape o Herramienta > Grupos de caras). Los puntos del borde se deslizan por la superficie, así que la forma y el tamaño se mantienen; los puntos donde se unen tres grupos no se mueven. La máscara protege lo que cubre, se respetan los ejes de simetría y las caras ocultas no cambian; un solo paso de deshacer. Hacen falta grupos de caras."},
+    {"Smooth group borders",
+     "Suavizar bordes de grupos"},
 };
 
 } // namespace

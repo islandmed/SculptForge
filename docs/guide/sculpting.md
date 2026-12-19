@@ -405,6 +405,10 @@ ignore the mask); from a menu, a key or the command palette, **Smooth**, **Relax
 once at amount 50. On a 10-million-vertex Part at amount 50,
 Smooth takes about 0.5 s, Balloon 0.7 s, Relax 0.9 s and Polish 2 s (Apple M1 Pro).
 
+**Smooth group borders** (**Tool > Reshape**, also in **Tool > Face Groups**) is a Surface operation for the borders
+between face groups: it relaxes all of them into clean curves in one click, sliding the border points along the surface so
+the shape stays. See [Smooth group borders](face-groups.md#smooth-group-borders).
+
 ### Size
 
 **Tool > Reshape > Size** shows the active Part's width (**X**), height (**Y**) and depth (**Z**) in scene units

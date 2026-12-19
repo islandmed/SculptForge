@@ -49,6 +49,21 @@ Each button is one undo step.
 since) and the group it just made gets **another colour**, so you can press until it stands out from its neighbours;
 each press is one undo step. Script: `facegroup_reroll group=N`.
 
+### Smooth group borders
+
+A border cut by **From mask**, **By normals** or the brush follows the mesh's triangles, so it can look jagged.
+**Smooth group borders** (the button under the grouping buttons in **Tool > Face Groups**, also in **Tool > Reshape**)
+relaxes every border into a clean curve in one click:
+
+- **Strength** (1 to 100) is how far each pass moves a border point toward the middle of its two border neighbours;
+  **Iterations** (1 to 100) is how many passes. A low Strength with many Iterations is gentle; a high one with few is quick.
+- The border points slide **along the surface**, so the shape and size of the model stay (it doesn't shrink). Points where
+  three groups meet, points inside a group and open edges stay where they are.
+- The mask holds what it covers (partly masked points move partly), hidden faces stay, and points on a mirror plane of an
+  **X**, **Y** or **Z** symmetry stay on it. One undo step.
+- It is the brush's **Smooth face group borders only** option (**Sculpt > Brush**) applied to every border at once. Script:
+  `smooth_group_borders strength=50 iterations=10` (add `masked=false` to ignore the mask, `symmetry=x` for a mirror plane).
+
 ### Group a region you painted
 
 1. Paint a mask over the region with <kbd>Ctrl</kbd> (see [Masking](masking.md)).

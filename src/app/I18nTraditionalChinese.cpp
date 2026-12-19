@@ -8055,6 +8055,20 @@ constexpr Entry kTraditionalChinese[] = {
      "拖曳把手時操縱器保留多少不透明度（讀數仍保持清晰）。"},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "把手大小、線條粗細、不透明度和淡化恢復為初始狀態。"},
+    {"Face group borders",
+     "面群組邊界"},
+    {"How far each pass moves a border point toward the middle of its two border neighbours. Low and many iterations is gentle; 100 is the strongest each pass goes.",
+     "每一次將邊界點向其兩個邊界相鄰點的中點移動多少。強度低而重複次數多較為柔和；100 是每次的最大值。"},
+    {"How many passes Smooth group borders makes. More passes: a cleaner curve.",
+     "「平滑面群組邊界」要進行多少次。次數越多，曲線越乾淨。"},
+    {"Iterations",
+     "重複次數"},
+    {"Iterations %d",
+     "重複次數 %d"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
+     "一鍵將每條面群組邊界放鬆成乾淨的曲線（在旁邊設定強度和重複次數，位於工具 > Reshape 或工具 > 面群組）。邊界點沿表面滑動，所以形狀和大小維持不變；三個群組交會的點不會移動。遮罩保護其覆蓋的區域，遵循對稱軸，隱藏的面維持不變；復原只需一步。需要有面群組。"},
+    {"Smooth group borders",
+     "平滑面群組邊界"},
 };
 
 } // namespace
