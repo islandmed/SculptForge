@@ -7,7 +7,7 @@ testers:
   - Any OS: Tool > Face Groups > By normals (angle 20) on a sphere or any model, or paint a mask and press From mask; then Smooth group borders: the jagged borders become smooth curves, the model keeps its shape.
   - Try Strength 20 with Iterations 40 (gentle) against Strength 100 with Iterations 3; Ctrl+Z puts it back in one step.
   - Mask part of the model: the masked borders stay. Turn on X symmetry: the two sides stay mirror images.
-  - A model with no face groups: the button is greyed and its tooltip says it needs face groups.
+  - A model with no face groups: a hint under the sliders says "Needs face groups"; click the button anyway and nothing changes, the status line says the Part has no face groups.
 ---
 For reviewers: core/Deform.cpp smoothGroupBordersPositions. Movers are the vertices with exactly two border neighbours
 (groupBorderNeighbours, the brush's rule, found once: the border topology doesn't change while points slide). Each pass is
