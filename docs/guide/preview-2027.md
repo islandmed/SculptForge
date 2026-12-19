@@ -42,6 +42,8 @@ The dock sits along the bottom of the 3D view. From left to right: **Raise / Low
 
 ## Hiding the panels, and the way back
 
+With **Sculpt > Draw & Tablet > Camera > View Figure** on, the figure sits beside the **Tool Shelf** (open or folded to its **Tools** pill), never under it, and goes back to the corner when the shelf is hidden or Clean view is on. A **double-click** on the Falloff curve resets it: two presses within half a second and a few pixels of each other, with a mouse, a pen or a finger.
+
 Each panel has a **Hide** button in its header (or drag the header toward the edge). It folds to a labeled pill, **Tools** or **Stroke Dock**, in the same place: click or drag it to bring the panel back. **Clean view** hides both, and its usual way back works as before. Nothing is hidden unless you hide it.
 
 ## Notes

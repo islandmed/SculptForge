@@ -157,7 +157,7 @@ void segmented(App& app, std::initializer_list<const char*> ids, float width = -
 void menuAction(App& app, const char* id) {
     const Action* a = app.actions().find(id);
     if (!a) return;
-    const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : app.actions().shortcutText(id);
+    const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : chordDisplay(app.actions().shortcutText(id));
     const bool enabled = !a->enabled || a->enabled();
     const bool checked = a->checked && a->checked();
     const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id; // no icons: they'd misalign with the plain project items
@@ -613,8 +613,8 @@ void App::drawPalette_Draw() {
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",
                      "Draw > Camera");
-        // What the figure is: the head, a built-in skull, or a model of yours (the active Part or an .obj file, kept small).
-        segmented(*this, {"view.figure_head", "view.figure_skull", "view.figure_model"});
+        // What the figure is: the head, a built-in anvil, a model of yours, or a built-in skull (the active Part or an .obj file, kept small).
+        segmented(*this, {"view.figure_head", "view.figure_planar", "view.figure_skull", "view.figure_anvil", "view.figure_model"});
         ui::ActionButton(*this, "view.figure_from_part", ImVec2(-1, 0));
         ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");

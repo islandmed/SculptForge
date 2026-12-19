@@ -602,7 +602,7 @@ void HelpText(const char* title, const char* shortcut, const char* description, 
 }
 
 void HelpTextKey(App& app, const char* title, const char* actionId, const char* description, const char* path) {
-    HelpText(title, app.actions().shortcutText(actionId).c_str(), description, path);
+    HelpText(title, chordDisplay(app.actions().shortcutText(actionId)).c_str(), description, path);
 }
 
 std::string ManagedByText() {
@@ -925,7 +925,7 @@ void HelpAction(App& app, const char* actionId) {
     if (!g_inActionButton) pinLastItem(a->id, trAction(a->id, a->label));
     // The Eyedropper button has no key of its own: its tooltip shows the key that picks over the model (C).
     const std::string key = a->id == "color.eyedropper" ? app.actions().shortcutText("color.pick") : app.actions().shortcutText(a->id);
-    ShortcutTooltip(trAction(a->id, a->label), key, g_actionClipped);
+    ShortcutTooltip(trAction(a->id, a->label), chordDisplay(key), g_actionClipped);
     if (!wantHelp() || !itemHoveredForHelp()) return;
     g_help = HelpRequest{};
     g_help.active = true;

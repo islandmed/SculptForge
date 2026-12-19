@@ -188,6 +188,45 @@ Chord chordFromEvent(SDL_Keycode key, SDL_Keymod mods) {
     return c;
 }
 
+std::string chordDisplay(std::string_view shortcut) {
+    std::string out;
+    size_t start = 0;
+    while (start <= shortcut.size()) { // alternatives: " / "
+        size_t end = shortcut.find(" / ", start);
+        if (end == std::string_view::npos) end = shortcut.size();
+        std::string_view alt = shortcut.substr(start, end - start);
+        std::string shown;
+        for (size_t pos = 0;;) { // a sequence: " then "
+            size_t at = alt.find(kThen, pos);
+            const std::string_view step = alt.substr(pos, at == std::string_view::npos ? std::string_view::npos : at - pos);
+            Chord c;
+            std::string text(step);
+            if (parseChord(step, c) && c.key > 32 && c.key < 127 && !std::isalnum(int(c.key))) {
+                SDL_Keymod needs = SDL_KMOD_NONE;
+                const SDL_Scancode sc = SDL_GetScancodeFromKey(c.key, &needs);
+                if (sc != SDL_SCANCODE_UNKNOWN) {
+                    const SDL_Keycode cap = SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, false); // what the key reads without Shift
+                    if (cap > 32 && cap < 127 && cap != c.key) {
+                        Chord shownChord = c;
+                        shownChord.key = cap;
+                        if (needs & SDL_KMOD_SHIFT) shownChord.shift = true;
+                        text = chordText(shownChord);
+                    }
+                }
+            }
+            shown += text;
+            if (at == std::string_view::npos) break;
+            shown += kThen;
+            pos = at + kThen.size();
+        }
+        if (!out.empty()) out += " / ";
+        out += shown;
+        if (end >= shortcut.size()) break;
+        start = end + 3;
+    }
+    return out;
+}
+
 std::vector<std::string> chordKeys(std::string_view chord) {
     std::vector<std::string> keys;
     Chord c;
@@ -336,6 +375,28 @@ const Action* ActionRegistry::actionForKey(SDL_Keycode key, SDL_Keymod mods) con
         a = actionForChord(chord);
     }
     return a;
+}
+
+const Action* ActionRegistry::actionForTypedKey(SDL_Keycode key, SDL_Keycode typed, SDL_Keymod mods, SDL_Keycode* keyOut,
+                                                SDL_Keymod* modsOut) const {
+    if (const Action* a = actionForKey(key, mods)) {
+        if (keyOut) *keyOut = key;
+        if (modsOut) *modsOut = mods;
+        return a;
+    }
+    // Only punctuation: letters and digits are the keycode's own (and a Latin-letter fallback is SDL's job).
+    if (typed == key || typed <= 32 || typed >= 127 || std::isalnum(int(typed))) return nullptr;
+    const SDL_Keymod noShift = SDL_Keymod(mods & ~SDL_KMOD_SHIFT);
+    std::vector<SDL_Keymod> tries{mods};
+    if (noShift != mods) tries.push_back(noShift);
+    for (const SDL_Keymod m : tries) {
+        if (const Action* a = actionForKey(typed, m)) {
+            if (keyOut) *keyOut = typed;
+            if (modsOut) *modsOut = m;
+            return a;
+        }
+    }
+    return nullptr;
 }
 
 int brushSizeStep(const Action* a) {

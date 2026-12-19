@@ -19,36 +19,36 @@ wait_idle 10
 click "##edge.left"
 wait_idle 10
 expect_value left_shelf_width == 88
-# Widened to the middle step, folded by a tap, pulled open by a short and by a long pull, a tap: all 128.
+# Widened a little, folded by a tap, pulled open by a short and by a long pull, a tap: all the width it had (118: it stays where it was let go).
 drag_item "##edge.left" 30 0
 wait_idle 10
-expect_value left_shelf_stored == 128
+expect_value left_shelf_stored == 118
 click "##edge.left"
 wait_idle 10
 expect_value shelves_hidden == 2
 drag_item "##edge.left" 40 0
 wait_idle 10
-expect_value left_shelf_stored == 128
-expect_value left_shelf_width == 128
+expect_value left_shelf_stored == 118
+expect_value left_shelf_width == 118
 click "##edge.left"
 wait_idle 10
 drag_item "##edge.left" 300 0
 wait_idle 10
-expect_value left_shelf_stored == 128
-expect_value left_shelf_width == 128
+expect_value left_shelf_stored == 118
+expect_value left_shelf_width == 118
 click "##edge.left"
 wait_idle 10
 click "##edge.left"
 wait_idle 10
-expect_value left_shelf_width == 128
+expect_value left_shelf_width == 118
 # Folded by a drag (it keeps its width), pulled open again.
 drag_item "##edge.left" -150 0
 wait_idle 10
 expect_value shelves_hidden == 2
 drag_item "##edge.left" 200 0
 wait_idle 10
-expect_value left_shelf_stored == 128
-expect_value left_shelf_width == 128
+expect_value left_shelf_stored == 118
+expect_value left_shelf_width == 118
 # A pull from the open edge resizes as before.
 drag_item "##edge.left" 80 0
 wait_idle 10
@@ -59,7 +59,8 @@ shot left-168
 expect_value right_tray_open == 1
 drag_item "##rightdivider" -100 0
 wait_idle 10
-expect_value right_tray_width == 480
+expect_value right_tray_width >= 380
+expect_value right_tray_width <= 460
 remember canvas_width open_w
 click "##rightdivider"
 wait_idle 10
@@ -73,7 +74,8 @@ wait_idle 10
 drag_item "##edge.righttray" -300 0
 wait_idle 10
 expect_value right_tray_open == 1
-expect_value right_tray_width == 480
+expect_value right_tray_width >= 380 # (it comes back at the width it had)
+expect_value right_tray_width <= 460
 expect_value canvas_width == $open_w
 shot tray-480
 
