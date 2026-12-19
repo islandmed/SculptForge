@@ -170,6 +170,7 @@ bool App::controllerPress(const std::string& button, bool down) {
         const SDL_Keycode code = controllerCode(button);
         if (cs.actionFor(button) == "ui.quickmenu") quickMenuKeyUp(); // a held Quick Menu closes when let go
         radialKeyUp(code);                                           // a held pie menu: run the slot pointed at
+        myPanelKeyUp(code);                                          // a held My Panel popup closes when let go
         strokePopupKeyUp(code);                                      // the stroke popup: pick the item pointed at
         return true;
     }
