@@ -533,6 +533,7 @@ void App::shutdown() {
         if (c) SDL_DestroyCursor(c);
         c = nullptr;
     }
+    glassBackdrop_.release();
     renderer_.shutdown();
     if (sharedWindow_) { // --ui-serve: the window, its context and SDL stay for the next script
         wintab_.close();
@@ -907,6 +908,7 @@ int App::runUiTest(int w, int h, int fps) {
             drawSceneCapture(w, h);
         }
         renderer_.captureViewDrawn();
+        captureGlassBackdrop(w, h);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         renderer_.endCapture(rgba);
         if (video) {
@@ -1130,6 +1132,7 @@ int App::runRecording() {
         }
         drawSceneCapture(w, h);
         renderer_.captureViewDrawn();
+        captureGlassBackdrop(w, h);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         renderer_.endCapture(rgba);
         ImVec2 vc;
@@ -1824,6 +1827,7 @@ int App::run() {
             gl::BindFramebuffer(GL_READ_FRAMEBUFFER, 0);
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeBefore[k]);
         }
+        captureGlassBackdrop(fbW, fbH);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (probeUi) {
             for (int k = 0; k < 5; ++k) gl::ReadPixels(probeAt[k][0], probeAt[k][1], 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, probeAfter[k]);

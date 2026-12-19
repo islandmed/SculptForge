@@ -99,6 +99,7 @@
 #include "link/PhoneLink.h"
 #include "link/Qr.h"
 #include "render/Camera.h"
+#include "render/GlassBackdrop.h"
 #include "render/Renderer.h"
 
 #include <SDL3/SDL.h>
@@ -2729,7 +2730,12 @@ private:
         ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
         bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
+        bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
     } p27_;
+    GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
+    bool glassBlurReady_ = false;         // the last capture worked: the panels show it
+    void captureGlassBackdrop(int fbW, int fbH); // after the view is drawn, before the interface is (a no-op unless glass was drawn this frame)
+    GLuint glassBlurTexture();            // the blurred frame for a glass panel, or 0 (solid panels, no blur yet, or not supported here)
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;
