@@ -1112,6 +1112,9 @@ until the gizmo's axes line up with the head (the gizmo turns, the model stays; 
 exact way for a head turned by a round number), then click **Set local axes from gizmo** (under **Local**). It is one undo
 step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo to that spot's surface, not to the head.
 
+Local works with every brush and stroke type (Draw, Clay, Inflate, Crease, Pinch, Smooth, Move, masks, paint and
+Insert alike), not only Insert. For a mirrored second Part that follows the first, see [Mirror Copy](linked-duplicates.md#mirror-copy).
+
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands
 that take `symmetry` (`stroke`, `vdm_stamp`, `mask_rect`, `mask_lasso`, `hide_rect`, `hide_lasso`,

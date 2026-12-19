@@ -56,6 +56,9 @@ run forgesphere_add parent=0 position=0.7,-1.0,-0.6 radius=0.3 symmetry=x
 run forgesphere_add parent=48 position=0.75,-1.8,-0.7 radius=0.2 symmetry=x
 expect_value forgespheres == 52
 wait 0.3
+# (the Tool panel is long: wheel it to the header first, as the click's own scroll runs out of time on a tall panel)
+wheel_item "Forge Spheres##tool.forgespheres" 0 -40
+wait 0.3
 click "Forge Spheres##tool.forgespheres"
 click "Forge Spheres/Move"
 camera 35 10

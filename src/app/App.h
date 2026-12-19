@@ -511,6 +511,7 @@ private:
     // Local symmetry's centre (symmetry_.pivot) follows the active Part: worked out again, outside strokes, when
     // the Part, its vertex count or the undo history changed (refreshSymmetryPivot, PanelMasking.cpp).
     uint64_t symmetryPivotKey_ = ~uint64_t(0);
+    bool mirrorAboutPart_ = false; // Parts > Mirror copy: the plane goes through the Part's centre (else the world's)
     void refreshSymmetryPivot();
     // The symmetry arguments of the commands that follow the brushes' symmetry (symmetry, radial, radial_axis,
     // local), added to `args`.

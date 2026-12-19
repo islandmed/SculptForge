@@ -319,6 +319,7 @@ void App::drawPartsContents() {
     bool rowClicked = false; // a row was clicked this frame: the list scrolls for nothing
     int selectIndex = -1, toggleIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
     int linkIndex = -1, uniqueIndex = -1; // Linked Duplicate / Make Unique from the right-click menu
+    std::pair<int, int> mirrorCopy{-1, 0}; // Mirror Copy (Part, axis) from the right-click menu
     int booleanIndex = -1; // a Part's Boolean picked (its mark's menu, or the right-click menu)
     PartBoolean booleanMode = PartBoolean::None;
     std::string renameTo;
@@ -518,6 +519,15 @@ void App::drawPartsContents() {
                         ImGui::EndMenu();
                     }
                     if (ImGui::MenuItem(tr("Linked Duplicate"))) linkIndex = i;
+                    if (ImGui::BeginMenu(tr("Mirror Copy"))) {
+                        for (int a = 0; a < 3; ++a) {
+                            const std::string axisText(1, char('X' + a));
+                            char planeText[64];
+                            std::snprintf(planeText, sizeof planeText, tr("%s plane"), axisText.c_str());
+                            if (ImGui::MenuItem(planeText)) mirrorCopy = {i, a};
+                        }
+                        ImGui::EndMenu();
+                    }
                     if (ImGui::MenuItem(tr("Make Unique"), nullptr, false, links > 1)) uniqueIndex = i;
                     if (ImGui::MenuItem(tr("Delete..."), nullptr, false, count > 1)) deleteIndex = i;
                     ImGui::EndPopup();
@@ -676,6 +686,9 @@ void App::drawPartsContents() {
     }
     if (linkIndex >= 0) runCommand("part_duplicate_linked", {{"index", double(linkIndex)}});
     if (uniqueIndex >= 0) runCommand("part_make_unique", {{"index", double(uniqueIndex)}});
+    if (mirrorCopy.first >= 0)
+        runCommand("part_mirror_copy", {{"index", double(mirrorCopy.first)}, {"axis", std::string(1, char('x' + mirrorCopy.second))},
+                                        {"about", std::string(mirrorAboutPart_ ? "part" : "world")}});
 
     // Buttons act on the active Part.
     const std::string activeName = doc_.activePartInfo().name;
@@ -827,6 +840,46 @@ void App::drawPartsContents() {
         ui::ActionButton(*this, "part.duplicate_linked", ImVec2(half, 0), ui::Look::IconLabel);
         ImGui::SameLine();
         ui::ActionButton(*this, "part.make_unique", ImVec2(half, 0), ui::Look::IconLabel);
+    }
+    // Mirror Copy: a linked copy standing as the mirror image of the active Part, following it live. X / Y / Z make it
+    // across that plane; About picks the plane's place (the world's centre or this Part's own centre).
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(tr("Mirror Copy"));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("A linked copy of the active Part standing as its mirror image across the X, Y or Z plane. Sculpt either and both "
+                                       "change; move either and the other moves mirrored. Apply makes it real geometry."));
+        ImGui::SameLine();
+        const float axisW = ImGui::GetFrameHeight() * 1.2f;
+        ImGui::BeginDisabled(doc_.mesh.triangleCount() == 0);
+        for (int a = 0; a < 3; ++a) {
+            const char axisText[] = {char('X' + a), 0};
+            if (ImGui::Button((std::string(axisText) + "##mirror_copy_" + axisText).c_str(), ImVec2(axisW, 0)))
+                runCommand("part_mirror_copy", {{"axis", std::string(1, char('x' + a))}, {"about", std::string(mirrorAboutPart_ ? "part" : "world")}});
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip(tr("Mirror copy across the %s plane"), axisText);
+            ui::PinControl((std::string("Mirror copy ") + axisText).c_str());
+            ImGui::SameLine();
+        }
+        ImGui::EndDisabled();
+        ImGui::SetNextItemWidth(-1);
+        const char* aboutNames[] = {tr("World centre"), tr("Part centre")};
+        int about = mirrorAboutPart_ ? 1 : 0;
+        if (ImGui::Combo("##mirror_about", &about, aboutNames, 2)) mirrorAboutPart_ = about == 1;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Where the mirror plane goes: through the world's centre (0, 0, 0), or through the middle of this Part."));
+    }
+    if (const int partner = doc_.parts[size_t(doc_.activePart)].mirrorOf ? doc_.mirrorPartner(doc_.activePart) : -1; partner >= 0) {
+        // The active Part is a Mirror Copy: say what it follows, with the way out beside it (Apply keeps the geometry,
+        // Make Unique lets go but keeps the mirrored place; Ctrl+Z takes the copy away again).
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled(tr("Mirrors %s"), doc_.parts[size_t(partner)].name.c_str());
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Apply##mirror_apply"))) runCommand("part_mirror_apply");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Make this copy real geometry: its own mesh, mirrored, no longer following. It can't be undone as a step; "
+                                       "Make Unique lets go but keeps the mirrored place."));
+        ui::PinControl("Apply mirror");
     }
     drawPrimitiveSection();
 

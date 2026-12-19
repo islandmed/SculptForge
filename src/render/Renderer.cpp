@@ -2312,7 +2312,11 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     frameNormalFix_ = normalFixFor(glm::mat3(item.model));
     frameCull_ = CullView::from(frameView_, frameProj_);
     frameCull_.backfaces = cull.backfaces;
+    // A mirror copy (its matrix reflects): its triangles wind the other way on screen, so the front face turns with it.
+    const bool mirrored = glm::determinant(glm::mat3(item.model)) < 0.0f;
+    if (mirrored) gl::FrontFace(GL_CW);
     drawSlot(s, item.active, item.flat, settings);
+    if (mirrored) gl::FrontFace(GL_CCW);
     frameView_ = view;
     frameNormalFix_ = glm::mat3(1.0f);
     frameCull_ = cull;

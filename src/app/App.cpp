@@ -4028,12 +4028,12 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     if (const AlphaDabJitter j = alphaDabJitter(st.alphaOptions, alphaSeed_); j.scale != 1.0f || j.offset != glm::vec2(0.0f)) {
         p.radius *= j.scale;
         // Moved on the screen's plane, kept on the surface (along the tangent plane at the hit).
-        glm::vec3 move = (cam.orientation() * glm::vec3(j.offset.x, j.offset.y, 0.0f)) * p.radius;
+        glm::vec3 move = cam.rotate(glm::vec3(j.offset.x, j.offset.y, 0.0f)) * p.radius;
         if (glm::length(p.pickNormal) > 0.0f) move -= p.pickNormal * glm::dot(move, p.pickNormal);
         p.center += move;
     }
     lastDabAngle_ = dabAngle_;
-    p.alphaUp = cam.orientation() * glm::vec3(-std::sin(dabAngle_), std::cos(dabAngle_), 0.0f); // screenUpVector
+    p.alphaUp = cam.rotate(glm::vec3(-std::sin(dabAngle_), std::cos(dabAngle_), 0.0f)); // screenUpVector
     if (st.mask) { // the mask stroke: the same alpha and its options, the Mask Strength for the weight
         p.strength = st.maskStrength;
         haveLastDab_ = true;
@@ -4266,7 +4266,7 @@ void App::runCommand(const std::string& name, const Args& args) {
                  (name == "splat_transform" && args.contains("fit"))))
         frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
     // A new Part lands beside the model: bring it into view only if it isn't already.
-    if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked") &&
+    if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
         frameView(sceneBounds());
     afterCommand(name, args, r);
@@ -4544,6 +4544,7 @@ void App::syncScene() {
     updatePanelPreview();
     Mesh* panelPatch = tubeCarve || noisePreview ? nullptr : panel_.panel.get(); // (Make panel's preview: PanelExtract.cpp)
     updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
+    doc_.syncMirrors(); // (a Gizmo drag moves one end of a mirror pair a frame at a time: the other follows)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     const std::vector<int> cutters = hiddenCutters(); // (BooleanPreview.cpp)
