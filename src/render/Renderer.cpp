@@ -963,6 +963,14 @@ void main() {
     // lines, but the far side of a thin form (lips, eyelids, a rod's back) doesn't shine through.
     float side = facing > 0.0 ? smoothstep(0.0, 0.12, facing) : 0.25 * smoothstep(0.0, 0.12, -facing);
     float bias = pixel * (0.3 * slope + 0.1) * side;
+    if (!ortho) {
+        // A perspective depth buffer is coarse far from the eye: one 24-bit step is w^2 / (|B| 2^23) of view depth (B =
+        // uProj[3][2], 2 n f / (f - n) up to sign), while the pixel term above only grows with w. Parts of a big model at
+        // several times the orbit distance then z-fight with their own fill (the lines leak through, flicker, show the
+        // far legs through the near ones). Add a few steps, so the lines sit that far in front at any depth.
+        float depthStep = w * w / (abs(uProj[3][2]) * 8388608.0);
+        bias += 4.0 * depthStep * side;
+    }
     bias = ortho ? bias : min(bias, 0.5 * w); // never past the eye
     vec4 clip = uProj * p;
     clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen

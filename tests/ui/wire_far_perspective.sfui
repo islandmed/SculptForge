@@ -1,0 +1,45 @@
+# The wireframe in perspective with the orbit target close to the camera and the model far behind it (a pan, a pivot set on a
+# near surface): the depth buffer is coarse there (a step grows with the square of the distance), and the lines used to
+# z-fight with their own fill: back-side lines leaked through the face, front lines dropped out (a member's video, 0.16.15).
+# The shots are the check (look at them: one even grid on the front, no second grid through the face); the steps keep the
+# scene, the lens presets and both projections running through the real app.
+run ui_look look=classic layout=classic
+env SF_TRIANGLE_BUDGET 100000000
+env SF_STILL_FRAME_MS 0.001
+run new_head
+key shift+f
+
+# Normal framing, for reference.
+camera 0 0
+look 0 0 0
+camera_distance 0.6
+wait 0.5
+shot wire-near
+
+# The target 1.5 in front of the head, the camera 0.05 from it: the head is ~30x the orbit distance away.
+look 0 0 1.5
+camera_distance 0.05
+wait 0.5
+shot wire-far-35mm
+expect_value camera_ortho == 0
+
+# The same with a wide and a long lens.
+run lens mm=15
+wait 0.5
+shot wire-far-15mm
+run lens mm=135
+look 0 0 5
+camera_distance 0.2
+wait 0.5
+shot wire-far-135mm
+run lens mm=40
+
+# Orthographic stays as it was.
+key numpad5
+expect_value camera_ortho == 1
+look 0 0 1.5
+camera_distance 0.05
+wait 0.5
+shot wire-far-ortho
+key numpad5
+key shift+f
