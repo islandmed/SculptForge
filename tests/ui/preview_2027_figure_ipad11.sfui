@@ -1,0 +1,31 @@
+# cold
+# The 2027 preview's Tool Shelf and the View Figure on an 11-inch iPad held landscape (touch, real density): the side shelves lie over the
+# canvas, the Tool Shelf and the figure sit between them and never cover each other, open or folded; the dock's Hide brings back a shelf
+# the dock folded (a tight view). Shots: ui-shots/preview_2027_figure_ipad11/.
+touch_display 2388 1668 200
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.6
+run new_sphere subdivisions=3
+wait_idle 10
+run ui_2027 on=true light=false
+wait_idle 20
+action view.figure_head
+wait_idle 10
+expect_value view_figure == 1
+expect_value p27_clear == 1
+expect_value view_figure_shelf_gap >= 8
+shot 01_ipad_figure_beside_shelf
+touch_tap "##shelf2027.hide"
+wait_idle 10
+expect_value p27_clear == 1
+expect_value view_figure_shelf_gap >= 8
+shot 02_ipad_figure_beside_pill
+touch_tap "##shelf2027.show"
+wait_idle 10
+expect_value p27_clear == 1
+expect_value view_figure_shelf_gap >= 8
+action view.corner_top_right
+wait_idle 10
+expect_value p27_clear_why == 0
+shot 03_ipad_corner_right

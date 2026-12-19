@@ -82,6 +82,7 @@
 //                            N (A first) gets the Nth shape (cycling): sphere cube torus capsule cone, or fail, textoff, nomodel (the free Spaces' real refusal / empty answers); off = the services
 //   key_nav_speed X          the pan and zoom key speed (Preferences > Input), 0.1 to 5
 //   input_style STYLE        classic, sculptforge (the default), blender or maya, as Preferences > Input sets it
+//   set_left_handed 0|1      the Left-handed layout switch (the sides swap)
 //   set_nav_drag MOVE GESTURE  Preferences > Navigation's drag gesture for orbit, pan or zoom, e.g. set_nav_drag zoom Shift+Middle (none clears)
 //   delete_file PATH         delete a file of the working directory (a test that makes a path go missing, e.g. an added HDRI)
 //   copy SRC DST             copy a file or folder (SRC relative to the script's folder, DST to the working
@@ -178,7 +179,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items / offscreen_items@SCOPE (past the window edge; @##render_bridge: that window only), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), left_handed, right_tray_drawn_w / left_tray_drawn_w / right_tray_x / left_tray_x (as drawn, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items / offscreen_items@SCOPE (past the window edge; @##render_bridge: that window only), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -447,6 +448,8 @@
 //   wheel U V STEPS          the mouse wheel over the model point U V, STEPS notches (positive zooms in)
 //   mouse_move U V           a plain mouse (not the pen) moves to a point on the model, e.g. the stray mouse
 //                            events Windows Ink sends beside the pen's
+//   click_item_twice LABEL DX DY [SLIP [GAP]]  two clicks on the item at DX DY px from its centre: the second GAP seconds (default 0.1)
+//                            after the first and SLIP px to the right of it (the hand drifts, a pen's second tap lands beside the first)
 //   click_here [right]       click where the mouse is (the press and the release, no move)
 //   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
 //                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
@@ -1269,6 +1272,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "forgesphere_selected") return double(app_.forgesphereSelection());
     if (name == "forgesphere_menu") return app_.zsMenuShown_ ? 1.0 : 0.0;
+    if (name == "view_figure_menu") return app_.figMenuShown_ ? 1.0 : 0.0; // the View Figure's right-click menu
     if (name == "forgesphere_child_size") return std::round(double(app_.forgesphereChildSize_) * 100.0);
     if (name == "forgesphere_place_child") return app_.forgespherePlaceChild_ ? 1.0 : 0.0;
     if (name == "forgesphere_hint") return double(app_.forgesphereHint_); // what a Draw drag would do: 0 -, 1 move, 2 resize, 3 add
@@ -1412,7 +1416,13 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::round(name == "p27_item1_dx" ? r.x + r.w * 0.5f - t.x : r.y + r.h * 0.5f - t.y);
     }
     // 1 when no two of the preview's pieces overlap, and none leaves the canvas (the no-crowding rule, ui-ux.md).
-    if (name == "p27_clear") {
+    // How far the View Figure's left edge is right of the Tool Shelf's (px; negative: it lies under it), 999 when either is not up or they sit on different sides.
+    if (name == "view_figure_shelf_gap") {
+        const CanvasRect f = app_.viewFigureRect(), sh = app_.p27_.shelf;
+        if (!app_.viewFigureOn() || sh.w <= 0.0f || f.x + f.w * 0.5f < sh.x + sh.w * 0.5f) return 999.0;
+        return std::round(f.x - (sh.x + sh.w));
+    }
+    if (name == "p27_clear" || name == "p27_clear_why") {
         const auto touches = [](const CanvasRect& a, const CanvasRect& b) {
             return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
         };
@@ -1422,16 +1432,35 @@ double Demo::query(const std::string& name, bool& known) const {
         const CanvasRect& d = app_.p27_.dock;
         const CanvasRect& f = app_.p27_.flyoutRect;
         const CanvasRect& a = app_.p27_.axisRect;
-        // The first start's bar and how-to hint line float bottom-centre too: the dock must clear them.
-        for (const char* wn : {"##startbar", "##hint.first_moves"}) {
-            const ImGuiWindow* w = ImGui::FindWindowByName(wn);
-            if (w && (w->Active || w->WasActive) && touches(d, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y})) return 0.0;
-        }
-        // An iPad's side shelves (the brush column, the right strip) lie over the canvas: the shelf and the dock may not touch them.
-        if (app_.shell_.overlaySides && app_.shell_.shelves)
-            for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
-                if (touches(s, *side) || touches(d, *side)) return 0.0; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
-        return !touches(s, d) && !touches(f, d) && !touches(f, s) && !touches(a, s) && !touches(a, d) && !touches(a, f) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
+        // The View Figure (Draw > Camera) sits beside the shelf, clear of the axes and the dock; a flyout is a popover over it, as over the 3D view.
+        CanvasRect fig = app_.viewFigureOn() && !app_.cleanView_ ? app_.viewFigureRect() : CanvasRect{};
+        if (fig.w > 0) fig = {fig.x + 1.0f, fig.y + 1.0f, fig.w - 2.0f, fig.h - 2.0f}; // (it sits flush under the axes' label: rounding is no overlap)
+        // The first failing pair as a number (p27_clear_why, 0 = clear): 1 figure/shelf, 2 figure/dock, 3 figure/axes, 4 figure outside, 5 bar or hint, 6 side shelf, 7 shelf/dock, 8 flyout/dock,
+        // 9 flyout/shelf, 10 axes/shelf, 11 axes/dock, 12 axes/flyout, 13 something outside the view.
+        const auto why = [&]() -> int {
+            if (touches(fig, s)) return 1;
+            if (touches(fig, d)) return 2;
+            if (touches(fig, a)) return 3;
+            if (!inside(fig)) return 4;
+            // The first start's bar and how-to hint line float bottom-centre too: the dock must clear them.
+            for (const char* wn : {"##startbar", "##hint.first_moves"}) {
+                const ImGuiWindow* w = ImGui::FindWindowByName(wn);
+                if (w && (w->Active || w->WasActive) && touches(d, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y})) return 5;
+            }
+            // An iPad's side shelves (the brush column, the right strip) lie over the canvas: the shelf and the dock may not touch them.
+            if (app_.shell_.overlaySides && app_.shell_.shelves)
+                for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
+                    if (touches(s, *side) || touches(d, *side)) return 6; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
+            if (touches(s, d)) return 7;
+            if (touches(f, d)) return 8;
+            if (touches(f, s)) return 9;
+            if (touches(a, s)) return 10;
+            if (touches(a, d)) return 11;
+            if (touches(a, f)) return 12;
+            if (!(inside(s) && inside(d) && inside(f))) return 13;
+            return 0;
+        };
+        return name == "p27_clear" ? (why() == 0 ? 1.0 : 0.0) : double(why());
     }
     if (name == "draw_size") return std::round(app_.radiusPx_);
     if (name == "brush_settings_saved") return double(app_.brushSettingsStore().savedCount()); // (#78)
@@ -2076,7 +2105,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "sculpt_hint_seen") return app_.layout_.sculptHintSeen ? 1.0 : 0.0;
     if (name == "sheet_step") return double(app_.layout_.sheetStep); // the bottom sheet's resting height: 1 Compact, 2 Full
     if (name == "sheet_height") return app_.shell_.sheet ? double((app_.shell_.leftTray.w > 0.0f ? app_.shell_.leftTray.h : app_.shell_.rightTray.h) / std::max(app_.uiScale_, 0.01f)) : 0.0; // logical px
-    if (name == "right_tray_width" || name == "left_tray_width") // the stored width (logical px): a drag lets go on 240 or 480
+    if (name == "right_tray_width" || name == "left_tray_width") // the stored width (logical px): a drag lets go where it was dragged (240-480)
         return double(name == "right_tray_width" ? app_.layout_.rightTrayWidth : app_.layout_.leftTrayWidth);
     if (name == "left_shelf_stored") return double(app_.layout_.leftShelfWidth); // stored, 0 = the default
     if (name == "tray_sheet") return app_.shell_.sheet ? 1.0 : 0.0; // a tray is a sheet along the bottom (upright narrow window)
@@ -2097,6 +2126,12 @@ double Demo::query(const std::string& name, bool& known) const {
         const int k = std::atoi(name.c_str() + 12);
         return k >= 0 && k < 4 && r[k]->w > 0.0f && r[k]->h > 0.0f ? 1.0 : 0.0;
     }
+    if (name == "left_handed") return app_.layout_.leftHanded ? 1.0 : 0.0;
+    // The trays as drawn (logical px): their width, and the x of their screen-left edge (a tray's side shows in the mirrored layout).
+    if (name == "right_tray_drawn_w") return std::round(double(app_.shell_.rightTray.w / app_.uiScale_));
+    if (name == "left_tray_drawn_w") return std::round(double(app_.shell_.leftTray.w / app_.uiScale_));
+    if (name == "right_tray_x") return std::round(double(app_.shell_.rightTray.x / app_.uiScale_));
+    if (name == "left_tray_x") return std::round(double(app_.shell_.leftTray.x / app_.uiScale_));
     if (name == "left_tray_shown") return app_.shell_.leftTray.w > 0.0f ? 1.0 : 0.0;
     if (name == "right_tray_shown") return app_.shell_.rightTray.w > 0.0f ? 1.0 : 0.0; // drawn, not just set open (#107)
     if (name == "menu_rect_changes") { // times the open task menu moved or resized since the last read (a jitter is many)
@@ -2636,8 +2671,10 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    if (name == "view_figure_drawn") return app_.viewFigureOn() ? 1.0 : 0.0; // (on, and not a phone-sized window)
     // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
     // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
+    if (name == "view_figure_refined") return app_.viewFigureRefined_ ? 1.0 : 0.0; // the full-quality picture (not the quick one drawn while turning)
     if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
     if (name == "view_figure_triangles") return double(app_.viewFigureMesh().triangleCount());
     if (name == "view_figure_reach") {
@@ -3448,11 +3485,11 @@ enum class StepVerb { None,
     PanelDragBar, DragForgesphere, DragLandmark, GizmoDrag, StrokePopupItem, DragItem, DragTo, DragShelfItems, DragPath, Release,
     Orbit, Camera, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
-    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, Restart,
+    PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, SetLeftHanded, Restart,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
-    PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
+    PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
@@ -3538,6 +3575,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"two_key_window", StepVerb::TwoKeyWindow},
         {"input_style", StepVerb::InputStyle},
         {"set_nav_drag", StepVerb::SetNavDrag},
+        {"set_left_handed", StepVerb::SetLeftHanded},
         {"restart", StepVerb::Restart},
         {"recovery_folder", StepVerb::RecoveryFolder},
         {"generator_stub", StepVerb::GeneratorStub},
@@ -3581,7 +3619,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"remember_max", StepVerb::RememberMax},
         {"pen_stroke", StepVerb::PenStroke},
         {"pen_drag_item", StepVerb::PenDragItem},
-        {"pen_tap", StepVerb::PenTap},
+        {"pen_tap", StepVerb::PenTap}, {"click_item_twice", StepVerb::ClickItemTwice},
         {"pen_button", StepVerb::PenButton},
         {"pen_hover", StepVerb::PenHover}, {"pen_move", StepVerb::PenMove},
         {"pen_enter", StepVerb::PenEnter}, {"panel_drag_bar", StepVerb::PanelDragBar},
@@ -4140,6 +4178,16 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::ViewFigureClick: {
         // view_figure_click [DX DY]: click the View Figure (Draw > Camera), DX DY its radii from the centre
         const float dx = num(1, 0.0f), dy = num(2, 0.0f);
+        if (w.size() > 3 && w[3] == "right") { // view_figure_click 0 0 right: the menu
+            run([this, dx, dy] {
+                const glm::vec2 c = app_.viewFigureCentre() + glm::vec2(dx, dy) * app_.viewFigureRadius();
+                mouseMotion(c.x, c.y);
+                mouseButton(true, SDL_BUTTON_RIGHT);
+                mouseButton(false, SDL_BUTTON_RIGHT);
+            });
+            wait(0.2f);
+            break;
+        }
         auto at = std::make_shared<ImVec2>();
         run([this, at, dx, dy] {
             const glm::vec2 c = app_.viewFigureCentre() + glm::vec2(dx, dy) * app_.viewFigureRadius();
@@ -5565,6 +5613,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         run([this, move, d] { app_.uiPrefs_.nav.drag[move] = d; });
         break;
     }
+    case StepVerb::SetLeftHanded: { // set_left_handed 0|1: Preferences > Interface > Left-handed layout (the sides swap)
+        if (!need(1)) return false;
+        const bool on = w[1] == "1" || w[1] == "on";
+        run([this, on] {
+            app_.layout_.leftHanded = on;
+            app_.noteLayoutChanged();
+        });
+        break;
+    }
     case StepVerb::Restart: {
         // restart [FILE]: as quitting and starting again, for the preferences (#117): what waits is saved, everything
         // goes back to the defaults, then ui.json is read as at the start. FILE (beside the script) replaces ui.json
@@ -6527,6 +6584,31 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         if (lost) run([this] { // SDL dropped the touching pen (#95): its mouse events stop; it comes back as a new pen
             sdlPenMouse_ = false;
             ++testPen_;
+        });
+        wait(0.1f);
+        break;
+    }
+    case StepVerb::ClickItemTwice: {
+        if (!need(3)) return false;
+        const std::string label = w[1];
+        auto centre = std::make_shared<ImVec2>();
+        steps_.push_back([this, line, label, centre](float t) {
+            if (findItem(label, *centre)) return true;
+            if (t > 3.0f) fail(line, notFound(label));
+            return t > 3.0f;
+        });
+        const float dx = num(2, 0.0f), dy = num(3, 0.0f), slip = num(4, 0.0f), gap = num(5, 0.1f);
+        run([this, centre, dx, dy] { mouseMotion(centre->x + dx, centre->y + dy); });
+        wait(0.1f);
+        run([this] {
+            mouseButton(true, SDL_BUTTON_LEFT);
+            mouseButton(false, SDL_BUTTON_LEFT);
+        });
+        wait(gap);
+        run([this, centre, dx, dy, slip] {
+            mouseMotion(centre->x + dx + slip, centre->y + dy);
+            mouseButton(true, SDL_BUTTON_LEFT);
+            mouseButton(false, SDL_BUTTON_LEFT);
         });
         wait(0.1f);
         break;
@@ -7660,8 +7742,8 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
-                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",
-                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
+                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "mouse_move", "mouse_by", "click_here",
+                "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag", "set_left_handed"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
                         "' can't be used in a benchmark take (only input, the camera and waits play in real time)";

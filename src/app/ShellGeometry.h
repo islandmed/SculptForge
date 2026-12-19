@@ -136,16 +136,21 @@ ShellGeometry blendShell(const ShellGeometry& from, const ShellGeometry& to, flo
 float easeOutCubic(float t);
 constexpr float kShellAnimSeconds = 0.16f;
 
-// Where a drag of a tray, a sheet or the left shelf lets go (the grip's snap): 0 Folded, 1 Compact, 2 Full. `raw` is the size the
+// Where a drag of a bottom sheet lets go (the grip's snap): 0 Folded, 1 Compact, 2 Full. `raw` is the size the
 // pointer asked for (unclamped); Folded below kFoldShare of Compact, else the nearer of the two.
 int snapStep(float raw, float compact, float full);
-// The tray width (logical px) a step stands for, and the left shelf width (0 = the window's default) a snap lands on.
-float trayStepWidth(int step);
-float snapLeftShelfWidth(float raw, float logicalWindowWidth);
 
 // Effective tray width in logical px: the stored width, except that the standard 300 grows to 320 on
 // windows 1920 logical px wide or more.
 float trayWidth(float stored, float logicalWindowWidth);
+// A dragged tray keeps the width the pointer left it at (clamped to Compact..Full; a deliberate 300 is stored as 300.5: 300 is the
+// "grow on wide screens" default), it no longer jumps to a step on release (tysoares, Discord: "the width snaps back").
+float dragTrayWidth(float raw);
+// Pulled below kFoldShare of Compact a tray folds (what stays stored is what it reopens to).
+bool dragFoldsTray(float raw);
+// The size change a pointer move of `dx` window px asks of a side panel: the panel on the screen's right grows when the pointer goes
+// left, the one on the left when it goes right. `onScreenRight` is where it is drawn (the left-handed layout mirrors the sides).
+float sideDragDelta(float dx, bool onScreenRight);
 
 // The sizes that differ between the Classic layout (the defaults: shell:: above) and the SculptForge layout,
 // and the gap of a tiled look (Preferences > Interface > Look), logical px.

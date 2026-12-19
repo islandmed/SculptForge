@@ -524,6 +524,8 @@ void App::shutdown() {
     shutdownStillRender();  // the Still Render's preview and shadow maps
     clearPartThumbnails();
     clearSilhouette();
+    if (viewFigureTex_) gl::DeleteTextures(1, &viewFigureTex_);
+    viewFigureTex_ = 0;
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
@@ -2357,6 +2359,17 @@ void App::dispatchEvent(const SDL_Event& event) {
     trackModOrder();    // (before the event: Maya's Alt, then Ctrl roll, #134)
     wintabEvent(event); // Windows Ink off: the tablet driver's pressure for its mouse events (Tablet.cpp)
     SDL_Event e = event;
+    // A shortcut typed with a character the layout puts on another key's Shift level (Ctrl+Shift+/ on a Russian layout is the backslash
+    // key): the key is the character it types, when the keycode itself has no action (Actions.h actionForTypedKey).
+    if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !ui::TextFieldFocused() && e.key.scancode != SDL_SCANCODE_UNKNOWN) {
+        SDL_Keycode k = e.key.key;
+        SDL_Keymod m = SDL_Keymod(e.key.mod);
+        const SDL_Keycode typed = SDL_GetKeyFromScancode(e.key.scancode, SDL_Keymod(e.key.mod), false);
+        if (typed != k && actions_.actionForTypedKey(k, typed, SDL_Keymod(e.key.mod), &k, &m)) {
+            e.key.key = k;
+            e.key.mod = m;
+        }
+    }
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
     screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
@@ -2744,6 +2757,17 @@ void App::onMouseDown(float x, float y, Uint8 button) {
     centreClick_.y = y;
     centreClick_.dx = centreClick_.dy = 0.0f;
     zsMenu_.armed = false;
+    figMenu_.armed = false;
+    // A right click on the View Figure opens its menu: pick the figure in one click (also under Draw > Camera).
+    if (button == SDL_BUTTON_RIGHT && viewFigureOn() && !cleanView_ && !ImGui::GetIO().WantCaptureMouse &&
+        !(SDL_GetModState() & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) &&
+        glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius()) {
+        figMenu_.armed = true;
+        const glm::vec2 fc = viewFigureCentre(); // (the menu sits beside the figure, not over it)
+        figMenu_.x = fc.x + 0.9f * viewFigureRadius();
+        figMenu_.y = fc.y - 0.5f * viewFigureRadius();
+        rightClick_.pending = true; // a click opens the menu; a drag past the slop still turns the view
+    }
     // A right click on a Forge Sphere opens its menu (#8): Delete, Insert Between, Set as Root.
     if (button == SDL_BUTTON_RIGHT && forgesphereActive() && !doc_.mesh.forgespherePreview &&
         !(SDL_GetModState() & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)))
@@ -4785,6 +4809,7 @@ void App::drawUi() {
     drawForgeSphereOverlay(); // the sphere under the cursor (PanelForge Spheres.cpp)
     drawForgeSphereMenu();    // a right click on a sphere
     drawTubeMenu();           // a right click on a tube's point (PanelTube.cpp)
+    drawViewFigureMenu();     // a right click on the View Figure
     // A brush picked any way (shelf, picker, Library, a key): Draw Tube and Insert end (PanelTube.cpp).
     const std::array<int, 4> brushNow{int(brush_), doc_.activeBrush, paintMode_ ? 1 : 0, (guidesMode_ ? 1 : 0) | (faceGroupMode_ ? 2 : 0)};
     if (brushNow != drawModesBrush_) {
@@ -4803,7 +4828,8 @@ void App::drawUi() {
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)
     if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
-    if (uiPrefs_.showViewFigure && !cleanView_) drawViewFigure();
+    if (viewFigureOn() && !cleanView_) drawViewFigure();
+    else if (!cleanView_) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
@@ -6284,21 +6310,46 @@ bool App::viewBackgroundLight() const {
     return glm::dot(c, glm::vec3(0.2126f, 0.7152f, 0.0722f)) > 0.5f;
 }
 
-float App::viewFigureRadius() const { return kAxisGizmoLength * axisGizmoUnit(); }
+float App::viewFigureRadius() const { return kViewFigureHalfSize * axisGizmoUnit(); }
+
+// A phone-sized window: its shorter side is under 600 logical px (an iPad of any size is over it, and so is a desktop window).
+bool App::phoneSizedWindow() const {
+    const ImVec2 d = ImGui::GetIO().DisplaySize;
+    return std::min(d.x, d.y) / std::max(uiScale_, 0.01f) < 600.0f;
+}
+
+// On, and room for it: a phone-sized window has none, so the choice is kept but nothing is drawn there.
+bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !phoneSizedWindow(); }
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).
-    const CanvasRect canvas = canvasRect();
+    const CanvasRect canvas = clearOfOverlaidShelves(canvasRect()); // (as the axes: not under an overlaid shelf)
     const float r = viewFigureRadius();
-    const float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, 18.0f * uiScale_ + r); // (the gizmo's corner)
+    // In line with the axes' disc, and never nearer the canvas edge than the figure's own size needs.
+    const float margin = std::max(kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_, r + 4.0f * uiScale_);
+    float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, margin); // (the gizmo's corner)
+    // The 2027 preview's Tool Shelf floats at the view's left: on that side the figure sits beside it (its width when open or folded
+    // to the Tools pill, last frame's rect), never under it; back at the corner when the shelf is hidden or Clean view is on.
+    const CanvasRect& shelf = p27_.shelf;
+    if (uiPrefs_.preview2027 && !cleanView_ && shelf.w > 0.0f && uiPrefs_.cornerPosition != 1) {
+        const float beside = shelf.x + shelf.w + 12.0f * uiScale_ + r;
+        const float room = canvas.x + canvas.w - margin; // (a window too narrow for both keeps the figure inside the view)
+        x = std::max(x, std::min(beside, std::max(x, room)));
+    }
     if (!uiPrefs_.showAxes) return glm::vec2(x, canvas.y + timelineTopInset_ + 18.0f * uiScale_ + r);
     const glm::vec2 c = axisGizmoCentre();
     return glm::vec2(x, c.y + kAxisGizmoDisc * axisGizmoUnit() + axisGizmoLabelHeight() + r);
 }
 
+CanvasRect App::viewFigureRect() const {
+    const glm::vec2 c = viewFigureCentre();
+    const float r = viewFigureRadius();
+    return {c.x - r, c.y - r, 2.0f * r, 2.0f * r};
+}
+
 bool App::overViewNavigator(float x, float y) const {
     if (uiPrefs_.showAxes && axisGizmoOnDisc(axisGizmoCentre(), kAxisGizmoDisc * axisGizmoUnit(), x, y)) return true;
-    return uiPrefs_.showViewFigure && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius();
+    return viewFigureOn() && glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius();
 }
 
 bool App::axisGizmoMouseDown(float x, float y) {
@@ -6317,7 +6368,7 @@ bool App::axisGizmoMouseDown(float x, float y) {
         rightClick_.pending = false;
         return true;
     }
-    if (hit < 0 && uiPrefs_.showViewFigure &&
+    if (hit < 0 && viewFigureOn() &&
         glm::length(glm::vec2(x, y) - viewFigureCentre()) <= viewFigureRadius())
         hit = axisGizmoFacing(ends);
     if (hit < 0) return false;
@@ -6418,16 +6469,18 @@ const Mesh& App::viewFigureMesh() {
     if (viewFigureBuilt_ != kind) {
         Mesh m;
         if (kind == int(ViewFigureKind::Skull)) m = makeViewFigureSkull();
+        else if (kind == int(ViewFigureKind::Anvil)) m = makeViewFigureAnvil();
+        else if (kind == int(ViewFigureKind::Planar)) m = makeViewFigurePlanar();
         else if (kind == int(ViewFigureKind::Model)) {
             std::string error;
             Mesh loaded;
             if (loadObj(viewFigureFile(), loaded, error)) m = makeViewFigureFromMesh(loaded);
         }
-        if (m.triangles.empty()) {
-            m = makeBenchHead(3000);
-        }
+        if (m.triangles.empty()) m = makeViewFigureHead();
+        viewFigureLook_ = makeViewFigureLook(m);
         viewFigureMesh_ = std::move(m);
         viewFigureBuilt_ = kind;
+        ++viewFigureSerial_;
     }
     return viewFigureMesh_;
 }
@@ -6450,7 +6503,9 @@ void App::setViewFigureFromMesh(const Mesh& source) {
         status_ = "View Figure: the model could not be kept (" + (error.empty() ? std::string("no user folder") : error) + ")";
         return;
     }
+    viewFigureLook_ = makeViewFigureLook(fit);
     viewFigureMesh_ = std::move(fit);
+    ++viewFigureSerial_;
     uiPrefs_.viewFigureKind = int(ViewFigureKind::Model);
     viewFigureBuilt_ = uiPrefs_.viewFigureKind;
     uiPrefs_.showViewFigure = true;
@@ -6462,49 +6517,107 @@ void App::chooseViewFigureFile() {
 }
 
 void App::drawViewFigure() {
-    // A low-resolution figure (the benchmark's procedural head, our own formula, core/Benchmark.cpp, or the skull or
-    // the user's model: viewFigureMesh), turned with the camera and shaded on the CPU into the background draw list: facing triangles only, far ones first. A
-    // click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
-    static std::vector<std::pair<float, uint32_t>> order;
+    // The figure (core/ViewFigure.cpp: a head, the skull, the anvil, ... or the user's model, viewFigureMesh) turned with
+    // the camera, shaded per pixel into an image (renderViewFigure: depth-tested, smooth normals, supersampled, a thin
+    // outline round the silhouette) that is redrawn only when the view, the size or the figure changes, and shown in the
+    // background draw list. A click snaps to the nearest side view (axisGizmoMouseDown); a ring shows under the pointer.
     const Mesh& head = viewFigureMesh();
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const glm::vec2 c = viewFigureCentre();
     const float r = viewFigureRadius();
-    const float k = r / 1.25f; // the head with its neck is about 2.5 units tall
     const glm::mat3 rot(camera_.view());
-    const glm::vec3 light = glm::normalize(glm::vec3(-0.45f, 0.6f, 0.75f));
-    order.clear();
-    for (uint32_t t = 0; t < uint32_t(head.triangles.size()); ++t) {
-        const glm::uvec3 f = head.triangles[t];
-        const glm::vec3 n = rot * (head.normals[f.x] + head.normals[f.y] + head.normals[f.z]);
-        if (n.z <= 0.0f) continue;
-        const float depth = (rot * (head.positions[f.x] + head.positions[f.y] + head.positions[f.z])).z;
-        order.emplace_back(depth, t);
+    const int size = std::clamp(int(std::lround(2.0f * r * std::max(1.0f, ImGui::GetIO().DisplayFramebufferScale.x))), 32, 640);
+    bool same = viewFigureTex_ && size == viewFigureTexSize_ && viewFigureSerial_ == viewFigureTexSerial_;
+    const bool figureOrSizeChanged = !same;
+    for (int i = 0; i < 3 && same; ++i)
+        for (int j = 0; j < 3; ++j) same = same && std::abs(viewFigureTexRot_[i][j] - rot[i][j]) < 1e-4f;
+    // While the view turns, the image is drawn small and with fewer samples (a few ms at any size) and stretched; a moment
+    // after it stops, it is drawn again in full (the redraw is asked for, so an idle app still gets it). A new figure or
+    // size is drawn in full at once. Under ~160 px the full draw is as cheap as the quick one: always full.
+    constexpr int kQuickMax = 224, kAlwaysFull = 160;
+    constexpr double kRestSeconds = 0.14;
+    const double now = double(SDL_GetTicksNS()) * 1e-9;
+    int drawSize = 0, samples = 3; // (0: nothing to draw this frame)
+    if (!same) {
+        viewFigureChangedAt_ = now;
+        const bool quick = !figureOrSizeChanged && size > kAlwaysFull;
+        drawSize = quick ? std::min(size, kQuickMax) : size;
+        samples = quick ? 2 : (size > 360 ? 2 : 3);
+        viewFigureRefined_ = !quick;
+        if (quick) redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, now + kRestSeconds + 0.01) : now + kRestSeconds + 0.01;
+    } else if (!viewFigureRefined_) {
+        if (now - viewFigureChangedAt_ >= kRestSeconds) {
+            drawSize = size;
+            samples = size > 360 ? 2 : 3;
+            viewFigureRefined_ = true;
+        } else {
+            redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, viewFigureChangedAt_ + kRestSeconds + 0.01) : viewFigureChangedAt_ + kRestSeconds + 0.01;
+        }
     }
-    std::sort(order.begin(), order.end());
-    auto at = [&](uint32_t v) {
-        const glm::vec3 p = rot * head.positions[v];
-        return ImVec2(c.x + p.x * k, c.y - p.y * k);
-    };
-    // Raw triangles with a colour per corner (smooth shading, no anti-aliasing fringe between triangles).
-    auto shade = [&](uint32_t v) {
-        const float lit = 0.22f + 0.78f * std::max(0.0f, glm::dot(glm::normalize(rot * head.normals[v]), light));
-        const int g = int(std::clamp(lit, 0.0f, 1.0f) * 205.0f + 30.0f);
-        return IM_COL32(g, std::min(255, g + 4), std::min(255, g + 12), 255);
-    };
-    const ImVec2 uv = ImGui::GetDrawListSharedData()->TexUvWhitePixel;
-    dl->PrimReserve(int(order.size()) * 3, int(order.size()) * 3);
-    for (const auto& [depth, t] : order) {
-        const glm::uvec3 f = head.triangles[t];
-        const ImDrawIdx base = ImDrawIdx(dl->_VtxCurrentIdx);
-        for (int i = 0; i < 3; ++i) dl->PrimWriteVtx(at(f[i]), uv, shade(f[i]));
-        dl->PrimWriteIdx(base);
-        dl->PrimWriteIdx(ImDrawIdx(base + 1));
-        dl->PrimWriteIdx(ImDrawIdx(base + 2));
+    if (drawSize > 0) {
+        renderViewFigure(head, viewFigureLook_, rot, drawSize, viewFigurePixels_, samples);
+        if (!viewFigureTex_) gl::GenTextures(1, &viewFigureTex_);
+        gl::BindTexture(GL_TEXTURE_2D, viewFigureTex_);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), drawSize, drawSize, 0, GL_RGBA, GL_UNSIGNED_BYTE, viewFigurePixels_.data());
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        viewFigureTexSize_ = size;
+        viewFigureTexSerial_ = viewFigureSerial_;
+        viewFigureTexRot_ = rot;
     }
+    dl->AddImage(ImTextureID(uintptr_t(viewFigureTex_)), ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r));
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     if (!ImGui::GetIO().WantCaptureMouse && glm::length(glm::vec2(mouse.x, mouse.y) - c) <= r)
         dl->AddCircle(ImVec2(c.x, c.y), r, IM_COL32(255, 255, 255, 140), 0, 1.5f * uiScale_);
+}
+
+void App::drawViewFigureShowButton() {
+    // After Hide View Figure: a small labelled button where the figure was, for a few seconds. The way back is also
+    // Draw > Camera > View Figure and F3 "Show View Figure".
+    if (figHiddenAt_ < 0.0 || uiPrefs_.showViewFigure || ImGui::GetTime() - figHiddenAt_ > 15.0) return;
+    if (phoneSizedWindow()) return; // (a phone-sized window has no figure)
+    const glm::vec2 c = viewFigureCentre();
+    ImGui::SetNextWindowPos(ImVec2(c.x, c.y), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                                        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
+                                        ImGuiWindowFlags_NoFocusOnAppearing;
+    if (ImGui::Begin("##viewfigure_show", nullptr, kFlags)) {
+        if (ImGui::Button((std::string(tr("Show View Figure")) + "##viewfigure_show_button").c_str())) uiPrefs_.showViewFigure = true;
+    }
+    ImGui::End();
+}
+
+void App::drawViewFigureMenu() {
+    // Right click on the figure: the same four choices as Draw > Camera > View Figure, and a way to hide it again
+    // (Draw > Camera > View Figure brings it back). Esc or a click elsewhere closes the menu.
+    constexpr const char* kMenu = "View Figure##viewfigure_menu";
+    const bool appearing = figMenu_.open;
+    if (figMenu_.open) {
+        ImGui::OpenPopup(kMenu);
+        figMenu_.open = false;
+    }
+    if (appearing) ImGui::SetNextWindowPos(ImVec2(figMenu_.x, figMenu_.y));
+    figMenuShown_ = false;
+    if (!ImGui::BeginPopup(kMenu)) return;
+    figMenuShown_ = true;
+    ImGui::TextDisabled("%s", tr("View Figure"));
+    ImGui::Separator();
+    for (const char* id : {"view.figure_head", "view.figure_planar", "view.figure_skull", "view.figure_anvil", "view.figure_model"}) {
+        const Action* a = actions_.find(id);
+        if (!a) continue;
+        const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id;
+        if (ImGui::MenuItem(label.c_str(), nullptr, a->checked && a->checked()) && a->run) a->run();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem(tr("Hide View Figure"))) {
+        uiPrefs_.showViewFigure = false;
+        figHiddenAt_ = ImGui::GetTime(); // (drawViewFigureShowButton: the way back, named, where the figure was)
+    }
+    ImGui::EndPopup();
 }
 
 void App::drawBrushCursor() {
