@@ -10,6 +10,7 @@
 
 #include <algorithm>
 
+#include "app/Theme.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 
@@ -183,13 +184,22 @@ void App::drawVisibilitySection() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(tr("Faces"));
     ImGui::SameLine();
-    if (ImGui::RadioButton(tr("Touching##hidefaces"), hideTouching_)) hideTouching_ = true;
-    facesTip();
-    ui::PinControl("Hide faces touching");
-    ImGui::SameLine();
-    if (ImGui::RadioButton(tr("Centre inside##hidefaces"), !hideTouching_)) hideTouching_ = false;
-    facesTip();
-    ui::PinControl("Hide faces centre inside");
+    const float choiceWidth = (ImGui::GetContentRegionAvail().x - 1.0f) * 0.5f;
+    const auto facesChoice = [&](const char* label, const char* pin, bool touching) {
+        const bool on = hideTouching_ == touching;
+        if (on) { // (the picked one filled like the shape buttons above)
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
+        }
+        if (ImGui::Button(label, ImVec2(choiceWidth, 0))) hideTouching_ = touching;
+        if (on) ImGui::PopStyleColor(3);
+        facesTip();
+        ui::PinControl(pin);
+    };
+    facesChoice(tr("Touching##hidefaces"), "Hide faces touching", true);
+    ImGui::SameLine(0.0f, 1.0f);
+    facesChoice(tr("Centre inside##hidefaces"), "Hide faces centre inside", false);
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     ui::ActionButton(*this, "visibility.grow_groups", ImVec2(half, 0), ui::Look::IconLabel);
     ImGui::SameLine();
