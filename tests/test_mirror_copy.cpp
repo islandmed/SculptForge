@@ -16,6 +16,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <cmath>
+#include <cstdio>
+#include <limits>
 
 using namespace sf;
 
@@ -185,6 +187,70 @@ TEST(mirror_copy_project_round_trip) {
     back.selectPart(0);
     CHECK(reg.execute(back, "transform", {{"translate", std::string("4,0,0")}}).ok);
     CHECK(near(back.partBounds(1).center(), was + glm::vec3(4, 0, 0), 1e-3f)); // (a Y mirror leaves X alone)
+}
+
+// cto: a damaged or hand-edited project must not feed a bad plane (NaN, singular, not a reflection) into both Parts' transforms.
+TEST(mirror_copy_load_drops_a_plane_that_is_not_a_reflection) {
+    struct Bad {
+        const char* what;
+        void (*spoil)(glm::mat4&);
+    };
+    const Bad cases[] = {
+        {"nan", [](glm::mat4& m) { m[0][0] = std::numeric_limits<float>::quiet_NaN(); }},
+        {"huge", [](glm::mat4& m) { m[3][1] = 1.0e30f; }}, // (a non-finite number reads back as a default, so a finite out-of-range one stands for it)
+        {"singular", [](glm::mat4& m) { m = glm::mat4(0.0f); m[3][3] = 1.0f; }},
+        {"proper rotation, not a mirror", [](glm::mat4& m) { m = glm::mat4(1.0f); }},
+        {"scaled", [](glm::mat4& m) { m[0][0] *= 2.0f; }},
+        {"bottom row", [](glm::mat4& m) { m[1][3] = 0.5f; }},
+    };
+    for (const Bad& bad : cases) {
+        CommandRegistry reg;
+        Document doc = earScene(reg);
+        CHECK(reg.execute(doc, "part_mirror_copy", {{"axis", std::string("x")}}).ok);
+        CHECK(doc.parts[1].mirrorData != nullptr);
+        bad.spoil(doc.parts[1].mirrorData->plane);
+        const std::string path = sf::test::tempPath("sf_mirror_bad_plane.sfproj");
+        std::string err;
+        CHECK(saveProject(path, doc, err));
+        Document back;
+        const bool loaded = loadProject(path, back, err);
+        CHECK(loaded);
+        if (!loaded) continue;
+        CHECK(back.partCount() == 2 && back.linkCount(0) == 2);         // still a linked copy where it stands
+        if (back.parts[1].mirrorOf != 0) std::printf("  (plane case: %s)\n", bad.what);
+        CHECK(back.parts[1].mirrorOf == 0 && back.parts[1].mirrorData == nullptr); // but no mirror link: nothing to feed bad numbers
+        back.selectPart(0);
+        CHECK(reg.execute(back, "transform", {{"translate", std::string("2,0,0")}}).ok);
+        CHECK(back.parts[1].transform == doc.parts[1].transform);       // the copy did not move with it
+    }
+}
+
+// cto: a crafted cycle (each copy says it mirrors the other) would swap transforms every frame and keep the document modified.
+TEST(mirror_copy_load_drops_a_cycle_of_mirrors) {
+    CommandRegistry reg;
+    Document doc = earScene(reg);
+    CHECK(reg.execute(doc, "part_mirror_copy", {{"axis", std::string("x")}}).ok);
+    doc.selectPart(0);
+    CHECK(reg.execute(doc, "part_duplicate_linked").ok);
+    CHECK(doc.partCount() == 3 && doc.linkCount(0) == 3);
+    // Copies 1 and 2 (both linked to Part 0) each claim to mirror the other, with a valid plane.
+    const glm::mat4 plane = doc.parts[1].mirrorPlane();
+    const uint32_t id1 = doc.parts[1].id, id2 = doc.parts[2].id;
+    doc.parts[1].mirrorOf = id2;
+    doc.parts[2].mirrorOf = id1;
+    doc.parts[2].mirrorData = std::make_unique<Part::MirrorData>();
+    doc.parts[2].mirrorData->plane = plane;
+    const std::string path = sf::test::tempPath("sf_mirror_cycle.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partCount() == 3 && back.linkCount(0) == 3);
+    CHECK(back.parts[1].mirrorOf == 0 && back.parts[2].mirrorOf == 0);
+    const glm::mat4 t1 = back.parts[1].transform, t2 = back.parts[2].transform;
+    back.syncMirrors();
+    back.syncMirrors();
+    CHECK(back.parts[1].transform == t1 && back.parts[2].transform == t2); // nothing trades places
 }
 
 TEST(local_symmetry_works_for_every_brush_about_the_part_centre) {

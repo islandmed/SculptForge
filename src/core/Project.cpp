@@ -363,6 +363,23 @@ glm::mat4 matrixFromJson(const Json& a) {
     return m;
 }
 
+// A Mirror Copy's plane is taken only if it is a true reflection: every entry finite and sane, the bottom row 0 0 0 1, the upper
+// 3x3 orthonormal with determinant -1 (a damaged or hand-edited file must not feed NaN, a singular or a non-mirroring matrix into
+// both Parts' transforms every frame). Otherwise the copy stays a plain linked copy, as a bad frame is dropped below.
+bool validMirrorPlane(const glm::mat4& m) {
+    constexpr float kTol = 1.0e-3f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(m[c][r]) || std::abs(m[c][r]) > 1.0e9f) return false;
+    if (std::abs(m[0][3]) > kTol || std::abs(m[1][3]) > kTol || std::abs(m[2][3]) > kTol || std::abs(m[3][3] - 1.0f) > kTol) return false;
+    const glm::mat3 r(m);
+    const glm::mat3 g = glm::transpose(r) * r;
+    for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(g[c][k] - (c == k ? 1.0f : 0.0f)) > kTol) return false;
+    return std::abs(glm::determinant(r) + 1.0f) <= kTol;
+}
+
 // A Part's frame (Mesh::frame): `{"axes": [9 numbers, the columns one after another], "origin": [3], "scale": s}`. Optional in the
 // file, written only when not the identity. The reader takes a frame only if every part of it is sane: axes finite, orthonormal
 // and right-handed, origin finite, scale finite and above 0; anything else (a missing or short array, a non-number, a skewed matrix)
@@ -1530,8 +1547,10 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                 if (const Json& mj = sj["mirror"]; mj.isObject() && mj["of"].isNumber() && mj["matrix"].isArray()) {
                     const double of = mj["of"].asNumber(-1);
                     if (of >= 0 && of < double(kMaxProjectParts) && of != double(parts.size() - 1)) { // (checked against the Part count after the loop)
-                        s.mirrorOf = int(of);
-                        s.mirror = matrixFromJson(mj["matrix"]);
+                        if (const glm::mat4 plane = matrixFromJson(mj["matrix"]); validMirrorPlane(plane)) {
+                            s.mirrorOf = int(of);
+                            s.mirror = plane;
+                        }
                     }
                 }
                 continue;
@@ -1713,8 +1732,22 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         if (parts[i].primitive) setPrimitiveSpec(*s.data, *parts[i].primitive, s.data->undo.revision());
     }
     // Mirror Copies: each names the Part it mirrors by list position (a Part that isn't there makes it a moved linked copy).
+    // A crafted cycle (A mirrors B, B mirrors A, or longer) would trade transforms every frame: every link on a cycle is dropped.
+    std::vector<char> onCycle(parts.size(), 0);
+    for (size_t i = 0; i < parts.size(); ++i) {
+        size_t at = i;
+        for (size_t step = 0; step <= parts.size(); ++step) {
+            const int next = parts[at].mirrorOf;
+            if (next < 0 || size_t(next) >= parts.size()) break;
+            at = size_t(next);
+            if (at == i) {
+                onCycle[i] = 1;
+                break;
+            }
+        }
+    }
     for (size_t i = 0; i < parts.size(); ++i)
-        if (parts[i].mirrorOf >= 0 && size_t(parts[i].mirrorOf) < doc.parts.size() && size_t(parts[i].mirrorOf) != i) {
+        if (!onCycle[i] && parts[i].mirrorOf >= 0 && size_t(parts[i].mirrorOf) < doc.parts.size() && size_t(parts[i].mirrorOf) != i) {
             Part& c = doc.parts[i];
             const Part& src = doc.parts[size_t(parts[i].mirrorOf)];
             c.mirrorOf = src.id;
