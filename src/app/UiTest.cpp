@@ -3149,6 +3149,41 @@ double Demo::query(const std::string& name, bool& known) const {
         for (size_t i = 0; i < end.size(); ++i) sum += uint64_t(std::abs(int(end[i]) - int(other[i])));
         return double(sum) / double(std::max<size_t>(1, end.size()));
     }
+    if (name == "gl_errors") { // GL errors the uploads and draws found so far (the 3D view drawn once more first)
+        app_.benchmarkDrawMs(0);
+        return double(Renderer::glErrorCount());
+    }
+    if (name == "render_stale_diff") {
+        // What the GPU holds now (patches, a hide after a remeshing stroke) against the same mesh sent up whole: the mean
+        // per-pixel difference (0-255) of the two frames, from the front and from behind (0 = nothing stale; shards of a
+        // stale index buffer, #244, show as a few units).
+        std::string err;
+        Camera cam = app_.camera_;
+        cam.frame(app_.sceneBounds());
+        cam.aspect = 640.0f / 360.0f;
+        double worst = 0.0;
+        for (int side = 0; side < 2; ++side) {
+            cam.yaw = app_.camera_.yaw + 3.1415927f * float(side);
+            std::vector<uint8_t> now, whole;
+            if (!app_.renderTimelapseFrame(cam, 640, 360, now, err) || !app_.renderTimelapseFrame(cam, 640, 360, now, err)) return -1.0; // (twice: the first frame settles what a stroke left pending)
+            app_.displayedMesh().topologyDirty = true; // (a full upload)
+            if (!app_.renderTimelapseFrame(cam, 640, 360, whole, err) || whole.size() != now.size()) return -2.0;
+            uint64_t sum = 0;
+            for (size_t i = 0; i < now.size(); ++i) sum += uint64_t(std::abs(int(now[i]) - int(whole[i])));
+            worst = std::max(worst, double(sum) / double(std::max<size_t>(1, now.size())));
+        }
+        return worst;
+    }
+    if (name == "mesh_max_edge") { // the longest edge of the shown Part as a fraction of its bounding box diagonal (shards of spikes are long)
+        const Mesh& m = app_.displayedMesh();
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (const glm::vec3& p : m.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+        const float diag = std::max(glm::length(hi - lo), 1e-9f);
+        float longest = 0.0f;
+        for (const glm::uvec3& t : m.triangles)
+            for (int c = 0; c < 3; ++c) longest = std::max(longest, glm::length(m.positions[t[c]] - m.positions[t[(c + 1) % 3]]));
+        return double(longest / diag);
+    }
     if (name == "stroke_programs") return double(app_.renderer_.strokePrograms()); // compiled before any stroke (warmed)
     if (name == "render_patch_errors") { // the 3D view drawn once more now: dynamic-topology patch triangles wrong on the GPU
         app_.benchmarkDrawMs(0);
