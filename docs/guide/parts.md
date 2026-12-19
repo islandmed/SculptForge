@@ -413,10 +413,9 @@ You never lose a pose: Ctrl+Z right after Apply Pose or Cancel Pose brings the P
 and you carry on posing. Ctrl+Shift+Z applies (or cancels) it again. If undo memory fills up later (see Preferences >
 Performance), the oldest steps go first; when that takes the pose's way back, the status line says so.
 
-Only Gizmo moves carry over for now. Brush strokes on the Pose Mesh (Move, Clay and the rest) stay on the Pose Mesh:
-the Parts panel says how many before you apply, Apply Pose carries the Gizmo moves and says which strokes it left out,
-and with only brush strokes it changes nothing and keeps your pose. To keep a brushed Pose Mesh's shape as it is,
-**Split groups** turns it into one light Part per source Part. A Part you edit
+Brush strokes on the Pose Mesh (Move, Clay and the rest) carry over too: Apply Pose moves every Part by what the
+strokes moved the Pose Mesh at that spot, blended smoothly between its points, on top of the Gizmo moves; the status
+line names the strokes it carried. A Part you edit
 while posing (by selecting it in the list) keeps your edit and is left out of the pose; the status line says which.
 
 A [linked copy](linked-duplicates.md) is left out too (shown, not posed): posing it would pose every copy; Make Unique

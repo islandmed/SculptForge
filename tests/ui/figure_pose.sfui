@@ -38,12 +38,12 @@ expect_value parts == 3
 expect_value visible_parts == 3
 shot redone
 
-# A brush stroke on the Pose Mesh: the panel says it won't carry over before Apply.
+# A brush stroke on the Pose Mesh (Apply carries it over as a displacement; here Cancel is tested).
 click "Parts/Pose all Parts"
 run transform translate=0,1,0 masked=false
 run stroke brush=Clay points="-1,1,1 0,1,1" view=0,0,-1 radius=0.15 strength=1
 wait 0.2
-shot brush-warning
+shot brush-stroke
 
 # Cancel asks first; Enter keeps posing (the default), Discard ends it, Ctrl+Z brings the pose back.
 click "Parts/Cancel Pose"

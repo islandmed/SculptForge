@@ -13,6 +13,8 @@
 #include "core/Project.h"
 #include "core/ThreadPool.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <chrono>
@@ -275,44 +277,140 @@ void brushStroke(Document& d, const char* label, glm::vec3 by) {
     d.undo.push(std::move(r));
 }
 
-// Brush moves only (wacom, beta.1): Apply can't carry any of it, so it keeps the pose and says why, never a silent
-// no-op; the pose and its strokes are all still there.
-TEST(figure_pose_brush_only_keeps_the_pose_and_says_why) {
+// A brush stroke on the Pose Mesh that moves every vertex of source `k` by `by` (a Move stroke covering the Part).
+void brushSource(Document& d, size_t k, const char* label, glm::vec3 by) {
+    const FigurePoseSource& src = d.figurePose->sources[k];
+    UndoRecord r;
+    r.label = label;
+    for (uint32_t v = src.firstVertex; v < src.firstVertex + src.vertexCount; ++v) r.positions.add(v, d.mesh.positions[v]);
+    for (uint32_t v = src.firstVertex; v < src.firstVertex + src.vertexCount; ++v) d.mesh.positions[v] += by;
+    d.undo.push(std::move(r));
+}
+
+float worstOff(const std::vector<glm::vec3>& got, const std::vector<glm::vec3>& want) {
+    float e = 0.0f;
+    for (size_t v = 0; v < got.size(); ++v) e = std::max(e, glm::length(got[v] - want[v]));
+    return e;
+}
+
+// Brush moves only (wacom, beta.1): carried over as a displacement. A stroke that moves a whole Part's Pose Mesh by
+// one offset moves the full-resolution Part by exactly that offset; the other Part stays bit-exact.
+TEST(figure_pose_brush_only_carries_over) {
     Document d = makeFigure(4);
-    const auto arm = d.partMesh(0).positions;
+    const auto arm = d.partMesh(0).positions, eye = d.partMesh(1).positions;
     CHECK(figurePoseBegin(d, 50000).ok);
-    brushStroke(d, "Clay", glm::vec3(0.0f, 0.1f, 0.0f));
-    brushStroke(d, "Move", glm::vec3(0.0f, 0.1f, 0.0f));
-    brushStroke(d, "Move", glm::vec3(0.0f, 0.1f, 0.0f));
+    brushSource(d, 0, "Clay", glm::vec3(0.0f, 0.1f, 0.0f));
+    brushSource(d, 0, "Move", glm::vec3(0.0f, 0.1f, 0.0f));
+    brushSource(d, 0, "Move", glm::vec3(0.0f, 0.0f, 0.1f));
     CHECK(figurePoseMoves(d) == 3);
     CHECK(figurePoseBrushSteps(d).size() == 3);
-    const auto posed = d.mesh.positions;
     const FigurePoseResult res = figurePoseApply(d);
-    CHECK(!res.ok);
-    CHECK(res.message.find("\"Clay\", \"Move\" x2") != std::string::npos);
-    CHECK(res.message.find("still here") != std::string::npos);
-    CHECK(res.skipped.size() == 3);
+    CHECK(res.ok && res.parts == 1 && res.steps == 0);
+    CHECK(res.brush.size() == 3);
+    CHECK(res.message.find("Brush moves carried over: 3 strokes (\"Clay\", \"Move\" x2)") != std::string::npos);
+    std::vector<glm::vec3> want = arm;
+    for (auto& p : want) p += glm::vec3(0.0f, 0.2f, 0.1f);
+    CHECK(worstOff(d.partMesh(0).positions, want) < 1e-5f);
+    CHECK(sameBits(d.partMesh(1).positions, eye));
+    CHECK(run(d, "undo").ok); // one step, and the pose comes back
     CHECK(figurePoseEditing(d));
-    CHECK(sameBits(d.mesh.positions, posed));
     CHECK(sameBits(d.partMesh(0).positions, arm));
 }
 
-// Gizmo and brush moves: Apply carries the Gizmo moves and names the strokes it left out.
-TEST(figure_pose_gizmo_and_brush_applies_the_gizmo_moves_and_names_the_rest) {
-    Document d = makeFigure(4);
-    const auto arm = d.partMesh(0).positions;
+// Gizmo and brush: the Gizmo moves replay as before, the brush displacement is added in scene space. A stroke made
+// after a rotation adds its offset as is; one made before it is turned with the Pose Mesh (P - G = R * offset).
+TEST(figure_pose_gizmo_and_brush_both_carry_over_in_scene_space) {
+    MeshTransform t;
+    t.rotate = eulerRotation(glm::vec3(0, 0, 30));
+    const glm::vec3 by(0.0f, 0.0f, 0.2f);
+    for (int before = 0; before < 2; ++before) {
+        Document d = makeFigure(4);
+        const auto arm = d.partMesh(0).positions;
+        CHECK(figurePoseBegin(d, 50000).ok);
+        if (before) brushSource(d, 0, "Move", by);
+        CHECK(run(d, "transform", {{"rotate", std::string("0,0,30")}, {"pivot", std::string("0,0,0")}, {"masked", false}}).ok);
+        if (!before) brushSource(d, 0, "Move", by);
+        const FigurePoseResult res = figurePoseApply(d);
+        CHECK(res.ok && res.steps == 1 && res.brush.size() == 1);
+        const glm::vec3 off = before ? glm::mat3_cast(t.rotate) * by : by;
+        std::vector<glm::vec3> want;
+        for (const glm::vec3& p : arm) want.push_back(t.apply(p) + off);
+        CHECK(worstOff(d.partMesh(0).positions, want) < 1e-4f);
+    }
+}
+
+// A local stroke (a smooth bump on the Pose Mesh): the full-resolution surface takes a smooth bump, no vertex moves
+// more than the Pose Mesh did, neighbours' moves differ by no more than the Pose Mesh's slope allows, and the far end
+// and the other Part don't move at all (bit-exact).
+TEST(figure_pose_local_brush_bump_is_smooth_and_stays_local) {
+    Document d = makeFigure(5);
+    const auto arm = d.partMesh(0).positions, eye = d.partMesh(1).positions;
     CHECK(figurePoseBegin(d, 50000).ok);
-    CHECK(run(d, "transform", {{"translate", std::string("0,1,0")}}).ok);
-    brushStroke(d, "Move", glm::vec3(0.0f, 0.0f, 0.2f));
-    const FigurePoseResult res = figurePoseApply(d);
-    CHECK(res.ok && res.steps == 1 && res.parts == 2);
-    CHECK(res.skipped.size() == 1);
-    CHECK(res.message.find("Not carried over: 1 brush stroke (\"Move\")") != std::string::npos);
-    CHECK(res.message.find("Ctrl+Z brings the pose back") != std::string::npos);
-    bool exact = true;
-    for (size_t v = 0; v < arm.size(); ++v)
-        exact = exact && glm::length(d.partMesh(0).positions[v] - (arm[v] + glm::vec3(0, 1, 0))) < 1e-5f;
-    CHECK(exact);
+    const FigurePoseSource src = d.figurePose->sources[0];
+    const glm::vec3 c(0.0f, 0.6f, 0.0f);
+    const float radius = 0.8f, height = 0.15f;
+    UndoRecord r;
+    r.label = "Move";
+    float maxProxy = 0.0f;
+    for (uint32_t v = src.firstVertex; v < src.firstVertex + src.vertexCount; ++v) {
+        const float dist = glm::length(d.mesh.positions[v] - c);
+        if (dist >= radius) continue;
+        const float f = 0.5f + 0.5f * std::cos(3.14159265f * dist / radius);
+        r.positions.add(v, d.mesh.positions[v]);
+        d.mesh.positions[v].y += height * f;
+        maxProxy = std::max(maxProxy, height * f);
+    }
+    d.undo.push(std::move(r));
+    CHECK(figurePoseApply(d).ok);
+    const Mesh& m = d.partMesh(0);
+    float maxMove = 0.0f, worstJump = 0.0f;
+    bool farStill = true;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        maxMove = std::max(maxMove, glm::length(m.positions[v] - arm[v]));
+        if (glm::length(arm[v] - c) > radius + 0.3f) farStill = farStill && m.positions[v] == arm[v];
+    }
+    for (const glm::uvec3& t : m.triangles)
+        for (int e = 0; e < 3; ++e) {
+            const uint32_t a = t[e], b = t[(e + 1) % 3];
+            const float da = glm::length(m.positions[a] - arm[a]), db = glm::length(m.positions[b] - arm[b]);
+            worstJump = std::max(worstJump, std::abs(da - db) / std::max(1e-6f, glm::length(arm[a] - arm[b])));
+        }
+    std::printf("  bump: proxy %.4f, full res %.4f, worst slope %.3f\n", maxProxy, maxMove, worstJump);
+    CHECK(maxMove <= maxProxy * 1.001f + 1e-6f);
+    CHECK(maxMove > maxProxy * 0.8f);
+    CHECK(worstJump < 2.0f * 3.14159265f * height / radius); // under twice the bump's steepest slope (pi h / 2r)
+    CHECK(farStill);
+    CHECK(sameBits(d.partMesh(1).positions, eye));
+}
+
+// A moved Part (its own transform) and a Part with a sculpt layer: the displacement lands in scene space, on the base,
+// the layer's offsets untouched.
+TEST(figure_pose_brush_on_moved_and_layered_parts) {
+    Document d = makeFigure(4);
+    d.mesh.addLayer("Detail");
+    for (uint32_t v = 0; v < d.mesh.vertexCount(); ++v) d.mesh.layers[0].delta[v] = d.mesh.normals[v] * 0.05f;
+    d.mesh.setLayerWeight(0, 1.0f);
+    const auto delta = d.mesh.layers[0].delta, arm = d.mesh.positions;
+    d.parts[1].transform = glm::rotate(glm::mat4(1.0f), 1.0f, glm::vec3(0, 1, 0)); // the eye, turned as a whole
+    const auto eye = d.partMesh(1).positions;
+    CHECK(figurePoseBegin(d, 50000).ok);
+    const glm::vec3 by(0.0f, 0.3f, 0.0f);
+    brushSource(d, 0, "Move", by);
+    brushSource(d, 1, "Move", by);
+    CHECK(figurePoseApply(d).ok);
+    std::vector<glm::vec3> want = arm;
+    for (auto& p : want) p += by;
+    CHECK(worstOff(d.partMesh(0).positions, want) < 1e-5f);
+    CHECK(sameBits(d.partMesh(0).layers[0].delta, delta));
+    const glm::mat4 place = d.parts[1].transform;
+    float err = 0.0f;
+    for (size_t v = 0; v < eye.size(); ++v)
+        err = std::max(err, glm::length(glm::vec3(place * glm::vec4(d.partMesh(1).positions[v], 1.0f)) -
+                                        (glm::vec3(place * glm::vec4(eye[v], 1.0f)) + by)));
+    CHECK(err < 1e-5f);
+    CHECK(run(d, "undo").ok);
+    CHECK(sameBits(d.partMesh(0).positions, arm) && sameBits(d.partMesh(0).layers[0].delta, delta));
+    CHECK(sameBits(d.partMesh(1).positions, eye));
 }
 
 // Never lose a pose: Ctrl+Z after Apply brings the Pose Mesh back with its moves (brush strokes too), on the Pose
@@ -412,17 +510,18 @@ TEST(figure_pose_undo_after_cancel_brings_the_pose_back) {
     CHECK(d.parts[0].visible && d.parts[1].visible);
     CHECK(run(d, "undo").ok);
     const FigurePoseResult r = figurePoseApply(d); // the Gizmo move still applies after the round trip
-    CHECK(r.ok && r.parts == 2 && r.skipped.size() == 1);
+    CHECK(r.ok && r.parts == 2 && r.brush.size() == 1);
 }
 
-TEST(figure_pose_refuses_moves_it_cannot_replay) {
+TEST(figure_pose_refuses_a_changed_topology) {
     Document d = makeFigure(4);
     CHECK(figurePoseBegin(d, 50000).ok);
-    brushStroke(d, "Clay", glm::vec3(0.0f, 0.1f, 0.0f));
+    d.mesh.positions.push_back(glm::vec3(0.0f)); // (a remesh on the Pose Mesh: its vertices no longer match the binding)
     const FigurePoseResult res = figurePoseApply(d);
     CHECK(!res.ok);
-    CHECK(res.message.find("Clay") != std::string::npos);
+    CHECK(res.message.find("topology") != std::string::npos);
     CHECK(figurePoseActive(d));
+    d.mesh.positions.pop_back();
     // Only Gizmo moves record their op: a transform on any other Part keeps none.
     d.selectPart(0);
     CHECK(run(d, "transform", {{"translate", std::string("0,1,0")}}).ok);
