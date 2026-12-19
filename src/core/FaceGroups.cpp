@@ -344,10 +344,15 @@ std::vector<uint32_t> groupsByNormals(const Mesh& mesh, float maxAngleDegrees) {
     std::vector<glm::vec3> normals(mesh.triangleCount());
     for (uint32_t t = 0; t < mesh.triangleCount(); ++t) normals[t] = faceNormal(mesh, t);
     const float minDot = std::cos(glm::radians(std::clamp(maxAngleDegrees, 0.0f, 180.0f))) - 1e-5f;
-    return floodGroups(mesh, [&](uint32_t seed, uint32_t, uint32_t u) {
+    // Region growing across edges: two neighbours join when the angle between THEIR normals (the fold along the shared
+    // edge) is within the limit. Comparing with the region's first triangle instead would cut a smooth sphere into
+    // patches wherever it had turned `angle` away from the seed (the blotchy "By normals" of 0.16.x). Smooth curvature
+    // never splits; only a crease sharper than the angle does. The regions are the connected components of the "soft
+    // edge" graph, so the result does not depend on the order the fill runs in.
+    return floodGroups(mesh, [&](uint32_t, uint32_t t, uint32_t u) {
         // Degenerate slivers have no normal; let them join their neighbours.
-        if (normals[u] == glm::vec3(0.0f) || normals[seed] == glm::vec3(0.0f)) return true;
-        return glm::dot(normals[seed], normals[u]) >= minDot;
+        if (normals[u] == glm::vec3(0.0f) || normals[t] == glm::vec3(0.0f)) return true;
+        return glm::dot(normals[t], normals[u]) >= minDot;
     });
 }
 

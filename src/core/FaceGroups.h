@@ -31,8 +31,8 @@ size_t visibleFaceGroupCount(const Mesh& mesh);
 // The functions below return proposed full-size face group / hidden arrays and
 // leave the mesh alone; the commands write them with sparse undo records.
 
-// Regions of visible triangles whose normals stay within `maxAngleDegrees` of
-// the region's first triangle and are joined across edges (cube -> 6 groups).
+// Regions of visible triangles joined across every edge where the two neighbours' normals differ by at most
+// `maxAngleDegrees` (cube -> 6 groups, a smooth sphere -> 1; only creases sharper than the angle split).
 std::vector<uint32_t> groupsByNormals(const Mesh& mesh, float maxAngleDegrees);
 // One group per edge-connected piece of visible triangles.
 std::vector<uint32_t> groupsByConnectivity(const Mesh& mesh);
