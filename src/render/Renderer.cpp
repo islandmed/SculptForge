@@ -2740,8 +2740,13 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const size_t nc = s.order.clusters().size();
     s.drawCount.assign(nc, 0);
+    // The buffer holds the layout's slots, not the mesh's current triangles: dynamic topology collapses leave the mesh
+    // with fewer than the layout was made for (the clusters over the missing slots are patched and draw nothing here), and
+    // a buffer sized for the mesh refused the upload of the layout's last chunk (GL_INVALID_VALUE: the whole chunk
+    // stayed unset, and the surface drew as shards of spiky triangles after a hide, #244).
+    const size_t slots = std::max<size_t>(nt, s.layoutTriangles);
     gl::BindVertexArray(s.vao);
-    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(nt * 3 * sizeof(uint16_t)), nullptr, GL_STATIC_DRAW);
+    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(slots * 3 * sizeof(uint16_t)), nullptr, GL_STATIC_DRAW);
     constexpr size_t kChunk = 64; // clusters per upload
     std::vector<uint16_t> staging;
     for (size_t c0 = 0; c0 < nc; c0 += kChunk) {
@@ -2769,7 +2774,8 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
                 s.order.localTriangles(mesh, c, local.data());
                 size_t drawn = 0;
                 for (uint32_t t = 0; t < count; ++t) {
-                    if (mesh.hidden[s.order.triangle(c, t)]) continue;
+                    const uint32_t id = s.order.triangle(c, t);
+                    if (id < nt && mesh.hidden[id]) continue; // (a slot past the mesh's end is a degenerate triangle, as localTriangles makes it)
                     std::copy_n(local.data() + t * 3, 3, out + drawn * 3);
                     ++drawn;
                 }
@@ -2785,7 +2791,10 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
 // A GL error after one of the calls a mesh upload or a textured draw makes, named once per call and code (Mali-G72, 11-22:
 // a textured mesh drew nothing and the log had only "GL error 0x0501 after drawing the view", from no call in particular;
 // that check stops after 300 frames, long before a texture exists). Returns the first error, GL_NO_ERROR when there was none.
+static std::atomic<size_t> g_glErrors{0};
+size_t Renderer::glErrorCount() { return g_glErrors.load(); }
 static void noteGlErrorCode(const char* what, GLenum e) {
+    ++g_glErrors;
     static std::vector<std::pair<const char*, GLenum>> seen;
     const std::pair<const char*, GLenum> key{what, e};
     if (seen.size() < 64 && std::find(seen.begin(), seen.end(), key) == seen.end()) {

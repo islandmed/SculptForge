@@ -447,6 +447,8 @@ public:
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // GL errors the mesh uploads and draws found since the program started (UI tests expect none).
+    static size_t glErrorCount();
     // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
     // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
     uint64_t groupUpdates(uint32_t id) const {
