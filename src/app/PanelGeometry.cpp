@@ -3,7 +3,7 @@
 //
 // Tool > Geometry, grouped by what you do: Levels (the Level slider, Lower / Higher Level, Add Level with Smooth,
 // Rebuild Lower Levels, Remove Below / Above), Edges (PanelEdges.cpp), Micro Detail, Resolution (Decimate,
-// Subdivide, and a link to Quad Remesh, which lives in Tool > Remesh), Cleanup (Fill Holes, Merge by Distance, Find Problems) and Symmetry (Make Symmetric). The levels
+// Subdivide; Quad Remesh lives in Tool > Remesh, with a link row under Levels), Cleanup (Fill Holes, Merge by Distance, Find Problems) and Symmetry (Make Symmetric). The levels
 // themselves live in core/Multires.
 #include "app/App.h"
 #include "app/Demo.h"
@@ -114,6 +114,7 @@ void App::drawGeometrySection() {
                  "The level you are on, how many the Part has, and the triangles of the lowest and highest. Hold Alt and drag it "
                  "into My Panel to keep it in view.",
                  "Tool > Geometry");
+    drawQRemeshLink(); // Quad Remesh lives in Tool > Remesh only; this row is where people look for it, on the first screen (PanelRetopo.cpp)
     drawSymmetryContents(); // Make Symmetric, Mirror (PanelExtract.cpp)
     drawEdgesSection(); // Edges: Edges mode, Select by Angle (PanelEdges.cpp)
 
@@ -189,7 +190,6 @@ void App::drawGeometrySection() {
                  "the rest is decimated around them.",
                  "Tool > Geometry");
     ui::ActionButton(*this, "geometry.subdivide", ImVec2(-1, 0)); // (its own row: the long label needs the width)
-    drawQRemeshLink(); // Quad Remesh lives in Tool > Remesh only (PanelRetopo.cpp)
 
     ImGui::Spacing();
     tray::GroupLabel(*this, "Cleanup");

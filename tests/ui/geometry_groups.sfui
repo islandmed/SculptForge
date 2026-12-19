@@ -10,6 +10,7 @@ expect "Geometry/Smooth"
 expect "Geometry/Rebuild Lower Levels"
 expect "Geometry/Remove Below"
 expect "Geometry/Remove Above"
+expect "Geometry/Open Remesh"   # the Quad Remesh link sits under Levels, on the first screen
 expect "Geometry/Add Micro"
 expect "Geometry/Decimate"
 expect "Geometry/Subdivide (removes levels)"
