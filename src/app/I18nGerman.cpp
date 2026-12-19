@@ -9411,6 +9411,20 @@ constexpr Entry kGerman[] = {
      "Ein Fenster"},
     {"A popup",
      "Ein Popup"},
+    {"Show brush size in mm",
+     "Pinselgröße in mm anzeigen"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Pinselradius in Bildschirmpixeln (0,5 bis 800). [ und ] ändern ihn um 10%, Umschalt+[ und Umschalt+] um 1 px; Strg+Umschalt+Rechtsziehen stellt ihn fein ein. Rechtsklick: Pinselgröße in mm anzeigen."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Pinselradius in Bildschirmpixeln (0,5 bis 800). [ und ] ändern ihn um 10%, Umschalt+[ und Umschalt+] um 1 px, Strg+Umschalt+Rechtsziehen stellt ihn fein ein; Strg+Klick zum Eintippen. Rechtsklick: Pinselgröße in mm anzeigen."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "Die Größenregler und die Pinselanzeige zeigen neben den Pixeln auch den Pinselradius auf dem Modell (\"Größe 60 px, 12 mm\", in der Einheit oben). Aus: nur die Pixel. Bei aktiver Weltgröße wird die reale Größe immer angezeigt, da die Größe darin gehalten wird. Auch im Rechtsklickmenü eines Größenreglers."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Pinselradius in Bildschirmpixeln (0,5 bis 800). Rechtsklick: Pinselgröße in mm anzeigen."},
+    {"Show brush normal line",
+     "Normalenlinie des Pinsels anzeigen"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "Die kurze Linie aus der Mitte des Pinselrings, in Richtung der Oberfläche darunter. Aus: Ring und Punkt, an dem der Pinsel berührt, bleiben, die Linie verschwindet. Benötigt \"Zeiger folgt Oberfläche\". Derselbe Schalter in Einstellungen > Cursor."},
 };
 
 } // namespace

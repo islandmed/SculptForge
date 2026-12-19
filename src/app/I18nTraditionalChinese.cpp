@@ -8090,6 +8090,20 @@ constexpr Entry kTraditionalChinese[] = {
      "視窗"},
     {"A popup",
      "彈出選單"},
+    {"Show brush size in mm",
+     "以公釐顯示筆刷大小"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "筆刷半徑,單位為螢幕像素(0.5 到 800)。[ 和 ] 每次改變 10%,Shift+[ 和 Shift+] 每次改變 1 px;Ctrl+Shift+右鍵拖曳可精細調整。右鍵:以公釐顯示筆刷大小。"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "筆刷半徑,單位為螢幕像素(0.5 到 800)。[ 和 ] 每次改變 10%,Shift+[ 和 Shift+] 每次改變 1 px,Ctrl+Shift+右鍵拖曳可精細調整;Ctrl+點擊可輸入數值。右鍵:以公釐顯示筆刷大小。"},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "大小滑桿和筆刷讀數會在像素旁邊加上筆刷在模型上的半徑(\"大小 60 px, 12 mm\",單位見上方)。關閉:只顯示像素。開啟世界尺寸時一律顯示實際大小,因為大小以它為準。大小滑桿的右鍵選單中也有此項。"},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "筆刷半徑,單位為螢幕像素(0.5 到 800)。右鍵:以公釐顯示筆刷大小。"},
+    {"Show brush normal line",
+     "顯示筆刷法線"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "從筆刷圓環中心伸出、沿其下表面方向的短線。關閉:圓環和筆刷接觸點保留,短線消失。需要開啟游標貼合表面。偏好設定 > 游標中也有同一開關。"},
 };
 
 } // namespace

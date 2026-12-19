@@ -9531,6 +9531,20 @@ constexpr Entry kFrench[] = {
      "Une fenêtre"},
     {"A popup",
      "Un menu flottant"},
+    {"Show brush size in mm",
+     "Afficher la taille du pinceau en mm"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Rayon du pinceau en pixels d'écran (0,5 à 800). [ et ] le changent de 10%, Maj+[ et Maj+] de 1 px ; Ctrl+Maj+glisser avec le bouton droit l'ajuste finement. Clic droit : Afficher la taille du pinceau en mm."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Rayon du pinceau en pixels d'écran (0,5 à 800). [ et ] le changent de 10%, Maj+[ et Maj+] de 1 px, Ctrl+Maj+glisser avec le bouton droit l'ajuste finement ; Ctrl+clic pour le saisir. Clic droit : Afficher la taille du pinceau en mm."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "Les curseurs Taille et l'indicateur du pinceau ajoutent le rayon du pinceau sur le modèle à côté des pixels (\"Taille 60 px, 12 mm\", dans l'unité ci-dessus). Désactivé : seulement les pixels. Avec Taille globale activée, la taille réelle s'affiche toujours, puisque la taille y est conservée. Aussi dans le menu du clic droit d'un curseur Taille."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Rayon du pinceau en pixels d'écran (0,5 à 800). Clic droit : Afficher la taille du pinceau en mm."},
+    {"Show brush normal line",
+     "Afficher la ligne normale du pinceau"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "La courte ligne qui part du centre de l'anneau du pinceau, dans la direction de la surface dessous. Désactivé : l'anneau et le point de contact du pinceau restent, la ligne disparaît. Nécessite \"Le curseur suit la surface\". Le même réglage est dans Préférences > Curseur."},
 };
 
 } // namespace

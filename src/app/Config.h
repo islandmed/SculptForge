@@ -52,6 +52,7 @@ struct UiPrefs {
     // Preferences > Interface > Units (#148; core/Units.h ids): the unit sizes show in (brush ring, Part size, export
     // sizes, Measure), and the unit the numbers in OBJ and PLY files are read in (STL is millimetres by convention).
     std::string lengthUnit = "mm", fileUnit = "m";
+    bool showBrushMm = false; // Preferences > Interface > Show brush size in mm: the Size readouts add the brush radius on the model (off: "Size 60 px"; World Size shows it anyway)
     std::string language = "en"; // Preferences > Interface: the interface language, "en", "es", "zh-TW", "zh-CN", "ja", "it", "pt-BR", "fr" or "de" (app/I18n.h)
     int cameraNotch = 0;        // keep the UI out of a laptop's camera notch: 0 automatic, 1 always, 2 never
     // View > Orbit lock (rotation): 0 free, about the screen axes; 1 turntable (Y up); 2 about world X only; 3 about
@@ -172,6 +173,7 @@ struct UiPrefs {
     float gizmoFadeTo = 0.5f;       // 0.2 .. 0.8: the opacity share left while a handle is dragged
     bool gizmoArrowsOutside = false;  // Gizmo panel (All mode) > Arrows outside: the move arrows' heads stand outside the rings (a member's ask; off = as always)
     bool cursorFollowsSurface = true; // the brush ring lies on the surface under the pointer (#25)
+    bool showBrushNormalLine = true; // Preferences > Cursor > Show brush normal line: the short line out of the ring's centre, along the surface's direction
     bool hideRingWhileStroking = false; // Preferences > Cursor (#88): only the centre dot while a stroke runs
     // Preferences > Hints (U11): the notes SculptForge shows over the 3D view. Each has Don't show again, which
     // adds its id here; showHints off hides them all.
