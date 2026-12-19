@@ -597,7 +597,15 @@ std::vector<uint8_t> ringTriangles(const Mesh& mesh, bool visible, const std::ve
     bool any = false;
     for (const SymCopy& m : mirrors) any = any || !m.identity();
     if (any && mesh.vertexCount() > 0) {
-        // every point's image under each copy, snapped to a grid of 1e-4 of the diagonal, looked up in a hash of the points
+        // The images of the points under each copy, found by position in a hash of the points (a grid of 1e-4 of the
+        // diagonal). A copy's images form a group, so "the image of a candidate's point is a point of the other kind" is the same
+        // statement as "the image of a point of the other kind is the candidate's point": walk whichever set is smaller (a
+        // few shown points beside millions of hidden ones), so a press costs the size of the shown part.
+        const std::vector<uint8_t> cands = pointsOf(mesh, visible);
+        size_t nPoints = 0, nCands = 0;
+        for (uint8_t f : points) nPoints += f;
+        for (uint8_t f : cands) nCands += f;
+        const bool walkPoints = nPoints <= nCands;
         glm::vec3 lo(1e30f), hi(-1e30f);
         for (const glm::vec3& p : mesh.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
         const float cell = std::max(glm::length(hi - lo) * 1e-4f, 1e-9f);
@@ -608,19 +616,23 @@ std::vector<uint8_t> ringTriangles(const Mesh& mesh, bool visible, const std::ve
         std::unordered_multimap<uint64_t, uint32_t> grid;
         grid.reserve(mesh.vertexCount());
         for (uint32_t v = 0; v < mesh.vertexCount(); ++v) grid.emplace(key(mesh.positions[v]), v);
+        const std::vector<uint8_t>& walk = walkPoints ? points : cands;
         std::vector<uint8_t> mirrored = points;
         for (const SymCopy& m : mirrors) {
             if (m.identity()) continue;
             for (uint32_t v = 0; v < mesh.vertexCount(); ++v) {
-                if (!points[v]) continue;
+                if (!walk[v]) continue;
                 const glm::vec3 img = m.point(mesh.positions[v]);
                 // (the image's own cell and its neighbours: a point on a cell border)
                 for (int dz = -1; dz <= 1; ++dz)
                     for (int dy = -1; dy <= 1; ++dy)
                         for (int dx = -1; dx <= 1; ++dx) {
                             auto [first, last] = grid.equal_range(key(img + glm::vec3(dx, dy, dz) * cell));
-                            for (auto it = first; it != last; ++it)
-                                if (glm::distance(mesh.positions[it->second], img) <= cell * 1.5f) mirrored[it->second] = 1;
+                            for (auto it = first; it != last; ++it) {
+                                if (glm::distance(mesh.positions[it->second], img) > cell * 1.5f) continue;
+                                if (walkPoints) mirrored[it->second] = 1; // (a candidate's point whose image is a point)
+                                else if (points[it->second]) mirrored[v] = 1; // (this candidate point's image is a point)
+                            }
                         }
             }
         }
