@@ -572,7 +572,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
     auto starts = [&](const char* p) { return palette.rfind(p, 0) == 0; };
     auto idStarts = [&](const char* p) { return actionId.rfind(p, 0) == 0; };
     // Palette paths by SculptForge's names, and the older classic ones (stored layouts, scripts).
-    if (starts("Tool > Geometry > Quad Remesh") || starts("Tool > Geometry > QRemesh") || starts("Tool > Parts > Project") ||
+    if (starts("Tool > Remesh > Quad Remesh") || starts("Tool > Geometry > Quad Remesh") || starts("Tool > Geometry > QRemesh") || starts("Tool > Parts > Project") ||
         starts("Tool > Part > Project"))
         return "retopology.md";
     if (starts("Brush packs")) return "brush-packs.md";

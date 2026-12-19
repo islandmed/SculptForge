@@ -26,12 +26,24 @@ expect_value subdiv_level == 3
 expect_text "Level 3 of 3"
 shot geometry-levels-100
 
-# The Quad Remesh controls further down.
+# Quad Remesh has one home, Tool > Remesh: here only a labelled link to it (Thiago on Discord: the options were shown twice).
+expect_text "Quad Remesh is in Remesh"
+expect "Geometry/Open Remesh"
+expect_not "QRemesh/200%"
+expect_not "QRemesh/Follow Face Groups"
+hold ctrl
+hover "Geometry/Open Remesh"
+expect_help "next to Voxel Remesh"
+hold none
+shot geometry-qremesh-link-100
+click "Geometry/Open Remesh"
 expect "QRemesh/200%"
 expect "QRemesh/Follow Face Groups"
 expect "QRemesh/Keep Hard Edges"
+expect "QRemesh/Quad Remesh Guides"
 hover "QRemesh/Keep Hard Edges"
 shot geometry-qremesh-100
+click "Geometry##tool.geometry"
 
 # 200%: the tray scrolls, so only shots here.
 ui_scale 200

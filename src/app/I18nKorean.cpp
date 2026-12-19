@@ -1668,6 +1668,12 @@ constexpr Entry kKorean[] = {
     {"Lets the active Part fall as cloth until it rests on the other Parts (a shirt on a body).", "활성 파트가 다른 파트에 안착할 때까지 천처럼 떨어지게 합니다(몸 위의 셔츠)."},
     {"Cloth settings...", "Cloth 설정..."},
     {"Opens Tool > Cloth: the Cloth brush settings and Drape together in one place.", "도구 > Cloth를 엽니다: Cloth 브러시 설정과 Drape를 한곳에서 함께 제공합니다."},
+    {"Quad Remesh is in Remesh",
+     "Quad Remesh는 리메시에 있습니다"},
+    {"Open Remesh",
+     "리메시 열기"},
+    {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",
+     "Quad Remesh, Target Quads와 옵션, Quad Remesh Guides 브러시는 Tool > Remesh의 Voxel Remesh 옆에 있습니다. 이 버튼이 해당 메뉴를 엽니다."},
     {"Drops the active Part as cloth under gravity until it rests on the other Parts. It shows live; at rest the result is kept as one undo step.", "활성 파트를 다른 파트에 안착할 때까지 중력에 따라 천처럼 떨어뜨립니다. 실시간으로 표시되며, 멈추면 결과가 실행 취소 1단계로 유지됩니다."},
     {"How big the sculpt is in real life: 1 when it is modelled at real size (a SculptForge unit is a metre). A body 2 units tall that should be a 1.8 m person: 1.11. Cloth drapes by real size. The value was guessed from the size of the scene (centimetres above 20 units, millimetres above 600); move it to set it yourself.", "실제 세계에서의 조각 크기: 실제 크기로 모델링된 경우 1(SculptForge 1단위는 1미터). 1.8 m인 사람이어야 하는 키 2단위의 신체: 1.11. 천은 실제 "
      "크기에 따라 드레이프됩니다. 이 값은 씬 크기(20단위 초과는 센티미터, 600 초과는 밀리미터)에서 추정한 값입니다; 직접 설정하려면 조절하세요."},

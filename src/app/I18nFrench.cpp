@@ -1833,6 +1833,12 @@ constexpr Entry kFrench[] = {
      "(une chemise sur un corps)."},
     {"Cloth settings...", "Réglages de Cloth..."},
     {"Opens Tool > Cloth: the Cloth brush settings and Drape together in one place.", "Ouvre Outil > Cloth: les réglages du pinceau Cloth et Draper réunis au même endroit."},
+    {"Quad Remesh is in Remesh",
+     "Quad Remesh est dans Remailler"},
+    {"Open Remesh",
+     "Ouvrir Remailler"},
+    {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",
+     "Quad Remesh, ses Target Quads et options et le pinceau Quad Remesh Guides se trouvent dans Outil > Remesh, à côté de Voxel Remesh. Ceci l'ouvre."},
     {"Drops the active Part as cloth under gravity until it rests on the other Parts. It shows live; at rest the result is kept as one undo step.", "Fait tomber la Pièce active comme un tissu sous l'effet de la gravité jusqu'à ce qu'elle repose "
      "sur les autres Pièces. L'effet s'affiche en direct; au repos, le résultat est conservé comme "
      "une étape d'annulation."},

@@ -156,7 +156,7 @@ loops around the shoulders, elbows and knees, a line down the middle of a muscle
 
 ![Left: Quad Remesh on its own. Middle: loops drawn round the eyes and the mouth with Quad Remesh Guides. Right: Quad Remesh again, with an edge loop on every curve and rings around them](images/qremesh-guides.jpg)
 
-1. Click **Quad Remesh Guides** under **Tool > Geometry > Quad Remesh** (or pick it in the brush picker, <kbd>B</kbd>).
+1. Click **Quad Remesh Guides** under **Tool > Remesh > Quad Remesh** (or pick it in the brush picker, <kbd>B</kbd>).
    The cursor becomes a small ring.
 2. Drag on the model to draw a curve. It is drawn on the surface and snapped to it. A curve that ends near where
    it started is closed into a loop: draw round an eye and let go where you began.

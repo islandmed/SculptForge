@@ -1822,6 +1822,12 @@ constexpr Entry kGerman[] = {
      "einem Körper)."},
     {"Cloth settings...", "Stoffeinstellungen..."},
     {"Opens Tool > Cloth: the Cloth brush settings and Drape together in one place.", "Öffnet Werkzeug > Stoff: Die Einstellungen des Cloth-Pinsels und Drapieren zusammen an einem Ort."},
+    {"Quad Remesh is in Remesh",
+     "Quad Remesh ist in Remesh"},
+    {"Open Remesh",
+     "Remesh öffnen"},
+    {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",
+     "Quad Remesh, seine Target Quads und Optionen und der Pinsel Quad Remesh Guides sind unter Werkzeug > Remesh, neben Voxel Remesh. Das öffnet es."},
     {"Drops the active Part as cloth under gravity until it rests on the other Parts. It shows live; at rest the result is kept as one undo step.", "Lässt das aktive Teil unter Schwerkraft als Stoff fallen, bis es auf den anderen Teilen "
      "aufliegt. Wird live angezeigt; im Ruhezustand wird das Ergebnis als ein Rückgängig-Schritt "
      "beibehalten."},

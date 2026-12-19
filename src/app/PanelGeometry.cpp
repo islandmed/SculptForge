@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Tool > Geometry, grouped by what you do: Levels (the Level slider, Lower / Higher Level, Add Level with Smooth,
-// Rebuild Lower Levels, Remove Below / Above), Edges (PanelEdges.cpp), Micro Detail, Resolution (Decimate, Quad
-// Remesh, Subdivide), Cleanup (Fill Holes, Merge by Distance, Find Problems) and Symmetry (Make Symmetric). The levels
+// Rebuild Lower Levels, Remove Below / Above), Edges (PanelEdges.cpp), Micro Detail, Resolution (Decimate,
+// Subdivide, and a link to Quad Remesh, which lives in Tool > Remesh), Cleanup (Fill Holes, Merge by Distance, Find Problems) and Symmetry (Make Symmetric). The levels
 // themselves live in core/Multires.
 #include "app/App.h"
 #include "app/Demo.h"
@@ -189,9 +189,7 @@ void App::drawGeometrySection() {
                  "the rest is decimated around them.",
                  "Tool > Geometry");
     ui::ActionButton(*this, "geometry.subdivide", ImVec2(-1, 0)); // (its own row: the long label needs the width)
-    Demo::pushScope("QRemesh");
-    drawQRemeshContents(); // quad retopology (PanelRetopo.cpp)
-    Demo::popScope();
+    drawQRemeshLink(); // Quad Remesh lives in Tool > Remesh only (PanelRetopo.cpp)
 
     ImGui::Spacing();
     tray::GroupLabel(*this, "Cleanup");

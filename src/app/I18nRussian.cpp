@@ -1759,6 +1759,12 @@ constexpr Entry kRussian[] = {
     {"Lets the active Part fall as cloth until it rests on the other Parts (a shirt on a body).", "Позволяет активной Части падать как ткань, пока она не ляжет на другие Части (рубашка на теле)."},
     {"Cloth settings...", "Параметры ткани..."},
     {"Opens Tool > Cloth: the Cloth brush settings and Drape together in one place.", "Открывает Инструмент > Cloth: параметры кисти Cloth и драпировка вместе в одном месте."},
+    {"Quad Remesh is in Remesh",
+     "Quad Remesh находится в Ремеш"},
+    {"Open Remesh",
+     "Открыть Ремеш"},
+    {"Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, next to Voxel Remesh. This opens it.",
+     "Quad Remesh, его Target Quads и параметры и кисть Quad Remesh Guides находятся в Инструмент > Remesh, рядом с Voxel Remesh. Эта кнопка открывает его."},
     {"Drops the active Part as cloth under gravity until it rests on the other Parts. It shows live; at rest the result is kept as one undo step.", "Опускает активную Часть как ткань под действием гравитации, пока она не ляжет на другие Части. "
      "Отображается в реальном времени; в состоянии покоя результат сохраняется как один шаг отмены."},
     {"How big the sculpt is in real life: 1 when it is modelled at real size (a SculptForge unit is a metre). A body 2 units tall that should be a 1.8 m person: 1.11. Cloth drapes by real size. The value was guessed from the size of the scene (centimetres above 20 units, millimetres above 600); move it to set it yourself.", "Размер скульптуры в реальной жизни: 1, если она смоделирована в реальном масштабе (единица "

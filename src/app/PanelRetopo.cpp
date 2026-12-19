@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Geometry > QRemesh and Part > Project: the classic QRemesh and ProjectAll. QRemesh (core/QRemesh.h) runs
+// Remesh > QRemesh and Part > Project: the classic QRemesh and ProjectAll. QRemesh (core/QRemesh.h) runs
 // on a worker thread with a progress bar and Cancel, then replaces the Part as one undo step (optionally
 // keeping the original as a hidden Part below it). ProjectAll (core/Projection.h) is quick, so it runs
 // as the project_all command. The console shows both as script lines. The QRemesh Guides brush (the classic
@@ -39,7 +39,7 @@ namespace sf {
 
 namespace {
 
-constexpr const char* kQRemeshPath = "Tool > Geometry > Quad Remesh";
+constexpr const char* kQRemeshPath = "Tool > Remesh > Quad Remesh";
 constexpr const char* kProjectPath = "Tool > Parts > Project";
 constexpr const char* kClothPath = "Tool > Cloth";
 
@@ -993,6 +993,22 @@ size_t App::polygonCount() {
         polygonKey_ = key;
     }
     return polygons_;
+}
+
+// Tool > Geometry: where people look for it. One labelled row, no second copy of the controls.
+void App::drawQRemeshLink() {
+    tray::GroupLabel(*this, "Quad Remesh");
+    const float full = ImGui::GetContentRegionAvail().x;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr("Quad Remesh is in Remesh"));
+    ImGui::SameLine();
+    const float w = ImGui::CalcTextSize(tr("Open Remesh")).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::GetCursorPosX() + w > full + ImGui::GetCursorStartPos().x) ImGui::NewLine();
+    if (ImGui::SmallButton((std::string(tr("Open Remesh")) + "##qremesh_link").c_str())) showToolSection("tool.remesh");
+    ui::HelpText("Open Remesh", nullptr,
+                 "Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, "
+                 "next to Voxel Remesh. This opens it.",
+                 "Tool > Geometry");
 }
 
 void App::drawQRemeshContents() {

@@ -3,7 +3,7 @@
 # count (the first click behaves as it always did), and the target stops at 16 and 2 million with a note (16: very simple blockouts).
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=5
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/50%"
 expect_value retopo_target == 5000
 

@@ -1473,6 +1473,8 @@ private:
     void drawClothSection();
     void drawClothPanel();                          // Tool > Cloth: the brush settings and Drape together
     void showClothPanel();                          // open it (the "Cloth settings..." links)
+    void showToolSection(const char* id);           // open a Tool section ("tool.remesh") as its header click would
+    void drawQRemeshLink();                         // Tool > Geometry: "Quad Remesh is in Remesh" + Open Remesh (PanelRetopo.cpp)
     void drawClothSettingsLink(const char* id);
     bool inClothPanel_ = false;
     void prepareClothColliders();
@@ -2014,7 +2016,7 @@ private:
     double sculptableTestValue(const std::string& name);     // NaN for names it doesn't know
     double autoMaskTestValue(const std::string& name) const; // auto_mask_<kind>: its Strength, -1 when off (NaN: other names)
     std::shared_ptr<struct SculptableUiState> sculptable_;
-    // Geometry > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
+    // Tool > Remesh > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
     void registerFaceGroupBrushActions(); // the Face group brush, New group each stroke, Pick group (PanelFaceGroupBrush.cpp)
     void registerRetopoUiActions();
     void registerEdgeUiActions(); // Geometry > Edges (PanelEdges.cpp)
@@ -2169,7 +2171,7 @@ private:
     void guideDragTo(float x, float y);
     void guideRelease();
     void drawQRemeshGuides();                                 // the curves over the model, and the one being drawn
-    void drawQRemeshGuideControls();                          // Geometry > QRemesh > Guides
+    void drawQRemeshGuideControls();                          // Remesh > QRemesh > Guides
     int guideAt(float x, float y) const;                      // the guide drawn under the cursor, or -1
     bool guidesMode_ = false;
     bool guidesFold_ = false; // guidesMode_ draws Fold guides (cloth folds form along them)

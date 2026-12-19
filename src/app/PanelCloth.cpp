@@ -94,17 +94,19 @@ void App::drawClothPanel() {
     ImGui::PopID();
 }
 
-// Opens Tool > Cloth as a click on its header would (the other Tool sections close), scrolled to and flashed.
-void App::showClothPanel() {
+// Opens a Tool section as a click on its header would (the other Tool sections close), scrolled to and flashed.
+void App::showToolSection(const char* id) {
     auto& open = layout_.openSubpalettes;
     if (uiPrefs_.oneSubpalette)
         open.erase(std::remove_if(open.begin(), open.end(), [](const std::string& o) { return o.rfind("tool.", 0) == 0; }),
                    open.end());
-    if (std::find(open.begin(), open.end(), "tool.cloth") == open.end()) open.push_back("tool.cloth");
-    flashSubpalette_ = "tool.cloth";
+    if (std::find(open.begin(), open.end(), id) == open.end()) open.push_back(id);
+    flashSubpalette_ = id;
     flashSubpaletteStart_ = ImGui::GetTime();
     if (const Action* a = actions_.find("ui.palette.tool"); a && a->run) a->run();
 }
+
+void App::showClothPanel() { showToolSection("tool.cloth"); }
 
 void App::drawClothSettingsLink(const char* id) {
     if (inClothPanel_) return;   // (already there)

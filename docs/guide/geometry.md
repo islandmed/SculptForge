@@ -25,7 +25,7 @@ Subdivide) and **Cleanup** (Fill Holes).
 | Add Level | **Tool > Geometry > Add Level**, <kbd>Ctrl</kbd>+<kbd>D</kbd> | x4 per level, lower levels kept | Each quad becomes four (Catmull-Clark) | Yes | Yes (interpolated) | Yes |
 | Subdivide | **Tool > Geometry > Subdivide** | x4 per level | Each quad becomes four | Yes | Yes (interpolated) | Yes |
 | Voxel Remesh | **Tool > Remesh > Voxel Remesh** | Set by resolution | All quads (new ones) | Baked in | Yes (transferred) | No (reset); a texture is kept on new UVs with Keep Texture |
-| Quad Remesh | **Tool > Geometry > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face Groups with Follow Face Groups; no hidden faces; a texture is kept on new UVs with Keep Texture |
+| Quad Remesh | **Tool > Remesh > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face Groups with Follow Face Groups; no hidden faces; a texture is kept on new UVs with Keep Texture |
 | Decimate | **Tool > Geometry > Decimate** | Reduced | No, all triangles | Yes | Yes | Yes |
 | Make Symmetric | **Tool > Geometry > Symmetry** | Twice the kept side | Yes | Yes | Yes (mirrored) | Yes (mirrored) |
 | LOD chain | **Tool > Export** | One level per ratio step | LOD0 keeps them; lower levels are triangles | Yes, on every level | Yes | Yes |
@@ -202,11 +202,14 @@ says why, once. A Part with sculpt layers is skipped, since a remesh would bake 
 
 ## Quad Remesh
 
-**Tool > Geometry > Quad Remesh** is automatic quad retopology: it rebuilds the Part as
+**Tool > Remesh > Quad Remesh** is automatic quad retopology: it rebuilds the Part as
 clean quads whose edge loops follow the forms, close to a target polygon count, with Follow Face Groups, Size Variation,
 vertex paint density and symmetry. **Project Detail** (**Tool > Parts > Project**) brings the sculpted detail back onto
 the new topology after you divide it. Both have their own chapter: [Quad retopology and detail
 projection](retopology.md).
+
+Tool > Geometry has a small **Quad Remesh is in Remesh** row with an **Open Remesh** button, so the options are
+shown once, next to Voxel Remesh.
 
 ## Fill Holes
 
