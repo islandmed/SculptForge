@@ -8,7 +8,7 @@ three versions in full, then the older ones in groups. Every detail is in the
 ## Version 0.16.17
 
 ```features
-date: unreleased
+date: 2026-12-19
 tagline: A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help
 highlight: Start from a parametric head
 title: Start from a parametric head
@@ -51,6 +51,73 @@ action: guide:parametric-head.md
 - **Export timelapse** without ffmpeg now shows the steps for your computer: the install command with **Copy
   command**, **Pick ffmpeg** for a copy you already have (no settings or variables), and **Check again**, which starts
   the export.
+- **Brush normal line is optional**: **Preferences > Cursor > Show brush normal line** (or the Quick Menu on
+  right-click) hides the short line out of the brush ring's centre.
+- **Brush size in mm is optional**: the Size slider reads "Size 60 px" again; turn on **Preferences > Interface > Show
+  brush size in mm** (or right-click a Size slider) to add the real-world size.
+- **Boolean preview follows a moved cutter**: with **Tool > Parts > Boolean > Preview** on, dragging a Subtract or
+  Intersect Part with the Transform gizmo now shows the cut moving with it, the cutter drawn see-through over the
+  result (**See-through cutter** turns that off). **Esc** during the drag puts it back; **Make Boolean Mesh** applies
+  it.
+- **Parametric Head**: **File > New from Starter Mesh > New Parametric Head** starts from a realistic head you shape
+  before you sculpt (Masculine - Feminine, an Ancestry mix, Strength, named expressions, Random Face and fine
+  sliders), then **Sculpt It** to sculpt it.
+- **My Panel** can lay its buttons out freely (**Settings > Layout > Free grid**: a button in any cell, gaps stay), is
+  resizable however it opens, and can open as a popup at the cursor (**Settings > The key opens it as > A popup**)
+  that closes after a click, like the Quick Menu (Space). It also takes a drag onto a window of its own again, and a
+  right-click on a button lists **Remove from My Panel** once. *Requested by a member*
+- **OBJ material zones.** Opening an OBJ now turns each `usemtl` material zone into a face group, so a model from
+  another app keeps its skin, cloth and metal regions to mask, hide or split.
+- **Mirror Copy**: **Tool > Parts > Mirror Copy** (X, Y or Z) makes a linked copy of the active Part standing as its
+  mirror image. Sculpt either and both change; move or turn either and the other moves mirrored. **Apply** makes it
+  real geometry. *Requested by a member*
+- **Hide or show many Parts at once**: in the Parts list, drag down or up the eye column to show or hide every row you
+  pass, or Alt+click an eye to show only that Part (click again to bring the others back). On touch or pen, rest on an
+  eye for **Show only this / Show all**.
+- **Pose all Parts never loses a pose**: Ctrl+Z right after **Apply Pose** or **Cancel Pose** brings the Pose Mesh
+  back with every move, **Cancel Pose** asks first (**Keep posing** is the default), and Apply carries brush strokes
+  too instead of doing nothing.
+- **Pose all Parts carries brush moves**: Move, Clay and other brush strokes on the Pose Mesh now carry over to every
+  Part at **Apply Pose**, on top of the Gizmo moves, in the same single undo step.
+- **Smooth group borders**: one click in **Tool > Face Groups** (and **Tool > Reshape**) relaxes every face group
+  border into a clean curve. Set **Strength** and **Iterations**; the border points slide along the surface, so the
+  shape and size stay. The mask, hidden faces and mirror axes are respected, and it is one undo step.
+- **Make Symmetric both ways**: beside the button in **Tool > Geometry > Symmetry**, pick **+ to -**, **- to +** or
+  **Last stroke**, which keeps the side you sculpted last. The choice is kept for the session.
+- **Sharp or smooth, point by point**: in **Tool > Tube**, select points and press **Sharp corner** (or Shift+K, or
+  right-click a dot) to make them corners on a smooth curve. The tube is mitred there, a clean bend with no pinch or
+  twist. Sharp points show as square dots; press again for smooth. Thanks tysoares on Discord. <!--open:tube.sharp-->
+- **A View Figure that reads**: a calm head with a strong brow, a nose wedge, a jaw and ears sits in the corner under
+  the compass by default, bigger and sharper, with a built-in **Anvil** too; a right click on it picks Head, Planar
+  head, Skull, Anvil or Model, or hides it (**Draw > Camera > View Figure** brings it back). *Requested by a member*
+- **Grow visible / Shrink visible**: with part of the mesh hidden, **Tool > Visibility > Grow visible** (**Ctrl+]**)
+  shows one more ring of faces around what is shown and **Shrink visible** (**Ctrl+[**) hides the outermost ring, one
+  ring a press, so you can walk the visible area out or in ring by ring; with symmetry on both sides follow. Thanks
+  tysoares on Discord. <!--open:visibility.grow_ring-->
+- **Parts**: adding, renaming and deleting a Part are now undo steps. **Delete...** is no longer final: undo brings
+  the Part back with its mesh, its place in the list and its folder. An AI agent's batch that adds, renames or deletes
+  Parts now rolls back whole when a step fails.
+- **Masks show on a Part with a Boolean**: the Boolean preview draws the Part's mask on the result, in every shading
+  mode.
+- **Ctrl+drag a gizmo handle copies in every stroke mode**: it only worked with the Dots stroke; with Lasso, Rect,
+  Circle or Polyline picked it drew a mask shape instead. It also works on a Tube Part now (the copy is a whole new
+  Part, curve points included).
+- **Face Group > By normals** now follows the surface instead of cutting it into patches. A smooth, curved body stays
+  one group however far it bends; only a crease sharper than the angle starts a new group. A body with a flat top
+  gives two groups: the flat top and the rest. *Requested by a member*
+- **Hide after Dynamic topology**: hiding part of a Part you sculpted with Dynamic on no longer draws a mess of spiky
+  shards.
+- **Hide by shape takes what it touches**: the rectangle, lasso and circle in **Tool > Visibility** now take every
+  face they touch, so a small rectangle on a big low-poly face hides or keeps it. **Faces: Centre inside** brings back
+  the old rule.
+- **Side panels keep their width**: drag a tray or the left shelf to the width you want and it stays, also after a
+  restart. In the Left-handed layout the resize handles now follow the panel's side.
+- **The gizmo moves with the object**: dragging a Move handle (or the centre) now carries the gizmo and its pivot
+  along while you drag, and it stays at the new place afterwards. It used to wait at the old place until you let go.
+- **Quad Remesh in one place**: its options are now only in **Tool > Remesh**, next to Voxel Remesh. **Tool >
+  Geometry** keeps a small "Quad Remesh is in Remesh" row with an **Open Remesh** button.
+- **Tendril** no longer folds a long pull into itself: with Dynamic off, a pull that stretches the surface now evens
+  out the triangles along its trail as you drag, so the pull stays smooth and a second pull across it doesn't crease.
 
 ## Version 0.16.16
 

@@ -6,6 +6,8 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.17] - 2026-12-19
+
 ### Added
 - **Eevee lighting options** (File > Render with... > Eevee > Lighting options): Exposure and View transform
   (Standard, Filmic, AgX); a World (Flat colour, Sky, Sunset, Overcast or Softboxes, built into the render so no image
@@ -69,6 +71,83 @@ All notable changes to SculptForge are listed here. The format follows
   link that names it (**Open Silhouette view**) that opens the panel holding the control and outlines it, the same as
   **Show me** in Search help. A control that no longer exists leaves the line as plain text. Notes name the control
   with a new `open:` key (changes/README.md).
+- **Show brush normal line** (Edit > Preferences > Cursor, and a button in the right-click Quick Menu): on as before;
+  off drops the short line out of the brush ring's centre and keeps the ring and the dot. Saved in the preferences.
+  Thanks tysoares on Discord.
+- **Boolean preview while dragging a cutter** (Tool > Parts > Boolean > Preview): moving, turning or scaling a cutter
+  with the Transform gizmo shows the Boolean result following it during the drag (before, a whole Part dragged with
+  the gizmo only updated the result on release). Results up to a moderate size follow the drag; on heavier scenes the
+  cutter moves smoothly over the last result and the new one lands on release, so the drag never stutters. A cutter
+  sunk inside the base shows faintly through it. The picked Subtract or Intersect Part is drawn see-through over the
+  result (**See-through cutter**, on by default). Thanks tysoares on Discord. <!-- queue: 1583628216642572358 -->
+- **Esc cancels a Gizmo drag**: pressing Esc while dragging any Transform gizmo handle puts what it moved back where
+  it was, with no undo step.
+- **Parametric Head** (Tool > Parametric Head; File > New from Starter Mesh; Library > Tool > Starter meshes): a
+  realistic, closed human head (skin, eyes, teeth and tongue as Parts, all quads with UVs; eyes and mouth coloured)
+  reshaped live by Masculine - Feminine, an Ancestry mix (African, Asian, European, Middle Eastern), a Strength
+  (character) slider, 16 named expressions (Smile, Frown, Surprise, Wink Left...), 40 face-shape sliders, 16 mouth
+  sliders and 8 eye sliders (both eyes alike, or one set per eye), with Random Face, Reset Face, Reset Expression,
+  Sculpt It (two subdivision levels, ready for brushes) and Shape Again. Commands `new_parametric_head` and
+  `parametric_head_shape`. Head model: GNM Head by Google, Apache-2.0 (1.7 MB, no network, no neural network at
+  runtime).
+- **My Panel > Settings** (a button under the panel): **Layout** Stacked (as before) or **Free grid** (drop a button
+  on any cell with Alt, leave gaps, a section or control takes a row, **Button width** Narrow/Medium/Wide, **Close
+  gaps**), and **The key opens it as** A window or **A popup** (at the cursor like the Quick Menu (Space): held, it
+  closes when the key is let go; tapped, it closes after a click on a button, a click outside or Esc). Saved with the
+  layout; panels saved before load as they were. Thanks tysoares on Discord.
+- **My Panel on its key** is a window you can resize by its edges, in every case (it was fixed at 300 px wide, and its
+  own window was resizable only when undocked). The size is kept with the layout; with none kept it still fits what it
+  holds. The key brings up My Panel's own window when it is undocked.
+- **OBJ import reads `usemtl` material zones** as face groups, in order of first use. A face with its own `g` group
+  keeps that group; a file with one material adds no groups. Exporting writes the groups as `g` groups, which read
+  back the same.
+- **Mirror Copy** (Tool > Parts, right-click a Part > Mirror Copy, `part_mirror_copy`): a linked copy of the Part
+  standing as its mirror image across the X, Y or Z plane, through the world's centre or the Part's own. It shares the
+  mesh, so a stroke on either shows on both, and it keeps up with moves, turns and scale of either one (one undo step
+  each; undo and redo keep the pair in step). It is drawn and exported as a true, outward-facing mirror image.
+  **Apply** (`part_mirror_apply`) makes it real geometry. Projects keep the pair. Thanks tysoares on Discord.
+- Local symmetry is documented as working with every brush (a test now covers the common ones), not only Insert.
+- **Eye column gestures** (Parts panel): press an eye and drag down or up to set every row you pass to the same state
+  in one undo step; Alt+click an eye shows only that Part (Solo from the eye) and again brings the others back; a long
+  press with a finger or pen opens **Show only this / Show all**. New commands `part_visibility_set`; `part_solo`
+  takes an optional Part. Thanks tysoares on Discord. <!-- queue: 1583636003820933210 -->
+- **Smooth group borders** (Tool > Face Groups and Tool > Reshape; command `smooth_group_borders`, also in the command
+  palette): relaxes all face group borders at once, the brush's Smooth face group borders only step applied to every
+  border. Strength (1-100) and Iterations (1-100); border points slide along the surface and are snapped back onto it,
+  so the mesh doesn't shrink. Points where three groups meet, inner points and open edges stay; the mask holds partly,
+  hidden faces stay, points on an X, Y or Z mirror plane stay on it. One undo step. Requested by tysoares on Discord.
+  <!-- queue: 1583628520662376720 -->
+- **Make Symmetric direction** (Tool > Geometry > Symmetry): **+ to -** (as before, the default), **- to +**, or
+  **Last stroke**, which copies the side you sculpted last onto the other (until you have sculpted the Part it keeps
+  +). It applies to every axis that is on, is kept for the session, and is one undo step; the `mirror_and_weld`
+  command gains `sides` (one + or - per axis). Thanks tysoares on Discord.
+- **Tube and Curve: Sharp or Smooth per point** (Tool > Tube > **Sharp corner**, Shift+K, right-click a dot > Sharp
+  corner, `tube_corner`): each control point is Smooth (the curve bends through it, as before) or Sharp (the curve is
+  smooth up to it and leaves it in a new direction). The tube is mitred at a sharp point: its ring is the bisector of
+  the two spans, stretched across the bend, so the width holds round the corner with no pinch or twist (round, square
+  and the other profiles; rope and braid take the bisector without the stretch). Sharp points are square dots, smooth
+  ones round. One undo step per toggle; saved in the project as an optional `sharp` list on the tube (older projects
+  open unchanged, and an older SculptForge opens a project with corners as a smooth curve). Simplify, Fit Smooth and
+  Resample keep the sharp points. Thanks tysoares on Discord.
+- **2027 preview**: the View Figure (Sculpt > Draw & Tablet > Camera) sits beside the Tool Shelf instead of under it,
+  open or folded to its Tools pill, at every window size, with Compact menus, on an iPad and in the left-handed
+  layout; it goes back to the corner when the shelf is hidden or Clean view is on. Hiding the Stroke Dock brings back
+  a Tool Shelf the dock had folded on a tight view. Double-clicking the Falloff curve resets it and a held press no
+  longer drags it back; Clean view closes an open flyout.
+- **Search help** (Help menu, Ctrl+Shift+/) also works on keyboard layouts where / is typed with Shift on another key
+  (Russian, German...): a shortcut written with a punctuation key matches the character the key types, and menus and
+  tooltips show the keys to press on your layout.
+- **Anvil**, a built-in View Figure beside **Head**, **Planar head**, **Skull** and **Model** (Draw > Camera > View
+  Figure): the horn is its front, with a flat face on top, a waist and a foot, made in SculptForge. Saved in the
+  preferences like the others. <!-- queue: 1574335957002485801 -->
+- **Right-click the View Figure** to pick Head, Planar head, Skull, Anvil or Model in one click, or to hide it: a
+  labelled **Show View Figure** button then waits where it was for a few seconds, and **Show View Figure** is also in
+  Search (F3) and under Draw > Camera > View Figure.
+- **Grow visible / Shrink visible** (Tool > Visibility; Ctrl+] / Ctrl+[; commands `grow_visible` / `shrink_visible`):
+  show or hide one ring of faces at the edge of the visible part per press, independent of the face groups (the
+  existing **Grow by groups** / **Shrink by groups** step by whole groups). A quad's halves go together, the mirrored
+  side follows when symmetry is on, only the active Part changes, one undo step per press, and Shrink refuses to hide
+  everything. Thanks tysoares on Discord.
 
 ### Changed
 - **Export timelapse** makes its MP4 with the system's own H.264 encoder on Windows 10/11 (Media Foundation; the
@@ -85,6 +164,31 @@ All notable changes to SculptForge are listed here. The format follows
   deselects, and a drag that starts on the model still selects. To box-select from empty space hold Shift (add) or
   Ctrl (remove), turn on Lock camera (Shift+L), or tick **Tool > Polygon > Box select from empty space** (remembered).
   Requested by abhitar on Discord.
+- **Brush size in mm** is off by default: the Size sliders (top bar, Draw panel, Quick Menu, Size at cursor) and the
+  brush readout show the pixels only ("Size 60 px"), also for existing profiles. **Edit > Preferences > Interface >
+  Show brush size in mm**, or the right-click menu of a Size slider (the top bar's too), brings the mm back, in the
+  unit picked under Units. With **World Size** on the mm always shows, since the size is kept in it. Hovering Size
+  still says what the brush radius is on the model. Thanks tysoares on Discord.
+- **Pose all Parts**: brush strokes on the Pose Mesh are carried over at **Apply Pose**: each Part moves by what the
+  strokes moved the Pose Mesh at that spot, blended smoothly between its points, on top of the Gizmo moves, in the
+  same one undo step (Ctrl+Z brings the pose back). Thanks to _wacom and ABHITAR on Discord.
+- The **View Figure** turns smoothly at every size and display: it is drawn small while the view moves and sharp again
+  a moment after it stops, so orbiting with it on costs next to nothing, even on a big, high-resolution screen. Its
+  outline is drawn faster at large sizes too, with the same picture.
+- **View Figure** (Draw > Camera) is shown by default for a new profile (a saved choice is kept), about 60% bigger and
+  scales with Gizmo size. It is shaded per pixel (a bright upper-left key, a deep terminator, a soft ambient, a thin
+  rim and outline) instead of per triangle. The head is a calm clay head from our own CC0 starter head with its big
+  forms (brow, nose, jaw, chin, ears) pushed out and no eye or lip detail; the skull is made of flat planes. **Planar
+  head** is an extra choice: a head hand-modelled from about three hundred flat planes, for those who read a head by
+  its planes.
+- **Hide / keep by rectangle, lasso or circle** (Ctrl+Shift drag): a face counts as inside when any part of it is
+  under the shape, not only its centre, so a small shape on a big low-poly face no longer does nothing. **Tool >
+  Visibility > Faces: Touching / Centre inside** picks the rule (Touching by default); `hide_rect` and `hide_lasso`
+  take `touching`. Dense meshes barely change. Thanks tysoares on Discord.
+- **Quad Remesh** options are shown once, in Tool > Remesh; Tool > Geometry has a labelled link to it (thanks tysoares
+  on Discord). Guide, help text and all 10 languages updated.
+- Dynamic topology and the topology refresh (<kbd>N</kbd>) spend less time per step on symmetric Parts (the same
+  result).
 
 ### Fixed
 - Export timelapse when ffmpeg isn't installed: instead of an error telling you to set SCULPTFORGE_FFMPEG, a dialog
@@ -92,6 +196,67 @@ All notable changes to SculptForge are listed here. The format follows
   which no longer stops at "multiple packages found"), a **Copy command** button, **Pick ffmpeg** to choose an ffmpeg
   you already have (such as ffmpeg.exe in an unzipped download; SculptForge checks it is ffmpeg and remembers it, also
   for scan to splat videos) and **Check again**, which goes on with the export you chose. No restart needed.
+- **My Panel** in a window of its own did not take a button dragged onto it from the main window: by the time the drag
+  ended the main window had lost track of the pointer. It takes the drop where you let go now.
+- **My Panel**: a right-click on a button or a section title listed **Remove from My Panel** once for every entry in
+  the panel (and removed the first, not the one clicked). One entry, the right one.
+- **My Panel** holding a script's panel: the panel's controls are now scoped by their place in it, so two scripts'
+  panels with same-named buttons, sliders or check boxes (a preset called "0" in both) never share an ID, and the
+  panel no longer drew the whole **Python scripts** list under itself. A test adds two scripts' panels with same-named
+  controls to My Panel.
+- **Pose all Parts**: brush strokes on the Pose Mesh made **Apply Pose** do nothing and **Cancel Pose** threw the
+  whole pose away. Cancel Pose now asks first with **Keep posing** as the default, and both are one undo step: Ctrl+Z
+  brings the Pose Mesh back with its whole history, Ctrl+Shift+Z applies or cancels again. Thanks to _wacom and
+  ABHITAR on Discord.
+- Appending, renaming and deleting a Part (part_append, part_rename, part_delete) are undo steps, so `undo` and `redo`
+  work on them and an MCP `batch` holding them (a Boolean chain: append cutters, boolean_parts, rename) rolls back to
+  the exact scene when a command fails instead of replying "ROLLBACK INCOMPLETE". Fixes #266, thanks @SurrealByDesign.
+  The MCP instructions, the batch description and the scripting guide say which Part commands are still not undo
+  steps.
+- **A Part with a Boolean on showed no mask**: the Boolean preview drew its result without the active Part's mask, so
+  masking such a Part looked like nothing happened (the mask was there and still held strokes back). The result now
+  carries the mask, follows mask edits and a mask stroke on the base, and shows it in every shading mode as on any
+  Part. Reported by tysoares on Discord (thanks tysoares on Discord).
+- **Gizmo Ctrl+drag copy**: Ctrl+drag on a gizmo handle now copies whatever the stroke mode is (before: only Dots;
+  Lasso, Rect, Circle and Polyline masks took the press), and on a Tube Part it copies the Part with its curve points
+  and drags the copy (a click that moves nothing makes no copy). Off the handles Ctrl still masks. Thanks tysoares on
+  Discord.
+- Face Group > By normals (`facegroup_auto_by_normals`) compared each face with the first face of its group, so a
+  smooth sphere or cylinder broke into vertical stripes and stair-stepped patches wherever it had turned the angle
+  away from that face. It now joins two neighbouring faces whenever the fold between them is within the angle (region
+  growing across edges), so smooth curvature never splits and only creases sharper than the angle do; a cube at 45
+  degrees is still 6 groups. Reported by a member on Discord, thanks tysoares on Discord.
+- **Spiky shards after Hide with Dynamic topology**: Dynamic merges triangles as it goes, so the surface holds fewer
+  triangles than the layout the view was built for; Hide (or Show all, Isolate) then sent that layout's last triangles
+  into a buffer sized for the smaller mesh, the graphics driver refused it, and the rest drew as long spiky triangles
+  over the model (the mesh itself was fine; Undo, reopening, or any full redraw cleared it). The buffer now matches
+  the layout. A UI test (dyntopo_hide) now fails on any graphics-driver error after Dynamic strokes and a hide. Part
+  of #244, thanks @cheteron.
+- **Brushes across two overlapping shells** (thanks to wacom on Discord): a Clay Slab (Alt, subtract) stroke, and
+  Clay, Flatten and the other plane brushes, that crossed from one shell of a merged Part into another one overlapping
+  it pinched and left wavy ridges at the seam, and the building ones pulled the hidden inside of the other shell up
+  through the skin. The brush now works on the surface it can see: what lies inside the other shell, facing you but
+  covered, no longer tilts the brush's plane, sets its cut depth, or moves.
+- **Resized side panels snapped back**: a tray dragged between Compact and Full jumped to 240 or 480 px when released,
+  and the left shelf to one of three widths; both now keep the width you let go at, saved with the layout (thanks
+  tysoares on Discord). **Left-handed layout**: the tray's resize handle dragged backwards (left became right); it now
+  follows the panel's side (thanks tysoares on Discord).
+- **Gizmo Move drag**: the gizmo and its pivot now travel with the Part (or the selection, or a Tube's points) during
+  the drag instead of staying behind and jumping on release. Turning and scaling still happen about the pivot, which
+  stays put; a pivot you placed yourself (Alt+drag, Alt+click) is still yours, and undo and redo put the gizmo back
+  and forward as before. Thanks tysoares on Discord.
+- **Smooth** on a very dense model, Dynamic topology off, handles deep narrow grooves better: after a Crease at 70 to
+  90 percent Intensity it leaves far fewer knots and zigzags, and much less stretching (reported by cheteron on
+  GitHub). Some clean, evenly remeshed grooves still need more work.
+- **Tendril** with Dynamic off: a long pull (a few brush widths on a dense Part) folded thousands of triangles over
+  their neighbours where it pinched, and a pull across an earlier one folded more (#204). The pull now refines the
+  stretched trail as it goes, only where it stretched past the Part's own detail; a short pull changes no triangles,
+  and the whole pull is one undo step. Not done yet: a pull that stops abruptly on a dense Part can still leave a
+  handful of tiny folded triangles at its tip; the per-step cost of the refinement is also still being brought down.
+- **Wireframe in perspective**: with the orbit pivot close to the camera and the model far behind it (after a pan or a
+  pivot set on a near surface), the wireframe looked like it leaked (lines of the back of the model showing through,
+  front lines dropping out); the lines now keep their place in front of the surface at any distance. Orthographic
+  views are unchanged. Thanks tysoares on Discord.
 
 ## [0.16.16] - 2026-12-18
 
