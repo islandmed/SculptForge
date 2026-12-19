@@ -15,6 +15,7 @@
 #include <limits>
 #include <set>
 #include <string>
+#include <unordered_map>
 
 namespace sf {
 
@@ -612,6 +613,91 @@ std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh) {
     return unlessAllHidden(std::move(hidden));
 }
 
+namespace {
+
+// One ring of triangles: the triangles of the kind `visible` says (shown / hidden) that share a point with a triangle of
+// the other kind, plus their quad partners. `mirrors`: points whose image under a copy is a point of the other kind
+// count as touching too (found by position, within a tiny tolerance), so an asymmetric shown part grows evenly.
+std::vector<uint8_t> ringTriangles(const Mesh& mesh, bool visible, const std::vector<SymCopy>& mirrors) {
+    std::vector<uint8_t> points = pointsOf(mesh, !visible); // (the other kind's points)
+    bool any = false;
+    for (const SymCopy& m : mirrors) any = any || !m.identity();
+    if (any && mesh.vertexCount() > 0) {
+        // The images of the points under each copy, found by position in a hash of the points (a grid of 1e-4 of the
+        // diagonal). A copy's images form a group, so "the image of a candidate's point is a point of the other kind" is the same
+        // statement as "the image of a point of the other kind is the candidate's point": walk whichever set is smaller (a
+        // few shown points beside millions of hidden ones), so a press costs the size of the shown part.
+        const std::vector<uint8_t> cands = pointsOf(mesh, visible);
+        size_t nPoints = 0, nCands = 0;
+        for (uint8_t f : points) nPoints += f;
+        for (uint8_t f : cands) nCands += f;
+        const bool walkPoints = nPoints <= nCands;
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (const glm::vec3& p : mesh.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+        const float cell = std::max(glm::length(hi - lo) * 1e-4f, 1e-9f);
+        auto key = [&](const glm::vec3& p) {
+            const glm::ivec3 c(glm::floor((p - lo) / cell));
+            return (uint64_t(uint32_t(c.x)) * 73856093ull) ^ (uint64_t(uint32_t(c.y)) * 19349663ull) ^ (uint64_t(uint32_t(c.z)) * 83492791ull);
+        };
+        std::unordered_multimap<uint64_t, uint32_t> grid;
+        grid.reserve(mesh.vertexCount());
+        for (uint32_t v = 0; v < mesh.vertexCount(); ++v) grid.emplace(key(mesh.positions[v]), v);
+        const std::vector<uint8_t>& walk = walkPoints ? points : cands;
+        std::vector<uint8_t> mirrored = points;
+        for (const SymCopy& m : mirrors) {
+            if (m.identity()) continue;
+            for (uint32_t v = 0; v < mesh.vertexCount(); ++v) {
+                if (!walk[v]) continue;
+                const glm::vec3 img = m.point(mesh.positions[v]);
+                // (the image's own cell and its neighbours: a point on a cell border)
+                for (int dz = -1; dz <= 1; ++dz)
+                    for (int dy = -1; dy <= 1; ++dy)
+                        for (int dx = -1; dx <= 1; ++dx) {
+                            auto [first, last] = grid.equal_range(key(img + glm::vec3(dx, dy, dz) * cell));
+                            for (auto it = first; it != last; ++it) {
+                                if (glm::distance(mesh.positions[it->second], img) > cell * 1.5f) continue;
+                                if (walkPoints) mirrored[it->second] = 1; // (a candidate's point whose image is a point)
+                                else if (points[it->second]) mirrored[v] = 1; // (this candidate point's image is a point)
+                            }
+                        }
+            }
+        }
+        points = std::move(mirrored);
+    }
+    std::vector<uint8_t> ring(mesh.triangleCount(), 0);
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
+        if (mesh.triangleHidden(t) == visible) continue;
+        const glm::uvec3& tri = mesh.triangles[t];
+        if (!(points[tri.x] || points[tri.y] || points[tri.z])) continue;
+        ring[t] = 1;
+        const uint32_t u = mesh.quadPartnerAt(t);
+        if (u != Mesh::kNoQuad && mesh.triangleHidden(u) == mesh.triangleHidden(t)) ring[u] = 1;
+    }
+    return ring;
+}
+
+} // namespace
+
+std::vector<uint8_t> hiddenGrownByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors) {
+    if (!mesh.hasHidden()) return {};
+    const std::vector<uint8_t> ring = ringTriangles(mesh, false, mirrors);
+    std::vector<uint8_t> hidden = currentHidden(mesh);
+    bool changed = false;
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t)
+        if (ring[t]) hidden[t] = 0, changed = true;
+    return changed ? hidden : std::vector<uint8_t>{};
+}
+
+std::vector<uint8_t> hiddenShrunkByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors) {
+    if (!mesh.hasHidden()) return {};
+    const std::vector<uint8_t> ring = ringTriangles(mesh, true, mirrors);
+    std::vector<uint8_t> hidden = currentHidden(mesh);
+    bool changed = false;
+    for (uint32_t t = 0; t < mesh.triangleCount(); ++t)
+        if (ring[t]) hidden[t] = 1, changed = true;
+    return changed ? unlessAllHidden(std::move(hidden)) : std::vector<uint8_t>{};
+}
+
 std::vector<uint8_t> hiddenByRect(const Mesh& mesh, const glm::mat4& viewProj, glm::vec2 rectMin, glm::vec2 rectMax,
                                   bool hideInside, const std::vector<SymCopy>& mirrors, bool touching) {
     const glm::vec2 lo = glm::min(rectMin, rectMax), hi = glm::max(rectMin, rectMax);
@@ -930,6 +1016,40 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                                                          : "Nothing is hidden"};
                  commitHidden(doc, hidden, "Shrink Shown by Face Groups");
                  return {true, groupSummary(doc.mesh) + ", " + visibleSummary(doc.mesh)};
+             }});
+
+    // One ring of faces at a time (the Visibility section's Grow / Shrink): the part's outline walks outwards or inwards
+    // over the triangles, whatever the face groups say.
+    std::vector<ParamSpec> ringParams = {symmetryParam};
+    for (const ParamSpec& p : radialSymmetryParams()) ringParams.push_back(p);
+    reg.add({"grow_visible",
+             "Show one more ring of faces around the shown part (the hidden triangles that touch it); repeat to walk "
+             "outwards ring by ring. A quad's halves go together; with symmetry the mirrored shown part grows too. One undo step.",
+             ringParams,
+             [](Document& doc, const Args& a) -> CommandResult {
+                 if (!doc.mesh.hasHidden()) return {false, "Nothing is hidden"};
+                 std::vector<SymCopy> mirrors;
+                 std::string error;
+                 if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
+                 std::vector<uint8_t> hidden = hiddenGrownByRing(doc.mesh, mirrors);
+                 if (hidden.empty()) return {false, "No hidden face touches the shown part"};
+                 commitHidden(doc, hidden, "Grow Shown by One Ring");
+                 return {true, visibleSummary(doc.mesh)};
+             }});
+
+    reg.add({"shrink_visible",
+             "Hide the outermost ring of the shown part (the shown triangles that touch the hidden part); repeat to walk "
+             "inwards ring by ring. Takes back what grow_visible added. Refused when it would hide everything. One undo step.",
+             ringParams,
+             [](Document& doc, const Args& a) -> CommandResult {
+                 if (!doc.mesh.hasHidden()) return {false, "Nothing is hidden"};
+                 std::vector<SymCopy> mirrors;
+                 std::string error;
+                 if (!symmetryCopiesArg(a, doc.mesh, mirrors, error)) return {false, error};
+                 std::vector<uint8_t> hidden = hiddenShrunkByRing(doc.mesh, mirrors);
+                 if (hidden.empty()) return {false, "That would hide everything (the shown part is only one ring wide)"};
+                 commitHidden(doc, hidden, "Shrink Shown by One Ring");
+                 return {true, visibleSummary(doc.mesh)};
              }});
 
     reg.add({"delete_hidden", "Permanently delete the hidden part of the mesh (undoable).", {},

@@ -72,6 +72,14 @@ std::vector<uint8_t> hiddenInverted(const Mesh& mesh);
 // what grow added). Both return an empty vector when nothing would change, and shrink when it would hide everything.
 std::vector<uint8_t> hiddenGrownByGroups(const Mesh& mesh);
 std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh);
+// The same by one ring of faces: grow shows every hidden triangle that shares a point with the shown part, shrink hides
+// every shown triangle that shares a point with the hidden part (the outermost ring of what is shown). A quad's two
+// halves always go together. `mirrors` (Sculptor::copies of the symmetry, identity or not): the mirror images and radial
+// copies of the shown (grow) or hidden (shrink) points count too, so the ring is the same on every side; empty = none.
+// Empty vector when nothing would change, and for shrink when it would hide everything. Linear in the mesh (2M
+// triangles: a few tens of ms), plus a point lookup per point per copy with symmetry.
+std::vector<uint8_t> hiddenGrownByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors = {});
+std::vector<uint8_t> hiddenShrunkByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors = {});
 // Rectangle selection in normalised device coordinates (-1..1, y up) under
 // `viewProj`: triangles the rectangle touches (`touching`, the default: any part of the projected face is inside, so
 // a small rectangle on a big low-poly face still takes it; false: only a face whose centre projects inside) stay

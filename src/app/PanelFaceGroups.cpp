@@ -201,6 +201,9 @@ void App::drawVisibilitySection() {
     ImGui::SameLine(0.0f, 1.0f);
     facesChoice(tr("Centre inside##hidefaces"), "Hide faces centre inside", false);
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    ui::ActionButton(*this, "visibility.grow_ring", ImVec2(half, 0), ui::Look::IconLabel);
+    ImGui::SameLine();
+    ui::ActionButton(*this, "visibility.shrink_ring", ImVec2(half, 0), ui::Look::IconLabel);
     ui::ActionButton(*this, "visibility.grow_groups", ImVec2(half, 0), ui::Look::IconLabel);
     ImGui::SameLine();
     ui::ActionButton(*this, "visibility.shrink_groups", ImVec2(half, 0), ui::Look::IconLabel);
