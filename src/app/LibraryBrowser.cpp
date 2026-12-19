@@ -15,6 +15,7 @@
 #include "core/LitSphere.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "core/GnmHead.h"
 #include "core/StarterMeshes.h"
 #include "core/Mannequins.h"
 #include "render/GL.h"
@@ -393,6 +394,13 @@ std::vector<AssetEntry> LibraryBrowser::entries(App& app) {
                 e.name = m.name;
                 e.path = utf8(fsPath(place_.folder) / (std::string(m.id) + kProjectExtension));
                 out.push_back(std::move(e));
+                if (std::string_view(m.id) == "human-head") { // the Parametric Head next to it (core/GnmHead.h)
+                    AssetEntry h;
+                    h.kind = AssetKind::Project;
+                    h.name = "Parametric Head";
+                    h.path = utf8(fsPath(place_.folder) / (std::string(kGnmHeadStarterId) + kProjectExtension));
+                    out.push_back(std::move(h));
+                }
             }
         } else if (place_.folder == app.library_.mannequins) {
             // The figures in their order (bodies first), their files written on the first visit (the thumbnails).
@@ -525,6 +533,10 @@ void LibraryBrowser::activate(App& app, const AssetEntry& e, bool append) {
             std::string id = std::string("mannequin.") + f->id; // "mannequin.body_neutral" (PanelMannequins.cpp)
             std::replace(id.begin(), id.end(), '-', '_');
             if (const Action* a = app.actions_.find(id); a && a->run) a->run();
+            return;
+        }
+        if (isGnmHeadStarterFile(app.library_.starter, e.path) && !append) { // shaped with sliders first
+            if (const Action* a = app.actions_.find("head.new"); a && a->run) a->run();
             return;
         }
         if (const StarterMesh* m = starterMeshForPath(app.library_.starter, e.path); m && !append) {
@@ -1217,8 +1229,10 @@ void App::initLibraryBrowser() {
         else if (!prefDir_.empty())
             dir = fsPath(prefDir_) / "starter-meshes";
         std::string err;
-        if (!dir.empty() && writeStarterMeshes(utf8(dir), err))
+        if (!dir.empty() && writeStarterMeshes(utf8(dir), err)) {
             library_.starter = utf8(dir);
+            if (!writeGnmHeadStarterFile(library_.starter, err)) SDL_Log("Parametric Head: %s", err.c_str());
+        }
         else if (!dir.empty())
             SDL_Log("Starter meshes: %s", err.c_str());
     }

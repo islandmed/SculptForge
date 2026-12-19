@@ -758,6 +758,7 @@ void App::drawPalette_File() {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m.description);
         }
         ImGui::Separator();
+        menuAction(*this, "head.new"); // shaped with sliders first (PanelParamHead.cpp)
         menuAction(*this, "file.new_starter");
         ImGui::EndMenu();
     }
@@ -1383,6 +1384,10 @@ void App::drawPalette_Tool() {
         Demo::pushScope("Scatter");
         drawScatterContents(); // PanelScatter.cpp
         Demo::popScope();
+    }
+    if (subpalette("tool.param_head", "Parametric Head")) { // (last: added after 0.16.16, the sections above keep their places)
+        tray::Section section;
+        drawParamHeadContents(); // PanelParamHead.cpp
     }
 }
 
