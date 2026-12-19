@@ -10,6 +10,7 @@
 
 #include <algorithm>
 
+#include "app/Theme.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 
@@ -54,7 +55,7 @@ void App::facegroupMouseUp() {
     // Drag: keep the inside of the rectangle or lasso, or with Alt hide it. A shape around nothing (dragged on
     // the background) reverses the visibility instead.
     // The mirror image of the shape counts too with X / Y / Z symmetry on, as with MaskLasso / MaskRect (#51).
-    if (runSelection("hide_rect", "hide_lasso", withSymmetryArgs({{"inside", alt}})) && !lastCommandOk_ && !alt &&
+    if (runSelection("hide_rect", "hide_lasso", withSymmetryArgs({{"inside", alt}, {"touching", hideTouching_}})) && !lastCommandOk_ && !alt &&
         doc_.mesh.hasHidden())
         runCommand("invert_visibility");
 }
@@ -174,6 +175,31 @@ void App::drawFromMaskPreview() {
 void App::drawVisibilitySection() {
     ui::Segmented(*this, {"select.rect", "select.lasso", "select.circle"});
     if (hideShape_ == SelectShape::Circle) drawCircleOptions("select");
+    // Which faces the shape takes: any it touches (a small rectangle on a big flat face still hides it), or only those whose centre is inside.
+    const auto facesTip = [this] {
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", tr("Touching: the rectangle, lasso or circle takes every face it touches, even a corner of one.\n"
+                                       "Centre inside: only faces whose centre is inside it (dense meshes look alike either way)."));
+    };
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Faces"));
+    ImGui::SameLine();
+    const float choiceWidth = (ImGui::GetContentRegionAvail().x - 1.0f) * 0.5f;
+    const auto facesChoice = [&](const char* label, const char* pin, bool touching) {
+        const bool on = hideTouching_ == touching;
+        if (on) { // (the picked one filled like the shape buttons above)
+            ImGui::PushStyleColor(ImGuiCol_Button, theme::accent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, theme::accentHover);
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::textOnAccent);
+        }
+        if (ImGui::Button(label, ImVec2(choiceWidth, 0))) hideTouching_ = touching;
+        if (on) ImGui::PopStyleColor(3);
+        facesTip();
+        ui::PinControl(pin);
+    };
+    facesChoice(tr("Touching##hidefaces"), "Hide faces touching", true);
+    ImGui::SameLine(0.0f, 1.0f);
+    facesChoice(tr("Centre inside##hidefaces"), "Hide faces centre inside", false);
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
     ui::ActionButton(*this, "visibility.grow_groups", ImVec2(half, 0), ui::Look::IconLabel);
     ImGui::SameLine();

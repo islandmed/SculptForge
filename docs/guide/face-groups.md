@@ -103,8 +103,7 @@ picks **Select Rectangle**, **Select Lasso** or **Select Circle**. With **Select
 closes back to where you started; drag around a part as if you were drawing round it with a pen. The drag can
 start on the model or on the background.
 
-Both shapes work in screen space: a triangle counts as inside when its centre falls inside the shape as you see
-it (the two triangles of a quad are judged together by the quad's centre, so the border never cuts a quad along its diagonal), including triangles on the far side of the model. A lasso that crosses itself leaves out the areas it
+All shapes work in screen space. With **Faces: Touching** (the default, under the shape buttons) a face counts as inside when any part of it is under the shape as you see it, so a small rectangle on one big low-poly face still takes that face; with **Centre inside** only a face whose centre is under the shape does (on a dense mesh the two look alike). The two triangles of a quad are judged together, so the border never cuts a quad along its diagonal. Both reach triangles on the far side of the model. A lasso that crosses itself leaves out the areas it
 encloses twice. You can press or release <kbd>Alt</kbd> while dragging; what counts is whether it is held when
 you let go.
 
@@ -169,8 +168,8 @@ Group the model, then click **Split groups** in **Tool > Parts**: each face grou
 | `facegroup_by_connectivity`, `facegroup_uv`, `facegroup_from_mask`, `facegroup_merge_visible`, `facegroup_clear` | |
 | `isolate_facegroup`, `hide_facegroup` | `group` (required): the face group id |
 | `show_all`, `invert_visibility`, `delete_hidden`, `facegroup_grow_visible`, `facegroup_shrink_visible` | |
-| `hide_rect` | `x0 y0 x1 y1` (-1 to 1, y up), `inside`, optional `view_proj` matrix; without a view the rectangle spans the mesh seen from the front |
-| `hide_lasso` | `points` (required): the outline as `"x0 y0 x1 y1 ..."`, at least 3 points in the same -1 to 1 space; `inside`, `view_proj` as for `hide_rect` |
+| `hide_rect` | `x0 y0 x1 y1` (-1 to 1, y up), `inside`, `touching` (default true; false = centre inside only), optional `view_proj` matrix; without a view the rectangle spans the mesh seen from the front |
+| `hide_lasso` | `points` (required): the outline as `"x0 y0 x1 y1 ..."`, at least 3 points in the same -1 to 1 space; `inside`, `touching`, `view_proj` as for `hide_rect` |
 
 When you isolate or hide a group in the viewport, the console (<kbd>`</kbd>) shows the command with the group's
 id, for example `isolate_facegroup group=3`, which you can reuse in scripts.

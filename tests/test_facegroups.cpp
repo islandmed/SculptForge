@@ -11,6 +11,8 @@
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -581,8 +583,8 @@ TEST(visibility_lasso_keeps_quads_whole_invariant) {
             Document d = makeDoc(makeQuadSphere(16));
             CHECK(d.mesh.hasQuads());
             const bool lasso = std::string(tool) == "hide_lasso";
-            Args args = lasso ? Args{{"points", tilted}, {"inside", inside}}
-                              : Args{{"x0", -0.55}, {"y0", -0.4}, {"x1", 0.6}, {"y1", 0.7}, {"inside", inside}};
+            Args args = lasso ? Args{{"points", tilted}, {"inside", inside}, {"touching", false}}
+                              : Args{{"x0", -0.55}, {"y0", -0.4}, {"x1", 0.6}, {"y1", 0.7}, {"inside", inside}, {"touching", false}};
             CHECK(reg.execute(d, tool, args).ok);
             int pairs = 0, split = 0, wrong = 0;
             const AABB b = d.mesh.bounds();
@@ -683,7 +685,7 @@ TEST(visibility_hide_rect) {
     Document d = makeDoc(makeIcosphere(3));
     CommandRegistry reg;
     // Default view: the mesh seen from the front, NDC spanning its bounds. Keep x < 0.
-    CHECK(reg.execute(d, "hide_rect", {{"x0", -1.0}, {"y0", -1.0}, {"x1", 0.0}, {"y1", 1.0}}).ok);
+    CHECK(reg.execute(d, "hide_rect", {{"x0", -1.0}, {"y0", -1.0}, {"x1", 0.0}, {"y1", 1.0}, {"touching", false}}).ok);
     int wrong = 0;
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t)
         if (onSide(centroid(d.mesh, t).x) && d.mesh.triangleHidden(t) != (centroid(d.mesh, t).x > 0.0f)) ++wrong;
@@ -692,7 +694,7 @@ TEST(visibility_hide_rect) {
     CHECK(hiddenCount(d.mesh) == 0);
 
     // Alt (inside): hide the left half instead.
-    CHECK(reg.execute(d, "hide_rect", {{"x0", -1.0}, {"y0", -1.0}, {"x1", 0.0}, {"y1", 1.0}, {"inside", true}}).ok);
+    CHECK(reg.execute(d, "hide_rect", {{"x0", -1.0}, {"y0", -1.0}, {"x1", 0.0}, {"y1", 1.0}, {"inside", true}, {"touching", false}}).ok);
     wrong = 0;
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t)
         if (onSide(centroid(d.mesh, t).x) && d.mesh.triangleHidden(t) != (centroid(d.mesh, t).x <= 0.0f)) ++wrong;
@@ -701,8 +703,8 @@ TEST(visibility_hide_rect) {
 
     // An explicit view-projection (identity: NDC = world) keeping y < 0; rectangles are cumulative.
     const std::string identity = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1";
-    CHECK(reg.execute(d, "hide_rect", {{"x0", -2.0}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 0.0}, {"view_proj", identity}}).ok);
-    CHECK(reg.execute(d, "hide_rect", {{"x0", 0.0}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 2.0}, {"view_proj", identity}}).ok);
+    CHECK(reg.execute(d, "hide_rect", {{"x0", -2.0}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 0.0}, {"view_proj", identity}, {"touching", false}}).ok);
+    CHECK(reg.execute(d, "hide_rect", {{"x0", 0.0}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 2.0}, {"view_proj", identity}, {"touching", false}}).ok);
     wrong = 0;
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
         const glm::vec3 c = centroid(d.mesh, t);
@@ -711,7 +713,7 @@ TEST(visibility_hide_rect) {
     CHECK(wrong == 0);
     CHECK(!reg.execute(d, "hide_rect", {{"view_proj", std::string("1 2 3")}}).ok);
     // A rectangle on empty space would hide everything: refused.
-    CHECK(!reg.execute(d, "hide_rect", {{"x0", 5.0}, {"y0", 5.0}, {"x1", 6.0}, {"y1", 6.0}, {"view_proj", identity}}).ok);
+    CHECK(!reg.execute(d, "hide_rect", {{"x0", 5.0}, {"y0", 5.0}, {"x1", 6.0}, {"y1", 6.0}, {"view_proj", identity}, {"touching", false}}).ok);
 }
 
 TEST(visibility_hide_lasso) {
@@ -719,7 +721,7 @@ TEST(visibility_hide_lasso) {
     CommandRegistry reg;
     // A diamond in the front view: keep the triangles whose centre lies inside |x| + |y| < 0.5 (scaled to the bounds).
     const std::string diamond = "0 -1  1 0  0 1  -1 0";
-    CHECK(reg.execute(d, "hide_lasso", {{"points", diamond}}).ok);
+    CHECK(reg.execute(d, "hide_lasso", {{"points", diamond}, {"touching", false}}).ok);
     const AABB b = d.mesh.bounds();
     auto inDiamond = [&](const glm::vec3& c) {
         const glm::vec2 ndc = (glm::vec2(c) - glm::vec2(b.center())) / (glm::vec2(b.extent()) * 0.5f);
@@ -735,7 +737,7 @@ TEST(visibility_hide_lasso) {
     CHECK(hiddenCount(d.mesh) == 0);
 
     // Alt (inside): hide the diamond instead.
-    CHECK(reg.execute(d, "hide_lasso", {{"points", diamond}, {"inside", true}}).ok);
+    CHECK(reg.execute(d, "hide_lasso", {{"points", diamond}, {"inside", true}, {"touching", false}}).ok);
     wrong = 0;
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
         const float r = inDiamond(centroid(d.mesh, t));
@@ -842,7 +844,7 @@ TEST(visibility_selection_with_symmetry) {
     const std::string identity = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"; // NDC = world
     // Keep a box on the right (x > 0.5) with X symmetry: the matching box on the left stays visible too.
     CHECK(reg.execute(d, "hide_rect", {{"x0", 0.5}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 2.0}, {"view_proj", identity},
-                                       {"symmetry", std::string("x")}}).ok);
+                                       {"symmetry", std::string("x")}, {"touching", false}}).ok);
     int wrong = 0;
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
         const float x = centroid(d.mesh, t).x;
@@ -853,7 +855,7 @@ TEST(visibility_selection_with_symmetry) {
 
     // Alt (inside): hide the box and its mirror image.
     CHECK(reg.execute(d, "hide_rect", {{"x0", 0.5}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 2.0}, {"view_proj", identity},
-                                       {"inside", true}, {"symmetry", std::string("x")}}).ok);
+                                       {"inside", true}, {"symmetry", std::string("x")}, {"touching", false}}).ok);
     wrong = 0;
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
         const float x = centroid(d.mesh, t).x;
@@ -864,7 +866,7 @@ TEST(visibility_selection_with_symmetry) {
 
     // A lasso on the top (y > 0.5) with Y symmetry keeps the bottom cap as well; without symmetry only the top.
     const std::string top = "-2 0.5  2 0.5  2 2  -2 2";
-    CHECK(reg.execute(d, "hide_lasso", {{"points", top}, {"view_proj", identity}, {"symmetry", std::string("y")}}).ok);
+    CHECK(reg.execute(d, "hide_lasso", {{"points", top}, {"view_proj", identity}, {"symmetry", std::string("y")}, {"touching", false}}).ok);
     size_t bottomVisible = 0, middleVisible = 0;
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
         const float y = centroid(d.mesh, t).y;
@@ -878,4 +880,131 @@ TEST(visibility_selection_with_symmetry) {
     for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) bottomVisible += centroid(d.mesh, t).y < -0.55f && !d.mesh.triangleHidden(t);
     CHECK(bottomVisible == 0);
     CHECK(!reg.execute(d, "hide_rect", {{"symmetry", std::string("w")}}).ok);
+}
+
+namespace {
+// Two big triangles tiling the square -10..10 (identity view: NDC = x, y): A below the diagonal, B above it. Their centres
+// are far from the middle, so a small shape there never holds a centre.
+Mesh makeBigSquare() {
+    Mesh m;
+    m.positions = {{-10, -10, 0}, {10, -10, 0}, {10, 10, 0}, {-10, 10, 0}};
+    m.triangles = {{0, 1, 2}, {0, 2, 3}};
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    return m;
+}
+const char* const kIdentityView = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1";
+} // namespace
+
+// Touching (the default): a small rectangle or lasso on one big low-poly face takes it; Centre inside (touching=false) is the
+// old rule, under which it takes nothing (request: #ideas "Hide polygon behavior").
+TEST(visibility_touching_takes_a_big_face) {
+    CommandRegistry reg;
+    const std::string view = kIdentityView;
+    const Args rect = {{"x0", -5.0}, {"y0", -8.0}, {"x1", -4.0}, {"y1", -7.0}, {"view_proj", view}};
+    {
+        Document d = makeDoc(makeBigSquare());
+        CHECK(reg.execute(d, "hide_rect", rect).ok);
+        CHECK(!d.mesh.triangleHidden(0) && d.mesh.triangleHidden(1)); // keeps A, which the rectangle touches
+        CHECK(reg.execute(d, "undo").ok && hiddenCount(d.mesh) == 0);
+        Args inside = rect;
+        inside["inside"] = true;
+        CHECK(reg.execute(d, "hide_rect", inside).ok);
+        CHECK(d.mesh.triangleHidden(0) && !d.mesh.triangleHidden(1)); // Alt: hides A
+        CHECK(reg.execute(d, "undo").ok && hiddenCount(d.mesh) == 0);
+    }
+    {
+        Document d = makeDoc(makeBigSquare());
+        Args centre = rect;
+        centre["touching"] = false;
+        CHECK(!reg.execute(d, "hide_rect", centre).ok); // no centre inside: it would hide everything, refused
+        CHECK(hiddenCount(d.mesh) == 0);
+    }
+    {
+        Document d = makeDoc(makeBigSquare());
+        CHECK(reg.execute(d, "hide_lasso", {{"points", std::string("-5 -8 -4 -8 -4.5 -7")}, {"view_proj", view}}).ok);
+        CHECK(!d.mesh.triangleHidden(0) && d.mesh.triangleHidden(1));
+        CHECK(reg.execute(d, "undo").ok);
+        CHECK(!reg.execute(d, "hide_lasso", {{"points", std::string("-5 -8 -4 -8 -4.5 -7")}, {"view_proj", view}, {"touching", false}}).ok);
+    }
+}
+
+// Invariants of the touching test, on a dense curved mesh: it keeps every face the centre test keeps (a superset), a face
+// kept lies within reach of the shape (some corner within one edge length of it), none the shape clearly touches is hidden,
+// and enlarging the rectangle never hides more.
+TEST(visibility_touching_invariants) {
+    CommandRegistry reg;
+    const std::string view = kIdentityView;
+    const Mesh sphere = makeIcosphere(4);
+    const Args box = {{"x0", -0.31}, {"y0", -0.42}, {"x1", 0.37}, {"y1", 0.29}, {"view_proj", view}};
+    Document touch = makeDoc(sphere), centre = makeDoc(sphere);
+    CHECK(reg.execute(touch, "hide_rect", box).ok);
+    Args c = box;
+    c["touching"] = false;
+    CHECK(reg.execute(centre, "hide_rect", c).ok);
+    size_t lost = 0, extra = 0, far = 0, missed = 0;
+    for (uint32_t t = 0; t < sphere.triangleCount(); ++t) {
+        const bool keptTouch = !touch.mesh.triangleHidden(t), keptCentre = !centre.mesh.triangleHidden(t);
+        if (keptCentre && !keptTouch) ++lost;
+        extra += keptTouch && !keptCentre;
+        float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+        for (uint32_t v : {sphere.triangles[t].x, sphere.triangles[t].y, sphere.triangles[t].z})
+            for (int k = 0; k < 2; ++k) lo[k] = std::min(lo[k], sphere.positions[v][k]), hi[k] = std::max(hi[k], sphere.positions[v][k]);
+        const bool boxesOverlap = hi[0] >= -0.31f && lo[0] <= 0.37f && hi[1] >= -0.42f && lo[1] <= 0.29f;
+        if (keptTouch && !boxesOverlap) ++far;         // kept, yet its bounds miss the rectangle
+        if (!keptTouch && lo[0] > -0.30f && hi[0] < 0.36f && lo[1] > -0.41f && hi[1] < 0.28f) ++missed; // wholly inside, hidden
+    }
+    CHECK(lost == 0 && far == 0 && missed == 0);
+    CHECK(extra > 0);
+    // A bigger rectangle keeps every face a smaller one keeps.
+    Document big = makeDoc(sphere);
+    CHECK(reg.execute(big, "hide_rect", {{"x0", -0.5}, {"y0", -0.6}, {"x1", 0.5}, {"y1", 0.5}, {"view_proj", view}}).ok);
+    size_t shrunk = 0;
+    for (uint32_t t = 0; t < sphere.triangleCount(); ++t) shrunk += !touch.mesh.triangleHidden(t) && big.mesh.triangleHidden(t);
+    CHECK(shrunk == 0);
+}
+
+// Quads stay whole, symmetry's mirror image counts, only visible faces are judged, one undo step.
+TEST(visibility_touching_quads_symmetry_undo) {
+    CommandRegistry reg;
+    const std::string view = kIdentityView;
+    Document d = makeDoc(makeQuadSphere(16));
+    CHECK(d.mesh.hasQuads());
+    CHECK(reg.execute(d, "hide_rect", {{"x0", 0.3}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 2.0}, {"view_proj", view}, {"symmetry", std::string("x")}}).ok);
+    size_t split = 0, leftKept = 0, rightKept = 0;
+    for (uint32_t t = 0; t < d.mesh.triangleCount(); ++t) {
+        const uint32_t u = d.mesh.quadPartners[t];
+        if (u != Mesh::kNoQuad && u > t) split += d.mesh.triangleHidden(t) != d.mesh.triangleHidden(u);
+        if (!d.mesh.triangleHidden(t)) (centroid(d.mesh, t).x < 0.0f ? leftKept : rightKept)++;
+    }
+    CHECK(split == 0 && leftKept > 0 && rightKept > 0); // the mirror image of the box on the left stays
+    CHECK(reg.execute(d, "undo").ok && hiddenCount(d.mesh) == 0); // one undo step brings it all back
+    // Hidden faces stay hidden and are not judged: hide the left half, then keep a box on the right.
+    CHECK(reg.execute(d, "hide_rect", {{"x0", 0.0}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 2.0}, {"view_proj", view}}).ok);
+    const size_t left = hiddenCount(d.mesh);
+    CHECK(reg.execute(d, "hide_rect", {{"x0", 0.0}, {"y0", -2.0}, {"x1", 2.0}, {"y1", 0.1}, {"view_proj", view}}).ok);
+    CHECK(hiddenCount(d.mesh) > left);
+}
+
+// A face reaching behind a perspective camera is cut at the near side: its visible part counts (it fills the screen below the
+// base edge here), the part behind the camera does not wrap around to the other side.
+TEST(visibility_touching_near_plane) {
+    CommandRegistry reg;
+    Mesh m;
+    m.positions = {{-1, -1, 0}, {1, -1, 0}, {0, 1, 20}, {30, -1, 0}, {32, -1, 0}, {31, 1, 0}};
+    m.triangles = {{0, 1, 2}, {3, 4, 5}}; // the first has its apex 15 units behind a camera at z = 5
+    m.rebuildTopology();
+    m.recomputeAllNormals();
+    const glm::mat4 vp = glm::perspective(glm::radians(60.0f), 1.0f, 0.1f, 100.0f) *
+                         glm::lookAt(glm::vec3(0, 0, 5), glm::vec3(0, 0, 0), glm::vec3(0, 1, 0));
+    std::string view;
+    for (int i = 0; i < 16; ++i) view += std::to_string(vp[i / 4][i % 4]) + " ";
+    Document d = makeDoc(m);
+    CHECK(reg.execute(d, "hide_rect", {{"x0", -0.1}, {"y0", -0.9}, {"x1", 0.1}, {"y1", -0.8}, {"view_proj", view}}).ok);
+    CHECK(!d.mesh.triangleHidden(0) && d.mesh.triangleHidden(1));
+    CHECK(reg.execute(d, "undo").ok);
+    // Above the base edge nothing of the first triangle shows: it is not kept.
+    CHECK(!reg.execute(d, "hide_rect", {{"x0", -0.1}, {"y0", 0.8}, {"x1", 0.1}, {"y1", 0.9}, {"view_proj", view}}).ok);
+    // The centre rule judges the centre behind the camera as outside.
+    CHECK(!reg.execute(d, "hide_rect", {{"x0", -0.1}, {"y0", -0.9}, {"x1", 0.1}, {"y1", -0.8}, {"view_proj", view}, {"touching", false}}).ok);
 }

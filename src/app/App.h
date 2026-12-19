@@ -1320,6 +1320,7 @@ private:
     // where Alt is free, or the option); Shift changed since the press (pressed for Mask, let go for Select and Cut,
     // which hold it already) or the option keeps it round. The ellipse always runs from the press to the cursor.
     bool circleFromCorner_ = false, circleRound_ = false; // the options (Tool > Masking, Visibility, Cut)
+    bool hideTouching_ = true; // Tool > Visibility: a face the shape touches hides/stays (false: only a face whose centre is inside)
     bool selectCorner_ = false, selectShiftAtPress_ = false; // latched when the drag starts
     DragEllipse selectEllipse() const;                       // window pixels
     void drawCircleOptions(const char* scope); // scope: the panel, so two open panels keep their own checkboxes
