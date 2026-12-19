@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Undo.h"
 
+#include "core/Document.h"
 #include "core/MemoryGuard.h"
-
 #include "core/MeshTransform.h"
 #include "core/MicroHistory.h"
 #include "core/SelectionSets.h"
@@ -14,6 +14,18 @@
 
 namespace sf {
 
+namespace {
+
+// What a whole mesh held by a step costs (the vertex and triangle arrays and their attributes).
+size_t meshBytes(const Mesh& m) {
+    return m.vertexCount() * ((2 + (m.base.empty() ? 0 : 1 + m.layers.size())) * sizeof(glm::vec3) + 8 * sizeof(uint32_t)) +
+           m.triangleCount() * (sizeof(glm::uvec3) + sizeof(glm::vec3) + 4 * sizeof(uint32_t)) + m.mask.size() * sizeof(float) +
+           m.colors.size() * sizeof(glm::vec3) + m.facegroups.size() * sizeof(uint32_t) + m.hidden.size() +
+           m.uvs.size() * sizeof(glm::vec2) + m.quadPartners.size() * sizeof(uint32_t) + m.creases.size() * sizeof(float);
+}
+
+} // namespace
+
 size_t UndoRecord::approxBytes() const {
     size_t bytes = positions.bytes() + mask.bytes() + colors.bytes() + paintAlpha.bytes() + hidden.bytes() +
                    facegroups.bytes() + (paint ? paint->bytes() : 0) +
@@ -22,13 +34,10 @@ size_t UndoRecord::approxBytes() const {
                    (micro ? micro->bytes() : 0) + (ink ? ink->bytes() : 0) + uvs.bytes() + (sets ? sets->bytes() : 0) + (uv ? uv->bytes() : 0) +
                    creases.bytes() + (transformOp ? transformOp->bytes() : 0);
     for (const auto& l : layerOffsets) bytes += l.bytes();
-    if (mesh)
-        bytes += mesh->vertexCount() * ((2 + (mesh->base.empty() ? 0 : 1 + mesh->layers.size())) * sizeof(glm::vec3) +
-                                        8 * sizeof(uint32_t)) +
-                 mesh->triangleCount() * (sizeof(glm::uvec3) + sizeof(glm::vec3) + 4 * sizeof(uint32_t)) +
-                 mesh->mask.size() * sizeof(float) + mesh->colors.size() * sizeof(glm::vec3) +
-                 mesh->facegroups.size() * sizeof(uint32_t) + mesh->hidden.size() + mesh->uvs.size() * sizeof(glm::vec2) +
-                 mesh->quadPartners.size() * sizeof(uint32_t) + mesh->creases.size() * sizeof(float);
+    if (mesh) bytes += meshBytes(*mesh);
+    // A deleted Part (Document::removePartUndoable) stays in its step: counted, so the budget lets it go in time.
+    if (part && part->stashed && part->stashed->data.use_count() == 1)
+        bytes += meshBytes(part->stashed->data->mesh) + part->stashed->data->undo.undoBytes();
     if (meshBvh) bytes += meshBvh->memoryBytes();
     if (mesh) {
         bytes += mesh->paintBase.size() * sizeof(glm::vec3);
@@ -156,6 +165,8 @@ std::atomic<uint64_t> gSeq{0}, gBatch{0}, gClearEpoch{0};
 uint64_t nextUndoSeq() { return ++gSeq; }
 uint64_t undoClearEpoch() { return gClearEpoch.load(); }
 UndoBatchScope::UndoBatchScope() : id_(nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
+UndoBatchScope::UndoBatchScope(bool join)
+    : id_(join && gBatch.load() ? gBatch.load() : nextUndoSeq()), previous_(gBatch.exchange(id_)) {}
 UndoBatchScope::~UndoBatchScope() { gBatch = previous_; }
 
 void UndoStack::push(UndoRecord record) {

@@ -249,6 +249,8 @@ uint64_t nextUndoSeq();
 class UndoBatchScope {
 public:
     UndoBatchScope();
+    // `join`: inside a batch already open, its steps keep that batch's id (one undo step with the rest of it).
+    explicit UndoBatchScope(bool join);
     ~UndoBatchScope();
     UndoBatchScope(const UndoBatchScope&) = delete;
     UndoBatchScope& operator=(const UndoBatchScope&) = delete;
