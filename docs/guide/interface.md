@@ -263,8 +263,9 @@ right tray is open by default and holds the **Tool** palette; the left tray star
   the Classic layout, its name in the accent colour). Clicking the name
   scrolls the tray to the palette and flashes its header.
 - **Open or close a tray**: click its divider, the thin strip with a grip between the tray and the shelves.
-  **Drag** the divider (five dots) to make the tray wider or narrower: dashed lines show where it lets go, Compact (240 pixels)
-  or Full (480 pixels), and a tray dragged narrower than Compact folds away. On a phone or a tablet held upright the tray is a
+  **Drag** the divider (five dots) to make the tray wider or narrower: it keeps the width you let go at (between Compact, 240 pixels, and Full, 480 pixels),
+  also after a restart, and a tray dragged narrower than Compact folds away. The divider follows the tray's side, in the
+  left-handed layout too. On a phone or a tablet held upright the tray is a
   sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The tray's
   line on the edge of the model (the lower half, see Edges below) does the same as its divider.
 
@@ -907,8 +908,8 @@ The choice saves itself for the next session, and each project keeps the backgro
 - <kbd>Shift</kbd>+<kbd>Tab</kbd> (or **View > Hide all panels**) hides every shelf, tray and edge grabber at once and leaves the menu bar; a note says how to come back the first time. The same key, <kbd>Tab</kbd> or **View > Show all panels** brings them back exactly as they were, each shelf with its own folded state. It is never kept for the next start. Desktop only.
 - <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
 - **Edges**: every shelf, tray and the Library has a thin line on its edge toward the model, open or folded.
-  Click (or tap) the line to open or close that panel; drag it to resize the panel, and it settles on its nearest size when you
-  let go (dragged small enough, it folds). A shelf and the tray on the same side share that edge, split by a small gap: the
+  Click (or tap) the line to open or close that panel; drag it to resize the panel: a tray or the left shelf keeps the width you let go at, the bottom shelf and the Library settle
+  on their nearest size (dragged small enough, any of them folds). A shelf and the tray on the same side share that edge, split by a small gap: the
   upper half is the shelf, the lower half the tray; a panel alone on its edge has all of it. On the top edge the left half is the top shelf and the right
   half the Library (mirrored when left-handed). The line widens under the pointer; on a touch screen it is always drawn a
   little wider and takes a finger anywhere near it, but a swipe in from the very edge of the screen stays the system's (Back,
