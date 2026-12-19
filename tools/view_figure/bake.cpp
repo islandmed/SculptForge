@@ -67,7 +67,21 @@ Mesh objFile(const char* path) {
             if (sscanf(line + 2, "%f %f %f", &p.x, &p.y, &p.z) == 3) m.positions.push_back(p);
         } else if (line[0] == 'f' && line[1] == ' ') {
             std::vector<uint32_t> idx;
-            for (char* tok = strtok(line + 2, " \t\r\n"); tok; tok = strtok(nullptr, " \t\r\n")) idx.push_back(uint32_t(atoi(tok)) - 1);
+            for (char* tok = strtok(line + 2, " \t\r\n"); tok; tok = strtok(nullptr, " \t\r\n")) {
+                // "7", "7/1" and "7/1/2" are the same vertex (the leading number); a negative number counts from the end
+                const long v = strtol(tok, nullptr, 10);
+                const long n = long(m.positions.size());
+                const long i = v > 0 ? v - 1 : (v < 0 ? n + v : -1);
+                if (i < 0 || i >= n) {
+                    fprintf(stderr, "%s: face index %ld is outside the %ld vertices read so far\n", path, v, n);
+                    exit(1);
+                }
+                idx.push_back(uint32_t(i));
+            }
+            if (idx.size() < 3) {
+                fprintf(stderr, "%s: a face with fewer than three vertices\n", path);
+                exit(1);
+            }
             for (size_t i = 2; i < idx.size(); ++i) m.triangles.push_back(glm::uvec3(idx[0], idx[i - 1], idx[i]));
         }
     }

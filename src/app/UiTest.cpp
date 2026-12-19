@@ -2688,6 +2688,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "view_figure_drawn") return app_.viewFigureOn() ? 1.0 : 0.0; // (on, and not a phone-sized window)
     // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is
     // from the centre (core/ViewFigure.h: at most kViewFigureTriangles, within kViewFigureRadius).
+    if (name == "view_figure_refined") return app_.viewFigureRefined_ ? 1.0 : 0.0; // the full-quality picture (not the quick one drawn while turning)
     if (name == "view_figure_kind") return double(app_.uiPrefs_.viewFigureKind);
     if (name == "view_figure_triangles") return double(app_.viewFigureMesh().triangleCount());
     if (name == "view_figure_reach") {

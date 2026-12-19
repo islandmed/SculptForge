@@ -65,6 +65,7 @@ key escape
 key numpad6
 key numpad6
 key numpad6
+wait_real 0.4                                 # (at rest the figure is drawn in full quality)
 shot skull
 view_figure_click
 expect_value camera_yaw > 89.9
@@ -84,6 +85,8 @@ key escape
 shot anvil
 key numpad6
 key numpad6
+wait_real 0.4
+expect_value view_figure_refined == 1        # at rest the figure is drawn again in full quality (a quick one while it turned)
 shot anvil_turned
 click "Draw##palette.draw"
 click "Head##view.figure_head"
