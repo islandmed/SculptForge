@@ -51,6 +51,13 @@ std::string lastError(const char* what) {
     return std::string(what) + " (Windows error " + std::to_string(GetLastError()) + ")";
 }
 
+// Brings the window to the front: a background process is refused SetForegroundWindow, a pressed Alt key (the usual way round it) lets it through.
+void focusWindow(HWND h) {
+    keybd_event(VK_MENU, 0, 0, 0);
+    SetForegroundWindow(h);
+    keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
+}
+
 void sleepMs(int ms) { Sleep(DWORD(std::max(ms, 0))); }
 
 struct Pt {
@@ -292,7 +299,7 @@ void focusLoss(Ctx& c) {
     c.pen.up(c.at(0.5, 0.5)); // (the lift goes to whatever is under the pen now)
     c.pen.leave(c.at(0.5, 0.5));
     ShowWindow(c.win.hwnd, SW_RESTORE);
-    SetForegroundWindow(c.win.hwnd);
+    focusWindow(c.win.hwnd);
     for (int i = 0; i < 100 && IsIconic(c.win.hwnd); ++i) sleepMs(20);
     sleepMs(300);
     c.need(c.win.refresh(), "window back");
@@ -422,9 +429,9 @@ BOOL CALLBACK findWindow(HWND h, LPARAM lp) {
     Find* f = reinterpret_cast<Find*>(lp);
     DWORD pid = 0;
     GetWindowThreadProcessId(h, &pid);
-    char title[64] = {};
+    char title[256] = {}; // ("Name — SculptForge 0.16.17": the document first)
     GetWindowTextA(h, title, sizeof title);
-    if (pid == f->pid && IsWindowVisible(h) && std::strcmp(title, "SculptForge") == 0) {
+    if (pid == f->pid && IsWindowVisible(h) && std::strstr(title, "SculptForge") != nullptr) {
         f->found = h;
         return FALSE;
     }
@@ -532,7 +539,7 @@ int main(int argc, char** argv) {
         return finish(2);
     }
     std::printf("sf_winpen: window at %ld,%ld, %dx%d px on screen\n", c.win.client.left, c.win.client.top, c.win.width(), c.win.height());
-    SetForegroundWindow(c.win.hwnd);
+    focusWindow(c.win.hwnd);
     sleepMs(200);
 
     scenario->run(c);
