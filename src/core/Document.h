@@ -88,6 +88,17 @@ struct Part {
     // Where the mesh is in the scene: world = transform * mesh position. Identity unless the Part is a linked copy
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
     glm::mat4 transform{1.0f};
+    // Mirror copy (Document::mirrorCopy): this linked copy stands as the mirror image of Part `mirrorOf` (its id; 0 = not a
+    // mirror copy) across a world plane: transform = mirror * (that Part's transform), kept in step both ways (moving either
+    // moves the other mirrored; Document::syncMirrors). The reflection has determinant -1: the only Parts whose transform is
+    // not a similarity. Kept out of line (hundreds of linked copies cost about one mesh: a Part stays small).
+    uint32_t mirrorOf = 0;
+    struct MirrorData {
+        glm::mat4 plane{1.0f};                                    // the reflection (world)
+        glm::mat4 sourceSeen{1.0f}, selfSeen{1.0f};              // both transforms as the last sync left them (who moved leads)
+    };
+    std::unique_ptr<MirrorData> mirrorData; // set while mirrorOf is
+    const glm::mat4& mirrorPlane() const { static const glm::mat4 none(1.0f); return mirrorData ? mirrorData->plane : none; }
     // Array (core/PartArray.h): copies of this Part placed by a rule, drawn from its mesh until Apply. Not shared by
     // its linked copies; saved in projects (optional key).
     ArraySpec array;
@@ -100,6 +111,8 @@ struct Part {
     Part(const Part&) = delete; // (a copy would share the data: a link; Document::linkedDuplicate makes those)
     Part& operator=(const Part&) = delete;
     bool moved() const { return transform != glm::mat4(1.0f); }
+    // Drawn as a mirror image (a mirror copy, or Make Unique'd from one): its transform reflects, so its winding turns.
+    bool reflected() const { return glm::determinant(glm::mat3(transform)) < 0.0f; }
 };
 
 // A folder in the Parts list (#96): a name the list groups its Parts under, so they hide, show and move
@@ -261,9 +274,24 @@ struct Document {
     // Adds a Part sharing Part `i`'s mesh and history, after it, offset by `offset` (world units), and makes it
     // active; one undoable step in the shared history. Returns its index.
     int linkedDuplicate(int i, const glm::vec3& offset);
+    // What a new copy of Part `from` shares with it, set on Part `to`: visibility, shading, glass, Boolean, AI tag.
+    void copyPartLook(int to, int from);
     // Gives Part `i` its own copy of the mesh (a fresh history), breaking its link; it keeps its transform.
     // False when it isn't linked.
-    bool makeUnique(int i);
+    // With `instead` (Apply, below) the mesh it gets is that one.
+    bool makeUnique(int i, Mesh* instead = nullptr);
+    // Mirror copy: a linked copy of Part `i` standing as its mirror image across the plane normal to `axis` (0 X, 1 Y, 2 Z)
+    // through `plane` (world units; the origin, or the Part's centre). It follows the Part as they move and as either is sculpted;
+    // one undoable step. Made active; returns its index.
+    int mirrorCopy(int i, int axis, const glm::vec3& plane);
+    // Apply: the mirror copy `i` becomes real geometry, its own mesh (the mirrored mesh, with the Part's transform folded in) and a
+    // fresh history, no longer following. False when it isn't a mirror copy.
+    bool applyMirror(int i);
+    // The Part `i` mirrors, or that mirrors Part `i` (the other end of a mirror pair), -1 for none.
+    int mirrorPartner(int i) const;
+    // Puts mirror copies back in step with the Parts they mirror (after a move, an undo, a load) and lets go of those whose Part
+    // is gone or no longer shares their mesh. Cheap: a loop over the Parts, nothing when there is no mirror copy.
+    void syncMirrors();
     // Sets Part `i`'s transform as an undoable step in its history (`label`).
     void setPartTransform(int i, const glm::mat4& transform, const std::string& label);
     // Sets Part `i`'s array (core/PartArray.h) as an undoable step in its history; nothing when it's the same.

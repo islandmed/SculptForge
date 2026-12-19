@@ -7,6 +7,7 @@
 #include "core/BrushLibrary.h"
 #include "core/Commands.h"
 #include "core/Dyntopo.h"
+#include "core/ExtractMirror.h"
 #include "core/Masking.h"
 #include "core/Multires.h"
 #include "core/PathStroke.h"
@@ -123,6 +124,10 @@ Mesh mergeMeshes(const std::vector<const Mesh*>& meshes) {
 }
 
 Mesh placedMesh(const Mesh& mesh, const glm::mat4& transform) {
+    // A mirror copy's transform reflects: flip the mesh across its own X first (the winding turns with it, so it stays
+    // outward-facing), and what is left of the transform is a proper similarity.
+    if (glm::determinant(glm::mat3(transform)) < 0.0f)
+        return placedMesh(mirrorFlip(mesh, 0, 0.0f), transform * glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f)));
     Mesh out = mesh;
     if (transform == glm::mat4(1.0f)) return out;
     const glm::mat3 linear(transform);
@@ -304,7 +309,7 @@ std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instance
         MeshObjectRef o{name, &doc.partMesh(i)};
         o.ai = p.ai; // (exporters with a place for it keep the AI provenance tag)
         o.glass = p.glass;
-        if (instances) {
+        if (instances && !p.reflected()) { // (a mirror copy is written as the geometry it shows: instances can't flip the winding everywhere)
             o.transform = p.transform;
             const auto first = std::find(data.begin(), data.end(), p.data.get());
             if (first != data.end()) o.instanceOf = int(first - data.begin());
@@ -944,6 +949,10 @@ void registerPartCommands(CommandRegistry& reg) {
                      out += "\n" + std::to_string(i) + ". " + s.name + " (" + countText(doc.partMesh(i).triangleCount());
                      if (subdivLevelCount(doc.partMesh(i))) out += ", " + subdivLevelText(doc.partMesh(i));
                      if (const int links = doc.linkCount(i); links > 1) out += ", linked x" + std::to_string(links);
+                     if (doc.parts[size_t(i)].mirrorOf) {
+                         const int m = doc.partIndex(doc.parts[size_t(i)].mirrorOf);
+                         if (m >= 0) out += ", mirror of " + doc.parts[size_t(m)].name;
+                     }
                      if (i == doc.activePart) out += ", active";
                      if (!s.visible) out += ", hidden";
                      if (s.boolean != PartBoolean::None) out += std::string(", Boolean ") + partBooleanName(s.boolean);
@@ -1237,6 +1246,41 @@ void registerPartCommands(CommandRegistry& reg) {
                  const int added = doc.linkedDuplicate(i, offset);
                  return {true, "Linked duplicate " + doc.parts[size_t(added)].name + " (" +
                                    std::to_string(doc.linkCount(added)) + " linked Parts share the mesh)"};
+             }});
+
+    reg.add({"part_mirror_copy",
+             "Mirror Copy: a linked copy of the Part standing as its mirror image across a plane (X, Y or Z, through the "
+             "world's centre or the Part's own). It follows live: sculpt or paint either and both change, move either "
+             "and the other moves mirrored. Undoable; Apply (`part_mirror_apply`) makes it real geometry.",
+             {indexParam, nameParam,
+              {"axis", T::String, "The plane's normal: x, y or z. Default: x.", false},
+              {"about", T::String, "`world` (the plane goes through the world's centre) or `part` (through the Part's centre). "
+                                   "Default: world.", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 if (doc.partMesh(i).triangleCount() == 0) return {false, doc.parts[size_t(i)].name + " is empty"};
+                 const std::string axisName = argString(a, "axis", "x");
+                 const std::string about = argString(a, "about", "world");
+                 if (axisName != "x" && axisName != "y" && axisName != "z") return {false, "Bad axis '" + axisName + "' (x, y or z)"};
+                 if (about != "world" && about != "part") return {false, "Bad about '" + about + "' (world or part)"};
+                 const int axis = axisName[0] - 'x';
+                 glm::vec3 plane(0.0f);
+                 if (about == "part") plane = doc.partBounds(i).center();
+                 const int added = doc.mirrorCopy(i, axis, plane);
+                 return {true, "Mirror copy " + doc.parts[size_t(added)].name + " across " + (about == "part" ? "the Part's " : "the world's ") +
+                                   char('X' + axis) + " plane"};
+             }});
+
+    reg.add({"part_mirror_apply",
+             "Apply a Mirror Copy: it becomes real geometry, its own mesh with the mirror folded in, and no longer follows "
+             "the Part. Not undoable (its edit history starts fresh), like Make Unique.",
+             {indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 if (!doc.applyMirror(i)) return {false, doc.parts[size_t(i)].name + " isn't a Mirror Copy"};
+                 return {true, doc.parts[size_t(i)].name + " is real geometry now"};
              }});
 
     reg.add({"part_make_unique",

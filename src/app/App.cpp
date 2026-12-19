@@ -4266,7 +4266,7 @@ void App::runCommand(const std::string& name, const Args& args) {
                  (name == "splat_transform" && args.contains("fit"))))
         frameView(sceneBounds()), recoveryName_.clear(); // (another scene: the recovery copy's name goes with the old one)
     // A new Part lands beside the model: bring it into view only if it isn't already.
-    if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked") &&
+    if (r.ok && (name == "part_append" || name == "part_duplicate" || name == "part_duplicate_linked" || name == "part_mirror_copy") &&
         !onScreen(doc_.partBounds(doc_.activePart)))
         frameView(sceneBounds());
     afterCommand(name, args, r);
@@ -4544,6 +4544,7 @@ void App::syncScene() {
     updatePanelPreview();
     Mesh* panelPatch = tubeCarve || noisePreview ? nullptr : panel_.panel.get(); // (Make panel's preview: PanelExtract.cpp)
     updateCurveHidden(); // (Hide curve after apply: which curves' strokes are still on the surface)
+    doc_.syncMirrors(); // (a Gizmo drag moves one end of a mirror pair a frame at a time: the other follows)
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     const std::vector<int> cutters = hiddenCutters(); // (BooleanPreview.cpp)

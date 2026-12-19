@@ -1109,6 +1109,8 @@ struct LoadedPart {
     int folder = -1; // index into the manifest's part_folders (#96)
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
+    int mirrorOf = -1;          // a Mirror Copy of this Part (any Part, by manifest index; optional key mirror)
+    glm::mat4 mirror{1.0f};     // Part::mirror
     glm::mat4 transform{1.0f};  // Part::transform
     ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
@@ -1224,6 +1226,14 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (link >= 0) {
             st.set("link", link);
             version.need(8);
+            if (s.mirrorOf) { // a Mirror Copy: the Part it mirrors (saved, else it is just a moved copy) and the plane
+                if (const int src = doc.partIndex(s.mirrorOf); src >= 0 && newIndex[size_t(src)] >= 0) {
+                    Json mj = Json::object();
+                    mj.set("of", newIndex[size_t(src)]);
+                    mj.set("matrix", matrixJson(s.mirrorPlane()));
+                    st.set("mirror", std::move(mj)); // (optional: older versions load a plain linked copy where it stands)
+                }
+            }
             parts.push(std::move(st));
             continue;
         }
@@ -1517,6 +1527,13 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                     return false;
                 }
                 s.link = int(l);
+                if (const Json& mj = sj["mirror"]; mj.isObject() && mj["of"].isNumber() && mj["matrix"].isArray()) {
+                    const double of = mj["of"].asNumber(-1);
+                    if (of >= 0 && of < double(kMaxProjectParts) && of != double(parts.size() - 1)) { // (checked against the Part count after the loop)
+                        s.mirrorOf = int(of);
+                        s.mirror = matrixFromJson(mj["matrix"]);
+                    }
+                }
                 continue;
             }
             if (!readMesh(r, sj["mesh"], sj["layers"], s.mesh, error, false, false)) return false;
@@ -1695,6 +1712,18 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.data->qremeshGuides = std::move(parts[i].qremeshGuides);
         if (parts[i].primitive) setPrimitiveSpec(*s.data, *parts[i].primitive, s.data->undo.revision());
     }
+    // Mirror Copies: each names the Part it mirrors by list position (a Part that isn't there makes it a moved linked copy).
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (parts[i].mirrorOf >= 0 && size_t(parts[i].mirrorOf) < doc.parts.size() && size_t(parts[i].mirrorOf) != i) {
+            Part& c = doc.parts[i];
+            const Part& src = doc.parts[size_t(parts[i].mirrorOf)];
+            c.mirrorOf = src.id;
+            c.mirrorData = std::make_unique<Part::MirrorData>();
+            c.mirrorData->plane = parts[i].mirror;
+            c.mirrorData->sourceSeen = src.transform;
+            c.mirrorData->selfSeen = c.transform;
+        }
+    doc.syncMirrors(); // (lets go of one whose Part doesn't share its mesh)
     // Folders (#96): a Part pointing at a folder that isn't there is simply outside any folder.
     if (const Json& folders = manifest["part_folders"]; folders.isArray() && folders.size() <= kMaxProjectParts) {
         std::vector<uint32_t> ids;

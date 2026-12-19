@@ -1,0 +1,27 @@
+# Mirror Copy: Tool > Parts > Mirror copy X / Y / Z makes a linked copy standing as the Part's mirror image; moving the
+# Part moves the copy mirrored; Apply makes it real geometry.
+run new_sphere subdivisions=4 ; part_rename to=Ear ; transform translate=1.5,0.3,0
+key f
+expect "Parts/X##mirror_copy_X"
+click "Parts/X##mirror_copy_X"
+expect_status Mirror copy Ear mirror
+expect_value parts == 2
+expect_value active_part == 1
+expect_value linked_parts == 2
+key f
+wait 0.5
+shot mirror-copy
+
+# The Part moves (a command here): the mirror goes the other way.
+click "Parts/Ear"
+run transform translate=0,0.8,0.5
+key f
+wait 0.5
+shot mirror-follows
+click "Parts/Ear mirror"
+expect "Parts/Apply##mirror_apply"
+click "Parts/Apply##mirror_apply"
+expect_status is real geometry now
+expect_value linked_parts == 1
+wait 0.3
+shot mirror-applied
