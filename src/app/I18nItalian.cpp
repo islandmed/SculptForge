@@ -5730,6 +5730,16 @@ constexpr Entry kItalian[] = {
      "Quanta opacità del gizmo resta mentre trascini una maniglia (la lettura resta nitida)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Dimensione delle maniglie, spessore delle linee, opacità e attenuazione tornano come erano."},
+    {"Show brush size in mm",
+     "Mostra la dimensione del pennello in mm"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Raggio del pennello in pixel dello schermo (da 0,5 a 800). [ e ] lo cambiano del 10%, Maiusc+[ e Maiusc+] di 1 px; Ctrl+Maiusc+trascinamento destro lo regola con precisione. Clic destro: Mostra la dimensione del pennello in mm."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Raggio del pennello in pixel dello schermo (da 0,5 a 800). [ e ] lo cambiano del 10%, Maiusc+[ e Maiusc+] di 1 px, Ctrl+Maiusc+trascinamento destro lo regola con precisione; Ctrl+clic per digitarlo. Clic destro: Mostra la dimensione del pennello in mm."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "I cursori Dimensione e l'indicatore del pennello aggiungono il raggio del pennello sul modello accanto ai pixel (\"Dimensione 60 px, 12 mm\", nell'unità indicata sopra). Disattivato: solo i pixel. Con Dimensione nel mondo attiva si vede sempre la misura reale, perché la dimensione è mantenuta in essa. Anche nel menu del clic destro di un cursore Dimensione."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Raggio del pennello in pixel dello schermo (da 0,5 a 800). Clic destro: Mostra la dimensione del pennello in mm."},
 };
 
 } // namespace

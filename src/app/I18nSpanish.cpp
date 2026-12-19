@@ -8550,6 +8550,16 @@ constexpr Entry kSpanish[] = {
      "Cuánta opacidad del gizmo queda mientras arrastras un tirador (la lectura sigue nítida)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Tamaño de los tiradores, grosor de línea, opacidad y atenuación vuelven a como venían."},
+    {"Show brush size in mm",
+     "Mostrar el tamaño del pincel en mm"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Radio del pincel en píxeles de pantalla (0,5 a 800). [ y ] lo cambian un 10%, Mayús+[ y Mayús+] 1 px; Ctrl+Mayús+arrastrar con el derecho lo ajusta fino. Clic derecho: Mostrar el tamaño del pincel en mm."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Radio del pincel en píxeles de pantalla (0,5 a 800). [ y ] lo cambian un 10%, Mayús+[ y Mayús+] 1 px, Ctrl+Mayús+arrastrar con el derecho lo ajusta fino; Ctrl+clic para escribirlo. Clic derecho: Mostrar el tamaño del pincel en mm."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "Los deslizadores de tamaño y la lectura del pincel añaden el radio del pincel sobre el modelo junto a los píxeles (\"Tamaño de dibujo 60 px, 12 mm\", en la unidad de arriba). Desactivado: solo los píxeles. Con Tamaño en el mundo activado siempre se muestra el tamaño real, porque el tamaño se mantiene en él. También en el menú del clic derecho de un deslizador de tamaño."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Radio del pincel en píxeles de pantalla (0,5 a 800). Clic derecho: Mostrar el tamaño del pincel en mm."},
 };
 
 } // namespace

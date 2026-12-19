@@ -519,8 +519,8 @@ void App::drawPalette_Draw() {
     const tray::Style style; // quiet check marks
     ImGui::SetNextItemWidth(-1);
     drawSizeSlider("##drawsize", "Draw",
-                   "Brush radius in screen pixels (0.5 to 800), and in mm on the surface under the cursor. [ and ] change "
-                   "it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely.");
+                   "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; "
+                   "Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.");
     ui::ActionButton(*this, "brush.world_size", ImVec2(-1, 0));
     ImGui::SetNextItemWidth(-1);
     drawZIntensitySlider("##strength");

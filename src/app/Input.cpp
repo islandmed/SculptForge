@@ -1467,7 +1467,7 @@ void App::drawQuickMenu() {
         ImGui::BeginGroup();
         const float sw = 180.0f * s; // "Size 60 px  289 mm" whole
         ImGui::SetNextItemWidth(sw);
-        drawSizeSlider("##qm_drawsize", "Quick Menu", "Brush radius in screen pixels (0.5 to 800), and in mm on the surface.");
+        drawSizeSlider("##qm_drawsize", "Quick Menu", "Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.");
         float focal = focalShift_ * 100.0f;
         ImGui::SetNextItemWidth(sw);
         ui::DefaultNextOf(focalShift_, 100.0f); // (right-click: Reset to default, ValueReset.h)

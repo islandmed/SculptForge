@@ -278,6 +278,7 @@
     "layout": "classic",
     "language": "en",
     "lengthUnit": "mm",
+    "showBrushMm": false,
     "fileUnit": "m",
     "tablet": {
       "pressureCurve": {

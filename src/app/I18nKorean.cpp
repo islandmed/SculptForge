@@ -8397,6 +8397,16 @@ constexpr Entry kKorean[] = {
      "핸들을 드래그하는 동안 기즈모의 불투명도가 얼마나 남는지입니다(수치 표시는 선명하게 유지됩니다)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "핸들 크기, 선 굵기, 불투명도, 흐리게 하기를 처음 상태로 되돌립니다."},
+    {"Show brush size in mm",
+     "브러시 크기를 mm로 표시"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "브러시 반지름(화면 픽셀, 0.5~800). [ 와 ] 는 10%, Shift+[ 와 Shift+] 는 1 px씩 바꾸고, Ctrl+Shift+오른쪽 드래그로 세밀하게 조절합니다. 오른쪽 클릭: 브러시 크기를 mm로 표시."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "브러시 반지름(화면 픽셀, 0.5~800). [ 와 ] 는 10%, Shift+[ 와 Shift+] 는 1 px씩 바꾸고, Ctrl+Shift+오른쪽 드래그로 세밀하게 조절하며, Ctrl+클릭으로 숫자를 입력합니다. 오른쪽 클릭: 브러시 크기를 mm로 표시."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "크기 슬라이더와 브러시 표시에 픽셀 옆에 모델 위 브러시 반지름이 함께 나타납니다(\"크기 60 px, 12 mm\", 위에서 고른 단위). 끄면 픽셀만 나타납니다. 월드 크기를 켜면 크기를 그 단위로 유지하므로 실제 크기가 항상 표시됩니다. 크기 슬라이더의 오른쪽 클릭 메뉴에도 있습니다."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "브러시 반지름(화면 픽셀, 0.5~800). 오른쪽 클릭: 브러시 크기를 mm로 표시."},
 };
 
 } // namespace

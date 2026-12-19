@@ -2866,6 +2866,7 @@ double Demo::query(const std::string& name, bool& known) const {
         for (std::string row; std::getline(in, row);) n += row.find(what) != std::string::npos ? 1.0 : 0.0;
         return n;
     }
+    if (name == "show_brush_mm_pref") return app_.uiPrefs_.showBrushMm ? 1.0 : 0.0; // Preferences > Interface
     if (name == "startup_splash_pref") return app_.uiPrefs_.startupSplash ? 1.0 : 0.0; // Preferences > Interface
     if (name == "startup_splash_enabled") return app_.splashEnabled_ ? 1.0 : 0.0;      // (never in a test: StartupSplash.h)
     if (name == "gl_context_current") return app_.glContext_ && SDL_GL_GetCurrentContext() == app_.glContext_ && gl::GetString(GL_VERSION) ? 1.0 : 0.0;

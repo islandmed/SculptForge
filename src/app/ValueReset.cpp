@@ -46,6 +46,11 @@ struct Apply { // chosen in a host's menu: written by the control with this id w
     ImGuiID id = 0;
     double def = 0.0;
 } g_apply;
+struct Toggle { // MenuToggleFor: one extra check item in the menu of the control editing `shown`
+    const void* shown = nullptr;
+    const char* label = nullptr;
+    bool* flag = nullptr;
+} g_toggle;
 int g_hosted = 0;
 void (*g_wake)() = nullptr;
 int g_applied = 0;
@@ -122,6 +127,7 @@ bool valueItem(ImGuiID id, int type, void* p, const void* lo, const void* hi, bo
                 changed = true;
                 ImGui::CloseCurrentPopup();
             }
+            if (g_toggle.shown == p && g_toggle.flag) ImGui::MenuItem(tr(g_toggle.label), nullptr, g_toggle.flag);
             ImGui::EndPopup();
         } else {
             g_menu.id = 0; // closed
@@ -173,6 +179,12 @@ bool ResetMenuItem(ImGuiID item) {
     g_apply = {item, g_rc.def};
     if (g_wake) g_wake(); // (the control takes it when it is next drawn)
     return true;
+}
+
+void MenuToggleFor(const void* shown, const char* label, bool* flag) { g_toggle = {shown, label, flag}; }
+
+bool MenuToggleItem(const char* label, bool* flag) {
+    return flag && ImGui::MenuItem(tr(label), nullptr, flag);
 }
 
 void InstallValueReset(void (*wake)()) {

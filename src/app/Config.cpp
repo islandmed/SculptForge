@@ -210,6 +210,7 @@ Json toJson(const UiPrefs& p) {
     lookToJson(p, j);
     j.set("language", p.language);
     j.set("lengthUnit", p.lengthUnit);
+    j.set("showBrushMm", p.showBrushMm);
     j.set("fileUnit", p.fileUnit);
     j.set("tablet", toJson(p.tablet));
     j.set("spaceMouse", toJson(p.spaceMouse));
@@ -406,6 +407,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     if (j["language"].isString()) p.language = languageCode(languageFromCode(j["language"].asString()));
     if (const LengthUnit* u = findLengthUnit(j["lengthUnit"].asString())) p.lengthUnit = u->id;
+    p.showBrushMm = j["showBrushMm"].asBool(p.showBrushMm);
     if (const LengthUnit* u = findLengthUnit(j["fileUnit"].asString())) p.fileUnit = u->id;
     fromJson(j["tablet"], p.tablet);
     fromJson(j["spaceMouse"], p.spaceMouse);
@@ -2839,6 +2841,12 @@ void drawInterfaceSection(App& app) {
             "OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for "
             "Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so "
             "a part keeps its size. STL is always millimetres.");
+    ImGui::Checkbox(tr("Show brush size in mm"), &p.showBrushMm);
+    ui::HelpText("Show brush size in mm", nullptr,
+                 "The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the "
+                 "unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the "
+                 "right-click menu of a Size slider.",
+                 "Preferences > Interface");
     ImGui::Checkbox(tr("Fix triangle winding on import"), &p.fixImportWinding);
     ui::HelpText("Fix triangle winding on import", nullptr,
                  "Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way "

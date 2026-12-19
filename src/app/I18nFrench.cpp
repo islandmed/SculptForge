@@ -9496,6 +9496,16 @@ constexpr Entry kFrench[] = {
      "Part d'opacité du gizmo qui reste pendant le glissement d'une poignée (l'affichage reste net)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "La taille des poignées, l'épaisseur des lignes, l'opacité et l'atténuation reviennent à leurs valeurs d'origine."},
+    {"Show brush size in mm",
+     "Afficher la taille du pinceau en mm"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Rayon du pinceau en pixels d'écran (0,5 à 800). [ et ] le changent de 10%, Maj+[ et Maj+] de 1 px ; Ctrl+Maj+glisser avec le bouton droit l'ajuste finement. Clic droit : Afficher la taille du pinceau en mm."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Rayon du pinceau en pixels d'écran (0,5 à 800). [ et ] le changent de 10%, Maj+[ et Maj+] de 1 px, Ctrl+Maj+glisser avec le bouton droit l'ajuste finement ; Ctrl+clic pour le saisir. Clic droit : Afficher la taille du pinceau en mm."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "Les curseurs Taille et l'indicateur du pinceau ajoutent le rayon du pinceau sur le modèle à côté des pixels (\"Taille 60 px, 12 mm\", dans l'unité ci-dessus). Désactivé : seulement les pixels. Avec Taille globale activée, la taille réelle s'affiche toujours, puisque la taille y est conservée. Aussi dans le menu du clic droit d'un curseur Taille."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Rayon du pinceau en pixels d'écran (0,5 à 800). Clic droit : Afficher la taille du pinceau en mm."},
 };
 
 } // namespace

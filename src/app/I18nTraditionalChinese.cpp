@@ -8055,6 +8055,16 @@ constexpr Entry kTraditionalChinese[] = {
      "拖曳把手時操縱器保留多少不透明度（讀數仍保持清晰）。"},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "把手大小、線條粗細、不透明度和淡化恢復為初始狀態。"},
+    {"Show brush size in mm",
+     "以公釐顯示筆刷大小"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "筆刷半徑,單位為螢幕像素(0.5 到 800)。[ 和 ] 每次改變 10%,Shift+[ 和 Shift+] 每次改變 1 px;Ctrl+Shift+右鍵拖曳可精細調整。右鍵:以公釐顯示筆刷大小。"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "筆刷半徑,單位為螢幕像素(0.5 到 800)。[ 和 ] 每次改變 10%,Shift+[ 和 Shift+] 每次改變 1 px,Ctrl+Shift+右鍵拖曳可精細調整;Ctrl+點擊可輸入數值。右鍵:以公釐顯示筆刷大小。"},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "大小滑桿和筆刷讀數會在像素旁邊加上筆刷在模型上的半徑(\"大小 60 px, 12 mm\",單位見上方)。關閉:只顯示像素。開啟世界尺寸時一律顯示實際大小,因為大小以它為準。大小滑桿的右鍵選單中也有此項。"},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "筆刷半徑,單位為螢幕像素(0.5 到 800)。右鍵:以公釐顯示筆刷大小。"},
 };
 
 } // namespace

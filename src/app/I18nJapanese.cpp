@@ -9267,6 +9267,16 @@ constexpr Entry kJapanese[] = {
      "ハンドルをドラッグしている間に残るギズモの不透明度です（数値表示ははっきりしたままです）。"},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "ハンドルのサイズ、線の太さ、不透明度、薄くする設定を初期状態に戻します。"},
+    {"Show brush size in mm",
+     "ブラシサイズをmmで表示"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "ブラシの半径(画面ピクセル、0.5~800)。[ と ] で10%、Shift+[ と Shift+] で1 px変わり、Ctrl+Shift+右ドラッグで細かく調整できます。右クリック: ブラシサイズをmmで表示。"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "ブラシの半径(画面ピクセル、0.5~800)。[ と ] で10%、Shift+[ と Shift+] で1 px変わり、Ctrl+Shift+右ドラッグで細かく調整でき、Ctrl+クリックで数値を入力できます。右クリック: ブラシサイズをmmで表示。"},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "サイズスライダーとブラシの表示に、ピクセルと並べてモデル上のブラシ半径を加えます(「サイズ 60 px, 12 mm」、上の単位で表示)。オフ: ピクセルのみ。ワールドサイズがオンのときは、サイズをその単位で保つため実寸が常に表示されます。サイズスライダーの右クリックメニューからも切り替えられます。"},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "ブラシの半径(画面ピクセル、0.5~800)。右クリック: ブラシサイズをmmで表示。"},
 };
 
 } // namespace

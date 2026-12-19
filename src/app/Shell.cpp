@@ -4522,16 +4522,16 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
         // Never narrower than the longest readout they show ("Size 800 px  1355 m", "Intensity 100"): a label cut mid-word loses
         // its unit, and a width that follows the readout would make the row jump as the pointer moves over the mesh.
         const float avail = ImGui::GetContentRegionAvail().x - (item == "widget.draw_size" ? 4.0f * s : 0.0f) - topShelfTailW_;
-        const char* longest = item == "widget.draw_size" ? (topShelfTight_ ? "Size 800 px" : "Size 800 px, 8888 mm") : "Intensity 100";
+        const char* longest = item == "widget.draw_size" ? (topShelfTight_ || !showBrushMm() ? "Size 800 px" : "Size 800 px, 8888 mm") : "Intensity 100";
         const float least = std::max(topShelfTight_ ? 90.0f * s : 120.0f * s, ImGui::CalcTextSize(longest).x + 2.0f * 8.0f * s + 4.0f * s);
         ImGui::SetNextItemWidth(vertical ? 180.0f * s
                                          : topShelfInMore_ ? std::min(std::max(170.0f * s, least), ImGui::GetMainViewport()->Size.x - 32.0f * s)
                                          : std::clamp(item == "widget.draw_size" && topShelfPaired_ ? avail * 0.5f : avail, least, std::max(180.0f * s, least)));
         if (item == "widget.draw_size") {
             drawSizeSlider("##drawsize", "Draw",
-                           "Brush radius in screen pixels (0.5 to 800), and in mm on the surface under the cursor. [ and ] "
+                           "Brush radius in screen pixels (0.5 to 800). [ and ] "
                            "change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; "
-                           "Ctrl+click to type.",
+                           "Ctrl+click to type. Right-click: Show brush size in mm.",
                            !topShelfTight_);
         } else {
             drawZIntensitySlider("##strength");
@@ -4815,6 +4815,7 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
     const ImGuiID itemId = ImGui::GetItemID();
     if (item != "sep" && ImGui::BeginPopupContextItem("##shelfitem")) {
         ui::ResetMenuItem(itemId); // (a slider: Reset to default, ValueReset.h)
+        if (item == "widget.draw_size") ui::MenuToggleItem("Show brush size in mm", &uiPrefs_.showBrushMm);
         if (ImGui::MenuItem(tr("Remove from shelf"))) {
             auto& list = shelf == kShelfTop    ? layout_.topShelf
                          : shelf == kShelfLeft  ? layout_.leftShelf

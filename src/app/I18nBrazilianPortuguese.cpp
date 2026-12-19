@@ -5730,6 +5730,16 @@ constexpr Entry kPortuguese[] = {
      "Quanto da opacidade do gizmo permanece enquanto você arrasta uma alça (a leitura continua nítida)."},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "Tamanho das alças, espessura da linha, opacidade e esmaecimento voltam ao que eram."},
+    {"Show brush size in mm",
+     "Mostrar o tamanho do pincel em mm"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Raio do pincel em pixels da tela (0,5 a 800). [ e ] mudam em 10%, Shift+[ e Shift+] em 1 px; Ctrl+Shift+arrastar com o botão direito ajusta com precisão. Clique direito: Mostrar o tamanho do pincel em mm."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Raio do pincel em pixels da tela (0,5 a 800). [ e ] mudam em 10%, Shift+[ e Shift+] em 1 px, Ctrl+Shift+arrastar com o botão direito ajusta com precisão; Ctrl+clique para digitar. Clique direito: Mostrar o tamanho do pincel em mm."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "Os controles de tamanho e a leitura do pincel acrescentam o raio do pincel no modelo ao lado dos pixels (\"Tamanho 60 px, 12 mm\", na unidade acima). Desligado: só os pixels. Com Tamanho no mundo ligado, o tamanho real sempre aparece, pois o tamanho é mantido nele. Também no menu do clique direito de um controle de tamanho."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Raio do pincel em pixels da tela (0,5 a 800). Clique direito: Mostrar o tamanho do pincel em mm."},
 };
 
 } // namespace
