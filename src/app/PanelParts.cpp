@@ -623,7 +623,7 @@ void App::drawPartsContents() {
             const bool eyeHovered = ImGui::IsItemHovered();
             eyeRows.push_back({i, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y});
             if (ImGui::IsItemActivated() && partEyeFrom_ < 0) { // pressed: a click, or the start of a drag down / up the column
-                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeAlt_ = (keyMods() & SDL_KMOD_ALT) != 0;
+                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & SDL_KMOD_ALT) != 0;
                 partEyeSet_.assign(1, i);
             }
             const bool dragging = partEyeFrom_ >= 0 && partEyeSet_.size() > 1;
@@ -633,7 +633,8 @@ void App::drawPartsContents() {
                 ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click: show only this Part. Drag down or up to hide or show several."
                                                : "Show %s\nAlt+click: show only this Part. Drag down or up to hide or show several."),
                                   s.name.c_str());
-            const ImU32 eyeCol = ImGui::GetColorU32(eyeHovered || inDrag ? style.Colors[ImGuiCol_ButtonHovered]
+            const ImU32 eyeCol = ImGui::GetColorU32(inDrag      ? style.Colors[ImGuiCol_Text] // (the eye's shape says what the drag sets)
+                                                    : eyeHovered ? style.Colors[ImGuiCol_ButtonHovered]
                                                     : shownNow ? style.Colors[ImGuiCol_Text]
                                                                : style.Colors[ImGuiCol_TextDisabled]);
             drawEye(ImGui::GetWindowDrawList(), ImVec2(eyePos.x + eyeSize.x * 0.5f, eyePos.y + eyeSize.y * 0.5f),
@@ -663,15 +664,20 @@ void App::drawPartsContents() {
             partEyeFrom_ = -1, partEyeSet_.clear();
         } else if (io.MouseDown[0]) {
             if (!partEyeLongPressed_) {
-                int to = from; // the row under the pointer; above or below the list = its first or last
-                const float y = io.MousePos.y;
-                if (!eyeRows.empty()) to = y < eyeRows.front().y0 ? 0 : y >= eyeRows.back().y1 ? int(eyeRows.size()) - 1 : to;
-                for (size_t k = 0; k < eyeRows.size(); ++k)
-                    if (y >= eyeRows[k].y0 && y < eyeRows[k].y1) to = int(k);
+                // The row nearest the pointer (rows are taller than their eye: the gaps between belong to a row too,
+                // at any UI scale), so above or below the list is its first or last.
+                int to = from;
+                float best = 1e30f;
+                for (size_t k = 0; k < eyeRows.size(); ++k) {
+                    const float d = std::fabs(io.MousePos.y - 0.5f * (eyeRows[k].y0 + eyeRows[k].y1));
+                    if (d < best) best = d, to = int(k);
+                }
+                const float dx = io.MousePos.x - io.MouseClickedPos[0].x, dy = io.MousePos.y - io.MouseClickedPos[0].y;
+                if (dx * dx + dy * dy > 36.0f * scale * scale) partEyeMoved_ = true; // a drag, never a rest
                 partEyeSet_.clear();
                 for (int k = std::min(from, to); k <= std::max(from, to); ++k) partEyeSet_.push_back(eyeRows[size_t(k)].part);
                 if (from > to) std::reverse(partEyeSet_.begin(), partEyeSet_.end());
-                if (partEyeSet_.size() == 1 && !partEyeAlt_ && ui::PointerIsFingerOrPen() && io.MouseDownDuration[0] >= 0.5f) {
+                if (partEyeSet_.size() == 1 && !partEyeMoved_ && !partEyeAlt_ && ui::PointerIsFingerOrPen() && io.MouseDownDuration[0] >= 0.5f) {
                     partEyeLongPressed_ = true; // a finger or pen resting on the eye: Show only this / Show all
                     partEyeMenu_ = partEyeFrom_;
                     ImGui::OpenPopup("##parteyemenu");
