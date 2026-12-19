@@ -262,6 +262,16 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
+    if (step.isVisibility) {
+        for (auto& [id, visible, before] : step.vis) {
+            const int k = partIndex(id);
+            if (k < 0) continue; // (deleted since)
+            std::swap(parts[size_t(k)].visible, visible);
+            std::swap(parts[size_t(k)].shownBeforeSolo, before);
+        }
+        modified = true;
+        return true;
+    }
     if (step.isGlass) {
         const int i = partIndex(step.id);
         if (i < 0) return false;

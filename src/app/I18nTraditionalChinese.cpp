@@ -824,6 +824,7 @@ constexpr Entry kTraditionalChinese[] = {
     {"Visible face groups", "可見的面群組"},
     {"Hide face group under cursor", "隱藏游標下方的面群組"},
     {"Isolate face group under cursor", "隔離游標下方的面群組"},
+    {"Show only this", "只顯示此項"},
     {"Show all", "全部顯示"},
     {"Unhide all", "全部取消隱藏"},
     {"Invert visible", "反轉可見狀態"},

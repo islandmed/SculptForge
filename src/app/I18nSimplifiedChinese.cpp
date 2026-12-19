@@ -824,6 +824,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Visible face groups", "可见的面组"},
     {"Hide face group under cursor", "隐藏光标下方的面组"},
     {"Isolate face group under cursor", "隔离光标下方的面组"},
+    {"Show only this", "仅显示此项"},
     {"Show all", "全部显示"},
     {"Unhide all", "全部取消隐藏"},
     {"Invert visible", "反转可见状态"},

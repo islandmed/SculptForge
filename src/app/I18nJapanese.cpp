@@ -1317,6 +1317,7 @@ constexpr Entry kJapanese[] = {
      "カーソル下のフェイスグループを非表示"},
     {"Isolate face group under cursor",
      "カーソル下のフェイスグループを孤立表示"},
+    {"Show only this", "これだけ表示"},
     {"Show all",
      "すべて表示"},
     {"Unhide all",

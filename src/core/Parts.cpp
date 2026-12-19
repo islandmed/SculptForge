@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Parts.h"
+#include <cstdlib>
 #include "core/PartArray.h"
 #include "core/PartBoolean.h"
 
@@ -1481,26 +1482,70 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Removed folder " + name + " (its Parts stay)"};
              }});
 
-    reg.add({"part_solo", "Show only the active Part, or (when it already is the only one shown) show all again.", {},
-             [](Document& doc, const Args&) -> CommandResult {
+    reg.add({"part_solo",
+             "Show only the active Part (or the one named by index/name: the eye's Alt+click), or (when it already is the "
+             "only one shown) show all again.",
+             {indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int target = targetPart(doc, a);
+                 if (target < 0) return notFound(a);
                  bool othersShown = false;
                  for (int i = 0; i < doc.partCount(); ++i)
-                     othersShown |= i != doc.activePart && doc.parts[size_t(i)].visible;
-                 if (othersShown) { // Solo on (or the active Part changed during Solo: the first memory stays)
+                     othersShown |= i != target && doc.parts[size_t(i)].visible;
+                 if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
                      for (int i = 0; i < doc.partCount(); ++i) {
                          Part& s = doc.parts[size_t(i)];
                          if (s.shownBeforeSolo < 0) s.shownBeforeSolo = s.visible ? 1 : 0;
-                         s.visible = i == doc.activePart;
+                         s.visible = i == target;
                      }
                  } else { // Solo off: back to what was shown when it began (a Part made since is shown)
                      for (int i = 0; i < doc.partCount(); ++i) {
                          Part& s = doc.parts[size_t(i)];
-                         s.visible = i == doc.activePart || s.shownBeforeSolo != 0;
+                         s.visible = i == target || s.shownBeforeSolo != 0;
                          s.shownBeforeSolo = -1;
                      }
                  }
                  doc.modified = true;
-                 return {true, othersShown ? "Solo: " + doc.activePartInfo().name : std::string("Back to the Parts shown before Solo")};
+                 return {true, othersShown ? "Solo: " + doc.parts[size_t(target)].name : std::string("Back to the Parts shown before Solo")};
+             }});
+
+    reg.add({"part_visibility_set",
+             "Show or hide several Parts at once (one undo step): the eye column's drag.",
+             {{"indices", T::String, "Comma-separated 0-based Part indices, e.g. \"2,3,4\".", true},
+              {"visible", T::Bool, "true to show, false to hide.", true}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const bool show = argBool(a, "visible", true);
+                 const std::string list = argString(a, "indices");
+                 std::vector<int> which; // all checked before any changes
+                 size_t pos = 0;
+                 while (pos <= list.size()) {
+                     size_t end = list.find(',', pos);
+                     if (end == std::string::npos) end = list.size();
+                     const std::string tok = list.substr(pos, end - pos);
+                     pos = end + 1;
+                     if (tok.empty()) continue;
+                     char* stop = nullptr;
+                     const long i = std::strtol(tok.c_str(), &stop, 10);
+                     if (*stop != 0 || i < 0 || i >= doc.partCount()) return {false, "Not a Part index: " + tok};
+                     which.push_back(int(i));
+                 }
+                 const int n = int(which.size());
+                 if (n == 0) return {false, "No Parts given"};
+                 auto step = std::make_shared<PartStep>(); // one undo step: each Part's state before
+                 step->isVisibility = true;
+                 step->id = doc.activePartInfo().id;
+                 for (int i : which) {
+                     Part& s = doc.parts[size_t(i)];
+                     step->vis.emplace_back(s.id, s.visible, s.shownBeforeSolo);
+                     s.visible = show;
+                     s.shownBeforeSolo = -1; // a hand edit ends Solo's memory
+                 }
+                 UndoRecord rec;
+                 rec.label = show ? "Show Parts" : "Hide Parts";
+                 rec.part = std::move(step);
+                 doc.undo.push(std::move(rec));
+                 doc.modified = true;
+                 return {true, std::to_string(n) + (n == 1 ? " Part " : " Parts ") + (show ? "shown" : "hidden")};
              }});
 
     reg.add({"part_show_all", "Show every Part.", {},

@@ -220,6 +220,13 @@ You can also add files as Parts from elsewhere:
 ## Show, hide and solo
 
 - The eye on each row shows or hides that Part.
+- <kbd>Alt</kbd>+click an eye to show only that Part (same as **Solo**, from the eye); <kbd>Alt</kbd>+click it
+  again to bring the others back. The eye's tooltip says so.
+- Press on an eye and drag down or up the eye column: every row you pass is set to the same state (show or hide,
+  whatever the first one becomes). Letting go is one undo step. Drag back and the rows you leave stay as they were.
+- On a touch screen or with a pen, rest on an eye for half a second: a small menu offers **Show only this** and
+  **Show all**.
+- The eye on a folder's row shows or hides every Part in the folder.
 - **Solo** shows only the active Part. Click it again to bring the others back. The **Solo** button on the right
   shelf does the same.
 - **X-Ray**, next to **Solo**, shows the active Part through the others: the other Parts turn see-through and only

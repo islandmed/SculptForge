@@ -933,6 +933,7 @@ constexpr Entry kSpanish[] = {
     {"Visible face groups", "Grupos de caras visibles"},
     {"Hide face group under cursor", "Ocultar el grupo de caras bajo el cursor"},
     {"Isolate face group under cursor", "Aislar el grupo de caras bajo el cursor"},
+    {"Show only this", "Mostrar solo esta"},
     {"Show all", "Mostrar todo"},
     {"Unhide all", "Mostrar todo"},
     {"Invert visible", "Invertir visibles"},

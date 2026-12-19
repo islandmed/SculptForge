@@ -12,6 +12,7 @@
 #include "core/PartArray.h"
 #include "core/PartGlass.h"
 #include "core/PolyMode.h"
+#include <tuple>
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
@@ -142,6 +143,10 @@ struct PartStep {
     // folder id) top to bottom, swapped like `transform`.
     bool isOrder = false;
     std::vector<std::pair<uint32_t, uint32_t>> order;
+    // With `isVisibility` it instead showed or hid several Parts (part_visibility_set, the eye column's drag): `vis` holds
+    // each one's other state (Part id, visible, shownBeforeSolo), swapped like `transform`.
+    bool isVisibility = false;
+    std::vector<std::tuple<uint32_t, bool, int8_t>> vis;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
