@@ -1,5 +1,5 @@
 ---
-fixed: **Smooth** on a very dense model, Dynamic topology off, no longer leaves a knot or a zigzag in a shallow groove either: the earlier fix held for a deep Crease groove, and a Crease at 70 to 90 percent Intensity could still fold the groove's walls over each other (reported by cheteron on GitHub).
+fixed: **Smooth** on a very dense model, Dynamic topology off, handles deep narrow grooves better: after a Crease at 70 to 90 percent Intensity it leaves far fewer knots and zigzags, and much less stretching (reported by cheteron on GitHub). Some clean, evenly remeshed grooves still need more work.
 tour: none (a fix, no slide changes)
 testers:
   - Any OS: a dense cube (Voxel Remesh at 300 or more), Dynamic off. Crease a slot at Intensity 70, 80, 90 and 100, then Smooth at Intensity 100 with a big brush, several strokes: no jagged knot or zigzag along any of them; Symmetry on and off.
