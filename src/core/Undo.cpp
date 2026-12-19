@@ -3,6 +3,7 @@
 #include "core/Undo.h"
 
 #include "core/Document.h"
+#include "core/FigurePose.h"
 #include "core/MemoryGuard.h"
 #include "core/MeshTransform.h"
 #include "core/MicroHistory.h"
@@ -37,7 +38,9 @@ size_t UndoRecord::approxBytes() const {
     if (mesh) bytes += meshBytes(*mesh);
     // A deleted Part (Document::removePartUndoable) stays in its step: counted, so the budget lets it go in time.
     if (part && part->stashed && part->stashed->data.use_count() == 1)
-        bytes += meshBytes(part->stashed->data->mesh) + part->stashed->data->undo.undoBytes();
+        bytes += part->stashed->data->mesh.memoryBytes() + part->stashed->data->undo.undoBytes() + // (what it holds now)
+                 part->stashed->data->bvh.memoryBytes(); // (empty for a Pose Mesh: Document::applyPartStep lets it go)
+    if (part && part->pose) bytes += part->pose->rest.capacity() * sizeof(glm::vec3); // (Figure Pose's rest positions)
     if (meshBvh) bytes += meshBvh->memoryBytes();
     if (mesh) {
         bytes += mesh->paintBase.size() * sizeof(glm::vec3);
