@@ -334,7 +334,18 @@ jobs:
           # ccache above, tools/ci/fetch.sh).
           7z e .deps\351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695-mesa3d-26.2.4-release-msvc.7z x64/opengl32.dll x64/libgallium_wgl.dll -obuild/Release -y | Out-Null
           $env:GALLIUM_DRIVER = 'llvmpipe'
-          python tools/test/run.py --build build --junit build/ctest.xml -- -C Release -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+          python tools/test/run.py --build build --junit build/ctest.xml -- -C Release -LE winpen -j 4 -I '${{ matrix.shard }},,${{ matrix.shards }}'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # The pen and touch lane (tools/winpen/README.md): a synthetic pen and touch screen drive the real window through Windows' own
+      # pointer input, 10 scenarios one after the other on this runner's desktop (a few minutes, on one shard). It only reports until
+      # it has been green on main for a week: then delete continue-on-error (cto).
+      - name: Pen and touch through Windows Ink (InjectSyntheticPointerInput)
+        if: runner.os == 'Windows' && matrix.shard == 1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $env:GALLIUM_DRIVER = 'llvmpipe'
+          python tools/test/run.py --build build --junit build/ctest-winpen.xml --budget 0 -- -C Release -L winpen -j 1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Slowest tests (job summary; tells which test to split when a shard is the long pole)
         if: always()

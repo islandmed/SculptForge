@@ -1,0 +1,30 @@
+# A pen stroke with rising pressure (0.1 to 1.0): the app reads the raw pressure at the half way point and at the end, and the stroke sculpts
+# Run by tools/winpen (sf_winpen --scenario pressure_ramp) on CI's Windows runner: the helper injects a synthetic pen through
+# InjectSyntheticPointerInput, so every event takes the path a real one does (Windows pointer stack, WM_POINTER, SDL, the app).
+# The helper waits for `shot ready`, writes cp_NAME at each checkpoint (this script checks, then `shot ack_NAME`) and go at the end.
+run new_sphere subdivisions=5
+key f
+camera 0 0
+brush_size 40
+shot ready
+
+wait_file cp_mid 240
+wait 0.1
+expect_value stroking == 1
+expect_value pen_touching == 1
+expect_value pen_pressure >= 0.45
+expect_value pen_pressure <= 0.65
+shot ack_mid
+
+wait_file cp_peak 240
+wait 0.1
+expect_value pen_pressure >= 0.95
+expect_value brush_pressure > 0
+shot ack_peak
+
+wait_file go 240
+wait 0.1
+expect_value stroking == 0
+expect_value pen_touching == 0
+expect_value can_undo == 1
+shot final

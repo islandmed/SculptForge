@@ -1,0 +1,32 @@
+# A fast stroke that stops abruptly and overshoots, then the pen leaves range without a lift (a driver that drops it): the stroke ends and the next one works
+# Run by tools/winpen (sf_winpen --scenario abrupt_leave) on CI's Windows runner: the helper injects a synthetic pen through
+# InjectSyntheticPointerInput, so every event takes the path a real one does (Windows pointer stack, WM_POINTER, SDL, the app).
+# The helper waits for `shot ready`, writes cp_NAME at each checkpoint (this script checks, then `shot ack_NAME`) and go at the end.
+run new_sphere subdivisions=5
+key f
+camera 0 0
+brush_size 40
+shot ready
+
+wait_file cp_held 240
+wait 0.1
+expect_value stroking == 1
+expect_value pen_touching == 1
+shot ack_held
+
+wait_file cp_left 240
+wait 0.1
+expect_value stroking == 0
+expect_value pen_in_range == 0
+shot ack_left
+
+wait_file cp_again 240
+wait 0.1
+expect_value stroking == 1
+shot ack_again
+
+wait_file go 240
+wait 0.1
+expect_value stroking == 0
+expect_value can_undo == 1
+shot final

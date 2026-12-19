@@ -1,0 +1,42 @@
+# The window loses focus (minimised) in the middle of a pen stroke: the stroke ends, nothing stays stuck, and the next stroke works
+# Run by tools/winpen (sf_winpen --scenario focus_loss) on CI's Windows runner: the helper injects a synthetic pen through
+# InjectSyntheticPointerInput, so every event takes the path a real one does (Windows pointer stack, WM_POINTER, SDL, the app).
+# The helper waits for `shot ready`, writes cp_NAME at each checkpoint (this script checks, then `shot ack_NAME`) and go at the end.
+run new_sphere subdivisions=5
+key f
+camera 0 0
+brush_size 40
+shot ready
+
+wait_file cp_stroking 240
+wait 0.1
+expect_value stroking == 1
+expect_value window_focused == 1
+shot ack_stroking
+
+wait_file cp_lost 240
+wait 0.1
+expect_value window_focused == 0
+expect_value stroking == 0
+expect_value pen_touching == 0
+expect_value pen_in_range == 0
+shot ack_lost
+
+wait_file cp_back 240
+wait 0.1
+expect_value window_focused == 1
+expect_value stroking == 0
+expect_value pen_touching == 0
+shot ack_back
+
+wait_file cp_again 240
+wait 0.1
+expect_value stroking == 1
+expect_value pen_touching == 1
+shot ack_again
+
+wait_file go 240
+wait 0.1
+expect_value stroking == 0
+expect_value can_undo == 1
+shot final

@@ -227,7 +227,7 @@
 //                            reference_y / reference_height / reference_stretch / reference_origin_x..z (x1000, the
 //                            selected one), reference_scene, reference_has_image, reference_facing (x1000),
 //                            reference_render_r (a 64 px render's mean red: what renders show),
-//                            pen_pressure (raw), brush_pressure (after the curve; 1 for the mouse),
+//                            pen_pressure (raw), pen_tilt_x / pen_tilt_y (degrees), pen_in_range, pen_touching, pen_eraser, window_focused, brush_pressure (after the curve; 1 for the mouse),
 //                            stroke_sample_pressure (the last stroke sample's, as its dabs got it),
 //                            pen_lost_samples (pressure samples that lost their value), pen_axes_after_motion,
 //                            pressure_status (0 no pen yet, 1 on, 2 not detected, 3 not known yet),
@@ -2943,6 +2943,12 @@ double Demo::query(const std::string& name, bool& known) const {
         return count;
     }
     if (name == "pen_pressure") return app_.penTracker_.raw();
+    if (name == "pen_tilt_x") return app_.penTiltX_; // the pen's tilt as the app holds it (degrees; tools/winpen injects it through Windows Ink)
+    if (name == "pen_tilt_y") return app_.penTiltY_;
+    if (name == "pen_in_range") return app_.penInProximity_ ? 1.0 : 0.0;
+    if (name == "pen_touching") return app_.penTouching_ ? 1.0 : 0.0;
+    if (name == "pen_eraser") return app_.penEraser_ ? 1.0 : 0.0; // the eraser end is the one in range
+    if (name == "window_focused") return app_.windowFocused_ ? 1.0 : 0.0;
     if (name == "pressure_status") { // 0 no pen yet, 1 on, 2 not detected, 3 not known yet
         const std::string st = app_.pressureStatus();
         return st == "Pressure: on" ? 1.0 : st == "Pressure: not detected" ? 2.0 : app_.penSeen_ ? 3.0 : 0.0;

@@ -1420,6 +1420,21 @@ if(SCULPTFORGE_BUILD_TESTS)
   add_executable(sf_fake_ffmpeg tests/tools/fake_ffmpeg.cpp)
   add_dependencies(sculptforge_tests sf_fake_ffmpeg)
   target_compile_definitions(sculptforge_tests PRIVATE SF_FAKE_FFMPEG="$<TARGET_FILE:sf_fake_ffmpeg>")
+  # The Windows pen and touch lane (tools/winpen/README.md, CI's Windows runner only): sf_winpen starts the app with a script from tests/winpen
+  # (SF_UITEST_REAL_INPUT=1: a window the OS can reach) and drives it through InjectSyntheticPointerInput. One real desktop: the tests
+  # take turns. Label winpen: the shard runs leave them out (-LE winpen), their own CI step runs them (-L winpen).
+  if(WIN32)
+    add_executable(sf_winpen tools/winpen/winpen.cpp)
+    target_link_libraries(sf_winpen PRIVATE user32 winmm)
+    set(SF_WINPEN_SCENARIOS pressure_ramp tilt hover barrel eraser focus_loss hidpi touch_pinch touch_stroke abrupt_leave)
+    foreach(scenario IN LISTS SF_WINPEN_SCENARIOS)
+      add_test(NAME winpen_${scenario}
+               COMMAND sf_winpen --app $<TARGET_FILE:sculptforge> --script ${CMAKE_CURRENT_SOURCE_DIR}/tests/winpen/${scenario}.sfui
+                       --scenario ${scenario} --out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/winpen_${scenario} --timeout 240)
+      set_tests_properties(winpen_${scenario} PROPERTIES LABELS winpen TIMEOUT 400 RESOURCE_LOCK sf_winpen_desktop
+                           ENVIRONMENT_MODIFICATION "SF_NETWORK_GUARD=set:1")
+    endforeach()
+  endif()
   # Every file reader under damaged copies of a good file for N seconds (tests/fuzz/fuzz_parsers.cpp); the nightly
   # Sanitizers job runs it built with ASan + UBSan. Built here too, so it keeps compiling; no ctest entry.
   add_executable(sf_fuzz_parsers tests/fuzz/fuzz_parsers.cpp)

@@ -1,0 +1,28 @@
+# The pen's barrel (side) button pressed and released while hovering: the app's button state follows, and nothing is drawn
+# Run by tools/winpen (sf_winpen --scenario barrel) on CI's Windows runner: the helper injects a synthetic pen through
+# InjectSyntheticPointerInput, so every event takes the path a real one does (Windows pointer stack, WM_POINTER, SDL, the app).
+# The helper waits for `shot ready`, writes cp_NAME at each checkpoint (this script checks, then `shot ack_NAME`) and go at the end.
+run new_sphere subdivisions=5
+key f
+camera 0 0
+brush_size 40
+shot ready
+
+wait_file cp_down 240
+wait 0.1
+expect_value pen_in_range == 1
+expect_value pen_buttons >= 1
+expect_value stroking == 0
+expect_value pen_touching == 0
+shot ack_down
+
+wait_file cp_up 240
+wait 0.1
+expect_value pen_buttons == 0
+shot ack_up
+
+wait_file go 240
+wait 0.1
+expect_value can_undo == 0
+expect_value pen_buttons == 0
+shot final

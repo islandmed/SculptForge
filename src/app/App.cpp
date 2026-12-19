@@ -165,6 +165,14 @@ struct StartupTimer {
         last = now;
     }
 };
+// SF_UITEST_REAL_INPUT=1 with --ui-test (tools/winpen, the Windows pen lane): the test window is shown, and the OS's own pen,
+// touch and mouse events reach the app as they do in a real session (a helper injects them through InjectSyntheticPointerInput).
+// Without it a UI test's window is hidden and every event comes from the script.
+bool uiTestRealInput(const AppOptions& options) {
+    const char* v = std::getenv("SF_UITEST_REAL_INPUT");
+    return !options.uiTest.empty() && v && *v == '1';
+}
+
 } // namespace
 
 App::App() = default;
@@ -244,7 +252,7 @@ bool App::init(const AppOptions& options) {
     glWindowAttributes();
 
     const SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                                  ((headless || splashEnabled_) ? SDL_WINDOW_HIDDEN : 0) |
+                                  (((headless && !uiTestRealInput(options)) || splashEnabled_) ? SDL_WINDOW_HIDDEN : 0) |
                                   (options.fullscreen && !headless ? SDL_WINDOW_FULLSCREEN : 0)
 #ifdef SF_IOS
                                   | SDL_WINDOW_FULLSCREEN // (the iPad: the whole screen, no status bar)
@@ -266,6 +274,11 @@ bool App::init(const AppOptions& options) {
         return false;
     }
     mainWindowHidden_ = splashEnabled_;
+    if (uiTestRealInput(options) && !sharedWindow_) { // (the helper finds this window by its process and places pointers by its client area)
+        SDL_SetWindowPosition(window_, 8, 8);
+        SDL_ShowWindow(window_);
+        SDL_RaiseWindow(window_);
+    }
     wintab_.open(window_); // Windows: pressure from a tablet driver without Windows Ink (Wintab.h)
     // Focused from the start when the window system says so: the FOCUS_GAINED event can come before the loop runs.
     windowFocused_ = (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
@@ -794,8 +807,12 @@ int App::runUiTest(int w, int h, int fps) {
         }
         lap(frameMs[3]);
         SDL_Event e;
+        const bool realInput = uiTestRealInput(options_);
         while (SDL_PollEvent(&e)) // the script provides all input (its SpaceMouse is a virtual joystick)
-            if (e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type < SDL_EVENT_GAMEPAD_AXIS_MOTION) spaceMouseEvent(e);
+            if (realInput && e.type != SDL_EVENT_QUIT && e.type != SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+                !(e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type <= SDL_EVENT_GAMEPAD_REMAPPED))
+                handleEvent(e); // the OS's own events (tools/winpen), through the path the window's loop uses
+            else if (e.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type < SDL_EVENT_GAMEPAD_AXIS_MOTION) spaceMouseEvent(e);
             else if (e.type >= SDL_EVENT_GAMEPAD_AXIS_MOTION && e.type <= SDL_EVENT_GAMEPAD_REMAPPED) controllerEvent(e);
         if (demo_->finished()) {
             if (finalFrame) break;
