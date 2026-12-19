@@ -305,6 +305,20 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     const char* title = tr(englishTitle); // the interface language (I18n.h); the id keeps the item's identity
     auto& open = layout_.openSubpalettes;
     bool isOpen = pinAuditOpenAll_ || std::find(open.begin(), open.end(), id) != open.end();
+    if (!showMeSection_.empty() && englishTitle && showMeSection_ == englishTitle) { // Search help's Show me: open, scroll to, flash
+        if (!isOpen) {
+            if (uiPrefs_.oneSubpalette) {
+                const std::string prefix = std::string(id).substr(0, std::string(id).find('.') + 1);
+                open.erase(std::remove_if(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }), open.end());
+            }
+            open.push_back(id);
+            isOpen = true;
+        }
+        flashSubpalette_ = id;
+        flashSubpaletteStart_ = ImGui::GetTime();
+        revealSection_ = id;
+        showMeSection_.clear();
+    }
     const float s = uiScale_;
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -605,6 +619,8 @@ void App::drawPalette_Draw() {
         ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");
         segmented(*this, {"view.gizmo_small", "view.gizmo_medium", "view.gizmo_large"});
+        hint(*this, "Transform gizmo"); // the handles' size, lines, opacity and fade (Gizmo.cpp)
+        drawGizmoLook("_cam");
         ui::Checkbox("Screencast keys##draw.screencast_keys", &uiPrefs_.screencastKeys);
         ui::HelpText("Screencast keys", nullptr,
                      "For talks and tutorials: show the keys, mouse buttons and pen buttons you press in a small stack at the "
@@ -762,6 +778,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_usd");
     menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
+    if (kDesktopExchange) menuAction(*this, "file.export_turntable"); // an MP4 or a GIF through ffmpeg: desktop only (PanelTurntable.cpp)
     if (kDesktopExchange) menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
     if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
@@ -833,6 +850,18 @@ void App::drawPalette_Generate() {
 
 void App::drawPalette_Help() {
     const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); // (fingers: every row a 48 dp target)
+    // Search help at the top: the same box and results as the right-click QuickMenu. Typing replaces the list below with
+    // the results; clearing it (or Back to menu) brings the menu back.
+    {
+        const HelpSearch::Drawn d = helpSearch_.draw(*this, "help", ImGui::GetContentRegionAvail().x, false);
+        if (d.done && !dropdown_.empty()) {
+            dropdown_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        if (d.active) return;
+        ImGui::Separator();
+    }
+    menuAction(*this, "help.search");
     menuAction(*this, "help.controls");
     menuAction(*this, "help.guide");
     menuAction(*this, "help.first_sculpt");
@@ -987,6 +1016,10 @@ void App::drawPalette_Render() {
     if (newerMenuRows() || uiPrefs_.floorGridFixed) { // (a row after 0.13.0: Classic keeps its old rows unless asked; once on, it stays reachable)
         ImGui::Checkbox(tr("Floor grid at Y=0##render"), &uiPrefs_.floorGridFixed);
         ui::HelpAction(*this, "view.floor_grid_fixed");
+    }
+    if (newerMenuRows() || uiPrefs_.showSymmetryLine) { // (as Floor grid at Y=0: Classic keeps its old rows; its Transform palette has the toggle)
+        ImGui::Checkbox(tr("Show symmetry line##render"), &uiPrefs_.showSymmetryLine);
+        ui::HelpAction(*this, "view.symmetry_line");
     }
     bool xray = renderSettings_.xray;
     if (ui::Checkbox("X-Ray##render", &xray)) runCommand("xray", {{"on", xray}});
@@ -1378,6 +1411,7 @@ void App::drawPalette_Transform() {
     ImGui::TextDisabled("%s", tr("Symmetry"));
     segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z"});
     drawRadialSymmetryControls();
+    actionRow(*this, {"view.symmetry_line"}); // (next to the symmetry buttons: a member's request)
     actionRow(*this, {"view.frame", "part.solo"});
     actionRow(*this, {"view.wire"});
 }

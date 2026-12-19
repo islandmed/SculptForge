@@ -111,7 +111,7 @@ bool noticeDue(const State& s, int64_t now);
 // --- What the platform side reports (app/MemberSignin.h state()): "sfsignin 1" then key=value lines, at most kStateMax
 // bytes; unknown keys are skipped, a repeated key: the last counts. ---
 inline constexpr size_t kStateMax = kAnswerMax + 512;
-// The last request: none yet, answered, no answer (or not ours), rate limited, or the membership has its 3 devices (the
+// The last request: none yet, answered, no answer (or not ours), rate limited, or the membership has all its devices (the
 // service listed them: sign one out first; nobody was signed out).
 enum class Net { None, Ok, Offline, Limited, Devices };
 inline constexpr size_t kDevicesMax = 8;

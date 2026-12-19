@@ -32,7 +32,7 @@ bool submit(const std::string& code);
 void commit(bool keep);
 void check();                     // asks the service now (start, back in front, every 12 hours); does nothing without a code
 void forget();                    // removes the stored code
-// The membership has its 3 devices (Net::Devices): signs out the one with this id (12 hex), then asks again with the pending
+// The membership has all its devices (Net::Devices): signs out the one with this id (12 hex), then asks again with the pending
 // code. Nobody else is signed out.
 void removeDevice(const std::string& id);
 std::string state();              // the report text ("" while nothing is known)

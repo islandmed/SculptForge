@@ -10,6 +10,7 @@
 
 #include "core/FaceGroups.h"
 #include "core/MeshBoolean.h"
+#include "core/MeshCheck.h"
 #include "core/Parallel.h"
 #include "core/QRemeshInternal.h"
 #include "core/SurfaceQuery.h"
@@ -2632,8 +2633,8 @@ bool lowTargetResultIsClean(const Mesh& source, bool sourceClosed, const Mesh& r
 
 } // namespace
 
-bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error, const QRemeshProgress& progress,
-             QRemeshStats* stats) {
+static bool qremeshChecked(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error, const QRemeshProgress& progress,
+                            QRemeshStats* stats) {
     const int asked = std::clamp(opt.targetQuads, kQRemeshMinTarget, 2'000'000);
     if (asked >= kQRemeshCheckedTarget) {
         const bool ok = qremeshOnce(source, opt, out, error, progress, stats);
@@ -2681,6 +2682,58 @@ bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::stri
         }
         target = std::min(kQRemeshRaiseCap, target + std::max(1, target / 12)); // integer steps: the same tries on every machine
     }
+}
+
+size_t closeRemeshHoles(Mesh& out) {
+    const size_t open = topologyReport(out).boundaryEdges;
+    if (!open) return 0;
+    HoleFixOptions o;
+    o.newGroup = false; // (the caps join the surface: no face group of their own)
+    o.refine = false;   // (plain triangulation: nothing to fair, the layout stays as the remesh made it)
+    HoleFixStats hs;
+    Mesh closed;
+    if (fixHoles(out, closed, hs, o) && closed.triangleCount()) out = std::move(closed);
+    return open;
+}
+
+bool qremesh(const Mesh& source, const QRemeshOptions& opt, Mesh& out, std::string& error, const QRemeshProgress& progress,
+             QRemeshStats* stats) {
+    // A source with an open edge may have a hole the result keeps by design; a closed one has none to keep.
+    const bool sourceClosed = topologyReport(source).boundaryEdges == 0;
+    if (!qremeshChecked(source, opt, out, error, progress, stats)) return false;
+    if (!sourceClosed || topologyReport(out).boundaryEdges == 0) return true;
+    // A closed model came out with holes (a layout that missed a corner, a piece the lattice dropped): cap them.
+    const size_t open = closeRemeshHoles(out);
+    if (topologyReport(out).boundaryEdges == 0) {
+        if (stats) stats->holesClosed = open, stats->boundaryEdges = 0;
+        return true;
+    }
+    // Still open: the Legacy method's layout may close where the integer grid did not.
+    if (opt.method == QRemeshMethod::V2) {
+        QRemeshOptions legacy = opt;
+        legacy.method = QRemeshMethod::Legacy;
+        Mesh other;
+        QRemeshStats otherStats;
+        std::string otherError;
+        if (qremeshChecked(source, legacy, other, otherError, progress, &otherStats)) {
+            closeRemeshHoles(other);
+            if (topologyReport(other).boundaryEdges == 0) {
+                out = std::move(other);
+                if (stats) {
+                    *stats = otherStats;
+                    stats->legacyForHoles = true;
+                    stats->boundaryEdges = 0;
+                }
+                return true;
+            }
+        } else if (otherError == "Quad Remesh cancelled") {
+            error = otherError;
+            return false;
+        }
+    }
+    error = "Quad Remesh left " + std::to_string(topologyReport(out).boundaryEdges) +
+            " open edges in a model that has none, and they could not be closed";
+    return false;
 }
 
 } // namespace sf

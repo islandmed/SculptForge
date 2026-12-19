@@ -196,6 +196,11 @@ Json toJson(const UiPrefs& p) {
     if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
+    if (p.gizmoSize != 1.0f) j.set("gizmoSize", double(p.gizmoSize)); // (the defaults are not written)
+    if (p.gizmoLineWeight != 1.0f) j.set("gizmoLineWeight", double(p.gizmoLineWeight));
+    if (p.gizmoOpacity != 1.0f) j.set("gizmoOpacity", double(p.gizmoOpacity));
+    if (!p.gizmoFadeWhileDragging) j.set("gizmoFadeWhileDragging", false);
+    if (p.gizmoFadeTo != 0.5f) j.set("gizmoFadeTo", double(p.gizmoFadeTo));
     if (p.gizmoArrowsOutside) j.set("gizmoArrowsOutside", true); // (off is the default: not written)
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
     j.set("appendAtOrigin", p.appendAtOrigin);
@@ -252,6 +257,7 @@ Json toJson(const UiPrefs& p) {
     j.set("backfaceCulling", p.backfaceCulling);
     j.set("floorGrid", p.floorGrid);
     j.set("floorGridFixed", p.floorGridFixed);
+    j.set("showSymmetryLine", p.showSymmetryLine);
     j.set("uvPackColumns", double(p.uvPackColumns));
     j.set("uvPackRows", double(p.uvPackRows));
     j.set("maskDarkness", double(p.maskDarkness));
@@ -385,6 +391,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
+    p.gizmoSize = std::clamp(float(j["gizmoSize"].asNumber(p.gizmoSize)), 0.7f, 1.6f);
+    p.gizmoLineWeight = std::clamp(float(j["gizmoLineWeight"].asNumber(p.gizmoLineWeight)), 0.5f, 2.0f);
+    p.gizmoOpacity = std::clamp(float(j["gizmoOpacity"].asNumber(p.gizmoOpacity)), 0.3f, 1.0f);
+    p.gizmoFadeWhileDragging = j["gizmoFadeWhileDragging"].asBool(p.gizmoFadeWhileDragging);
+    p.gizmoFadeTo = std::clamp(float(j["gizmoFadeTo"].asNumber(p.gizmoFadeTo)), 0.2f, 0.8f);
     p.gizmoArrowsOutside = j["gizmoArrowsOutside"].asBool(p.gizmoArrowsOutside);
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
     p.appendAtOrigin = j["appendAtOrigin"].asBool(p.appendAtOrigin);
@@ -460,6 +471,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.backfaceCulling = j["backfaceCulling"].asBool(p.backfaceCulling);
     p.floorGrid = j["floorGrid"].asBool(p.floorGrid);
     p.floorGridFixed = j["floorGridFixed"].asBool(p.floorGridFixed);
+    p.showSymmetryLine = j["showSymmetryLine"].asBool(p.showSymmetryLine);
     p.uvPackColumns = std::clamp(int(j["uvPackColumns"].asNumber(p.uvPackColumns)), 1, 10);
     p.uvPackRows = std::clamp(int(j["uvPackRows"].asNumber(p.uvPackRows)), 1, 10);
     p.maskDarkness = std::clamp(float(j["maskDarkness"].asNumber(p.maskDarkness)), 0.0f, 1.0f);
@@ -1190,6 +1202,15 @@ void App::initActions() {
     }
 
     // --- Help ---
+    add("help.search", "Search help", "Help", "Ctrl+Shift+/",
+        [this] { // Help opens with the cursor in its Search help box (the same key and box everywhere)
+            helpSearch_.reset("help");
+            helpSearch_.requestFocus("help");
+            if (const Action* open = actions_.find("ui.palette.help"); open && open->run) open->run();
+        },
+        ICON_LC_SEARCH, nullptr, nullptr, nullptr,
+        "Type what you want in your own words (\"make it smoother\", \"lost my model\") and get the control, its key or "
+        "the guide section. Also at the top of the right-click menu.");
     add("help.controls", "Controls", "Help", "F1", [this] { showHelp_ = !showHelp_; }, ICON_LC_KEYBOARD, nullptr,
         [this] { return showHelp_; }, nullptr, "Every shortcut and mouse gesture, generated from the commands themselves.");
     add("help.guide", "User Guide", "Help", "Shift+F1", [this] { guide_.toggle(); }, ICON_LC_BOOK_OPEN_TEXT, nullptr,
@@ -1361,6 +1382,7 @@ void App::initActions() {
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
     registerStillRenderUi();   // Material > Still Render (PanelStillRender.cpp)
+    registerTurntableUi();     // File > Export > Turntable video (PanelTurntable.cpp)
     registerSculptableUiActions(); // Splats > Make sculptable (PanelSculptable.cpp)
     registerVdmActions();      // Brush > Vector Displacement (PanelVdm.cpp)
     registerKelvinletActions(); // Brush > Kelvinlet & Capture: Capture from view (PanelKelvinlet.cpp)
@@ -1378,6 +1400,7 @@ void App::initActions() {
     actions_.registerCommands(
         commands_, [this](const std::string& name) { runCommand(name); },
         [this](const std::string& name) { consolePrefill(name + " "); });
+    registerHelpSearchCommand(); // help_search (HelpSearch.cpp)
     registerPackActions();   // Install Pack, New Pack, Record Macro, the editor, one action per macro (PanelPacks.cpp)
     registerRadialActions(); // last: a radial menu's items may be any of the above (RadialMenu.cpp)
 
@@ -1561,7 +1584,7 @@ void App::autosavePrefs(bool flush) {
     // tests do (their folder is a fresh one).
     if (uiConfigPath().empty() || !actionsReady_ || (uiConfigDeterministic_ && options_.uiTest.empty())) return;
     const double now = double(SDL_GetTicksNS()) * 1e-9;
-    if (!flush && now - prefsCheckedAt_ < 0.25) return; // a few looks a second while the app draws
+    if (!flush && prefsCheckedAt_ >= 0.0 && now - prefsCheckedAt_ < 0.25) return; // a few looks a second while the app draws
     prefsCheckedAt_ = now;
     std::string key = prefsKey(), lkey = layoutKey();
     if (!prefsKeyKnown_) { // the first look: what the start read (or the defaults) is already on disk

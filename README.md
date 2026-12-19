@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.15:</strong> silhouette view, a Morph Switch button, and smooth orbiting on big models (<a href="https://sculptforge.app/guide/navigation.html#silhouette-view">how it works</a>)
+  <strong>New in 0.16.16:</strong> a calmer first start, a how-to line, and steadier Smooth on dense models (<a href="https://sculptforge.app/guide/welcome.html">how it works</a>)
 </p>
 
 <p align="center">

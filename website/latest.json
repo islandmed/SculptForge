@@ -1,15 +1,18 @@
 {
-  "version": "0.16.15",
+  "version": "0.16.16",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Silhouette view and saved camera angles",
-    "Morph Switch button"
+    "A calmer first start: a new install opens on a clay sphere with a short how-to line",
+    "Remesh no longer flickers or brings hidden Parts back",
+    "Blender add-on 1.3.1: SculptForge and the add-on say when the other needs an update",
+    "Shelf tiles and the colour picker keep their size after folding and re-opening"
   ],
   "support": {
     "founding": {
       "taken": 29,
       "limit": 100
-    }
+    },
+    "member_requests_this_release": 1
   }
 }

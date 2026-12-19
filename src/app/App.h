@@ -16,6 +16,7 @@
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
+#include "app/HelpSearch.h"
 #include "app/Config.h"
 #include "app/Console.h"
 #include "app/I18n.h"
@@ -1898,6 +1899,16 @@ private:
     // still_width, still_height, still_frame, still_frames; NaN for other names.
     double stillRenderTestValue(const std::string& name);
     std::shared_ptr<struct StillRenderUi> stillRender_;
+    // File > Export > Turntable video... and `turntable_video` (PanelTurntable.cpp, core/TurntablePlan.h): the model turned once
+    // round into an MP4, a looping GIF or PNG frames, each frame drawn offline at its exact angle. Free while closed.
+    void registerTurntableUi();
+    CommandResult startTurntable(const struct TurntableOptions& options, const std::string& path);
+    bool renderTurntableFrame(int frame, std::string& err);
+    bool turntableStep(double budgetSeconds); // a few frames (0: all); true while more remain
+    bool turntableBusy() const;
+    void drawTurntableUi();
+    double turntableTestValue(const std::string& name); // turntable_running, _window, _frame, _frames, _ok, _ms_per_frame, _bytes
+    std::shared_ptr<struct TurntableUi> turntable_;
     std::string lastExportFolder_; // where the last export went: the default folder for baked maps
     // Cached UV wireframe of the active Part for the UV view: segments in 0..1 UV space.
     std::vector<glm::vec2> uvLines_;
@@ -2230,7 +2241,9 @@ private:
         const void* topo = nullptr;
         uint64_t revision = 0, visibleKey = 0;
         PolyElement element = PolyElement::Faces;
-        std::vector<uint32_t> items;  // the selected elements of the picked kind (faces: one half per polygon)
+        std::vector<uint32_t> items;  // the selected elements of the picked kind (faces: one half per polygon), then their mirror partners
+        size_t mirrorFrom = 0;        // items[mirrorFrom..] are the mirrored (not selected) ones, drawn dimmer
+        uint64_t symKey = 0;          // the symmetry (and the mesh) the partners were found for
         std::vector<uint8_t> visible; // per item: facing the camera
         uint32_t hovered = ~0u;
         size_t drawnFront = 0, drawnHidden = 0; // the selected elements drawn last frame: facing the camera / on the far side (dim)
@@ -2987,7 +3000,8 @@ private:
     Uint64 clickClockNs() const; // the status bar names the new active Part and how it was chosen
     uint32_t renamingPart_ = 0; // Part id being renamed inline (0: none)
     uint32_t renamingFolder_ = 0; // Part folder id being renamed inline (0: none; #96)
-    uint32_t listedActivePart_ = 0; // the list scrolls to the active Part when it changes
+    uint32_t listedActivePart_ = 0; // the list scrolls (the least) to the active Part when it changes from outside the list
+    float partsScrollY_ = 0.0f;     // the Parts list's scroll, as drawn (--ui-test parts_scroll_y)
     // Part thumbnails (#43): rendered from each Part's GPU buffers while the Parts panel shows, one per frame
     // at most, a change once it has settled (PartThumbnails.h); GL textures by Part id.
     PartThumbnailSchedule partThumbSchedule_;
@@ -3657,6 +3671,7 @@ private:
     std::map<std::string, double> shelfBrushTried_; // shelf slots whose brush is missing: when its file was last looked for
     float bottomTileW_ = 58.0f; // bottom shelf tiles shrink (down to 44 px) before the shelf scrolls
     float shelfFit_[4] = {1.0f, 1.0f, 1.0f, 1.0f}; // a side shelf's tiles and colour picker shrink (to 0.6) before it scrolls
+    float shelfTileW_[4] = {0, 0, 0, 0};           // a side shelf's brush tile width as last drawn, px (UI tests: fold and open must give the same size)
     int shelfClipped_[4] = {0, 0, 0, 0};           // items past a side shelf's visible bottom last frame (UI tests)
     // The top shelf when its row doesn't fit (#105: 1280 logical px at Windows' 200 %): the sliders leave room for the
     // items after them (topShelfTailW_, measured last frame), then the icon buttons drop their labels.
@@ -3831,6 +3846,8 @@ private:
     friend class Console;
     friend class PythonScripting;
     friend class CommandPalette;
+    friend class HelpSearch;
+    friend class BundledProvider;
     friend void config::drawHotkeysSection(App&);
     friend void config::drawNavigationSection(App&);
     friend void config::drawShortcutCell(App&, const Action&, float, const char*);
@@ -3993,6 +4010,11 @@ private:
     UiPrefs uiPrefs_;
     Console console_;
     CommandPalette palette_;
+    // Search help (HelpSearch.cpp): the box in the QuickMenu and the Help menu. Show me opens the palette and leaves the
+    // section's name here for subpalette() to open, scroll to and flash.
+    HelpSearch helpSearch_;
+    std::string showMeSection_;
+    void registerHelpSearchCommand();
     cmd::Catalog commandCatalog_;     // rebuilt when the actions, the language or the brushes change
     std::string commandCatalogKey_;
     cmd::CommandHistory commandHistory_;
@@ -4027,7 +4049,10 @@ private:
     std::string layoutSavedKey_;      // layoutKey() as ui.json's layout last has it (the autosave writes when it changes)
     bool prefsKeyKnown_ = false, actionsReady_ = false;
     bool uiConfigBackedUp_ = false; // ui.json copied to ui.prev.json before this session's first write
-    double prefsCheckedAt_ = 0.0, prefsSaveAt_ = 0.0; // the last look; when a pending change is written (0: none)
+    // The last look (-1: none yet, so the first look is never held back by the 0.25 s between looks: an app younger than that, or a
+    // script that runs its first steps at once, would take its first change for what the start read: 12-17, symmetry line not saved);
+    // when a pending change is written (0: none)
+    double prefsCheckedAt_ = -1.0, prefsSaveAt_ = 0.0;
     bool layoutHintShown_ = false;
     int layoutCheckFrame_ = 0;
     bool uiConfigDeterministic_ = false; // UI tests, renders, recordings: standard layout, nothing read
@@ -4110,6 +4135,8 @@ private:
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
     glm::mat3 gizmoFrame() const;
     float gizmoWorldSize() const; // world length of an axis arrow (constant on screen)
+    float gizmoRadius() const;    // an arrow's length / the rings' radius on screen at UI scale 1 (105 px x Gizmo handle size)
+    void drawGizmoLook(const char* idSuffix); // Handle size, Line weight, Opacity, Fade while dragging, Reset (Draw > Camera and the Gizmo panel)
     bool gizmoProject(const glm::vec3& p, ImVec2& out) const; // false behind the camera
     bool partProject(const glm::vec3& p, ImVec2& out) const;  // a point of the active Part's mesh
     GizmoHandle gizmoHandleAt(float x, float y) const;
@@ -4128,6 +4155,7 @@ private:
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)
+        std::string mirrorNote;     // Polygon mode, symmetry on: "2 mirror partners not found: " leads the status after a drag
         glm::mat3 selFrame{1.0f};  // ... that frame in the scene (updateGizmoPivot), identity when not in use
         bool selFrameOn = false;
         bool useMask = true, all = false, folder = false; // folder: the active Part's folder moves together (#96)
@@ -4138,6 +4166,7 @@ private:
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
         uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
+        float alphaNow = 1.0f;      // the opacity the handles were drawn with last frame (Opacity x the drag fade; UI tests)
         int edgeOnHint = -1;        // All: the axis whose faded ring the pointer rests on (its status hint is shown once)
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;
@@ -4313,6 +4342,10 @@ private:
     std::map<uint32_t, double> symmetryHintStart_; // Part id -> when its note first showed (session)
     std::array<uint64_t, 3> symmetryBoundsKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryOffPlane_
     bool symmetryOffPlane_ = false;
+    void drawSymmetryLine(); // View > Show symmetry line (PanelParts.cpp): the mirror planes on the active Part
+    std::array<uint64_t, 3> symmetryLineKey_{~uint64_t(0), 0, 0}; // (undo revision, active Part, vertices) of symmetryLineBox_
+    AABB symmetryLineBox_;
+    int symmetryLinesDrawn_ = 0; // planes drawn last frame (--ui-test symmetry_lines_drawn)
     // A short note over the 3D view for a key that found nothing to act on (C with nothing under the pointer): the status
     // bar's message is small and elided in a narrow bar, and was missed. It also goes to the status bar.
     void toastInViewport(const std::string& text, double seconds = 3.5);
@@ -5033,9 +5066,17 @@ private:
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)
     void registerTimelineUiActions(); // view.timeline, timeline.timelapse, help.benchmark
     void startTimelapse(const std::string& path, int width, int height, float seconds, int fps);
+    void drawFfmpegNeeded(); // "The timelapse needs ffmpeg": the steps, Copy command, Pick ffmpeg, Check again (PanelTimeline.cpp)
+    // The same dialog for the turntable (`what`: "turntable GIF" ...): `then` runs once ffmpeg is found; Save PNG frames
+    // instead and (where the system encodes MP4) Make an MP4 instead are the ways on without it.
+    void openFfmpegNeeded(const std::string& what, std::function<void()> then, std::function<void()> framesInstead,
+                          std::function<void()> mp4Instead);
+    bool turntableFfmpegDialog() const; // the dialog is the turntable's (drawn by drawTurntableUi)
+    bool turntableFfmpegMp4Offered() const; // ... with Make an MP4 instead (a GIF where the system makes MP4s)
     Camera timelapseCamera(Timeline* t, float aspect); // the turntable's camera, fitted to the history's bounds, not the live view
     bool timelapseStep(double budgetSeconds); // renders frames for up to the budget; false when finished
     bool timelapseBusy() const; // a timelapse is rendering (a few frames each app frame)
+    bool timelapseFfmpegDialogOpen() const; // "The timelapse needs ffmpeg" was drawn on the last frame (UI tests)
     int runTimelapseCli();                    // sculptforge FILE --timelapse out.mp4
     bool renderTimelapseFrame(const Camera& cam, int width, int height, std::vector<uint8_t>& rgba, std::string& err);
     void startProofMode();                    // Help > Benchmark, sculptforge --benchmark

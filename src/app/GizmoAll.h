@@ -5,8 +5,8 @@
 // handles sit, in arrow lengths from the pivot, and which one a point on screen picks. The look follows fenix's design
 // (separated handles, clean rings and arrows, nothing piled on the centre): each axis is a thin shaft with its scale
 // ball part way out and the move cone at its end, well inside the rings (hidden while the axis points at the viewer);
-// the plane squares between the shafts; then the rings, the view ring, and outermost four even-scale tabs on the
-// screen diagonals. Nothing overlaps at any zoom or UI scale. Pure arithmetic (no ImGui), so the priorities can be
+// the plane squares between the shafts; then the rings, the view ring, and outermost a thin full ring that scales evenly
+// (four tabs on the screen diagonals until 0.16.16). Nothing overlaps at any zoom or UI scale. Pure arithmetic (no ImGui), so the priorities can be
 // unit tested.
 #pragma once
 
@@ -28,8 +28,7 @@ constexpr float kBall = 0.42f;                      // the scale balls, on the s
 constexpr float kBallMin = 0.6f;                    // ...shown while the axis is at least this long on screen
 constexpr float kBallPx = 6.0f;                     // radius
 constexpr float kViewRing = 1.3f;
-constexpr float kTabs = 1.44f;                      // the even-scale tabs' radius
-constexpr float kTabHalf = 0.21f;                   // radians each side of a diagonal
+constexpr float kTabs = 1.44f;                      // the outer even-scale ring's radius
 constexpr float kCentrePx = 12.0f;                  // the free-move centre
 constexpr float kPickPx = 8.0f;
 // Pick clarity: a ring seen (nearly) edge-on is a bar across the centre that the arrows, balls and squares lie over,
@@ -105,7 +104,7 @@ inline bool insideQuad(glm::vec2 p, const glm::vec2 q[4]) {
     return in;
 }
 
-// A point on even-scale tab k (0 upper right, then counter-clockwise).
+// A point on the outer ring at screen diagonal k (0 upper right, then counter-clockwise): where UI tests grab it.
 inline glm::vec2 tabPoint(const Screen& s, int k) {
     const float t = 0.7853982f + float(k) * 1.5707963f, r = kTabs * s.unit;
     return s.centre + glm::vec2(r * std::cos(t), -r * std::sin(t));
@@ -217,7 +216,7 @@ inline int fadedRingAt(const Screen& s, glm::vec2 p) {
     return axis;
 }
 
-// The handle under p, as the drawing stacks them: the centre, the scale balls and the even-scale tabs each win anywhere
+// The handle under p, as the drawing stacks them: the centre, the scale balls and the outer ring each win anywhere
 // on themselves; then an arrow on its line; a plane square anywhere inside it; an arrow within the pick distance;
 // then the nearest ring (back halves count further away). Where two arrows or two squares cover each other (their
 // axes in line on screen) the one in front, drawn on top, is picked.
@@ -238,10 +237,7 @@ inline Handle pick(const Screen& s, glm::vec2 p) {
         if (s.axis[i].capped)
             for (const glm::vec2& c : s.axis[i].cap)
                 if (glm::length(p - c) < kCapPx * s.scale) return Handle(RotateX + i);
-    if (std::abs(r - kTabs * s.unit) < pickPx * 0.75f) {
-        const float q = 1.5707963f, ang = std::atan2(s.centre.y - p.y, p.x - s.centre.x) - q * 0.5f;
-        if (std::abs(ang - q * std::round(ang / q)) < kTabHalf + 0.05f) return ScaleUniform;
-    }
+    if (std::abs(r - kTabs * s.unit) < pickPx * 0.75f) return ScaleUniform; // the outer ring, all the way round
     int arrow = -1;
     float arrowD = pickPx;
     for (int i = 0; i < 3; ++i) {
