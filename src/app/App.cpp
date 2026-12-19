@@ -2578,6 +2578,7 @@ void App::dispatchEvent(const SDL_Event& event) {
         quickRemeshKey(e.key.key, e.key.mod, false);
         navHoldKey(e.key.key, e.key.mod, false);
         if (e.key.key == SDLK_SPACE) quickMenuKeyUp(); // a held Space closes the QuickMenu when let go
+        myPanelKeyUp(e.key.key);                       // a held My Panel key (popup mode), the same
         radialKeyUp(e.key.key);                        // a radial menu's held key: run the slot pointed at
         strokePopupKeyUp(e.key.key);                   // the stroke popup's held key: pick the item pointed at
         break;

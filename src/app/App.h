@@ -3316,7 +3316,36 @@ private:
     struct MyPanelDrag {
         bool active = false, accepted = false, fromPanel = false;
         std::string entry;
+        ImVec2 last{-1.0e9f, -1.0e9f}; // the pointer, in the main window, the last frame it was a real place (it "leaves" at the release)
     } myPanelDrag_;
+    // A drop on My Panel's own window (another ImGui context): where, in that window, and what; its next frame takes it.
+    struct MyPanelWindowDrop {
+        bool pending = false;
+        ImVec2 at{0, 0};
+        std::string entry;
+        double since = 0.0;
+    } myPanelWindowDrop_;
+    // The popup mode (Settings > the key opens it as a popup): at the cursor like the Space menu; a tap leaves it open until a
+    // click on a button, outside it, Esc or the key again; a held key closes it when let go (unless the pointer is on it).
+    struct MyPanelPopup {
+        bool active = false;      // the floating My Panel is the popup kind
+        ImVec2 at{0, 0};
+        double openedAt = 0.0;
+        bool keyHeld = false, untilLeave = false;
+        SDL_Keycode key = SDLK_UNKNOWN;
+        int openedFrame = -1;
+    } myPanelPopup_;
+    bool myPanelSettingsOpen_ = false; // its Settings row is unfolded (session only)
+    bool myPanelClicked_ = false;      // a button in My Panel was pressed this frame (the popup closes on it)
+    int myPanelCols_ = 4;              // the free grid's columns as last drawn (a drop from outside places by it)
+    int myPanelMenus_ = 0;             // "Remove from My Panel" menus drawn last frame (UI test: one, not one per entry)
+    int myPanelMenusFrame_ = -1;
+    int myPanelFitFrames_ = 0;         // frames the floating window still sizes itself to what it holds (no saved size)
+    size_t myPanelFitKey_ = 0;         // what it held when it last fitted: a change fits it again (until the member sizes it)
+    ImVec2 myPanelFitSize_{0, 0};      // the size that fit gave
+    bool myPanelDrawPopup_ = false;    // drawPalette_MyPanel runs for the popup (no hint text, no title)
+    void myPanelKeyUp(SDL_Keycode key); // a held My Panel key let go (popup mode)
+    void drawMyPanelSettings();
     void noteLayoutChanged();
     void applyPreset(int preset);
     void updateCameraAspect(); // camera_.aspect from the canvas
@@ -3377,8 +3406,8 @@ private:
     void drawMyPanelFloating();
     void registerMyPanelActions();
     void finishMyPanelDrag();
-    bool droppedOnMyPanelWindow(); // the pointer is over My Panel's own window as a drag ends
-    bool myPanelAdd(const std::string& entry, int at); // false when it is not an entry
+    bool droppedOnMyPanelWindow(ImVec2* local = nullptr); // the pointer is over My Panel's own window as a drag ends
+    bool myPanelAdd(const std::string& entry, int at, const MyPanelCell* cell = nullptr); // false when it is not an entry
     void drawRadialSymmetryControls(); // Transform > Symmetry: radial symmetry's toggle, count and axis (Palettes.cpp)
     void drawAlphaSection();
     void drawLayersContents();

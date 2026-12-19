@@ -338,10 +338,19 @@ works like any other palette: put it in a tray, or open it in a window of its ow
   and choose **Remove from My Panel**.
 - **Fold a section** in My Panel by clicking its title. This does not change the same section in its own palette.
 - **Open it where you are working**: press <kbd>F4</kbd> (change the key in **Edit > Preferences > Hotkeys**, the action is
-  **My Panel**). My Panel appears at the cursor; press the key again or <kbd>Esc</kbd> to close it.
+  **My Panel**). My Panel appears at the cursor in a window you can resize by its edges (the size is kept); press the key
+  again or <kbd>Esc</kbd> to close it. With My Panel in a window of its own, the key brings that window up.
+- **Settings** (the **Settings** button at the bottom of My Panel):
+  - **Layout**: **Stacked** (the default) fills each line with buttons, one after the other. **Free grid** puts every button in
+    a cell of a grid: hold <kbd>Alt</kbd> and drop one on any cell, empty cells and rows stay empty, and a section or a control
+    takes a row of its own. **Button width** (Narrow, Medium, Wide) sets the cell size, and **Close gaps** moves the rows up
+    so no row is empty. Going back to **Stacked** keeps the order the grid had.
+  - **The key opens it as**: **A window** (the default) or **A popup**. A popup appears at the cursor like the Quick Menu (Space):
+    hold the key and let go to close it, or tap the key and it stays until you press a button in it, click outside it or press
+    <kbd>Esc</kbd>.
 
 However My Panel is open (its key, the Edit menu, a tray, or a window of its own), hold <kbd>Alt</kbd> and drag an
-entry onto it. In a window of its own the entry lands at the end of the panel; drag within that window to reorder.
+entry onto it. In a window of its own the entry lands where you let go of it; drag within that window to reorder.
 What is in My Panel is saved with your layout (**Edit > Preferences > Saving & Layouts**), and **Reset panels and shelves** empties it (**Undo last reset** brings it back).
 
 ## The shelves

@@ -867,6 +867,24 @@ double Demo::query(const std::string& name, bool& known) const {
     known = true;
     if (name == "mypanel_entries") return double(app_.layout_.myPanel.size()); // My Panel (PanelMyPanel.cpp)
     if (name == "mypanel_floating") return app_.myPanelFloating_ ? 1.0 : 0.0;
+    if (name == "mypanel_free") return app_.layout_.myPanelFree ? 1.0 : 0.0;
+    if (name == "mypanel_popup") return app_.layout_.myPanelPopup ? 1.0 : 0.0; // (the setting), and mypanel_popup_open: the popup is showing
+    if (name == "mypanel_popup_open") return app_.myPanelFloating_ && app_.myPanelPopup_.active ? 1.0 : 0.0;
+    // mypanel_cell@ENTRY: its column * 100 + row in the free grid (-1 no cell), mypanel_cell_col@ / mypanel_cell_row@ each alone.
+    if (name.rfind("mypanel_cell", 0) == 0 && name.find('@') != std::string::npos) {
+        const auto at = app_.layout_.myPanelCells.find(name.substr(name.find('@') + 1));
+        if (at == app_.layout_.myPanelCells.end()) return -1.0;
+        const std::string kind = name.substr(0, name.find('@'));
+        return kind == "mypanel_cell_col" ? double(at->second.col) : kind == "mypanel_cell_row" ? double(at->second.row) : double(at->second.col * 100 + at->second.row);
+    }
+    if (name == "mypanel_size_w") return double(app_.layout_.myPanelW); // the kept floating size, logical px (0: none kept)
+    if (name == "mypanel_size_h") return double(app_.layout_.myPanelH);
+    // The "Remove from My Panel" menus drawn in the last frame that drew any: one right-click, one menu (0 once it has closed).
+    if (name == "mypanel_menus") return ImGui::GetFrameCount() - app_.myPanelMenusFrame_ <= 2 ? double(app_.myPanelMenus_) : 0.0;
+    if (name == "mypanel_floating_h" || name == "mypanel_floating_w") { // the floating panel's size (-1 closed), for a layout that must not wobble
+        const ImGuiWindow* w = ImGui::FindWindowByName("###mypanel.floating");
+        return !w || !app_.myPanelFloating_ ? -1.0 : std::round(name == "mypanel_floating_h" ? w->Size.y : w->Size.x);
+    }
     if (name.rfind("mypanel_at@", 0) == 0) { // mypanel_at@action:geometry.subdivide: its place in My Panel (0 first), -1 not in it
         const auto& list = app_.layout_.myPanel;
         const auto it = std::find(list.begin(), list.end(), name.substr(11));
