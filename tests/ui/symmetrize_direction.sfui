@@ -4,8 +4,7 @@
 run new_sphere subdivisions=4
 run transform translate=0.4,0,0 masked=0
 click "Geometry##tool.geometry"
-button_drag middle 0.89 0.85 0.89 0.15 0.3
-button_drag middle 0.89 0.85 0.89 0.15 0.3
+button_drag middle 0.89 0.85 0.89 0.55 0.3
 expect "Symmetry/Make Symmetric"
 expect "Symmetry/+ to -"
 expect "Symmetry/- to +"
