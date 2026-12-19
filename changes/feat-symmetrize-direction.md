@@ -1,6 +1,5 @@
 ---
 whats_new: **Make Symmetric both ways**: beside the button in **Tool > Geometry > Symmetry**, pick **+ to -**, **- to +** or **Last stroke**, which keeps the side you sculpted last. The choice is kept for the session.
-highlight: Make Symmetric works in either direction
 tour: none (a choice beside an existing button, no slide)
 added: **Make Symmetric direction** (Tool > Geometry > Symmetry): **+ to -** (as before, the default), **- to +**, or **Last stroke**, which copies the side you sculpted last onto the other (until you have sculpted the Part it keeps +). It applies to every axis that is on, is kept for the session, and is one undo step; the `mirror_and_weld` command gains `sides` (one + or - per axis). Thanks tysoares on Discord.
 testers:
