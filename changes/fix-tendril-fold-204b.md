@@ -8,7 +8,7 @@ fixed: **Tendril** with Dynamic off: a long pull (a few brush widths on a dense 
   per-step cost of the refinement is also still being brought down.
 changed: Dynamic topology and the topology refresh (<kbd>N</kbd>) spend less time per step on symmetric Parts (the same result).
 testers:
-  - Any OS, mouse and pen: a dense sphere (Subdivide to about 1.3M triangles), Symmetry X, Tendril at Size 100, then 190: pull about three brush widths, then a second pull across the first. Wireframe on: the trail is evenly meshed, no dark crumpled band; shaded, no creases or dark specks where the pull pinches or stops.
+  - Any OS, mouse and pen: a dense sphere (Subdivide until it is very dense), Symmetry X, Tendril at Size 100, then 190: pull about three brush widths, then a second pull across the first. Wireframe on: the trail is evenly meshed, no dark crumpled band; shaded, no creases or dark specks where the pull pinches or stops.
   - A short Tendril tug (less than a brush width): the triangle count in the status bar does not change.
   - Ctrl+Z once after a pull takes the whole pull back.
 ---
