@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// QRemesh (Tool > Remesh / Tool > Remesh > QRemesh): automatic quad retopology. Two
+// QRemesh (Tool > Remesh / Tool > Geometry > QRemesh QRemesh): automatic quad retopology. Two
 // methods: QRemesh 2, the default (an integer-grid map, core/QRemesh2.cpp), and the legacy one described here,
 // which shares the steps around it (symmetry, guides, pieces, attributes). The legacy method is a field-aligned method
 // after Instant Field-Aligned Meshes (Jakob, Tarini, Panozzo, Sorkine-Hornung, SIGGRAPH Asia 2015; the
