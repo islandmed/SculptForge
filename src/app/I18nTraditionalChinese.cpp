@@ -5457,6 +5457,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Preview off", "預覽已關閉"},
     {"Set a Boolean in two Parts' rows", "在兩個部件的列中設定 Boolean"},
     {"Show the result in the view in place of the Parts with a Boolean", "在檢視中顯示結果，取代帶 Boolean 的部件"},
+    {"See-through cutter", "半透明切割體"},
+    {"The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut shows under it while you move it (Esc during a Gizmo drag puts it back)", "所選的減去或相交部件在預覽上以半透明方式繪製,移動時可看到其下方的切口(拖動操縱器時按 Esc 可放回原處)"},
     {"The faces a Subtract or Intersect Part leaves behind get a face group of their own", "減去或相交部件留下的面獲得自己的面組"},
     {"Voxel (a Part isn't closed)", "體素（有部件未封閉）"},
     {"Weld seams", "焊接接縫"},

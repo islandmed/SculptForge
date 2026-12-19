@@ -1085,6 +1085,14 @@ glm::mat4 App::gizmoDrawnTransform(int index) const {
     return place;
 }
 
+std::vector<std::pair<uint32_t, glm::mat4>> App::gizmoMatrixDrags() const {
+    std::vector<std::pair<uint32_t, glm::mat4>> out;
+    if (drag_ != Drag::Gizmo || gizmo_.handle == H::None || gizmo_.gpuModel == glm::mat4(1.0f)) return out;
+    for (size_t k = 0; k < gizmo_.parts.size() && k < gizmo_.gpu.size(); ++k)
+        if (gizmo_.gpu[k]) out.emplace_back(doc_.parts[size_t(gizmo_.parts[k])].id, gizmo_.gpuModel);
+    return out;
+}
+
 void App::gizmoRelease() {
     flushGizmoDrag(); // (where the pointer was let go)
     if (gizmo_.pendingSnap) {
@@ -1185,6 +1193,35 @@ void App::gizmoRelease() {
     status_ = gizmo_.mirrorNote + std::string(label) + " " + readout + ": " + vertexCountText(moved);
     consoleEcho("transform", args, {true, status_});
     updateTitle();
+}
+
+// Esc during a drag: what it moved goes back where it was, no undo step (a copy the drag made is taken back too). A joint
+// or curve points have their own (PanelSkeleton.cpp, PanelTube.cpp tubeKey); moving the pivot alone has nothing to put back.
+bool App::gizmoCancel() {
+    if (drag_ != Drag::Gizmo || skel_.dragging || tubeGizmo_.on || gizmo_.pivotOnly) return false;
+    if (gizmo_.sessions.empty() && gizmo_.wholeParts.empty()) return false;
+    for (size_t i = 0; i < gizmo_.sessions.size(); ++i) {
+        const int st = gizmo_.parts[i];
+        gizmo_.sessions[i].cancel(doc_.partMesh(st), doc_.partBvh(st)); // (a matrix drag never moved its vertices)
+    }
+    for (size_t i = 0; i < gizmo_.wholeParts.size(); ++i) doc_.parts[size_t(gizmo_.wholeParts[i])].transform = gizmo_.wholeStart[i];
+    const bool copied = std::exchange(gizmo_.duplicated, false);
+    const GizmoHandle h = gizmo_.handle;
+    gizmo_.sessions.clear();
+    gizmo_.parts.clear();
+    gizmo_.gpu.clear();
+    gizmo_.gpuModel = glm::mat4(1.0f);
+    gizmo_.wholeParts.clear();
+    gizmo_.wholeStart.clear();
+    gizmo_.current = MeshTransform();
+    gizmo_.handle = H::None;
+    gizmo_.readout.clear();
+    gizmo_.pending = false;
+    gizmo_.pendingSnap = false;
+    drag_ = Drag::None;
+    if (copied) undoOnce(doc_); // (the copy made at the press)
+    status_ = std::string(isRotate(h) ? "Rotate" : isScale(h) ? "Scale" : "Move") + " cancelled: put back where it was";
+    return true;
 }
 
 void App::rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore, bool placedBefore) {

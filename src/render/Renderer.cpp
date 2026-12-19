@@ -2280,7 +2280,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
             ms.textureIgnoresColors = first->mesh->texture && first->mesh->texture->ignoreVertexColor; // (Texture.h)
             sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
-        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass});
+        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass, m.glass.active() ? 0.0f : m.ghost});
     }
 }
 
@@ -4722,6 +4722,8 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     for (const DrawItem& item : drawList_)
         if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.active) others = true;
     auto seeThrough = [&](const DrawItem& item) { return xray && (others ? !item.active : true); };
+    bool ghosts = false; // (SceneMesh::ghost: after the opaque Parts and X-Ray, below)
+    for (const DrawItem& item : drawList_) ghosts = ghosts || (item.ghost > 0.0f && !seeThrough(item));
     drawAlpha_ = 1.0f;
     // Glass Parts (core/PartGlass.h) wait for their own pass after the opaque ones (a micro-displaced Part too: drawMicro
     // takes the pass's cull and program); a thumbnail shows the Part as it is, not see-through.
@@ -4742,7 +4744,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         }
     }
     for (const DrawItem& item : drawList_)
-        if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item))
+        if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item) && !(item.ghost > 0.0f))
             drawItem(*s, item, settings);
     drawMark(2);
     if (!references_.empty()) { // In the scene: behind or in front of the opaque Parts, under the see-through ones
@@ -4793,6 +4795,34 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         gl::DepthMask(GL_TRUE);
         gl::Disable(GL_BLEND);
     }
+    if (ghosts) { // as X-Ray draws the other Parts: each ghost's nearest surface, depth first, then its colour there, blended
+        gl::Enable(GL_BLEND);
+        gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (int pass = 0; pass < 2; ++pass) {
+            gl::ColorMask(pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE);
+            gl::DepthMask(pass ? GL_FALSE : GL_TRUE);
+            for (const DrawItem& item : drawList_) {
+                if (!(item.ghost > 0.0f) || seeThrough(item)) continue;
+                const MeshSlot* s = findSlot(item.id);
+                if (!s || s->drawnTriangles == 0) continue;
+                drawAlpha_ = pass ? item.ghost : 1.0f;
+                drawItem(*s, item, settings);
+            }
+        }
+        // Where it is hidden (inside or behind the other Parts): faintly, so a cutter sunk into the base still shows where it is.
+        gl::DepthFunc(GL_GREATER);
+        for (const DrawItem& item : drawList_) {
+            if (!(item.ghost > 0.0f) || seeThrough(item)) continue;
+            const MeshSlot* s = findSlot(item.id);
+            if (!s || s->drawnTriangles == 0) continue;
+            drawAlpha_ = item.ghost * 0.35f;
+            drawItem(*s, item, settings);
+        }
+        gl::DepthFunc(GL_LEQUAL);
+        drawAlpha_ = 1.0f;
+        gl::DepthMask(GL_TRUE);
+        gl::Disable(GL_BLEND);
+    }
     if (!glassItems.empty()) {
         // The opaque Parts' depth, for the refraction (a sample that lands on a Part in front of the glass is not bent onto
         // it): a depth-only pass into its own target, the same draws as above. Only while a glass Part is visible.
@@ -4806,7 +4836,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Clear(GL_DEPTH_BUFFER_BIT);
             glassPass_ = 3;
             for (const DrawItem& item : drawList_)
-                if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.glassDraw && !seeThrough(item))
+                if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.glassDraw && !seeThrough(item) && !(item.ghost > 0.0f))
                     drawItem(*s, item, settings);
             glassPass_ = 0;
             gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);

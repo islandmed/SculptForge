@@ -6663,6 +6663,8 @@ constexpr Entry kFrench[] = {
     {"Preview off", "Aperçu désactivé"},
     {"Set a Boolean in two Parts' rows", "Booléen: deux rangées de Pièces"},
     {"Show the result in the view in place of the Parts with a Boolean", "Afficher le résultat dans la vue à la place des Pièces avec un booléen"},
+    {"See-through cutter", "Forme de découpe transparente"},
+    {"The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut shows under it while you move it (Esc during a Gizmo drag puts it back)", "La pièce Soustraire ou Intersecter choisie est dessinée en transparence sur l'aperçu, pour voir la découpe dessous pendant que vous la déplacez (Échap pendant un glisser du Gizmo la remet en place)"},
     {"The faces a Subtract or Intersect Part leaves behind get a face group of their own", "Les faces laissées par une Pièce en Soustraction ou Intersection reçoivent leur propre groupe "
      "de faces"},
     {"Voxel (a Part isn't closed)", "Voxel (une Pièce n'est pas fermée)"},

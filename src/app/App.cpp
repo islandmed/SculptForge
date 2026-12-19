@@ -3383,6 +3383,7 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
     if (gradientKey(key)) return;    // Enter keeps a Line Gradient, Esc takes it back (LineGradient.cpp)
     if (referenceKey(key, mod)) return; // Adjust Reference's keys, Enter / Esc ends it (ReferenceImages.cpp)
     if (stencilKey(key, mod)) return; // Adjust Stencil's keys, Enter / Esc ends it (StencilOverlay.cpp)
+    if (key == SDLK_ESCAPE && drag_ == Drag::Gizmo && gizmoCancel()) return; // a drag under way: put back (Gizmo.cpp)
     if (key == SDLK_ESCAPE && radial_.menu >= 0) {
         closeRadialMenu();
         return;
@@ -4549,6 +4550,7 @@ void App::syncScene() {
     std::vector<SceneMesh> scene;
     scene.reserve(doc_.parts.size() + 1);
     const std::vector<int> cutters = hiddenCutters(); // (BooleanPreview.cpp)
+    const int ghost = booleanGhostPart(); // the picked cutter, drawn see-through over the result (BooleanPreview.cpp)
     for (int i = 0; i < doc_.partCount(); ++i) {
         Part& s = doc_.parts[size_t(i)];
         const bool active = i == doc_.activePart;
@@ -4565,6 +4567,7 @@ void App::syncScene() {
         scene.back().model = gizmoDrawnTransform(i);
         scene.back().pbr = renderSettings_.pbr();
         scene.back().glass = s.glass;
+        if (i == ghost) scene.back().ghost = kBooleanGhostOpacity;
         scene.back().hideMicro = !renderSettings_.showMicro;
         if (active && &shown == &doc_.mesh) scene.back().overlay = uvEditorOverlay(s.id); // the UV Editor's colours
         if (booleanResult && booleanPreviewDrawn(s.id)) scene.back().visible = false; // (the result stands in for it)

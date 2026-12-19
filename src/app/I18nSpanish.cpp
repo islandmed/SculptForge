@@ -5942,6 +5942,8 @@ constexpr Entry kSpanish[] = {
     {"Preview off", "Vista previa desactivada"},
     {"Set a Boolean in two Parts' rows", "Pon un booleano en las filas de dos Piezas"},
     {"Show the result in the view in place of the Parts with a Boolean", "Muestra el resultado en la vista en lugar de las Piezas con booleano"},
+    {"See-through cutter", "Cortador transparente"},
+    {"The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut shows under it while you move it (Esc during a Gizmo drag puts it back)", "La pieza Restar o Intersecar que elijas se dibuja transparente sobre la vista previa, para ver el corte debajo mientras la mueves (Esc durante un arrastre del Gizmo la devuelve a su sitio)"},
     {"The faces a Subtract or Intersect Part leaves behind get a face group of their own", "Las caras que deja una Pieza de Restar o Intersecar reciben su propio grupo de caras"},
     {"Voxel (a Part isn't closed)", "Vóxeles (una Pieza no está cerrada)"},
     {"Weld seams", "Soldar costuras"},

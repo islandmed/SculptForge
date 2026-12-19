@@ -3007,9 +3007,14 @@ private:
     // moved when that is quick, else on release.
     std::unique_ptr<struct BooleanPreviewState> boolPreview_;
     bool booleanPreview_ = true;         // Parts > Boolean > Preview
+    bool booleanGhost_ = true;           // Parts > Boolean > See-through cutter: the picked cutter drawn see-through over the result
     BooleanSceneOptions booleanOptions_; // Make Boolean Mesh's options
     void updateBooleanPreview();         // syncScene, before the upload: takes a finished run, starts the next
     bool booleanPreviewDrawn(uint32_t partId) const; // Part `partId` is drawn as part of the shown result
+    // The cutter picked to work on while the result is shown (Subtract or Intersect, not glass itself): drawn see-through
+    // over it, so the cut shows under it as it moves (-1: none, or See-through cutter is off).
+    int booleanGhostPart();
+    static constexpr float kBooleanGhostOpacity = 0.45f; // (under half its own shading: the cut reads through it, its outline still shows)
     // The Boolean's cutter Parts (Part indices) the view leaves out: not drawn, not in the orbit or Frame bounds. All of
     // them while Preview is on and the active Part is not one of them (the base, or any other Part, is being worked on:
     // only the result, or the base as it is, shows); none while a cutter is active or Preview is off (BooleanPreview.cpp).
@@ -4154,6 +4159,9 @@ private:
     void gizmoDragTo(float x, float y);
     void flushGizmoDrag(); // the newest pointer position of a drag, once a frame (gizmo_.pending)
     void gizmoRelease();
+    bool gizmoCancel(); // Esc during a drag: put back, no undo step (Gizmo.cpp)
+    // The Parts a drag moves by the gizmo's matrix (gizmo_.gpu: their vertices move at the release), with that matrix.
+    std::vector<std::pair<uint32_t, glm::mat4>> gizmoMatrixDrags() const;
     // Where the scene draws Part `index` (its transform), with a whole-Part Gizmo drag drawn by the GPU (gizmo_.gpu).
     glm::mat4 gizmoDrawnTransform(int index) const;
     void drawGizmo();          // the handles over the canvas, and the Transform gizmo panel

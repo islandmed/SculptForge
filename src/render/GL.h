@@ -33,6 +33,7 @@ constexpr GLenum GL_TRUE = 1;
 constexpr GLenum GL_TRIANGLES = 0x0004;
 constexpr GLenum GL_LINES = 0x0001;
 constexpr GLenum GL_LEQUAL = 0x0203;
+constexpr GLenum GL_GREATER = 0x0204;
 constexpr GLenum GL_SRC_ALPHA = 0x0302;
 constexpr GLenum GL_ONE_MINUS_SRC_ALPHA = 0x0303;
 constexpr GLenum GL_FRONT_AND_BACK = 0x0408;
