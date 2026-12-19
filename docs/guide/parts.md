@@ -297,7 +297,8 @@ or keep only where they overlap.
 2. The shown Parts with a Boolean combine **in list order**. The first one is the base; each one below it is added to,
    subtracted from or intersected with what the ones above it made. Move a Part up or down to change the order.
 3. While **Preview** is on (in the **Boolean** row under the list), the view shows the result in place of those Parts.
-   Sculpt or move a Part and the result follows as you go. Cutters that don't reach each other are cut in one go,
+   The Part you are working on shows its mask on the result like any Part (mask it, and the masked area darkens
+   in every shading mode). Sculpt or move a Part and the result follows as you go. Cutters that don't reach each other are cut in one go,
    so many cutters cost little more than one. On scenes too heavy to follow every move, the last result stays while
    you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go.
    Sculpting the base of such a scene sculpts the result you see, cuts and all; where the brush reaches a cut edge,

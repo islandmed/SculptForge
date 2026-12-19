@@ -2477,6 +2477,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Cutter presets: Add cutter... on the Boolean row, a drag on the model places a Subtract Part (tests/ui/cutter_presets.sfui).
     sculptforge_ui_test(cutter_presets_1440 cutter_presets --size 1440x900)
     sculptforge_ui_test(cutter_presets_2880 cutter_presets --size 2880x1800)
+    # The active Part's mask drawn on the Boolean preview's result (tests/ui/boolean_preview_mask.sfui), at the review sizes.
+    sculptforge_ui_test(boolean_preview_mask_1440 boolean_preview_mask --size 1440x900)
+    sculptforge_ui_test(boolean_preview_mask_2880 boolean_preview_mask --size 2880x1800)
     # The held base stroke with the cuts still shown (tests/ui/part_boolean_slow_base_stroke.sfui), at the review sizes.
     sculptforge_ui_test(part_boolean_slow_base_stroke_1440 part_boolean_slow_base_stroke --size 1440x900)
     sculptforge_ui_test(part_boolean_slow_base_stroke_2880 part_boolean_slow_base_stroke --size 2880x1800)
