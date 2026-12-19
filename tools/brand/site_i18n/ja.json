@@ -1765,5 +1765,10 @@
  "A calmer first start": "より落ち着いた初回起動",
  "A calmer first start <1>new in {v}</1>": "より落ち着いた初回起動 <1>{v} の新機能</1>",
  "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "先行ビルドはプライベートGitHubリポジトリから配布されます。GitHubユーザー名を（決済時、メール返信、または#membersで）お知らせいただければ招待をお送りします。<1>SculptForge Discord</1>に参加し、#members用にメンバーシップ情報をお伝えください。<2>スタジオ向け情報</2>。",
- "Turntable video and GIF export": "ターンテーブル動画とGIFの書き出し"
+ "Turntable video and GIF export": "ターンテーブル動画とGIFの書き出し",
+ "Render options for Blender, Polygon mode that turns and mirrors, and search in Help": "Blender 向けのレンダーオプション、回転とミラーに対応したポリゴンモード、ヘルプ内検索",
+ "Polygon mode turns like sculpting <1>new in {v}</1>": "ポリゴンモードがスカルプトと同じように回転 <1>{v} の新機能</1>",
+ "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help": "出発点になるパラメトリックヘッド、ブラシの動きですべてのパーツをポーズ、ドラッグ中の Boolean プレビュー、さらに Blender 向けレンダーオプションとヘルプ内検索",
+ "Start from a parametric head": "パラメトリックヘッドから始める",
+ "Start from a parametric head <1>new in {v}</1>": "パラメトリックヘッドから始める <1>{v} の新機能</1>"
 }
