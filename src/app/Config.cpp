@@ -888,10 +888,21 @@ void App::initActions() {
         nullptr, nullptr, [this] { return extractTriBorder_; }, nullptr,
         "Triangle border: the whole rim of the extracted shell is made of triangles instead of quads.");
     add("geometry.mirror_weld", "Make Symmetric", "Tool > Geometry", nullptr,
-        [this] { runCommand("mirror_and_weld", {{"axis", axesText(mirrorWeldAxes_)}}); }, nullptr, "mirror_and_weld",
-        nullptr, [this] { return !axesText(mirrorWeldAxes_).empty() && doc_.mesh.triangleCount() > 0; },
-        "Mirror the + side of the Part onto the - side across the chosen axis and weld the seam into one "
-        "watertight mesh. Face Groups and vertex paint come along. To keep the other side, Symmetry > Mirror first.");
+        [this] { runCommand("mirror_and_weld", {{"axis", axesText(mirrorWeldAxes_)}, {"sides", mirrorWeldSides()}}); }, nullptr,
+        "mirror_and_weld", nullptr, [this] { return !axesText(mirrorWeldAxes_).empty() && doc_.mesh.triangleCount() > 0; },
+        "Mirror one side of the Part onto the other across the chosen axis and weld the seam into one watertight "
+        "mesh. The arrows beside it pick which side is copied: + to -, - to +, or the side you sculpted last. "
+        "Face Groups and vertex paint come along.");
+    add("geometry.mirror_weld_pos", "+ to -", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 0; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 0; }, nullptr,
+        "Make Symmetric copies the + side onto the - side (X: the model's left onto its right).");
+    add("geometry.mirror_weld_neg", "- to +", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 1; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 1; }, nullptr,
+        "Make Symmetric copies the - side onto the + side (X: the model's right onto its left).");
+    add("geometry.mirror_weld_last", "Last stroke", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 2; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 2; }, nullptr,
+        "Make Symmetric keeps the side you sculpted last and copies it onto the other. Until you have sculpted this Part, "
+        "the + side is used.");
     add("deformation.mirror", "Mirror", "Tool > Geometry", nullptr,
         [this] {
             runCommand("mirror", {{"axis", axesText(mirrorAxes_)}, {"parts", std::string(mirrorVisibleParts() ? "visible" : "active")}});
