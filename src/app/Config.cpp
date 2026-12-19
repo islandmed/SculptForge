@@ -185,6 +185,7 @@ Json toJson(const UiPrefs& p) {
     j.set("slideRotateKey", std::string(p.slideRotateKey == 1 ? "ctrl" : p.slideRotateKey == 2 ? "alt" : p.slideRotateKey == 3 ? "off" : "shift"));
     j.set("cursorFollowsSurface", p.cursorFollowsSurface);
     j.set("hideRingWhileStroking", p.hideRingWhileStroking);
+    j.set("showBrushNormalLine", p.showBrushNormalLine);
     j.set("timelinePosition", std::string(p.timelineTop ? "top" : "bottom"));
     j.set("showAxes", p.showAxes);
     j.set("axisGizmoSize", std::string(p.axisGizmoSize == 0 ? "small" : p.axisGizmoSize == 2 ? "large" : "medium"));
@@ -373,6 +374,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     p.cursorFollowsSurface = j["cursorFollowsSurface"].asBool(p.cursorFollowsSurface);
     p.hideRingWhileStroking = j["hideRingWhileStroking"].asBool(p.hideRingWhileStroking);
+    p.showBrushNormalLine = j["showBrushNormalLine"].asBool(p.showBrushNormalLine);
     if (j["timelinePosition"].isString()) p.timelineTop = j["timelinePosition"].asString() != "bottom";
     p.showAxes = j["showAxes"].asBool(p.showAxes);
     if (j["axisGizmoSize"].isString()) {

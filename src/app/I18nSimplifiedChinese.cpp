@@ -8066,6 +8066,10 @@ constexpr Entry kSimplifiedChinese[] = {
      "大小滑块和笔刷读数会在像素旁边加上笔刷在模型上的半径(\"大小 60 px, 12 mm\",单位见上方)。关闭:只显示像素。开启世界尺寸时始终显示实际大小,因为大小以它为准。大小滑块的右键菜单中也有此项。"},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "笔刷半径,单位为屏幕像素(0.5 到 800)。右键:以毫米显示笔刷大小。"},
+    {"Show brush normal line",
+     "显示笔刷法线"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "从笔刷圆环中心伸出、沿其下表面方向的短线。关闭:圆环和笔刷接触点保留,短线消失。需要开启\"光标沿着表面移动\"。偏好设置 > 光标中也有同一开关。"},
 };
 
 } // namespace

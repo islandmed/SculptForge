@@ -8407,6 +8407,10 @@ constexpr Entry kKorean[] = {
      "크기 슬라이더와 브러시 표시에 픽셀 옆에 모델 위 브러시 반지름이 함께 나타납니다(\"크기 60 px, 12 mm\", 위에서 고른 단위). 끄면 픽셀만 나타납니다. 월드 크기를 켜면 크기를 그 단위로 유지하므로 실제 크기가 항상 표시됩니다. 크기 슬라이더의 오른쪽 클릭 메뉴에도 있습니다."},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "브러시 반지름(화면 픽셀, 0.5~800). 오른쪽 클릭: 브러시 크기를 mm로 표시."},
+    {"Show brush normal line",
+     "브러시 법선 선 표시"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "브러시 링의 중심에서 아래 표면 방향으로 나오는 짧은 선입니다. 끄면 링과 브러시가 닿는 점은 그대로 남고 선만 사라집니다. \"커서가 표면을 따름\"이 필요합니다. 환경설정 > 커서에도 같은 스위치가 있습니다."},
 };
 
 } // namespace

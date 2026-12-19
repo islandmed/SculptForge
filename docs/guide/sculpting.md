@@ -153,8 +153,9 @@ whole brush, so the rings stay round and steady over fine bumps and detail. With
 shows where each copy of the brush lands.
 
 Off the model the rings are flat circles. **Edit > Preferences > Cursor**: **Cursor follows surface** (on by default)
-switches back to flat rings everywhere, and **Hide ring while stroking** (off by default) shows only the dot while a
-stroke runs. The crosshair pointer stays while you turn the view.
+switches back to flat rings everywhere, **Hide ring while stroking** (off by default) shows only the dot while a
+stroke runs, and **Show brush normal line** (on by default; also in the right-click Quick Menu) turns the short line
+out of the ring's centre off, keeping the ring and the dot. The crosshair pointer stays while you turn the view.
 
 The <kbd>S</kbd>, <kbd>U</kbd>, <kbd>I</kbd> and <kbd>O</kbd> pop-ups take the mouse or the keyboard: drag the
 slider and release to close it, or type a number and press <kbd>Enter</kbd> (a minus first for a negative Falloff). <kbd>Esc</kbd> closes the pop-up without typing anything new.

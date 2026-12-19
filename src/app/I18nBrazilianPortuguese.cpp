@@ -5740,6 +5740,10 @@ constexpr Entry kPortuguese[] = {
      "Os controles de tamanho e a leitura do pincel acrescentam o raio do pincel no modelo ao lado dos pixels (\"Tamanho 60 px, 12 mm\", na unidade acima). Desligado: só os pixels. Com Tamanho no mundo ligado, o tamanho real sempre aparece, pois o tamanho é mantido nele. Também no menu do clique direito de um controle de tamanho."},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "Raio do pincel em pixels da tela (0,5 a 800). Clique direito: Mostrar o tamanho do pincel em mm."},
+    {"Show brush normal line",
+     "Mostrar a linha normal do pincel"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "A linha curta que sai do centro do anel do pincel, na direção da superfície sob ele. Desligado: o anel e o ponto onde o pincel toca ficam, a linha some. Requer que o cursor siga a superfície. O mesmo botão está em Preferências > Cursor."},
 };
 
 } // namespace

@@ -9386,6 +9386,10 @@ constexpr Entry kGerman[] = {
      "Die Größenregler und die Pinselanzeige zeigen neben den Pixeln auch den Pinselradius auf dem Modell (\"Größe 60 px, 12 mm\", in der Einheit oben). Aus: nur die Pixel. Bei aktiver Weltgröße wird die reale Größe immer angezeigt, da die Größe darin gehalten wird. Auch im Rechtsklickmenü eines Größenreglers."},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "Pinselradius in Bildschirmpixeln (0,5 bis 800). Rechtsklick: Pinselgröße in mm anzeigen."},
+    {"Show brush normal line",
+     "Normalenlinie des Pinsels anzeigen"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "Die kurze Linie aus der Mitte des Pinselrings, in Richtung der Oberfläche darunter. Aus: Ring und Punkt, an dem der Pinsel berührt, bleiben, die Linie verschwindet. Benötigt \"Zeiger folgt Oberfläche\". Derselbe Schalter in Einstellungen > Cursor."},
 };
 
 } // namespace

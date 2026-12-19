@@ -6241,10 +6241,10 @@ bool App::drawSurfaceCursor(ImDrawList* dl, float x, float y, float radiusPx, fl
         drawRing(cursorRing_, col, 2.0f);
         drawRing(cursorInner_, IM_COL32(255, 255, 255, 90), 1.0f);
     }
-    // The surface's direction: a short line out of the centre (with a dot where the brush touches).
+    // The surface's direction: a short line out of the centre (Preferences > Cursor > Show brush normal line), with a dot where the brush touches.
     ImVec2 c0, c1;
     if (partProject(hit.position, c0)) {
-        if (ring && partProject(hit.position + n * (radius * 0.4f), c1)) dl->AddLine(c0, c1, fade(col, 0.85f), 1.5f);
+        if (ring && uiPrefs_.showBrushNormalLine && partProject(hit.position + n * (radius * 0.4f), c1)) dl->AddLine(c0, c1, fade(col, 0.85f), 1.5f);
         dl->AddCircleFilled(c0, 2.0f * uiScale_, col);
     }
     return true;

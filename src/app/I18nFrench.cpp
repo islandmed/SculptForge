@@ -9506,6 +9506,10 @@ constexpr Entry kFrench[] = {
      "Les curseurs Taille et l'indicateur du pinceau ajoutent le rayon du pinceau sur le modèle à côté des pixels (\"Taille 60 px, 12 mm\", dans l'unité ci-dessus). Désactivé : seulement les pixels. Avec Taille globale activée, la taille réelle s'affiche toujours, puisque la taille y est conservée. Aussi dans le menu du clic droit d'un curseur Taille."},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "Rayon du pinceau en pixels d'écran (0,5 à 800). Clic droit : Afficher la taille du pinceau en mm."},
+    {"Show brush normal line",
+     "Afficher la ligne normale du pinceau"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "La courte ligne qui part du centre de l'anneau du pinceau, dans la direction de la surface dessous. Désactivé : l'anneau et le point de contact du pinceau restent, la ligne disparaît. Nécessite \"Le curseur suit la surface\". Le même réglage est dans Préférences > Curseur."},
 };
 
 } // namespace

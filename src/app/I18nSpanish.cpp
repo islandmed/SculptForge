@@ -8560,6 +8560,10 @@ constexpr Entry kSpanish[] = {
      "Los deslizadores de tamaño y la lectura del pincel añaden el radio del pincel sobre el modelo junto a los píxeles (\"Tamaño de dibujo 60 px, 12 mm\", en la unidad de arriba). Desactivado: solo los píxeles. Con Tamaño en el mundo activado siempre se muestra el tamaño real, porque el tamaño se mantiene en él. También en el menú del clic derecho de un deslizador de tamaño."},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "Radio del pincel en píxeles de pantalla (0,5 a 800). Clic derecho: Mostrar el tamaño del pincel en mm."},
+    {"Show brush normal line",
+     "Mostrar la línea normal del pincel"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "La línea corta que sale del centro del anillo del pincel, en la dirección de la superficie que tiene debajo. Desactivado: el anillo y el punto donde toca el pincel se quedan, la línea desaparece. Necesita \"El cursor sigue la superficie\". El mismo interruptor está en Preferencias > Cursor."},
 };
 
 } // namespace

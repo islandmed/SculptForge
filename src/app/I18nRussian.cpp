@@ -9260,6 +9260,10 @@ constexpr Entry kRussian[] = {
      "Ползунки Размер и показание кисти добавляют рядом с пикселями радиус кисти на модели (\"Размер 60 px, 12 мм\", в единице выше). Выкл.: только пиксели. При включённом глобальном размере реальный размер показывается всегда, так как размер хранится в нём. Также в меню правого клика ползунка Размер."},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "Радиус кисти в пикселях экрана (от 0,5 до 800). Правый клик: Показывать размер кисти в мм."},
+    {"Show brush normal line",
+     "Показывать линию нормали кисти"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "Короткая линия из центра кольца кисти вдоль направления поверхности под ней. Выкл.: кольцо и точка касания кисти остаются, линия исчезает. Требуется, чтобы курсор следовал за поверхностью. Тот же переключатель есть в Настройки > Курсор."},
 };
 
 } // namespace

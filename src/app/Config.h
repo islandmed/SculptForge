@@ -173,6 +173,7 @@ struct UiPrefs {
     float gizmoFadeTo = 0.5f;       // 0.2 .. 0.8: the opacity share left while a handle is dragged
     bool gizmoArrowsOutside = false;  // Gizmo panel (All mode) > Arrows outside: the move arrows' heads stand outside the rings (a member's ask; off = as always)
     bool cursorFollowsSurface = true; // the brush ring lies on the surface under the pointer (#25)
+    bool showBrushNormalLine = true; // Preferences > Cursor > Show brush normal line: the short line out of the ring's centre, along the surface's direction
     bool hideRingWhileStroking = false; // Preferences > Cursor (#88): only the centre dot while a stroke runs
     // Preferences > Hints (U11): the notes SculptForge shows over the 3D view. Each has Don't show again, which
     // adds its id here; showHints off hides them all.

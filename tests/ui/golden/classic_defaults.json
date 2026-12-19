@@ -251,6 +251,7 @@
     "slideRotateKey": "shift",
     "cursorFollowsSurface": true,
     "hideRingWhileStroking": false,
+    "showBrushNormalLine": true,
     "timelinePosition": "top",
     "showAxes": true,
     "axisGizmoSize": "medium",

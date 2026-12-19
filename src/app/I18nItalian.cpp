@@ -5740,6 +5740,10 @@ constexpr Entry kItalian[] = {
      "I cursori Dimensione e l'indicatore del pennello aggiungono il raggio del pennello sul modello accanto ai pixel (\"Dimensione 60 px, 12 mm\", nell'unità indicata sopra). Disattivato: solo i pixel. Con Dimensione nel mondo attiva si vede sempre la misura reale, perché la dimensione è mantenuta in essa. Anche nel menu del clic destro di un cursore Dimensione."},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "Raggio del pennello in pixel dello schermo (da 0,5 a 800). Clic destro: Mostra la dimensione del pennello in mm."},
+    {"Show brush normal line",
+     "Mostra la linea normale del pennello"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "La breve linea che parte dal centro dell'anello del pennello, nella direzione della superficie sottostante. Disattivato: l'anello e il punto in cui il pennello tocca restano, la linea scompare. Richiede che il cursore segua la superficie. Lo stesso interruttore è in Preferenze > Cursore."},
 };
 
 } // namespace

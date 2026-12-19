@@ -9277,6 +9277,10 @@ constexpr Entry kJapanese[] = {
      "サイズスライダーとブラシの表示に、ピクセルと並べてモデル上のブラシ半径を加えます(「サイズ 60 px, 12 mm」、上の単位で表示)。オフ: ピクセルのみ。ワールドサイズがオンのときは、サイズをその単位で保つため実寸が常に表示されます。サイズスライダーの右クリックメニューからも切り替えられます。"},
     {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
      "ブラシの半径(画面ピクセル、0.5~800)。右クリック: ブラシサイズをmmで表示。"},
+    {"Show brush normal line",
+     "ブラシの法線を表示"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "ブラシのリングの中心から、その下の面の向きに伸びる短い線です。オフ: リングとブラシが触れる点は残り、線だけが消えます。\"カーソルがサーフェスに追従\"が必要です。環境設定 > カーソルにも同じスイッチがあります。"},
 };
 
 } // namespace

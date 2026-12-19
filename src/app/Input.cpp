@@ -254,6 +254,12 @@ void App::registerInputActions() {
         "throughout.",
         [this] { uiPrefs_.hideRingWhileStroking = !uiPrefs_.hideRingWhileStroking; },
         [this] { return uiPrefs_.hideRingWhileStroking; });
+    add("cursor.normal_line", "Show brush normal line", nullptr, "Quick Menu", "",
+        "The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring "
+        "and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in "
+        "Preferences > Cursor.",
+        [this] { uiPrefs_.showBrushNormalLine = !uiPrefs_.showBrushNormalLine; },
+        [this] { return uiPrefs_.showBrushNormalLine; });
     add("input.import_blender", "Import Blender keymap...", ICON_LC_FILE_INPUT, "Preferences > Input", "",
         "Use the keys from a keymap you exported in Blender (Preferences > Keymap > Export, a .py file). Switches "
         "to the Blender style, then takes the navigation and sculpt keys SculptForge has an equivalent for. The "
@@ -1265,6 +1271,9 @@ void App::drawCursorSection() {
     if (ui::Checkbox("Cursor follows surface##input.surface_cursor", &surfaceCursor))
         uiPrefs_.cursorFollowsSurface = surfaceCursor;
     ui::HelpAction(*this, "input.surface_cursor");
+    bool normalLine = uiPrefs_.showBrushNormalLine;
+    if (ui::Checkbox("Show brush normal line##cursor.normal_line", &normalLine)) uiPrefs_.showBrushNormalLine = normalLine;
+    ui::HelpAction(*this, "cursor.normal_line");
     bool hideRing = uiPrefs_.hideRingWhileStroking;
     if (ui::Checkbox("Hide ring while stroking##cursor.hide_ring_stroking", &hideRing)) uiPrefs_.hideRingWhileStroking = hideRing;
     ui::HelpAction(*this, "cursor.hide_ring_stroking");
@@ -1456,6 +1465,7 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "view.cursor_surface", ImVec2(viewW, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
+        ui::ActionButton(*this, "cursor.normal_line", ImVec2(4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x, 0)); // (its own row: the label is long)
         // X-Ray's See-through amount right under its button: the Parts panel's own slider, so one value everywhere.
         drawSeeThroughSlider("##qm_seethrough", true, 4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x); // (an auto-sized window: never -1)
         // The symmetry switches (a member's request: X is turned off often): the toolbar buttons' own actions, so the
