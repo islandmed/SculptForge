@@ -9,11 +9,11 @@ three versions in full, then the older ones in groups. Every detail is in the
 
 ```features
 date: unreleased
-tagline: Render options for Blender, Polygon mode that turns and mirrors, and search in Help
-highlight: Turntable video and GIF export
-title: Polygon mode turns like sculpting
-line: Drag on empty space to turn the view; Extrude, Inset and the gizmo now follow symmetry.
-action: guide:polygon-mode.md
+tagline: A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help
+highlight: Start from a parametric head
+title: Start from a parametric head
+line: File > New from Starter Mesh > New Parametric Head: shape a realistic head with sliders, then Sculpt It.
+action: guide:parametric-head.md
 ```
 
 - **Eevee lighting options**: the Render window's new **Lighting options** set Eevee's own exposure, view transform,
