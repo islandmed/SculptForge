@@ -150,38 +150,59 @@ bool groupExists(const Mesh& m, uint32_t group) {
     return false;
 }
 
-// Hides or keeps the visible triangles by whether their centre projects inside a screen shape. The two triangles of a quad
-// are judged together by the centre of its four corners (as From Mask takes a quad whole), so the shape's border never cuts
-// a quad along its diagonal; a quad with one half hidden is judged by its visible half alone.
-template <class Inside>
-std::vector<uint8_t> hiddenByShape(const Mesh& mesh, const glm::mat4& viewProj, Inside inside, bool hideInside,
-                                   const std::vector<SymCopy>& mirrors) {
+// Hides or keeps the visible triangles by whether they reach a screen shape. `centreIn(ndc)` judges a point; `touches(pts, n)`
+// a projected convex polygon. With `touching` a face counts as inside when any part of it is in the shape (so a small shape
+// on one big low-poly face still takes it); otherwise when its centre is. The two triangles of a quad are judged together
+// (by the centre of its four corners, or by either half touching), so the shape's border never cuts a quad along its
+// diagonal; a quad with one half hidden is judged by its visible half alone.
+template <class Centre, class Touches>
+std::vector<uint8_t> hiddenByShape(const Mesh& mesh, const glm::mat4& viewProj, Centre centreIn, Touches touches, bool touching,
+                                   bool hideInside, const std::vector<SymCopy>& mirrors) {
     std::vector<uint8_t> hidden = currentHidden(mesh);
-    for (uint32_t t = 0; t < mesh.triangleCount(); ++t) {
-        if (mesh.triangleHidden(t)) continue;
-        const uint32_t u = mesh.quadPartnerAt(t);
-        const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(u);
-        if (pair && u < t) continue; // (decided with its lower half)
-        uint32_t corners[6];
-        int count = 0;
-        for (uint32_t k : {t, pair ? u : Mesh::kNoQuad}) {
-            if (k == Mesh::kNoQuad) continue;
-            const glm::uvec3& tri = mesh.triangles[k];
-            for (uint32_t v : {tri.x, tri.y, tri.z})
-                if (std::find(corners, corners + count, v) == corners + count) corners[count++] = v;
+    const auto reaches = [&](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
+        glm::vec2 poly[4];
+        const int n = projectTriangleToNdc(viewProj, a, b, c, poly);
+        return n > 0 && touches(poly, n);
+    };
+    poolFor(mesh.triangleCount(), [&](size_t begin, size_t end) {
+        for (uint32_t t = uint32_t(begin); t < uint32_t(end); ++t) {
+            if (mesh.triangleHidden(t)) continue;
+            const uint32_t u = mesh.quadPartnerAt(t);
+            const bool pair = u != Mesh::kNoQuad && !mesh.triangleHidden(u);
+            if (pair && u < t) continue; // (decided with its lower half)
+            bool in = false;
+            if (touching) {
+                for (uint32_t k : {t, pair ? u : Mesh::kNoQuad}) {
+                    if (k == Mesh::kNoQuad) continue;
+                    const glm::uvec3& tri = mesh.triangles[k];
+                    const glm::vec3 p[3] = {mesh.positions[tri.x], mesh.positions[tri.y], mesh.positions[tri.z]};
+                    in = in || reaches(p[0], p[1], p[2]);
+                    for (size_t m = 0; m < mirrors.size() && !in; ++m) // or its mirror image, with symmetry (#51)
+                        in = !mirrors[m].identity() && reaches(mirrors[m].point(p[0]), mirrors[m].point(p[1]), mirrors[m].point(p[2]));
+                }
+            } else {
+                uint32_t corners[6];
+                int count = 0;
+                for (uint32_t k : {t, pair ? u : Mesh::kNoQuad}) {
+                    if (k == Mesh::kNoQuad) continue;
+                    const glm::uvec3& tri = mesh.triangles[k];
+                    for (uint32_t v : {tri.x, tri.y, tri.z})
+                        if (std::find(corners, corners + count, v) == corners + count) corners[count++] = v;
+                }
+                glm::vec3 c(0.0f);
+                for (int i = 0; i < count; ++i) c += mesh.positions[corners[i]];
+                c /= float(count); // (the centre of the quad's four distinct corners, or of the triangle's three)
+                glm::vec2 ndc;
+                in = projectToNdc(viewProj, c, ndc) && centreIn(ndc);
+                for (size_t k = 0; k < mirrors.size() && !in; ++k)
+                    in = !mirrors[k].identity() && projectToNdc(viewProj, mirrors[k].point(c), ndc) && centreIn(ndc);
+            }
+            if (in == hideInside) {
+                hidden[t] = 1;
+                if (pair) hidden[u] = 1;
+            }
         }
-        glm::vec3 c(0.0f);
-        for (int i = 0; i < count; ++i) c += mesh.positions[corners[i]];
-        c /= float(count); // (the centre of the quad's four distinct corners, or of the triangle's three)
-        glm::vec2 ndc;
-        bool in = projectToNdc(viewProj, c, ndc) && inside(ndc);
-        for (size_t k = 0; k < mirrors.size() && !in; ++k) // or its mirror image, with symmetry (#51)
-            in = !mirrors[k].identity() && projectToNdc(viewProj, mirrors[k].point(c), ndc) && inside(ndc);
-        if (in == hideInside) {
-            hidden[t] = 1;
-            if (pair) hidden[u] = 1;
-        }
-    }
+    }, 8192);
     return unlessAllHidden(std::move(hidden));
 }
 
@@ -587,17 +608,19 @@ std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh) {
 }
 
 std::vector<uint8_t> hiddenByRect(const Mesh& mesh, const glm::mat4& viewProj, glm::vec2 rectMin, glm::vec2 rectMax,
-                                  bool hideInside, const std::vector<SymCopy>& mirrors) {
+                                  bool hideInside, const std::vector<SymCopy>& mirrors, bool touching) {
     const glm::vec2 lo = glm::min(rectMin, rectMax), hi = glm::max(rectMin, rectMax);
     return hiddenByShape(
         mesh, viewProj, [&](glm::vec2 p) { return p.x >= lo.x && p.x <= hi.x && p.y >= lo.y && p.y <= hi.y; },
-        hideInside, mirrors);
+        [&](const glm::vec2* pts, int n) { return rectTouchesConvex(lo, hi, pts, n); }, touching, hideInside, mirrors);
 }
 
 std::vector<uint8_t> hiddenByLasso(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm::vec2>& lasso,
-                                   bool hideInside, const std::vector<SymCopy>& mirrors) {
+                                   bool hideInside, const std::vector<SymCopy>& mirrors, bool touching) {
     const ScreenPolygon polygon(lasso);
-    return hiddenByShape(mesh, viewProj, [&](glm::vec2 p) { return polygon.contains(p); }, hideInside, mirrors);
+    return hiddenByShape(
+        mesh, viewProj, [&](glm::vec2 p) { return polygon.contains(p); },
+        [&](const glm::vec2* pts, int n) { return polygon.touchesConvex(pts, n); }, touching, hideInside, mirrors);
 }
 
 bool facegroupIsolated(const Mesh& mesh, uint32_t group) {
@@ -822,6 +845,10 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                                   "Mirror axes, e.g. \"x\" or \"xz\": the mirror image of the shape counts as inside "
                                   "too, as the brushes mirror (#51; default none).",
                                   false};
+    const ParamSpec touchingParam{"touching", T::Bool,
+                                  "A face the shape touches counts as inside (default true); false: only a face whose centre "
+                                  "is inside.",
+                                  false};
     reg.add({"hide_rect",
              "Rectangle selection: keep the visible triangles inside a screen rectangle and "
              "hide the rest, or hide the inside instead. Coordinates are normalised (-1..1, y up) in the given view; "
@@ -832,7 +859,8 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
               {"y1", T::Number, "Rectangle top (-1..1). Default 1.", false},
               {"inside", T::Bool, "Hide the inside instead of the outside.", false},
               {"view_proj", T::String, "Optional 16 numbers: column-major view-projection matrix.", false},
-              symmetryParam},
+              symmetryParam,
+              touchingParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (doc.mesh.triangleCount() == 0) return {false, "The mesh is empty"};
                  glm::mat4 vp;
@@ -842,7 +870,7 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                  const glm::vec2 lo(float(argNumber(a, "x0", -1)), float(argNumber(a, "y0", -1)));
                  const glm::vec2 hi(float(argNumber(a, "x1", 1)), float(argNumber(a, "y1", 1)));
                  const bool inside = argBool(a, "inside", false);
-                 std::vector<uint8_t> hidden = hiddenByRect(doc.mesh, vp, lo, hi, inside, mirrors);
+                 std::vector<uint8_t> hidden = hiddenByRect(doc.mesh, vp, lo, hi, inside, mirrors, argBool(a, "touching", true));
                  if (hidden.empty())
                      return {false, inside ? "That would hide everything" : "Nothing visible inside the rectangle"};
                  commitHidden(doc, hidden, inside ? "Hide Inside" : "Hide Outside");
@@ -856,7 +884,8 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
              {{"points", T::String, "The lasso: at least 3 points as \"x0 y0 x1 y1 ...\" (-1..1, y up).", true},
               {"inside", T::Bool, "Hide the inside instead of the outside.", false},
               {"view_proj", T::String, "Optional 16 numbers: column-major view-projection matrix.", false},
-              symmetryParam},
+              symmetryParam,
+              touchingParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  if (doc.mesh.triangleCount() == 0) return {false, "The mesh is empty"};
                  glm::mat4 vp;
@@ -867,7 +896,7 @@ void registerFaceGroupCommands(CommandRegistry& reg) {
                      !symmetryCopiesArg(a, doc.mesh, mirrors, error))
                      return {false, error};
                  const bool inside = argBool(a, "inside", false);
-                 std::vector<uint8_t> hidden = hiddenByLasso(doc.mesh, vp, lasso, inside, mirrors);
+                 std::vector<uint8_t> hidden = hiddenByLasso(doc.mesh, vp, lasso, inside, mirrors, argBool(a, "touching", true));
                  if (hidden.empty())
                      return {false, inside ? "That would hide everything" : "Nothing visible inside the lasso"};
                  commitHidden(doc, hidden, inside ? "Hide Inside" : "Hide Outside");
