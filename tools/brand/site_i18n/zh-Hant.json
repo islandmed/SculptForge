@@ -1763,5 +1763,7 @@
  "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "播放：工廠關門後甦醒的玩具馴鹿：使用 SculptForge 製作的雕刻縮時影片。",
  "A calmer first start, a how-to line, and steadier Smooth on dense models": "更平靜的首次啟動、一行操作提示，以及在高密度模型上更穩定的平滑",
  "A calmer first start": "更平靜的首次啟動",
- "A calmer first start <1>new in {v}</1>": "更平靜的首次啟動 <1>{v} 新功能</1>"
+ "A calmer first start <1>new in {v}</1>": "更平靜的首次啟動 <1>{v} 新功能</1>",
+ "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "搶先版透過私有 GitHub 儲存庫發布：請提供你的 GitHub 使用者名稱（結帳時填寫、回覆電子郵件或在 #members 頻道告知），我們便會寄出邀請。加入 <1>SculptForge Discord</1> 並告知你的會員身分，即可進入 #members。<2>工作室方案</2>。",
+ "Turntable video and GIF export": "轉盤影片和 GIF 匯出"
 }

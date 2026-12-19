@@ -6,6 +6,93 @@ All notable changes to SculptForge are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Eevee lighting options** (File > Render with... > Eevee > Lighting options): Exposure and View transform
+  (Standard, Filmic, AgX); a World (Flat colour, Sky, Sunset, Overcast or Softboxes, built into the render so no image
+  files are read) with colour or tint, strength and environment rotation; and up to 8 lights (Area, Sun or Point
+  light) with on/off, angle, height, distance, power, size and colour, plus All lights and Turn all lights trims and
+  Reset to look. Studio, Rim and Outdoor are starting points that fill these values. The values are saved in the
+  project and the same keys (`exposure`, `view_transform`, `world`, `world_strength`, `world_colour`, `hdri_rotation`,
+  `light_strength`, `light_angle`, `lights`) work in `render_bridge` from the app, sculptforge-cli and the AI
+  assistant. The viewport's PBR and Lit Sphere settings are not read by this render. Asked for by a member.
+- **Use viewport lighting** (File > Render with... > Eevee > Lighting options): copies the viewport's lighting into
+  the Eevee options in one click. In PBR the viewport's environment comes along as a new World type, **HDRI** (its
+  light, smoothed: no sharp reflections; any of the viewport's environments, `hdri=` in `render_bridge`), with its
+  soft box as a real key light that casts the shadow; a Lit Sphere view becomes a soft key light and a flat world that
+  match its image. ACES becomes Filmic, 0.7 EV brighter to match; shadow strength and softness, ambient occlusion and
+  roughness are not read. Each Eevee light has a **Shadows** switch now (`shadow` in the `lights` list of
+  `render_bridge`). **Studio clay**, a fourth Eevee Look (`look=studio_clay`), suggested by fxrtst on Discord: the
+  viewport's Studio clay light (the Photo Studio environment's soft box as a soft key, a blue rim and a pale fill),
+  with a Filmic view transform.
+- **Gizmo outer ring** (All mode): the four even-scale tabs are now one thin ring all the way round the view ring.
+  Drag it away from the pivot to grow, toward it to shrink (100% where you grab it); Shift snaps to 10%, one undo
+  step, and it labels itself **Scale all** while it is lit.
+- **Gizmo look** (Draw > Camera > Transform gizmo, and Look in the Gizmo panel): Handle size (70-160%), Line weight
+  (50-200%), Opacity (30-100%), Fade while dragging (on, half) with its own level, and Reset gizmo look. They show
+  live and are saved with the preferences.
+- **Search help** at the top of the right-click QuickMenu and of **Help**
+  (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>): plain words ("undo", "smaller brush", "make a hole", "export for 3D
+  print", "lost my model") find menu items and commands, brushes and tools, their keys in the active key style, and
+  the guide's sections. Up to eight answers, each with where it lives, its key, **Show me** (opens the panel and
+  flashes the control), **Do it** (harmless one-step commands only) and **Open guide**. Works offline, in all ten
+  languages (it also matches the English names); the console command `help_search query=...` returns the same rows as
+  text.
+- **Lighting presets** (Material > Viewport Shading): the viewport's whole lit look as one value (shading, environment
+  and its rotation, exposure, tone map, roughness / metallic / cavity, shadows, ambient occlusion, the Lit Sphere and
+  every added light). A list of looks with **Save as...**, **Rename**, **Delete** and **Reset to the look before**;
+  moving over the list (or arrowing through it) shows each look before it is picked. **Studio clay** is built in: a
+  soft, plasticine clay look under a soft key, a strong blue rim and a faint cool fill. Your own presets are kept in
+  the preferences and exported / imported as a small JSON file (**Export yours...**, **Import presets...**). The new
+  `lighting_preset` command does all of it for scripts and the assistant, with the same keys the project now writes as
+  `render.lighting`. Studio clay lighting look, from fxrtst's shared setup on Discord.
+- **Turntable video and GIF** (File > Export): the model turned once round, 360 degrees, into ONE file to post. MP4
+  (H.264, 30 or 60 fps, 480 to 2160 px) or a GIF (25, 20 or 10 fps, up to 960 px, one palette so colours don't
+  shimmer, repeats forever), 2 to 30 seconds, Wide, Square or Tall, a Dark, Light or (GIF and PNG frames) Transparent
+  background, an even speed or ease in/out, from your view's tilt with the whole model framed. Every frame is drawn
+  offline at an exact 360 / N degree step with the full mesh, and the last is one step short of the first, so it plays
+  and loops without stutter. Shows the time so far with Stop, and says the file's size when done (it suggests a
+  smaller size past 20 MB). An MP4 needs nothing installed on Windows, macOS and iPad (the system's own encoder); a
+  GIF, and an MP4 on Linux, use ffmpeg, with the timelapse's steps to get it, or PNG frames now with the one command
+  that makes the video.
+- `turntable_video path=out.mp4|out.gif seconds= size= fps= shape= background= ease= frames_only=` for scripts and the
+  AI assistant (`wait=true` waits in the app); `sculptforge-cli` draws it on the CPU with no window or GPU. The
+  guide's Export chapter shows how to loop a GIF on social sites.
+- **2027 preview** (Edit > Preferences > Experimental, off by default; the Classic look and layout are untouched and
+  come back exactly when it is switched off). It brings the Ember look (graphite glass with ember for what is active,
+  and a light variant), a **Tool Shelf** over the 3D view (Build, Carve, Smooth, Move, Inflate, Trim and Detail
+  families with flyouts of the existing brushes, plus Mask and Library; click, or press and drag onto a brush) and a
+  **Stroke Dock** (Raise / Lower, Size, Intensity, Falloff with a draggable curve, Detail with dynamic topology,
+  symmetry). Each panel folds to a labeled pill that brings it back, and Clean view hides both. On a new install the
+  Stroke Dock sits above the first-start question and the how-to line (on a short view it waits as its pill). The
+  `ui_2027` command sets it for scripts.
+- **Open links** in What's New (Help > What's New > Full release notes): a line about a control can end with a small
+  link that names it (**Open Silhouette view**) that opens the panel holding the control and outlines it, the same as
+  **Show me** in Search help. A control that no longer exists leaves the line as plain text. Notes name the control
+  with a new `open:` key (changes/README.md).
+
+### Changed
+- **Export timelapse** makes its MP4 with the system's own H.264 encoder on Windows 10/11 (Media Foundation; the
+  graphics card's encoder when it has one) and macOS (AVFoundation): no ffmpeg to install. Linux, and a Windows "N"
+  edition without the Media Feature Pack, use ffmpeg as before; `SF_VIDEO_ENCODER=ffmpeg` chooses ffmpeg everywhere.
+- **Polygon mode symmetry, first slice**: the X, Y, Z and Local toggles now work in Polygon mode. Follow symmetry:
+  Extrude, Inset, Bevel, Delete and Flip (also under Radial), and gizmo moves, turns and scales of the selection (X,
+  Y, Z and Local only: a gizmo move says it does not follow Radial yet). Do not follow it yet: Edge loop, Span,
+  Dissolve, Merge and Collapse are applied to the selection only, not its mirror image, and the status line starts
+  with "Not mirrored (selection only)". On a mesh that isn't symmetric the elements without a mirror partner are
+  counted in the status line. Requested by abhitar on Discord.
+- **Polygon mode view**: a drag that starts on empty space orbits the view, as it does in sculpt mode (mouse, pen and
+  fingers; Alt still pans, the right or middle button and Space navigate as before). A click on empty space still
+  deselects, and a drag that starts on the model still selects. To box-select from empty space hold Shift (add) or
+  Ctrl (remove), turn on Lock camera (Shift+L), or tick **Tool > Polygon > Box select from empty space** (remembered).
+  Requested by abhitar on Discord.
+
+### Fixed
+- Export timelapse when ffmpeg isn't installed: instead of an error telling you to set SCULPTFORGE_FFMPEG, a dialog
+  gives the steps for Windows, macOS or Linux (PowerShell's winget command, now `winget install -e --id Gyan.FFmpeg`,
+  which no longer stops at "multiple packages found"), a **Copy command** button, **Pick ffmpeg** to choose an ffmpeg
+  you already have (such as ffmpeg.exe in an unzipped download; SculptForge checks it is ffmpeg and remembers it, also
+  for scan to splat videos) and **Check again**, which goes on with the export you chose. No restart needed.
+
 ## [0.16.16] - 2026-12-18
 
 ### Added

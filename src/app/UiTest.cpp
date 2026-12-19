@@ -170,7 +170,7 @@
 //                            the active Part with one triangle: 0 = watertight), solid_volume (the active Part's
 //                            volume with its open borders capped),
 //                            gizmo_axis_y_x / _y / _z (the Transform gizmo's Y axis in the scene: the selection's normal in Polygon mode),
-//                            poly_mode (Tool > Polygon on), poly_element (0 Points, 1 Edges, 2 Faces), poly_selected / poly_total
+//                            poly_mode (Tool > Polygon on), poly_box_from_empty (its Box select from empty space), poly_element (0 Points, 1 Edges, 2 Faces), poly_selected / poly_total
 //                            (of that kind), poly_shown (drawn facing the camera), poly_drawn_front / poly_drawn_hidden (the selected elements the overlay drew last frame: facing the camera / dimmed on the far side), poly_hovered (the element under the cursor, -1 none), from_mask_preview / from_mask_drawn / from_mask_takes (the faces the From Mask preview outlines while its button is hovered, 0 otherwise / the ones drawn last frame / the faces From Mask would take now),
 //                            poly_ops (operations in the registry), poly_preview (1 while an op's live preview is drawn),
 //                            poly_selected_min_edge (the shortest edge of the selected faces, scene units: a sliver check after Inset),
@@ -178,7 +178,7 @@
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
 //                            console_open, command_palette_open, customize, shelves_visible,
-//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items (past the window edge), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
+//                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items / offscreen_items@SCOPE (past the window edge; @##render_bridge: that window only), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
 //                            view_others_marks (the view vs only the active Part shown: pixels off by > 25 grey levels),
@@ -196,7 +196,7 @@
 //                            (micro grid points masked at least half / partly),
 //                            selection_shown (1 while a rectangle / lasso selection is drawn), selection_x0 / selection_y0 (its first point, window px)
 //                            and selection_w / selection_h (from there to the cursor), symmetry_x / symmetry_y / symmetry_z,
-//                            symmetry_enabled (0 while Polygon mode greys the toggles out), symmetry_off_plane (1: Symmetry is on and the active Part is off a mirror plane, the Center on origin note),
+//                            symmetry_enabled (0 when the symmetry toggles are greyed out), poly_mirror_items (Polygon mode: the mirror partners drawn dimmer), mesh_mirror_gap_x (the worst gap between a point and its X mirror twin, 0 = symmetric), symmetry_off_plane (1: Symmetry is on and the active Part is off a mirror plane, the Center on origin note),
 //                            symmetry_radial (the radial copies, 0 off), radial_axis (0 X, 1 Y, 2 Z), symmetry_local,
 //                            symmetry_copies (copies every stroke makes), cursor_copies (brush cursors drawn),
 //                            symmetry_pivot_x (local symmetry's centre), local_axes_turned (1: the Part's axes are turned), timeline_top (1: the strip at the top),
@@ -237,7 +237,7 @@
 //                            hide_ring_while_stroking (Preferences > Cursor, 1 on),
 //                            cursor_follows_surface (Preferences > Input, 1 on),
 //                            saved_views (View > Views), mask_darkness (0-100), mask_colour_custom (1: a picked Mask colour),
-//                            camera_yaw / camera_pitch / camera_roll (degrees),
+//                            camera_yaw / camera_pitch / camera_roll (degrees), camera_yaw_tenth / camera_pitch_tenth (rounded to 0.1 degree),
 //                            camera_up (the view's up vector . world Y), camera_aligned (1 when looking along a world
 //                            axis), camera_distance, camera_pan (target offset), flying (1 in Fly navigation),
 //                            fly_speed (its speed in view lengths a second * 1000), camera_eye_x_mm / camera_eye_z_mm (the eye, rounded to 0.001);
@@ -288,6 +288,7 @@
 //                            z_intensity, smooth_intensity, rgb_intensity (0-100), focal_shift (-100..100), draw_size,
 //                            size_popup_open (the S / U / I / O slider), size_knob_x / size_knob_y (its knob, pixels),
 //                            size_popup_x0 / _y0 / _x1 / _y1 (its window), size_popup_clear (1: the window does not touch the ring's box, 0: it does, -1: closed),
+//                            help_search_broken (synonym targets that no longer exist), help_search_ms (one search, ms x 100), help_search_focus (the QuickMenu box has the cursor), quickmenu_top (the open menu's top edge), help_search_rows / help_search_rows_help (rows in the QuickMenu's and the Help menu's search box),
 //                            quickmenu_open, right_click_menu, space_camera, space_held, air_strokes, radial_open / radial_menu (-1 none) / radial_held /
 //                            radial_hover / radial_ran (radial menus: open, the menu, held by its key or button, the
 //                            slot pointed at, the slot run last), radial_menus, radial_slots_N, stroke_popup_open / stroke_popup_held / stroke_popup_hover / stroke_popup_picked (the stroke popup: items are strokes 0-4, then Add, Sub, Smooth, Mask, Select, then the shapes 10-16), stroke_latch (0 none, 1 Smooth, 2 Mask, 3 Select), stroke_latch_badge (1: the "on, Esc turns it off" label is drawn in the corner of the canvas), invert_toggle, sculpt_mods (the held keys as sculpting reads them: Shift 1, Ctrl 2, Alt 4), lazy_mouse (the Lazy Stroke type),
@@ -307,6 +308,7 @@
 //                            unfolded or resized it; steady = no change), focus_mode and focus_hint_seen (Shift+Tab: every panel out of sight), right_shelf_folded, mask_brush (Blender's Mask brush on), shortcut_conflicts (keys two actions
 //                            claim), brush_type (BrushType
 //                            index, -1 for a custom brush or Paint), last_dab_x / last_dab_y (window pixels), paint_r, recent_colors (the left shelf's recent paint colours)
+//                            gizmo_size / gizmo_line_weight / gizmo_opacity / gizmo_fade_to (percent), gizmo_fade, gizmo_alpha_now (x100), gizmo_radius_px,
 //                            gizmo_mode (0 Draw, 1 Move, 2 Scale, 3 Rotate, 4 All), gizmo_hover (handle under the cursor,
 //                            0 = none, in gizmo_drag's order from 1), gizmo_falloff, pivot_x / pivot_y / pivot_z, pivot_placed,
 //                            insert_mask (0 none, 1 the piece, 2 the original), insert_pivot, unmasked (vertices the mask leaves free),
@@ -528,6 +530,7 @@
 //   expect_value weld_preview_points (Merge by Distance's orange dots drawn this frame: only while its distance is
 //                            dragged or hovered, fading out after)
 //   expect_value look (0 Classic, 1 Forge Terminal, 2 Phosphor, 3 Blueprint), shell_layout (0 classic, 1 SculptForge)
+#include "ai/Process.h"
 #include "app/App.h"
 #include "app/BooleanPreview.h"
 #include "app/OsModifiers.h"
@@ -1102,6 +1105,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (const double v = app_.splatTrainTestValue(name); !std::isnan(v)) return v; // splat_training, ...
     if (const double v = app_.renderBridgeTestValue(name); !std::isnan(v)) return v; // render_bridge_state, ...
     if (const double v = app_.stillRenderTestValue(name); !std::isnan(v)) return v; // still_state, ...
+    if (const double v = app_.turntableTestValue(name); !std::isnan(v)) return v;    // turntable_running, ...
     if (const double v = app_.sculptableTestValue(name); !std::isnan(v)) return v;
     if (const double v = app_.autoMaskTestValue(name); !std::isnan(v)) return v; // auto_mask_cavity, ...
     if (name == "qremesh_running") return app_.qremesh_ ? 1.0 : 0.0;
@@ -1162,6 +1166,7 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     // Polygon mode (Tool > Polygon, PanelPolygon.cpp, core/PolyMode.h)
     if (name == "poly_mode") return app_.polyMode_ ? 1.0 : 0.0;
+    if (name == "poly_box_from_empty") return app_.uiPrefs_.polyBoxFromEmpty ? 1.0 : 0.0; // Tool > Polygon > Box select from empty space
     if (name == "poly_element") return double(int(app_.doc_.polySelection.element)); // 0 Points, 1 Edges, 2 Faces
     if (name == "poly_selected") return double(app_.doc_.polySelection.count());
     if (name == "gizmo_axis_y_x" || name == "gizmo_axis_y_y" || name == "gizmo_axis_y_z") // the gizmo's Y axis in the scene
@@ -1190,6 +1195,20 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "poly_ops") return double(PolyOpRegistry::instance().all().size());
     if (name == "poly_preview") return app_.polyOverlay_.previewOk ? 1.0 : 0.0;
+    // Symmetry in Polygon mode: the mirror partners the overlay draws dimmer (not selected themselves), and how far the mesh is from
+    // its own X mirror image (the worst distance from a point to the nearest point at its mirrored place; 0 = symmetric; the
+    // mesh is read in full up to 6000 points, 0 beyond).
+    if (name == "poly_mirror_items") return double(app_.polyOverlay_.items.size() - std::min(app_.polyOverlay_.mirrorFrom, app_.polyOverlay_.items.size()));
+    if (name == "mesh_mirror_gap_x") {
+        if (m.vertexCount() > 6000) return 0.0;
+        float worst = 0.0f;
+        for (const glm::vec3& p : m.positions) {
+            float best = 1e9f;
+            for (const glm::vec3& q : m.positions) best = std::min(best, glm::length(q - glm::vec3(-p.x, p.y, p.z)));
+            worst = std::max(worst, best);
+        }
+        return double(worst);
+    }
     if (name == "poly_selected_min_edge") { // the shortest polygon edge of the selected faces (quad diagonals skipped), scene units; 0 with none
         const std::vector<uint8_t>& faces = app_.doc_.polySelection.faces;
         double best = std::numeric_limits<double>::infinity();
@@ -1378,6 +1397,49 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "rgb_intensity") return std::round(app_.rgbIntensity_ * 100.0f);
     if (name == "paint_blend") return double(app_.paintBlend_);
     if (name == "focal_shift") return std::round(app_.focalShift_ * 100.0f);
+    // The 2027 preview's panels (Ui2027.cpp): where the shelf, its flyout and the dock were last drawn, in window pixels.
+    if (name == "preview2027") return app_.uiPrefs_.preview2027 ? 1.0 : 0.0;
+    if (name == "p27_flyout") return double(app_.p27_.flyout); // the open family (0 Build ... 6 Detail), else -1
+    if (name == "p27_shelf_x") return std::round(app_.p27_.shelf.x);
+    if (name == "p27_shelf_y") return std::round(app_.p27_.shelf.y);
+    if (name == "p27_shelf_w") return std::round(app_.p27_.shelf.w);
+    if (name == "p27_shelf_h") return std::round(app_.p27_.shelf.h);
+    if (name == "p27_shelf_cols") return double(app_.p27_.shelfColumns);
+    if (name == "p27_dock_x") return std::round(app_.p27_.dock.x);
+    if (name == "p27_dock_y") return std::round(app_.p27_.dock.y);
+    if (name == "p27_dock_w") return std::round(app_.p27_.dock.w);
+    if (name == "p27_dock_h") return std::round(app_.p27_.dock.h);
+    if (name == "p27_dock_rows") return double(app_.p27_.dockRows);
+    if (name == "p27_flyout_w") return std::round(app_.p27_.flyoutRect.w);
+    // From the open flyout's family tile to its second brush (centre to centre): a press-and-drag test glides there.
+    if (name == "p27_item1_dx" || name == "p27_item1_dy") {
+        if (app_.p27_.flyout < 0 || app_.p27_.itemRects.size() < 2) return 0.0;
+        const CanvasRect& r = app_.p27_.itemRects[1];
+        const ImVec2 t = app_.p27_.tileCenter[size_t(app_.p27_.flyout)];
+        return std::round(name == "p27_item1_dx" ? r.x + r.w * 0.5f - t.x : r.y + r.h * 0.5f - t.y);
+    }
+    // 1 when no two of the preview's pieces overlap, and none leaves the canvas (the no-crowding rule, ui-ux.md).
+    if (name == "p27_clear") {
+        const auto touches = [](const CanvasRect& a, const CanvasRect& b) {
+            return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        };
+        const CanvasRect c = app_.shell_.canvas;
+        const auto inside = [&](const CanvasRect& r) { return r.w <= 0 || (r.x >= c.x - 0.5f && r.y >= c.y - 0.5f && r.x + r.w <= c.x + c.w + 0.5f && r.y + r.h <= c.y + c.h + 0.5f); };
+        const CanvasRect& s = app_.p27_.shelf;
+        const CanvasRect& d = app_.p27_.dock;
+        const CanvasRect& f = app_.p27_.flyoutRect;
+        const CanvasRect& a = app_.p27_.axisRect;
+        // The first start's bar and how-to hint line float bottom-centre too: the dock must clear them.
+        for (const char* wn : {"##startbar", "##hint.first_moves"}) {
+            const ImGuiWindow* w = ImGui::FindWindowByName(wn);
+            if (w && (w->Active || w->WasActive) && touches(d, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y})) return 0.0;
+        }
+        // An iPad's side shelves (the brush column, the right strip) lie over the canvas: the shelf and the dock may not touch them.
+        if (app_.shell_.overlaySides && app_.shell_.shelves)
+            for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
+                if (touches(s, *side) || touches(d, *side)) return 0.0; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
+        return !touches(s, d) && !touches(f, d) && !touches(f, s) && !touches(a, s) && !touches(a, d) && !touches(a, f) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
+    }
     if (name == "draw_size") return std::round(app_.radiusPx_);
     if (name == "brush_settings_saved") return double(app_.brushSettingsStore().savedCount()); // (#78)
     // #122: the current brush's pen pressure switches (0 Use global, 1 On, 2 Off) and what they come to (0 / 1).
@@ -1424,6 +1486,21 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::round(d);
     }
     if (name == "quickmenu_open") return app_.quickMenu_.open ? 1.0 : 0.0;
+    if (name == "help_search_broken") return double(app_.helpSearch_.brokenTargets(app_).size()); // synonym targets no longer in the registry or guide
+    if (name == "help_search_rows") return double(app_.helpSearch_.rowCount("quickmenu"));
+    if (name == "help_search_focus") return app_.helpSearch_.fieldHasKeyboard("quickmenu") ? 1.0 : 0.0; // the cursor is in the QuickMenu's box
+    if (name == "quickmenu_top") { // the open Quick Menu's top edge, px (-1 when it is not drawn)
+        ImGuiWindow* w = ImGui::FindWindowByName(tr("Quick Menu##quickmenu"));
+        return app_.quickMenu_.open && w ? std::round(w->Pos.y) : -1.0;
+    }
+    if (name == "help_search_rows_help") return double(app_.helpSearch_.rowCount("help"));
+    if (name == "help_search_ms") { // the average of 20 searches (the guide and the synonyms are loaded by the first), milliseconds x 100
+        app_.helpSearch_.search(app_, "make it smoother");
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 20; ++i) app_.helpSearch_.search(app_, i % 2 ? "lost my model" : "export for 3d print");
+        return std::round(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / 20.0 * 100.0);
+    }
+    if (name == "help_search_providers") return double(app_.helpSearch_.providerCount());
     if (name == "right_click_menu") return app_.uiPrefs_.rightClickQuickMenu ? 1.0 : 0.0;
     if (name == "space_camera") return app_.uiPrefs_.spaceCamera ? 1.0 : 0.0;
     if (name == "look_popup_colors") return app_.uiPrefs_.look.rolePopups ? 1.0 : 0.0; // 1 by role, 0 plain
@@ -1697,6 +1774,15 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "paint_r") return std::round(255.0f * linearToSrgb(app_.doc_.paintColor).x);
     if (name == "gizmo_mode") return double(int(app_.gizmo_.mode));
     if (name == "gizmo_hover") return double(int(app_.gizmo_.hover));
+    // The gizmo's look (Draw > Camera > Transform gizmo): handle size / line weight / opacity / fade-to in percent, the fade switch,
+    // the opacity the handles were drawn with last frame (x100) and the handles' radius on screen (px).
+    if (name == "gizmo_size") return std::round(double(app_.uiPrefs_.gizmoSize) * 100.0);
+    if (name == "gizmo_line_weight") return std::round(double(app_.uiPrefs_.gizmoLineWeight) * 100.0);
+    if (name == "gizmo_opacity") return std::round(double(app_.uiPrefs_.gizmoOpacity) * 100.0);
+    if (name == "gizmo_fade") return app_.uiPrefs_.gizmoFadeWhileDragging ? 1.0 : 0.0;
+    if (name == "gizmo_fade_to") return std::round(double(app_.uiPrefs_.gizmoFadeTo) * 100.0);
+    if (name == "gizmo_alpha_now") return std::round(double(app_.gizmo_.alphaNow) * 100.0);
+    if (name == "gizmo_radius_px") return double(app_.gizmoRadius() * app_.uiScale_);
     if (name == "cursor_gizmo_r") { // the pointer's distance from the gizmo's centre, in the rings' radii (where a hovered handle lies)
         const gizmo_all::Screen sc = app_.gizmoAllScreen();
         return double(glm::length(glm::vec2(app_.mouseX_, app_.mouseY_) - sc.centre) / sc.unit);
@@ -2047,10 +2133,13 @@ double Demo::query(const std::string& name, bool& known) const {
         return double(cut.size());
     }
     if (name == "id_conflicts") return double(idConflictsSeen_.size()); // items that shared an ID in this run (named in the log)
-    if (name == "offscreen_items") { // items drawn past the window's edge last frame (#105); names them in the log
-        const std::vector<std::string> off = Demo::offscreenItems();
-        for (const std::string& o : off) std::fprintf(stderr, "offscreen: %s\n", o.c_str());
-        return double(off.size());
+    if (name == "offscreen_items" || name.rfind("offscreen_items@", 0) == 0) { // items drawn past the window's edge last frame
+        // (#105); offscreen_items@##render_bridge: only those whose window/item name contains that; names them in the log
+        const std::string scope = name.size() > 16 ? name.substr(16) : std::string();
+        double n = 0;
+        for (const std::string& o : Demo::offscreenItems())
+            if (scope.empty() || o.find(scope) != std::string::npos) std::fprintf(stderr, "offscreen: %s\n", o.c_str()), ++n;
+        return n;
     }
     if (name == "hscrolled_windows") { // shown windows scrolled sideways now (a sideways wheel moved them); names them
         int n = 0;
@@ -2830,6 +2919,12 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "light_pitch") return double(app_.renderSettings_.lightPitch);
     if (name == "light_intensity") return double(app_.renderSettings_.lightIntensity);
     if (name == "light_ambient") return double(app_.renderSettings_.lightAmbient);
+    if (name == "lighting_studio_clay") // the view shows Studio clay exactly (Material > Viewport Shading > Lighting presets)
+        return app_.currentLighting().sameLook(*findBuiltinLightingPreset("Studio clay")) ? 1.0 : 0.0;
+    if (name == "lighting_mine") return double(app_.uiPrefs_.lightingPresets.size()); // the member's own presets
+    if (name == "lighting_can_reset") return app_.lightingBefore_ ? 1.0 : 0.0;
+    if (name == "lighting_previewing") return app_.lightingPreview_ ? 1.0 : 0.0; // the list is open and showing a look
+    if (name == "env_rotation") return double(app_.renderSettings_.environmentRotation);
     if (name == "light_count") return double(app_.renderSettings_.lights.size()); // added lights (Material > Light > Lights)
     if (name == "added_light_yaw") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().yaw);
     if (name == "added_light_intensity") return app_.renderSettings_.lights.empty() ? 0.0 : double(app_.renderSettings_.lights.back().intensity);
@@ -2967,6 +3062,7 @@ double Demo::query(const std::string& name, bool& known) const {
         app_.benchmarkDrawMs(0);
         return double(app_.renderer_.coarseDrawnClusters());
     }
+    if (name == "timelapse_ffmpeg_dialog") return app_.timelapseFfmpegDialogOpen() ? 1.0 : 0.0; // "The timelapse needs ffmpeg"
     if (name == "timelapse_flicker") {
         // The timelapse's frames on a static camera (320x180, as renderTimelapseFrame draws them): through the
         // history, then a hold on the last step. Held frames show the same model from the same place, so they must
@@ -3138,6 +3234,8 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::max(double((hi.x - lo.x) / std::max(x1 - x0, 1e-6f)), double((hi.y - lo.y) / std::max(y1 - y0, 1e-6f)));
     }
     if (name == "camera_yaw") return glm::degrees(app_.camera_.yaw);
+    if (name == "camera_yaw_tenth") return std::round(double(glm::degrees(app_.camera_.yaw)) * 10.0); // (tenths of a degree: two drags that took different steps to the same place)
+    if (name == "camera_pitch_tenth") return std::round(double(glm::degrees(app_.camera_.pitch)) * 10.0);
     if (name == "camera_target_x") return app_.camera_.target.x; // the orbit target (centre view on the pointer)
     if (name == "camera_target_y") return app_.camera_.target.y;
     if (name == "camera_target_z") return app_.camera_.target.z;
@@ -7529,6 +7627,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
     }
     testing_ = true;
     dialogs::setScripted(true); // no native dialog or browser from a script, ever (NativeDialog.h)
+    ai::setPickedFfmpeg({}); // (a picked ffmpeg is a process-wide setting: never carried from one --ui-serve script to the next)
     scriptName_ = std::filesystem::path(std::u8string(path.begin(), path.end())).filename().string();
     {
         std::error_code ec;

@@ -113,7 +113,7 @@ struct Settings {
     std::string blender;
     std::string blenderSha256;
     std::string backend = "hydra";
-    std::string look = "studio"; // studio | rim | outdoor
+    std::string look = "studio"; // studio | rim | outdoor | studio_clay
     int frames = 36;             // turntable frames (2-120)
 
     static Settings load(const std::string& path);

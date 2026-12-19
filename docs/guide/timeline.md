@@ -96,13 +96,23 @@ history of the active Part, from the start to the step you are at, as a turntabl
 stroke while the camera goes once around it, with a short pause at the start and the end. Pick 1080p or 4K, the
 length, and where to save the MP4.
 
-There are no captions or interface in the video. It needs [ffmpeg](https://ffmpeg.org/) installed.
+There are no captions or interface in the video. On Windows and macOS nothing needs installing (see below). On Linux it
+needs [ffmpeg](https://ffmpeg.org/), a free video program; if it isn't found, the export shows the steps for your
+computer: the install command with a **Copy command** button (Windows: `winget install -e --id Gyan.FFmpeg` in PowerShell;
+macOS: `brew install ffmpeg`; Linux: your distribution's `ffmpeg` package), or **Pick ffmpeg** to choose a copy you
+already have, such as `ffmpeg.exe` in the `bin` folder of an unzipped download. Then **Check again**: the export starts,
+no restart needed, and SculptForge remembers the program you picked.
 
 From the command line, for a project saved with its history:
 
 ```
 sculptforge creature.sfproj --timelapse creature.mp4 --size 3840x2160 --timelapse-seconds 20
 ```
+
+**Which encoder makes the video:** on Windows 10/11 and macOS, nothing needs installing: SculptForge uses the system's
+own H.264 encoder (the graphics card's when it has one), and the MP4 plays in any player, browser or chat app. On
+Linux, and on Windows "N" editions without the Media Feature Pack, it uses ffmpeg. To use ffmpeg everywhere, set the
+environment variable `SF_VIDEO_ENCODER=ffmpeg`.
 
 ## Scripting
 

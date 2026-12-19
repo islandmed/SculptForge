@@ -351,6 +351,32 @@ std::vector<uint32_t> PolySelection::edgeList(const Mesh& m) const {
     return out;
 }
 
+glm::vec3 polyFaceCross(const Mesh& m, uint32_t t) {
+    const glm::uvec3 a = m.triangles[t];
+    const uint32_t u = m.quadPartnerAt(t);
+    if (u != Mesh::kNoQuad && u < m.triangleCount()) {
+        const glm::uvec3 b = m.triangles[u];
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t p = a[k], q = a[(k + 1) % 3], r = a[(k + 2) % 3];
+            if ((b.x == q || b.y == q || b.z == q) && (b.x == p || b.y == p || b.z == p)) { // the shared edge p -> q
+                uint32_t w = b.x;
+                for (uint32_t c : {b.x, b.y, b.z})
+                    if (c != p && c != q) w = c;
+                // The quad p, w, q, r (counter-clockwise like t): its diagonals p -> q and w -> r.
+                return 0.5f * glm::cross(m.positions[q] - m.positions[p], m.positions[r] - m.positions[w]);
+            }
+        }
+    }
+    return glm::cross(m.positions[a.y] - m.positions[a.x], m.positions[a.z] - m.positions[a.x]);
+}
+
+bool polyCornerOwned(const Mesh& m, uint32_t t, uint32_t v) {
+    const uint32_t u = m.quadPartnerAt(t);
+    if (u == Mesh::kNoQuad || u >= t) return true; // a plain triangle, or the lower half
+    const glm::uvec3 low = m.triangles[u];
+    return !(low.x == v || low.y == v || low.z == v);
+}
+
 std::vector<float> PolySelection::weights(const Mesh& m) const {
     const std::vector<uint32_t> vs = vertices(m);
     std::vector<float> w;

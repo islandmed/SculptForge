@@ -280,7 +280,7 @@ TEST(splat_capture_brush_arguments) {
 #ifndef SF_IOS // (the iPad trains no splats: it starts no tools at all)
 TEST(splat_train_ffmpeg_install_command_names_the_package_manager) {
 #if defined(_WIN32)
-    CHECK(ai::ffmpegInstallCommand() == "winget install Gyan.FFmpeg");
+    CHECK(ai::ffmpegInstallCommand() == "winget install -e --id Gyan.FFmpeg");
 #elif defined(__APPLE__)
     CHECK(ai::ffmpegInstallCommand() == "brew install ffmpeg");
 #else

@@ -2,6 +2,7 @@
 # "palette/section/label  # reason"; a row ending in * covers every gap that starts with the rest. A gap not listed fails the
 # test, a row that is no gap (a control some window sizes don't draw) is fine. New controls call ui::HelpText / ui::HelpAction / ui::PinControl instead of landing here.
 alpha/##alphafilter  # search box (text typed, not a setting)
+help/##helpsearch.*  # Search help: its box and its result buttons (text typed, one-step helpers; not settings)
 brush/*  # the brush list: one tile per installed brush (a brush goes on a shelf as a brush slot: Brushes > Add to shelf)
 color/(no label)*  # the ten colour swatches: presets of the colour picker above, which is an entry
 draw/24  # lens presets: shortcuts for the Lens slider above, which is an entry
