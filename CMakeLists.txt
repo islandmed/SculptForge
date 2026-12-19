@@ -2501,6 +2501,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The alpha pool and Scale / Position jitter (tests/ui/alpha_pool.sfui), at 1440 px of UI and at 200 % (2880 px).
     sculptforge_ui_test(alpha_pool_1440 alpha_pool --size 1440x900)
     sculptforge_ui_test(alpha_pool_2880 alpha_pool --size 2880x1800)
+    # Smooth group borders in Tool > Face Groups and Tool > Reshape (tests/ui/group_borders_smooth.sfui), at 1440 and 2880 px.
+    sculptforge_ui_test(group_borders_smooth_1440 group_borders_smooth --size 1440x900)
+    sculptforge_ui_test(group_borders_smooth_2880 group_borders_smooth --size 2880x1800)
     # The command line in the F3 search (tests/ui/command_bar.sfui).
     sculptforge_ui_test(command_bar_1440 command_bar --size 1440x900)
     sculptforge_ui_test(command_bar_2880 command_bar --size 2880x1800)

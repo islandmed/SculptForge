@@ -957,6 +957,13 @@ void App::initActions() {
                 [this] { return doc_.mesh.vertexCount() > 0; },
                 kHelp[k]);
     }
+    // Smooth group borders (PanelDeform.cpp): its Strength and Iterations are in Tool > Reshape and Tool > Face Groups.
+    add("facegroup.smooth_borders", "Smooth group borders", "Tool > Reshape", nullptr, [this] { smoothGroupBorders(); }, nullptr,
+        "smooth_group_borders", nullptr, [this] { return doc_.mesh.vertexCount() > 0; }, // (no groups: the click says so in the status line)
+        "Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > "
+        "Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where "
+        "three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one "
+        "undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).");
     // Reshape > Stack (PanelDeform.cpp, docs/design/deform-panel.md).
     {
         auto sel = [this]() -> DeformStep* {

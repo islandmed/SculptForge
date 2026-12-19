@@ -341,6 +341,7 @@ void App::drawDeformationContents() {
     // (Smooth, Relax, Polish and Balloon are its Surface steps; Mirror is in Geometry > Symmetry).
     drawDeformSize();  // PanelDeform.cpp
     drawDeformStack();
+    drawGroupBordersSection(true); // Smooth group borders (PanelDeform.cpp)
     drawNoiseSection();  // PanelNoise.cpp (Make Noise opens the Noise window)
     drawDisplaceSection(); // PanelDisplace.cpp (Apply Displacement Map opens its window)
     drawDeformPlugins(); // PanelPlugins.cpp

@@ -8087,6 +8087,22 @@ constexpr Entry kSimplifiedChinese[] = {
      "拖动手柄时操纵器保留多少不透明度（读数仍保持清晰）。"},
     {"Handle size, line weight, opacity and fade back to how they came.",
      "手柄大小、线条粗细、不透明度和淡化恢复为初始状态。"},
+    {"Face group borders",
+     "面组边界"},
+    {"How far each pass moves a border point toward the middle of its two border neighbours. Low and many iterations is gentle; 100 is the strongest each pass goes.",
+     "每一次将边界点向其两个边界相邻点的中点移动多少。强度低而重复次数多较为柔和；100 是每次的最大值。"},
+    {"How many passes Smooth group borders makes. More passes: a cleaner curve.",
+     "“平滑面组边界”要进行多少次。次数越多，曲线越干净。"},
+    {"Iterations",
+     "重复次数"},
+    {"Iterations %d",
+     "重复次数 %d"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "一键将每条面组边界放松成干净的曲线（在旁边设置强度和重复次数，位于工具 > Reshape 或工具 > 面组）。边界点沿表面滑动，所以形状和大小保持不变；三个组相接的点不会移动。遮罩保护其覆盖的区域，遵循对称轴，隐藏的面保持不变；撤销只需一步。需要有面组（工具 > 面组 > 按法线 或 从遮罩创建 可以生成）。"},
+    {"Smooth group borders",
+     "平滑面组边界"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "需要有面组：工具 > 面组 > 按法线 或 从遮罩创建。"},
 };
 
 } // namespace
