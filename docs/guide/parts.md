@@ -410,7 +410,8 @@ Part:
    first (**Keep posing** is the default, Enter keeps posing too).
 
 You never lose a pose: Ctrl+Z right after Apply Pose or Cancel Pose brings the Pose Mesh back with every move on it,
-and you carry on posing. Ctrl+Shift+Z applies (or cancels) it again.
+and you carry on posing. Ctrl+Shift+Z applies (or cancels) it again. If undo memory fills up later (see Preferences >
+Performance), the oldest steps go first; when that takes the pose's way back, the status line says so.
 
 Only Gizmo moves carry over for now. Brush strokes on the Pose Mesh (Move, Clay and the rest) stay on the Pose Mesh:
 the Parts panel says how many before you apply, Apply Pose carries the Gizmo moves and says which strokes it left out,

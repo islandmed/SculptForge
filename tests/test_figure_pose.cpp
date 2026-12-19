@@ -360,6 +360,37 @@ TEST(figure_pose_undo_after_apply_brings_the_pose_back) {
     CHECK(!d.canRedo());
 }
 
+// A tiny undo budget: the newest pose step stays (the budget never drops the last step), so Ctrl+Z still brings the
+// pose back; once later steps push it out, the history says so for the status line instead of failing quietly.
+TEST(figure_pose_tiny_undo_budget_keeps_the_newest_pose_or_says_it_went) {
+    Document d = makeFigure(5);
+    CHECK(figurePoseBegin(d, 50000).ok);
+    maskBelowX(d.mesh, 0.0f);
+    CHECK(run(d, "transform", {{"rotate", std::string("0,0,30")}, {"pivot", std::string("0,0,0")}, {"falloff", 0.1}}).ok);
+    for (int i = 0; i < d.partCount(); ++i) d.partUndo(i).byteBudget = 1; // (every step is over it)
+    CHECK(figurePoseApply(d).ok);
+    const int host = d.activePart;
+    const auto posed = d.partMesh(host).positions;
+    for (int i = 0; i < d.partCount(); ++i) CHECK(!d.partUndo(i).takeNotice().poseLost); // (older steps only, if any)
+
+    CHECK(run(d, "undo").ok); // the pose step was the newest: kept, and it still brings the pose back
+    CHECK(figurePoseEditing(d));
+    CHECK(run(d, "redo").ok);
+    CHECK(!figurePoseActive(d));
+    CHECK(d.activePart == host && sameBits(d.partMesh(host).positions, posed));
+
+    // A new step on the same Part pushes the pose step out: said, not silent.
+    for (int i = 0; i < d.partCount(); ++i) d.partUndo(i).takeNotice();
+    CHECK(run(d, "transform", {{"translate", std::string("0,0.1,0")}, {"masked", false}}).ok);
+    const UndoStack::Notice n = d.partUndo(host).takeNotice();
+    CHECK(n.poseLost && n.dropped >= 1);
+    CHECK(run(d, "undo").ok); // undoes the new step only; the pose can't come back now, and nothing breaks
+    CHECK(!figurePoseActive(d));
+    CHECK(sameBits(d.partMesh(host).positions, posed));
+    run(d, "undo");
+    CHECK(!figurePoseActive(d));
+}
+
 // Cancel is one undo step too: Ctrl+Z brings the pose back, moves and all; redo cancels again.
 TEST(figure_pose_undo_after_cancel_brings_the_pose_back) {
     Document d = makeFigure(4);

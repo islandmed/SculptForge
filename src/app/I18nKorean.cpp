@@ -679,6 +679,7 @@ constexpr Entry kKorean[] = {
     {"Insert set", "세트 삽입"},
     {"[ / ] previous / next   Esc stops", "[ / ] 이전 / 다음   Esc 중지"},
     {"Oldest undo step removed to free memory", "메모리 확보를 위해 가장 오래된 실행 취소 단계가 제거되었습니다"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "실행 취소 메모리가 가득 찼습니다. 가장 오래된 단계가 제거되어 Ctrl+Z로 마지막 포즈를 되돌릴 수 없습니다"},
     {"Oldest %d undo steps removed to free memory", "메모리 확보를 위해 가장 오래된 %d개의 실행 취소 단계가 제거되었습니다"},
     {"The last step alone is over the undo budget, so it is kept", "마지막 단계만으로도 실행 취소 예산을 초과하므로 유지됩니다"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.",

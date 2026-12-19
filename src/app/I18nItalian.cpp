@@ -612,6 +612,7 @@ constexpr Entry kItalian[] = {
     {"Insert set", "Inserisci set"},
     {"[ / ] previous / next   Esc stops", "[ / ] precedente / successivo   Esc interrompe"},
     {"Oldest undo step removed to free memory", "Il passaggio di annullamento più vecchio è stato rimosso per liberare memoria"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "La memoria di annullamento era piena: i passaggi più vecchi sono stati rimossi e Ctrl+Z non può più riportare l'ultima posa"},
     {"Oldest %d undo steps removed to free memory", "I %d passaggi di annullamento più vecchi sono stati rimossi per liberare memoria"},
     {"The last step alone is over the undo budget, so it is kept", "L'ultimo passaggio da solo supera il limite di annullamento, quindi viene mantenuto"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.", "Memoria GPU insufficiente per mostrare tutte le Parti: nascondine alcune o scendi di un livello di suddivisione."},

@@ -707,6 +707,7 @@ constexpr Entry kRussian[] = {
     {"Insert set", "Вставить набор"},
     {"[ / ] previous / next   Esc stops", "[ / ] назад / вперед   Esc: отмена"},
     {"Oldest undo step removed to free memory", "Старейший шаг отмены удален для освобождения памяти"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "Память отмены заполнена: самые старые шаги удалены, и Ctrl+Z больше не может вернуть последнюю позу"},
     {"Oldest %d undo steps removed to free memory", "Удалено старейших шагов отмены для освобождения памяти: %d"},
     {"The last step alone is over the undo budget, so it is kept", "Один лишь последний шаг превышает лимит отмены, поэтому он сохранен"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.",

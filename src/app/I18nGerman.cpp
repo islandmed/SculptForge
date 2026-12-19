@@ -711,6 +711,7 @@ constexpr Entry kGerman[] = {
     {"Insert set", "Set einfügen"},
     {"[ / ] previous / next   Esc stops", "[ / ] vorheriges / nächstes   Esc stoppt"},
     {"Oldest undo step removed to free memory", "Ältester Rückgängig-Schritt entfernt, um Speicher freizugeben"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "Der Rückgängig-Speicher war voll: Die ältesten Schritte wurden entfernt, und Strg+Z kann die letzte Pose nicht mehr zurückholen"},
     {"Oldest %d undo steps removed to free memory", "Älteste %d Rückgängig-Schritte entfernt, um Speicher freizugeben"},
     {"The last step alone is over the undo budget, so it is kept", "Der letzte Schritt allein ist über dem Rückgängig-Budget und wird daher behalten"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.",

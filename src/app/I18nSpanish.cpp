@@ -674,6 +674,7 @@ constexpr Entry kSpanish[] = {
     {"Insert set", "Conjunto para insertar"},
     {"[ / ] previous / next   Esc stops", "[ / ] anterior / siguiente   Esc termina"},
     {"Oldest undo step removed to free memory", "Se quitó el paso de deshacer más antiguo para liberar memoria"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "La memoria de deshacer estaba llena: se quitaron los pasos más antiguos y Ctrl+Z ya no puede recuperar la última pose"},
     {"Oldest %d undo steps removed to free memory", "Se quitaron los %d pasos de deshacer más antiguos para liberar memoria"},
     {"The last step alone is over the undo budget, so it is kept", "El último paso supera por sí solo el límite de deshacer y se conserva"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.",

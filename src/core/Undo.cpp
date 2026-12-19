@@ -359,9 +359,10 @@ size_t UndoStack::undoBytes() const {
 size_t UndoStack::budget() const { return byteBudget ? byteBudget : undoBudgetBytes(undoBytes()); }
 
 UndoStack::Notice UndoStack::takeNotice() {
-    Notice n{droppedPending_, overPending_};
+    Notice n{droppedPending_, overPending_, poseLostPending_};
     droppedPending_ = 0;
     overPending_ = false;
+    poseLostPending_ = false;
     return n;
 }
 
@@ -372,6 +373,8 @@ void UndoStack::enforceBudget() {
     const size_t before = droppedPending_;
     while (undo_.size() > 1 && total > limit) {
         total -= undo_.front().budgetBytes();
+        // (a pose's end, or a Part's step of it: undo can't bring that pose back now; the status line says so)
+        if (undo_.front().group || (undo_.front().part && undo_.front().part->isPose)) poseLostPending_ = true;
         retainedBase_ = undo_.front().seq;
         undo_.pop_front();
         ++droppedPending_;

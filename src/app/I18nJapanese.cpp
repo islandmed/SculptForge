@@ -7311,6 +7311,7 @@ constexpr Entry kJapanese[] = {
      "描いている間に画面に置いた手はタッチとして扱いません。ペンが検出範囲内にある間と、離れた直後のわずかな間は、触れた指は何も操作しません。トラックパッドは無視されません。Androidでは初期設定でオンです。"},
     {"Oldest undo step removed to free memory",
      "メモリを空けるため、最も古い取り消し操作を削除しました"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "元に戻すメモリがいっぱいになりました。最も古いステップを削除したため、Ctrl+Z で最後のポーズを戻せなくなりました"},
     {"Oldest %d undo steps removed to free memory",
      "メモリを空けるため、最も古い%d件の取り消し操作を削除しました"},
     {"The last step alone is over the undo budget, so it is kept",

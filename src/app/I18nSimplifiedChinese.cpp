@@ -621,6 +621,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Insert set", "插入集"},
     {"[ / ] previous / next   Esc stops", "[ / ] 上一个 / 下一个   Esc 停止"},
     {"Oldest undo step removed to free memory", "已移除最旧的撤销步骤以释放内存"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "撤销内存已满：已移除最旧的步骤，Ctrl+Z 无法再恢复上一个姿势"},
     {"Oldest %d undo steps removed to free memory", "已移除最旧的 %d 个撤销步骤以释放内存"},
     {"The last step alone is over the undo budget, so it is kept", "最后一步本身就超过撤销上限，仍会保留"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.",

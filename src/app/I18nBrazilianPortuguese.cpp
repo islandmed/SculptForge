@@ -612,6 +612,7 @@ constexpr Entry kPortuguese[] = {
     {"Insert set", "Inserir conjunto"},
     {"[ / ] previous / next   Esc stops", "[ / ] anterior / próximo   Esc cancela"},
     {"Oldest undo step removed to free memory", "Etapa de desfazer mais antiga removida para liberar memória"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "A memória de desfazer estava cheia: os passos mais antigos foram removidos e Ctrl+Z não consegue mais trazer de volta a última pose"},
     {"Oldest %d undo steps removed to free memory", "As %d etapas de desfazer mais antigas foram removidas para liberar memória"},
     {"The last step alone is over the undo budget, so it is kept", "A última etapa sozinha excede o limite de desfazer e foi mantida"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.", "Memória de GPU insuficiente para exibir todas as Peças: oculte algumas ou reduza um nível de subdivisão."},

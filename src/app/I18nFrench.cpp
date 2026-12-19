@@ -713,6 +713,7 @@ constexpr Entry kFrench[] = {
     {"Insert set", "Insérer le jeu"},
     {"[ / ] previous / next   Esc stops", "[ / ] précédent / suivant   Esc arrête"},
     {"Oldest undo step removed to free memory", "L'étape d'annulation la plus ancienne a été supprimée pour libérer de la mémoire"},
+    {"Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more", "La mémoire d'annulation était pleine : les étapes les plus anciennes ont été retirées et Ctrl+Z ne peut plus ramener la dernière pose"},
     {"Oldest %d undo steps removed to free memory", "Les %d étapes d'annulation les plus anciennes ont été supprimées pour libérer de la mémoire"},
     {"The last step alone is over the undo budget, so it is kept", "La dernière étape dépasse à elle seule le budget d'annulation, elle est donc conservée"},
     {"Not enough GPU memory to show every Part: hide some or step down a subdivision level.",
