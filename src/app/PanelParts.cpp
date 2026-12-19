@@ -1030,14 +1030,6 @@ void App::drawPartsContents() {
         if (ImGui::Button(tr("Cancel Pose"), ImVec2(half, 0))) askCancelPose();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Drop the pose and show the Parts as they were. Ctrl+Z brings the pose back"));
-        // Brush strokes on the Pose Mesh: said before Apply, not after (Apply carries the Gizmo moves only).
-        if (const size_t brush = figurePoseBrushSteps(doc_).size(); brush > 0) {
-            ImGui::PushStyleColor(ImGuiCol_Text, theme::brand);
-            ImGui::TextWrapped(tr("%d brush stroke(s) on the Pose Mesh won't carry over to the Parts yet: Apply takes the "
-                                  "Gizmo moves only. Ctrl+Z after Apply brings the pose back."),
-                               int(brush));
-            ImGui::PopStyleColor();
-        }
     } else {
         ImGui::BeginDisabled(visibleCount < 1);
         // The Pose Mesh's size (figure_pose_begin triangles=N): fewer is lighter to pose, more keeps small Parts' detail.

@@ -119,7 +119,7 @@ std::string seconds(double s) {
 // A step on the Pose Mesh that moved it without a transform Apply can replay (a brush stroke).
 bool brushStep(const UndoRecord& r) { return !r.transformOp && (!r.positions.empty() || r.mesh || r.topology || r.subdiv || r.micro); }
 
-// "Move" x3, "Clay": the skipped steps, counted by name, in order of first use.
+// "Move" x3, "Clay": brush strokes, counted by name, in order of first use.
 std::string countedLabels(const std::vector<std::string>& labels) {
     std::vector<std::pair<std::string, int>> counts;
     for (const std::string& l : labels) {
@@ -134,6 +134,45 @@ std::string countedLabels(const std::vector<std::string>& labels) {
         if (n > 1) out += " x" + std::to_string(n);
     }
     return out;
+}
+
+// Adds to every vertex of `mesh` the blend of `delta` (scene space, per Pose Mesh vertex) at its binding (`corner`,
+// `bary`), taken into the Part's own space by `toLocal`, on the base (sculpt layers ride on it). Returns the undo
+// step in the shape of a transform step (base positions and every layer's offsets of the moved vertices), so
+// mergeSteps can join it with them.
+UndoRecord displaceStep(Mesh& mesh, BVH& bvh, const std::vector<glm::uvec3>& corner, const std::vector<glm::vec3>& bary,
+                        const std::vector<glm::vec3>& delta, const glm::mat3& toLocal) {
+    UndoRecord r;
+    const size_t nv = mesh.vertexCount();
+    std::vector<glm::vec3> d(nv);
+    poolFor(nv, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) {
+            const glm::uvec3 c = corner[v];
+            d[v] = toLocal * (bary[v].x * delta[c.x] + bary[v].y * delta[c.y] + bary[v].z * delta[c.z]);
+        }
+    }, 1 << 14);
+    std::vector<uint32_t> verts;
+    for (uint32_t v = 0; v < nv; ++v)
+        if (d[v] != glm::vec3(0.0f)) verts.push_back(v);
+    if (verts.empty()) return r;
+    std::vector<glm::vec3>& target = mesh.layers.empty() ? mesh.positions : mesh.base;
+    r.label = "Figure Pose";
+    r.layer = -1;
+    r.positions.indices = verts;
+    r.positions.values.reserve(verts.size());
+    for (const uint32_t v : verts) r.positions.values.push_back(target[v]);
+    for (const SculptLayer& l : mesh.layers) {
+        UndoChannel<glm::vec3> ch;
+        ch.indices = verts;
+        for (const uint32_t v : verts) ch.values.push_back(l.delta[v]);
+        r.layerOffsets.push_back(std::move(ch));
+    }
+    for (const uint32_t v : verts) target[v] += d[v];
+    if (!mesh.layers.empty()) mesh.evaluate(verts);
+    mesh.updateNormals(verts);
+    if (verts.size() * 4 > nv) bvh.refitAll(mesh);
+    else bvh.refit(mesh, verts);
+    return r;
 }
 
 } // namespace
@@ -267,26 +306,17 @@ FigurePoseResult figurePoseApply(Document& doc) {
         return res;
     }
 
-    // The pose: the Pose Mesh's transform steps, oldest first. Brush strokes on it can't be carried over yet: they
-    // are left out and named (never a silent no-op).
+    // The pose: the Pose Mesh's transform steps, oldest first, and the brush strokes made on it (carried over as one
+    // displacement, below).
     std::vector<std::shared_ptr<const TransformOp>> ops;
+    std::vector<std::string> brushLabels;
     const UndoStack& history = undoOf(doc, pi);
     for (size_t back = history.undoCount(); back-- > 0;) {
         const UndoRecord* r = history.undoStep(back);
         if (r->transformOp) ops.push_back(r->transformOp);
-        else if (brushStep(*r)) res.skipped.push_back(r->label);
+        else if (brushStep(*r)) brushLabels.push_back(r->label);
     }
-    const std::string skippedText =
-        res.skipped.empty() ? std::string()
-                            : std::to_string(res.skipped.size()) + (res.skipped.size() == 1 ? " brush stroke (" : " brush strokes (") +
-                                  countedLabels(res.skipped) + ")";
-    if (ops.empty() && !res.skipped.empty()) { // nothing Apply can carry: keep the pose, say why
-        res.message = "Nothing applied: the Pose Mesh has only " + skippedText +
-                      ", and brush moves can't be carried over to the Parts yet. Your pose is still here: pose with the "
-                      "Gizmo and masks, or Split groups keeps the Pose Mesh's shape as light Parts";
-        return res;
-    }
-    if (ops.empty()) {
+    if (ops.empty() && brushLabels.empty()) {
         figurePoseCancel(doc);
         res.ok = true;
         res.message = "Nothing posed: the Parts are as they were";
@@ -297,6 +327,35 @@ FigurePoseResult figurePoseApply(Document& doc) {
     const Mesh poseCopy = poseMesh;                                 // its triangles, for the binding
     std::vector<std::vector<float>> poseWeights;
     for (const auto& op : ops) poseWeights.push_back(op->weights(s->rest.size()));
+    // Brush moves (design §7, the narrow transfer): per Pose Mesh vertex, a scene-space displacement = where it is now
+    // minus where the Gizmo moves alone take its rest position. Each Part vertex later adds the barycentric blend of
+    // its bound rest triangle's corner displacements: a translation only (no frames, no rotation from the Pose Mesh's
+    // triangles), the same binding the Gizmo moves use.
+    std::vector<glm::vec3> brushDelta;
+    if (!brushLabels.empty()) {
+        Mesh gizmoOnly;
+        gizmoOnly.positions = s->rest;
+        gizmoOnly.triangles = poseCopy.triangles;
+        gizmoOnly.rebuildTopology();
+        gizmoOnly.recomputeAllNormals();
+        for (size_t k = 0; k < ops.size(); ++k) {
+            TransformSession session;
+            if (!session.begin(gizmoOnly, poseWeights[k], ops[k]->mirror, ops[k]->transform.pivot, -1)) continue;
+            session.towards(ops[k]->towards);
+            session.apply(gizmoOnly, ops[k]->transform);
+        }
+        AABB box;
+        for (const glm::vec3& p : s->rest) box.expand(p);
+        const float eps = 1e-6f * (box.valid() ? glm::length(box.max - box.min) : 1.0f); // (below: float noise, not a stroke)
+        brushDelta.resize(s->rest.size());
+        bool any = false;
+        for (size_t v = 0; v < brushDelta.size(); ++v) {
+            const glm::vec3 d = poseCopy.positions[v] - gizmoOnly.positions[v];
+            brushDelta[v] = glm::length(d) > eps ? d : glm::vec3(0.0f);
+            any = any || brushDelta[v] != glm::vec3(0.0f);
+        }
+        if (!any) brushDelta.clear();
+    }
     const uint64_t group = newGroup();
     // The pose's end is an undo step too (on the Part active after it), so Ctrl+Z brings the Pose Mesh and its
     // history back: it rides on that Part's Figure Pose step, or is pushed on its own.
@@ -370,6 +429,10 @@ FigurePoseResult figurePoseApply(Document& doc) {
             UndoRecord r = session.finish(mesh, bvh, "Figure Pose");
             if (!r.empty()) steps.push_back(std::move(r));
         }
+        if (!brushDelta.empty()) {
+            UndoRecord r = displaceStep(mesh, bvh, corner, bary, brushDelta, moved ? glm::inverse(glm::mat3(place)) : glm::mat3(1.0f));
+            if (!r.empty()) steps.push_back(std::move(r));
+        }
         if (steps.empty()) {
             res.replaySeconds += since(tr);
             continue;
@@ -401,9 +464,11 @@ FigurePoseResult figurePoseApply(Document& doc) {
         res.message += ". Left as they were (edited during the pose):";
         for (const std::string& n : edited) res.message += " " + n;
     }
-    if (!res.skipped.empty())
-        res.message += ". Not carried over: " + skippedText +
-                       " (brush moves on the Pose Mesh can't be carried over yet). Ctrl+Z brings the pose back";
+    res.brush = brushLabels;
+    if (!brushLabels.empty())
+        res.message += ". Brush moves carried over: " + std::to_string(brushLabels.size()) +
+                       (brushLabels.size() == 1 ? " stroke (" : " strokes (") + countedLabels(brushLabels) +
+                       "). Ctrl+Z brings the pose back";
     return res;
 }
 

@@ -627,7 +627,6 @@ constexpr Entry kKorean[] = {
     {"Cancel Pose", "포즈 취소"},
     {"Keep posing", "포즈 계속하기"},
     {"Drop the pose and show the Parts as they were. Ctrl+Z brings the pose back", "포즈를 버리고 파트를 원래대로 표시합니다. Ctrl+Z로 포즈를 되돌립니다"},
-    {"%d brush stroke(s) on the Pose Mesh won't carry over to the Parts yet: Apply takes the Gizmo moves only. Ctrl+Z after Apply brings the pose back.", "Pose Mesh의 브러시 스트로크 %d개는 아직 파트로 옮겨지지 않습니다: 적용은 기즈모 이동만 반영합니다. 적용 후 Ctrl+Z로 포즈를 되돌립니다."},
     {"Pose Mesh: up to %s triangles", "Pose Mesh: 최대 %s 삼각형"},
     {"Pose Mesh size", "Pose Mesh 크기"},
     {"The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts smaller than their share keep their own.", "Pose Mesh가 사용하는 최대 삼각형 수입니다. 적을수록 포즈 잡기가 가볍고, 많을수록 작은 파트의 디테일이 유지됩니다. 자기 몫보다 작은 파트는 원래 삼각형을 그대로 유지합니다."},

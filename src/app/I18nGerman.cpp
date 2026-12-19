@@ -655,7 +655,6 @@ constexpr Entry kGerman[] = {
     {"Cancel Pose", "Pose abbrechen"},
     {"Keep posing", "Weiter posieren"},
     {"Drop the pose and show the Parts as they were. Ctrl+Z brings the pose back", "Pose verwerfen und die Teile wie vorher zeigen. Ctrl+Z holt die Pose zurück"},
-    {"%d brush stroke(s) on the Pose Mesh won't carry over to the Parts yet: Apply takes the Gizmo moves only. Ctrl+Z after Apply brings the pose back.", "%d Pinselstrich(e) auf dem Pose Mesh werden noch nicht auf die Teile übertragen: Anwenden übernimmt nur die Gizmo-Bewegungen. Ctrl+Z nach Anwenden holt die Pose zurück."},
     {"Pose Mesh: up to %s triangles", "Pose Mesh: bis zu %s Dreiecke"},
     {"Pose Mesh size", "Pose-Mesh-Größe"},
     {"The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts smaller than their share keep their own.", "Die höchste Dreiecksanzahl des Pose Mesh: weniger lässt sich leichter posen, mehr erhält die Details kleiner Teile. Teile, die kleiner als ihr Anteil sind, behalten ihre eigenen Dreiecke."},

@@ -560,7 +560,6 @@ constexpr Entry kItalian[] = {
     {"Cancel Pose", "Annulla posa"},
     {"Keep posing", "Continua la posa"},
     {"Drop the pose and show the Parts as they were. Ctrl+Z brings the pose back", "Scarta la posa e mostra le Parti com'erano. Ctrl+Z riporta la posa"},
-    {"%d brush stroke(s) on the Pose Mesh won't carry over to the Parts yet: Apply takes the Gizmo moves only. Ctrl+Z after Apply brings the pose back.", "%d pennellata/e sulla Pose Mesh non passano ancora alle Parti: Applica prende solo i movimenti del Gizmo. Ctrl+Z dopo Applica riporta la posa."},
     {"Pose Mesh: up to %s triangles", "Pose Mesh: fino a %s triangoli"},
     {"Pose Mesh size", "Dimensione della Pose Mesh"},
     {"The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts smaller than their share keep their own.", "Il massimo di triangoli della Pose Mesh: meno è più leggero da posare, più mantiene il dettaglio delle Parti piccole. Le Parti più piccole della loro quota mantengono i propri triangoli."},

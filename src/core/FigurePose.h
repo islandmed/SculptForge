@@ -61,7 +61,7 @@ constexpr size_t kFigurePosePartFloor = 2000; // the least any Part gets, so eye
 struct FigurePoseResult {
     bool ok = false;
     std::string message;
-    std::vector<std::string> skipped; // steps on the Pose Mesh Apply couldn't carry over (brush strokes), oldest first
+    std::vector<std::string> brush; // brush strokes on the Pose Mesh Apply carried over as a displacement, oldest first
     int parts = 0;         // Parts posed
     size_t vertices = 0;   // full-resolution vertices moved
     int steps = 0;         // transform steps replayed
@@ -75,14 +75,15 @@ bool figurePoseEditing(const Document& doc);
 // Builds the Pose Mesh from the visible Parts (`triangles`: the budget) and makes it the active Part.
 FigurePoseResult figurePoseBegin(Document& doc, size_t triangles = kFigurePoseDefaultTriangles);
 // Applies the pose to the source Parts (one grouped undo step), removes the Pose Mesh and shows the Parts again.
-// Steps it can't carry over (brush strokes on the Pose Mesh) are left out and named in the message and `skipped`;
-// with nothing it can carry it refuses and the pose goes on. Ctrl+Z after Apply brings the pose back.
+// Brush strokes on the Pose Mesh are carried over as a scene-space displacement (what they moved each Pose Mesh
+// vertex beyond the Gizmo moves), blended at each Part vertex's binding: a translation only (design §7). Ctrl+Z after
+// Apply brings the pose back.
 FigurePoseResult figurePoseApply(Document& doc);
 // Removes the Pose Mesh and shows the Parts again; the Parts don't change. One undo step: Ctrl+Z brings the pose back.
 void figurePoseCancel(Document& doc);
 // Steps on the Pose Mesh that moved it (Gizmo moves and brush strokes): 0 = nothing to lose by cancelling.
 int figurePoseMoves(const Document& doc);
-// Labels of the steps on the Pose Mesh Apply can't carry over (brush strokes), oldest first.
+// Labels of the brush strokes on the Pose Mesh (steps that moved it without a transform), oldest first.
 std::vector<std::string> figurePoseBrushSteps(const Document& doc);
 // After an undo that brought a pose back (the pose's end step was undone): makes the Pose Mesh active again and lets
 // the Parts Apply put back take the pose again. No-op otherwise.

@@ -947,7 +947,6 @@ constexpr Entry kJapanese[] = {
      "ポーズをキャンセル"},
     {"Keep posing", "ポーズを続ける"},
     {"Drop the pose and show the Parts as they were. Ctrl+Z brings the pose back", "ポーズを取り消してパーツを元の状態で表示します。Ctrl+Zでポーズが戻ります"},
-    {"%d brush stroke(s) on the Pose Mesh won't carry over to the Parts yet: Apply takes the Gizmo moves only. Ctrl+Z after Apply brings the pose back.", "Pose Mesh上のブラシストローク%d本はまだパーツに移りません。適用ではギズモの移動だけが移ります。適用後にCtrl+Zでポーズが戻ります。"},
     {"Pose Mesh: up to %s triangles",
      "Pose Mesh: 最大%s三角面"},
     {"Pose Mesh size",
