@@ -26,6 +26,7 @@
 // seam is a lattice line) and mirrored, which makes the field and the result exactly symmetric. Everything is
 // deterministic: no random starts, fixed-block parallel reductions.
 #include "core/QRemesh2.h"
+#include "core/StableMath.h"
 
 #include "core/Parallel.h"
 #include "core/ThreadPool.h"
@@ -326,9 +327,9 @@ void applyGuides(Proxy& p, const std::vector<QRemeshGuide>& guides, float streng
         SurfaceHit hit;
         if (!all.closestPoint(c, 2.0f * reach, hit)) continue;
         const vec3 dir = segB[hit.prim] - segA[hit.prim];
-        fs.guideAngle[t] = std::atan2(glm::dot(dir, frames.e2[t]), glm::dot(dir, frames.e1[t]));
+        fs.guideAngle[t] = stableAtan2(glm::dot(dir, frames.e2[t]), glm::dot(dir, frames.e1[t]));
         const float x = hit.distance / std::max(reach, 1e-12f);
-        fs.guideWeight[t] = std::exp(-2.0f * x * x);
+        fs.guideWeight[t] = stableExp(-2.0f * x * x);
     }
 }
 
@@ -541,7 +542,7 @@ Poly extractLattice(const Proxy& p, const Frames& fr, const GridMap& map, float 
             std::vector<std::pair<float, uint32_t>> ang;
             for (uint32_t v : adj[u]) {
                 const vec3 d = pos[v] - pos[u];
-                ang.push_back({std::atan2(glm::dot(d, t), glm::dot(d, q)), v});
+                ang.push_back({stableAtan2(glm::dot(d, t), glm::dot(d, q)), v});
             }
             std::sort(ang.begin(), ang.end());
             for (auto& [a, v] : ang) ring[u].push_back(v);
@@ -1073,7 +1074,7 @@ void relaxLoops(std::vector<vec3>& P, const std::vector<glm::uvec4>& quads, cons
                 const vec3 n = safeNormalize(glm::cross(bb - a, c - a));
                 const vec3 e1 = safeNormalize(bb - a), e2 = glm::cross(n, e1);
                 const float ang = rt.curvature->angle[t];
-                ridgeDir[v] = std::cos(ang) * e1 + std::sin(ang) * e2; // direction of strongest bending
+                ridgeDir[v] = stableCos(ang) * e1 + stableSin(ang) * e2; // direction of strongest bending
                 ridge[v] = std::min(1.0f, rt.curvature->anisotropy[t] * rt.h / 0.5f);
             }
         }, 2000);
@@ -1267,7 +1268,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
     if (!surface.build(piece.P, piece.T, [&] { return !isCancelled(); })) return false; // (half a second at 5M: Cancel lands inside)
     mark("surface bvh");
     if (isCancelled()) return false;
-    const float sharpCos = opt.detectEdges ? std::cos(glm::radians(60.0f)) : 2.0f;
+    const float sharpCos = opt.detectEdges ? stableCos(glm::radians(60.0f)) : 2.0f;
     std::vector<vec3> segA, segB;
     std::unordered_set<uint64_t> sharp;
     bool hardChains = false;
@@ -1308,7 +1309,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             std::vector<double> bend(verts.size(), 0.0);
             for (uint32_t i : sharpEdges)
                 bend[uf.find(id[edges[i].a])] += double(glm::length(piece.P[edges[i].a] - piece.P[edges[i].b])) *
-                                                 std::acos(std::clamp(double(glm::dot(fn[edges[i].t0], fn[edges[i].t1])), -1.0, 1.0));
+                                                 stableAcos(std::clamp(double(glm::dot(fn[edges[i].t0], fn[edges[i].t1])), -1.0, 1.0));
             // A hard edge is a line: its vertices have two sharp edges each, three or more only at corners. Grain
             // (pores, scan noise) makes sharp edges everywhere, which join into a net with branches all over
             // (gh#226: 1.4M "hard edges" on a grainy 2.4M sculpt, a proxy of 690k singularities and a grid map that
@@ -1413,7 +1414,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
         for (uint32_t t = 0; t < px.T.size(); ++t)
             for (int k = 0; k < 3; ++k) {
                 const vec3 a = px.P[px.T[t][k]], b = px.P[px.T[t][(k + 1) % 3]], c = px.P[px.T[t][(k + 2) % 3]];
-                defect[px.T[t][k]] -= std::acos(std::clamp(double(glm::dot(safeNormalize(b - a), safeNormalize(c - a))), -1.0, 1.0));
+                defect[px.T[t][k]] -= stableAcos(std::clamp(double(glm::dot(safeNormalize(b - a), safeNormalize(c - a))), -1.0, 1.0));
                 if (px.opp[3 * t + k] == kNone) open[px.T[t][k]] = open[px.T[t][(k + 1) % 3]] = 1;
             }
         const float anchorR = 3.0f * L0 + 2.0f * h0;
@@ -1519,7 +1520,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             const double len = glm::length(px.P[a[(c % 3 + 1) % 3]] - px.P[a[c % 3]]);
             auto& e = chain[uf.find(a[c % 3])];
             e.first += len;
-            e.second += len * std::acos(std::clamp(double(glm::dot(na, nb)), -1.0, 1.0));
+            e.second += len * stableAcos(std::clamp(double(glm::dot(na, nb)), -1.0, 1.0));
         }
         size_t demoted = 0;
         for (uint32_t c = 0; c < nc; ++c) {
@@ -1577,7 +1578,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             std::nth_element(sorted.begin(), sorted.begin() + long(sorted.size() / 2), sorted.end());
             const float ref = std::max(sorted[sorted.size() / 2], 0.2f / h0); // flat models stay even
             for (size_t v = 0; v < rel.size(); ++v)
-                rel[v] = std::clamp(std::pow(std::max(k[v], 1e-9f) / ref, tune("SF_QR2_ADAPT", 0.6f) * -opt.adaptive), 0.45f, 2.2f);
+                rel[v] = std::clamp(stablePow(std::max(k[v], 1e-9f) / ref, tune("SF_QR2_ADAPT", 0.6f) * -opt.adaptive), 0.45f, 2.2f);
         }
         if (!piece.color.empty()) {
             proxy.color.assign(proxy.P.size(), vec3(1.0f));
@@ -1589,7 +1590,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
                 proxy.color[v] = c;
                 const float red = std::clamp(c.x - std::max(c.y, c.z), 0.0f, 1.0f);
                 const float blue = std::clamp(c.z - std::max(c.x, c.y), 0.0f, 1.0f);
-                relPaint[v] = std::pow(2.0f, blue - red);
+                relPaint[v] = stablePow(2.0f, blue - red);
             }
         }
         // The size the cross field turns with (QRemesh2Field.cpp): the vertex paint density, which asks for real changes
@@ -1606,7 +1607,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
             for (int it = 0; it < rounds; ++it) {
                 // Each vertex's log once per round (not once per corner that sees it), then the averages in parallel.
                 poolFor(x.size(), [&](size_t b, size_t e) {
-                    for (size_t v = b; v < e; ++v) lx[v] = std::log(double(x[v]));
+                    for (size_t v = b; v < e; ++v) lx[v] = stableLog(double(x[v]));
                 });
                 std::vector<float> lr(x.size());
                 poolFor(x.size(), [&](size_t b, size_t e) {
@@ -1615,7 +1616,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
                         int c = 0;
                         for (uint32_t k = vf.off[v]; k < vf.off[v + 1]; ++k)
                             for (int j = 0; j < 3; ++j) s += lx[proxy.T[vf.tri[k]][j]], ++c;
-                        lr[v] = c ? float(std::exp(s / double(c))) : x[v];
+                        lr[v] = c ? float(stableExp(s / double(c))) : x[v];
                     }
                 });
                 x.swap(lr);
@@ -1742,7 +1743,7 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
                     vec3 dir = bestDir - n * glm::dot(n, bestDir);
                     if (glm::dot(dir, dir) > 1e-20f) {
                         dir = glm::normalize(dir);
-                        fs.fixedAngle[t] = std::atan2(glm::dot(dir, sframes.e2[t]), glm::dot(dir, sframes.e1[t]));
+                        fs.fixedAngle[t] = stableAtan2(glm::dot(dir, sframes.e2[t]), glm::dot(dir, sframes.e1[t]));
                     }
                 }
             }
@@ -1783,9 +1784,9 @@ bool remeshPieceOnce(const WorkMesh& piece, int axis, double wantQuads, const QR
                     const glm::uvec3 tri = proxy.T[t];
                     const vec3 c = (proxy.P[tri.x] + proxy.P[tri.y] + proxy.P[tri.z]) / 3.0f;
                     for (const vec3& tp : bad) {
-                        const float d = glm::length(tp - c), x = d / tipR, w = std::exp(-2.0f * x * x);
+                        const float d = glm::length(tp - c), x = d / tipR, w = stableExp(-2.0f * x * x);
                         if (d > 2.0f * tipR || w <= fs.guideWeight[t]) continue;
-                        fs.guideAngle[t] = std::atan2(glm::dot(tp - c, frames.e2[t]), glm::dot(tp - c, frames.e1[t]));
+                        fs.guideAngle[t] = stableAtan2(glm::dot(tp - c, frames.e2[t]), glm::dot(tp - c, frames.e1[t]));
                         fs.guideWeight[t] = w;
                     }
                 }

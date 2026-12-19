@@ -622,7 +622,7 @@ qr::WorkMesh preDecimate(const ProxySource& source, float edge, std::unordered_s
             const int axis = ext.x >= ext.y && ext.x >= ext.z ? 0 : ext.y >= ext.z ? 1 : 2;
             const size_t mid = (b + e) / 2;
             std::nth_element(order.begin() + long(b), order.begin() + long(mid), order.begin() + long(e),
-                             [&](uint32_t x, uint32_t y) { return centre[x][axis] < centre[y][axis]; });
+                             [&](uint32_t x, uint32_t y) { return centre[x][axis] < centre[y][axis] || (centre[x][axis] == centre[y][axis] && x < y); });
             next.push_back({b, mid});
             next.push_back({mid, e});
         }

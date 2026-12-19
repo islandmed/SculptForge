@@ -16,6 +16,7 @@
 //  3. Least squares for the gradients, solved by conjugate gradients; integer unknowns rounded nearest-first in
 //     batches, each followed by a warm-started re-solve.
 #include "core/QRemesh2.h"
+#include "core/StableMath.h"
 
 #include "core/QRemesh2Solver.h"
 #include "core/ThreadPool.h"
@@ -76,7 +77,7 @@ public:
                 r.push_back(t);
             }
         }
-        std::sort(r.begin(), r.end(), [](const Term& x, const Term& y) { return x.var < y.var; });
+        std::stable_sort(r.begin(), r.end(), [](const Term& x, const Term& y) { return x.var < y.var; });
         std::vector<Term> m;
         for (const Term& t : r) {
             if (!m.empty() && m.back().var == t.var) m.back().a += t.a;
@@ -141,7 +142,7 @@ public:
             for (const Term& t : ex)
                 if (t.var != p) merged.push_back(t);
             for (const Term& t : e) merged.push_back({t.var, ap2 * t.a});
-            std::sort(merged.begin(), merged.end(), [](const Term& x, const Term& y) { return x.var < y.var; });
+            std::stable_sort(merged.begin(), merged.end(), [](const Term& x, const Term& y) { return x.var < y.var; });
             ex.clear();
             for (const Term& t : merged) {
                 if (!ex.empty() && ex.back().var == t.var) ex.back().a += t.a;
@@ -390,7 +391,7 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
     auto axisOfEdge = [&](uint32_t t, const vec3& e) { // 0: the edge runs along u (so v is constant), 1: along v
         const double th = double(field.theta[t]);
         const double x = double(glm::dot(e, f.e1[t])), y = double(glm::dot(e, f.e2[t]));
-        const double du = std::abs(x * std::cos(th) + y * std::sin(th)), dv = std::abs(-x * std::sin(th) + y * std::cos(th));
+        const double du = std::abs(x * stableCos(th) + y * stableSin(th)), dv = std::abs(-x * stableSin(th) + y * stableCos(th));
         return du >= dv ? 0 : 1;
     };
 
@@ -507,7 +508,7 @@ bool solveGridMap(const Proxy& p, const Frames& f, CrossField& field, GridMap& o
             }
             const double h = (double(p.size[tri.x]) + double(p.size[tri.y]) + double(p.size[tri.z])) / 3.0;
             const double th = double(field.theta[t]);
-            const double gu[2] = {std::cos(th) / h, std::sin(th) / h}, gv[2] = {-std::sin(th) / h, std::cos(th) / h};
+            const double gu[2] = {stableCos(th) / h, stableSin(th) / h}, gv[2] = {-stableSin(th) / h, stableCos(th) / h};
             for (int coord = 0; coord < 2; ++coord) {
                 const double* g = coord == 0 ? gu : gv;
                 for (int i = 0; i < 3; ++i) {

@@ -13,6 +13,7 @@
 // anisotropic the bending is, with feature edges (open edges, borders, hard edges, guides) as fixed directions.
 // One sparse Hermitian system, solved by preconditioned conjugate gradients with deterministic reductions.
 #include "core/QRemesh2.h"
+#include "core/StableMath.h"
 
 #include "core/QRemesh2Solver.h"
 #include "core/ThreadPool.h"
@@ -31,8 +32,16 @@ namespace {
 
 constexpr double kPi = std::numbers::pi;
 using cd = std::complex<double>;
+// polar, abs and arg without the standard library's sin/cos/hypot/atan2 (which round differently per platform).
+cd unitPolar(double a) {
+    double sn, cs;
+    stableSinCos(a, sn, cs);
+    return cd(cs, sn);
+}
+double cabs(const cd& z) { return std::sqrt(std::norm(z)); }
+double carg(const cd& z) { return stableAtan2(z.imag(), z.real()); }
 
-float angleIn(const Frames& f, uint32_t t, const vec3& v) { return std::atan2(glm::dot(v, f.e2[t]), glm::dot(v, f.e1[t])); }
+float angleIn(const Frames& f, uint32_t t, const vec3& v) { return stableAtan2(glm::dot(v, f.e2[t]), glm::dot(v, f.e1[t])); }
 
 double wrapHalfPi(double a) { // to (-pi/4, pi/4]
     const double q = kPi / 2.0;
@@ -86,7 +95,7 @@ Curvature computeCurvature(const Proxy& p, const Frames& f, float radius) {
             const uint32_t g = o / 3;
             const vec3 ed = e / std::max(len, 1e-30f);
             // Signed dihedral angle: positive where the surface bends away from its normal (convex).
-            const float beta = std::atan2(glm::dot(glm::cross(f.n[t], f.n[g]), ed), glm::dot(f.n[t], f.n[g]));
+            const float beta = stableAtan2(glm::dot(glm::cross(f.n[t], f.n[g]), ed), glm::dot(f.n[t], f.n[g]));
             const float w = 0.5f * beta * len;
             const std::array<float, 6> m{w * ed.x * ed.x, w * ed.x * ed.y, w * ed.x * ed.z,
                                          w * ed.y * ed.y, w * ed.y * ed.z, w * ed.z * ed.z};
@@ -130,7 +139,7 @@ Curvature computeCurvature(const Proxy& p, const Frames& f, float radius) {
         };
         const vec3 a1 = apply(f.e1[t]), a2 = apply(f.e2[t]);
         const float xx = glm::dot(f.e1[t], a1), xy = glm::dot(f.e2[t], a1), yy = glm::dot(f.e2[t], a2);
-        c.angle[t] = 0.5f * std::atan2(2.0f * xy, xx - yy);
+        c.angle[t] = 0.5f * stableAtan2(2.0f * xy, xx - yy);
         c.anisotropy[t] = std::sqrt((xx - yy) * (xx - yy) + 4.0f * xy * xy);
         c.magnitude[t] = 0.5f * std::abs(xx + yy) + 0.5f * c.anisotropy[t];
     }
@@ -154,16 +163,16 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
             if (l > best) {
                 best = l;
                 const double a = angleIn(f, t, e);
-                z[t] = std::polar(1.0, 4.0 * a);
+                z[t] = unitPolar(4.0 * a);
             }
         }
         if (best > 0.0f && t < p.fixedDir.size() && glm::dot(p.fixedDir[t], p.fixedDir[t]) > 0.0f)
-            z[t] = std::polar(1.0, 4.0 * double(angleIn(f, t, p.fixedDir[t]))); // a guide: its smooth tangent
+            z[t] = unitPolar(4.0 * double(angleIn(f, t, p.fixedDir[t]))); // a guide: its smooth tangent
         // A hard direction from the caller (a band along a symmetry boundary): fixed like a feature, but
         // only where nothing else fixed the triangle, so a crease or a guide crossing the seam keeps its
         // own direction.
         if (best <= 0.0f && t < s.fixedAngle.size() && !std::isnan(s.fixedAngle[t])) {
-            z[t] = std::polar(1.0, 4.0 * double(s.fixedAngle[t]));
+            z[t] = unitPolar(4.0 * double(s.fixedAngle[t]));
             best = 1.0f;
         }
         if (best > 0.0f) {
@@ -175,12 +184,12 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
         const double h = (double(p.size[tri.x]) + double(p.size[tri.y]) + double(p.size[tri.z])) / 3.0;
         const double bend = std::min(1.0, double(curv.anisotropy[t]) * h / 0.3);
         weight[t] = double(s.alignWeight) * bend * bend;
-        target[t] = std::polar(1.0, 4.0 * double(curv.angle[t]));
+        target[t] = unitPolar(4.0 * double(curv.angle[t]));
         if (t < s.guideAngle.size() && !std::isnan(s.guideAngle[t]) && s.guideWeight[t] > 0.0f) {
             // A soft guide replaces the curvature pull near the curve.
             const double gw = double(s.guideWeight[t]);
-            target[t] = (1.0 - std::min(gw, 1.0)) * target[t] * weight[t] + gw * 10.0 * std::polar(1.0, 4.0 * double(s.guideAngle[t]));
-            weight[t] = std::abs(target[t]);
+            target[t] = (1.0 - std::min(gw, 1.0)) * target[t] * weight[t] + gw * 10.0 * unitPolar(4.0 * double(s.guideAngle[t]));
+            weight[t] = cabs(target[t]);
             target[t] = weight[t] > 0.0 ? target[t] / weight[t] : cd(1.0, 0.0);
         }
     }
@@ -212,9 +221,9 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
                     if (p.T[g][j] != a && p.T[g][j] != b) cg = p.T[g][j];
                 const double w = std::clamp(0.5 * (cotAt(t, ct) + cotAt(g, cg)), 0.0, 5.0);
                 static const double gain = std::getenv("SF_QR2_SIZEGAIN") ? std::atof(std::getenv("SF_QR2_SIZEGAIN")) : 2.0;
-                size = gain * w * (std::log(double(p.fieldSize[b])) - std::log(double(p.fieldSize[a])));
+                size = gain * w * (stableLog(double(p.fieldSize[b])) - stableLog(double(p.fieldSize[a])));
             }
-            transport[c] = std::polar(1.0, 4.0 * (at - ag + size));
+            transport[c] = unitPolar(4.0 * (at - ag + size));
         }
     // System: for free t, (deg + w) z_t - sum r z_g = w target (+ fixed neighbours).
     std::vector<double> diag(nt, 1.0);
@@ -275,7 +284,7 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
             bn = std::sqrt(bn / double(nfree));
             // Start: the pull, or a constant phase where there is none.
             for (uint32_t i = 0; i < nfree; ++i)
-                if (std::abs(x[i]) == 0.0) x[i] = cd(1.0, 0.0);
+                if (cabs(x[i]) == 0.0) x[i] = cd(1.0, 0.0);
             // With fixed directions (feature lines) the pull towards them must dominate: only a light smoothest-field
             // term. Without any, the smoothest field is the answer and the scale only sets the step.
             static const double tune_sigma = std::getenv("SF_QR2_SIGMA") ? std::atof(std::getenv("SF_QR2_SIGMA")) : 2e-3;
@@ -292,7 +301,7 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
                     probe.theta.resize(nt);
                     for (size_t t = 0; t < nt; ++t) {
                         const cd v = fixed[t] ? z[t] : x[fid[t]];
-                        probe.theta[t] = std::abs(v) > 1e-30 ? float(std::arg(v) / 4.0) : 0.0f;
+                        probe.theta[t] = cabs(v) > 1e-30 ? float(carg(v) / 4.0) : 0.0f;
                     }
                     computeMatching(p, f, probe);
                     std::vector<int> ring(nt, -1);
@@ -329,7 +338,7 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
                     for (uint32_t i = 0; i < nfree; ++i) rhsk[i] = sigma * x[i] / xn + b[i];
                 else
                     for (uint32_t i = 0; i < nfree; ++i) {
-                        const double m = std::abs(x[i]);
+                        const double m = cabs(x[i]);
                         rhsk[i] = local[i] * (m > 1e-12 ? x[i] / m : cd(0.0, 0.0)) + b[i];
                     }
                 std::vector<cd> nx(x);
@@ -346,7 +355,7 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
     out.theta.resize(nt);
     for (size_t t = 0; t < nt; ++t) {
         const cd v = fixed[t] ? z[t] : x[fid[t]];
-        out.theta[t] = std::abs(v) > 1e-30 ? float(std::arg(v) / 4.0) : 0.0f;
+        out.theta[t] = cabs(v) > 1e-30 ? float(carg(v) / 4.0) : 0.0f;
     }
     // A few rounds of local smoothing of the normalised field (the linear solve shrinks |u| near singularities and
     // under-smooths there).
@@ -355,15 +364,15 @@ bool solveCrossField(const Proxy& p, const Frames& f, const Curvature& curv, con
         poolFor(nt, [&](size_t b, size_t e) {
             for (size_t t = b; t < e; ++t) {
                 if (fixed[t]) continue;
-                cd s = std::polar(1.0, 4.0 * double(out.theta[t])) * (1.0 + weight[t]);
+                cd s = unitPolar(4.0 * double(out.theta[t])) * (1.0 + weight[t]);
                 s += weight[t] * target[t];
                 for (int k = 0; k < 3; ++k) {
                     const size_t c = 3 * t + size_t(k);
                     const uint32_t o = p.opp[c];
                     if (o == kNone) continue;
-                    s += transport[c] * std::polar(1.0, 4.0 * double(out.theta[o / 3]));
+                    s += transport[c] * unitPolar(4.0 * double(out.theta[o / 3]));
                 }
-                if (std::abs(s) > 1e-30) nextTheta[t] = float(std::arg(s) / 4.0);
+                if (cabs(s) > 1e-30) nextTheta[t] = float(carg(s) / 4.0);
             }
         });
         out.theta.swap(nextTheta);
@@ -397,7 +406,7 @@ void computeMatching(const Proxy& p, const Frames& f, CrossField& field) {
         for (int k = 0; k < 3; ++k) {
             const uint32_t v = p.T[t][k];
             const vec3 a = p.P[p.T[t][(k + 1) % 3]] - p.P[v], b = p.P[p.T[t][(k + 2) % 3]] - p.P[v];
-            angleSum[v] += std::atan2(double(glm::length(glm::cross(a, b))), double(glm::dot(a, b)));
+            angleSum[v] += stableAtan2(double(glm::length(glm::cross(a, b))), double(glm::dot(a, b)));
             // Going round v counter-clockwise, triangle t hands over to the twin across the edge (T[k+2] -> v).
             const uint32_t c = 3 * t + uint32_t((k + 2) % 3);
             if (p.opp[c] == kNone) open[v] = 1;

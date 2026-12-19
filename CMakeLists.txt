@@ -478,6 +478,8 @@ if(MSVC)
     # (fused multiply-adds wherever the target has them, e.g. Windows on ARM). /clang: hands them to clang itself
     # (no /fp:precise beside them: it is the default, and clang warns that -ffp-contract=off overrides its model).
     target_compile_options(sculptforge_core PRIVATE /clang:-ffp-contract=off /clang:-fno-fast-math)
+  else() # cl itself: said outright, so an inherited /fp:fast can't make Quad Remesh differ by platform (test_qremesh_deterministic)
+    target_compile_options(sculptforge_core PRIVATE /fp:precise)
   endif()
   target_compile_definitions(sculptforge_core PUBLIC NOMINMAX _USE_MATH_DEFINES)
 else()

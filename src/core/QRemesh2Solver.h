@@ -55,7 +55,8 @@ struct SparseMatrix {
     // From (row, col, value) triplets (duplicates summed).
     void build(size_t size, std::vector<std::pair<uint64_t, S>>& trips) {
         n = size;
-        std::sort(trips.begin(), trips.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        // stable: duplicates are summed in insertion order, so the sum rounds the same with every standard library.
+        std::stable_sort(trips.begin(), trips.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         off.assign(n + 1, 0);
         col.clear();
         val.clear();
@@ -228,7 +229,7 @@ private:
                     const uint32_t j = A.col[k];
                     row.push_back({f.agg[j], -(w / A.diag[i]) * A.val[k] * f.phase[j]});
                 }
-                std::sort(row.begin(), row.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+                std::stable_sort(row.begin(), row.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
                 for (size_t k = 0; k < row.size(); ++k) {
                     if (!f.pCol.empty() && f.pOff[i + 1] > 0 && f.pCol.back() == row[k].first) f.pVal.back() += row[k].second;
                     else f.pCol.push_back(row[k].first), f.pVal.push_back(row[k].second), ++f.pOff[i + 1];

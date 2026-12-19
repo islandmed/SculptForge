@@ -7,6 +7,7 @@
 // Copyright (c) 2015 Wenzel Jakob, Daniele Panozzo, Marco Tarini, and Olga Sorkine-Hornung, BSD-3-Clause; see
 // THIRD_PARTY_NOTICES.md.
 #include "core/QRemesh.h"
+#include "core/StableMath.h"
 
 #include "core/FaceGroups.h"
 #include "core/MeshBoolean.h"
@@ -697,7 +698,10 @@ bool downsample(Level& f, Level& c) {
             const float ratio = f.A[i] > f.A[j] ? f.A[i] / std::max(f.A[j], 1e-30f) : f.A[j] / std::max(f.A[i], 1e-30f);
             entries.push_back({i, j, glm::dot(f.N[i], f.N[j]) * ratio});
         }
-    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.order > b.order; });
+    // Ties broken by index: libc++ and libstdc++ order equal keys differently, and the remesh must match on every platform.
+    std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
+        return a.order > b.order || (a.order == b.order && (a.i < b.i || (a.i == b.i && a.j < b.j)));
+    });
 
     std::vector<uint32_t>& up = f.up;
     up.assign(n, kNone);
@@ -756,7 +760,7 @@ bool downsample(Level& f, Level& c) {
             for (uint32_t a = f.off[i]; a < f.off[i + 1]; ++a)
                 if (const uint32_t b = up[f.adj[a]]; b != v) l.push_back({b, f.w[a]});
         }
-        std::sort(l.begin(), l.end(), [](auto& x, auto& y) { return x.first < y.first; });
+        std::stable_sort(l.begin(), l.end(), [](auto& x, auto& y) { return x.first < y.first; });
         size_t w = 0;
         for (size_t k = 0; k < l.size(); ++k) {
             if (w > 0 && l[w - 1].first == l[k].first) l[w - 1].second += l[k].second;
@@ -919,7 +923,9 @@ PolyMesh extractPolygons(const Level& l) {
             if (l1 == 0) collapse.push_back({i, j, glm::length(l.O[i] - l.O[j])});
             else if (l1 == 1) links.push_back({i, j, 0.0f});
         }
-    std::sort(collapse.begin(), collapse.end(), [](const Link& a, const Link& b) { return a.cost < b.cost; });
+    std::sort(collapse.begin(), collapse.end(), [](const Link& a, const Link& b) {
+        return a.cost < b.cost || (a.cost == b.cost && (a.i < b.i || (a.i == b.i && a.j < b.j)));
+    });
 
     // Merge vertices that sit on the same lattice corner, unless that drags a cluster too far.
     // Clusters facing apart (the two sides of a part thinner than a quad, the faces either side of a sharp
@@ -1051,7 +1057,7 @@ PolyMesh extractPolygons(const Level& l) {
             std::vector<std::pair<float, uint32_t>> ang;
             for (uint32_t v : adj[u]) {
                 const vec3 d = pm.P[v] - pm.P[u];
-                ang.push_back({std::atan2(glm::dot(d, t), glm::dot(d, q)), v});
+                ang.push_back({stableAtan2(glm::dot(d, t), glm::dot(d, q)), v});
             }
             std::sort(ang.begin(), ang.end());
             for (auto& [a, v] : ang) ring[u].push_back(v);
@@ -1320,6 +1326,9 @@ void relax(QuadMesh& q, const Snapper& snap, int iterations, float edge, const Q
         openNb[a].push_back(b);
         openNb[b].push_back(a);
     }
+    // The map's order differs between standard libraries; sorted rings sum in the same order everywhere.
+    for (auto& r : nb) std::sort(r.begin(), r.end());
+    for (auto& r : openNb) std::sort(r.begin(), r.end());
     auto project = [&](uint32_t v, const vec3& p, vec3& normal) {
         SurfaceHit hit;
         if (open[v] == 2 && snap.boundary && snap.boundary->closestPoint(p, snap.reach, hit)) {
@@ -1368,7 +1377,9 @@ void relax(QuadMesh& q, const Snapper& snap, int iterations, float edge, const Q
             SurfaceHit hit;
             if (snap.corners->closestPoint(q.P[v], 0.75f * edge, hit)) pairs.push_back({hit.distance, hit.prim, v, hit.position});
         }
-        std::sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) { return a.d < b.d; });
+        std::sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) {
+            return a.d < b.d || (a.d == b.d && (a.v < b.v || (a.v == b.v && a.corner < b.corner)));
+        });
         std::unordered_map<uint32_t, uint8_t> cornerUsed;
         for (const Pair& p : pairs) {
             if (pinned[p.v] || cornerUsed[p.corner]) continue;
@@ -1568,7 +1579,7 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
     work = refineLongEdges(std::move(work), 1.5f * wantEdge, std::max<size_t>(4'000'000, work.T.size()));
     std::vector<Level> levels;
     std::vector<ClosedGuide> closedGuides;
-    const float sharpCos = opt.detectEdges ? std::cos(glm::radians(50.0f)) : 2.0f;
+    const float sharpCos = opt.detectEdges ? stableCos(glm::radians(50.0f)) : 2.0f;
     mark("refine");
     levels.push_back(buildFinest(work, opt.keepGroups, sharpCos, boundarySegs, boundaryIsCut, borderSegs, axis));
     if (!guides.empty()) {
@@ -1604,7 +1615,7 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
         for (uint32_t i = 0; i < top.size(); ++i) {
             const vec3 t0 = anyTangent(top.N[i]), t1 = glm::cross(top.N[i], t0);
             const float a = rng.next() * 6.2831853f;
-            top.Q[i] = t0 * std::cos(a) + t1 * std::sin(a);
+            top.Q[i] = t0 * stableCos(a) + t1 * stableSin(a);
             applyOrientationConstraint(top, i, top.Q[i]);
         }
     }
@@ -1666,23 +1677,23 @@ bool remeshPiece(WorkMesh work, int axis, double wantQuads, const QRemeshOptions
             ref = std::max(ref, sorted[sorted.size() / 2]);
         }
         for (uint32_t i = 0; i < L.size(); ++i)
-            rel[i] = k[i] < 0.0f ? 1.0f : std::clamp(std::pow(std::max(k[i], 1e-9f) / ref, -0.6f * opt.adaptive), 0.45f, 2.2f);
+            rel[i] = k[i] < 0.0f ? 1.0f : std::clamp(stablePow(std::max(k[i], 1e-9f) / ref, -0.6f * opt.adaptive), 0.45f, 2.2f);
     }
     if (!L.color.empty())
         for (uint32_t i = 0; i < L.size(); ++i) {
             const vec3 c = L.color[i];
             const float red = std::clamp(c.x - std::max(c.y, c.z), 0.0f, 1.0f);
             const float blue = std::clamp(c.z - std::max(c.x, c.y), 0.0f, 1.0f);
-            rel[i] *= std::pow(2.0f, blue - red); // pure red: half the edge (4x the quads), pure blue: double
+            rel[i] *= stablePow(2.0f, blue - red); // pure red: half the edge (4x the quads), pure blue: double
         }
     if (adaptive) // smooth the log of the size so it changes gradually
         for (int it = 0; it < 8; ++it) {
             std::vector<float> lr(L.size());
             for (uint32_t i = 0; i < L.size(); ++i) {
-                float s = std::log(rel[i]);
+                float s = stableLog(rel[i]);
                 int c = 1;
-                for (uint32_t a = L.off[i]; a < L.off[i + 1]; ++a) s += std::log(rel[L.adj[a]]), ++c;
-                lr[i] = std::exp(s / float(c));
+                for (uint32_t a = L.off[i]; a < L.off[i + 1]; ++a) s += stableLog(rel[L.adj[a]]), ++c;
+                lr[i] = stableExp(s / float(c));
             }
             rel.swap(lr);
         }
@@ -1949,7 +1960,7 @@ bool fuseOverlappingPieces(const Mesh& source, int targetQuads, bool keepGroups,
     };
     std::vector<uint32_t> order(count);
     std::iota(order.begin(), order.end(), 0u);
-    std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return box[a].min.x < box[b].min.x; });
+    std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return box[a].min.x < box[b].min.x || (box[a].min.x == box[b].min.x && a < b); });
     UnionFind cluster(count);
     std::vector<uint8_t> overlaps(count, 0);
     for (size_t i = 0; i < count; ++i) {
@@ -2280,7 +2291,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
             // same area, against the biggest piece's.
             double weight = 1.0;
             if (opt.adaptive > 0.01f)
-                weight = std::clamp(std::pow(std::sqrt(biggest / std::max(pieceArea[i], 1e-30)) / 4.0, 1.2 * double(opt.adaptive)),
+                weight = std::clamp(stablePow(std::sqrt(biggest / std::max(pieceArea[i], 1e-30)) / 4.0, 1.2 * double(opt.adaptive)),
                                     1.0, 4.9);
             smallBudget[i] = std::max(share * weight, kMinPieceQuads);
             smallTotal += smallBudget[i];
@@ -2367,7 +2378,7 @@ static bool qremeshOnce(const Mesh& source, const QRemeshOptions& opt, Mesh& out
         // A piece the lattice misses is tried again finer, then kept as it is (its own triangles).
         for (int attempt = 0; attempt < 3 && r.mesh.quads.empty(); ++attempt) {
             r = PieceResult{};
-            want = budget[i] * std::pow(2.5, attempt);
+            want = budget[i] * stablePow(2.5, double(attempt));
             if (!remeshPiece(parts[i], axis, want, opt, diag, guides, pieceReport, mark, r)) {
                 error = "Quad Remesh cancelled";
                 return false;
