@@ -1,6 +1,8 @@
 # The wireframe in perspective with the orbit target close to the camera and the model far behind it (a pan, a pivot set on a
 # near surface): the depth buffer is coarse there (a step grows with the square of the distance), and the lines used to
 # z-fight with their own fill: back-side lines leaked through the face, front lines dropped out (a member's video, 0.16.15).
+# Also a full body at centimetre scale with the pivot 3 in front of the belly (~30x away): the back of the body must not
+# show through the front (the first fix lifted back lines there; the grid at the flanks doubled up before it).
 # The shots are the check (look at them: one even grid on the front, no second grid through the face); the steps keep the
 # scene, the lens presets and both projections running through the real app.
 run ui_look look=classic layout=classic
@@ -42,4 +44,22 @@ camera_distance 0.05
 wait 0.5
 shot wire-far-ortho
 key numpad5
+key shift+f
+
+# A full body at centimetre scale, the target in front of the belly, the camera 3 from it: one grid on the front.
+run new_starter_mesh name=full-body levels=1
+key shift+f
+key f
+wait 1
+camera 0 0
+look 0 100 80
+camera_distance 3
+wait 0.5
+shot wire-far-body-35mm
+run lens mm=135
+look 0 100 250
+camera_distance 10
+wait 0.5
+shot wire-far-body-135mm
+run lens mm=35
 key shift+f

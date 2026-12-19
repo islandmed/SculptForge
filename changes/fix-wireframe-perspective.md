@@ -4,4 +4,4 @@ testers:
   - Any OS, perspective: turn Wire on (Shift+F), set the pivot on a near surface (Alt+click) and zoom in so the rest of the model is far behind it; one even grid shows on the front, none through the face or leg.
   - Same scene in orthographic (Numpad 5): looks as before.
 ---
-Depth-buffer steps grow with the square of the distance in perspective; the wire bias was a pixel fraction only (linear). Added a few depth steps to the bias in kWireVS (perspective only).
+kWireVS added the wire bias to clip z without moving w; in perspective that is a view-depth shift of bias * w / |uProj[3][2]|, i.e. ~w^2 with the pixel-sized bias: past half the distance to the eye at ~30x the orbit distance. Now a true view-depth shift of 50 * bias (equal to the old one at the orbit distance, linear in w). Orthographic unchanged.
