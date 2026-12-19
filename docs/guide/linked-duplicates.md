@@ -59,8 +59,8 @@ second sleeve. It keeps up with the Part live, so you sculpt once and see both s
 
 1. Select the Part in **Tool > Parts**.
 2. Under **Mirror Copy** click **X**, **Y** or **Z**: the plane the copy is mirrored across (X puts it on the other side
-   of a left-right plane). The box beside them says where the plane goes: **About the world's centre** (through 0, 0, 0,
-   the usual middle of a face) or **About this Part's centre** (through the middle of the Part itself, so the copy lands
+   of a left-right plane). The box beside them says where the plane goes: **World centre** (through 0, 0, 0,
+   the usual middle of a face) or **Part centre** (through the middle of the Part itself, so the copy lands
    on top of it, flipped). Right-click the row > **Mirror Copy** does the same.
 
 The copy is named `<name> mirror`, goes under the Part in the list and becomes the active Part. It is a linked copy in

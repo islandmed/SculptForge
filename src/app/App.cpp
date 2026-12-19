@@ -4028,12 +4028,12 @@ void App::dabAt(float x, float y, float pressure, bool stamp) {
     if (const AlphaDabJitter j = alphaDabJitter(st.alphaOptions, alphaSeed_); j.scale != 1.0f || j.offset != glm::vec2(0.0f)) {
         p.radius *= j.scale;
         // Moved on the screen's plane, kept on the surface (along the tangent plane at the hit).
-        glm::vec3 move = (cam.orientation() * glm::vec3(j.offset.x, j.offset.y, 0.0f)) * p.radius;
+        glm::vec3 move = cam.rotate(glm::vec3(j.offset.x, j.offset.y, 0.0f)) * p.radius;
         if (glm::length(p.pickNormal) > 0.0f) move -= p.pickNormal * glm::dot(move, p.pickNormal);
         p.center += move;
     }
     lastDabAngle_ = dabAngle_;
-    p.alphaUp = cam.orientation() * glm::vec3(-std::sin(dabAngle_), std::cos(dabAngle_), 0.0f); // screenUpVector
+    p.alphaUp = cam.rotate(glm::vec3(-std::sin(dabAngle_), std::cos(dabAngle_), 0.0f)); // screenUpVector
     if (st.mask) { // the mask stroke: the same alpha and its options, the Mask Strength for the weight
         p.strength = st.maskStrength;
         haveLastDab_ = true;

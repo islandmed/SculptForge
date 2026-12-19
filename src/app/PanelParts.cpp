@@ -522,7 +522,9 @@ void App::drawPartsContents() {
                     if (ImGui::BeginMenu(tr("Mirror Copy"))) {
                         for (int a = 0; a < 3; ++a) {
                             const std::string axisText(1, char('X' + a));
-                            if (ImGui::MenuItem((axisText + " plane").c_str())) mirrorCopy = {i, a};
+                            char planeText[64];
+                            std::snprintf(planeText, sizeof planeText, tr("%s plane"), axisText.c_str());
+                            if (ImGui::MenuItem(planeText)) mirrorCopy = {i, a};
                         }
                         ImGui::EndMenu();
                     }
@@ -861,7 +863,7 @@ void App::drawPartsContents() {
         }
         ImGui::EndDisabled();
         ImGui::SetNextItemWidth(-1);
-        const char* aboutNames[] = {tr("About the world's centre"), tr("About this Part's centre")};
+        const char* aboutNames[] = {tr("World centre"), tr("Part centre")};
         int about = mirrorAboutPart_ ? 1 : 0;
         if (ImGui::Combo("##mirror_about", &about, aboutNames, 2)) mirrorAboutPart_ = about == 1;
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))

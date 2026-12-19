@@ -11,6 +11,7 @@
 #include "core/Parts.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
+#include "render/Camera.h"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -217,5 +218,36 @@ TEST(local_symmetry_works_for_every_brush_about_the_part_centre) {
         }
         // A brush that needs a surface to relax (Smooth on a clean sphere) may move little; the rest must touch both sides.
         if (brush != BrushType::Smooth) CHECK(moved > 20 && mirroredMoved > 5);
+    }
+}
+
+// A pointer over the copy: the camera in a mirrored Part's space sees what the world camera sees, so a click on the copy's
+// surface casts a ray that meets the Part's own (unmirrored) mesh where it is drawn (artist-qa: strokes did nothing there).
+TEST(mirror_copy_pointer_rays_in_the_mirrored_space_hit_the_drawn_surface) {
+    Camera cam;
+    cam.target = glm::vec3(0.4f, 0.2f, 0.1f);
+    cam.distance = 7.0f;
+    cam.aspect = 1.6f;
+    cam.yaw = 0.5f;
+    cam.pitch = 0.3f;
+    const glm::mat4 place = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.3f, -0.2f)) * glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f)) *
+                            glm::translate(glm::mat4(1.0f), glm::vec3(-1.5f, 0.0f, 0.0f));
+    const Camera local = cam.inSpaceOf(place);
+    CHECK(local.mirrored);
+    CHECK(!cam.inSpaceOf(glm::translate(glm::mat4(1.0f), glm::vec3(1.0f, 0.0f, 0.0f))).mirrored);
+    for (const glm::vec3 p : {glm::vec3(0.1f, 0.2f, 0.3f), glm::vec3(-0.6f, 0.4f, 0.1f), glm::vec3(0.5f, -0.5f, -0.2f)}) {
+        // The same screen point from the world camera (the Part's point placed) and from the local camera.
+        const glm::vec4 w = cam.projection() * cam.view() * place * glm::vec4(p, 1.0f);
+        const glm::vec4 l = local.projection() * local.view() * glm::vec4(p, 1.0f);
+        CHECK(std::abs(w.x / w.w - l.x / l.w) < 1e-4f);
+        CHECK(std::abs(w.y / w.w - l.y / l.w) < 1e-4f);
+        // The ray through that screen point passes through p.
+        const float width = 1600.0f, height = 1000.0f;
+        const float sx = (l.x / l.w * 0.5f + 0.5f) * width, sy = (0.5f - l.y / l.w * 0.5f) * height;
+        glm::vec3 o, d;
+        local.screenRay(sx, sy, width, height, o, d);
+        const glm::vec3 closest = o + d * glm::dot(p - o, d);
+        CHECK(glm::length(closest - p) < 1e-3f);
+        CHECK(glm::dot(d, local.forward()) > 0.0f);
     }
 }
