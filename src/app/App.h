@@ -3535,6 +3535,10 @@ private:
     void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
     void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
+    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted
+    // The `sides` argument of mirror_and_weld for the chosen axes ("+-": one char per axis), and whether the last stroke
+    // decided it (false: none on this Part yet, so + was used).
+    std::string mirrorWeldSides(bool* fromStroke = nullptr) const;
     bool mirrorAxes_[3] = {true, false, false};     // Symmetry > Mirror's X Y Z
     int mirrorPartsPick_ = -1;       // Symmetry > Mirror's choice: 0 This Part, 1 Visible Parts, -1 = not chosen (= This Part)
     uint32_t mirrorPartsFor_ = 0;    // the Part the choice was made on (another Part active: back to the default)

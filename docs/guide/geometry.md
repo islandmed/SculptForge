@@ -238,8 +238,8 @@ scan down to something you can work with.
 
 ## Make Symmetric
 
-**Make Symmetric**, in **Tool > Geometry > Symmetry**, makes a model symmetric: it keeps the half on the
-+ side of the chosen axis (+X is the model's left, your right when you look at its face), mirrors it onto the
+**Make Symmetric**, in **Tool > Geometry > Symmetry**, makes a model symmetric: it keeps one half (by default the half on the
++ side of the chosen axis; +X is the model's left, your right when you look at its face), mirrors it onto the
 other side and welds the two halves along the middle into one watertight mesh. Use it after sculpting one side
 without symmetry, to finish a half model, or to repair a model whose sides have drifted apart.
 
@@ -247,13 +247,15 @@ without symmetry, to finish a half model, or to repair a model whose sides have 
 
 - Pick the axis with **X**, **Y** and **Z** beside the button (X is on by default). With several on, they apply
   one after the other.
+- Pick the direction with **+ to -** (the + side is copied onto the - side, as before), **- to +**, or
+  **Last stroke**, which keeps the side you sculpted last (until you have sculpted the Part it uses +). The choice is
+  kept for the session. With several axes on, it applies to each.
 - The mirror plane goes through the world's origin, the same plane symmetry uses. Polygons that cross it are cut
   on it, so the seam is clean wherever the model sits. Points on an open edge within 0.1% of the model's size
   from the plane are welded onto it, which closes a half model whose seam isn't exactly at 0.
 - Face Groups, vertex paint, the mask, UVs, quads and sculpt layers are kept; the mirrored side takes the kept side's.
   Subdivision levels are removed (undo restores them), as with the other tools on this page.
-- To keep the **other** side, flip the model first with **Tool > Geometry > Symmetry > Mirror**, or run
-  `mirror_and_weld side=negative`.
+- Scripts and MCP: `mirror_and_weld side=negative`, or `sides=+-` with `axis=xz` for a side per axis.
 
 ## Mirror
 
