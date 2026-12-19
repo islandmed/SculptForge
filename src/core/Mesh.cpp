@@ -182,6 +182,13 @@ void Mesh::sanitizeAttributes() {
     if (micro && !microMatches(*this)) micro.reset();
 }
 
+void Mesh::releaseTopology() {
+    for (auto* v : {&adjOffsets_, &adjList_, &vtOffsets_, &vtList_, &adjEnds_, &adjCaps_, &vtEnds_, &vtCaps_, &scratchVerts_})
+        std::vector<uint32_t>().swap(*v);
+    implicit_.reset();
+    normalBits_ = IndexBits();
+}
+
 void Mesh::rebuildTopology() {
     sanitizeAttributes();
     for (auto* v : {&adjEnds_, &adjCaps_, &vtEnds_, &vtCaps_}) std::vector<uint32_t>().swap(*v);

@@ -325,13 +325,25 @@ TEST(figure_pose_undo_after_apply_brings_the_pose_back) {
     CHECK(run(d, "transform", {{"rotate", std::string("0,0,30")}, {"pivot", std::string("0,0,0")}, {"falloff", 0.1}}).ok);
     brushStroke(d, "Move", glm::vec3(0.0f, 0.0f, 0.2f));
     const auto pose = d.mesh.positions;
+    const size_t poseBytes = d.mesh.memoryBytes();
     CHECK(figurePoseApply(d).ok);
     CHECK(!figurePoseActive(d) && d.partCount() == 2);
     const auto armPosed = d.partMesh(0).positions, eyePosed = d.partMesh(1).positions;
+    // The Pose Mesh waits in the step without its tree and adjacency (cto: up to 2M triangles), counted by the budget.
+    int stashes = 0;
+    for (int i = 0; i < d.partCount(); ++i) d.partUndo(i).forEachStep([&](UndoRecord& r) {
+        if (!r.part || !r.part->isPose || !r.part->stashed) return;
+        ++stashes;
+        CHECK(r.part->stashed->data->bvh.nodeCount() == 0);
+        CHECK(r.part->stashed->data->mesh.memoryBytes() < poseBytes * 7 / 10);
+        CHECK(r.approxBytes() >= r.part->stashed->data->mesh.memoryBytes() + r.part->pose->rest.size() * sizeof(glm::vec3));
+    });
+    CHECK(stashes == 1);
 
     CHECK(run(d, "undo").ok);
     CHECK(figurePoseEditing(d));
     CHECK(d.partCount() == 3);
+    CHECK(d.bvh.nodeCount() > 0 && !d.mesh.neighbors(0).empty()); // (rebuilt: brushes and picking work again)
     CHECK(!d.parts[0].visible && !d.parts[1].visible && d.activePartInfo().visible);
     CHECK(sameBits(d.mesh.positions, pose));              // the pose, strokes and all
     CHECK(figurePoseBrushSteps(d).size() == 1);
