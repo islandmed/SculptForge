@@ -159,14 +159,44 @@ bool undoOnce(Document& doc) {
             }
             doc.awayRedo = {step, doc.activePartInfo().id, doc.undo.revision()};
         }
+        // A deleted active Part came back: it is the active Part again, and Redo returns to the neighbour that held the step.
+        if (step->wasActive && !step->stashed && step->id != was) {
+            if (const int back = doc.partIndex(step->id); back >= 0) {
+                const uint64_t backRevision = doc.undo.revision();
+                doc.selectPart(back);
+                if (doc.redoSwitch.restoredId) { // (one already waiting: this walk brought back two; it comes second)
+                    doc.redoSwitchBelow.push_back(doc.redoSwitch);
+                    if (doc.redoSwitchBelow.size() > 64) doc.redoSwitchBelow.erase(doc.redoSwitchBelow.begin());
+                }
+                doc.redoSwitch = {step->id, was, doc.undo.revision(), backRevision};
+            }
+        }
     }
     if (group) undoGroupOnOtherParts(doc, group, true);
     doc.modified = true;
     return true;
 }
 
+static bool redoPlain(Document& doc);
+
 bool redoOnce(Document& doc) {
     doc.syncBvh();
+    if (doc.redoSwitchValid()) { // the delete's history is in the neighbour: go back to it, then redo
+        const int back = doc.partIndex(doc.redoSwitch.backId);
+        doc.redoSwitch = {};
+        doc.selectPart(back);
+        const bool ok = redoPlain(doc);
+        if (ok && !doc.redoSwitchBelow.empty()) { // the next one waiting, when its Part is the active one now
+            doc.redoSwitch = doc.redoSwitchBelow.back();
+            doc.redoSwitchBelow.pop_back();
+            if (doc.redoSwitch.restoredId == doc.activePartInfo().id) doc.redoSwitch.restoredRevision = doc.undo.revision();
+        }
+        return ok;
+    }
+    return redoPlain(doc);
+}
+
+static bool redoPlain(Document& doc) {
     if (doc.awayRedoValid()) { // the made Part comes back first: it is the newest step undo took
         const std::shared_ptr<PartStep> step = std::move(doc.awayRedo.step);
         doc.awayRedo = {};
@@ -197,8 +227,10 @@ bool undoStepOrBatch(Document& doc) {
     {
         const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0;
         KeepActive keep(doc);
-        if (!batch) done = undoOnce(doc);
-        else followBatch(doc, batch, true);
+        if (!batch) {
+            done = undoOnce(doc);
+            keep.id = doc.activePartInfo().id; // (a deleted active Part that came back is the active one: undoOnce chose it)
+        } else followBatch(doc, batch, true);
     }
     if (!posing && figurePoseActive(doc)) figurePoseResumed(doc); // (the pose's end undone: back on the Pose Mesh)
     return done;

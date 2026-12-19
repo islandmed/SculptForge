@@ -142,6 +142,135 @@ TEST(part_eye_solo_by_index_and_run_set) {
     CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("")}, {"visible", true}}).ok);
 }
 
+// Every way to show or hide Parts is one undo step: the eye, Alt+click, Solo, Unhide all and the run set (also by command).
+TEST(part_visibility_changes_are_single_undo_steps) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    auto shown = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.visible ? '1' : '0';
+        return s;
+    };
+    auto memory = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += char('0' + p.shownBeforeSolo + 1);
+        return s;
+    };
+    CHECK(shown() == "1111" && memory() == "0000");
+
+    // One eye click: hide, undo, redo.
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 2.0}}).ok);
+    CHECK(shown() == "1101");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1111");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == "1101");
+
+    // Alt+click on B's eye (Solo by index), and again: each is one step, and Solo's memory goes with it.
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(shown() == "0100" && memory() == "2212");
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "0100" && memory() == "2212");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+
+    // The Solo button (the active Part) and Unhide all.
+    CHECK(reg.execute(doc, "part_solo").ok);
+    CHECK(shown() == "1000");
+    CHECK(reg.execute(doc, "part_show_all").ok);
+    CHECK(shown() == "1111" && memory() == "0000");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1000" && memory() == "2212");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1101" && memory() == "0000");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(shown() == "1111");
+
+    // A command that changes nothing is no step: Unhide all with everything shown leaves the history alone.
+    const std::string label = doc.undo.undoLabel();
+    CHECK(reg.execute(doc, "part_show_all").ok);
+    CHECK(doc.undo.undoLabel() == label);
+
+    // A Part named twice in a run counts once (undo gives it back as it was); `opposite` flips others in the same step.
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}, {"visible", false}}).ok);
+    CHECK(shown() == "1011");
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("1,1,2")}, {"visible", true}}).ok);
+    CHECK(shown() == "1111");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1011");
+    CHECK(reg.execute(doc, "part_visibility_set",
+                      {{"indices", std::string("0,3,3")}, {"visible", true}, {"opposite", std::string("0,1,2")}}).ok);
+    CHECK(shown() == "1001"); // 0 is in both lists: the first wins
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(shown() == "1011");
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("0")}, {"visible", true}, {"opposite", std::string("9")}}).ok);
+    CHECK(shown() == "1011");
+}
+
+// Undo of deleting the active Part makes it the active Part again; Redo deletes it and the neighbour is active as before.
+TEST(part_delete_undo_restores_the_active_part) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    auto active = [&] { return doc.activePartInfo().name; };
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("B")}}).ok);
+    CHECK(reg.execute(doc, "part_delete").ok); // the active one
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(doc.canRedo());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B");
+
+    // Deleting a Part that is not the active one leaves the active Part alone, in both directions.
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("A")}}).ok);
+    CHECK(active() == "B");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+
+    // Two deletes in a row (B active, then C active): undo twice brings both back, redo twice takes both away again.
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(active() == "C");
+    CHECK(reg.execute(doc, "part_delete").ok);
+    CHECK(doc.partCount() == 1 && active() == "A");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 2 && active() == "C");
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 1 && active() == "A");
+    CHECK(!doc.canRedo());
+
+    // After new work on the restored Part, Redo no longer deletes it.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(active() == "B" && doc.partCount() == 3);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 1.0}, {"visible", false}}).ok);
+    CHECK(!doc.canRedo());
+    CHECK(!reg.execute(doc, "redo").ok);
+    CHECK(doc.partCount() == 3 && active() == "B");
+}
+
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
 TEST(part_solo_restores_hidden_parts) {
     Document doc;

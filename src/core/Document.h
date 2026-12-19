@@ -12,7 +12,6 @@
 #include "core/PartArray.h"
 #include "core/PartGlass.h"
 #include "core/PolyMode.h"
-#include <tuple>
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
@@ -25,8 +24,10 @@
 #include "core/Uv.h"
 #include "core/Vdm.h"
 
+#include <functional>
 #include <map>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace sf {
@@ -169,6 +170,9 @@ struct PartStep {
     // With `isName` it instead renamed Part `id` (Document::renamePart): `name` holds the other name (swapped like `transform`).
     bool isName = false;
     std::string name;
+    // Set when the step deleted Part `id` while it was the active one (Document::removePartUndoable): undo makes it the active
+    // Part again (undoOnce), and Redo goes back to the Part that was active then.
+    bool wasActive = false;
 };
 
 // Extract's preview (core/ExtractMirror.h): Part `id`, made from the mask of Part `source` as it was at
@@ -323,6 +327,10 @@ struct Document {
     // removePart as one undo step (in the history of the Part that is active afterwards): undo puts the Part back with its
     // data, its own history, its place in the list and its folder. The step holds the mesh until the history lets it go.
     bool removePartUndoable(int i, const std::string& label = "Delete Part");
+    // Runs `change` (which may only show or hide Parts and set their Solo memory) and records what it changed as ONE undo step
+    // in the active Part's history (isVisibility): undo and redo swap every changed Part's state. A change that leaves
+    // everything as it was records nothing. Returns whether anything changed.
+    bool editVisibility(const std::string& label, const std::function<void()>& change);
     // Renames Part `i` to exactly `name` (callers make it unique), as one undo step in the active Part's history.
     void renamePart(int i, const std::string& name, const std::string& label = "Rename Part");
     // Records that Part `at` was just added (addPart), as one undo step in the active Part's history: undo takes it away,
@@ -351,6 +359,16 @@ struct Document {
     // Older ones, when one undo walk (a batch) took several made Parts away: each is the newest again once the one above it
     // is back (redoOnce). The most recent 64 are kept; each holds its Part.
     std::vector<AwayRedo> awayRedoBelow;
+    // Undo of a deleted active Part makes it the active Part again (PartStep::wasActive); the step stays in the history of the
+    // Part that was active then (`backId`, at undo revision `backRevision`). While the restored Part (`restoredId`, at
+    // `restoredRevision`) is untouched, Redo goes back to `backId` first. undoOnce sets it, redoOnce uses it.
+    struct RedoSwitch {
+        uint32_t restoredId = 0, backId = 0;
+        uint64_t restoredRevision = 0, backRevision = 0;
+    } redoSwitch;
+    // Older ones, when one undo walk brought back several deleted Parts: each is the newest once the one above it is redone.
+    std::vector<RedoSwitch> redoSwitchBelow;
+    bool redoSwitchValid() const;
     // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
     bool canRedo() const;
     const std::string& redoLabel() const;
