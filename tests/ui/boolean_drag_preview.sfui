@@ -1,0 +1,45 @@
+# A Boolean cutter dragged with the Gizmo (tysoares on Discord): the preview follows the drag before the release (the
+# Gizmo draws a whole Part moved by its matrix and moves its vertices only at the release: the runs take that matrix),
+# the picked cutter is drawn see-through over the result, and Esc during the drag puts it back with no undo step.
+# (Runs are real time on a worker, the script's waits are frames: wait_real lets a run land.)
+run new_cube
+run part_append type=sphere
+run center_on_origin
+run transform translate=0.9,0.3,0.3
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+wait_value boolean_preview > 0 30
+wait_real 1
+expect_value boolean_ghost == 1
+camera 30 20
+wait 0.3
+shot ghost
+remember boolean_preview cut0
+remember part_x x0
+remember undo_steps u0
+remember boolean_preview_runs runs
+key w
+# Drawn inside the cube (no cut on its surface) while the button is still down: the result says so before the release.
+gizmo_drag move_x -120 0 0.5 keep
+wait_real 1
+expect_value boolean_preview_runs > $runs
+expect_value boolean_preview != $cut0
+expect_value boolean_ghost == 1
+expect_value part_x == $x0
+shot following
+key escape
+expect_value part_x == $x0
+expect_value undo_steps == $u0
+release
+wait_real 1
+wait 0.2
+expect_value part_x == $x0
+expect_value undo_steps == $u0
+expect_value boolean_preview == $cut0
+# The same drag let go: one undo step, the result where the cutter is.
+gizmo_drag move_x -120 0 0.5
+wait_real 1
+wait 0.2
+expect_value part_x < $x0
+expect_value undo_steps > $u0
+expect_value boolean_preview != $cut0

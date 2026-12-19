@@ -3482,6 +3482,8 @@ constexpr Entry kItalian[] = {
     {"Preview off", "Anteprima disattivata"},
     {"Set a Boolean in two Parts' rows", "Imposta un booleano nelle righe di due Parti"},
     {"Show the result in the view in place of the Parts with a Boolean", "Mostra il risultato nella vista al posto delle Parti con operazione booleana"},
+    {"See-through cutter", "Forma di taglio trasparente"},
+    {"The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut shows under it while you move it (Esc during a Gizmo drag puts it back)", "La parte Sottrai o Interseca scelta viene disegnata trasparente sopra l'anteprima, così il taglio si vede sotto mentre la sposti (Esc durante un trascinamento del Gizmo la rimette a posto)"},
     {"The faces a Subtract or Intersect Part leaves behind get a face group of their own", "Le facce lasciate da una Parte Sottrai o Interseca ricevono un proprio Gruppo di facce"},
     {"Voxel (a Part isn't closed)", "Voxel (una Parte non è chiusa)"},
     {"Weld seams", "Salda giunzioni"},

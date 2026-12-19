@@ -5667,6 +5667,8 @@ constexpr Entry kKorean[] = {
     {"Preview off", "미리보기 끔"},
     {"Set a Boolean in two Parts' rows", "두 파트 행에서 불리언 설정"},
     {"Show the result in the view in place of the Parts with a Boolean", "불리언이 적용된 파트 대신 보기에서 결과를 표시합니다"},
+    {"See-through cutter", "커터 반투명 표시"},
+    {"The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut shows under it while you move it (Esc during a Gizmo drag puts it back)", "선택한 빼기 또는 교차 파트를 미리보기 위에 반투명하게 그려, 움직이는 동안 그 아래의 잘린 부분이 보입니다(기즈모 드래그 중 Esc를 누르면 제자리로 돌아갑니다)"},
     {"The faces a Subtract or Intersect Part leaves behind get a face group of their own", "빼기 또는 교차 파트가 남긴 페이스는 고유한 페이스 그룹을 갖습니다"},
     {"Voxel (a Part isn't closed)", "복셀 (닫히지 않은 파트가 있음)"},
     {"Weld seams", "이음새 용접"},

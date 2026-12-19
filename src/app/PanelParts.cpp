@@ -1303,6 +1303,13 @@ void App::drawBooleanSection() {
         }
     }
     if (fontSmall_) ImGui::PopFont();
+    ImGui::BeginDisabled(!booleanPreview_);
+    ImGui::Checkbox(tr("See-through cutter"), &booleanGhost_);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+        ImGui::SetTooltip("%s", tr("The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut "
+                                   "shows under it while you move it (Esc during a Gizmo drag puts it back)"));
+    ui::PinControl("See-through cutter");
     drawBooleanBlendSlider();
     drawCutterSection();
 }

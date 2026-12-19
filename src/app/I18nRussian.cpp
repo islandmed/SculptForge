@@ -6362,6 +6362,8 @@ constexpr Entry kRussian[] = {
     {"Preview off", "Предпросмотр выкл."},
     {"Set a Boolean in two Parts' rows", "Boolean: строки двух Частей"},
     {"Show the result in the view in place of the Parts with a Boolean", "Показать результат в Виде вместо Частей с операцией Boolean"},
+    {"See-through cutter", "Полупрозрачный резак"},
+    {"The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut shows under it while you move it (Esc during a Gizmo drag puts it back)", "Выбранная часть Subtract или Intersect рисуется полупрозрачной поверх предпросмотра, чтобы разрез был виден под ней, пока вы её двигаете (Esc во время перетаскивания гизмо возвращает её на место)"},
     {"The faces a Subtract or Intersect Part leaves behind get a face group of their own", "Грани, остающиеся после Части Subtract или Intersect, получают собственную Группу граней"},
     {"Voxel (a Part isn't closed)", "Voxel (Часть не замкнута)"},
     {"Weld seams", "Сшить швы"},

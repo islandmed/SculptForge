@@ -6441,6 +6441,8 @@ constexpr Entry kJapanese[] = {
      "2つのパーツの行でブーリアンを設定してください"},
     {"Show the result in the view in place of the Parts with a Boolean",
      "ブーリアンを設定したパーツの代わりに、結果をビューに表示します"},
+    {"See-through cutter", "カット形状を透かして表示"},
+    {"The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut shows under it while you move it (Esc during a Gizmo drag puts it back)", "選んだ差分または交差のパーツをプレビューの上に半透明で描き、動かしている間もその下のカットが見えます(ギズモのドラッグ中に Esc で元の位置に戻ります)"},
     {"The faces a Subtract or Intersect Part leaves behind get a face group of their own",
      "差分または交差パーツによって残された面に独自のフェイスグループが割り当てられます"},
     {"Voxel (a Part isn't closed)",

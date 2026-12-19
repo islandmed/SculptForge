@@ -203,6 +203,8 @@ struct SceneMesh {
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
     PartGlass glass;       // the Part's glass look: drawn after the opaque Parts, farthest first (Part::glass)
+    float ghost = 0.0f;    // > 0: drawn see-through at this opacity over the opaque Parts, its nearest surface only (a
+                           // Boolean cutter over the preview's result, app/BooleanPreview.cpp)
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -892,6 +894,7 @@ private:
         bool moved = false;      // drawn with `model` (a linked copy, #94)
         glm::mat4 model{1.0f};
         PartGlass glass;
+        float ghost = 0.0f;      // SceneMesh::ghost
         bool glassDraw = false;  // drawn this frame in the glass pass (set by draw(); drawItem skips it in the opaque ones)
     };
     // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and
