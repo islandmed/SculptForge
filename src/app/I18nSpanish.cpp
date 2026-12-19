@@ -8597,6 +8597,20 @@ constexpr Entry kSpanish[] = {
      "Suavizar bordes de grupos"},
     {"Needs face groups: Tool > Face Groups > By normals or From mask.",
      "Hacen falta grupos de caras: Herramienta > Grupos de caras > Por normales o Desde la máscara."},
+    {"Show brush size in mm",
+     "Mostrar el tamaño del pincel en mm"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Radio del pincel en píxeles de pantalla (0,5 a 800). [ y ] lo cambian un 10%, Mayús+[ y Mayús+] 1 px; Ctrl+Mayús+arrastrar con el derecho lo ajusta fino. Clic derecho: Mostrar el tamaño del pincel en mm."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Radio del pincel en píxeles de pantalla (0,5 a 800). [ y ] lo cambian un 10%, Mayús+[ y Mayús+] 1 px, Ctrl+Mayús+arrastrar con el derecho lo ajusta fino; Ctrl+clic para escribirlo. Clic derecho: Mostrar el tamaño del pincel en mm."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "Los deslizadores de tamaño y la lectura del pincel añaden el radio del pincel sobre el modelo junto a los píxeles (\"Tamaño de dibujo 60 px, 12 mm\", en la unidad de arriba). Desactivado: solo los píxeles. Con Tamaño en el mundo activado siempre se muestra el tamaño real, porque el tamaño se mantiene en él. También en el menú del clic derecho de un deslizador de tamaño."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Radio del pincel en píxeles de pantalla (0,5 a 800). Clic derecho: Mostrar el tamaño del pincel en mm."},
+    {"Show brush normal line",
+     "Mostrar la línea normal del pincel"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "La línea corta que sale del centro del anillo del pincel, en la dirección de la superficie que tiene debajo. Desactivado: el anillo y el punto donde toca el pincel se quedan, la línea desaparece. Necesita \"El cursor sigue la superficie\". El mismo interruptor está en Preferencias > Cursor."},
 };
 
 } // namespace

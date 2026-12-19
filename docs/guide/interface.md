@@ -845,6 +845,7 @@ two identical monitors share one setting). A monitor the window has never been o
 | **Viewport cursor** | Crosshair | The pointer over the 3D view: a crosshair, or the arrow (#73). The crosshair stays while the view turns, pans or zooms. Panels, menus and popups always show the arrow |
 | **Cursor follows surface** | On | The brush ring lies on the model: a true circle at the brush's real size, in the plane of the surface (averaged over the brush, so bumps don't bend it), with a short line along the surface's direction. Symmetry and radial copies show as dots where their dabs land. Off: a flat ring on the screen |
 | **Hide ring while stroking** | Off | While a stroke runs, only the dot where the brush touches (and the symmetry dots) shows, not the ring |
+| **Show brush normal line** | On | The short line out of the ring's centre, along the direction of the surface. Off: the ring and the dot stay, the line goes. Also a button in the right-click Quick Menu |
 
 **Edit > Preferences > Hints**: **Show hints in the viewport** (on) and one box per hint (Strokes start off the model,
 How to turn, zoom and undo, Previewing an LOD, Face landmark steps, A Part off the symmetry plane). Each hint over the 3D view also has its own **Don't show again**; **Show

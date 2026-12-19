@@ -2890,6 +2890,7 @@ double Demo::query(const std::string& name, bool& known) const {
         for (std::string row; std::getline(in, row);) n += row.find(what) != std::string::npos ? 1.0 : 0.0;
         return n;
     }
+    if (name == "show_brush_mm_pref") return app_.uiPrefs_.showBrushMm ? 1.0 : 0.0; // Preferences > Interface
     if (name == "startup_splash_pref") return app_.uiPrefs_.startupSplash ? 1.0 : 0.0; // Preferences > Interface
     if (name == "startup_splash_enabled") return app_.splashEnabled_ ? 1.0 : 0.0;      // (never in a test: StartupSplash.h)
     if (name == "gl_context_current") return app_.glContext_ && SDL_GL_GetCurrentContext() == app_.glContext_ && gl::GetString(GL_VERSION) ? 1.0 : 0.0;
@@ -3258,6 +3259,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "smooth_borders_tag") return app_.smoothBordersTagShown_ ? 1.0 : 0.0;
     if (name == "front_faces_tag") return app_.frontFacesTagShown_ ? 1.0 : 0.0;
     if (name == "cursor_ring") return app_.ringShown_ ? 1.0 : 0.0;
+    if (name == "show_brush_normal_line") return app_.uiPrefs_.showBrushNormalLine ? 1.0 : 0.0;
     if (name == "hide_ring_while_stroking") return app_.uiPrefs_.hideRingWhileStroking ? 1.0 : 0.0;
     if (name == "cursor_follows_surface") return app_.uiPrefs_.cursorFollowsSurface ? 1.0 : 0.0;
     if (name == "shown_fill" || name == "shown_inside") {

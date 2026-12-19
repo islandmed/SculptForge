@@ -9314,6 +9314,20 @@ constexpr Entry kJapanese[] = {
      "グループ境界をスムーズ"},
     {"Needs face groups: Tool > Face Groups > By normals or From mask.",
      "フェイスグループが必要です：ツール > フェイスグループ > 法線別 または マスクから。"},
+    {"Show brush size in mm",
+     "ブラシサイズをmmで表示"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "ブラシの半径(画面ピクセル、0.5~800)。[ と ] で10%、Shift+[ と Shift+] で1 px変わり、Ctrl+Shift+右ドラッグで細かく調整できます。右クリック: ブラシサイズをmmで表示。"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "ブラシの半径(画面ピクセル、0.5~800)。[ と ] で10%、Shift+[ と Shift+] で1 px変わり、Ctrl+Shift+右ドラッグで細かく調整でき、Ctrl+クリックで数値を入力できます。右クリック: ブラシサイズをmmで表示。"},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "サイズスライダーとブラシの表示に、ピクセルと並べてモデル上のブラシ半径を加えます(「サイズ 60 px, 12 mm」、上の単位で表示)。オフ: ピクセルのみ。ワールドサイズがオンのときは、サイズをその単位で保つため実寸が常に表示されます。サイズスライダーの右クリックメニューからも切り替えられます。"},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "ブラシの半径(画面ピクセル、0.5~800)。右クリック: ブラシサイズをmmで表示。"},
+    {"Show brush normal line",
+     "ブラシの法線を表示"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "ブラシのリングの中心から、その下の面の向きに伸びる短い線です。オフ: リングとブラシが触れる点は残り、線だけが消えます。\"カーソルがサーフェスに追従\"が必要です。環境設定 > カーソルにも同じスイッチがあります。"},
 };
 
 } // namespace

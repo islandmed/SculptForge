@@ -153,8 +153,9 @@ whole brush, so the rings stay round and steady over fine bumps and detail. With
 shows where each copy of the brush lands.
 
 Off the model the rings are flat circles. **Edit > Preferences > Cursor**: **Cursor follows surface** (on by default)
-switches back to flat rings everywhere, and **Hide ring while stroking** (off by default) shows only the dot while a
-stroke runs. The crosshair pointer stays while you turn the view.
+switches back to flat rings everywhere, **Hide ring while stroking** (off by default) shows only the dot while a
+stroke runs, and **Show brush normal line** (on by default; also in the right-click Quick Menu) turns the short line
+out of the ring's centre off, keeping the ring and the dot. The crosshair pointer stays while you turn the view.
 
 The <kbd>S</kbd>, <kbd>U</kbd>, <kbd>I</kbd> and <kbd>O</kbd> pop-ups take the mouse or the keyboard: drag the
 slider and release to close it, or type a number and press <kbd>Enter</kbd> (a minus first for a negative Falloff). <kbd>Esc</kbd> closes the pop-up without typing anything new.
@@ -603,9 +604,14 @@ off to end the line a string's length behind.
 as you zoom in.
 
 With World Size on, the size is kept in model units instead: a 0.4 mm pore brush stays 0.4 mm whether you are looking
-at the whole head or one eyelid. Every Size slider shows both numbers, for example **Size 12 px 0.40 mm**; the mm
-figure is the brush radius on the surface under the cursor (a model unit is a metre, as when exporting for 3D
-printing).
+at the whole head or one eyelid. Every Size slider then shows both numbers, for example
+**Size 12 px, 0.40 mm**; the mm figure is the brush radius on the surface under the cursor (a model unit is a metre, as
+when exporting for 3D printing).
+
+The mm is optional with World Size off: the Size sliders read **Size 12 px** until you turn on **Edit > Preferences >
+Interface > Show brush size in mm**, or right-click a Size slider and choose **Show brush size in mm**. The unit
+(mm, cm, m or in) is the one picked under **Units** in the same place. Hovering Size always says what the radius is on
+the model.
 
 **Finer size control.**
 

@@ -1351,6 +1351,7 @@ private:
     float worldSyncedPx_ = 0.0f; // radiusPx_ as worldSize sync last set it (a different value: the user set it)
     float cursorWorldPerPx_ = 0.0f; // at the surface under the pointer (0: not seen yet)
     void syncWorldSize();           // every frame, outside strokes
+    bool showBrushMm() const { return uiPrefs_.showBrushMm || worldSize_; } // the Size readouts add mm: the preference, or World Size (kept in mm)
     std::string drawSizeLabel(bool world = true) const; // "Size %.1f px  0.42 mm" (an ImGui slider format; the Units preference)
     std::string drawSizeStatus() const; // "Size 3.5 px (0.42 mm)"
     void drawPrecisionCursor(ImDrawList* dl, ImVec2 cursor, float radius, ImU32 col);

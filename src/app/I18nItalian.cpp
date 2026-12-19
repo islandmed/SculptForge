@@ -5777,6 +5777,20 @@ constexpr Entry kItalian[] = {
      "Leviga bordi dei gruppi"},
     {"Needs face groups: Tool > Face Groups > By normals or From mask.",
      "Servono gruppi di facce: Strumento > Gruppi di facce > Per normali o Dalla maschera."},
+    {"Show brush size in mm",
+     "Mostra la dimensione del pennello in mm"},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.",
+     "Raggio del pennello in pixel dello schermo (da 0,5 a 800). [ e ] lo cambiano del 10%, Maiusc+[ e Maiusc+] di 1 px; Ctrl+Maiusc+trascinamento destro lo regola con precisione. Clic destro: Mostra la dimensione del pennello in mm."},
+    {"Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px, Ctrl+Shift+right-drag scrubs it finely; Ctrl+click to type. Right-click: Show brush size in mm.",
+     "Raggio del pennello in pixel dello schermo (da 0,5 a 800). [ e ] lo cambiano del 10%, Maiusc+[ e Maiusc+] di 1 px, Ctrl+Maiusc+trascinamento destro lo regola con precisione; Ctrl+clic per digitarlo. Clic destro: Mostra la dimensione del pennello in mm."},
+    {"The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the right-click menu of a Size slider.",
+     "I cursori Dimensione e l'indicatore del pennello aggiungono il raggio del pennello sul modello accanto ai pixel (\"Dimensione 60 px, 12 mm\", nell'unità indicata sopra). Disattivato: solo i pixel. Con Dimensione nel mondo attiva si vede sempre la misura reale, perché la dimensione è mantenuta in essa. Anche nel menu del clic destro di un cursore Dimensione."},
+    {"Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.",
+     "Raggio del pennello in pixel dello schermo (da 0,5 a 800). Clic destro: Mostra la dimensione del pennello in mm."},
+    {"Show brush normal line",
+     "Mostra la linea normale del pennello"},
+    {"The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in Preferences > Cursor.",
+     "La breve linea che parte dal centro dell'anello del pennello, nella direzione della superficie sottostante. Disattivato: l'anello e il punto in cui il pennello tocca restano, la linea scompare. Richiede che il cursore segua la superficie. Lo stesso interruttore è in Preferenze > Cursore."},
 };
 
 } // namespace
