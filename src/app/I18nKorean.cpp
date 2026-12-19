@@ -916,6 +916,7 @@ constexpr Entry kKorean[] = {
     {"Visible face groups", "표시된 페이스 그룹"},
     {"Hide face group under cursor", "커서 아래의 페이스 그룹 숨기기"},
     {"Isolate face group under cursor", "커서 아래의 페이스 그룹 격리"},
+    {"Show only this", "이것만 표시"},
     {"Show all", "모두 표시"},
     {"Unhide all", "모두 표시"},
     {"Invert visible", "표시 반전"},

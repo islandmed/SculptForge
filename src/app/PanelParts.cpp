@@ -317,7 +317,9 @@ void App::drawPartsContents() {
 
     // The list: name, levels, triangles, shading, eye. Row actions run after the loop (they change the list).
     bool rowClicked = false; // a row was clicked this frame: the list scrolls for nothing
-    int selectIndex = -1, toggleIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
+    int selectIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
+    struct EyeRow { int part; float y0, y1; };
+    std::vector<EyeRow> eyeRows; // each shown Part row's eye, top to bottom (the drag works out the rows it passed)
     int linkIndex = -1, uniqueIndex = -1; // Linked Duplicate / Make Unique from the right-click menu
     int booleanIndex = -1; // a Part's Boolean picked (its mark's menu, or the right-click menu)
     PartBoolean booleanMode = PartBoolean::None;
@@ -617,14 +619,25 @@ void App::drawPartsContents() {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
             const ImVec2 eyePos = ImGui::GetCursorScreenPos();
             const ImVec2 eyeSize(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());
-            if (ImGui::InvisibleButton(("##eye " + s.name).c_str(), eyeSize)) toggleIndex = i;
+            ImGui::InvisibleButton(("##eye " + s.name).c_str(), eyeSize);
             const bool eyeHovered = ImGui::IsItemHovered();
-            if (eyeHovered) ImGui::SetTooltip(tr(s.visible ? "Hide %s" : "Show %s"), s.name.c_str());
-            const ImU32 eyeCol = ImGui::GetColorU32(eyeHovered    ? style.Colors[ImGuiCol_ButtonHovered]
-                                                    : s.visible ? style.Colors[ImGuiCol_Text]
-                                                                : style.Colors[ImGuiCol_TextDisabled]);
+            eyeRows.push_back({i, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y});
+            if (ImGui::IsItemActivated() && partEyeFrom_ < 0) { // pressed: a click, or the start of a drag down / up the column
+                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false;
+                partEyeSet_.assign(1, i);
+            }
+            const bool dragging = partEyeFrom_ >= 0 && partEyeSet_.size() > 1;
+            const bool inDrag = dragging && std::find(partEyeSet_.begin(), partEyeSet_.end(), i) != partEyeSet_.end();
+            const bool shownNow = inDrag ? partEyeTarget_ : s.visible; // the drag's preview
+            if (eyeHovered && !dragging)
+                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click: show only this Part. Drag down or up to hide or show several."
+                                               : "Show %s\nAlt+click: show only this Part. Drag down or up to hide or show several."),
+                                  s.name.c_str());
+            const ImU32 eyeCol = ImGui::GetColorU32(eyeHovered || inDrag ? style.Colors[ImGuiCol_ButtonHovered]
+                                                    : shownNow ? style.Colors[ImGuiCol_Text]
+                                                               : style.Colors[ImGuiCol_TextDisabled]);
             drawEye(ImGui::GetWindowDrawList(), ImVec2(eyePos.x + eyeSize.x * 0.5f, eyePos.y + eyeSize.y * 0.5f),
-                    ImGui::GetTextLineHeight() * 0.8f, s.visible, eyeCol);
+                    ImGui::GetTextLineHeight() * 0.8f, shownNow, eyeCol);
             ImGui::PopID();
         }
         ImGui::EndTable();
@@ -638,7 +651,57 @@ void App::drawPartsContents() {
         runCommand("part_select", {{"index", double(selectIndex)}});
         partSelected("Parts list");
     }
-    if (toggleIndex >= 0) runCommand("part_visibility", {{"index", double(toggleIndex)}});
+    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click (show only), drag (set a run), rest (finger / pen menu)
+        const ImGuiIO& io = ImGui::GetIO();
+        const auto rowOf = [&](int part) {
+            for (size_t k = 0; k < eyeRows.size(); ++k)
+                if (eyeRows[k].part == part) return int(k);
+            return -1;
+        };
+        const int from = rowOf(partEyeFrom_);
+        if (from < 0) { // its row went away (list changed under the press)
+            partEyeFrom_ = -1, partEyeSet_.clear();
+        } else if (io.MouseDown[0]) {
+            if (!partEyeLongPressed_) {
+                int to = from; // the row under the pointer; above or below the list = its first or last
+                const float y = io.MousePos.y;
+                if (!eyeRows.empty()) to = y < eyeRows.front().y0 ? 0 : y >= eyeRows.back().y1 ? int(eyeRows.size()) - 1 : to;
+                for (size_t k = 0; k < eyeRows.size(); ++k)
+                    if (y >= eyeRows[k].y0 && y < eyeRows[k].y1) to = int(k);
+                partEyeSet_.clear();
+                for (int k = std::min(from, to); k <= std::max(from, to); ++k) partEyeSet_.push_back(eyeRows[size_t(k)].part);
+                if (from > to) std::reverse(partEyeSet_.begin(), partEyeSet_.end());
+                if (partEyeSet_.size() == 1 && !io.KeyAlt && ui::PointerIsFingerOrPen() && io.MouseDownDuration[0] >= 0.5f) {
+                    partEyeLongPressed_ = true; // a finger or pen resting on the eye: Show only this / Show all
+                    partEyeMenu_ = partEyeFrom_;
+                    ImGui::OpenPopup("##parteyemenu");
+                }
+            }
+        } else { // released
+            const std::vector<int> set = partEyeSet_;
+            const int part = partEyeFrom_;
+            const bool longPressed = partEyeLongPressed_;
+            partEyeFrom_ = -1, partEyeSet_.clear(), partEyeLongPressed_ = false;
+            if (longPressed) {
+            } else if (set.size() > 1) {
+                std::string list;
+                for (int p : set) list += (list.empty() ? "" : ",") + std::to_string(p);
+                runCommand("part_visibility_set", {{"indices", list}, {"visible", partEyeTarget_}});
+            } else if (io.KeyAlt) {
+                runCommand("part_solo", {{"index", double(part)}});
+            } else {
+                runCommand("part_visibility", {{"index", double(part)}});
+            }
+        }
+    }
+    if (ImGui::BeginPopup("##parteyemenu")) { // a finger or pen resting on an eye
+        const int p = partEyeMenu_;
+        if (p >= 0 && p < doc_.partCount()) {
+            if (ImGui::MenuItem(tr("Show only this"))) runCommand("part_solo", {{"index", double(p)}});
+            if (ImGui::MenuItem(tr("Show all"))) runCommand("part_show_all");
+        }
+        ImGui::EndPopup();
+    }
     if (shadeIndex >= 0) {
         const Shading now = doc_.parts[size_t(shadeIndex)].shading;
         const Shading next = now == Shading::Default ? Shading::Smooth : now == Shading::Smooth ? Shading::Flat : Shading::Default;

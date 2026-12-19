@@ -956,6 +956,7 @@ constexpr Entry kRussian[] = {
     {"Visible face groups", "Видимые группы граней"},
     {"Hide face group under cursor", "Скрыть группу граней под курсором"},
     {"Isolate face group under cursor", "Изолировать группу граней под курсором"},
+    {"Show only this", "Показать только эту"},
     {"Show all", "Показать все"},
     {"Unhide all", "Все"},
     {"Invert visible", "Инвертировать видимое"},

@@ -969,6 +969,7 @@ constexpr Entry kGerman[] = {
     {"Visible face groups", "Sichtbare Flächengruppen"},
     {"Hide face group under cursor", "Flächengruppe unter Zeiger ausblenden"},
     {"Isolate face group under cursor", "Flächengruppe unter Zeiger isolieren"},
+    {"Show only this", "Nur diese anzeigen"},
     {"Show all", "Alle anzeigen"},
     {"Unhide all", "Alle einblenden"},
     {"Invert visible", "Sichtbare invertieren"},

@@ -975,6 +975,7 @@ constexpr Entry kFrench[] = {
     {"Visible face groups", "Groupes de faces visibles"},
     {"Hide face group under cursor", "Masquer le groupe de faces sous le curseur"},
     {"Isolate face group under cursor", "Isoler le groupe de faces sous le curseur"},
+    {"Show only this", "Afficher seulement celle-ci"},
     {"Show all", "Afficher tout"},
     {"Unhide all", "Tout afficher"},
     {"Invert visible", "Inverser les visibles"},

@@ -102,6 +102,37 @@ TEST(part_document_basics) {
     CHECK(doc.partCount() == 1 && doc.activePartInfo().name == "Plane");
 }
 
+// The eye's Alt+click is Solo on that Part (the active one stays), and a drag down the eye column sets a run at once.
+TEST(part_eye_solo_by_index_and_run_set) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}, {"visible", false}}).ok); // D hidden before
+    // Alt+click C's eye: only C; A stays the active Part. Again: what was shown before comes back (D stays hidden).
+    CHECK(reg.execute(doc, "part_solo", {{"index", 2.0}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok); // another eye while soloed: the memory stays
+    CHECK(!doc.parts[0].visible && doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_solo", {{"index", 9.0}}).ok);
+
+    // A drag over rows 0..2 hides them in one command; one undo brings them back.
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("0,1,2")}, {"visible", false}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("3,2")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("1,7")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[1].visible); // a bad index changes nothing
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("")}, {"visible", true}}).ok);
+}
+
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
 TEST(part_solo_restores_hidden_parts) {
     Document doc;

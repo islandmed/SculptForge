@@ -3427,6 +3427,12 @@ private:
     };
     bool partPressSet_ = false;
     ImVec2 partPressAt_;
+    // The eye column's drag (press an eye, move down/up: every Part passed gets the first one's new state, one undo step).
+    int partEyeFrom_ = -1;          // the Part whose eye is held (-1: none)
+    bool partEyeTarget_ = false;    // the state the drag sets
+    bool partEyeLongPressed_ = false; // a finger / pen rested on the eye: its menu opened, the release does nothing
+    std::vector<int> partEyeSet_;   // the Parts the drag has passed (preview and what the release sets)
+    int partEyeMenu_ = -1;          // the Part whose eye menu (Show only this / Show all) is open
     bool partPressMoved_ = false; // the press in progress moved before resting 0.5 s (finger or pen: a scroll, not a Part drag)
     std::string partDragHint_; // what dropping the dragged Part here would do (the target sets it, the drag's tooltip shows it)
     // Parts ticked with Ctrl+click (or "Duplicate together" in a row's menu) to be copied with the active one at once.

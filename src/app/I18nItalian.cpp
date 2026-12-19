@@ -822,6 +822,7 @@ constexpr Entry kItalian[] = {
     {"Visible face groups", "Gruppi di facce visibili"},
     {"Hide face group under cursor", "Nascondi il gruppo di facce sotto il cursore"},
     {"Isolate face group under cursor", "Isola il gruppo di facce sotto il cursore"},
+    {"Show only this", "Mostra solo questa"},
     {"Show all", "Mostra tutto"},
     {"Unhide all", "Mostra tutto"},
     {"Invert visible", "Inverti visibili"},
