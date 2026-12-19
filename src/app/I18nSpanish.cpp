@@ -8560,10 +8560,12 @@ constexpr Entry kSpanish[] = {
      "Iteraciones"},
     {"Iterations %d",
      "Iteraciones %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "Relaja todos los bordes de los grupos de caras en una curva limpia con un clic (ajusta Fuerza e Iteraciones al lado, en Herramienta > Reshape o Herramienta > Grupos de caras). Los puntos del borde se deslizan por la superficie, así que la forma y el tamaño se mantienen; los puntos donde se unen tres grupos no se mueven. La máscara protege lo que cubre, se respetan los ejes de simetría y las caras ocultas no cambian; un solo paso de deshacer. Hacen falta grupos de caras."},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "Relaja todos los bordes de los grupos de caras en una curva limpia con un clic (ajusta Fuerza e Iteraciones al lado, en Herramienta > Reshape o Herramienta > Grupos de caras). Los puntos del borde se deslizan por la superficie, así que la forma y el tamaño se mantienen; los puntos donde se unen tres grupos no se mueven. La máscara protege lo que cubre, se respetan los ejes de simetría y las caras ocultas no cambian; un solo paso de deshacer. Hacen falta grupos de caras (Herramienta > Grupos de caras > Por normales o Desde la máscara los crea)."},
     {"Smooth group borders",
      "Suavizar bordes de grupos"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "Hacen falta grupos de caras: Herramienta > Grupos de caras > Por normales o Desde la máscara."},
 };
 
 } // namespace

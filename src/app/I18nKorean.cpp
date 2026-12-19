@@ -8407,10 +8407,12 @@ constexpr Entry kKorean[] = {
      "반복 횟수"},
     {"Iterations %d",
      "반복 횟수 %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "클릭 한 번으로 모든 페이스 그룹 경계를 깔끔한 곡선으로 풀어 줍니다(옆에서 강도와 반복 횟수를 설정, 도구 > Reshape 또는 도구 > 페이스 그룹). 경계점이 표면을 따라 미끄러지므로 형태와 크기가 유지되고, 세 그룹이 만나는 점은 움직이지 않습니다. 마스크가 덮은 부분은 지켜지고, 대칭 축을 따르며, 숨긴 페이스는 그대로이고, 실행 취소는 한 단계입니다. 페이스 그룹이 필요합니다."},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "클릭 한 번으로 모든 페이스 그룹 경계를 깔끔한 곡선으로 풀어 줍니다(옆에서 강도와 반복 횟수를 설정, 도구 > Reshape 또는 도구 > 페이스 그룹). 경계점이 표면을 따라 미끄러지므로 형태와 크기가 유지되고, 세 그룹이 만나는 점은 움직이지 않습니다. 마스크가 덮은 부분은 지켜지고, 대칭 축을 따르며, 숨긴 페이스는 그대로이고, 실행 취소는 한 단계입니다. 페이스 그룹이 필요합니다(도구 > 페이스 그룹 > 노멀 기준 또는 마스크에서로 만들 수 있습니다)."},
     {"Smooth group borders",
      "그룹 경계 스무스"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "페이스 그룹이 필요합니다: 도구 > 페이스 그룹 > 노멀 기준 또는 마스크에서."},
 };
 
 } // namespace

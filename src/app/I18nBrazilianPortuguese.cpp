@@ -5740,10 +5740,12 @@ constexpr Entry kPortuguese[] = {
      "Iterações"},
     {"Iterations %d",
      "Iterações %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "Relaxa todas as bordas dos grupos de faces em uma curva limpa com um clique (ajuste Força e Iterações ao lado, em Ferramenta > Reshape ou Ferramenta > Grupos de faces). Os pontos da borda deslizam pela superfície, então a forma e o tamanho ficam; os pontos onde três grupos se encontram não se movem. A máscara protege o que cobre, os eixos de simetria são respeitados e as faces ocultas ficam; um único passo de desfazer. É preciso ter grupos de faces."},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "Relaxa todas as bordas dos grupos de faces em uma curva limpa com um clique (ajuste Força e Iterações ao lado, em Ferramenta > Reshape ou Ferramenta > Grupos de faces). Os pontos da borda deslizam pela superfície, então a forma e o tamanho ficam; os pontos onde três grupos se encontram não se movem. A máscara protege o que cobre, os eixos de simetria são respeitados e as faces ocultas ficam; um único passo de desfazer. É preciso ter grupos de faces (Ferramenta > Grupos de faces > Por normais ou A partir da máscara cria alguns)."},
     {"Smooth group borders",
      "Suavizar bordas de grupos"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "É preciso ter grupos de faces: Ferramenta > Grupos de faces > Por normais ou A partir da máscara."},
 };
 
 } // namespace

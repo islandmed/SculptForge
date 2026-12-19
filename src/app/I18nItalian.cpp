@@ -5740,10 +5740,12 @@ constexpr Entry kItalian[] = {
      "Iterazioni"},
     {"Iterations %d",
      "Iterazioni %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "Rilassa ogni bordo dei gruppi di facce in una curva pulita con un clic (imposta Forza e Iterazioni accanto, in Strumento > Reshape o Strumento > Gruppi di facce). I punti del bordo scivolano lungo la superficie, quindi forma e dimensioni restano; i punti dove si incontrano tre gruppi non si muovono. La maschera protegge ciò che copre, gli assi di simmetria sono rispettati, le facce nascoste restano; un solo passo di annullamento. Servono gruppi di facce."},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "Rilassa ogni bordo dei gruppi di facce in una curva pulita con un clic (imposta Forza e Iterazioni accanto, in Strumento > Reshape o Strumento > Gruppi di facce). I punti del bordo scivolano lungo la superficie, quindi forma e dimensioni restano; i punti dove si incontrano tre gruppi non si muovono. La maschera protegge ciò che copre, gli assi di simmetria sono rispettati, le facce nascoste restano; un solo passo di annullamento. Servono gruppi di facce (Strumento > Gruppi di facce > Per normali o Dalla maschera li crea)."},
     {"Smooth group borders",
      "Leviga bordi dei gruppi"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "Servono gruppi di facce: Strumento > Gruppi di facce > Per normali o Dalla maschera."},
 };
 
 } // namespace

@@ -9506,10 +9506,12 @@ constexpr Entry kFrench[] = {
      "Itérations"},
     {"Iterations %d",
      "Itérations %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "Détend chaque bord de groupe de faces en une courbe propre en un clic (réglez la force et les itérations à côté, dans Outil > Reshape ou Outil > Groupes de faces). Les points de bord glissent le long de la surface : la forme et la taille restent ; les points où trois groupes se rejoignent ne bougent pas. Le masque protège ce qu'il couvre, les axes de symétrie sont respectés, les faces cachées restent ; une seule étape d'annulation. Il faut des groupes de faces."},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "Détend chaque bord de groupe de faces en une courbe propre en un clic (réglez la force et les itérations à côté, dans Outil > Reshape ou Outil > Groupes de faces). Les points de bord glissent le long de la surface : la forme et la taille restent ; les points où trois groupes se rejoignent ne bougent pas. Le masque protège ce qu'il couvre, les axes de symétrie sont respectés, les faces cachées restent ; une seule étape d'annulation. Il faut des groupes de faces (Outil > Groupes de faces > Par normales ou Depuis le masque en crée)."},
     {"Smooth group borders",
      "Lisser les bords de groupes"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "Il faut des groupes de faces : Outil > Groupes de faces > Par normales ou Depuis le masque."},
 };
 
 } // namespace

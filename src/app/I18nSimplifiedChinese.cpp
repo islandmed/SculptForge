@@ -8066,10 +8066,12 @@ constexpr Entry kSimplifiedChinese[] = {
      "重复次数"},
     {"Iterations %d",
      "重复次数 %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "一键将每条面组边界放松成干净的曲线（在旁边设置强度和重复次数，位于工具 > Reshape 或工具 > 面组）。边界点沿表面滑动，所以形状和大小保持不变；三个组相接的点不会移动。遮罩保护其覆盖的区域，遵循对称轴，隐藏的面保持不变；撤销只需一步。需要有面组。"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "一键将每条面组边界放松成干净的曲线（在旁边设置强度和重复次数，位于工具 > Reshape 或工具 > 面组）。边界点沿表面滑动，所以形状和大小保持不变；三个组相接的点不会移动。遮罩保护其覆盖的区域，遵循对称轴，隐藏的面保持不变；撤销只需一步。需要有面组（工具 > 面组 > 按法线 或 从遮罩创建 可以生成）。"},
     {"Smooth group borders",
      "平滑面组边界"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "需要有面组：工具 > 面组 > 按法线 或 从遮罩创建。"},
 };
 
 } // namespace

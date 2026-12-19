@@ -215,6 +215,11 @@ void App::drawGroupBordersSection(bool title) {
     tray::SliderInt("##group_border_iterations", &groupBorderIterations_, 1, 100, tr("Iterations %d"));
     ui::HelpText("Iterations", nullptr, "How many passes Smooth group borders makes. More passes: a cleaner curve.",
                  "Tool > Reshape > Face group borders");
+    if (!doc_.mesh.hasFaceGroups() && doc_.mesh.vertexCount() > 0) { // (the button still answers a click in the status line)
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextDisabled("%s", tr("Needs face groups: Tool > Face Groups > By normals or From mask."));
+        ImGui::PopTextWrapPos();
+    }
     ImGui::PopID();
     Demo::popScope();
 }

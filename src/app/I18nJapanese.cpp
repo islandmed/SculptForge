@@ -9277,10 +9277,12 @@ constexpr Entry kJapanese[] = {
      "反復回数"},
     {"Iterations %d",
      "反復回数 %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "ワンクリックで、すべてのフェイスグループの境界をきれいな曲線にならします（横で強さと反復回数を設定。ツール > Reshape またはツール > フェイスグループ）。境界点はサーフェスに沿って滑るので、形とサイズは保たれ、3 つのグループが接する点は動きません。マスクはかかった部分をそのまま保ち、対称軸に従い、非表示の面はそのままで、元に戻す操作は 1 回で済みます。フェイスグループが必要です。"},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "ワンクリックで、すべてのフェイスグループの境界をきれいな曲線にならします（横で強さと反復回数を設定。ツール > Reshape またはツール > フェイスグループ）。境界点はサーフェスに沿って滑るので、形とサイズは保たれ、3 つのグループが接する点は動きません。マスクはかかった部分をそのまま保ち、対称軸に従い、非表示の面はそのままで、元に戻す操作は 1 回で済みます。フェイスグループが必要です（ツール > フェイスグループ > 法線別 または マスクから で作れます）。"},
     {"Smooth group borders",
      "グループ境界をスムーズ"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "フェイスグループが必要です：ツール > フェイスグループ > 法線別 または マスクから。"},
 };
 
 } // namespace

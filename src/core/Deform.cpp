@@ -684,7 +684,7 @@ std::vector<glm::vec3> smoothGroupBordersPositions(const Mesh& m, const GroupBor
                 next[i] = q;
             }
         }, kGrain);
-        // No triangle may turn over (or nearly collapse) against the surface as it was: a vertex whose move does that takes
+        // No triangle may turn (45 degrees) or shrink to a fifth against the surface as it was: a vertex whose move does that takes
         // half the step, then a quarter, and so on, and stays after four tries. Neighbours sliding toward each other can undo
         // each other's check, so look again with the new steps in place.
         std::vector<vec3> trial = P;
@@ -701,7 +701,10 @@ std::vector<glm::vec3> smoothGroupBordersPositions(const Mesh& m, const GroupBor
                         const glm::uvec3& f = m.triangles[tri];
                         const vec3 was = glm::cross(m.positions[f.y] - m.positions[f.x], m.positions[f.z] - m.positions[f.x]);
                         const vec3 now = glm::cross(trial[f.y] - trial[f.x], trial[f.z] - trial[f.x]);
-                        if (!(glm::dot(was, now) > 0.1f * glm::dot(was, was))) bad[i] = 1; // (also catches NaN)
+                        // (the face turns at most 45 degrees and keeps a fifth of its area: also holds a point back where the surface
+                        // creases sharply, a nostril, a lip; catches NaN)
+                        const float lw = glm::length(was), ln = glm::length(now);
+                        if (!(glm::dot(was, now) > 0.7f * lw * ln && ln > 0.2f * lw)) bad[i] = 1;
                     }
                     if (bad[i]) changed.fetch_add(1, std::memory_order_relaxed);
                 }

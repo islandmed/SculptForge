@@ -9260,10 +9260,12 @@ constexpr Entry kRussian[] = {
      "Итерации"},
     {"Iterations %d",
      "Итерации %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "Одним щелчком выравнивает каждую границу групп граней в чистую кривую (силу и число итераций задайте рядом, в Инструмент > Reshape или Инструмент > Группы граней). Точки границы скользят вдоль поверхности, поэтому форма и размер сохраняются; точки, где сходятся три группы, не двигаются. Маска защищает закрытое ею, оси симметрии учитываются, скрытые грани остаются; один шаг отмены. Нужны группы граней."},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "Одним щелчком выравнивает каждую границу групп граней в чистую кривую (силу и число итераций задайте рядом, в Инструмент > Reshape или Инструмент > Группы граней). Точки границы скользят вдоль поверхности, поэтому форма и размер сохраняются; точки, где сходятся три группы, не двигаются. Маска защищает закрытое ею, оси симметрии учитываются, скрытые грани остаются; один шаг отмены. Нужны группы граней (их создают Инструмент > Группы граней > По нормалям или Из маски)."},
     {"Smooth group borders",
      "Сгладить границы групп"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "Нужны группы граней: Инструмент > Группы граней > По нормалям или Из маски."},
 };
 
 } // namespace

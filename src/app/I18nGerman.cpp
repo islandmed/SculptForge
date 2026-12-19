@@ -9386,10 +9386,12 @@ constexpr Entry kGerman[] = {
      "Iterationen"},
     {"Iterations %d",
      "Iterationen %d"},
-    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups.",
-     "Entspannt jeden Rand einer Flächengruppe mit einem Klick zu einer sauberen Kurve (Stärke und Iterationen daneben einstellen, in Werkzeug > Reshape oder Werkzeug > Flächengruppen). Die Randpunkte gleiten an der Oberfläche entlang: Form und Größe bleiben; Punkte, an denen drei Gruppen zusammenstoßen, bleiben stehen. Die Maske hält, was sie bedeckt, Spiegelachsen werden beachtet, versteckte Flächen bleiben; ein Rückgängig-Schritt. Es braucht Flächengruppen."},
+    {"Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).",
+     "Entspannt jeden Rand einer Flächengruppe mit einem Klick zu einer sauberen Kurve (Stärke und Iterationen daneben einstellen, in Werkzeug > Reshape oder Werkzeug > Flächengruppen). Die Randpunkte gleiten an der Oberfläche entlang: Form und Größe bleiben; Punkte, an denen drei Gruppen zusammenstoßen, bleiben stehen. Die Maske hält, was sie bedeckt, Spiegelachsen werden beachtet, versteckte Flächen bleiben; ein Rückgängig-Schritt. Es braucht Flächengruppen (Werkzeug > Flächengruppen > Nach Normalen oder Aus Maske erzeugt welche)."},
     {"Smooth group borders",
      "Gruppenränder glätten"},
+    {"Needs face groups: Tool > Face Groups > By normals or From mask.",
+     "Braucht Flächengruppen: Werkzeug > Flächengruppen > Nach Normalen oder Aus Maske."},
 };
 
 } // namespace
