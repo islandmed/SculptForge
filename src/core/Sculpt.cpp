@@ -510,6 +510,15 @@ constexpr float kPinchReach = 0.15f;
 // groove a radius deep has its rim just outside the brush, and one in and out of reach read as shallow again, and the dig went on.
 constexpr float kGrooveSoft = 0.8f, kGrooveHard = 1.15f, kGrooveReach = 1.8f;
 constexpr float kTendrilRingEdges = 2.0f; // Tendril with Dynamic on: its horn never pinches thinner than this many edges of radius
+// Tendril on a fixed mesh (#204, Sculptor::refineTendril): the trail is kept at kTendrilEdgeScale times the Part's edge length, or
+// kTendrilBrushEdge times the brush radius when that is longer (Dynamic topology's own default detail, 0.126 radii: a big brush pulls a
+// big smooth form). Once the pull stretches an edge under the tip past kTendrilStretch times that, the region within kTendrilReach
+// radii of the tip is refined towards it, and edges it squashed under kTendrilSquash times the Part's edge are collapsed; at most once
+// per kTendrilRefineEvery brush radii of travel, on a Part of up to kTendrilRefineMaxTriangles triangles (the remesher keeps the
+// whole mesh's adjacency).
+constexpr float kTendrilEdgeScale = 2.5f, kTendrilBrushEdge = 0.12f, kTendrilStretch = 1.4f, kTendrilReach = 0.6f;
+constexpr float kTendrilSquash = 0.45f, kTendrilRefineEvery = 0.09f;
+constexpr size_t kTendrilRefineMaxTriangles = 6000000;
 constexpr float kTendrilDepth = 0.5f;     // Tendril under View falloff: full strength to 0.75 radii of depth from the tip, none beyond 1.5
 constexpr float kRelaxLambda = 0.6f; // (the share of the way to the middle of its neighbours a dragged vertex slides, per round)
 constexpr int kRelaxRounds = 2;
@@ -699,6 +708,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     lastRegion_ = 0;
     lastRegionRadius_ = 0.0f;
     strokeDiagonal_ = 0.0f;
+    tendrilEdge_ = 0.0f;
+    tendrilTravel_ = 0.0f;
     lastRemesh_ = false;
     topologyHeld_ = false;
     microMesh_ = nullptr;
@@ -1539,6 +1550,38 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     }
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
     if (type != BrushType::Move) repairDab(mesh, bvh);
+    if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
+        tendrilTravel_ += glm::length(p.strokeDelta);
+        if (p.tendrilRefine) refineTendril(mesh, bvh, p, sym);
+    }
+}
+
+// Tendril pulls the surface along its stroke: behind the tip the triangles stretch into long slivers, and ahead of it the re-centred
+// tip squeezes what it runs into (a crossing stroke's stretched slivers) until they turn over (#204: 4572 triangles folded over their
+// neighbours on the filed 1.3M-triangle session). Dynamic topology keeps such a pull sound by remeshing; on a fixed mesh the same is
+// done here, only where it is needed: once an edge under the tip is stretched past kTendrilStretch times the stroke's edge length, the
+// region around the tip is refined (the remesher's refine-only mode: stretched edges split, valences evened, edges the pull squashed
+// collapsed, nothing else moves or coarsens). A short pull stretches nothing that far and is left exactly as before.
+void Sculptor::refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
+    if (!active_ || mesh.triangleCount() > kTendrilRefineMaxTriangles || !dyntopoBlocker(mesh).empty()) return;
+    if (tendrilTravel_ < kTendrilRefineEvery * p.radius) return;
+    if (tendrilEdge_ <= 0.0f) tendrilEdge_ = refreshEdgeLength(mesh, bvh, p.center, p.radius);
+    const float target = std::max(kTendrilEdgeScale * tendrilEdge_, kTendrilBrushEdge * p.radius);
+    const float stretch = kTendrilStretch * target, limit2 = stretch * stretch;
+    bool stretched = false;
+    for (size_t i = 0; i < dabVerts_.size() && !stretched; ++i) {
+        const uint32_t v = dabVerts_[i];
+        if (v >= mesh.vertexCount()) continue;
+        for (uint32_t n : mesh.polygonNeighbors(v)) {
+            const glm::vec3 e = mesh.positions[n] - mesh.positions[v];
+            if (glm::dot(e, e) > limit2) { stretched = true; break; }
+        }
+    }
+    if (!stretched) return;
+    tendrilTravel_ = 0.0f;
+    dynTopo_.refineCollapse = kTendrilSquash * tendrilEdge_;
+    refreshTopologyDab(mesh, bvh, p.center, kTendrilReach * p.radius, target, sym);
+    dynTopo_.refineCollapse = 0.0f;
 }
 
 // Inflate along each vertex's own normal (#194). That swells a form, but where Crease or Pinch cut a groove the grid across
