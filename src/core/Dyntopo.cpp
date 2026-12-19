@@ -1533,7 +1533,8 @@ void DynamicTopology::pushEdgesAround(uint32_t v, bool longer) {
     for (uint32_t u : scratch2_) {
         if (deadV_[u] || !candidate(v, u)) continue;
         const float l = len2(v, u);
-        if (longer ? l > splitLen2_ : l < collapseLen2_) {
+        // (Refine only, the collapses' neighbours: squashed past refineCollapse, as the region's own; nothing else is coarsened.)
+        if (longer ? l > splitLen2_ : l < (refineOnly && refineCollapse > 0.0f ? refineCollapse * refineCollapse : collapseLen2_)) {
             heap_.push_back({longer ? l : -l, std::min(u, v), std::max(u, v)});
             std::push_heap(heap_.begin(), heap_.end(), [](const Edge& x, const Edge& y) {
                 return x.len2 != y.len2 ? x.len2 < y.len2 : x.a != y.a ? x.a > y.a : x.b > y.b;
@@ -1718,6 +1719,9 @@ bool DynamicTopology::collapseKeepsTopology(uint32_t keep, uint32_t drop) const 
     return true;
 }
 
+// Tendril's refine (refineCollapse): a collapse or relax move leaves each triangle within 60 degrees of its fan's summed normal.
+constexpr float kFanFacing = 0.5f;
+
 bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3& p) const {
     // (The tests are independent: the cheapest that fails most comes first. A pass tries far more collapses than it makes, and
     // most are turned down for a triangle they would leave poor, known before either end's ring is listed: #204.)
@@ -1728,6 +1732,17 @@ bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3&
     const auto& pos = m.positions;
     // No triangle turned over or made degenerate or much worse.
     const float minArea = 1e-4f * target_ * target_;
+    // (Tendril's refine, refineCollapse: also none turned away from the fan as a whole. A pull bends the surface hard where it
+    // squeezes it, and a triangle turned by less than the test below allows can still fold over its neighbour there: #204.)
+    glm::vec3 fan(0.0f);
+    if (refineOnly && refineCollapse > 0.0f)
+        for (uint32_t v : {keep, drop})
+            for (uint32_t t : m.vertexTriangles(v)) {
+                if (v == drop && (t == tris[0] || (n == 2 && t == tris[1]))) continue; // (counted once, from keep)
+                const glm::uvec3& tri = m.triangles[t];
+                fan += glm::cross(pos[tri.y] - pos[tri.x], pos[tri.z] - pos[tri.x]);
+            }
+    const float fanLen = glm::length(fan);
     for (uint32_t v : {keep, drop})
         for (uint32_t t : m.vertexTriangles(v)) {
             if (t == tris[0] || (n == 2 && t == tris[1])) continue;
@@ -1743,6 +1758,7 @@ bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3&
             if (lNew < minArea && lNew < lOld * 0.999f) return false;
             // (A triangle already squashed flat has no direction to keep: it is being repaired, not turned over.)
             if (lOld >= minArea && glm::dot(nOld, nNew) <= 0.3f * lOld * lNew) return false;
+            if (fanLen > 0.0f && glm::dot(fan, nNew) <= kFanFacing * fanLen * lNew) return false;
             const float qNew = quality(q[0], q[1], q[2]);
             if (qNew < 0.1f && qNew < quality(o[0], o[1], o[2])) return false;
         }
@@ -1798,26 +1814,28 @@ void DynamicTopology::collapse(uint32_t keep, uint32_t drop, const glm::vec3& p)
 
 void DynamicTopology::collapsePass() {
     heap_.clear();
+    // (Refine only: the region's edges only where squashed under refineCollapse; slivers as always.)
+    const float regionLen2 = refineOnly ? refineCollapse * refineCollapse : collapseLen2_; // (0 with refineCollapse 0: the loops below stop at once)
     uint32_t tris[4];
     for (uint32_t t : regionTris_) {
-        if (refineOnly) break; // (refine only: slivers alone, below)
+        if (refineOnly && refineCollapse <= 0.0f) break; // (refine only: slivers alone, below)
         if (t >= mesh_->triangleCount() || deadT_[t]) continue;
         const glm::uvec3 tri = mesh_->triangles[t];
         for (int c = 0; c < 3; ++c) {
             const uint32_t a = tri[c], b = tri[(c + 1) % 3];
             const float l = len2(a, b); // (as in splitPass: the length first)
-            if (l >= collapseLen2_ || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
+            if (l >= regionLen2 || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
             if (inside(a, b)) heap_.push_back({-l, std::min(a, b), std::max(a, b)});
         }
     }
     for (uint32_t t : mirrorTris_) { // (as in splitPass)
-        if (refineOnly) break;
+        if (refineOnly && refineCollapse <= 0.0f) break;
         if (t >= mesh_->triangleCount() || deadT_[t]) continue;
         const glm::uvec3 tri = mesh_->triangles[t];
         for (int c = 0; c < 3; ++c) {
             const uint32_t a = tri[c], b = tri[(c + 1) % 3];
             const float l = len2(a, b);
-            if (l >= collapseLen2_ || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
+            if (l >= regionLen2 || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
             if (!inside(a, b) && candidate(a, b)) heap_.push_back({-l, std::min(a, b), std::max(a, b)});
         }
     }
@@ -2127,7 +2145,9 @@ void DynamicTopology::relaxPass() {
     const float r2 = radius_ * radius_;
     for (uint32_t v : changedV_) {
         if (deadV_[v] || locked(v)) continue;
-        if (refineOnly && v < startVertices_) continue; // (refine only: the vertices that were there stay put; the new ones settle)
+        // (Refine only: the vertices that were there stay put, the new ones settle. Tendril's refine, refineCollapse, lets the old ones
+        // settle too: the pull moves them anyway, and the trail it refines comes out even, not a band of new triangles among slivers: #204.)
+        if (refineOnly && !(refineCollapse > 0.0f) && v < startVertices_) continue;
         bool in = glm::dot(m.positions[v] - center_, m.positions[v] - center_) <= r2;
         for (const SymCopy& s : mirrorSigns_) {
             const glm::vec3 d0 = m.positions[v] - s.point(center_);
@@ -2164,6 +2184,14 @@ void DynamicTopology::relaxPass() {
             to = on;
         }
         bool ok = true;
+        // (Tendril's refine: and none turned away from the fan as a whole, as in canCollapse.)
+        glm::vec3 fan(0.0f);
+        if (refineOnly && refineCollapse > 0.0f)
+            for (uint32_t t : m.vertexTriangles(v)) {
+                const glm::uvec3& tri = m.triangles[t];
+                fan += glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+            }
+        const float fanLen = glm::length(fan);
         for (uint32_t t : m.vertexTriangles(v)) {
             const glm::uvec3& tri = m.triangles[t];
             glm::vec3 o[3], q[3];
@@ -2173,7 +2201,8 @@ void DynamicTopology::relaxPass() {
             }
             const glm::vec3 nOld = glm::cross(o[1] - o[0], o[2] - o[0]), nNew = glm::cross(q[1] - q[0], q[2] - q[0]);
             const float lNew = glm::length(nNew);
-            if (lNew < minArea || glm::dot(nOld, nNew) <= 0.5f * glm::length(nOld) * lNew) {
+            if (lNew < minArea || glm::dot(nOld, nNew) <= 0.5f * glm::length(nOld) * lNew ||
+                (fanLen > 0.0f && glm::dot(fan, nNew) <= kFanFacing * fanLen * lNew)) {
                 ok = false;
                 break;
             }
@@ -2347,6 +2376,7 @@ bool DynamicTopology::remesh(Mesh& mesh, BVH& bvh, const glm::vec3& center, floa
     flipPass();
     phase(stats.flipMs);
     relaxPass();
+    if (refineOnly && refineCollapse > 0.0f) relaxPass(); // (Tendril's refine: a second round, for an even trail)
     transferUvs();
     const bool changed = !changedV_.empty() || !changedT_.empty();
     compact();
