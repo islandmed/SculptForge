@@ -6282,13 +6282,27 @@ bool App::viewBackgroundLight() const {
 float App::viewFigureRadius() const { return kAxisGizmoLength * axisGizmoUnit(); }
 
 glm::vec2 App::viewFigureCentre() const {
-    // In the axes' place when they are off, else just below them (and the view's name under them).
-    const CanvasRect canvas = canvasRect();
+    // In the axes' place when they are off, else just below them (and the view's name under them). Same canvas as the axes.
+    const CanvasRect canvas = clearOfOverlaidShelves(canvasRect());
     const float r = viewFigureRadius();
-    const float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, 18.0f * uiScale_ + r); // (the gizmo's corner)
+    float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, 18.0f * uiScale_ + r); // (the gizmo's corner)
+    // The 2027 preview's Tool Shelf floats at the view's left: on that side the figure sits beside it (its width when open or folded
+    // to the Tools pill, last frame's rect), never under it; back at the corner when the shelf is hidden or Clean view is on.
+    const CanvasRect& shelf = p27_.shelf;
+    if (uiPrefs_.preview2027 && !cleanView_ && shelf.w > 0.0f && uiPrefs_.cornerPosition != 1) {
+        const float beside = shelf.x + shelf.w + 12.0f * uiScale_ + r;
+        const float room = canvas.x + canvas.w - 18.0f * uiScale_ - r; // (a window too narrow for both keeps the figure inside the view)
+        x = std::max(x, std::min(beside, std::max(x, room)));
+    }
     if (!uiPrefs_.showAxes) return glm::vec2(x, canvas.y + timelineTopInset_ + 18.0f * uiScale_ + r);
     const glm::vec2 c = axisGizmoCentre();
     return glm::vec2(x, c.y + kAxisGizmoDisc * axisGizmoUnit() + axisGizmoLabelHeight() + r);
+}
+
+CanvasRect App::viewFigureRect() const {
+    const glm::vec2 c = viewFigureCentre();
+    const float r = viewFigureRadius();
+    return {c.x - r, c.y - r, 2.0f * r, 2.0f * r};
 }
 
 bool App::overViewNavigator(float x, float y) const {

@@ -1135,8 +1135,10 @@ void App::registerShellActions() {
                     {"solid", ParamSpec::Type::Bool, "Solid panels instead of tinted glass.", false},
                     {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) the Tool Shelf.", false},
                     {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the Stroke Dock.", false},
-                    {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false}},
+                    {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false},
+                    {"left_handed", ParamSpec::Type::Bool, "The left-handed layout (for tests).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
+                       if (a.contains("left_handed")) layout_.leftHanded = argBool(a, "left_handed", false);
                        if (a.contains("light")) uiPrefs_.preview2027Light = argBool(a, "light", false);
                        if (a.contains("solid")) uiPrefs_.preview2027Solid = argBool(a, "solid", false);
                        if (a.contains("shelf")) uiPrefs_.preview2027Hidden = argBool(a, "shelf", true) ? (uiPrefs_.preview2027Hidden & ~1) : (uiPrefs_.preview2027Hidden | 1);

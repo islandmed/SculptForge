@@ -2714,6 +2714,10 @@ private:
         int dockRows = 1;
         bool dockAutoFold = false;        // the first start's bar/hint leave the shelf no room: the dock shows as its pill until the user opens it
         float dockOpenH = 0.0f;           // the open dock's height at its last open draw (the room check)
+        bool shelfFoldedByDock = false;   // the user opened the dock on a tight view and that folded the shelf: hiding the dock unfolds it again
+        double curveLastUp = -1e9;        // when the last press on the Falloff curve let go, and where (a double-click is two presses close in time and place)
+        ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
+        bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
     } p27_;
     bool deckApplied_ = false;        // what the link was last told
@@ -3881,6 +3885,7 @@ private:
     bool viewBackgroundLight() const;                   // the 3D view's background is light (the gizmo's disc darkens)
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
+    CanvasRect viewFigureRect() const;                  // its square (the 2027 preview's clear check)
     void drawViewFigure();
     // The figure's shape (core/ViewFigure.h): the head, the skull or the user's model, built when first drawn. The model
     // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.

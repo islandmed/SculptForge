@@ -447,6 +447,8 @@
 //   wheel U V STEPS          the mouse wheel over the model point U V, STEPS notches (positive zooms in)
 //   mouse_move U V           a plain mouse (not the pen) moves to a point on the model, e.g. the stray mouse
 //                            events Windows Ink sends beside the pen's
+//   click_item_twice LABEL DX DY [SLIP [GAP]]  two clicks on the item at DX DY px from its centre: the second GAP seconds (default 0.1)
+//                            after the first and SLIP px to the right of it (the hand drifts, a pen's second tap lands beside the first)
 //   click_here [right]       click where the mouse is (the press and the release, no move)
 //   mouse_by DX DY           the mouse moves by DX DY pixels from where it is (no button): the S / U pop-up follows it;
 //                            in a Fly flight it is the only step that turns the view (other glides carry no relative motion)
@@ -1406,7 +1408,13 @@ double Demo::query(const std::string& name, bool& known) const {
         return std::round(name == "p27_item1_dx" ? r.x + r.w * 0.5f - t.x : r.y + r.h * 0.5f - t.y);
     }
     // 1 when no two of the preview's pieces overlap, and none leaves the canvas (the no-crowding rule, ui-ux.md).
-    if (name == "p27_clear") {
+    // How far the View Figure's left edge is right of the Tool Shelf's (px; negative: it lies under it), 999 when either is not up or they sit on different sides.
+    if (name == "view_figure_shelf_gap") {
+        const CanvasRect f = app_.viewFigureRect(), sh = app_.p27_.shelf;
+        if (!app_.uiPrefs_.showViewFigure || sh.w <= 0.0f || f.x + f.w * 0.5f < sh.x + sh.w * 0.5f) return 999.0;
+        return std::round(f.x - (sh.x + sh.w));
+    }
+    if (name == "p27_clear" || name == "p27_clear_why") {
         const auto touches = [](const CanvasRect& a, const CanvasRect& b) {
             return a.w > 0 && b.w > 0 && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
         };
@@ -1416,16 +1424,35 @@ double Demo::query(const std::string& name, bool& known) const {
         const CanvasRect& d = app_.p27_.dock;
         const CanvasRect& f = app_.p27_.flyoutRect;
         const CanvasRect& a = app_.p27_.axisRect;
-        // The first start's bar and how-to hint line float bottom-centre too: the dock must clear them.
-        for (const char* wn : {"##startbar", "##hint.first_moves"}) {
-            const ImGuiWindow* w = ImGui::FindWindowByName(wn);
-            if (w && (w->Active || w->WasActive) && touches(d, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y})) return 0.0;
-        }
-        // An iPad's side shelves (the brush column, the right strip) lie over the canvas: the shelf and the dock may not touch them.
-        if (app_.shell_.overlaySides && app_.shell_.shelves)
-            for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
-                if (touches(s, *side) || touches(d, *side)) return 0.0; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
-        return !touches(s, d) && !touches(f, d) && !touches(f, s) && !touches(a, s) && !touches(a, d) && !touches(a, f) && inside(s) && inside(d) && inside(f) ? 1.0 : 0.0;
+        // The View Figure (Draw > Camera) sits beside the shelf, clear of the axes and the dock; a flyout is a popover over it, as over the 3D view.
+        CanvasRect fig = app_.uiPrefs_.showViewFigure && !app_.cleanView_ ? app_.viewFigureRect() : CanvasRect{};
+        if (fig.w > 0) fig = {fig.x + 1.0f, fig.y + 1.0f, fig.w - 2.0f, fig.h - 2.0f}; // (it sits flush under the axes' label: rounding is no overlap)
+        // The first failing pair as a number (p27_clear_why, 0 = clear): 1 figure/shelf, 2 figure/dock, 3 figure/axes, 4 figure outside, 5 bar or hint, 6 side shelf, 7 shelf/dock, 8 flyout/dock,
+        // 9 flyout/shelf, 10 axes/shelf, 11 axes/dock, 12 axes/flyout, 13 something outside the view.
+        const auto why = [&]() -> int {
+            if (touches(fig, s)) return 1;
+            if (touches(fig, d)) return 2;
+            if (touches(fig, a)) return 3;
+            if (!inside(fig)) return 4;
+            // The first start's bar and how-to hint line float bottom-centre too: the dock must clear them.
+            for (const char* wn : {"##startbar", "##hint.first_moves"}) {
+                const ImGuiWindow* w = ImGui::FindWindowByName(wn);
+                if (w && (w->Active || w->WasActive) && touches(d, {w->Pos.x, w->Pos.y, w->Size.x, w->Size.y})) return 5;
+            }
+            // An iPad's side shelves (the brush column, the right strip) lie over the canvas: the shelf and the dock may not touch them.
+            if (app_.shell_.overlaySides && app_.shell_.shelves)
+                for (const CanvasRect* side : {&app_.shell_.leftShelf, &app_.shell_.rightShelf})
+                    if (touches(s, *side) || touches(d, *side)) return 6; // (the flyout is a popover over them, closed by Esc, Close or a tap outside)
+            if (touches(s, d)) return 7;
+            if (touches(f, d)) return 8;
+            if (touches(f, s)) return 9;
+            if (touches(a, s)) return 10;
+            if (touches(a, d)) return 11;
+            if (touches(a, f)) return 12;
+            if (!(inside(s) && inside(d) && inside(f))) return 13;
+            return 0;
+        };
+        return name == "p27_clear" ? (why() == 0 ? 1.0 : 0.0) : double(why());
     }
     if (name == "draw_size") return std::round(app_.radiusPx_);
     if (name == "brush_settings_saved") return double(app_.brushSettingsStore().savedCount()); // (#78)
@@ -3446,7 +3473,7 @@ enum class StepVerb { None,
     RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
-    PenStroke, PenDragItem, PenTap, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
+    PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
     PenStream, MouseSteps, ShellMotion, OsMods, StuckMods, WindowFocus, MouseLeave, Wheel, WheelItem, MouseMove, ClickHere, MouseBy, TouchPinch, TouchMulti, Spacemouse,
     SpacemouseButton, SpacemouseUnplug, GamepadPlug, GamepadUnplug, GamepadButton, GamepadTrigger, TabletPlug, TabletUnplug, PenNew, PenOut, PenPress, PenSample, PenLift,
     SpacemouseEcho, PenRest, ViewTrace, Shot,
@@ -3575,7 +3602,7 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"remember_max", StepVerb::RememberMax},
         {"pen_stroke", StepVerb::PenStroke},
         {"pen_drag_item", StepVerb::PenDragItem},
-        {"pen_tap", StepVerb::PenTap},
+        {"pen_tap", StepVerb::PenTap}, {"click_item_twice", StepVerb::ClickItemTwice},
         {"pen_button", StepVerb::PenButton},
         {"pen_hover", StepVerb::PenHover}, {"pen_move", StepVerb::PenMove},
         {"pen_enter", StepVerb::PenEnter}, {"panel_drag_bar", StepVerb::PanelDragBar},
@@ -6521,6 +6548,31 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         wait(0.1f);
         break;
     }
+    case StepVerb::ClickItemTwice: {
+        if (!need(3)) return false;
+        const std::string label = w[1];
+        auto centre = std::make_shared<ImVec2>();
+        steps_.push_back([this, line, label, centre](float t) {
+            if (findItem(label, *centre)) return true;
+            if (t > 3.0f) fail(line, notFound(label));
+            return t > 3.0f;
+        });
+        const float dx = num(2, 0.0f), dy = num(3, 0.0f), slip = num(4, 0.0f), gap = num(5, 0.1f);
+        run([this, centre, dx, dy] { mouseMotion(centre->x + dx, centre->y + dy); });
+        wait(0.1f);
+        run([this] {
+            mouseButton(true, SDL_BUTTON_LEFT);
+            mouseButton(false, SDL_BUTTON_LEFT);
+        });
+        wait(gap);
+        run([this, centre, dx, dy, slip] {
+            mouseMotion(centre->x + dx + slip, centre->y + dy);
+            mouseButton(true, SDL_BUTTON_LEFT);
+            mouseButton(false, SDL_BUTTON_LEFT);
+        });
+        wait(0.1f);
+        break;
+    }
     case StepVerb::PenTap: {
         // pen_tap LABEL [enter]: a quick tap on the item, down and up within one frame (a pen's tap is often shorter
         // than a frame at 240 samples a second); enter: the pen only now comes into range there, no hover before it.
@@ -7650,7 +7702,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
-                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "wheel", "mouse_move", "mouse_by", "click_here",
+                "pen_enter", "pen_drag", "pen_pressure", "pen_new", "pen_out", "pen_rest", "pen_tap", "click_item_twice", "wheel", "mouse_move", "mouse_by", "click_here",
                 "touch_stroke", "touch_pinch", "touch_multi", "touch_tap", "touch_tap_at", "touch_drag_at", "touch_tap_welcome_x", "android_back", "safe_area", "palm_guard", "finger_nav", "item_hook", "item_notes", "classic_keys", "input_style", "set_nav_drag"};
             if (!allowed.count(verb)) {
                 error = scriptName_ + ":" + std::to_string(n) + ": '" + verb +
