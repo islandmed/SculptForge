@@ -606,6 +606,8 @@ brings the normal menu back, and nothing is sent anywhere: the search uses only 
 the language of the interface (English words find things as well). The same search is the console command
 `help_search query=...`.
 
+Shortcuts written with a punctuation key, like <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>, match the character the key types on your keyboard layout (on a Russian layout that is the backslash key with Shift), and menus show the keys to press.
+
 ## The command palette
 
 Press <kbd>F3</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or click **Search** at the top right)
