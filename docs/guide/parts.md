@@ -609,7 +609,7 @@ deleted Part back with its mesh, its place in the list and its folder.
 | Format | What happens to Parts |
 |---|---|
 | Project (`.sfproj`) | Every Part is saved with its name, visibility, folder, attributes, layers and active layer; [linked copies](linked-duplicates.md) keep their link |
-| OBJ | Each visible Part is an `o` object; on import, `o` objects become Parts and `g` groups become face groups |
+| OBJ | Each visible Part is an `o` object; on import, `o` objects become Parts, `g` groups become face groups, and a `usemtl` material zone becomes a face group too (a face with its own `g` keeps that group; a file with one material adds none) |
 | glTF / GLB | One node and mesh per visible Part, both ways; a [glass](#glass-water-and-diamond) Part keeps its transmission, index and tint |
 | FBX | One model per visible Part (with LODs, an LOD group each), both ways |
 | USD | One Mesh prim per visible Part, both ways; a skinned mesh (UsdSkel) comes in with its [skeleton](#pose-with-a-skeleton) |

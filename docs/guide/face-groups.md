@@ -25,8 +25,9 @@ The number next to **Show face groups** is how many face groups are visible righ
 A mesh without face groups is one group. Face Groups come from:
 
 - the grouping buttons below;
-- OBJ files: each `g` group becomes a face group (SculptForge also writes face groups as
-  `g` groups when it exports OBJ);
+- OBJ files: each `g` group becomes a face group, and so does each `usemtl` material zone (a face that has
+  its own `g` keeps that group; a file with a single material adds no group). SculptForge writes face groups as
+  `g` groups when it exports OBJ;
 - Bridge files and SculptForge projects, which keep face groups.
 
 ## Create face groups
