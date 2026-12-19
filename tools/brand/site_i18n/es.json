@@ -1763,5 +1763,7 @@
  "Play: A toy reindeer that wakes up after the factory closes: the sculpting timelapse, made in SculptForge.": "Reproducir: Un reno de juguete que despierta tras el cierre de la fábrica: el timelapse de esculpido, hecho en SculptForge.",
  "A calmer first start, a how-to line, and steadier Smooth on dense models": "Un primer inicio más tranquilo, una línea de ayuda y un Suave más estable en modelos densos",
  "A calmer first start": "Un primer inicio más tranquilo",
- "A calmer first start <1>new in {v}</1>": "Un primer inicio más tranquilo <1>nuevo en {v}</1>"
+ "A calmer first start <1>new in {v}</1>": "Un primer inicio más tranquilo <1>nuevo en {v}</1>",
+ "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "Las compilaciones anticipadas proceden de un repositorio privado en GitHub: envíanos tu usuario de GitHub (al pagar, respondiendo al correo o en #members) y recibirás una invitación. Únete al <1>Discord de SculptForge</1> e indícanos tu membresía para entrar en #members. <2>Para estudios</2>.",
+ "Turntable video and GIF export": "Exportación de video giratorio y GIF"
 }

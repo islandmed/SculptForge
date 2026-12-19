@@ -1,0 +1,23 @@
+# Lighting presets in Japanese: the list, Save as / Rename / Delete and Reset to the look before, translated and not clipped.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+click "日本語##language.ja"
+key escape
+run viewport_shading mode=pbr
+click "マテリアル##palette.material"
+wait 0.3
+click "##lightingpresets"
+wait 0.3
+shot panel-list-ja
+click "Studio clay##lpb"
+wait_value environment_pending == 0
+wait 0.4
+shot panel-after-ja
+click "前の見た目に戻す##lpreset"
+wait 0.3
+# Back to English for the next test.
+click "環境設定##palette.preferences"
+click "English##language.en"
+key escape

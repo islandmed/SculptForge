@@ -148,6 +148,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Command palette | <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Search every command, brush and setting by name and run it. Commands that need parameters open in the console. |
 | Controls | <kbd>F1</kbd> | Every shortcut and mouse gesture, generated from the commands themselves. |
 | Quick Menu | <kbd>Space</kbd> | The Quick Menu under the cursor: brush, stroke, alpha, material, colour, Size, Falloff and the intensities. Hold Space and let go to close it, or tap Space to keep it open. |
+| Search help | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> | Type what you want in your own words ("make it smoother", "lost my model") and get the control, its key or the guide section. Also at the top of the right-click menu. |
 | User Guide | <kbd>Shift</kbd>+<kbd>F1</kbd> | The SculptForge user guide: every tool explained, with search. Hold Ctrl over a control and press F1 to open the chapter about it. |
 
 ### Library

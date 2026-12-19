@@ -1365,6 +1365,7 @@ void App::openQuickMenu() {
     quickMenu_.keyHeld = true;
     quickMenu_.untilLeave = false;
     quickMenu_.openedFrame = ImGui::GetFrameCount();
+    helpSearch_.reset("quickmenu"); // Search help starts empty; a tap of Space (not a held one) puts the cursor in it
 }
 
 void App::rightClickRelease() {
@@ -1383,6 +1384,8 @@ void App::rightClickRelease() {
     quickMenu_.keyHeld = false;
     quickMenu_.untilLeave = false;
     quickMenu_.openedFrame = ImGui::GetFrameCount();
+    helpSearch_.reset("quickmenu");
+    if (!ui::TouchLayout()) helpSearch_.requestFocus("quickmenu"); // the cursor is in the box (fingers tap it: no keyboard unasked)
 }
 
 void App::quickMenuKeyUp() {
@@ -1391,6 +1394,7 @@ void App::quickMenuKeyUp() {
     if (!quickMenu_.open) return;
     // Held: let go to close, unless the pointer is on the menu (then it stays until it leaves).
     const bool tap = ImGui::GetTime() - quickMenu_.openedAt < kQuickMenuTapSeconds;
+    if (tap && !ui::TouchLayout()) helpSearch_.requestFocus("quickmenu");
     ImGuiWindow* w = ImGui::FindWindowByName("Quick Menu##quickmenu");
     const bool over = w && ImGui::IsMouseHoveringRect(w->Pos, ImVec2(w->Pos.x + w->Size.x, w->Pos.y + w->Size.y), false);
     if (!tap && !over) quickMenu_.open = false;
@@ -1409,6 +1413,20 @@ void App::drawQuickMenu() {
     const ImVec2 tileSize(tile, tile + (fontSmall_ ? fontSmall_->FontSize : 12.0f) + 4.0f * s);
     const float width = 4 * tile + 3 * ImGui::GetStyle().ItemSpacing.x + 188.0f * s;
     ImGui::SetNextWindowPos(ImVec2(quickMenu_.at.x - width * 0.5f, quickMenu_.at.y - tile * 0.5f), ImGuiCond_Appearing);
+    if (helpSearch_.showingResults("quickmenu") || helpSearch_.fieldHasKeyboard("quickmenu")) {
+        // Search help's answers make the menu taller: it moves up to stay on the screen, and on a touch screen to the top, where
+        // the on-screen keyboard (which rises over the lower half) does not cover the box.
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
+        ImGuiWindow* self = ImGui::FindWindowByName(tr("Quick Menu##quickmenu"));
+        const float h = self ? self->Size.y : 360.0f * s, margin = 6.0f * s;
+        float y = quickMenu_.at.y - tile * 0.5f;
+        // (Kept there while there are answers, not only while the keyboard is up: a finger on a row's button closes the keyboard,
+        // and a menu that dropped back down under that finger ran the wrong row.)
+        if (ui::TouchLayout()) y = shell_.title.y + shell_.title.h + 4.0f * s;
+        y = std::clamp(y, margin, std::max(margin, vp->Size.y - h - margin));
+        ImGui::SetNextWindowPos(ImVec2(std::max(4.0f * s, std::min(quickMenu_.at.x - width * 0.5f, vp->Size.x - width - 4.0f * s)), y),
+                                ImGuiCond_Always);
+    }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, theme::u32(theme::panelBg)); // the look's own grey, no blue tint, opaque
@@ -1416,6 +1434,13 @@ void App::drawQuickMenu() {
     if (ImGui::Begin(tr("Quick Menu##quickmenu"), nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing)) {
+        // Search help on top (HelpSearch.h): typing replaces the menu below with the answers, clearing it brings it back.
+        const float menuW = 4 * tile + 3 * ImGui::GetStyle().ItemSpacing.x + 188.0f * s + 8.0f * s;
+        const HelpSearch::Drawn found = helpSearch_.draw(*this, "quickmenu", menuW, false);
+        if (found.done) close = true;
+        if (found.active) ImGui::Dummy(ImVec2(menuW, 1.0f));
+        else ImGui::Separator();
+        if (!found.active) {
         ImGui::BeginGroup();
         drawBrushTile("##qm_brush", tileSize);
         ImGui::SameLine();
@@ -1482,6 +1507,7 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "geometry.qremesh", ImVec2(third, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "visibility.delete_hidden", ImVec2(third, 0));
+        } // (!found.active: the menu itself)
         const bool clicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left) || ImGui::IsMouseClicked(ImGuiMouseButton_Right);
         const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         if (clicked && !hovered && ImGui::GetFrameCount() > quickMenu_.openedFrame + 1) close = true;

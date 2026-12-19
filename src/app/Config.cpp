@@ -193,6 +193,11 @@ Json toJson(const UiPrefs& p) {
     if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
+    if (p.gizmoSize != 1.0f) j.set("gizmoSize", double(p.gizmoSize)); // (the defaults are not written)
+    if (p.gizmoLineWeight != 1.0f) j.set("gizmoLineWeight", double(p.gizmoLineWeight));
+    if (p.gizmoOpacity != 1.0f) j.set("gizmoOpacity", double(p.gizmoOpacity));
+    if (!p.gizmoFadeWhileDragging) j.set("gizmoFadeWhileDragging", false);
+    if (p.gizmoFadeTo != 0.5f) j.set("gizmoFadeTo", double(p.gizmoFadeTo));
     if (p.gizmoArrowsOutside) j.set("gizmoArrowsOutside", true); // (off is the default: not written)
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
     j.set("appendAtOrigin", p.appendAtOrigin);
@@ -200,6 +205,7 @@ Json toJson(const UiPrefs& p) {
     if (p.exportActivePartOnly) j.set("exportActivePartOnly", true); // (off is the default: not written)
     j.set("showHiddenSelection", p.showHiddenSelection);
     if (p.polyAutoGroup) j.set("polyAutoGroup", true); // (off is the default: not written)
+    if (p.polyBoxFromEmpty) j.set("polyBoxFromEmpty", true);
     if (p.newerMenuRows >= 0) j.set("newerMenuRows", p.newerMenuRows != 0); // (unset = by layout)
     lookToJson(p, j);
     j.set("language", p.language);
@@ -223,6 +229,11 @@ Json toJson(const UiPrefs& p) {
     j.set("shadowSoftness", double(p.shadowSoftness));
     j.set("shadowStrength", double(p.shadowStrength));
     j.set("viewOcclusionLitSphere", p.viewOcclusionLitSphere);
+    if (!p.lightingPresets.empty()) {
+        Json list = Json::array();
+        for (const LightingPreset& l : p.lightingPresets) list.push(lightingPresetToJson(l));
+        j.set("lightingPresets", std::move(list));
+    }
     j.set("multithreading", p.multithreading);
     j.set("predictiveStrokes", p.predictiveStrokes);
     j.set("draftStrokes", p.draftStrokes);
@@ -231,6 +242,11 @@ Json toJson(const UiPrefs& p) {
     j.set("backgroundPreview", p.backgroundPreview);
     j.set("fastUpload", p.fastUpload);
     j.set("forgeDeck", p.forgeDeck);
+    j.set("preview2027", p.preview2027);
+    j.set("preview2027Light", p.preview2027Light);
+    j.set("preview2027Layout", double(p.preview2027Layout));
+    j.set("preview2027Solid", p.preview2027Solid);
+    j.set("preview2027Hidden", double(p.preview2027Hidden));
     j.set("fastBigBrushes", p.fastBigBrushes);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
@@ -367,6 +383,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
+    p.gizmoSize = std::clamp(float(j["gizmoSize"].asNumber(p.gizmoSize)), 0.7f, 1.6f);
+    p.gizmoLineWeight = std::clamp(float(j["gizmoLineWeight"].asNumber(p.gizmoLineWeight)), 0.5f, 2.0f);
+    p.gizmoOpacity = std::clamp(float(j["gizmoOpacity"].asNumber(p.gizmoOpacity)), 0.3f, 1.0f);
+    p.gizmoFadeWhileDragging = j["gizmoFadeWhileDragging"].asBool(p.gizmoFadeWhileDragging);
+    p.gizmoFadeTo = std::clamp(float(j["gizmoFadeTo"].asNumber(p.gizmoFadeTo)), 0.2f, 0.8f);
     p.gizmoArrowsOutside = j["gizmoArrowsOutside"].asBool(p.gizmoArrowsOutside);
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
     p.appendAtOrigin = j["appendAtOrigin"].asBool(p.appendAtOrigin);
@@ -374,6 +395,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.exportActivePartOnly = j["exportActivePartOnly"].asBool(p.exportActivePartOnly);
     p.showHiddenSelection = j["showHiddenSelection"].asBool(p.showHiddenSelection);
     p.polyAutoGroup = j["polyAutoGroup"].asBool(p.polyAutoGroup);
+    p.polyBoxFromEmpty = j["polyBoxFromEmpty"].asBool(p.polyBoxFromEmpty);
     if (j["newerMenuRows"].isBool()) p.newerMenuRows = j["newerMenuRows"].asBool() ? 1 : 0;
     // A ui.json from before 0.10.7 names neither: it was stored with the Classic look and the Classic layout,
     // and keeps them (the new-look card offers the new default once, PanelSupport.cpp).
@@ -410,6 +432,17 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.shadowSoftness = std::clamp(float(j["shadowSoftness"].asNumber(p.shadowSoftness)), 0.0f, 1.0f);
     p.shadowStrength = std::clamp(float(j["shadowStrength"].asNumber(p.shadowStrength)), 0.0f, 2.0f);
     p.viewOcclusionLitSphere = j["viewOcclusionLitSphere"].asBool(p.viewOcclusionLitSphere);
+    if (j["lightingPresets"].isArray()) {
+        p.lightingPresets.clear();
+        for (size_t i = 0; i < j["lightingPresets"].size() && i < 64; ++i) {
+            LightingPreset l;
+            std::string err;
+            if (lightingPresetFromJson(j["lightingPresets"][i], LightingPreset{}, l, err) && !l.name.empty() && !findBuiltinLightingPreset(l.name)) {
+                l.builtin = false;
+                p.lightingPresets.push_back(std::move(l));
+            }
+        }
+    }
     p.multithreading = j["multithreading"].asBool(p.multithreading);
     p.predictiveStrokes = j["predictiveStrokes"].asBool(p.predictiveStrokes);
     p.draftStrokes = j["draftStrokes"].asBool(p.draftStrokes);
@@ -418,6 +451,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.backgroundPreview = j["backgroundPreview"].asBool(p.backgroundPreview);
     p.fastUpload = j["fastUpload"].asBool(p.fastUpload);
     p.forgeDeck = j["forgeDeck"].asBool(p.forgeDeck);
+    p.preview2027 = j["preview2027"].asBool(p.preview2027);
+    p.preview2027Light = j["preview2027Light"].asBool(p.preview2027Light);
+    p.preview2027Layout = std::clamp(int(j["preview2027Layout"].asNumber(double(p.preview2027Layout))), -1, 1);
+    p.preview2027Solid = j["preview2027Solid"].asBool(p.preview2027Solid);
+    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 3);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
@@ -446,7 +484,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kLightingExport, kLightingImport, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -466,6 +504,7 @@ const SDL_DialogFileFilter kBlenderKeymapFilters[] = {{"Blender keymap", "py"}, 
 const SDL_DialogFileFilter kHdriFilters[] = {{"HDR environment", "hdr;exr"}};
 const SDL_DialogFileFilter kRadialFilters[] = {{"SculptForge radial menu", "json"}};
 const SDL_DialogFileFilter kPoseFilters[] = {{"SculptForge pose", "json"}};
+const SDL_DialogFileFilter kLightingFilters[] = {{"SculptForge lighting presets", "json"}};
 const SDL_DialogFileFilter kBenchFilters[] = {{"SculptForge Bench", "sfbench"}};
 const SDL_DialogFileFilter kScriptFilters[] = {{"SculptForge script", "sfscript;txt"}, {"Python script", "py"}, {"All files", "*"}};
 
@@ -1155,6 +1194,15 @@ void App::initActions() {
     }
 
     // --- Help ---
+    add("help.search", "Search help", "Help", "Ctrl+Shift+/",
+        [this] { // Help opens with the cursor in its Search help box (the same key and box everywhere)
+            helpSearch_.reset("help");
+            helpSearch_.requestFocus("help");
+            if (const Action* open = actions_.find("ui.palette.help"); open && open->run) open->run();
+        },
+        ICON_LC_SEARCH, nullptr, nullptr, nullptr,
+        "Type what you want in your own words (\"make it smoother\", \"lost my model\") and get the control, its key or "
+        "the guide section. Also at the top of the right-click menu.");
     add("help.controls", "Controls", "Help", "F1", [this] { showHelp_ = !showHelp_; }, ICON_LC_KEYBOARD, nullptr,
         [this] { return showHelp_; }, nullptr, "Every shortcut and mouse gesture, generated from the commands themselves.");
     add("help.guide", "User Guide", "Help", "Shift+F1", [this] { guide_.toggle(); }, ICON_LC_BOOK_OPEN_TEXT, nullptr,
@@ -1326,6 +1374,7 @@ void App::initActions() {
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
     registerStillRenderUi();   // Material > Still Render (PanelStillRender.cpp)
+    registerTurntableUi();     // File > Export > Turntable video (PanelTurntable.cpp)
     registerSculptableUiActions(); // Splats > Make sculptable (PanelSculptable.cpp)
     registerVdmActions();      // Brush > Vector Displacement (PanelVdm.cpp)
     registerKelvinletActions(); // Brush > Kelvinlet & Capture: Capture from view (PanelKelvinlet.cpp)
@@ -1343,6 +1392,7 @@ void App::initActions() {
     actions_.registerCommands(
         commands_, [this](const std::string& name) { runCommand(name); },
         [this](const std::string& name) { consolePrefill(name + " "); });
+    registerHelpSearchCommand(); // help_search (HelpSearch.cpp)
     registerPackActions();   // Install Pack, New Pack, Record Macro, the editor, one action per macro (PanelPacks.cpp)
     registerRadialActions(); // last: a radial menu's items may be any of the above (RadialMenu.cpp)
 
@@ -1960,6 +2010,14 @@ void App::exportBenchDialog(const std::string& id) {
     sf::dialogs::saveFile(onUiFileChosen, &g_requests[kBenchExport], window_, kBenchFilters, 1, nullptr);
 }
 
+void App::exportLightingDialog() { // Lighting presets > Export...: the member's own presets as a small text file
+    sf::dialogs::saveFile(onUiFileChosen, &g_requests[kLightingExport], window_, kLightingFilters, 1, nullptr);
+}
+
+void App::importLightingDialog() {
+    sf::dialogs::openFile(onUiFileChosen, &g_requests[kLightingImport], window_, kLightingFilters, 1, nullptr, false);
+}
+
 void App::importBenchDialog() {
     sf::dialogs::openFile(onUiFileChosen, &g_requests[kBenchImport], window_, kBenchFilters, 1, nullptr, false);
 }
@@ -2474,6 +2532,11 @@ void App::drawHelpConsoleUi() {
             } else if (kind == kBenchExport) {
                 if (fsPath(path).extension().empty()) path += ".sfbench";
                 status_ = exportBench(benchExport_, path, err) ? "Bench saved to " + path : err;
+            } else if (kind == kLightingExport) {
+                if (fsPath(path).extension().empty()) path += ".json";
+                runCommand("lighting_preset", {{"action", std::string("export")}, {"path", path}});
+            } else if (kind == kLightingImport) {
+                runCommand("lighting_preset", {{"action", std::string("import")}, {"path", path}});
             } else if (kind == kBenchImport) {
                 if (!importBench(path, err)) status_ = err;
             } else if (kind == kMayaFolder) {
@@ -3429,6 +3492,7 @@ void App::drawLookSection() {
     const float cardW = std::floor((ImGui::GetContentRegionAvail().x - spacing) * 0.5f), cardH = 46.0f * s;
     for (int i = 0; i < int(looks::LookId::Count); ++i) {
         const looks::LookId id = looks::LookId(i);
+        if (id == looks::LookId::Ember) continue; // the 2027 preview's look: Preferences > Experimental
         if (i % 2) ImGui::SameLine();
         looks::Palette pal;
         if (id == looks::LookId::ForgeTerminal) {

@@ -37,7 +37,7 @@ expect_value gizmo_hover == 12
 shot all-hover-scale-ball
 gizmo_hover scale_uniform
 expect_value gizmo_hover == 15
-shot all-hover-scale-tab
+shot all-hover-scale-ring
 
 # An arrow moves along its axis only, as one undo step; the gizmo goes back with it.
 snapshot
@@ -66,7 +66,7 @@ expect_value size_x == $sx0
 expect_status Gizmo Scale Y 1
 key ctrl+z
 expect_value size_y == $sy0
-gizmo_drag scale_uniform 50 -50
+gizmo_drag scale_uniform 60 60 # (the outer ring: out from the pivot grows it)
 expect_value size_y > $sy0*1.2
 key ctrl+z
 expect_value size_y == $sy0

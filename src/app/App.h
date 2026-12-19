@@ -16,6 +16,7 @@
 #include "app/GizmoAll.h"
 #include "app/OrbitSpeed.h"
 #include "app/CommandPalette.h"
+#include "app/HelpSearch.h"
 #include "app/Config.h"
 #include "app/Console.h"
 #include "app/I18n.h"
@@ -25,6 +26,7 @@
 #include "app/PhoneSheet.h"
 #include "app/FirstLoad.h"
 #include "app/ShellGeometry.h"
+#include "app/ToolFamilies.h"
 #include "app/Support.h"
 #include "app/PartThumbnails.h"
 #include "app/Thumbnails.h"
@@ -1897,6 +1899,16 @@ private:
     // still_width, still_height, still_frame, still_frames; NaN for other names.
     double stillRenderTestValue(const std::string& name);
     std::shared_ptr<struct StillRenderUi> stillRender_;
+    // File > Export > Turntable video... and `turntable_video` (PanelTurntable.cpp, core/TurntablePlan.h): the model turned once
+    // round into an MP4, a looping GIF or PNG frames, each frame drawn offline at its exact angle. Free while closed.
+    void registerTurntableUi();
+    CommandResult startTurntable(const struct TurntableOptions& options, const std::string& path);
+    bool renderTurntableFrame(int frame, std::string& err);
+    bool turntableStep(double budgetSeconds); // a few frames (0: all); true while more remain
+    bool turntableBusy() const;
+    void drawTurntableUi();
+    double turntableTestValue(const std::string& name); // turntable_running, _window, _frame, _frames, _ok, _ms_per_frame, _bytes
+    std::shared_ptr<struct TurntableUi> turntable_;
     std::string lastExportFolder_; // where the last export went: the default folder for baked maps
     // Cached UV wireframe of the active Part for the UV view: segments in 0..1 UV space.
     std::vector<glm::vec2> uvLines_;
@@ -2213,6 +2225,7 @@ private:
     void setPolyMode(bool on);
     void syncPolyMode();                                   // leaves the mode when another brush was picked
     bool polyMouseDown(float x, float y, SDL_Keymod mod);  // true if it took the click (a box drag starts)
+    bool polyBackgroundOrbit(float x, float y, bool fromPen); // a press on empty space turned into an orbit (PanelPolygon.cpp)
     void polySelectMouseUp();                              // the box, or the click's element
     // The element of the picked kind under a window point, or false off the model.
     bool polyElementAt(float x, float y, uint32_t& index, RayHit* hit = nullptr);
@@ -2221,13 +2234,16 @@ private:
     void drawPolygonContents();                            // Tool > Polygon
     bool polyMode_ = false;
     bool polyWireBefore_ = false;                          // the wireframe toggle as it was before the mode turned it on
+    bool polyOrbitPending_ = false;                        // the press was on empty space: a click deselects, a drag orbits
     int polyPressClicks_ = 1;                              // the click count at the press (a double-click selects a loop / group)
     std::map<std::string, Args> polyOpValues_;             // per op: the panel's parameter values
     struct PolyOverlay {
         const void* topo = nullptr;
         uint64_t revision = 0, visibleKey = 0;
         PolyElement element = PolyElement::Faces;
-        std::vector<uint32_t> items;  // the selected elements of the picked kind (faces: one half per polygon)
+        std::vector<uint32_t> items;  // the selected elements of the picked kind (faces: one half per polygon), then their mirror partners
+        size_t mirrorFrom = 0;        // items[mirrorFrom..] are the mirrored (not selected) ones, drawn dimmer
+        uint64_t symKey = 0;          // the symmetry (and the mesh) the partners were found for
         std::vector<uint8_t> visible; // per item: facing the camera
         uint32_t hovered = ~0u;
         size_t drawnFront = 0, drawnHidden = 0; // the selected elements drawn last frame: facing the camera / on the far side (dim)
@@ -2674,6 +2690,32 @@ private:
     void killDeck();        // the kill switch: Deck off, token changed, link closed
     std::string deckStateJson() const;
     bool showDeck_ = false;           // never saved: off at every app start
+
+    // The 2027 preview (Ui2027.cpp), Preferences > Experimental: the Ember look, the Tool Shelf and the Stroke Dock over the 3D view.
+    void setPreview2027(bool on);
+    void drawExperimental2027();   // its switches in Preferences > Experimental
+    void drawPreview2027();        // the shelf, its flyout and the dock (after the shell, before the edge lines)
+    void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
+    void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
+    void pickBrush2027(BrushType type);
+    struct Preview2027 {
+        int flyout = -1;                  // the family whose flyout is open, else -1
+        bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
+        bool closeOnRelease = false;      // the press was on the tile of the flyout that was already open
+        int hoverItem = -1;               // the flyout item under a held drag
+        std::array<BrushType, ui2027::kFamilyCount> last{}; // the brush each family last had
+        bool lastInit = false;
+        std::vector<CanvasRect> itemRects; // the open flyout's items, as last drawn (a held drag hit-tests them)
+        bool scrimDown = false;           // a press began on the scrim under an open flyout: it stays until the button is up
+        CanvasRect axisRect;              // the view-axis widget (the shelf keeps clear of it)
+        CanvasRect shelf, dock, flyoutRect; // as last drawn: the tests and the input check where they are
+        int shelfColumns = 1;
+        std::array<ImVec2, ui2027::kFamilyCount + 2> tileCenter{}; // the shelf's tiles, as last drawn (the tests press and drag from them)
+        int dockRows = 1;
+        bool dockAutoFold = false;        // the first start's bar/hint leave the shelf no room: the dock shows as its pill until the user opens it
+        float dockOpenH = 0.0f;           // the open dock's height at its last open draw (the room check)
+        float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
+    } p27_;
     bool deckApplied_ = false;        // what the link was last told
     uint64_t deckRev_ = 0;
     std::string deckLastState_;
@@ -3683,6 +3725,22 @@ private:
     void registerViewUiCommands();
     void drawLightControls();
     void drawAddedLightControls(); // Material > Light > Lights (PanelView.cpp)
+    // Lighting presets (PanelLighting.cpp): the whole lit look as one value (core/LightingPreset.h). currentLighting() is what
+    // the Eevee render options' "Use viewport lighting" reads; applyLighting() sets it all (no history, no console line).
+    LightingPreset currentLighting() const;
+    std::string applyLighting(const LightingPreset& p); // what could not be applied (a missing environment...), or ""
+    void registerLightingCommands();
+    void drawLightingPresetControls();
+    void exportLightingDialog(); // (Config.cpp: the file comes back through queueUiFile)
+    void importLightingDialog();
+    const LightingPreset* findLightingPreset(const std::string& name) const; // the member's own first, then ours
+    std::vector<std::string> lightingPresetNames() const;
+    std::optional<LightingPreset> lightingBefore_;   // the look before the last preset: Reset goes back to it
+    std::optional<LightingPreset> lightingPreview_;  // while the list is open: the look to give back if it closes unpicked
+    std::string lightingPreviewName_;
+    int lightingPreviewSeen_ = 0;                    // the last frame the open list drew (ImGui frame count)
+    char lightingNameBuf_[64] = "";
+    int lightingPopup_ = 0;                          // 1 Save as, 2 Rename, 3 Delete (the popup asks)
     void drawSaveRenderControls();
     LibraryRoots library_;
     FolderScanner libraryScanner_;
@@ -3778,6 +3836,8 @@ private:
     friend class Console;
     friend class PythonScripting;
     friend class CommandPalette;
+    friend class HelpSearch;
+    friend class BundledProvider;
     friend void config::drawHotkeysSection(App&);
     friend void config::drawNavigationSection(App&);
     friend void config::drawShortcutCell(App&, const Action&, float, const char*);
@@ -3813,6 +3873,7 @@ private:
     void drawAxisGizmo();
     std::array<AxisGizmoEnd, 6> axisGizmoLayout() const; // the gizmo's ends on screen now (AxisGizmo.h)
     glm::vec2 axisGizmoCentre() const;                  // the centre of its disc
+    CanvasRect axisGizmoRect() const;                   // the disc and the name under it (the 2027 shelf keeps clear)
     bool axisGizmoMouseDown(float x, float y);          // a click on an end: that side view (#43); on the disc: orbit
     float axisGizmoUnit() const;                        // UI scale times Draw > Camera > Gizmo size
     float axisGizmoLabelHeight() const;                 // the room under the disc for the view's name
@@ -3929,6 +3990,11 @@ private:
     UiPrefs uiPrefs_;
     Console console_;
     CommandPalette palette_;
+    // Search help (HelpSearch.cpp): the box in the QuickMenu and the Help menu. Show me opens the palette and leaves the
+    // section's name here for subpalette() to open, scroll to and flash.
+    HelpSearch helpSearch_;
+    std::string showMeSection_;
+    void registerHelpSearchCommand();
     cmd::Catalog commandCatalog_;     // rebuilt when the actions, the language or the brushes change
     std::string commandCatalogKey_;
     cmd::CommandHistory commandHistory_;
@@ -4049,6 +4115,8 @@ private:
     void applyGizmoNumbers();  // the panel's Move / Rotate / Scale fields, as a transform command
     glm::mat3 gizmoFrame() const;
     float gizmoWorldSize() const; // world length of an axis arrow (constant on screen)
+    float gizmoRadius() const;    // an arrow's length / the rings' radius on screen at UI scale 1 (105 px x Gizmo handle size)
+    void drawGizmoLook(const char* idSuffix); // Handle size, Line weight, Opacity, Fade while dragging, Reset (Draw > Camera and the Gizmo panel)
     bool gizmoProject(const glm::vec3& p, ImVec2& out) const; // false behind the camera
     bool partProject(const glm::vec3& p, ImVec2& out) const;  // a point of the active Part's mesh
     GizmoHandle gizmoHandleAt(float x, float y) const;
@@ -4067,6 +4135,7 @@ private:
         bool orientSurface = false; // axes from the surface the pivot was snapped to (else world)
         glm::mat3 frame{1.0f};      // the surface axes (turn with rotations)
         bool polyLocal = true;      // Polygon mode: the axes follow the selection's average normal (else world)
+        std::string mirrorNote;     // Polygon mode, symmetry on: "2 mirror partners not found: " leads the status after a drag
         glm::mat3 selFrame{1.0f};  // ... that frame in the scene (updateGizmoPivot), identity when not in use
         bool selFrameOn = false;
         bool useMask = true, all = false, folder = false; // folder: the active Part's folder moves together (#96)
@@ -4077,6 +4146,7 @@ private:
         uint64_t centreKey = ~uint64_t(0), maskKey = 0;
         uint32_t poseSession = 0;   // Part::id of the Pose Mesh while Pose all Parts edits it (0: none): the Gizmo stays where it was put
         GizmoHandle hover = GizmoHandle::None;
+        float alphaNow = 1.0f;      // the opacity the handles were drawn with last frame (Opacity x the drag fade; UI tests)
         int edgeOnHint = -1;        // All: the axis whose faded ring the pointer rests on (its status hint is shown once)
         // The drag in progress.
         GizmoHandle handle = GizmoHandle::None;
@@ -4976,9 +5046,17 @@ private:
     bool timelineDrawn_ = false;      // drawTimelineUi has run (before it, framing assumes the strip at its default)
     void registerTimelineUiActions(); // view.timeline, timeline.timelapse, help.benchmark
     void startTimelapse(const std::string& path, int width, int height, float seconds, int fps);
+    void drawFfmpegNeeded(); // "The timelapse needs ffmpeg": the steps, Copy command, Pick ffmpeg, Check again (PanelTimeline.cpp)
+    // The same dialog for the turntable (`what`: "turntable GIF" ...): `then` runs once ffmpeg is found; Save PNG frames
+    // instead and (where the system encodes MP4) Make an MP4 instead are the ways on without it.
+    void openFfmpegNeeded(const std::string& what, std::function<void()> then, std::function<void()> framesInstead,
+                          std::function<void()> mp4Instead);
+    bool turntableFfmpegDialog() const; // the dialog is the turntable's (drawn by drawTurntableUi)
+    bool turntableFfmpegMp4Offered() const; // ... with Make an MP4 instead (a GIF where the system makes MP4s)
     Camera timelapseCamera(Timeline* t, float aspect); // the turntable's camera, fitted to the history's bounds, not the live view
     bool timelapseStep(double budgetSeconds); // renders frames for up to the budget; false when finished
     bool timelapseBusy() const; // a timelapse is rendering (a few frames each app frame)
+    bool timelapseFfmpegDialogOpen() const; // "The timelapse needs ffmpeg" was drawn on the last frame (UI tests)
     int runTimelapseCli();                    // sculptforge FILE --timelapse out.mp4
     bool renderTimelapseFrame(const Camera& cam, int width, int height, std::vector<uint8_t>& rgba, std::string& err);
     void startProofMode();                    // Help > Benchmark, sculptforge --benchmark
