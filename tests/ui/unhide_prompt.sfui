@@ -27,6 +27,7 @@ key ctrl+z
 expect_value hidden > 0
 
 # Quad Remesh and Voxel Remesh don't ask (#244): the hidden faces carry across, so what was hidden stays hidden.
+click "Remesh##tool.remesh"
 click "QRemesh/Quad Remesh"
 expect_not "Hidden/Unhide and continue"
 wait_idle 300
@@ -46,6 +47,7 @@ expect_value triangles == 5120
 run open path=$SCRIPT_DIR/../data/check_mesh_cube.obj keep_winding=true
 run hide_rect x0=0 y0=-1 x1=1 y1=1 inside=true touching=false
 expect_value hidden > 0
+click "Geometry##tool.geometry"
 expect_text 16 points will merge
 click "Merge##weld_points"
 expect "Hidden/Unhide and continue"

@@ -70,7 +70,7 @@ eight landmarks (the corners of both eyes, the nose tip, the mouth corners, the 
 - the nasolabial loop: from each side of the nose down the fold past the mouth corner and under the lower lip;
 - all of them mirrored across the face, and Quad Remesh's symmetry on, so both halves get the same edge flow.
 
-The guides stay on the result Part, so you can **Quad Remesh** it again at another density (Geometry > Quad Remesh)
+The guides stay on the result Part, so you can **Quad Remesh** it again at another density (Tool > Remesh > Quad Remesh)
 and the loops come back. Small loops are left out at low budgets, where they couldn't come out as clean rings.
 
 If no face is found (the status bar says why), the result is remeshed without face loops. Turn the view to face

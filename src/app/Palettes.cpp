@@ -1232,9 +1232,9 @@ void App::drawPalette_Tool() {
     }
     if (subpalette("tool.remesh", "Remesh")) {
         tray::Section section;
-        // QRemesh (quad retopology) first: the same controls and settings as in Tool > Geometry.
+        // QRemesh (quad retopology) first: its one home (Tool > Geometry has a link here).
         ImGui::PushID("remesh_qremesh");
-        Demo::pushScope("Remesh QRemesh");
+        Demo::pushScope("QRemesh");
         drawQRemeshContents();
         Demo::popScope();
         ImGui::PopID();

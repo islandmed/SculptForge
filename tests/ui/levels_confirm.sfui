@@ -28,11 +28,13 @@ expect "Levels/Freeze Levels and Proceed"
 expect_text "With Proceed, Voxel Remesh works on the level shown"
 key escape
 expect_value sdiv_levels == 3
+click "Remesh##tool.remesh"
 click "QRemesh/Quad Remesh"
 expect "Levels/Freeze Levels and Proceed"
 expect_text "With Proceed, Quad Remesh works on the level shown"
 key escape
 expect_value sdiv_levels == 3
+click "Geometry##tool.geometry"
 
 # Proceed: Decimate runs as before; undo brings the levels back.
 click "Geometry/Decimate"
