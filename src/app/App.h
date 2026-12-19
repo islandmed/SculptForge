@@ -117,6 +117,7 @@
 #include <mutex>
 #include <map>
 #include <optional>
+#include <deque>
 #include <set>
 #include <thread>
 #include <string>
@@ -681,6 +682,24 @@ private:
         glm::vec3 color{1.0f};
     } swatchMemo_;
     glm::vec3 grabLast_{0.0f};
+    glm::vec2 tendrilCursor_{0.0f}; // Tendril: the pointer at the last motion (endStroke pulls the tip the rest of the way there)
+    bool tendrilPulling_ = false;
+    // Tendril's path (tendrilTo, tendrilMarch): each motion's target and brush, walked in fixed steps; the tip (grabLast_) may
+    // lag the path's end (tendrilEnd_) by a frame or two of steps, never the mesh after the stroke (endStroke drains it).
+    struct TendrilLeg {
+        glm::vec3 target{0.0f};
+        DabParams p;
+        Symmetry sym;
+        bool flush = false;
+        int steps = -1; // (left; -1 until the tip gets to this leg)
+    };
+    std::deque<TendrilLeg> tendrilPath_;
+    glm::vec3 tendrilEnd_{0.0f};
+    double tendrilFrameMs_ = 0.0; // this frame's time in tendrilMarch, against kTendrilFrameBudgetMs
+    bool tendrilMoved_ = false;   // a motion came this frame (else the pointer rests: kTendrilStillBudgetMs)
+    static constexpr double kTendrilFrameBudgetMs = 10.0, kTendrilStillBudgetMs = 20.0;
+    void tendrilMarch(bool drain);
+    void pumpTendril(); // each frame, both frame loops
     // A grab (Move, Tendril, KelvinGrab) follows the pen's motion on screen, not where the pen points: when the view
     // turns under a still pen (a SpaceMouse with Hold during strokes off), the grabbed point stays where it is in the
     // world and the pen carries on from it (fenix, Discord 11-06: the model flew off as the cap turned).
@@ -1332,7 +1351,7 @@ private:
     size_t visibleGroups_ = 0;
     std::array<uint64_t, 6> visibleGroupsKey_{};
     // Stroke types, alphas and the extra brushes (PanelBrushes.cpp).
-    void tendrilTo(float x, float y);
+    void tendrilTo(float x, float y, bool flush = false);
     void dragRectTo(float x, float y, bool commit = false); // commit: the release's final stamp (the footprint)
     glm::vec3 screenUpVector(float angle) const; // camera up rotated by `angle` around the view axis
     static void SDLCALL onAlphaChosen(void* userdata, const char* const* files, int filter);

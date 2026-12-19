@@ -404,6 +404,9 @@ public:
     // Set by endStroke when a Dynamic stroke outgrew the Part's Selection Sets and they were cleared (else empty).
     std::string droppedSetsNote;
     bool strokeActive() const { return active_; }
+    // Tendril on a fixed mesh: one last refine where the pull stopped, before the stroke ends (its dabs since the last
+    // pass can squash the tip's triangles over each other: #204's follow-up). No-op for any other stroke.
+    void finishTendril(Mesh& mesh, BVH& bvh);
     // Whole-mesh operations (core/Deform.h) inside a stroke: moves `verts` (each once, increasing) by `d` as given
     // (the caller weighed in the mask), recorded for undo and written to the stroke's layer; then their normals
     // and the BVH.
@@ -775,7 +778,10 @@ private:
     float strokeDiagonal_ = 0.0f;
     float tendrilEdge_ = 0.0f;   // the edge length a Tendril pull keeps its stretched triangles to (0: not taken yet this stroke)
     float tendrilTravel_ = 0.0f; // how far the pull moved since the last refine pass (refineTendril), in world units
-    void refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym);
+    DabParams tendrilLast_{};    // the stroke's last Tendril dab (finishTendril refines where it stopped)
+    Symmetry tendrilSym_{};
+    bool tendrilPending_ = false;
+    void refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym, bool atEnd = false);
     // The last remesh (repairDab remeshes it again when the brush squashed a triangle).
     bool lastRemesh_ = false;
     bool topologyHeld_ = false;

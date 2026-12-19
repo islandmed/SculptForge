@@ -1,0 +1,26 @@
+# Tendril (#204): a fast pull that stops dead with the pen held still. A frame takes at most a few ms of the pull's steps
+# (the rest waits for the next frames), and the frames go on while the pen rests: the tip reaches the pointer while it is
+# held, not only at the release (artist-qa 12-19: it stayed at half length until the lift).
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar and shelves
+interactive_strokes on
+run new_sphere subdivisions=7
+key f
+wait_idle 60
+click "Tendril##brush.tendril"
+brush_size 190
+expect_value dynamic == 0
+env SF_TENDRIL_FRAME_MS 0                       # one step a frame: the pull can't be done by the motions alone
+pen_press 0.66 0.22 0.8
+pen_sample 0.66 0.3480 1.0
+pen_sample 0.66 0.4760 1.0
+pen_sample 0.66 0.6040 1.0
+pen_sample 0.66 0.7320 1.0
+pen_sample 0.66 0.8600 1.0
+pen_sample 0.66 0.86 1.0
+expect_value tendril_queued > 0
+# Held still, no more motions: the frames walk the rest of the path before the release.
+wait_value tendril_queued == 0 20
+pen_lift
+pen_out
+wait_idle 30
+expect_value tendril_queued == 0

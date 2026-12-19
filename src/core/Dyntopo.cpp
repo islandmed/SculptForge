@@ -1721,6 +1721,8 @@ bool DynamicTopology::collapseKeepsTopology(uint32_t keep, uint32_t drop) const 
 
 // Tendril's refine (refineCollapse): a collapse or relax move leaves each triangle within 60 degrees of its fan's summed normal.
 constexpr float kFanFacing = 0.5f;
+constexpr float kUnfoldFacing = 0.25f; // (unfoldCollapse: its merged vertex's triangles face their fan within 75 degrees)
+constexpr int kUnfoldRounds = 16; // (unfoldPass: rounds at most; it stops as soon as one changes nothing)
 
 bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3& p) const {
     // (The tests are independent: the cheapest that fails most comes first. A pass tries far more collapses than it makes, and
@@ -2137,6 +2139,93 @@ void DynamicTopology::flipPass() {
 
 // Moves each changed vertex inside the brush halfway to the centre of its neighbours, along the surface
 // (free vertices only), which evens out the triangles the splits and collapses made.
+
+// Tendril's refine: would moving `v` to `to` crease an edge of its fan (between two of its triangles, or a triangle of it
+// and the one across its outer edge) past kCrease, sharper than it was? (A fold the fan check misses: two triangles each
+// tilted well within the fan's way, against each other.)
+constexpr float kCrease = 0.0f; // (cos of the sharpest bend allowed: 90 degrees)
+static bool creases(const Mesh& m, uint32_t v, const glm::vec3& to) {
+    const auto tris = m.vertexTriangles(v);
+    const size_t k = tris.size();
+    if (k > 24) return false; // (a hub: left alone, as unfold leaves it)
+    auto unit = [](const glm::vec3& n) {
+        const float l = glm::length(n);
+        return l > 0.0f ? n / l : n;
+    };
+    // (Raw normals first: an edge can only bend past kCrease (90 degrees) where its two normals point apart, which is
+    // rare, so the unit normals are taken only there.)
+    glm::vec3 nNew[24], nOld[24];
+    for (size_t i = 0; i < k; ++i) {
+        const glm::uvec3 f = m.triangles[tris[i]];
+        glm::vec3 q[3], o[3];
+        for (int c = 0; c < 3; ++c) o[c] = m.positions[f[c]], q[c] = f[c] == v ? to : o[c];
+        nNew[i] = glm::cross(q[1] - q[0], q[2] - q[0]);
+        nOld[i] = glm::cross(o[1] - o[0], o[2] - o[0]);
+    }
+    static_assert(kCrease <= 0.0f, "the raw-normal test below holds for a crease limit of 90 degrees or sharper");
+    auto bends = [&](const glm::vec3& n1, const glm::vec3& o1, const glm::vec3& n2New, const glm::vec3& n2Old) {
+        if (!(glm::dot(n1, n2New) < 0.0f)) return false;
+        const float now = glm::dot(unit(n1), unit(n2New));
+        return now < kCrease && now < glm::dot(unit(o1), unit(n2Old)) - 1e-4f;
+    };
+    for (size_t i = 0; i < k; ++i) {
+        const glm::uvec3 f = m.triangles[tris[i]];
+        // (inner edges, from v: the fan triangle sharing the edge's other end)
+        for (size_t j = i + 1; j < k; ++j) {
+            if (!(glm::dot(nNew[i], nNew[j]) < 0.0f)) continue;
+            const glm::uvec3 g = m.triangles[tris[j]];
+            int shared = 0;
+            for (int c = 0; c < 3; ++c) shared += (f[c] == g.x || f[c] == g.y || f[c] == g.z);
+            if (shared == 2 && bends(nNew[i], nOld[i], nNew[j], nOld[j])) return true;
+        }
+        // (the outer edge, across from v: the triangle beyond it does not move)
+        int e = 0;
+        while (e < 3 && f[e] != v) ++e;
+        const uint32_t a = f[(e + 1) % 3], b = f[(e + 2) % 3];
+        for (uint32_t t2 : m.vertexTriangles(a)) {
+            if (t2 == tris[i]) continue;
+            const glm::uvec3 g = m.triangles[t2];
+            if ((g.x != b && g.y != b && g.z != b) || g.x == v || g.y == v || g.z == v) continue;
+            const glm::vec3 n2 = glm::cross(m.positions[g.y] - m.positions[g.x], m.positions[g.z] - m.positions[g.x]);
+            if (bends(nNew[i], nOld[i], n2, n2)) return true;
+        }
+    }
+    return false;
+}
+
+// Tendril's refine: the folds (two neighbouring triangles more than 120 degrees apart) on the edges of `tris`, with the
+// vertices `moved` at `to` and the triangles `gone` left out (a collapse's two).
+static int foldsWith(const Mesh& m, const std::vector<uint32_t>& tris, const uint32_t* moved, int nMoved, const glm::vec3& to,
+                     const uint32_t* gone, int nGone) {
+    auto isMoved = [&](uint32_t w) { for (int i = 0; i < nMoved; ++i) if (moved[i] == w) return true; return false; };
+    auto isGone = [&](uint32_t t) { for (int i = 0; i < nGone; ++i) if (gone[i] == t) return true; return false; };
+    auto normalOf = [&](uint32_t t) {
+        const glm::uvec3 f = m.triangles[t];
+        glm::vec3 q[3];
+        for (int c = 0; c < 3; ++c) q[c] = isMoved(f[c]) ? to : m.positions[f[c]];
+        const glm::vec3 a = glm::cross(q[1] - q[0], q[2] - q[0]);
+        const float l = glm::length(a);
+        return l > 0.0f ? a / l : a;
+    };
+    int n = 0;
+    for (uint32_t t : tris) {
+        const glm::uvec3 f = m.triangles[t];
+        const glm::vec3 n1 = normalOf(t);
+        for (int e = 0; e < 3; ++e) {
+            const uint32_t a = f[e], b = f[(e + 1) % 3];
+            for (uint32_t t2 : m.vertexTriangles(a)) {
+                if (t2 == t || isGone(t2)) continue;
+                const glm::uvec3 g = m.triangles[t2];
+                if (g.x != b && g.y != b && g.z != b) continue;
+                // (an edge between two of `tris` is met from both: count it once)
+                if (t2 < t && std::find(tris.begin(), tris.end(), t2) != tris.end()) continue;
+                if (glm::dot(n1, normalOf(t2)) < -0.5f) ++n;
+            }
+        }
+    }
+    return n;
+}
+
 void DynamicTopology::relaxPass() {
     Mesh& m = *mesh_;
     std::vector<std::pair<uint32_t, glm::vec3>> moves;
@@ -2208,12 +2297,207 @@ void DynamicTopology::relaxPass() {
             }
         }
         if (!ok) continue;
+        if (refineOnly && refineCollapse > 0.0f && creases(m, v, to)) continue;
         const size_t foldsBefore = trace() ? foldsAround({v}) : 0;
         saveVertexUvs(v);
         recordVertex(v);
         m.positions[v] = to;
         if (trace() && foldsAround({v}) > foldsBefore) std::printf("[dyn] relax %u made a fold\n", v);
         if (!m.base.empty()) m.base[v] += d;
+    }
+}
+
+// Tendril's refine (#204 follow-up): a pull that stops squashes the tip's small triangles over each other, and a fold is
+// out of relax's reach (it never turns a triangle over). A vertex whose fan has a triangle facing against the fan as a
+// whole goes to the middle of its ring, when that turns every triangle around it to face the fan; up to three rounds.
+// unfoldPass, when moving `v` cannot clear its fold (returns the merged vertex, or kNone): collapse an edge from `v` of a triangle that faces away from `fan` (its fan's
+// summed normal), shortest first, to the edge's middle, when every triangle the merged vertex is left with faces that fan (within
+// kFanFacing), none squashed to nothing and no edge made long. (canCollapse would refuse: it never turns a triangle over, and here
+// turning the folded one back is the point.)
+uint32_t DynamicTopology::unfoldCollapse(uint32_t v, const glm::vec3& fan) {
+    Mesh& m = *mesh_;
+    const auto& pos = m.positions;
+    const float minArea = 1e-4f * target_ * target_;
+    const float fanLen = glm::length(fan);
+    std::pair<float, uint32_t> cand[16];
+    int nc = 0;
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& tri = m.triangles[t];
+        if (glm::dot(fan, glm::cross(pos[tri.y] - pos[tri.x], pos[tri.z] - pos[tri.x])) > 0.0f) continue;
+        for (int c = 0; c < 3 && nc < 16; ++c)
+            if (tri[c] != v) cand[nc++] = {len2(v, tri[c]), tri[c]};
+    }
+    if (nc == 0) // (a fold of two tilted triangles, none facing away: v's shortest edges)
+        for (uint32_t u : m.neighbors(v))
+            if (nc < 16) cand[nc++] = {len2(v, u), u};
+    std::sort(cand, cand + nc);
+    uint32_t tris[4], other[2];
+    float best = 0.0f; // (no fold left is checked below, so facing the fan at all will do)
+    uint32_t bestU = kNone;
+    glm::vec3 bestP(0.0f);
+    for (int i = 0; i < nc; ++i) {
+        const uint32_t u = cand[i].second;
+        if (i > 0 && u == cand[i - 1].second) continue;
+        if (deadV_[u] || locked(u) || featureEdges(u, other) != 0) continue;
+        if (edgeTriangles(v, u, tris) != 2 || !collapseKeepsTopology(v, u)) continue;
+        glm::vec3 centroid(0.0f); // (the merged vertex's ring: both ends' less each other)
+        size_t nr = 0;
+        for (const std::vector<uint32_t>* r : {&ringA_, &ringB_})
+            for (uint32_t w : *r)
+                if (w != v && w != u) centroid += pos[w], ++nr;
+        centroid /= float(std::max<size_t>(nr, 1));
+        for (const glm::vec3& p : {(pos[v] + pos[u]) * 0.5f, pos[u], pos[v], centroid}) {
+            float worst = 1.0f;
+            for (uint32_t end : {v, u}) {
+                for (uint32_t t : m.vertexTriangles(end)) {
+                    if (t == tris[0] || t == tris[1]) continue;
+                    const glm::uvec3& tri = m.triangles[t];
+                    glm::vec3 q[3];
+                    for (int c = 0; c < 3; ++c) q[c] = tri[c] == v || tri[c] == u ? p : pos[tri[c]];
+                    const glm::vec3 nNew = glm::cross(q[1] - q[0], q[2] - q[0]);
+                    const float lNew = glm::length(nNew);
+                    worst = lNew < minArea ? -1.0f : std::min(worst, glm::dot(fan, nNew) / (fanLen * lNew));
+                    for (int c = 0; c < 3; ++c)
+                        if (tri[c] != v && tri[c] != u) {
+                            const glm::vec3 d = pos[tri[c]] - p;
+                            if (glm::dot(d, d) >= splitLen2_) worst = -1.0f;
+                        }
+                    if (worst <= best) break;
+                }
+                if (worst <= best) break;
+            }
+            if (worst > best) { // (and it leaves no fold around the merged vertex)
+                std::vector<uint32_t> around;
+                for (uint32_t end : {v, u})
+                    for (uint32_t t : m.vertexTriangles(end))
+                        if (t != tris[0] && t != tris[1]) around.push_back(t);
+                const uint32_t both[2] = {v, u};
+                if (foldsWith(m, around, both, 2, p, tris, 2) > 0) worst = -1.0f;
+            }
+            if (worst > best) best = worst, bestU = u, bestP = p;
+        }
+    }
+    if (bestU == kNone) return kNone;
+    collapse(std::min(v, bestU), std::max(v, bestU), bestP);
+    return std::min(v, bestU);
+}
+
+void DynamicTopology::unfoldPass() {
+    Mesh& m = *mesh_;
+    std::vector<uint32_t>& r = ringC_;
+    std::vector<uint32_t> verts, next;
+    // (each vertex once per round: a stamp per vertex, not a sort)
+    uint32_t epoch = 1;
+    auto add = [&](std::vector<uint32_t>& to, uint32_t v) {
+        if (v >= unfoldSeen_.size()) unfoldSeen_.resize(std::max<size_t>(m.vertexCount(), v + 1), 0);
+        if (unfoldSeen_[v] != epoch) unfoldSeen_[v] = epoch, to.push_back(v);
+    };
+    std::fill(unfoldSeen_.begin(), unfoldSeen_.end(), 0u);
+    for (uint32_t t : regionTris_) {
+        if (t >= m.triangles.size()) continue;
+        for (int c = 0; c < 3; ++c) add(verts, m.triangles[t][c]);
+    }
+    for (uint32_t v : regionVerts_) add(verts, v); // (and under the brush's mirror images: gatherRegion)
+    std::sort(verts.begin(), verts.end()); // (round 0 in index order, as before)
+    const float minArea = 1e-4f * target_ * target_;
+    // The fan's summed normal; whether one of its triangles faces against it (`facing`), or two of them that share an edge
+    // are folded over each other (`inner`: cheap, and every fold of the region has an end whose fan holds it). One walk of the fan.
+    auto foldedFan = [&](uint32_t v, glm::vec3& fan, bool& inner) {
+        glm::vec3 n[24];
+        const auto tris = m.vertexTriangles(v);
+        const size_t k = tris.size();
+        fan = glm::vec3(0.0f);
+        inner = false;
+        size_t i = 0;
+        for (uint32_t t : tris) {
+            const glm::uvec3& tri = m.triangles[t];
+            const glm::vec3 nt = glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+            fan += nt;
+            if (i < 24) n[i] = nt;
+            ++i;
+        }
+        if (k > 24) { // (a hub: walk it again, facing only)
+            for (uint32_t t : tris) {
+                const glm::uvec3& tri = m.triangles[t];
+                if (glm::dot(fan, glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x])) <= 0.0f) return true;
+            }
+            return false;
+        }
+        for (size_t a = 0; a < k; ++a)
+            if (glm::dot(fan, n[a]) <= 0.0f) return true;
+        for (size_t a = 0; a < k && !inner; ++a) {
+            const glm::uvec3& ta = m.triangles[tris[a]];
+            for (size_t b = a + 1; b < k && !inner; ++b) {
+                const float d = glm::dot(n[a], n[b]);
+                if (!(d < 0.0f) || d >= -0.5f * glm::length(n[a]) * glm::length(n[b])) continue;
+                const glm::uvec3& tb = m.triangles[tris[b]];
+                int shared = 0;
+                for (int c = 0; c < 3; ++c) shared += (ta[c] == tb.x || ta[c] == tb.y || ta[c] == tb.z);
+                inner = shared == 2;
+            }
+        }
+        return false;
+    };
+    // (Round 0 looks at the whole region; each later round only at what the one before changed and the rings around it.)
+    for (int round = 0; round < kUnfoldRounds && !verts.empty(); ++round) {
+        next.clear();
+        ++epoch;
+        for (uint32_t v : verts) {
+            if (v >= m.vertexCount() || deadV_[v]) continue;
+            glm::vec3 fan;
+            bool innerFold;
+            const bool facing = foldedFan(v, fan, innerFold);
+            if ((!facing && !innerFold) || locked(v)) continue;
+            fanTris_.assign(m.vertexTriangles(v).begin(), m.vertexTriangles(v).end());
+            const int foldsBefore = foldsWith(m, fanTris_, &v, 1, m.positions[v], nullptr, 0);
+            if (!facing && foldsBefore == 0) continue;
+            const float fanLen = glm::length(fan);
+            if (!(fanLen > 0.0f)) continue;
+            uint32_t other[2];
+            if (featureEdges(v, other) != 0) continue;
+            ring(v, r);
+            if (r.size() < 3) continue;
+            glm::vec3 to(0.0f);
+            for (uint32_t u : r) to += m.positions[u];
+            to /= float(r.size());
+            // (Taken when fewer of its triangles face away afterwards and none that faced the fan turns: a fold of two tiny
+            // triangles can need both its corners moved, one round after the other.)
+            bool ok = true;
+            int awayBefore = 0, awayAfter = 0;
+            for (uint32_t t : m.vertexTriangles(v)) {
+                const glm::uvec3& tri = m.triangles[t];
+                glm::vec3 o[3], q[3];
+                for (int c = 0; c < 3; ++c) o[c] = m.positions[tri[c]], q[c] = tri[c] == v ? to : o[c];
+                const glm::vec3 nOld = glm::cross(o[1] - o[0], o[2] - o[0]), nNew = glm::cross(q[1] - q[0], q[2] - q[0]);
+                const float lNew = glm::length(nNew);
+                const bool wasAway = glm::dot(fan, nOld) <= 0.0f, faces = glm::dot(fan, nNew) > kFanFacing * fanLen * lNew;
+                awayBefore += wasAway;
+                awayAfter += !faces;
+                if (lNew < minArea || (!wasAway && !faces)) { ok = false; break; }
+            }
+            bool better = awayAfter < awayBefore;
+            if (ok) {
+                const int foldsAfter = foldsWith(m, fanTris_, &v, 1, to, nullptr, 0);
+                better = (better || awayAfter == awayBefore) && foldsAfter < foldsBefore ? true : better && foldsAfter <= foldsBefore;
+                if (better && foldsAfter == foldsBefore && creases(m, v, to)) better = false;
+            }
+            if (ok && better) {
+                saveVertexUvs(v);
+                recordVertex(v);
+                markVertex(v);
+                if (!m.base.empty()) m.base[v] += to - m.positions[v];
+                m.positions[v] = to;
+            } else { // (no place for it clears the fold: merge it with a corner of a turned triangle)
+                const uint32_t keep = unfoldCollapse(v, fan);
+                if (keep == kNone) continue;
+                v = keep;
+                ring(v, r);
+            }
+            add(next, v);
+            for (uint32_t u : r) add(next, u);
+        }
+        std::sort(next.begin(), next.end());
+        verts.swap(next);
     }
 }
 
@@ -2377,6 +2661,7 @@ bool DynamicTopology::remesh(Mesh& mesh, BVH& bvh, const glm::vec3& center, floa
     phase(stats.flipMs);
     relaxPass();
     if (refineOnly && refineCollapse > 0.0f) relaxPass(); // (Tendril's refine: a second round, for an even trail)
+    if (refineOnly && refineCollapse > 0.0f ) unfoldPass();
     transferUvs();
     const bool changed = !changedV_.empty() || !changedT_.empty();
     compact();

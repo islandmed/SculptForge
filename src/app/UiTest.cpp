@@ -1669,6 +1669,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "steady_stroke") return app_.steadyOn() ? 1.0 : 0.0;
     if (name == "steady_lag") return double(glm::distance(app_.lazyMouse_.point, app_.steadyCursor_)); // px
     if (name == "steady_catch_up") return app_.steadyCatchUp_ ? 1.0 : 0.0;
+    if (name == "tendril_queued") return double(app_.tendrilPath_.size()); // Tendril's motions the tip hasn't walked yet (tendrilMarch)
     if (name == "world_size") return app_.worldSize_ ? 1.0 : 0.0;
     if (name == "world_radius_mm") return double(app_.worldRadius_ * kMmPerUnit);
     if (name == "draw_size_exact") return double(app_.radiusPx_);

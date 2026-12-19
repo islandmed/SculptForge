@@ -798,6 +798,7 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     strokeDiagonal_ = 0.0f;
     tendrilEdge_ = 0.0f;
     tendrilTravel_ = 0.0f;
+    tendrilPending_ = false;
     lastRemesh_ = false;
     topologyHeld_ = false;
     microMesh_ = nullptr;
@@ -1640,6 +1641,10 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     if (type != BrushType::Move) repairDab(mesh, bvh);
     if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
         tendrilTravel_ += glm::length(p.strokeDelta);
+        tendrilLast_ = p;
+        tendrilLast_.alpha = nullptr;
+        tendrilSym_ = sym;
+        tendrilPending_ = true;
         if (p.tendrilRefine) refineTendril(mesh, bvh, p, sym);
     }
 }
@@ -1650,19 +1655,27 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
 // done here, only where it is needed: once an edge under the tip is stretched past kTendrilStretch times the stroke's edge length, the
 // region around the tip is refined (the remesher's refine-only mode: stretched edges split, valences evened, edges the pull squashed
 // collapsed, nothing else moves or coarsens). A short pull stretches nothing that far and is left exactly as before.
-void Sculptor::refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
+void Sculptor::finishTendril(Mesh& mesh, BVH& bvh) {
+    if (!tendrilPending_) return;
+    tendrilPending_ = false;
+    refineTendril(mesh, bvh, tendrilLast_, tendrilSym_, true);
+}
+
+void Sculptor::refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym, bool atEnd) {
     if (!active_ || mesh.triangleCount() > kTendrilRefineMaxTriangles || !dyntopoBlocker(mesh).empty()) return;
-    if (tendrilTravel_ < kTendrilRefineEvery * p.radius) return;
+    if (!atEnd && tendrilTravel_ < kTendrilRefineEvery * p.radius) return;
     if (tendrilEdge_ <= 0.0f) tendrilEdge_ = refreshEdgeLength(mesh, bvh, p.center, p.radius);
     const float target = std::max(kTendrilEdgeScale * tendrilEdge_, kTendrilBrushEdge * p.radius);
     const float stretch = kTendrilStretch * target, limit2 = stretch * stretch;
+    const float squash = kTendrilSquash * tendrilEdge_, squash2 = atEnd ? squash * squash : 0.0f;
     bool stretched = false;
     for (size_t i = 0; i < dabVerts_.size() && !stretched; ++i) {
         const uint32_t v = dabVerts_[i];
         if (v >= mesh.vertexCount()) continue;
         for (uint32_t n : mesh.polygonNeighbors(v)) {
             const glm::vec3 e = mesh.positions[n] - mesh.positions[v];
-            if (glm::dot(e, e) > limit2) { stretched = true; break; }
+            const float l2 = glm::dot(e, e);
+            if (l2 > limit2 || l2 < squash2) { stretched = true; break; }
         }
     }
     if (!stretched) return;

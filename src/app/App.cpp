@@ -837,6 +837,7 @@ int App::runUiTest(int w, int h, int fps) {
         updateFly(dt);
         if (osModsEachFrame_) syncModifiersFromOs();
         touchTick(); // a finger's press that waited for a second finger long enough goes through
+        pumpTendril(); // (as run(): Tendril's tip goes on toward the pointer between motions)
         if (interactiveStrokes_) { // (`interactive_strokes on`: what run() does each frame for a stroke's queued dabs)
             flushGrab();
             if (drainNextFrame_) {
@@ -1644,6 +1645,7 @@ int App::run() {
                 continuousDabAt_ = nowS;
             }
         }
+        pumpTendril(); // Tendril: the tip goes on toward the pointer, a frame's budget at a time (tendrilTo)
         // A stroke whose solver can't keep up: no overlap. The GPU drawing the last frame slows the solver (they share
         // the memory on Apple silicon: Lucy 28M stroke frame p99 31 -> 37 ms); light strokes keep overlapping.
         if (solverBound_ && (drag_ == Drag::Stroke || solverBusy())) waitLastFrame();
@@ -3692,7 +3694,10 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
     }
     lazyMouse_.reset(glm::vec2(x, y));
     if ((strokeBrush_ == BrushType::Tendril || strokeBrush_ == BrushType::KelvinSnake) && !recipe && strokeSculpt_) {
-        grabLast_ = hit.position; // the pulled tip (see tendrilTo)
+        grabLast_ = tendrilEnd_ = hit.position; // the pulled tip (see tendrilTo)
+        tendrilPath_.clear();
+        tendrilCursor_ = glm::vec2(x, y);
+        tendrilPulling_ = true;
         beginAlongNormal(hit, radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight()));
         return;
     }
@@ -4138,6 +4143,10 @@ void App::endStroke() {
     }
     doc_.sculptor.flushDetailClone(doc_.mesh, doc_.bvh, symmetry_); // a Detail Clone click
     kelvinFinish(); // the rest of a Kelvinlet move (PanelKelvinlet.cpp)
+    if (tendrilPulling_ && doc_.sculptor.strokeActive()) tendrilTo(tendrilCursor_.x, tendrilCursor_.y, true); // (the last part step)
+    tendrilPulling_ = false;
+    tendrilPath_.clear(); // (drained by the flush above; a stroke that ended otherwise keeps none for the next)
+    if (doc_.sculptor.strokeActive()) doc_.sculptor.finishTendril(doc_.mesh, doc_.bvh); // (Tendril: one refine where the pull stopped)
     // (a command can end a Ctrl+click before its release: finishStrokeNow clears the mask click too)
     finishStrokeNow(); // AsyncStroke.cpp
 }

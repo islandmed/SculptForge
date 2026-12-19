@@ -277,6 +277,8 @@ private:
     bool flipGain(uint32_t a, uint32_t b, uint32_t& c, uint32_t& d) const;
     void flip(uint32_t a, uint32_t b, uint32_t c, uint32_t d);
     void relaxPass();
+    void unfoldPass();
+    uint32_t unfoldCollapse(uint32_t v, const glm::vec3& fan);
     void pushEdgesAround(uint32_t v, bool longer);
     void limitRegion();
     void gatherRegion();
@@ -346,7 +348,8 @@ private:
     std::vector<uint32_t> hitStamp_; // transferUvs: a moved vertex's closest point, found once per dab
     std::vector<VertexHit> hits_;
     std::vector<uint32_t> freeV_, freeT_;
-    std::vector<uint32_t> changedV_, changedT_, regionTris_, slivers_;
+    std::vector<uint32_t> changedV_, changedT_, regionTris_, slivers_, fanTris_;
+    std::vector<uint32_t> unfoldSeen_; // unfoldPass: the round a vertex was last listed in
     std::vector<uint32_t> mirrorTris_; // the triangles under the brush's mirror images (queryRegion)
     std::vector<uint8_t> changedVFlag_;
     std::vector<Edge> heap_;

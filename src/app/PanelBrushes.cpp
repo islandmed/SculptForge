@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace sf {
 
@@ -172,7 +173,11 @@ void App::drawAlphaPool() {
 
 // Tendril: pull the region under the click along with the cursor, like Move,
 // but re-centred on the pulled tip every step so it can be dragged out into horns.
-void App::tendrilTo(float x, float y) {
+void App::tendrilTo(float x, float y, bool flush) {
+    tendrilCursor_ = glm::vec2(x, y);
+    const bool queued = strokeBrush_ == BrushType::Tendril;
+    // (Tendril: the path's end, not the tip: the tip may still be on its way there, tendrilMarch.)
+    const glm::vec3 from = queued ? tendrilEnd_ : grabLast_;
     const float h = canvasHeight();
     glm::vec3 origin, dir;
     partRay(x, y, origin, dir);
@@ -180,12 +185,12 @@ void App::tendrilTo(float x, float y) {
     const float denom = glm::dot(dir, n);
     if (std::abs(denom) < 1e-6f) return;
     // Along the normal (App::beginAlongNormal): the tip slides out along the normal at the press.
-    const glm::vec3 target = strokeAlongNormal_ ? alongNormalTarget(x, y) : origin + dir * (glm::dot(grabLast_ - origin, n) / denom);
+    const glm::vec3 target = strokeAlongNormal_ ? alongNormalTarget(x, y) : origin + dir * (glm::dot(from - origin, n) / denom);
 
     const float pressure = strokePressure();
     DabParams p;
     p.viewDir = n;
-    p.radius = radiusPx_ * (pressureSizeOn() ? std::max(pressure, 0.05f) : 1.0f) * partCamera().worldPerPixel(grabLast_, h);
+    p.radius = radiusPx_ * (pressureSizeOn() ? std::max(pressure, 0.05f) : 1.0f) * partCamera().worldPerPixel(from, h);
     p.strength = strength_;
     p.pressure = pressureStrengthOn() ? pressure : 1.0f;
     p.invert = strokeInvert_;
@@ -197,16 +202,65 @@ void App::tendrilTo(float x, float y) {
     p.facingAngle = uiPrefs_.facingAngle;
     p.alpha = &doc_.brushAlpha;
     p.alphaUp = screenUpVector(0.0f);
+    if (queued) {
+        // Each motion's target and brush are fixed now, in order; tendrilMarch walks them at its own pace. Which steps a frame
+        // takes depends on time, the steps do not: the mesh after the stroke is the same on any machine.
+        tendrilPath_.push_back({target, p, symmetry_, flush});
+        tendrilEnd_ = target;
+        tendrilMoved_ = true;
+        tendrilMarch(flush);
+        return;
+    }
+    if (flush) return;
     // Small steps keep the tip under the cursor and the pulled surface even.
     const glm::vec3 delta = target - grabLast_;
     const int steps = std::clamp(int(std::ceil(glm::length(delta) / (p.radius * 0.15f))), 1, 64);
     p.strokeDelta = delta / float(steps);
     for (int i = 0; i < steps; ++i) {
         p.center = grabLast_;
-        p.tendrilRefine = i + 1 == steps; // (one refine pass per mouse event: the sub-steps are the tip's small steps, not separate pulls)
-        doc_.sculptor.dab(doc_.mesh, doc_.bvh, strokeBrush_, p, symmetry_); // Tendril or KelvinSnake
+        p.tendrilRefine = i + 1 == steps;
+        doc_.sculptor.dab(doc_.mesh, doc_.bvh, strokeBrush_, p, symmetry_); // KelvinSnake
         grabLast_ += p.strokeDelta;
     }
+}
+
+// Each frame (App::run, and runUiTest's frames): a new frame's budget, and the tip goes on toward the pointer, also while the
+// pointer rests (a pen held still sends nothing: without this the tip would wait for the release).
+void App::pumpTendril() {
+    if (tendrilPulling_ && !tendrilPath_.empty() && doc_.sculptor.strokeActive()) tendrilMarch(false); // (what this frame's motions left)
+    tendrilFrameMs_ = 0.0;
+    tendrilMoved_ = false;
+}
+
+// Tendril's steps along the queued path: fixed steps of 0.1 brush radius toward each motion's target, the rest of a step carried
+// to the next motion (the release's flush finishes the way), so a mouse's few big jumps and a pen's many small ones pull the same
+// tip; each step may refine (the travel gate decides). At most kTendrilFrameBudgetMs of steps a frame, after the first, or
+// kTendrilStillBudgetMs on a frame with no new motion (the pointer at rest: the tip catches up sooner): a pen's big, sparse jumps
+// spread over frames (pumpTendril) instead of one long frame. drain: all of it, now.
+void App::tendrilMarch(bool drain) {
+    const uint64_t start = SDL_GetTicksNS();
+    auto spent = [&] { return tendrilFrameMs_ + double(SDL_GetTicksNS() - start) * 1e-6; };
+    const char* budgetEnv = std::getenv("SF_TENDRIL_FRAME_MS"); // (tests: 0 = one step a frame)
+    const double budget = budgetEnv && *budgetEnv ? std::atof(budgetEnv) : tendrilMoved_ ? kTendrilFrameBudgetMs : kTendrilStillBudgetMs;
+    bool first = true;
+    while (!tendrilPath_.empty()) {
+        TendrilLeg& leg = tendrilPath_.front();
+        if (leg.steps < 0) { // (its steps, from where the tip is once it gets to this leg)
+            const glm::vec3 delta = leg.target - grabLast_;
+            const float len = glm::length(delta), step = 0.1f * leg.p.radius;
+            leg.steps = std::min(leg.flush ? int(std::ceil(len / step - 1e-3f)) : int(len / step), 64);
+            leg.p.strokeDelta = leg.steps == 0 ? glm::vec3(0.0f) : leg.flush ? delta / float(leg.steps) : delta * (step / len);
+        }
+        if (leg.steps == 0) { tendrilPath_.pop_front(); continue; }
+        if (!drain && !first && spent() >= budget) break;
+        first = false;
+        leg.p.center = grabLast_;
+        leg.p.tendrilRefine = true;
+        doc_.sculptor.dab(doc_.mesh, doc_.bvh, strokeBrush_, leg.p, leg.sym);
+        grabLast_ += leg.p.strokeDelta;
+        --leg.steps;
+    }
+    tendrilFrameMs_ = spent();
 }
 
 // DragRect: undo the previous stamp and press a new one sized and rotated by the drag (without remeshing:

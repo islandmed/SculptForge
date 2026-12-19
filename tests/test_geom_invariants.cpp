@@ -846,6 +846,32 @@ size_t foldedPairs(const Mesh& m) {
         expect(maxMove(before, d.mesh) > 0.0f, "Tendril: the short pull moved nothing");
         expect(d.mesh.triangles == tris, "Tendril: a short pull changed the triangles (%zu -> %zu)", tris.size(), d.mesh.triangleCount());
     });
+    // A mouse's pull (#204's follow-up): few, jumpy samples on whole pixels, the pull stopping dead. It folds nothing.
+    addTest("tendril_mouse_stop_folds_nothing", [] {
+        for (const float radius : {0.1f, 0.1901f}) {
+            StrokeFixture f = loadStrokeFixture("tendril_long");
+            f.radius = radius;
+            f.strokes.resize(1);
+            const glm::vec3 side = glm::normalize(glm::cross(f.view, glm::vec3(0.0f, 1.0f, 0.0f)) + glm::vec3(1e-6f));
+            std::vector<glm::vec3> jumpy;
+            const std::vector<glm::vec3>& pts = f.strokes[0].points;
+            float run = 0.0f;
+            for (size_t i = 0; i < pts.size(); ++i) {
+                if (i > 0) run += glm::distance(pts[i - 1], pts[i]);
+                if (i > 0 && i + 1 < pts.size() && run < 0.35f * radius) continue; // (a mouse event every third of a radius or so)
+                run = 0.0f;
+                jumpy.push_back(pts[i] + side * (0.03f * radius * float(int(jumpy.size() % 3) - 1))); // (whole-pixel wobble)
+            }
+            f.strokes[0].points = jumpy;
+            Document d = denseSphere();
+            replayStrokes(d, nullptr, BrushType::Tendril, f);
+            const size_t pulled = foldedPairs(d.mesh);
+            std::printf("  radius %.2f mouse pull (%zu events): %zu folded pairs, %zu triangles\n", radius, jumpy.size(), pulled,
+                        d.mesh.triangleCount());
+            expect(nonFinite(d.mesh) == 0, "Tendril: NaN after the mouse pull at radius %.2f", radius);
+            expect(pulled == 0, "Tendril: %zu folded pairs after a mouse pull that stops, radius %.2f", pulled, radius);
+        }
+    });
     return true;
 }();
 

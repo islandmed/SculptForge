@@ -225,6 +225,7 @@ int strokePath(Document& doc, const BrushRecipe* recipe, BrushType type, const P
         }
     }
     doc.sculptor.flushDetailClone(mesh, doc.bvh, stroke.symmetry); // a click with Detail Clone
+    doc.sculptor.finishTendril(mesh, doc.bvh); // (Tendril: one refine where the pull stopped, as the app's release)
     UndoRecord record = doc.sculptor.endStroke();
     if (!record.empty()) doc.undo.push(std::move(record));
     return dabs;
