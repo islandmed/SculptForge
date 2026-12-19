@@ -410,10 +410,14 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
 // smooth model has none covered: a few rays a dab); only when the sample finds one is the region split into pieces and tested.
 static constexpr float kCoveredFacing = 0.1f; // (cosine: a vertex turned this far towards the camera, covered by a hit)
 static constexpr size_t kCoverSamples = 96;
+// Past this many vertices (a big brush on a dense model: millions on a scan) the test is skipped: splitting the region into
+// pieces costs about a dab's own work there (bench: 240 px on Lucy 28M, p50 435 -> 972 ms), and a brush that wide is not
+// laying a plane across a seam. The dab keeps its old plane.
+static constexpr size_t kCoverMaxRegion = 60000;
 
 static size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
     const float len = glm::length(p.viewDir);
-    if (verts.size() < 2 || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return 0;
+    if (verts.size() < 2 || verts.size() > kCoverMaxRegion || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return 0;
     const glm::vec3 parallel = -p.viewDir / len;
     // The covering triangle's index, or ~0u when nothing covers `v` (or it faces away).
     const auto coveredBy = [&](uint32_t v) -> uint32_t {
