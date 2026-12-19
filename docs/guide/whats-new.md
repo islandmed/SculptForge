@@ -16,6 +16,15 @@ line: File > New from Starter Mesh > New Parametric Head: shape a realistic head
 action: guide:parametric-head.md
 ```
 
+- **Parametric Head**: **File > New from Starter Mesh > New Parametric Head** starts from a realistic head you shape
+  before you sculpt (Masculine - Feminine, an Ancestry mix, Strength, named expressions, Random Face and fine
+  sliders), then **Sculpt It** to sculpt it.
+- **Pose all Parts carries brush moves**: Move, Clay and other brush strokes on the Pose Mesh now carry over to every
+  Part at **Apply Pose**, on top of the Gizmo moves, in the same single undo step.
+- **Boolean preview follows a moved cutter**: with **Tool > Parts > Boolean > Preview** on, dragging a Subtract or
+  Intersect Part with the Transform gizmo now shows the cut moving with it, the cutter drawn see-through over the
+  result (**See-through cutter** turns that off). **Esc** during the drag puts it back; **Make Boolean Mesh** applies
+  it.
 - **Eevee lighting options**: the Render window's new **Lighting options** set Eevee's own exposure, view transform,
   world (flat colour or a Sky, Sunset, Overcast or Softboxes environment with rotation) and a list of lights (angle,
   height, distance, power, size, colour, on/off), kept in the project. *Requested by a member*
@@ -55,13 +64,6 @@ action: guide:parametric-head.md
   right-click) hides the short line out of the brush ring's centre.
 - **Brush size in mm is optional**: the Size slider reads "Size 60 px" again; turn on **Preferences > Interface > Show
   brush size in mm** (or right-click a Size slider) to add the real-world size.
-- **Boolean preview follows a moved cutter**: with **Tool > Parts > Boolean > Preview** on, dragging a Subtract or
-  Intersect Part with the Transform gizmo now shows the cut moving with it, the cutter drawn see-through over the
-  result (**See-through cutter** turns that off). **Esc** during the drag puts it back; **Make Boolean Mesh** applies
-  it.
-- **Parametric Head**: **File > New from Starter Mesh > New Parametric Head** starts from a realistic head you shape
-  before you sculpt (Masculine - Feminine, an Ancestry mix, Strength, named expressions, Random Face and fine
-  sliders), then **Sculpt It** to sculpt it.
 - **My Panel** can lay its buttons out freely (**Settings > Layout > Free grid**: a button in any cell, gaps stay), is
   resizable however it opens, and can open as a popup at the cursor (**Settings > The key opens it as > A popup**)
   that closes after a click, like the Quick Menu (Space). It also takes a drag onto a window of its own again, and a
@@ -77,8 +79,6 @@ action: guide:parametric-head.md
 - **Pose all Parts never loses a pose**: Ctrl+Z right after **Apply Pose** or **Cancel Pose** brings the Pose Mesh
   back with every move, **Cancel Pose** asks first (**Keep posing** is the default), and Apply carries brush strokes
   too instead of doing nothing.
-- **Pose all Parts carries brush moves**: Move, Clay and other brush strokes on the Pose Mesh now carry over to every
-  Part at **Apply Pose**, on top of the Gizmo moves, in the same single undo step.
 - **Smooth group borders**: one click in **Tool > Face Groups** (and **Tool > Reshape**) relaxes every face group
   border into a clean curve. Set **Strength** and **Iterations**; the border points slide along the surface, so the
   shape and size stay. The mask, hidden faces and mirror axes are respected, and it is one undo step.

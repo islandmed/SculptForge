@@ -63,6 +63,15 @@
 <p>What changed in each version of SculptForge, newest first. The first time you start a new version, a window shows its main features, each with a <strong>Try it</strong> button; <span class="path"><span>Help</span><i>&#8250;</i><span>What&#x27;s New</span></span> opens it again. Below are the last three versions in full, then the older ones in groups. Every detail is in the <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md" rel="noopener">changelog</a>.</p>
 <section class="wn-version" id="version-01617"><header class="wn-band"><h2>Version 0.16.17<a class="anchor" href="#version-01617" aria-label="Link to this version">#</a></h2><time datetime="2026-12-19">2026-12-19</time><p class="wn-tagline">A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help</p></header><div class="wn-cards wn-n1"><article class="wn-card wn-text"><div class="wn-card-body"><h3>Start from a parametric head</h3><p>File &gt; New from Starter Mesh &gt; New Parametric Head: shape a realistic head with sliders, then Sculpt It.</p><a class="wn-more" href="parametric-head.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article></div><details class="wn-all" open><summary>All changes</summary><div class="wn-body"><ul>
 <li>
+<strong>Parametric Head</strong>: <span class="path"><span>File</span><i>&#8250;</i><span>New from Starter Mesh</span><i>&#8250;</i><span>New Parametric Head</span></span> starts from a realistic head you shape before you sculpt (Masculine - Feminine, an Ancestry mix, Strength, named expressions, Random Face and fine sliders), then <strong>Sculpt It</strong> to sculpt it.
+</li>
+<li>
+<strong>Pose all Parts carries brush moves</strong>: Move, Clay and other brush strokes on the Pose Mesh now carry over to every Part at <strong>Apply Pose</strong>, on top of the Gizmo moves, in the same single undo step.
+</li>
+<li>
+<strong>Boolean preview follows a moved cutter</strong>: with <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Boolean</span><i>&#8250;</i><span>Preview</span></span> on, dragging a Subtract or Intersect Part with the Transform gizmo now shows the cut moving with it, the cutter drawn see-through over the result (<strong>See-through cutter</strong> turns that off). <strong>Esc</strong> during the drag puts it back; <strong>Make Boolean Mesh</strong> applies it.
+</li>
+<li>
 <strong>Eevee lighting options</strong>: the Render window&#x27;s new <strong>Lighting options</strong> set Eevee&#x27;s own exposure, view transform, world (flat colour or a Sky, Sunset, Overcast or Softboxes environment with rotation) and a list of lights (angle, height, distance, power, size, colour, on/off), kept in the project. <em>Requested by a member</em>
 </li>
 <li>
@@ -105,12 +114,6 @@
 <strong>Brush size in mm is optional</strong>: the Size slider reads &quot;Size 60 px&quot; again; turn on <span class="path"><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Show brush size in mm</span></span> (or right-click a Size slider) to add the real-world size.
 </li>
 <li>
-<strong>Boolean preview follows a moved cutter</strong>: with <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Boolean</span><i>&#8250;</i><span>Preview</span></span> on, dragging a Subtract or Intersect Part with the Transform gizmo now shows the cut moving with it, the cutter drawn see-through over the result (<strong>See-through cutter</strong> turns that off). <strong>Esc</strong> during the drag puts it back; <strong>Make Boolean Mesh</strong> applies it.
-</li>
-<li>
-<strong>Parametric Head</strong>: <span class="path"><span>File</span><i>&#8250;</i><span>New from Starter Mesh</span><i>&#8250;</i><span>New Parametric Head</span></span> starts from a realistic head you shape before you sculpt (Masculine - Feminine, an Ancestry mix, Strength, named expressions, Random Face and fine sliders), then <strong>Sculpt It</strong> to sculpt it.
-</li>
-<li>
 <strong>My Panel</strong> can lay its buttons out freely (<span class="path"><span>Settings</span><i>&#8250;</i><span>Layout</span><i>&#8250;</i><span>Free grid</span></span>: a button in any cell, gaps stay), is resizable however it opens, and can open as a popup at the cursor (<span class="path"><span>Settings</span><i>&#8250;</i><span>The key opens it as</span><i>&#8250;</i><span>A popup</span></span>) that closes after a click, like the Quick Menu (Space). It also takes a drag onto a window of its own again, and a right-click on a button lists <strong>Remove from My Panel</strong> once. <em>Requested by a member</em>
 </li>
 <li>
@@ -124,9 +127,6 @@
 </li>
 <li>
 <strong>Pose all Parts never loses a pose</strong>: Ctrl+Z right after <strong>Apply Pose</strong> or <strong>Cancel Pose</strong> brings the Pose Mesh back with every move, <strong>Cancel Pose</strong> asks first (<strong>Keep posing</strong> is the default), and Apply carries brush strokes too instead of doing nothing.
-</li>
-<li>
-<strong>Pose all Parts carries brush moves</strong>: Move, Clay and other brush strokes on the Pose Mesh now carry over to every Part at <strong>Apply Pose</strong>, on top of the Gizmo moves, in the same single undo step.
 </li>
 <li>
 <strong>Smooth group borders</strong>: one click in <span class="path"><span>Tool</span><i>&#8250;</i><span>Face Groups</span></span> (and <span class="path"><span>Tool</span><i>&#8250;</i><span>Reshape</span></span>) relaxes every face group border into a clean curve. Set <strong>Strength</strong> and <strong>Iterations</strong>; the border points slide along the surface, so the shape and size stay. The mask, hidden faces and mirror axes are respected, and it is one undo step.
