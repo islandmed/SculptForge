@@ -53,8 +53,14 @@ pose is exactly the Pose Mesh's undo history: the steps from the start of the po
 order. Undo, redo and the Sculpt Timeline need no extra bookkeeping, and an undone drag is never applied.
 
 Mask, hide and face-group steps on the Pose Mesh change no positions and are skipped. A step that moved
-vertices any other way (a brush stroke) cannot be replayed in phase B: Apply says which step and offers to undo
-back to it. Brushes on the Pose Mesh are phase C (§6).
+vertices any other way (a brush stroke) cannot be replayed in phase B: Apply carries the transform steps and names
+the strokes it left out; with only strokes it keeps the pose and says why. Brushes on the Pose Mesh are phase C (§6).
+
+The end of a pose (Apply or Cancel) is an undo step too: the Pose Mesh is taken out of the list into a `PartStep`
+(`isPose`, with the `FigurePoseState`) on the history of the Part active after it, sharing Apply's group id, so
+Ctrl+Z puts the Pose Mesh, its whole history and the pose back, and redo from the Pose Mesh ends it again while it
+is unchanged (`figurePoseRedoHost`). The stashed Pose Mesh costs its ~180 MB in that history until the step is
+trimmed.
 
 ### 3.2 Binding
 

@@ -1027,7 +1027,17 @@ void App::drawPartsContents() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Give every Part the Pose Mesh's moves at full resolution, as one undo step"));
         ImGui::SameLine();
-        if (ImGui::Button(tr("Cancel Pose"), ImVec2(half, 0))) runCommand("figure_pose_cancel");
+        if (ImGui::Button(tr("Cancel Pose"), ImVec2(half, 0))) askCancelPose();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Drop the pose and show the Parts as they were. Ctrl+Z brings the pose back"));
+        // Brush strokes on the Pose Mesh: said before Apply, not after (Apply carries the Gizmo moves only).
+        if (const size_t brush = figurePoseBrushSteps(doc_).size(); brush > 0) {
+            ImGui::PushStyleColor(ImGuiCol_Text, theme::brand);
+            ImGui::TextWrapped(tr("%d brush stroke(s) on the Pose Mesh won't carry over to the Parts yet: Apply takes the "
+                                  "Gizmo moves only. Ctrl+Z after Apply brings the pose back."),
+                               int(brush));
+            ImGui::PopStyleColor();
+        }
     } else {
         ImGui::BeginDisabled(visibleCount < 1);
         // The Pose Mesh's size (figure_pose_begin triangles=N): fewer is lighter to pose, more keeps small Parts' detail.
@@ -2155,6 +2165,19 @@ void App::drawInsertSetPicker() {
     }
 }
 
+void App::askCancelPose() {
+    const int moves = figurePoseMoves(doc_);
+    if (moves == 0) { // nothing to lose (scripts call figure_pose_cancel directly)
+        runCommand("figure_pose_cancel");
+        return;
+    }
+    partConfirm_ = {"Discard the pose?",
+                    "Drop the pose (" + std::to_string(moves) + (moves == 1 ? " move" : " moves") +
+                        ") and show the Parts as they were?\nCtrl+Z brings it back.",
+                    tr("Discard"), "figure_pose_cancel", tr("Keep posing")};
+    openPartConfirm_ = true;
+}
+
 void App::drawPartPopups() {
     drawInsertSetPicker();
     const std::string popup = partConfirm_.title + "###" + partConfirm_.command;
@@ -2173,6 +2196,21 @@ void App::drawPartPopups() {
     ImGui::TextUnformatted(partConfirm_.message.c_str());
     ImGui::Spacing();
     const float w = 110.0f * uiScale_;
+    if (!partConfirm_.keep.empty()) { // the safe choice first: Enter and Esc keep, only a click on the other goes ahead
+        const float kw = std::max(w, ImGui::CalcTextSize(partConfirm_.keep.c_str()).x + 2 * ImGui::GetStyle().FramePadding.x);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        if (ImGui::Button(partConfirm_.keep.c_str(), ImVec2(kw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+            ImGui::IsKeyPressed(ImGuiKey_Escape))
+            ImGui::CloseCurrentPopup();
+        ImGui::SetItemDefaultFocus();
+        ImGui::SameLine();
+        if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0))) {
+            ImGui::CloseCurrentPopup();
+            runCommand(partConfirm_.command);
+        }
+        ImGui::EndPopup();
+        return;
+    }
     if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
         ImGui::CloseCurrentPopup();
         runCommand(partConfirm_.command);

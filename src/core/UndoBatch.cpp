@@ -192,14 +192,23 @@ bool redoOnce(Document& doc) {
 
 // A step that belongs to a batch is taken with the rest of it, newest (undo) or oldest (redo) first across every Part.
 bool undoStepOrBatch(Document& doc) {
-    const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0;
-    KeepActive keep(doc);
-    if (!batch) return undoOnce(doc);
-    followBatch(doc, batch, true);
-    return true;
+    const bool posing = figurePoseActive(doc);
+    bool done = true;
+    {
+        const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0;
+        KeepActive keep(doc);
+        if (!batch) done = undoOnce(doc);
+        else followBatch(doc, batch, true);
+    }
+    if (!posing && figurePoseActive(doc)) figurePoseResumed(doc); // (the pose's end undone: back on the Pose Mesh)
+    return done;
 }
 
 bool redoStepOrBatch(Document& doc) {
+    if (const int host = figurePoseRedoHost(doc); host >= 0) { // a resumed pose, unchanged: redo ends it again
+        doc.selectPart(host);
+        return redoOnce(doc);
+    }
     if (doc.awayRedoValid()) { // (the made Part is active again, as KeepActive would undo)
         if (!redoOnce(doc)) return false;
         const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0; // (the step just redone)

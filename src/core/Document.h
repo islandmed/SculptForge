@@ -127,6 +127,8 @@ struct PartFolder {
 // An undo step that added Part `id` at list position `at` (UndoRecord::part): `stashed` holds the Part
 // while it's undone. With `isTransform` it instead moved Part `id` (a linked copy): `transform` holds the
 // other transform (undo and redo swap it with the Part's).
+struct FigurePoseState; // core/FigurePose.h
+
 struct PartStep {
     uint32_t id = 0;
     int at = 0;
@@ -160,6 +162,10 @@ struct PartStep {
     uint32_t folderId = 0;
     PartFolder folder;
     int folderAt = 0;
+    // Figure Pose's end (Apply or Cancel, core/FigurePose.h): Part `id` is the Pose Mesh and `pose` the pose; undo puts
+    // both back (the pose resumes), redo takes them out again (swapped with Document::figurePose).
+    bool isPose = false;
+    std::shared_ptr<FigurePoseState> pose;
     // With `isName` it instead renamed Part `id` (Document::renamePart): `name` holds the other name (swapped like `transform`).
     bool isName = false;
     std::string name;
@@ -172,7 +178,6 @@ struct ExtractPreview {
     uint64_t revision = 0;
 };
 
-struct FigurePoseState; // core/FigurePose.h
 
 // Everything that makes up the open scene: the mesh, its acceleration
 // structure and edit history. UI-independent so it can be driven by tests,
@@ -347,7 +352,7 @@ struct Document {
     // is back (redoOnce). The most recent 64 are kept; each holds its Part.
     std::vector<AwayRedo> awayRedoBelow;
     // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
-    bool canRedo() const { return undo.canRedo() || awayRedoValid(); }
+    bool canRedo() const;
     const std::string& redoLabel() const;
     bool awayRedoValid() const;
 

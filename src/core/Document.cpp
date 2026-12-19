@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Document.h"
 
+#include "core/FigurePose.h"
 #include "core/Multires.h"
 #include "core/Parts.h"
 #include "core/SelectionSets.h"
@@ -289,6 +290,10 @@ bool Document::applyPartStep(PartStep& step) {
         }
         std::vector<std::pair<int, Part>> back = std::move(step.moreStashed);
         step.moreStashed.clear();
+        if (step.isPose && step.stashed->data) { // (put away without what can be rebuilt: see the take-out below)
+            step.stashed->data->mesh.rebuildTopology();
+            step.stashed->data->bvhDirty = true; // (built when it is checked out)
+        }
         back.emplace_back(step.at, std::move(*step.stashed));
         step.stashed.reset();
         std::stable_sort(back.begin(), back.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -299,6 +304,7 @@ bool Document::applyPartStep(PartStep& step) {
             partMesh(at).topologyDirty = true;
         }
         showHid(false);
+        if (step.isPose && step.pose && !figurePose) std::swap(figurePose, step.pose); // (another pose running: a plain Part)
         modified = true;
         return true;
     }
@@ -337,6 +343,13 @@ bool Document::applyPartStep(PartStep& step) {
             partFolders.erase(partFolders.begin() + f);
         }
     }
+    if (step.isPose && !step.pose && figurePose && figurePose->poseMesh == step.id) std::swap(figurePose, step.pose);
+    // The Pose Mesh waits in undo (cto 12-19: up to 2M triangles): its tree and adjacency go, rebuilt when it comes back.
+    if (step.isPose && step.stashed->data && step.stashed->data.use_count() == 1) {
+        step.stashed->data->bvh = BVH();
+        step.stashed->data->bvhDirty = true;
+        step.stashed->data->mesh.releaseTopology();
+    }
     modified = true;
     return true;
 }
@@ -346,7 +359,10 @@ bool Document::awayRedoValid() const {
            awayRedo.activeId == activePartInfo().id && awayRedo.revision == undo.revision();
 }
 
+bool Document::canRedo() const { return undo.canRedo() || awayRedoValid() || figurePoseRedoHost(*this) >= 0; }
+
 const std::string& Document::redoLabel() const {
+    if (const int host = figurePoseRedoHost(*this); host >= 0) return partUndo(host).redoLabel();
     return awayRedoValid() ? awayRedo.step->stashed->data->undo.redoLabel() : undo.redoLabel();
 }
 

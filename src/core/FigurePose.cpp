@@ -41,18 +41,44 @@ bool sharesMesh(const Document& doc, int i) {
     return false;
 }
 
-// Shows the Parts as they were, makes the Part that was active before Begin active again, and removes the Pose Mesh.
-void endPose(Document& doc) {
-    const std::shared_ptr<FigurePoseState> s = std::move(doc.figurePose);
-    if (!s) return;
-    for (const auto& [id, visible] : s->visibility)
-        if (const int i = doc.partIndex(id); i >= 0) doc.parts[size_t(i)].visible = visible;
-    if (const int r = doc.partIndex(s->returnTo); r >= 0) doc.selectPart(r);
-    if (const int p = doc.partIndex(s->poseMesh); p >= 0) {
-        if (p == doc.activePart) // the Part to return to is gone: any other one
-            doc.selectPart(p == 0 ? 1 : 0);
-        doc.removePart(p);
+uint64_t newGroup() {
+    static std::atomic<uint64_t> next{1};
+    return next++;
+}
+
+// Ends the pose as one undo step's worth of change: the Parts other than the sources as they were at Begin, the
+// Part that was active before Begin active again, and the Pose Mesh taken out of the list into a PartStep that keeps
+// it and the pose (Document::applyPartStep; undo puts both back and hides the sources again, redo takes them out).
+// The caller pushes the step on the active Part's history with `group`. Null when there was no pose to end.
+std::shared_ptr<PartStep> endPose(Document& doc, uint64_t group) {
+    const std::shared_ptr<FigurePoseState> s = doc.figurePose;
+    if (!s) return nullptr;
+    const int p = doc.partIndex(s->poseMesh);
+    if (p < 0 || doc.partCount() < 2) { // (no Pose Mesh, or nothing else left to show: it stays as a plain Part)
+        doc.figurePose.reset();
+        return nullptr;
     }
+    std::vector<uint32_t> sources;
+    for (const FigurePoseSource& src : s->sources)
+        if (doc.partIndex(src.part) >= 0) sources.push_back(src.part);
+    for (const auto& [id, visible] : s->visibility)
+        if (const int i = doc.partIndex(id); i >= 0 && std::find(sources.begin(), sources.end(), id) == sources.end())
+            doc.parts[size_t(i)].visible = visible;
+    if (const int r = doc.partIndex(s->returnTo); r >= 0 && r != p) doc.selectPart(r);
+    if (doc.activePart == p) doc.selectPart(p == 0 ? 1 : 0); // the Part to return to is gone: any other one
+    auto step = std::make_shared<PartStep>();
+    step->id = s->poseMesh;
+    step->isPose = true;
+    step->hid = std::move(sources); // (shown now; hidden again when undo brings the pose back)
+    step->returnTo = doc.activePartInfo().id;
+    s->endedOn = step->returnTo;
+    s->group = group;
+    if (!doc.applyPartStep(*step)) { // (can't happen with two Parts or more; never leave a half-ended pose)
+        doc.figurePose.reset();
+        doc.removePart(doc.partIndex(s->poseMesh));
+        return nullptr;
+    }
+    return step; // (step->pose now holds the pose; Document::figurePose is null)
 }
 
 // Old values of the vertices any of `records` moved, each from the first record that has it (the value before
@@ -88,6 +114,26 @@ std::string seconds(double s) {
     char buf[32];
     std::snprintf(buf, sizeof buf, "%.2f s", s);
     return buf;
+}
+
+// A step on the Pose Mesh that moved it without a transform Apply can replay (a brush stroke).
+bool brushStep(const UndoRecord& r) { return !r.transformOp && (!r.positions.empty() || r.mesh || r.topology || r.subdiv || r.micro); }
+
+// "Move" x3, "Clay": the skipped steps, counted by name, in order of first use.
+std::string countedLabels(const std::vector<std::string>& labels) {
+    std::vector<std::pair<std::string, int>> counts;
+    for (const std::string& l : labels) {
+        auto it = std::find_if(counts.begin(), counts.end(), [&](const auto& c) { return c.first == l; });
+        if (it == counts.end()) counts.emplace_back(l, 1);
+        else ++it->second;
+    }
+    std::string out;
+    for (const auto& [l, n] : counts) {
+        if (!out.empty()) out += ", ";
+        out += "\"" + l + "\"";
+        if (n > 1) out += " x" + std::to_string(n);
+    }
+    return out;
 }
 
 } // namespace
@@ -221,19 +267,24 @@ FigurePoseResult figurePoseApply(Document& doc) {
         return res;
     }
 
-    // The pose: the Pose Mesh's transform steps, oldest first.
+    // The pose: the Pose Mesh's transform steps, oldest first. Brush strokes on it can't be carried over yet: they
+    // are left out and named (never a silent no-op).
     std::vector<std::shared_ptr<const TransformOp>> ops;
     const UndoStack& history = undoOf(doc, pi);
     for (size_t back = history.undoCount(); back-- > 0;) {
         const UndoRecord* r = history.undoStep(back);
-        if (r->transformOp) {
-            ops.push_back(r->transformOp);
-        } else if (!r->positions.empty() || r->mesh || r->topology || r->subdiv || r->micro) {
-            res.message = "\"" + r->label +
-                          "\" moved the Pose Mesh in a way Apply can't carry over yet (only Gizmo moves can): undo back "
-                          "past it, or Cancel";
-            return res;
-        }
+        if (r->transformOp) ops.push_back(r->transformOp);
+        else if (brushStep(*r)) res.skipped.push_back(r->label);
+    }
+    const std::string skippedText =
+        res.skipped.empty() ? std::string()
+                            : std::to_string(res.skipped.size()) + (res.skipped.size() == 1 ? " brush stroke (" : " brush strokes (") +
+                                  countedLabels(res.skipped) + ")";
+    if (ops.empty() && !res.skipped.empty()) { // nothing Apply can carry: keep the pose, say why
+        res.message = "Nothing applied: the Pose Mesh has only " + skippedText +
+                      ", and brush moves can't be carried over to the Parts yet. Your pose is still here: pose with the "
+                      "Gizmo and masks, or Split groups keeps the Pose Mesh's shape as light Parts";
+        return res;
     }
     if (ops.empty()) {
         figurePoseCancel(doc);
@@ -246,10 +297,11 @@ FigurePoseResult figurePoseApply(Document& doc) {
     const Mesh poseCopy = poseMesh;                                 // its triangles, for the binding
     std::vector<std::vector<float>> poseWeights;
     for (const auto& op : ops) poseWeights.push_back(op->weights(s->rest.size()));
-    endPose(doc);
-
-    static std::atomic<uint64_t> nextGroup{1};
-    const uint64_t group = nextGroup++;
+    const uint64_t group = newGroup();
+    // The pose's end is an undo step too (on the Part active after it), so Ctrl+Z brings the Pose Mesh and its
+    // history back: it rides on that Part's Figure Pose step, or is pushed on its own.
+    std::shared_ptr<PartStep> end = endPose(doc, group);
+    const uint32_t host = doc.activePartInfo().id;
     std::vector<std::string> edited;
     for (const FigurePoseSource& src : keep->sources) {
         const int i = doc.partIndex(src.part);
@@ -325,10 +377,18 @@ FigurePoseResult figurePoseApply(Document& doc) {
         UndoRecord merged = mergeSteps(steps, nv, "Figure Pose");
         steps.clear();
         merged.group = group;
+        if (end && info.id == host) merged.part = std::move(end);
         res.vertices += merged.positions.indices.size();
         undo.push(std::move(merged));
         res.replaySeconds += since(tr);
         ++res.parts;
+    }
+    if (end) {
+        UndoRecord r;
+        r.label = "Figure Pose";
+        r.part = std::move(end);
+        r.group = group;
+        doc.partUndo(doc.partIndex(host)).push(std::move(r));
     }
     doc.modified = true;
     res.ok = true;
@@ -341,12 +401,68 @@ FigurePoseResult figurePoseApply(Document& doc) {
         res.message += ". Left as they were (edited during the pose):";
         for (const std::string& n : edited) res.message += " " + n;
     }
+    if (!res.skipped.empty())
+        res.message += ". Not carried over: " + skippedText +
+                       " (brush moves on the Pose Mesh can't be carried over yet). Ctrl+Z brings the pose back";
     return res;
 }
 
 void figurePoseCancel(Document& doc) {
     if (!doc.figurePose) return;
-    endPose(doc);
+    const uint64_t group = newGroup();
+    std::shared_ptr<PartStep> end = endPose(doc, group);
+    if (!end) return;
+    UndoRecord r; // one undo step: Ctrl+Z brings the pose back
+    r.label = "Cancel Pose";
+    r.part = std::move(end);
+    r.group = group;
+    doc.undo.push(std::move(r)); // (the active Part's history: endPose made the Part to return to active)
+    doc.modified = true;
+}
+
+int figurePoseMoves(const Document& doc) {
+    const FigurePoseState* s = state(doc);
+    if (!s) return 0;
+    const UndoStack& h = doc.partUndo(doc.partIndex(s->poseMesh));
+    int n = 0;
+    for (size_t b = 0; b < h.undoCount(); ++b) n += (h.undoStep(b)->transformOp || brushStep(*h.undoStep(b))) ? 1 : 0;
+    return n;
+}
+
+std::vector<std::string> figurePoseBrushSteps(const Document& doc) {
+    std::vector<std::string> out;
+    const FigurePoseState* s = state(doc);
+    if (!s) return out;
+    const UndoStack& h = doc.partUndo(doc.partIndex(s->poseMesh));
+    for (size_t back = h.undoCount(); back-- > 0;)
+        if (brushStep(*h.undoStep(back))) out.push_back(h.undoStep(back)->label);
+    return out;
+}
+
+void figurePoseResumed(Document& doc) {
+    FigurePoseState* s = state(doc);
+    if (!s || !s->group) return;
+    // A source whose pose step (or the end step) was just undone is as it was at Begin again: Apply may take it.
+    // One edited during the pose, or since Apply (its later edit kept), stays left out.
+    for (FigurePoseSource& src : s->sources)
+        if (const int i = doc.partIndex(src.part); i >= 0) {
+            const UndoStack& u = doc.partUndo(i);
+            if (u.canRedo() && u.redoStep(0)->group == s->group) src.revision = u.revision();
+        }
+    doc.selectPart(doc.partIndex(s->poseMesh));
+    s->resumedRevision = doc.undo.revision();
+}
+
+int figurePoseRedoHost(const Document& doc) {
+    const FigurePoseState* s = state(doc);
+    if (!s || !s->endedOn || doc.activePartInfo().id != s->poseMesh) return -1;
+    if (doc.undo.revision() != s->resumedRevision || doc.undo.canRedo()) return -1;
+    const int host = doc.partIndex(s->endedOn);
+    if (host < 0) return -1;
+    const UndoStack& u = doc.partUndo(host);
+    if (!u.canRedo()) return -1;
+    const UndoRecord* r = u.redoStep(0);
+    return r->part && r->part->isPose && r->part->id == s->poseMesh ? host : -1;
 }
 
 int undoGroupOnOtherParts(Document& doc, uint64_t group, bool isUndo) {
@@ -361,7 +477,14 @@ int undoGroupOnOtherParts(Document& doc, uint64_t group, bool isUndo) {
         UndoRecord* r = isUndo ? d.undo.lastUndo() : d.undo.lastRedo();
         if (!r || r->group != group) continue;
         BVH& bvh = doc.partBvh(i);
-        if (isUndo ? d.undo.undo(d.mesh, bvh) : d.undo.redo(d.mesh, bvh)) ++n;
+        const std::shared_ptr<PartStep> step = r->part; // (the pose's end: the Pose Mesh comes back or goes)
+        if (!(isUndo ? d.undo.undo(d.mesh, bvh) : d.undo.redo(d.mesh, bvh))) continue;
+        ++n;
+        if (step) {
+            doc.applyPartStep(*step);
+            i = -1; // (the list changed: look again from the top; done[] keeps every history to one step)
+            continue;
+        }
     }
     return n;
 }

@@ -329,11 +329,13 @@ public:
     size_t byteBudget = 0;
     size_t budget() const; // the figure in force now (Preferences > Performance)
     // What the budget did since the last call, for the status line: steps dropped, and whether the one step left is
-    // over the budget on its own (a whole-mesh step is kept anyway). Empty = nothing to say.
+    // over the budget on its own (a whole-mesh step is kept anyway), and whether a dropped step was a Figure Pose's end
+    // or one of its Parts' posed steps (Ctrl+Z can't bring that pose back any more). Empty = nothing to say.
     struct Notice {
         size_t dropped = 0;
         bool lastStepOver = false;
-        bool any() const { return dropped || lastStepOver; }
+        bool poseLost = false;
+        bool any() const { return dropped || lastStepOver || poseLost; }
     };
     Notice takeNotice();
     size_t droppedTotal() const { return droppedTotal_; }
@@ -347,7 +349,7 @@ private:
     std::deque<UndoRecord> undo_, redo_;
     uint64_t revision_ = 0, microRevisions_ = 0, retainedBase_ = 0;
     size_t droppedPending_ = 0, droppedTotal_ = 0;
-    bool lastStepOver_ = false, overPending_ = false;
+    bool lastStepOver_ = false, overPending_ = false, poseLostPending_ = false;
 };
 
 } // namespace sf

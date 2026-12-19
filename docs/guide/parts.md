@@ -420,9 +420,17 @@ Part:
    to place it on a joint) while you change the mask or sculpt, so you place it once per joint.
 3. Click **Apply Pose**. Every Part takes the same moves at full resolution, its sculpt layers, subdivision levels
    and micro level following; the Pose Mesh goes away. The whole pose is **one undo step** across every Part.
-   **Cancel Pose** removes the Pose Mesh and changes nothing.
+   **Cancel Pose** removes the Pose Mesh and leaves the Parts as they were; when the Pose Mesh has moves it asks
+   first (**Keep posing** is the default, Enter keeps posing too).
 
-Only Gizmo moves carry over for now: a brush stroke on the Pose Mesh stops Apply until you undo it. A Part you edit
+You never lose a pose: Ctrl+Z right after Apply Pose or Cancel Pose brings the Pose Mesh back with every move on it,
+and you carry on posing. Ctrl+Shift+Z applies (or cancels) it again. If undo memory fills up later (see Preferences >
+Performance), the oldest steps go first; when that takes the pose's way back, the status line says so.
+
+Only Gizmo moves carry over for now. Brush strokes on the Pose Mesh (Move, Clay and the rest) stay on the Pose Mesh:
+the Parts panel says how many before you apply, Apply Pose carries the Gizmo moves and says which strokes it left out,
+and with only brush strokes it changes nothing and keeps your pose. To keep a brushed Pose Mesh's shape as it is,
+**Split groups** turns it into one light Part per source Part. A Part you edit
 while posing (by selecting it in the list) keeps your edit and is left out of the pose; the status line says which.
 
 A [linked copy](linked-duplicates.md) is left out too (shown, not posed): posing it would pose every copy; Make Unique

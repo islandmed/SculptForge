@@ -4711,13 +4711,18 @@ void App::clearLods() {
 
 void App::updateUndoNotice() {
     size_t dropped = 0;
-    bool over = false;
+    bool over = false, poseLost = false;
     for (int i = 0; i < doc_.partCount(); ++i) {
         const UndoStack::Notice n = doc_.partUndo(i).takeNotice();
         dropped += n.dropped;
         over = over || n.lastStepOver;
+        poseLost = poseLost || n.poseLost;
     }
     if (!dropped && !over) return;
+    if (poseLost) { // (never silent: the pose's way back was "Ctrl+Z brings the pose back")
+        status_ = tr("Undo memory was full: the oldest steps were removed, and Ctrl+Z can't bring the last pose back any more");
+        return;
+    }
     std::string msg;
     if (dropped) {
         char buf[160];

@@ -3,6 +3,7 @@
 #include "core/Undo.h"
 
 #include "core/Document.h"
+#include "core/FigurePose.h"
 #include "core/MemoryGuard.h"
 #include "core/MeshTransform.h"
 #include "core/MicroHistory.h"
@@ -37,7 +38,9 @@ size_t UndoRecord::approxBytes() const {
     if (mesh) bytes += meshBytes(*mesh);
     // A deleted Part (Document::removePartUndoable) stays in its step: counted, so the budget lets it go in time.
     if (part && part->stashed && part->stashed->data.use_count() == 1)
-        bytes += meshBytes(part->stashed->data->mesh) + part->stashed->data->undo.undoBytes();
+        bytes += part->stashed->data->mesh.memoryBytes() + part->stashed->data->undo.undoBytes() + // (what it holds now)
+                 part->stashed->data->bvh.memoryBytes(); // (empty for a Pose Mesh: Document::applyPartStep lets it go)
+    if (part && part->pose) bytes += part->pose->rest.capacity() * sizeof(glm::vec3); // (Figure Pose's rest positions)
     if (meshBvh) bytes += meshBvh->memoryBytes();
     if (mesh) {
         bytes += mesh->paintBase.size() * sizeof(glm::vec3);
@@ -359,9 +362,10 @@ size_t UndoStack::undoBytes() const {
 size_t UndoStack::budget() const { return byteBudget ? byteBudget : undoBudgetBytes(undoBytes()); }
 
 UndoStack::Notice UndoStack::takeNotice() {
-    Notice n{droppedPending_, overPending_};
+    Notice n{droppedPending_, overPending_, poseLostPending_};
     droppedPending_ = 0;
     overPending_ = false;
+    poseLostPending_ = false;
     return n;
 }
 
@@ -372,6 +376,8 @@ void UndoStack::enforceBudget() {
     const size_t before = droppedPending_;
     while (undo_.size() > 1 && total > limit) {
         total -= undo_.front().budgetBytes();
+        // (a pose's end, or a Part's step of it: undo can't bring that pose back now; the status line says so)
+        if (undo_.front().group || (undo_.front().part && undo_.front().part->isPose)) poseLostPending_ = true;
         retainedBase_ = undo_.front().seq;
         undo_.pop_front();
         ++droppedPending_;

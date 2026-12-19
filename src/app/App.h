@@ -3095,7 +3095,9 @@ private:
     // Not-undoable Part commands wait for a confirmation popup.
     struct PartConfirm {
         std::string title, message, button, command;
+        std::string keep; // set: the safe choice's label, shown first and taken by Enter and Esc (Keep posing)
     };
+    void askCancelPose(); // Cancel Pose: asks first when the Pose Mesh has moves (PanelParts.cpp)
     PartConfirm partConfirm_;
     bool openPartConfirm_ = false;
     // Split by face groups needs more than one group; counted only when the active mesh changes.
