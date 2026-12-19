@@ -157,7 +157,7 @@ void segmented(App& app, std::initializer_list<const char*> ids, float width = -
 void menuAction(App& app, const char* id) {
     const Action* a = app.actions().find(id);
     if (!a) return;
-    const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : app.actions().shortcutText(id);
+    const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : chordDisplay(app.actions().shortcutText(id));
     const bool enabled = !a->enabled || a->enabled();
     const bool checked = a->checked && a->checked();
     const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id; // no icons: they'd misalign with the plain project items

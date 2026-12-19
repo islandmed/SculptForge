@@ -2359,6 +2359,17 @@ void App::dispatchEvent(const SDL_Event& event) {
     trackModOrder();    // (before the event: Maya's Alt, then Ctrl roll, #134)
     wintabEvent(event); // Windows Ink off: the tablet driver's pressure for its mouse events (Tablet.cpp)
     SDL_Event e = event;
+    // A shortcut typed with a character the layout puts on another key's Shift level (Ctrl+Shift+/ on a Russian layout is the backslash
+    // key): the key is the character it types, when the keycode itself has no action (Actions.h actionForTypedKey).
+    if ((e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) && !ui::TextFieldFocused() && e.key.scancode != SDL_SCANCODE_UNKNOWN) {
+        SDL_Keycode k = e.key.key;
+        SDL_Keymod m = SDL_Keymod(e.key.mod);
+        const SDL_Keycode typed = SDL_GetKeyFromScancode(e.key.scancode, SDL_Keymod(e.key.mod), false);
+        if (typed != k && actions_.actionForTypedKey(k, typed, SDL_Keymod(e.key.mod), &k, &m)) {
+            e.key.key = k;
+            e.key.mod = m;
+        }
+    }
     mapPenPosition(e); // a tablet in mouse mode moves the cursor relatively (#54), for the canvas and the UI
     screencastEvent(e); // (every real press, before any card or the UI takes it; the privacy rule is in there)
     if (palmMouseEvent(e)) return; // a palm resting by the pen: not a click anywhere (Touch.cpp)
@@ -6318,10 +6329,24 @@ glm::vec2 App::viewFigureCentre() const {
     const float r = viewFigureRadius();
     // In line with the axes' disc, and never nearer the canvas edge than the figure's own size needs.
     const float margin = std::max(kAxisGizmoDisc * axisGizmoUnit() + 10.0f * uiScale_, r + 4.0f * uiScale_);
-    const float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, margin); // (the gizmo's corner)
+    float x = orientationWidgetCentreX(uiPrefs_.cornerPosition, canvas.x, canvas.w, margin); // (the gizmo's corner)
+    // The 2027 preview's Tool Shelf floats at the view's left: on that side the figure sits beside it (its width when open or folded
+    // to the Tools pill, last frame's rect), never under it; back at the corner when the shelf is hidden or Clean view is on.
+    const CanvasRect& shelf = p27_.shelf;
+    if (uiPrefs_.preview2027 && !cleanView_ && shelf.w > 0.0f && uiPrefs_.cornerPosition != 1) {
+        const float beside = shelf.x + shelf.w + 12.0f * uiScale_ + r;
+        const float room = canvas.x + canvas.w - margin; // (a window too narrow for both keeps the figure inside the view)
+        x = std::max(x, std::min(beside, std::max(x, room)));
+    }
     if (!uiPrefs_.showAxes) return glm::vec2(x, canvas.y + timelineTopInset_ + 18.0f * uiScale_ + r);
     const glm::vec2 c = axisGizmoCentre();
     return glm::vec2(x, c.y + kAxisGizmoDisc * axisGizmoUnit() + axisGizmoLabelHeight() + r);
+}
+
+CanvasRect App::viewFigureRect() const {
+    const glm::vec2 c = viewFigureCentre();
+    const float r = viewFigureRadius();
+    return {c.x - r, c.y - r, 2.0f * r, 2.0f * r};
 }
 
 bool App::overViewNavigator(float x, float y) const {

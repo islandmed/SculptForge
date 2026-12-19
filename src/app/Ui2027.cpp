@@ -155,6 +155,8 @@ bool foldHandle(const char* id, ImVec2 size, const char* label, int chevron, ImV
         if (draggedFor != me && ImGui::IsItemHovered()) toggled = true; // a click
         draggedFor = 0;
     }
+    // (a handle that vanished mid-drag, a fold that took its own handle away, never saw its release: nothing is held now, so nothing stays latched)
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) draggedFor = 0;
     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (pill || hovered || active) dl->AddRectFilled(a, b, theme::u32(active ? theme::buttonPressed : hovered ? theme::buttonHover : theme::button, pill ? 0.95f : 0.8f), 6.0f * s);
@@ -237,6 +239,9 @@ void App::drawPreview2027() {
     p27_.shelf = p27_.dock = p27_.flyoutRect = p27_.axisRect = {};
     if (!uiPrefs_.preview2027 || cleanView_) {
         p27_.scrimDown = false;
+        p27_.flyout = -1; // (a flyout or a held press must not wait behind Clean view and reappear with it)
+        p27_.pressDrag = p27_.closeOnRelease = false;
+        p27_.hoverItem = -1;
         return;
     }
     if (!p27_.lastInit) {
@@ -287,6 +292,7 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                 uiPrefs_.preview2027Hidden &= ~2;
                 if (p27_.dockAutoFold) { // opened on a tight view: the Tool Shelf takes the dock's place as its labeled pill
                     p27_.dockAutoFold = false;
+                    p27_.shelfFoldedByDock = true;
                     uiPrefs_.preview2027Hidden |= 1;
                 }
             }
@@ -337,7 +343,13 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
         dl->AddText(fontBold_ ? fontBold_ : ImGui::GetFont(), bold, ImVec2(pos.x + pad + 2.0f * s, pos.y + pad + (headH - bold) * 0.5f - 1.0f * s),
                     theme::u32(theme::textDim), tr("Stroke Dock"));
         ImGui::SetCursorScreenPos(ImVec2(pos.x + w - pad - 76.0f * s, pos.y + pad));
-        if (foldHandle("##dock2027.hide", ImVec2(76.0f * s, headH), tr("Hide"), 3, ImVec2(0, 1), s, false)) uiPrefs_.preview2027Hidden |= 2;
+        if (foldHandle("##dock2027.hide", ImVec2(76.0f * s, headH), tr("Hide"), 3, ImVec2(0, 1), s, false)) {
+            uiPrefs_.preview2027Hidden |= 2;
+            if (p27_.shelfFoldedByDock) { // the dock took the shelf's room on a tight view: with the dock away, the Tool Shelf comes back
+                p27_.shelfFoldedByDock = false;
+                uiPrefs_.preview2027Hidden &= ~1;
+            }
+        }
         ui::DelayedTooltip(tr("Hide the Stroke Dock (a Stroke Dock pill brings it back)"));
         float y = pos.y + pad + headH + gap * 0.0f;
         for (const auto& row : rows) {
@@ -376,8 +388,28 @@ void App::drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut) {
                     const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
                     const float ix = 6.0f * s, iy = 5.0f * s;
                     const float x0 = a.x + ix, x1 = b.x - ix, y0 = b.y - iy, y1 = a.y + iy;
-                    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                        focalShift_ = 0.0f; // (the second press of a double-click: back to the default)
+                    // A double-click resets (our own count, not ImGui's: it wants the same 6 px and 0.30 s as ever, while Windows lets the
+                    // user set their interval (0.2-0.9 s, 0.5 by default) and a pen's second tap lands a few px away). The press that comes
+                    // within 0.5 s and ~14 px of where the last one let go is the second, whatever the first did (a click sets the curve, a
+                    // drag moves it: neither eats the second). The reset holds until that press is up, so the held press is no drag.
+                    const ImGuiIO& cio = ImGui::GetIO();
+                    if (ImGui::IsItemDeactivated()) { // (a press that travelled far was a drag, a reset press is no first click of the next)
+                        const float tx = cio.MousePos.x - p27_.curveDownPos.x, ty = cio.MousePos.y - p27_.curveDownPos.y;
+                        p27_.curveLastUp = !p27_.curveResetHeld && tx * tx + ty * ty <= 24.0f * s * 24.0f * s ? ImGui::GetTime() : -1e9;
+                        p27_.curveLastUpPos = cio.MousePos;
+                    }
+                    if (!cio.MouseDown[0]) p27_.curveResetHeld = false;
+                    if (ImGui::IsItemActivated()) {
+                        p27_.curveDownPos = cio.MousePos;
+                        const float dx = cio.MousePos.x - p27_.curveLastUpPos.x, dy = cio.MousePos.y - p27_.curveLastUpPos.y;
+                        if (ImGui::GetTime() - p27_.curveLastUp <= 0.5 && dx * dx + dy * dy <= 16.0f * s * 16.0f * s) {
+                            focalShift_ = 0.0f;
+                            p27_.curveResetHeld = true;
+                            p27_.curveLastUp = -1e9; // (a third press starts a new count)
+                        }
+                    }
+                    if (p27_.curveResetHeld) {
+                        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
                     } else if (ImGui::IsItemActive()) {
                         const float d = (ImGui::GetIO().MousePos.x - x0) / std::max(1.0f, x1 - x0);
                         focalShift_ = ui2027::focalForHalfStrength(d);
@@ -455,7 +487,10 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
         if (ImGui::Begin("##shelf2027.pill", nullptr, kPanelFlags | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
             ui::KeepUnderFloatingWindows();
-            if (foldHandle("##shelf2027.show", size, tr("Tools"), 1, ImVec2(1, 0), s, true)) uiPrefs_.preview2027Hidden &= ~1;
+            if (foldHandle("##shelf2027.show", size, tr("Tools"), 1, ImVec2(1, 0), s, true)) {
+                uiPrefs_.preview2027Hidden &= ~1;
+                p27_.shelfFoldedByDock = false;
+            }
             ui::DelayedTooltip(tr("Show the Tool Shelf"));
         }
         ImGui::End();
@@ -510,7 +545,10 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
                         theme::u32(theme::textDim), tr("Tools"));
         const float hideW = narrow ? w - 2.0f * pad : std::min(64.0f * s, w - 2.0f * pad - 50.0f * s);
         ImGui::SetCursorScreenPos(ImVec2(pos.x + w - pad - hideW, pos.y + pad));
-        if (foldHandle("##shelf2027.hide", ImVec2(hideW, headH), tr("Hide"), 0, ImVec2(-1, 0), s, false)) uiPrefs_.preview2027Hidden |= 1;
+        if (foldHandle("##shelf2027.hide", ImVec2(hideW, headH), tr("Hide"), 0, ImVec2(-1, 0), s, false)) {
+            uiPrefs_.preview2027Hidden |= 1;
+            p27_.shelfFoldedByDock = false;
+        }
         ui::DelayedTooltip(tr("Hide the Tool Shelf (a Tools pill brings it back)"));
         const ImVec2 gridTop(pos.x + pad, pos.y + pad + headH + gap);
         for (int t = 0; t < kTileCount; ++t) {

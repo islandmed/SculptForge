@@ -375,20 +375,28 @@ TEST(left_shelf_width_default_clamp_and_roundtrip) {
     CHECK(Json::parse(R"({"leftShelfWidth": -40})", bad, err) && fromJson(bad, back, err) && back.leftShelfWidth == 0.0f);
 }
 
-// Dragging a grip lets go on a step: Folded, Compact or Full (a tray's width, a sheet's height), the left shelf on one of three widths.
-TEST(drag_resize_snaps_to_folded_compact_full) {
+// A bottom sheet's drag lets go on a step (Folded, Compact, Full); a tray's and the left shelf's width stays where it was let go.
+TEST(drag_resize_sheet_snaps_tray_and_shelf_stay) {
+    CHECK(dragTrayWidth(350.0f) == 350.0f && dragTrayWidth(300.0f) == 300.5f && dragTrayWidth(100.0f) == 240.0f && dragTrayWidth(9999.0f) == 480.0f);
+    CHECK(dragTrayWidth(std::nanf("")) == 240.0f);
+    CHECK(dragFoldsTray(100.0f) && dragFoldsTray(191.0f) && !dragFoldsTray(192.0f) && !dragFoldsTray(350.0f));
+    // The pointer's move follows the panel's side: the right one grows leftward, the left one rightward (swapped in the mirrored layout).
+    CHECK(sideDragDelta(30.0f, true) == -30.0f && sideDragDelta(30.0f, false) == 30.0f);
+    CHECK(sideDragDelta(-30.0f, true) == 30.0f && sideDragDelta(-30.0f, false) == -30.0f);
+    {
+        UiLayout l = standardLayout();
+        l.rightTrayWidth = dragTrayWidth(357.0f);
+        UiLayout back;
+        std::string err;
+        CHECK(fromJson(toJson(l), back, err) && back.rightTrayWidth == 357.0f && trayWidth(back.rightTrayWidth, 1600.0f) == 357.0f);
+    }
     // A tray: 240 Compact, 480 Full; pulled below 80 % of Compact it folds, the middle (360) goes to the nearer.
     CHECK(snapStep(100.0f, 240.0f, 480.0f) == 0 && snapStep(-50.0f, 240.0f, 480.0f) == 0 && snapStep(191.0f, 240.0f, 480.0f) == 0);
     CHECK(snapStep(192.0f, 240.0f, 480.0f) == 1 && snapStep(359.0f, 240.0f, 480.0f) == 1);
     CHECK(snapStep(360.0f, 240.0f, 480.0f) == 2 && snapStep(9999.0f, 240.0f, 480.0f) == 2);
     CHECK(snapStep(std::nanf(""), 240.0f, 480.0f) == 0); // (garbage folds, it never invents a size)
-    CHECK(trayStepWidth(1) == 240.0f && trayStepWidth(2) == 480.0f);
     // A sheet: 154 Compact, Full is what the window allows.
     CHECK(snapStep(60.0f, 154.0f, 330.0f) == 0 && snapStep(200.0f, 154.0f, 330.0f) == 1 && snapStep(260.0f, 154.0f, 330.0f) == 2);
-    // The left shelf: the default, the middle or the widest, never between.
-    CHECK(snapLeftShelfWidth(90.0f, 1600.0f) == 0.0f && snapLeftShelfWidth(0.0f, 1600.0f) == 0.0f);
-    CHECK(snapLeftShelfWidth(125.0f, 1600.0f) == 128.0f && snapLeftShelfWidth(500.0f, 1600.0f) == 168.0f);
-    CHECK(snapLeftShelfWidth(100.0f, 1000.0f) == 0.0f || snapLeftShelfWidth(100.0f, 1000.0f) >= 72.0f); // (narrow: inside its cap)
 }
 
 // A shelf or tray folding or opening eases: the regions part way are the blend of the two layouts, a region that is empty at one end
