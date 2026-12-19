@@ -10,6 +10,6 @@ testers:
   - Mid-drag press Esc with the button still down: the sphere jumps back, Ctrl+Z has nothing new to undo.
   - Subdivide the cube to about 1M triangles and drag again: the drag stays smooth, the see-through cutter moves over the old result and the cut updates when you let go; Make Boolean Mesh makes the Part.
 ---
-For reviewers: the exact Boolean was already fast enough (bench in REPORT.md: 1M base 59 ms a run); the gap was that a
+For reviewers: the exact Boolean was already fast enough (sf_boolean_bench: 1M base 59 ms a run); the gap was that a
 whole-Part Gizmo drag is drawn by a matrix and its vertices move only at the release, so the preview never saw the move.
 The preview now takes the gizmo's matrix (App::gizmoMatrixDrags). Ghost = a blended pass after the opaque Parts (as X-Ray draws the others: nearest surface, depth then colour), 45% opacity (the glass pass draws only in PBR view).
