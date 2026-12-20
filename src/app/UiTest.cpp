@@ -783,6 +783,18 @@ bool compare(double a, const std::string& op, double b) {
     return false;
 }
 
+// Where the pointer is and what it hovers, for a failure that depends on it (a tooltip that should not be there): the flake
+// on shelf_chips_slim (a tray item's tooltip at the folded edge) went unexplained for want of this.
+std::string pointerWhere() {
+    const ImGuiContext& g = *ImGui::GetCurrentContext();
+    char buf[320];
+    std::snprintf(buf, sizeof buf, " (pointer at %.0f,%.0f over window \"%s\" [%.0f,%.0f %.0fx%.0f], hovered id %u)", double(g.IO.MousePos.x),
+                  double(g.IO.MousePos.y), g.HoveredWindow ? g.HoveredWindow->Name : "none", g.HoveredWindow ? double(g.HoveredWindow->Pos.x) : 0.0,
+                  g.HoveredWindow ? double(g.HoveredWindow->Pos.y) : 0.0, g.HoveredWindow ? double(g.HoveredWindow->Size.x) : 0.0,
+                  g.HoveredWindow ? double(g.HoveredWindow->Size.y) : 0.0, unsigned(g.HoveredId));
+    return buf;
+}
+
 std::string notFound(const std::string& label) {
     std::string msg = "no UI item labelled \"" + label + "\"";
     const auto similar = Demo::similarItems(label);
@@ -3431,37 +3443,64 @@ double Demo::rememberedNumber(int line, const std::string& text, bool* found) {
                                    : it->second - k;
 }
 
+Demo::Reach Demo::reachItem(int line, const std::string& label, ImVec2& to, float t, ScrollProbe& probe, ImVec4* clipOut) {
+    bool visible = false;
+    ImVec4 clip;
+    if (!findItem(label, to, &visible, &clip)) { // (give the UI a moment to appear)
+        if (t <= 3.0f) return Reach::Wait;
+        fail(line, notFound(label));
+        return Reach::Failed;
+    }
+    if (visible) {
+        if (clipOut) *clipOut = clip;
+        return Reach::Seen;
+    }
+    // Hidden: a layout still settling may bring it in, so wait a second before judging; then wheel its panel towards it.
+    const bool panel = clip.z > clip.x && clip.w > clip.y;
+    const bool sideways = panel && to.y >= clip.y && to.y < clip.w && (to.x < clip.x || to.x >= clip.z); // (the rows fit; it is its columns that are out)
+    if (panel && !sideways) {
+        // The item has not moved since the last notch (the panel is at its end, or another window takes the wheel): stuck.
+        if (probe.notches > 0 && std::abs(to.y - probe.lastY) < 0.5f) probe.stuck++;
+        else probe.stuck = 0;
+        probe.lastY = to.y;
+        if (probe.stuck < 6 && probe.notches < 600) {
+            mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
+            SDL_Event e{};
+            e.type = SDL_EVENT_MOUSE_WHEEL;
+            e.wheel.windowID = SDL_GetWindowID(app_.window_);
+            e.wheel.y = to.y >= clip.w ? -1.0f : 1.0f;
+            e.wheel.mouse_x = mouse_.x;
+            e.wheel.mouse_y = mouse_.y;
+            app_.handleEvent(e);
+            probe.notches++;
+            return Reach::Wait;
+        }
+    }
+    if (t <= 1.0f && probe.notches == 0) return Reach::Wait;
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(app_.window_, &ww, &wh);
+    char where[320];
+    if (!panel)
+        std::snprintf(where, sizeof where, "it sits at (%.0f, %.0f) in a %dx%d window and no panel scrolls it into view", double(to.x), double(to.y), ww, wh);
+    else if (sideways)
+        std::snprintf(where, sizeof where, "it sits at x=%.0f but its panel shows x %.0f..%.0f (a sideways scroll, which a click step does not do)", double(to.x), double(clip.x), double(clip.z));
+    else
+        std::snprintf(where, sizeof where, "it sits at y=%.0f but its panel shows y %.0f..%.0f; %d wheel notches moved it %s", double(to.y), double(clip.y), double(clip.w),
+                      probe.notches, probe.stuck >= 6 ? "no closer (the panel is at its end, or another window takes the wheel)" : "and it is still hidden");
+    fail(line, "\"" + label + "\" is not visible: " + where);
+    return Reach::Failed;
+}
+
 void Demo::testClick(int line, const std::string& label, int button, bool doubleClick) {
     // Find the item (give the UI a moment to appear), glide there, press and release.
     const auto clipAt = std::make_shared<ImVec4>(); // the item's panel when the mouse glided there
     const auto last = std::make_shared<ImVec2>(-1.0f, -1.0f); // where the item was a frame ago (-1: not seen yet)
     const auto moved = std::make_shared<bool>(false);          // logged once: it moved after it was first seen
-    steps_.push_back([this, line, label, clipAt, last, moved](float t) {
+    const auto probe = std::make_shared<ScrollProbe>();
+    steps_.push_back([this, line, label, clipAt, last, moved, probe](float t) {
         ImVec2 to;
-        bool visible = false;
-        if (!findItem(label, to, &visible)) {
-            if (t > 3.0f) fail(line, notFound(label));
-            return t > 3.0f;
-        }
-        if (!visible) {
-            // Scrolled out of its panel: wheel the panel towards it, as a person would.
-            ImVec4 clip;
-            findItem(label, to, &visible, &clip);
-            if (clip.z > clip.x && clip.w > clip.y && t <= 2.0f) {
-                mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
-                SDL_Event e{};
-                e.type = SDL_EVENT_MOUSE_WHEEL;
-                e.wheel.windowID = SDL_GetWindowID(app_.window_);
-                e.wheel.y = to.y > clip.w ? -1.0f : 1.0f;
-                e.wheel.mouse_x = mouse_.x;
-                e.wheel.mouse_y = mouse_.y;
-                app_.handleEvent(e);
-                return false;
-            }
-            // Off the screen, or the panel won't scroll: a person couldn't click it either.
-            if (t > 1.0f) fail(line, "\"" + label + "\" is not visible (off screen or scrolled out of view)");
-            return t > 1.0f;
-        }
+        const Reach r = reachItem(line, label, to, t, *probe); // (scrolled out of its panel: wheeled into view, as a person would)
+        if (r != Reach::Seen) return r == Reach::Failed;
         // The step before (a run, a click that opened something) may still be moving the layout: a group that appears
         // in the next frame pushes everything under it down, and a press at the old spot would land on another item
         // (or off the panel, where the re-follow at press time can't see it). Take the item only once it has stayed
@@ -3478,6 +3517,7 @@ void Demo::testClick(int line, const std::string& label, int button, bool double
             if (t > 3.0f) fail(line, "\"" + label + "\" kept moving (the layout never settled)");
             return t > 3.0f;
         }
+        bool visible = false;
         findItem(label, to, &visible, clipAt.get());
         mouseMotion(to.x, to.y);
         return true;
@@ -3978,17 +4018,15 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::JumpClick: {
         if (!need(1)) return false;
         const std::string label = w[1];
-        steps_.push_back([this, line, label](float t) {
+        auto probe = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, label, probe](float t) {
             ImVec2 to;
-            bool visible = false;
-            if (findItem(label, to, &visible) && visible) {
-                mouseMotion(to.x, to.y);
-                mouseButton(true, SDL_BUTTON_LEFT);
-                mouseButton(false, SDL_BUTTON_LEFT);
-                return true;
-            }
-            if (t > 3.0f) fail(line, notFound(label));
-            return t > 3.0f;
+            const Reach r = reachItem(line, label, to, t, *probe);
+            if (r != Reach::Seen) return r == Reach::Failed;
+            mouseMotion(to.x, to.y);
+            mouseButton(true, SDL_BUTTON_LEFT);
+            mouseButton(false, SDL_BUTTON_LEFT);
+            return true;
         });
         wait(0.1f);
         break;
@@ -4012,28 +4050,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::Hover: {
         if (!need(1)) return false;
         const std::string label = w[1];
-        steps_.push_back([this, line, label](float t) {
+        auto probe = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, label, probe](float t) {
             ImVec2 to;
-            bool visible = false;
-            ImVec4 clip;
-            if (findItem(label, to, &visible, &clip)) {
-                // Scrolled out of its panel: wheel the panel towards it first (as click does).
-                if (!visible && clip.z > clip.x && clip.w > clip.y && t <= 2.0f) {
-                    mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
-                    SDL_Event e{};
-                    e.type = SDL_EVENT_MOUSE_WHEEL;
-                    e.wheel.windowID = SDL_GetWindowID(app_.window_);
-                    e.wheel.y = to.y > clip.w ? -1.0f : 1.0f;
-                    e.wheel.mouse_x = mouse_.x;
-                    e.wheel.mouse_y = mouse_.y;
-                    app_.handleEvent(e);
-                    return false;
-                }
-                mouseMotion(to.x, to.y);
-                return true;
-            }
-            if (t > 3.0f) fail(line, notFound(label));
-            return t > 3.0f;
+            const Reach r = reachItem(line, label, to, t, *probe); // (scrolled out of its panel: wheel the panel towards it first, as click does)
+            if (r != Reach::Seen) return r == Reach::Failed;
+            mouseMotion(to.x, to.y);
+            return true;
         });
         wait(0.6f); // tooltips appear after a short delay
         break;
@@ -4746,31 +4769,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const bool keep = w.back() == "keep"; // leave the button down (a check mid-drag), then `release`
         const float dx = num(2, 0), dy = num(3, 0), seconds = w.size() > 4 && w[4] != "keep" ? num(4, 0.4f) : 0.4f;
         auto from = std::make_shared<ImVec2>();
-        steps_.push_back([this, line, label, from](float t) {
+        auto probe = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, label, from, probe](float t) {
             // Find the item; scrolled out of its panel, wheel the panel towards it first, as click does (a slider
             // below the fold of a long section: Tool > Polygon with every op's settings).
-            bool visible = false;
-            if (!findItem(label, *from, &visible)) {
-                if (t > 3.0f) fail(line, notFound(label));
-                return t > 3.0f;
-            }
-            if (!visible) {
-                ImVec4 clip;
-                findItem(label, *from, &visible, &clip);
-                if (clip.z > clip.x && clip.w > clip.y && t <= 2.0f) {
-                    mouseMotion((clip.x + clip.z) * 0.5f, (clip.y + clip.w) * 0.5f);
-                    SDL_Event e{};
-                    e.type = SDL_EVENT_MOUSE_WHEEL;
-                    e.wheel.windowID = SDL_GetWindowID(app_.window_);
-                    e.wheel.y = from->y > clip.w ? -1.0f : 1.0f;
-                    e.wheel.mouse_x = mouse_.x;
-                    e.wheel.mouse_y = mouse_.y;
-                    app_.handleEvent(e);
-                    return false;
-                }
-                if (t > 1.0f) fail(line, "\"" + label + "\" is not visible (off screen or scrolled out of view)");
-                return t > 1.0f;
-            }
+            const Reach r = reachItem(line, label, *from, t, *probe);
+            if (r != Reach::Seen) return r == Reach::Failed;
             mouseMotion(from->x, from->y);
             return true;
         });
@@ -4795,13 +4799,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         const std::string from = w[1], to = w[2];
         const float dx = num(3, 0), dy = num(4, 0), seconds = num(5, 0.5f);
         auto a = std::make_shared<ImVec2>(), b = std::make_shared<ImVec2>();
-        steps_.push_back([this, line, from, a](float t) {
-            if (findItem(from, *a)) {
-                mouseMotion(a->x, a->y);
-                return true;
-            }
-            if (t > 3.0f) fail(line, notFound(from));
-            return t > 3.0f;
+        auto probeA = std::make_shared<ScrollProbe>();
+        steps_.push_back([this, line, from, a, probeA](float t) { // (the source is wheeled into view; the drop target is not: wheeling over it would move the pointer off the source)
+            const Reach r = reachItem(line, from, *a, t, *probeA);
+            if (r != Reach::Seen) return r == Reach::Failed;
+            mouseMotion(a->x, a->y);
+            return true;
         });
         steps_.push_back([this, line, to, b](float t) {
             if (findItem(to, *b)) return true;
@@ -6246,7 +6249,7 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 return true;
             }
             if (t > 5.0f) // (the hover delay is frame time too: the tooltip may take a few frames)
-                fail(line, "the tooltip says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"");
+                fail(line, "the tooltip says \"" + shown.substr(0, 120) + "\", expected \"" + text + "\"" + pointerWhere());
             return t > 5.0f;
         });
         break;
@@ -7407,13 +7410,12 @@ bool Demo::parseDragItemTo(int line, const std::vector<std::string>& w, std::str
     const float seconds = w.size() > 3 && w[3] != "keep" ? std::strtof(w[3].c_str(), nullptr) : 0.6f;
     auto from = std::make_shared<ImVec2>(), to = std::make_shared<ImVec2>();
     auto press = std::make_shared<std::string>();
-    steps_.push_back([this, line, label, from](float t) {
-        if (findItem(label, *from)) {
-            mouseMotion(from->x, from->y);
-            return true;
-        }
-        if (t > 3.0f) fail(line, notFound(label));
-        return t > 3.0f;
+    auto probe = std::make_shared<ScrollProbe>();
+    steps_.push_back([this, line, label, from, probe](float t) {
+        const Reach r = reachItem(line, label, *from, t, *probe); // (scrolled out of its panel: wheeled into view first)
+        if (r != Reach::Seen) return r == Reach::Failed;
+        mouseMotion(from->x, from->y);
+        return true;
     });
     wait(0.15f); // hover first, as a person does
     steps_.push_back([this, line, label, target, to, from, seconds, keep, press](float t) {

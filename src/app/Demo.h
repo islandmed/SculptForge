@@ -126,6 +126,13 @@ private:
     // A number in a script: plain, or a remembered value ($NAME, $NAME*K, $NAME+K, $NAME-K; fails the line when unknown).
     double rememberedNumber(int line, const std::string& text, bool* found = nullptr);
     void testClick(int line, const std::string& label, int button, bool doubleClick);
+    // Click, drag and hover steps bring their target into view first, as a person would: wheel its nearest scroll parent a
+    // notch a frame until the item's centre is inside the panel's clip. Wait: keep stepping (item not there yet, or just
+    // wheeled); Seen: `to` is the item's centre, on screen (clipOut: its panel's rectangle); Failed: fail() was called
+    // with where the item is, what its panel shows and why the wheel could not bring it.
+    struct ScrollProbe { float lastY = -1e9f; int notches = 0, stuck = 0; };
+    enum class Reach { Wait, Seen, Failed };
+    Reach reachItem(int line, const std::string& label, ImVec2& to, float t, ScrollProbe& probe, ImVec4* clipOut = nullptr);
     // phase: 0 press and release, 1 press only (key_down), 2 release only (key_up).
     void testKey(int line, const std::string& combo, int phase = 0, int repeats = 1);
     void testKeyNow(SDL_Keycode key, SDL_Keymod mods);
