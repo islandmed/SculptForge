@@ -1,0 +1,8 @@
+    {"Follow",
+     "따라가기"},
+    {"Re-mirror",
+     "다시 미러"},
+    {"Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes.",
+     "선택 시: 어느 한 파트를 이동하거나 회전하면 다른 파트도 미러 상태로 함께 움직입니다. 선택을 해제하면 복사본을 독립적으로 배치할 수 있으며, 스컬핑은 계속 양쪽 모두에 적용되고 대칭 > 로컬도 여전히 각 파트 자체의 중심과 축을 기준으로 미러됩니다."},
+    {"Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it.",
+     "복사본을 해당 파트의 미러 위치로 되돌리고 다시 따라가게 합니다. Ctrl+Z로 실행 취소할 수 있습니다."},

@@ -3395,6 +3395,7 @@ private:
     int myPanelFitFrames_ = 0;         // frames the floating window still sizes itself to what it holds (no saved size)
     size_t myPanelFitKey_ = 0;         // what it held when it last fitted: a change fits it again (until the member sizes it)
     ImVec2 myPanelFitSize_{0, 0};      // the size that fit gave
+    float myPanelFitContentH_ = -1.0f; // the content's height when it last fitted: a section folded or a control that came fits it again
     bool myPanelDrawPopup_ = false;    // drawPalette_MyPanel runs for the popup (no hint text, no title)
     void myPanelKeyUp(SDL_Keycode key); // a held My Panel key let go (popup mode)
     void drawMyPanelSettings();

@@ -1,0 +1,8 @@
+    {"Follow",
+     "Следовать"},
+    {"Re-mirror",
+     "Переотразить"},
+    {"Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes.",
+     "Включено: при перемещении или повороте одной части другая движется зеркально. Снимите флажок, чтобы позиционировать копию отдельно; лепка по-прежнему меняет обе, а Симметрия > Локально всё так же отражает относительно собственного центра и осей части."},
+    {"Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it.",
+     "Вернуть копию в зеркальное положение относительно её части и снова включить следование. Ctrl+Z отменяет действие."},

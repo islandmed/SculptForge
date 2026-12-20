@@ -1,0 +1,8 @@
+    {"Follow",
+     "跟随"},
+    {"Re-mirror",
+     "重新镜像"},
+    {"Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes.",
+     "勾选：移动或旋转任意一个部件时，另一个会镜像同步。取消勾选可单独摆姿该副本；雕刻仍会同时修改两者，“对称 > 局部”仍按部件自身的中心和轴向进行镜像。"},
+    {"Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it.",
+     "将副本吸附回其部件的镜像位置并重新跟随。按 Ctrl+Z 可撤销。"},

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/GnmHead.h"
 
+#include "core/FaceFit.h"
+
 #include "core/Multires.h"
 #include "core/Project.h"
 #include "core/Utf8Path.h"
@@ -477,6 +479,7 @@ void registerGnmHeadCommands(CommandRegistry& registry) {
                                          "new_parametric_head"};
                       return {true, "Parametric Head reshaped"};
                   }});
+    registerFaceFitCommands(registry); // parametric_head_from_landmarks (core/FaceFit.h)
 }
 
 } // namespace sf

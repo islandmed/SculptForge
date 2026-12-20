@@ -1,0 +1,8 @@
+    {"Follow",
+     "追従"},
+    {"Re-mirror",
+     "再ミラー"},
+    {"Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes.",
+     "オン: どちらかのパーツを移動・回転すると、もう一方もミラー追従します。オフにするとコピーを個別に配置できます。スカルプトは引き続き両方に反映され、対称 > ローカルも各パーツ自身の中心と軸を基準にミラーされます。"},
+    {"Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it.",
+     "コピーを元のパーツのミラー位置に戻し、再び追従させます。Ctrl+Z で元に戻せます。"},

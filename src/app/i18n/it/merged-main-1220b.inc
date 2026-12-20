@@ -1,0 +1,8 @@
+    {"Follow",
+     "Segui"},
+    {"Re-mirror",
+     "Rispecchia"},
+    {"Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes.",
+     "Selezionato: sposta o ruota una delle due parti e l'altra si muove in modo speculare. Deseleziona per posizionare la copia separatamente; la scultura continua a modificare entrambe e Simmetria > Locale continua a specchiare attorno al centro e agli assi della parte."},
+    {"Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it.",
+     "Riporta la copia nella posizione speculare della sua parte e ricomincia a seguirla. Ctrl+Z annulla l'operazione."},

@@ -1,0 +1,8 @@
+    {"Follow",
+     "Folgen"},
+    {"Re-mirror",
+     "Neu spiegeln"},
+    {"Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes.",
+     "Aktiviert: Beim Bewegen oder Drehen eines Teils folgt das andere gespiegelt. Deaktivieren, um die Kopie unabhängig zu positionieren; das Modellieren ändert weiterhin beide, und Symmetrie > Lokal spiegelt weiterhin um das eigene Zentrum und die Achsen des Teils."},
+    {"Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it.",
+     "Setzt die Kopie zurück an die gespiegelte Position ihres Teils und folgt ihm wieder. Strg+Z macht dies rückgängig."},

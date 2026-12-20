@@ -20,6 +20,11 @@ shot rest_one_folded
 remember canvas_edge_right_u ur
 hover_window $ur 0.5
 wait_idle 40
+# aim again from the settled layout: a flake (12-11 .. 12-18) had the pointer over a tray item's tooltip here ("Clear console",
+# "Size (S)"); 25 loops on the PC never reproduced it, so this re-aims and a failure now names what the pointer is over
+remember canvas_edge_right_u ur
+hover_window $ur 0.5
+wait_idle 40
 expect_value grabbers_shown == 1
 mouse_by 1 0
 wait_idle 30
