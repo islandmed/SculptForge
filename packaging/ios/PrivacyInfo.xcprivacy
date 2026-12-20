@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Apple's privacy manifest for the iPad app (App Store upload checks it). The app collects nothing and tracks nobody:
+     the lists below are empty on purpose. If a feature ever sends data to a server of ours by default, it goes in
+     NSPrivacyCollectedDataTypes first (and in the App Store privacy answers).
+     The API categories are what the code reads (app-internal use only; nothing leaves the device):
+       C617.1  file dates of files inside the app's own container (project and thumbnail lists)
+       35F9.1  a monotonic clock for frame timing and stroke timing (steady_clock reads the boot-relative clock)
+     (no disk-space reads on iPadOS: core/MemoryGuard.cpp skips them) -->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array><string>C617.1</string></array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array><string>35F9.1</string></array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,76 @@
+# cold
+# The calm first start, the experienced path (CMake runs it at 1440x900 and 2880x1800; SF_HW_PROFILE_IN_TESTS=1, SF_NO_CALIBRATION=1 and
+# SF_HW_SIMULATE=high give the first start's machine note). A new install opens on the scene with ONE small bar: nothing is modal and
+# a stroke works with it up. "I've sculpted before" offers the keys, in one tap, never switching them by itself; the machine note
+# waits until the bar and the first-moves hint are done; Preferences > Interface > Starting point changes the answer later.
+env SF_FIRST_MOVES 1
+wait 0.6
+expect_value welcome_open == 0
+expect_value start_bar == 1
+expect_value start_experience == -1
+expect_value start_settling == 1
+expect_value tier_card == 1
+expect_value first_load_note == 0
+expect_value support_card_open == 0
+expect_value input_style == 1
+expect_text Where are you starting from?
+shot 01-question
+
+# The bar is not a gate: a stroke works with it up, it hides under the stroke and comes back after.
+stroke 0.3 0.5 0.7 0.5 0.5
+wait 0.4
+expect_value undo_steps == 1
+expect_value start_bar == 1
+expect_value start_experience == -1
+
+# "I've sculpted before": the keys on offer (Classic sculpting keys, Blender keys, or keep what is on), not switched until one is tapped.
+click "I've sculpted before##startbar.b"
+wait 0.3
+expect_value start_experience == 1
+expect_value start_bar == 2
+expect_value input_style == 1
+expect_text Use the keys you know?
+expect "Classic sculpting keys##startbar.a"
+expect "Blender keys##startbar.b"
+expect "Keep SculptForge keys##startbar.keep"
+shot 02-keys-offer
+click "Blender keys##startbar.b"
+wait 0.4
+expect_value input_style == 2
+expect_value start_bar == 0
+expect_value start_experience == 1
+
+# Experienced: the how-to line is not shown; the machine note comes now that nothing else is up, along the bottom.
+expect_no_text Turn:
+wait 1.2
+expect_value start_settling == 0
+expect_value first_load_note == 3
+expect_value first_load_overlaps == 0
+expect_value first_load_outside_px == 0
+shot 03-machine-note
+click "Got it"
+wait 1.0
+expect_value first_load_note == 0
+
+# Preferences > Interface > Starting point: back to new, and the how-to line is back.
+click "Edit##menu.edit"
+click "Preferences##section.preferences"
+click "Interface##preferences.interface"
+expect_text Starting point
+shot 04-prefs
+click "New to sculpting##start.experience.0"
+wait 0.5
+expect_value start_experience == 0
+expect_value start_bar == 0
+key escape
+wait 0.5
+expect_value start_experience == 0
+expect_text Turn:
+expect_value guide_open == 0
+
+# The chip beside the line opens the lesson (the guide's first-sculpt page).
+expect "New here? Your first sculpt (10 min)##hintact.first_moves"
+click "New here? Your first sculpt (10 min)##hintact.first_moves"
+wait 0.5
+expect_value guide_open == 1
+shot 05-lesson

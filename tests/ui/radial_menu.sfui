@@ -167,6 +167,8 @@ expect_value brush_type == 4
 # Export it, clear it, import it back into the same (now empty) menu.
 radial_export 5 sculpting_out.json
 click "Preferences##palette.preferences"
+# (The Input page is longer with Fingers navigate: Clear is below the fold.)
+wheel_item "Orbit around the pointer##input.orbit_at_pointer" 0 -10
 click "Clear##radial.clear"
 expect_value radial_menus == 4
 radial_import sculpting_out.json

@@ -1,0 +1,71 @@
+# Still Render (Material > Still Render, PanelStillRender.cpp, render/StillImage.h): a still built from many jittered frames
+# with soft shadows from the environment. Nothing runs until Render Still; the window shows the running image; Stop keeps what is
+# there; Save PNG / EXR write it; a turntable writes a ring of PNGs; a change to the scene starts the image again.
+run new_head
+run viewport_shading mode=pbr environment=photo_studio
+click "Render##menu.render"
+click "Materials##section.material"
+expect "Render Still##render.still"
+expect "Turntable...##render.still_turntable"
+expect_value still_state == 0
+expect_value still_window == 0
+hold ctrl
+hover "Render Still##render.still"
+expect_help "many frames of the view"
+hold none
+shot panel
+
+# A still: Save Render's shape, 16 samples of 2 lights, the window shows it growing, then done.
+run still_render samples=16 lights=2 width=320 height=200
+expect_value still_window == 1
+wait_value still_done >= 1 30
+shot running
+wait_value still_state == 2 60
+expect_value still_done == 16
+expect_value still_environment == 1
+expect_value still_width == 320
+expect "Save PNG##render.still_save_png"
+expect "Save EXR##render.still_save_exr"
+shot done
+run still_render_save format=png path=sf_ui_still.png
+expect_status Saved sf_ui_still.png
+run still_render_save format=exr path=sf_ui_still.exr
+expect_status 16 samples
+
+# Stop keeps what is there.
+run still_render samples=512 lights=1 width=640 height=400
+wait_value still_done >= 2 30
+run still_render_stop
+expect_value still_state == 4
+run still_render_save format=png path=sf_ui_still_stopped.png
+expect_status Saved sf_ui_still_stopped.png
+run_fails still_render_save format=tiff
+
+# Lit Sphere shading: the key light's cone stands in for the environment.
+run viewport_shading mode=lit_sphere
+run still_render samples=8 width=200 height=200 dof=true aperture=0.5 focus=0.3
+wait_value still_state == 2 60
+expect_value still_environment == 0
+run viewport_shading mode=pbr
+
+# The scene changing under the picture starts it again.
+run still_render samples=400 lights=1 width=400 height=250
+wait_value still_done >= 3 30
+run subdivide
+wait_value still_restarts >= 1 30
+run still_render_stop
+
+# A turntable: a ring of stills into a folder.
+run still_render turntable=true folder=sf_ui_still_turn frames=4 turntable_samples=3 width=160 height=100
+wait_value still_state == 2 60
+expect_value still_frames == 4
+run_fails still_render turntable=true
+run_fails still_render_save format=png path=nope.png
+delete_file sf_ui_still.png
+delete_file sf_ui_still.exr
+delete_file sf_ui_still_stopped.png
+delete_file sf_ui_still_turn/turntable_000.png
+delete_file sf_ui_still_turn/turntable_001.png
+delete_file sf_ui_still_turn/turntable_002.png
+delete_file sf_ui_still_turn/turntable_003.png
+delete_file sf_ui_still_turn

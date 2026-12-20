@@ -1,0 +1,4 @@
+# UBSan suppressions for the nightly fuzz (tests/fuzz/fuzz_parsers.cpp, .github/workflows/nightly.yml): one line per
+# reviewed third-party report, never our own code. Every other report still stops the run (halt_on_error=1).
+# stb_image 2.30, stbi__getn: memcpy(NULL, src, 0) for a first IDAT chunk of length 0 (no byte is copied; upstream stb).
+nonnull-attribute:third_party/stb/stb_image.h

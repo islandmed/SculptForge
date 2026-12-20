@@ -1,0 +1,12 @@
+# File > Import / Export > Active Part only (GH #184): the checkbox shows, ticks, and Export size follows the active Part.
+run ui_look look=classic layout=classic newer_rows=1
+wait 0.3
+run new_sphere subdivisions=3
+click "Parts/Append"
+click "Torus"
+expect_value parts == 2
+click "File##palette.file"
+expect "Active Part only"
+click "Active Part only"
+expect_text Export size
+shot export-active-part-only

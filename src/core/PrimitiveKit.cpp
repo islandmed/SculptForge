@@ -43,7 +43,11 @@ Mesh lathe(const PrimitiveSpec& s) {
             rings.push_back(L.ring(n, glm::mix(r, r2, t), glm::mix(y0, y1, t)));
         }
         for (size_t k = 0; k + 1 < rings.size(); ++k) L.join(rings[k], rings[k + 1], n, 2);
-        if (point) L.fan(rings.back(), n, L.point({0.0f, y1, 0.0f}), 2, L.radial(rings.back()) + kUp);
+        if (point) { // each triangle faces out from its own side (one direction for all wound the far half inward: #259)
+            const uint32_t tip = L.point({0.0f, y1, 0.0f}), last = rings.back();
+            for (int i = 0; i < n; ++i)
+                L.tri(tip, last + uint32_t(i), last + uint32_t((i + 1) % n), 2, L.radial(last + uint32_t(i)) + L.radial(last + uint32_t((i + 1) % n)) + kUp);
+        }
         L.cap(rings.front(), n, r, y0, s.caps, s.quadCaps, 1, kDown);
         if (!point) L.cap(rings.back(), n, r2, y1, s.caps, s.quadCaps, 3, kUp);
     } else if (s.type == "capsule") {

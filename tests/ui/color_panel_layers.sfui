@@ -54,6 +54,8 @@ key ctrl+shift+z
 expect_value active_paint_layer_blend == 1
 
 # The same order in Tool > Paint Layers: moving a layer there reorders the list here, and selecting there selects here.
+# (Parts closed first: open, with Make panel under Extract, Paint Layers is below the tray's fold)
+click "Parts##tool.part"
 click "Paint Layers##tool.paint_layers"
 click "Paint Layers/Layer 2"
 expect_value active_paint_layer == 1

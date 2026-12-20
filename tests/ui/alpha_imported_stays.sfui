@@ -1,0 +1,54 @@
+# An image loaded as the alpha stays in the Alpha picker after another alpha (or another brush's alpha) is picked, until it
+# is removed (member report: "imported alphas vanish after switching to another"). The list is kept in ui.json, so a restart
+# keeps it too; right-click > Remove from list takes it off (the image file stays). CMake runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+click "Standard##brush.standard"
+click "Alpha##palette.alpha"
+wait 0.2
+type "##alphafilter" Grit
+# (the filter says Grit; nothing is loaded yet and no built-in has that name)
+expect_text No alpha matches
+
+# Load the image (what Load image... does with the file it chose): it is the brush's alpha and listed.
+run brush_set_alpha path=$SCRIPT_DIR/data/packs/demo/alphas/Grit.png
+wait 0.2
+expect_value alpha_index == -1
+expect_no_text No alpha matches
+shot loaded
+
+# Another alpha from the list: the loaded image is no longer the brush's, but it is still listed.
+run brush_set_alpha name=square
+wait 0.2
+expect_value alpha_index > 0
+# Still listed (before the fix the list showed the loaded image only while it was the current alpha).
+expect_no_text No alpha matches
+expect "Grit##alpha40"
+shot switched
+
+# Back to it from the list, and away again through a built-in once more.
+click "Grit##alpha40"
+expect_value alpha_index == -1
+run brush_set_alpha name=round
+expect_value alpha_index == 0
+expect "Grit##alpha40"
+
+# Switching the brush does not drop it either.
+click "Clay##brush.clay"
+click "Alpha##palette.alpha"
+wait 0.2
+expect "Grit##alpha40"
+
+# A restart (ui.json saved and read again) keeps it.
+restart
+click "Alpha##palette.alpha"
+wait 0.2
+expect "Grit##alpha40"
+
+# Remove from list: gone (the file is not touched).
+right_click "Grit##alpha40"
+click "Remove from list"
+wait 0.2
+expect_text No alpha matches
+expect_not "Grit##alpha40"
+shot removed

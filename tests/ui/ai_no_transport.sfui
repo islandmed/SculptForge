@@ -1,0 +1,58 @@
+# The iPad and Android apps have no HTTP transport (no libcurl there; ai/Http.h httpTransportAvailable), so every AI service
+# failed ("could not reach the service", owner 12-12 on the iPad's Brush Lab). Such a build shows nothing AI and no button that
+# can only fail: no AI Brush, Generate 3D or Community brushes on the shelves, in the menus or the command palette, no AI row
+# on the welcome; Preferences > AI says why in one line. CMake runs it at tablet size and 1440 / 2880 (ai_no_transport_phone.sfui: a phone).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+wait 0.3
+run ui_no_http
+wait 0.3
+expect_value ai_enabled == 0
+expect_value http_requests == 0
+expect_not "AI Brush"
+expect_no_text "AI Brush"
+expect_no_text "Generate 3D"
+expect_no_text "Brush Lab"
+expect_no_text "Community brushes"
+run_fails brush_ai prompt=sharp
+run_fails text_to_3d prompt=dragon
+shot 1_shelves
+
+# The welcome: no AI row.
+action help.welcome
+wait 0.3
+expect_value welcome_open == 1
+expect_no_text "AI features:"
+expect_not "On##welcome.ai"
+expect_no_text "Your art is never uploaded or used for training"
+shot 2_welcome
+key escape
+wait 0.2
+
+# The Generate palette keeps the offline tools and says nothing about AI.
+click "Generate##palette.generate"
+expect_no_text "AI features are off"
+expect_no_text "Generate 3D"
+expect "Relief"
+shot 3_generate
+click "Generate##palette.generate"
+
+# Preferences > AI: the reason, nothing to switch.
+click "Preferences##palette.preferences"
+click "AI##preferences.ai"
+expect_text "AI features aren't available in this version of SculptForge yet."
+expect_not "Enable AI features##prefs.ai"
+expect_no_text "Let AI tools control this window"
+shot 4_prefs_ai
+click "Preferences##palette.preferences"
+
+# The command palette has no AI switch or tool.
+key f3
+type "##Command palette" "enable ai"
+expect_no_text "Preferences > AI"
+type "##Command palette" "brush ai"
+expect_no_text "Design a brush"
+type "##Command palette" "community"
+expect_no_text "Community brushes"
+key esc
+expect_value http_requests == 0

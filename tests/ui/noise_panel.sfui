@@ -1,0 +1,61 @@
+# Tool > Reshape > Noise (queue row "Noise panel"): Make Noise opens the Noise window. Its preview stands in for the Part and
+# changes nothing (no vertex moved, no undo step); Apply is one undo step and turns the preview off; Mask / Unmask by noise
+# are mask steps; a preset loads. Both layouts (the SculptForge one with the Tool tray, then Classic with its palette bar);
+# CMake runs it at 1440 and 2880 px wide.
+run new_sphere subdivisions=4
+snapshot
+click "Reshape##tool.deformation"
+click "Noise/Make Noise...##noise_open"
+expect "Noise/##noise_scale"
+wait_value noise_preview == 1 5
+expect_value moved == 0
+expect_value undo_steps == 0
+shot noise-window
+# A typed Strength: the preview follows, the Part still hasn't moved.
+double_click "Noise/##noise_strength"
+expect_value typing == 1
+type_here 2
+key enter
+expect_value typing == 0
+expect_value moved == 0
+click "Noise/##noise_type"
+click "Noise/Cells##noise_type_Cells"
+wait 0.3
+expect_value noise_preview == 1
+expect_value moved == 0
+expect_value undo_steps == 0
+shot noise-cells
+# Apply: one undo step, the Part moved, the preview is off (it would show the noise twice).
+click "Noise/Apply##noise_apply"
+expect_status "Noise moved"
+expect_value moved > 0
+expect_value undo_steps == 1
+wait_value noise_preview == 0 5
+key ctrl+z
+expect_value moved == 0
+# Mask and Unmask by noise.
+click "Noise/Mask by noise##noise_mask"
+expect_value masked > 0
+expect_value undo_steps == 1
+click "Noise/Unmask by noise##noise_unmask"
+expect_value undo_steps == 2
+# A built-in preset, preview back on.
+click "Noise/##noise_preset"
+click "Noise/Pebbles##noise_preset_Pebbles"
+click "Noise/Preview##noise_preview"
+wait_value noise_preview == 1 5
+expect_value moved == 0
+shot noise-pebbles
+# Closing the window drops the preview.
+click "Noise/Make Noise...##noise_open"
+wait_value noise_preview == 0 5
+expect_value moved == 0
+
+# Classic: the same section under Tool > Reshape on its palette bar.
+run ui_look look=classic layout=classic
+click "Tool##palette.tool"
+# (Reshape is still open from above: a header click would close it)
+click "Noise/Make Noise...##noise_open"
+expect "Noise/##noise_scale"
+wait_value noise_preview == 1 5
+shot noise-classic

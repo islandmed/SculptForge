@@ -1,0 +1,22 @@
+# A Pixel 10 Pro XL (1344x2992 px, density 3.0 = 448 logical px wide at the 300 % Automatic holds), a new install, held upright
+# (owner 12-13: the desktop layout was shown, both columns open): it is a PHONE. The left shelf and the right rail start folded, the
+# canvas keeps the width, there is a labeled way back (the edge pills), and no desktop title-bar buttons.
+run new_sphere subdivisions=3
+touch_display 1344 2992 300 fresh
+ui_scale auto
+wait_idle 30
+expect_value ui_scale == 300
+expect_value shelves_hidden == 6
+expect "##edge.left"
+expect "##edge.right"
+expect_value canvas_area_pct >= 70
+expect_value title_overlaps == 0
+expect_value touch_layout == 1
+shot pixel10_fresh
+touch_tap "##edge.left"
+wait_idle 30
+expect_value shelves_hidden == 4
+shot pixel10_left_open
+touch_tap "##edge.left"
+wait_idle 30
+expect_value shelves_hidden == 6

@@ -13,6 +13,7 @@ this folder, replaced on every sync, so change things here and never there. Beca
 |---|---|
 | `index.html`, `download.html`, `support.html`, `studios.html`, `why.html`, `privacy.html`, `terms.html`, ... | The pages, written by hand. The header and footer markup is the same everywhere; `tools/guide/build_site.py` holds the canonical copy |
 | `style.css`, `motion.js`, `fonts/`, `img/`, `media/`, `press/`, `favicon.ico` | Look, behaviour and artwork. Fonts are served from here, not from a font service |
+| `de/`, `es/`, `ja/`, ... | **Generated** translations of every public page a header, footer or menu reaches (the list is `PAGES` in the script; legal pages and the guide stay English, as do entries that scripts and visitors write). Edit the English page or `tools/brand/site_i18n/<lang>.json`, then run `python3 tools/brand/site_i18n.py`. A changed English string shows in English until it is translated |
 | `guide/` | **Generated** from [docs/guide](../docs/guide) by `tools/guide/build_site.py`: do not edit the HTML, edit the Markdown |
 | `brushes.html`, `gallery/` | Generated from the built-in brush packs (`tools/brush-packs/sync_website.py`) and the community gallery (`tools/brush-gallery/sync_website.py`) |
 | `benchmarks/` | The benchmark results page; entries are validated and added by `tools/benchmark/submit.py` ([docs/benchmark.md](../docs/benchmark.md)) |

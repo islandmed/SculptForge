@@ -517,6 +517,35 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order) {
     return L;
 }
 
+int coarsePickLevel(const CoarseLevels& L, std::span<const uint32_t> visible, std::span<const uint8_t> dirty, size_t budget) {
+    // The levels every visible cluster has: one without a level (a thin shell's, an edit waiting) means none.
+    int count = std::min(int(L.levels.size()), int(CoarseLevels::kMaxLevels));
+    for (uint32_t c : visible) {
+        if (dirty[c]) return -1;
+        count = std::min(count, L.clusters[c].levels);
+        if (count <= 0) return -1;
+    }
+    if (visible.empty()) return -1;
+    size_t totals[CoarseLevels::kMaxLevels] = {};
+    size_t cheapest = ~size_t(0);
+    for (int level = 0; level < count; ++level) {
+        size_t total = 0;
+        for (uint32_t c : visible) total += L.clusters[c].count[level] / 3;
+        if (total <= budget) return level;
+        totals[level] = total;
+        cheapest = std::min(cheapest, total);
+    }
+    for (int level = 0; level < count; ++level)
+        if (totals[level] <= cheapest + cheapest / 10) return level;
+    return count - 1;
+}
+
+size_t viewTriangleBudget(uint64_t viewBudget, uint64_t tierBudget, bool softwareTier, bool moving) {
+    uint64_t full = viewBudget ? viewBudget : tierBudget;
+    if (softwareTier && viewBudget && tierBudget) full = std::min(viewBudget, tierBudget);
+    return size_t(moving ? full / 2 : full);
+}
+
 CoarseDraw coarseDraw(const CoarseFrame& f) {
     constexpr double kStillDelay = 0.15;
     if (f.moving) return CoarseDraw::Coarse;

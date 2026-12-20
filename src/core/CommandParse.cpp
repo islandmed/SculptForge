@@ -493,6 +493,7 @@ std::vector<Interpretation> interpret(const Catalog& catalog, std::string_view q
 
 std::vector<std::string> synonymNames(std::string_view id) {
     static const std::map<std::string, std::string, std::less<>> table = {
+        {"view.fly", "fly, walk, wasd, first person, free look, fly through"},
         {"view.ortho", "orthographic, flat view, no perspective, parallel view"},
         {"view.orbit_lock_y", "turntable, spin lock, lock vertical"},
         {"view.wireframe", "wireframe, wires, mesh lines, polygons"},

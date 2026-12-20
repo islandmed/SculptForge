@@ -1,0 +1,12 @@
+# Preferences > Input > Fingers navigate, pen sculpts (tests/ui/touch_finger_nav.sfui drives it), for the look review at
+# 1440 logical px (CMake: ui_touch_finger_nav_1440 at 100 %, ui_touch_finger_nav_1440_200 at 200 %): the switch beside
+# the touch gestures, on once a pen has been seen.
+logical_width 1440
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+pen_enter 0.9 0.9
+pen_out
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+wait 0.3
+shot classic_prefs

@@ -1,0 +1,73 @@
+# View > Show symmetry line (member the_grass_trainer): a thin line where each Symmetry plane cuts the active Part, so you
+# see where strokes mirror. Off by default (nothing is drawn); one labelled switch in the View menu and one next to the
+# symmetry buttons (Sculpt > Symmetry & Gizmo), the command `symmetry_line`, kept in the preferences.
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=4
+camera 0 0
+key f
+wait 0.4
+expect_value symmetry_x == 1
+expect_value symmetry_line == 0
+expect_value symmetry_lines_drawn == 0
+shot off
+
+# The View menu's switch.
+click "View##menu.view"
+expect "Show symmetry line##render"
+click "Show symmetry line##render"
+expect_value symmetry_line == 1
+shot view-menu
+key escape
+wait 0.4
+expect_value symmetry_lines_drawn == 1
+shot front-on
+
+# Seen from a corner the plane shows as a square; turning on Y and Z draws theirs too; no axis on, no line.
+camera 40 -25
+wait 0.3
+shot corner-x
+click "Y##transform.symmetry_y"
+click "Z##transform.symmetry_z"
+wait 0.3
+expect_value symmetry_lines_drawn == 3
+shot corner-xyz
+click "X##transform.symmetry_x"
+click "Y##transform.symmetry_y"
+click "Z##transform.symmetry_z"
+wait 0.3
+expect_value symmetry_lines_drawn == 0
+click "X##transform.symmetry_x"
+wait 0.3
+expect_value symmetry_lines_drawn == 1
+
+# The command language: `symmetry_line on=false` hides it, no argument toggles.
+run symmetry_line on=false
+wait 0.2
+expect_value symmetry_line == 0
+expect_value symmetry_lines_drawn == 0
+run symmetry_line
+wait 0.2
+expect_value symmetry_line == 1
+
+# Kept after a restart.
+wait_value ui_config == 1 5
+wait 0.8
+restart
+expect_value symmetry_line == 1
+run symmetry_line on=false
+wait 0.8
+restart
+expect_value symmetry_line == 0
+
+# Next to the symmetry buttons (Sculpt > Symmetry & Gizmo): the same switch, lit while on.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+camera 0 0
+wait 0.3
+click "Transform##palette.transform"
+expect_value checked@view.symmetry_line == 0
+click "Show symmetry line##view.symmetry_line"
+expect_value symmetry_line == 1
+expect_value checked@view.symmetry_line == 1
+wait 0.3
+shot palette

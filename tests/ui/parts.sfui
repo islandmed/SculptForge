@@ -68,8 +68,14 @@ expect_value edited_parts == 1
 shot sculpted
 click "Parts/Cube"
 expect_value can_undo == 0
-key ctrl+z
 expect_value edited_parts == 1
+# Undo on the Cube takes back its Append (Parts are undo steps); the Body's strokes are not touched.
+key ctrl+z
+expect_value parts == 2
+expect_value edited_parts == 1
+key ctrl+shift+z
+expect_value parts == 3
+expect "Parts/Cube"
 click "Parts/Body"
 expect_value can_undo == 1
 key ctrl+z
@@ -110,7 +116,7 @@ expect_value parts == 4
 expect_value active_part == 3
 expect "Parts/Helmet.01"
 click "Parts/Delete..."
-expect_text This can't be undone
+expect_text Undo brings it back
 shot confirm-delete
 click "Delete Part?/Cancel"
 expect_value parts == 4
@@ -118,6 +124,13 @@ click "Parts/Delete..."
 click "Delete Part?/Delete"
 expect_value parts == 3
 expect_status Deleted Part Helmet.01
+expect_not "Parts/Helmet.01"
+# A delete is an undo step: the Part comes back, redo takes it away again.
+run undo
+expect_value parts == 4
+expect "Parts/Helmet.01"
+run redo
+expect_value parts == 3
 expect_not "Parts/Helmet.01"
 
 # Move the active Part up and down the list.

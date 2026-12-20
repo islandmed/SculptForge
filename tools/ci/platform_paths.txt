@@ -1,0 +1,17 @@
+# Platform paths: a pull request whose diff touches one of these (extended regexes, one per line, '#' lines ignored) runs the FULL
+# CI matrix (Windows, macOS, ARM64, oldest Linux headers, VFX Reference Platform, Blender add-on), not only the fast tier
+# (.github/workflows/ci.yml, job Changes; docs/testing-flow.md). ci.yml reads this file from the pull request's BASE, never from
+# the change itself, so a pull request can't narrow it for its own run. A pull request that adds or removes a _WIN32, __APPLE__ or
+# __ANDROID__ line runs the full matrix too (read from the diff), and so does one whose change list the compare API can't give.
+^(CMakeLists\.txt|cmake/|packaging/|third_party/|\.github/|android/)
+# the window, GL and SDL layer, native dialogs and the per-OS shells
+^src/render/GL\.
+^src/app/(main|Shell|NativeDialog|HidProbe|StoreBilling|OsModifiers|WindowVisibility|StartupSplashWindow|SoftKeyboard)\.
+^src/app/(Mac|Ios|Android|Win)
+^src/core/SingleInstance\.
+\.(mm|m|rc|manifest|plist|entitlements)$
+# per-OS code the Linux fast tier can't test (cto 12-19)
+^src/app/Tablet\.
+^src/core/(MemoryGuard|DataDir|SelfUpdate)\.
+^src/app/CrashLog\.
+^src/ai/Process\.

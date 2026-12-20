@@ -1,0 +1,94 @@
+# Mannequins (core/Mannequins.h, Library > Tool > Mannequins): the Library's Tool tab has a Mannequins folder with a
+# thumbnail per figure; double-clicking one adds it beside the model as a Forge Sphere Part in Pose mode. A Pose drag on
+# the left elbow swings the whole arm about the shoulder and the right arm mirrors it (X symmetry), one undo step; a
+# Shift+drag twists the head; Apply Pose and Save Pose; F3's actions insert the other figures; Make Mesh makes it a Part.
+run new_sphere
+action mannequin.library
+expect_value library_open == 1
+wait_idle 60
+expect "Library/Adult Body (Neutral)"
+expect "Library/Adult Body (Male)"
+expect "Library/Adult Body (Female)"
+expect "Library/Hand"
+expect "Library/Head"
+expect "Library/Four-legged Animal"
+expect "Library/Bird"
+shot mannequins-library
+
+double_click "Library/Adult Body (Neutral)"
+expect_value parts == 2
+expect_value forgespheres == 30
+expect_value forgesphere_mode == 3
+expect_value pose_mirror_error < 1
+key ,
+expect_value library_open == 0
+click "Forge Spheres##tool.forgespheres"
+expect "Forge Spheres/Pose"
+expect "Forge Spheres/Apply Pose"
+shot mannequins-inserted
+
+# Ctrl-hover help.
+hold ctrl
+hover "Forge Spheres/Pose"
+expect_help "keeps its length"
+hover "Forge Spheres/Save Pose"
+expect_help "Poses folder"
+hold none
+
+# Pose: drag the left elbow (sphere 8) up: the hand comes along and the right arm mirrors (lengths: test_mannequins.cpp).
+expect_value symmetry_x == 1
+remember joint_y:left_fingers fy
+drag_forgesphere 8 body 0 -120
+expect_value joint_y:left_fingers > $fy
+expect_status "Pose: left_elbow"
+expect_value pose_mirror_error < 1
+shot mannequins-pose-arm
+key ctrl+z
+expect_value joint_y:left_fingers == $fy
+
+# Bench: the slowest frame while posing a leg (sphere 20, the left knee) with a fast pointer, 8 moves a frame.
+remember longest_frame_ms ignore
+drag_forgesphere 20 body 70 -90 2.0 events=8
+print longest_frame_ms
+key ctrl+z
+
+# Shift+drag twists: the head (sphere 4) turns about the neck, the jaw swings round.
+remember joint_x:jaw jx
+hold shift
+drag_forgesphere 4 body 90 0
+hold none
+expect_value joint_x:jaw != $jx
+expect_status "twisted"
+
+# A starter pose by command, then Apply Pose with the list's first pick (Standing) puts the rest pose back.
+run pose_set pose=walking
+expect_value joint_y:left_fingers != $fy
+key ctrl+z
+key ctrl+z
+run pose_set pose=t-pose
+shot mannequins-tpose
+expect_value joint_y:left_fingers > $fy
+click "Forge Spheres/Apply Pose"
+expect_status "Standing"
+expect_value joint_y:left_fingers < 800
+expect_value joint_y:left_fingers > 700
+expect_value pose_mirror_error < 1
+
+# Save Pose keeps the pose in the library's Poses folder.
+run pose_set pose=sitting
+click "Forge Spheres/Save Pose"
+expect_status "Saved pose"
+shot mannequins-sitting
+
+# F3's actions add the other figures.
+action mannequin.bird
+expect_value forgespheres == 25
+expect_value parts == 3
+action mannequin.hand
+run pose_set pose=fist
+expect_status "Posed"
+
+# Make Mesh: the posed figure becomes a sculptable Part.
+click "Forge Spheres/Make Mesh"
+expect_value forgespheres == 0
+expect_status "from the Forge Spheres"

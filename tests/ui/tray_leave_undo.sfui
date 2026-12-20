@@ -1,0 +1,26 @@
+# Taking a palette out of its tray is one click on its icon and easy to hit by accident (a member): a note at the bottom of
+# the 3D view says so, with an Undo button that puts the palette back where it was; the note goes by itself.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+remember right_tray trayBase
+click "Brush##palette.brush"
+click "Brush/##totray"
+expect_value right_tray == $trayBase+1
+expect_value undo_note == 0
+
+# One click takes it out; the note names it.
+click "Brush/##totray"
+expect_value right_tray == $trayBase
+expect_value undo_note == 1
+expect_text Brush left the tray
+shot undo_note
+click "Undo##undo.note.button"
+expect_value undo_note == 0
+expect_value right_tray == $trayBase+1
+
+# Left alone, the note goes away by itself and the palette stays out.
+click "Brush/##totray"
+expect_value undo_note == 1
+wait 9
+expect_value undo_note == 0
+expect_value right_tray == $trayBase

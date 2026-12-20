@@ -30,6 +30,10 @@ the gates, what each step does, and how to recover.
      (date: unreleased, a tagline, highlights and cards: the app's What's New window, the guide, and the home page's
      card and lede come from it). The 3-5 feed highlights are the version's `highlight:` lines (What's New and
      fragments), or `HIGHLIGHTS=file` to override;
+   - **the quick tour** (Help > Quick tour: `src/app/QuickTour.cpp` + `docs/guide/quick-tour.md`): a fragment with a `whats_new`
+     or `highlight` also has `tour: <slide id>` (the slide that branch edited; ids in `tools/release/tour_slides.txt`) or
+     `tour: none (reason)`. `tools/release/check_tour.py` (test `tour_check`, and the preflight of every release step) fails
+     without it, naming the slides, and when the three slide lists disagree;
    - set by step `bump`: the fragments go into CHANGELOG `[Unreleased]` and What's New and are deleted
      (tools/release/assemble_notes.py); the version in CMakeLists.txt, CITATION.cff (with date-released), packaging/rez/package.py
      and the metainfo `<release>`; CHANGELOG `[Unreleased]` becomes `## [X.Y.Z] - date` under a new empty
@@ -48,14 +52,20 @@ the gates, what each step does, and how to recover.
 4. **Packaged-artifact smoke tests** (release.yml `smoke`): every package is installed or unpacked on a fresh runner.
    The app opens a model and sculpts (tests/ui/release_smoke.sfui), and `sculptforge-cli` opens, sculpts, saves and
    reopens (tests/release_smoke.py). This covers the Windows installer and .zip, the .dmg, the .deb and AppImage
-   (x86_64 and arm64) and the .rpm. Publishing waits for every one.
+   (x86_64 and arm64) and the .rpm. Publishing waits for every one. The .dmg's smoke runs in packages.yml (job
+   `macos-smoke`, in the Packages run that built it, so a staged release has it done before the tag); release.yml's
+   `smoke-mac` only checks on ubuntu that it passed (a Packages run from before that job cannot be promoted: stage again).
+   It tests the ad-hoc .dmg; the Developer ID one is checked by `mac-sign`.
 5. **Lockstep**: the site, update feed, live guide, AUR, Homebrew and Omarchy all say X.Y.Z, and issue replies are
    drafted. Read the drafts, then post them.
    - **Discord**: the #announcements post is automatic once the `DISCORD_ANNOUNCE_WEBHOOK` secret is set
      (.github/workflows/discord-announce.yml). It waits for step `site` to put this version's highlights in
      website/latest.json (up to 45 minutes), then for the release card at website/media/release-X.Y.Z.jpg to be live on
      the site (up to 20 more; the launch kit commits it, site lane) and posts "## SculptForge X.Y.Z", the headline, the
-     card and masked Download / What's new links. While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
+     whole CHANGELOG section of the tag (**New** = every Added item, **Fixed** = every Fixed item, one **Security** line; one
+     line each, credits as plain names; trimmed longest first, then continued in a second message, never dropped), the
+     card and masked Download / What's new links. A wrong post is fixed in place: Actions > Discord announcement with
+     `edit_message_id` and `text` (or `file`); `launch.py --check` is RED when the post lists under 70% of the Added items. While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
      no embed; a manual run with an `image` is refused); delete the file to allow cards again. Other posts: .github/announcements/*.md, Actions > Discord announcement.
      One post per release: a successful post leaves a `discord-posted-<tag>` artifact, and a run (or rerun) that finds
      it posts nothing. Once the Release workflow has started, nobody posts the release by hand; posting by hand is the
@@ -103,7 +113,7 @@ What makes a run promotable (tools/release/staged_run.py, used by release.sh ste
 
 Before anything is published (release.yml `verify`, tools/release/verify_staged.py): the downloaded files are exactly
 those packages.yml's job `sums` recorded, each with the recorded SHA-256, and each has a GitHub artifact attestation
-(actions/attest-build-provenance in every build job) that `gh attestation verify` accepts for packages.yml, the
+(actions/attest-build-provenance in every build job, tried twice: Sigstore's transparency log sometimes answers HTTP 500, and a second failure fails the job) that `gh attestation verify` accepts for packages.yml, the
 commit that run built, that run and, promoted, its branch (`refs/heads/staging` or `refs/heads/main`) and a push. `publish` re-checks the checksums of the files it
 uploads. Any mismatch stops the release.
 
@@ -126,7 +136,7 @@ Tokens: only `publish` holds a token that can write.
 ## Windows code signing (SignPath Foundation)
 
 Packages are built once and promoted unchanged, so Windows signing happens in packages.yml's Windows job, not at
-promotion (macOS notarization is separate and not done yet). The repository variable **`SIGNING`** switches it on:
+promotion (macOS: "macOS signing and notarization" below). The repository variable **`SIGNING`** switches it on:
 `signpath` signs, anything else (the default) is the unsigned path, unchanged. With it on, on runs for `staging` and
 `v*` tags only (what a release promotes or builds from the tag; main's runs never ask for an approval):
 
@@ -228,6 +238,57 @@ secret, read only by the two signing steps, which run only when `SIGN` is true; 
 check_workflows.py. The intermediate artifacts are named `signing-*` (never `windows*`: job sums and verify take those
 for packages) and kept one day.
 
+## macOS signing and notarization (Developer ID)
+
+Packages are built once and promoted, so the Developer ID signature is put on at promotion, in release.yml's job
+**`mac-sign`** (environment `release`, tags `v*` only, a GitHub-hosted `macos-15` runner, never the self-hosted one):
+packages.yml and the staged packages never see a macOS secret, and cmake/MacSign.cmake stays ad-hoc (CI, staging, every
+branch build). Stable releases only: dry runs and betas skip the job. An ubuntu job `mac-gate` (same environment, reads only
+whether the first secret exists) decides whether it runs at all: with no secrets no macOS runner is used, so publish never
+waits for one (0.16.8: 32 minutes queued behind iPad and branch CI to find the secrets absent).
+
+**Dormant until the secrets exist.** The job's first step (`gate`) only asks whether `MAC_DEVID_P12_B64` exists; every
+other step runs only if it does. Without it the job does nothing but print the notice `macOS: ad-hoc (no Developer ID
+secret)`, `publish` swaps nothing, and the release is what it was before. The owner adds these **environment secrets of
+`release`** (nobody else reads or handles the values): `MAC_DEVID_P12_B64` (the Developer ID Application certificate with its
+key, as a base64 .p12), `MAC_DEVID_P12_PASSWORD`, and the App Store Connect API key for notarytool: `ASC_KEY_ID`,
+`ASC_ISSUER_ID`, `ASC_KEY_P8` (the same values as in `testflight`; secrets don't copy between environments). The team ID is
+read from the certificate. The .p12 must hold exactly one "Developer ID Application" identity.
+
+With the secrets, `mac-sign` (after `verify`):
+1. checks the staged .dmg is the one `verify` checked (its recorded SHA-256), and imports the certificate into a temporary
+   keychain (random password, masked; the keychain and the key file are removed in a final `always()` step);
+2. copies the volume out and re-signs the app inside-out: every Mach-O file deepest first (libraries, Python extension
+   modules, then executables, which get packaging/macos/entitlements.plist), nested bundles, then the app: `codesign --force
+   --options runtime --timestamp`. Then runs the signed app (CLI and MCP smoke, the UI smoke test): the hardened runtime must
+   not break it;
+3. rebuilds the .dmg (same name, volume name `SculptForge`, same contents, UDZO), signs it, submits it with `notarytool submit
+   --wait` (on a failure it prints `notarytool log`), staples it, and checks it the way Gatekeeper does: `spctl -a -vvv -t
+   install` on the .dmg and `spctl -a -vvv` on the app both say `Notarized Developer ID`, `codesign --verify --deep --strict`,
+   hardened runtime and a secure timestamp present, still universal. Any failure fails the job, and a failed job stops
+   `publish`: nothing ships half signed (re-run the job, or remove the secret to release ad-hoc as before). This is deliberately
+   fail-closed, unlike Windows (where a SignPath approval not given in time ships unsigned): with the secrets present, a failed
+   signature or notarization stops the release instead of falling back to the ad-hoc .dmg;
+4. attests the signed .dmg (this run, release.yml) and uploads it as `signed-macos-dmg` (never a name `publish` would take as
+   a package).
+
+`publish` then swaps that one file in **before** the version-less copies and `SHA256SUMS.txt`, so the checksums, their
+signature, `SculptForge-macos.dmg`, the Homebrew cask checksum and the site all carry the signed file.
+`tools/release/verify_staged.py --replace-dmg` is the only door: `dist` must still be exactly the recorded files, the new
+file must be named like the one recorded .dmg and have an attestation from release.yml in this run for the tagged commit, and
+afterwards that file's SHA-256 is the only difference from the record. Nothing else is accepted. `tools/release/check_workflows.py`
+(tests `release_workflows`, `release_workflows_self_test`, `release_verify_staged`) keeps the job locked down: the MAC_DEVID_*
+secrets only in this job, secrets only as step env, the gate on every other step (it simulates a missing secret: any step that
+would still run fails the check), cleanup, ordering in `publish`.
+
+The release summary (`release.sh`, step `status`) prints `macOS: Developer ID + notarized` or `macOS: ad-hoc (no Developer
+ID secret)` from the Release run.
+
+Not covered: members' betas (`publish-members`) stay ad-hoc unless the environment `member-release` gets the same secrets and a
+signing job of its own. The entitlements (hardened-runtime exceptions) are `allow-jit` (WebAssembly plugins),
+`allow-unsigned-executable-memory` (the bundled CPython: ctypes) and `disable-library-validation` (extension modules a user
+installs); change them only with a failing signed smoke run in hand. The .mcpb bundle's `sculptforge-cli` is not re-signed.
+
 ## The script
 
 ```sh
@@ -247,14 +308,17 @@ The home page's What's New area (between the `whats-new` markers in website/inde
 | check | gate 2 and every precondition of the later steps, on a clean, up-to-date main, with gh logged in as islandmed | never (read-only) |
 | ci | waits for CI on main's commit and for staging's Packages run, and checks it is promotable (--rebuild: CI only) | the tag exists |
 | tag | checks main is the staged commit with a promotable run, asks, then tags it and pushes the tag (this publishes) | the tag is on GitHub |
+| prep | right after the tag, beside the Release build: what needs the tag but none of its assets. Release card to main, the AUR PKGBUILD (source tarball checksum), the Omarchy PR bump and the reply drafts. Soft: a failure here only prints; the later step does it again and stops if it still fails. Never the feed, home page text, AUR/Homebrew/Scoop/winget publishing or the social post | each part already done |
 | release | waits for the Release run, then checks the assets and SHA256SUMS.txt | the release has SHA256SUMS.txt |
-| site | update feed (version + your highlights), home page version text, pushes; then waits for the live feed (10 min) and guide (5 min) | latest.json says X.Y.Z |
+| site | update feed (version + your highlights), home page version text, pushes (only once the assets are published). The Website deploy is not waited for here: the package steps run beside it | latest.json says X.Y.Z |
 | aur | packaging/arch/PKGBUILD: pkgver and the source checksum, computed by downloading the tag's tarball, and `.SRCINFO`; then, once `~/Work/.sf/aur-publish` exists (packaging/arch/SUBMIT.md), pushes both to the AUR | already at X.Y.Z with that checksum (and the AUR at X.Y.Z) |
 | brew | Homebrew cask through tools/publish/setup-channels.sh, after checking the .dmg's checksum here | the cask is at X.Y.Z |
 | scoop | packaging/scoop/sculptforge.json: version, url, checksum of the portable .zip (checked against SHA256SUMS.txt), pushed to main; then a copy to the islandmed/scoop-sculptforge bucket once that repository exists (ScoopInstaller/Extras updates itself from checkver once it accepts the manifest) | the manifest and the bucket are at X.Y.Z |
 | winget | packaging/winget (installer, locale, version manifests) rendered for X.Y.Z by `tools/release/winget_manifest.py` (installer URL, checksum from SHA256SUMS.txt, release date), pushed to main; then to microsoft/winget-pkgs through the islandmed fork (sparse blobless clone in `~/Work/.sf/winget`, normal push): while the first PR (#464465) is open, one "Replace A with X.Y.Z" commit on its branch and a new title; once merged, a branch sculptforge-X.Y.Z off upstream master and a PR of its own (skipped when winget-pkgs or a PR has it). `SF_WINGET_DRY=1` renders into `~/Work/.sf/winget/dry/X.Y.Z` and diffs, changing nothing | never fails the release: prints `winget: why` + the manual command, and status lists it |
 | omarchy | bumps the PKGBUILD on our branch of omacom/omarchy-pkgs#1800 (author islandmed noreply) | the PR is at X.Y.Z |
-| replies | writes `release-replies-X.Y.Z.md`: a draft per issue named in the CHANGELOG section; posts nothing | never |
+| replies | writes `release-replies-X.Y.Z.md`: a draft per issue named in the CHANGELOG section; posts nothing (step prep already wrote it: this step keeps it) | never |
+| sitelive | waits for the Website run of the feed commit, then for the live feed (10 min) and guide (5 min); runs after the package steps, before the social post | the feed and guide are live |
+| ideas | moves the ideas this release ships to Shipped (`~/Work/.sf/ship-sync.py X.Y.Z`: the queue file, the queue page's Shipped section, the idea's Discord post) from the CHANGELOG's `queue:` tokens and `#N`; never blocks | never |
 | status | winget PR state (from step winget), links, reminders | never |
 
 The highlights and What's New's words are writing: the script never invents them. It checks they exist before
@@ -262,6 +326,19 @@ tagging.
 
 Scripting rule: under `set -o pipefail`, never end a pipe with `grep -q` or `head` (they close the pipe early and the
 writer fails); capture to a variable or file first, or let grep read everything (`grep ... >/dev/null`).
+
+## Hotfix (a patch that doesn't touch performance, without the PC suite)
+
+```sh
+HIGHLIGHTS=f scripts/release.sh X.Y.Z --stage --hotfix vX.Y.W <sha>...   # W = the last tag, Z = W + 1 (never a minor or major)
+HIGHLIGHTS=f scripts/release.sh X.Y.Z --yes --hotfix                     # from that checkout: tag, publish, merge into main
+```
+
+Step `pick` makes `hotfix/X.Y.Z` from the tag and `cherry-pick -x`es each `<sha>` (already on origin/main: T0, READY, rows); a conflict or a sha not on main stops it, nothing is resolved by hand.
+`tools/release/hotfix_eligible.py` allows only the iOS/Android shell, UI and strings, tests/ui, docs, notes, store text and site files (DENY wins: engine, renderer, I/O, AI, link, Python, shaders, brush/asset data, build files, dependencies, workflows; anything unlisted is out) and names each offending path with "use the full train".
+Every other gate runs on the hotfix head (bump with CHANGELOG from the picked notes, T0 full, staging's full CI and Packages); only the PC suite is skipped, recorded as "hotfix: PC suite skipped (eligible: N files, all allowlisted)" in the stage output and `~/Work/.sf/state/hotfix/X.Y.Z.txt`, and main does not move.
+The promote tags that commit, then step `merge` lands the branch on main with `--no-ff` (only release paperwork may differ): the tag is main's ancestor, the next train is X.Y.(Z+1).
+The picks must carry the What's New section for X.Y.Z (docs are allowlisted: land it on main, pick it too), and the tag W must itself contain this tooling.
 
 ## Betas (members only)
 
@@ -281,7 +358,7 @@ them as collaborators, never `push`, `maintain` or `admin`. Org settings: base p
 or fork repositories. Check with `gh api orgs/sculptforge/teams/insiders/members --jq '.[].login'` and
 `gh api orgs/sculptforge/teams/insiders/repos --jq '.[]|.full_name+" "+.role_name'` (only `sculptforge-insiders read`).
 
-Steps for a beta: `bump check ci tag release status`.
+Steps for a beta: `bump check ci tag release status` (no `prep`, no `sitelive`).
 
 - **bump** writes the note fragments into CHANGELOG `[Unreleased]` and What's New `0.12.0` (date stays `unreleased`), and
   saves their testers bullets to `release-testers-0.12.0-beta.1.md` first. It sets CMakeLists.txt to
@@ -302,9 +379,20 @@ Steps for a beta: `bump check ci tag release status`.
   with the permanent Android key by the job `android-release-sign` (environment `android-release`, tags `v*` only, the
   owner approves each run; secrets ANDROID_KEYSTORE_B64 and ANDROID_KEY_PASSWORD, read by that job alone), and
   `scripts/android-verify.sh` checks every APK against the pin in `scripts/android-cert.sha256` in the job and again
-  before the upload (a mismatch uploads nothing). Never the public release; no run, a red run, a run still waiting for the
+  before the upload (a mismatch uploads nothing). A machine without an apksigner (the laptop has no Java) trusts the signing
+  job's own record instead: after `android-verify.sh` passes, the job writes `VERIFIED-SHA256SUMS` (`sha256sum *.apk` plus
+  a `cert <pin>` line) into the same artifact, and `release_apk` accepts the APKs only when the run is android.yml's push
+  run of the tag's commit and tag, the job `Sign the release APKs` succeeded, the cert line is the pin at the tag, and every
+  APK's hash matches with none unlisted and none missing; otherwise `REFUSED`, nothing uploaded. A tag built before the
+  manifest (v0.14.7, v0.14.8, v0.15.0): `gh workflow run android.yml --ref main -f verify_tag=vX.Y.Z` (release_apk starts it
+  when none exists) re-runs `android-verify.sh` on that tag's signed artifact and uploads the manifest as
+  `sculptforge-android-verified-<tag>`, accepted from a successful run on main under the same checks. **Off by default:**
+  Android ships through Google Play only (owner 12-05 22:50; the public `.apk` files were deleted from the releases), so
+  `release_apk` prints one line and uploads nothing unless `SF_APK_PUBLISH=1`, the one switch to turn back on when the
+  `.apk` carries the membership gate. On, a stable release gets the APKs on its own release in the same private repository
+  (made when missing), never the public release, and #members gets the link. No run, a red run, a run still waiting for the
   approval, expired artifacts (14 days) or a failed upload is a warning and the release ships without them (approve the
-  deployment, then `--from release` adds them).
+  deployment, then `--only release` adds them; never `--from release` on an older tag: it re-runs the site and feed steps).
 - **status** prints the private release link, the invite command and the testers checklist (post it in #members).
 - No site, feed, AUR, Homebrew, Omarchy, winget or issue replies for a beta.
 
@@ -331,6 +419,11 @@ What keeps the insiders token from leaking; `tools/release/check_workflows.py` (
   the token as an env var to its one publishing step; every `uses:` pinned to a full commit SHA with the version in a
   comment (update by resolving the new tag: `gh api repos/OWNER/REPO/git/ref/tags/vX.Y.Z --jq .object.sha`); checkouts
   don't persist credentials; no `set -x`.
+- Third-party actions: the repo's Settings > Actions allow-list refuses any action not on it, and the run dies at startup
+  (play.yml, 12-06). `.github/allowed-actions.txt` mirrors that list; check_workflows.py fails any `uses:` in a workflow or
+  composite action that is neither local, GitHub-owned (`actions/*`, `github/*`) nor on the list, and any not SHA-pinned.
+  A `pending-owner:` line warns without failing (the action is used, the owner hasn't allowed it yet). Only the owner
+  edits the setting; then the line goes into the file. The lint never calls the GitHub API.
 - No workflow uses `pull_request_target`; fork pull requests get no secrets (GitHub's default for `pull_request`), and
   every outside contributor's run waits for approval.
 - Repository: secret scanning and push protection on, Dependabot alerts and security updates on, the default workflow
@@ -372,8 +465,10 @@ automatically.
 
 ## Membership upkeep (by hand)
 
-- **Founding Members:** `website/founding.json` (`limit` 100, `taken`, `names`). On each new member among the first
-  100: give them the Discord role, `taken` + 1, and their name in `names` only if they want it listed. The website's
+- **Founding Members:** `website/founding.json` (`limit` 100, `taken`, `names`). Founding is for **yearly** members only
+  (owner 12-08): onboard.py gives the next number (and the Founder role) to a yearly Member while places are left, a monthly
+  member gets none until they switch to yearly, and the first 25 keep theirs whatever they pay. `taken` + 1 with it, and their
+  name in `names` only if they want it listed. The website's
   counter and Members page read it live; the app compiles it in (Help > About, and the membership card's founding
   note, which stops once `taken` reaches `limit`).
 - **Monthly challenge results:** on the 1st, when the winner is announced (submissions close on the 27th, vote until the end of the

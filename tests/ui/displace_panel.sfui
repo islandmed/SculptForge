@@ -1,0 +1,21 @@
+# Tool > Reshape > Apply Displacement Map (core/DisplaceMap.h): the window picks a map (the file dialog is answered by the script),
+# Apply moves the Part and one Ctrl+Z puts it back (the unit tests count the single step), a Part without UVs says so and moves nothing. CMake runs it at 1440 and 2880 px wide.
+run new_sphere subdivisions=5
+run uv_auto resolution=1024
+snapshot
+click "Reshape##tool.deformation"
+click "Displacement Map/Apply Displacement Map...##displace_open"
+expect "Displacement Map/##displace_strength"
+expect_value moved == 0
+dialog_answer ../ui/data/packs/demo/alphas/Grit.png
+click "Displacement Map/Choose...##displace_choose"
+wait 0.5
+expect "Displacement Map/##displace_mid"
+shot displace-window
+click "Displacement Map/Apply##displace_apply"
+expect_status "Displacement Map moved"
+expect_value moved > 0
+expect_value undo_steps >= 1
+shot displace-applied
+key ctrl+z
+expect_value moved == 0

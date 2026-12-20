@@ -1,0 +1,39 @@
+# SculptForge member sign-in service (see README.md). Deployed only by the reviewed deploy job (owner approves), from the
+# owner's Cloudflare account. Free plan: SQLite-backed Durable Objects only, hence new_sqlite_classes below.
+name = "sculptforge-member"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = false
+
+# No `routes` block: the custom domain member.sculptforge.app is attached by hand in the Cloudflare dashboard (Worker >
+# Settings > Domains & Routes), so a deploy token needs no zone rights.
+
+[vars]
+# The members page that posts the download form; nothing else may (the app sends no Origin).
+ALLOWED_ORIGINS = "https://sculptforge.app,https://www.sculptforge.app"
+APK_PAGE = "https://sculptforge.app/android-members.html"
+APK_REPO = "sculptforge/sculptforge-insiders"
+SIGNING_KID = "1"
+# The device limit per membership, 1-10 (missing or bad: 3). Lowering it signs nobody out; new devices wait for a free place.
+MAX_DEVICES = 2
+# The public half of the onboarding tool's enrol key (hex, 32 bytes; made 12-06).
+ENROL_PUBLIC_KEY = "889aef77939f6b97278dff5a5b79d0e8c3507fede6f533f6063461e3860eb01e"
+# Secrets (wrangler secret put, never in this file): SIGNING_KEY (keygen.mjs), STRIPE_KEY (restricted, read only:
+# customers, subscriptions, charges, disputes). GITHUB_TOKEN only without the R2 bucket below (the older download path).
+
+# The members' APK (/v1/apk -> a 5-minute signed link -> /v1/apk/file): one object, android/SculptForge-android-arm64-v8a.apk,
+# replaced by each release (custom metadata version=X.Y.Z names the download).
+[[r2_buckets]]
+binding = "APKS"
+bucket_name = "sculptforge-member-apk"
+
+[[durable_objects.bindings]]
+name = "ISSUER"
+class_name = "Issuer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Issuer"]
+
+[observability]
+enabled = false   # no request logs: counts per hour are the only record (src/index.js)

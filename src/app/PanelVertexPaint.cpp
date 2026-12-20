@@ -559,22 +559,22 @@ void App::finishPaintStroke(UndoRecord& record) {
 
 // C: the colour under the pointer, from the nearest visible Part (not only the active one): its texture or vertex paint, or
 // for a Part without either the colour the view shows it in (the base colour). Every miss says so in the status bar.
-void App::pickColorUnderCursor() {
+bool App::pickColorUnderCursor(bool live) {
     if (faceGroupMode_) { // the Face group brush: C picks the group under the cursor
         pickFaceGroupUnderCursor();
-        return;
+        return true;
     }
     doc_.syncBvh();
     if (!canvasRect().contains(mouseX_, mouseY_)) {
-        toastInViewport("Nothing to pick: point at a Part in the 3D view, then press C");
-        return;
+        if (!live) toastInViewport("Nothing to pick: point at a Part in the 3D view, then press C");
+        return false;
     }
     const PartColorPick pick = pickPartColor(
         doc_, [this](float px, float py, glm::vec3& o, glm::vec3& d) { canvasRay(px, py, o, d); }, mouseX_, mouseY_,
         renderSettings_.baseColor);
     if (pick.part < 0) {
-        toastInViewport(pick.message);
-        return;
+        if (!live) toastInViewport(pick.message);
+        return false;
     }
     const Mesh& mesh = doc_.partMesh(pick.part);
     doc_.paintColor = pick.colour;
@@ -585,16 +585,100 @@ void App::pickColorUnderCursor() {
         sampleMaterialAt(mesh, pick.hit.triangle, pick.hit.position, picked);
         doc_.paintMaterial = picked;
         doc_.paintMaterial.color = doc_.paintColor;
+        if (live) return true;
         char buf[160];
         std::snprintf(buf, sizeof buf, "Picked the material: %s, roughness %.2f, metallic %.2f (every channel)",
                       colorToHex(doc_.paintColor).c_str(), double(picked.roughness), double(picked.metallic));
         status_ = buf;
-        return;
+        return true;
     }
+    if (live) return true;
     const char* from = pick.from == PartColorPick::From::Texture ? " (from the texture)"
                        : pick.from == PartColorPick::From::Base  ? " (the Part's colour: it has no paint)"
                                                                   : "";
     status_ = "Paint colour " + colorToHex(doc_.paintColor) + from + (pick.part != doc_.activePart ? ", from " + doc_.parts[size_t(pick.part)].name : "");
+    return true;
+}
+
+// The Eyedropper button (Color shelf, under Fill): arms the pick so the next press on the canvas takes the colour there. A
+// button, not a key, so a finger or pen (no hover, no C key) can pick; the brush in use is never changed, so after the
+// pick the next stroke is the same brush again.
+void App::setEyedropper(bool on) {
+    eyedropperArmed_ = on;
+    if (!on) eyedropperCancel();
+    if (on) toastInViewport("Eyedropper: press the model and drag: the colour shows live, let go to take it. Tap the button again to cancel");
+}
+
+// The press: the colour under the finger shows at once (the swatch and a loupe above it) and follows the drag; a press that
+// misses keeps the Eyedropper armed. The Face group brush picks a group, which has no live preview: that one takes it at once.
+void App::eyedropperPress(float x, float y) {
+    mouseX_ = x;
+    mouseY_ = y;
+    if (faceGroupMode_) {
+        eyedropperArmed_ = !pickColorUnderCursor();
+        return;
+    }
+    eyedropperPrevColor_ = doc_.paintColor;
+    eyedropperPrevMaterial_ = doc_.paintMaterial;
+    drag_ = Drag::Eyedropper;
+    eyedropperLive_ = pickColorUnderCursor(true);
+}
+
+void App::eyedropperMove() {
+    eyedropperLive_ = pickColorUnderCursor(true);
+    if (!eyedropperLive_) { // off the model: the colour it had before shows again
+        doc_.paintColor = eyedropperPrevColor_;
+        doc_.paintMaterial = eyedropperPrevMaterial_;
+    }
+}
+
+// Let go on a Part takes its colour (the Eyedropper lets go too); let go off the model puts the old colour back and keeps it
+// armed to try again.
+void App::eyedropperRelease() {
+    eyedropperLive_ = false;
+    if (pickColorUnderCursor(true)) {
+        eyedropperArmed_ = false;
+        pickColorUnderCursor(); // (the status line and the note say what it took)
+        toastInViewport("Picked " + colorToHex(doc_.paintColor) + ": the paint colour (swatch on the left)", 2.5);
+        return;
+    }
+    doc_.paintColor = eyedropperPrevColor_;
+    doc_.paintMaterial = eyedropperPrevMaterial_;
+    toastInViewport("Nothing to pick there: press a Part (the Eyedropper is still on)");
+}
+
+// Esc, or the button tapped again, mid-drag or armed: the colour from before the press is the paint colour again.
+void App::eyedropperCancel() {
+    if (drag_ == Drag::Eyedropper) {
+        doc_.paintColor = eyedropperPrevColor_;
+        doc_.paintMaterial = eyedropperPrevMaterial_;
+        drag_ = Drag::None;
+    }
+    eyedropperLive_ = false;
+}
+
+// The loupe: a big disc of the colour being taken with its hex, above the finger (a finger would cover it), flipped below near
+// the top. Only while the press-drag is on.
+void App::drawEyedropperLoupe() {
+    if (drag_ != Drag::Eyedropper) return;
+    const float s = uiScale_;
+    const CanvasRect canvas = canvasRect();
+    const float r = 30.0f * s;
+    ImVec2 c(std::clamp(mouseX_, canvas.x + r, canvas.x + canvas.w - r), mouseY_ - 70.0f * s);
+    if (c.y < canvas.y + r + 24.0f * s) c.y = mouseY_ + 70.0f * s;
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const glm::vec3 shown = linearToSrgb(doc_.paintColor);
+    const ImU32 fill = ImGui::ColorConvertFloat4ToU32(ImVec4(shown.x, shown.y, shown.z, 1.0f));
+    dl->AddLine(ImVec2(mouseX_, mouseY_), c, IM_COL32(255, 255, 255, 200), 2.0f * s);
+    dl->AddCircleFilled(ImVec2(mouseX_, mouseY_), 5.0f * s, IM_COL32(255, 255, 255, 230));
+    dl->AddCircleFilled(c, r, eyedropperLive_ ? fill : IM_COL32(60, 60, 60, 200), 40);
+    dl->AddCircle(c, r + 1.5f * s, IM_COL32(0, 0, 0, 220), 40, 3.0f * s);
+    dl->AddCircle(c, r, IM_COL32(255, 255, 255, 240), 40, 2.0f * s);
+    const std::string label = eyedropperLive_ ? colorToHex(doc_.paintColor) : std::string("-");
+    const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+    const ImVec2 tp(c.x - ts.x * 0.5f, c.y + r + 6.0f * s);
+    dl->AddRectFilled(ImVec2(tp.x - 5.0f * s, tp.y - 2.0f * s), ImVec2(tp.x + ts.x + 5.0f * s, tp.y + ts.y + 2.0f * s), IM_COL32(0, 0, 0, 200), 4.0f * s);
+    dl->AddText(tp, IM_COL32(255, 255, 255, 255), label.c_str());
 }
 
 // Color palette: the Paint brush (Rgb / Raise), the colour, swatches and fills.
@@ -677,6 +761,8 @@ void App::drawPalette_Color() {
         runCommand("paint_fill", {{"color", hex}, {"area", std::string("masked")}});
     ui::PinControl("Fill masked");
     ImGui::EndDisabled();
+    ui::ActionButton(*this, "color.eyedropper", ImVec2(-1, 0), ui::Look::IconLabel); // under Fill (the shelf's has the same)
+    ui::HelpAction(*this, "color.eyedropper");
     if (ImGui::Button(tr("Cavity"), ImVec2(half, 0))) runCommand("paint_from_cavity");
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Darken creases and cavities (respects the mask)"));
     ui::PinControl("Cavity");
@@ -698,6 +784,7 @@ void App::drawPalette_Color() {
         ImGui::SameLine();
         ImGui::Checkbox(tr("Texture##show"), &renderSettings_.showTexture);
         ui::HelpAction(*this, "view.texture");
+        if (renderSettings_.showTexture) perTriangleNote();
     }
 }
 
@@ -718,6 +805,7 @@ void App::drawPalette_Material() {
     drawLightControls(); // PanelView.cpp
     ImGui::Spacing();
     drawSaveRenderControls();
+    drawStillRenderSection(); // PanelStillRender.cpp
 }
 
 namespace {
@@ -770,6 +858,7 @@ void App::drawViewportShadingControls() {
                  "reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still "
                  "draw. Saved with the project.",
                  "Material > Viewport Shading");
+    drawLightingPresetControls(); // PanelLighting.cpp
     if (!renderSettings_.pbr()) return;
     RenderSettings& v = renderSettings_;
     const auto& envs = environments();

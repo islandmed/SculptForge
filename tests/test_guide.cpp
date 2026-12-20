@@ -191,6 +191,36 @@ TEST(guide_book_and_search) {
     CHECK(!broken.load(loadBroken, nullptr, err) && err.find("glossary.md") != std::string::npos);
 }
 
+// A build without a page (the iPad has no membership page) shows a guide nothing in links to it.
+TEST(guide_without_links_to_a_page) {
+    const std::string index = "# Guide\n\n## Start\n\n1. [Welcome](welcome.md)\n2. [Support and membership](support.md)\n";
+    const std::string welcome = "# Welcome\n\nSculptForge is free.\nMembers get early builds, see\n[Support](support.md#x).\n\n"
+                                "- [The interface](interface.md)\n- [Support and membership](support.md)\n\nLast words.\n";
+    const std::string news = "```features\ntitle: A\naction: guide:interface.md\ntitle: Member key\naction: guide:support.md\n```\n";
+    CHECK(withoutLinksTo(index, "support.md") == "# Guide\n\n## Start\n\n1. [Welcome](welcome.md)\n");
+    CHECK(withoutLinksTo(welcome, "support.md") ==
+          "# Welcome\n\n\n- [The interface](interface.md)\n\nLast words.\n");
+    CHECK(withoutLinksTo(news, "support.md") == "```features\ntitle: A\naction: guide:interface.md\ntitle: Member key\n```\n");
+    CHECK(withoutLinksTo("no links here\n", "support.md") == "no links here\n");
+    // The table of contents then loads with the page missing (what Help > User Guide did on the iPad: "Chapter ... not found").
+    static const std::string kIndex = index, kWelcome = welcome;
+    auto load = [](const std::string& file, std::string& text, void* filtered) {
+        const bool f = *static_cast<bool*>(filtered);
+        if (file == "index.md") text = f ? withoutLinksTo(kIndex, "support.md") : kIndex;
+        else if (file == "welcome.md") text = f ? withoutLinksTo(kWelcome, "support.md") : kWelcome;
+        else if (file == "interface.md") text = "# The interface\n\nPanels.\n";
+        else return false; // (no support.md)
+        return true;
+    };
+    bool filtered = true;
+    Book book;
+    std::string err;
+    CHECK(book.load(load, &filtered, err) && book.chapters().size() == 1);
+    filtered = false;
+    Book unfiltered;
+    CHECK(!unfiltered.load(load, &filtered, err) && err.find("support.md") != std::string::npos);
+}
+
 // What's New as data (core/WhatsNew.h): the ```features block, and the newest three versions in full with the older
 // ones folded into groups, so each release slides the window.
 TEST(guide_whats_new_features) {
@@ -254,6 +284,33 @@ TEST(guide_whats_new_groups) {
     // A release later the window slides: 0.10.5 folds into the 0.10 group.
     const whatsnew::Page next = whatsnew::build(doc, "0.10.8");
     CHECK(next.versions[0].version == "0.10.8" && !next.groups.empty() && next.groups[0].label == "0.10.1 to 0.10.5");
+}
+
+TEST(guide_open_marker) {
+    // A What's New bullet may end in <!--open:ID-->: the parser takes it out of the text into Block::open (the app adds "Open it").
+    const guide::Document doc = parse(
+        "# T\n\n## Version 0.1.0\n\n"
+        "- **Plain**: nothing to open.\n"
+        "- **Silhouette**: a small window with the model as an outline,\n  from the view you work in. <!--open:view.silhouette-->\n"
+        "- **Own line**: wrapped so the marker starts a line\n  <!--open:tool.cloth.drape-->\n"
+        "- **Spaced**: <!-- open: view.wireframe -->\n"
+        "- **Bad id**: <!--open:no/slash-->\n"
+        "- **Other comment**: left alone. <!-- note -->\n"
+        "- **Last**: marker mid-text <!--open:view.x--> and more.\n\nAfter.\n");
+    std::vector<const guide::Block*> items;
+    for (const auto& b : doc.blocks)
+        if (b.kind == BlockKind::Bullet) items.push_back(&b);
+    CHECK(items.size() == 7);
+    if (items.size() != 7) return;
+    CHECK(items[0]->open.empty());
+    CHECK(items[1]->open == "view.silhouette");
+    CHECK(guide::plainText(*items[1]) == "Silhouette: a small window with the model as an outline, from the view you work in.");
+    CHECK(items[2]->open == "tool.cloth.drape" && guide::plainText(*items[2]).find("<!--") == std::string::npos);
+    CHECK(items[3]->open == "view.wireframe" && guide::plainText(*items[3]) == "Spaced:");
+    CHECK(items[4]->open.empty() && guide::plainText(*items[4]) == "Bad id:"); // dropped with the comment, never shown
+    CHECK(items[5]->open.empty());
+    CHECK(items[6]->open.empty()); // only a trailing marker counts
+    CHECK(doc.blocks.back().kind == BlockKind::Paragraph);
 }
 
 TEST(guide_whats_new_since) {

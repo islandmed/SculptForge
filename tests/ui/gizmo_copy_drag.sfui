@@ -1,0 +1,31 @@
+# Ctrl+drag a Gizmo handle copies the unmasked part inside the same Part (a loose shell in a new face group): the original
+# stays put and masked, the copy stays active and follows the drag; one step for the copy, one for the move. A Ctrl+click
+# that moves nothing makes no copy. Off the handles Ctrl still masks.
+run new_sphere subdivisions=5
+key f
+run mask_rect x0=-1 y0=-1 x1=1 y1=-0.35 ; mask_invert
+expect_value masked > 1000
+remember triangles before
+expect_value groups == 1
+key w
+wait 0.1
+
+# A press and release without a move: no copy.
+hold ctrl
+gizmo_drag move_y 0 0
+hold none
+expect_value triangles == $before
+
+hold ctrl
+gizmo_drag move_y 0 -90
+hold none
+expect_value triangles > $before
+expect_value groups == 2
+expect_status Gizmo Move
+shot copy-dragged
+key ctrl+z
+key ctrl+z
+expect_value triangles == $before
+expect_value groups == 1
+key ctrl+shift+z
+expect_value triangles > $before

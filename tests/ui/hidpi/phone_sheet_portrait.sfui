@@ -1,0 +1,31 @@
+# A phone held upright (CMake --size: 1080x2400 an Android phone at 300 %, 1170x2532 and 390x844 the same shape at 150 %): a tray
+# opens as a bottom sheet with one tap on its edge handle, the 3D view keeps 55 % of the height, and the canvas still takes a stroke.
+run new_sphere subdivisions=3
+snapshot
+touch_display 1080 2400 262
+ui_scale auto
+expect_value shell_narrow == 1
+wait_idle 10
+shot closed
+touch_tap "##rightdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value right_tray_shown == 1
+expect_value canvas_height_pct >= 55
+expect_value canvas_width > 100
+shot right
+touch_stroke 0.5 0.3 0.6 0.4
+expect_value stroking == 0
+expect_value moved_out > 0
+key ctrl+z
+touch_tap "##rightdivider"
+wait_idle 10
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value tray_sheet == 1
+expect_value left_tray_shown == 1
+expect_value canvas_height_pct >= 55
+shot left
+touch_tap "##leftdivider"
+wait_idle 10
+expect_value tray_sheet == 0

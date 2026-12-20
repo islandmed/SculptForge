@@ -12,6 +12,9 @@ zoom 0.75
 click "Polygon##tool.polygon"
 click "Polygon/Polygon mode"
 expect_value poly_mode == 1
+# (X symmetry is on by default and would bevel each edge's mirror twin too: tests/ui/poly_symmetry.sfui covers that.)
+click "X##transform.symmetry_x"
+expect_value symmetry_x == 0
 expect_text "Bevel"
 click "Polygon/Edges"
 expect_value poly_element == 1
