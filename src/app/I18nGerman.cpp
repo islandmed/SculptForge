@@ -1681,6 +1681,8 @@ constexpr Entry kGerman[] = {
     {"Colour intensity at cursor", "Farbintensität am Cursor"},
     {"Falloff at cursor", "Abfall am Cursor"},
     {"Last stroke", "Letzter Strich"},
+    {"Both sides (average)", "Beide Seiten (Mittelwert)"},
+    {"Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is copied across. Use it when neither side is the one to keep. The two sides may have different topology.", "Symmetrisch machen mischt die beiden Seiten: Jeder Punkt wandert zur Hälfte dorthin, wo ihn die andere Seite spiegelt, dann wird das Ergebnis auf die andere Seite kopiert. Nützlich, wenn keine Seite die richtige ist. Die beiden Seiten dürfen unterschiedliche Topologie haben."},
     {"To Surface", "Zur Oberfläche"},
     {"Crop Box", "Zuschneidebox"},
     {"Make Mesh", "Netz erstellen"},
