@@ -79,7 +79,7 @@ expect_value parts == 12
 click "Parts/A"
 wait 0.6
 expect_value parts_scroll_y == 0
-drag_item "Parts/A" 0 420 0.5 keep
+drag_item "Parts/A" 0 300 0.5 keep
 wait 1.5
 expect_value parts_scroll_y > 40
 shot edge-scroll
