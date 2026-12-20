@@ -516,6 +516,104 @@ TEST(list_auto_scroll_speed) {
     CHECK(sf::listAutoScrollSpeed(0.0f, 0.0f) == 0.0f);
 }
 
+namespace {
+// Three spheres in one mesh: one on the +X side, its mirror image on the -X side, and one in the middle (its own mirror image).
+Mesh mirroredTwinsMesh() {
+    Mesh centre = makeIcosphere(1, 0.5f), right = makeIcosphere(1, 0.5f), left = makeIcosphere(1, 0.5f);
+    for (glm::vec3& p : right.positions) p.x += 1.5f;
+    for (glm::vec3& p : left.positions) p.x -= 1.5f;
+    return mergeMeshes({&centre, &right, &left});
+}
+} // namespace
+
+TEST(part_split_keeps_mirrored_twins) {
+    // Split parts / masked: a piece and its mirror image across a plane through the origin stay in one Part (default); off splits
+    // every piece apart. A cap on a single sphere is not a twin (the far side of one piece).
+    {
+        Document doc;
+        CommandRegistry reg;
+        doc.setMesh(mirroredTwinsMesh(), "Twins");
+        const size_t one = makeIcosphere(1, 0.5f).triangleCount();
+        CHECK(reg.execute(doc, "part_split_parts", {{"keep_mirrored", false}}).ok);
+        CHECK(doc.partCount() == 3);
+        for (int i = 0; i < 3; ++i) CHECK(doc.partMesh(i).triangleCount() == one);
+    }
+    {
+        Document doc;
+        CommandRegistry reg;
+        doc.setMesh(mirroredTwinsMesh(), "Twins");
+        const size_t one = makeIcosphere(1, 0.5f).triangleCount();
+        const CommandResult r = reg.execute(doc, "part_split_parts");
+        CHECK(r.ok && doc.partCount() == 2);
+        CHECK(r.message.find("1 mirrored pair") != std::string::npos);
+        size_t pair = 0, single = 0;
+        for (int i = 0; i < doc.partCount(); ++i) {
+            pair += doc.partMesh(i).triangleCount() == 2 * one;
+            single += doc.partMesh(i).triangleCount() == one;
+        }
+        CHECK(pair == 1 && single == 1);
+    }
+    {   // Split masked: the right sphere is masked, the left one comes along.
+        const size_t one = makeIcosphere(1, 0.5f).triangleCount();
+        for (const bool together : {true, false}) {
+            Document doc;
+            CommandRegistry reg;
+            doc.setMesh(mirroredTwinsMesh(), "Twins");
+            doc.mesh.mask.assign(doc.mesh.positions.size(), 0.0f);
+            for (size_t v = 0; v < doc.mesh.positions.size(); ++v) doc.mesh.mask[v] = doc.mesh.positions[v].x > 0.5f ? 1.0f : 0.0f;
+            CHECK(reg.execute(doc, "part_split_masked", {{"keep_mirrored", together}}).ok);
+            CHECK(doc.partCount() == 2);
+            CHECK(doc.partMesh(1).triangleCount() == (together ? 2 * one : one));
+            CHECK(reg.execute(doc, "undo").ok && doc.partCount() == 1 && doc.mesh.triangleCount() == 3 * one);
+        }
+    }
+    {   // One sphere, a cap masked: its mirror image is the same piece, so nothing is added.
+        Document doc;
+        CommandRegistry reg;
+        doc.setMesh(makeIcosphere(3, 1.0f), "Ball");
+        doc.mesh.mask.assign(doc.mesh.positions.size(), 0.0f);
+        size_t masked = 0;
+        for (size_t v = 0; v < doc.mesh.positions.size(); ++v)
+            if (doc.mesh.positions[v].x > 0.7f) doc.mesh.mask[v] = 1.0f, ++masked;
+        CHECK(masked > 0);
+        const size_t total = doc.mesh.triangleCount();
+        CHECK(reg.execute(doc, "part_split_masked").ok && doc.partCount() == 2);
+        CHECK(doc.partMesh(1).triangleCount() > 0 && doc.partMesh(1).triangleCount() < total / 4);
+    }
+}
+
+TEST(merge_overlap_hint) {
+    // Two Parts that nearly coincide are noticed (Merge's hint), a Part standing apart is not; Nudge apart moves the coinciding
+    // surface off the other so the merged surfaces no longer sit in one place.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 3.0}}).ok);
+    CHECK(reg.execute(doc, "part_duplicate").ok && doc.partCount() == 2);
+    CHECK(partsOverlapFraction(doc, 0, 1) > 0.9f);
+    {
+        Mesh far = doc.partMesh(1);
+        for (glm::vec3& p : far.positions) p.x += 5.0f;
+        CHECK(surfaceOverlapFraction(far, doc.partMesh(0), 0.002f) == 0.0f);
+        CHECK(surfaceOverlapFraction(doc.partMesh(0), doc.partMesh(1), 0.002f) > 0.99f);
+        // A sphere half sunk into another touches along a ring only: not a near-coincidence.
+        Mesh side = makeIcosphere(3, 0.5f);
+        for (glm::vec3& p : side.positions) p.x += 1.2f;
+        CHECK(surfaceOverlapFraction(side, doc.partMesh(0), 0.002f) < 0.05f);
+        // Nudge: every coinciding vertex moves off its surface.
+        Mesh copy = doc.partMesh(1);
+        const Mesh& base = doc.partMesh(0);
+        const size_t moved = nudgeApart(copy, base, 0.002f * 2.0f, 0.004f * 2.0f);
+        CHECK(moved == copy.positions.size());
+        CHECK(surfaceOverlapFraction(copy, base, 0.002f) < 0.05f);
+    }
+    // Merge down with overlap=nudge: the merged mesh has both spheres, and no vertex of the second sits on the first.
+    const size_t both = doc.partMesh(0).triangleCount() + doc.partMesh(1).triangleCount();
+    doc.selectPart(0);
+    const CommandResult r = reg.execute(doc, "part_merge_down", {{"overlap", std::string("nudge")}});
+    CHECK(r.ok && doc.partCount() == 1 && doc.mesh.triangleCount() == both);
+    CHECK(r.message.find("nudged") != std::string::npos);
+}
+
 TEST(part_split_by_selection) {
     // Split Hidden / Masked / Unmasked (foirgairwolf on Discord): the triangles leave for a new Part below, one undo
     // step.
