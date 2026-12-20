@@ -41,7 +41,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '!v*-signtest*'] # (v0.0.0-signtest.N: the tag the mac_sign_test dispatch runs on, never a release; see locate)
   workflow_dispatch:
     inputs:
       tag:
@@ -88,7 +88,10 @@ jobs:
           REPO: ${{ github.repository }}
           DRY_RUN: ${{ inputs.dry_run }}
           PROMOTE_RUN: ${{ inputs.promote_run }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
+          # a -signtest tag exists only to run the mac_sign_test dry run on (both signing environments take only tags): never a release
+          case "$REF_NAME" in *-signtest*) [ "$DRY_RUN" = true ] || { echo "::error::$REF_NAME is a test tag: only a dry run (mac_sign_test) may run on it"; exit 1; } ;; esac
           sha=$(git rev-parse HEAD)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           version=$(sed -n 's/^project(SculptForge VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
