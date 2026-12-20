@@ -1,0 +1,2 @@
+    {"Both sides (average)", "Ambos lados (promedio)"},
+    {"Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is copied across. Use it when neither side is the one to keep. The two sides may have different topology.", "Hacer simétrico mezcla los dos lados: cada punto se mueve hasta la mitad del camino hacia donde lo refleja el otro lado y luego el resultado se copia al otro lado. Úsalo cuando ningún lado es el que quieres conservar. Los dos lados pueden tener distinta topología."},

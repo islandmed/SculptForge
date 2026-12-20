@@ -1,0 +1,2 @@
+    {"Both sides (average)", "Entrambi i lati (media)"},
+    {"Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is copied across. Use it when neither side is the one to keep. The two sides may have different topology.", "Rendi simmetrico fonde i due lati: ogni punto si sposta a metà strada verso il punto in cui lo rispecchia l'altro lato, poi il risultato viene copiato dall'altra parte. Usalo quando nessuno dei due lati è quello da tenere. I due lati possono avere topologia diversa."},
