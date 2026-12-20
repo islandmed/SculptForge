@@ -13,6 +13,39 @@ key f
 wait 0.5
 shot mirror-follows
 
+# With Follow ticked the Gizmo moves, turns and scales the copy and its twin goes mirrored (one undo step each), live in the drag.
+remember partner_x ear_x
+remember undo_steps steps_g
+run gizmo_mode mode=move
+gizmo_drag move_x 60 0
+expect_status Gizmo Move
+expect_value partner_x != $ear_x
+remember part_x copy_x1
+remember partner_x twin_x1
+key ctrl+z
+wait 0.2
+expect_value partner_x == $ear_x
+expect_value undo_steps == $steps_g
+key ctrl+shift+z
+wait 0.2
+expect_value partner_x == $twin_x1
+key ctrl+z
+run gizmo_mode mode=rotate
+gizmo_drag rotate_z 40 0
+expect_status Gizmo Rotate
+expect_value undo_steps != $steps_g
+key ctrl+z
+wait 0.2
+expect_value undo_steps == $steps_g
+run gizmo_mode mode=scale
+gizmo_drag scale_uniform 40 0
+expect_status Gizmo Scale
+expect_value undo_steps != $steps_g
+key ctrl+z
+wait 0.2
+expect_value undo_steps == $steps_g
+run gizmo_mode mode=draw
+
 # Untick Follow: the copy moves and turns on its own; the Part stays.
 remember partner_x ear_x
 click "Parts/Follow##mirror_follow"
