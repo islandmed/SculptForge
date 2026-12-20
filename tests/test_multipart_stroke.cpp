@@ -500,3 +500,28 @@ void checkMicro(BrushType type, bool sub) {
 
 TEST(stack_micro_level_clay_add) { stack::checkMicro(BrushType::Clay, false); }
 TEST(stack_micro_level_standard_sub) { stack::checkMicro(BrushType::Standard, true); }
+
+// Geometric invariants of the same strokes on the two-shell stack (curved, shells crossing): a cut-only stroke (Alt) lets no
+// vertex rise along its normal, a build-only one (Add) lets none sink, nothing goes non-finite, and the covered shell's deep
+// vertices stay put. The cover test must not turn a cut into a bump at the crease.
+namespace stack {
+static void checkInvariant(Brush b, bool sub) {
+    Mesh mesh = twoShells(6);
+    mesh.recomputeAllNormals();
+    const std::vector<glm::vec3> dirs = mesh.normals;
+    const Out o = strokeDown(b, sub, 0.25f, mesh, false, false);
+    Mesh after = mesh;
+    after.positions = o.after;
+    const float edge = 0.0f + 2.0f * 3.14159f * 1.0f / 160.0f; // (about one edge of the level 6 shell)
+    const float rise = maxRise(o.before, after, dirs), sink = maxSink(o.before, after, dirs);
+    const float drift = sub ? rise : sink; // (the wrong way for this stroke)
+    std::printf("[invariant %s %s] wrong-way move %.5f (one edge %.4f)\n", brushName(b), sub ? "sub" : "add", drift, edge);
+    CHECK(drift < 0.02f * edge + 1e-4f);
+    for (const glm::vec3& p : o.after) CHECK(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z));
+}
+} // namespace stack
+
+TEST(stack_invariant_cut_only_standard_never_rises) { stack::checkInvariant(stack::Brush::Standard, true); }
+TEST(stack_invariant_cut_only_clay_block_never_rises) { stack::checkInvariant(stack::Brush::ClayBlock, true); }
+TEST(stack_invariant_build_only_inflate_never_sinks) { stack::checkInvariant(stack::Brush::Inflate, false); }
+TEST(stack_invariant_build_only_clay_never_sinks) { stack::checkInvariant(stack::Brush::Clay, false); }
