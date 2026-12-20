@@ -503,7 +503,7 @@ void App::drawPartsContents() {
                     ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x, r0.y), ImVec2(x + 2.0f * scale, r1.y),
                                                               theme::u32(theme::accent));
                 }
-                if (rowPressed && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                if (rowPressed && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !ctrlDown && !shiftDown) { // (Shift/Ctrl clicks never rename)
                     renamingPart_ = s.id;
                     focusRename_ = true;
                     std::snprintf(renameBuffer_, sizeof renameBuffer_, "%s", s.name.c_str());
@@ -523,7 +523,9 @@ void App::drawPartsContents() {
                                 s.name.c_str(), doc_.partMesh(i).vertexCount(), doc_.partMesh(i).triangleCount(),
                                 subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
                                 subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
+                    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 26.0f);
                     ImGui::TextDisabled("%s", tr("Shift+click: a range. Ctrl+click: add or remove. Ctrl+Shift+click: Solo (again: show all). Drag the selection to move it."));
+                    ImGui::PopTextWrapPos();
                     ImGui::EndTooltip();
                 }
                 if (ImGui::BeginPopupContextItem("##row")) {
