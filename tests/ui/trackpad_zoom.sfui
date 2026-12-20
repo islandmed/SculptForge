@@ -1,0 +1,82 @@
+# macOS trackpad zoom (owner 12-19: "jumps too far in or too far out"). A two-finger scroll zooms gently, in proportion
+# to the distance scrolled, and its momentum dies out fast; a pinch follows the fingers 1:1 and keeps the model under the
+# pointer; a scroll's fingers drifting apart never zoom on top of it (core/TouchGesture.h: PreciseWheelZoom,
+# TrackpadPinchLock).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+snapshot
+
+# Each case starts framed from the front, 3.5 units away.
+# A firm swipe (180 points, 30 events while two fingers are down): closer, but far from the 18 notches its units add up
+# to (x0.1 of the distance, inside the model).
+key f
+camera 0 0
+camera_distance 3.5
+remember camera_distance d0
+trackpad_scroll 0.5 0.5 180
+expect_value camera_distance < $d0*0.9
+expect_value camera_distance > $d0*0.5
+remember camera_distance d1
+# Half the swipe: about half the zoom (the ratio's square root).
+key f
+camera 0 0
+camera_distance 3.5
+trackpad_scroll 0.5 0.5 90
+expect_value camera_distance < $d0*0.95
+expect_value camera_distance > $d1*1.15
+# The same swipe with a second of the system's momentum after the lift: under a quarter more zoom.
+key f
+camera 0 0
+camera_distance 3.5
+trackpad_scroll 0.5 0.5 180 120
+expect_value camera_distance <= $d1
+expect_value camera_distance > $d1*0.85
+# A Magic Mouse (no finger events): its decaying tail fades too.
+key f
+camera 0 0
+camera_distance 3.5
+trackpad_scroll 0.5 0.5 180 120 nofingers
+expect_value camera_distance > $d1*0.8
+# Swiping back zooms out by as much.
+key f
+camera 0 0
+camera_distance 3.5
+trackpad_scroll 0.5 0.5 -180
+expect_value camera_distance > $d0*1.1
+expect_value camera_distance < $d0*2
+expect_value moved == 0
+
+# A two-finger scroll whose fingers drift 8% apart: only its wheel zooms (the same as a straight swipe).
+key f
+camera 0 0
+camera_distance 3.5
+touch_pinch 0.5 0.5 1.08 0 0 60 trackpad
+expect_value camera_distance == $d0
+
+# SDL's pinch events (SDL 3.4): spreading to twice the span halves the distance, about the point under the pointer
+# (off centre, the target moves toward it); no later stray scroll zooms again.
+key f
+camera 0 0
+camera_distance 3.5
+trackpad_pinch 0.5 0.5 2
+expect_value camera_distance < $d0*0.52
+expect_value camera_distance > $d0*0.48
+key f
+camera 0 0
+camera_distance 3.5
+remember camera_pan p0
+trackpad_pinch 0.7 0.5 2
+expect_value camera_pan > $p0+0.01
+expect_value camera_distance < $d0*0.52
+trackpad_pinch 0.7 0.5 0.5
+expect_value camera_distance > $d0*0.95
+expect_value camera_distance < $d0*1.05
+
+# A plain wheel's notch is still a full step (off a trackpad nothing changes).
+key f
+camera 0 0
+camera_distance 3.5
+wheel 0.5 0.5 1
+expect_value camera_distance < $d0*0.9
+expect_value camera_distance > $d0*0.86
+shot trackpad_zoom_after
