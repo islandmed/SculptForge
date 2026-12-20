@@ -77,7 +77,7 @@ named expression; `seed`: a random face; `levels`) and `parametric_head_shape` (
 commands like any other ([Scripting](scripting.md)).
 
 **Head from face points (Experimental).** `parametric_head_from_landmarks` (`landmarks`: a JSON text with 729 dense
-face points per picture, from one to 16 pictures of the same person; `relaxed`: on for a calm face) fits a new
+face points per picture, from one to 16 pictures of the same person; `relaxed`: on by default; off when the pictures show an expression) fits a new
 Parametric Head to them: shape, expression and the head's pose in each picture. Several pictures from different
 sides give a much closer likeness than one; one picture is a rough likeness. It runs on your computer and nothing is
 sent anywhere. There is no button for it yet: a face-point finder in the app comes later. **Only use pictures of
