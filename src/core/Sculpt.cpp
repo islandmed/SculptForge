@@ -800,6 +800,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     tendrilTravel_ = 0.0f;
     lastRemesh_ = false;
     topologyHeld_ = false;
+    blendMoves_.clear();
+    blendTargets_.clear();
     microMesh_ = nullptr;
     microBase_ = -1;
     inkKeep_ = keepEditable, inkOk_ = true, inkHead_ = false;
@@ -1464,6 +1466,8 @@ void Sculptor::flushDraft(Mesh& mesh, const BVH& bvh) {
 }
 
 UndoRecord Sculptor::endStroke() {
+    blendMoves_ = {}; // (Blend across Parts' per-stroke places: their memory too)
+    blendTargets_ = {};
     droppedSetsNote.clear();
     if (!pending_.empty() && pendingMesh_ && pendingBvh_) flushBatch(*pendingMesh_, *pendingBvh_); // (callers that didn't)
     pending_.clear();
@@ -1618,7 +1622,10 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         // A Smooth dab on the mirror plane is its own mirror image: the copy reaches the same vertices with the same weights, and
         // smoothing them a second time made the seam smooth twice as hard as the rest of the model (the member: it "happens more
         // often at the mirror location"). The copies' regions are the same only when they do not depend on the view.
-        if ((type == BrushType::Smooth || type == BrushType::SmoothPeaks) && ci > 0 && !p.viewFalloff && !p.frontFacesOnly &&
+        // Crease the same: a stroke on the mirror line cut its groove twice as deep as one beside it (the second copy working on what
+        // the first moved), and the seam crumpled before any Smooth.
+        const bool onePerSpot = type == BrushType::Smooth || type == BrushType::SmoothPeaks || type == BrushType::Crease;
+        if (onePerSpot && ci > 0 && !p.viewFalloff && !p.frontFacesOnly &&
             !p.visibleOnly && !p.contactFacing && !(p.alpha && !p.alpha->empty()) && !p.stencil.active()) { // (Connected only follows the surface from the centre, not the view)
             bool same = false;
             for (size_t cj = 0; cj < ci && !same; ++cj) same = glm::distance(mp.center, all[cj].point(p.center)) < 0.02f * p.radius;
@@ -1638,6 +1645,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     }
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
     if (type != BrushType::Move) repairDab(mesh, bvh);
+    if (type == BrushType::Smooth && partBlend && !dyntopo.enabled) blendDab(mesh, bvh, p, sym); // (PartBlend.cpp)
     if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
         tendrilTravel_ += glm::length(p.strokeDelta);
         if (p.tendrilRefine) refineTendril(mesh, bvh, p, sym);

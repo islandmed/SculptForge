@@ -175,6 +175,7 @@ Json toJson(const UiPrefs& p) {
     j.set("surfaceDistance", p.surfaceDistance);
     j.set("contactFacing", p.contactFacing);
     j.set("visibleOnly", p.visibleOnly);
+    j.set("blendParts", p.blendParts);
     j.set("insertMask", p.insertMask);
     j.set("insertPivot", p.insertPivot);
     j.set("insertPreview", p.insertPreview);
@@ -365,6 +366,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.surfaceDistance = j["surfaceDistance"].asBool(p.surfaceDistance);
     p.contactFacing = j["contactFacing"].asBool(p.contactFacing);
     p.visibleOnly = j["visibleOnly"].asBool(p.visibleOnly);
+    p.blendParts = j["blendParts"].asBool(p.blendParts);
     p.insertMask = j["insertMask"].isNumber() ? int(std::clamp(j["insertMask"].asNumber(), 0.0, 2.0))
                                               : (j["insertMasked"].asBool(false) ? 1 : 0); // (0.15.7's checkbox)
     p.insertPivot = j["insertPivot"].asBool(p.insertPivot);
@@ -919,6 +921,10 @@ void App::initActions() {
         [this] { return mirrorWeldSide_ == 2; }, nullptr,
         "Make Symmetric keeps the side you sculpted last and copies it onto the other. Until you have sculpted this Part, "
         "the + side is used.");
+    add("geometry.mirror_weld_both", "Both sides (average)", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 3; }, nullptr,
+        nullptr, [this] { return mirrorWeldSide_ == 3; }, nullptr,
+        "Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is "
+        "copied across. Use it when neither side is the one to keep. The two sides may have different topology.");
     add("deformation.mirror", "Mirror", "Tool > Geometry", nullptr,
         [this] {
             runCommand("mirror", {{"axis", axesText(mirrorAxes_)}, {"parts", std::string(mirrorVisibleParts() ? "visible" : "active")}});

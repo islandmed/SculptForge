@@ -241,6 +241,7 @@
     "surfaceDistance": false,
     "contactFacing": false,
     "visibleOnly": false,
+    "blendParts": false,
     "insertMask": 0,
     "insertPivot": false,
     "insertPreview": true,

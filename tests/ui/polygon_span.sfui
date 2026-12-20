@@ -62,6 +62,7 @@ type_here 2
 key enter
 # (the undo count from here: typing into a field may leave a step of its own, Span must add exactly one)
 remember undo_steps typed
+remember poly_selected both
 click "Polygon/Span"
 expect_status "Spanned"
 expect_status "between the two openings"
@@ -79,10 +80,18 @@ ui_scale 100
 key f
 zoom 0.7
 
-# Undo: the block is whole again.
+# Undo: the block is whole again, and the two sides Span ran on are selected again (one Undo, not two).
 key ctrl+z
 expect_value undo_steps == $typed
 expect_value triangles == $tris
+expect_value poly_element == 2
+expect_value poly_selected == $both
+# Redo: the band is selected again.
+key ctrl+shift+z
+expect_value undo_steps == $typed+1
+expect_value poly_selected > 0
+key ctrl+z
+expect_value poly_selected == $both
 expect_value open_edges == 0
 key q
 expect_value poly_mode == 0
