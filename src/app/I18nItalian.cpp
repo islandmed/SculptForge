@@ -1277,6 +1277,8 @@ constexpr Entry kItalian[] = {
      "Gli Insiders riceveranno ogni versione circa due settimane in anticipo, a partire da SculptForge 2027."},
     {"Checking", "Verifica in corso"},
     {"This build gets its updates from your package manager.", "Questa build riceve gli aggiornamenti dal tuo gestore pacchetti."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "Questa app non cerca aggiornamenti da sola: le nuove versioni arrivano da dove l'hai installata."},
     {"Sculpt Timeline", "Timeline di scultura"},
     {"Step %zu of %zu", "Passo %zu di %zu"},
     {"Step %d: %s", "Passo %d: %s"},

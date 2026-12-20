@@ -1302,6 +1302,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Skip this version", "略過此版本"},
     {"Checking", "正在檢查"},
     {"This build gets its updates from your package manager.", "此版本的更新由你的套件管理員提供。"},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "此應用程式不會自行檢查更新：新版本會來自你安裝它的地方。"},
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "雕刻時間軸"},
     {"Step %zu of %zu", "第 %zu 步，共 %zu 步"},

@@ -1618,6 +1618,8 @@ constexpr Entry kGerman[] = {
     {"Checking", "Prüfen"},
     {"This build gets its updates from your package manager.",
      "Dieser Build erhält seine Updates über deinen Paketmanager."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "Diese App sucht nicht selbst nach Updates: Neue Versionen kommen von dort, wo du sie installiert hast."},
 
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "Sculpt-Zeitleiste"},

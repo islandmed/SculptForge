@@ -1563,6 +1563,8 @@ constexpr Entry kRussian[] = {
     {"Checking", "Проверка"},
     {"This build gets its updates from your package manager.",
      "Эта сборка получает обновления через ваш менеджер пакетов."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "Это приложение само не проверяет обновления: новые версии приходят оттуда, откуда вы его установили."},
 
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "Sculpt Timeline"},

@@ -2021,6 +2021,8 @@ constexpr Entry kJapanese[] = {
      "確認中"},
     {"This build gets its updates from your package manager.",
      "このビルドのアップデートはパッケージマネージャーから提供されます。"},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "このアプリは自分で更新を確認しません。新しいバージョンは、インストールした場所から届きます。"},
     {"Sculpt Timeline",
      "スカルプトタイムライン"},
     {"Step %zu of %zu",

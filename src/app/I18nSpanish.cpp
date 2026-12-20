@@ -1507,6 +1507,8 @@ constexpr Entry kSpanish[] = {
     {"Checking", "Comprobando"},
     {"This build gets its updates from your package manager.",
      "Esta compilación se actualiza desde tu gestor de paquetes."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "Esta app no busca actualizaciones por sí misma: las nuevas versiones llegan desde donde la instalaste."},
 
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "Línea de tiempo de esculpido"},

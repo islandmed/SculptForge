@@ -1484,6 +1484,8 @@ constexpr Entry kKorean[] = {
     {"Checking", "확인 중"},
     {"This build gets its updates from your package manager.",
      "이 빌드는 패키지 관리자를 통해 업데이트를 받습니다."},
+    {"This app doesn't look for updates itself: new versions come from where you installed it.",
+     "이 앱은 스스로 업데이트를 확인하지 않습니다. 새 버전은 설치한 곳에서 받을 수 있습니다."},
 
     // --- Sculpt Timeline ---
     {"Sculpt Timeline", "Sculpt 타임라인"},

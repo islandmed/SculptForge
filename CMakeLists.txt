@@ -1566,6 +1566,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A store build never shows the website's membership: every call site is behind kSiteMembershipShown or explained.
     add_test(NAME store_site_membership COMMAND ${Python3_EXECUTABLE}
              ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_site_membership.py ${CMAKE_CURRENT_SOURCE_DIR})
+    # An Android store build is offline (no INTERNET): its Help and Updates have no "Check for updates" to fail.
+    add_test(NAME store_offline_controls COMMAND ${Python3_EXECUTABLE} -I
+             ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_offline_controls.py ${CMAKE_CURRENT_SOURCE_DIR})
     # ...and no label reaches ImGui without tr() unless tools/i18n/raw_allow.txt lists it (names that stay English, and
     # the 11-06 backlog, which only shrinks): coverage can't see a label that never goes through tr().
     add_test(NAME i18n_raw_labels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/i18n/coverage.py --raw-check)
