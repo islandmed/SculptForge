@@ -398,6 +398,11 @@ target_sources(sculptforge_core PRIVATE src/core/StarterMeshes.cpp ${CMAKE_CURRE
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp sf::assets
   gnmHeadData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/gnm-head.bin.z)
 target_sources(sculptforge_core PRIVATE src/core/GnmHead.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp)
+# Head from face (core/FaceFit.h): Google GLR v4's 729 face points -> Parametric Head vertices + calibration
+# (Apache-2.0 landmark indices), written by tools/gnm/bake_face_landmarks.py.
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFaceLandmarks.cpp sf::assets
+  faceLandmarkTableData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/face-landmarks.tsv)
+target_sources(sculptforge_core PRIVATE src/core/FaceFit.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFaceLandmarks.cpp)
 # The PBR viewport's bundled environments (core/EnvironmentMath.h): CC0 HDRIs from Poly Haven, 512 x 256
 # (THIRD_PARTY_NOTICES.md).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHdri.cpp sf::assets
