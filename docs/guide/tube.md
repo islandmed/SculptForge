@@ -177,10 +177,13 @@ selected Part is a mesh and the scene has a Curve or Tube Part.
 |---|---|
 | **Width** | How wide the brush is, in thicknesses of the curve. A point made thicker or thinner (<kbd>Ctrl</kbd>+drag its dot, or its **Radius**) widens or narrows the stroke there |
 | **Spacing** | How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used. **2** puts one stamp after another, edge to edge (see below) |
+| **Whole stamps** | Rounds the spacing so a whole number of stamps covers the curve end to end (see below) |
 | **Follow thickness** | The brush presses as hard as the curve is thick there, so a curve that thins out fades the stroke |
 | **Invert** | Carve instead of build, as holding <kbd>Alt</kbd> does while sculpting |
 
-**A repeating pattern from an alpha.** Pick the alpha first (the **Alpha** menu); each dab stamps it, turned so its top points along the curve and lying on the surface. **Width** sets the size of a stamp (the curve's thickness times Width), and **Spacing** how far apart the stamps are: the brush's own spacing overlaps them into one blurred band, **Spacing 2** lays them edge to edge, so a stitch, rivet or scale alpha repeats along the line. The alpha's **Tile** option repeats it inside each stamp; its Angle and Jitter don't apply here.
+**A repeating pattern from an alpha.** Pick the alpha first (the **Alpha** menu); each dab stamps it, lying on the surface. **Width** sets the size of a stamp (the curve's thickness times Width), and **Spacing** how far apart the stamps are: the brush's own spacing overlaps them into one blurred band, **Spacing 2** lays them edge to edge, so a stitch, rivet or scale alpha repeats along the line. Tick **Whole stamps** and the spacing is rounded to the nearest that fits a whole number of stamps over the curve, so the pattern starts and ends clean at both ends. The alpha's **Tile** option repeats it inside each stamp.
+
+The alpha's own turn applies too, as it does in a stroke on the model: with **Follow stroke direction** on, each stamp's top points along the curve; with it off the stamps keep one direction (up, laid on the surface). **Angle** turns them by a fixed amount either way, and **Angle jitter** by a random amount per stamp (the same each time you press Apply, so a stroke that follows its curve is the one it replaces).
 
 The brush's own **Intensity** sets the strength, and **Symmetry** strokes the mirror side too (a curve drawn with
 symmetry does that by itself).
@@ -202,7 +205,7 @@ hairline, it shows again to say where the stroke runs. Selected, its dots and li
 it. Turn it off to see the curve all the time, or hide it yourself with its eye in **Parts**.
 
 From a script: `curve_stroke curve="Curve" brush=Crease width=1.5 strength=0.6` (`follow_thickness=true`,
-`invert=true`, `radius=` for a fixed size in scene units, `spacing=2` for stamps edge to edge, `reapply=false` to add a stroke without putting the last
+`invert=true`, `radius=` for a fixed size in scene units, `spacing=2` for stamps edge to edge, `fit=true` for a whole number of stamps, `alpha_follow=false`, `alpha_angle=` and `alpha_jitter=` (degrees) for the alpha's turn, `reapply=false` to add a stroke without putting the last
 one back). After moving points with `tube_set_point`, `curve_reapply curve="Curve" join=true` makes the last stroke
 again along the new line, as one undo step with the move.
 

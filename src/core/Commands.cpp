@@ -1098,7 +1098,7 @@ CommandRegistry::CommandRegistry() {
     registerGarmentDrapeCommands(*this); // garment_place, garment_drape (core/GarmentDrape.cpp)
     registerFaceCommands(*this); // face_shapes_generate, face_weights, ... (core/FaceCommands.cpp)
     registerStarterMeshCommands(*this); // new_starter_mesh (core/StarterMeshes.h)
-    registerGnmHeadCommands(*this);     // new_parametric_head, parametric_head_shape (core/GnmHead.h)
+    registerGnmHeadCommands(*this);     // new_parametric_head, parametric_head_shape, parametric_head_from_landmarks
     registerPackCommands(*this);    // pack_install, pack_list, pack_remove, ... (core/Pack.h)
     registerPluginCommands(*this);  // plugin_list, plugin_run, plugin_enable (core/Plugin.h)
     registerMacroCommands(*this);   // macro_run, macro_list, macro_check (core/Macro.h)

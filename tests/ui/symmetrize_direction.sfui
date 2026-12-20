@@ -1,5 +1,5 @@
 # Make Symmetric works both ways (tysoares on Discord): "+ to -" copies the + side (as before), "- to +" the other,
-# and "Last stroke" the side sculpted last. The choice stays for the session; one undo step each.
+# "Last stroke" the side sculpted last, and "Both sides (average)" blends the two. The choice stays for the session; one undo step each.
 # An off-centre sphere: its + side is the big one, so the side kept shows in the triangle count.
 run new_sphere subdivisions=4
 run transform translate=0.4,0,0 masked=0
@@ -9,6 +9,7 @@ expect "Symmetry/Make Symmetric"
 expect "Symmetry/+ to -"
 expect "Symmetry/- to +"
 expect "Symmetry/Last stroke"
+expect "Symmetry/Both sides (average)"
 expect_value mirror_weld_side == 0
 shot symmetrize-direction-panel
 
@@ -46,5 +47,16 @@ wait_idle 5
 wait 0.3
 click "Symmetry/Make Symmetric"
 expect_value triangles > $plus_kept*0.9
+key ctrl+z
+expect_value can_undo == 1
+
+# Both sides (average): neither side is kept whole, the two meet in the middle: fewer triangles than keeping the big
+# + side (the off-centre sphere is cut at the plane either way) is not guaranteed, so check it is closed and one step.
+click "Symmetry/Both sides (average)"
+expect_value mirror_weld_side == 3
+click "Symmetry/Make Symmetric"
+expect_status "Make Symmetric X"
+expect_value open_edges == 0
+shot symmetrize-both-sides
 key ctrl+z
 expect_value can_undo == 1

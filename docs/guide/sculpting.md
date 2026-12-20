@@ -1114,6 +1114,8 @@ step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo t
 
 Local works with every brush and stroke type (Draw, Clay, Inflate, Crease, Pinch, Smooth, Move, masks, paint and
 Insert alike), not only Insert. For a mirrored second Part that follows the first, see [Mirror Copy](linked-duplicates.md#mirror-copy).
+The planes are worked out in the Part's own mesh, so they hold when the Part is a linked or Mirror Copy that has been moved or
+turned on its own (a Mirror Copy with **Follow** unticked): stroke on either ear and it mirrors about that ear's own centre and axes.
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands

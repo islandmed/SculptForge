@@ -659,6 +659,8 @@ void App::applyInputStyle() {
         {"visibility.hide_group", {"", "", "H"}},
         {"visibility.isolate_group", {"", "", "Shift+H"}},
         {"visibility.show_all", {"", "", "Alt+H"}},
+        // Grow visible also on Ctrl+Shift+X (a member's habit from other sculpting apps); Shrink has no second key: Ctrl+Shift+S is Save As.
+        {"visibility.grow_ring", {"Ctrl+] / Ctrl+Shift+X", "Ctrl+] / Ctrl+Shift+X", "Ctrl+]"}},
         {"visibility.delete_hidden", {"", "Ctrl+Shift+H", ""}}, // (Ctrl+H is View Mask; the Classic and Blender keys stay as they were)
     };
     for (const Keys& k : kKeys) actions_.setDefaultShortcut(k.id, k.keys[style]);

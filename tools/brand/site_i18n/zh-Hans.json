@@ -1770,5 +1770,9 @@
  "Polygon mode turns like sculpting <1>new in {v}</1>": "多边形模式像雕刻一样旋转 <1>{v} 新功能</1>",
  "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help": "可作为起点的参数化头部、用笔刷动作摆放所有部件的姿势、拖动时的 Boolean 预览，以及 Blender 渲染选项和帮助内搜索",
  "Start from a parametric head": "从参数化头部开始",
- "Start from a parametric head <1>new in {v}</1>": "从参数化头部开始 <1>{v} 新功能</1>"
+ "Start from a parametric head <1>new in {v}</1>": "从参数化头部开始 <1>{v} 新功能</1>",
+ "New in {v}: start from a parametric head": "{v} 新功能：从参数化头部开始",
+ "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "用滑块调整头型，也可以按 Random Face 或选择一个表情。满意后按 Sculpt It，接着用画笔继续雕刻。",
+ "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "基于 Google 的开源 GNM 头部模型 (Apache-2.0)。它完全在你的电脑上运行。",
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "打开新建参数化头部的 SculptForge 界面：视口正面显示着一个光滑、中性表情的人类头部与肩部模型。"
 }

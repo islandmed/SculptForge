@@ -255,8 +255,10 @@ without symmetry, to finish a half model, or to repair a model whose sides have 
 - Pick the axis with **X**, **Y** and **Z** beside the button (X is on by default). With several on, they apply
   one after the other.
 - Pick the direction with **+ to -** (the + side is copied onto the - side, as before), **- to +**, or
-  **Last stroke**, which keeps the side you sculpted last (until you have sculpted the Part it uses +). The choice is
-  kept for the session. With several axes on, it applies to each.
+  **Last stroke**, which keeps the side you sculpted last (until you have sculpted the Part it uses +), or
+  **Both sides (average)**, which keeps neither: each point moves halfway to the spot where the other side mirrors it,
+  and the blend is copied across (the two sides may have different topology). The choice is kept for the session.
+  With several axes on, it applies to each.
 - The mirror plane goes through the world's origin, the same plane symmetry uses. Polygons that cross it are cut
   on it, so the seam is clean wherever the model sits. Points on an open edge within 0.1% of the model's size
   from the plane are welded onto it, which closes a half model whose seam isn't exactly at 0.
