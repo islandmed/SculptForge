@@ -1063,6 +1063,7 @@ void App::applyProjectSettings() {
         gizmo_.undoSteps.clear();
         gizmo_.redoSteps.clear();
     }
+    lightUndo_.clear(), lightRedo_.clear(); // (their lights are not this scene's)
     // Projects from before the grid: the preference.
     const Json& uv = s["uv_editor"];
     uvPackColumns_ = std::clamp(int(uv["pack_columns"].asNumber(uiPrefs_.uvPackColumns)), 1, 10);
@@ -1072,6 +1073,11 @@ void App::applyProjectSettings() {
 void App::afterCommand(const std::string& name, const Args& args, const CommandResult& r) {
     if (!r.ok) return;
     if (name == "undo" || name == "redo") gizmoAfterUndo(name == "redo");
+    if (name == "lights" && args.contains("remove") && lightsBeforeRemove_.size() > renderSettings_.lights.size()) {
+        lightUndo_.push_back({lightsBeforeRemove_, renderSettings_.lights, doc_.undo.topSeq(), doc_.activePartInfo().id});
+        lightRedo_.clear();
+        if (lightUndo_.size() > 64) lightUndo_.erase(lightUndo_.begin());
+    }
     if ((name == "insert_primitive" || name == "insert_mesh") && r.placedCentre && argBool(args, "place_pivot", false)) {
         const glm::vec3 before = gizmo_.pivot;
         const glm::mat3 frameBefore = gizmo_.frame;

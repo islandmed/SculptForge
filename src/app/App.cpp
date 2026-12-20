@@ -4154,6 +4154,8 @@ void App::runCommand(const std::string& name, const Args& args) {
         lastCommandOk_ = true;
         return;
     }
+    if ((name == "undo" || name == "redo") && lightsUndoRedo(name == "redo")) return;
+    if (name == "lights" && args.contains("remove")) lightsBeforeRemove_ = renderSettings_.lights;
     // In the app a macro asks before it first runs and a pack is reviewed before it's installed (PanelPacks.cpp),
     // whether they come from a button, a key, the console or a script.
     if (name == "macro_run" && macros_.runDepth == 0) {

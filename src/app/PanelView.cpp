@@ -822,4 +822,25 @@ void App::drawPlacedLightControls(int index) {
     ui::HelpText("Aim at the model", nullptr, "Point this spot at the middle of the shown model.", kPath);
 }
 
+// Ctrl+Z / Ctrl+Y on a light's removal (App::runCommand asks first): the lights go back (or away again) as they were, with every
+// setting. Only while the Part's history is where the removal left it, so a stroke made after it is undone before it (same order as the steps).
+bool App::lightsUndoAvailable(bool redo) const {
+    const auto& from = redo ? lightRedo_ : lightUndo_;
+    return !from.empty() && from.back().top == doc_.undo.topSeq() && from.back().part == doc_.activePartInfo().id;
+}
+
+bool App::lightsUndoRedo(bool redo) {
+    auto& from = redo ? lightRedo_ : lightUndo_;
+    auto& to = redo ? lightUndo_ : lightRedo_;
+    if (!lightsUndoAvailable(redo)) return false;
+    const LightRemoval st = from.back();
+    from.pop_back();
+    to.push_back(st);
+    renderSettings_.lights = redo ? st.after : st.before;
+    lightGizmo_ = -1; // (the indices moved)
+    status_ = redo ? "Redone: light removed" : "Undone: light put back";
+    lastCommandOk_ = true;
+    return true;
+}
+
 } // namespace sf

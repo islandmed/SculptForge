@@ -643,14 +643,17 @@ void App::drawPalette_Draw() {
 
 void App::drawPalette_Edit() {
     const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); // (fingers: every row a 48 dp target)
-    const std::string undoText = doc_.undo.canUndo() ? std::string(tr("Undo")) + " " + doc_.undo.undoLabel() : std::string(tr("Undo"));
-    const std::string redoText = doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
+    const bool lightUndo = lightsUndoAvailable(false), lightRedo = lightsUndoAvailable(true); // (a removed light: PanelView.cpp)
+    const std::string undoText = lightUndo ? std::string(tr("Undo")) + " " + tr("Remove light")
+                                 : doc_.undo.canUndo() ? std::string(tr("Undo")) + " " + doc_.undo.undoLabel() : std::string(tr("Undo"));
+    const std::string redoText = lightRedo ? std::string(tr("Redo")) + " " + tr("Remove light")
+                                 : doc_.canRedo() ? std::string(tr("Redo")) + " " + doc_.redoLabel() : std::string(tr("Redo"));
     const bool keys = !ui::TouchShortcutsHidden(uiScale_);
-    ImGui::BeginDisabled(!doc_.undo.canUndo());
+    ImGui::BeginDisabled(!doc_.undo.canUndo() && !lightUndo);
     if (ImGui::MenuItem((undoText + "##edit.undo").c_str(), keys ? "Ctrl+Z" : nullptr)) runCommand("undo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.undo");
-    ImGui::BeginDisabled(!doc_.canRedo());
+    ImGui::BeginDisabled(!doc_.canRedo() && !lightRedo);
     if (ImGui::MenuItem((redoText + "##edit.redo").c_str(), keys ? "Ctrl+Shift+Z" : nullptr)) runCommand("redo");
     ImGui::EndDisabled();
     ui::HelpAction(*this, "edit.redo");

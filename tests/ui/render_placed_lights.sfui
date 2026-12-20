@@ -93,6 +93,25 @@ expect_value added_light_cone == 60
 run lights light=1
 expect_status "1 Point at (0.25, 0.5, 0.75) range 3.5"
 
+# Removing a light is one Ctrl+Z: it comes back with every setting, Redo takes it away again.
+run lights light=2 range=4.5 intensity=1.5
+run lights remove=2
+expect_value light_count == 1
+key ctrl+z
+expect_value light_count == 2
+expect_value added_light_kind == 2
+expect_value added_light_cone == 60
+expect_value added_light_range == 4.5
+expect_value added_light_intensity == 1.5
+key ctrl+y
+expect_value light_count == 1
+key ctrl+z
+expect_value light_count == 2
+run lights remove=all
+key ctrl+z
+expect_value light_count == 2
+expect_value added_light_range == 4.5
+
 # The Transform gizmo on a light: its Move button, then a drag on an arrow moves the light, not the head (one light, placed
 # where `add` puts it: beside the head, on screen).
 run lights remove=all

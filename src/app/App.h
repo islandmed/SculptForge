@@ -3830,6 +3830,17 @@ private:
     // marker (Transform gizmo on) puts it there, and any other gizmo mode change takes it off (Gizmo.cpp).
     int lightGizmo_ = -1;                          // the light (index in renderSettings_.lights) the gizmo is on, -1 none
     struct LightDrag { bool on = false; ViewLight start; } lightDrag_;
+    // Removing a light (the Remove button, `lights remove=`) is one Ctrl+Z step: it puts the light back with all its settings (Redo takes it
+    // away again). A step only answers while the Part's history is where the removal left it (a stroke after it is undone first).
+    struct LightRemoval {
+        std::vector<ViewLight> before, after;
+        uint64_t top = 0;
+        uint32_t part = 0;
+    };
+    std::vector<LightRemoval> lightUndo_, lightRedo_;
+    std::vector<ViewLight> lightsBeforeRemove_;
+    bool lightsUndoAvailable(bool redo) const; // the next Ctrl+Z (Ctrl+Y) is a light's removal
+    bool lightsUndoRedo(bool redo); // true when Ctrl+Z / Ctrl+Y was a light's (PanelView.cpp)
     int lightsUiFrame_ = -10;                      // the ImGui frame the Lights controls last drew (markers show then)
     bool lightGizmoOn() const;                     // the gizmo is on a placed light that is still there
     void putGizmoOnLight(int index);               // and Move mode on (-1: off the light, back to the Part)

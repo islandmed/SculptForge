@@ -10,7 +10,7 @@ added: **Point and Spot lights** (Render > Materials > Light > Lights): lights p
   the model. A light's Move button (or, with the gizmo on, a click on its dot) puts the Transform gizmo on it: the arrows
   move it, a Spot's rings aim it, the balls scale its range. A Point inside a hollow or see-through Part lights its inside
   walls. Either can cast the view's shadows (Shadows & AO), traced towards the light's position. Up to four lights in
-  all, saved in the project; scripts: `lights add=point`, `lights add=spot`, `lights light=2 position=0,1,1 range=3
+  all, saved in the project; Remove is one Ctrl+Z step that puts the light back with its settings; scripts: `lights add=point`, `lights add=spot`, `lights light=2 position=0,1,1 range=3
   aim=model cone=40 softness=0.3`.
 testers:
   - Any OS: Render > Materials > Light > Lights > Point light. A dot shows where it is; Move (the cross arrows button)
