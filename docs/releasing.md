@@ -67,6 +67,10 @@ the gates, what each step does, and how to recover.
      card and masked Download / What's new links. A wrong post is fixed in place: Actions > Discord announcement with
      `edit_message_id` and `text` (or `file`); `launch.py --check` is RED when the post lists under 70% of the Added items. While `website/media/TEXT_ONLY.md` exists the post is text only (no card wait,
      no embed; a manual run with an `image` is refused); delete the file to allow cards again. Other posts: .github/announcements/*.md, Actions > Discord announcement.
+     Where the text comes from: a stable release posts the launch post exactly (`~/Work/.sf/state/launch/X.Y.Z.json` "post",
+     the text the CMO and input approved) when `.github/announcements/release-X.Y.Z.md` is on main, and the CHANGELOG composition
+     only without that file. Step `prep` re-reads the JSON at promote time and commits the file to main while the Release run
+     builds; `--stage` (and `check`) fail when this tree would announce anything else. The one implementation is `tools/release/announce_text.py`.
      One post per release: a successful post leaves a `discord-posted-<tag>` artifact, and a run (or rerun) that finds
      it posts nothing. Once the Release workflow has started, nobody posts the release by hand; posting by hand is the
      fallback only after the announcement run has failed, and then that run is never rerun.

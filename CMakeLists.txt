@@ -1618,6 +1618,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux") # (the scripts that run release.sh run on the Linux release host only)
       add_test(NAME release_card COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_card_test.sh)
       set_tests_properties(release_card PROPERTIES TIMEOUT 60)
+      # The #announcements post is the launch post (tools/release/announce_text.py; release.sh announce_check at stage, announce_write at promote).
+      add_test(NAME release_announce COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_announce_test.sh)
+      set_tests_properties(release_announce PROPERTIES TIMEOUT 60)
       add_test(NAME release_overlap COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_overlap_test.sh)
       set_tests_properties(release_overlap PROPERTIES TIMEOUT 60)
       # scripts/release.sh --hotfix (docs/releasing.md "Hotfix"): refusals (minor bump, sha not on main, ineligible diff, conflict), the picks, the merge into main.

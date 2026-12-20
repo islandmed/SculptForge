@@ -459,6 +459,35 @@ notes_names_check() {
 $(sed 's/^/     /' <<<"$out")" "fix the line (the CMO's $f via launch.py headline, README.md's New in line, or HIGHLIGHTS), or the note / close-on-release row for an issue, then $(resume "${STEP:-check}")"
 }
 
+# announce_check / announce_write: the #announcements post (retro 0.16.17: it went out without the launch post's GNM paragraph).
+# The text lives in tools/release/announce_text.py, the one place the discord-announce workflow and these two share. Stage:
+# when state/launch/X.Y.Z.json has a "post", the announcement this tree would post must be exactly it (a stale
+# .github/announcements/release-X.Y.Z.md, a mark, a text the workflow would not carry whole stops the stage). Promote (step prep):
+# the JSON is read AGAIN (never a copy taken at stage: the CMO or input may have edited it since), the post is written to that file
+# on main while the Release workflow builds, and the file is verified against the post. A stable release only.
+announce_check() {
+    [ -z "$PRE" ] || return 0
+    local f=${SF_LAUNCH_DIR:-$HOME/Work/.sf/state/launch}/$V.json out
+    out=$(python3 tools/release/announce_text.py check "$V" --launch "$f" 2>&1) ||
+        die "the #announcements post would not be the launch post:
+$(sed 's/^/     /' <<<"$out")" "fix $f (launch.py post $V ...) or delete .github/announcements/release-$V.md from the tree, commit, then $(resume "${STEP:-check}")"
+}
+announce_write() {
+    [ -z "$PRE" ] || return 0
+    local f=${SF_LAUNCH_DIR:-$HOME/Work/.sf/state/launch}/$V.json out
+    out=$(python3 tools/release/announce_text.py write "$V" --launch "$f" 2>&1) ||
+        die "the launch post could not be written to .github/announcements/release-$V.md:
+$(sed 's/^/     /' <<<"$out")" "fix $f's post, then $(resume prep) (the Release run finishes in 22-37 min; the announcement reads main when it ends)"
+    lockretry git add ".github/announcements/release-$V.md" 2>/dev/null || true
+    if ! git diff --cached --quiet -- ".github/announcements/release-$V.md" 2>/dev/null; then
+        commit -m "Announcement: the launch post for $V" -- ".github/announcements/release-$V.md"
+        push_main
+        ok "pushed the launch post for $V (the #announcements post uses it)"
+    else
+        ok "launch post: $out"
+    fi
+}
+
 headline_check() {
     local f=${SF_LAUNCH_DIR:-$HOME/Work/.sf/state/launch}/$V.json kws k line tag miss said
     if [ ! -f "$f" ]; then
@@ -967,6 +996,7 @@ step_stage() {
     bumped || die "HEAD ${sha:0:8} is not at $V" "run the bump first: $(resume bump)"
     headline_check
     STEP=stage notes_names_check
+    STEP=stage announce_check
     local reused="" hot=()
     if [ -n "$HOTFIX" ]; then
         # The one gate a hotfix skips is the PC suite (the merge queue's --with t1). Everything else runs, on the hotfix head itself:
@@ -1079,6 +1109,7 @@ step_check() {
     grep -q "^project(SculptForge VERSION ${V//./\\.}[ )]" CMakeLists.txt || die "CMakeLists.txt is not at $V" "$bump"
     grep -q "^## \[${V//./\\.}\]" CHANGELOG.md || die "CHANGELOG.md has no '## [$V] - date' section" "$bump"
     STEP=check notes_names_check
+    STEP=check announce_check
     # The Play notes (retro 82: 0.15.8's came out as three bare "• Android" lines): no note line may be only a label.
     python3 tools/android/fastlane_changelog.py "$V" --check || die "the Play release notes for $V are missing or out of date (fastlane/.../changelogs)" "$bump"
     python3 tools/android/fastlane_changelog.py "$V" --lint || die "the Play release notes for $V have a line with no text" "fix tools/android/fastlane_changelog.py or the CHANGELOG entry, commit, push main"
@@ -1215,6 +1246,7 @@ step_merge() {
 # Nothing here points users at a download: no feed, no home page text, no AUR/Homebrew/Scoop/winget publish, no social post.
 step_prep() {
     on_main
+    announce_write # before anything soft: the announcement reads main when the Release run ends, and a mismatch stops here
     release_card
     if ! git diff --cached --quiet; then
         commit -m "Website: release card for $V"

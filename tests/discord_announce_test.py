@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SculptForge - open source digital sculpting
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""ctest discord_announce: the release post the workflow builds (.github/workflows/discord-announce.yml, compose and card_url).
+"""ctest discord_announce: the release post the workflow builds (.github/workflows/discord-announce.yml; the text itself is
+tools/release/announce_text.py, shared with scripts/release.sh).
 
-The script lives inline in the workflow (it runs with the webhook secret, so it never comes from a checkout), so this pulls
-the two functions out of the YAML with ast and runs them: header, headline first and in bold, masked links in angle
+The workflow's script lives inline in the YAML, so this pulls card_url and the card functions out of it with ast and runs
+them; compose and the rest come from announce_text. It checks: header, headline first and in bold, masked links in angle
 brackets (no raw URL lists), the beta's text and link, the 2000-character cap's raw material, and card_url's answers."""
 import ast
 import pathlib
@@ -12,6 +13,8 @@ import sys
 import textwrap
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools" / "release"))
+import announce_text  # noqa: E402
 YML = (ROOT / ".github" / "workflows" / "discord-announce.yml").read_text(encoding="utf-8")
 
 
@@ -37,8 +40,7 @@ def load(names, **env):
     return g
 
 
-g = load(["compose", "card_url"])
-compose = g["compose"]
+compose = announce_text.compose
 
 # 1. a stable release: header, bold headline, the rest as bullets, one masked link line, no raw URLs
 t = compose("0.12.8", "v0.12.8", False, "https://github.com/x/y/releases/tag/v0.12.8",
@@ -130,6 +132,8 @@ import os
 import shutil
 import tempfile
 
+if "tools/release/announce_text.py" not in YML.split("sparse-checkout:")[1].split("sparse-checkout-cone-mode")[0]:
+    fail("the job's sparse checkout lacks tools/release/announce_text.py")
 if "website/media/TEXT_ONLY.md" not in YML.split("sparse-checkout:")[1].split("sparse-checkout-cone-mode")[0]:
     fail("the job's sparse checkout lacks website/media/TEXT_ONLY.md")
 if "membership-v2" in YML:
@@ -221,7 +225,7 @@ def run_script(tmp, event, changelog=CHANGELOG, extra=None):
         subprocess.run(["git", "clone", "-q", src.as_uri(), str(work)], check=True, capture_output=True)
     (work / "website" / "media").mkdir(parents=True, exist_ok=True)
     (work / "website" / "media" / "TEXT_ONLY.md").write_text("x\n", encoding="utf-8")  # text only: no card request
-    for rel in ("tools/check_marks.py", "docs/legal/trademarks.md"):  # the workflow's sparse checkout has them
+    for rel in ("tools/check_marks.py", "docs/legal/trademarks.md", "tools/release/announce_text.py"):  # the workflow's sparse checkout has them
         (work / rel).parent.mkdir(parents=True, exist_ok=True)
         (work / rel).write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
     (work / ".github" / "announcements").mkdir(parents=True, exist_ok=True)
@@ -250,8 +254,7 @@ try:  # (not TemporaryDirectory(ignore_cleanup_errors=): that is Python 3.10+, C
     post = "\n".join(b["content"] for _, _, b in seen)
     if not post.startswith("## SculptForge 0.16.15\n**Silhouette view and saved camera angles.**\n\n**New**\n"):
         fail("post head: " + post[:200])
-    sections = load(["plain", "no_logins", "credit", "first_sentence", "compact", "shorten", "item_line", "changelog_sections"],
-                    re=re)["changelog_sections"](CHANGELOG, "0.16.15")
+    sections = announce_text.changelog_sections(CHANGELOG, "0.16.15")
     if len(sections["Added"]) != 6 or len(sections["Fixed"]) != 7 or len(sections["Security"]) != 1:
         fail({k: len(v) for k, v in sections.items()})
     for name in ("save_image", "Spacing", "Switch", "Silhouette view", "Meshy 7.5", "Pose all Parts"):
@@ -311,6 +314,26 @@ try:  # (not TemporaryDirectory(ignore_cleanup_errors=): that is Python 3.10+, C
         fail("an item was dropped from a long release")
     if "[Download](" not in seen[-1][2]["content"] or any(b.get("flags") != 4 for _, _, b in seen):
         fail("links on the last message, previews off on all")
+    # a launch post on main (.github/announcements/release-0.16.15.md) is posted exactly, in place of the CHANGELOG composition
+    launch = ("SculptForge 0.16.15 is out. You can start from a parametric head now: File > New from Starter Mesh gives you "
+              "a realistic head. It's built on an open-source head model (Apache-2.0).\n\nAlso in: a pile of fixes.")
+    ann = tmp / "work" / ".github" / "announcements"
+    ann.mkdir(parents=True, exist_ok=True)
+    (ann / "release-0.16.15.md").write_text(launch + "\n", encoding="utf-8")
+    r, seen, out = run_script(tmp, "release")
+    if r.returncode or [b["content"] for _, _, b in seen] != [launch] or seen[0][2].get("flags") != 4:
+        fail(f"launch post file: rc={r.returncode} {[b['content'] for _, _, b in seen]} {r.stderr[-300:]}")
+    if "posted=v0.16.15" not in out.read_text():
+        fail("a launch-post release leaves its marker output")
+    (ann / "release-0.16.15.md").write_text(("word " * 500).strip() + "\n", encoding="utf-8")  # 2499 characters: two messages
+    r, seen, _ = run_script(tmp, "release")
+    got = [b["content"] for _, _, b in seen]
+    if r.returncode or len(got) != 2 or any(len(m) > 2000 for m in got) or " ".join(got).split() != ["word"] * 500:
+        fail(f"a long launch post: rc={r.returncode} {[len(m) for m in got]} {r.stderr[-300:]}")
+    (ann / "release-0.16.15.md").unlink()
+    r, seen, _ = run_script(tmp, "release")  # absent again: the CHANGELOG composition
+    if r.returncode or not seen or not seen[0][2]["content"].startswith("## SculptForge 0.16.15\n**Silhouette view"):
+        fail(f"no launch post file: {r.stderr[-300:]} {seen}")
     # a version with no CHANGELOG section falls back to the feed's highlights
     r, seen, _ = run_script(tmp, "release", changelog="# C\n\n## [0.1.0] - x\n\n### Added\n- **A**: b.\n")
     if r.returncode or len(seen) != 1 or "• Morph Switch button" not in seen[0][2]["content"]:
@@ -319,8 +342,7 @@ finally:
     shutil.rmtree(d, ignore_errors=True)
 
 # 7. the pieces: credits, logins, trimming
-f = load(["plain", "no_logins", "credit", "first_sentence", "compact", "shorten", "item_line"], re=re)
-il = f["item_line"]
+il = announce_text.item_line
 if il("**Dynamic topology on thin walls** (#244, thanks @cheteron): raising the detail no longer folds. More text.", 200, False) \
         != "• **Dynamic topology on thin walls** (#244): raising the detail no longer folds":
     fail(il("**Dynamic topology on thin walls** (#244, thanks @cheteron): raising the detail no longer folds. More text.", 200, False))
@@ -333,4 +355,65 @@ if il("A (reported by a member).", 200, False) != "• A":
 short = il("**X** " + "word, " * 60, 100)
 if len(short) > 108 or short.count("(") != short.count(")"):
     fail("shortened: " + short)
+
+# 8. announce_text: the launch post present / absent / over 2000 characters, and the stage and promote checks release.sh runs
+import json as _json
+POST = "SculptForge 9.9.9 is out. " + "A sentence about the head model that goes on. " * 60  # about 2700 characters
+if any(len(m) > 2000 for m in announce_text.split_text(POST)) or " ".join(announce_text.split_text(POST)).split() != POST.split():
+    fail("split_text drops words or goes over 2000")
+if announce_text.split_text("short") != ["short"] or announce_text.split_text("  ") != []:
+    fail("split_text on a short or empty text")
+if announce_text.split_text("x" * 4500) != ["x" * 2000, "x" * 2000, "x" * 500]:
+    fail("split_text on one unbroken word")
+para = ("a" * 1500 + "\n\n" + "b" * 1500)
+if announce_text.split_text(para) != ["a" * 1500, "b" * 1500]:
+    fail("split_text prefers the paragraph break")
+d9 = pathlib.Path(tempfile.mkdtemp())
+try:
+    for rel in ("tools/check_marks.py", "docs/legal/trademarks.md"):
+        (d9 / rel).parent.mkdir(parents=True, exist_ok=True)
+        (d9 / rel).write_text((ROOT / rel).read_text(encoding="utf-8"), encoding="utf-8")
+    cl = "## [9.9.9] - x\n\n### Added\n- **Head**: a head.\n"
+    msgs, src = announce_text.release_messages("9.9.9", "v9.9.9", cl, ["Head"], "u", d9)
+    if src != "changelog" or not msgs[0].startswith("## SculptForge 9.9.9\n**Head.**"):
+        fail(f"absent: {src} {msgs}")
+    msgs, src = announce_text.release_messages("9.9.9", "v9.9.9", "", ["Head"], "u", d9)
+    if src != "highlights" or "**Head.**" not in msgs[0]:
+        fail(f"no CHANGELOG section: {src} {msgs}")
+    msgs, src = announce_text.release_messages("9.9.9", "v9.9.9", cl, ["Head"], "u", d9, pending_post=POST)
+    if src != "launch" or len(msgs) < 2 or " ".join(msgs).split() != POST.split():
+        fail(f"pending launch post: {src} {[len(m) for m in msgs]}")
+    lj = d9 / "9.9.9.json"
+    cli = lambda *a: subprocess.run([sys.executable, "-I", str(ROOT / "tools/release/announce_text.py"), *a, "--launch", str(lj),
+                                     "--root", str(d9)], capture_output=True, text=True)
+    lj.write_text(_json.dumps({"line": "x"}), encoding="utf-8")  # no post: nothing to carry, nothing to check
+    if cli("check", "9.9.9").returncode or cli("write", "9.9.9").returncode or announce_text.post_path("9.9.9", d9).exists():
+        fail("a launch JSON without a post must pass and write nothing")
+    lj.write_text(_json.dumps({"post": POST}), encoding="utf-8")
+    if cli("check", "9.9.9").returncode:
+        fail("check: " + cli("check", "9.9.9").stdout)
+    r = cli("write", "9.9.9")
+    f9 = announce_text.post_path("9.9.9", d9)
+    if r.returncode or f9.read_text(encoding="utf-8") != POST.strip() + "\n" or cli("check", "9.9.9").returncode:
+        fail(f"write: {r.stdout} {r.stderr}")
+    lj.write_text(_json.dumps({"post": POST + " Edited since the stage."}), encoding="utf-8")  # the promote re-reads it
+    c = cli("check", "9.9.9")
+    if c.returncode == 0 or "not the launch post" not in c.stdout:
+        fail(f"a stale file must fail the stage check: {c.stdout}")
+    if cli("write", "9.9.9").returncode or " Edited since the stage." not in f9.read_text(encoding="utf-8") or cli("check", "9.9.9").returncode:
+        fail("write must re-read the launch JSON and replace the older file")
+    lj.write_text(_json.dumps({}), encoding="utf-8")  # a file but no launch post: it would be announced
+    if cli("check", "9.9.9").returncode == 0:
+        fail("a file without a launch post must fail the check")
+    # a restricted mark in the post: refused by check and write, and not echoed
+    block = (ROOT / "docs/legal/trademarks.md").read_text(encoding="utf-8").split("<!-- marks:begin -->")[1].split("<!-- marks:end -->")[0]
+    word = next(l.strip() for l in block.splitlines() if re.fullmatch(r"[A-Za-z]{6,}", l.strip()))
+    f9.unlink()
+    lj.write_text(_json.dumps({"post": f"Now with {word} inside."}), encoding="utf-8")
+    for cmd in ("check", "write"):
+        c = cli(cmd, "9.9.9")
+        if c.returncode == 0 or word.lower() in (c.stdout + c.stderr).lower() or f9.exists():
+            fail(f"a marked launch post ({cmd}): rc={c.returncode} {c.stdout}")
+finally:
+    shutil.rmtree(d9, ignore_errors=True)
 print("discord_announce ok")
