@@ -7101,6 +7101,8 @@ constexpr Entry kJapanese[] = {
     {"Individual", "個別"},
     {"Even thickness", "均一な厚さ"},
     {"Keep shape", "形状を維持"},
+    {"Close bottom", "底面を閉じる"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "開いたパッチ全体（平面やシート）を選ぶと裏側が閉じ、結果がソリッドになります。閉じたパーツ上の選択は変わりません。"},
     {"Edges along normals", "法線に沿ったエッジ"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "選択した面をその法線に沿って外側へ（負の距離の場合は内側へ）新しい側壁を伴って押し出し、1つの領域として、または面ごとに行います。選択された開いた境界エッジは、表面に沿って帯状に押し出されます。"},
     {"How far out, as a fraction of the Part's size (negative: in).", "パーツのサイズに対する割合としての押し出し距離（負：内側）。"},

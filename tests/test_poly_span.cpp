@@ -815,3 +815,49 @@ TEST(poly_span_op_takes_two_edge_loops_or_one_to_close) {
     CHECK(doc.mesh.triangleCount() == nt0 + 72);
     CHECK(clean(doc.mesh));
 }
+
+// One Undo after Span puts back the mesh AND the selection the Span was run on (the edges used to stay selected until a
+// second Undo); one Redo gives back the band's selection.
+TEST(poly_span_undo_restores_the_selection_with_the_mesh) {
+    Document doc;
+    doc.setMesh(twoTubes(12, 12));
+    const CommandRegistry& reg = registry();
+    CHECK(reg.execute(doc, "poly_mode", {{"element", std::string("edges")}}).ok);
+    const EdgeTopology& topo = doc.polySelection.sync(doc.mesh, doc.edgeSelection.topo);
+    const uint32_t lo = openEdgeAt(doc.mesh, topo, -1.0f), hi = openEdgeAt(doc.mesh, topo, 1.0f);
+    CHECK(lo != kNoEdge && hi != kNoEdge);
+    reg.execute(doc, "poly_select", {{"op", std::string("loop")}, {"index", double(lo)}});
+    reg.execute(doc, "poly_select", {{"op", std::string("loop")}, {"index", double(hi)}, {"add", true}});
+    CHECK(doc.polySelection.element == PolyElement::Edges);
+    CHECK(doc.polySelection.count() == 24);
+    const std::vector<uint8_t> edgesBefore = doc.polySelection.edges;
+    const std::vector<glm::uvec3> trisBefore = doc.mesh.triangles;
+    const size_t nt0 = doc.mesh.triangleCount();
+    const size_t steps = doc.undo.undoCount();
+
+    CommandResult r = reg.execute(doc, "poly_op", {{"op", std::string("span")}});
+    CHECK(r.ok);
+    CHECK(doc.undo.undoCount() == steps + 1);
+    CHECK(doc.mesh.triangleCount() == nt0 + 24);
+    CHECK(doc.polySelection.element == PolyElement::Faces);
+    CHECK(doc.polySelection.count() == 12); // the band
+    const std::vector<uint8_t> facesAfter = doc.polySelection.faces;
+
+    // ONE undo: the mesh and the two selected loops, exactly as before.
+    CHECK(reg.execute(doc, "undo", {}).ok);
+    CHECK(doc.undo.undoCount() == steps);
+    CHECK(doc.mesh.triangleCount() == nt0);
+    CHECK(doc.mesh.triangles == trisBefore);
+    CHECK(doc.polySelection.element == PolyElement::Edges);
+    CHECK(doc.polySelection.count() == 24);
+    CHECK(doc.polySelection.synced(doc.mesh));
+    CHECK(doc.polySelection.edges == edgesBefore);
+    CHECK(doc.polySelection.faceCount == 0);
+
+    // Redo: the band again, selected.
+    CHECK(reg.execute(doc, "redo", {}).ok);
+    CHECK(doc.mesh.triangleCount() == nt0 + 24);
+    CHECK(doc.polySelection.element == PolyElement::Faces);
+    CHECK(doc.polySelection.count() == 12);
+    CHECK(doc.polySelection.faces == facesAfter);
+}

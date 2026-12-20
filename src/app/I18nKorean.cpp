@@ -6281,6 +6281,8 @@ constexpr Entry kKorean[] = {
     {"Individual", "개별"},
     {"Even thickness", "균일한 두께"},
     {"Keep shape", "형태 유지"},
+    {"Close bottom", "바닥 닫기"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "열린 패치 전체(평면, 시트)를 선택하면 뒷면이 닫혀 결과가 솔리드가 됩니다. 닫힌 파트의 선택은 그대로입니다."},
     {"Edges along normals", "법선 방향 엣지"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "새 측면 벽과 함께 선택한 페이스를 법선 방향으로 밀어내거나(음수 거리인 경우 안쪽으로) 한 영역 또는 페이스별로 밀어냅니다. 선택한 열린 경계 엣지는 표면을 따라 띠 "
      "형태로 돌출됩니다."},

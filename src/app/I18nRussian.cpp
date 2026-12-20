@@ -7043,6 +7043,8 @@ constexpr Entry kRussian[] = {
     {"Individual", "По отдельности"},
     {"Even thickness", "Равномерная толщина"},
     {"Keep shape", "Сохранять форму"},
+    {"Close bottom", "Закрыть дно"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "Целый открытый участок (плоскость, лист) закрывается с обратной стороны, и результат получается сплошным; выделение на замкнутой Части не меняется."},
     {"Edges along normals", "Ребра вдоль нормалей"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "Выдавливает выбранные грани вдоль их нормалей (внутрь при отрицательном расстоянии) с новыми "
      "боковыми стенками, единой областью или по отдельности; выбранные открытые граничные ребра "
