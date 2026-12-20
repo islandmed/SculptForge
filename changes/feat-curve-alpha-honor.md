@@ -8,6 +8,8 @@ added: **Brush along curve** honours the Alpha palette's options: **Follow strok
   **Whole stamps** (Tool > Tube > Brush along curve; `fit=true`) rounds the spacing to the nearest that puts a whole number of stamps
   over the curve end to end, each in its own equal share, so a stitch or rivet pattern starts and ends clean. The first stamp is now
   turned along the curve like the rest. Reported by Clarois3D on Discord.
+changed: **Brush along curve** stamps now keep one direction (up) unless the Alpha palette's **Follow stroke direction** is on; before, they always
+  turned along the curve. Tick **Alpha > Follow stroke direction** to get the old look. Scripts (`curve_stroke`) still follow the curve unless `alpha_follow=false`.
 testers:
   - Any OS: draw a curve on a sphere (Tool > Tube > Draw Tube > Result: Curve), pick the Stitches alpha, Brush along curve Width 3, Spacing 2, Apply: with Alpha > Follow stroke direction off the stitches all point one way; turn it on and they turn with the curve; Angle 45 turns each stitch; Angle jitter 180 scatters them (Apply again gives the same scatter).
   - Tick Whole stamps and Apply: the pattern begins and ends with a full stamp at each end of the curve.
