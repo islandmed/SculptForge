@@ -1048,6 +1048,7 @@ void App::drawPalette_Render() {
         ui::ActionButton(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode", ImVec2(-1, 0), ui::Look::IconLabel);
         ui::HelpAction(*this, layout_.focusMode ? "ui.focus_mode_off" : "ui.focus_mode");
     }
+    if (uiPrefs_.preview2027) drawPanelToggles2027(); // (View > Panels: each panel on its own, the owner's "toggle stuff off for more space")
     actionRow(*this, {"ui.library", "ui.console"}); // (the SculptForge layout's View menu: they left the shelf)
     // Benches (View > Benches, PanelBenches.cpp): in Classic this is where they are; Ctrl+1 to Ctrl+5 switch from anywhere.
     tray::GroupLabel(*this, "Benches");

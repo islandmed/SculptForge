@@ -4841,10 +4841,10 @@ void App::drawUi() {
     drawSculptableOverlay(); // Make sculptable: crop box, face landmarks (PanelSculptable.cpp)
     drawCaptureOverlay();    // Capture from view: the square, the result window (PanelKelvinlet.cpp)
     drawGradientOverlay();   // Line Gradient: the line and its end handles (LineGradient.cpp)
-    if (uiPrefs_.showAxes && !cleanView_) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
+    if (uiPrefs_.showAxes && !cleanView_ && !moreSpace2027()) drawCornerGizmo(); // X / Y / Z or the orientation widget in the canvas corner (#31, CornerGizmo.cpp)
     drawSplitViewUi();                        // the divider and the lens chips of a split view (SplitView.cpp)
-    if (viewFigureOn() && !cleanView_) drawViewFigure();
-    else if (!cleanView_) drawViewFigureShowButton();
+    if (viewFigureOn() && !cleanView_ && !moreSpace2027()) drawViewFigure();
+    else if (!cleanView_ && !moreSpace2027()) drawViewFigureShowButton();
     drawAirStrokeIndicator(); // Start strokes off the model is on (#62, Input.cpp)
     drawBenchHint();          // the first look at the Bench tabs (PanelBenches.cpp)
     drawFirstMovesHint();     // how to turn, zoom, move and undo, until the person has done it (Config.cpp)
@@ -6335,7 +6335,7 @@ bool App::phoneSizedWindow() const {
 }
 
 // On, and room for it: a phone-sized window has none, so the choice is kept but nothing is drawn there.
-bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !phoneSizedWindow(); }
+bool App::viewFigureOn() const { return uiPrefs_.showViewFigure && !phoneSizedWindow() && !moreSpace2027(); }
 
 glm::vec2 App::viewFigureCentre() const {
     // In the axes' place when they are off, else just below them (and the view's name under them).

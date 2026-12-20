@@ -699,7 +699,7 @@ void App::drawTimelineUi() {
         if (!layout_.libraryBottom) c.y += lib;
         c.h -= lib;
     }
-    if (c.w < 200 || c.h < 150 || hideUi_) return;
+    if (c.w < 200 || c.h < 150 || hideUi_ || moreSpace2027()) return; // (more space: the History strip and its tab are away with the other panels)
     const float margin = 10 * sc;
     if (!s.visible) {
         const float off = shell::edgeClearance(sc, touchLayout()); // (clear of the edge's line, never resting on it)

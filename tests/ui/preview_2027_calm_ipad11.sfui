@@ -1,0 +1,42 @@
+# cold
+# The calm 2027 layout on a stranger's first start, an 11-inch iPad (touch, real density): the Tool Shelf and the Stroke Dock with the family's
+# brushes beside the first start's bar and hint line, nothing overlapping (p27_clear), a finger stroke still counts one undo step, and More space
+# (Shift+Tab / the pill's Show panels) glides everything away and back, by touch. Shots: ui-shots/preview_2027_calm_ipad11/.
+env SF_FIRST_MOVES 1
+touch_display 2388 1668 200
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.6
+expect_value triangles > 0
+expect_value start_bar == 1
+run ui_2027 on=true light=false
+wait_idle 20
+expect_value calm_2027 == 1
+expect_value p27_clear == 1
+expect_value start_bar == 1
+shot 01_calm_first_start
+touch_stroke 0.4 0.5 0.6 0.5
+wait 0.4
+expect_value undo_steps == 1
+expect_value p27_clear == 1
+wait 1.0
+shot 02_calm_after_stroke
+# A tight view (the first start's bar and hint line): the dock waits as its pill; opening it folds the shelf (as in the other 2027 iPad tests).
+touch_tap "##dock2027.show"
+wait 0.6
+expect_value p27_dock_t == 1
+expect_value p27_clear == 1
+shot 02b_dock_open
+# More space by touch: the dock's labeled More space button, and the pill's labeled Show panels.
+touch_tap "##dock2027.space"
+wait 0.6
+expect_value more_space == 1
+expect_value p27_pill_t == 1
+expect_value p27_dock_w > 0
+shot 03_more_space_pill
+touch_tap "##pill2027.show"
+wait 0.6
+expect_value more_space == 0
+expect_value p27_dock_t == 1
+expect_value p27_clear == 1
+shot 04_back

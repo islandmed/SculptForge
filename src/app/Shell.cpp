@@ -335,8 +335,11 @@ int brushTypeOfAction(std::string_view id) {
 // Right shelf tiles shorter than this (logical px; the shelf shrunk to fit a short window) show their icon alone.
 constexpr float kCaptionTileH = 34.0f;
 
-static bool foldsIntoView(const std::string& item) {
-    return item == "view.turntable" || item == "view.ortho" || item == "view.floor_grid" || item == "view.flat_shading" || item == "view.unlit";
+static bool foldsIntoView(const std::string& item, bool calm = false) {
+    if (item == "view.turntable" || item == "view.ortho" || item == "view.floor_grid" || item == "view.flat_shading" || item == "view.unlit") return true;
+    // The calm 2027 layout: the rail keeps Undo, Redo, Frame and the three camera buttons; the rest wait in the View button (lit while one is on).
+    return calm && (item == "view.wire" || item == "view.facegroups" || item == "view.mask" || item == "view.vertexpaint" || item == "view.micro" ||
+                    item == "view.splats" || item == "part.solo");
 }
 
 // ---------------------------------------------------------------------------
@@ -1138,7 +1141,9 @@ void App::registerShellActions() {
                     {"shelf", ParamSpec::Type::Bool, "Show (true) or fold (false) the Tool Shelf.", false},
                     {"dock", ParamSpec::Type::Bool, "Show (true) or fold (false) the Stroke Dock.", false},
                     {"flyout", ParamSpec::Type::String, "Open a family's flyout: build, carve, smooth, move, trim or detail; none closes it.", false},
-                    {"left_handed", ParamSpec::Type::Bool, "The left-handed layout (for tests).", false}},
+                    {"left_handed", ParamSpec::Type::Bool, "The left-handed layout (for tests).", false},
+                    {"calm", ParamSpec::Type::Bool, "The calm layout (one home for each control; the left rail and the brush row fold). Default on with the preview.", false},
+                    {"more_space", ParamSpec::Type::Bool, "More space: every panel away, the dock as one pill (Shift+Tab).", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        if (a.contains("left_handed")) layout_.leftHanded = argBool(a, "left_handed", false);
                        if (a.contains("light")) uiPrefs_.preview2027Light = argBool(a, "light", false);
@@ -1146,6 +1151,11 @@ void App::registerShellActions() {
                        if (a.contains("shelf")) uiPrefs_.preview2027Hidden = argBool(a, "shelf", true) ? (uiPrefs_.preview2027Hidden & ~1) : (uiPrefs_.preview2027Hidden | 1);
                        if (a.contains("dock")) uiPrefs_.preview2027Hidden = argBool(a, "dock", true) ? (uiPrefs_.preview2027Hidden & ~2) : (uiPrefs_.preview2027Hidden | 2);
                        if (a.contains("on")) setPreview2027(argBool(a, "on", false));
+                       if (a.contains("calm")) {
+                           uiPrefs_.preview2027Calm = argBool(a, "calm", true);
+                           setCalm2027(uiPrefs_.preview2027Calm);
+                       }
+                       if (a.contains("more_space")) setFocusMode(argBool(a, "more_space", false));
                        if (a.contains("flyout")) {
                            const std::string key = argString(a, "flyout");
                            p27_.flyout = -1;
@@ -1582,7 +1592,7 @@ void App::animateShell(const ImVec2& window) {
     // What counts as a fold: the shelves Tab hid, the trays, the sheet, Customize, the shelves' master switch.
     const int sig = layout_.shelvesHidden | (layout_.leftTrayOpen ? 16 : 0) | (layout_.rightTrayOpen ? 32 : 0) |
                     (layout_.rightTrayPeek ? 64 : 0) | (layout_.shelvesVisible ? 128 : 0) | (layout_.sheetStep == 1 ? 256 : 0) |
-                    (layout_.customize ? 512 : 0);
+                    (layout_.customize ? 512 : 0) | (layout_.focusMode ? 1024 : 0); // (more space glides too: the 3D view eases to its new room)
     const bool motion = !uiPrefs_.reduceMotion && (options_.uiTest.empty() || shellMotionInTest_) && !cleanView_;
     const bool sameWindow = shellLast_.scale == shell_.scale && shellLast_.canvas.w > 0.0f &&
                             std::fabs((shellLast_.title.w) - shell_.title.w) < 0.5f;
@@ -3757,7 +3767,7 @@ EdgeMetrics App::edgeMetrics() const {
         else em.bottomBand0 = timelineStripY_, em.bottomBand1 = timelineStripY_ + timelineStripH_;
         em.bandX0 = timelineBandX0_, em.bandX1 = timelineBandX1_;
     }
-    if (uiPrefs_.showAxes && !cleanView_) { // the corner gizmo's disc and the view's name under it
+    if (uiPrefs_.showAxes && !cleanView_ && !moreSpace2027()) { // the corner gizmo's disc and the view's name under it
         const glm::vec2 c = axisGizmoCentre();
         const float r = kAxisGizmoDisc * axisGizmoUnit() + 4.0f * s;
         em.avoid[0] = {c.x - r, c.y - r, 2.0f * r, 2.0f * r + ImGui::GetFontSize() + 6.0f * s};
@@ -4163,7 +4173,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f * s, 4.0f * s));
     bool lineStart = true;
     int prevShown = -1; // the last item drawn on this line (contextual items may be skipped)
-    const bool folded = shelf == kShelfRight && rightShelfFolded_ && !layout_.customize;
+    const bool folded = shelf == kShelfRight && (rightShelfFolded_ || calm2027()) && !layout_.customize; // (calm: the view toggles share one View button)
     bool foldShown = false;
     // A one-row top shelf too narrow even with its icons alone (an iPad's 1032 pt): the last items go behind a labeled More
     // button, never cut off. The sliders and everything up to Intensity always stay (topShelfFold_, settled after the layout).
@@ -4200,7 +4210,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             lineStart = true;
             continue;
         }
-        if (folded && foldsIntoView(item)) { // one View button where the first of them was
+        if (folded && foldsIntoView(item, calm2027())) { // one View button where the first of them was
             if (foldShown) continue;
             foldShown = true;
             prevShown = i;
@@ -4209,6 +4219,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
             indices.push_back(i);
             continue;
         }
+        if (item == "sep" && calm2027() && (prevShown < 0 || list[size_t(prevShown)] == "sep")) continue; // (what the dock has left a separator hanging)
         if (!shelfItemShown(shelf, item)) continue;
         if (i >= foldFrom) {
             moreItems.push_back(i);
@@ -4358,7 +4369,7 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
         if (settling) {
             // (the next frame, until it has arrived)
         } else if (shelf == kShelfRight && !layout_.customize) { // fold the view toggles when the shelf is too tall
-            const int folds = int(std::count_if(list.begin(), list.end(), [](const std::string& id) { return foldsIntoView(id); }));
+            const int folds = int(std::count_if(list.begin(), list.end(), [this](const std::string& id) { return foldsIntoView(id, calm2027()); }));
             if (!rightShelfFolded_ && folds > 0 && needed > r.h + 0.5f) {
                 rightShelfFolded_ = true;
                 rightShelfFoldH_ = r.h;
@@ -4474,6 +4485,11 @@ void App::drawShelf(int shelf, const CanvasRect& r) {
 // Customize mode so they can still be moved or removed.
 bool App::shelfItemShown(int shelf, const std::string& item) const {
     if (layout_.customize) return true;
+    // The calm 2027 layout: the Stroke Dock is the one home of Add / Sub, Size, Intensity and symmetry (owner 12-19: the same settings twice).
+    if (shelf == kShelfTop && calm2027() &&
+        (item == "draw.raise" || item == "draw.lower" || item == "widget.draw_size" || item == "widget.strength" || item == "transform.symmetry_x" ||
+         item == "transform.symmetry_y" || item == "transform.symmetry_z"))
+        return false;
     if (item.rfind("control:", 0) == 0) { // a palette's control: not while its palette hides it (measured by drawPinnedControl;
         const auto it = pinnedControls_.find(pinnedPlaceKey(shelf, item)); // drawShelf looks for it again after its layout)
         return it == pinnedControls_.end() || !it->second.missing;
@@ -4638,7 +4654,9 @@ void App::drawShelfItem(int shelf, int index, const std::string& item, bool vert
                         shelf == kShelfRight ? std::floor(40.0f * s * shelfFit_[shelf]) : 0.0f);
     } else if (item == "widget.view_fold") {
         // The folded view toggles (rightShelfFolded_): one button, lit while any of them is on, opening their list.
-        const char* ids[] = {"view.turntable", "view.ortho", "view.floor_grid", "view.flat_shading", "view.unlit"};
+        std::vector<const char*> ids = {"view.turntable", "view.ortho", "view.floor_grid", "view.flat_shading", "view.unlit"};
+        if (calm2027())
+            for (const char* more : {"view.wire", "view.facegroups", "view.mask", "view.vertexpaint", "part.solo"}) ids.push_back(more);
         bool anyOn = false;
         for (const char* id : ids)
             if (const Action* a = actions_.find(id); a && a->checked && a->checked()) anyOn = true;

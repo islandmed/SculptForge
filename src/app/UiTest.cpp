@@ -2726,6 +2726,16 @@ double Demo::query(const std::string& name, bool& known) const {
     // Draw > Camera > Gizmo size and View Figure: the axes' length in unscaled px (34 at Medium), the figure shown.
     if (name == "axis_gizmo_length") return double(34.0f * app_.axisGizmoUnit() / std::max(app_.uiScale_, 0.01f));
     if (name == "view_figure") return app_.uiPrefs_.showViewFigure ? 1.0 : 0.0;
+    // The calm layout and more space (Ui2027.cpp): how open each panel is (0 its pill, 1 open), where the dock / pill is.
+    if (name == "p27_shelf_t") return double(app_.p27_.shelfT);
+    if (name == "p27_dock_t") return double(app_.p27_.dockT);
+    if (name == "p27_pill_t") return double(app_.p27_.pillT);
+    if (name == "calm_2027") return app_.calm2027() ? 1.0 : 0.0;
+    if (name == "more_space") return app_.moreSpace2027() ? 1.0 : 0.0;
+    if (name == "p27_dock_x" || name == "p27_dock_y" || name == "p27_dock_w" || name == "p27_dock_h") {
+        const CanvasRect& r = app_.p27_.dock;
+        return double(name.back() == 'x' ? r.x : name.back() == 'y' ? r.y : name.back() == 'w' ? r.w : r.h);
+    }
     if (name == "glass_blur") return app_.glassBlurReady_ ? 1.0 : 0.0; // (the 2027 preview's glass shows the blurred 3D view)
     if (name == "view_figure_drawn") return app_.viewFigureOn() ? 1.0 : 0.0; // (on, and not a phone-sized window)
     // ... which figure (0 head, 1 skull, 2 the user's model), the triangles it draws and how far its farthest point is

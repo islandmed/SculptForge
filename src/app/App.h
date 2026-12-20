@@ -2740,6 +2740,14 @@ private:
     void drawToolShelf2027(const CanvasRect& canvas, float dockTop);
     void drawStrokeDock2027(const CanvasRect& canvas, CanvasRect& dockOut);
     void pickBrush2027(BrushType type);
+    // The calm layout and "more space" (owner 12-20): calm2027() = the preview with its declutter on (duplicates gone: one home for each control);
+    // moreSpace2027() = the preview in focus mode (Shift+Tab, View > Hide all panels): the Tool Shelf, rails, View Figure, gizmo and History
+    // are away and the dock is one bottom pill (drawStrokePill2027) with a labeled Show panels button.
+    bool calm2027() const { return uiPrefs_.preview2027 && uiPrefs_.preview2027Calm; }
+    bool moreSpace2027() const { return uiPrefs_.preview2027 && layout_.focusMode; }
+    void setCalm2027(bool on);                      // the calm layout on or off: the left rail and the brush row fold or come back
+    void drawStrokePill2027(const CanvasRect& canvas); // the "more space" state of the dock: brush, Add / Sub, Size, Intensity, Falloff, Show panels
+    void drawPanelToggles2027();                    // View > Panels: every panel on its own switch
     struct Preview2027 {
         int flyout = -1;                  // the family whose flyout is open, else -1
         bool pressDrag = false;           // the flyout opened on this press: a release over an item picks it
@@ -2762,6 +2770,9 @@ private:
         bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
         bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
+        float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
+        float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
+        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false; // the eases start at their target (a saved fold shows no glide at launch)
     } p27_;
     GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
     bool glassBlurReady_ = false;         // the last capture worked: the panels show it

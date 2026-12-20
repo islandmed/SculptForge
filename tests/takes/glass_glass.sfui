@@ -3,7 +3,7 @@
 # panels: no blur is made) and glass_glass (the blur) differ in the one run line below. Gate: glass at most +0.5 ms/frame at 2880 on the
 # PC GPU and +1 ms on the M1, solid and off unchanged within noise.
 run new_head
-run ui_2027 on=true solid=false light=false
+run ui_2027 on=true calm=false solid=false light=false
 camera 0 0
 zoom 1.7
 wait 1.0

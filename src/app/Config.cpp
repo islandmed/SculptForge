@@ -252,6 +252,8 @@ Json toJson(const UiPrefs& p) {
     j.set("preview2027Layout", double(p.preview2027Layout));
     j.set("preview2027Solid", p.preview2027Solid);
     j.set("preview2027Hidden", double(p.preview2027Hidden));
+    j.set("preview2027Calm", p.preview2027Calm);
+    j.set("preview2027ShelvesBefore", double(p.preview2027ShelvesBefore));
     j.set("fastBigBrushes", p.fastBigBrushes);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
@@ -467,7 +469,9 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.preview2027Light = j["preview2027Light"].asBool(p.preview2027Light);
     p.preview2027Layout = std::clamp(int(j["preview2027Layout"].asNumber(double(p.preview2027Layout))), -1, 1);
     p.preview2027Solid = j["preview2027Solid"].asBool(p.preview2027Solid);
-    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 3);
+    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 7);
+    p.preview2027Calm = j["preview2027Calm"].asBool(p.preview2027Calm);
+    p.preview2027ShelvesBefore = std::clamp(int(j["preview2027ShelvesBefore"].asNumber(double(p.preview2027ShelvesBefore))), -1, 15);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
