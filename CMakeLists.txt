@@ -3112,6 +3112,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(my_panel_paths_1440_200 sizes/my_panel_paths --size 2880x1800)
     sculptforge_ui_test(my_panel_layout_1440 sizes/my_panel_layout --size 1440x900)
     sculptforge_ui_test(my_panel_layout_1440_200 sizes/my_panel_layout --size 2880x1800)
+    # My Panel must not flicker: the same stability scripts at 200 % (the free grid's columns and the window's fit are measured in scaled px).
+    sculptforge_ui_test(my_panel_stable_200 my_panel_stable --size 2880x1800)
+    sculptforge_ui_test(my_panel_stable_many_200 my_panel_stable_many --size 2880x1800)
+    sculptforge_ui_test(my_panel_fit_1440 my_panel_fit --size 1440x900)
+    sculptforge_ui_test(my_panel_fit_1440_200 my_panel_fit --size 2880x1800)
     # A crash leaves a note in the log file (#16). Needs no window.
     add_test(NAME crash_log COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/crash-log-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/crash_log.cmake)

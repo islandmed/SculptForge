@@ -106,6 +106,10 @@
 //   member_card MOMENT [days=N] [sculpt_seconds=S]   a good moment for the small membership card (sculpted, render,
 //                            updated, challenge, none); member_sign_in ok|fail ends the GitHub sign-in it started
 //   wait SECONDS / wait_idle [TIMEOUT] (AI requests, thumbnails, update checks and other background jobs) / wait_for LABEL [TIMEOUT]
+//   watch_layout S           for S seconds of frames count the frames My Panel's rects (labelled items, its windows) differ from the frame before
+//                            (layout_flips) and the frames equal to two frames ago (layout_pingpong); layout_variants / layout_frames; a flip is logged
+//   mypanel_resize DX DY [SECONDS] [keep] / resize_window "NAME" DX DY [SECONDS] [keep]   drag the key window's corner / any window's (ImGui name)
+//   mypanel_fill N           the first N actions with a shortcut become My Panel buttons (a panel taller than its window)
 //   wait_value NAME OP N [TIMEOUT]  wait (real time, default 30 s) until expect_value NAME OP N would pass
 //   expect LABEL / expect_not LABEL
 //   expect_text TEXT / expect_no_text TEXT   any text drawn this frame contains TEXT
@@ -907,6 +911,10 @@ double Demo::query(const std::string& name, bool& known) const {
         const std::string kind = name.substr(0, name.find('@'));
         return kind == "mypanel_cell_col" ? double(at->second.col) : kind == "mypanel_cell_row" ? double(at->second.row) : double(at->second.col * 100 + at->second.row);
     }
+    if (name == "layout_flips") return double(layoutFlips_);
+    if (name == "layout_variants") return double(layoutSeen_.size());
+    if (name == "layout_pingpong") return double(layoutPingPong_);
+    if (name == "layout_frames") return double(layoutFrames_);
     if (name == "mypanel_size_w") return double(app_.layout_.myPanelW); // the kept floating size, logical px (0: none kept)
     if (name == "mypanel_size_h") return double(app_.layout_.myPanelH);
     // The "Remove from My Panel" menus drawn in the last frame that drew any: one right-click, one menu (0 once it has closed).
@@ -3619,7 +3627,7 @@ enum class StepVerb { None,
     Orbit, Camera, CameraTarget, Zoom, HideUi, ClearStatus, ClosePopups, CameraDistance, BrushSize, FaceGroupPick, ResetSliders, Look, Drop, DropLibrary, ChooseFile, DialogAnswer, SaveNameSheet,
     AnswerDialog, RadialImport, Copy, DeleteFile, AiClient, DeckMessage, PhoneUpload, UiScale, MenuSize, DisplayScale, TouchDisplay, PixelDensity, WindowSize, HomeIndicator, LogicalWidth,
     PalmGuard, FingerNav, ItemHook, ItemNotes, ClassicKeys, QuickTourOffers, RecoveryCard, Crashed, AppBackground, AppForeground, AppTick, AppFinish, RestoreAutosave, UiLanguage, KeyNavSpeed, MouseOrbitSpeed, TwoKeyWindow, InputStyle, SetNavDrag, SetLeftHanded, Restart,
-    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal,
+    RecoveryFolder, GeneratorStub, Env, Run, RunFails, PythonStartup, FirstRunLanguage, SupportCard, LaunchAppeal, MemberCard, MemberSignIn, MemberKey, Wait, WaitReal, WatchLayout, MyPanelResize, ResizeWindow, MyPanelFill,
     WaitIdle, WaitFor, WaitFile, Expect, ExpectClear, ExpectText, RememberItems, ExpectTitle, ExpectStatus, ExpectHelp, ExpectTooltip,
     Clipboard, ExpectClipboard, ExpectValue, WaitValue, ExpectGuide, DumpShortcuts, DumpUi, AuditPins, SweepIds, Snapshot, InteractiveStrokes, MarkView, Print, Remember, RememberMin, RememberMax,
     PenStroke, PenDragItem, PenTap, ClickItemTwice, PenButton, PenHover, PenMove, PenEnter, PenDrag, PenPressure, SdlPenMouse, PenLost,
@@ -3724,6 +3732,10 @@ static const std::unordered_map<std::string_view, StepVerb>& stepVerbs() {
         {"member_key", StepVerb::MemberKey},
         {"wait", StepVerb::Wait},
         {"wait_real", StepVerb::WaitReal},
+        {"watch_layout", StepVerb::WatchLayout},
+        {"mypanel_resize", StepVerb::MyPanelResize},
+        {"resize_window", StepVerb::ResizeWindow},
+        {"mypanel_fill", StepVerb::MyPanelFill},
         {"wait_idle", StepVerb::WaitIdle},
         {"wait_for", StepVerb::WaitFor},
         {"wait_file", StepVerb::WaitFile},
@@ -4795,11 +4807,12 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
         break;
     }
     case StepVerb::DragTo: {
-        // drag_to "from" "to" [dx dy] [seconds]: press on one item, glide to the middle of another (plus an offset) and
+        // drag_to "from" "to" [dx dy] [seconds] [keep]: press on one item, glide to the middle of another (plus an offset) and
         // let go: a drag and drop between two panels (My Panel).
         if (!need(2)) return false;
         const std::string from = w[1], to = w[2];
-        const float dx = num(3, 0), dy = num(4, 0), seconds = num(5, 0.5f);
+        const bool keep = w.back() == "keep"; // the button stays down at the end (then `release`)
+        const float dx = num(3, 0), dy = num(4, 0), seconds = w.size() > 5 && w[5] != "keep" ? num(5, 0.5f) : 0.5f;
         auto a = std::make_shared<ImVec2>(), b = std::make_shared<ImVec2>();
         auto probeA = std::make_shared<ScrollProbe>();
         steps_.push_back([this, line, from, a, probeA](float t) { // (the source is wheeled into view; the drop target is not: wheeling over it would move the pointer off the source)
@@ -4813,13 +4826,13 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             if (t > 3.0f) fail(line, notFound(to));
             return t > 3.0f;
         });
-        steps_.push_back([this, a, b, dx, dy, seconds](float t) {
+        steps_.push_back([this, a, b, dx, dy, seconds, keep](float t) {
             if (t == 0.0f) return false;
             if (!buttonDown_) mouseButton(true, SDL_BUTTON_LEFT);
             const float u = std::min(t / seconds, 1.0f);
             mouseMotion(a->x + (b->x + dx - a->x) * u, a->y + (b->y + dy - a->y) * u);
             if (t >= seconds + 0.1f) {
-                mouseButton(false, SDL_BUTTON_LEFT);
+                if (!keep) mouseButton(false, SDL_BUTTON_LEFT);
                 return true;
             }
             return false;
@@ -6070,6 +6083,69 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     case StepVerb::Wait: {
         if (!need(1)) return false;
         wait(num(1, 0));
+        break;
+    }
+    case StepVerb::MyPanelFill: { // mypanel_fill N: the first N actions that have a shortcut become My Panel buttons (a panel taller than its window)
+        if (!need(1)) return false;
+        const int count = int(num(1, 0));
+        run([this, count] {
+            int added = 0;
+            for (const auto& a : app_.actions_.all()) {
+                if (added >= count) break;
+                if (a.shortcut.empty() || a.label.empty()) continue;
+                if (app_.myPanelAdd("action:" + a.id, -1)) ++added;
+            }
+        });
+        break;
+    }
+    case StepVerb::MyPanelResize:
+    case StepVerb::ResizeWindow: { // mypanel_resize DX DY [SECONDS] [keep]: drag the key window's bottom-right corner (its resize grip) by DX, DY window px
+        // resize_window "###float.mypanel" DX DY [SECONDS] [keep]: the same for any window by its ImGui name
+        const bool named = w[0] == "resize_window";
+        const size_t o = named ? 1 : 0;
+        if (!need(2 + o)) return false;
+        const std::string winName = named ? w[1] : "###mypanel.floating";
+        const float dx = num(1 + o, 0), dy = num(2 + o, 0), secs = w.size() > 3 + o && w[3 + o] != "keep" ? num(3 + o, 0.4f) : 0.4f;
+        const bool keep = w.back() == "keep"; // the button stays down (then `release`)
+        auto from = std::make_shared<ImVec2>();
+        steps_.push_back([this, line, from, winName](float t) {
+            const ImGuiWindow* win = ImGui::FindWindowByName(winName.c_str());
+            if (!win || !(win->Active || win->WasActive)) {
+                if (t > 2.0f) {
+                    std::string known;
+                    for (const ImGuiWindow* o : ImGui::GetCurrentContext()->Windows)
+                        if (!o->ParentWindow && (o->Active || o->WasActive)) known += std::string(known.empty() ? "" : ", ") + o->Name;
+                    fail(line, "no window " + winName + " (open: " + known + ")");
+                }
+                return t > 2.0f;
+            }
+            *from = ImVec2(win->Pos.x + win->Size.x - 4.0f, win->Pos.y + win->Size.y - 4.0f);
+            mouseMotion(from->x, from->y);
+            return true;
+        });
+        steps_.push_back([this, from, dx, dy, keep, secs](float t) {
+            if (t == 0.0f) return false; // a frame of hover first
+            if (!buttonDown_ && t < secs) mouseButton(true, SDL_BUTTON_LEFT), sampleLayout(true); // (layout_pingpong counts the drag's frames)
+            else sampleLayout(false);
+            const float u = std::min(t / secs, 1.0f);
+            mouseMotion(from->x + dx * u, from->y + dy * u);
+            if (t >= secs) {
+                if (!keep) mouseButton(false, SDL_BUTTON_LEFT);
+                return true;
+            }
+            return false;
+        });
+        wait(0.1f);
+        break;
+    }
+    case StepVerb::WatchLayout: { // watch_layout S: for S seconds (frame time) count the frames where My Panel's rects differ from the frame before
+        // (layout_flips) and how many different layouts it showed (layout_variants): a panel that settles has 0 flips and 1 variant.
+        if (!need(1)) return false;
+        const float seconds = num(1, 1.0f);
+        steps_.push_back([this, seconds](float t) {
+            sampleLayout(t == 0.0f);
+            return t >= seconds;
+        });
         break;
     }
     case StepVerb::WaitReal: { // wait_real S: S seconds of the clock (the app's timers run on it; "wait" is frame time)

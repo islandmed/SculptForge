@@ -262,6 +262,15 @@ private:
     std::string frameText_, shotRequest_, shotDir_, scriptName_, lineText_;
     std::vector<uint8_t> lastShot_;
     int lastShotW_ = 0, lastShotH_ = 0;
+    // watch_layout (UiTest.cpp): how often My Panel's window and every item in it moved or resized from one frame to the next.
+    uint64_t layoutLast_ = 0, layoutBefore_ = 0;
+    int layoutFlips_ = 0, layoutFrames_ = 0, layoutPingPong_ = 0;
+    void sampleLayout(bool reset);
+    std::set<uint64_t> layoutSeen_;
+    std::string layoutNote_;
+    std::map<std::string, std::array<float, 4>> layoutLabelled_; // label -> min x, min y, max x, max y
+    std::string panelLayoutNote() const;
+    uint64_t panelLayoutHash() const; // the last frame's My Panel rects, rounded to 0.1 px
     std::string scriptDir_; // the .sfui script's folder: relative `drop` paths, $SCRIPT_DIR in env steps
     std::string expandLibrary(std::string text) const; // $LIBRARY -> the Library library folder (UiTest.cpp)
     SDL_Keymod held_ = SDL_KMOD_NONE; // modifiers held by `hold` (Ctrl to mask, Ctrl+Shift to hide...)
