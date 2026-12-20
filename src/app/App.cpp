@@ -6719,7 +6719,7 @@ void App::drawBrushCursor() {
                                                    : IM_COL32(255, 190, 120, 200);
     int ringLine = int(RingLine::Solid);
     if (mono) {
-        col = masking ? IM_COL32(170, 170, 170, 215) : IM_COL32(245, 245, 245, 215);
+        col = IM_COL32(245, 245, 245, 215); // (Mask too: white, no grey ring)
         ringLine = masking ? int(RingLine::Solid) : shownBrush == BrushType::Smooth ? int(RingLine::Dotted)
                    : inverted                   ? int(RingLine::Dashed) : int(RingLine::Solid);
     }
