@@ -52,13 +52,13 @@
   <meta property="og:url" content="https://sculptforge.app/pt-BR/">
   <link rel="canonical" href="https://sculptforge.app/pt-BR/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.16", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.17", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
-  <link rel="stylesheet" href="../home.css?v=8">
+  <link rel="stylesheet" href="../home.css?v=9">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../media/home-lion-gold-640.avif 640w, ../media/home-lion-gold-960.avif 960w, ../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../motion.js?v=16" defer></script>
   <script src="../testimonials.js?v=3" defer></script>
@@ -133,6 +133,22 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="Baixe para sua plataforma"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Instalador</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon e Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, para membros</span></a></div>
       </div>
     </div>
+    <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
+      <div class="wrap ha-head-grid">
+        <div class="ha-head-copy">
+          <h2 id="ph-t">Novidade em 0.16.17: comece com uma cabeça paramétrica</h2>
+          <p>Modele uma cabeça com os controles deslizantes, pressione Random Face ou escolha uma expressão. Quando ficar bom, pressione Sculpt It e continue com seus pincéis.</p>
+          <p>Baseado no modelo de cabeça GNM de código aberto do Google (Apache-2.0). Ele roda totalmente na sua máquina.</p>
+          <p><a class="btn primary" href="../guide/parametric-head.html">Como funciona</a></p>
+        </div>
+        <figure class="ha-head-pic">
+          <picture>
+            <source type="image/webp" srcset="../media/home-parametric-head-640.webp 640w, ../media/home-parametric-head-960.webp 960w, ../media/home-parametric-head-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
+            <img src="../media/home-parametric-head-960.webp" width="960" height="540" loading="eager" decoding="async" alt="SculptForge com uma nova Cabeça Paramétrica aberta: uma cabeça humana lisa e neutra com ombros na viewport, vista frontal.">
+          </picture>
+        </figure>
+      </div>
+    </section>
     <div class="wrap">
       <p class="ha-award"><a href="https://sourceforge.net/projects/sculptforge/" rel="noopener"><img src="../img/sourceforge-rising-star.svg" width="72" height="72" alt="Selo SourceForge Rising Star"></a><span>O SourceForge destacou o SculptForge como projeto Rising Star. <a href="https://sourceforge.net/projects/sculptforge/" rel="noopener">Veja no SourceForge</a></span></p>
     </div>
@@ -374,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Baixar</h2>
-        <p class="section-lede">Versão 0.16.16. Todos os builds vêm da <a href="https://github.com/islandmed/SculptForge/releases/latest">última versão no GitHub</a>, com checksums SHA-256. Gratuito para sempre; a <a href="support.html">assinatura</a> inclui builds antecipados (a partir do SculptForge 2027, cada lançamento cerca de duas semanas antes), além de Pedidos de Membros, voto no roadmap e nome nos créditos.</p>
+        <p class="section-lede">Versão 0.16.17. Todos os builds vêm da <a href="https://github.com/islandmed/SculptForge/releases/latest">última versão no GitHub</a>, com checksums SHA-256. Gratuito para sempre; a <a href="support.html">assinatura</a> inclui builds antecipados (a partir do SculptForge 2027, cada lançamento cerca de duas semanas antes), além de Pedidos de Membros, voto no roadmap e nome nos créditos.</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · instalador (.exe)</span></a>
