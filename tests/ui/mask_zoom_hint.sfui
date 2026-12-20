@@ -1,0 +1,29 @@
+# Ctrl+drag on the background with nothing masked zooms in the SculptForge input style, which reads as "the rectangle doesn't work"
+# (a member, 0.15.4): the first time it happens in a session a note says what zooms and what draws the rectangle. Once only; the
+# Classic keys draw the rectangle and say nothing.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+input_style classic
+camera 0 0
+key f
+zoom 0.56 # (Frame fits tight now: back out so the background is there to drag)
+expect_value toast_texts == 0
+hold ctrl
+drag_path 0.06 0.2 0.14 0.3
+hold none
+wait 0.3
+expect_value toast_texts == 0
+run mask_clear # (the Classic rectangle may have caught the model's edge: nothing masked for the next style)
+expect_value masked == 0
+input_style sculptforge
+hold ctrl
+drag_path 0.06 0.2 0.14 0.3
+hold none
+wait 0.3
+expect_value toast_texts == 1
+shot hint
+hold ctrl
+drag_path 0.06 0.2 0.14 0.3
+hold none
+wait 0.3
+expect_value toast_texts == 1

@@ -132,6 +132,7 @@ key ctrl+z
 expect_value masked == 0
 
 # Ctrl+drag that starts off the model: the mask rectangle, with every stroke type (Drag Stamp is on first).
+zoom 0.56 # (Frame fits tight now: back out so the rectangle's start is off the model by construction)
 action stroke.type.dots
 hold ctrl
 drag_path -0.3 -0.05 0.45 1.3 keep

@@ -11,6 +11,7 @@
 #pragma once
 
 #include "ai/BrushAssistant.h"
+#include "core/Commands.h"
 
 #include <string>
 #include <vector>
@@ -23,6 +24,7 @@ struct SendTarget {
     std::string host;     // "text.pollinations.ai", "tencent-hunyuan3d-2-1.hf.space"
     std::string what;     // "your brush description and the current brush settings"
     std::string payer;    // "Free: Pollinations.ai pays (rate limited), no account"
+    std::string price;    // a paid Generate 3D service's list price per generation ("$0.25-0.35"), "" when not known
     std::string policyId; // the provider id a studio's policy lists ("free", "huggingface", "fal", ...)
     std::string url;      // where it goes (the studio policy's ai.endpoints are checked against it)
     bool local = false;   // this computer: no notice
@@ -53,7 +55,13 @@ void allowSend(AiSettings& settings, const std::string& id);
 void revokeSend(AiSettings& settings, const std::string& id);
 bool sendRemembered(const AiSettings& settings, const std::string& id);
 
-// The error a request returns while TARGET is not allowed (nothing was sent). Starts with kSendNotAllowed.
+// The send target of an AI command (brush_ai, image_to_3d, text_to_3d, comfyui_check) with these arguments over SETTINGS,
+// as the command itself would resolve it; false for any other command. The live AI tool's dialog shows it and its Allow
+// remembers it (PanelAiLink.cpp), so one yes covers the panel, the live tool and scripts alike.
+bool commandTarget(const std::string& name, const Args& args, const AiSettings& settings, SendTarget& target);
+
+// The error a request returns while TARGET is not allowed (nothing was sent). Starts with kSendNotAllowed and names the
+// buttons that allow it.
 extern const char* kSendNotAllowed;
 std::string notAllowedError(const SendTarget& target);
 // The gate the AI entry points call: false with ERROR set when TARGET is not allowed.

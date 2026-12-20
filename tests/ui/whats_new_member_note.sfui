@@ -15,7 +15,9 @@ expect_no_text SculptForge is free and stays free
 key escape
 wait 0.3
 # The second start: the line shows and is this version's ask (no appeal card, then or later).
-member_card appeal starts=2
+# (`member_card none starts=N` sets the start count only: `appeal` also queues the appeal card, which opens at the first idle frame and
+# would then be this version's ask instead of What's New's line: a race with background work. At a real start What's New opens first.)
+member_card none starts=2
 click "Help##palette.help"
 click "What's New##help.whats_new"
 wait 0.5

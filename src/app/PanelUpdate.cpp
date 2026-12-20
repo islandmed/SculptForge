@@ -8,6 +8,7 @@
 #include "app/I18n.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
+#include "app/UserData.h"
 #include "ai/Http.h"
 #include "ai/Process.h"
 #include "core/Keychain.h"
@@ -29,7 +30,9 @@
 #endif
 #if defined(__linux__)
 #include <csignal> // kill (endOldAppImage)
-#include <unistd.h>
+#endif
+#if !defined(_WIN32)
+#include <unistd.h> // getppid
 #endif
 
 namespace sf {
@@ -97,7 +100,7 @@ bool releaseKey(uint8_t key[32]) { return update::parseHexKey(update::kUpdatePub
 // Whether this app carries a developer's team identifier (a Developer ID build). Today's Mac builds are ad-hoc signed:
 // false, and the banner's help never claims "the same developer" (cto 11-24: honest wording). Read once.
 bool runningAppHasTeam() {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
     static const bool has = [] {
         std::string id, team;
         return update::runningCodeIdentity(id, team) && !team.empty();
@@ -126,7 +129,8 @@ int runTool(const std::vector<std::string>& argv) {
 }
 
 constexpr double kConfirmAfterSeconds = 5.0; // a new version that has run this long counts as started
-constexpr double kRestartWaitSeconds = 90.0; // how long the old version waits for the new one to say so
+using update::kRestartWaitSeconds;
+constexpr double kRestartNoteSlackSeconds = 10.0; // a note older than the old version's wait plus this is a leftover
 
 // The release files over HTTPS, every hop checked (core/SelfUpdate.h); a member build's token goes only to the
 // member API URLs, never to the asset host a redirect points at.
@@ -177,6 +181,21 @@ bool App::selfUpdateOffered(const UpdateInfo& u) {
     // A Mac bundle only while the feed says so (UpdateInfo::macSelfUpdate; missing = no): the hold the site lane lifts.
     const bool held = updateInstall().kind == update::InstallKind::MacApp && !u.macSelfUpdate;
     return keyed && !held && update::selfUpdates(updateInstall().kind) && update::safeVersion(u.version);
+}
+
+// The new version's start while the old one still holds the one-copy lock (it closes once this one confirms it is up):
+// handing over would end this start at once with exit 0, which the old version reads as a failed start (core/SelfUpdate.h).
+bool App::isUpdateRestartLaunch() {
+    const std::string dir = userDataDir();
+    if (dir.empty()) return false;
+    // The old version started this one, so it is the parent (the note carries its pid; a note from 0.15.7 or older has none).
+    int parent = 0, grandparent = 0;
+#if !defined(_WIN32) // (Windows: a helper starts the new version after the old one has ended, the lock is free by then)
+    parent = int(getppid());
+    grandparent = update::parentProcessId(parent); // (AppImage extract-and-run: the runtime sits between the old copy and this one)
+#endif
+    return update::launchWithLockHeld(dir + "update_pending.json", appFullVersion(), kRestartWaitSeconds + kRestartNoteSlackSeconds,
+                                      parent, grandparent) == update::HeldLock::StartAndWaitLock;
 }
 
 void App::initSelfUpdate() {
@@ -335,7 +354,7 @@ bool App::installSelfUpdate(bool relaunch, std::string& error) {
             if (!update::installAppImage(install, *selfUpdate_, selfUpdateVersion_, appFullVersion(), updateNotePath(), error))
                 return false;
         } else {
-#if defined(__APPLE__)
+#if defined(__APPLE__) && !defined(SF_IOS)
             update::MacTools tools;
             tools.run = runTool;
             tools.signature = update::macBundleSignature;
@@ -468,12 +487,12 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
             ImGui::TextDisabled("%s", tr("It installs when you quit."));
             if (ImGui::Button(tr("Restart now##update.restart"))) restartIntoUpdate();
             ImGui::SameLine();
-            if (ImGui::Button(tr("Hide##update.hide"))) close = true;
+            if (ui::DismissButton(tr("Hide##update.hide"))) close = true;
             return true;
         }
         if (accentButton(tr("Restart now##update.restart"))) restartIntoUpdate();
         ImGui::SameLine();
-        if (ImGui::Button(tr("Later##update.later"))) installAtQuit_ = true;
+        if (ui::DismissButton(tr("Later##update.later"))) installAtQuit_ = true;
         ui::HelpText("Later", nullptr, "Install it when you quit SculptForge; the next start is the new version.",
                      "Update banner");
         return true;

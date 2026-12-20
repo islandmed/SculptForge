@@ -169,6 +169,17 @@ TEST(studio_policy_fails_closed) {
 TEST(studio_policy_locks_the_ai_switch) {
     StudioState state("ai_switch");
     CHECK(!ai::aiManaged());
+    if (!ai::aiAvailable()) { // iPad / Android: no HTTP transport, so even a policy that turns AI on can't
+        for (const char* json : {R"({"format": "sculptforge-policy", "version": 1, "ai": {"enabled": false}})",
+                                 R"({"format": "sculptforge-policy", "version": 1, "ai": {"enabled": true}})"}) {
+            policy::setPolicyForTests(parsed(json));
+            CHECK(ai::aiManaged() && ai::aiPolicyLocked());
+            CHECK(!ai::aiFeaturesAllowed(true) && !ai::aiFeaturesAllowed(false));
+        }
+        policy::resetPolicyForTests();
+        CHECK(!ai::aiFeaturesAllowed(true) && ai::aiPolicyLocked() && ai::aiOffError() == ai::kAiUnavailable);
+        return;
+    }
     policy::Policy off = parsed(R"({"format": "sculptforge-policy", "version": 1, "ai": {"enabled": false}})");
     policy::setPolicyForTests(off);
     CHECK(ai::aiManaged() && ai::aiPolicyLocked() && !ai::aiFeaturesAllowed(true));

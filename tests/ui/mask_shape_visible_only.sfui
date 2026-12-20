@@ -1,0 +1,57 @@
+# Lasso / Rectangle / Circle Mask: Tool > Masking > Visible surface only (a member request). Off at first, a shape goes through
+# the whole model (how you mask a limb on both sides); on, it skips the surface the model covers, as the Mask Pen does.
+# The choice is kept between sessions, and the cross under Ctrl says which while it is out.
+run new_sphere subdivisions=5
+camera 0 0
+key f
+zoom 0.56
+key x
+expect_value symmetry_x == 0
+expect_value mask_shape_visible_only == 0
+click "Masking"
+click "Lasso Mask##mask.lasso"
+expect "Visible surface only##mask"
+shot checkbox
+
+# The cross: off, "Through the model" shows for a moment, then fades.
+hold ctrl
+hover_model 0.5 0.5
+wait 0.3
+expect_value mask_shape_tag == 2
+shot tag_through
+wait 2.6
+expect_value mask_shape_tag == 0
+hold none
+
+# Off (default): a lasso around the whole model masks the far side too.
+hold ctrl
+drag_path -0.2 -0.2 1.2 -0.2 1.2 1.2 -0.2 1.2
+hold none
+expect_value masked > 1000
+expect_value masked_far > 100
+key ctrl+z
+expect_value masked == 0
+
+# On: the far side is skipped; the tag says so and stays.
+click "Visible surface only##mask"
+expect_value mask_shape_visible_only == 1
+hold ctrl
+hover_model 0.5 0.5
+wait 2.6
+expect_value mask_shape_tag == 1
+shot tag_visible
+drag_path -0.2 -0.2 1.2 -0.2 1.2 1.2 -0.2 1.2
+hold none
+expect_value masked > 1000
+expect_value masked_far == 0
+key ctrl+z
+expect_value masked == 0
+
+# The brush's own Visible surface only (Sculpt > Brush) no longer decides it.
+click "Rectangle Mask##mask.rect"
+expect "Visible surface only##mask"
+expect_value mask_shape_visible_only == 1
+
+# Kept between sessions.
+restart
+expect_value mask_shape_visible_only == 1

@@ -1,0 +1,10 @@
+# First-session finding: the strip along the top of the view showed a clock and "0/0" with no word, and the mm next to Size
+# had no explanation. The strip now says History, and hovering Size says what the mm is (the brush radius on the model).
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=3
+expect_text "History"
+expect_text "Size"
+hover "##drawsize"
+expect_tooltip "on the model"
+expect_tooltip "Size ("
+shot history_label_size_mm

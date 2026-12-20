@@ -16,10 +16,6 @@ namespace sf {
 
 namespace {
 
-// How much longer than the straight way a path over the source surface (not crossing a UV border) may be before the far
-// end counts as lying across a slit.
-constexpr float kChartDetour = 1.8f;
-
 // Per source triangle: within reach of a slit (a UV border between two triangles of one island: a seam that ends inside
 // the island), as far as a face of `target` can reach. Others take the plain closest point of their island.
 std::vector<uint8_t> slitNeighbourhood(const Mesh& source, const UvTopology& topo, const Mesh& target) {
@@ -175,10 +171,10 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
     }
 
     // Corner UVs: each corner reads the closest point of its face's island. Where a face reaches a seam that ends
-    // inside the island (a short slit: the surface goes on round its tip, so the island is still one), the closest
-    // point can lie on the far lip of the slit. Faces near a slit look among the triangles round the face's own
-    // that are close along the surface (reached without crossing a UV border, by a path not much longer than the
-    // straight way), so they stay on their side of the slit, and the slit becomes a seam.
+    // inside the island (a slit: the surface goes on round its end, so the island is still one), the closest point
+    // can lie on the far lip of the slit. Faces near a slit look among the triangles round the face's own, reached
+    // without crossing a UV border and within reach of the face, and skip those across one of the slit's edges from
+    // the face's own triangle, so they stay on their side of the slit, and the slit becomes a seam.
     std::vector<uint8_t> nearSlit = slitNeighbourhood(source, topo, target);
     std::vector<glm::vec2> uvs(tn * 3, glm::vec2(0.0f));
     std::vector<uint8_t> missed(tn, 0), suspect(tn, 0);
@@ -190,12 +186,27 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
         return (source.positions[v.x] + source.positions[v.y] + source.positions[v.z]) / 3.0f;
     };
     parallelFor(tn, [&](size_t b, size_t e) {
-        struct Reached {
-            uint32_t tri;
-            float cost;
+        std::vector<uint32_t> patch;
+        struct SlitEdge {
+            glm::vec3 from, dir; // dir: unit
+            float length;
+            glm::vec3 side;      // unit, in the surface and across the edge
         };
-        std::vector<Reached> patch;
-        std::vector<uint32_t> keep;
+        std::vector<SlitEdge> slitEdges;
+        // Does the way from `own` (the corner's closest point on the anchor, whose middle is `inside`) to `p` cross one of
+        // `slitEdges` from the anchor's side to the other, on the edge itself? A corner beyond a slit has its closest point
+        // on the anchor ON the slit's edge, and a point beyond the slit's end is not across (the surface goes on there).
+        const auto crossesSlit = [&](const glm::vec3& own, const glm::vec3& inside, const glm::vec3& p, float margin) {
+            for (const SlitEdge& e : slitEdges) {
+                const float sInside = glm::dot(inside - e.from, e.side), sOwn = glm::dot(own - e.from, e.side), sP = glm::dot(p - e.from, e.side);
+                if (std::abs(sP) <= margin || sInside * sP >= 0.0f) continue; // (p on the line, or on the anchor's side)
+                // where the way crosses the edge's line (at `own` when it starts on it)
+                const float lambda = std::abs(sOwn) <= margin || sOwn * sInside <= 0.0f ? 0.0f : std::clamp(sOwn / (sOwn - sP), 0.0f, 1.0f);
+                const float along = glm::dot(own + (p - own) * lambda - e.from, e.dir);
+                if (along >= -margin && along <= e.length + margin) return true;
+            }
+            return false;
+        };
         for (size_t t = b; t < e; ++t) {
             const TriangleBVH& tree = trees[island[t]];
             const uint32_t* first = &topo.islandTriangles[topo.islandOffsets[island[t]]];
@@ -231,43 +242,57 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
                 for (int c = 0; c < 3; ++c) diam = std::max(diam, glm::length(target.positions[target.triangles[h][c]] - centre));
             }
 
-            // The patch: triangles reached from the anchor without crossing a UV border within reach of the face, each
-            // with the length of the shortest path to it (centroid to centroid).
+            // The patch: triangles reached from the anchor without crossing a UV border, within reach of the face.
             const glm::uvec3 av = source.triangles[anchor];
-            const float longest = std::max({glm::length(source.positions[av.y] - source.positions[av.x]),
-                                            glm::length(source.positions[av.z] - source.positions[av.y]),
-                                            glm::length(source.positions[av.x] - source.positions[av.z])});
-            const float reach = 2.5f * diam + 3.0f * longest;
-            const glm::vec3 anchorAt = centroid(anchor);
-            patch.assign(1, {anchor, 0.0f});
+            const float reach = 2.5f * diam;
+            const auto distance = [&](uint32_t tri) { // (to the triangle itself: a big triangle's centroid is far from its edge)
+                const glm::uvec3 v = source.triangles[tri];
+                glm::vec3 bary;
+                return glm::length(closestPointOnTriangle(centre, source.positions[v.x], source.positions[v.y], source.positions[v.z], bary) - centre);
+            };
+            patch.assign(1, anchor);
             for (size_t q = 0; q < patch.size() && patch.size() < 768; ++q) {
-                const uint32_t tri = patch[q].tri;
-                const glm::vec3 from = centroid(tri);
+                const uint32_t tri = patch[q];
                 for (uint32_t k = 0; k < 3; ++k) {
                     const uint32_t cn = tri * 3 + k, d = topo.twin[cn];
                     if (d == kNoCorner || topo.border[cn]) continue;
                     const uint32_t next = d / 3;
-                    const glm::vec3 at = centroid(next);
-                    if (glm::length(at - centre) > reach) continue;
-                    const float cost = patch[q].cost + glm::length(at - from);
-                    auto found = std::find_if(patch.begin(), patch.end(), [&](const Reached& r) { return r.tri == next; });
-                    if (found == patch.end()) patch.push_back({next, cost});
-                    else if (cost < found->cost) found->cost = cost; // (a shorter way round: a later pass sees it)
+                    if (distance(next) > reach) continue;
+                    if (std::find(patch.begin(), patch.end(), next) == patch.end()) patch.push_back(next);
                 }
             }
-            // Close along the surface: the path is not much longer than the straight way (round a slit's tip it is).
-            keep.clear();
-            for (const Reached& r : patch)
-                if (r.cost <= kChartDetour * glm::length(centroid(r.tri) - anchorAt) + 1.5f * longest) keep.push_back(r.tri);
+            // The slit's edges in the patch: UV borders inside the island (the lips of a slit are the same edge twice).
+            slitEdges.clear();
+            for (uint32_t tri : patch)
+                for (uint32_t k = 0; k < 3; ++k) {
+                    const uint32_t cn = tri * 3 + k, d = topo.twin[cn];
+                    if (d == kNoCorner || !topo.border[cn] || topo.island[d / 3] != topo.island[tri] || d / 3 < tri) continue;
+                    const glm::uvec3 tv = source.triangles[tri];
+                    const glm::vec3 from = source.positions[tv[k]], to = source.positions[tv[(k + 1) % 3]];
+                    const glm::vec3 normal = glm::cross(source.positions[tv.y] - source.positions[tv.x], source.positions[tv.z] - source.positions[tv.x]);
+                    const float length = glm::length(to - from);
+                    if (length < 1e-12f || glm::length(normal) < 1e-20f) continue;
+                    const glm::vec3 dir = (to - from) / length;
+                    slitEdges.push_back({from, dir, length, glm::normalize(glm::cross(normal, dir))});
+                }
+            const glm::vec3 inside = centroid(anchor);
+            // Each corner reads the closest point of the patch on its side of the slit: a candidate is across it when
+            // the way from the corner's closest point on the anchor to the candidate's crosses one of the slit's edges.
+            // (Only triangles within reach of the face are in the patch, so the far lip is there only near a slit's end.)
             for (int c = 0; c < 3; ++c) {
                 const glm::vec3 x = target.positions[target.triangles[t][c]];
-                float best = inf;
-                for (uint32_t cand : keep) {
+                glm::vec3 ownBary;
+                const glm::vec3 ownAt = closestPointOnTriangle(x, source.positions[av.x], source.positions[av.y], source.positions[av.z], ownBary);
+                float best = glm::length(ownAt - x);
+                uvs[t * 3 + size_t(c)] = sourceUv(anchor, ownBary);
+                for (uint32_t cand : patch) {
+                    if (cand == anchor) continue;
                     const glm::uvec3 cv = source.triangles[cand];
                     glm::vec3 bary;
                     const glm::vec3 p = closestPointOnTriangle(x, source.positions[cv.x], source.positions[cv.y], source.positions[cv.z], bary);
                     const float d = glm::length(p - x);
-                    if (d >= best) continue;
+                    if (d >= best - 1e-5f * diam) continue; // (a tie stays on the anchor's lip)
+                    if (crossesSlit(ownAt, inside, p, 1e-4f * diam)) continue;
                     best = d;
                     uvs[t * 3 + size_t(c)] = sourceUv(cand, bary);
                 }
@@ -277,13 +302,9 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
     if (std::find(missed.begin(), missed.end(), 1) != missed.end()) return false;
 
     // The corners of one vertex that a slit's lip put on the same side meet again: the lookups of neighbouring faces
-    // differ by a hair, so they take their mean (UV connectivity is exact equality).
+    // differ by a hair (the closest point of a faceted bevel), so those within a fraction of the UV size of the faces
+    // round the vertex take their mean (UV connectivity is exact equality). A split of the faces' own size is a slit.
     if (std::find(suspect.begin(), suspect.end(), 1) != suspect.end()) {
-        std::vector<float> lens;
-        for (size_t t = 0; t < tn; t += std::max<size_t>(1, tn / 4096))
-            for (int c = 0; c < 3; ++c) lens.push_back(glm::length(uvs[t * 3 + size_t((c + 1) % 3)] - uvs[t * 3 + size_t(c)]));
-        std::nth_element(lens.begin(), lens.begin() + lens.size() / 2, lens.end());
-        const float cell = 0.2f * lens[lens.size() / 2];
         std::vector<uint8_t> touched(target.positions.size(), 0);
         for (size_t t = 0; t < tn; ++t)
             if (suspect[t])
@@ -295,7 +316,7 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
             const uint32_t va = target.triangles[a / 3][a % 3], vb = target.triangles[b / 3][b % 3];
             return va != vb ? va < vb : a < b;
         });
-        std::vector<uint32_t> members;
+        std::vector<float> lens;
         std::vector<glm::vec2> sums, centres;
         for (size_t i = 0; i < corners.size();) {
             size_t j = i;
@@ -303,6 +324,14 @@ bool transferUvs(const Mesh& source, Mesh& target, UvTransferStats* stats) {
             while (j < corners.size() && target.triangles[corners[j] / 3][corners[j] % 3] == v) ++j;
             centres.clear();
             sums.clear();
+            lens.clear();
+            for (size_t k = i; k < j; ++k)
+                for (int e = 0; e < 3; ++e) {
+                    const uint32_t from = corners[k] - corners[k] % 3 + uint32_t(e), to = cornerNext(from);
+                    lens.push_back(glm::length(uvs[to] - uvs[from]));
+                }
+            std::nth_element(lens.begin(), lens.begin() + lens.size() / 2, lens.end());
+            const float cell = 0.4f * lens[lens.size() / 2];
             std::vector<uint32_t> counts, label(j - i);
             for (size_t k = i; k < j; ++k) {
                 const glm::vec2 uv = uvs[corners[k]];

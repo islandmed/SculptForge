@@ -32,7 +32,8 @@ or mark it saved, so your next <kbd>Ctrl</kbd>+<kbd>S</kbd> still saves the proj
 | FBX with LODs | `export_fbx` command with `lods` | As FBX, plus LOD groups | Other FBX pipelines |
 
 The GLB, LOD chain and FBX for Unreal exports are also in the **Tool** palette under **Export**, together with
-the LOD and Unreal settings.
+the LOD and Unreal settings. The **Export** button at the top of the Tool palette, beside Open, Save and Import, lists
+the formats above (OBJ, STL, GLB, LOD chain, USD, FBX, FBX for Unreal); each one asks where to save.
 
 "Quads" means the quads the model came in with (or got from Plane, Cube, Subdivide or Voxel Remesh) are written
 as quads, the rest as triangles; see [Quads and triangles](geometry.md#quads-and-triangles). glTF and STL can
@@ -112,6 +113,82 @@ sculptforge-cli -c 'open path=bust.sfproj; save_obj path=bust.obj'
 sculptforge-cli -c 'open path=bust.sfproj; export_fbx path=bust.fbx lods=3 ratio=0.5'
 sculptforge-cli -c 'open path=bust.sfproj; export_stl path=bust.stl; export_ply path=bust.ply'
 ```
+
+## Turntable video and GIF
+
+**File > Export > Turntable video...** turns the model once round (360 degrees) and writes ONE file you can post: an MP4
+or a GIF. Parts you have hidden stay hidden. The camera keeps your view's tilt and starts from the angle you are looking
+from; the whole model is framed, so nothing leaves the picture at any angle.
+
+1. Pick **MP4 video** (the default: sharper, smaller, 30 or 60 frames a second) or **GIF** (plays anywhere, but at 25 frames
+   a second at most, so it looks choppier than the MP4: choose MP4 wherever the site accepts it).
+2. Set the **Length** (2 to 30 seconds, 6 by default), the **Size** on the long side (MP4 480 to 2160, 1080 by default;
+   GIF 240 to 960, 640 by default), the **Shape** (Wide 16:9, Square or Tall 9:16 for stories and reels) and the
+   **Background**: Dark (the viewport's), Light, or Transparent (a GIF or PNG frames only: an MP4 has no transparency).
+3. **Speed** is Even by default. **Ease in/out** starts and ends the turn slowly, so a looped clip rests at the seam.
+4. Tick **Save PNG frames for an editor instead** to get a folder of numbered pictures (with alpha for a transparent
+   background) for a video editor, instead of one file.
+5. Check the **File** name (beside your project by default) and press **Export**. A window shows the frame and the time
+   so far, with **Stop**. When it is done the status line says where the file is and how big it is. Past about 20 MB it
+   suggests a smaller size or a shorter length.
+
+It plays smoothly because of how it is made: every picture is drawn offline at an exact step (360 divided by the number of
+frames, 2 degrees apart for the default 6 seconds at 30 a second), never recorded from the live view; each is drawn with the
+full mesh, with the same anti-aliasing and lighting; the frame rate is constant; and the last picture is one step short of the
+first, so the loop has no repeated picture and no change of speed. An MP4 is H.264, yuv420p (made by ffmpeg or on a Mac, with its index at the front: it
+starts playing before it has downloaded). A GIF uses one palette for the whole turn and a fixed dither, so the colours do not
+shimmer, and it repeats forever.
+
+**An MP4 needs nothing to install on Windows 10/11, macOS and iPad**: the system's own video encoder makes it. A **GIF**,
+and an MP4 on Linux (or a Windows "N" edition without the Media Feature Pack), need ffmpeg, the same one **Export timelapse**
+uses. Without it, **Export** opens the same steps as the timelapse: the install command with **Copy command**, **Pick
+ffmpeg...** for a copy you already have, and **Check again**, which goes on with the turntable. Or press **Save PNG frames
+instead** to get the frames in a folder named `<name>-frames` now, with the command that makes the file from them; on Windows
+and macOS **Make an MP4 instead** makes the same turn as an MP4 with nothing to install.
+
+### Looping a GIF on social sites
+
+The GIF is saved set to repeat forever, so there is nothing to switch on: upload the `.gif` file itself.
+
+- **Discord, Slack, Tumblr, Reddit and X** show an uploaded `.gif` looping. Send the file as it is (not a link to a page
+  that holds it). If a site shows it playing only once, it has converted the file: upload the MP4 there instead.
+- **Instagram, TikTok and YouTube Shorts** take video only: upload the MP4. They play a short clip on repeat, and because the
+  last picture is one step short of the first the repeat has no stutter. Use **Tall 9:16** for them.
+- Many sites limit the size of an upload (often about 10 MB for a chat): use a smaller **Size**, a shorter **Length** or the
+  frame rate 20 or 10 for a GIF, or post the MP4.
+
+### From a script
+
+```sh
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.gif seconds=4 size=480 background=transparent'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4 seconds=10 size=2160 fps=60 shape=square ease=true'
+sculptforge-cli -c 'open path=bust.sfproj; turntable_video path=bust.mp4 frames_only=true'   # PNG frames in bust-frames/
+```
+
+`path` ends in `.mp4` or `.gif`; `seconds`, `size`, `fps` (MP4 30 or 60; GIF 25, 20 or 10), `shape` (`wide`, `square`,
+`tall`), `background` (`dark`, `light`, `transparent`), `ease` and `frames_only` are the window's choices. In
+`sculptforge-cli` it is drawn on the CPU (no window, display or GPU), orthographic and clay-shaded like `save_image`, and
+`yaw` and `elevation` set where the turn starts and the tilt. In the app the same command, with the viewport's look
+(shading, environment), runs in the background; add `wait=true` to wait until the file is written. Out-of-range numbers are
+brought to the nearest limit, and a result that is not the file asked for (no ffmpeg, so frames) says so and, in
+`sculptforge-cli`, exits with a non-zero status.
+
+## Watch a USD file
+
+**File > Watch USD file...** (Classic shows it with Show newer menu rows) opens a `.usda`, `.usd` or `.usdz` file as Parts
+and keeps looking at it. Each time the file is saved again (a Houdini or Solaris scene, a script's output, another
+program's export) the Parts reload, one undo step each, without picking the file again. SculptForge looks at the
+file's time and size about once a second and reads it once it has stopped changing for a moment, so a program that is
+still writing is not read half way. Nothing leaves the computer: no network, no sockets.
+
+- A Part you have not touched since it loaded reloads by itself. A Part you changed here is not replaced without asking:
+  a window lists the Parts changed in both places, **Reload from file** takes the file's version (Undo brings yours back)
+  and **Keep mine** leaves them until the file is saved again.
+- Objects are matched by their name in the file. A new object becomes a new Part; a Part whose object left the file stays.
+- A file that cannot be read (cut off, or saved with an error) changes nothing; the status line says so, and the next save
+  tries again.
+- **File > Stop watching USD file** ends it; the Parts stay. Deleting the watched Parts ends it too.
 
 ## 3D printing
 
@@ -266,10 +343,16 @@ all carry Parts, UVs and quads both ways.
 To sculpt Maya meshes in SculptForge and send them back into the same objects, use the SculptForge shelf for
 Maya and **File > Maya**: see [Working with Maya](maya.md).
 
+## 3ds Max
+
+The same for 3ds Max: the SculptForge script for 3ds Max and **File > 3ds Max**, see
+[Working with 3ds Max](max.md).
+
 ## See also
 
 - [Working with Blender](blender.md): the Blender add-on
 - [Working with Maya](maya.md): the Maya shelf script
+- [Working with 3ds Max](max.md): the 3ds Max script
 - [Projects, autosave and snapshots](projects.md): save everything, not just the mesh
 - [Parts](parts.md): which Parts are exported
 - [Layers and blend shapes](layers.md): what becomes morph targets

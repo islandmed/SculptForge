@@ -79,9 +79,6 @@ private:
     AssetEntry dragEntry_;
     float scrollTo_ = -1.0f; // reset scroll after navigating
     // Dragging the strip's canvas edge: the tile size it started from and where.
-    bool resizing_ = false;
-    float resizeY_ = 0.0f, resizeTile_ = 0.0f;
-    void drawResizeHandle(App& app, ImVec2 pos, ImVec2 size);
     std::string imageMenu_;  // image tile double-clicked: its action menu
     // Folders added with "Open folder..." (shown at every tab's root).
     std::vector<std::string> extraRoots_;

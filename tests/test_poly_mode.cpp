@@ -120,6 +120,28 @@ TEST(poly_selection_counts_quads_once_and_converts) {
     CHECK(sel.total(changed) == 54);
 }
 
+// A selection synced on one mesh, read with a bigger one before anything syncs again (an undo grew the mesh; the
+// Polygon tray asked whether Extrude applies before the overlay re-synced): no selection, never a read past the old
+// topology (Windows CI 12-05: ui_polygon_extrude_1440 crashed reading cornerEdge after the undo of an edge extrude).
+TEST(poly_selection_reads_nothing_from_a_stale_topology) {
+    const Mesh small = makeCube(2);
+    const Mesh big = makeCube(3);
+    PolySelection sel;
+    sel.sync(small);
+    CHECK(sel.fits(small) && !sel.fits(big));
+    for (PolyElement e : {PolyElement::Points, PolyElement::Edges, PolyElement::Faces}) {
+        sel.setElement(small, e);
+        polySelectAll(sel, small, true);
+        CHECK(!sel.triangles(small).empty());
+        CHECK(sel.triangles(big).empty());
+        CHECK(sel.vertices(big).empty());
+        CHECK(sel.edgeList(big).empty());
+        CHECK(sel.weights(big).empty());
+    }
+    sel.sync(big); // syncing again starts over on the new mesh
+    CHECK(sel.fits(big) && sel.count() == 0);
+}
+
 TEST(poly_select_all_invert_grow_shrink) {
     const Mesh m = makeCube(4); // 96 faces, 16 per side (one face group per side)
     PolySelection sel;
@@ -334,6 +356,43 @@ TEST(poly_transform_selection_moves_only_the_selection) {
     CHECK(doc.polySelection.count() == 1); // the selection survives a move
     CHECK(doc.undo.undo(doc.mesh, doc.bvh));
     for (uint32_t v = 0; v < before.size(); ++v) CHECK(doc.mesh.positions[v] == before[v]);
+}
+
+TEST(poly_selection_normal_is_the_average_normal_of_points_edges_and_faces) {
+    // The gizmo's axes in Polygon mode: Y along this, so Move / Scale work along an angled or curved surface.
+    const Mesh cube = makeCube(2);
+    PolySelection sel;
+    sel.sync(cube);
+    CHECK(glm::length(polySelectionNormal(sel, cube)) == 0.0f); // nothing selected
+    sel.setFace(cube, frontFace(cube), true);
+    glm::vec3 n = polySelectionNormal(sel, cube);
+    CHECK(glm::distance(n, glm::vec3(0, 0, 1)) < 1e-5f);
+    // A sphere's point (a whole polygon fan around it): the radial direction; its edge: between its two ends.
+    const Mesh ball = makeIcosphere(3);
+    PolySelection ps;
+    // (the edge's id and ends are copied now: clear() below drops the selection's topology, and a reference into it would dangle)
+    const EdgeTopology& topo = ps.sync(ball);
+    const uint32_t edge0 = topo.cornerEdge[0];
+    const glm::uvec2 ends0 = topo.ends[edge0];
+    ps.setElement(ball, PolyElement::Points);
+    const uint32_t v = 7;
+    ps.setPoint(v, true);
+    n = polySelectionNormal(ps, ball);
+    CHECK(glm::dot(n, glm::normalize(ball.positions[v])) > 0.99f);
+    ps.clear();
+    ps.sync(ball);
+    ps.setElement(ball, PolyElement::Edges);
+    ps.setEdge(edge0, true);
+    const glm::vec3 mid = glm::normalize(ball.positions[ends0.x] + ball.positions[ends0.y]);
+    CHECK(glm::dot(polySelectionNormal(ps, ball), mid) > 0.98f);
+    // Hidden triangles don't count.
+    Mesh hid = cube;
+    hid.hidden.assign(hid.triangleCount(), 0);
+    PolySelection hs;
+    hs.sync(hid);
+    hs.setFace(hid, frontFace(hid), true);
+    for (uint32_t t = 0; t < hid.triangleCount(); ++t) hid.hidden[t] = hs.faceSelected(t);
+    CHECK(glm::length(polySelectionNormal(hs, hid)) == 0.0f);
 }
 
 TEST(poly_ops_registry_lands_an_op_with_parameters) {

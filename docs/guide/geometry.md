@@ -25,7 +25,7 @@ Subdivide) and **Cleanup** (Fill Holes).
 | Add Level | **Tool > Geometry > Add Level**, <kbd>Ctrl</kbd>+<kbd>D</kbd> | x4 per level, lower levels kept | Each quad becomes four (Catmull-Clark) | Yes | Yes (interpolated) | Yes |
 | Subdivide | **Tool > Geometry > Subdivide** | x4 per level | Each quad becomes four | Yes | Yes (interpolated) | Yes |
 | Voxel Remesh | **Tool > Remesh > Voxel Remesh** | Set by resolution | All quads (new ones) | Baked in | Yes (transferred) | No (reset); a texture is kept on new UVs with Keep Texture |
-| Quad Remesh | **Tool > Geometry > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face Groups with Follow Face Groups; no hidden faces; a texture is kept on new UVs with Keep Texture |
+| Quad Remesh | **Tool > Remesh > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face Groups with Follow Face Groups; no hidden faces; a texture is kept on new UVs with Keep Texture |
 | Decimate | **Tool > Geometry > Decimate** | Reduced | No, all triangles | Yes | Yes | Yes |
 | Make Symmetric | **Tool > Geometry > Symmetry** | Twice the kept side | Yes | Yes | Yes (mirrored) | Yes (mirrored) |
 | LOD chain | **Tool > Export** | One level per ratio step | LOD0 keeps them; lower levels are triangles | Yes, on every level | Yes | Yes |
@@ -72,7 +72,7 @@ multiplies the triangle count by four and rounds off the shape slightly.
 
 ## Voxel remesh
 
-**Tool > Remesh > Voxel Remesh** rebuilds the active Part as an even, watertight surface.
+**Tool > Remesh > Voxel Remesh** rebuilds the active Part as an even surface. An open Part is sealed where its gaps are under about a voxel; wider gaps stay open, so run **Tool > Geometry > Fill Holes** first (or **Solidify** under **Tool > Parts** for a flat, single-sided shell).
 Use it to:
 
 - fuse overlapping pieces into one surface (append a sphere, overlap it, merge, remesh);
@@ -159,7 +159,7 @@ To remesh several Parts into one, first combine them with **Merge visible...** o
 ### Quick Remesh
 
 Remesh as you sculpt, without going to the palette (#121). On by default in the SculptForge layout; in the Classic layout tick
-**Tool > Remesh > Quick Remesh** first (the checkbox switches it either way). Then:
+**Tool > Remesh > Quick Remesh** first (the checkbox switches it either way). It is a Voxel Remesh at the palette's Resolution, so an open Part is sealed only where its gaps are under about a voxel; run **Fill Holes** first for wider ones. Then:
 
 - press <kbd>Shift</kbd>+<kbd>R</kbd>, or
 - hold <kbd>N</kbd> and click or drag on the background (anywhere off the model).
@@ -190,6 +190,10 @@ on, the refresh aims for its edge length instead (what the brush would make). Ma
 topology respects them. Each drag is one undo step; the status bar says how many triangles the Part has now. A Part
 with subdivision levels can't be refreshed (the status bar says so; <kbd>N</kbd> on the background remeshes it whole).
 
+**Tendril** does a light version of this by itself while you pull with Dynamic off: once the pull stretches the triangles
+under its tip, the trail behind it is refined to an even mesh as you drag (only where it stretched), so a long pull doesn't fold
+into its own pinch. A short tug changes no triangles.
+
 **Remesh after each stroke** (off by default) does it for you: when you lift the pen after a stroke that stretched the
 surface (edges pulled to more than 1.6 times their length, as a long Move or Tendril pull does), the active Part is
 remeshed in the background. Strokes that don't stretch anything, and masking or painting, never remesh.
@@ -202,11 +206,14 @@ says why, once. A Part with sculpt layers is skipped, since a remesh would bake 
 
 ## Quad Remesh
 
-**Tool > Geometry > Quad Remesh** is automatic quad retopology: it rebuilds the Part as
+**Tool > Remesh > Quad Remesh** is automatic quad retopology: it rebuilds the Part as
 clean quads whose edge loops follow the forms, close to a target polygon count, with Follow Face Groups, Size Variation,
 vertex paint density and symmetry. **Project Detail** (**Tool > Parts > Project**) brings the sculpted detail back onto
 the new topology after you divide it. Both have their own chapter: [Quad retopology and detail
 projection](retopology.md).
+
+Tool > Geometry has a small **Quad Remesh is in Remesh** row with an **Open Remesh** button, so the options are
+shown once, next to Voxel Remesh.
 
 ## Fill Holes
 
@@ -238,8 +245,8 @@ scan down to something you can work with.
 
 ## Make Symmetric
 
-**Make Symmetric**, in **Tool > Geometry > Symmetry**, makes a model symmetric: it keeps the half on the
-+ side of the chosen axis (+X is the model's left, your right when you look at its face), mirrors it onto the
+**Make Symmetric**, in **Tool > Geometry > Symmetry**, makes a model symmetric: it keeps one half (by default the half on the
++ side of the chosen axis; +X is the model's left, your right when you look at its face), mirrors it onto the
 other side and welds the two halves along the middle into one watertight mesh. Use it after sculpting one side
 without symmetry, to finish a half model, or to repair a model whose sides have drifted apart.
 
@@ -247,13 +254,15 @@ without symmetry, to finish a half model, or to repair a model whose sides have 
 
 - Pick the axis with **X**, **Y** and **Z** beside the button (X is on by default). With several on, they apply
   one after the other.
+- Pick the direction with **+ to -** (the + side is copied onto the - side, as before), **- to +**, or
+  **Last stroke**, which keeps the side you sculpted last (until you have sculpted the Part it uses +). The choice is
+  kept for the session. With several axes on, it applies to each.
 - The mirror plane goes through the world's origin, the same plane symmetry uses. Polygons that cross it are cut
   on it, so the seam is clean wherever the model sits. Points on an open edge within 0.1% of the model's size
   from the plane are welded onto it, which closes a half model whose seam isn't exactly at 0.
 - Face Groups, vertex paint, the mask, UVs, quads and sculpt layers are kept; the mirrored side takes the kept side's.
   Subdivision levels are removed (undo restores them), as with the other tools on this page.
-- To keep the **other** side, flip the model first with **Tool > Geometry > Symmetry > Mirror**, or run
-  `mirror_and_weld side=negative`.
+- Scripts and MCP: `mirror_and_weld side=negative`, or `sides=+-` with `axis=xz` for a side per axis.
 
 ## Mirror
 
@@ -292,7 +301,7 @@ changes only what that row names, as one undo step.
 | Row | What it is | What Fix does |
 |---|---|---|
 | **Non-manifold edges** | Edges shared by three or more triangles (a fin, a wall inside the mesh, two solids touching along an edge) | Pulls the edge apart; nothing is deleted. Solids that only touch come apart closed; a fin or wall comes loose, which leaves its edge open (a hole) |
-| **Holes** | Open boundary loops | Caps each with a patch, as [Fill Holes](#fill-holes) does. The edge of a loose fin or sheet isn't capped (the cap would lie on it) |
+| **Holes** | Open boundary loops | Caps each with a patch, as [Fill Holes](#fill-holes) does, after sewing what only looks like a hole: extra triangles standing on an edge (non-manifold edges: they are loosened first, nothing is deleted, so the holes beside them have a clean rim), a point on a neighbour's edge (a crack, the neighbour's triangle is split there), doubled points along an open seam (merged), and holes pinched together at a point (cut apart). A piece the caps close that turns out to be inside out is turned the right way out. The edge of a loose triangle or sheet isn't capped (the cap would only repeat it); the status line says how many holes stayed open and why |
 | **Duplicate triangles** | Triangles on the same three points as another, either way round | Deletes the copies |
 | **Degenerate triangles** | Triangles that use one point twice | Deletes them |
 | **Zero-area triangles** | Three different points in one line (a sliver) | Collapses each one's shortest edge |

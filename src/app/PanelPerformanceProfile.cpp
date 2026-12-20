@@ -12,6 +12,7 @@
 // Tests, renders, recordings and the --measure-* runs never calibrate (their results must not depend on the
 // machine), and keep the fixed 10 million triangle Fast Navigation threshold.
 #include "app/App.h"
+#include "core/Texture.h"
 #include "app/Calibration.h"
 #include "app/HwProfileUi.h"
 #include "app/CrashLog.h"
@@ -181,6 +182,7 @@ void App::applyHardwareProfile(const HardwareProfile& p, bool announce) {
     }
     hw.profile.settings.targetFps = s.targetFps;
     setCurrentPerformanceSettings(s);
+    setTextureHardware(p.hardware.maxTextureSize); // (16K textures are offered where this carries them)
     // (the still frame's cost before any is measured: the calibrated rate; the simulated floor tier keeps its budget's)
     renderer_.setTriangleRate(floor ? 0.0 : hw.profile.calibration.trianglesPerSecondM);
     GovernorConfig cfg;

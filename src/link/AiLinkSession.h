@@ -11,6 +11,10 @@
 //   3. The policy (AiLinkPolicy) sorts every call: allowed, asked first in the app (files outside the project
 //      folder and what the user picked, overwrites, saving over the project, deleting library files, scripts and
 //      macros, anything that reaches the network), or refused (packs, the AI switch).
+//   4. Reconnect. Approval hands the client a random 128-bit resume secret (memory only: the attach process and the
+//      app). After an unexpected drop the app keeps it 10 minutes; a new connection that says hello with it is paired
+//      again without the dialog, once (a wrong or late secret: the Approve dialog as usual). Disconnect, the switch, a
+//      new pairing or quitting voids it; a restarted client never had it.
 #pragma once
 
 #include "core/Commands.h"
@@ -33,6 +37,20 @@ struct AiDecision {
 };
 // A Confirm decision whose reason is `format` with `subject` in place of its %s.
 AiDecision confirmBecause(const char* format, const std::string& subject = {});
+
+// The asks the app adds itself (App::pollAiLink): a new scene while there are unsaved changes.
+extern const char* const kAskReplacesScene;
+
+// "Allow for this session" on the Allow dialog: the kinds of ask it may cover, sculpt and edit steps only. Exports,
+// deleting, writing or reading files outside the project, overwrites, saving over the project, scripts, macros,
+// plugins, outside programs and the network always ask. A grant lives in the app's memory for one paired link.
+struct AiSessionClass {
+    const char* id;    // stable key ("replace_scene")
+    const char* label; // English, shown through tr() in the AI panel
+};
+// The class a Confirm decision belongs to, or null: that ask can't be allowed for the session.
+const AiSessionClass* sessionClassOf(const AiDecision& d);
+const AiSessionClass* sessionClassById(const std::string& id);
 
 struct AiLinkPolicy {
     std::string projectDir;          // the saved project's folder ("" when none)
@@ -72,6 +90,7 @@ public:
             Reply,        // send `reply`
             Close,        // send `reply` (if any), then close the connection
             ShowApproval, // show the Approve dialog (code(), client())
+            Resumed,      // paired again by the resume secret: send `reply`, say so in the status line and the audit log
             ListTools,    // answer tools/list for `call.id` (listReply)
             Execute,      // run `call`, then send resultReply / contentReply
             Confirm,      // ask the user (`reason`), then Execute or send declinedReply
@@ -82,6 +101,14 @@ public:
     };
 
     explicit AiLinkSession(std::string code);
+
+    // A new connection after an unexpected drop: a hello carrying `secret` before `validUntil` (the clock handle()
+    // gets) is paired at once. One try: any hello uses it up. The app passes its ticket here and forgets it.
+    void expectResume(std::string secret, double validUntil);
+    bool resumed() const { return resumed_; }       // paired by the resume secret (no dialog)
+    bool resumeTried() const { return resumeTried_; } // the hello carried a secret (right or not)
+    // The secret this link's client holds (issued at approval, a new one at each resume); "" before.
+    const std::string& resumeSecret() const { return resume_; }
 
     Step handle(const std::string& line, double now);
     std::string approve(); // the user clicked Approve: the line to send
@@ -106,8 +133,13 @@ public:
 private:
     Step reject(Step s);
 
+    std::string issueResume();
+
     State state_ = State::Hello;
     std::string code_, client_;
+    std::string resume_, expected_;
+    double expectedUntil_ = 0.0;
+    bool resumed_ = false, resumeTried_ = false;
     int attemptsLeft_ = kCodeTries;
     int rejected_ = 0;
     RateLimiter limiter_{10.0, 30.0};
@@ -115,6 +147,10 @@ private:
 
 // A fresh 6-digit code from the system's random source.
 std::string makePairingCode();
+// 128 random bits from the system's random source, as 32 hex digits.
+std::string makeResumeSecret();
+// Compares without stopping at the first difference (nothing ignored; an empty `expected` never matches).
+bool sameSecret(const std::string& given, const std::string& expected);
 // Compares without stopping at the first difference.
 bool sameCode(const std::string& a, const std::string& b);
 // What the client calls itself, shown in the dialog as data: printable characters only, at most 40.

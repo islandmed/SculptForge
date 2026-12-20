@@ -384,3 +384,70 @@ TEST(live_move_matches_the_grab) {
     CHECK(single < 1e-6f);
     CHECK(ghost < 1e-5f);
 }
+
+TEST(live_move_preview_follows_the_drag_one_to_one_with_symmetry) {
+    // The preview adds no mirror's pull to the point under the brush (it did: 2.0 on the plane): where the copies' reaches
+    // overlap each takes its share (Sculptor::beginGrab), on and off the plane, as the grab does.
+    Mesh sphere = makeIcosphere(6);
+    const glm::vec3 total(0.0f, 0.1f, 0.15f);
+    for (float x : {0.0f, 0.2f}) {
+        DabParams p;
+        p.center = glm::normalize(glm::vec3(x, 0.4f, 1.0f));
+        p.radius = 0.9f;
+        p.strength = 0.5f;
+        p.viewDir = -p.center;
+        const Symmetry sym{true, false, false};
+        Document grab = makeDoc(sphere);
+        const std::vector<glm::vec3> before = grab.mesh.positions, normals = grab.mesh.normals;
+        grab.sculptor.beginStroke(grab.mesh, "test");
+        grab.sculptor.beginGrab(grab.mesh, grab.bvh, p, sym);
+        grab.sculptor.grab(grab.mesh, grab.bvh, total);
+        grab.sculptor.endStroke();
+        GhostStroke g;
+        g.kind = GhostKind::Move;
+        const std::vector<SymCopy> copies = Sculptor::copies(sym);
+        for (uint32_t m = 0; m < copies.size(); ++m) {
+            GhostDab d;
+            d.center = copies[m].point(p.center);
+            d.radius = p.radius;
+            d.normal = copies[m].m * total;
+            d.strength = 1.0f;
+            d.mirror = m;
+            g.dabs.push_back(d);
+        }
+        uint32_t press = 0;
+        float nearest = 1e9f, worst = 0.0f;
+        for (uint32_t v = 0; v < before.size(); ++v) {
+            if (const float d = glm::distance(before[v], p.center); d < nearest) nearest = d, press = v;
+            worst = std::max(worst, glm::distance(ghostMove(g, before[v], normals[v]), grab.mesh.positions[v]));
+        }
+        const glm::vec3 moved = ghostMove(g, before[press], normals[press]) - before[press];
+        std::printf("  centre x %.1f: the preview moves the centre by %.3f of the drag, differs from the grab by %.2e\n", x,
+                    glm::dot(moved, total) / glm::dot(total, total), worst);
+        CHECK(std::abs(glm::dot(moved, total) / glm::dot(total, total) - 1.0f) < (x == 0.0f ? 0.01f : 0.08f)); // (off the plane: the copies' shares, as the grab's)
+        CHECK(worst < 1e-5f);
+    }
+}
+
+TEST(live_move_preview_edge_of_the_radius_is_finite) {
+    // A vertex a hair inside a dab's radius: its falloff is tiny but not zero, and its fourth power underflows. The share between
+    // the copies must not turn that into 0 / 0 (a NaN vertex in the preview).
+    GhostStroke g;
+    g.kind = GhostKind::Move;
+    for (uint32_t m = 0; m < 2; ++m) {
+        GhostDab d;
+        d.center = glm::vec3(m ? -0.2f : 0.2f, 0.0f, 0.0f);
+        d.radius = 1.0f;
+        d.normal = glm::vec3(0.0f, 0.1f, 0.0f);
+        d.strength = 1.0f;
+        d.mirror = m;
+        g.dabs.push_back(d);
+    }
+    const glm::vec3 n(0.0f, 0.0f, 1.0f);
+    for (float inside : {1e-3f, 1e-5f, 1e-6f, 1e-7f}) {
+        const glm::vec3 x(0.2f + (1.0f - inside), 0.0f, 0.0f); // (just inside the first dab's radius, outside the other's)
+        const glm::vec3 y = ghostMove(g, x, n);
+        CHECK(std::isfinite(y.x) && std::isfinite(y.y) && std::isfinite(y.z));
+        CHECK(glm::distance(x, y) < 1e-6f); // (it barely moves)
+    }
+}

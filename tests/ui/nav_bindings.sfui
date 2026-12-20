@@ -2,7 +2,7 @@
 # to orbit, pan or zoom; a drag gesture (button + Ctrl / Shift / Alt) per move; the pen's side buttons (Zoom view is new);
 # warnings for a gesture the key style already uses or two equal ones; Navigation defaults; everything saved. Nothing is
 # bound by default, so every key style's gestures are as they were. CMake runs it at 1440x900 and 2880x1800 too.
-run ui_look look=classic layout=classic
+run ui_look look=classic layout=classic view_figure=0
 run new_sphere subdivisions=4
 key f
 expect_shortcut view.hold_orbit

@@ -521,6 +521,7 @@ void App::finishStrokeNow() {
         SDL_Log("stroke: %zu dabs of %s dropped: the brush computed a non-finite offset (pressure %.3f)", bad,
                 brushLabel(strokeBrush_), double(strokePressure()));
     UndoRecord r = doc_.sculptor.endStroke();
+    if (!doc_.sculptor.droppedSetsNote.empty()) toastInViewport(doc_.sculptor.droppedSetsNote, 5.0); // (also the status line)
     if (traceStroke) tracePerfStroke(r.label);
     finishPaintStroke(r);
     if (const size_t fixed = doc_.sculptor.lastFixedStrokes())
@@ -554,9 +555,11 @@ App::DabSettings App::dabSettings() const {
     st.frontFacesOnly = strokeMask_ ? uiPrefs_.maskPenFrontFaces : frontFacesOnly_; // (the Mask Pen has its own, on by default)
     st.connectedOnly = uiPrefs_.connectedOnly;
     st.viewFalloff = uiPrefs_.viewFalloff;
+    st.surfaceDistance = uiPrefs_.surfaceDistance;
     st.contactFacing = uiPrefs_.contactFacing;
     st.visibleOnly = uiPrefs_.visibleOnly;
     st.facingAngle = uiPrefs_.facingAngle;
+    st.autoMask = autoMask_;
     st.mask = strokeMask_;
     st.faceGroup = strokeFaceGroup_;
     st.faceGroupId = strokeFaceGroupId_;
@@ -679,7 +682,8 @@ void App::buildGhost() {
         ghostHead_ = glm::vec2(pending.back().x, pending.back().y);
         ghostHeadValid_ = true;
     }
-    if (g.kind == GhostKind::None || pending.empty() || !ghostFrame_.valid) {
+    // (a bind-pose mirror lands each dab by the skin: the preview would draw the world-plane copies, so it waits for the dabs)
+    if (g.kind == GhostKind::None || pending.empty() || !ghostFrame_.valid || symmetry_.bind) {
         renderer_.setGhost(id, GhostStroke());
         return;
     }

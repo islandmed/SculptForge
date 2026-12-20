@@ -1,0 +1,75 @@
+# Fingers navigate, the pen sculpts (Preferences > Input): on a desktop touch screen with a pen, one finger orbits the
+# view, two pan, pinch and twist it, a two-finger tap undoes, and the pen sculpts as ever. Off until a pen has been seen
+# (the finger sculpts then); a hand resting beside the pen is ignored.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+snapshot
+finger_nav auto
+key f
+camera 0 0
+remember camera_yaw y0
+
+# No pen yet: automatic is off, the finger sculpts and does not turn the view; the two-finger tap does nothing (off by default).
+expect_value touch_finger_nav == 0
+touch_stroke 0.3 0.45 0.7 0.55
+expect_value moved_out > 0
+expect_value camera_yaw == $y0
+key ctrl+z
+expect_value moved == 0
+touch_multi 2 0.5 0.5
+expect_value touch_taps_2 == 0
+
+# The pen comes near: automatic turns on (and stays on for this machine).
+pen_enter 0.9 0.9
+pen_out
+expect_value touch_finger_nav == 1
+wait_real 1.1
+
+# One finger orbits: the view turns, the model stays as it was.
+touch_stroke 0.3 0.5 0.7 0.5
+expect_value moved == 0
+expect_value stroking == 0
+expect_value camera_yaw != $y0
+key f
+camera 0 0
+remember camera_distance d0
+remember camera_yaw y0
+
+# Two fingers still pinch, and the pen sculpts.
+touch_pinch 0.5 0.5 2 0 0 0
+expect_value camera_distance < $d0*0.8
+expect_value camera_yaw == $y0
+key f
+camera 0 0
+pen_stroke 0.3 0.45 0.7 0.55 0.6 0.6
+expect_value moved_out > 0
+expect_value camera_yaw == $y0
+
+# The pen lifts away, then a two-finger tap undoes its stroke.
+pen_out
+wait_real 1.1
+remember undo_steps u1
+touch_multi 2 0.5 0.5
+expect_value touch_taps_2 == 1
+expect_value undo_steps < $u1
+expect_value moved == 0
+
+# A finger beside the pen's hand is a palm, whatever Preferences > Tablet says: it does nothing.
+remember camera_yaw y1
+pen_enter 0.9 0.9
+touch_stroke 0.3 0.5 0.7 0.5
+expect_value camera_yaw == $y1
+pen_out
+wait_real 1.1
+
+# Turn it off in Preferences > Input: the finger sculpts again.
+click "Preferences##palette.preferences"
+click "Input##preferences.input"
+click "Fingers navigate, pen sculpts##input.touch_finger_nav"
+click "Preferences##palette.preferences"
+mouse_move 0.5 0.5
+wait 0.2
+expect_value touch_finger_nav == 0
+touch_stroke 0.3 0.45 0.7 0.55
+expect_value moved_out > 0
+expect_value camera_yaw == $y1

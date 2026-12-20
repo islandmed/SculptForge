@@ -451,6 +451,54 @@ TEST(texture_channel_commands) {
     CHECK(!reg.execute(plain, "channel_view", {{"channel", std::string("roughness")}}).ok);
 }
 
+// Member bug (#21): paint_fill wrote the base colour only, so metallic stayed 0 after paint_material metallic=1.
+TEST(paint_fill_writes_the_paint_material_channels) {
+    Document doc = makeDoc(texturedPlane(16, 256));
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "texture_channels", {{"enable", std::string("roughness,metallic")}}).ok);
+    const int mid = 128;
+    auto tex = [&]() -> const PaintTexture& { return *doc.mesh.texture; }; // (copy on write: the object changes with each edit)
+    auto metallic = [&] { return tex().channels[size_t(Channel::Metallic)].base.value(mid, mid, 0); };
+    auto roughness = [&] { return tex().channels[size_t(Channel::Roughness)].base.value(mid, mid, 0); };
+    auto red = [&] { return tex().pixels[(size_t(mid) * 256 + size_t(mid)) * 4]; };
+    auto green = [&] { return tex().pixels[(size_t(mid) * 256 + size_t(mid)) * 4 + 1]; };
+    const float roughness0 = roughness();
+
+    // The brush paints colour only (the default): the fill is as it was, the channels untouched.
+    CHECK(reg.execute(doc, "paint_fill", {{"color", std::string("#ff0000")}}).ok);
+    CHECK(red() > 200 && green() < 60);
+    CHECK(metallic() < 0.01f);
+    CHECK(std::abs(roughness() - roughness0) < 0.01f);
+
+    // paint_material metallic / roughness: the fill lays them down with the colour.
+    CHECK(reg.execute(doc, "paint_material", {{"metallic", 1.0}, {"roughness", 0.2}}).ok);
+    CHECK(reg.execute(doc, "paint_fill", {{"color", std::string("#00ff00")}}).ok);
+    CHECK(metallic() > 0.99f);
+    CHECK(std::abs(roughness() - 0.2f) < 0.02f);
+    CHECK(red() < 60 && green() > 200);
+    // One undo step takes all of it back.
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh));
+    CHECK(metallic() < 0.01f);
+    CHECK(std::abs(roughness() - roughness0) < 0.01f);
+    CHECK(red() > 200 && green() < 60);
+    CHECK(doc.undo.redo(doc.mesh, doc.bvh));
+    CHECK(metallic() > 0.99f);
+
+    // A strength below 1 blends the channels as the colour; the mask holds them back too.
+    CHECK(reg.execute(doc, "paint_material", {{"channels", std::string("metallic")}, {"metallic", 0.0}}).ok);
+    CHECK(reg.execute(doc, "paint_fill", {{"strength", 0.5}}).ok);
+    CHECK(std::abs(metallic() - 0.5f) < 0.03f);
+    CHECK(red() < 60 && green() > 200); // channels = metallic only: the colour stays
+
+    // On a layer: the layer's channel images, over its coverage.
+    CHECK(reg.execute(doc, "paint_layer_add", {{"name", std::string("Metal")}}).ok);
+    CHECK(reg.execute(doc, "paint_material", {{"channels", std::string("metallic,roughness")}, {"metallic", 1.0}, {"roughness", 0.9}}).ok);
+    CHECK(reg.execute(doc, "paint_fill").ok);
+    const TileImage& lm = tex().layers[0].channels[size_t(Channel::Metallic)].image;
+    CHECK(lm.value(mid, mid, 0) > 0.99f && lm.value(mid, mid, 1) > 0.99f);
+    CHECK(tex().channels[size_t(Channel::Metallic)].composite.valid() || metallic() > 0.4f);
+}
+
 TEST(material_dab_cost_against_base_colour_dab) {
     // 4K texture on a dense sphere, a big brush with X symmetry (as texture_stroke_benchmark): the 5-channel dab
     // (colour, roughness, metallic, height, AO) against the colour-only dab. Target: at most 2.5x.

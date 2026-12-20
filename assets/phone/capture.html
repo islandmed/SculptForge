@@ -398,10 +398,11 @@ async function withRetry(fn, onRetry) {
 }
 
 // --- Scan ---
-let scanFiles = [];
+let scanFiles = [], scanIsVideo = false;
 function scanChosen(files, isVideo) {
   scanFiles = Array.from(files || []);
   if (!scanFiles.length) return;
+  scanIsVideo = isVideo;
   const total = scanFiles.reduce((s, f) => s + f.size, 0);
   $("scanCheck").classList.remove("hidden");
   const v = $("scanPreview");
@@ -427,7 +428,79 @@ function scanChosen(files, isVideo) {
 $("scanVideo").onchange = (e) => scanChosen(e.target.files, true);
 $("scanLibrary").onchange = (e) => scanChosen(e.target.files, true);
 $("scanPhotos").onchange = (e) => scanChosen(e.target.files, false);
-$("scanSend").onclick = () => sendCapture("splat", scanFiles, "SculptForge is training a splat from your scan: watch it sharpen in the viewport.");
+
+// A video becomes JPEG frames on the phone (5 a second, at most 240, longest side 1600 px, the limits the computer
+// uses for a video), so the computer needs no ffmpeg to read it. Resolves to null when this phone can't decode or
+// seek the video: the video itself is sent then, as before.
+const FRAME_FPS = 5, FRAME_MAX = 240, FRAME_SIDE = 1600;
+function waitFor(target, ok, ms) {
+  return new Promise((resolve, reject) => {
+    const done = (fn, arg) => { clearTimeout(timer); target.removeEventListener(ok, onOk); target.removeEventListener("error", onErr); fn(arg); };
+    const onOk = () => done(resolve);
+    const onErr = () => done(reject, new Error("video error"));
+    const timer = setTimeout(() => done(reject, new Error("timeout")), ms);
+    target.addEventListener(ok, onOk);
+    target.addEventListener("error", onErr);
+  });
+}
+async function extractFrames(file, onProgress) {
+  const url = URL.createObjectURL(file);
+  const v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto";
+  try {
+    const ready = waitFor(v, "loadeddata", 20000);
+    v.src = url;
+    await ready;
+    const d = v.duration, vw = v.videoWidth, vh = v.videoHeight;
+    if (!isFinite(d) || d <= 0 || !vw || !vh) return null;
+    const n = Math.max(1, Math.min(FRAME_MAX, Math.floor(d * FRAME_FPS)));
+    const scale = Math.min(1, FRAME_SIDE / Math.max(vw, vh));
+    const c = document.createElement("canvas");
+    c.width = Math.round(vw * scale); c.height = Math.round(vh * scale);
+    const ctx = c.getContext("2d");
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 8;
+    const pctx = probe.getContext("2d", { willReadFrequently: true });
+    const look = () => { pctx.drawImage(c, 0, 0, 8, 8); return Array.from(pctx.getImageData(0, 0, 8, 8).data).join(","); };
+    const out = [];
+    let first = "";
+    for (let i = 0; i < n; i++) {
+      if (cancelUpload) return null;
+      const seeked = waitFor(v, "seeked", 10000);
+      v.currentTime = Math.min(d - 0.05, (i + 0.5) * d / n);
+      await seeked;
+      ctx.drawImage(v, 0, 0, c.width, c.height);
+      if (i === 0) first = look();
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.88));
+      if (!blob || blob.size < 1000) return null;
+      out.push(new File([blob], "frame_" + String(i + 1).padStart(4, "0") + ".jpg", { type: "image/jpeg" }));
+      onProgress(i + 1, n);
+    }
+    // A browser that can't really decode the video gives the same blank picture every time.
+    if (n > 3 && look() === first) return null;
+    return out;
+  } catch (e) {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+    v.removeAttribute("src");
+    v.load();
+  }
+}
+$("scanSend").onclick = async () => {
+  if (busyUpload) return;
+  let files = scanFiles;
+  if (scanIsVideo && scanFiles.length === 1) {
+    const btn = $("scanSend");
+    cancelUpload = false;
+    btn.disabled = true;
+    const frames = await extractFrames(scanFiles[0], (i, n) => { btn.textContent = `Preparing frames ${i} of ${n}...`; });
+    btn.disabled = false;
+    btn.textContent = "Send to SculptForge";
+    if (frames && frames.length >= 8) files = frames;
+  }
+  sendCapture("splat", files, "SculptForge is training a splat from your scan: watch it sharpen in the viewport.");
+};
 
 // --- One photo ---
 let photoFile = null;

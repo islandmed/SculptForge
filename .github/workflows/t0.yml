@@ -3,10 +3,15 @@ name: T0
 # T0 of the test flow (docs/testing-flow.md) on GitHub's free runners, so branches don't queue for the PC: an agent
 # pushes its branch to refs/heads/t0/<branch> (~/Work/.sf/t0-ci.sh does, and deletes the ref after). The run is jobs:
 #   build   check_marks, the gallery gate, the build (compiler cache), the tests tools/test/impacted.py picks, and their split over
-#           runners by measured duration (tools/ci/shard.py, tools/ci/test_costs.json); uploads the build folder (t0-tree)
-#   test    N runners (a matrix sized by the plan: a few tests, one runner) each download the build and run their share
-#   iwyu    tools/ci/iwyu_lite.py on the changed C++ files, next to the tests
-#   verdict tools/ci/verdict.py merges them into the artifact t0-result (result.json, summary.md ...) t0-ci.sh and ready.sh read
+#           runners by measured duration (tools/ci/shard.py, tools/ci/test_costs.json); uploads the build folder (t0-tree).
+#           A diff of only changes/, docs/ and website/ (tools/ci/t0_notes.py classify) skips the installs, the caches, the build and the
+#           tests: tier "notes", about two minutes (checks only; the run says so in its summary).
+#           FAST TIER (docs/testing-flow.md): a small set (estimated <= 8 min on one runner, tools/ci/shard.py --inline-s), a notes-only
+#           diff, or a run that ends red in the build job needs no other job: the build job runs the tests (and iwyu_lite when a C++ file
+#           changed) itself and writes t0-result (output `final`), so a push is ONE job. result.json says jobs and wall_min.
+#   test    only for a larger set: at most 3 runners (8 for `[t0 full]` and t0/release/**), each downloads the build and runs its share
+#   iwyu    tools/ci/iwyu_lite.py on the changed C++ files, next to the tests (a larger set)
+#   verdict tools/ci/verdict.py merges them into the artifact t0-result (result.json, summary.md ...) t0-ci.sh and ready.sh read (skipped when final)
 # (CPU: Mesa llvmpipe, SDL offscreen; GITHUB_ACTIONS gives the time limits their CI slack.) Every job ends green: the verdict
 # is the run summary and the artifact t0-result, so a red T0 emails nobody.
 # On main (every push) it only builds, and saves the compiler cache ccache-t0-linux.<commit> every T0 starts from. A t0/release/**
@@ -45,12 +50,18 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       iwyu: ${{ steps.plan.outputs.iwyu }}
       early: ${{ steps.plan.outputs.early }}
+      final: ${{ steps.plan.outputs.final }} # the build job wrote t0-result itself: no test, iwyu or verdict job
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # impacted.py: the merge base with origin/main and the last 600 commits' file lists
           filter: blob:none
+      - name: Classify the diff (notes tier, tools/ci/t0_notes.py)
+        id: kind
+        if: github.ref != 'refs/heads/main'
+        run: python3 -I tools/ci/t0_notes.py classify --github-output || echo "notes=false" >> "$GITHUB_OUTPUT"
       - name: Downloads (ci.yml's, restored only)
+        if: steps.kind.outputs.notes != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps
@@ -60,11 +71,13 @@ jobs:
         with:
           python-version: '3.13' # as ci.yml: the same compile lines, so main's compiler cache hits
       - name: Install dependencies
+        if: steps.kind.outputs.notes != 'true'
         run: |
           sudo ./packaging/linux/install-build-deps.sh >/dev/null
           sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 mold g++-11 glslang-tools >/dev/null
           python -m pip install -q numpy pytest
       - name: Compiler cache (restore, this ref's then main's)
+        if: steps.kind.outputs.notes != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -85,7 +98,20 @@ jobs:
       - name: Build, select the tests, plan the test jobs
         id: plan
         if: github.ref != 'refs/heads/main'
+        env:
+          SF_T0_FINAL: '1' # the fast tier: this job may run the tests and write t0-result itself (tools/ci/t0.sh header)
         run: bash tools/ci/t0.sh --build t0-plan
+      - name: Run summary (the fast tier's verdict)
+        if: ${{ !cancelled() && steps.plan.outputs.final == 'true' }}
+        run: |
+          [ -f t0-result/summary.md ] && cat t0-result/summary.md >> "$GITHUB_STEP_SUMMARY"
+          ls -l t0-result
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.plan.outputs.final == 'true' }}
+        with:
+          name: t0-result
+          path: t0-result
+          retention-days: 7
       - name: Compiler cache (save; a t0/release/** run that missed > 10%)
         if: ${{ !cancelled() && startsWith(github.ref, 'refs/heads/t0/release/') && steps.plan.outputs.ccache_save == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -93,14 +119,14 @@ jobs:
           path: .ccache
           key: ccache-t0rel-linux.${{ github.sha }}
       - name: Pack the build for the test jobs
-        if: ${{ steps.plan.outputs.early == 'false' }}
+        if: ${{ steps.plan.outputs.early == 'false' && steps.plan.outputs.final != 'true' }}
         run: |
           # Objects, precompiled headers and static libraries are only for linking: the tests run what is already linked.
           tar --use-compress-program='zstd -T0 -3' -cf t0-tree.tar.zst --exclude='*.o' --exclude='*.gch' --exclude='*.a' \
             --exclude='build/_deps/downloads/*' --exclude='build/ui-shots/*' build
           ls -l t0-tree.tar.zst
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ steps.plan.outputs.early == 'false' }}
+        if: ${{ steps.plan.outputs.early == 'false' && steps.plan.outputs.final != 'true' }}
         with:
           name: t0-tree
           path: t0-tree.tar.zst
@@ -201,7 +227,7 @@ jobs:
   verdict:
     name: T0 verdict
     needs: [build, test, iwyu]
-    if: ${{ always() && github.ref != 'refs/heads/main' }}
+    if: ${{ always() && github.ref != 'refs/heads/main' && needs.build.outputs.final != 'true' }} # (final: the build job's t0-result stands)
     runs-on: ubuntu-24.04
     timeout-minutes: 5 # measured < 1
     continue-on-error: true
@@ -214,6 +240,11 @@ jobs:
           path: parts
       - name: Verdict (never fails; the verdict is the summary and t0-result)
         run: |
+          # retro 113: a `pattern` that matches ONE artifact (the build job ended the run red, so only t0-plan exists) is unpacked
+          # into parts/ itself; give it its folder so verdict.py finds plan.json + result.json (verdict.py also copes).
+          if [ -f parts/plan.json ] && [ ! -d parts/t0-plan ]; then
+            mkdir parts/t0-plan && find parts -maxdepth 1 -type f -exec mv {} parts/t0-plan/ \;
+          fi
           bash tools/ci/t0.sh --verdict t0-result parts/t0-plan parts/t0-shard-* parts/t0-iwyu
           [ -f t0-result/summary.md ] && cat t0-result/summary.md >> "$GITHUB_STEP_SUMMARY"
           ls -l t0-result

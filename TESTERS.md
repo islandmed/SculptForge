@@ -66,3 +66,41 @@ Any Android phone or tablet, after the release that carries them (also a Windows
 - Drag **three fingers up and down**: the brush Size changes (the readout shows it) and the view does not move. **Left and right**: the Intensity. Does a slightly crooked drag change only one of them?
 - Switch each gesture off in Preferences: it does nothing then. With a pen, rest your palm on the screen while drawing: it must never undo.
 - If a tap fires by accident or one you meant is missed, tell us the device, how fast you tapped, and **Help > Copy log to clipboard**.
+
+# Testers: iPad (first build on a real iPad, installed from a Mac)
+An iPad from the 5th generation or newer, iPadOS 16+, and an Apple Pencil if you have one. Cable it to the Mac once; the owner or a member installs with `scripts/ios-install.sh` (docs/ipad.md "Your own iPad"). The app lasts 7 days, then the same command renews it.
+- Start it: the bust or a starter mesh should draw within a few seconds (**File > New from Starter Mesh...**). Nothing black, no flicker when you rotate the iPad (it stays landscape).
+- Finger: one finger on the model sculpts, two fingers pan, pinch zooms and a twist rolls the view (the touch table in the guide's Navigation page). A quick tap with two fingers undoes the last stroke (Android's touch gestures; the toolbar's Undo works too). Does any gesture fight another? Does your palm leave marks when it rests on the glass?
+- Pencil: sculpt with Clay and Standard, light to hard pressure. Does the stroke thicken or deepen with pressure, follow tilt, and track without lag? On a Pencil with hover (Pencil Pro, or Pencil 2 on an M2 iPad Pro) the brush ring shows before it touches.
+- **File > Save As** a project, close the app from the app switcher, open it again: **File > Open** shows it, and nothing is lost. Open Files > On My iPad > SculptForge: the .sfproj is there; send one to the iPad by AirDrop and open it from the picker.
+- Make a mesh of about 2 million triangles (Add Level until the status line says so), orbit and sculpt: how does it feel, does the app close by itself (note the triangle count)? Say which iPad and how much memory it has.
+- Send the app to the background in the middle of a stroke and come back: the sculpt is still there, nothing frozen.
+- Tell us anything that looks wrong: **Help > Copy log to clipboard**, paste it to us with the iPad model and iPadOS version. Face group colours, the texture preview and baked normal maps don't show on the iPad yet (the panels say so): that is not a bug.
+
+# Testers: Fingers navigate, pen sculpts (Windows or Linux touch screen with a pen)
+After the release that carries it. Bring the pen near the screen once, then:
+- Drag **one finger** over the model: the view turns and nothing is sculpted. Draw with the **pen**: it sculpts.
+- **Two fingers** pan, pinch and twist; a quick **two-finger tap** undoes the last stroke.
+- Rest your palm on the screen while drawing: the view must never move or undo.
+- **Edit > Preferences > Input > Fingers navigate, pen sculpts**: switch it off, a finger sculpts again; restart, the choice is kept.
+- If something sculpts when it should turn the view (or the reverse), tell us the device and **Help > Copy log to clipboard**.
+
+# Testers: Windows, pen on a display tablet: Alt+drag, then let go of Alt (Wacom, Huion, XP-Pen, Ugee)
+For a member's report (0.15.2): Alt+pen drag, release Alt while the pen keeps touching, then drag to zoom: it stops and restarts. We can't reproduce it without a tablet, so we need what your pen does. Say which pen and driver, and whether Windows Ink is on in the driver's settings.
+- Press the keyboard's Alt, touch the pen to the empty background and drag a little (pan), let go of Alt, keep dragging up and down (zoom). Smooth, or does the view stall and jump? Does it happen on every try?
+- The same with a plain pen drag (rotate), no Alt: does it ever stall? And with the mouse instead of the pen?
+- The same with **Draw > Camera** Screencast keys off, and with the pen's side buttons set to "Disabled" in the driver.
+- If it stalls: **Help > Copy log to clipboard** right afterwards and send it, with your Windows version and driver version.
+- Does a key mapped to **F** (Frame) on the tablet or pen, or your finger resting on F, come into it? Try without touching F at all during the drag, and say if an express key sends F.
+
+# Testers: 3ds Max bridge (needs 3ds Max 2022 or newer, any OS 3ds Max runs on: Windows)
+The new SculptForge script for 3ds Max sends meshes to SculptForge and gets them back into the same objects. It has never run inside a real 3ds Max (we have none): you are the first, so please say exactly what happened, with the 3ds Max version, and paste the **MAXScript Listener** lines that start with "SculptForge:".
+- Copy `integrations/max/sculptforge_max.py` from the SculptForge repository (or the release's zip) to a folder of your own. In 3ds Max choose **Scripting > Run Script...** and pick it. Does a **SculptForge** menu appear in the menu bar (Send to SculptForge, Get from SculptForge, Watch SculptForge, Exchange folder...)? Are the same four macros listed in **Customize > Customize User Interface > Toolbars**, category SculptForge?
+- In SculptForge choose **File > 3ds Max > Exchange folder...** and pick an empty folder. In 3ds Max choose **SculptForge > Exchange folder...** and pick the same one.
+- Make a Box, convert it to **Editable Poly** (right-click > Convert To), give it UVs, name it "Box 01", select it and choose **SculptForge > Send to SculptForge**. Does it appear in SculptForge within a second, as a Part named "Box 01" with quads, the right way up (3ds Max's Z is up) and the same size?
+- Sculpt it, then **File > 3ds Max > Send to 3ds Max**. Within a second the box in 3ds Max should change shape and keep its position, rotation, parent, material and name. Is it **one** Ctrl+Z (Edit > Undo) to undo it? Are the quads still quads (Edit Poly > faces, not triangles)? Is the shading smooth?
+- Repeat with an **Editable Mesh** node, with an Editable Poly that has a **TurboSmooth** modifier on top (the modifier should stay and the base mesh should change), and with a plain **Box** primitive (it should become an Editable Poly) and a Box with a **Bend** modifier (it should be skipped with a message saying why).
+- Add a new Part in SculptForge (Add > Sphere) and send again: a new Editable Poly with that name should appear in the scene.
+- Turn **SculptForge > Watch SculptForge** off, send from SculptForge: nothing should change until you choose **Get from SculptForge**.
+- Try a mesh of a few hundred thousand triangles: how long does Send and Get take in 3ds Max (the script is Python)? Tell us the triangle count and the time.
+- Also tell us which 3ds Max version you used. The SculptForge menu is made with `menuMan`, the legacy menu API: on 3ds Max 2025 and newer, say whether the menu appears; if not, the four macros (category SculptForge) should still be in Customize > Customize User Interface > Toolbars, and the Listener says "installed the macros ...; no menu". Put the script in a folder whose path has an apostrophe (for example `C:\Users\O'Brien\SculptForge`) and check the macros still run.
