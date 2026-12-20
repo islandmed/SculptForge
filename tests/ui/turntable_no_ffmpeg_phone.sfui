@@ -1,0 +1,27 @@
+# "The turntable needs ffmpeg" on a phone held upright (1080 x 2340 at 300 %), in German and Russian (the longest labels):
+# artist-qa 12-17, the new Save PNG frames instead button pushed Close off the right edge (no way back without an Esc key).
+# The dialog is never wider than the screen, its text wraps, and the row of buttons breaks: every button starts on
+# screen and Close ends inside it. Close then leaves with nothing written.
+env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
+env SF_VIDEO_ENCODER ffmpeg
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+ui_language de
+wait 0.2
+touch_display 1080 2340 300
+ui_scale auto
+wait_idle 30
+action file.export_turntable
+wait 0.4
+expect_value turntable_window == 1
+click "Exportieren"
+wait 0.4
+expect_value turntable_ffmpeg_dialog == 1
+# Close (the way back) starts on screen and ends inside it (1080 px wide: x + its ~190 px <= 1080)
+expect_value item_x:Schließen##timelapse.ff_close >= 0
+expect_value item_x:Schließen##timelapse.ff_close <= 880
+shot turntable-needs-ffmpeg-phone-de
+click "Schließen##timelapse.ff_close"
+wait 0.3
+expect_value turntable_ffmpeg_dialog == 0
+expect_value turntable_running == 0

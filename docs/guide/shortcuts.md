@@ -134,7 +134,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Action | Keys | What it does |
 |---|---|---|
 | Export GLB... | <kbd>Ctrl</kbd>+<kbd>E</kbd> | Export the model as glTF binary, with sculpt layers as blend shapes (morph targets). |
-| New Sphere | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Replace the scene with a new quad sphere ready for sculpting. |
+| New Sphere | <kbd>Ctrl</kbd>+<kbd>N</kbd> | Replace the scene with a new sphere ready for sculpting (a triangle icosphere; quad=true: a quad sphere). |
 | Open... | <kbd>Ctrl</kbd>+<kbd>O</kbd> | Open a project (.sfproj), a model (.obj, .glb, .fbx, .stl, .ply, .usd ...) or splats. |
 | Quit | <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Close SculptForge (asks to save changes first). |
 | Save | <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save the project (.sfproj: every Part, layer, brush and setting). Asks for a name the first time. |
@@ -148,6 +148,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Command palette | <kbd>F3</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> | Search every command, brush and setting by name and run it. Commands that need parameters open in the console. |
 | Controls | <kbd>F1</kbd> | Every shortcut and mouse gesture, generated from the commands themselves. |
 | Quick Menu | <kbd>Space</kbd> | The Quick Menu under the cursor: brush, stroke, alpha, material, colour, Size, Falloff and the intensities. Hold Space and let go to close it, or tap Space to keep it open. |
+| Search help | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> | Type what you want in your own words ("make it smoother", "lost my model") and get the control, its key or the guide section. Also at the top of the right-click menu. |
 | User Guide | <kbd>Shift</kbd>+<kbd>F1</kbd> | The SculptForge user guide: every tool explained, with search. Hold Ctrl over a control and press F1 to open the chapter about it. |
 
 ### Library
@@ -185,6 +186,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 |---|---|---|
 | Clean view | <kbd>Shift</kbd>+<kbd>F11</kbd> | Fullscreen with only the 3D view: no menu bar, shelves, trays or status bar (again, or Esc: back). |
 | Fullscreen | <kbd>F11</kbd> | Fill the screen with SculptForge (again: back to a window). |
+| Hide all panels | <kbd>Shift</kbd>+<kbd>Tab</kbd> | Hide every shelf, tray and edge grabber for a clean workspace; the menu bar stays. The same key (or View > Show all panels) brings them back as they were. |
 | Mask | <kbd>Ctrl</kbd>+<kbd>H</kbd> | Show or hide the mask (masked areas drawn darker). Hiding it keeps the mask: masked areas stay protected from brushes until you clear it. |
 | Unlit | <kbd>Alt</kbd>+<kbd>L</kbd> | Unlit view (on): the base colour alone, with no lighting, Lit Sphere or PBR shading, so painted colour reads exactly as stored. Works with vertex paint, texture paint and PBR; the mask and wireframe still draw. Saved with the project. |
 | Wireframe | <kbd>Shift</kbd>+<kbd>F</kbd> | Show the mesh's polygons (quads and triangles) over the surface. |
@@ -210,6 +212,7 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Clear Mask | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> | Unmask everything (also: Ctrl+drag on the background, away from the model). |
 | Duplicate Part | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | Copy the active Part, with its layers and attributes, and make the copy active (also in the Parts list's right-click menu). |
 | Group from Mask | <kbd>Ctrl</kbd>+<kbd>W</kbd> | Turn the masked part into a new face group and clear the mask. With nothing masked, everything visible becomes one group (its own group when part of the mesh is hidden). |
+| Grow visible | <kbd>Ctrl</kbd>+<kbd>]</kbd> | Show one more ring of faces around the shown part (Ctrl+]); press again to keep walking outwards. With symmetry on, the mirrored side grows too. One undo step. |
 | Higher Level | <kbd>D</kbd> | Step one subdivision level up (more polygons, for detail). Edits made below carry the detail along. |
 | Invert Mask | <kbd>Ctrl</kbd>+<kbd>I</kbd> | Mask what is unmasked and unmask what is masked (also: Ctrl+click the background). |
 | Lower Level | <kbd>Shift</kbd>+<kbd>D</kbd> | Step one subdivision level down (fewer polygons, for big forms). The detail of the higher levels is kept. |
@@ -219,6 +222,8 @@ generated from SculptForge's action registry, the same source as the Controls wi
 | Quick Remesh (hold and drag) | <kbd>N</kbd> | Hold this key and click or drag on the background to remesh the active Part; hold it and drag on the model to refresh only the stretched triangles under the brush at the Part's detail (on by default in the SculptForge layout, off in Classic; Tool > Remesh > Quick Remesh switches it). |
 | Remove Hidden | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> | Permanently delete the hidden part of the mesh (one undo step). What stays keeps its mask, paint, face groups, UVs and sculpt layers. |
 | Sculpt the Part under the cursor | <kbd>Alt</kbd>+<kbd>Q</kbd> | Make the Part under the pointer the one you sculpt, without moving the view (each Part keeps its mask). The same key as Blender's; Preferences > Hotkeys changes it. |
+| Sharp corner | <kbd>Shift</kbd>+<kbd>K</kbd> | Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point. |
+| Shrink visible | <kbd>Ctrl</kbd>+<kbd>[</kbd> | Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step. |
 
 ### Transform
 
@@ -264,6 +269,11 @@ generated from SculptForge's action registry, the same source as the Controls wi
 
 | Action | Keys | What it does |
 |---|---|---|
+| Bench: Paint | <kbd>Ctrl</kbd>+<kbd>2</kbd> | Colour the model: Paint mode, the colour, paint layers and textures. |
+| Bench: Pose | <kbd>Ctrl</kbd>+<kbd>3</kbd> | Pose and reshape: the gizmo, masks, Reshape and Morph. |
+| Bench: Render | <kbd>Ctrl</kbd>+<kbd>5</kbd> | Show it off: materials, lighting, the background, turntable and export. |
+| Bench: Sculpt | <kbd>Ctrl</kbd>+<kbd>1</kbd> | Shape the model: brushes, Parts, layers, remesh and masking. |
+| Bench: Topology | <kbd>Ctrl</kbd>+<kbd>4</kbd> | Rebuild the surface: remesh, Quad Remesh, polygons and face groups. |
 | Free | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Rotation drags turn the view about the screen's axes and can roll it over the top (the default). Saved with the preferences. |
 | Lock camera | <kbd>Shift</kbd>+<kbd>L</kbd> | Lock the camera for left-drags: a drag that starts on the background sculpts once it reaches the model instead of turning the view (Preferences > Input > Start strokes off the model, #62). The status bar shows CAMERA LOCKED while it is on. Right-drag or Alt+drag still move the view. Shift+L turns it on and off. |
 | Split view | <kbd>Shift</kbd>+<kbd>V</kbd> | A second live view of the scene beside this one (View > Split view: beside or below, and each view's direction). The view under the pointer is the one you sculpt and turn in; the other follows every stroke. Again: one view. |
@@ -300,6 +310,7 @@ Hold keys and drag gestures of your own for orbit, pan and zoom are set in **Edi
 | Hide a face group | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Alt</kbd>+click it |
 | Show everything | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click the background |
 | Hide outside a rectangle, lasso or circle | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+drag (add <kbd>Alt</kbd>: hide inside); **Select Rectangle**, **Select Lasso** or **Select Circle** in **Tool > Visibility** |
+| Grow or shrink what is shown by one ring of faces | <kbd>Ctrl</kbd>+<kbd>]</kbd> grows, <kbd>Ctrl</kbd>+<kbd>[</kbd> shrinks (with something hidden); **Grow visible** and **Shrink visible** in **Tool > Visibility** |
 | Select a Part | <kbd>Alt</kbd>+click it in the view (<kbd>Shift</kbd>+<kbd>Alt</kbd>+click, or a triple-click on another Part: select and frame it) |
 | Sculpt the Part under the cursor | <kbd>Alt</kbd>+<kbd>Q</kbd> (every input style; the view stays put) |
 | Move, scale or rotate with the Gizmo | <kbd>W</kbd>, <kbd>E</kbd> or <kbd>R</kbd>, then drag a handle; hold <kbd>Shift</kbd> to snap (15 degrees, the grid, 10%) |

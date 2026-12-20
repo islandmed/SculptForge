@@ -11,6 +11,9 @@ after its release exists (pages.yml), so its links can name the exact asset.
         a file with the release's asset names (gh release view TAG --json assets -q '.assets[].name'). The add-on links
         use their own lane's release when there is one, else the app's. A link whose versioned file the release does
         not have stays as it is (it still works).
+  site_download_names.py --twin-notes DIR
+        prints, for every version-less file in DIR whose versioned original is there too, the release-body line saying they
+        are the same file (release.yml and integrations.yml append it to the release notes; same list as the links)
   site_download_names.py --self-test    each rule finds its asset in tests/data/beta_release_assets.txt
 """
 from __future__ import annotations
@@ -51,6 +54,16 @@ def resolve(name: str, assets: list[str]) -> str | None:
     return hit[0] if len(hit) == 1 else None
 
 
+def twin_notes(assets: list[str]) -> list[str]:
+    """One body line per fixed-name copy that the release carries next to its versioned original (#265: which one is latest?)."""
+    lines = []
+    for name in RULES:
+        orig = resolve(name, assets)
+        if orig and name in assets:
+            lines.append(f"- `{name}` is the same file as `{orig}` (fixed name for the latest/download link)")
+    return lines
+
+
 def rewrite(text: str, releases: dict[str, tuple[str, list[str]]]) -> str:
     def sub(m):
         name = m.group(1)
@@ -73,6 +86,20 @@ def self_test():
     assert resolve("SculptForge-linux-x86_64.AppImage", assets) == "SculptForge-9.9.9-x86_64.AppImage"  # not .zsync
     assert resolve("sculptforge_bridge.zip", assets) == "sculptforge_bridge-9.9.9.zip"  # not -legacy
     rel = {"app": ("v9.9.9", assets), "maya": ("maya-v1.2.0", ["sculptforge_maya-1.2.0.zip", "sculptforge_maya.zip"])}
+    notes = twin_notes(assets + list(RULES))  # the fixture is a beta's (no copies): add each fixed name
+    assert twin_notes(assets) == []  # a beta carries no copies: no lines
+    assert len(notes) == len(RULES), notes  # every rule yields its line
+    assert "- `SculptForge-macos.dmg` is the same file as `SculptForge-9.9.9-darwin-universal.dmg` (fixed name for the latest/download link)" in notes
+    assert twin_notes(["sculptforge_maya-1.2.0.zip", "sculptforge_maya.zip"]) == [
+        "- `sculptforge_maya.zip` is the same file as `sculptforge_maya-1.2.0.zip` (fixed name for the latest/download link)"]
+    assert twin_notes(["sculptforge_maya-1.2.0.zip"]) == []  # a beta carries no copy: no line
+    # the list is the workflows' copies, and both release bodies carry the lines
+    rel_yml = (ROOT / ".github/workflows/release.yml").read_text()
+    copied = {l.split()[-1].removeprefix("dist/") for l in rel_yml.splitlines() if l.lstrip().startswith("cp ")}
+    for name in RULES:
+        assert name in copied, f"{name}: release.yml makes no such copy (or the list names one it does not)"
+    assert "site_download_names.py --twin-notes dist" in rel_yml, "release.yml: the release notes lack the twin lines"
+    assert "site_download_names.py --twin-notes dist" in (ROOT / ".github/workflows/integrations.yml").read_text()
     page = ('<a href="https://github.com/o/r/releases/latest/download/SculptForge-macos.dmg">dmg</a>'
             '<a href="https://github.com/o/r/releases/latest/download/sculptforge_maya.zip">m</a>'
             '<a href="https://github.com/o/r/releases/latest/download/sculptforge_bridge.zip">b</a>'
@@ -92,10 +119,16 @@ def main():
     ap.add_argument("--app")
     ap.add_argument("--blender")
     ap.add_argument("--maya")
+    ap.add_argument("--twin-notes", metavar="DIR")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         self_test()
+        return 0
+    if a.twin_notes:
+        lines = twin_notes([f.name for f in Path(a.twin_notes).iterdir()])
+        if lines:
+            print("\n### Same files under a fixed name\n\n" + "\n".join(lines))
         return 0
     if not (a.root and a.app):
         ap.error("ROOT and --app are required")

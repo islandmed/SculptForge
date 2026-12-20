@@ -20,14 +20,20 @@ trap 'rm -rf "$S"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 quiet() { "$@" >"$S/out.log" 2>&1 || { cat "$S/out.log" >&2; fail "$*"; }; }
 
+# CI checks out with filter: blob:none, and the sandbox clone below (--shared) cannot fetch what is missing: the guide is built from
+# the last release's tag (build_site.py --docs-ref), whose pages a branch editing the guide changed. Read them here first, where the
+# promisor remote can fetch them (a branch that edits a guide page was red on "invalid object" for it).
+tag=$(git -C "$ROOT" describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' --exclude '*-*' HEAD 2>/dev/null) &&
+    git -C "$ROOT" archive "$tag" docs/guide >/dev/null 2>&1 || true
+
 # --- the sandbox -----------------------------------------------------------------------------------------------------
 git clone -q --shared --no-checkout "$ROOT" "$S/repo"
 cd "$S/repo"
-git sparse-checkout set --no-cone /.github/workflows/ /CMakeLists.txt /CHANGELOG.md /CITATION.cff /packaging/ /docs/ /tools/ /website/ \
-    /scripts/ /changes/ /install/ /tests/ui/whats_new.sfui
+git sparse-checkout set --no-cone /.github/workflows/ /.github/allowed-actions.txt /CMakeLists.txt /CHANGELOG.md /CITATION.cff /packaging/ /docs/ /tools/ /website/ \
+    /scripts/ /changes/ /install/ /fastlane/ /tests/ui/whats_new.sfui
 git checkout -q -B main "$(git -C "$ROOT" rev-parse HEAD)"
 # This checkout's uncommitted changes (the tree being tested), then one commit on main.
-paths=(.github/workflows CMakeLists.txt CHANGELOG.md packaging docs tools website scripts changes tests/ui/whats_new.sfui)
+paths=(.github/workflows .github/allowed-actions.txt CMakeLists.txt CHANGELOG.md packaging docs tools website scripts changes fastlane tests/ui/whats_new.sfui)
 (cd "$ROOT" && git diff --name-only HEAD -- "${paths[@]}" && git ls-files --others --exclude-standard -- "${paths[@]}") |
     while read -r f; do
         if [ -e "$ROOT/$f" ]; then mkdir -p "$(dirname "$f")" && cp "$ROOT/$f" "$f"; else rm -f "$f"; fi
@@ -46,6 +52,7 @@ member_request: true
 highlight: Second highlight of the beta
 highlight: Third highlight of the beta
 added: **Beta test feature**: something new to try.
+tour: none (a test fixture)
 testers:
   - Windows, 150% scaling: open the beta test feature and try it.
 ---
@@ -58,6 +65,9 @@ sed -i 's/{{[A-Z0-9_]*}}/measured/g' docs/guide/whats-new.md CHANGELOG.md
 # older main carry the trail) left step bump's regeneration uncommitted, and step check stopped on "uncommitted
 # changes": this test failed on T0 for those branches (11-09).
 python3 tools/guide/build_site.py >/dev/null
+# The made-up releases below have no website translations, which preflight's i18n_ok refuses (its own case:
+# tests/release_guide_check_test.sh). Without the translator it has nothing to ask.
+rm -f tools/brand/site_i18n.py
 git add -A . && git commit -q -m "sandbox"
 git init -q --bare "$S/origin.git"
 git remote set-url origin "$S/origin.git"
@@ -203,6 +213,8 @@ quiet scripts/release.sh 9.0.0 --rebuild --only bump
 grep -qx 'set(SCULPTFORGE_PRERELEASE "")' CMakeLists.txt || fail "stable bump didn't clear the prerelease"
 grep -q '^## \[9.0.0\] - ' CHANGELOG.md || fail "stable bump: no CHANGELOG [9.0.0]"
 grep -qx 'version: 9.0.0' CITATION.cff || fail "stable bump: CITATION.cff not at 9.0.0"
+[ -s fastlane/metadata/android/en-US/changelogs/9000000.txt ] && git ls-files --error-unmatch fastlane/metadata/android/en-US/changelogs/9000000.txt >/dev/null 2>&1 ||
+    fail "stable bump: the Play notes (changelogs/9000000.txt) are not written and committed with the other bumped files"
 grep -qF '<small>new in 9.0.0</small>' website/index.html || fail "stable bump: no home page card"
 quiet scripts/release.sh 9.0.0 --only check
 grep -q 'say 9.0.0 at' "$S/out.log" || fail "stable check after a beta: $(cat "$S/out.log")"
@@ -227,6 +239,7 @@ highlight: First highlight of 9.0.1
 highlight: Second highlight of 9.0.1
 highlight: Third highlight of 9.0.1
 fixed: **Promote test**: built once.
+tour: none (a test fixture)
 ---
 EOF
 python3 - <<'EOF'
@@ -235,6 +248,7 @@ t = open(p, encoding="utf-8").read()
 i = t.index("## Version 9.0.0")
 open(p, "w", encoding="utf-8").write(t[:i] + "## Version 9.0.1\n\n```features\ndate: unreleased\ntagline: Built once.\n```\n\n" + t[i:])
 EOF
+sed 's/Promote test/Lost test/; /^highlight:/d' changes/promote-test.md > changes/lost-test.md # (a note the batch loses by mistake, below)
 git add changes docs/guide/whats-new.md && git commit -q -m "9.0.1 notes" && git push -q origin main
 # The merger's batch checkout (detached, main merged in); a stand-in merge queue lands it on staging and main.
 cat > "$S/bin/mq" <<EOF
@@ -245,8 +259,17 @@ git push -q origin "\${@: -1}:refs/heads/staging" "\${@: -1}:refs/heads/main"
 EOF
 chmod +x "$S/bin/mq"
 git switch -q --detach
+notes_main=$(git rev-parse HEAD)
+git rm -q changes/lost-test.md && git commit -q -m "a batch that lost a note"
+lost=$(git rev-parse HEAD)
 MERGE_QUEUE=$S/bin/mq STAGE_WITH= quiet scripts/release.sh 9.0.1 --stage
 staged=$(git rev-parse HEAD)
+# T0's stale_tree on the bump: the note it folded in is named as removed on purpose (from the bump's own list), and only that one
+[ "$(git log -1 --format=%b | grep '^Removed on purpose:')" = "Removed on purpose: changes/promote-test.md" ] || fail "the bump commit names: $(git log -1 --format=%B)"
+python3 tools/ci/no_revert.py --stale "$lost" "$staged" >"$S/out.log" 2>&1 || fail "stale_tree refuses the bump's own deletions: $(cat "$S/out.log")"
+python3 tools/ci/no_revert.py --stale "$notes_main" "$staged" >"$S/out.log" 2>&1 && fail "stale_tree passed a note lost by mistake"
+grep -q 'changes/lost-test.md: deleted' "$S/out.log" || fail "the lost note isn't named: $(cat "$S/out.log")"
+grep -q 'changes/promote-test.md' "$S/out.log" && fail "the folded note is refused too: $(cat "$S/out.log")"
 [ "$(git -C "$S/origin.git" rev-parse staging)" = "$staged" ] || fail "--stage didn't put the bump on staging"
 grep -q "^staging $staged\$" "$S/mq.args" || fail "--stage ran the merge queue as: $(cat "$S/mq.args")"
 grep -q '^## \[9.0.1\]' CHANGELOG.md || fail "--stage: no CHANGELOG [9.0.1] in the staged commit"
@@ -279,6 +302,11 @@ holdfn 9.0.2 hold_main_lift
 [ -f "$HOLD" ] || fail "another version's promote lifted the 9.0.1 hold"
 holdfn 9.0.1 hold_main_lift
 [ ! -f "$HOLD" ] || fail "the 9.0.1 promote did not lift its hold"
+# a landing's CI-window hold (scripts/merge-queue.sh staging, retro 40) is taken over by a stage, not kept as a hand-set one
+printf 'who: merge-queue.sh staging abcd1234 (pid 1)\n' > "$HOLD"
+holdfn 9.0.3 hold_main_set
+grep -q '^who: release.sh --stage 9.0.3 ' "$HOLD" || fail "a stage did not take over a landing's hold-main: $(cat "$HOLD")"
+rm -f "$HOLD"
 git switch -q main && git merge -q --ff-only origin/main
 quiet scripts/release.sh 9.0.1 --only bump # promoting: main already carries it
 grep -q 'already carries 9.0.1' "$S/out.log" || fail "promote bump: $(cat "$S/out.log")"

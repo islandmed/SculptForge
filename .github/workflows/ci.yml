@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: '41 7 * * *' # the nightly full matrix on main's tip (the default branch: a schedule runs there only)
   workflow_dispatch:
     inputs:
       full:
@@ -15,18 +17,32 @@ on:
 permissions:
   contents: read
 
-# A newer push cancels a branch's run, but never main's: a commit's finished run on main is what the next commits reuse
-# (a release bump right after a merge reused nothing when the bump cancelled its parent's run, 0.10.10).
+# Two tiers (docs/testing-flow.md "Fast tier and full matrix", cto 12-19). A pull request push runs the FAST tier: Linux x86_64
+# and the trademark gate, nothing else (T0, t0.yml, is the per-push verdict: one job). The FULL matrix (Windows, macOS, ARM64,
+# the oldest Linux headers, VFX Reference Platform, Blender add-on) runs on a push to main (the rolling run), the nightly schedule,
+# a dispatch, a pull request labelled `full-ci`, and automatically on a pull request whose diff touches platform paths
+# (tools/ci/platform_paths.txt: CMakeLists.txt, cmake/, packaging/, third_party/, .github/, the window/GL/SDL files, any
+# _WIN32/__APPLE__/__ANDROID__ line). A tree some earlier run already passed in full is not run again (tools/ci/full_reuse.py).
+# Concurrency: a newer push cancels a branch's run, never main's (cto and merge-0106 12-19: every main run that started finishes its
+# full matrix, because the daily cut and scripts/release.sh wait_run read it; a commit's finished run is also what a release bump reuses).
+# The group still keeps only ONE waiting main run (GitHub replaces a waiting run by the newer one), so a burst of merges runs the first
+# and the newest sha, not every one. The nightly has a group of its own, so a push never cancels it.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Compiler cache (ccache). Every job compiles through ccache and starts from the newest cache of the same job; ccache
 # hashes the compiler and the preprocessed source with every flag, so a hit is the object file that compiler would
-# produce, and anything changed compiles fresh. Caches are saved only by push and workflow_dispatch runs (main, or a
-# maintainer's own branch): pull_request runs, forks included, only restore them (actions/cache/restore), so nothing a
-# pull request builds can end up in another run. GitHub scopes caches by branch as well: a branch reads its own and
-# main's, never another branch's. Release packages (packages.yml) restore main's caches and never save from a tag.
+# produce, and anything changed compiles fresh. Caches are saved only by push and workflow_dispatch runs:
+# pull_request runs, forks included, only restore them (actions/cache/restore), so nothing a pull request builds can
+# end up in another run. GitHub scopes caches by branch as well: a branch reads its own and main's, never another
+# branch's. Release packages (packages.yml) restore main's caches and never save from a tag.
+# The repository's 10 GB is shared and the least recently used entry goes first, so only main and staging (the refs
+# that run again and again) save: what a t0/ or feature branch saves no other branch can read, and it pushed main's
+# entries out within hours (12-14). Exception: the Windows compiler cache is saved by every dispatch, because a job
+# starting from main's older one took 53 of its 60 minutes. Linux x86_64 starts from T0's ccache-t0-linux (t0.yml saves it on
+# every push to main), so it has a warm cache on a branch without saving one there. It builds with Ninja as T0 does:
+# the compile lines must match, or ccache misses (from the same T0 cache: Ninja 99.9% hits, Unix Makefiles 60%).
 # Keys are ccache-ci-<job>.<commit>: the dot keeps one job's prefix from matching another's (one key may start with another's).
 # The suite runs as parallel ctest entries (sculptforge_tests is split into shards, CMakeLists.txt), every test as before.
 # Free runners in parallel: the slowest test sets are split over several standard runners (matrix shard K of N runs
@@ -52,12 +68,29 @@ jobs:
       contents: read
       actions: read # the staging run this commit may reuse
     outputs:
-      code: ${{ steps.diff.outputs.code }}
+      code: ${{ steps.reuse.outputs.reused != '' && 'false' || steps.diff.outputs.code }} # (a tree that passed in full already: nothing builds)
       full: ${{ steps.diff.outputs.full }}
+      wide: ${{ steps.diff.outputs.wide }}
+      reused: ${{ steps.reuse.outputs.reused }}
+      vfxpy: ${{ steps.diff.outputs.vfxpy }}
+      matrix: ${{ steps.t0.outputs.matrix || steps.diff.outputs.matrix }}
+      t0_run: ${{ steps.t0.outputs.t0_run }}
+    env:
+      # The build matrix, as JSON (it is filtered by tools/ci/t0_reuse.py below, so it is data here, not a `strategy` literal).
+      MATRIX: >-
+        [{"name":"Linux x86_64","key":"linux-x86_64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux x86_64","key":"linux-x86_64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":1,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"Linux ARM64","key":"linux-arm64","shard":2,"shards":2,"os":"${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}"},
+        {"name":"macOS","key":"macos","shard":1,"shards":1,"os":"${{ vars.SF_RUNNER_MAC || 'macos-15' }}"},
+        {"name":"Windows","key":"windows","shard":1,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":2,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":3,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"},
+        {"name":"Windows","key":"windows","shard":4,"shards":4,"os":"${{ vars.SF_RUNNER_WIN || 'windows-2022' }}"}]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'push'
-        with: { fetch-depth: 20 } # the pushed range, for the paperwork check below
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        with: { fetch-depth: 20 } # the pushed range, for the paperwork check below; a dispatch: the commit's tree, for the T0 reuse below
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
@@ -66,9 +99,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          FULL: ${{ github.ref == 'refs/heads/main' || inputs.full == true || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FULL: ${{ github.ref == 'refs/heads/main' || github.event_name == 'schedule' || inputs.full == true || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
         run: |
-          echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
           base=$BASE
           [ "$EVENT" = push ] && base=$BEFORE
           code=true
@@ -101,6 +133,37 @@ jobs:
               done <<< "$files"
             fi
           fi
+          # The VFX legs run the Python tests on 3.9 (rockylinux:9): a branch that changes Python under tests/, tools/ or scripts/ runs
+          # them too, not only main and staging (a 3.10+ call in a test passed branch CI, then failed the stage).
+          vfxpy=false
+          grep -qE '^(tests|tools|scripts)/.*\.py$' <<< "${files:-}" && vfxpy=true
+          echo "vfxpy=$vfxpy" | tee -a "$GITHUB_OUTPUT"
+          # The tier (see the top of this file). Only a pull request can still be the fast tier; everything else is the full matrix.
+          # A platform path (tools/ci/platform_paths.txt, read from the base, never from the change: a pull request can't narrow it
+          # for its own run) or a platform macro line in the diff makes a pull request full too. A change list the compare API
+          # couldn't give (300+ files, or an error) is the widest case: full.
+          if [ "$EVENT" = pull_request ] && [ "$FULL" != true ]; then
+            plat=$(gh api "repos/$REPO/contents/tools/ci/platform_paths.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' 2>/dev/null | grep -v -e '^#' -e '^[[:space:]]*$') || plat=""
+            [ -n "$plat" ] || plat='^(CMakeLists\.txt|cmake/|packaging/|third_party/|\.github/)' # (a base from before the list)
+            if [ -z "${files:-}" ]; then
+              echo "::notice::full matrix: the change list is unknown or has 300+ files"; FULL=true
+            elif grep -qE -f <(echo "$plat") <<< "$files"; then
+              echo "::notice::full matrix: the diff touches platform paths (tools/ci/platform_paths.txt)"; FULL=true
+            elif [ "$(gh api "repos/$REPO/compare/$base...$HEAD" --jq '[.files[] | select((.filename | test("\\.(c|cc|cpp|cxx|h|hh|hpp|m|mm)$")) and (.patch == null))] | length')" != 0 ]; then
+              echo "::notice::full matrix: a C/C++ file has no patch in the compare API (too large to read), so its macro lines are unknown"; FULL=true
+            elif gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[].patch // empty' | grep -qE '^[+-]([^+-]|$).*(_WIN32|__APPLE__|__ANDROID__)'; then
+              echo "::notice::full matrix: the diff adds or removes a _WIN32 / __APPLE__ / __ANDROID__ line"; FULL=true
+            fi
+          fi
+          echo "full=$FULL" | tee -a "$GITHUB_OUTPUT"
+          # wide: the whole build matrix and the oldest-Linux job (a dispatch, as before, always; a pull request only when full)
+          WIDE=$FULL; [ "$EVENT" = workflow_dispatch ] && WIDE=true
+          echo "wide=$WIDE" | tee -a "$GITHUB_OUTPUT"
+          if [ "$WIDE" = true ]; then
+            printf 'matrix={"include":%s}\n' "$(jq -c . <<< "$MATRIX")" | tee -a "$GITHUB_OUTPUT" # (the whole matrix; the step below may drop jobs)
+          else
+            printf 'matrix={"include":%s}\n' "$(jq -c 'map(select(.key == "linux-x86_64"))' <<< "$MATRIX")" | tee -a "$GITHUB_OUTPUT" # (the fast tier)
+          fi
           # T2 (docs/testing-flow.md): main only ever fast-forwards to a commit the merge queue tested on the branch
           # staging (scripts/merge-queue.sh staging). When this exact commit already passed a full run of this workflow
           # there (dispatched, full=true: its VFX Reference Platform jobs ran and passed), main's run reuses it.
@@ -128,7 +191,26 @@ jobs:
             fi
           fi
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
-
+      # The stage reuses T0 (tools/ci/t0_reuse.py): when this commit's TREE is the tree of a recent green FULL T0 run (t0.yml, artifact
+      # t0-result), its Linux x86_64 test shards ran there already, on the same build: those jobs are left out of the matrix and the
+      # notice says so ("reused T0 <run> for tree <hash>: shards ... skipped", printed by merge-queue.sh). Only a full dispatch
+      # (the merge queue's staging batch): never a push or a pull request. A tree one byte different runs everything. Everything T0
+      # does not cover (ARM64, macOS, Windows, VFX, Blender, sanitizers, oldest Linux, packaging) always runs.
+      - id: t0
+        if: github.event_name == 'workflow_dispatch' && inputs.full == true && steps.diff.outputs.code == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I tools/ci/t0_reuse.py
+      # The full matrix on a tree an earlier run passed in full (tools/ci/full_reuse.py): the rolling run on main and the nightly only,
+      # never a pull request or a dispatch. Same rule as T0's tree reuse: identical tree hash; the jobs of that run prove it was full.
+      - id: reuse
+        if: steps.diff.outputs.code == 'true' && steps.diff.outputs.full == 'true' && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD: ${{ github.sha }}
+        run: python3 -I tools/ci/full_reuse.py
 
   # Trademark gate (docs/legal/trademarks.md): every tracked file and path, on every push and pull request, docs-only
   # ones too. Seconds; no build.
@@ -154,17 +236,7 @@ jobs:
     timeout-minutes: 60 # (the slowest shard took ~27 until 12-01, 46.5 at 21bf1478: retros row; a hung test stops here, not after GitHub's 6 hours)
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: Linux x86_64, key: linux-x86_64, shard: 1, shards: 2, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}" }
-          - { name: Linux x86_64, key: linux-x86_64, shard: 2, shards: 2, os: "${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}" }
-          - { name: Linux ARM64, key: linux-arm64, shard: 1, shards: 2, os: "${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}" }
-          - { name: Linux ARM64, key: linux-arm64, shard: 2, shards: 2, os: "${{ vars.SF_RUNNER_LINUX_ARM || 'ubuntu-24.04-arm' }}" }
-          - { name: macOS, key: macos, shard: 1, shards: 1, os: "${{ vars.SF_RUNNER_MAC || 'macos-15' }}" }
-          - { name: Windows, key: windows, shard: 1, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 2, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 3, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
-          - { name: Windows, key: windows, shard: 4, shards: 4, os: "${{ vars.SF_RUNNER_WIN || 'windows-2022' }}" }
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -188,7 +260,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo ./packaging/linux/install-build-deps.sh
-          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache xvfb libgl1-mesa-dri mold # mold: faster links (docs/build-speed.md)
+          sudo ./packaging/linux/apt-retry.sh install -y --no-install-recommends ccache ninja-build xvfb libgl1-mesa-dri mold # mold: faster links (docs/build-speed.md)
       - name: ccache (macOS; the release binary, pinned by hash)
         if: runner.os == 'macOS'
         run: |
@@ -220,7 +292,10 @@ jobs:
         with:
           path: .ccache
           key: ccache-ci-${{ matrix.key }}.${{ github.sha }}
-          restore-keys: ccache-ci-${{ matrix.key }}.
+          # (this ref's caches are searched first, then main's; an empty line is ignored)
+          restore-keys: |
+            ${{ matrix.key == 'linux-x86_64' && 'ccache-t0-linux.' || '' }}
+            ccache-ci-${{ matrix.key }}.
       - name: NumPy and pytest for the Python API tests
         run: python -m pip install numpy pytest
       # The configured build folder (CMake's cache with every compiler and library check, the fetched dependency
@@ -236,11 +311,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
-          key: cmake-ci-${{ matrix.key }}${{ runner.os == 'Windows' && '-clangcl' || '' }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
+          key: cmake-ci-${{ matrix.key }}${{ runner.os == 'Windows' && '-clangcl' || '' }}${{ matrix.key == 'linux-x86_64' && '-ninja' || '' }}~${{ steps.image.outputs.id }}-py${{ steps.py.outputs.python-version }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'packaging/linux/install-build-deps.sh') }}
       - name: Configure
         if: runner.os != 'Windows'
         run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
+          cmake -S . -B build ${{ matrix.key == 'linux-x86_64' && '-G Ninja' || '' }} -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}/bin/python3"
       - name: Configure (Windows; clang-cl with the MSVC STL and linker, Ninja Multi-Config, as the release builds)
@@ -249,8 +324,8 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
           cmake -S . -B build -G "Ninja Multi-Config" -DCMAKE_C_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_CXX_COMPILER="C:/Program Files/LLVM/bin/clang-cl.exe" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DSCULPTFORGE_USE_SYSTEM_SDL=OFF -DSCULPTFORGE_BUILD_PYTHON=ON -DPython_EXECUTABLE="${{ env.pythonLocation }}\python.exe"
-      - name: Configure cache (save; a miss, not from pull requests; one shard saves)
-        if: steps.cmake-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
+      - name: Configure cache (save; a miss, main and staging only; one shard saves)
+        if: steps.cmake-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging') && matrix.shard == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build
@@ -269,8 +344,8 @@ jobs:
           ccache -z
           cmake --build build --config Release --parallel 4 || exit /b 1
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests; one shard saves)
-        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.shard == 1
+      - name: Compiler cache (save; main and staging, Windows on any dispatch; one shard saves)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging' || matrix.key == 'windows') && matrix.shard == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -375,8 +450,8 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --target sculptforge-cli --parallel 4
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Compiler cache (save; main and staging only)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -393,7 +468,7 @@ jobs:
   vfx-platform:
     name: VFX Reference Platform ${{ matrix.cy }} build (${{ matrix.image }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.code == 'true' && (needs.changes.outputs.full == 'true' || needs.changes.outputs.vfxpy == 'true')
     runs-on: ${{ vars.SF_RUNNER_LINUX || 'ubuntu-24.04' }}
     container:
       image: ${{ matrix.image }}
@@ -453,8 +528,8 @@ jobs:
           ccache -z
           cmake --build build --parallel 4
           ccache -s -v
-      - name: Compiler cache (save; not from pull requests)
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+      - name: Compiler cache (save; main and staging only)
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/staging')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -470,7 +545,7 @@ jobs:
           done
 
   # The oldest Linux headers the packages build against (the .deb/AppImage job runs on Ubuntu 22.04: wayland 1.20,
-  # older than 24.04's 1.22 and EL8/9's 1.21), on every code change, not just full runs: SDL 3.4.18 named a
+  # older than 24.04's 1.22 and EL8/9's 1.21), on every full-matrix run (main, the nightly, platform paths, `full-ci`): SDL 3.4.18 named a
   # wayland 1.24 enum and broke the 24.04 builds unseen (11-07). Builds only the fetched SDL, a few minutes. Also every
   # src/ and tests/ .cpp, syntax-checked without the precompiled headers (tools/ci/iwyu_lite.py): 22.04's ccache is older
   # than 4.8, so the packages build there without the PCH, and a missing standard #include (0.13.11: std::memcmp in
@@ -478,7 +553,7 @@ jobs:
   oldest-linux:
     name: Oldest Linux headers (Ubuntu 22.04, SDL, no PCH)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.wide == 'true' # (the full matrix; a pull request's fast tier skips it)
     runs-on: ${{ vars.SF_RUNNER_LINUX_OLD || 'ubuntu-22.04' }}
     env:
       SF_DEPS_CACHE: .deps
@@ -521,6 +596,8 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ needs.changes.result }} ${{ needs.marks.result }} ${{ needs.build.result }} ${{ needs.oldest-linux.result }} ${{ needs.blender-addon.result }} ${{ needs.vfx-platform.result }}
+          T0_RUN: ${{ needs.changes.outputs.t0_run }}
         run: |
           echo "changes, marks, build, oldest-linux, blender-addon, vfx-platform: $RESULTS"
+          [ -z "$T0_RUN" ] || echo "Linux x86_64's test shards: the full green T0 run $T0_RUN on this tree (tools/ci/t0_reuse.py), not run again here"
           for r in $RESULTS; do case $r in success|skipped) ;; *) exit 1 ;; esac; done

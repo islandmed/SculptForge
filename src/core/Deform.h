@@ -92,6 +92,23 @@ bool canDeformActivePart(Document& doc, const std::string& label, std::string& e
 size_t commitDeformedPositions(Document& doc, const std::vector<glm::vec3>& P, const std::string& label, bool masked,
                                std::string& error);
 
+// Smooth Face Group Borders (Tool > Reshape and Tool > Face Groups, tysoares on Discord): every face group border
+// becomes a clean curve in one go. The brush's rule (Smooth > face group borders only, groupBorderNeighbours): a vertex
+// with exactly two border neighbours moves toward their midpoint along its tangent plane; junctions where three groups
+// meet, inner vertices and open borders stay. Each step is then snapped back onto the surface as it was (closest point),
+// so the border slides along the surface and the mesh doesn't shrink. The mask holds partly, hidden faces stay.
+struct GroupBorderOptions {
+    float strength = 50.0f;   // percent, 0-100: how far each iteration moves toward the midpoint (100 = half way, stable)
+    int iterations = 10;      // 1-200
+    bool useMask = true;
+    uint8_t symmetryAxes = 0; // DeformAxis bits: border vertices on that mirror plane (through the origin) stay on it
+};
+// The positions `mesh` gets (the mesh is left alone); every vertex, in order. Deterministic for any thread count.
+std::vector<glm::vec3> smoothGroupBordersPositions(const Mesh& mesh, const GroupBorderOptions& options);
+// Runs it on the active Part of `doc` as one undo step ("Smooth Group Borders"). Returns how many vertices moved (0 with
+// `error` set when nothing could: no face groups, no borders, everything masked, a micro level, a stroke in progress).
+size_t smoothGroupBordersActivePart(Document& doc, const GroupBorderOptions& options, std::string& error);
+
 // Resizes the active Part to `size` (scene units per axis; <= 0 keeps that axis) about its bounds centre, weighted
 // by 1 - mask when `useMask`, as one undo step ("Size").
 size_t resizeActivePart(Document& doc, const glm::vec3& size, bool useMask, std::string& error);

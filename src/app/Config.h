@@ -12,6 +12,7 @@
 #include "app/Theme.h"
 #include "app/UiScale.h"
 #include "core/Json.h"
+#include "core/LightingPreset.h"
 #include "core/ModifierBrush.h"
 #include "core/Controller.h"
 #include "core/SpaceMouse.h"
@@ -26,6 +27,9 @@ namespace sf {
 
 class App;
 
+// Whether a new profile shows the View Figure (Draw > Camera > View Figure). One switch, in case the head is held back from a release.
+constexpr bool kViewFigureShownByDefault = true;
+
 struct UiPrefs {
     bool popupInfo = true;      // Ctrl+hover shows an item's description ("Ctrl+hover help")
     float helpOpacity = 0.97f;  // Ctrl-help box opacity ("Help box opacity")
@@ -33,6 +37,7 @@ struct UiPrefs {
     bool reduceMotion = false;  // hover highlights change colour only: no easing, no lifting tiles (Ui.h)
     bool oneSubpalette = true;  // opening a sub-palette closes the others (Shift+click opens more)
     bool autoCollapseLeft = true, autoCollapseRight = false; // trays collapse palettes that would overflow
+    int menuSize = 0;           // Menu size in percent (70-130; Compact 85, Normal 100, Large 120), 0 = the screen class's default (100)
     float uiScale = 0.0f;       // 0 = follow the display (Automatic); 0.7-3.0 otherwise, applied live (UiScale.h)
     DisplayScales uiScaleByDisplay; // the choice per monitor the window has been on (displayScaleKey): wins over uiScale there
     bool libraryAtStartup = true;
@@ -43,11 +48,14 @@ struct UiPrefs {
     bool appendAtOrigin = false; // Parts > Append puts the new Part's box centre on 0,0,0 (off: beside the visible model on +X, as always)
     bool exportActivePartOnly = false; // File > Active Part only: exports write the active Part, not every visible one (GH #184)
     bool appendLowPoly = false; // Parts > Append makes low-poly cages for Polygon mode (off: the dense sculpting meshes, as always)
+    bool polyAutoGroup = false; // Polygon mode: every op that makes faces gives them a face group of their own (Tool > Polygon > Auto Face group)
+    bool polyBoxFromEmpty = false; // Polygon mode: a drag from empty space draws a selection box (off: it turns the view, as in sculpting)
     bool showHiddenSelection = true; // Polygon mode draws the selection behind the surface too, dimmer (Tool > Polygon)
     int newerMenuRows = -1;    // the menu rows added after 0.13.0 (File > Render with..., Preferences > Scripts, > Render bridge): -1 = by layout (Classic off, SculptForge on), 0 off, 1 on
     // Preferences > Interface > Units (#148; core/Units.h ids): the unit sizes show in (brush ring, Part size, export
     // sizes, Measure), and the unit the numbers in OBJ and PLY files are read in (STL is millimetres by convention).
     std::string lengthUnit = "mm", fileUnit = "m";
+    bool showBrushMm = false; // Preferences > Interface > Show brush size in mm: the Size readouts add the brush radius on the model (off: "Size 60 px"; World Size shows it anyway)
     std::string language = "en"; // Preferences > Interface: the interface language, "en", "es", "zh-TW", "zh-CN", "ja", "it", "pt-BR", "fr" or "de" (app/I18n.h)
     int cameraNotch = 0;        // keep the UI out of a laptop's camera notch: 0 automatic, 1 always, 2 never
     // View > Orbit lock (rotation): 0 free, about the screen axes; 1 turntable (Y up); 2 about world X only; 3 about
@@ -64,6 +72,7 @@ struct UiPrefs {
     bool emulateNumpad = false; // Blender style: the 1-9 and 0 keys above the letters act as the numpad (laptops)
     // The order of the asset lists (core/ListSort.h ids "az", "recent", "pack"): brushes, alphas, materials, Library.
     std::string brushSort = "az", alphaSort = "az", materialSort = "az", librarySort = "az";
+    std::vector<std::string> importedAlphas; // image files loaded as an alpha (Load image...): listed in the Alpha picker until removed
     std::string brushSet; // the brush set last switched to (#143): its shelf comes back at the next start; "" = none
     bool rightClickQuickMenu = true; // a right click on the canvas (no drag) opens the QuickMenu (#22)
     ModifierBrushes modifierBrushes; // the Shift and Ctrl brushes (Shift+click / Ctrl+click a shelf brush)
@@ -91,6 +100,11 @@ struct UiPrefs {
     bool touchTapFullscreen = kTouchGesturesDefault;
     bool touchDragSize = kTouchGesturesDefault;
     bool touchDragIntensity = kTouchGesturesDefault;
+    // Fingers navigate, the pen sculpts (Touch.cpp): one finger on the 3D view orbits, two pan, pinch and twist, a
+    // two-finger tap undoes, and fingers beside the pen's hand are ignored. -1: on once a pen has been used here
+    // (not on Android, where a finger sculpts); 0 and 1 are the user's choice (saved only then).
+    int touchFingerNav = -1;
+    bool penEverSeen = false; // a pen has come near the window on this machine (saved only once true: -1 above then turns on)
     float twoKeyWindow = 0.4f; // seconds for the second key of a two-key shortcut (0.35 to 1, Preferences > Input)
     float keyNavSpeed = 1.0f; // the pan and zoom keys' speed, times 0.1 to 5 (Preferences > Input)
     // The mouse wheel zooms toward the surface point under the pointer (#134) instead of the view's centre. On for
@@ -100,6 +114,9 @@ struct UiPrefs {
     // target to its depth); over the background, about the target as before. Every input style. On for new installs;
     // a ui.json saved before it existed reads as off, so existing users keep the orbit they know.
     bool orbitAtPointer = true;
+    // View > Bench tabs: the strip of Benches under the menu bar (Benches.h). On for new installs; an install from
+    // before Benches keeps its window as it was until it turns them on (View > Bench tabs, F3, the What's New card).
+    bool benchTabs = true;
     // Mouse and trackpad rotation drags (every input style): the speed, times 0.1 to 2 (1 = as before; the pen has its
     // own View speed in Preferences > Tablet).
     float mouseOrbitSpeed = 1.0f;
@@ -119,10 +136,22 @@ struct UiPrefs {
     // Mask Pen (the Ctrl-held mask brush): Front faces only, ON unless the user saved otherwise (App::dabSettings).
     bool maskPenFrontFaces = true;
     bool viewFalloff = false;
+    // Surface distance (DabParams::surfaceDistance): Move and Elastic Grab measure the falloff along the surface from the grabbed point.
+    bool surfaceDistance = false;
     // Contact facing (DabParams::contactFacing): the surface under the cursor decides what moves; the angle, degrees.
     bool contactFacing = false;
     // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
     bool visibleOnly = false;
+    // Append > Insert on the model, what is masked: 0 nothing, 1 the inserted piece (so you sculpt around it without touching it),
+    // 2 the original (the piece arrives free to sculpt, split or give a face group). 0.15.7 saved the first as a checkbox, insertMasked.
+    int insertMask = 0;
+    // Append > Pivot on the inserted piece: after an Insert the Gizmo's pivot (and the rotation about it) sits at the new piece's centre.
+    bool insertPivot = false;
+    // Append > Insert on the model > Show a preview: a ghost of the piece follows the pointer over the model, sized and turned by the drag.
+    bool insertPreview = true;
+    // Tool > Masking > Visible surface only (Lasso, Rectangle and Circle Mask): the shape masks only what you can see, not the surface
+    // the model covers along the view. Off at first: a shape goes through the whole model. Prefs from before it follow the brush's own.
+    bool maskShapeVisibleOnly = false;
     float facingAngle = 180.0f;
     // Dynamic topology: how much Smooth remeshes, 0-1 (DyntopoSettings::smoothRemesh; 1 as before).
     float dyntopoSmoothRemesh = 1.0f;
@@ -131,19 +160,33 @@ struct UiPrefs {
                               // reaches the surface instead of turning the view (off: it turns the view, classic)
     bool showAxes = true;              // Draw > Camera > Axes: the X / Y / Z gizmo in the canvas corner (#31)
     int axisGizmoSize = 1;             // Draw > Camera > Gizmo size: 0 Small, 1 Medium, 2 Large (axisGizmoScale)
-    bool showViewFigure = false;       // Draw > Camera > View Figure: a small shaded head that turns with the view
+    // Draw > Camera > View Figure: a small shaded head that turns with the view. On for a new profile (kViewFigureShownByDefault);
+    // a saved choice (the key is always written) is kept.
+    bool showViewFigure = kViewFigureShownByDefault;
     int viewFigureKind = 0;            // ... which figure: 0 the head, 1 the skull, 2 the user's model (ViewFigureKind, core/ViewFigure.h)
     bool screencastKeys = false;       // Draw > Camera > Screencast keys: pressed keys and buttons in a corner of the canvas (ScreencastKeys.h)
     // Draw > Camera > Corner gizmo: what the disc in the corner shows while showAxes is on: -1 by layout (Classic the
     // X / Y / Z axes, SculptForge the orientation widget), 0 the axes, 1 the orientation widget (OrientationWidget.h).
     int cornerWidget = -1;
     int cornerPosition = 0; // Draw > Camera > Corner gizmo > Position: 0 top left (as always), 1 top right (a member's ask)
+    // Transform gizmo look (Draw > Camera > Transform gizmo, and the Gizmo panel's Look): the handles' size, the line weight, the
+    // opacity, and how much it fades while you drag (so the model shows through). All are multipliers; 1 / 1 / 1 / on 50% = as it was.
+    float gizmoSize = 1.0f;         // 0.7 .. 1.6: the handles' size on screen (1 = 105 px at UI scale 1)
+    float gizmoLineWeight = 1.0f;   // 0.5 .. 2.0: the lines' thickness
+    float gizmoOpacity = 1.0f;      // 0.3 .. 1.0
+    bool gizmoFadeWhileDragging = true;
+    float gizmoFadeTo = 0.5f;       // 0.2 .. 0.8: the opacity share left while a handle is dragged
+    bool gizmoArrowsOutside = false;  // Gizmo panel (All mode) > Arrows outside: the move arrows' heads stand outside the rings (a member's ask; off = as always)
     bool cursorFollowsSurface = true; // the brush ring lies on the surface under the pointer (#25)
+    bool showBrushNormalLine = true; // Preferences > Cursor > Show brush normal line: the short line out of the ring's centre, along the surface's direction
     bool hideRingWhileStroking = false; // Preferences > Cursor (#88): only the centre dot while a stroke runs
     // Preferences > Hints (U11): the notes SculptForge shows over the 3D view. Each has Don't show again, which
     // adds its id here; showHints off hides them all.
     bool showHints = true;
     std::set<std::string> hiddenHints;
+    // The first start's one question (PanelStartBar.cpp), also Preferences > Interface > Starting point: -1 not asked yet, 0 new to
+    // sculpting, 1 has sculpted before. It sets the hints and what is offered first; it never locks anything.
+    int startExperience = -1;
     // Preferences > Interface > Timeline position (#63): the Sculpt Timeline strip along the top of the viewport
     // (true, the default: clear of the brush shelf below it) or its bottom.
     bool timelineTop = true;
@@ -165,6 +208,9 @@ struct UiPrefs {
     // View > Display > Floor grid at Y=0 (Discord ask): the grid stays at world height zero instead of following the
     // lowest point of the visible Parts. Off by default (the grid follows the model, as before).
     bool floorGridFixed = false;
+    // View > Show symmetry line (a member's request): a thin line (a faint plane seen from the side) where each Symmetry mirror
+    // plane (X, Y, Z; Local: the Part's own) cuts the active Part, so you see where strokes mirror. Off by default; a preference.
+    bool showSymmetryLine = false;
     // UV Editor > Pack > Columns x Rows (#135): the UDIM grid the last pack filled, the default for new projects.
     int uvPackColumns = 1, uvPackRows = 1;
     // Preferences > Interface > Mask darkness (and Tool > Masking): how strongly masked areas show, 0-1
@@ -199,6 +245,7 @@ struct UiPrefs {
     float aoStrength = 0.8f, aoSoftness = 0.4f, shadowSoftness = 0.35f;
     float shadowStrength = 1.0f; // times the light's own share: 1 = the shipped darkness, 2 = black (RenderSettings::shadowStrength)
     bool viewOcclusionLitSphere = false;
+    std::vector<LightingPreset> lightingPresets; // Material > Viewport Shading > Lighting presets: the member's own
     bool multithreading = true; // brushes, normals and BVH updates on every core (off: one thread)
     // Sculpt strokes solved on their own thread with a GPU preview of the dabs still to come, the cursor and the
     // stroke's head predicted a frame ahead (app/AsyncStroke.cpp). Off: the dabs are placed in the frame loop.
@@ -218,6 +265,14 @@ struct UiPrefs {
     // Forge Deck prototype (PanelDeck.cpp), Preferences > Experimental: off by default. While off the File menu has
     // no entry for it and nothing about it runs; the Deck itself is off at every start even when this is on.
     bool forgeDeck = false;
+    // 2027 preview (Ui2027.cpp), Preferences > Experimental: off by default and Classic untouched while off. On: the Ember look
+    // (dark, or `preview2027Light`), the Tool Shelf and the Stroke Dock over the 3D view. `preview2027Layout` is the shell layout
+    // (0 Classic, 1 SculptForge) it found, put back when the preview goes off; -1 while off.
+    bool preview2027 = false;
+    bool preview2027Light = false;
+    int preview2027Layout = -1;
+    bool preview2027Solid = false; // solid panels instead of tinted glass
+    int preview2027Hidden = 0;     // 1 the Tool Shelf, 2 the Stroke Dock folded to their pills
     bool liveMove = false;
     bool backgroundPreview = false;
     bool fastUpload = false;
@@ -239,6 +294,13 @@ struct UiPrefs {
     std::string mayaFolder;        // "" = the bridge is off
     bool mayaAutoReceive = false;  // Get automatically (on once a folder is chosen): check its manifest every 250 ms
     bool mayaLive = false;         // Live (opt-in): send the changed Parts by themselves after each stroke
+    // File > 3ds Max: the same, kept in <prefs>/max.json (App::setMaxFolder); no Live.
+    std::string maxFolder;         // "" = the bridge is off
+    bool maxAutoReceive = false;   // Watch (on once a folder is chosen): check its manifest every 250 ms
+    // File > ArtCraft (PanelArtCraft.cpp), kept in <prefs>/artcraft.json (never ui.json): the folder ArtCraft saves its
+    // models in (listed only after the user picks it) and the folder Send to ArtCraft writes to. "" = not chosen.
+    std::string artcraftFolder;
+    std::string artcraftSendFolder;
 };
 
 Json toJson(const UiPrefs& prefs);

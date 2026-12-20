@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sf {
@@ -85,6 +86,13 @@ ShownVersion shownVersion(const std::string& version, const std::string& prerele
 // The check runs when the last one is a day old (or in the future: the clock was changed).
 inline bool updateCheckDue(int64_t lastCheck, int64_t now) {
     return lastCheck <= 0 || now < lastCheck || now - lastCheck >= kUpdateCheckInterval;
+}
+
+// Runs that never ask at start: a UI test or a take, and a throwaway profile (an agent's, script's or benchmark run:
+// main.cpp isolateSettings) that would ask the public feed. Its "once a day" never holds (every launch is a first
+// run), so automated runs would ask on every launch. A feed it names (SF_UPDATE_FEED, a studio's) is still read.
+inline bool updateCheckLocalOnly(bool testOrTake, bool throwawayProfile, std::string_view feed) {
+    return testOrTake || (throwawayProfile && feed == kUpdateFeedUrl);
 }
 
 // Whether the start-up check runs: the Preferences > Updates switch is on, SF_NO_UPDATE_CHECK is not set, it is not a

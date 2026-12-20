@@ -9,6 +9,7 @@ and `src/link/MayaLink`. No window, no GPU.
 ```sh
 sculptforge-cli -c 'open_obj path=rock.obj; export_lods path=out/rock.glb levels=4 ratio=0.5'
 sculptforge-cli -f job.txt --set NAME=rock     # a script file; $NAME is replaced
+sculptforge-cli -c 'open path=rock.obj; save_image path=rock.png'   # a picture, no window or GPU
 sculptforge-cli --list                         # every command with its parameters
 sculptforge-cli --schema                       # the same as LLM tool definitions (JSON)
 sculptforge-cli --help                         # every option, benchmark flags included
@@ -30,7 +31,7 @@ claude mcp add sculptforge -- sculptforge-cli --mcp     # Claude Code; Help > Co
 | File | Role |
 |---|---|
 | `McpServer` | The protocol: `initialize`, `tools/list`, `tools/call`; every registry command is one tool, with a JSON schema made from its typed parameters |
-| `McpTools` | Tools and MCP prompts beyond the registry: `viewport_image` (the headless server draws the visible Parts on the CPU), `view_closeup`, and the recipes (`prompts/list`) that walk an agent through a whole job |
+| `McpTools` | Tools and MCP prompts beyond the registry: `viewport_image` (the headless server draws the visible Parts on the CPU), `view_closeup`, and the recipes (`prompts/list`) that walk an agent through a whole job; also the CLI's `save_image` (`viewport_image` written to a PNG) and `turntable_video` (an MP4, GIF or PNG frames, 2x2 anti-aliased on the CPU) |
 | `McpBatch` | Transactions: `batch` (several commands as one undo step, all rolled back if one fails) and `checkpoint_save`, `checkpoint_restore`, `checkpoint_list` |
 | `McpScene` | What an agent reads without parsing text: `structuredContent` (triangles, vertices, bounds, Parts, undo depth, time) on every result, and read-only resources for the scene, Parts and undo history |
 | `McpAttach` | `--mcp --attach`: the same tool set, but driving the open app (live mode) through `src/link/AiLink` instead of a scene of its own |

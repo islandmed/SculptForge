@@ -1,0 +1,31 @@
+# The Welcome back card under a closed gate, taken off the screen without one of its buttons (every pop-up closed): the gate
+# is back at once with a way to the card (cto 12-13). Then: restore behind the closed gate, save, quit: offered again, never lost.
+# Billing builds only (CMakeLists.txt: SCULPTFORGE_STORE_BILLING; the desktop stand-in store).
+run new_sphere subdivisions=3
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+crashed
+expect_value recovery_card_open == 1
+close_popups
+wait 0.3
+expect_value recovery_card_open == 0
+expect_text SculptForge on this device is for members.
+expect_value autosave_file == 1
+app_tick
+app_finish
+expect_value autosave_file == 1
+expect_value clean_exit_file == 0
+touch_tap "Your last autosave##store.recover"
+wait 0.6
+expect_value recovery_card_open == 1
+expect_no_text SculptForge on this device is for members.
+touch_tap "Restore my work##recovery"
+wait 1.0
+expect_value dirty == 1
+expect_value triangles == 1280
+run save_project path=sf_ui_recover_saved.sfproj
+app_tick
+app_background
+app_finish
+expect_value autosave_file == 1
+expect_value clean_exit_file == 0

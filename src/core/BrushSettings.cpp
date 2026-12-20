@@ -37,6 +37,7 @@ void BrushToolSettings::clamp() {
     if (paintBlend >= kBrushBlendCount) paintBlend = 0;
     if (int(stroke) < 0 || stroke >= StrokeType::Count) stroke = StrokeType::Dots;
     alphaOptions.clamp();
+    autoMask.clamp();
 }
 
 Json BrushToolSettings::toJson() const {
@@ -52,6 +53,7 @@ Json BrushToolSettings::toJson() const {
     j.set("alpha", alphaName);
     if (!alphaPath.empty()) j.set("alpha_path", alphaPath);
     if (alphaInvert) j.set("alpha_invert", true);
+    if (!inheritedAlpha.empty()) j.set("alpha_inherited", inheritedAlpha); // (only when set: other entries stay as they were)
     const AlphaOptions& a = alphaOptions;
     j.set("alpha_follow_stroke", a.followStroke); // (always: the VDM brush's default is on)
     if (a.angle != 0.0f) j.set("alpha_angle", double(a.angle));
@@ -64,6 +66,7 @@ Json BrushToolSettings::toJson() const {
     }
     j.set("pen_pressure_size", penPressureId(pressureSize)); // (always written: a missing one is the brush's default)
     j.set("pen_pressure_strength", penPressureId(pressureStrength));
+    if (autoMask.any()) j.set("auto_mask", autoMask.toJson()); // (only when on: other brushes' entries stay as they were)
     if (!accumulate) j.set("accumulate", false); // (on is the default: files stay as they were)
     return j;
 }
@@ -84,6 +87,7 @@ void BrushToolSettings::applyJson(const Json& j) {
         alphaPath = j["alpha_path"].isString() ? j["alpha_path"].asString() : std::string();
         alphaInvert = j["alpha_invert"].asBool(false);
     }
+    if (j["alpha_inherited"].isString()) inheritedAlpha = j["alpha_inherited"].asString();
     AlphaOptions& a = alphaOptions;
     a.followStroke = j["alpha_follow_stroke"].asBool(a.followStroke);
     readFloat(j, "alpha_angle", a.angle);
@@ -94,6 +98,7 @@ void BrushToolSettings::applyJson(const Json& j) {
     a.tileY = int(j["alpha_tile_y"].asNumber(a.tileY));
     pressureSize = penPressureFromId(j["pen_pressure_size"].asString(), pressureSize);
     pressureStrength = penPressureFromId(j["pen_pressure_strength"].asString(), pressureStrength);
+    if (j.has("auto_mask")) autoMask.applyJson(j["auto_mask"]);
     accumulate = j["accumulate"].asBool(accumulate);
     clamp();
 }
@@ -123,6 +128,7 @@ BrushToolSettings BrushSettingsStore::switchBrush(const std::string& from, const
         const BrushToolSettings own = shipped(to); // ...except pen pressure, the brush's own (a grab brush's Size off)
         next.pressureSize = own.pressureSize;
         next.pressureStrength = own.pressureStrength;
+        next.autoMask = own.autoMask; // (none: the last brush's auto-masking is its own)
         next.accumulate = own.accumulate; // (a brush's own: one brush's Accumulate off is not another's)
         next.paintBlend = own.paintBlend; // (a blend mode belongs to the brush it was set on: Multiply never follows to the next)
         if (to == brushSettingsKey(brushName(BrushType::Vdm))) next.alphaOptions = own.alphaOptions; // (turns with the drag)

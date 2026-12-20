@@ -74,8 +74,8 @@ TEST(discord_state_is_one_of_three_words) {
 
 // The owner's condition: no retry sooner than 30 s after a failed or lost connection (tests cap it shorter).
 TEST(discord_retries_no_sooner_than_30_s) {
-    CHECK(kRetryMinMs >= 30000);
-    for (int f = 0; f < 10; ++f) CHECK(retryDelayMs(f, kDefaultBackoffMs) >= kRetryMinMs);
+    CHECK(kRetryMinMs >= 30000); // timing-ok: a constant, not a clock
+    for (int f = 0; f < 10; ++f) CHECK(retryDelayMs(f, kDefaultBackoffMs) >= kRetryMinMs); // timing-ok: a computed delay
     CHECK(retryDelayMs(0, kDefaultBackoffMs) == 30000);
     CHECK(retryDelayMs(1, kDefaultBackoffMs) == 60000);
     CHECK(retryDelayMs(7, kDefaultBackoffMs) == 60000);

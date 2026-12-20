@@ -7,6 +7,7 @@ run subdiv_divide
 expect_value sdiv_levels == 3
 remember triangles top
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 camera 0 0
 
 # Dynamic on a Part with levels: the offer, not a dead end. Cancel leaves everything as it was.
@@ -33,6 +34,7 @@ expect_value triangles != $top            # (Dynamic resized the triangles under
 zoom 2.5
 shot small_strokes_dynamic
 key f
+zoom 0.56 # (Frame fits tight now: back out to the old border so the background is there to drag)
 # Ctrl+Z: the strokes, then the levels come back.
 key ctrl+z
 key ctrl+z

@@ -11,6 +11,7 @@
 // bar and given once to the log sink.
 #pragma once
 
+#include "ai/OsVideoEncoder.h"
 #include "ai/Process.h"
 
 #include <cstdint>
@@ -29,6 +30,10 @@ struct VideoEncoderSpec {
     std::function<void(const std::string&)> log; // gets each failure's message once (null: stderr)
     double stallSeconds = 60.0;    // ffmpeg not taking frames for this long = stopped
     double finishSeconds = 180.0;  // ffmpeg not finishing after the last frame for this long = stopped
+    // An .mp4 may use the OS's own H.264 encoder (ai/OsVideoEncoder.h: Media Foundation, AVFoundation), with nothing to
+    // install; ffmpeg (with outputArgs) when there is none or it can't start. Off: always ffmpeg (filters in outputArgs).
+    bool osEncoder = false;
+    double bitsPerPixel = 0.04; // the OS encoder's bit rate (OsVideoSpec)
 };
 
 class VideoEncoder {
@@ -48,6 +53,8 @@ public:
     // Stops without a result (the user cancelled): ffmpeg is ended and the partial file removed. No message.
     void cancel();
     long frames() const { return frames_; }
+    // What encodes: "Media Foundation", "AVFoundation" or "ffmpeg" ("" before start).
+    const std::string& backend() const { return backend_; }
     bool running() const { return started_ && !done_; }
     const std::string& error() const { return error_; }
 
@@ -56,9 +63,11 @@ public:
 
 private:
     bool fail(const std::string& message);
+    bool finishOs(std::string& error);
     VideoEncoderSpec spec_;
     ChildProcess process_;
-    std::string temp_, log_, error_;
+    std::unique_ptr<OsVideoEncoder> os_; // the OS encoder, when it took the job (else ffmpeg in process_)
+    std::string temp_, log_, error_, backend_, osWriteError_;
     long frames_ = 0;
     bool started_ = false, done_ = false, writeFailed_ = false, reported_ = false;
 };

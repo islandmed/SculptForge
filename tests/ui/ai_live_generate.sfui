@@ -1,0 +1,48 @@
+# Live mode + Generate 3D with a paid service (owner 12-11 on 0.16.8: an AI tool's image_to_3d with fal.ai was refused
+# right after he allowed the step: the dialog's "Allow once" never allowed the service). The Allow this AI step? dialog
+# now shows the host and who pays, its Allow also allows the service (remembered, Preferences > AI shows it), and the
+# step runs. A stub stands in for fal.ai (nothing billed, http_requests stays 0); FAL_KEY is a fake.
+env FAL_KEY test-key-not-real
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+generator_stub sphere
+click "Preferences##palette.preferences"
+click "AI##preferences.ai"
+click "Let AI tools control this window##prefs.ai_live"
+click "Preferences##palette.preferences"
+ai_client connect
+ai_client send {"hello":"sculptforge-live","v":1,"client":"Claude Code"}
+wait_value ai_link_state == 2 5
+click "Approve##ailink"
+ai_client expect paired":true
+wait_value ai_link_state == 3 5
+
+# image_to_3d on fal.ai: the one dialog says where it goes and who pays.
+ai_client send {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"image_to_3d","arguments":{"path":"teddy-sketch.png","service":"fal","remesh":"false"}}}
+wait_value ai_link_state == 4 5
+expect_text "Allow this AI step?"
+expect_text queue.fal.run (fal.ai)
+expect_text $0.25-0.35 a generation (list price), billed to your fal.ai key
+expect_text Allow also lets Generate 3D and later AI steps send to fal.ai
+expect "Allow and generate##ailink"
+shot ai-live-generate-confirm
+click "Allow and generate##ailink"
+ai_client expect "Generated a 3D model" 30
+expect_value http_requests == 0
+
+# Remembered: Preferences > AI lists fal.ai as Allowed (with Revoke), and the next call's dialog no longer explains it.
+click "Preferences##palette.preferences"         # (AI is still the open section from above)
+expect_text fal.ai
+expect "Revoke"
+shot ai-live-generate-prefs
+click "Revoke"                                   # the way back: fal.ai asks again
+expect_status fal.ai will ask again
+click "Preferences##palette.preferences"
+
+# Denied: nothing runs, the tool is told.
+ai_client send {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"image_to_3d","arguments":{"path":"teddy-sketch.png","service":"fal","remesh":"false"}}}
+wait_value ai_link_state == 4 5
+click "Deny##ailinkconfirm"
+ai_client expect "declined image_to_3d"
+expect_value http_requests == 0
+generator_stub off

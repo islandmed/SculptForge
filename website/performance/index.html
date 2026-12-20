@@ -3,6 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- i18n-head:start -->
+  <link rel="alternate" hreflang="en" href="https://sculptforge.app/performance/">
+  <link rel="alternate" hreflang="de" href="https://sculptforge.app/de/performance/">
+  <link rel="alternate" hreflang="es" href="https://sculptforge.app/es/performance/">
+  <link rel="alternate" hreflang="fr" href="https://sculptforge.app/fr/performance/">
+  <link rel="alternate" hreflang="it" href="https://sculptforge.app/it/performance/">
+  <link rel="alternate" hreflang="pt-BR" href="https://sculptforge.app/pt-BR/performance/">
+  <link rel="alternate" hreflang="ja" href="https://sculptforge.app/ja/performance/">
+  <link rel="alternate" hreflang="ko" href="https://sculptforge.app/ko/performance/">
+  <link rel="alternate" hreflang="ru" href="https://sculptforge.app/ru/performance/">
+  <link rel="alternate" hreflang="zh-Hans" href="https://sculptforge.app/zh-Hans/performance/">
+  <link rel="alternate" hreflang="zh-Hant" href="https://sculptforge.app/zh-Hant/performance/">
+  <link rel="alternate" hreflang="x-default" href="https://sculptforge.app/performance/">
+  <link rel="stylesheet" href="../i18n.css?v=3">
+  <script>
+  (function(){var d=document,h=d.documentElement,L="de es fr it pt-BR ja ko ru zh-Hans zh-Hant".split(" ");
+  window.sft=function(s,v){var k,t=(window.SF_T&&window.SF_T[s])||s;for(k in v)t=t.split("{"+k+"}").join(v[k]);return t};
+  d.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[data-sf-lang]"),m=d.querySelector(".lang-menu[open]");
+  if(a)try{localStorage.setItem("sf-lang",a.getAttribute("data-sf-lang"))}catch(x){}if(m&&!m.contains(e.target))m.open=false;
+  var b=e.target.closest&&e.target.closest(".lang-menu")&&d.querySelector(".nav.menu-open .nav-toggle");if(b)b.click()},true);
+  d.addEventListener("keydown",function(e){var m=e.key==="Escape"&&d.querySelector(".lang-menu[open]");if(m){m.open=false;m.querySelector("summary").focus()}});
+  try{var r=sessionStorage.getItem("sf-ref");if(r!==null){sessionStorage.removeItem("sf-ref");window.goatcounter={referrer:r}}
+  if(h.dataset.root)return;
+  var pick=localStorage.getItem("sf-lang"),n=navigator.languages||[navigator.language],i,c,p;
+  for(i=0;!pick&&i<n.length;i++){c=String(n[i]).toLowerCase();p=c.split("-")[0];
+  if(p==="zh")pick=c.indexOf("hans")<0&&/hant|-tw|-hk|-mo/.test(c)?"zh-Hant":"zh-Hans";else if(p==="pt")pick="pt-BR";else if(p==="en"||L.indexOf(p)>=0)pick=p}
+  if(L.indexOf(pick)<0)return;
+  sessionStorage.setItem("sf-ref",d.referrer);location.replace("../"+pick+"/performance/"+location.search+location.hash)}catch(x){}})();
+  </script>
+  <!-- i18n-head:end -->
   <title>SculptForge Performance</title>
   <meta name="description" content="What SculptForge is building to make dense sculpts fast on modest computers: what each piece does, how it works, and whether it has shipped.">
   <meta property="og:title" content="SculptForge performance: what we're building">
@@ -76,6 +106,9 @@
 </head>
 <body>
 <main>
+  <div class="lang-top">
+        <!-- i18n-switch:start --><details class="lang-menu" translate="no"><summary title="Language" aria-label="Language: English"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9S14.6 18.500 12 21c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/></svg><span class="lang-name">English</span><span class="lang-code">EN</span></summary><ul><li><a href="index.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a></li><li><a href="../de/performance/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a></li><li><a href="../es/performance/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a></li><li><a href="../fr/performance/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a></li><li><a href="../it/performance/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a></li><li><a href="../pt-BR/performance/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a></li><li><a href="../ja/performance/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a></li><li><a href="../ko/performance/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a></li><li><a href="../ru/performance/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a></li><li><a href="../zh-Hans/performance/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a></li><li><a href="../zh-Hant/performance/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></li></ul></details>
+        <!-- i18n-switch:end --></div>
   <p class="small"><a href="../index.html">SculptForge</a> / <a href="../guide/performance.html">Performance guide</a> / <a href="../benchmarks/">Benchmarks</a> / <a href="../fast/">How fast?</a></p>
   <h1>Performance: what we're building</h1>
   <p class="lede muted">Speed on dense sculpts is our top priority, and it has to hold on modest computers first, not
@@ -234,6 +267,8 @@
       <a href="../fast/">How fast?</a> &middot; <a href="../benchmarks/">Benchmarks</a> &middot; <a href="https://github.com/islandmed/SculptForge">Source code</a> &middot;
       <a href="https://discord.gg/gWrYkEmQhH">Discord</a></p>
     <p>SculptForge is free and open source (GPL-3.0-or-later). Made by Med and contributors.</p>
+    <!-- i18n-footer:start --><nav class="lang-row" aria-label="Language" translate="no"><a href="index.html" data-sf-lang="en" hreflang="en" lang="en" aria-current="true">English</a><a href="../de/performance/index.html" data-sf-lang="de" hreflang="de" lang="de">Deutsch</a><a href="../es/performance/index.html" data-sf-lang="es" hreflang="es" lang="es">Español</a><a href="../fr/performance/index.html" data-sf-lang="fr" hreflang="fr" lang="fr">Français</a><a href="../it/performance/index.html" data-sf-lang="it" hreflang="it" lang="it">Italiano</a><a href="../pt-BR/performance/index.html" data-sf-lang="pt-BR" hreflang="pt-BR" lang="pt-BR">Português (Brasil)</a><a href="../ja/performance/index.html" data-sf-lang="ja" hreflang="ja" lang="ja">日本語</a><a href="../ko/performance/index.html" data-sf-lang="ko" hreflang="ko" lang="ko">한국어</a><a href="../ru/performance/index.html" data-sf-lang="ru" hreflang="ru" lang="ru">Русский</a><a href="../zh-Hans/performance/index.html" data-sf-lang="zh-Hans" hreflang="zh-Hans" lang="zh-Hans">简体中文</a><a href="../zh-Hant/performance/index.html" data-sf-lang="zh-Hant" hreflang="zh-Hant" lang="zh-Hant">繁體中文</a></nav>
+      <!-- i18n-footer:end -->
   </footer>
 </main>
 </body>

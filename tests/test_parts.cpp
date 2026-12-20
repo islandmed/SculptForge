@@ -102,6 +102,46 @@ TEST(part_document_basics) {
     CHECK(doc.partCount() == 1 && doc.activePartInfo().name == "Plane");
 }
 
+// The eye's Alt+click is Solo on that Part (the active one stays), and a drag down the eye column sets a run at once.
+TEST(part_eye_solo_by_index_and_run_set) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}, {"visible", false}}).ok); // D hidden before
+    // Alt+click C's eye: only C; A stays the active Part. Again: what was shown before comes back (D stays hidden).
+    CHECK(reg.execute(doc, "part_solo", {{"index", 2.0}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok); // another eye while soloed: the memory stays
+    CHECK(!doc.parts[0].visible && doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_solo", {{"index", 9.0}}).ok);
+
+    // A drag over rows 0..2 hides them in one command; one undo brings them back.
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("0,1,2")}, {"visible", false}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("3,2")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && doc.parts[3].visible);
+    // Undo takes the whole run back at once, redo does it again.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.parts[2].visible && doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("1,7")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[1].visible); // a bad index changes nothing
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("")}, {"visible", true}}).ok);
+}
+
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
 TEST(part_solo_restores_hidden_parts) {
     Document doc;
@@ -347,6 +387,41 @@ TEST(part_folders) {
     CHECK(reg.execute(doc, "new_sphere").ok && doc.partFolders.empty());
 }
 
+TEST(part_reorder_drag) {
+    // Drag-reorder: a Part lands above or below another and joins its folder; one undo step, redo puts it back.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("A")}}).ok);
+    for (const char* name : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}}).ok);
+        CHECK(reg.execute(doc, "part_rename", {{"to", std::string(name)}}).ok);
+    }
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name;
+        return s;
+    };
+    CHECK(order() == "ABCD" && doc.activePartInfo().name == "D");
+    CHECK(reg.execute(doc, "part_reorder", {{"index", 2.0}, {"target", 0.0}}).ok); // C above A
+    CHECK(order() == "CABD" && doc.activePartInfo().name == "D");
+    CHECK(reg.execute(doc, "part_reorder", {{"index", 0.0}, {"target", 3.0}, {"below", true}}).ok); // C below D
+    CHECK(order() == "ABDC");
+    CHECK(!reg.execute(doc, "part_reorder", {{"index", 3.0}, {"target", 2.0}, {"below", true}}).ok); // already there
+    CHECK(!reg.execute(doc, "part_reorder", {{"index", 0.0}, {"target", 9.0}}).ok);
+    CHECK(reg.execute(doc, "undo").ok && order() == "CABD");
+    CHECK(reg.execute(doc, "redo").ok && order() == "ABDC");
+    CHECK(doc.activePartInfo().name == "D");
+    // Into a folder: dropped beside a member it joins; undo takes it out again.
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("F")}}).ok); // D
+    CHECK(reg.execute(doc, "part_reorder", {{"name", std::string("A")}, {"target", 2.0}, {"below", true}}).ok);
+    CHECK(order() == "BDAC" && doc.parts[2].folder == doc.partFolders[0].id && doc.parts[3].folder == 0);
+    CHECK(reg.execute(doc, "part_reorder", {{"name", std::string("D")}, {"target", 3.0}}).ok); // beside C: out of F
+    CHECK(doc.parts[doc.findPart("D")].folder == 0);
+    CHECK(reg.execute(doc, "undo").ok && doc.parts[doc.findPart("D")].folder == doc.partFolders[0].id);
+    CHECK(reg.execute(doc, "undo").ok && order() == "ABDC" && doc.parts[doc.findPart("A")].folder == 0);
+}
+
 TEST(part_split_by_selection) {
     // Split Hidden / Masked / Unmasked (foirgairwolf on Discord): the triangles leave for a new Part below, one undo
     // step.
@@ -583,4 +658,146 @@ TEST(part_enclosing_finds_the_head_around_a_point) {
     doc.addPart(makePlane(8, 20.0f), "Floor");                         // an open sheet wraps nothing
     doc.syncBvh();
     CHECK(partEnclosing(doc, glm::vec3(0.0f, 0.0f, 6.0f), 1) == -1);
+}
+
+// Duplicate Part for several Parts at once and for a whole folder (member requests: blocking out characters and
+// assemblies): the copies sit right below their sources, keep everything the one-Part copy keeps and survive a save and
+// load.
+TEST(part_duplicate_several_and_folder) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("Head")}}).ok);
+    for (const char* name : {"EyeL", "EyeR", "Hat"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}, {"name", std::string(name)}}).ok);
+    }
+    CHECK(doc.partCount() == 4);
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("Eyes")}, {"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_set_folder", {{"folder", std::string("Eyes")}, {"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_shading", {{"index", 1.0}, {"mode", std::string("flat")}}).ok);
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name + ",";
+        return s;
+    };
+    CHECK(order() == "Head,EyeL,EyeR,Hat,");
+
+    // Several selected Parts at once: each copy right below its source, the last copy active.
+    CHECK(reg.execute(doc, "part_duplicate", {{"indices", std::string("0,3")}}).ok);
+    CHECK(order() == "Head,Head.01,EyeL,EyeR,Hat,Hat.01,");
+    CHECK(doc.activePartInfo().name == "Hat.01");
+    CHECK(!reg.execute(doc, "part_duplicate", {{"indices", std::string("0,9")}}).ok && doc.partCount() == 6);
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("Head.01")}}).ok);
+    CHECK(reg.execute(doc, "part_delete", {{"name", std::string("Hat.01")}}).ok);
+    CHECK(order() == "Head,EyeL,EyeR,Hat,");
+
+    // A folder: its Parts in a new folder named after it, kept in order, below the original's; the original is untouched.
+    const uint32_t eyes = doc.partFolders[0].id;
+    CHECK(reg.execute(doc, "part_duplicate", {{"folder", std::string("Eyes")}}).ok);
+    CHECK(doc.partFolders.size() == 2 && doc.partFolders[1].name == "Eyes 2");
+    CHECK(order() == "Head,EyeL,EyeR,EyeL.01,EyeR.01,Hat,");
+    const uint32_t eyes2 = doc.partFolders[1].id;
+    CHECK(doc.parts[1].folder == eyes && doc.parts[2].folder == eyes);
+    CHECK(doc.parts[3].folder == eyes2 && doc.parts[4].folder == eyes2 && doc.parts[5].folder == 0);
+    CHECK(doc.parts[3].shading == Shading::Flat); // what the one-Part copy keeps
+    CHECK(doc.parts[3].data != doc.parts[1].data); // independent meshes, not links
+    CHECK(!reg.execute(doc, "part_duplicate", {{"folder", std::string("Nothing")}}).ok);
+
+    // Save and load keep the copies and their folder.
+    const std::string path = (std::filesystem::temp_directory_path() / "sf_part_duplicate_folder.sfproj").string();
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    CHECK(back.partCount() == 6 && back.partFolders.size() == 2);
+    CHECK(back.parts[3].name == "EyeL.01" && back.parts[3].folder == back.partFolders[1].id);
+    std::filesystem::remove(path);
+}
+
+// Duplicate Part, several Parts and a folder are each ONE undo step (redo too): undo leaves the scene exactly as it was
+// (Part count, ids, names, order, folders, the active Part); redo brings every copy back.
+TEST(part_duplicate_is_one_undo_step) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("Head")}}).ok);
+    for (const char* name : {"EyeL", "EyeR", "Hat"})
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}, {"name", std::string(name)}}).ok);
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("Eyes")}, {"index", 1.0}}).ok);
+    CHECK(reg.execute(doc, "part_set_folder", {{"folder", std::string("Eyes")}, {"index", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_select", {{"index", 0.0}}).ok);
+    // (Part id:name:folder in list order, the folders, the active Part's id: what "exactly as before" means)
+    auto scene = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += std::to_string(p.id) + ":" + p.name + ":" + std::to_string(p.folder) + ",";
+        s += "|";
+        for (const PartFolder& f : doc.partFolders) s += std::to_string(f.id) + ":" + f.name + ",";
+        return s + "|" + std::to_string(doc.activePartInfo().id);
+    };
+    const std::string start = scene();
+
+    struct Case {
+        const char* what;
+        Args args;
+        size_t parts;
+    };
+    const Case cases[] = {{"one Part", {{"index", 3.0}}, 5},
+                          {"three Parts", {{"indices", std::string("0,2,3")}}, 7},
+                          {"a folder", {{"folder", std::string("Eyes")}}, 6}};
+    for (const Case& c : cases) {
+        CHECK(reg.execute(doc, "part_duplicate", c.args).ok);
+        CHECK(doc.parts.size() == c.parts);
+        const std::string made = scene();
+        CHECK(made != start);
+        CHECK(reg.execute(doc, "undo").ok); // one Ctrl+Z
+        CHECK(scene() == start);
+        CHECK(reg.execute(doc, "redo").ok);
+        CHECK(scene() == made);
+        CHECK(reg.execute(doc, "undo").ok);
+        CHECK(scene() == start);
+    }
+
+    // The steps stack: duplicate twice, undo twice (redo brings back the newest undone one).
+    CHECK(reg.execute(doc, "part_duplicate", {{"index", 0.0}}).ok);
+    const std::string one = scene();
+    CHECK(reg.execute(doc, "part_duplicate", {{"folder", std::string("Eyes")}}).ok);
+    const std::string two = scene();
+    CHECK(reg.execute(doc, "undo").ok && scene() == one);
+    CHECK(reg.execute(doc, "undo").ok && scene() == start);
+    CHECK(reg.execute(doc, "redo").ok && scene() == one);
+}
+
+// wacom (#members, beta.1): two mirrored cubes split off a sphere, Merge Down, then a Linked Duplicate of the merged Part:
+// the scene must hold exactly the triangles it had (no extra piece), whatever the Part order and symmetry.
+TEST(part_merge_down_then_linked_duplicate_adds_nothing) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    const AABB sphereBox = doc.partBounds(0);
+    CHECK(reg.execute(doc, "insert_primitive", {{"type", std::string("cube")}, {"x", double(sphereBox.max.x)}, {"y", 0.0}, {"z", 0.0},
+                                                {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.4}, {"symmetry", std::string("x")},
+                                                {"mask_original", true}}).ok);
+    CHECK(reg.execute(doc, "part_split_unmasked").ok);
+    CHECK(doc.partCount() == 2);
+    CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok); // (the new Part: both cubes)
+    CHECK(reg.execute(doc, "part_split_parts").ok);
+    const int n = doc.partCount();
+    CHECK(n == 3);
+    size_t total = 0;
+    for (int i = 0; i < n; ++i) total += doc.partMesh(i).triangleCount();
+    // Merge the two cubes (the pieces are the last two Parts).
+    CHECK(reg.execute(doc, "part_select", {{"index", double(n - 2)}}).ok);
+    CHECK(reg.execute(doc, "part_merge_down").ok);
+    CHECK(doc.partCount() == n - 1);
+    size_t after = 0;
+    for (int i = 0; i < doc.partCount(); ++i) after += doc.partMesh(i).triangleCount();
+    CHECK(after == total);
+    const AABB mergedBox = doc.partBounds(doc.activePart);
+    CHECK(reg.execute(doc, "part_duplicate_linked", {{"offset", std::string("5,0,0")}}).ok);
+    CHECK(doc.partCount() == n);
+    CHECK(doc.linkCount(doc.activePart) == 2);
+    const AABB linkBox = doc.partBounds(doc.activePart);
+    CHECK(std::abs((linkBox.max.x - linkBox.min.x) - (mergedBox.max.x - mergedBox.min.x)) < 1e-4f);
+    CHECK(std::abs((linkBox.min.x - mergedBox.min.x) - 5.0f) < 1e-4f);
+    CHECK(doc.partMesh(doc.activePart).triangleCount() == doc.partMesh(doc.activePart - 1).triangleCount());
 }

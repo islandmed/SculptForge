@@ -16,19 +16,58 @@ namespace sf {
 // The scale "Automatic" follows: the display's content scale over its pixel density. Pixel density (Retina, a scaled
 // Wayland output) is already covered by the framebuffer scale, so only the rest scales the UI. Windows (per-monitor
 // DPI v2) reports 1.5 / 1 at 150 %, macOS 2 / 2 on Retina.
-inline float automaticUiScale(float displayScale, float pixelDensity) {
+//
+// Android (fingers, not a mouse): `displayScale` is the density (dp = px / density), and the desktop layout is made half
+// again as large so its rows and buttons are about 30 dp tall (the density alone makes them 20 dp). On a big tablet that
+// overflowed (Lenovo 12.1in, 2560x1600, density ~1.6: 1067x667 logical px, a Discord report 12-03), so touchUiScale
+// also looks at the window's size in pixels (0 = unknown: the plain 1.5).
+inline float touchUiScale(float density, float pixelW, float pixelH) {
+    const float d = density > 0.0f && std::isfinite(density) ? density : 1.0f;
+    const float base = d * 1.5f;
+    const float shortPx = std::min(pixelW, pixelH);
+    if (!(shortPx > 0.0f) || shortPx / d < 720.0f) return base; // a phone or a small tablet: as before
+    // A big tablet: the logical short side stays near 800 (the desktop's 1600x900 shape: a landscape 12in panel is then
+    // 1280 wide and keeps both trays), but never below 1.2 x the density (rows about 26 dp, 30 dp at the Lenovo's).
+    return std::clamp(shortPx / 800.0f, d * 1.2f, base);
+}
+
+inline float automaticUiScale(float displayScale, float pixelDensity, float windowPixelW = 0.0f, float windowPixelH = 0.0f) {
     float s = displayScale / (pixelDensity > 0.0f ? pixelDensity : 1.0f);
-#ifdef __ANDROID__
-    // Fingers, not a mouse: the desktop layout half again as large, so its rows and buttons are about 30 dp tall
-    // (Android's display scale alone makes them 20 dp). The tablet layout (M2) sizes its own touch targets.
-    s *= 1.5f;
+#if defined(__ANDROID__) || defined(SF_IOS)
+    s = touchUiScale(s, windowPixelW, windowPixelH);
+#else
+    (void)windowPixelW;
+    (void)windowPixelH;
 #endif
     return s > 0.0f && std::isfinite(s) ? s : 1.0f;
+}
+
+// Automatic on a desktop also follows the display's class (ebarranco's 720 / 1080 / 2K / 4K, 12-11): `logicalShortSide` is the
+// display's short side in pixels over the scale above (a 4K panel at the system's 100 % is 2160; at 150 %, 1440). A 720p/768p
+// screen gets the compact arrangement, 1080p the standard one, larger classes a larger one. Touch layouts keep touchUiScale.
+inline float displayClassFactor(float logicalShortSide) {
+    if (!(logicalShortSide > 0.0f) || !std::isfinite(logicalShortSide)) return 1.0f; // (unknown: as before)
+    return logicalShortSide <= 800.0f ? 0.85f : logicalShortSide <= 1200.0f ? 1.0f : logicalShortSide <= 1600.0f ? 1.1f
+           : logicalShortSide <= 2400.0f ? 1.5f : 2.0f;
 }
 
 // The scales Preferences offers: 70 % (a 4K or 5K monitor at its native resolution, the system scaling the UI too large;
 // Fenix 11-22) to 300 %. Below 70 % the 10.5 px captions fall under 8 px and stop reading.
 constexpr float kMinUiScale = 0.7f, kMaxUiScale = 3.0f;
+// Menu size (Preferences > Interface): a 70-130 % multiplier on the scale above, a phone's at most 110 % (it is already at
+// 300 % and the model would be left a sliver). The result may pass kMaxUiScale by this much.
+constexpr int kMenuSizeMin = 70, kMenuSizeMax = 130, kMenuSizePhoneMax = 110, kMenuSizeCompact = 85, kMenuSizeNormal = 100, kMenuSizeLarge = 120;
+constexpr float kMaxMenuScale = kMaxUiScale * 1.3f;
+// What ui.json's "menuSize" gives: a number in 70-130 is kept (100 is the default, 0); a missing, NaN, negative or huge one is 0 (the default).
+inline int sanitizeMenuSize(double v) {
+    if (!std::isfinite(v) || v < kMenuSizeMin || v > kMenuSizeMax) return 0;
+    const int pct = int(std::lround(v));
+    return pct == kMenuSizeNormal ? 0 : pct;
+}
+// The scale the UI is built at for a base scale and a Menu size in percent (100 = the base itself).
+inline float menuSizedScale(float base, int pct) {
+    return pct == kMenuSizeNormal ? base : std::clamp(base * float(pct) / 100.0f, kMinUiScale, kMaxMenuScale);
+}
 
 // The scale the UI is built at: the user's choice (0 = Automatic), kept to 70-300 %.
 inline float resolveUiScale(float preference, float automatic) {

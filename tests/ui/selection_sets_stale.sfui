@@ -1,0 +1,21 @@
+# Tool > Selection Sets: a set is sized for one mesh. Decimate clears the sets it no longer fits (status line says so),
+# Undo brings the mesh and its sets back, and Redo clears them again.
+run new_sphere subdivisions=5
+key f
+click "Selection Sets##tool.selection_sets"
+type "##setname" Head
+click "Store##selsets"
+expect_status Stored selection set 'Head'
+expect_value selection_sets == 1
+
+run decimate triangles=300
+expect_status 1 selection set cleared: the mesh changed (undo restores it)
+expect_value selection_sets == 0
+expect_text No sets yet
+shot selection_sets_stale_cleared
+
+key ctrl+z
+expect_value selection_sets == 1
+expect "Head##set0"
+key ctrl+shift+z
+expect_value selection_sets == 0

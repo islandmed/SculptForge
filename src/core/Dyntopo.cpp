@@ -242,8 +242,8 @@ void DynamicTopology::killVertex(uint32_t v) {
         const uint32_t w = mirrorOf(k, v);
         if (w == kNone) continue;
         const size_t back = k < mirrorInverse_.size() ? mirrorInverse_[k] : k;
-        if (mirrorOf(back, w) == v) mirrorMaps_[back].stamp[w] = 0;
-        mirrorMaps_[k].stamp[v] = 0;
+        if (mirrorOf(back, w) == v) forgetMirror(back, w);
+        forgetMirror(k, v); // (known to have none: a mirror worked out on first use would find it again)
     }
 }
 
@@ -1054,6 +1054,41 @@ bool DynamicTopology::featureEdge(uint32_t a, uint32_t b) const {
 // The number of feature edges at v (the other ends of the first two in `other`), or 3 for a corner: a vertex
 // in a symmetry plane is a corner unless exactly two of its edges lie in that plane.
 int DynamicTopology::featureEdges(uint32_t v, uint32_t* other) const {
+    // (One walk of v's fan with a table on the stack, its neighbours in ring() order: featureEdge per neighbour walked the fan again
+    // for each, a share of every collapse candidate's cost, #204. A fan past 32 triangles takes the long way.)
+    const IndexRing fan = mesh_->vertexTriangles(v);
+    if (fan.size() <= 32) {
+        struct Nb { uint32_t u, count, t0, t1; };
+        Nb nb[96];
+        int m = 0;
+        for (uint32_t t : fan) {
+            const glm::uvec3& tri = mesh_->triangles[t];
+            for (int c = 0; c < 3; ++c) {
+                if (tri[c] == v) continue;
+                int i = 0;
+                while (i < m && nb[i].u != tri[c]) ++i;
+                if (i == m) nb[m++] = {tri[c], 0, 0, 0};
+                if (nb[i].count == 0) nb[i].t0 = t;
+                else if (nb[i].count == 1) nb[i].t1 = t;
+                ++nb[i].count;
+            }
+        }
+        std::sort(nb, nb + m, [](const Nb& x, const Nb& y) { return x.u < y.u; });
+        bool vOnPlane[8] = {};
+        const size_t planes = std::min<size_t>(mirrorMaps_.size(), 8);
+        for (size_t k = 0; k < planes; ++k) vOnPlane[k] = mirrorOf(k, v) == v;
+        int n = 0;
+        for (int i = 0; i < m; ++i) {
+            bool feature = nb[i].count != 2 || mesh_->facegroupAt(nb[i].t0) != mesh_->facegroupAt(nb[i].t1);
+            for (size_t k = 0; k < mirrorMaps_.size() && !feature; ++k)
+                feature = (k < planes ? vOnPlane[k] : mirrorOf(k, v) == v) && mirrorOf(k, nb[i].u) == nb[i].u;
+            if (!feature) continue;
+            if (n < 2) other[n] = nb[i].u;
+            ++n;
+        }
+        if (n == 0 && planeVertex(v)) return 3;
+        return std::min(n, 3);
+    }
     ring(v, scratch_);
     int n = 0;
     for (uint32_t u : scratch_)
@@ -1066,11 +1101,51 @@ int DynamicTopology::featureEdges(uint32_t v, uint32_t* other) const {
 }
 
 bool DynamicTopology::boundaryVertex(uint32_t v) const {
+    bool boundary = false;
+    if (fanValence(v, &boundary) >= 0) return boundary;
     ring(v, scratch2_);
     uint32_t tris[4];
     for (uint32_t u : scratch2_)
         if (edgeTriangles(v, u, tris) == 1) return true;
     return false;
+}
+
+// v's number of neighbours (what ring() lists) and whether one of them shares a single triangle with it (boundaryVertex), in one walk
+// of its fan with a table on the stack (flipGain asks for four vertices per candidate edge: sorting rings there was most of a dab's
+// flip pass, #204). -1 for a fan of more than 32 triangles (the caller uses ring()).
+int DynamicTopology::fanValence(uint32_t v, bool* boundary) const {
+    const IndexRing tris = mesh_->vertexTriangles(v);
+    if (tris.size() > 32) return -1;
+    uint32_t other[96], count[96];
+    int n = 0;
+    for (uint32_t t : tris) {
+        const glm::uvec3& tri = mesh_->triangles[t];
+        for (int c = 0; c < 3; ++c) {
+            if (tri[c] == v) continue;
+            int i = 0;
+            while (i < n && other[i] != tri[c]) ++i;
+            if (i == n) other[n] = tri[c], count[n++] = 0;
+            ++count[i];
+        }
+    }
+    if (boundary) {
+        *boundary = false;
+        for (int i = 0; i < n && !*boundary; ++i) *boundary = count[i] == 1;
+    }
+    return n;
+}
+
+bool DynamicTopology::facesWithin(uint32_t v, const glm::vec3& normal, float cosine) const {
+    const Mesh& m = *mesh_;
+    const auto& p = m.positions;
+    for (uint32_t t : m.vertexTriangles(v)) {
+        const glm::uvec3& tri = m.triangles[t];
+        const glm::vec3 a = p[tri.y] - p[tri.x], b = p[tri.z] - p[tri.x], c = glm::cross(a, b);
+        const float l = glm::length(c);
+        const float longest2 = std::max({glm::dot(a, a), glm::dot(b, b), glm::dot(b - a, b - a)});
+        if (l > 0.01f * longest2 && glm::dot(c, normal) < cosine * l) return false; // (a sliver's normal is noise)
+    }
+    return true;
 }
 
 glm::vec3 DynamicTopology::faceNormalAt(uint32_t v) const {
@@ -1144,7 +1219,8 @@ bool DynamicTopology::guardOff(const char* name) {
 
 uint32_t DynamicTopology::mirrorOf(size_t k, uint32_t v) const {
     const MirrorMap& map = mirrorMaps_[k];
-    return v < map.to.size() && map.stamp[v] == mirrorStamp_ ? map.to[v] : kNone;
+    if (v < map.to.size() && map.stamp[v] == mirrorStamp_) return map.to[v];
+    return k < lazyMirror_.size() && lazyMirror_[k] ? resolveMirror(k, v) : kNone;
 }
 
 void DynamicTopology::setMirror(size_t k, uint32_t v, uint32_t w) {
@@ -1169,66 +1245,85 @@ void DynamicTopology::setMirror(size_t k, uint32_t v, uint32_t w) {
 // Pairs each vertex with the vertex at its mirror image (within eps_), for every mirror; only pairs that
 // find each other both ways count. The match is loose because overlapping mirrored dabs near the plane don't
 // move both sides exactly alike, but vertices are rarely closer than half an edge.
+uint64_t DynamicTopology::gridKey(const glm::ivec3& q) {
+    return (uint64_t(uint32_t(q.x) & 0x1FFFFF) << 42) | (uint64_t(uint32_t(q.y) & 0x1FFFFF) << 21) | uint64_t(uint32_t(q.z) & 0x1FFFFF);
+}
+
+size_t DynamicTopology::gridSlot(uint64_t key) const {
+    const size_t mask = gridKeys_.size() - 1;
+    size_t h = size_t((key * 0x9E3779B97F4A7C15ull) >> 20) & mask;
+    while (gridKeys_[h] != ~uint64_t(0) && gridKeys_[h] != key) h = (h + 1) & mask;
+    return h;
+}
+
+// The listed vertex nearest p, within eps_ (kNone: none; ties to the lower index).
+uint32_t DynamicTopology::nearestListed(const glm::vec3& p) const {
+    uint32_t best = kNone;
+    float bestD = eps_ * eps_;
+    const glm::vec3 f = p / gridCell_;
+    const glm::ivec3 q = glm::ivec3(glm::floor(f));
+    const glm::ivec3 step(f.x - float(q.x) < 0.5f ? -1 : 1, f.y - float(q.y) < 0.5f ? -1 : 1, f.z - float(q.z) < 0.5f ? -1 : 1);
+    for (int c = 0; c < 8; ++c) {
+        const uint64_t key = gridKey(q + glm::ivec3(c & 1 ? step.x : 0, c & 2 ? step.y : 0, c & 4 ? step.z : 0));
+        const size_t h = gridSlot(key);
+        if (gridKeys_[h] != key) continue;
+        for (uint32_t i = gridHead_[h]; i != kNone; i = gridNext_[i]) {
+            const glm::vec3 d = gridPos_[i] - p;
+            const float dd = glm::dot(d, d);
+            if (dd > bestD) continue;
+            const uint32_t w = regionVerts_[i];
+            if (dd < bestD || (best != kNone && w < best)) {
+                bestD = dd;
+                best = w;
+            }
+        }
+    }
+    return best;
+}
+
 void DynamicTopology::matchMirrors(const std::vector<uint32_t>& verts) {
     const Mesh& m = *mesh_;
     // A grid of cells twice the tolerance (an open-addressing table of the occupied cells): a point's nearest
     // vertex within the tolerance is in one of the 2 x 2 x 2 cells around it.
-    const float cell = std::max(eps_ * 2.0f, 1e-12f);
-    auto cellOf = [cell](const glm::vec3& p) { return glm::ivec3(glm::floor(p / cell)); };
-    auto keyOf = [](const glm::ivec3& q) {
-        return (uint64_t(uint32_t(q.x) & 0x1FFFFF) << 42) | (uint64_t(uint32_t(q.y) & 0x1FFFFF) << 21) | uint64_t(uint32_t(q.z) & 0x1FFFFF);
-    };
+    gridCell_ = std::max(eps_ * 2.0f, 1e-12f);
     // Each occupied cell's first vertex in the table, the rest chained through gridNext_.
     size_t slots = 16;
     while (slots < verts.size() * 2) slots *= 2;
     gridKeys_.assign(slots, ~uint64_t(0));
     gridHead_.resize(slots);
     gridNext_.resize(verts.size());
-    auto slotOf = [&](uint64_t key) {
-        size_t h = size_t((key * 0x9E3779B97F4A7C15ull) >> 20) & (slots - 1);
-        while (gridKeys_[h] != ~uint64_t(0) && gridKeys_[h] != key) h = (h + 1) & (slots - 1);
-        return h;
-    };
+    gridPos_.resize(verts.size()); // (the positions in list order: the searches read them, not the whole mesh's, scattered)
+    for (uint32_t i = 0; i < verts.size(); ++i) gridPos_[i] = m.positions[verts[i]];
     for (uint32_t i = 0; i < verts.size(); ++i) {
-        const uint64_t key = keyOf(cellOf(m.positions[verts[i]]));
-        const size_t h = slotOf(key);
+        const uint64_t key = gridKey(glm::ivec3(glm::floor(gridPos_[i] / gridCell_)));
+        const size_t h = gridSlot(key);
         gridNext_[i] = gridKeys_[h] == key ? gridHead_[h] : kNone;
         gridKeys_[h] = key;
         gridHead_[h] = i;
     }
-    auto nearest = [&](const glm::vec3& p) {
-        uint32_t best = kNone;
-        float bestD = eps_ * eps_;
-        const glm::vec3 f = p / cell;
-        const glm::ivec3 q = glm::ivec3(glm::floor(f));
-        const glm::ivec3 step(f.x - float(q.x) < 0.5f ? -1 : 1, f.y - float(q.y) < 0.5f ? -1 : 1, f.z - float(q.z) < 0.5f ? -1 : 1);
-        for (int c = 0; c < 8; ++c) {
-            const glm::ivec3 at = q + glm::ivec3(c & 1 ? step.x : 0, c & 2 ? step.y : 0, c & 4 ? step.z : 0);
-            const uint64_t key = keyOf(at);
-            const size_t h = slotOf(key);
-            if (gridKeys_[h] != key) continue;
-            for (uint32_t i = gridHead_[h]; i != kNone; i = gridNext_[i]) {
-                const uint32_t w = verts[i];
-                const glm::vec3 d = m.positions[w] - p;
-                const float dd = glm::dot(d, d);
-                if (dd < bestD || (dd == bestD && best != kNone && w < best)) {
-                    bestD = dd;
-                    best = w;
-                }
-            }
-        }
-        return best;
-    };
+    if (matchSlot_.size() < m.vertexCount()) matchSlot_.resize(m.vertexCount() + m.vertexCount() / 4, kNone);
+    for (uint32_t i = 0; i < verts.size(); ++i) matchSlot_[verts[i]] = i;
+    listed_ = verts.size();
+    lazyMirror_.assign(mirrorSigns_.size(), 0);
     // Each vertex's partner is worked out in parallel (the grid is only read), then taken in order, so the pairs are
     // those the one-by-one search finds.
     std::vector<uint32_t> partner(verts.size());
     for (size_t k = 0; k < mirrorSigns_.size(); ++k) {
         const SymCopy& s = mirrorSigns_[k];
+        // A mirror is its own inverse, so a pair is two vertices that find each other: worked out when an edge first asks for one
+        // (mirrorOf -> resolveMirror), from the positions listed here. A refine pass lists a margin well past what it edits, and
+        // pairing it all cost a Tendril refine pass a fifth of its time (#204).
+        if (k < mirrorInverse_.size() && mirrorInverse_[k] == k && s.offset == glm::vec3(0.0f)) {
+            lazyMirror_[k] = 1;
+            continue;
+        }
+        poolFor(verts.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) partner[i] = nearestListed(s.point(gridPos_[i]));
+        });
         poolFor(verts.size(), [&](size_t b, size_t e) {
             for (size_t i = b; i < e; ++i) {
-                const uint32_t v = verts[i];
-                const uint32_t w = nearest(s.point(m.positions[v]));
-                partner[i] = w != kNone && nearest(s.inversePoint(m.positions[w])) == v ? w : kNone;
+                const uint32_t w = partner[i];
+                partner[i] = w != kNone && nearestListed(s.inversePoint(gridPos_[matchSlot_[w]])) == verts[i] ? w : kNone;
             }
         });
         for (size_t i = 0; i < verts.size(); ++i) {
@@ -1237,6 +1332,35 @@ void DynamicTopology::matchMirrors(const std::vector<uint32_t>& verts) {
             setMirror(k, v, partner[i]);
         }
     }
+}
+
+// Mirror k's image of listed vertex v, worked out on first use (matchMirrors), and kept: v and its partner each name the other
+// when both find each other (the pairs the search of every listed vertex finds).
+uint32_t DynamicTopology::resolveMirror(size_t k, uint32_t v) const {
+    if (v >= seen_.size() || seen_[v] != mirrorStamp_ || listed_ == 0) return kNone; // (not listed this remesh)
+    const uint32_t i = matchSlot_[v];
+    const SymCopy& s = mirrorSigns_[k];
+    uint32_t w = nearestListed(s.point(gridPos_[i]));
+    if (w != kNone) {
+        const uint32_t j = matchSlot_[w];
+        if (nearestListed(s.point(gridPos_[j])) != v) w = kNone;
+    }
+    auto& self = const_cast<DynamicTopology&>(*this); // (a cache: the answer matchMirrors would have stored)
+    if (w == kNone) self.forgetMirror(k, v);
+    else self.setMirror(k, v, w);
+    return w;
+}
+
+// Mirror k's image of v is none (known, not to be worked out).
+void DynamicTopology::forgetMirror(size_t k, uint32_t v) {
+    MirrorMap& map = mirrorMaps_[k];
+    if (map.to.size() <= v) {
+        const size_t need = size_t(v) + 1;
+        map.to.resize(need + need / 4, kNone);
+        map.stamp.resize(need + need / 4, 0);
+    }
+    map.to[v] = kNone;
+    map.stamp[v] = mirrorStamp_;
 }
 
 // The edge a-b and its distinct mirror images (each once, either direction).
@@ -1290,9 +1414,17 @@ uint32_t DynamicTopology::split(uint32_t a, uint32_t b) {
     // of the edge, for creases.
     const glm::vec3 pa = m.positions[a], pb = m.positions[b];
     glm::vec3 bend(0.0f);
-    if (m.normals.size() == m.vertexCount()) {
+    // No curve at or beside a sharp edge (a thin wall's rim, a box corner): the normal there is halfway between the faces, and
+    // a midpoint bent along it leaves the flat faces; on a thin wall the slivers that grew from it crossed and knotted (#244).
+    const bool keep = keepSharp && !guardOff("crease") && m.normals.size() == m.vertexCount();
+    const bool sharp = keep && !(facesWithin(a, m.normals[a], kSharpCos) && facesWithin(b, m.normals[b], kSharpCos));
+    if (!sharp && m.normals.size() == m.vertexCount()) {
         const glm::vec3 na = m.normals[a], nb = m.normals[b], e = pb - pa;
-        bend = (na * glm::dot(e, na) - nb * glm::dot(e, nb)) * -0.125f;
+        // Only the curve both ends agree on (on an arc they lean apart by the same angle): the smaller lean, none where only
+        // one end leans (a long edge from a flat face to fine triangles whose normals say nothing about its length).
+        float ha = -glm::dot(e, na), hb = glm::dot(e, nb);
+        if (keep) ha = hb = ha * hb > 0.0f ? (std::abs(ha) < std::abs(hb) ? ha : hb) : 0.0f;
+        bend = (na * ha + nb * hb) * 0.125f;
         const float len = glm::length(bend), limit = 0.25f * glm::length(e);
         if (!std::isfinite(len)) bend = glm::vec3(0.0f);
         else if (len > limit) bend *= limit / len;
@@ -1348,6 +1480,20 @@ uint32_t DynamicTopology::split(uint32_t a, uint32_t b) {
     const uint32_t v = newVertex();
     interpolateVertex(v, a, b, 0.5f, mid);
     if (!m.base.empty()) m.base[v] += mid - (pa + pb) * 0.5f; // (sculpt layers: positions stay base + offsets)
+    // Beside a sharp edge the midpoint takes the normal of the faces it lies on, not the ends' average: a split next to it in
+    // the same dab would else curve a flat face toward the tilted one.
+    if (sharp) {
+        glm::vec3 faces(0.0f); // (by area: a sliver's noisy normal counts for next to nothing)
+        float area = 0.0f;
+        for (int i = 0; i < n; ++i) {
+            const glm::uvec3& tri = m.triangles[tris[i]];
+            const glm::vec3 c = glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+            faces += c;
+            area += glm::length(c);
+        }
+        const float l = glm::length(faces);
+        if (l > 0.1f * area && l > 0.0f) m.normals[v] = faces / l; // (faces back to back have no normal between them)
+    }
     for (int i = 0; i < n; ++i) {
         const uint32_t t = tris[i];
         glm::uvec3 tri = m.triangles[t];
@@ -1387,7 +1533,8 @@ void DynamicTopology::pushEdgesAround(uint32_t v, bool longer) {
     for (uint32_t u : scratch2_) {
         if (deadV_[u] || !candidate(v, u)) continue;
         const float l = len2(v, u);
-        if (longer ? l > splitLen2_ : l < collapseLen2_) {
+        // (Refine only, the collapses' neighbours: squashed past refineCollapse, as the region's own; nothing else is coarsened.)
+        if (longer ? l > splitLen2_ : l < (refineOnly && refineCollapse > 0.0f ? refineCollapse * refineCollapse : collapseLen2_)) {
             heap_.push_back({longer ? l : -l, std::min(u, v), std::max(u, v)});
             std::push_heap(heap_.begin(), heap_.end(), [](const Edge& x, const Edge& y) {
                 return x.len2 != y.len2 ? x.len2 < y.len2 : x.a != y.a ? x.a > y.a : x.b > y.b;
@@ -1460,9 +1607,9 @@ void DynamicTopology::splitPass() {
         for (int c = 0; c < 3; ++c) {
             const uint32_t a = tri[c], b = tri[(c + 1) % 3];
             // Each edge once: from the triangle where it runs upwards (a boundary edge from its only one).
-            if (a > b && edgeTriangles(a, b, tris) != 1) continue;
-            const float l = len2(a, b);
-            if (l > splitLen2_ && inside(a, b)) heap_.push_back({l, std::min(a, b), std::max(a, b)});
+            const float l = len2(a, b); // (the length first: most edges are not long, and edgeTriangles walks a fan)
+            if (l <= splitLen2_ || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
+            if (inside(a, b)) heap_.push_back({l, std::min(a, b), std::max(a, b)});
         }
     }
     // Under the mirror images: only edges whose image on the brush's side is missing (the others are split
@@ -1471,9 +1618,9 @@ void DynamicTopology::splitPass() {
         const glm::uvec3 tri = mesh_->triangles[t];
         for (int c = 0; c < 3; ++c) {
             const uint32_t a = tri[c], b = tri[(c + 1) % 3];
-            if (a > b && edgeTriangles(a, b, tris) != 1) continue;
             const float l = len2(a, b);
-            if (l > splitLen2_ && !inside(a, b) && candidate(a, b)) heap_.push_back({l, std::min(a, b), std::max(a, b)});
+            if (l <= splitLen2_ || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
+            if (!inside(a, b) && candidate(a, b)) heap_.push_back({l, std::min(a, b), std::max(a, b)});
         }
     }
     auto less = [](const Edge& x, const Edge& y) {
@@ -1572,31 +1719,30 @@ bool DynamicTopology::collapseKeepsTopology(uint32_t keep, uint32_t drop) const 
     return true;
 }
 
+// Tendril's refine (refineCollapse): a collapse or relax move leaves each triangle within 60 degrees of its fan's summed normal.
+constexpr float kFanFacing = 0.5f;
+
 bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3& p) const {
-    if (!collapseKeepsTopology(keep, drop)) return false;
+    // (The tests are independent: the cheapest that fails most comes first. A pass tries far more collapses than it makes, and
+    // most are turned down for a triangle they would leave poor, known before either end's ring is listed: #204.)
     const Mesh& m = *mesh_;
     uint32_t tris[4];
     const int n = edgeTriangles(keep, drop, tris);
-    const std::vector<uint32_t>& rk = ringA_; // (the rings collapseKeepsTopology just listed)
-    const std::vector<uint32_t>& rd = ringB_;
-    // No long edge, no triangle turned over or made degenerate or much worse.
+    if (n < 1 || n > 2) return false;
     const auto& pos = m.positions;
-    // (Only what the collapse makes worse counts: merging two vertices at one point moves nothing.)
-    for (uint32_t end : {keep, drop})
-        for (uint32_t u : end == keep ? rk : rd)
-            if (u != keep && u != drop) {
-                const glm::vec3 d = pos[u] - p;
-                const float l = glm::dot(d, d);
-                if (l >= splitLen2_ && l > len2(u, end) * 1.0001f) return false;
-            }
-    // No fan: the merged vertex's triangles (both ends' less the shared ones) stay within kMaxValence, unless an end was past it
-    // already and this does not make it worse (a hub the collapses grew, each one walking the whole fan: seconds a dab, #244).
-    if (!guardOff("valence")) {
-        const size_t tk = m.vertexTriangles(keep).size(), td = m.vertexTriangles(drop).size();
-        const size_t merged = tk + td - size_t(2 * n);
-        if (merged > kMaxValence && merged > std::max(tk, td)) return false;
-    }
+    // No triangle turned over or made degenerate or much worse.
     const float minArea = 1e-4f * target_ * target_;
+    // (Tendril's refine, refineCollapse: also none turned away from the fan as a whole. A pull bends the surface hard where it
+    // squeezes it, and a triangle turned by less than the test below allows can still fold over its neighbour there: #204.)
+    glm::vec3 fan(0.0f);
+    if (refineOnly && refineCollapse > 0.0f)
+        for (uint32_t v : {keep, drop})
+            for (uint32_t t : m.vertexTriangles(v)) {
+                if (v == drop && (t == tris[0] || (n == 2 && t == tris[1]))) continue; // (counted once, from keep)
+                const glm::uvec3& tri = m.triangles[t];
+                fan += glm::cross(pos[tri.y] - pos[tri.x], pos[tri.z] - pos[tri.x]);
+            }
+    const float fanLen = glm::length(fan);
     for (uint32_t v : {keep, drop})
         for (uint32_t t : m.vertexTriangles(v)) {
             if (t == tris[0] || (n == 2 && t == tris[1])) continue;
@@ -1612,9 +1758,28 @@ bool DynamicTopology::canCollapse(uint32_t keep, uint32_t drop, const glm::vec3&
             if (lNew < minArea && lNew < lOld * 0.999f) return false;
             // (A triangle already squashed flat has no direction to keep: it is being repaired, not turned over.)
             if (lOld >= minArea && glm::dot(nOld, nNew) <= 0.3f * lOld * lNew) return false;
+            if (fanLen > 0.0f && glm::dot(fan, nNew) <= kFanFacing * fanLen * lNew) return false;
             const float qNew = quality(q[0], q[1], q[2]);
             if (qNew < 0.1f && qNew < quality(o[0], o[1], o[2])) return false;
         }
+    // No fan: the merged vertex's triangles (both ends' less the shared ones) stay within kMaxCollapseValence, unless an end was past it
+    // already and this does not make it worse (a hub the collapses grew, each one walking the whole fan: seconds a dab, #244).
+    if (!guardOff("valence")) {
+        const size_t tk = m.vertexTriangles(keep).size(), td = m.vertexTriangles(drop).size();
+        const size_t merged = tk + td - size_t(2 * n);
+        if (merged > kMaxCollapseValence && merged > std::max(tk, td)) return false;
+    }
+    if (!collapseKeepsTopology(keep, drop)) return false;
+    const std::vector<uint32_t>& rk = ringA_; // (the rings collapseKeepsTopology just listed)
+    const std::vector<uint32_t>& rd = ringB_;
+    // No long edge. (Only what the collapse makes worse counts: merging two vertices at one point moves nothing.)
+    for (uint32_t end : {keep, drop})
+        for (uint32_t u : end == keep ? rk : rd)
+            if (u != keep && u != drop) {
+                const glm::vec3 d = pos[u] - p;
+                const float l = glm::dot(d, d);
+                if (l >= splitLen2_ && l > len2(u, end) * 1.0001f) return false;
+            }
     return true;
 }
 
@@ -1649,27 +1814,29 @@ void DynamicTopology::collapse(uint32_t keep, uint32_t drop, const glm::vec3& p)
 
 void DynamicTopology::collapsePass() {
     heap_.clear();
+    // (Refine only: the region's edges only where squashed under refineCollapse; slivers as always.)
+    const float regionLen2 = refineOnly ? refineCollapse * refineCollapse : collapseLen2_; // (0 with refineCollapse 0: the loops below stop at once)
     uint32_t tris[4];
     for (uint32_t t : regionTris_) {
-        if (refineOnly) break; // (refine only: slivers alone, below)
+        if (refineOnly && refineCollapse <= 0.0f) break; // (refine only: slivers alone, below)
         if (t >= mesh_->triangleCount() || deadT_[t]) continue;
         const glm::uvec3 tri = mesh_->triangles[t];
         for (int c = 0; c < 3; ++c) {
             const uint32_t a = tri[c], b = tri[(c + 1) % 3];
-            if (a > b && edgeTriangles(a, b, tris) != 1) continue;
-            const float l = len2(a, b);
-            if (l < collapseLen2_ && inside(a, b)) heap_.push_back({-l, std::min(a, b), std::max(a, b)});
+            const float l = len2(a, b); // (as in splitPass: the length first)
+            if (l >= regionLen2 || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
+            if (inside(a, b)) heap_.push_back({-l, std::min(a, b), std::max(a, b)});
         }
     }
     for (uint32_t t : mirrorTris_) { // (as in splitPass)
-        if (refineOnly) break;
+        if (refineOnly && refineCollapse <= 0.0f) break;
         if (t >= mesh_->triangleCount() || deadT_[t]) continue;
         const glm::uvec3 tri = mesh_->triangles[t];
         for (int c = 0; c < 3; ++c) {
             const uint32_t a = tri[c], b = tri[(c + 1) % 3];
-            if (a > b && edgeTriangles(a, b, tris) != 1) continue;
             const float l = len2(a, b);
-            if (l < collapseLen2_ && !inside(a, b) && candidate(a, b)) heap_.push_back({-l, std::min(a, b), std::max(a, b)});
+            if (l >= regionLen2 || (a > b && edgeTriangles(a, b, tris) != 1)) continue;
+            if (!inside(a, b) && candidate(a, b)) heap_.push_back({-l, std::min(a, b), std::max(a, b)});
         }
     }
     for (uint32_t t : slivers_) {
@@ -1808,7 +1975,11 @@ void DynamicTopology::dissolvePass() {
 bool DynamicTopology::flipGain(uint32_t a, uint32_t b, uint32_t& c, uint32_t& d) const {
     const Mesh& m = *mesh_;
     uint32_t tris[4];
-    if (edgeTriangles(a, b, tris) != 2 || featureEdge(a, b)) return false;
+    if (edgeTriangles(a, b, tris) != 2) return false;
+    // (featureEdge(a, b) without walking a's fan again: the edge has its two triangles)
+    if (m.facegroupAt(tris[0]) != m.facegroupAt(tris[1])) return false;
+    for (size_t k = 0; k < mirrorMaps_.size(); ++k)
+        if (mirrorOf(k, a) == a && mirrorOf(k, b) == b) return false;
     c = d = kNone;
     for (int i = 0; i < 2; ++i) {
         const glm::uvec3& tri = m.triangles[tris[i]];
@@ -1820,8 +1991,6 @@ bool DynamicTopology::flipGain(uint32_t a, uint32_t b, uint32_t& c, uint32_t& d)
         else d = next;            // b -> a: the triangle b, a, d
     }
     if (c == kNone || d == kNone || c == d) return false;
-    uint32_t tmp[4];
-    if (edgeTriangles(c, d, tmp) > 0) return false;
     const auto& p = m.positions;
     const glm::vec3 n1 = glm::cross(p[b] - p[a], p[c] - p[a]), n2 = glm::cross(p[a] - p[b], p[d] - p[b]);
     const float l1 = glm::length(n1), l2 = glm::length(n2);
@@ -1833,20 +2002,35 @@ bool DynamicTopology::flipGain(uint32_t a, uint32_t b, uint32_t& c, uint32_t& d)
     const float qNew = std::min(quality(p[c], p[a], p[d]), quality(p[d], p[b], p[c]));
     const glm::vec3 nSum = n1 + n2;
     if (glm::dot(m1, nSum) <= 0.0f || glm::dot(m2, nSum) <= 0.0f) return false;
+    // (The tests are independent: the geometric ones, cheapest, first; then whether c-d is an edge already, a walk of c's fan.)
+    const bool sliver = qOld < 0.05f;
+    if (!sliver && (glm::dot(n1, n2) <= 0.94f * l1 * l2 || glm::dot(m1, m2) <= 0.9f * k1 * k2)) return false;
+    uint32_t tmp[4];
+    if (edgeTriangles(c, d, tmp) > 0) return false;
     // A sliver (a triangle squashed flat, its normal meaningless) is flipped whenever that makes both clearly
     // better, whatever the valences: collapses can't always reach it, and splitting it only makes more.
-    if (qOld < 0.05f) {
+    if (sliver) {
         if (!guardOff("valence") && (m.vertexTriangles(c).size() >= kMaxValence || m.vertexTriangles(d).size() >= kMaxValence)) return false; // (no fan)
-        ring(a, ringC_);
-        if (ringC_.size() <= 3) return false;
-        ring(b, ringC_);
-        if (ringC_.size() <= 3) return false;
+        const auto ringSize = [&](uint32_t v) {
+            const int n = fanValence(v, nullptr);
+            if (n >= 0) return size_t(n);
+            ring(v, ringC_);
+            return ringC_.size();
+        };
+        if (ringSize(a) <= 3 || ringSize(b) <= 3) return false;
         return qNew > 2.0f * qOld + 0.02f && glm::dot(m1, m2) > 0.5f * k1 * k2;
     }
-    if (glm::dot(n1, n2) <= 0.94f * l1 * l2) return false; // a crease: flipping would change the shape
-    if (glm::dot(m1, m2) <= 0.9f * k1 * k2) return false;
+    // (Not a sliver: the tests above turned down a crease, where flipping would change the shape, and a new pair of triangles at
+    // an angle.) No much worse triangle, and the valences evened.
+    if (!(qNew >= 0.5f * qOld)) return false;
     std::vector<uint32_t>& r = ringC_;
     auto valence = [&](uint32_t v, int& target) {
+        bool boundary = false;
+        const int n = fanValence(v, &boundary);
+        if (n >= 0) {
+            target = boundary ? 4 : 6;
+            return n;
+        }
         ring(v, r);
         target = boundaryVertex(v) ? 4 : 6;
         return int(r.size());
@@ -1857,8 +2041,7 @@ bool DynamicTopology::flipGain(uint32_t a, uint32_t b, uint32_t& c, uint32_t& d)
     auto sq = [](int x) { return x * x; };
     const int before = sq(va - ta) + sq(vb - tb) + sq(vc - tc) + sq(vd - td);
     const int after = sq(va - 1 - ta) + sq(vb - 1 - tb) + sq(vc + 1 - tc) + sq(vd + 1 - td);
-    if (after >= before) return false;
-    return qNew >= 0.5f * qOld;
+    return after < before;
 }
 
 void DynamicTopology::flip(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
@@ -1918,9 +2101,20 @@ void DynamicTopology::flipPass() {
     };
     std::vector<Plan> plans;
     size_t tries = 0;
+    // locked() is asked of each corner many times over (every edge around it, and its mirror images'), and a flip changes nothing
+    // it reads (no vertex dies, the fans stay manifold, no hidden or masked triangle is flipped): once per vertex per pass.
+    if (lockStamp_.size() < mesh_->vertexCount()) lockStamp_.resize(mesh_->vertexCount() + mesh_->vertexCount() / 4, 0);
+    if (++lockEpoch_ == 0) std::fill(lockStamp_.begin(), lockStamp_.end(), 0), lockEpoch_ = 1;
+    const auto isLocked = [&](uint32_t v) {
+        uint32_t& st = lockStamp_[v];
+        if ((st >> 1) == (lockEpoch_ & 0x7FFFFFFFu)) return (st & 1u) != 0;
+        const bool l = locked(v);
+        st = ((lockEpoch_ & 0x7FFFFFFFu) << 1) | uint32_t(l);
+        return l;
+    };
     for (const auto& [a0, b0] : candidates) {
         if (ops_ >= maxOps_ || tries++ >= maxOps_ * kTriesPerOp) break;
-        if (deadV_[a0] || deadV_[b0] || locked(a0) || locked(b0)) continue;
+        if (deadV_[a0] || deadV_[b0] || isLocked(a0) || isLocked(b0)) continue;
         uint32_t c, d;
         if (!flipGain(a0, b0, c, d)) continue;
         orbit(a0, b0, edges);
@@ -1929,7 +2123,7 @@ void DynamicTopology::flipPass() {
         bool ok = true;
         for (const auto& [x, y] : edges) {
             Plan pl{x, y, 0, 0};
-            if (locked(x) || locked(y) || !flipGain(x, y, pl.c, pl.d)) {
+            if (isLocked(x) || isLocked(y) || !flipGain(x, y, pl.c, pl.d)) {
                 ok = false;
                 break;
             }
@@ -1951,7 +2145,9 @@ void DynamicTopology::relaxPass() {
     const float r2 = radius_ * radius_;
     for (uint32_t v : changedV_) {
         if (deadV_[v] || locked(v)) continue;
-        if (refineOnly && v < startVertices_) continue; // (refine only: the vertices that were there stay put; the new ones settle)
+        // (Refine only: the vertices that were there stay put, the new ones settle. Tendril's refine, refineCollapse, lets the old ones
+        // settle too: the pull moves them anyway, and the trail it refines comes out even, not a band of new triangles among slivers: #204.)
+        if (refineOnly && !(refineCollapse > 0.0f) && v < startVertices_) continue;
         bool in = glm::dot(m.positions[v] - center_, m.positions[v] - center_) <= r2;
         for (const SymCopy& s : mirrorSigns_) {
             const glm::vec3 d0 = m.positions[v] - s.point(center_);
@@ -1988,6 +2184,14 @@ void DynamicTopology::relaxPass() {
             to = on;
         }
         bool ok = true;
+        // (Tendril's refine: and none turned away from the fan as a whole, as in canCollapse.)
+        glm::vec3 fan(0.0f);
+        if (refineOnly && refineCollapse > 0.0f)
+            for (uint32_t t : m.vertexTriangles(v)) {
+                const glm::uvec3& tri = m.triangles[t];
+                fan += glm::cross(m.positions[tri.y] - m.positions[tri.x], m.positions[tri.z] - m.positions[tri.x]);
+            }
+        const float fanLen = glm::length(fan);
         for (uint32_t t : m.vertexTriangles(v)) {
             const glm::uvec3& tri = m.triangles[t];
             glm::vec3 o[3], q[3];
@@ -1997,7 +2201,8 @@ void DynamicTopology::relaxPass() {
             }
             const glm::vec3 nOld = glm::cross(o[1] - o[0], o[2] - o[0]), nNew = glm::cross(q[1] - q[0], q[2] - q[0]);
             const float lNew = glm::length(nNew);
-            if (lNew < minArea || glm::dot(nOld, nNew) <= 0.5f * glm::length(nOld) * lNew) {
+            if (lNew < minArea || glm::dot(nOld, nNew) <= 0.5f * glm::length(nOld) * lNew ||
+                (fanLen > 0.0f && glm::dot(fan, nNew) <= kFanFacing * fanLen * lNew)) {
                 ok = false;
                 break;
             }
@@ -2139,6 +2344,8 @@ bool DynamicTopology::remesh(Mesh& mesh, BVH& bvh, const glm::vec3& center, floa
         for (size_t k = 1; k < inv.size(); ++k) mirrorInverse_.push_back(inv[k] > 0 ? inv[k] - 1 : k - 1);
     }
     mirrorMaps_.resize(mirrorSigns_.size());
+    lazyMirror_.clear(); // (matchMirrors sets it up again)
+    listed_ = 0;
     if (++mirrorStamp_ == 0) { // (wrapped: forget every old entry)
         for (MirrorMap& map : mirrorMaps_) std::fill(map.stamp.begin(), map.stamp.end(), 0);
         mirrorStamp_ = 1;
@@ -2169,6 +2376,7 @@ bool DynamicTopology::remesh(Mesh& mesh, BVH& bvh, const glm::vec3& center, floa
     flipPass();
     phase(stats.flipMs);
     relaxPass();
+    if (refineOnly && refineCollapse > 0.0f) relaxPass(); // (Tendril's refine: a second round, for an even trail)
     transferUvs();
     const bool changed = !changedV_.empty() || !changedT_.empty();
     compact();
@@ -2231,6 +2439,8 @@ std::unique_ptr<TopologyUndo> DynamicTopology::finish(Mesh& mesh, BVH& bvh) {
     std::vector<uint32_t>().swap(gridHead_);
     std::vector<uint32_t>().swap(gridNext_);
     std::vector<uint32_t>().swap(regionVerts_);
+    lazyMirror_.clear();
+    listed_ = 0;
     if (!mesh.uvs.empty()) uvHash_ = hashUvs(mesh); // (chartOf_ and uvMask_ stay for the next stroke)
     uvOn_ = false;
     if (undo->vertexSlots.empty() && undo->triangleSlots.empty()) return nullptr;

@@ -450,6 +450,24 @@ void decodeSelectionSet(const SelectionSet& s, uint32_t channels, SelectionSetDa
 
 bool selectionSetFits(const Mesh& mesh, const SelectionSet& s) { return setLevel(mesh, s) >= 0; }
 
+size_t dropStaleSelectionSets(Mesh& mesh) {
+    if (!mesh.selectionSets) return 0;
+    const SelectionSetList& old = *mesh.selectionSets;
+    auto kept = std::make_shared<SelectionSetList>();
+    for (const auto& s : old.sets)
+        if (selectionSetFits(mesh, *s)) kept->sets.push_back(s);
+    const size_t dropped = old.sets.size() - kept->sets.size();
+    if (!dropped) return 0;
+    if (kept->find(old.morphTarget) >= 0) kept->morphTarget = old.morphTarget;
+    mesh.selectionSets = kept->sets.empty() ? nullptr : std::shared_ptr<const SelectionSetList>(std::move(kept));
+    return dropped;
+}
+
+std::string staleSelectionSetsNote(size_t count, bool undoable) {
+    return std::to_string(count) + (count == 1 ? " selection set" : " selection sets") + " cleared: the mesh changed" +
+           (undoable ? " (undo restores " + std::string(count == 1 ? "it" : "them") + ")" : "");
+}
+
 bool selectionSetAt(const Mesh& mesh, const SelectionSet& s, uint32_t channels, SelectionSetData& out, std::string& error) {
     const int from = setLevel(mesh, s), to = subdivCurrentLevel(mesh);
     if (from < 0) {
@@ -1207,6 +1225,71 @@ bool deleteRelaxShape(Document& doc, std::string& message) {
     return true;
 }
 
+std::string morphSwitchBlocker(const Document& doc) {
+    const SelectionSetList* list = doc.mesh.selectionSets.get();
+    const int at = list && !list->morphTarget.empty() ? list->find(list->morphTarget) : -1;
+    if (at < 0) return "This Part has no morph target (Store Morph Target first)";
+    const SelectionSet& s = *list->sets[size_t(at)];
+    if (!s.has(kSetMorph)) return "The morph target holds no shape";
+    if (!selectionSetFits(doc.mesh, s))
+        return "The morph target was stored on a different mesh (" + std::to_string(s.vertexCount) + " points, this Part has " +
+               std::to_string(doc.mesh.vertexCount()) + "): Switch needs the same topology";
+    return {};
+}
+
+bool switchMorphTarget(Document& doc, std::string& message) {
+    if (const std::string why = morphSwitchBlocker(doc); !why.empty()) {
+        message = why;
+        return false;
+    }
+    std::vector<glm::vec3> target;
+    if (!morphTargetShape(doc, target, message)) return false;
+    Mesh& m = doc.mesh;
+    const int layer = doc.activeLayer >= 0 && doc.activeLayer < int(m.layers.size()) ? doc.activeLayer : -1;
+    const float weight = m.layerTargetWeight(layer);
+    if (std::abs(weight) < 1e-6f) {
+        message = "The active sculpt layer's weight is 0, so its offsets would not show";
+        return false;
+    }
+    const bool layered = !m.layers.empty();
+
+    // The stored shape becomes the old surface (always in the set "Morph Target": a target picked from another set stays as it was).
+    auto list = editableList(m);
+    auto shared = std::make_shared<const SelectionSet>(captureSelectionSet(m, kMorphTargetName, kSetMorph));
+    const int at = list->find(kMorphTargetName);
+    if (at >= 0) list->sets[size_t(at)] = std::move(shared);
+    else list->sets.push_back(std::move(shared));
+    list->morphTarget = kMorphTargetName;
+
+    // The surface becomes the stored shape: every vertex, the mask and hidden faces do not hold anything back (a swap is exact).
+    UndoRecord r;
+    r.label = "Switch morph target";
+    r.layer = layer;
+    std::vector<glm::vec3>& channel = m.layerTarget(layer);
+    for (uint32_t v = 0; v < m.vertexCount(); ++v) {
+        const glm::vec3 d = target[v] - m.positions[v];
+        if (d == glm::vec3(0.0f)) continue;
+        r.positions.add(v, channel[v]);
+        if (layered) channel[v] += d / weight;
+        else m.positions[v] = target[v];
+    }
+    const std::vector<uint32_t>& moved = r.positions.indices;
+    if (!moved.empty()) {
+        if (layered) m.evaluate(moved);
+        m.updateNormals(moved);
+        for (uint32_t v : moved) m.markDirty(v);
+        if (moved.size() * 4 > m.vertexCount()) doc.bvh.refitAll(m);
+        else doc.bvh.refit(m, moved);
+    }
+    r.sets = std::make_unique<SelectionSetsUndo>();
+    r.sets->list = m.selectionSets;
+    m.selectionSets = std::shared_ptr<const SelectionSetList>(std::move(list));
+    doc.undo.push(std::move(r));
+    doc.modified = true;
+    message = "Switched: the surface is the stored shape now, and the Morph Target is the shape it was (Switch again to go back)";
+    return true;
+}
+
 bool MorphBlend::begin(Document& doc, const MorphAxes& axes, std::string& error) {
     active_ = false;
     verts_.clear();
@@ -1597,6 +1680,16 @@ void registerSelectionSetCommands(CommandRegistry& reg) {
              [](Document& doc, const Args&) {
                  std::string msg;
                  const bool ok = deleteRelaxShape(doc, msg);
+                 return result(ok, msg);
+             }});
+    reg.add({"morph_switch",
+             "Morph panel (Switch): swap the surface with the Part's morph target: the surface becomes the stored shape and the "
+             "target becomes the shape it was (positions only, the whole Part; needs the same topology). One undo step; "
+             "Switch again goes back.",
+             {},
+             [](Document& doc, const Args&) {
+                 std::string msg;
+                 const bool ok = switchMorphTarget(doc, msg);
                  return result(ok, msg);
              }});
     reg.add({"morph_apply",

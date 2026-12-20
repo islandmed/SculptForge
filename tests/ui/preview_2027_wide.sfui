@@ -1,0 +1,42 @@
+# cold
+# The 2027 preview (src/app/Ui2027.cpp) at 1440 and 2880 px wide (CMake gives the size): dark and light, Normal and Compact, open and
+# folded, a flyout out. Nothing overlaps (p27_clear), every panel has its labeled way back. The 1280x720 run is preview_2027.sfui.
+run new_sphere subdivisions=3
+ui_scale 100
+menu_size 0
+wait_idle 10
+run ui_2027 on=true light=false
+wait_idle 20
+expect_value p27_clear == 1
+shot 20_dark_normal_open
+click "##shelf2027.move"
+wait_idle 5
+expect_value p27_flyout == 3
+expect_value p27_clear == 1
+shot 21_dark_flyout_move
+key escape
+wait_idle 5
+click "##dock2027.hide"
+click "##shelf2027.hide"
+wait_idle 5
+expect_value p27_clear == 1
+shot 22_dark_normal_folded
+click "##dock2027.show"
+click "##shelf2027.show"
+wait_idle 5
+run ui_2027 light=true
+wait_idle 20
+expect_value p27_clear == 1
+shot 23_light_normal_open
+menu_size 85
+wait_idle 20
+expect_value p27_clear == 1
+shot 24_light_compact_open
+run ui_2027 light=false
+wait_idle 20
+expect_value p27_clear == 1
+shot 25_dark_compact_open
+run ui_2027 on=false
+wait_idle 10
+expect_value p27_shelf_w == 0
+shot 26_classic_off

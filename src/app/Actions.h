@@ -46,6 +46,9 @@ bool parseChord(std::string_view text, Chord& out);
 // An action may have several chords, separated by " / " ("Ctrl+Shift+Z / Ctrl+Y").
 std::vector<Chord> parseChords(std::string_view text);
 std::string chordText(const Chord& chord); // canonical spelling, e.g. "Ctrl+Shift+Z"
+// A shortcut as shown in menus and tooltips on the user's keyboard layout: the keys to press, e.g. "Ctrl+/" is "Ctrl+Shift+\" on a layout
+// that types '/' with Shift on its backslash key. Sequences and alternatives are shown piece by piece; anything it cannot place stays as written.
+std::string chordDisplay(std::string_view shortcut);
 Chord chordFromEvent(SDL_Keycode key, SDL_Keymod mods);
 bool isModifierKey(SDL_Keycode key);
 // The individual keys of a chord, for drawing keycaps: "Ctrl+Shift+Z" -> {"Ctrl", "Shift", "Z"}.
@@ -166,6 +169,12 @@ public:
     const Action* actionForChord(const Chord& chord) const;
     // The action a key press runs, as handleKey finds it (an unbound Shift or Alt chord falls back to the plain key).
     const Action* actionForKey(SDL_Keycode key, SDL_Keymod mods) const;
+    // Shortcuts are written by the character they type ("Ctrl+Shift+/"), but SDL's keycode is the key's own character on the user's
+    // layout: Ctrl+Shift on the key that types '/' with Shift (a Russian layout's backslash key, a German 7) arrives as '\' (or '7'), so
+    // the chord never matched (beta.1, Help > Search help). When the keycode has no action, the character the key types with these
+    // modifiers (`typed`: SDL_GetKeyFromScancode with the event's mods) is tried next, then the same character without the Shift the
+    // layout needed to type it (Ctrl+/ on a layout where '/' is a Shift character). Returns the action and the key and mods it matched.
+    const Action* actionForTypedKey(SDL_Keycode key, SDL_Keycode typed, SDL_Keymod mods, SDL_Keycode* keyOut, SDL_Keymod* modsOut) const;
     // Every command becomes "cmd.<name>". Commands with required parameters are listed too: `prefill`
     // is called for them (the console opens with the name typed), `run` for the others. Commands that
     // another action already runs (Action::command) are skipped by the command palette, not here.

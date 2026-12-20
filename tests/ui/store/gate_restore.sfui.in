@@ -1,0 +1,53 @@
+# cold
+# Restore purchases on the closed gate answers on the gate itself, with OK as the way back: nothing found, the App Store's
+# sync still running and failed (its restore= line), and a store that can't be asked. CMake writes one script per screen
+# (its first line). Billing builds only (the desktop stand-in store).
+@SF_SCREEN@
+ui_scale auto
+run new_sphere subdivisions=3
+env SF_STORE_FAKE_GATE 1
+wait 1.0
+expect_text SculptForge on this device is for members.
+expect_no_text No purchases found.
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_text No purchases found. If you bought with another account, sign in to it in the store, then try again.
+shot nothing
+touch_tap "OK##store.restore_ok"
+wait 0.5
+expect_no_text No purchases found.
+expect_text SculptForge on this device is for members.
+# The App Store is still syncing (its password window): no answer yet, whatever the plain refresh said.
+env SF_STORE_FAKE_RESTORE asking
+wait 1.0
+touch_tap "Restore purchases##store.restore"
+wait 1.5
+expect_text Asking the store for your purchases...
+expect_no_text No purchases found.
+shot asking
+env SF_STORE_FAKE_RESTORE failed
+wait 1.2
+expect_text Restore didn't work: couldn't reach the store.
+touch_tap "OK##store.restore_ok"
+wait 0.5
+expect_no_text Restore didn't work
+# They closed the App Store's password window: nothing to report.
+env SF_STORE_FAKE_RESTORE cancelled
+wait 1.0
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_no_text Asking the store for your purchases...
+expect_no_text No purchases found.
+expect_no_text Restore didn't work
+# Offline: the purchases query itself fails.
+env SF_STORE_FAKE_RESTORE done
+env SF_STORE_FAKE_OFFLINE 1
+wait 1.0
+touch_tap "Restore purchases##store.restore"
+wait 1.2
+expect_text Restore didn't work: couldn't reach the store. Check the connection and that you are signed in, then try again.
+shot failed
+touch_tap "OK##store.restore_ok"
+wait 0.5
+expect_no_text Restore didn't work
+expect_text SculptForge on this device is for members.

@@ -1,0 +1,22 @@
+# Menu size on a desktop: the Preferences > Interface row, Compact 85 %, Large 120 %, Reset; the search finds "Menu size".
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+remember ui_scale base
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+wait_idle 10
+expect "Large##menu_size.large"
+click "Large##menu_size.large"
+wait_idle 40
+expect_value menu_size == 120
+expect_value ui_scale > $base
+shot large
+click "Compact##menu_size.compact"
+wait_idle 40
+expect_value menu_size == 85
+expect_value ui_scale < $base
+shot compact
+click "Reset##menu_size.reset"
+wait_idle 40
+expect_value menu_size == 100
+expect_value ui_scale == $base

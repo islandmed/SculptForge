@@ -30,7 +30,7 @@ StrokeLatch toggledStrokeLatch(StrokeLatch now, StrokeLatch picked);
 enum class StrokeModifier { Add, Sub, Smooth, Mask, Select, Count };
 // Shapes (Discord 11-03): a mask or Cut shape picked here latches Mask or Select with that shape, so a plain drag
 // masks with it or cuts with it, no Ctrl or Ctrl+Shift held (with the Mask latch on, Ctrl unmasks).
-enum class StrokeShape { MaskPen, MaskLasso, MaskRect, MaskCircle, CutLine, CutLasso, CutRect, CutCircle, CutPolyline, Count };
+enum class StrokeShape { MaskPen, MaskLasso, MaskRect, MaskCircle, MaskPolyline, CutLine, CutLasso, CutRect, CutCircle, CutPolyline, Count };
 constexpr int kStrokePopupStrokes = int(StrokeType::Count);
 constexpr int kStrokePopupModifiers = int(StrokeModifier::Count);
 constexpr int kStrokePopupShapes = int(StrokeShape::Count);
@@ -49,7 +49,7 @@ StrokeLatch strokeModifierLatch(StrokeModifier m); // Smooth / Mask / Select; No
 // (Tablet.cpp, Input.cpp); tests/ui/stroke_popup_style_keys.sfui holds each row's keys and checks the sculpting reads them.
 // "" for Add (nothing to hold). Blender: the Mask brush (M) is the way to mask when Emulate 3 Button Mouse takes Alt.
 const char* strokeModifierKeys(int inputStyle, StrokeModifier m);
-inline StrokeLatch strokeShapeLatch(StrokeShape s) { return s <= StrokeShape::MaskCircle ? StrokeLatch::Mask : StrokeLatch::Select; }
+inline StrokeLatch strokeShapeLatch(StrokeShape s) { return s <= StrokeShape::MaskPolyline ? StrokeLatch::Mask : StrokeLatch::Select; }
 
 // Three sections, each a titled block of rows: Stroke, Modifiers, Shapes. All sizes in pixels (already scaled).
 struct StrokePopupGeometry {

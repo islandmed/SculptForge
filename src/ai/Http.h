@@ -19,6 +19,12 @@ struct HttpResponse {
     std::string error; // transport error description
 };
 
+// False on the iPad and Android apps, which have no transport (no libcurl there), so every request would fail: the AI
+// features are then hidden (ai/AiPolicy.h aiAvailable). A desktop build without libcurl says true: its features stay and
+// report that HTTP is unavailable, as before (and the UI tests on such a machine see the same app as everywhere).
+bool httpTransportAvailable();
+void setHttpTransportMissingForTests(bool missing); // (UI tests: the iPad's and Android's state on the desktop)
+
 // `method` is "GET" or "POST"; `headers` are "Name: value" strings. Redirects
 // are followed (result files are usually served from a CDN).
 HttpResponse httpRequest(const std::string& method, const std::string& url, const std::vector<std::string>& headers,

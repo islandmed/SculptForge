@@ -1359,7 +1359,7 @@ bool finishSculptable(const SplatCloud& cloud, const SculptableOptions& o, Sculp
     }
     if (o.targetQuads > 0) {
         QRemeshOptions q;
-        q.targetQuads = std::clamp(o.targetQuads, 16, 2'000'000);
+        q.targetQuads = std::clamp(o.targetQuads, kQRemeshMinTarget, 2'000'000);
         q.adaptive = std::clamp(o.adaptive, 0.0f, 1.0f);
         q.seed = o.seed;
         // The legacy method for now: on x86 QRemesh 2 flattened part of the test mug's thin handle (0.10.2 CI).
@@ -1374,7 +1374,10 @@ bool finishSculptable(const SplatCloud& cloud, const SculptableOptions& o, Sculp
                 if (r[axis] > 0.98f) q.symmetryAxis = axis;
             }
         }
-        if (!qremesh(res.scan, q, res.mesh, error, subProgress(progress, 0.0f, 0.7f), &res.qremesh)) return false;
+        if (!qremesh(res.scan, q, res.mesh, error, subProgress(progress, 0.0f, 0.7f), &res.qremesh)) {
+            if (qremeshLeftHoles(error)) error = "the quad remesh left holes it could not close: try another Detail, or turn the remesh off";
+            return false;
+        }
     } else {
         res.mesh = res.scan;
         res.mesh.clearColors();

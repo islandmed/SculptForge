@@ -16,7 +16,7 @@ wait 1.2
 expect_text SCULPTFORGE MEMBERSHIP
 expect_text Free and open source.
 expect_text Members keep it moving.
-expect_text Every release stays free for everyone.
+expect_text Every desktop release stays free for everyone.
 expect_text RECOMMENDED
 expect_text Member
 expect_text $48

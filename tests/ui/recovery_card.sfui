@@ -1,0 +1,19 @@
+# cold
+# The Welcome back card after a crash (src/app/PanelRecovery.cpp): its look at the shot sizes and on an upright phone / tablet with the
+# system's safe area covered. It stays on the screen, its two big buttons are a finger tall on a touch screen, Details opens, and Start
+# fresh closes it (the card is a made-up one: recovery_card touches no files). CMake runs it at 1440x900, 2880x1800, 820x1180 and 390x844.
+run new_sphere subdivisions=3
+run stroke points="-0.5,0.3,0.9 0,0.5,0.9 0.5,0.3,0.9" brush=Inflate radius=0.25
+wait_idle 5
+recovery_card
+wait_idle 10
+expect_value recovery_card_open == 1
+expect_value recovery_card_outside_px == 0
+shot recovery-01
+click "Details##recovery"
+wait_idle 5
+expect_value recovery_card_outside_px == 0
+shot recovery-02-details
+click "Start fresh##recovery"
+wait_idle 5
+expect_value recovery_card_open == 0

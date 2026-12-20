@@ -56,14 +56,17 @@ BrushToolSettings App::liveBrushSettings() const {
     s.alphaOptions = alphaOptions_;
     s.pressureSize = penSize_;
     s.pressureStrength = penStrength_;
+    s.autoMask = autoMask_;
     s.accumulate = accumulate_;
+    s.inheritedAlpha = inheritedAlpha_;
     return s;
 }
 
 bool App::thumbnailLook(const std::string& key, BrushToolSettings& out) const {
     if (key == brushSettingsKey_) out = liveBrushSettings();
     else if (!brushSettings_.peek(key, out)) return false;
-    return hasAlphaLook(out);
+    // An alpha the brush only took over from the last one (a photo, a viewport capture) is not its own: the tile stays the clay ball.
+    return hasAlphaLook(out) && !out.alphaIsInherited();
 }
 
 ImTextureID App::brushThumbnail(int brushType) {
@@ -104,6 +107,7 @@ void App::regenerateRecipeThumbnail(const BrushRecipe& recipe) {
 void App::applyBrushSettings(const BrushToolSettings& in) {
     BrushToolSettings s = in;
     s.clamp();
+    inheritedAlpha_ = s.inheritedAlpha;
     radiusPx_ = s.radiusPx;
     strength_ = s.strength;
     focalShift_ = s.focal;
@@ -115,6 +119,7 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     alphaOptions_ = s.alphaOptions;
     penSize_ = s.pressureSize;
     penStrength_ = s.pressureStrength;
+    autoMask_ = s.autoMask;
     accumulate_ = s.accumulate;
     // The alpha, loaded only when it differs; one that can't be loaded any more (a moved image) leaves the current.
     const BrushToolSettings live = liveBrushSettings();
@@ -127,7 +132,11 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     }
     BrushAlpha a;
     std::string err;
-    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) return;
+    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) {
+        status_ = "This brush's saved picture '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) +
+                  "' could not be loaded (moved or deleted?). Pick it again, then Save Brush Settings keeps it";
+        return;
+    }
     doc_.brushAlpha = std::move(a);
 }
 
@@ -140,6 +149,7 @@ void App::initBrushSettings() {
     registerAlphaOptionsCommand();
     registerAlphaPoolCommand();
     registerPenPressureCommand();
+    registerAutoMaskCommand();
     shippedPenPressure();
     if (!brushSettingsOn_) return;
     std::string err;
@@ -169,6 +179,8 @@ void App::syncBrushSettings() {
         next.alphaInvert = plain.alphaInvert;
         next.alphaOptions = plain.alphaOptions;
     }
+    // A brush not used yet strokes with the alpha on, but that alpha is not its own: its thumbnail keeps the plain ball.
+    if (firstUse) next.inheritedAlpha = hasAlphaLook(next) ? next.alphaIdentity() : std::string();
     if (firstUse) recipeAlpha(next); // a brush-pack brush starts with its own alpha (or none), not the last brush's
     if (firstUse) recipePenPressure(next);
     applyBrushSettings(next);
@@ -198,6 +210,7 @@ void App::recipeAlpha(BrushToolSettings& s) const {
         s.alphaPath.clear();
         s.alphaInvert = false;
         s.alphaOptions.tileX = s.alphaOptions.tileY = 1;
+        s.inheritedAlpha.clear(); // (the brush's own, whatever was on before)
     }
     s.alphaOptions.followStroke = r.alphaFollow;
     s.alphaOptions.angle = r.alphaAngle;

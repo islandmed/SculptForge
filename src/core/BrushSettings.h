@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/AlphaOptions.h"
+#include "core/AutoMask.h"
 #include "core/Json.h"
 #include "core/PaintLayer.h"
 #include "core/PenPressure.h"
@@ -33,9 +34,17 @@ struct BrushToolSettings {
     std::string alphaPath;
     bool alphaInvert = false;
     AlphaOptions alphaOptions; // Follow stroke direction, Angle, Angle jitter, Tile (#76)
+    // The alpha (alphaIdentity()) this brush took over from the brush before it the first time it was used, "nothing
+    // jumps". It still strokes with it, but it is not the brush's own: its thumbnail stays the plain clay ball until the
+    // brush gets an alpha of its own (a different one). Empty = none was taken over.
+    std::string inheritedAlpha;
+    std::string alphaIdentity() const { return alphaName + "|" + alphaPath + (alphaInvert ? "|inv" : ""); }
+    bool alphaIsInherited() const { return !inheritedAlpha.empty() && inheritedAlpha == alphaIdentity(); }
     // Pen pressure > Size / Strength for this brush (#122): Use global (Preferences > Tablet), On or Off.
     PenPressure pressureSize = PenPressure::Global;
     PenPressure pressureStrength = PenPressure::Global;
+    // Sculpt > Brush > Auto-masking (core/AutoMask.h): the brush's own; a brush not used yet starts with none.
+    AutoMask autoMask;
     // Accumulate: on (the default) a stroke piles up where it crosses itself; off, a vertex moves at most as far as one dab
     // moves it within a stroke (DabParams::accumulate). Only the brushes that build on the surface have it (brushAccumulates).
     bool accumulate = true;
