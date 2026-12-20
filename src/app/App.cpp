@@ -2365,7 +2365,9 @@ void App::dispatchEvent(const SDL_Event& event) {
         SDL_Keycode k = e.key.key;
         SDL_Keymod m = SDL_Keymod(e.key.mod);
         const SDL_Keycode typed = SDL_GetKeyFromScancode(e.key.scancode, SDL_Keymod(e.key.mod), false);
-        if (typed != k && actions_.actionForTypedKey(k, typed, SDL_Keymod(e.key.mod), &k, &m)) {
+        const SDL_Keycode physical = usKeyForScancode(e.key.scancode); // (and where the key is: a layout the Ctrl+Shift just switched)
+        const SDL_Keycode unshifted = SDL_GetKeyFromScancode(e.key.scancode, SDL_KMOD_NONE, false);
+        if ((typed != k || physical != k || unshifted != k) && actions_.actionForTypedKey(k, typed, SDL_Keymod(e.key.mod), &k, &m, physical, unshifted)) {
             e.key.key = k;
             e.key.mod = m;
         }
@@ -3501,6 +3503,12 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         holdingPointer_ = false;
         status_ = "Finishing stroke (queued commands cancelled)";
         return;
+    }
+    // A Ctrl+Shift press that has not moved yet (a click that isolates, hides or shows) gives way to a shortcut typed meanwhile:
+    // the key wins, and the release afterwards does not hide or show anything (no "Nothing visible inside the rectangle" for it).
+    if (drag_ == Drag::Select && selectTarget_ == SelectTarget::Hide && !selectMoved_ && !isModifierKey(key) && actions_.actionForKey(key, mod)) {
+        drag_ = Drag::None;
+        selectPath_.clear();
     }
     ++interactiveCommand_;
     actions_.handleKey(key, mod, repeat);     // the shortcut map: Config.cpp initActions()

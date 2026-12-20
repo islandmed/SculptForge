@@ -13,8 +13,7 @@ drag_path -0.2 -0.05 0.3 1.2
 hold none
 expect_value hidden > 100
 remember hidden isolated
-# 0.16.17: an earlier step can leave a long Tool section open, so bring Visibility into view before clicking it
-wheel_item "Visibility" 0 -40
+# (an earlier step can leave a long Tool section open: click scrolls Visibility into view itself)
 click "Visibility"
 shot visibility-palette
 
@@ -38,3 +37,8 @@ key ctrl+z
 expect_value hidden == $ring2
 action visibility.shrink_ring
 expect_value hidden > $ring2
+
+# Ctrl+Shift+X is Grow visible too (a habit from other sculpting apps); Ctrl+Shift+S stays Save As.
+remember hidden afterShrink
+key ctrl+shift+x
+expect_value hidden < $afterShrink

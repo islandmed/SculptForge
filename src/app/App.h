@@ -3395,6 +3395,7 @@ private:
     int myPanelFitFrames_ = 0;         // frames the floating window still sizes itself to what it holds (no saved size)
     size_t myPanelFitKey_ = 0;         // what it held when it last fitted: a change fits it again (until the member sizes it)
     ImVec2 myPanelFitSize_{0, 0};      // the size that fit gave
+    float myPanelFitContentH_ = -1.0f; // the content's height when it last fitted: a section folded or a control that came fits it again
     bool myPanelDrawPopup_ = false;    // drawPalette_MyPanel runs for the popup (no hint text, no title)
     void myPanelKeyUp(SDL_Keycode key); // a held My Panel key let go (popup mode)
     void drawMyPanelSettings();
@@ -3624,7 +3625,7 @@ private:
     void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
     void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
-    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted
+    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted, 3 both sides averaged
     // The `sides` argument of mirror_and_weld for the chosen axes ("+-": one char per axis), and whether the last stroke
     // decided it (false: none on this Part yet, so + was used).
     std::string mirrorWeldSides(bool* fromStroke = nullptr) const;
