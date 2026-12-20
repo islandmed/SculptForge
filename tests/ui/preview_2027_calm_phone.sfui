@@ -12,11 +12,16 @@ expect_value calm_2027 == 1
 expect_value p27_shelf_t == 0
 expect_value p27_pill_t == 1
 expect_value p27_dock_w > 0
+expect_value handle_hint_seen == 0
+expect_value handle_hint_drawn == 1
 shot 01_phone_pill
 touch_tap "##shelf2027.show"
 wait 0.6
 expect_value p27_shelf_t == 1
 expect_value p27_clear == 1
+# (the one-time bubble beside the Tools pill is gone once the shelf is open, and said for good)
+expect_value handle_hint_drawn == 0
+expect_value handle_hint_seen == 1
 shot 02_phone_tools_open
 # (a stroke on the model through all of it is a separate check: the model sits in the middle of the view)
 expect_value p27_clear == 1

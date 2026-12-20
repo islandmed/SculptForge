@@ -2772,7 +2772,7 @@ private:
         bool glassDrawn = false;          // a glass panel was drawn since the last capture (the blur behind it is only made then)
         float shelfT = 1.0f, dockT = 1.0f; // how open each panel is, 0 = its pill, 1 = open: eased toward the target over ~180 ms (a fold is a short glide, not a pop)
         float pillT = 0.0f;               // the more-space pill's fade (0 = away, 1 = shown)
-        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false; // the eases start at their target (a saved fold shows no glide at launch)
+        bool shelfInit = false, dockInit = false, pillInit = false, pocketInit = false, hintDrawn = false; // the eases start at their target (a saved fold shows no glide at launch)
     } p27_;
     GlassBackdrop glassBackdrop_;         // the 2027 preview's blur behind its glass (render/GlassBackdrop.h)
     bool glassBlurReady_ = false;         // the last capture worked: the panels show it

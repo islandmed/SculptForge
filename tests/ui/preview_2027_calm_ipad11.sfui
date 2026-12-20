@@ -14,6 +14,7 @@ wait_idle 20
 expect_value calm_2027 == 1
 expect_value p27_clear == 1
 expect_value start_bar == 1
+expect_value handle_hint_drawn == 0
 shot 01_calm_first_start
 touch_stroke 0.4 0.5 0.6 0.5
 wait 0.4

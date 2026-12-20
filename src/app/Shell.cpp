@@ -3715,7 +3715,10 @@ void App::setFocusMode(bool on) {
     std::string hint = tr("Press %s to bring the panels back");
     if (const size_t at = hint.find("%s"); at != std::string::npos) hint.replace(at, 2, key);
     if (!on && status_ == hint) status_.clear(); // (the panels are back: the menu bar's copy of the note must not outlive it, artist-qa 12-12)
-    if (on && !layout_.focusHintSeen) { // once: say how to get the panels back (the menu bar and View > Show all panels stay too)
+    if (on && !layout_.focusHintSeen && touchLayout() && uiPrefs_.preview2027) { // (touch + 2027: the labeled Show panels pill is the way back, the key note would name a key it has not got)
+        layout_.focusHintSeen = true;
+        noteLayoutChanged();
+    } else if (on && !layout_.focusHintSeen) { // once: say how to get the panels back (the menu bar and View > Show all panels stay too)
         layout_.focusHintSeen = true;
         toastInViewport(hint, 2.5);
         noteLayoutChanged();
@@ -4081,7 +4084,7 @@ void App::drawEdges() {
         dl->AddRectFilled(a, b, col, r);
         dl->PopClipRect();
         // The one-time bubble beside the folded left shelf's line on a touch screen: said once, gone for good after a tap or a while.
-        if (id == kEdgeLeftShelf && !e.open && touch && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+        if (id == kEdgeLeftShelf && !e.open && touch && !uiPrefs_.preview2027 && !shell_.libraryFolded && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
             static double hintSince = 0.0;
             if (hintSince <= 0.0) hintSince = now;
             if (now - hintSince > 20.0) {
@@ -4109,7 +4112,7 @@ void App::drawEdges() {
             }
         }
         // The second time: the first stroke on a phone while the tools are folded and the first bubble is long gone (said for 6 s, once, never again).
-        if (id == kEdgeLeftShelf && !e.open && touch && std::min(io.DisplaySize.x, io.DisplaySize.y) / s < shell::kPhoneShortSide) {
+        if (id == kEdgeLeftShelf && !e.open && touch && !uiPrefs_.preview2027 && std::min(io.DisplaySize.x, io.DisplaySize.y) / s < shell::kPhoneShortSide) {
             static double sculptHintAt = 0.0;
             if (sculptHintAt <= 0.0 && drag_ == Drag::Stroke && layout_.handleHintSeen && !layout_.sculptHintSeen) {
                 sculptHintAt = now;

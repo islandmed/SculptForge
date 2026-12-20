@@ -803,6 +803,8 @@ void App::drawPanelToggles2027() {
 
 void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
     const float s = uiScale_;
+    const bool touch = touchLayout();
+    p27_.hintDrawn = false;
     const float margin = 12.0f * s;
     const bool away = moreSpace2027(); // more space: the shelf is away with every other panel (the pill below brings them back)
     if (!p27_.pocketInit && calm2027() && pocketCanvas(canvas, s)) { // a phone, upright: the Tool Shelf starts as its labeled "Tools" pill (a tap opens it)
@@ -854,6 +856,7 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
             if (foldHandle("##shelf2027.show", size, tr("Tools"), 1, ImVec2(1, 0), s, true)) {
                 uiPrefs_.preview2027Hidden &= ~1;
                 p27_.shelfFoldedByDock = false;
+                if (!layout_.handleHintSeen) { layout_.handleHintSeen = true; noteLayoutChanged(); } // (the bubble has done its job)
             }
             ui::DelayedTooltip(tr("Show the Tool Shelf"));
             fadeVerts(ImGui::GetWindowDrawList(), v0, 1.0f - e);
@@ -863,6 +866,33 @@ void App::drawToolShelf2027(const CanvasRect& canvas, float dockTop) {
         if (folded) {
             p27_.shelf = {canvas.x + margin, top, size.x, size.y};
             p27_.flyout = -1;
+            // The one-time bubble, on a touch screen, beside the Tools pill while the shelf is folded: gone for good once the shelf has been
+            // opened (or after a while). Never over an open shelf (artist-qa 12-20).
+            if (touch && !layout_.handleHintSeen && !firstLoadState().blocked && !firstLoadNotesPending()) {
+                static double hintSince = 0.0;
+                const double now = ImGui::GetTime();
+                if (hintSince <= 0.0) hintSince = now;
+                if (now - hintSince > 20.0) {
+                    layout_.handleHintSeen = true;
+                    noteLayoutChanged();
+                } else {
+                    redrawIn(20.0 - (now - hintSince) + 0.05);
+                    const char* text = tr("Tap to show the tools");
+                    const float pad = 8.0f * s;
+                    const ImVec2 ts = ImGui::CalcTextSize(text);
+                    const float bw = ts.x + 2.0f * pad, bh = ts.y + 1.5f * pad;
+                    const float bx = p27_.shelf.x + size.x + 8.0f * s, by = top + (size.y - bh) * 0.5f;
+                    if (bx + bw < canvas.x + canvas.w - 4.0f * s) {
+                        p27_.hintDrawn = true;
+                        ImDrawList* fg = ImGui::GetForegroundDrawList();
+                        const ImU32 bc = theme::u32(theme::accent);
+                        const float ay = by + bh * 0.5f;
+                        fg->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bc, theme::rounding(6.0f * s));
+                        fg->AddTriangleFilled(ImVec2(bx, ay - 5.0f * s), ImVec2(bx, ay + 5.0f * s), ImVec2(bx - 7.0f * s, ay), bc);
+                        fg->AddText(ImVec2(bx + pad, by + 0.75f * pad), theme::u32(theme::textOnAccent), text);
+                    }
+                }
+            }
             return;
         }
     }
