@@ -257,8 +257,8 @@ base64 .p12) and `MAC_DEVID_P12_PASSWORD`. In environment `testflight` (already 
 **Environment setting the owner makes once:** Settings > Environments > `testflight` > Deployment branches and tags > add a
 rule of type **Tag**, pattern `v*` (today it allows only the branch `main`, so `mac-notarize` is refused on a tag). That
 environment also has a required reviewer: each release's `mac-notarize` waits for that approval click (like the member-release
-runs), so a release waits there until it is given. To avoid the click, remove the required reviewer from `testflight` (ios.yml's
-upload then runs without it too), or copy the three ASC secrets into `release` and change `mac-notarize` to `environment: release`.
+runs), so a release waits there until it is given (the reviewer stays: the certificate and the notary key stay in two
+environments, never one).
 
 **Dormant until the secrets exist.** `mac-gate` only asks whether `MAC_DEVID_P12_B64` exists; `mac-sign`'s first step (`gate`)
 asks again and every other step runs only if it does. Without it nothing runs but the notice `macOS: ad-hoc (no Developer ID
@@ -299,12 +299,15 @@ jobs locked down: the MAC_DEVID_* secrets only in `mac-sign`/`mac-gate`, the ASC
 upload), secrets only as step env, the gate on every `mac-sign` step (it simulates a missing secret: any step that would still run
 fails the check), cleanup, the fail-open `publish` and the ordering in it.
 
-**Trying it before a release (`mac_sign_test`).** A maintainer's dry run on a tag ref signs and notarizes any Packages run's .dmg
-and publishes nothing:
-`gh workflow run release.yml --ref v0.16.16 -f tag=v0.16.16 -f dry_run=true -f promote_run=<Packages run id> -f mac_sign_test=true`
-(the ref must be a `v*` tag: both environments take only tags; the .dmg is the run's, unverified, so it carries that run's version).
+**Trying it before a release (`mac_sign_test`).** A maintainer's dry run on a `v*-signtest.N` tag ref signs and notarizes the
+.dmg of a Packages run and publishes nothing:
+`gh workflow run release.yml --ref v0.0.0-signtest.1 -f tag=<a stable commit sha> -f dry_run=true -f promote_run=<Packages run id> -f mac_sign_test=true`
+`locate` refuses it unless it is a dry run on a `v*` tag ref with a `promote_run`, of a stable commit, and unless that run is a
+Packages run of a push or dispatch on `main`, `staging` or `ci/**` of this repository (never a pull request or a fork's head: our
+signature never goes on those). The .dmg is the run's, its sums unchecked, so it carries that run's version. A `-signtest` tag
+starts no release, Android or iOS run (their tag triggers exclude it) and a non-dry run on it is refused; delete the tag afterwards.
 The run's `mac-result` job fails if the signing did not work; the notarize job's log has the `spctl` output; the signed .dmg is the
-artifact `signed-macos-dmg` for 14 days (download it and open it on a Mac to see the Gatekeeper dialog gone). The first real signed
+artifact `signed-macos-dmg` for one day (download it and open it on a Mac to see the Gatekeeper dialog gone). The first real signed
 release is the next daily cut after cto approved this change and the test run was green.
 
 Not covered: members' betas (`publish-members`) stay ad-hoc unless the environment `member-release` gets the same secrets and a

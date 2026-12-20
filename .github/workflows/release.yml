@@ -89,9 +89,17 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           PROMOTE_RUN: ${{ inputs.promote_run }}
           REF_NAME: ${{ github.ref_name }}
+          MAC_SIGN_TEST: ${{ inputs.mac_sign_test }}
         run: |
           # a -signtest tag exists only to run the mac_sign_test dry run on (both signing environments take only tags): never a release
           case "$REF_NAME" in *-signtest*) [ "$DRY_RUN" = true ] || { echo "::error::$REF_NAME is a test tag: only a dry run (mac_sign_test) may run on it"; exit 1; } ;; esac
+          # mac_sign_test signs with the Developer ID: only ever a dry run, on a tag ref (the signing environments take only tags),
+          # of a Packages run named by id (checked below); a real run with it is refused here, so no mac job can start from it
+          if [ "$MAC_SIGN_TEST" = true ]; then
+            [ "$DRY_RUN" = true ] || { echo "::error::mac_sign_test needs dry_run=true (it never publishes)"; exit 1; }
+            [ -n "$PROMOTE_RUN" ] || { echo "::error::mac_sign_test needs promote_run (the Packages run whose .dmg to sign)"; exit 1; }
+            case "$GITHUB_REF" in refs/tags/v*) ;; *) echo "::error::mac_sign_test runs on a v* tag ref (--ref v0.0.0-signtest.N), not $GITHUB_REF"; exit 1 ;; esac
+          fi
           sha=$(git rev-parse HEAD)
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           version=$(sed -n 's/^project(SculptForge VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -107,11 +115,24 @@ jobs:
           else
             echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           fi
+          # the mac jobs skip a tag with a '-' (a beta); the signtest ref's own name is not what they see, the tag output is (`-f tag=<sha>`
+          # gives the version the commit carries): a test of a beta commit would silently do nothing, so refuse it
+          if [ "$MAC_SIGN_TEST" = true ]; then
+            case "$(grep '^tag=' "$GITHUB_OUTPUT" | tail -1)" in *-*) echo "::error::mac_sign_test needs a stable commit or tag (the mac jobs skip betas)"; exit 1 ;; esac
+          fi
           if [ "$DRY_RUN" = true ] && [ -n "$PROMOTE_RUN" ]; then
             run=$(gh api "repos/$REPO/actions/runs/$PROMOTE_RUN" \
                   --jq 'select((.path == ".github/workflows/packages.yml" or .path == ".github/workflows/release.yml")
                                 and .conclusion == "success") | .id')
             [ -n "$run" ] || { echo "::error::$PROMOTE_RUN is not a successful Packages (or Release) run"; exit 1; }
+            if [ "$MAC_SIGN_TEST" = true ]; then
+              # our signature goes only on a .dmg this repository's maintainers built: a Packages run of a push or dispatch on
+              # main, staging or ci/**, from this repository (never a pull request, never a fork's head)
+              ok=$(gh api "repos/$REPO/actions/runs/$run" --jq 'select(.path == ".github/workflows/packages.yml"
+                    and (.event == "push" or .event == "workflow_dispatch") and .head_repository.full_name == "'"$REPO"'"
+                    and (.head_branch == "main" or .head_branch == "staging" or (.head_branch | startswith("ci/")))) | .id')
+              [ -n "$ok" ] || { echo "::error::mac_sign_test signs only a Packages run of a push or dispatch on main, staging or ci/** of $REPO (run $run is not)"; exit 1; }
+            fi
             echo "Dry run: smoke-testing the packages of run $run (not of $sha)"
             echo "run-id=$run" >> "$GITHUB_OUTPUT"
             exit 0
@@ -411,7 +432,7 @@ jobs:
   mac-sign:
     name: macOS Developer ID signing
     needs: [locate, build, verify, mac-gate]
-    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && (needs.verify.result == 'success' || inputs.mac_sign_test == true) && needs.mac-gate.outputs.on == 'true' && (inputs.dry_run != true || inputs.mac_sign_test == true) && !contains(needs.locate.outputs.tag, '-') }}
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && (needs.verify.result == 'success' || (inputs.mac_sign_test == true && inputs.dry_run == true)) && needs.mac-gate.outputs.on == 'true' && (inputs.dry_run != true || inputs.mac_sign_test == true) && !contains(needs.locate.outputs.tag, '-') }}
     runs-on: macos-15
     environment: release
     timeout-minutes: 60
@@ -453,7 +474,7 @@ jobs:
           path: pkg
           run-id: ${{ needs.locate.outputs.run-id || github.run_id }}
           github-token: ${{ github.token }}
-      - if: steps.gate.outputs.on == 'true' && inputs.mac_sign_test != true
+      - if: steps.gate.outputs.on == 'true' && !(inputs.mac_sign_test == true && inputs.dry_run == true)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: staged-sums
@@ -468,7 +489,7 @@ jobs:
           dmg=$(ls pkg/SculptForge-*-darwin-universal.dmg); [ "$(echo "$dmg" | wc -l)" = 1 ] || { echo "::error::expected one .dmg in pkg/"; exit 1; }
           echo "DMG=$dmg" >> "$GITHUB_ENV"
           echo "DMG_NAME=${dmg##*/}" >> "$GITHUB_ENV"
-      - if: steps.gate.outputs.on == 'true' && inputs.mac_sign_test != true # (a test run takes any Packages run's .dmg, unverified)
+      - if: steps.gate.outputs.on == 'true' && !(inputs.mac_sign_test == true && inputs.dry_run == true) # (a test run takes any Packages run's .dmg, unverified)
         name: The .dmg is the one job verify checked (its recorded SHA-256)
         shell: bash
         run: |
@@ -559,7 +580,7 @@ jobs:
           name: mac-presigned-dmg # signed, not yet notarized: mac-notarize takes it (never macos*: publish's and verify's package patterns would take it as a package)
           path: signed/*.dmg
           if-no-files-found: error
-          retention-days: 3
+          retention-days: ${{ inputs.mac_sign_test == true && 1 || 3 }} # (a test run's signed .dmg is gone in a day)
       - id: done
         if: steps.gate.outputs.on == 'true'
         run: |
@@ -682,7 +703,7 @@ jobs:
           name: signed-macos-dmg # (never macos*: publish's and verify's package patterns would take it as a package)
           path: signed/*.dmg
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ inputs.mac_sign_test == true && 1 || 14 }} # (a test run's notarized .dmg is gone in a day)
       - id: done
         run: |
           echo "signed=true" >> "$GITHUB_OUTPUT"
