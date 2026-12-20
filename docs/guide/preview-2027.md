@@ -9,7 +9,7 @@
 
 1. Open **Edit > Preferences > Experimental** and check **2027 preview**. The shell takes the SculptForge layout (the preview needs it) and the Ember look.
 2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of tinted glass (clearest text over bright clay).
-3. Uncheck **2027 preview** to go back. The look and layout you had before come back exactly as they were; nothing is migrated.
+3. To go back, press **Back to my layout** (the pill at the top of the 3D view, or the button under the checkbox; also in **Preferences > Saving & Layouts** and Search F3), or uncheck **2027 preview**. The look and layout you had before come back exactly as they were: shelves, trays, My Panel, panel sizes, window places and your saved layout. The preview never changes your saved layout; **Save my layout** and **Restore my saved layout** inside the preview use a slot of their own, which goes with it.
 
 **Tool Shelf** and **Stroke Dock** have a check box each in the same place, to show or hide them.
 

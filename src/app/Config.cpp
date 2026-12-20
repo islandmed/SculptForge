@@ -1367,8 +1367,12 @@ void App::initActions() {
         ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return storedLayout_.isObject(); },
         "Go back to the layout the last Save my layout kept (the layout in use saves itself, so this is the way back to it). "
         "The layout you have now is kept as a backup (Undo last reset).");
+    add("config.back_to_layout", "Back to my layout", "Preferences > Experimental", nullptr, [this] { backToMyLayout(); },
+        ICON_LC_ARCHIVE_RESTORE, nullptr, nullptr, [this] { return uiPrefs_.preview2027; },
+        "Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel "
+        "sizes and window places, and your saved layout (the preview never touches it).");
     add("config.undo_reset", "Undo last reset", "Preferences > Saving & Layouts", nullptr, [this] { queueLayoutOp(5); },
-        ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject(); },
+        ICON_LC_UNDO_2, nullptr, nullptr, [this] { return resetBackup().isObject() && resetBackup()["preview2027"].asBool(false) == uiPrefs_.preview2027; },
         "Put back the layout, shortcuts, radial menus and panel windows you had before the last reset (or restore). Kept "
         "across a restart.");
     add("config.load", "Import layout file...", "Preferences > Saving & Layouts", "Ctrl+L", [this] { loadUiDialog(); },
@@ -1922,6 +1926,7 @@ bool App::backUpBeforeReset(const char* what) {
     Json j = Json::object();
     j.set("version", 1.0);
     j.set("what", std::string(what));
+    j.set("preview2027", uiPrefs_.preview2027); // (the layout of the preview and the layout of Classic are not each other's way back)
     j.set("at", double(std::time(nullptr)));
     j.set("layout", toJson(layout_)); // (all of it: the backup is exact)
     j.set("shortcuts", actions_.overridesToJson());
@@ -1952,6 +1957,11 @@ void App::undoLastReset() {
     const Json backup = resetBackup();
     if (!backup.isObject()) {
         status_ = "Nothing to undo yet";
+        return;
+    }
+    if (backup["preview2027"].asBool(false) != uiPrefs_.preview2027) { // never one layout world's backup into the other
+        status_ = uiPrefs_.preview2027 ? "That backup is from before the 2027 preview - Back to my layout, then Undo last reset"
+                                       : "That backup is from the 2027 preview - turn the preview on to undo it";
         return;
     }
     std::string err;
@@ -2805,6 +2815,10 @@ void drawConfigSection(App& app) {
     ImGui::SeparatorText(tr("My layout"));
     ui::ActionButton(app, "config.save_layout", full, ui::Look::IconLabel);
     ui::ActionButton(app, "config.restore_custom", full, ui::Look::IconLabel);
+    if (app.uiPrefs().preview2027) { // its own slot: the member's saved layout waits, untouched
+        ui::ActionButton(app, "config.back_to_layout", full, ui::Look::IconLabel);
+        note(tr("The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout."));
+    }
     if (!app.hasSavedLayout()) note(tr("Nothing saved yet"));
     else if (app.layoutSavedAt() > 0.0) note(std::string(tr("Saved ")) + when(app.layoutSavedAt()));
     ImGui::SeparatorText(tr("Share"));

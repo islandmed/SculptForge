@@ -2014,6 +2014,14 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "ui_state_hash") return double(std::hash<std::string>{}(app_.uiStateKey()) % 1000000000000ull); // layout + shortcuts + radial menus + panel windows
     if (name == "saved_layout") return app_.hasSavedLayout() ? 1.0 : 0.0;
+    if (name == "saved_layout_hash") return double(std::hash<std::string>{}(app_.storedLayout_.dump()) % 1000000000000ull); // what Restore my saved layout returns to
+    if (name == "preview_before_file") { // the 2027 preview's copy of the layout from before it (Back to my layout)
+        std::error_code ec;
+        const std::string p = app_.preview2027BeforePath();
+        return !p.empty() && std::filesystem::is_regular_file(std::filesystem::path(std::u8string(p.begin(), p.end())), ec) ? 1.0 : 0.0;
+    }
+    if (name == "imgui_ini_hash") { const char* ini = ImGui::SaveIniSettingsToMemory(nullptr); return double(std::hash<std::string>{}(ini ? ini : "") % 1000000000000ull); }
+    if (name == "p27_back_w") return double(ImGui::FindWindowByName("##p27.back") && ImGui::FindWindowByName("##p27.back")->WasActive ? ImGui::FindWindowByName("##p27.back")->Size.x : 0.0f);
     if (name == "layout_autosaved") return app_.layoutKey() == app_.layoutSavedKey_ ? 1.0 : 0.0; // ui.json holds the layout in use
     if (name == "clean_exit_file") { // written by a quit (app_finish): the next start then offers no restore
         std::error_code ec;
