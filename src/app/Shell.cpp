@@ -984,6 +984,9 @@ void App::registerShellActions() {
                      if (!(right ? layout_.rightTray : layout_.leftTray).empty() && !(right ? layout_.rightTrayOpen : layout_.leftTrayOpen)) setTrayOpen(right, true);
              } else {
                  layout_.shelvesVisible = !layout_.shelvesVisible;
+                 if (layout_.shelvesVisible && uiPrefs_.preview2027) // (the 2027 preview: a Tool panel folded to its edge line comes back with the shelves, as the line above)
+                     for (const bool right : {true, false})
+                         if (!(right ? layout_.rightTray : layout_.leftTray).empty() && !(right ? layout_.rightTrayOpen : layout_.leftTrayOpen)) setTrayOpen(right, true);
              }
              updateCameraAspect();
          },

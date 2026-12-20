@@ -390,9 +390,13 @@ void App::drawShelvesTab2027(const CanvasRect& canvas) {
     p27_.shelvesTab = false;
     // (The calm layout folds the left and bottom shelves itself, with their edge lines and View > Panels as the way back: that alone shows no tab.)
     const int hiddenByYou = layout_.shelvesHidden & ~(calm2027() ? (1 << kShelfLeft | 1 << kShelfBottom) : 0);
-    if (layout_.focusMode || layout_.customize || (layout_.shelvesVisible && hiddenByYou == 0)) return;
+    const bool allBack = layout_.shelvesVisible && hiddenByYou == 0;
+    // The Tool panel folded to its thin edge line is the other half of the same bug: Tab and F3 > Right shelf bring the shelves back but never open
+    // a folded tray, and its only handle was an unlabeled line. It gets its own labeled "Tool" tab.
+    const bool trayFolded = allBack && !shell_.narrow && !layout_.rightTray.empty() && !layout_.rightTrayOpen && shell_.rightShelf.w > 0.0f;
+    if (layout_.focusMode || layout_.customize || (allBack && !trayFolded)) return;
     const float s = uiScale_;
-    const char* label = tr("Show panels");
+    const char* label = allBack ? tr("Tool") : tr("Show panels");
     const ImVec2 size(std::max(120.0f * s, ImGui::CalcTextSize(label).x + 44.0f * s), 44.0f * s);
     const float x = canvas.x + canvas.w - size.x - 12.0f * s;
     const float y = canvas.y + std::max(48.0f * s, shell::kHistoryReserve * s + 8.0f * s);
@@ -403,9 +407,12 @@ void App::drawShelvesTab2027(const CanvasRect& canvas) {
         p27_.shelvesTab = true;
         ui::KeepUnderFloatingWindows();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        if (foldHandle("##shelves2027.show", size, label, 0, ImVec2(-1, 0), s, true)) showShelvesBack2027();
+        if (foldHandle(allBack ? "##shelves2027.tool" : "##shelves2027.show", size, label, 0, ImVec2(-1, 0), s, true)) {
+            if (allBack) setTrayOpen(true, true);
+            else showShelvesBack2027();
+        }
         dl->AddRect(ImVec2(x, y), ImVec2(x + size.x, y + size.y), theme::u32(theme::accent, 0.6f), 6.0f * s, 0, 1.0f);
-        ui::DelayedTooltip(tr("Bring the Tool Shelf, rails and the rest back (Shift+Tab does the same)"));
+        ui::DelayedTooltip(allBack ? tr("Show Tool panel") : tr("Bring the Tool Shelf, rails and the rest back (Shift+Tab does the same)"));
     }
     ImGui::End();
     ImGui::PopStyleVar();
