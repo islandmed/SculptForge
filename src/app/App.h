@@ -3059,6 +3059,9 @@ private:
     // only the result, or the base as it is, shows); none while a cutter is active or Preview is off (BooleanPreview.cpp).
     std::vector<int> hiddenCutters() const;
     Mesh* booleanPreviewMesh();          // the result to draw (null: none, or the Parts are shown as they are)
+    Mesh* booleanPreviewNear();          // a split drag (BooleanPreview.cpp): the run's triangles near the cutter, drawn over
+    Mesh* booleanPreviewFar();           // the result already uploaded, its triangles there hidden (null: draw the result whole)
+    int booleanSplitExact();             // UI tests: the split draws exactly the run's result (1), not (0), no split (-1)
     void drawBooleanSection();           // the Parts panel's Boolean row (PanelParts.cpp)
     void drawBooleanBlendSlider();       // the active Part's Boolean blend, under the Boolean row (PanelParts.cpp)
     void drawCutterSection();            // the cutter presets under the Boolean row (PanelParts.cpp, core/CutterPresets.h)

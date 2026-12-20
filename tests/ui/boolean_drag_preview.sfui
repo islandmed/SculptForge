@@ -43,8 +43,9 @@ wait 0.2
 expect_value part_x < $x0
 expect_value undo_steps > $u0
 expect_value boolean_preview != $cut0
-# A result too big to upload within a frame (here: any over 1000 triangles) doesn't land during the drag: the cutter moves
-# over the last result and the release brings the new one.
+# A result too big to upload within a frame (here: any over 1000 triangles) whose triangles near the cutter are too many as
+# well (the split drag below can't send them) doesn't land during the drag: the cutter moves over the last result and the
+# release brings the new one.
 env SF_BOOLEAN_DRAG_TRIANGLES 1000
 wait_real 1
 remember boolean_preview_runs runs2
@@ -58,3 +59,62 @@ release
 wait_real 1
 wait 0.2
 expect_value boolean_preview_runs > $runs2
+# A heavy result (over the cap, here 40000 triangles) follows the drag as the split drag (BooleanPreview.cpp): the result
+# already drawn, its triangles near the cutter hidden, with each run's triangles there drawn over it. Together they are
+# exactly the run's result; the release lands the whole new one.
+env SF_BOOLEAN_DRAG_TRIANGLES 40000
+run new_sphere subdivisions=6
+run part_append type=sphere
+run center_on_origin
+run transform scale=0.6,0.6,0.6
+run transform translate=0,0,0.9
+run part_boolean mode=subtract
+run part_boolean index=0 mode=add
+wait_value boolean_preview > 40000 30
+wait_real 1
+camera 25 15
+wait 0.3
+remember boolean_preview_split_runs s0
+remember boolean_preview cut3
+gizmo_drag move_x 60 0 0.5 keep
+wait_real 1
+expect_value boolean_preview_split == 1
+expect_value boolean_preview_split_runs > $s0
+expect_value boolean_preview_split_exact == 1
+expect_value boolean_preview_near > 0
+expect_value boolean_preview_near < 40000
+expect_value boolean_ghost == 1
+shot split
+# Esc puts the cutter back and the result it had at once (no run to wait for).
+key escape
+wait 0.1
+expect_value boolean_preview_split == 0
+expect_value boolean_preview == $cut3
+release
+wait_real 1
+wait 0.2
+expect_value boolean_preview == $cut3
+# Let go: the whole new result lands.
+remember boolean_preview_runs runs4
+gizmo_drag move_x 60 0 0.5 keep
+wait_real 1
+expect_value boolean_preview_split == 1
+expect_value boolean_preview_split_exact == 1
+release
+wait_real 1
+wait 0.2
+expect_value boolean_preview_split == 0
+expect_value boolean_preview_runs > $runs4
+expect_value boolean_preview > 40000
+# Without it (as when a blend reaches past the cutter) the cutter moves over the last result until the release.
+env SF_BOOLEAN_SPLIT 0
+wait_real 1
+remember boolean_preview_runs runs3
+gizmo_drag move_x -60 0 0.5 keep
+wait_real 1
+expect_value boolean_preview_runs == $runs3
+expect_value boolean_preview_split == 0
+release
+wait_real 1
+wait 0.2
+expect_value boolean_preview_runs > $runs3

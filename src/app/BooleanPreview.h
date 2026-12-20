@@ -6,6 +6,7 @@
 
 #include "core/BVH.h"
 #include "core/Mesh.h"
+#include "core/PartBoolean.h"
 
 #include <cstdint>
 #include <atomic>
@@ -15,6 +16,16 @@
 #include <vector>
 
 namespace sf {
+
+// The split drag's region (BooleanPreview.cpp): the dragged cutters' box where the far result had them (was) and a box
+// around where they are now (now, a little bigger, so it moves only in steps). A triangle is in it when it meets either.
+struct BooleanSplitRegion {
+    AABB was, now;
+    bool valid() const { return was.valid() && now.valid(); }
+    bool operator==(const BooleanSplitRegion& o) const {
+        return was.min == o.was.min && was.max == o.was.max && now.min == o.now.min && now.max == o.now.max;
+    }
+};
 
 struct BooleanPreviewResult {
     std::shared_ptr<Mesh> mesh; // null: the run failed (`error`)
@@ -44,10 +55,25 @@ struct BooleanPreviewResult {
     std::vector<uint32_t> wall, wallRim;
     std::vector<float> wallWeight;
     std::vector<glm::vec3> wallP0;
+    // What the run was made from apart from where the Gizmo draws the dragged Parts (their matrix): every other input,
+    // and where each cutter (operand after the base) was, by Part id, in the scene. Two results with the same restKey
+    // differ only inside the boxes of the Parts the Gizmo moved between them (BooleanPreview.cpp, the split drag).
+    uint64_t restKey = 0;
+    std::vector<std::pair<uint32_t, AABB>> boxes;
+    // A heavy Gizmo drag (the split drag): the triangles of `mesh` whose bounds meet the region, as their own small mesh
+    // (with the ring around them, hidden, so the curvature at its edge is the full mesh's). The view draws it over
+    // `nearOver` (BooleanPreviewState::far, the result already on the GPU) with that one's triangles in the region hidden
+    // (overHidden: the flags for it, empty when it already hides that region), so a run uploads only what changed.
+    std::shared_ptr<Mesh> near;
+    BooleanSplitRegion nearRegion;
+    const Mesh* nearOver = nullptr;
+    std::vector<uint8_t> overHidden;
+    bool nearTooBig = false; // the region held more than a drag can upload: nothing to show (the drag falls back)
 };
 
 struct BooleanPreviewState {
     static constexpr uint32_t kKey = 0xFFFFFF00u; // its renderer slot (Part keys count up from 1)
+    static constexpr uint32_t kNearKey = 0xFFFFFF03u; // the split drag's near mesh (BooleanPreview.cpp)
     std::future<BooleanPreviewResult> job;
     uint64_t started = 0; // signature of the inputs of the run under way (or last started)
     uint64_t edits = 0;   // bumps every frame an operand's mesh changes (a stroke, a gizmo drag)
@@ -66,6 +92,26 @@ struct BooleanPreviewState {
     bool blended = false; // the run under way has a blend
     uint64_t closedBase = 0; // the base (its key) a run found closed: the next runs skip that check while it stays so
     uint64_t finished = 0;   // runs finished (UI tests: how many followed a drag)
+    // The split drag (BooleanPreview.cpp): a result already uploaded that the view keeps drawing while a heavy cutter is
+    // dragged, its triangles in farRegion hidden, with each run's near mesh drawn over them. farRest, farBoxes: its
+    // restKey and cutter boxes. region: what the next run cuts out (its `now` box moves in steps as the cutter travels, so
+    // the far result's triangles are re-hidden only now and then). splitFailed: the region outgrew a drag's upload, the
+    // rest of the drag moves the cutter over the last result.
+    std::shared_ptr<Mesh> far;
+    BooleanSplitRegion farRegion;
+    uint64_t farRest = 0;
+    std::vector<std::pair<uint32_t, AABB>> farBoxes;
+    std::unique_ptr<BooleanPreviewResult> farShown; // the far result's own record: back at once when the state returns to it (Esc)
+    BooleanSplitRegion region;
+    bool split = false;
+    bool splitFailed = false;
+    uint64_t splitRuns = 0; // split results shown (UI tests)
+    // The operands of a Gizmo drag, copied once at its start (they don't change while the Gizmo moves Parts by a matrix):
+    // each run copies them on the worker instead of on the main thread. opsKey: the restKey they are for.
+    std::shared_ptr<const std::vector<BooleanOperand>> ops;
+    uint64_t opsKey = 0;
+    std::vector<std::pair<uint32_t, AABB>> opsBoxes; // each cutter's box in `ops` (before the Gizmo's matrix)
+    bool opsBlended = false;                          // one of them has a blend (it reaches past the cutter: no split)
     ~BooleanPreviewState() {
         cancel->store(true);
         if (job.valid()) job.wait();

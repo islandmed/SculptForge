@@ -1118,6 +1118,12 @@ double Demo::query(const std::string& name, bool& known) const {
     }
     if (name == "curve_reapply_waiting") return app_.curveReapply_.curve ? 1.0 : 0.0;
     if (name == "longest_frame_ms") return std::exchange(longestFrameMs_, 0.0); // since the last read (it resets)
+    if (name == "frame_p95_ms") { // the 95th percentile frame time since the last read (it resets; shares frame_spike's frames)
+        std::vector<float> ms = std::exchange(frameMs_, {});
+        if (ms.empty()) return 1e6;
+        std::nth_element(ms.begin(), ms.begin() + ms.size() * 95 / 100, ms.end());
+        return double(ms[ms.size() * 95 / 100]);
+    }
     if (name == "frame_spike") { // the longest frame over the run's own median frame, since the last read (it resets)
         std::vector<float> ms = std::exchange(frameMs_, {});
         if (ms.size() < 8) return 1e6; // too few frames to judge: a main thread stuck for the whole window
@@ -2548,6 +2554,16 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "boolean_blend") // the active Part's Boolean blend radius (core/BooleanBlend.h)
         return doc.activePart >= 0 && doc.activePart < doc.partCount() ? double(doc.parts[size_t(doc.activePart)].booleanBlend) : -1.0;
     if (name == "boolean_preview_ms") return app_.boolPreview_ ? app_.boolPreview_->lastMs : 0.0; // the last run's time
+    if (name == "boolean_preview_split") return app_.booleanPreviewNear() ? 1.0 : 0.0; // a heavy drag drawn as far + near (BooleanPreview.cpp)
+    if (name == "boolean_preview_split_runs") return app_.boolPreview_ ? double(app_.boolPreview_->splitRuns) : 0.0; // split results shown
+    if (name == "boolean_preview_split_exact") return double(app_.booleanSplitExact()); // far + near shown = the run's result
+    if (name == "boolean_preview_near") { // the near mesh's drawn triangles
+        const Mesh* n = app_.booleanPreviewNear();
+        if (!n) return 0.0;
+        size_t c = 0;
+        for (size_t t = 0; t < n->triangles.size(); ++t) c += n->triangleHidden(uint32_t(t)) ? 0 : 1;
+        return double(c);
+    }
     if (name == "boolean_preview_runs") return app_.boolPreview_ ? double(app_.boolPreview_->finished) : 0.0; // runs finished
     if (name == "boolean_preview_raw") return app_.boolPreview_ && app_.boolPreview_->raw ? 1.0 : 0.0; // Parts drawn as they are
     if (name == "boolean_preview_synced") return app_.boolPreview_ && app_.boolPreview_->synced ? 1.0 : 0.0; // stroke copied in

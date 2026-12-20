@@ -4646,9 +4646,17 @@ void App::syncScene() {
         // Drawn as the active Part is when that is one of its sources (not dimmed), else like the others.
         const uint32_t activeId = doc_.activePartInfo().id;
         const bool activeSource = booleanPreviewDrawn(activeId) || (boolPreview_ && boolPreview_->rawPart == activeId);
-        scene.push_back({BooleanPreviewState::kKey, booleanResult, activeSource, true, nullptr,
+        // A heavy cutter's drag (BooleanPreview.cpp, the split drag): the result already on the GPU, with the run's
+        // triangles near the cutter in their own small slot, so a run uploads only those.
+        Mesh* nearPart = booleanPreviewNear();
+        scene.push_back({BooleanPreviewState::kKey, nearPart ? booleanPreviewFar() : booleanResult, activeSource, true, nullptr,
                          activeSource && renderSettings_.wireframe, renderSettings_.flatShading});
         scene.back().pbr = renderSettings_.pbr();
+        if (nearPart) {
+            scene.push_back(scene.back());
+            scene.back().id = BooleanPreviewState::kNearKey;
+            scene.back().mesh = nearPart;
+        }
     }
     renderer_.syncScene(scene);
     renderer_.syncSplats(doc_.splats, doc_.splatsVersion,
