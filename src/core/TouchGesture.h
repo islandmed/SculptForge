@@ -121,6 +121,68 @@ float touchIntensityDrag(float start, float dx, float fullPx);
 // on screen by about the same factor. 0 for a scale that isn't finite and positive.
 float pinchZoomSteps(float scale);
 
+// A trackpad's two fingers either pinch or scroll, never both (owner 12-19, macOS: "jumps too far in or too far out").
+// SDL 3.2 sends a Mac trackpad's fingers but no pinch events, and a two-finger scroll's fingers drift apart a little:
+// that spread zoomed on top of the scroll's own wheel zoom. Each touch starts Pending (nothing zooms from the fingers);
+// it becomes a Pinch once the span has changed by kStart (log scale) while the point between the fingers stayed put
+// (less than kTravel trackpad heights per unit of log scale), and then zooms by the whole spread so far (the model
+// keeps up with the fingers, 1:1); it becomes a Scroll once kScrollUnits of wheel came while Pending, and its fingers'
+// spread never zooms. Positions in the trackpad's own units (its height = 1).
+class TrackpadPinchLock {
+public:
+    enum class State { Pending, Pinch, Scroll };
+    static constexpr float kStart = 0.05f;
+    static constexpr float kTravel = 0.5f;
+    static constexpr float kScrollUnits = 0.3f; // SDL wheel units (3 points of precise scroll)
+
+    // The fingers moved: the zoom scale to apply now (1: none).
+    float step(const TwoFingerStep& s);
+    // Wheel scroll of `y` units came during the touch.
+    void scrolled(float y);
+    void reset() { *this = TrackpadPinchLock(); }
+    State state() const { return state_; }
+
+private:
+    State state_ = State::Pending;
+    float logSum_ = 0.0f, wheel_ = 0.0f;
+    glm::vec2 travel_{0.0f};
+};
+
+// A native trackpad pinch event's scale (SDL 3.4: the change since the last update), limited to what one event of a
+// real pinch can be: a stray value never jumps the view. 1 for a scale that isn't finite and positive.
+float pinchEventScale(float scale);
+
+// The zoom of a precise scroll (macOS trackpad or Magic Mouse; Discord / owner 12-19: "jumps too far in or out"). SDL
+// sends 0.1 wheel unit per point scrolled, hundreds of points a swipe, plus the system's momentum after the fingers
+// lift; taken as wheel notches (12% of the distance each) one swipe flew the camera into the model. Here:
+//   - a stream (events less than kStreamGap apart) is precise once any of its deltas is fractional or trackpad fingers
+//     are down; a plain wheel's whole notches pass through unchanged;
+//   - precise deltas zoom kGain steps per unit (proportional to the distance scrolled), at most kMaxStep an event;
+//   - momentum (events after the fingers lift; without finger events, a decaying tail) fades to nothing within
+//     kMomentumWindow, and is dropped for good once it turns direction;
+//   - kAfterPinch after a pinch, its stray scroll is dropped (one zoom source a gesture).
+class PreciseWheelZoom {
+public:
+    static constexpr float kGain = 0.2f;           // Camera::zoom steps per wheel unit of precise scroll (10 points)
+    static constexpr float kMaxStep = 0.5f;        // per event
+    static constexpr double kStreamGap = 0.3;      // seconds without an event that end a stream
+    static constexpr double kMomentumWindow = 0.25; // seconds after the lift that momentum still zooms (fading)
+    static constexpr float kMomentumGain = 0.3f;   // momentum's share at the lift, falling to 0 at the window's end
+    static constexpr double kAfterPinch = 0.2;
+
+    // Camera::zoom steps for wheel delta `y` at `t` seconds; `fingers`: trackpad fingers down now (-1: not known).
+    float steps(float y, double t, int fingers);
+    void pinchEnded(double t) { quietUntil_ = t + kAfterPinch; }
+    bool precise() const { return precise_; }
+    bool momentum() const { return momentum_; }
+
+private:
+    double last_ = -1e9, liftAt_ = 0.0, quietUntil_ = -1e9;
+    bool precise_ = false, sawFingers_ = false, momentum_ = false, dead_ = false;
+    int dir_ = 0, falling_ = 0;
+    float peak_ = 0.0f, prevAbs_ = 0.0f;
+};
+
 // Palm rejection: the hand holding a pen rests on the screen. A finger that lands while the pen is in range, or within
 // kAfterPen seconds of its leaving, is a palm, not a gesture. Seconds are any steady clock's.
 class PalmGuard {

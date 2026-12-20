@@ -110,7 +110,7 @@ bool sameTopology(const Mesh& a, const Mesh& b) {
 }
 
 // Lands `out` on the active Part as one undo step and selects its result.
-void land(Document& doc, const PolyOp& op, PolyOpOutput& out) {
+void landInner(Document& doc, const PolyOp& op, PolyOpOutput& out) {
     Mesh& m = doc.mesh;
     Mesh& after = out.mesh;
     if (sameTopology(m, after)) {
@@ -169,7 +169,64 @@ void land(Document& doc, const PolyOp& op, PolyOpOutput& out) {
     // follow when the user switches (setElement converts).
 }
 
+// The step lands with the selection on both sides, so one Undo puts back the mesh AND what was selected (the Span's
+// edges stayed selected until a second Undo), and one Redo what the op left selected.
+void land(Document& doc, const PolyOp& op, PolyOpOutput& out) {
+    const uint64_t revision = doc.undo.revision();
+    PolySelSnapshot before = polySelectionSnapshot(doc);
+    landInner(doc, op, out);
+    UndoRecord* step = doc.undo.lastUndo();
+    if (doc.undo.revision() == revision || !step) return;
+    step->polySel = std::make_shared<PolySelUndo>();
+    step->polySel->before = std::move(before);
+    step->polySel->after = polySelectionSnapshot(doc);
+}
+
 } // namespace
+
+PolySelSnapshot polySelectionSnapshot(const Document& doc) {
+    const PolySelection& sel = doc.polySelection;
+    PolySelSnapshot snap;
+    snap.element = uint8_t(sel.element);
+    if (!sel.fits(doc.mesh) || sel.empty()) return snap;
+    switch (sel.element) {
+    case PolyElement::Points:
+        for (uint32_t v = 0; v < sel.points.size(); ++v)
+            if (sel.points[v]) snap.points.push_back(v);
+        break;
+    case PolyElement::Edges:
+        for (uint32_t e = 0; e < sel.edges.size() && e < sel.topo->ends.size(); ++e)
+            if (sel.edges[e]) snap.edges.push_back(sel.topo->ends[e]);
+        break;
+    case PolyElement::Faces:
+        for (uint32_t t = 0; t < sel.faces.size(); ++t)
+            if (sel.faces[t]) snap.faces.push_back(t);
+        break;
+    }
+    return snap;
+}
+
+void polySelectionRestore(Document& doc, const PolySelSnapshot& snap) {
+    PolySelection& sel = doc.polySelection;
+    const Mesh& m = doc.mesh;
+    const EdgeTopology& topo = sel.sync(m, doc.edgeSelection.topo);
+    const PolyElement element = PolyElement(snap.element);
+    sel.setElement(m, element);
+    polySelectAll(sel, m, false);
+    sel.setElement(m, element);
+    for (uint32_t t : snap.faces)
+        if (t < m.triangleCount()) sel.setFace(m, t, true);
+    for (uint32_t v : snap.points)
+        if (v < m.vertexCount()) sel.setPoint(v, true);
+    for (const glm::uvec2& ab : snap.edges) {
+        if (ab.x >= m.vertexCount() || ab.y >= m.vertexCount()) continue;
+        for (uint32_t i = topo.vertexOffsets[ab.x]; i < topo.vertexOffsets[ab.x + 1]; ++i) {
+            const uint32_t e = topo.vertexEdges[i];
+            const glm::uvec2 ends = topo.ends[e];
+            if (ends.x == ab.y || ends.y == ab.y) sel.setEdge(e, true);
+        }
+    }
+}
 
 PolyOpRegistry& PolyOpRegistry::instance() {
     static PolyOpRegistry reg = [] {

@@ -773,6 +773,7 @@ void App::drawMyPanelFloating() {
             // The size: fitted (a few frames), then the member's own. Kept with the layout once they let go of the edge.
             const ImVec2 size = ImGui::GetWindowSize();
             if (fitting) {
+                myPanelFitContentH_ = ImGui::GetCurrentWindow()->ContentSize.y;
                 if (--myPanelFitFrames_ <= 0) myPanelFitSize_ = size;
             } else if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
                 const bool differs = kept ? std::abs(size.x / s - layout_.myPanelW) > 1.0f || std::abs(size.y / s - layout_.myPanelH) > 1.0f
@@ -781,6 +782,12 @@ void App::drawMyPanelFloating() {
                     layout_.myPanelW = std::round(size.x / s);
                     layout_.myPanelH = std::round(size.y / s);
                     noteLayoutChanged();
+                } else if (!kept) {
+                    // Not sized by the member: it is as tall as what it holds, so a section folded or unfolded in it, a control that
+                    // turned up or went, fits it again (the window did not follow: an empty band, or a scrollbar over a short section).
+                    const float contentH = ImGui::GetCurrentWindow()->ContentSize.y;
+                    if (myPanelFitContentH_ >= 0.0f && std::abs(contentH - myPanelFitContentH_) > 1.0f) myPanelFitFrames_ = 3;
+                    myPanelFitContentH_ = contentH;
                 }
             }
         }

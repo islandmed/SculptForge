@@ -1,0 +1,84 @@
+# My Panel in the places Thiago uses it (tysoares: "My Panel undocked flickers sometimes"): in a window of its own (offscreen it floats
+# inside the main window), with a whole section, single controls and buttons in it, stacked and as a free grid, resized by its edge,
+# then the key's window with the same entries and the popup. Each layout holds still frame to frame and a drag of the edge never
+# shows a layout of two frames ago (watch_layout, layout_flips / layout_pingpong).
+run ui_look look=classic layout=classic        # written for the Classic look and the classic palette bar
+run new_sphere subdivisions=3
+click "Edit##palette.edit"
+click "My Panel...##edit.mypanel"
+hold shift
+click "My Panel/##totray"
+hold none
+hold alt
+drag_to "Wire##view.wire" "My Panel/##totray" 0 100
+drag_to "Orthographic##view.ortho" "My Panel/##totray" 0 100
+hold none
+click "Parts##tool.part"
+hold alt
+drag_to "Masking##tool.masking" "My Panel/##totray" 0 100
+hold none
+click "Viewport Look##tool.display"
+hold alt
+drag_to "Backface culling##display" "My Panel/##totray" 0 100
+drag_to "Tool/Mask##display" "My Panel/##totray" 0 100
+hold none
+expect_value mypanel_entries == 5
+# In a window of its own.
+click "My Panel/##detach"
+wait 0.5
+expect_value detached_panels == 1
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_variants == 1
+shot detached_stacked
+resize_window "My Panel###float.palette.mypanel" -80 -60 1.5 keep
+expect_value layout_pingpong == 0
+release
+watch_layout 1
+expect_value layout_flips == 0
+resize_window "My Panel###float.palette.mypanel" 200 120 1.5 keep
+expect_value layout_pingpong == 0
+release
+watch_layout 1
+expect_value layout_flips == 0
+shot detached_resized
+# The same as a free grid, folded and unfolded section.
+click "Settings##mypanel.settings"
+click "Free grid##mypanel.set.layout1"
+wait 0.5
+watch_layout 1
+expect_value layout_flips == 0
+resize_window "My Panel###float.palette.mypanel" -120 0 1.5 keep
+expect_value layout_pingpong == 0
+release
+watch_layout 1
+expect_value layout_flips == 0
+click "Masking##mypanel.section.tool.masking"
+wait 0.3
+watch_layout 1
+expect_value layout_flips == 0
+click "Masking##mypanel.section.tool.masking"
+wait 0.3
+watch_layout 1
+expect_value layout_flips == 0
+shot detached_free
+# On its key with the same entries (a fitted window; the section's height changes the fit), then the popup.
+key f4
+wait 0.6
+expect_value mypanel_floating == 1
+watch_layout 1
+expect_value layout_flips == 0
+click "Stacked##mypanel.set.layout0"
+wait 0.5
+watch_layout 1
+expect_value layout_flips == 0
+key f4
+wait 0.3
+click "A popup##mypanel.set.popup1"
+key f4
+wait 0.6
+expect_value mypanel_popup_open == 1
+watch_layout 1
+expect_value layout_flips == 0
+expect_value layout_variants == 1
+shot popup_section
