@@ -269,6 +269,31 @@ std::vector<uint8_t> trianglesMeeting(const Mesh& m, const BooleanSplitRegion& g
     return in;
 }
 
+// A triangle as its corner places, from its first corner in a fixed order (so its winding counts, not where it starts).
+uint64_t triangleKey(const Mesh& m, uint32_t t) {
+    uint64_t h[3];
+    for (int k = 0; k < 3; ++k) h[k] = positionHash(m.positions[m.triangles[t][k]]);
+    const int first = h[0] <= h[1] && h[0] <= h[2] ? 0 : h[1] <= h[2] ? 1 : 2;
+    uint64_t v = 0x7A1Bull;
+    for (int k = 0; k < 3; ++k) v = mix(v, h[(first + k) % 3]);
+    return v * 0x9E3779B97F4A7C15ull ^ (v >> 31);
+}
+
+// The multiset of the triangles t with pick(t) (order free: a sum of their keys, and their count).
+template <class Pick>
+void triangleSum(const Mesh& m, Pick pick, uint64_t& sum, uint64_t& count) {
+    std::atomic<uint64_t> s{0}, c{0};
+    parallelFor(m.triangles.size(), [&](size_t b, size_t e) {
+        uint64_t ls = 0, lc = 0;
+        for (size_t t = b; t < e; ++t)
+            if (pick(t)) ls += triangleKey(m, uint32_t(t)), ++lc;
+        s += ls;
+        c += lc;
+    });
+    sum = s;
+    count = c;
+}
+
 bool holds(const AABB& outer, const AABB& inner) {
     return glm::all(glm::lessThanEqual(outer.min, inner.min)) && glm::all(glm::greaterThanEqual(outer.max, inner.max));
 }
@@ -276,7 +301,9 @@ bool holds(const AABB& outer, const AABB& inner) {
 // The near mesh (the header): the result's triangles meeting the region, and the ring of triangles around them, hidden (the
 // renderer's curvature at the edge then reads the same neighbours as on the far result). Normals are the result's own,
 // so the shading at its edge is the far result's too. Null, with tooBig, past `cap` drawn triangles.
-std::shared_ptr<Mesh> nearMesh(const Mesh& r, const BooleanSplitRegion& region, size_t cap, bool& tooBig) {
+// outSum, outCount: the result's triangles outside the region (triangleSum), which must be the far result's shown ones.
+std::shared_ptr<Mesh> nearMesh(const Mesh& r, const BooleanSplitRegion& region, size_t cap, bool& tooBig, uint64_t& outSum,
+                               uint64_t& outCount) {
     std::vector<uint8_t> keep = trianglesMeeting(r, region);
     size_t drawn = 0;
     for (uint8_t k : keep) drawn += k;
@@ -284,6 +311,7 @@ std::shared_ptr<Mesh> nearMesh(const Mesh& r, const BooleanSplitRegion& region, 
         tooBig = true;
         return nullptr;
     }
+    triangleSum(r, [&](size_t t) { return keep[t] == 0; }, outSum, outCount);
     const size_t nv = r.positions.size(), nt = r.triangles.size();
     std::vector<uint8_t> touched(nv, 0);
     for (size_t t = 0; t < nt; ++t)
@@ -338,6 +366,7 @@ void endSplit(BooleanPreviewState& p) {
     p.far.reset();
     p.farShown.reset();
     p.farRegion = {};
+    p.farSum = p.farCount = 0;
     p.farBoxes.clear();
     p.farRest = 0;
     p.region = {};
@@ -427,6 +456,8 @@ void App::updateBooleanPreview() {
                     if (!p.shown.overHidden.empty()) { // (the region moved: the far result hides the triangles in the new one)
                         p.far->hidden = std::move(p.shown.overHidden);
                         p.far->facesDirty = true;
+                        p.farSum = p.shown.overSum;
+                        p.farCount = p.shown.overCount;
                         p.farRegion = p.shown.nearRegion;
                     }
                     p.split = true;
@@ -457,7 +488,9 @@ void App::updateBooleanPreview() {
     p.rawPart = behind && !baseEdited ? doc_.activePartInfo().id : 0;
     // (Only while the base's stroke runs: its dirty marks hold everything since the base was last drawn, so a pass costs
     // more the more of it was sculpted; the release's run brings the exact result.)
-    if (p.synced && booleanPreviewDrawn(basePart.id)) syncBase(p.shown, baseMesh, basePart.transform, basePart.moved());
+    // (Not into the far result while a split run reads it: the stroke's release brings the exact result.)
+    const bool farRead = p.job.valid() && p.far && p.shown.mesh == p.far;
+    if (p.synced && !farRead && booleanPreviewDrawn(basePart.id)) syncBase(p.shown, baseMesh, basePart.transform, basePart.moved());
     // Back to the far result's state (Esc during the drag, or let go where it began): it is shown again whole at once.
     if (p.farShown && !p.job.valid() && drag_ != Drag::Gizmo && sig == p.farShown->signature) {
         p.shown = std::move(*p.farShown);
@@ -499,6 +532,17 @@ void App::updateBooleanPreview() {
                 if (!s.mesh || s.voxel || s.restKey != rest || s.mesh->hasHidden() || s.boxes.empty()) return false;
                 p.far = s.mesh;
                 p.farRest = s.restKey;
+                { // its triangles' typical size (a sample): the region's margin
+                    const Mesh& f = *s.mesh;
+                    const size_t n = f.triangles.size(), step = std::max<size_t>(1, n / 4096);
+                    double area = 0.0;
+                    size_t k = 0;
+                    for (size_t t = 0; t < n; t += step, ++k) {
+                        const glm::uvec3& tri = f.triangles[t];
+                        area += 0.5 * glm::length(glm::cross(f.positions[tri.y] - f.positions[tri.x], f.positions[tri.z] - f.positions[tri.x]));
+                    }
+                    p.farEdge = k ? float(std::sqrt(2.0 * area / double(k))) : 0.0f;
+                }
                 p.farBoxes = s.boxes;
                 p.farRegion = {};
                 p.region = {};
@@ -522,15 +566,23 @@ void App::updateBooleanPreview() {
                 if (operand && !before) return false;
             }
             if (!now.valid() || !was.valid()) return false;
-            const glm::vec3 eps(1e-4f * glm::length(now.extent()) + 1e-6f); // (float slack: a corner on the box's face)
-            was.min -= eps;
-            was.max += eps;
-            now.min -= eps;
-            now.max += eps;
+            // Margins: float slack, and a few triangles' room so a vertex shared with the far result's shown triangles
+            // keeps its normal (the cut stays inside each box). From each box's own size and the far result's triangles: a
+            // turn or a scale changes `now` every run, `was` stays (the far result is re-hidden only when the region moves).
+            const float edge = p.farEdge;
+            const auto pad = [edge](AABB& b) {
+                const glm::vec3 m(3.0f * edge + 1e-4f * glm::length(b.extent()) + 1e-6f);
+                b.min -= m;
+                b.max += m;
+            };
+            pad(was);
+            const glm::vec3 e = now.extent();
+            pad(now);
             p.region.was = was;
             if (!p.region.now.valid() || !holds(p.region.now, now)) {
-                const glm::vec3 e = now.extent();
-                const glm::vec3 grow(0.5f * std::max({e.x, e.y, e.z})); // (re-hidden about every half a cutter of travel)
+                // Moves in steps of about a third of the cutter per axis (a thin cutter's box doesn't become a big cube).
+                const float longest = std::max({e.x, e.y, e.z});
+                const glm::vec3 grow = 0.3f * glm::max(e, glm::vec3(0.25f * longest));
                 p.region.now.min = now.min - grow;
                 p.region.now.max = now.max + grow;
             }
@@ -578,7 +630,8 @@ void App::updateBooleanPreview() {
     p.job = std::async(std::launch::async, [sharedOps = std::move(sharedOps), freshOps = std::move(freshOps), dragged, o, sig, rest,
                                             ids = std::move(ids), cancel = p.cancel, baseKey, wantMap, shape, place = basePart.transform,
                                             sample = std::move(sample), activeMask = std::move(activeMask), activeId, splitBox, cap,
-                                            far = splitBox.valid() ? p.far : nullptr, farRegion = p.farRegion]() mutable {
+                                            far = splitBox.valid() ? p.far : nullptr, farRegion = p.farRegion,
+                                            farSum = p.farSum, farCount = p.farCount]() mutable {
         BooleanPreviewResult r;
         const auto t0 = std::chrono::steady_clock::now();
         std::vector<BooleanOperand> ops = sharedOps ? *sharedOps : std::move(freshOps);
@@ -622,11 +675,24 @@ void App::updateBooleanPreview() {
             }
             std::vector<glm::vec3>().swap(basePositions);
             if (far && splitBox.valid() && !info.voxel && !cancel->load()) { // the split drag (the header)
-                r.near = nearMesh(*r.mesh, splitBox, cap, r.nearTooBig);
+                uint64_t outSum = 0, outCount = 0;
+                r.near = nearMesh(*r.mesh, splitBox, cap, r.nearTooBig, outSum, outCount);
                 if (r.near) {
                     r.nearRegion = splitBox;
                     r.nearOver = far.get();
-                    if (!(splitBox == farRegion)) r.overHidden = trianglesMeeting(*far, splitBox);
+                    if (!(splitBox == farRegion)) {
+                        r.overHidden = trianglesMeeting(*far, splitBox);
+                        triangleSum(*far, [&](size_t t) { return r.overHidden[t] == 0; }, r.overSum, r.overCount);
+                        farSum = r.overSum;
+                        farCount = r.overCount;
+                    }
+                    // Exact or nothing: the result's triangles outside the region must be the far result's shown ones (a
+                    // triangle cut by this cutter and a still one could be split differently beyond the region).
+                    if (outSum != farSum || outCount != farCount) {
+                        r.near.reset();
+                        r.overHidden.clear();
+                        r.nearTooBig = true;
+                    }
                 }
             }
         } else if (info.cancelled) {
@@ -657,12 +723,7 @@ int App::booleanSplitExact() {
     const auto add = [](const Mesh& m, bool all, uint64_t& sum, size_t& count) {
         for (uint32_t t = 0; t < uint32_t(m.triangles.size()); ++t) {
             if (!all && m.triangleHidden(t)) continue;
-            uint64_t h[3];
-            for (int k = 0; k < 3; ++k) h[k] = positionHash(m.positions[m.triangles[t][k]]);
-            const int first = h[0] <= h[1] && h[0] <= h[2] ? 0 : h[1] <= h[2] ? 1 : 2;
-            uint64_t v = 0x7A1Bull;
-            for (int k = 0; k < 3; ++k) v = mix(v, h[(first + k) % 3]);
-            sum += v * 0x9E3779B97F4A7C15ull ^ (v >> 31);
+            sum += triangleKey(m, t);
             ++count;
         }
     };

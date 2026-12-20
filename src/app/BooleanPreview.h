@@ -68,7 +68,10 @@ struct BooleanPreviewResult {
     BooleanSplitRegion nearRegion;
     const Mesh* nearOver = nullptr;
     std::vector<uint8_t> overHidden;
-    bool nearTooBig = false; // the region held more than a drag can upload: nothing to show (the drag falls back)
+    uint64_t overSum = 0, overCount = 0; // with overHidden: the far result's shown triangles (BooleanPreview.cpp, triangleSum)
+    // Nothing to show (the drag falls back): the region held more than a drag can upload, or the result's triangles outside
+    // it are not the far result's shown ones (another cutter's cut shared a triangle with the moved one's).
+    bool nearTooBig = false;
 };
 
 struct BooleanPreviewState {
@@ -99,6 +102,8 @@ struct BooleanPreviewState {
     // rest of the drag moves the cutter over the last result.
     std::shared_ptr<Mesh> far;
     BooleanSplitRegion farRegion;
+    float farEdge = 0.0f; // its triangles' typical edge (the region's margin)
+    uint64_t farSum = 0, farCount = 0; // the far result's shown triangles (each run checks its own outside the region match)
     uint64_t farRest = 0;
     std::vector<std::pair<uint32_t, AABB>> farBoxes;
     std::unique_ptr<BooleanPreviewResult> farShown; // the far result's own record: back at once when the state returns to it (Esc)

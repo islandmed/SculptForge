@@ -106,6 +106,36 @@ wait 0.2
 expect_value boolean_preview_split == 0
 expect_value boolean_preview_runs > $runs4
 expect_value boolean_preview > 40000
+# Turning the cutter follows the same way.
+key r
+wait 0.2
+gizmo_drag rotate_y 80 0 0.5 keep
+wait_real 1
+expect_value boolean_preview_split == 1
+expect_value boolean_preview_split_exact == 1
+release
+wait_real 1
+wait 0.2
+key w
+wait 0.2
+# A still cutter beside the moved one (their cuts can share triangles of the base): what is drawn is exactly the run's
+# result, or the drag falls back to the cutter over the last result; never anything else.
+run part_append type=sphere
+run center_on_origin
+run transform scale=0.6,0.6,0.6
+run transform translate=0.25,0.1,0.9
+run part_boolean mode=subtract
+run part_select index=1
+wait_real 1
+gizmo_drag move_x 40 0 0.5 keep
+wait_real 1
+expect_value boolean_preview_split_exact != 0
+release
+wait_real 1
+wait 0.2
+run part_delete index=2
+run part_select index=1
+wait_real 1
 # Without it (as when a blend reaches past the cutter) the cutter moves over the last result until the release.
 env SF_BOOLEAN_SPLIT 0
 wait_real 1
