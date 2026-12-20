@@ -18,6 +18,8 @@ testers:
   - Spot light: Aim at the model, then Cone 20 vs 120: a small circle of light vs the whole model; Softness 0 vs 1.
   - Make a hollow see-through Part (X-Ray on, or a glass material) with a Point inside: its inside walls are lit.
   - Save, reopen: the lights are where you left them.
+tour: none (lights live under Render > Materials, no slide)
+tour: none (lights live under Render > Materials, no slide)
 ---
 Lights placed in the world (ViewLight::Kind), shaded from the pixel's view-space position rebuilt from its depth (no new
 varyings), the screen-space shadow pass marching towards a placed light per pixel. Render matrix: placed-light cells on
