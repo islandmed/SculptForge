@@ -72,14 +72,21 @@ type_here 5000
 key enter
 expect_value retopo_target == 5000
 remember voxel_resolution v0
-double_click "##voxres"
+hold ctrl
+click "##voxres"
+hold none
 type_here 300
 key enter
 expect_value voxel_resolution == 300
-wait 0.5 # (a third click inside the double-click time on the same spot is a triple-click)
-double_click "##voxres"
+hold ctrl
+click "##voxres"
+hold none
 key escape
 expect_value voxel_resolution == 300
+# (a double-click on this slider puts the default, 200, back; it does not type)
+wait 0.5 # (a click inside the double-click time of the Ctrl+click above would be a triple-click)
+double_click "##voxres"
+expect_value voxel_resolution == 200
 
 # Tab moves on to the next field.
 double_click "##qtarget"

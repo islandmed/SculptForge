@@ -320,8 +320,8 @@ void App::drawTargetQuads(bool compact) {
 
 void App::drawVoxelResolution(bool compact) {
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
-    // Two thirds of the travel for 32-512 (the everyday range keeps its precision), a sixth each for 528-2048 and
-    // 2112-4096. Ctrl+click or a double-click types a number.
+    // The travel (core/Voxel.cpp): 4-31 first (log), then 32-512 on most of it, 528-2048 and 2112-4096 at the end. Ctrl+click types a
+    // number, a double-click puts it back to the default, and the presets below jump to Coarse / Medium / Fine / Very fine.
     if (!compact) ImGui::SetNextItemWidth(-1);
     const bool grab = !compact && beginShelfGrab();
     float t = voxelSliderFromResolution(voxelResolution_);
@@ -332,25 +332,27 @@ void App::drawVoxelResolution(bool compact) {
     if (grab) {
         endShelfGrab("##voxresgrab", "widget.voxel_resolution", "Voxel Resolution");
     } else if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        // Ctrl+click or a double-click types a number, like every slider (the first click of a double-click moved it:
-        // that one is put back).
-        static int beforeClick = 0;
-        const bool dbl = ImGui::GetIO().MouseClickedCount[0] == 2;
-        if (!ui::CtrlHeld() && !dbl) {
-            beforeClick = before;
-        } else {
-            voxelResolution_ = ui::CtrlHeld() ? before : beforeClick; // (a Ctrl+click doesn't move it)
+        // Ctrl+click types a number; a double-click puts the default back (the first click of a double-click moved it,
+        // so it is not the value to come back to).
+        const bool dbl = ImGui::GetIO().MouseClickedCount[0] >= 2;
+        if (ui::CtrlHeld()) {
+            voxelResolution_ = before; // (a Ctrl+click doesn't move it)
             ImGui::ClearActiveID();
             voxelResolutionTyped_ = voxelResolution_;
             ImGui::OpenPopup("##voxrestype");
+        } else if (dbl) {
+            voxelResolution_ = kVoxelResolutionDefault;
+            ImGui::ClearActiveID();
         }
     }
     ui::HelpText("Resolution", nullptr,
-                 "Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x "
-                 "for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of "
-                 "millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
+                 "Voxels across the model, 4 to 4096: higher keeps more detail and makes more triangles (about 4x "
+                 "for each doubling). 4 to 16 gives about 100 to 2,000 triangles to start a sculpt from; a loose "
+                 "piece smaller than a voxel can vanish (the status line says so). The buttons under it jump to "
+                 "Coarse, Medium, Fine and Very fine. The line under the buttons estimates the result. Above 512 a remesh can "
+                 "make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it "
                  "asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. "
-                 "Ctrl+click to type a value.",
+                 "Ctrl+click to type a value, double-click to go back to 200.",
                  "Tool > Remesh");
     if (ImGui::BeginPopup("##voxrestype")) {
         ImGui::SetNextItemWidth(120.0f * uiScale_);
@@ -365,6 +367,20 @@ void App::drawVoxelResolution(bool compact) {
         ImGui::EndPopup();
     }
     if (voxelResolution_ <= kVoxelDenseMax) voxelHighResOk_ = false; // (asks again on the next trip above 512)
+    if (!compact) { // presets: one click to a starting point (the same with a pen or a finger as a mouse)
+        struct Preset { const char* label; int resolution; const char* id; };
+        const Preset presets[] = {{tr("Coarse"), 16, "##voxpreset.coarse"}, {tr("Medium"), kVoxelResolutionDefault, "##voxpreset.medium"},
+                                  {tr("Fine"), 512, "##voxpreset.fine"}, {tr("Very fine"), 1024, "##voxpreset.veryfine"}};
+        const ImGuiStyle& st = ImGui::GetStyle();
+        const float w = (ImGui::GetContentRegionAvail().x - st.ItemSpacing.x * 3.0f) / 4.0f;
+        for (int i = 0; i < 4; ++i) {
+            if (i) ImGui::SameLine();
+            const bool on = voxelResolution_ == presets[i].resolution;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, theme::ink(theme::brand));
+            if (ImGui::Button((std::string(presets[i].label) + presets[i].id).c_str(), ImVec2(w, 0))) voxelResolution_ = presets[i].resolution;
+            if (on) ImGui::PopStyleColor();
+        }
+    }
     if (compact || doc_.mesh.triangleCount() == 0) return;
     const VoxelRemeshEstimate& e = voxelEstimate();
     const std::string tris = formatTriangles(e.triangles);
