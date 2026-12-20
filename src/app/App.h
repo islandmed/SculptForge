@@ -2521,6 +2521,7 @@ private:
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     float curveBrushSpacing_ = 0.0f; // ... dabs this many dab radii apart (below kCurveBrushSpacingMin: the brush's own)
+    bool curveBrushFit_ = false;    // ... a whole number of stamps over the curve
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
     // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
@@ -3623,7 +3624,7 @@ private:
     void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
     void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
-    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted
+    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted, 3 both sides averaged
     // The `sides` argument of mirror_and_weld for the chosen axes ("+-": one char per axis), and whether the last stroke
     // decided it (false: none on this Part yet, so + was used).
     std::string mirrorWeldSides(bool* fromStroke = nullptr) const;

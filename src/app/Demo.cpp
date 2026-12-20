@@ -362,6 +362,7 @@ void Demo::mouseMotion(float x, float y, SDL_MouseID which) {
     e.motion.yrel = steps ? y - mouse_.y : 0.0f;
     e.motion.state = buttonDown_ ? SDL_BUTTON_LMASK : 0;
     mouse_ = ImVec2(x, y);
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
     if (pointerHook) pointerHook(x, y);
 }
@@ -377,6 +378,7 @@ void Demo::mouseButton(bool down, int button, SDL_MouseID which, int clicks) {
     e.button.x = mouse_.x;
     e.button.y = mouse_.y;
     if (button == SDL_BUTTON_LEFT) buttonDown_ = down;
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
 }
 

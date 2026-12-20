@@ -780,6 +780,11 @@ void App::drawCurveBrushControls(float full) {
                  "stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha "
                  "repeats as a pattern.",
                  kTubePath);
+    ui::Checkbox(tr("Whole stamps##curvebrush"), &curveBrushFit_);
+    ui::HelpText("Whole stamps", nullptr,
+                 "Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and "
+                 "ends clean, with the Spacing above rounded to what fits.",
+                 kTubePath);
     ui::Checkbox(tr("Follow thickness##curvebrush"), &curveBrushFollow_);
     ui::HelpText("Follow thickness", nullptr,
                  "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
@@ -805,7 +810,10 @@ void App::drawCurveBrushControls(float full) {
     std::strncat(label, "###curvebrush.apply", sizeof label - std::strlen(label) - 1);
     if (ImGui::Button(label, ImVec2(full, 0))) {
         Args a{{"curve", std::to_string(picked)}, {"width", double(curveBrushWidth_)}, {"strength", double(strength_)},
-               {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}};
+               {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}, {"fit", curveBrushFit_},
+               // the alpha's own turn (Alpha palette): along the curve when Follow stroke direction is on, Angle, Angle jitter
+               {"alpha_follow", alphaOptions_.followStroke}, {"alpha_angle", double(alphaOptions_.angle)},
+               {"alpha_jitter", double(alphaOptions_.jitter)}};
         if (curveBrushSpacing_ >= kCurveBrushSpacingMin) a["spacing"] = double(curveBrushSpacing_);
         if (!custom) a["brush"] = std::string(brushName(brush_));
         std::string axes;

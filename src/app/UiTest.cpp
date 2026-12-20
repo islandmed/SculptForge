@@ -1274,6 +1274,7 @@ double Demo::query(const std::string& name, bool& known) const {
         return n;
     }
     if (name == "tube_menu") return app_.tubeMenuShown_ ? 1.0 : 0.0; // the right-click menu on a tube point is open
+    if (name == "curve_brush_fit") return app_.curveBrushFit_ ? 1.0 : 0.0; // Brush along curve: Whole stamps
     if (name == "tube_straight") return m.tube.straight ? 1.0 : 0.0; // ... a polyline (straight spans)
     if (name == "tube_selected_count") return double(app_.tubeSelectedPoints().size()); // points selected (Shift+click)
     if (name == "tube_points_style") return app_.tubePoints_ ? 1.0 : 0.0; // Draw > Points (click to place points)
@@ -3404,6 +3405,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "dialogs_requested") return double(dialogs::requested());
     if (name == "dialog_kind") return double(int(dialogs::lastKind()));
     if (name == "render_coverage") return queryRender(name, known); // (UiTestRender.cpp)
+    if (const double v = querySynth(name, known); known) return v; // folded_edges, spike_verts ... (UiTestSynth.cpp)
     const double v = queryModes(name, known); // latched, sculpted ... (UiTestModes.cpp); sets known
     if (!known) { // a name kept by remember / remember_min reads back as a value too (expect_value best_open < $closed*4)
         if (const auto it = remembered_.find(name); it != remembered_.end()) {
@@ -7398,7 +7400,8 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
     }
     default: {
         bool handled = false;
-        if (!parseModeStep(line, w, error, handled)) return false;
+        if (!parseSynthStep(line, w, error, handled)) return false; // stroke_synth, sweep (UiTestSynth.cpp)
+        if (!handled && !parseModeStep(line, w, error, handled)) return false;
         if (!handled) {
             error = "unknown step '" + verb + "'";
             return false;
@@ -7577,6 +7580,7 @@ void Demo::penMove(float x, float y) {
     e.pmotion.x = x;
     e.pmotion.y = y;
     penAt_ = ImVec2(x, y);
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
     if (sdlPenMouse_) mouseMotion(x, y, SDL_PEN_MOUSEID); // SDL moves the mouse with a touching or hovering pen
     // ... and the driver moves it too (kde_stalled: its pointer sends one move after a button, then no more: #216)
@@ -7662,6 +7666,7 @@ void Demo::penPressure(float pressure) {
     e.paxis.y = penAt_.y;
     e.paxis.axis = SDL_PEN_AXIS_PRESSURE;
     e.paxis.value = pressure;
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
 }
 
@@ -7679,6 +7684,7 @@ void Demo::penTouch(bool down, bool eraser) {
     e.ptouch.y = penAt_.y;
     e.ptouch.eraser = eraser;
     e.ptouch.down = down;
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
     if (sdlPenMouse_) {
         if (down) mouseMotion(penAt_.x, penAt_.y, SDL_PEN_MOUSEID); // SDL_SendPenTouch: motion, then the left button
@@ -7848,7 +7854,7 @@ bool Demo::loadScript(const std::string& path, std::string& error) {
             }
             static const std::set<std::string> allowed = {
                 "click", "double_click", "right_click", "hover", "hover_model", "hover_window", "type", "type_here", "key", "key_down",
-                "key_up", "key_repeat", "hold", "stroke", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
+                "key_up", "key_repeat", "hold", "stroke", "stroke_synth", "view_drag", "drag_frames", "axis_click", "axis_hover", "axis_drag", "view_figure_click",
                 "click_part", "click_joint", "drag", "button_drag", "drag_landmark", "gizmo_hover", "gizmo_drag", "stroke_popup_item",
                 "drag_item", "drag_to", "drag_item_to", "drag_shelf_items", "drag_path", "release", "orbit", "camera", "camera_target", "zoom", "camera_distance", "brush_size", "facegroup_pick", "reset_sliders", "look",
                 "run", "key_nav_speed", "mouse_orbit_speed", "wait", "wait_real", "wait_idle", "wait_for", "wait_value", "pen_stroke", "pen_drag_item", "pen_button", "pen_hover", "pen_move",
