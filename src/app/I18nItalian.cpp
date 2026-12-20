@@ -5922,6 +5922,14 @@ constexpr Entry kItalian[] = {
     {"Sharp corner", "Spigolo vivo"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Trasforma i punti selezionati in spigoli: la curva è levigata fino a un punto vivo, poi gira di scatto, e il tubo si unisce a sbieco senza strozzarsi. Fai di nuovo clic per tornare a Levigato. I punti quadrati sono spigoli, quelli tondi sono levigati. Anche nel menu del clic destro su un punto."},
+    {"Back to my layout",
+     "Torna al mio layout"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "L'anteprima 2027 ha un layout salvato tutto suo. Il tuo resta com'era e torna con Torna al mio layout."},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "Disattiva l'anteprima 2027 e rimetti il tuo layout esattamente com'era"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "Disattiva l'anteprima 2027 e rimetti il tuo layout esattamente com'era quando l'hai attivata: barre, vassoi, Il mio pannello, dimensioni dei pannelli e posizioni delle finestre, e il tuo layout salvato (l'anteprima non lo tocca mai)."},
 };
 
 } // namespace

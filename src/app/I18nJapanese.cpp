@@ -9459,6 +9459,14 @@ constexpr Entry kJapanese[] = {
     {"Sharp corner", "シャープなコーナー"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "選択したポイントをコーナーにします。カーブはシャープなポイントまでスムーズに進み、そこで鋭く曲がり、チューブはくびれずに留め継ぎされます。もう一度押すとスムーズに戻ります。四角いドットはシャープ、丸いドットはスムーズです。ポイントの右クリックメニューからも使えます。"},
+    {"Back to my layout",
+     "自分のレイアウトに戻る"},
+    {"The 2027 preview has a saved layout of its own. Yours is kept as it was and comes back with Back to my layout.",
+     "2027プレビューには専用の保存レイアウトがあります。あなたのレイアウトはそのまま残り、「自分のレイアウトに戻る」で戻ります。"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was",
+     "2027プレビューをオフにして、レイアウトを元のとおりに戻します"},
+    {"Turn the 2027 preview off and put your layout back exactly as it was when you turned it on: shelves, trays, My Panel, panel sizes and window places, and your saved layout (the preview never touches it).",
+     "2027プレビューをオフにして、オンにしたときのままにレイアウトを戻します：シェルフ、トレイ、マイパネル、パネルのサイズとウィンドウの位置、保存したレイアウト（プレビューは一切変更しません）。"},
 };
 
 } // namespace
