@@ -228,6 +228,7 @@ add_library(sculptforge_core STATIC
   src/core/Cut.cpp
   src/core/BooleanBlend.cpp
   src/core/MeshBoolean.cpp
+  src/core/PartBlend.cpp
   src/core/PartBoolean.cpp
   src/core/CloseHoles.cpp
   src/core/PolySpan.cpp
@@ -1880,7 +1881,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_figure(_ipad11)?\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_figure(_ipad11|_rightclick)?\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/poly_orbit\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
@@ -2000,6 +2001,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(preview_2027_figure_1440 preview_2027_figure --size 1440x900)
     sculptforge_ui_test(preview_2027_figure_2880 preview_2027_figure --size 2880x1800)
     sculptforge_ui_test(preview_2027_figure_ipad11 preview_2027_figure_ipad11 --size 2388x1668)
+    sculptforge_ui_test(preview_2027_figure_rightclick_1440 preview_2027_figure_rightclick --size 1440x900)
+    sculptforge_ui_test(preview_2027_figure_rightclick_2880 preview_2027_figure_rightclick --size 2880x1800)
+    sculptforge_ui_test(preview_2027_figure_rightclick_ipad11 preview_2027_figure_rightclick --size 2388x1668)
     sculptforge_ui_test(preview_2027_first_start_1440 preview_2027_first_start --size 1440x900)
     sculptforge_ui_test(preview_2027_first_start_2880 preview_2027_first_start --size 2880x1800)
     sculptforge_ui_test(preview_2027_first_start_ipad preview_2027_first_start_ipad --size 1366x1024)
@@ -2139,6 +2143,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(surface_distance_2880 surface_distance --size 2880x1800)
     sculptforge_ui_test(visible_surface_only_1440 visible_surface_only --size 1440x900) # Brush > Visible surface only: the row in both setups, on and off
     sculptforge_ui_test(visible_surface_only_2880 visible_surface_only --size 2880x1800)
+    sculptforge_ui_test(blend_across_parts_1440 blend_across_parts --size 1440x900) # Brush > Blend across Parts: the row, a fillet, a merge
+    sculptforge_ui_test(blend_across_parts_2880 blend_across_parts --size 2880x1800)
     sculptforge_ui_test(mask_zoom_hint_1440 mask_zoom_hint --size 1440x900) # Ctrl+drag on the background zooms with nothing masked: the note, once
     sculptforge_ui_test(mask_zoom_hint_2880 mask_zoom_hint --size 2880x1800)
     sculptforge_ui_test(gizmo_pick_clarity_1440 gizmo_pick_clarity --size 1440x900)

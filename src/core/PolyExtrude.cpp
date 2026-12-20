@@ -153,7 +153,7 @@ bool capFolds(const Mesh& mesh, const ExtrudePlan& plan, const std::vector<glm::
 
 // Face groups, UVs, creases and quad pairs of the walls (the kept triangles are already copied).
 void finishWallAttributes(const Mesh& mesh, const ExtrudePlan& plan, float distance, Mesh& out) {
-    const size_t nt = plan.firstWall, nw = plan.triangles.size() - nt;
+    const size_t nt = plan.firstWall, nw = plan.walls * 2; // (the bottom triangles, if any, come after the walls)
     if (nw == 0) return;
     // Face groups: one new group, or the owner polygon's.
     if (mesh.hasFaceGroups() || !plan.inheritGroup) {
@@ -194,6 +194,30 @@ void finishWallAttributes(const Mesh& mesh, const ExtrudePlan& plan, float dista
     }
     // Quads: each wall is one quad of two triangles in order.
     for (size_t i = 0; i + 1 < nw; i += 2) out.pairQuad(uint32_t(nt + i), uint32_t(nt + i + 1));
+}
+
+// Close bottom: a copy of each polygon of a whole open patch stays behind the walls, turned the other way round, with
+// the same face group; UVs follow the corners, creases the edges (the corner order is x, z, y).
+void finishBottomAttributes(const Mesh& mesh, const ExtrudePlan& plan, Mesh& out) {
+    const size_t nb = plan.bottomSource.size(), first = plan.firstWall + plan.walls * 2;
+    if (nb == 0) return;
+    for (size_t i = 0; i < nb; ++i) {
+        const uint32_t owner = plan.bottomSource[i];
+        const size_t d = (first + i) * 3;
+        if (!out.facegroups.empty()) out.facegroups[first + i] = mesh.facegroupAt(owner);
+        if (mesh.hasUvs()) {
+            out.uvs[d] = mesh.uvs[owner * 3];
+            out.uvs[d + 1] = mesh.uvs[owner * 3 + 2];
+            out.uvs[d + 2] = mesh.uvs[owner * 3 + 1];
+        }
+        if (mesh.hasCreases()) {
+            out.creases[d] = mesh.creases[owner * 3 + 2];
+            out.creases[d + 1] = mesh.creases[owner * 3 + 1];
+            out.creases[d + 2] = mesh.creases[owner * 3];
+        }
+        if (plan.bottomPartner[i] != ~0u && plan.bottomPartner[i] > i)
+            out.pairQuad(uint32_t(first + i), uint32_t(first + plan.bottomPartner[i]));
+    }
 }
 
 // Creases live on both sides of an edge: give every wall corner the crease of its twin (the cap's edge above,
@@ -375,6 +399,26 @@ ExtrudePlan planExtrude(const Mesh& mesh, std::span<const uint8_t> selected, con
             for (glm::vec3& n : regionNormal) n = safeNormalize(n, glm::vec3(0.0f));
         }
 
+        // Close bottom: a region whose every border edge is an open edge of the Part is a whole open patch. Its vertices
+        // all split (the old ones stay behind as the bottom's), so the back can be closed.
+        std::vector<uint8_t> closed(regionNormal.size(), 0);
+        if (options.closeBottom) {
+            std::vector<uint8_t> hasBorder(closed.size(), 0), onSurface(closed.size(), 0);
+            for (uint32_t t = 0; t < nt; ++t) {
+                if (!sel[t]) continue;
+                for (int k = 0; k < 3; ++k) {
+                    const uint32_t c = t * 3 + uint32_t(k);
+                    if (!boundary(c)) continue;
+                    hasBorder[region[t]] = 1;
+                    if (twin[c] != kNoCorner) onSurface[region[t]] = 1;
+                }
+            }
+            for (size_t r = 0; r < closed.size(); ++r) closed[r] = hasBorder[r] && !onSurface[r];
+            for (uint32_t t = 0; t < nt; ++t)
+                if (sel[t] && closed[region[t]])
+                    for (int k = 0; k < 3; ++k) splits[mesh.triangles[t][k]] = 1;
+        }
+
         // The copies: cap vertex v -> result vertex (itself, or a new one).
         std::vector<uint32_t> capIndex(nv, ~0u), capOrder(nv, ~0u);
         std::vector<Gather> gather; // per cap vertex, in vertex order
@@ -428,6 +472,24 @@ ExtrudePlan planExtrude(const Mesh& mesh, std::span<const uint8_t> selected, con
                     plan.cap.push_back(0);
                 }
                 ++plan.walls;
+            }
+        }
+        // Close bottom: the old polygons of the closed regions, turned over, on the old vertices (after the walls).
+        {
+            std::vector<uint32_t> bottomOf(nt, ~0u);
+            for (uint32_t t = 0; t < nt; ++t) {
+                if (!sel[t] || !closed[region[t]]) continue;
+                bottomOf[t] = uint32_t(plan.bottomSource.size());
+                plan.bottomSource.push_back(t);
+                const glm::uvec3& tri = mesh.triangles[t];
+                plan.triangles.push_back({tri.x, tri.z, tri.y});
+                plan.cap.push_back(0);
+            }
+            plan.bottomPartner.assign(plan.bottomSource.size(), ~0u);
+            for (size_t i = 0; i < plan.bottomSource.size(); ++i) {
+                const uint32_t u = mesh.quadPartnerAt(plan.bottomSource[i]);
+                if (u != Mesh::kNoQuad && bottomOf[u] != ~0u) plan.bottomPartner[i] = bottomOf[u];
+                plan.bottoms += plan.bottomPartner[i] == ~0u || plan.bottomPartner[i] > i;
             }
         }
         // The inset's unit: per cap vertex the smallest extent of the pieces whose border it is on.
@@ -658,6 +720,7 @@ Mesh buildExtrude(const Mesh& mesh, const ExtrudePlan& plan, float distance, flo
     copyVertexAttributes(mesh, plan, out);
     copyTriangleAttributes(mesh, plan, out);
     finishWallAttributes(mesh, plan, distance, out);
+    finishBottomAttributes(mesh, plan, out);
     if (!plan.faces) inset = 0.0f;
     placeMoved(mesh, plan, distance, inset, out.positions);
     for (int tries = 0; inset != 0.0f && capFolds(mesh, plan, out.positions); ++tries) {
@@ -743,6 +806,7 @@ bool polyExtrude(const PolyOpInput& in, PolyOpOutput& out, std::string& error) {
     o.individual = argBool(in.args, "individual", false);
     o.along = argBool(in.args, "flat", false) ? ExtrudeAlong::Region : ExtrudeAlong::Normals;
     o.even = argBool(in.args, "even", true);
+    o.closeBottom = argBool(in.args, "closeBottom", true);
     const ExtrudePlan plan = planExtrude(in.mesh, in.triangleFlags, o);
     if (!plan.ok()) {
         error = plan.error;
@@ -755,6 +819,7 @@ bool polyExtrude(const PolyOpInput& in, PolyOpOutput& out, std::string& error) {
         if (plan.cap[t]) out.triangles.push_back(t);
     out.message = "Extruded " + countText(plan.polygons, "face", "faces");
     if (plan.walls) out.message += " (" + countText(plan.walls, "wall", "walls") + ")";
+    if (plan.bottoms) out.message += ", back closed";
     return true;
 }
 
@@ -776,6 +841,7 @@ void registerPolyExtrudeOp(PolyOpRegistry& reg) {
         {"individual", "Individual", 0.0, 1.0, 0.0, "Each face on its own, with a groove between neighbours, instead of the connected region.", true},
         {"even", "Even thickness", 0.0, 1.0, 1.0, "Where the selection bends, every face still moves the full distance along its own normal.", true},
         {"flat", "Keep shape", 0.0, 1.0, 0.0, "Move the whole region along one direction (its average normal) so it keeps its shape.", true},
+        {"closeBottom", "Close bottom", 0.0, 1.0, 1.0, "A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", true},
         {"normals", "Edges along normals", 0.0, 1.0, 0.0, "Edges: the strip stands on the surface instead of extending it.", true},
     };
     op.run = polyExtrude;

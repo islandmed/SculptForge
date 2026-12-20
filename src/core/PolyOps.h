@@ -127,6 +127,11 @@ struct PolyOpSelection {
 };
 bool polyOpSelection(Document& doc, const PolyOp& op, PolyOpSelection& out, std::string& error);
 
+// Polygon mode's selection as plain ids (core/Undo.h), and back: what one Undo / Redo of an op puts back with the mesh.
+// A selection that no longer fits the mesh reads as none; restoring none clears whatever is selected.
+PolySelSnapshot polySelectionSnapshot(const Document& doc);
+void polySelectionRestore(Document& doc, const PolySelSnapshot& snap);
+
 // Runs op `id` on the active Part's selection as one undo step; the result (or why not) in the user's words.
 CommandResult runPolyOp(Document& doc, const std::string& id, const Args& args);
 // The same without touching the Part: the mesh and selection the op would leave (for a live preview).
