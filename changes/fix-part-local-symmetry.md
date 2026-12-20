@@ -7,4 +7,4 @@ testers:
   - Any OS: sculpt an ear, Tool > Parts > Mirror Copy > X. Untick Follow, then drag and turn the copy with the Gizmo: the other ear stays put. Stroke on either ear with Symmetry X + Local: both ears change, and each stroke is mirrored about the ear's own centre. Click Re-mirror: the copy snaps back and follows again. Ctrl+Z walks it back.
   - Save and reopen a project with the copy posed apart: still apart, strokes still symmetric. Try mouse and pen strokes on the turned copy.
 ---
-Brief: thread 1583632628957839361 (tysoares), the follow-up to Mirror Copy (0.16.17). Finding in REPORT.md.
+Follow-up to Mirror Copy (0.16.17): the copy can now be posed apart, and Local symmetry is checked with every brush.
