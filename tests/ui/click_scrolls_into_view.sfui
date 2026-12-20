@@ -1,0 +1,22 @@
+# A click or drag on an item below the fold of a long panel brings it into view first (the nearest scroll parent is wheeled, as a
+# person would), with no wheel_item before it. 0.16.17 lost two hours to a test whose target sat off screen because an earlier step
+# left long Tool sections open. Three long sections open (Shift+click keeps them), then Visibility, far below, is clicked and opens.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+click "Reshape##tool.deformation"
+hold shift
+click "Parts##tool.part"
+click "Geometry##tool.geometry"
+hold none
+wait_idle 10
+expect "Append"
+expect_not "Grow visible##visibility.grow_ring"
+shot long_sections_open
+# no wheel_item: the click does the scrolling (Visibility sits far below the three open sections)
+click "Visibility"
+wait_idle 10
+expect "Grow visible##visibility.grow_ring"
+shot visibility_reached
+# and back up: Parts' title is far above now; hover wheels the other way (and fails with the item's place if it cannot)
+hover "Parts##tool.part"
+shot parts_reached

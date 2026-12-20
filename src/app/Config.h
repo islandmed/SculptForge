@@ -142,6 +142,9 @@ struct UiPrefs {
     bool contactFacing = false;
     // Visible surface only (DabParams::visibleOnly): a brush skips what the model covers along the view (the inside of an eye, the mouth).
     bool visibleOnly = false;
+    // Blend across Parts (core/PartBlend.h): Smooth and Dynamic strokes blend the Part they start on into the shown Parts it
+    // overlaps (Dynamic on: merged at the stroke's start; off: Smooth fillets across the seam). Off by default.
+    bool blendParts = false;
     // Append > Insert on the model, what is masked: 0 nothing, 1 the inserted piece (so you sculpt around it without touching it),
     // 2 the original (the piece arrives free to sculpt, split or give a face group). 0.15.7 saved the first as a checkbox, insertMasked.
     int insertMask = 0;

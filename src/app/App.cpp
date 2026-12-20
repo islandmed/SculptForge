@@ -195,6 +195,11 @@ bool App::init(const AppOptions& options) {
     // the stroke (pen displays with touch).
     SDL_SetHint(SDL_HINT_PEN_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
+#if defined(__APPLE__) && !defined(SF_IOS) && SDL_VERSION_ATLEAST(3, 4, 0)
+    // A macOS trackpad's pinch comes as SDL's pinch events: its fingers' spread never zooms as well, not even before the
+    // first pinch event (the fingers move before the system calls it a pinch: the first pinch zoomed twice).
+    touchNativePinch_ = SDL_GetVersion() >= SDL_VERSIONNUM(3, 4, 0);
+#endif
     // Full screen on one monitor stays up when the pointer clicks on another (Windows multi-monitor, Discord).
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     // The graphics card chosen in Preferences > Performance, before the GL context (a failed start falls back).
@@ -2365,7 +2370,9 @@ void App::dispatchEvent(const SDL_Event& event) {
         SDL_Keycode k = e.key.key;
         SDL_Keymod m = SDL_Keymod(e.key.mod);
         const SDL_Keycode typed = SDL_GetKeyFromScancode(e.key.scancode, SDL_Keymod(e.key.mod), false);
-        if (typed != k && actions_.actionForTypedKey(k, typed, SDL_Keymod(e.key.mod), &k, &m)) {
+        const SDL_Keycode physical = usKeyForScancode(e.key.scancode); // (and where the key is: a layout the Ctrl+Shift just switched)
+        const SDL_Keycode unshifted = SDL_GetKeyFromScancode(e.key.scancode, SDL_KMOD_NONE, false);
+        if ((typed != k || physical != k || unshifted != k) && actions_.actionForTypedKey(k, typed, SDL_Keymod(e.key.mod), &k, &m, physical, unshifted)) {
             e.key.key = k;
             e.key.mod = m;
         }
@@ -2549,9 +2556,14 @@ void App::dispatchEvent(const SDL_Event& event) {
             const int pane = splitPaneAt(e.wheel.mouse_x, e.wheel.mouse_y);
             if (pane >= 0) splitActivate(pane);
         }
+        if (!touchDirect_ && touch_.fingers() >= 2) touchPadLock_.scrolled(e.wheel.y); // (the trackpad's fingers scroll: they don't pinch)
         if (!io.WantCaptureMouse && !touchPinching_ && canvasRect().contains(e.wheel.mouse_x, e.wheel.mouse_y) &&
-            !ui::FloatingWindowAt(ImVec2(e.wheel.mouse_x, e.wheel.mouse_y)))
-            wheelZoom(e.wheel.mouse_x, e.wheel.mouse_y, e.wheel.y);
+            !ui::FloatingWindowAt(ImVec2(e.wheel.mouse_x, e.wheel.mouse_y))) {
+            float steps = e.wheel.y;
+            if (preciseWheelOn_) // a trackpad's precise scroll: gentle and proportional, its momentum fades (PreciseWheelZoom)
+                steps = preciseWheel_.steps(e.wheel.y, touchTime(e), touchDirect_ ? -1 : int(touch_.fingers()));
+            if (steps != 0.0f) wheelZoom(e.wheel.mouse_x, e.wheel.mouse_y, steps);
+        }
         break;
     case SDL_EVENT_KEY_DOWN:
         // While a text field has the keyboard (live: io's flags are a frame behind) the keys are the field's alone: ImGui
@@ -3123,11 +3135,13 @@ void App::trackModOrder() {
 // The mouse wheel: toward the view's centre, or (Preferences > Input > Wheel zooms toward the pointer, #134) toward
 // the surface point under the pointer, which stays under it: the camera and its target scale about that point.
 // Beside the model, the point at the target's depth under the pointer.
-void App::wheelZoom(float x, float y, float steps) {
+void App::wheelZoom(float x, float y, float steps) { zoomAt(x, y, steps, uiPrefs_.wheelZoomToPointer); }
+
+void App::zoomAt(float x, float y, float steps, bool toPointer) {
     navLearned_ |= 2;
     const float before = camera_.distance;
     camera_.zoom(steps);
-    if (!uiPrefs_.wheelZoomToPointer || before <= 0.0f) return;
+    if (!toPointer || before <= 0.0f) return;
     const float f = camera_.distance / before;
     glm::vec3 origin, dir;
     canvasRay(x, y, origin, dir);
@@ -3502,6 +3516,12 @@ void App::onKey(SDL_Keycode key, SDL_Keymod mod, bool repeat) {
         status_ = "Finishing stroke (queued commands cancelled)";
         return;
     }
+    // A Ctrl+Shift press that has not moved yet (a click that isolates, hides or shows) gives way to a shortcut typed meanwhile:
+    // the key wins, and the release afterwards does not hide or show anything (no "Nothing visible inside the rectangle" for it).
+    if (drag_ == Drag::Select && selectTarget_ == SelectTarget::Hide && !selectMoved_ && !isModifierKey(key) && actions_.actionForKey(key, mod)) {
+        drag_ = Drag::None;
+        selectPath_.clear();
+    }
     ++interactiveCommand_;
     actions_.handleKey(key, mod, repeat);     // the shortcut map: Config.cpp initActions()
     --interactiveCommand_;
@@ -3547,7 +3567,37 @@ glm::vec3 App::alongNormalTarget(float x, float y) const {
     return alongNormalAnchor_ + alongNormalDir_ * s;
 }
 
-void App::beginStroke(float x, float y, const RayHit& hit) {
+std::shared_ptr<const PartBlendField> App::blendPartsAtStroke(float x, float y, RayHit& hit) {
+    if (!uiPrefs_.blendParts || !strokeSculpt_ || doc_.partCount() < 2 || doc_.mesh.micro) return nullptr;
+    if (!doc_.sculptor.dyntopo.enabled) {
+        if (strokeBrush_ != BrushType::Smooth) return nullptr;
+        return partBlendCache_ = partBlendField(doc_, partBlendCache_);
+    }
+    // (the brushes Dynamic remeshes under; not with subdivision levels)
+    const BrushType b = strokeBrush_;
+    if (b == BrushType::Move || b == BrushType::Morph || b == BrushType::Cloth || b == BrushType::Tendril || isKelvinletBrush(b) ||
+        !dyntopoBlocker(doc_.mesh).empty())
+        return nullptr;
+    const glm::mat4& place = doc_.activePartInfo().transform;
+    const glm::vec3 center = glm::vec3(place * glm::vec4(hit.position, 1.0f));
+    const float scale = std::max({glm::length(glm::vec3(place[0])), glm::length(glm::vec3(place[1])), glm::length(glm::vec3(place[2]))});
+    const float radius = radiusPx_ * partCamera().worldPerPixel(hit.position, canvasHeight()) * scale;
+    if (!std::isfinite(radius) || !std::isfinite(center.x + center.y + center.z)) return nullptr;
+    const std::vector<int> touched = partsTouching(doc_, center, radius);
+    if (touched.empty()) return nullptr;
+    const CommandResult r = blendPartsIntoActive(doc_, touched);
+    status_ = r.message;
+    if (!r.ok) return nullptr;
+    clearLods();
+    doc_.syncBvh();
+    RayHit again;
+    if (pick(x, y, again)) hit = again; // (the same surface, now the merged Part's)
+    else hit = RayHit{0.0f, 0u, center, hit.normal}; // (the merged Part is in scene space: the press point, no triangle of the old mesh)
+    return nullptr;
+}
+
+void App::beginStroke(float x, float y, const RayHit& pressHit) {
+    RayHit hit = pressHit; // (Blend across Parts may merge the Part first: the stroke then starts on the merged one)
     if (storeSculptLocked()) { // a members-only store build with its gate closed (PanelStoreMembership.cpp; normally no input gets here)
         drag_ = Drag::Orbit;
         return;
@@ -3582,6 +3632,7 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         const std::string note = doc_.buriedPartNote(&denseId);
         if (!note.empty() && buriedHintShown_.insert({doc_.activePartInfo().id, denseId}).second) toastInViewport(note, 6.0);
     }
+    const std::shared_ptr<const PartBlendField> blend = blendPartsAtStroke(x, y, hit);
     // Show SculptForge on Discord: a stroke counts as activity (Idle five minutes after the last input or stroke).
     // When it started, never where, what or on which file (PanelIntegrations.cpp).
     discordStrokeAt_ = double(SDL_GetTicksNS()) * 1e-9;
@@ -3615,6 +3666,7 @@ void App::beginStroke(float x, float y, const RayHit& hit) {
         return;
     }
     drag_ = Drag::Stroke;
+    doc_.sculptor.partBlend = blend; // (only once the stroke has begun: endStroke takes it away again)
     noteStrokePoint(hit.position); // (the first dab: where it began; the last dab replaces it as the stroke ends)
     playingLayer_ = -1;
     if (strokeType_ == StrokeType::DragRect || strokeType_ == StrokeType::DragDot) doc_.sculptor.holdTopology(); // (they re-stamp)
@@ -4140,6 +4192,7 @@ void App::endStroke() {
     kelvinFinish(); // the rest of a Kelvinlet move (PanelKelvinlet.cpp)
     // (a command can end a Ctrl+click before its release: finishStrokeNow clears the mask click too)
     finishStrokeNow(); // AsyncStroke.cpp
+    doc_.sculptor.partBlend = nullptr; // (Blend across Parts: set again by the next stroke's start)
 }
 
 // ---------------------------------------------------------------------------
