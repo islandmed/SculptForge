@@ -13,6 +13,11 @@
 #   tools/ci/t0.sh --test K PLAN_DIR [DIR] shard K of the plan -> DIR/shard.json (+ ctest.log, times.tsv, failed.txt, output.txt)
 #   tools/ci/t0.sh --verdict DIR PLAN_DIR RESULT_DIR...   merges them into DIR/result.json + summary.md (tools/ci/verdict.py)
 #   tools/ci/t0.sh [DIR]                  all of it on this machine, one test shard (default DIR t0-result)
+# The fast tier (cto 12-19, docs/testing-flow.md "Fast tier"): with SF_T0_FINAL=1 (t0.yml's plan step) a small run is ONE job. The build job
+# runs the tests itself when the picked set is estimated at <= SF_T0_INLINE_S (480) s on one runner (tools/ci/shard.py --inline-s) and
+# build + tests fit SF_T0_INLINE_TOTAL_S (1200 s: the job's timeout less setup and iwyu), runs iwyu_lite itself when a header changed, and writes t0-result: no test matrix,
+# no verdict job (output final=true). A larger set is split over at most SF_T0_MAX_SHARDS (3) runners; `[t0 full]` in the subject and
+# t0/release/** refs keep 8. result.json says `jobs` (runner jobs of the push) and `wall_min` (the run from the build job's start).
 # Never fails: the verdict goes to <out>/result.json ({"result": "green"|"red", "stage", "failed", "regex", ...}),
 # <out>/summary.md (the run summary) and <out>/output.txt (ctest --output-on-failure on the failed tests), so a red T0
 # sends nobody a failure email. ~/Work/.sf/t0-ci.sh pushes a branch to t0/<branch> and reads result.json back.
@@ -45,7 +50,11 @@ finish() {
   python3 -I tools/ci/verdict.py finish "$out" "$result" "$stage" "$regex" "$build_s" "$test_s" "$(($(date +%s) - start))" "$base" "$failed" "$tier"
   python3 -I -c 'import json,sys; json.dump({"early": True, "started": float(sys.argv[2]), "result": sys.argv[1]}, open(sys.argv[3] + "/plan.json", "w"))' \
     "$result" "$start" "$out"
-  [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nearly=true\n' >> "$GITHUB_OUTPUT"
+  # (the build job's own verdict is final: the same files the verdict job would make, so no verdict job runs. jobs: 1, or build + verdict)
+  python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); p["jobs"]=int(sys.argv[2]); json.dump(p, open(sys.argv[1], "w"))' "$out/plan.json" "$([ -n "$SF_T0_FINAL" ] && echo 1 || echo 2)"
+  final=false
+  if [ -n "$SF_T0_FINAL" ] && [ $mode = build ]; then python3 -I tools/ci/verdict.py merge t0-result "$out" > /dev/null && final=true; fi
+  [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nearly=true\nfinal=%s\n' "$final" >> "$GITHUB_OUTPUT"
   echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')$([ "$tier" = notes ] && echo ' (notes tier: only changes/, docs/, website/ changed; no build, no tests)')"
   exit 0
 }
@@ -139,7 +148,9 @@ if [ $mode = build ] || [ $mode = warm ]; then
   # PCH, which hides a missing #include <cstring> that breaks only the Ubuntu 22.04 packages (0.13.11 stage). Only the changed
   # C++ files and the .cpp files that include a changed header; seconds. It runs as its own job (--iwyu) next to the tests.
   iwyu=false
-  if printf '%s\n' "${files[@]}" | grep -qE '^(src|tests)/.*\.(cpp|cc|h|hpp)$' && [ -f tools/ci/iwyu_lite.py ]; then iwyu=true; fi
+  # Only when a header changed (cto 12-19): a changed .cpp is compiled by the build, and the full matrix's old-headers job runs
+  # iwyu_lite on every source; iwyu_lite on a header also covers the .cpp files that include it.
+  if printf '%s\n' "${files[@]}" | grep -qE '^(src|tests)/.*\.(h|hpp)$' && [ -f tools/ci/iwyu_lite.py ]; then iwyu=true; fi
   git diff -U0 "$base" "$tip" -- CMakeLists.txt > "$out/cmake.diff" # (test-only CMake edits run just those tests)
   regex=""; [ ${#files[@]} -gt 0 ] && regex=$(python3 tools/test/impacted.py --build build --base "$base" -v --cmake-diff "$out/cmake.diff" "${tierarg[@]}" \
     --files "${files[@]}" 2> "$out/impacted.log")
@@ -157,20 +168,41 @@ if [ $mode = build ] || [ $mode = warm ]; then
   # "[t0 full]" in the branch tip's subject runs every test (proof that a full run completes here).
   # (t0-ci tests a branch that is behind its base merged with it: the subject to read is the branch commit's, the merge's first parent.)
   subj=$(git log -1 --format=%s "$tip"); case "$subj" in "t0-ci: "*" merged with "*) subj=$(git log -1 --format=%s "$tip^1") ;; esac
-  grep -qF '[t0 full]' <<< "$subj" && { regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
+  forced_full=false
+  grep -qF '[t0 full]' <<< "$subj" && { forced_full=true; regex=.; unit_areas=""; echo "T0: [t0 full] in the commit subject: every test (every unit case too: no SF_TEST_AREA)"; }
   # "full" (tools/ci/t0_reuse.py): every test ran, none left to the changed areas: the stage's Linux x86_64 shards may stand on this verdict.
   full=false; [ "$regex" = . ] && [ -z "$unit_areas" ] && [ "$tier" != push ] && full=true
   n=0
+  # Runners for the tests: at most 3 (the fast tier), 8 for `[t0 full]` and a release batch's T0 (t0/release/**). An explicit
+  # SF_T0_MAX_SHARDS (1 on a laptop) wins. A small set (SF_T0_INLINE_S) runs in this job: only a final-verdict run (t0.yml), only
+  # when the build was warm (it and the tests must fit the job's timeout), never for a full or release run.
+  maxs=${SF_T0_MAX_SHARDS:-3}
+  if [ -z "${SF_T0_MAX_SHARDS:-}" ]; then
+    [ "$forced_full" = true ] && maxs=8
+    case "${GITHUB_REF_NAME:-}" in t0/release/*) maxs=8 ;; esac
+  fi
+  # The tests, the build and iwyu must fit the job's 26 minutes (setup ~2, iwyu ~2): the build and the tests together stay within
+  # SF_T0_INLINE_TOTAL_S (1020), so a slow cold build leaves less room and a set that is only seconds long still runs inline.
+  inline_s=0
+  if [ -n "$SF_T0_FINAL" ] && [ "$maxs" -lt 8 ]; then
+    inline_s=$(( ${SF_T0_INLINE_TOTAL_S:-1200} - build_s )); [ "$inline_s" -gt "${SF_T0_INLINE_S:-480}" ] && inline_s=${SF_T0_INLINE_S:-480}
+    [ "$inline_s" -lt 0 ] && inline_s=0
+  fi
   if [ -n "$regex" ]; then
-    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "${SF_T0_MAX_SHARDS:-8}" || {
+    python3 -I tools/ci/shard.py plan --build build --regex "$regex" --out "$out/shards.json" --max "$maxs" --inline-s "$inline_s" || {
       python3 -I -c 'import json,sys; json.dump({"regex": sys.argv[1], "tests": 0, "n": 1, "shards": [[]]}, open(sys.argv[2], "w"))' "$regex" "$out/shards.json"; }
     n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["n"])' "$out/shards.json")
   fi
-  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$full" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
+  # inline: this job runs the one shard and iwyu itself (a final-verdict run, a plan that shard.py says fits, or nothing to test but iwyu)
+  inline=false; [ -n "$SF_T0_FINAL" ] && [ "$inline_s" != 0 ] && [ "$n" -le 1 ] && inline=true
+  if [ "$inline" = true ] && [ "$n" = 1 ] && [ "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("inline", False))' "$out/shards.json")" != True ]; then inline=false; fi
+  python3 -I - "$out" "$regex" "$unit_areas" "$tier" "$base" "$build_s" "$start" "$n" "$iwyu" "$full" "$inline" "$([ ${#files[@]} -gt 0 ] && printf '%s\n' "${files[@]}" | paste -sd' ')" <<'EOF'
 import json, os, sys
-out, regex, areas, tier, base, build_s, start, n, iwyu, full, files = sys.argv[1:]
+out, regex, areas, tier, base, build_s, start, n, iwyu, full, inline, files = sys.argv[1:]
 p = {"regex": regex, "unit_areas": areas, "tier": tier, "base": base, "build_s": int(build_s), "started": float(start),
-     "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "files": files.split()}
+     "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "inline": inline == "true", "files": files.split()}
+# runner jobs of this push: inline = the build job alone; else build + one per test shard + iwyu + the verdict job
+p["jobs"] = 1 if p["inline"] else 2 + p["n"] + (1 if p["iwyu"] else 0)
 if os.path.exists(f"{out}/extra.json"):  # (the compiler cache numbers: verdict.py puts them in result.json and the summary)
     ex = json.load(open(f"{out}/extra.json"))
     p["fields"], p["lines"] = ex.get("fields", {}), ex.get("lines", [])
@@ -179,8 +211,19 @@ if os.path.exists(f"{out}/shards.json"):
     p["tests"] = json.load(open(f"{out}/shards.json"))["tests"]
 json.dump(p, open(f"{out}/plan.json", "w"))
 if os.environ.get("GITHUB_OUTPUT"):
-    open(os.environ["GITHUB_OUTPUT"], "a").write(f"shards={json.dumps(list(range(p['n'])))}\niwyu={'true' if p['iwyu'] else 'false'}\nearly=false\n")
+    # inline: the test and iwyu jobs stay out of the matrix (this job runs them below); final: no verdict job either
+    sh, iw = ([], False) if p["inline"] else (list(range(p["n"])), p["iwyu"])
+    open(os.environ["GITHUB_OUTPUT"], "a").write(f"shards={json.dumps(sh)}\niwyu={'true' if iw else 'false'}\nearly=false\nfinal={'true' if p['inline'] else 'false'}\n")
 EOF
+  if [ "$inline" = true ]; then
+    # The fast tier: this job runs what the test and iwyu jobs would, from this build folder, then writes the verdict itself.
+    echo "T0: ${n} test shard inline$([ "$iwyu" = true ] && echo ', iwyu_lite inline'): one job"
+    dirs=()
+    [ "$iwyu" = true ] && { bash "$SELF" --iwyu "$out" "$out-iwyu"; dirs+=("$out-iwyu"); }
+    [ "$n" != 0 ] && { bash "$SELF" --test 0 "$out" "$out-shard0"; dirs+=("$out-shard0"); }
+    bash "$SELF" --verdict t0-result "$out" "${dirs[@]}"
+    exit 0
+  fi
   echo "T0: ${n} test job(s)$([ "$iwyu" = true ] && echo ', iwyu_lite')"
   exit 0
 fi

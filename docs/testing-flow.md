@@ -126,6 +126,56 @@ stay in `~/Work/.sf/t0-ci/<worktree>/`.
   the tests are still picked from the branch's own files.
 - The PC stays for GPU-specific checks (it runs the D3D12 GPU path), T1 and release staging.
 
+## Fast tier and full matrix (cto 12-19: push-to-green from ~3 h to 10-15 min)
+
+Why it was slow: each push cost ~245 job-minutes (T0 ~95 over 11 jobs, ci.yml ~150 over 20) against a pool of 40, so a burst of pushes queued
+for hours. The cure is fewer jobs per push, not faster ones: **~31 jobs became 1**.
+
+**Fast tier = T0 (t0.yml), one job.** `tools/ci/t0.sh` plans the tests as before, then:
+- the picked set is estimated (`tools/ci/shard.py`, `test_costs.json`, 4 tests at a time) at **<= 8 min** on one runner and the build plus
+  those tests fit 20 min (the job's 26 less setup and iwyu): the build job runs the tests itself, and `iwyu_lite` too when a header changed
+  (`SF_T0_INLINE_S`, `SF_T0_INLINE_TOTAL_S`).
+  No test matrix, no artifact upload, no verdict job: the build job writes `t0-result` (output `final`). **One job per push.**
+- a larger set: **at most 3** test runners (`SF_T0_MAX_SHARDS`), then the verdict job. `[t0 full]` in the subject and `t0/release/**` keep 8 and never run inline.
+- a notes-only diff, or a run that ends red in the build job (marks, guards, configure, build): the build job's own verdict, also final.
+- `iwyu_lite` runs only when a `src/` or `tests/` header (`.h`, `.hpp`) changed, not for a changed `.cpp` (the build compiles it; the
+  full matrix's oldest-Linux job runs iwyu_lite on every source).
+- `result.json` has `jobs` (runner jobs this push used: 1, or build + test jobs + iwyu + verdict) and `wall_min` (the run from the build
+  job's start, queue not included; `total_s` is the same in seconds).
+- A crashed build job leaves no `final`, so the verdict job still runs and says "no verdict" (t0-ci.sh reruns). Budgets, timeouts and
+  thresholds are unchanged (the build job's 26 minutes cover the build plus the inline run; a cold build with a long set goes to runners).
+
+**ci.yml: two tiers.**
+
+| run | tier | jobs |
+|---|---|---|
+| pull request push | **fast**: Linux x86_64 (2 shards) + Trademarks | ~4 |
+| pull request that touches platform paths, or `full-ci` label | **full** | ~20 |
+| push to `main` (the rolling run) | **full** | ~20, once per newest sha |
+| nightly (07:41 UTC, `schedule`, main's tip) | **full** | ~20 |
+| `workflow_dispatch` (merge queue's staging batch) | **full** matrix, as before | ~20 |
+
+- **Platform paths** are `tools/ci/platform_paths.txt` (read from the PR's base, so a PR can't narrow it): `CMakeLists.txt`, `cmake/`, `packaging/`,
+  `third_party/`, `.github/`, `android/`, the GL/SDL/window/per-OS files of `src/app` and `src/render/GL.*`, `.mm` files. A diff line adding or
+  removing `_WIN32`, `__APPLE__` or `__ANDROID__`, or a change list the compare API can't give (300+ files, an error), is full too. The run says why (`::notice::full matrix: ...`).
+- **Full** = Windows, macOS, ARM64, Linux x86_64, oldest Linux headers, VFX Reference Platform, Blender add-on. `vfxpy` (a PR that changes Python
+  under `tests/`, `tools/`, `scripts/`) still runs the VFX legs on its own, as before.
+- **Concurrency**: a newer push cancels a branch's run, never main's: a main run that started finishes (the daily cut and `release.sh wait_run` read it, and a
+  release bump reuses its parent's). GitHub keeps one waiting main run and replaces it by the newer sha, so in a burst of merges the first and the newest sha run.
+  The nightly has its own group.
+- **Tree reuse** (`tools/ci/full_reuse.py`, same rule as T0's reuse by code tree): a push to main or the nightly whose commit TREE equals the tree of an
+  earlier successful `ci.yml` run whose jobs prove a whole full matrix passed (Windows 4/4, macOS, ARM64 2/2, Linux 2/2, oldest Linux, both VFX
+  builds, Blender) runs nothing: the `Changes` job says `full matrix not run again: tree <hash> passed in full in run <id>`. `python3 tools/ci/full_reuse.py --sha <sha>`
+  prints that run for any sha (exit 1: none): the daily cut asks it, because a reused main run has skipped jobs. A fast-tier run or a run that itself reused is never proof.
+- Fork pull requests are unchanged: `pull_request` with a read-only token and no secrets, held for our approval; the full matrix needs the same approval.
+
+**The gate** (cto and merge-0106, 12-19):
+- **Merging to main** needs a fast-tier green (T0 on the branch, the READY row), plus the review rows `riskclass.py` requires for the branch's class
+  (`riskclass.py check` exits 0), plus, only when the diff touches platform paths, a green full matrix on the branch (the run above starts by itself).
+- **A release** needs a full-matrix green on the exact release tree. The daily cut script (merge-0106's) takes the newest main sha for which `full_reuse.py --sha` finds one,
+  tags it and promotes. Main's rolling run is where a Windows-only break on a non-platform path shows up; a red there is reverted, never shipped.
+- The nightly full run on main's tip bounds how long a break can sit unseen even when pushes pause or cancel each other.
+
 ## Brush and tool promises (geometric invariants)
 
 Every brush and tool states a promise in its description or the guide ("only cuts", "keeps the volume", "a clean
