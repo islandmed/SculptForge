@@ -822,6 +822,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelTurntable.cpp
     src/app/PanelSculptable.cpp
     src/app/PanelPerformance.cpp
+    src/app/PerfSettings.cpp
     src/app/PanelBridge.cpp
     src/app/PanelBlender.cpp
     src/app/PanelUsdWatch.cpp
@@ -3132,6 +3133,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A crash leaves a note in the log file (#16). Needs no window.
     add_test(NAME crash_log COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/crash-log-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/crash_log.cmake)
+    # The benchmark with all four experimental Performance settings on (12-20 crash on the owner's laptop): it ends normally.
+    add_test(NAME bench_all_flags COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
+             -DDIR=${CMAKE_CURRENT_BINARY_DIR}/bench-all-flags -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/bench_all_flags.cmake)
+    set_tests_properties(bench_all_flags PROPERTIES LABELS ui TIMEOUT 320 RUN_SERIAL TRUE)
     # A portable copy keeps its data beside the program (src/core/DataDir.h): the real program, copied to a folder with
     # spaces with portable.txt, saves a value and the crash log there and nothing under the machine's own folders; the
     # folder moved, it finds the value; without the marker it is per-user again. Needs no window.

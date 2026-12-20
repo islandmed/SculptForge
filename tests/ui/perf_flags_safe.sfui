@@ -1,0 +1,61 @@
+# The four experimental Performance settings are kept safe (app/PerfSafety.h, PerfSettings.cpp; 12-20: all four on, a 33M scene
+# and the benchmark again, the app vanished on the owner's laptop). A scene the free memory can't carry refuses them with the
+# reason; with room they turn on and are "on trial" until a session closes normally; a start after a session that did not close
+# turns the trial's settings back off with a note and a way to turn them back on.
+run ui_look look=classic layout=classic
+env SF_TOTAL_MEMORY_MB 16384
+env SF_AVAILABLE_MEMORY_MB 1
+run new_sphere subdivisions=5
+wait 0.3
+expect_value fast_upload == 0
+click "Preferences##palette.preferences"
+click "Performance##preferences.performance"
+expect "Fast Upload (Experimental)"
+
+# Almost nothing free: refused, with the reason on the status line, and nothing is on trial.
+click "Fast Upload (Experimental)"
+expect_value fast_upload == 0
+expect_status "Not turned on: Fast Upload"
+click "Keep Strokes Editable (Experimental)"
+expect_value keep_strokes_editable == 0
+expect_value perf_trial == 0
+
+# Room: they turn on, on trial.
+env SF_AVAILABLE_MEMORY_MB 12000
+click "Fast Upload (Experimental)"
+expect_value fast_upload == 1
+expect_status "Fast upload on"
+expect_value perf_trial == 1
+click "Fast Big Brushes (Experimental)"
+expect_value fast_big_brushes == 1
+
+# Memory runs short while they are on: off for now (the settings stay on in Preferences), back when there is room again.
+env SF_AVAILABLE_MEMORY_MB 1
+wait 1.5
+expect_value perf_guard_off == 1
+expect_text "Off for now, not enough free memory for this scene"
+env SF_AVAILABLE_MEMORY_MB 12000
+wait 1.5
+expect_value perf_guard_off == 0
+expect_value fast_upload == 1
+
+# A start after a session that did not close: the trial's settings are off again (Fast Upload, Keep Strokes Editable); Fast Big
+# Brushes was not on trial and stays. The note says so and Restore puts them back.
+env SF_TEST_LAST_SESSION_CRASHED 1
+restart data/prefs/ui_perf_trial.json
+expect_value fast_upload == 0
+expect_value keep_strokes_editable == 0
+expect_value fast_big_brushes == 1
+expect_value perf_rolled_back == 1
+expect_value perf_trial == 0
+wait 1.5
+expect_value perf_rollback_note_open == 1
+expect_text "The last start crashed"
+expect_text "Keep Strokes Editable, Fast Upload"
+shot perf_rollback_note
+env SF_AVAILABLE_MEMORY_MB 12000
+click "Restore"
+expect_value fast_upload == 1
+expect_value keep_strokes_editable == 1
+expect_value perf_rolled_back == 0
+expect_value perf_rollback_note_open == 0

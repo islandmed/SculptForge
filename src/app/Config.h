@@ -7,6 +7,7 @@
 // Export Interface / Import Interface (Ctrl+L) share all of it as a file.
 #pragma once
 
+#include "app/PerfSafety.h"
 #include "app/LookSchemes.h"
 #include "app/NavBindings.h"
 #include "app/Theme.h"
@@ -285,6 +286,11 @@ struct UiPrefs {
     // how far it moved the surface (tests/test_beta_boost.cpp). Experimental, off by default (0.11 beta: not yet
     // faster on every machine).
     bool fastBigBrushes = false;
+    // The four experimental settings above, turned on and not yet proven by a session that closed normally (perfTrial); the
+    // ones the last start turned back off after a session that ended without closing (perfRolledBack), kept until the person
+    // turns them back on or dismisses the note (app/PerfSafety.h, App::rollBackPerfTrial).
+    PerfFlags perfTrial;
+    PerfFlags perfRolledBack;
     // Dynamic topology (Draw palette): false = the detail follows the brush size on screen (dynamic topology);
     // true = one detail size for the whole mesh.
     bool dyntopoConstantDetail = false;

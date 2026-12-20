@@ -789,6 +789,18 @@ private:
     // The one big-mesh tip (BigMeshTip.h): the first scene over ~20M triangles; shown once, never again (project.json).
     bool bigMeshTipDone_ = false;
     bool bigMeshTipOpen_ = false;
+    // The four experimental Performance settings and their safety (PerfSafety.h, PerfSettings.cpp).
+    PerfMachine perfMachine() const;                              // this computer and scene, as the check reads them
+    bool setPerfPref(bool PerfFlags::* which, bool on, bool announce = true); // the one way a checkbox, an action or a note turns one on or off
+    void tickPerfGuard();                                         // once a second: a setting the scene has outgrown is off for now
+    void rollBackPerfTrial();                                     // at start: the last session didn't close, its trial settings go off
+    void clearPerfTrial();                                        // at a normal quit: the trial settings are proven
+    void drawPerfRollbackNote();                                  // the note along the bottom (PanelSupport.cpp)
+    PerfFlags perfGuardOff_;                                      // on in the prefs, off for now (tickPerfGuard)
+    std::string perfGuardWhy_;                                    // why, for Preferences > Performance
+    double perfGuardAt_ = -1.0;
+    bool perfRollbackNoteOpen_ = false;
+    bool fastUploadOn() const { return uiPrefs_.fastUpload && !perfGuardOff_.fastUpload; }
     size_t sceneTrianglesWithMicro() const; // visible base triangles, micro levels counted in full
     void openPerformancePrefs();            // Preferences > Performance, opened and flashed
     void tickBigMeshTip();                  // every frame (drawSupportUi): shows the tip when due

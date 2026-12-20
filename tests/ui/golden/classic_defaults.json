@@ -360,6 +360,18 @@
     "preview2027Solid": false,
     "preview2027Hidden": 0,
     "fastBigBrushes": false,
+    "perfTrial": {
+      "keepStrokesEditable": false,
+      "backgroundPreview": false,
+      "fastUpload": false,
+      "fastBigBrushes": false
+    },
+    "perfRolledBack": {
+      "keepStrokesEditable": false,
+      "backgroundPreview": false,
+      "fastUpload": false,
+      "fastBigBrushes": false
+    },
     "dyntopoConstantDetail": false,
     "flatShading": false,
     "viewportCursor": 0,

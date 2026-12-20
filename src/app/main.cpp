@@ -151,7 +151,7 @@ void usage() {
         "  --benchmark-vsync        Keep vertical sync on (default off: frame times are not capped)\n"
         "  --benchmark-seconds S    Length of each scripted stroke (default 6)\n"
         "  --log-dir DIR            Write sculptforge.log to DIR instead of the user data folder\n"
-        "  --crash-test KIND        Crash on purpose (segv, abort or throw) to test the crash note in the log");
+        "  --crash-test KIND        Crash on purpose (segv, abort, throw, exit or stall) to test the crash note in the log");
 }
 
 // UI tests must never read or change the user's real settings, recent files or
@@ -222,6 +222,12 @@ int finishIsolated(int code) {
     sf::crashlog::quietSystemCrashDialog();
     sf::crashlog::action("crash_test " + kind);
     if (kind == "abort") std::abort();
+    if (kind == "exit") std::exit(3); // a library quitting on its own: the log says it left through exit()
+    if (kind == "stall") { // the frame loop stops turning (SF_STALL_SECONDS=1): the log says STALL, with the main thread's stack
+        sf::crashlog::beat();
+        std::this_thread::sleep_for(std::chrono::milliseconds(3500));
+        std::abort();
+    }
     if (kind == "throw") throw std::runtime_error("crash test");
     volatile int* nowhere = nullptr;
     *nowhere = 1;

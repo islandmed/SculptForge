@@ -506,6 +506,7 @@ void App::shutdown() {
     discordClient_.reset();
     saveWindowState();
     closePanelWindows(); // (panels.json keeps them for the next start)
+    clearPerfTrial(); // a session that closes normally proves the experimental settings it ran with
     autosavePrefs(true); // a change still waiting for its moment
     if (doc_.sculptor.strokeActive()) endStroke();
     if (!drainQueue_.empty()) runDrainQueue(); // (a save asked during the stroke's end still happens)
@@ -1358,6 +1359,7 @@ int App::run() {
     const bool verify = verifyEnv && *verifyEnv && *verifyEnv != '0';
     const char* snapshotEnv = std::getenv("SF_MEASURE_SNAPSHOT");
     while (running_) {
+        crashlog::beat(); // (CrashLog.h: a loop that stops turning is a hang, and the log says so)
         if (mainWindowHidden_) splashCheckpoint(); // (before the first frame: restoring panel windows and the first frame can be slow too)
         const double t0 = seconds();
         if (options_.measureIdle > 0.0f) {
