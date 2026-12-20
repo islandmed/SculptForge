@@ -10,6 +10,7 @@
 #include "core/LegacyNames.h"
 
 #include <cctype>
+#include <cstdio>
 #include <fstream>
 #include <regex>
 #include <sstream>
@@ -64,6 +65,85 @@ TEST(action_shortcuts_match_the_typed_character) {
     CHECK(a && a->id == "x.slash");
     CHECK(!reg.actionForTypedKey(SDLK_8, SDLK_SLASH, SDL_KMOD_NONE, &k, &m));
     CHECK(chordDisplay("Ctrl+Z") == "Ctrl+Z" && chordDisplay("Ctrl+Shift+Z / Ctrl+Y") == "Ctrl+Shift+Z / Ctrl+Y");
+}
+
+// 0.16.17 (a member, Windows): Ctrl+Shift+/ did nothing. Every layout has to reach Search help by the character it types AND by where the
+// key is (Windows' own Ctrl+Shift swaps the input language, so the key can type another layout's character by the time '/' lands).
+TEST(action_search_help_key_on_every_layout) {
+    ActionRegistry reg;
+    int search = 0, other = 0;
+    reg.add({"help.search", "Search help", nullptr, "", "Help", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    reg.add({"x.palette", "Palette", nullptr, "", "X", "F3 / Ctrl+Shift+P", "", [&] { ++other; }, nullptr, nullptr});
+    const SDL_Keymod cs = SDL_Keymod(SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
+    struct Layout {
+        const char* name;
+        SDL_Keycode key;       // the event's keycode
+        SDL_Keycode typed;     // SDL_GetKeyFromScancode with the event's mods
+        SDL_Scancode scancode; // the physical key
+        bool expectSearch;
+        SDL_Keycode unshifted = SDLK_UNKNOWN; // the key's character without Shift
+    };
+    const Layout layouts[] = {
+        {"US: the slash key", SDLK_SLASH, SDLK_QUESTION, SDL_SCANCODE_SLASH, true},
+        {"UK: the slash key", SDLK_SLASH, SDLK_QUESTION, SDL_SCANCODE_SLASH, true},
+        {"Russian: the backslash key types '/' with Shift", SDLK_BACKSLASH, SDLK_SLASH, SDL_SCANCODE_BACKSLASH, true},
+        {"German: '/' is Shift+7", SDLK_7, SDLK_SLASH, SDL_SCANCODE_7, true},
+        {"French AZERTY: '/' is Shift+colon", SDLK_COLON, SDLK_SLASH, SDL_SCANCODE_SLASH, true},
+        {"Russian: the US slash key types '.' (and ',' with Shift)", SDLK_PERIOD, SDLK_COMMA, SDL_SCANCODE_SLASH, true},
+        {"Cyrillic letter on the period key: nothing is bound there", SDL_Keycode(0x44E), SDL_Keycode(0x42E), SDL_SCANCODE_PERIOD, false},
+        {"the layout Ctrl+Shift just switched to types '.' on the slash key", SDLK_PERIOD, SDLK_GREATER, SDL_SCANCODE_SLASH, true},
+        {"a key with no slash anywhere", SDLK_X, SDLK_X, SDL_SCANCODE_X, false},
+        // English (Canada), Canadian Multilingual Standard: the top-left key types '/' and '\\' with Shift; the system may report either.
+        {"CMS: the key reported as '/'", SDLK_SLASH, SDLK_BACKSLASH, SDL_SCANCODE_GRAVE, true, SDLK_SLASH},
+        {"CMS: the key reported as '\\' (its Shift level)", SDLK_BACKSLASH, SDLK_BACKSLASH, SDL_SCANCODE_GRAVE, true, SDLK_SLASH},
+        {"CMS with the key's unshifted character unknown: nothing is guessed", SDLK_BACKSLASH, SDLK_BACKSLASH, SDL_SCANCODE_GRAVE, false},
+    };
+    for (const Layout& l : layouts) {
+        SDL_Keycode k = SDLK_UNKNOWN;
+        SDL_Keymod m = SDL_KMOD_NONE;
+        const Action* a = reg.actionForTypedKey(l.key, l.typed, cs, &k, &m, usKeyForScancode(l.scancode), l.unshifted);
+        const bool got = a && a->id == "help.search";
+        if (got != l.expectSearch) std::printf("layout \"%s\": expected %d got %d\n", l.name, int(l.expectSearch), int(got));
+        CHECK(got == l.expectSearch);
+        if (got) CHECK(k == SDLK_SLASH && m == cs);
+    }
+    // The physical key never overrides the keycode's own action, and a Latin letter is never moved to the key under it (AZERTY 'a' is not 'q').
+    ActionRegistry two;
+    two.add({"x.period", "Period", nullptr, "", "X", "Ctrl+Shift+.", "", [&] { ++other; }, nullptr, nullptr});
+    two.add({"help.search", "Search help", nullptr, "", "Help", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    const Action* a = two.actionForTypedKey(SDLK_PERIOD, SDLK_GREATER, cs, nullptr, nullptr, usKeyForScancode(SDL_SCANCODE_SLASH));
+    CHECK(a && a->id == "x.period");
+    ActionRegistry latin;
+    latin.add({"x.slash", "Slash", nullptr, "", "X", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    CHECK(!latin.actionForTypedKey(SDLK_A, SDLK_A, cs, nullptr, nullptr, usKeyForScancode(SDL_SCANCODE_SLASH)));
+    // A plain key keeps its own meaning: the physical-position step is for Ctrl/Alt chords only. German u-umlaut sits on the US '[' key,
+    // a Cyrillic letter too, the German '+' on ']' and '^' on the grave key: none of them may run the brush-size or console keys.
+    ActionRegistry plain;
+    int bracket = 0;
+    plain.add({"brush.size_down", "Smaller", nullptr, "", "Draw", "[", "", [&] { ++bracket; }, nullptr, nullptr});
+    plain.add({"brush.size_up", "Larger", nullptr, "", "Draw", "]", "", [&] { ++bracket; }, nullptr, nullptr});
+    plain.add({"ui.console", "Console", nullptr, "", "X", "`", "", [&] { ++bracket; }, nullptr, nullptr});
+    const SDL_Keycode umlaut = 0xFC, cyrillic = 0x445;
+    const struct { SDL_Keycode key, typed; SDL_Scancode sc; } plainKeys[] = {
+        {umlaut, SDL_Keycode(0xDC), SDL_SCANCODE_LEFTBRACKET},
+        {cyrillic, SDL_Keycode(0x425), SDL_SCANCODE_LEFTBRACKET},
+        {SDLK_PLUS, SDLK_ASTERISK, SDL_SCANCODE_RIGHTBRACKET},
+        {SDL_Keycode(0x5E), SDL_Keycode(0xB0), SDL_SCANCODE_GRAVE},
+    };
+    for (const auto& p : plainKeys) {
+        CHECK(!plain.actionForTypedKey(p.key, p.typed, SDL_KMOD_NONE, nullptr, nullptr, usKeyForScancode(p.sc), p.key));
+        CHECK(!plain.actionForTypedKey(p.key, p.typed, SDL_KMOD_LSHIFT, nullptr, nullptr, usKeyForScancode(p.sc), p.key));
+    }
+    CHECK(plain.actionForTypedKey(SDLK_LEFTBRACKET, SDLK_LEFTBRACKET, SDL_KMOD_NONE, nullptr, nullptr, '[', SDLK_LEFTBRACKET)); // the US key itself still works
+    CHECK(bracket == 0);
+    // Ctrl+Shift+P (the other Command palette key) and F3 reach the palette; the layout does not matter for letters and F keys.
+    CHECK(reg.actionForKey(SDLK_P, cs) && reg.actionForKey(SDLK_P, cs)->id == "x.palette");
+    CHECK(reg.actionForKey(SDLK_F3, SDL_KMOD_NONE) && reg.actionForKey(SDLK_F3, SDL_KMOD_NONE)->id == "x.palette");
+    // The keys by name and the order Ctrl, Shift, '/' arrives in: modifiers alone never run or swallow anything.
+    CHECK(!reg.actionForKey(SDLK_LCTRL, SDL_KMOD_LCTRL) && !reg.actionForKey(SDLK_LSHIFT, cs));
+    CHECK(reg.handleKey(SDLK_LCTRL, SDL_KMOD_LCTRL, false) == false && reg.handleKey(SDLK_LSHIFT, cs, false) == false);
+    CHECK(reg.handleKey(SDLK_SLASH, cs, false) && search == 1);
+    CHECK(usKeyForScancode(SDL_SCANCODE_SLASH) == '/' && usKeyForScancode(SDL_SCANCODE_A) == SDLK_UNKNOWN);
 }
 
 TEST(action_registry_keys_and_overrides) {
