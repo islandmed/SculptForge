@@ -619,7 +619,7 @@ namespace {
 bool hasEditStep(const UndoStack& s) {
     for (size_t k = 0; k < s.undoCount(); ++k) {
         const UndoRecord& r = *s.undoStep(k);
-        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isOrder && !r.mesh &&
+        const bool listStep = r.part && !r.part->isTransform && !r.part->isArray && !r.part->isGlass && !r.part->isFollow && !r.part->isOrder && !r.mesh &&
                               r.positions.empty();
         if (!listStep) return true;
     }
@@ -2575,6 +2575,35 @@ double Demo::query(const std::string& name, bool& known) const {
         return v / 6.0;
     }
     if (name == "linked_parts") return double(app_.doc_.linkCount(app_.doc_.activePart)); // (#94: 1 = not linked)
+    if (name == "mirror_follow") { // 1 = the active Part's Mirror Copy pair follows, 0 = posed apart, -1 = not part of a pair
+        const Document& d = app_.doc_;
+        const int partner = d.mirrorPartner(d.activePart);
+        if (partner < 0) return -1.0;
+        const Part& copy = d.parts[size_t(d.parts[size_t(d.activePart)].mirrorOf ? d.activePart : partner)];
+        return !copy.mirrorData || copy.mirrorData->follow ? 1.0 : 0.0;
+    }
+    if (name == "local_mirror_error") {
+        // How far the active mesh is from mirror-symmetric about its own centre and axes (Symmetry X, Local), in permille of its
+        // size: each vertex's mirror image against the nearest vertex. A stroke that honoured Local on a symmetric mesh leaves ~0.
+        const Mesh& m = app_.doc_.mesh;
+        if (m.vertexCount() == 0) return 0.0;
+        const glm::vec3 pivot = symmetryPivot(m);
+        const glm::mat3 f = m.frame.axes;
+        const glm::mat3 mirror = f * glm::mat3(glm::vec3(-1, 0, 0), glm::vec3(0, 1, 0), glm::vec3(0, 0, 1)) * glm::transpose(f);
+        const float diag = std::max(glm::length(m.bounds().extent()), 1e-6f);
+        const float cap = diag * 0.05f;
+        float worst = 0.0f;
+        for (const glm::vec3& p : m.positions) {
+            const glm::vec3 r = pivot + mirror * (p - pivot);
+            const uint32_t v = app_.doc_.bvh.nearestVertex(m, r, cap);
+            worst = std::max(worst, v == UINT32_MAX ? cap : glm::length(m.positions[v] - r));
+        }
+        return double(worst / diag * 1000.0f);
+    }
+    if (name == "partner_x") { // the X of the centre of the active Part's mirror partner (-1e9 when it has none)
+        const int partner = app_.doc_.mirrorPartner(app_.doc_.activePart);
+        return partner < 0 ? -1.0e9 : double(app_.doc_.partBounds(partner).center().x);
+    }
     if (name == "part_moved") return app_.doc_.activePartInfo().moved() ? 1.0 : 0.0;
     if (name == "array_items") return double(app_.doc_.activePartInfo().array.items()); // (core/PartArray.h: 1 = no array)
     // Primitive settings (core/PrimitiveKit.h): 1 while the active Part is still exactly the primitive Append made.
