@@ -51,6 +51,7 @@
 #include "core/Macro.h"
 #include "core/Pack.h"
 #include "core/Plugin.h"
+#include "core/PartBlend.h"
 #include "core/PartBoolean.h"
 #include "core/Parts.h"
 #include "core/Document.h"
@@ -134,6 +135,14 @@ class ChildProcess; // ai/Process.h (the updater's restart)
 
 struct ImRect; // imgui_internal.h
 namespace sf {
+
+// macOS: SDL's fractional wheel deltas are a trackpad's or Magic Mouse's precise scroll (PreciseWheelZoom). Elsewhere
+// they are a high-resolution wheel's fractions of a notch, which zoom as the notch they add up to.
+#if defined(__APPLE__) && !defined(SF_IOS)
+inline constexpr bool kPreciseWheelDefault = true;
+#else
+inline constexpr bool kPreciseWheelDefault = false;
+#endif
 
 struct AppOptions {
     std::string openPath;   // model or image to open at start
@@ -303,6 +312,11 @@ private:
     ModifierSlot strokeSlot_ = ModifierSlot::None; // the slot the stroke going on began with
     void registerModifierBrushCommands(); // set_modifier_brush, brush.shift_reset, brush.ctrl_reset
     void beginStroke(float x, float y, const RayHit& hit);
+    // Blend across Parts (core/PartBlend.h) as a stroke starts: Dynamic on, merges the shown Parts the brush touches and that
+    // cross the active one into it (`hit` is then picked again on the merged Part); off, returns the surfaces Smooth fillets
+    // onto (the stroke hands them to the sculptor once it has begun).
+    std::shared_ptr<const PartBlendField> blendPartsAtStroke(float x, float y, RayHit& hit);
+    std::shared_ptr<const PartBlendField> partBlendCache_; // (the last field: reused while the other Parts are unchanged)
     // Preferences > Input > Start strokes off the model (#62): a left press on the background waits as
     // Drag::AirStroke; the stroke begins where the drag first reaches the surface (airStrokeTo, Input.cpp).
     bool airStrokeMouseDown(float x, float y, SDL_Keymod mod);
@@ -3395,6 +3409,7 @@ private:
     int myPanelFitFrames_ = 0;         // frames the floating window still sizes itself to what it holds (no saved size)
     size_t myPanelFitKey_ = 0;         // what it held when it last fitted: a change fits it again (until the member sizes it)
     ImVec2 myPanelFitSize_{0, 0};      // the size that fit gave
+    float myPanelFitContentH_ = -1.0f; // the content's height when it last fitted: a section folded or a control that came fits it again
     bool myPanelDrawPopup_ = false;    // drawPalette_MyPanel runs for the popup (no hint text, no title)
     void myPanelKeyUp(SDL_Keycode key); // a held My Panel key let go (popup mode)
     void drawMyPanelSettings();
@@ -4878,6 +4893,9 @@ private:
     bool altBeforeCtrl_ = false;
     void trackModOrder();
     void wheelZoom(float x, float y, float steps); // Preferences > Input > Wheel zooms toward the pointer
+    void zoomAt(float x, float y, float steps, bool toPointer); // toPointer: the point under (x, y) stays under it
+    PreciseWheelZoom preciseWheel_; // a trackpad's precise scroll zooms gently, its momentum dies fast (macOS)
+    bool preciseWheelOn_ = kPreciseWheelDefault; // (UI tests: precise_wheel turns it on elsewhere)
     void resetView();                              // the view.reset action (Maya keys: Alt+H, #134)
     float rollStartX_ = 0.0f, rollStartY_ = 0.0f;
     glm::vec2 lastDabScreen_{0.0f}; // window pixels of the last dab (UI tests: last_dab_x / last_dab_y)
@@ -5122,10 +5140,11 @@ private:
     bool touchPalm_ = false;    // the touch whose mouse events are being dropped
     bool palmGuard() const;
     bool palmMouseEvent(const SDL_Event& e); // true: a palm's, dropped
-    bool touchNativePinch_ = false; // SDL sends pinch events: a trackpad's finger spread doesn't zoom again
+    bool touchNativePinch_ = false; // SDL sends pinch events (macOS, SDL 3.4+: from the start): a trackpad's finger spread doesn't zoom again
     bool touchTwisting_ = false;    // the twist passed kTouchTwistStart: it rolls the view from now on
     bool touchPinching_ = false;    // a trackpad pinch or twist is under way: its stray scroll doesn't zoom
-    float touchTwistSum_ = 0.0f, touchZoomSum_ = 0.0f;
+    float touchTwistSum_ = 0.0f;
+    TrackpadPinchLock touchPadLock_; // this trackpad touch is a pinch (its fingers zoom) or a scroll (its wheel does)
     struct TouchPress {
         bool held = false;
         float x = 0.0f, y = 0.0f;

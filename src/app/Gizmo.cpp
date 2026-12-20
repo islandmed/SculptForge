@@ -1068,6 +1068,7 @@ void App::gizmoDragTo(float x, float y) {
         const glm::mat4 m = t.evenScale().matrix(); // (a linked copy scales evenly: it stays a similarity)
         for (size_t i = 0; i < gizmo_.wholeParts.size(); ++i)
             doc_.parts[size_t(gizmo_.wholeParts[i])].transform = m * gizmo_.wholeStart[i];
+        doc_.syncMirrors(); // (a Mirror Copy's twin follows the drag live, mirrored; one that was moved apart stays)
     }
 }
 
@@ -1205,6 +1206,7 @@ bool App::gizmoCancel() {
         gizmo_.sessions[i].cancel(doc_.partMesh(st), doc_.partBvh(st)); // (a matrix drag never moved its vertices)
     }
     for (size_t i = 0; i < gizmo_.wholeParts.size(); ++i) doc_.parts[size_t(gizmo_.wholeParts[i])].transform = gizmo_.wholeStart[i];
+    if (!gizmo_.wholeParts.empty()) doc_.syncMirrors(); // (the twin goes back with it)
     const bool copied = std::exchange(gizmo_.duplicated, false);
     const GizmoHandle h = gizmo_.handle;
     gizmo_.sessions.clear();

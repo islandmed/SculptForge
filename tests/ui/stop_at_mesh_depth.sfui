@@ -82,6 +82,7 @@ action draw.contact_facing
 expect_value contact_facing == 0
 # Stop at mesh depth off: it cuts on, deeper than the cap.
 click "Brush##palette.brush"
+wheel_item "Stop at mesh depth##recipe" 0 -10 # (the Brush tray has more rows after it: scroll the recipe into view)
 click "Stop at mesh depth##recipe"
 click "Brush##palette.brush"
 stroke 0.5 0.3 0.5 0.7

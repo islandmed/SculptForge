@@ -27,6 +27,7 @@ licenses require.
 | [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh hm08 and shape targets | commit a8bc2d5 (makehuman/data/3dobjs/base.obj, SHA-256 8e761e66...; 53 makehuman/data/targets/*.target files, tools/starter/makehuman-targets.sha256; licence text third_party/makehuman/LICENSE.ASSETS.md) | CC0 1.0 (public domain) | The human starter meshes (head, bust, full body, Human (male), hand, foot, ear, stylised head, torso), cut and reshaped by tools/starter/build_starter_meshes.py into assets/starter (embedded). Only the CC0 mesh asset is used, no MakeHuman code (AGPL). See docs/starter-meshes.md. |
 | [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit) (ICT Face Model Light) | commit on master, 2020 | MIT License | The template head of Generate Facial Shapes (Tool > Facial Shapes): its neutral skin, mouth and eye sockets and its 53 ARKit-style expression shapes, converted by tools/face/build_ict_template.py into assets/face/ict-arkit.sfface (embedded). Not the separately licensed full ICT Face Model. |
 | [GNM Head](https://github.com/google/GNM) (Google's parametric human head model) | v4.0 (gnm_head.npz, SHA-256 89bfb586...; third_party/gnm/SOURCE.txt) | Apache License 2.0 | The Parametric Head (Tool > Parametric Head): a reduced, modified copy of the model (skin, eyes, teeth and tongue; 40 face-shape and 32 expression components, 8-bit) plus slider values decoded once from its semantic sampler models (identity_decoder_model.npz, expression_decoder_model.npz), made by tools/gnm/bake_gnm_head.py into assets/gnm/gnm-head.bin.z (embedded). Data only, no code; no neural network runs in SculptForge. See docs/parametric-head.md. |
+| [GLR v4](https://huggingface.co/google/glr-v4) (Google's dense face landmark model) | v4.0 (metadata.json landmark_indices) | Apache License 2.0 | Head from face (`parametric_head_from_landmarks`): the list mapping its 729 face points to GNM Head vertices, with a per-point calibration we measured, in assets/gnm/face-landmarks.tsv (tools/gnm/bake_face_landmarks.py). Data only; no landmark model is shipped or run by this build. |
 | [libcurl](https://curl.se) | system library | curl License (MIT/X derivate) | HTTPS for optional AI features on Linux and macOS. Linked dynamically from the operating system; Windows uses the built-in WinHTTP instead. |
 | [QR Code generator](https://github.com/nayuki/QR-Code-generator) | 1.8.0 | MIT License | The phone link's pairing QR code (File > Capture from phone). Vendored in third_party/qrcodegen. |
 | [libdatachannel](https://github.com/paullouisageneau/libdatachannel) | 0.24.6 | Mozilla Public License 2.0 | WebRTC data channels for the phone link's live face feed. Fetched at build time, linked statically; optional (`SCULPTFORGE_WEBRTC`). Its source is at the link. |
@@ -928,6 +929,12 @@ first 8 components of each eye region, quantised to 8 bits, in centimetres, move
 mirror-symmetric (third_party/gnm/SOURCE.txt lists every change). The repository has no
 NOTICE file. Its licence file, as fetched, is third_party/gnm/LICENSE; the Apache License 2.0 text is also below,
 under Mbed TLS. No endorsement by Google is implied.
+
+## GLR v4 (face landmarks)
+
+https://huggingface.co/google/glr-v4 — Apache License 2.0, Copyright 2026 Google LLC. SculptForge ships only the list of
+GNM Head vertices its 729 face points sit on (from its metadata.json), with a calibration per point that we measured
+on synthetic GNM heads, as assets/gnm/face-landmarks.tsv. No endorsement by Google is implied.
 
 GNM's tongue animation meshes (the tongue, part of the Parametric Head) were adapted from work by Salvador Medina,
 under the MIT License:
