@@ -410,12 +410,14 @@ const Action* ActionRegistry::actionForTypedKey(SDL_Keycode key, SDL_Keycode typ
     if (typed != key && punctuation(typed)) candidates.push_back(typed); // the character the key types with these modifiers
     // The key's own character without Shift: a layout that types '/' on the key whose Shift level is '\\' (Canadian Multilingual Standard's
     // top-left key) reports the shifted '\\' on some systems, while the shortcut's Ctrl+Shift+/ means that key held with Shift.
-    if (unshifted != key && unshifted != typed && punctuation(unshifted)) candidates.push_back(unshifted);
+    // Only for chords with Ctrl, Alt or Cmd held: a plain key (German u-umlaut, the Nordic a-ring, a Cyrillic letter over '[') keeps its own meaning.
+    const bool chord = (mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0;
+    if (chord && unshifted != key && unshifted != typed && punctuation(unshifted)) candidates.push_back(unshifted);
     // The physical key last: a layout switched under the fingers (Windows' Ctrl+Shift swaps the input language) or one whose key types
     // a letter of its own there ('.' or a Cyrillic letter on the key that is '/' on a US keyboard) still means the key's US character.
     // Never for a key that types a Latin letter or digit: an AZERTY 'a' is not the 'q' under it.
     const bool latin = key < 128 && std::isalnum(int(key));
-    if (!latin && physical != key && physical != typed && punctuation(physical)) candidates.push_back(physical);
+    if (chord && !latin && physical != key && physical != typed && punctuation(physical)) candidates.push_back(physical);
     for (const SDL_Keycode c : candidates)
         for (const SDL_Keymod m : tries) {
             if (const Action* a = actionForKey(c, m)) {

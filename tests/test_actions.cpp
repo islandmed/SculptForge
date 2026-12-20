@@ -116,6 +116,26 @@ TEST(action_search_help_key_on_every_layout) {
     ActionRegistry latin;
     latin.add({"x.slash", "Slash", nullptr, "", "X", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
     CHECK(!latin.actionForTypedKey(SDLK_A, SDLK_A, cs, nullptr, nullptr, usKeyForScancode(SDL_SCANCODE_SLASH)));
+    // A plain key keeps its own meaning: the physical-position step is for Ctrl/Alt chords only. German u-umlaut sits on the US '[' key,
+    // a Cyrillic letter too, the German '+' on ']' and '^' on the grave key: none of them may run the brush-size or console keys.
+    ActionRegistry plain;
+    int bracket = 0;
+    plain.add({"brush.size_down", "Smaller", nullptr, "", "Draw", "[", "", [&] { ++bracket; }, nullptr, nullptr});
+    plain.add({"brush.size_up", "Larger", nullptr, "", "Draw", "]", "", [&] { ++bracket; }, nullptr, nullptr});
+    plain.add({"ui.console", "Console", nullptr, "", "X", "`", "", [&] { ++bracket; }, nullptr, nullptr});
+    const SDL_Keycode umlaut = 0xFC, cyrillic = 0x445;
+    const struct { SDL_Keycode key, typed; SDL_Scancode sc; } plainKeys[] = {
+        {umlaut, SDL_Keycode(0xDC), SDL_SCANCODE_LEFTBRACKET},
+        {cyrillic, SDL_Keycode(0x425), SDL_SCANCODE_LEFTBRACKET},
+        {SDLK_PLUS, SDLK_ASTERISK, SDL_SCANCODE_RIGHTBRACKET},
+        {SDL_Keycode(0x5E), SDL_Keycode(0xB0), SDL_SCANCODE_GRAVE},
+    };
+    for (const auto& p : plainKeys) {
+        CHECK(!plain.actionForTypedKey(p.key, p.typed, SDL_KMOD_NONE, nullptr, nullptr, usKeyForScancode(p.sc), p.key));
+        CHECK(!plain.actionForTypedKey(p.key, p.typed, SDL_KMOD_LSHIFT, nullptr, nullptr, usKeyForScancode(p.sc), p.key));
+    }
+    CHECK(plain.actionForTypedKey(SDLK_LEFTBRACKET, SDLK_LEFTBRACKET, SDL_KMOD_NONE, nullptr, nullptr, '[', SDLK_LEFTBRACKET)); // the US key itself still works
+    CHECK(bracket == 0);
     // Ctrl+Shift+P (the other Command palette key) and F3 reach the palette; the layout does not matter for letters and F keys.
     CHECK(reg.actionForKey(SDLK_P, cs) && reg.actionForKey(SDLK_P, cs)->id == "x.palette");
     CHECK(reg.actionForKey(SDLK_F3, SDL_KMOD_NONE) && reg.actionForKey(SDLK_F3, SDL_KMOD_NONE)->id == "x.palette");
