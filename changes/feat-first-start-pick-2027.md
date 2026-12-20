@@ -1,6 +1,5 @@
 ---
 whats_new: A new install now opens with a choice: **Classic** or the **2027 preview**, each with a picture of what it looks like. One click picks; **Preferences > Interface** switches any time.
-highlight: Pick Classic or the 2027 preview on your first start
 tour: none (the first start's card, not a tour slide)
 added: **Pick your interface** on the first start: a new install shows one card with a real picture of **Classic** and of the **2027 preview**
   (the 2027 preview is highlighted and tagged Suggested). A click or a tap picks, Esc keeps the highlighted one, and nothing blocks sculpting; the
