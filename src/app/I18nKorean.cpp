@@ -2463,6 +2463,9 @@ constexpr Entry kKorean[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "단단하고 깔끔한 팁 가장자리와 완전한 평면 당김을 제공하여 하드 서피스 평면 작업에 적합합니다."},
     {"View falloff", "뷰 폴오프"},
     {"Visible surface only", "보이는 표면만"},
+    {"Blend across Parts", "파트 간 블렌드"},
+    {"Smooth and Dynamic strokes blend the Part you sculpt into the shown Parts it overlaps. With Dynamic on, a stroke that starts where another Part crosses this one first merges the two into one Part (the originals are kept, hidden; Undo brings them back), so the seam remeshes and smooths away. With Dynamic off, Smooth rounds this Part into the other along the seam and keeps them apart. Off at first. Saved with the preferences and the project.",
+     "스무스 및 다이내믹 스트로크는 조각 중인 파트를 겹쳐 있는 표시된 파트로 블렌드합니다. 다이내믹이 켜져 있으면 다른 파트가 이 파트와 교차하는 곳에서 스트로크를 시작할 때 먼저 두 파트를 하나의 파트로 병합하며(원본은 숨겨진 상태로 유지됨; 실행 취소로 복원 가능), 이음매가 리메시되어 매끄럽게 사라집니다. 다이내믹이 꺼져 있으면 스무스가 이음매를 따라 이 파트를 다른 파트 쪽으로 둥글게 이어 주며 서로 분리된 상태로 유지합니다. 처음에는 꺼져 있습니다. 환경설정과 프로젝트에 저장됩니다."},
     {"A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside the brush. Saved with the preferences, the project and brush files.",
      "브러시는 눈에 보이는 표면만 움직입니다. 시점에서 모델에 가려진 부분(눈의 안쪽, 입술 뒤의 입안, 깊은 주름의 먼 쪽 벽)은 그대로 둡니다. 끄면(기본값) 브러시는 브러시 안의 모든 것에 닿습니다. 환경설정, 프로젝트, 브러시 파일과 함께 저장됩니다."},
     {"Contact facing", "접촉면 방향"},
@@ -6281,6 +6284,8 @@ constexpr Entry kKorean[] = {
     {"Individual", "개별"},
     {"Even thickness", "균일한 두께"},
     {"Keep shape", "형태 유지"},
+    {"Close bottom", "바닥 닫기"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "열린 패치 전체(평면, 시트)를 선택하면 뒷면이 닫혀 결과가 솔리드가 됩니다. 닫힌 파트의 선택은 그대로입니다."},
     {"Edges along normals", "법선 방향 엣지"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "새 측면 벽과 함께 선택한 페이스를 법선 방향으로 밀어내거나(음수 거리인 경우 안쪽으로) 한 영역 또는 페이스별로 밀어냅니다. 선택한 열린 경계 엣지는 표면을 따라 띠 "
      "형태로 돌출됩니다."},

@@ -800,6 +800,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     tendrilTravel_ = 0.0f;
     lastRemesh_ = false;
     topologyHeld_ = false;
+    blendMoves_.clear();
+    blendTargets_.clear();
     microMesh_ = nullptr;
     microBase_ = -1;
     inkKeep_ = keepEditable, inkOk_ = true, inkHead_ = false;
@@ -1464,6 +1466,8 @@ void Sculptor::flushDraft(Mesh& mesh, const BVH& bvh) {
 }
 
 UndoRecord Sculptor::endStroke() {
+    blendMoves_ = {}; // (Blend across Parts' per-stroke places: their memory too)
+    blendTargets_ = {};
     droppedSetsNote.clear();
     if (!pending_.empty() && pendingMesh_ && pendingBvh_) flushBatch(*pendingMesh_, *pendingBvh_); // (callers that didn't)
     pending_.clear();
@@ -1641,6 +1645,7 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     }
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
     if (type != BrushType::Move) repairDab(mesh, bvh);
+    if (type == BrushType::Smooth && partBlend && !dyntopo.enabled) blendDab(mesh, bvh, p, sym); // (PartBlend.cpp)
     if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
         tendrilTravel_ += glm::length(p.strokeDelta);
         if (p.tendrilRefine) refineTendril(mesh, bvh, p, sym);

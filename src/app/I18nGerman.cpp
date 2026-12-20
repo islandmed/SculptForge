@@ -2772,6 +2772,9 @@ constexpr Entry kGerman[] = {
     {"A hard, clean tip edge and a full plane pull, for hard-surface planes.", "Eine harte, saubere Spitzenkante und voller Ebenenzug, für Hard-Surface-Ebenen."},
     {"View falloff", "Ansichtsabfall"},
     {"Visible surface only", "Nur sichtbare Oberfläche"},
+    {"Blend across Parts", "Über Teile überblenden"},
+    {"Smooth and Dynamic strokes blend the Part you sculpt into the shown Parts it overlaps. With Dynamic on, a stroke that starts where another Part crosses this one first merges the two into one Part (the originals are kept, hidden; Undo brings them back), so the seam remeshes and smooths away. With Dynamic off, Smooth rounds this Part into the other along the seam and keeps them apart. Off at first. Saved with the preferences and the project.",
+     "Striche mit Glätten und Dynamisch überblenden das gerade modellierte Teil in die sichtbaren Teile, die es überlappt. Bei aktiviertem Dynamisch führt ein Strich, der dort beginnt, wo ein anderes Teil dieses schneidet, zuerst beide zu einem Teil zusammen (die Originale bleiben ausgeblendet erhalten; Rückgängig bringt sie zurück), sodass die Naht neu vernetzt und geglättet wird. Bei deaktiviertem Dynamisch rundet Glätten dieses Teil entlang der Naht in das andere ab und hält beide getrennt. Anfangs deaktiviert. Wird mit den Einstellungen und dem Projekt gespeichert."},
     {"A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside the brush. Saved with the preferences, the project and brush files.",
      "Ein Pinsel bewegt nur die Oberfläche, die du siehst: Was das Modell in der Ansicht verdeckt (das Innere eines Auges, der Mund hinter den Lippen, die ferne Wand einer tiefen Falte), bleibt, wie es ist. Aus (Standard): Pinsel erreichen alles innerhalb des Pinsels. Wird mit den Einstellungen, dem Projekt und den Pinseldateien gespeichert."},
     {"Contact facing", "Kontaktausrichtung"},
@@ -7196,6 +7199,8 @@ constexpr Entry kGerman[] = {
     {"Individual", "Einzeln"},
     {"Even thickness", "Gleichmäßige Dicke"},
     {"Keep shape", "Form beibehalten"},
+    {"Close bottom", "Unterseite schließen"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "Ein ganzes offenes Flächenstück (eine Ebene, ein Blatt) bekommt seine Rückseite geschlossen, sodass das Ergebnis massiv ist; eine Auswahl auf einem geschlossenen Teil bleibt unverändert."},
     {"Edges along normals", "Kanten entlang Normalen"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "Schiebe die ausgewählten Flächen entlang ihrer Normalen heraus (hinein bei negativem Abstand) "
      "mit neuen Seitenwänden, als ein Bereich oder Fläche für Fläche; ausgewählte offene Randkanten "
