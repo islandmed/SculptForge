@@ -329,6 +329,7 @@ void App::drawVoxelResolution(bool compact) {
     if (const size_t at = label.find("%d"); at != std::string::npos) label.replace(at, 2, std::to_string(voxelResolution_));
     const int before = voxelResolution_;
     if (ui::SliderInside("##voxres", &t, 0.0f, 1.0f, label.c_str(), ImGuiSliderFlags_NoInput)) voxelResolution_ = voxelResolutionFromSlider(t);
+    const ImVec2 sliderMin = ImGui::GetItemRectMin(); // (the typed field opens just above it: never over the preset buttons below)
     if (grab) {
         endShelfGrab("##voxresgrab", "widget.voxel_resolution", "Voxel Resolution");
     } else if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -354,6 +355,7 @@ void App::drawVoxelResolution(bool compact) {
                  "asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. "
                  "Ctrl+click or double-click to type a value; Medium goes back to 200.",
                  "Tool > Remesh");
+    ImGui::SetNextWindowPos(ImVec2(sliderMin.x, sliderMin.y - 2.0f * uiScale_), ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     if (ImGui::BeginPopup("##voxrestype")) {
         ImGui::SetNextItemWidth(120.0f * uiScale_);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
