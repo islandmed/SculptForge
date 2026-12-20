@@ -45,7 +45,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Voto delle funzionalità di SculptForge">
   <meta property="og:description" content="Tutte le proposte di funzionalità votabili dai membri, con il conteggio aggiornato dei voti. I membri scelgono cosa svilupperà prossimamente SculptForge.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/it/vote.html">
   <link rel="canonical" href="https://sculptforge.app/it/vote.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -66,6 +66,7 @@
     .idea { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px;
             background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: 80px; }
     .idea:target { border-color: var(--accent); }
+    .idea:has(span:target) { border-color: var(--accent); }
     .idea-main { min-width: 0; }
     .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
     .idea h3 a { color: var(--text); }
@@ -114,7 +115,7 @@
       <p class="eyebrow">Abbonamento</p>
       <h1>Voto delle funzionalità</h1>
       <p class="lede">Il voto di questo mese chiude il <strong>31 dicembre</strong>. I membri scelgono cosa sviluppare prossimamente.</p>
-      <p class="founding">Membri Fondatori: <strong data-founding-taken>28</strong> su <span data-founding-limit>100</span></p>
+      <p class="founding">Membri Fondatori: <strong data-founding-taken>29</strong> su <span data-founding-limit>100</span></p>
       <p class="fine">I membri votano con un 👍 su Discord; i conteggi qui sotto includono solo i voti dei membri e si aggiornano ogni ora. I bug non si votano: vengono sempre risolti per primi. <a href="support.html">Diventa membro</a> · <a href="queue.html">Coda delle funzionalità</a></p>
     </div></section>
     <section class="section alt"><div class="wrap">
@@ -154,7 +155,7 @@
       <ul class="ideas">
         <li class="idea" id="vote-gizmo-free-move-handles"><div class="idea-main"><h3><a href="#vote-gizmo-free-move-handles">Maniglie di spostamento libero del Gizmo</a> </h3><p>Quattro piccole maniglie sul Gizmo (Tutto) per trascinare una Parte in qualsiasi direzione sullo schermo, non solo lungo un asse, senza perdere la simmetria.</p><p class="fine">Dove: pannello Gizmo</p></div><div class="idea-side"><span class="count" title="1 voto dei membri">👍 1</span><a class="vote-btn" href="support.html" aria-label="I membri votano su Maniglie di spostamento libero del Gizmo: diventa membro">🔒 Votano i membri</a></div></li>
         <li class="idea" id="vote-primitive-blockout-kit"><div class="idea-main"><h3><a href="#vote-primitive-blockout-kit">Kit di primitive per il blockout</a> </h3><p>Cilindro, capsula, cono e toro: clicca per posizionarli, poi uniscili.</p><p class="fine">Dove: menu Crea</p></div><div class="idea-side"><span class="count" title="0 voti dei membri">👍 0</span><a class="vote-btn" href="support.html" aria-label="I membri votano su Kit di primitive per il blockout: diventa membro">🔒 Votano i membri</a></div></li>
-        <li class="idea" id="vote-pose-with-a-simple-rig"><div class="idea-main"><h3><a href="#vote-pose-with-a-simple-rig">Messa in posa con un rig semplice</a> </h3><p>Metti in posa una Parte con uno scheletro rapido, poi esegui il bake della posa nella mesh.</p><p class="fine">Dove: pannello Parti</p></div><div class="idea-side"><span class="count" title="0 voti dei membri">👍 0</span><a class="vote-btn" href="support.html" aria-label="I membri votano su Messa in posa con un rig semplice: diventa membro">🔒 Votano i membri</a></div></li>
+        <li class="idea" id="vote-pose-by-dragging-limbs"><div class="idea-main"><span id="vote-pose-with-a-simple-rig"></span><h3><a href="#vote-pose-by-dragging-limbs">Metti in posa trascinando gli arti</a> </h3><p>Posiziona alcune articolazioni, poi trascina una mano o un piede per mettere in posa, senza mascherare prima: le articolazioni si piegano in modo fluido, puoi impostare quanto ruota ciascuna e la posa si applica a ogni Parte con tutti i dettagli.</p><p class="fine">Dove: pannello Parti</p></div><div class="idea-side"><span class="count" title="0 voti dei membri">👍 0</span><a class="vote-btn" href="support.html" aria-label="I membri votano su Metti in posa trascinando gli arti: diventa membro">🔒 Votano i membri</a></div></li>
         <li class="idea" id="vote-node-based-sculpting"><div class="idea-main"><h3><a href="#vote-node-based-sculpting">Scultura a nodi</a> </h3><p>Costruisci un modello come una catena di nodi (mesh, remesh, maschera, scultura, specchia, unisci, esporta) invece di modifiche distruttive, così ogni passaggio può essere cambiato in seguito.</p><p class="fine">Dove: nuova vista grafo a nodi</p></div><div class="idea-side"><span class="count" title="0 voti dei membri">👍 0</span><a class="vote-btn" href="support.html" aria-label="I membri votano su Scultura a nodi: diventa membro">🔒 Votano i membri</a></div></li>
       </ul>
       <h2 id="area-paint-materials">🎨 Pittura e Materiali</h2>

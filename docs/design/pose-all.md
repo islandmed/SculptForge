@@ -53,8 +53,14 @@ pose is exactly the Pose Mesh's undo history: the steps from the start of the po
 order. Undo, redo and the Sculpt Timeline need no extra bookkeeping, and an undone drag is never applied.
 
 Mask, hide and face-group steps on the Pose Mesh change no positions and are skipped. A step that moved
-vertices any other way (a brush stroke) cannot be replayed in phase B: Apply says which step and offers to undo
-back to it. Brushes on the Pose Mesh are phase C (§6).
+vertices any other way (a brush stroke) is not replayed: its effect is carried over as one displacement field
+(§7.1, the narrow transfer).
+
+The end of a pose (Apply or Cancel) is an undo step too: the Pose Mesh is taken out of the list into a `PartStep`
+(`isPose`, with the `FigurePoseState`) on the history of the Part active after it, sharing Apply's group id, so
+Ctrl+Z puts the Pose Mesh, its whole history and the pose back, and redo from the Pose Mesh ends it again while it
+is unchanged (`figurePoseRedoHost`). The stashed Pose Mesh costs its ~180 MB in that history until the step is
+trimmed.
 
 ### 3.2 Binding
 
@@ -172,12 +178,48 @@ closest-point barycentric binding (wrap deformers since the 1990s), masked trans
 Animation-engine patents on converting mesh deformation to bones (US 7,859,538) are about export to a runtime and
 not used. This is an engineering search, not a legal opinion: the owner decides on flag 1 before phase C.
 
+### 7.1 Brushes on the Pose Mesh: the narrow transfer (2026-12-19)
+
+Members posed with the Move brush on the Pose Mesh and lost that work at Apply (a paying member's report, beta.1).
+The owner made the call on flag 1 (2026-12-19): build and ship the narrow version below, and keep it exactly that
+narrow.
+
+What it does, all of it:
+
+1. **One displacement per Pose Mesh vertex, in scene space.** `brush_delta(c) = P(c) - G(c)`, where `P` is the Pose
+   Mesh as the artist left it and `G` is its rest positions with only the recorded Gizmo steps replayed (the same
+   weighted transforms Apply replays on the Parts). Values below 1e-6 of the Pose Mesh's size are set to zero.
+2. **The same binding as the Gizmo moves.** Each full-resolution vertex keeps the closest point on its own Part's
+   **rest-pose** Pose Mesh triangles (§3.2): three corners and barycentric weights, computed before anything moved.
+3. **A translation, added after the Gizmo replay.** Each vertex adds `sum bary_c * brush_delta(c)` (taken into the
+   Part's own space by the inverse of its whole-Part transform's linear part), on the base mesh; sculpt layers ride
+   on the base unchanged. Hidden vertices take none. It is part of the same single undo step as the Gizmo moves.
+
+What it does not do, and why that is narrower than the flagged claim's subject matter as summarized in §7 item 1:
+
+- It never locates a full-resolution vertex in a coordinate system of the Pose Mesh: no per-triangle or per-vertex
+  frames (normal, tangent, bitangent), no offset along a normal, no local coordinates of any kind.
+- It never reads the **deformed** Pose Mesh's triangles or frames to place a vertex. The deformed Pose Mesh is read
+  only at its vertices, as the difference `P - G`; the binding is to the rest-pose triangles.
+- No rotation, scale or shear is taken from the Pose Mesh. A vertex is moved by the user's own Gizmo transforms
+  (§3.3) plus one interpolated translation vector; there is no "deformed high-resolution coordinate system".
+- No cage, no mean-value, harmonic or heat-diffusion weights, no thin binding layers (flag 2 unchanged).
+
+Known limits that follow from being a translation only: a brush stroke that bends a thin piece sharply moves the
+full-resolution surface the same distance as the Pose Mesh at the bound point, so a deep crease or overhang far from
+the Pose Mesh surface is shifted, not turned, by brush work (Gizmo rotations still turn it, §3.3). Tests:
+tests/test_figure_pose.cpp (`figure_pose_brush_*`, `figure_pose_local_brush_bump_is_smooth_and_stays_local`).
+
+This section states what the code does; it is not a legal opinion. Any widening of the transfer (frames, normals,
+rotations from the Pose Mesh) needs a new decision first.
+
 ### Do not build (patents)
 
 Until the owner decides (coordinator, 2026-11-06):
 
-- Brushes on the Pose Mesh, or any transfer that places full-resolution vertices by following the deformed Pose
-  Mesh surface or frames (US 10,229,535). Phase C's brush item waits for this.
+- Any transfer that places full-resolution vertices by following the deformed Pose Mesh surface or frames
+  (US 10,229,535): local frames, offsets along normals, coordinates in a Pose Mesh triangle's frame, rotations taken
+  from its triangles. The narrow translation-only transfer of §7.1 is the only brush transfer.
 - Mean-value, harmonic or heat-diffusion cage binding, or segmented thin binding layers (US 8,345,044).
 - A Pose Mesh built from a voxel volume or a union of Parts (US 11,354,861 / 12,293,464).
 - Quadrics carried from one mesh to another when building the Pose Mesh (US 12,293,467).

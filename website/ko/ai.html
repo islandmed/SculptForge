@@ -45,18 +45,18 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge의 AI 도구">
   <meta property="og:description" content="SculptForge의 선택형 AI 도구: 라이브 모드, 브러시 랩, 3D 생성, 로컬 모델, 스튜디오 제어 기능.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://sculptforge.app/ko/ai.html">
   <link rel="canonical" href="https://sculptforge.app/ko/ai.html">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
   <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-  <style>.page-head .section-lede + .section-lede { margin-top: -24px; }</style>
+  <style>.page-head .section-lede + .section-lede { margin-top: -24px; } @media (min-width: 900px) { #your-own-ai .grid { grid-template-columns: repeat(3, 1fr); } }</style>
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -90,6 +90,40 @@
         <h1>SculptForge의 AI 도구</h1>
         <p class="section-lede">SculptForge는 무엇보다 스컬프팅 앱이며, 모든 AI 기능은 부가 기능입니다. 사용자가 실행할 때만 작동하고 직접 선택한 서비스와만 통신하며, 환경설정 &gt; AI에서 끌 수 있습니다.</p>
         <p class="section-lede">SculptForge에는 서버, 계정, 텔레메트리가 없으며, 여러분의 작품이 SculptForge에 업로드되거나 학습에 사용되는 일은 절대 없습니다.</p>
+      </div>
+    </section>
+
+    <section id="your-own-ai" class="section alt">
+      <div class="wrap">
+        <h2>지금 내 AI를 사용해 보세요</h2>
+        <p class="section-lede">Windows, macOS, Linux의 SculptForge에서 <strong>도움말 &gt; AI 도구 연결</strong>을 열고 도구를 고른 뒤 표시되는 명령을 복사하세요. AI가 창을 건드리기 전에 SculptForge가 먼저 묻습니다.</p>
+        <div class="grid">
+          <article class="card">
+            <h3>Claude</h3>
+            <p>Claude Desktop 또는 Claude Code. 사용 중인 Claude 요금제로 로그인합니다.</p>
+          </article>
+          <article class="card">
+            <h3>ChatGPT</h3>
+            <p>Codex CLI를 통해 유료 ChatGPT 요금제로 로그인합니다. ChatGPT 앱 자체는 연결할 수 없습니다.</p>
+          </article>
+          <article class="card">
+            <h3>Google</h3>
+            <p>Antigravity CLI를 통해 Google 계정으로 로그인합니다. <strong>무료 계정으로도 됩니다.</strong></p>
+          </article>
+          <article class="card">
+            <h3>Grok</h3>
+            <p>Grok Build를 통해 xAI 계정으로 로그인하거나 xAI API 키를 사용합니다. Grok 앱은 연결할 수 없습니다.</p>
+          </article>
+          <article class="card">
+            <h3>API 키</h3>
+            <p>직접 만든 스크립트에서 Claude, OpenAI, Gemini, xAI API 키로 SculptForge를 조작할 수 있습니다. 사용 요금은 제공업체가 청구합니다.</p>
+          </article>
+          <article class="card">
+            <h3>키 없이 무료</h3>
+            <p>브러시를 만들 때는 Brush Lab의 무료 오픈 모델이나 내 컴퓨터의 Ollama, LM Studio를 쓰세요. Generate 3D에는 Hugging Face(하루 사용 한도 있음).</p>
+          </article>
+        </div>
+        <p style="margin-top: 22px"><a class="btn" href="../guide/scripting.html#i-have-a-subscription">내 AI 설정하기 →</a></p>
       </div>
     </section>
 

@@ -102,6 +102,46 @@ TEST(part_document_basics) {
     CHECK(doc.partCount() == 1 && doc.activePartInfo().name == "Plane");
 }
 
+// The eye's Alt+click is Solo on that Part (the active one stays), and a drag down the eye column sets a run at once.
+TEST(part_eye_solo_by_index_and_run_set) {
+    Document doc;
+    CommandRegistry reg;
+    doc.setMesh(makeCube(4, 2.0f), "A");
+    for (const char* n : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+        doc.activePartInfo().name = n;
+    }
+    CHECK(reg.execute(doc, "part_select", {{"name", std::string("A")}}).ok);
+    CHECK(reg.execute(doc, "part_visibility", {{"index", 3.0}, {"visible", false}}).ok); // D hidden before
+    // Alt+click C's eye: only C; A stays the active Part. Again: what was shown before comes back (D stays hidden).
+    CHECK(reg.execute(doc, "part_solo", {{"index", 2.0}}).ok);
+    CHECK(doc.activePart == 0);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok); // another eye while soloed: the memory stays
+    CHECK(!doc.parts[0].visible && doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_solo", {{"index", 1.0}}).ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_solo", {{"index", 9.0}}).ok);
+
+    // A drag over rows 0..2 hides them in one command; one undo brings them back.
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("0,1,2")}, {"visible", false}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "part_visibility_set", {{"indices", std::string("3,2")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && doc.parts[2].visible && doc.parts[3].visible);
+    // Undo takes the whole run back at once, redo does it again.
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.parts[0].visible && doc.parts[1].visible && doc.parts[2].visible && !doc.parts[3].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(!doc.parts[0].visible && !doc.parts[1].visible && !doc.parts[2].visible);
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.parts[2].visible && doc.parts[3].visible);
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("1,7")}, {"visible", true}}).ok);
+    CHECK(!doc.parts[1].visible); // a bad index changes nothing
+    CHECK(!reg.execute(doc, "part_visibility_set", {{"indices", std::string("")}, {"visible", true}}).ok);
+}
+
 // Solo remembers what was shown when it began and puts exactly that back (a hidden Part stays hidden).
 TEST(part_solo_restores_hidden_parts) {
     Document doc;
@@ -725,4 +765,39 @@ TEST(part_duplicate_is_one_undo_step) {
     CHECK(reg.execute(doc, "undo").ok && scene() == one);
     CHECK(reg.execute(doc, "undo").ok && scene() == start);
     CHECK(reg.execute(doc, "redo").ok && scene() == one);
+}
+
+// wacom (#members, beta.1): two mirrored cubes split off a sphere, Merge Down, then a Linked Duplicate of the merged Part:
+// the scene must hold exactly the triangles it had (no extra piece), whatever the Part order and symmetry.
+TEST(part_merge_down_then_linked_duplicate_adds_nothing) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    const AABB sphereBox = doc.partBounds(0);
+    CHECK(reg.execute(doc, "insert_primitive", {{"type", std::string("cube")}, {"x", double(sphereBox.max.x)}, {"y", 0.0}, {"z", 0.0},
+                                                {"nx", 1.0}, {"ny", 0.0}, {"nz", 0.0}, {"size", 0.4}, {"symmetry", std::string("x")},
+                                                {"mask_original", true}}).ok);
+    CHECK(reg.execute(doc, "part_split_unmasked").ok);
+    CHECK(doc.partCount() == 2);
+    CHECK(reg.execute(doc, "part_select", {{"index", 1.0}}).ok); // (the new Part: both cubes)
+    CHECK(reg.execute(doc, "part_split_parts").ok);
+    const int n = doc.partCount();
+    CHECK(n == 3);
+    size_t total = 0;
+    for (int i = 0; i < n; ++i) total += doc.partMesh(i).triangleCount();
+    // Merge the two cubes (the pieces are the last two Parts).
+    CHECK(reg.execute(doc, "part_select", {{"index", double(n - 2)}}).ok);
+    CHECK(reg.execute(doc, "part_merge_down").ok);
+    CHECK(doc.partCount() == n - 1);
+    size_t after = 0;
+    for (int i = 0; i < doc.partCount(); ++i) after += doc.partMesh(i).triangleCount();
+    CHECK(after == total);
+    const AABB mergedBox = doc.partBounds(doc.activePart);
+    CHECK(reg.execute(doc, "part_duplicate_linked", {{"offset", std::string("5,0,0")}}).ok);
+    CHECK(doc.partCount() == n);
+    CHECK(doc.linkCount(doc.activePart) == 2);
+    const AABB linkBox = doc.partBounds(doc.activePart);
+    CHECK(std::abs((linkBox.max.x - linkBox.min.x) - (mergedBox.max.x - mergedBox.min.x)) < 1e-4f);
+    CHECK(std::abs((linkBox.min.x - mergedBox.min.x) - 5.0f) < 1e-4f);
+    CHECK(doc.partMesh(doc.activePart).triangleCount() == doc.partMesh(doc.activePart - 1).triangleCount());
 }

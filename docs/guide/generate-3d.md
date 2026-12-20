@@ -207,7 +207,7 @@ When a paid service can't be reached, the free models take over if you have allo
 
 ### fal.ai, Meshy and Hyper3D (paid)
 
-- **fal.ai**: choose a **Model** (TRELLIS.2, Hunyuan3D 3.1 Pro, Hunyuan3D 3.1 Rapid, Meshy 6, Rodin 2.5 or
+- **fal.ai**: choose a **Model** (TRELLIS.2, Hunyuan3D 3.1 Pro, Hunyuan3D 3.1 Rapid, Meshy 7.5, Meshy 6, Rodin 2.5 or
   Rodin 2.5 Fast) or type any fal model id into **Model id**. Rodin 2.5 (Hyper3D) works from an image or a
   description; SculptForge asks it for the shape only (GLB, no materials). Rodin 2.5 Fast is cheaper and
   low poly (up to about 20K triangles), fine as a blockout before remeshing. Paste your key from fal.ai/dashboard/keys into **API key**, or set

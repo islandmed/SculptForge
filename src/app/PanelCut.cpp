@@ -87,6 +87,7 @@ bool App::cutPolylineMouseDown(float x, float y, SDL_Keymod mod) {
         const bool cut = ctrl && shift && hideShape_ == SelectShape::CutPolyline;
         const bool mask = ctrl && !shift && maskShape_ == SelectShape::Polyline;
         if ((!cut && !mask) || previewLod_ >= 0) return false;
+        if (mask && gizmoActive() && gizmoHandleAt(x, y) != GizmoHandle::None) return false; // Ctrl+drag a handle copies (Gizmo.cpp)
         polylineIsMask_ = mask;
     }
     if (cutPolyline_.size() >= 3 && std::hypot(x - cutPolyline_.front().x, y - cutPolyline_.front().y) < kCloseRadiusPx * uiScale_) {

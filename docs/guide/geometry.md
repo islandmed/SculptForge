@@ -25,7 +25,7 @@ Subdivide) and **Cleanup** (Fill Holes).
 | Add Level | **Tool > Geometry > Add Level**, <kbd>Ctrl</kbd>+<kbd>D</kbd> | x4 per level, lower levels kept | Each quad becomes four (Catmull-Clark) | Yes | Yes (interpolated) | Yes |
 | Subdivide | **Tool > Geometry > Subdivide** | x4 per level | Each quad becomes four | Yes | Yes (interpolated) | Yes |
 | Voxel Remesh | **Tool > Remesh > Voxel Remesh** | Set by resolution | All quads (new ones) | Baked in | Yes (transferred) | No (reset); a texture is kept on new UVs with Keep Texture |
-| Quad Remesh | **Tool > Geometry > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face Groups with Follow Face Groups; no hidden faces; a texture is kept on new UVs with Keep Texture |
+| Quad Remesh | **Tool > Remesh > Quad Remesh** | Set by Target Quads | All quads, with edge loops | Baked in | Yes (transferred) | Face Groups with Follow Face Groups; no hidden faces; a texture is kept on new UVs with Keep Texture |
 | Decimate | **Tool > Geometry > Decimate** | Reduced | No, all triangles | Yes | Yes | Yes |
 | Make Symmetric | **Tool > Geometry > Symmetry** | Twice the kept side | Yes | Yes | Yes (mirrored) | Yes (mirrored) |
 | LOD chain | **Tool > Export** | One level per ratio step | LOD0 keeps them; lower levels are triangles | Yes, on every level | Yes | Yes |
@@ -190,6 +190,10 @@ on, the refresh aims for its edge length instead (what the brush would make). Ma
 topology respects them. Each drag is one undo step; the status bar says how many triangles the Part has now. A Part
 with subdivision levels can't be refreshed (the status bar says so; <kbd>N</kbd> on the background remeshes it whole).
 
+**Tendril** does a light version of this by itself while you pull with Dynamic off: once the pull stretches the triangles
+under its tip, the trail behind it is refined to an even mesh as you drag (only where it stretched), so a long pull doesn't fold
+into its own pinch. A short tug changes no triangles.
+
 **Remesh after each stroke** (off by default) does it for you: when you lift the pen after a stroke that stretched the
 surface (edges pulled to more than 1.6 times their length, as a long Move or Tendril pull does), the active Part is
 remeshed in the background. Strokes that don't stretch anything, and masking or painting, never remesh.
@@ -202,11 +206,14 @@ says why, once. A Part with sculpt layers is skipped, since a remesh would bake 
 
 ## Quad Remesh
 
-**Tool > Geometry > Quad Remesh** is automatic quad retopology: it rebuilds the Part as
+**Tool > Remesh > Quad Remesh** is automatic quad retopology: it rebuilds the Part as
 clean quads whose edge loops follow the forms, close to a target polygon count, with Follow Face Groups, Size Variation,
 vertex paint density and symmetry. **Project Detail** (**Tool > Parts > Project**) brings the sculpted detail back onto
 the new topology after you divide it. Both have their own chapter: [Quad retopology and detail
 projection](retopology.md).
+
+Tool > Geometry has a small **Quad Remesh is in Remesh** row with an **Open Remesh** button, so the options are
+shown once, next to Voxel Remesh.
 
 ## Fill Holes
 
@@ -238,8 +245,8 @@ scan down to something you can work with.
 
 ## Make Symmetric
 
-**Make Symmetric**, in **Tool > Geometry > Symmetry**, makes a model symmetric: it keeps the half on the
-+ side of the chosen axis (+X is the model's left, your right when you look at its face), mirrors it onto the
+**Make Symmetric**, in **Tool > Geometry > Symmetry**, makes a model symmetric: it keeps one half (by default the half on the
++ side of the chosen axis; +X is the model's left, your right when you look at its face), mirrors it onto the
 other side and welds the two halves along the middle into one watertight mesh. Use it after sculpting one side
 without symmetry, to finish a half model, or to repair a model whose sides have drifted apart.
 
@@ -247,13 +254,15 @@ without symmetry, to finish a half model, or to repair a model whose sides have 
 
 - Pick the axis with **X**, **Y** and **Z** beside the button (X is on by default). With several on, they apply
   one after the other.
+- Pick the direction with **+ to -** (the + side is copied onto the - side, as before), **- to +**, or
+  **Last stroke**, which keeps the side you sculpted last (until you have sculpted the Part it uses +). The choice is
+  kept for the session. With several axes on, it applies to each.
 - The mirror plane goes through the world's origin, the same plane symmetry uses. Polygons that cross it are cut
   on it, so the seam is clean wherever the model sits. Points on an open edge within 0.1% of the model's size
   from the plane are welded onto it, which closes a half model whose seam isn't exactly at 0.
 - Face Groups, vertex paint, the mask, UVs, quads and sculpt layers are kept; the mirrored side takes the kept side's.
   Subdivision levels are removed (undo restores them), as with the other tools on this page.
-- To keep the **other** side, flip the model first with **Tool > Geometry > Symmetry > Mirror**, or run
-  `mirror_and_weld side=negative`.
+- Scripts and MCP: `mirror_and_weld side=negative`, or `sides=+-` with `axis=xz` for a side per axis.
 
 ## Mirror
 

@@ -31,8 +31,8 @@ size_t visibleFaceGroupCount(const Mesh& mesh);
 // The functions below return proposed full-size face group / hidden arrays and
 // leave the mesh alone; the commands write them with sparse undo records.
 
-// Regions of visible triangles whose normals stay within `maxAngleDegrees` of
-// the region's first triangle and are joined across edges (cube -> 6 groups).
+// Regions of visible triangles joined across every edge where the two neighbours' normals differ by at most
+// `maxAngleDegrees` (cube -> 6 groups, a smooth sphere -> 1; only creases sharper than the angle split).
 std::vector<uint32_t> groupsByNormals(const Mesh& mesh, float maxAngleDegrees);
 // One group per edge-connected piece of visible triangles.
 std::vector<uint32_t> groupsByConnectivity(const Mesh& mesh);
@@ -72,16 +72,25 @@ std::vector<uint8_t> hiddenInverted(const Mesh& mesh);
 // what grow added). Both return an empty vector when nothing would change, and shrink when it would hide everything.
 std::vector<uint8_t> hiddenGrownByGroups(const Mesh& mesh);
 std::vector<uint8_t> hiddenShrunkByGroups(const Mesh& mesh);
+// The same by one ring of faces: grow shows every hidden triangle that shares a point with the shown part, shrink hides
+// every shown triangle that shares a point with the hidden part (the outermost ring of what is shown). A quad's two
+// halves always go together. `mirrors` (Sculptor::copies of the symmetry, identity or not): the mirror images and radial
+// copies of the shown (grow) or hidden (shrink) points count too, so the ring is the same on every side; empty = none.
+// Empty vector when nothing would change, and for shrink when it would hide everything. Linear in the mesh (2M
+// triangles: a few tens of ms), plus a point lookup per point per copy with symmetry.
+std::vector<uint8_t> hiddenGrownByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors = {});
+std::vector<uint8_t> hiddenShrunkByRing(const Mesh& mesh, const std::vector<SymCopy>& mirrors = {});
 // Rectangle selection in normalised device coordinates (-1..1, y up) under
-// `viewProj`: triangles whose centre projects inside stay visible and the rest
-// are hidden, or with `hideInside` the inside is hidden instead. Triangles
+// `viewProj`: triangles the rectangle touches (`touching`, the default: any part of the projected face is inside, so
+// a small rectangle on a big low-poly face still takes it; false: only a face whose centre projects inside) stay
+// visible and the rest are hidden, or with `hideInside` the inside is hidden instead. Triangles
 // behind the camera count as outside. `mirrors` (Sculptor::copies of the symmetry): a triangle whose mirror
 // image's or radial copy's centre projects inside counts as inside too (#51, #63); empty = none.
 std::vector<uint8_t> hiddenByRect(const Mesh& mesh, const glm::mat4& viewProj, glm::vec2 rectMin, glm::vec2 rectMax,
-                                  bool hideInside, const std::vector<SymCopy>& mirrors = {});
+                                  bool hideInside, const std::vector<SymCopy>& mirrors = {}, bool touching = true);
 // The same with a lasso: a closed polygon of NDC points (even-odd inside test).
 std::vector<uint8_t> hiddenByLasso(const Mesh& mesh, const glm::mat4& viewProj, const std::vector<glm::vec2>& lasso,
-                                   bool hideInside, const std::vector<SymCopy>& mirrors = {});
+                                   bool hideInside, const std::vector<SymCopy>& mirrors = {}, bool touching = true);
 
 // One Face group brush dab inside a Sculptor stroke: every visible, unmasked triangle the brush sphere reaches (its
 // nearest point to the dab's centre within p.radius; a triangle is masked when its corners' mask averages 0.5 or more,

@@ -27,11 +27,93 @@ action render.use_hydra
 expect_value render_bridge_eevee == 0
 action render.use_eevee
 
+# Lighting options: Eevee's own settings (exposure, view transform, world, a list of lights), kept in the project, with a labelled
+# way back; Use viewport lighting copies the viewport's into them.
+click "Lighting options"
+expect_text These are Eevee's own lighting settings
+expect_text Reset to look
+expect_text View transform
+hover "##view_transform"
+expect_tooltip How Eevee turns light into the picture's colours
+expect_text Add light
+expect_value render_bridge_exposure == 0
+expect_value render_bridge_lights == 3
+expect_value hscroll_windows == 0
+shot lighting
+# The same keys through the command (render_bridge, sculptforge-cli and the assistant share them): saved, and shown here.
+run_fails render_bridge backend=eevee exposure=1.5 world=sunset hdri_rotation=90 lights="[{\"kind\":\"sun\",\"azimuth\":25,\"power\":4}]"
+expect_value render_bridge_exposure == 1.5
+expect_value render_bridge_world_rotation == 90
+expect_value render_bridge_lights == 1
+expect_value render_bridge_light0_azimuth == 25
+shot lighting_changed
+run_fails render_bridge backend=eevee world=hdri.exr
+expect_status "world must be colour"
+# An HDRI world takes a viewport environment's light (by its id or name, never a file).
+run_fails render_bridge backend=eevee hdri=photo_studio
+expect_value render_bridge_world_hdri == 1
+run_fails render_bridge backend=eevee hdri=/tmp/x.exr
+expect_status "hdri must be one of the viewport's environments"
+expect_value render_bridge_exposure == 1.5
+click "Reset to look"
+expect_value render_bridge_exposure == 0
+expect_value render_bridge_lights == 3
+run_fails render_bridge backend=eevee look=rim exposure=-1
+expect_value render_bridge_exposure == -1
+click "Studio##look"
+expect_value render_bridge_exposure == 0
+# Studio clay (a look of its own: the viewport's Studio clay, its environment's light included) and "Use viewport lighting": the
+# viewport's lights, exposure, tone map and the light of its PBR environment (it was dropped before) or Lit Sphere.
+click "Studio clay##look"
+expect_value render_bridge_lights == 3
+expect_value render_bridge_world_rotation == 180
+expect_value render_bridge_world_hdri == 1
+expect_text Use viewport lighting
+expect_text ACES becomes Filmic
+shot lighting_clay
+run viewport_shading mode=pbr exposure=-1.5 rotation=40 tone_map=agx
+run lights add=rim
+click "Use viewport lighting"
+expect_value render_bridge_exposure == -1.5
+expect_value render_bridge_world_rotation == 40
+expect_value render_bridge_world_hdri == 1
+expect_value render_bridge_lights == 1
+expect_text HDRI
+shot lighting_viewport
+# a Lit Sphere view: its image's light as a key (Light 1) before the added rim, and a flat world, at the Lit Sphere's 0 EV
+run viewport_shading mode=lit_sphere
+click "Use viewport lighting"
+expect_value render_bridge_world_hdri == 0
+expect_value render_bridge_exposure == 0
+expect_value render_bridge_lights == 2
+shot lighting_viewport_lit_sphere
+# Longer translations on a short screen (Japanese, Studio clay, options open): the window still ends on the screen; the settings
+# box gives up height so Back to Renderers and the Render buttons stay in view (b00d8e05: half of Back to Renderers was cut off).
+ui_language ja
+run_fails render_bridge backend=eevee look=studio_clay
+click "ライティング設定"
+wait 0.5
+expect_text ACES
+expect_value offscreen_items == 0
+shot lighting_ja
+ui_language en
+wait 0.3
+click "Studio##look"
+click "Lighting options"
+
 # Blender chosen in the file dialog: confirmed by the choice, its version read on a worker.
 dialog_answer ../data/render_bridge/fake_blender
 action render.choose_blender
 wait_value render_bridge_blender_ready == 1 10
 wait_value render_bridge_blender_version == 402 30
+# The window checks "is this still the Blender you confirmed?" every frame without hashing the program every frame (0.16.14 hashed
+# the whole exe on each frame the window was open: the cursor lagged). Frames pass; the full hash count does not grow.
+wait 1.0
+expect_value render_bridge_trust_hashes <= 3
+# Nothing spills out of the window sideways and nothing is scrolled away (0.16.14: the checkbox after the full-width frames slider
+# spilled; a stray scroll then hid the left of every row and the window never recentred, even after reopening).
+expect_value hscroll_windows == 0
+expect_value hscrolled_windows == 0
 expect "Hero Still##render.eevee_still"
 expect "Turntable##render.eevee_turntable"
 expect_value render_bridge_state == 0
@@ -91,3 +173,18 @@ expect_value render_bridge_window == 0
 run_fails render_bridge backend=eevee mode=still
 expect_status "policy doesn't allow the render bridge"
 run ui_policy json=""
+
+# The screen made shorter with the window open (last: the size stays; a render is shown): the settings box gives up what it can,
+# the window moves up to the 3D view's top (never over the menus, tool bar or status line) and what is still too tall scrolls:
+# nothing of this window is off the screen (3f980325: 2 rows stayed off at 1440x900 -> 1440x720).
+ui_language ja
+action file.render_with
+wait 0.3
+expect_value render_bridge_window == 1
+expect_text ACES
+window_size 1440 720
+wait 0.5
+expect_value offscreen_items@##render_bridge == 0
+expect_value hscrolled_windows == 0
+expect_value render_bridge_above_view == 0
+shot lighting_ja_short

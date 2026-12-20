@@ -45,7 +45,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge 機能投票">
   <meta property="og:description" content="メンバーが投票できるすべての機能アイデアとリアルタイムの投票数。SculptForgeが次に実装する機能はメンバーが決めます。">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/ja/vote.html">
   <link rel="canonical" href="https://sculptforge.app/ja/vote.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -66,6 +66,7 @@
     .idea { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px;
             background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: 80px; }
     .idea:target { border-color: var(--accent); }
+    .idea:has(span:target) { border-color: var(--accent); }
     .idea-main { min-width: 0; }
     .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
     .idea h3 a { color: var(--text); }
@@ -114,7 +115,7 @@
       <p class="eyebrow">メンバーシップ</p>
       <h1>機能投票</h1>
       <p class="lede">今月の投票は<strong>12月31日</strong>に締め切ります。次に実装する機能はメンバーが決めます。</p>
-      <p class="founding">創設メンバー：<strong data-founding-taken>28</strong> / <span data-founding-limit>100</span></p>
+      <p class="founding">創設メンバー：<strong data-founding-taken>29</strong> / <span data-founding-limit>100</span></p>
       <p class="fine">メンバーはDiscordで👍を押して投票します。以下の票数はメンバーの投票のみを集計し、1時間ごとに更新されます。バグは投票対象外で、常に最優先で修正しています。<a href="support.html">メンバーになる</a> · <a href="queue.html">機能キュー</a></p>
     </div></section>
     <section class="section alt"><div class="wrap">
@@ -154,7 +155,7 @@
       <ul class="ideas">
         <li class="idea" id="vote-gizmo-free-move-handles"><div class="idea-main"><h3><a href="#vote-gizmo-free-move-handles">ギズモの自由移動ハンドル</a> </h3><p>ギズモ（全体）に4つの小さなハンドルを追加し、軸に沿った移動だけでなく、対称性を保ったまま画面上の任意の方向へパーツをドラッグできるようにします。</p><p class="fine">場所：ギズモパネル</p></div><div class="idea-side"><span class="count" title="メンバー投票 1票">👍 1</span><a class="vote-btn" href="support.html" aria-label="「ギズモの自由移動ハンドル」に投票（メンバー限定）：メンバーになる">🔒 メンバー投票</a></div></li>
         <li class="idea" id="vote-primitive-blockout-kit"><div class="idea-main"><h3><a href="#vote-primitive-blockout-kit">プリミティブ・ブロックアウトキット</a> </h3><p>円柱、カプセル、円錐、トーラスをクリックで配置し、そのまま結合できます。</p><p class="fine">場所：作成メニュー</p></div><div class="idea-side"><span class="count" title="メンバー投票 0票">👍 0</span><a class="vote-btn" href="support.html" aria-label="「プリミティブ・ブロックアウトキット」に投票（メンバー限定）：メンバーになる">🔒 メンバー投票</a></div></li>
-        <li class="idea" id="vote-pose-with-a-simple-rig"><div class="idea-main"><h3><a href="#vote-pose-with-a-simple-rig">シンプルなリグによるポージング</a> </h3><p>簡易スケルトンでパーツにポーズを付け、そのポーズをメッシュにベイクします。</p><p class="fine">場所：パーツパネル</p></div><div class="idea-side"><span class="count" title="メンバー投票 0票">👍 0</span><a class="vote-btn" href="support.html" aria-label="「シンプルなリグによるポージング」に投票（メンバー限定）：メンバーになる">🔒 メンバー投票</a></div></li>
+        <li class="idea" id="vote-pose-by-dragging-limbs"><div class="idea-main"><span id="vote-pose-with-a-simple-rig"></span><h3><a href="#vote-pose-by-dragging-limbs">手足をドラッグしてポーズ付け</a> </h3><p>関節をいくつか配置して手や足をドラッグするだけで、先にマスクをかけずにポーズを付けられます。関節は滑らかに曲がり、それぞれの回転範囲を設定でき、ポーズはすべてのパーツにフルディテールで適用されます。</p><p class="fine">場所：パーツパネル</p></div><div class="idea-side"><span class="count" title="メンバー投票 0票">👍 0</span><a class="vote-btn" href="support.html" aria-label="「手足をドラッグしてポーズ付け」に投票（メンバー限定）：メンバーになる">🔒 メンバー投票</a></div></li>
         <li class="idea" id="vote-node-based-sculpting"><div class="idea-main"><h3><a href="#vote-node-based-sculpting">ノードベースのスカルプト</a> </h3><p>破壊的編集ではなくノードの連なり（メッシュ、リメッシュ、マスク、スカルプト、ミラー、結合、エクスポート）としてモデルを構築し、後からどの工程でも変更できるようにします。</p><p class="fine">場所：新しいノードグラフビュー</p></div><div class="idea-side"><span class="count" title="メンバー投票 0票">👍 0</span><a class="vote-btn" href="support.html" aria-label="「ノードベースのスカルプト」に投票（メンバー限定）：メンバーになる">🔒 メンバー投票</a></div></li>
       </ul>
       <h2 id="area-paint-materials">🎨 ペイントとマテリアル</h2>

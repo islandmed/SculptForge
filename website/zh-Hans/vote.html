@@ -45,7 +45,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge 功能投票">
   <meta property="og:description" content="所有可供会员投票的功能建议及实时会员票数。由会员决定 SculptForge 下一步开发什么。">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/zh-Hans/vote.html">
   <link rel="canonical" href="https://sculptforge.app/zh-Hans/vote.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -66,6 +66,7 @@
     .idea { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px;
             background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: 80px; }
     .idea:target { border-color: var(--accent); }
+    .idea:has(span:target) { border-color: var(--accent); }
     .idea-main { min-width: 0; }
     .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
     .idea h3 a { color: var(--text); }
@@ -114,7 +115,7 @@
       <p class="eyebrow">会员计划</p>
       <h1>功能投票</h1>
       <p class="lede">本月投票将于 <strong>12 月 31 日</strong>截止。由会员决定下一步开发内容。</p>
-      <p class="founding">创始会员：<strong data-founding-taken>28</strong> / <span data-founding-limit>100</span></p>
+      <p class="founding">创始会员：<strong data-founding-taken>29</strong> / <span data-founding-limit>100</span></p>
       <p class="fine">会员在 Discord 中点 👍 即可投票；下方票数仅统计会员投票，每小时更新一次。Bug 不参与投票，始终优先修复。<a href="support.html">成为会员</a> · <a href="queue.html">功能队列</a></p>
     </div></section>
     <section class="section alt"><div class="wrap">
@@ -154,7 +155,7 @@
       <ul class="ideas">
         <li class="idea" id="vote-gizmo-free-move-handles"><div class="idea-main"><h3><a href="#vote-gizmo-free-move-handles">操纵器自由移动手柄</a> </h3><p>在操纵器（全部）上增加四个小手柄，可在屏幕平面沿任意方向拖动部件（不仅限于沿坐标轴），同时保持对称。</p><p class="fine">位置：操纵器面板</p></div><div class="idea-side"><span class="count" title="1 会员票">👍 1</span><a class="vote-btn" href="support.html" aria-label="会员可为“操纵器自由移动手柄”投票：成为会员">🔒 会员投票</a></div></li>
         <li class="idea" id="vote-primitive-blockout-kit"><div class="idea-main"><h3><a href="#vote-primitive-blockout-kit">基础几何体起型套件</a> </h3><p>提供圆柱、胶囊、圆锥与圆环，点击即可放置，随后合并。</p><p class="fine">位置：创建菜单</p></div><div class="idea-side"><span class="count" title="0 会员票">👍 0</span><a class="vote-btn" href="support.html" aria-label="会员可为“基础几何体起型套件”投票：成为会员">🔒 会员投票</a></div></li>
-        <li class="idea" id="vote-pose-with-a-simple-rig"><div class="idea-main"><h3><a href="#vote-pose-with-a-simple-rig">简易骨骼摆姿</a> </h3><p>用快捷骨骼为部件摆姿，再将姿势烘焙到网格上。</p><p class="fine">位置：部件面板</p></div><div class="idea-side"><span class="count" title="0 会员票">👍 0</span><a class="vote-btn" href="support.html" aria-label="会员可为“简易骨骼摆姿”投票：成为会员">🔒 会员投票</a></div></li>
+        <li class="idea" id="vote-pose-by-dragging-limbs"><div class="idea-main"><span id="vote-pose-with-a-simple-rig"></span><h3><a href="#vote-pose-by-dragging-limbs">拖动肢体摆姿势</a> </h3><p>放置几个关节，然后拖动手或脚即可摆姿势，无需事先遮罩：关节会平滑弯曲，你可以设定每个关节的转动幅度，且姿势会以完整细节应用到每个部件。</p><p class="fine">位置：部件面板</p></div><div class="idea-side"><span class="count" title="0 会员票">👍 0</span><a class="vote-btn" href="support.html" aria-label="会员可为“拖动肢体摆姿势”投票：成为会员">🔒 会员投票</a></div></li>
         <li class="idea" id="vote-node-based-sculpting"><div class="idea-main"><h3><a href="#vote-node-based-sculpting">节点式雕刻</a> </h3><p>以节点链（网格、重新网格化、遮罩、雕刻、镜像、合并、导出）而非破坏性编辑方式构建模型，后续可随时修改任意步骤。</p><p class="fine">位置：新增节点图视图</p></div><div class="idea-side"><span class="count" title="0 会员票">👍 0</span><a class="vote-btn" href="support.html" aria-label="会员可为“节点式雕刻”投票：成为会员">🔒 会员投票</a></div></li>
       </ul>
       <h2 id="area-paint-materials">🎨 绘制与材质</h2>

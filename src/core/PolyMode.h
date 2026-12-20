@@ -103,6 +103,15 @@ uint32_t polyNearestVertex(const Mesh& mesh, uint32_t t, const glm::vec3& point)
 // Selection steps; each returns how many elements of the current kind it changed. Hidden triangles (and the
 // vertices and edges only they touch) are never selected.
 size_t polySelectAll(PolySelection& sel, const Mesh& mesh, bool on);
+
+// Twice the area vector of triangle `t`'s share of its polygon: for a plain triangle its own cross product; for half of a
+// quad half the quad's (the same for both halves, whichever diagonal cuts it), so a quad and its mirror image cut the other
+// way give mirror-image normals (a curved quad's two triangles disagree otherwise, and Polygon mode's symmetry showed it).
+glm::vec3 polyFaceCross(const Mesh& mesh, uint32_t t);
+// Whether triangle `t` counts at its corner vertex `v` when per-vertex sums are made over a polygon's triangles: a polygon
+// counts once at each of its corners, so a quad's diagonal vertices (in both halves) are not counted twice and the cut of the
+// quad does not weight its corners differently. false only for the upper half of a quad at a vertex the lower half has too.
+bool polyCornerOwned(const Mesh& mesh, uint32_t t, uint32_t v);
 size_t polySelectInvert(PolySelection& sel, const Mesh& mesh);
 // Grow: + every element sharing a vertex with a selected one. Shrink: - every selected element that touches an
 // unselected one (so Shrink takes back what Grow added).

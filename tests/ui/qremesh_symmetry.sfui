@@ -7,7 +7,7 @@ run stroke points="-0.45,-0.35,2 0.45,-0.35,2" brush=Crease radius=0.12 strength
 run transform translate=2.5,0,0 masked=false
 expect_value center_x > 2.45
 expect_value center_x < 2.55
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/Symmetry"
 
 # Ctrl-hover help explains the plane.

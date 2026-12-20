@@ -45,18 +45,18 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForgeのAIツール">
   <meta property="og:description" content="SculptForgeのオプションAIツール: ライブモード、Brush Lab、Generate 3D、ローカルモデル、スタジオ向け制御機能。">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:url" content="https://sculptforge.app/ja/ai.html">
   <link rel="canonical" href="https://sculptforge.app/ja/ai.html">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
   <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-  <style>.page-head .section-lede + .section-lede { margin-top: -24px; }</style>
+  <style>.page-head .section-lede + .section-lede { margin-top: -24px; } @media (min-width: 900px) { #your-own-ai .grid { grid-template-columns: repeat(3, 1fr); } }</style>
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -90,6 +90,40 @@
         <h1>SculptForgeのAIツール</h1>
         <p class="section-lede">SculptForgeは何よりスカルプトアプリであり、AI機能はすべて追加オプションです。使ったときだけ動作し、選んだサービスと直接通信し、環境設定 &gt; AIからオフにできます。</p>
         <p class="section-lede">SculptForgeにサーバー、アカウント、テレメトリはなく、あなたの作品がSculptForgeにアップロードされたり学習に使われたりすることは決してありません。</p>
+      </div>
+    </section>
+
+    <section id="your-own-ai" class="section alt">
+      <div class="wrap">
+        <h2>手持ちのAIを今すぐ使う</h2>
+        <p class="section-lede">Windows、macOS、Linuxでは、SculptForgeの<strong>ヘルプ &gt; AIツールを接続</strong>を開き、ツールを選んで表示されたコマンドをコピーします。AIがウィンドウを操作する前に、SculptForgeが必ず確認します。</p>
+        <div class="grid">
+          <article class="card">
+            <h3>Claude</h3>
+            <p>Claude DesktopまたはClaude Code。お使いのClaudeプランでサインインします。</p>
+          </article>
+          <article class="card">
+            <h3>ChatGPT</h3>
+            <p>Codex CLI経由。有料のChatGPTプランでサインインします。ChatGPTアプリ自体は接続できません。</p>
+          </article>
+          <article class="card">
+            <h3>Google</h3>
+            <p>Antigravity CLI経由。Googleアカウントでサインインします。<strong>無料アカウントで使えます。</strong></p>
+          </article>
+          <article class="card">
+            <h3>Grok</h3>
+            <p>Grok Build経由。xAIアカウントでサインインするか、xAIのAPIキーを使います。Grokアプリは接続できません。</p>
+          </article>
+          <article class="card">
+            <h3>APIキー</h3>
+            <p>自作のスクリプトから、Claude、OpenAI、Gemini、xAIのAPIキーでSculptForgeを操作できます。利用料は各プロバイダーから請求されます。</p>
+          </article>
+          <article class="card">
+            <h3>無料・キー不要</h3>
+            <p>ブラシの作成には、Brush Labの無料オープンモデル、または自分のパソコンのOllamaやLM Studio。Generate 3DにはHugging Face(1日の上限あり)。</p>
+          </article>
+        </div>
+        <p style="margin-top: 22px"><a class="btn" href="../guide/scripting.html#i-have-a-subscription">AIを設定する →</a></p>
       </div>
     </section>
 

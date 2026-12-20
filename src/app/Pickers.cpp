@@ -872,7 +872,7 @@ void drawBrushGrid(App& app, GridMode mode) {
         std::string footer = b.kind == BrushItem::Kind::Recipe
                                  ? brushOriginText(app.doc_.brushes[size_t(b.index)])
                              : b.kind == BrushItem::Kind::File   ? "Library file - pick to load it"
-                             : b.kind == BrushItem::Kind::Guides ? "Tool > Geometry > Quad Remesh"
+                             : b.kind == BrushItem::Kind::Guides ? "Tool > Remesh > Quad Remesh"
                              : b.kind == BrushItem::Kind::FaceGroup ? "Tool > Face Groups"
                              : b.kind == BrushItem::Kind::Insert ? "Insert on the model (Tool > Parts)"
                              : modified ? "Built-in brush, modified (M)"

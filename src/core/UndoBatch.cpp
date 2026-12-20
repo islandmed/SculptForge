@@ -152,8 +152,13 @@ bool undoOnce(Document& doc) {
         const uint32_t was = doc.activePartInfo().id;
         doc.applyPartStep(*step);
         // The active Part went with its own history (not shared with the one active now): its redo is found from here.
-        if (step->stashed && step->id == was && step->stashed->data != doc.parts[size_t(doc.activePart)].data)
+        if (step->stashed && step->id == was && step->stashed->data != doc.parts[size_t(doc.activePart)].data) {
+            if (doc.awayRedo.step) { // (one already waiting: this walk took two made Parts away; it comes back second)
+                doc.awayRedoBelow.push_back(std::move(doc.awayRedo));
+                if (doc.awayRedoBelow.size() > 64) doc.awayRedoBelow.erase(doc.awayRedoBelow.begin());
+            }
             doc.awayRedo = {step, doc.activePartInfo().id, doc.undo.revision()};
+        }
     }
     if (group) undoGroupOnOtherParts(doc, group, true);
     doc.modified = true;
@@ -168,6 +173,11 @@ bool redoOnce(Document& doc) {
         if (!doc.applyPartStep(*step)) return false;
         doc.selectPart(doc.partIndex(step->id)); // (as it was when made); the step moves back into its own history
         doc.undo.redo(doc.mesh, doc.bvh);
+        if (!doc.awayRedoBelow.empty()) { // the next one waiting, when this Part's history is where that one left it
+            doc.awayRedo = std::move(doc.awayRedoBelow.back());
+            doc.awayRedoBelow.pop_back();
+            if (doc.awayRedo.activeId == doc.activePartInfo().id) doc.awayRedo.revision = doc.undo.revision();
+        }
         doc.modified = true;
         return true;
     }
@@ -182,15 +192,40 @@ bool redoOnce(Document& doc) {
 
 // A step that belongs to a batch is taken with the rest of it, newest (undo) or oldest (redo) first across every Part.
 bool undoStepOrBatch(Document& doc) {
-    const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0;
-    KeepActive keep(doc);
-    if (!batch) return undoOnce(doc);
-    followBatch(doc, batch, true);
-    return true;
+    const bool posing = figurePoseActive(doc);
+    bool done = true;
+    {
+        const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0;
+        KeepActive keep(doc);
+        if (!batch) done = undoOnce(doc);
+        else followBatch(doc, batch, true);
+    }
+    if (!posing && figurePoseActive(doc)) figurePoseResumed(doc); // (the pose's end undone: back on the Pose Mesh)
+    return done;
 }
 
 bool redoStepOrBatch(Document& doc) {
-    if (doc.awayRedoValid()) return redoOnce(doc); // (the made Part is active again, as KeepActive would undo)
+    if (const int host = figurePoseRedoHost(doc); host >= 0) { // a resumed pose, unchanged: redo ends it again
+        doc.selectPart(host);
+        return redoOnce(doc);
+    }
+    if (doc.awayRedoValid()) { // (the made Part is active again, as KeepActive would undo)
+        if (!redoOnce(doc)) return false;
+        const uint64_t batch = doc.undo.canUndo() ? doc.undo.undoStep(0)->batch : 0; // (the step just redone)
+        for (int guard = 0; batch && guard < 256; ++guard) {
+            {
+                KeepActive keep(doc);
+                followBatch(doc, batch, false); // (the rest of its batch: the Part's later steps, the other Parts it made)
+            }
+            // Another made Part of this batch still away: it comes back next (its step is in that Part's own history).
+            const auto& away = doc.awayRedo;
+            if (!doc.awayRedoValid() || !away.step->stashed->data->undo.canRedo() ||
+                away.step->stashed->data->undo.redoStep(0)->batch != batch)
+                break;
+            if (!redoOnce(doc)) break;
+        }
+        return true;
+    }
     const uint64_t batch = doc.undo.canRedo() ? doc.undo.redoStep(0)->batch : 0;
     KeepActive keep(doc);
     if (!batch) return redoOnce(doc);

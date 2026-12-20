@@ -186,6 +186,7 @@ using Dabber = std::function<void(Document&, const DabParams&, Symmetry)>;
 void strokes(Document& d, const char* label, const Dabber& dab, const std::vector<std::vector<DabParams>>& all, Symmetry sym) {
     for (const auto& s : all) {
         d.sculptor.beginStroke(d.mesh, label);
+        d.sculptor.holdTopology(); // (these checks compare the kernels vertex by vertex: Tendril's refine has its own, tendril_fixed_mesh_refines)
         for (const DabParams& p : s) dab(d, p, sym);
         d.undo.push(d.sculptor.endStroke());
     }
@@ -359,9 +360,8 @@ Profile oneDab(BrushType t, float radius, float& peak) {
 // the four fixtures one after the other on one sphere, each step's folds counted against the mesh the step before left
 // (what the artist's report lists; X symmetry, a second stroke crossing a dragged area, a long pull). 0.12.7 folded
 // 186 / 4572 / 1381 / 5347 triangles over their neighbours in these steps (the app's own close-up: 0 / 3269 / 1444 / 4972).
-// Tendril is left as 0.12.7 had it (#204: its folds sit on the crossing's ridge lips and shade smooth; relaxing them there
-// took the count down but scratched the ridge tops, and a flip limiter stops the pull short; with dynamic topology on it folds
-// none, tendril_dynamic_topology_session): its steps only guard against getting worse. Palette Knife carries the shape, not the
+// Tendril folds none (#204: a pull that stretches the triangles under its tip refines the trail as it goes, Sculptor::refineTendril;
+// tendril_fixed_mesh_refines). Palette Knife carries the shape, not the
 // vertices (slideBack): on a clean sphere its strokes fold nothing (palette_knife_overlaps_never_fold, palette_knife_big_brush_stack);
 // here it crosses the surface Tendril dragged (and folded, #204) first: 8 folds there (618 with the vertices moving), none elsewhere.
 // Nudge (limiter for a small brush) a few dozen.
@@ -370,8 +370,8 @@ void checkReplaySession() {
     for (const BrushRecipe& r : builtinBrushRecipes())
         if (r.name == "Palette Knife") knife = r;
     struct Step { const char* label; const BrushRecipe* recipe; BrushType type; const char* fixture; size_t allowed; };
-    const Step steps[] = {{"Tendril", nullptr, BrushType::Tendril, "tendril_cross", 250},
-                          {"Tendril", nullptr, BrushType::Tendril, "tendril_long", 4800},
+    const Step steps[] = {{"Tendril", nullptr, BrushType::Tendril, "tendril_cross", 0},
+                          {"Tendril", nullptr, BrushType::Tendril, "tendril_long", 0},
                           {"Palette Knife", &knife, BrushType::Standard, "knife_cross_overlap", 50},
                           {"Nudge", nullptr, BrushType::Nudge, "nudge_cross", 50}};
     Document d = denseSphere();
@@ -806,6 +806,45 @@ size_t foldedPairs(const Mesh& m) {
             std::printf("  Size 200 %s: moved %.4f, %zu triangles folded\n", fx, maxMove(start, d.mesh), folded);
             expect(folded == 0, "Tendril: %zu triangles folded at radius 0.95 in %s", folded, fx);
         }
+    });
+    // A fixed mesh (#204): the filed session's crossing then its long pull fold nothing at Size 190 (the report's brush: 3,316
+    // triangles folded on 0.16) or Size 100 (3,986); the trail is refined as it stretches, and only there.
+    addTest("tendril_fixed_mesh_refines", [] {
+        for (const float radius : {0.1901f, 0.1f}) {
+            Document d = denseSphere();
+            const size_t start = d.mesh.triangleCount();
+            for (const char* fx : {"tendril_cross", "tendril_long"}) {
+                StrokeFixture f = loadStrokeFixture(fx);
+                f.radius = radius;
+                const std::vector<glm::vec3> before = d.mesh.positions;
+                replayStrokes(d, nullptr, BrushType::Tendril, f);
+                const size_t folded = foldedFaces(before, d.mesh);
+                std::printf("  radius %.2f %s: moved %.4f, %zu triangles folded, %zu triangles\n", radius, fx, maxMove(before, d.mesh), folded,
+                            d.mesh.triangleCount());
+                expect(nonFinite(d.mesh) == 0, "Tendril: NaN in %s at radius %.2f", fx, radius);
+                expect(folded == 0, "Tendril: %zu triangles folded at radius %.2f in %s", folded, radius, fx);
+            }
+            // (refined where it stretched and coarsened where it squeezed, not remeshed wholesale: a few percent of the Part at most)
+            const double change = std::abs(double(d.mesh.triangleCount()) - double(start)) / double(start);
+            expect(change < 0.03, "Tendril: the triangle count changed by %.2f%% at radius %.2f", change * 100.0, radius);
+        }
+    });
+    // A short pull stretches nothing past the refine threshold: it moves the surface as before and leaves the triangles alone.
+    addTest("tendril_short_pull_keeps_topology", [] {
+        StrokeFixture f = loadStrokeFixture("tendril_long");
+        f.strokes.resize(1);
+        std::vector<glm::vec3>& pts = f.strokes[0].points;
+        float run = 0.0f;
+        size_t keep = 1;
+        while (keep < pts.size() && (run += glm::distance(pts[keep - 1], pts[keep])) < 0.3f * f.radius) ++keep;
+        pts.resize(keep);
+        Document d = denseSphere();
+        const std::vector<glm::uvec3> tris = d.mesh.triangles;
+        const std::vector<glm::vec3> before = d.mesh.positions;
+        replayStrokes(d, nullptr, BrushType::Tendril, f);
+        std::printf("  short pull (%zu points): moved %.4f, %zu triangles\n", keep, maxMove(before, d.mesh), d.mesh.triangleCount());
+        expect(maxMove(before, d.mesh) > 0.0f, "Tendril: the short pull moved nothing");
+        expect(d.mesh.triangles == tris, "Tendril: a short pull changed the triangles (%zu -> %zu)", tris.size(), d.mesh.triangleCount());
     });
     return true;
 }();

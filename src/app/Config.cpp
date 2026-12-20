@@ -5,6 +5,7 @@
 // the Preferences > Saving & Layouts / Interface / Hotkeys / Library sections, the F1
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
+#include <cstdlib>
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -184,14 +185,23 @@ Json toJson(const UiPrefs& p) {
     j.set("slideRotateKey", std::string(p.slideRotateKey == 1 ? "ctrl" : p.slideRotateKey == 2 ? "alt" : p.slideRotateKey == 3 ? "off" : "shift"));
     j.set("cursorFollowsSurface", p.cursorFollowsSurface);
     j.set("hideRingWhileStroking", p.hideRingWhileStroking);
+    j.set("showBrushNormalLine", p.showBrushNormalLine);
     j.set("timelinePosition", std::string(p.timelineTop ? "top" : "bottom"));
     j.set("showAxes", p.showAxes);
     j.set("axisGizmoSize", std::string(p.axisGizmoSize == 0 ? "small" : p.axisGizmoSize == 2 ? "large" : "medium"));
     j.set("showViewFigure", p.showViewFigure);
-    if (p.viewFigureKind == 1 || p.viewFigureKind == 2) j.set("viewFigure", std::string(p.viewFigureKind == 2 ? "model" : "skull"));
+    if (p.viewFigureKind >= 1 && p.viewFigureKind <= 4) {
+        static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
+        j.set("viewFigure", std::string(kNames[p.viewFigureKind]));
+    }
     if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
+    if (p.gizmoSize != 1.0f) j.set("gizmoSize", double(p.gizmoSize)); // (the defaults are not written)
+    if (p.gizmoLineWeight != 1.0f) j.set("gizmoLineWeight", double(p.gizmoLineWeight));
+    if (p.gizmoOpacity != 1.0f) j.set("gizmoOpacity", double(p.gizmoOpacity));
+    if (!p.gizmoFadeWhileDragging) j.set("gizmoFadeWhileDragging", false);
+    if (p.gizmoFadeTo != 0.5f) j.set("gizmoFadeTo", double(p.gizmoFadeTo));
     if (p.gizmoArrowsOutside) j.set("gizmoArrowsOutside", true); // (off is the default: not written)
     j.set("alphabeticalPalettes", p.alphabeticalPalettes);
     j.set("appendAtOrigin", p.appendAtOrigin);
@@ -199,10 +209,12 @@ Json toJson(const UiPrefs& p) {
     if (p.exportActivePartOnly) j.set("exportActivePartOnly", true); // (off is the default: not written)
     j.set("showHiddenSelection", p.showHiddenSelection);
     if (p.polyAutoGroup) j.set("polyAutoGroup", true); // (off is the default: not written)
+    if (p.polyBoxFromEmpty) j.set("polyBoxFromEmpty", true);
     if (p.newerMenuRows >= 0) j.set("newerMenuRows", p.newerMenuRows != 0); // (unset = by layout)
     lookToJson(p, j);
     j.set("language", p.language);
     j.set("lengthUnit", p.lengthUnit);
+    j.set("showBrushMm", p.showBrushMm);
     j.set("fileUnit", p.fileUnit);
     j.set("tablet", toJson(p.tablet));
     j.set("spaceMouse", toJson(p.spaceMouse));
@@ -222,6 +234,11 @@ Json toJson(const UiPrefs& p) {
     j.set("shadowSoftness", double(p.shadowSoftness));
     j.set("shadowStrength", double(p.shadowStrength));
     j.set("viewOcclusionLitSphere", p.viewOcclusionLitSphere);
+    if (!p.lightingPresets.empty()) {
+        Json list = Json::array();
+        for (const LightingPreset& l : p.lightingPresets) list.push(lightingPresetToJson(l));
+        j.set("lightingPresets", std::move(list));
+    }
     j.set("multithreading", p.multithreading);
     j.set("predictiveStrokes", p.predictiveStrokes);
     j.set("draftStrokes", p.draftStrokes);
@@ -230,6 +247,11 @@ Json toJson(const UiPrefs& p) {
     j.set("backgroundPreview", p.backgroundPreview);
     j.set("fastUpload", p.fastUpload);
     j.set("forgeDeck", p.forgeDeck);
+    j.set("preview2027", p.preview2027);
+    j.set("preview2027Light", p.preview2027Light);
+    j.set("preview2027Layout", double(p.preview2027Layout));
+    j.set("preview2027Solid", p.preview2027Solid);
+    j.set("preview2027Hidden", double(p.preview2027Hidden));
     j.set("fastBigBrushes", p.fastBigBrushes);
     j.set("dyntopoConstantDetail", p.dyntopoConstantDetail);
     j.set("flatShading", p.flatShading);
@@ -237,6 +259,7 @@ Json toJson(const UiPrefs& p) {
     j.set("backfaceCulling", p.backfaceCulling);
     j.set("floorGrid", p.floorGrid);
     j.set("floorGridFixed", p.floorGridFixed);
+    j.set("showSymmetryLine", p.showSymmetryLine);
     j.set("uvPackColumns", double(p.uvPackColumns));
     j.set("uvPackRows", double(p.uvPackRows));
     j.set("maskDarkness", double(p.maskDarkness));
@@ -251,6 +274,7 @@ Json toJson(const UiPrefs& p) {
     Json hints = Json::array();
     for (const std::string& h : p.hiddenHints) hints.push(h);
     j.set("hiddenHints", std::move(hints));
+    if (p.startExperience >= 0) j.set("startExperience", p.startExperience);
     return j;
 }
 
@@ -353,6 +377,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     p.cursorFollowsSurface = j["cursorFollowsSurface"].asBool(p.cursorFollowsSurface);
     p.hideRingWhileStroking = j["hideRingWhileStroking"].asBool(p.hideRingWhileStroking);
+    p.showBrushNormalLine = j["showBrushNormalLine"].asBool(p.showBrushNormalLine);
     if (j["timelinePosition"].isString()) p.timelineTop = j["timelinePosition"].asString() != "bottom";
     p.showAxes = j["showAxes"].asBool(p.showAxes);
     if (j["axisGizmoSize"].isString()) {
@@ -360,10 +385,20 @@ void fromJson(const Json& j, UiPrefs& p) {
         p.axisGizmoSize = size == "small" ? 0 : size == "large" ? 2 : 1;
     }
     p.showViewFigure = j["showViewFigure"].asBool(p.showViewFigure);
-    if (j["viewFigure"].isString()) p.viewFigureKind = j["viewFigure"].asString() == "model" ? 2 : j["viewFigure"].asString() == "skull" ? 1 : 0;
+    if (j["viewFigure"].isString()) {
+        static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
+        p.viewFigureKind = 0;
+        for (int i = 0; i < 5; ++i)
+            if (j["viewFigure"].asString() == kNames[i]) p.viewFigureKind = i;
+    }
     p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
+    p.gizmoSize = std::clamp(float(j["gizmoSize"].asNumber(p.gizmoSize)), 0.7f, 1.6f);
+    p.gizmoLineWeight = std::clamp(float(j["gizmoLineWeight"].asNumber(p.gizmoLineWeight)), 0.5f, 2.0f);
+    p.gizmoOpacity = std::clamp(float(j["gizmoOpacity"].asNumber(p.gizmoOpacity)), 0.3f, 1.0f);
+    p.gizmoFadeWhileDragging = j["gizmoFadeWhileDragging"].asBool(p.gizmoFadeWhileDragging);
+    p.gizmoFadeTo = std::clamp(float(j["gizmoFadeTo"].asNumber(p.gizmoFadeTo)), 0.2f, 0.8f);
     p.gizmoArrowsOutside = j["gizmoArrowsOutside"].asBool(p.gizmoArrowsOutside);
     p.alphabeticalPalettes = j["alphabeticalPalettes"].asBool(p.alphabeticalPalettes);
     p.appendAtOrigin = j["appendAtOrigin"].asBool(p.appendAtOrigin);
@@ -371,6 +406,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.exportActivePartOnly = j["exportActivePartOnly"].asBool(p.exportActivePartOnly);
     p.showHiddenSelection = j["showHiddenSelection"].asBool(p.showHiddenSelection);
     p.polyAutoGroup = j["polyAutoGroup"].asBool(p.polyAutoGroup);
+    p.polyBoxFromEmpty = j["polyBoxFromEmpty"].asBool(p.polyBoxFromEmpty);
     if (j["newerMenuRows"].isBool()) p.newerMenuRows = j["newerMenuRows"].asBool() ? 1 : 0;
     // A ui.json from before 0.10.7 names neither: it was stored with the Classic look and the Classic layout,
     // and keeps them (the new-look card offers the new default once, PanelSupport.cpp).
@@ -381,6 +417,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     if (j["language"].isString()) p.language = languageCode(languageFromCode(j["language"].asString()));
     if (const LengthUnit* u = findLengthUnit(j["lengthUnit"].asString())) p.lengthUnit = u->id;
+    p.showBrushMm = j["showBrushMm"].asBool(p.showBrushMm);
     if (const LengthUnit* u = findLengthUnit(j["fileUnit"].asString())) p.fileUnit = u->id;
     fromJson(j["tablet"], p.tablet);
     fromJson(j["spaceMouse"], p.spaceMouse);
@@ -407,6 +444,17 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.shadowSoftness = std::clamp(float(j["shadowSoftness"].asNumber(p.shadowSoftness)), 0.0f, 1.0f);
     p.shadowStrength = std::clamp(float(j["shadowStrength"].asNumber(p.shadowStrength)), 0.0f, 2.0f);
     p.viewOcclusionLitSphere = j["viewOcclusionLitSphere"].asBool(p.viewOcclusionLitSphere);
+    if (j["lightingPresets"].isArray()) {
+        p.lightingPresets.clear();
+        for (size_t i = 0; i < j["lightingPresets"].size() && i < 64; ++i) {
+            LightingPreset l;
+            std::string err;
+            if (lightingPresetFromJson(j["lightingPresets"][i], LightingPreset{}, l, err) && !l.name.empty() && !findBuiltinLightingPreset(l.name)) {
+                l.builtin = false;
+                p.lightingPresets.push_back(std::move(l));
+            }
+        }
+    }
     p.multithreading = j["multithreading"].asBool(p.multithreading);
     p.predictiveStrokes = j["predictiveStrokes"].asBool(p.predictiveStrokes);
     p.draftStrokes = j["draftStrokes"].asBool(p.draftStrokes);
@@ -415,6 +463,11 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.backgroundPreview = j["backgroundPreview"].asBool(p.backgroundPreview);
     p.fastUpload = j["fastUpload"].asBool(p.fastUpload);
     p.forgeDeck = j["forgeDeck"].asBool(p.forgeDeck);
+    p.preview2027 = j["preview2027"].asBool(p.preview2027);
+    p.preview2027Light = j["preview2027Light"].asBool(p.preview2027Light);
+    p.preview2027Layout = std::clamp(int(j["preview2027Layout"].asNumber(double(p.preview2027Layout))), -1, 1);
+    p.preview2027Solid = j["preview2027Solid"].asBool(p.preview2027Solid);
+    p.preview2027Hidden = std::clamp(int(j["preview2027Hidden"].asNumber(double(p.preview2027Hidden))), 0, 3);
     p.fastBigBrushes = j["fastBigBrushes"].asBool(p.fastBigBrushes);
     p.dyntopoConstantDetail = j["dyntopoConstantDetail"].asBool(p.dyntopoConstantDetail);
     p.flatShading = j["flatShading"].asBool(p.flatShading);
@@ -422,6 +475,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.backfaceCulling = j["backfaceCulling"].asBool(p.backfaceCulling);
     p.floorGrid = j["floorGrid"].asBool(p.floorGrid);
     p.floorGridFixed = j["floorGridFixed"].asBool(p.floorGridFixed);
+    p.showSymmetryLine = j["showSymmetryLine"].asBool(p.showSymmetryLine);
     p.uvPackColumns = std::clamp(int(j["uvPackColumns"].asNumber(p.uvPackColumns)), 1, 10);
     p.uvPackRows = std::clamp(int(j["uvPackRows"].asNumber(p.uvPackRows)), 1, 10);
     p.maskDarkness = std::clamp(float(j["maskDarkness"].asNumber(p.maskDarkness)), 0.0f, 1.0f);
@@ -430,6 +484,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     p.confirmRemeshLevels = j["confirmRemeshLevels"].asBool(p.confirmRemeshLevels);
     if (j["background"].isString()) p.gradientBackground = j["background"].asString() != "flat";
     p.showHints = j["showHints"].asBool(p.showHints);
+    if (j["startExperience"].isNumber()) p.startExperience = std::clamp(int(j["startExperience"].asNumber(-1)), -1, 1);
     if (const Json& hints = j["hiddenHints"]; hints.size() > 0) {
         p.hiddenHints.clear();
         for (size_t i = 0; i < hints.size() && i < 64; ++i)
@@ -441,7 +496,7 @@ void fromJson(const Json& j, UiPrefs& p) {
 
 namespace {
 
-enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kUiFileKinds };
+enum UiFileKind { kSaveUi, kLoadUi, kRunScript, kLibraryFolder, kBlenderKeymap, kRadialImport, kRadialExport, kMayaFolder, kMaxFolder, kArtCraftFolder, kArtCraftSendFolder, kHdriFile, kSkeletonPoseSave, kSkeletonPoseLoad, kBenchExport, kBenchImport, kLightingExport, kLightingImport, kUiFileKinds };
 
 struct UiFileRequest {
     App* app = nullptr;
@@ -461,6 +516,7 @@ const SDL_DialogFileFilter kBlenderKeymapFilters[] = {{"Blender keymap", "py"}, 
 const SDL_DialogFileFilter kHdriFilters[] = {{"HDR environment", "hdr;exr"}};
 const SDL_DialogFileFilter kRadialFilters[] = {{"SculptForge radial menu", "json"}};
 const SDL_DialogFileFilter kPoseFilters[] = {{"SculptForge pose", "json"}};
+const SDL_DialogFileFilter kLightingFilters[] = {{"SculptForge lighting presets", "json"}};
 const SDL_DialogFileFilter kBenchFilters[] = {{"SculptForge Bench", "sfbench"}};
 const SDL_DialogFileFilter kScriptFilters[] = {{"SculptForge script", "sfscript;txt"}, {"Python script", "py"}, {"All files", "*"}};
 
@@ -795,7 +851,7 @@ void App::initActions() {
     add("part.figure_pose_apply", "Apply Pose", "Tool > Parts", nullptr, [this] { runCommand("figure_pose_apply"); },
         nullptr, "figure_pose_apply", nullptr, [this] { return figurePoseActive(doc_); },
         "Give every Part the Pose Mesh's moves at full resolution, as one undo step, and remove the Pose Mesh.");
-    add("part.figure_pose_cancel", "Cancel Pose", "Tool > Parts", nullptr, [this] { runCommand("figure_pose_cancel"); },
+    add("part.figure_pose_cancel", "Cancel Pose", "Tool > Parts", nullptr, [this] { askCancelPose(); },
         nullptr, "figure_pose_cancel", nullptr, [this] { return figurePoseActive(doc_); },
         "Remove the Pose Mesh and show the Parts again; nothing changes.");
     // Solidify (core/Solidify.h, PanelExtract.cpp): thickness for a flat, single-sided Part, in place.
@@ -844,10 +900,21 @@ void App::initActions() {
         nullptr, nullptr, [this] { return extractTriBorder_; }, nullptr,
         "Triangle border: the whole rim of the extracted shell is made of triangles instead of quads.");
     add("geometry.mirror_weld", "Make Symmetric", "Tool > Geometry", nullptr,
-        [this] { runCommand("mirror_and_weld", {{"axis", axesText(mirrorWeldAxes_)}}); }, nullptr, "mirror_and_weld",
-        nullptr, [this] { return !axesText(mirrorWeldAxes_).empty() && doc_.mesh.triangleCount() > 0; },
-        "Mirror the + side of the Part onto the - side across the chosen axis and weld the seam into one "
-        "watertight mesh. Face Groups and vertex paint come along. To keep the other side, Symmetry > Mirror first.");
+        [this] { runCommand("mirror_and_weld", {{"axis", axesText(mirrorWeldAxes_)}, {"sides", mirrorWeldSides()}}); }, nullptr,
+        "mirror_and_weld", nullptr, [this] { return !axesText(mirrorWeldAxes_).empty() && doc_.mesh.triangleCount() > 0; },
+        "Mirror one side of the Part onto the other across the chosen axis and weld the seam into one watertight "
+        "mesh. The arrows beside it pick which side is copied: + to -, - to +, or the side you sculpted last. "
+        "Face Groups and vertex paint come along.");
+    add("geometry.mirror_weld_pos", "+ to -", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 0; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 0; }, nullptr,
+        "Make Symmetric copies the + side onto the - side (X: the model's left onto its right).");
+    add("geometry.mirror_weld_neg", "- to +", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 1; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 1; }, nullptr,
+        "Make Symmetric copies the - side onto the + side (X: the model's right onto its left).");
+    add("geometry.mirror_weld_last", "Last stroke", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 2; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 2; }, nullptr,
+        "Make Symmetric keeps the side you sculpted last and copies it onto the other. Until you have sculpted this Part, "
+        "the + side is used.");
     add("deformation.mirror", "Mirror", "Tool > Geometry", nullptr,
         [this] {
             runCommand("mirror", {{"axis", axesText(mirrorAxes_)}, {"parts", std::string(mirrorVisibleParts() ? "visible" : "active")}});
@@ -902,6 +969,13 @@ void App::initActions() {
                 [this] { return doc_.mesh.vertexCount() > 0; },
                 kHelp[k]);
     }
+    // Smooth group borders (PanelDeform.cpp): its Strength and Iterations are in Tool > Reshape and Tool > Face Groups.
+    add("facegroup.smooth_borders", "Smooth group borders", "Tool > Reshape", nullptr, [this] { smoothGroupBorders(); }, nullptr,
+        "smooth_group_borders", nullptr, [this] { return doc_.mesh.vertexCount() > 0; }, // (no groups: the click says so in the status line)
+        "Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > "
+        "Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where "
+        "three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one "
+        "undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).");
     // Reshape > Stack (PanelDeform.cpp, docs/design/deform-panel.md).
     {
         auto sel = [this]() -> DeformStep* {
@@ -1150,6 +1224,15 @@ void App::initActions() {
     }
 
     // --- Help ---
+    add("help.search", "Search help", "Help", "Ctrl+Shift+/",
+        [this] { // Help opens with the cursor in its Search help box (the same key and box everywhere)
+            helpSearch_.reset("help");
+            helpSearch_.requestFocus("help");
+            if (const Action* open = actions_.find("ui.palette.help"); open && open->run) open->run();
+        },
+        ICON_LC_SEARCH, nullptr, nullptr, nullptr,
+        "Type what you want in your own words (\"make it smoother\", \"lost my model\") and get the control, its key or "
+        "the guide section. Also at the top of the right-click menu.");
     add("help.controls", "Controls", "Help", "F1", [this] { showHelp_ = !showHelp_; }, ICON_LC_KEYBOARD, nullptr,
         [this] { return showHelp_; }, nullptr, "Every shortcut and mouse gesture, generated from the commands themselves.");
     add("help.guide", "User Guide", "Help", "Shift+F1", [this] { guide_.toggle(); }, ICON_LC_BOOK_OPEN_TEXT, nullptr,
@@ -1183,8 +1266,8 @@ void App::initActions() {
         nullptr, nullptr, nullptr,
         "The official SculptForge community on Discord: questions, tips and work in progress. Opens the invite in "
         "your browser. Bugs still go to Report a problem (GitHub issues).");
-    add("help.welcome", "Welcome", "Help", nullptr, [this] { showWelcome_ = true; }, ICON_LC_SPARKLES, nullptr, nullptr,
-        nullptr, "The welcome note shown the first time SculptForge starts.");
+    add("help.welcome", "Getting started", "Help", nullptr, [this] { showWelcome_ = true; }, ICON_LC_SPARKLES, nullptr, nullptr,
+        nullptr, "The lesson, the quick tour, a starter head, the language, the look and the keys, in one window.");
     add("help.website", "Website & documentation", "Help", nullptr, [] { sf::dialogs::openUrl("https://sculptforge.app/"); },
         ICON_LC_BOOK_OPEN, nullptr, nullptr, nullptr, "Open the SculptForge website and user guide in your browser.");
     add("help.report", "Report a problem", "Help", nullptr, [] { sf::dialogs::openUrl("https://github.com/islandmed/SculptForge/issues"); },
@@ -1311,16 +1394,18 @@ void App::initActions() {
     registerBakeUiActions();    // Tool > Bake (PanelBake.cpp)
     registerUvEditorActions();  // UV Editor (PanelUvEditor.cpp)
     registerGarmentActions();   // Tool > Garments, the Pattern window (PanelGarments.cpp)
-    registerRetopoUiActions(); // Geometry > QRemesh, Part > ProjectAll (PanelRetopo.cpp)
+    registerRetopoUiActions(); // Remesh > QRemesh, Part > ProjectAll (PanelRetopo.cpp)
     registerEdgeUiActions();   // Geometry > Edges (PanelEdges.cpp)
     registerFaceGroupBrushActions(); // Tool > Face Groups: the brush (PanelFaceGroupBrush.cpp)
     registerPolygonUiActions(); // Tool > Polygon (PanelPolygon.cpp)
     registerForgeSphereUiActions(); // Tool > Forge Spheres (PanelForge Spheres.cpp)
     registerMannequinUiActions();   // Mannequins (PanelMannequins.cpp)
+    registerParamHeadUiActions();   // Tool > Parametric Head (PanelParamHead.cpp)
     registerTubeUiActions();        // Tool > Tube (PanelTube.cpp)
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
     registerStillRenderUi();   // Material > Still Render (PanelStillRender.cpp)
+    registerTurntableUi();     // File > Export > Turntable video (PanelTurntable.cpp)
     registerSculptableUiActions(); // Splats > Make sculptable (PanelSculptable.cpp)
     registerVdmActions();      // Brush > Vector Displacement (PanelVdm.cpp)
     registerKelvinletActions(); // Brush > Kelvinlet & Capture: Capture from view (PanelKelvinlet.cpp)
@@ -1338,6 +1423,7 @@ void App::initActions() {
     actions_.registerCommands(
         commands_, [this](const std::string& name) { runCommand(name); },
         [this](const std::string& name) { consolePrefill(name + " "); });
+    registerHelpSearchCommand(); // help_search (HelpSearch.cpp)
     registerPackActions();   // Install Pack, New Pack, Record Macro, the editor, one action per macro (PanelPacks.cpp)
     registerRadialActions(); // last: a radial menu's items may be any of the above (RadialMenu.cpp)
 
@@ -1521,7 +1607,7 @@ void App::autosavePrefs(bool flush) {
     // tests do (their folder is a fresh one).
     if (uiConfigPath().empty() || !actionsReady_ || (uiConfigDeterministic_ && options_.uiTest.empty())) return;
     const double now = double(SDL_GetTicksNS()) * 1e-9;
-    if (!flush && now - prefsCheckedAt_ < 0.25) return; // a few looks a second while the app draws
+    if (!flush && prefsCheckedAt_ >= 0.0 && now - prefsCheckedAt_ < 0.25) return; // a few looks a second while the app draws
     prefsCheckedAt_ = now;
     std::string key = prefsKey(), lkey = layoutKey();
     if (!prefsKeyKnown_) { // the first look: what the start read (or the defaults) is already on disk
@@ -1959,6 +2045,14 @@ void App::exportBenchDialog(const std::string& id) {
     sf::dialogs::saveFile(onUiFileChosen, &g_requests[kBenchExport], window_, kBenchFilters, 1, nullptr);
 }
 
+void App::exportLightingDialog() { // Lighting presets > Export...: the member's own presets as a small text file
+    sf::dialogs::saveFile(onUiFileChosen, &g_requests[kLightingExport], window_, kLightingFilters, 1, nullptr);
+}
+
+void App::importLightingDialog() {
+    sf::dialogs::openFile(onUiFileChosen, &g_requests[kLightingImport], window_, kLightingFilters, 1, nullptr, false);
+}
+
 void App::importBenchDialog() {
     sf::dialogs::openFile(onUiFileChosen, &g_requests[kBenchImport], window_, kBenchFilters, 1, nullptr, false);
 }
@@ -2018,6 +2112,7 @@ constexpr HintInfo kHints[] = {
     {"face_landmarks", "Face landmark steps"},
     {"benches", "Bench tabs"},
     {"symmetry_off_plane", "A Part off the symmetry plane"},
+    {"first_moves", "How to turn, zoom and undo"},
 };
 } // namespace
 
@@ -2026,11 +2121,11 @@ bool App::hintShown(const char* id) const {
 }
 
 void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float top, const char* actionLabel,
-                           const std::function<void()>& action) {
+                           const std::function<void()>& action, bool anchorBottom) {
     if (!hintShown(id)) return;
     const CanvasRect c = wholeCanvasRect();
     const float s = uiScale_;
-    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowPos(ImVec2(c.x + c.w * 0.5f, top), ImGuiCond_Always, ImVec2(0.5f, anchorBottom ? 1.0f : 0.0f));
     ImGui::SetNextWindowBgAlpha(0.72f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f * s, 4.0f * s));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
@@ -2054,7 +2149,15 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
         ImGui::PopStyleColor();
         if (oneLine) ImGui::SameLine(0.0f, 12.0f * s);
         if (!act.empty()) {
-            if (ImGui::SmallButton(act.c_str()) && action) action();
+            bool pressed;
+            if (touchLayout()) { // (a finger: the action is a button 44 px tall)
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, std::max(ImGui::GetStyle().FramePadding.y, (ui::kMinTouchTarget - ImGui::GetFontSize()) * 0.5f)));
+                pressed = ImGui::Button(act.c_str());
+                ImGui::PopStyleVar();
+            } else {
+                pressed = ImGui::SmallButton(act.c_str());
+            }
+            if (pressed && action) action();
             ImGui::SameLine(0.0f, 12.0f * s);
         }
         if (ui::DismissButton(button.c_str(), {}, true)) {
@@ -2064,6 +2167,29 @@ void App::drawViewportHint(const char* id, const char* text, ImU32 colour, float
     }
     ImGui::End();
     ImGui::PopStyleVar(3);
+}
+
+// How to turn, zoom and move the view and undo, for a first session (a newcomer's first five minutes: a sculptor who cannot find
+// the camera quits). The words follow the input in use. It waits for the first-load notes and every card, hides while a stroke is
+// in hand, and hides for good (Preferences > Hints brings it back) once the view has been turned and zoomed by hand.
+void App::drawFirstMovesHint() {
+    if (!hintShown("first_moves") || cleanView_ || previewLod_ >= 0) return;
+    if (!options_.demo.empty() || !options_.recordPath.empty() || options_.benchmark || !options_.benchmarkScript.empty()) return; // (videos, benches)
+    if (!options_.uiTest.empty() && !std::getenv("SF_FIRST_MOVES")) return; // (a test shows it only when its script asks: `env SF_FIRST_MOVES 1`)
+    if ((navLearned_ & 3) == 3) {
+        uiPrefs_.hiddenHints.insert("first_moves"); // (learned: it has done its job)
+        return;
+    }
+    if (firstLoadState().blocked || firstLoadNotesPending()) return;
+    const char* text = touchLayout() ? "Sculpt: drag on the model. Turn: drag beside it. Zoom: pinch. Move: two fingers. Undo: the Undo button."
+                       : blenderStyle() ? "Sculpt: drag on the model. Turn: middle-drag. Zoom: wheel. Move: Shift+middle-drag. Undo: Ctrl+Z."
+                       : mayaStyle()    ? "Sculpt: drag on the model. Turn: Alt+left-drag. Zoom: wheel. Move: Alt+middle-drag. Undo: Ctrl+Z."
+                                        : "Sculpt: drag on the model. Turn: right-drag. Zoom: wheel. Move: Alt+drag. Undo: Ctrl+Z.";
+    const CanvasRect c = wholeCanvasRect();
+    // The quiet chip beside the line: the guide's first-sculpt lesson (the same page as Help > Your first sculpt).
+    // (anchored by its bottom edge: on a narrow view the line wraps and grows upward, never over the brush shelf; the question bar sits above it)
+    drawViewportHint("first_moves", tr(text), theme::u32(theme::textBright), c.y + c.h - 12.0f * uiScale_,
+                     "New here? Your first sculpt (10 min)", [this] { guide_.open("first-sculpt.md"); }, true);
 }
 
 void App::toastInViewport(const std::string& text, double seconds) {
@@ -2441,6 +2567,11 @@ void App::drawHelpConsoleUi() {
             } else if (kind == kBenchExport) {
                 if (fsPath(path).extension().empty()) path += ".sfbench";
                 status_ = exportBench(benchExport_, path, err) ? "Bench saved to " + path : err;
+            } else if (kind == kLightingExport) {
+                if (fsPath(path).extension().empty()) path += ".json";
+                runCommand("lighting_preset", {{"action", std::string("export")}, {"path", path}});
+            } else if (kind == kLightingImport) {
+                runCommand("lighting_preset", {{"action", std::string("import")}, {"path", path}});
             } else if (kind == kBenchImport) {
                 if (!importBench(path, err)) status_ = err;
             } else if (kind == kMayaFolder) {
@@ -2694,6 +2825,19 @@ void drawConfigSection(App& app) {
 void drawInterfaceSection(App& app) {
     UiPrefs& p = app.uiPrefs();
     app.drawLookSection();
+    // Starting point (the first start's one question, PanelStartBar.cpp): new to sculpting keeps the first-moves hint on, experienced
+    // hides it. Neither locks anything.
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(tr("Starting point"));
+    for (const int choice : {0, 1}) {
+        ImGui::SameLine();
+        const std::string label = std::string(tr(choice == 0 ? "New to sculpting" : "I've sculpted before")) + "##start.experience." + std::to_string(choice);
+        if (ImGui::RadioButton(label.c_str(), p.startExperience == choice)) app.setStartExperience(choice, false);
+    }
+    ui::HelpText("Starting point", nullptr,
+                 "New to sculpting keeps the short how-to line over the 3D view (how to turn, zoom and undo); I've sculpted before hides it. "
+                 "Nothing is locked either way; Preferences > Hints and Preferences > Input change the rest.",
+                 "Preferences > Interface");
     // Language (#44): each name in its own language, never translated, so it can be found in either.
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(tr("Language"));
@@ -2730,6 +2874,12 @@ void drawInterfaceSection(App& app) {
             "OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for "
             "Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so "
             "a part keeps its size. STL is always millimetres.");
+    ImGui::Checkbox(tr("Show brush size in mm"), &p.showBrushMm);
+    ui::HelpText("Show brush size in mm", nullptr,
+                 "The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the "
+                 "unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the "
+                 "right-click menu of a Size slider.",
+                 "Preferences > Interface");
     ImGui::Checkbox(tr("Fix triangle winding on import"), &p.fixImportWinding);
     ui::HelpText("Fix triangle winding on import", nullptr,
                  "Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way "
@@ -3383,6 +3533,7 @@ void App::drawLookSection() {
     const float cardW = std::floor((ImGui::GetContentRegionAvail().x - spacing) * 0.5f), cardH = 46.0f * s;
     for (int i = 0; i < int(looks::LookId::Count); ++i) {
         const looks::LookId id = looks::LookId(i);
+        if (id == looks::LookId::Ember) continue; // the 2027 preview's look: Preferences > Experimental
         if (i % 2) ImGui::SameLine();
         looks::Palette pal;
         if (id == looks::LookId::ForgeTerminal) {

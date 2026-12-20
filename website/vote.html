@@ -43,7 +43,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge feature vote">
   <meta property="og:description" content="Every feature idea members can vote on, with live member vote counts. Members pick what SculptForge builds next.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/vote.html">
   <link rel="canonical" href="https://sculptforge.app/vote.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -64,6 +64,7 @@
     .idea { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px;
             background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: 80px; }
     .idea:target { border-color: var(--accent); }
+    .idea:has(span:target) { border-color: var(--accent); }
     .idea-main { min-width: 0; }
     .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
     .idea h3 a { color: var(--text); }
@@ -112,7 +113,7 @@
       <p class="eyebrow">Membership</p>
       <h1>Feature vote</h1>
       <p class="lede">This month's vote closes <strong>December 31</strong>. Members pick what gets built next.</p>
-      <p class="founding">Founding Members: <strong data-founding-taken>28</strong> of <span data-founding-limit>100</span></p>
+      <p class="founding">Founding Members: <strong data-founding-taken>29</strong> of <span data-founding-limit>100</span></p>
       <p class="fine">Members vote with a 👍 in Discord; the counts below are member votes only and update hourly. Bugs are not voted on: they are always fixed first. <a href="support.html">Become a member</a> · <a href="queue.html">Feature queue</a></p>
     </div></section>
     <section class="section alt"><div class="wrap">
@@ -152,7 +153,7 @@
       <ul class="ideas">
         <li class="idea" id="vote-gizmo-free-move-handles"><div class="idea-main"><h3><a href="#vote-gizmo-free-move-handles">Gizmo free-move handles</a> </h3><p>Four small handles on the Gizmo (All) to drag a Part in any direction on screen, not only along an axis, without losing symmetry.</p><p class="fine">Where: Gizmo panel</p></div><div class="idea-side"><span class="count" title="1 member vote">👍 1</span><a class="vote-btn" href="support.html" aria-label="Members vote on Gizmo free-move handles: become a member">🔒 Members vote</a></div></li>
         <li class="idea" id="vote-primitive-blockout-kit"><div class="idea-main"><h3><a href="#vote-primitive-blockout-kit">Primitive blockout kit</a> </h3><p>Cylinder, capsule, cone and torus, click to place, then merge.</p><p class="fine">Where: Create menu</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Primitive blockout kit: become a member">🔒 Members vote</a></div></li>
-        <li class="idea" id="vote-pose-with-a-simple-rig"><div class="idea-main"><h3><a href="#vote-pose-with-a-simple-rig">Pose with a simple rig</a> </h3><p>Pose a Part with a quick skeleton, then bake the pose into the mesh.</p><p class="fine">Where: Parts panel</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Pose with a simple rig: become a member">🔒 Members vote</a></div></li>
+        <li class="idea" id="vote-pose-by-dragging-limbs"><div class="idea-main"><span id="vote-pose-with-a-simple-rig"></span><h3><a href="#vote-pose-by-dragging-limbs">Pose by dragging limbs</a> </h3><p>Place a few joints, then drag a hand or foot to pose, with no masking first: joints bend smoothly, you can set how far each one turns, and the pose applies to every Part at full detail.</p><p class="fine">Where: Parts panel</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Pose by dragging limbs: become a member">🔒 Members vote</a></div></li>
         <li class="idea" id="vote-node-based-sculpting"><div class="idea-main"><h3><a href="#vote-node-based-sculpting">Node-based sculpting</a> </h3><p>Build a model as a chain of nodes (mesh, remesh, mask, sculpt, mirror, merge, export) instead of destructive edits, so any step can be changed later.</p><p class="fine">Where: New node graph view</p></div><div class="idea-side"><span class="count" title="0 member votes">👍 0</span><a class="vote-btn" href="support.html" aria-label="Members vote on Node-based sculpting: become a member">🔒 Members vote</a></div></li>
       </ul>
       <h2 id="area-paint-materials">🎨 Paint &amp; Materials</h2>

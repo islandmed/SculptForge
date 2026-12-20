@@ -2,9 +2,11 @@
 # "palette/section/label  # reason"; a row ending in * covers every gap that starts with the rest. A gap not listed fails the
 # test, a row that is no gap (a control some window sizes don't draw) is fine. New controls call ui::HelpText / ui::HelpAction / ui::PinControl instead of landing here.
 alpha/##alphafilter  # search box (text typed, not a setting)
+help/##helpsearch.*  # Search help: its box and its result buttons (text typed, one-step helpers; not settings)
 brush/*  # the brush list: one tile per installed brush (a brush goes on a shelf as a brush slot: Brushes > Add to shelf)
 color/(no label)*  # the ten colour swatches: presets of the colour picker above, which is an entry
-draw/35  # focal length presets: shortcuts for the Focal Length slider above, which is an entry
+draw/24  # lens presets: shortcuts for the Lens slider above, which is an entry
+draw/35  # (same)
 draw/50  # (same)
 draw/85  # (same)
 draw/135  # (same)
@@ -26,6 +28,8 @@ preferences/preferences.interface/Compact  # Menu size presets: shortcuts for th
 preferences/preferences.interface/Normal  # (same)
 preferences/preferences.interface/Large  # (same)
 preferences/preferences.interface/Reset  # (same: Menu size back to Normal)
+preferences/preferences.interface/New to sculpting  # Starting point: the first start's answer (a setting, not a command a shelf could run)
+preferences/preferences.interface/I've sculpted before  # (same)
 preferences/preferences.hotkeys/##hotkeys_filter  # search box
 preferences/preferences.hotkeys/(no label)*  # the shortcut table's rows: one per action, edited in place
 preferences/preferences.input/##radial.*  # the Radial Menus editor: its rows are a list of slots, not settings
@@ -33,6 +37,11 @@ preferences/preferences.input/(no label)*  # (same)
 preferences/preferences.input/(icon)  # (same: the move up / down buttons of a row)
 preferences/preferences.updates/Sign in with GitHub  # the account sign-in is a step with a screen of its own, never a shelf button
 render/##viewname  # the name typed for a saved view
+render/24  # lens presets (View > Lens): shortcuts for the Lens slider above, which is an entry
+render/35  # (same)
+render/50  # (same)
+render/85  # (same)
+render/135  # (same)
 splats/Tools  # a group header
 tool/tool.face/*  # group headers of the face shape sliders (the sliders under them are entries)
 tool/tool.layers/##newlayer  # the name typed for a new layer

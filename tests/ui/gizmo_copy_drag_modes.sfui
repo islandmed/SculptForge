@@ -1,0 +1,114 @@
+# Ctrl+drag a Gizmo handle copies whatever the stroke mode is (thanks tysoares on Discord): Dots was the only one that did;
+# Lasso, Rect, Circle and Polyline Ctrl+drags started a mask shape on the handle. A Tube Part copies as a whole Part (its points
+# too) and the gizmo drags the copy; a click that moves nothing makes no copy. Off the handles Ctrl still masks.
+run new_sphere subdivisions=5
+key f
+run mask_rect x0=-1 y0=-1 x1=1 y1=-0.35 ; mask_invert
+expect_value masked > 1000
+remember triangles before
+expect_value groups == 1
+key w
+wait 0.1
+
+# Each shape in turn: picked as Ctrl+B does, then Ctrl+drag a handle.
+hold ctrl
+key ctrl+b
+wait 0.1
+click "Lasso Mask##held.mask.lasso"
+hold none
+expect_value mask_shape == 1
+hold ctrl
+gizmo_drag move_y 0 -90
+hold none
+expect_value triangles > $before
+expect_value groups == 2
+expect_status Gizmo Move
+shot copy-lasso
+key ctrl+z
+key ctrl+z
+expect_value triangles == $before
+expect_value groups == 1
+
+hold ctrl
+key ctrl+b
+wait 0.1
+click "Rectangle Mask##held.mask.rect"
+hold none
+expect_value mask_shape == 2
+hold ctrl
+gizmo_drag move_y 0 -90
+hold none
+expect_value triangles > $before
+expect_value groups == 2
+key ctrl+z
+key ctrl+z
+expect_value triangles == $before
+
+hold ctrl
+key ctrl+b
+wait 0.1
+click "Circle Mask##held.mask.circle"
+hold none
+expect_value mask_shape == 7
+hold ctrl
+gizmo_drag move_y 0 -90
+hold none
+expect_value triangles > $before
+expect_value groups == 2
+key ctrl+z
+key ctrl+z
+expect_value triangles == $before
+
+hold ctrl
+key ctrl+b
+wait 0.1
+click "Polyline Mask##held.mask.polyline"
+hold none
+expect_value mask_shape == 9
+hold ctrl
+gizmo_drag move_y 0 -90
+hold none
+expect_value triangles > $before
+expect_value groups == 2
+key ctrl+z
+key ctrl+z
+expect_value triangles == $before
+
+# A click on a handle (nothing moves) makes no copy, and the shape still draws off the handles.
+hold ctrl
+gizmo_drag move_y 0 0
+hold none
+expect_value triangles == $before
+expect_value masked > 1000
+
+# A Tube Part: Ctrl+drag a handle copies the Part, points and all, and moves the copy.
+hold ctrl
+key ctrl+b
+wait 0.1
+click "Mask Pen##held.mask.pen"
+hold none
+expect_value mask_shape == 0
+run new_sphere subdivisions=3
+run ui_look look=classic layout=classic
+wait 0.3
+click "Tube##tool.tube"
+run tube_new points=-1.5,1.6,0|0,2.1,0.2|1.5,1.6,0 radius=0.1 curve=true
+run part_select index=1
+expect_value tube_points == 3
+expect_value parts == 2   # the sphere and the curve
+key f
+run gizmo_mode mode=move
+expect_value gizmo_mode == 1
+wait 0.1
+hold ctrl
+gizmo_drag move_y 0 -90
+hold none
+expect_value parts == 3
+expect_value tube_points == 3
+shot copy-tube
+key ctrl+z
+key ctrl+z
+expect_value parts == 2
+key ctrl+shift+z
+key ctrl+shift+z
+expect_value parts == 3

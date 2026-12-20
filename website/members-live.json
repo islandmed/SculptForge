@@ -1,6 +1,6 @@
 {
   "limit": 100,
-  "taken": 28,
+  "taken": 29,
   "names": [
     "Richard Throgmorton (MakIt3D)",
     "Hameron",
@@ -17,7 +17,9 @@
     "Ionselat",
     "arturodelpozo",
     "marlog",
-    "Tpqz_"
+    "Tpqz_",
+    "JimB",
+    "the_grass_trainer"
   ],
   "members": [
     "Richard Throgmorton (MakIt3D)",
@@ -40,9 +42,11 @@
     "Rubén López Palacio (Ohmio)",
     "sabrjenpho_xyz",
     "Tpqz_",
-    "marlog"
+    "marlog",
+    "JimB",
+    "the_grass_trainer"
   ],
-  "active": 29,
+  "active": 30,
   "studios": 0,
-  "updated": "2026-12-14T15:27"
+  "updated": "2026-12-16T23:20"
 }

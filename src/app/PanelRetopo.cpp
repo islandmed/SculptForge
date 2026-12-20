@@ -1,7 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Geometry > QRemesh and Part > Project: the classic QRemesh and ProjectAll. QRemesh (core/QRemesh.h) runs
+// Remesh > QRemesh and Part > Project: the classic QRemesh and ProjectAll. QRemesh (core/QRemesh.h) runs
 // on a worker thread with a progress bar and Cancel, then replaces the Part as one undo step (optionally
 // keeping the original as a hidden Part below it). ProjectAll (core/Projection.h) is quick, so it runs
 // as the project_all command. The console shows both as script lines. The QRemesh Guides brush (the classic
@@ -39,7 +39,7 @@ namespace sf {
 
 namespace {
 
-constexpr const char* kQRemeshPath = "Tool > Geometry > Quad Remesh";
+constexpr const char* kQRemeshPath = "Tool > Remesh > Quad Remesh";
 constexpr const char* kProjectPath = "Tool > Parts > Project";
 constexpr const char* kClothPath = "Tool > Cloth";
 
@@ -164,7 +164,7 @@ std::string closeHolesFirst(Mesh& mesh, bool close) {
 
 void App::startQRemesh() {
     if (qremesh_ || doc_.mesh.triangleCount() == 0) return;
-    if (!unhideAllows("Quad Remesh", [this] { startQRemesh(); })) return; // #163
+    // (#163 asked before a remesh on a partly hidden Part; #244: the hidden faces now carry across, so there is nothing to ask)
     if (!levelsAllow("Quad Remesh", [this] { startQRemesh(); })) return;  // #173
     if (doc_.sculptor.strokeActive()) endStroke();
     bool allMasked = false;
@@ -220,6 +220,7 @@ void App::startQRemesh() {
             // Fill Holes First: the open Part is made watertight (cracks sewn, caps) so the quads come out clean and closed. (Keep
             // Masked picks triangles of the Part as it is: no holes are closed then.)
             std::string holes = keep.empty() ? dropDuplicateTrianglesFirst(*source) : std::string();
+            if (keep.empty()) holes += weldSeamsFirst(*source);
             if (keep.empty()) holes += closeHolesFirst(*source, closeHoles);
             // With a texture to keep, QRemesh takes the first 80% of the bar and Auto UV + transfer the rest.
             const float share = hasTexture(*source) && keepTexture ? 0.8f : 1.0f;
@@ -228,6 +229,7 @@ void App::startQRemesh() {
                 progress->store(f * share);
                 return !cancel->load();
             }, stats.get());
+            if (!ok && qremeshLeftHoles(*error)) *error += ": the Part is unchanged (Fill Holes First or a different Target Quads may help)";
             if (ok && !keep.empty()) {
                 Mesh stitched;
                 ok = stitchKeptTriangles(*source, keep, *result, stitched, *error);
@@ -466,9 +468,7 @@ void App::drawVoxelHighResConfirm() {
 
 void App::startVoxelRemesh(RemeshTrigger trigger) {
     if (voxelRemesh_) return;
-    // #163: the button asks on a partly hidden Part (Quick Remesh and Remesh after each stroke just go).
-    if (!unhideAllows("Voxel Remesh", [this, trigger] { startVoxelRemesh(trigger); }, trigger != RemeshTrigger::Button))
-        return;
+    // (#163 asked on a partly hidden Part; #244: hidden faces, mask and Parts carry across the remesh, so nothing is asked.)
     voxelResolution_ = std::clamp(voxelResolution_, kVoxelResolutionMin, kVoxelResolutionMax);
     // The key and the button's own remesh go on (the levels' undo notice says so); a remesh nobody asked for after a stroke
     // asks first, and a Cancel is remembered for the Part (its note says why, once, instead of asking after every stroke).
@@ -993,6 +993,22 @@ size_t App::polygonCount() {
         polygonKey_ = key;
     }
     return polygons_;
+}
+
+// Tool > Geometry: where people look for it. One labelled row, no second copy of the controls.
+void App::drawQRemeshLink() {
+    tray::GroupLabel(*this, "Quad Remesh");
+    const float full = ImGui::GetContentRegionAvail().x;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextDisabled("%s", tr("Quad Remesh is in Remesh"));
+    ImGui::SameLine();
+    const float w = ImGui::CalcTextSize(tr("Open Remesh")).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::GetCursorPosX() + w > full + ImGui::GetCursorStartPos().x) ImGui::NewLine();
+    if (ImGui::SmallButton((std::string(tr("Open Remesh")) + "##qremesh_link").c_str())) showToolSection("tool.remesh");
+    ui::HelpText("Open Remesh", nullptr,
+                 "Quad Remesh, its Target Quads and options and the Quad Remesh Guides brush are in Tool > Remesh, "
+                 "next to Voxel Remesh. This opens it.",
+                 "Tool > Geometry");
 }
 
 void App::drawQRemeshContents() {

@@ -52,6 +52,38 @@ mesh. It stays where it is and no longer changes with the others. Its undo histo
 
 Deleting a linked Part never touches the others: the mesh stays as long as one Part uses it.
 
+## Mirror Copy
+
+A **Mirror Copy** is a Linked Duplicate that stands as the mirror image of its Part: the other ear, the other wheel, the
+second sleeve. It keeps up with the Part live, so you sculpt once and see both sides.
+
+1. Select the Part in **Tool > Parts**.
+2. Under **Mirror Copy** click **X**, **Y** or **Z**: the plane the copy is mirrored across (X puts it on the other side
+   of a left-right plane). The box beside them says where the plane goes: **World centre** (through 0, 0, 0,
+   the usual middle of a face) or **Part centre** (through the middle of the Part itself, so the copy lands
+   on top of it, flipped). Right-click the row > **Mirror Copy** does the same.
+
+The copy is named `<name> mirror`, goes under the Part in the list and becomes the active Part. It is a linked copy in
+every way (one mesh, one undo history, a few bytes of memory), and in addition:
+
+- **Move the Part and the copy moves mirrored**: drag the Part right and its mirror goes left; turn it and the mirror
+  turns the other way. Move or turn the *copy* and the Part follows the same way. Each move is one undo step, and undo
+  and redo keep the two in step.
+- **Sculpt either one**: it is the same mesh, so a stroke on the copy shows on the Part and the other way round.
+- The copy is a true mirror image: it faces outward, lights correctly and exports as its own outward-facing mesh (OBJ,
+  STL, PLY, FBX, glTF and USD write it as geometry where it stands).
+- A project keeps the pair and it is still live when you open it again.
+
+**Apply** (it appears beside **Mirrors <Part>** while the copy is the active Part) makes it real geometry: the copy gets its
+own mesh, mirrored, with its place folded in, and stops following the Part. Like **Make Unique**, Apply starts the copy's edit
+history fresh, so it isn't an undo step (undo the Mirror Copy itself before applying if you want it gone). **Make Unique** lets
+the copy go but keeps it standing in the mirrored place (its mesh is then its own, still drawn mirrored). Deleting the Part
+frees the copy too: it stays where it stands and moves on its own.
+
+Mirror Copy mirrors the Part *as a whole*; for symmetric sculpting on one mesh use [Symmetry](sculpting.md#symmetry), whose
+**Local** setting puts the mirror planes through the middle of the active Part and works with every brush (see
+[Local symmetry](sculpting.md#local-symmetry)).
+
 ## Linked copies in files
 
 | Format | What happens |
@@ -114,7 +146,9 @@ Every change is one undo step; drag a slider and the copies follow, then it is r
 |---|---|
 | `part_duplicate_linked` | A linked copy of the active Part (or `index=` / `name=`); `offset=x,y,z` places it (default: beside it on +X) |
 | `part_make_unique` | Give a linked Part its own mesh |
-| `part_list` | Linked Parts show `linked xN` |
+| `part_mirror_copy` | A [Mirror Copy](#mirror-copy) of the active Part (or `index=` / `name=`): `axis=x\|y\|z` (default x), `about=world\|part` (default world) |
+| `part_mirror_apply` | Make a Mirror Copy real geometry (its own mesh, no longer following) |
+| `part_list` | Linked Parts show `linked xN`, a Mirror Copy `mirror of <Part>` |
 | `part_array count=8 rule=radial` | An array on the Part (`rule=radial\|linear\|grid\|spiral\|none`, `count=`, `axis=x\|y\|z`, `center=x,y,z`, `span=`, `radius=`, `offset=x,y,z`, `grid=x,y,z`, `spacing=x,y,z`, `turns=`, `rise=`); settings left out keep their values |
 | `part_array_apply` | Make the copies linked Parts; `merge=true`: one mesh |
 | `part_array_remove` | Take the array away |

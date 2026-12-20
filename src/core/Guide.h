@@ -49,6 +49,7 @@ struct Block {
     std::vector<Spans> items; // callout: its bullets
     std::vector<Card> cards;  // card grid
     bool hero = false;        // image: the chapter's opening picture
+    std::string open;         // list item ending in "<!-- open: ID -->" (What's New): what its "Open it" link opens; "" = none
     int end = -1;             // details: the index of its DetailsEnd block
 };
 
@@ -120,6 +121,9 @@ public:
 private:
     Document index_;
     std::vector<Chapter> chapters_;
+    // Each block's plain text and its lower-case form, made on the first search (every keystroke of Help search searches the
+    // whole guide: the text is not rebuilt each time).
+    mutable std::vector<std::vector<std::pair<std::string, std::string>>> searchText_;
 };
 
 } // namespace sf::guide

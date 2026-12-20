@@ -45,7 +45,7 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="SculptForge 기능 투표">
   <meta property="og:description" content="멤버가 투표할 수 있는 모든 기능 아이디어와 실시간 멤버 투표 수. SculptForge가 다음에 만들 기능을 멤버가 직접 결정합니다.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=6">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/ko/vote.html">
   <link rel="canonical" href="https://sculptforge.app/ko/vote.html">
   <meta name="twitter:card" content="summary_large_image">
@@ -66,6 +66,7 @@
     .idea { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px;
             background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); scroll-margin-top: 80px; }
     .idea:target { border-color: var(--accent); }
+    .idea:has(span:target) { border-color: var(--accent); }
     .idea-main { min-width: 0; }
     .idea h3 { margin: 0 0 4px; font-size: 1.05rem; }
     .idea h3 a { color: var(--text); }
@@ -114,7 +115,7 @@
       <p class="eyebrow">멤버십</p>
       <h1>기능 투표</h1>
       <p class="lede">이번 달 투표는 <strong>12월 31일</strong>에 마감됩니다. 다음에 개발할 기능을 멤버가 직접 결정합니다.</p>
-      <p class="founding">창립 멤버: <strong data-founding-taken>28</strong> / <span data-founding-limit>100</span></p>
+      <p class="founding">창립 멤버: <strong data-founding-taken>29</strong> / <span data-founding-limit>100</span></p>
       <p class="fine">멤버는 Discord에서 👍로 투표합니다. 아래 수치는 멤버 투표만 집계한 것이며 매시간 업데이트됩니다. 버그는 투표 대상이 아니며 언제나 최우선으로 수정됩니다. <a href="support.html">멤버 가입하기</a> · <a href="queue.html">기능 대기열</a></p>
     </div></section>
     <section class="section alt"><div class="wrap">
@@ -154,7 +155,7 @@
       <ul class="ideas">
         <li class="idea" id="vote-gizmo-free-move-handles"><div class="idea-main"><h3><a href="#vote-gizmo-free-move-handles">기즈모 자유 이동 핸들</a> </h3><p>기즈모(전체)에 작은 핸들 4개를 추가해 대칭을 유지한 채 축에 구애받지 않고 화면상 어느 방향으로든 파트를 드래그할 수 있습니다.</p><p class="fine">위치: 기즈모 패널</p></div><div class="idea-side"><span class="count" title="멤버 투표 1표">👍 1</span><a class="vote-btn" href="support.html" aria-label="기즈모 자유 이동 핸들에 멤버 투표하기: 멤버 가입">🔒 멤버 투표</a></div></li>
         <li class="idea" id="vote-primitive-blockout-kit"><div class="idea-main"><h3><a href="#vote-primitive-blockout-kit">프리미티브 블록아웃 키트</a> </h3><p>실린더, 캡슐, 원뿔, 토러스를 클릭으로 배치한 뒤 병합합니다.</p><p class="fine">위치: 생성 메뉴</p></div><div class="idea-side"><span class="count" title="멤버 투표 0표">👍 0</span><a class="vote-btn" href="support.html" aria-label="프리미티브 블록아웃 키트에 멤버 투표하기: 멤버 가입">🔒 멤버 투표</a></div></li>
-        <li class="idea" id="vote-pose-with-a-simple-rig"><div class="idea-main"><h3><a href="#vote-pose-with-a-simple-rig">간편 리깅으로 포징</a> </h3><p>간단한 스켈레톤으로 파트의 포즈를 잡은 뒤 메시로 베이크합니다.</p><p class="fine">위치: 파트 패널</p></div><div class="idea-side"><span class="count" title="멤버 투표 0표">👍 0</span><a class="vote-btn" href="support.html" aria-label="간편 리깅으로 포징에 멤버 투표하기: 멤버 가입">🔒 멤버 투표</a></div></li>
+        <li class="idea" id="vote-pose-by-dragging-limbs"><div class="idea-main"><span id="vote-pose-with-a-simple-rig"></span><h3><a href="#vote-pose-by-dragging-limbs">팔다리를 드래그해 포즈 잡기</a> </h3><p>관절을 몇 개 배치한 다음 손이나 발을 드래그하면 먼저 마스킹하지 않고도 포즈를 잡을 수 있습니다. 관절은 부드럽게 구부러지며, 각 관절이 얼마나 회전할지 설정할 수 있고, 포즈는 모든 파트에 전체 디테일 그대로 적용됩니다.</p><p class="fine">위치: 파트 패널</p></div><div class="idea-side"><span class="count" title="멤버 투표 0표">👍 0</span><a class="vote-btn" href="support.html" aria-label="팔다리를 드래그해 포즈 잡기에 멤버 투표하기: 멤버 가입">🔒 멤버 투표</a></div></li>
         <li class="idea" id="vote-node-based-sculpting"><div class="idea-main"><h3><a href="#vote-node-based-sculpting">노드 기반 스컬프팅</a> </h3><p>파괴적 편집 대신 노드 체인(메시, 리메시, 마스크, 스컬프트, 미러, 병합, 내보내기)으로 모델을 구성해 어느 단계든 나중에 수정할 수 있습니다.</p><p class="fine">위치: 새 노드 그래프 뷰</p></div><div class="idea-side"><span class="count" title="멤버 투표 0표">👍 0</span><a class="vote-btn" href="support.html" aria-label="노드 기반 스컬프팅에 멤버 투표하기: 멤버 가입">🔒 멤버 투표</a></div></li>
       </ul>
       <h2 id="area-paint-materials">🎨 페인트 및 머티리얼</h2>

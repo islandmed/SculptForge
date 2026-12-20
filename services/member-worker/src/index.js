@@ -2,9 +2,10 @@
 //
 //   POST /v1/token  {"code","install_hash","app_version","device_key","device_name","ts","sig"}  (JSON, 1 KB max)
 //        -> 200 text/plain: a signed member token (src/token.js), a grant or a refusal, for that install;
-//           409 {"devices":[{id,name,last_seen}]}: the membership has 3 devices, sign one out first
+//           409 {"devices":[{id,name,last_seen}]}: the membership is at the device limit (MAX_DEVICES, 3 by default), sign
+//           one out first
 //   POST /v1/devices/remove  the same fields + "remove" (a device id from the 409): signs that device out
-//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): 4th-device attempts per customer, last 7 days
+//   POST /v1/report {"payload","sig"}  (the onboarding tool, weekly): attempts past the device limit and sign-outs per customer, 7 days
 //   POST /v1/enrol  {"payload","sig"}  (the onboarding tool registers a member's code: a signed, fresh, one-time request)
 //        -> 200 {"ok":true}
 //   POST /v1/apk    form field "code"  (the members page of the website)
@@ -12,17 +13,20 @@
 //           GitHub's short-lived download URL on the latest members' release; or back to the page with ?e=
 //
 // Every refusal of a code (unknown, inactive, replaced, device signed out) is the same signed refusal after the same
-// minimum time. Errors on our side (Stripe or GitHub down) are 503, which the app treats as offline. Nothing is logged:
-// no code, hash, install, token, Stripe id or IP; the only record is hourly counts. Rate-limit keys are HMAC(daily salt,
+// minimum time (a known code's also carries the member's opaque id: that is what ends a pass). Errors on our side (Stripe
+// or GitHub down) are 503, which the app treats as offline. Nothing is logged: no code, hash, install, token, Stripe id or IP; the only record is hourly counts. Rate-limit keys are HMAC(daily salt,
 // IP), and the salts go after two days. State lives in one Durable Object (strongly consistent), not KV.
 import * as token from "./token.js";
 
 export const MAX_BODY = 1024;
 export const MIN_TOKEN_MS = 600;          // every /v1/token answer takes at least this long (same timing for every refusal)
-export const MAX_INSTALLS = 3;            // devices per membership; a 4th gets the list to sign one out (409), nobody is evicted
+export const MAX_INSTALLS = 3;            // the device limit when MAX_DEVICES (wrangler.toml) is missing or bad
 export const MAX_REMOVED = 32;            // signed-out devices remembered per code (they get the refusal)
+export const MAX_REPLACED = 8;            // replaced codes remembered per member (they get the refusal with the member's id)
+export const REPLACED_KEEP_S = 30 * 86400; // ...this long: every pass made with one has run out after 14 days
+export const CHARGE_SLACK_S = 300;        // a period's first charge may be stamped this far before the period starts
 export const TS_SKEW_S = 600;             // a device's signed request time may be this far off
-export const OVER_LIMIT_KEEP_S = 8 * 86400; // per-day counts of 4th-device attempts, for the weekly private report
+export const OVER_LIMIT_KEEP_S = 8 * 86400; // per-day counts (over the device limit, sign-outs), for the weekly private report
 export const ENROL_SKEW_S = 300;
 export const NONCE_TTL_S = 900;          // (longer than the whole +-ENROL_SKEW_S window)
 export const LIMITS = {
@@ -75,6 +79,13 @@ async function deviceSigned(keyB64, sigB64, route, install, ts) {
     } catch {
         return false;
     }
+}
+
+// The device limit per membership: MAX_DEVICES, an integer 1-10 (MAX_INSTALLS when missing or anything else). A new device
+// at or over it gets the list to sign one out (409); devices already signed in all stay, also above a lowered limit.
+export function deviceLimit(env) {
+    const v = String(env.MAX_DEVICES);
+    return /^([1-9]|10)$/.test(v) ? Number(v) : MAX_INSTALLS;
 }
 
 // A member code as typed: case, spaces and dashes ignored, Crockford's O/I/L read as 0/1/1. 26 characters (128 bits).
@@ -131,20 +142,24 @@ export async function stripeStatus(env, customer, fetchImpl = fetch, now = Math.
     for (const s of subs) {
         const items = s.items?.data || [];
         let periodEnd = s.current_period_end ?? Math.max(0, ...items.map((i) => i.current_period_end || 0));
+        const periodStart = s.current_period_start ?? Math.max(0, ...items.map((i) => i.current_period_start || 0));
         if (s.cancel_at) periodEnd = Math.min(periodEnd, s.cancel_at);
         const renewing = !s.cancel_at_period_end && !s.cancel_at;
         let c = null;
-        if ((s.status === "active" || s.status === "trialing") && periodEnd > now) c = { active: true, renewing, pastDue: false, periodEnd };
-        else if (s.status === "past_due" && periodEnd + token.PAST_DUE_EXTRA > now) c = { active: true, renewing, pastDue: true, periodEnd };
+        if ((s.status === "active" || s.status === "trialing") && periodEnd > now) c = { active: true, renewing, pastDue: false, periodStart, periodEnd };
+        else if (s.status === "past_due" && periodEnd + token.PAST_DUE_EXTRA > now) c = { active: true, renewing, pastDue: true, periodStart, periodEnd };
         if (c && (!best || (best.pastDue && !c.pastDue) || (best.pastDue === c.pastDue && c.periodEnd > best.periodEnd))) best = c;
     }
     if (!best) return { active: false };
-    // A refund or a dispute on the latest charge ends it too.
-    const cres = await fetchImpl("https://api.stripe.com/v1/charges?" + new URLSearchParams({ customer, limit: "1" }),
+    // A refund or a dispute ends it too: on the latest charge, or on any charge of the current period (a later charge must
+    // not hide it). One from before the current period with a charge since is finished business.
+    const cres = await fetchImpl("https://api.stripe.com/v1/charges?" + new URLSearchParams({ customer, limit: "10" }),
         { headers: { Authorization: `Bearer ${env.STRIPE_KEY}` } });
     if (!cres.ok) throw new Error(`stripe ${cres.status}`);
-    const last = ((await cres.json()).data || [])[0];
-    if (last && (last.refunded || last.amount_refunded > 0 || last.disputed)) return { active: false };
+    const charges = (await cres.json()).data || []; // (newest first)
+    const since = best.periodStart ? best.periodStart - CHARGE_SLACK_S : Infinity;
+    const returned = (c) => c.refunded || c.amount_refunded > 0 || c.disputed;
+    if (charges.some((c, i) => (i === 0 || c.created >= since) && returned(c))) return { active: false };
     return best;
 }
 
@@ -168,7 +183,7 @@ export class Issuer {
     }
     async alarm() {
         const now = this.nowS();
-        for (const prefix of ["r:", "n:", "b:", "salt:", "m:", "o:"]) {
+        for (const prefix of ["r:", "n:", "b:", "salt:", "m:", "o:", "s:", "c:"]) { // (c: only replaced codes have an end)
             const all = await this.ctx.storage.list({ prefix });
             const gone = [...all].filter(([, v]) => v && v.until !== undefined && v.until <= now).map(([k]) => k);
             for (let i = 0; i < gone.length; i += 128) await this.ctx.storage.delete(gone.slice(i, i + 128));
@@ -202,6 +217,21 @@ export class Issuer {
         const v = (await this.ctx.storage.get(k)) || { until: (hour + 24 * 30) * 3600 };
         v[what] = (v[what] || 0) + 1;
         await this.ctx.storage.put(k, v);
+    }
+    // Per-day counts per member for the weekly report: add one, and sum the last days'.
+    async bump(prefix, customer) {
+        const k = `${prefix}${new Date(this.now()).toISOString().slice(0, 10)}:${customer}`;
+        const v = (await this.ctx.storage.get(k)) || { n: 0, until: this.nowS() + OVER_LIMIT_KEEP_S };
+        v.n += 1;
+        await this.ctx.storage.put(k, v);
+    }
+    async tally(prefix, since) {
+        const sums = {};
+        for (const [k, v] of await this.ctx.storage.list({ prefix })) {
+            const [, day, cus] = k.split(":");
+            if (day >= since && v.until > this.nowS()) sums[cus] = (sums[cus] || 0) + v.n;
+        }
+        return sums;
     }
     async ipLimited(ipk) {
         if (await this.getLive(`b:${ipk}`)) return true;
@@ -289,32 +319,42 @@ export class Issuer {
             await this.count("refused");
             return pad(text(200, await this.answer(token.KIND_REVOKED, { sub, installHash }), { "Content-Type": "text/plain" }));
         };
-        const rec = await this.ctx.storage.get(`c:${codeHash}`);
-        if (!rec) {
+        let rec = await this.getLive(`c:${codeHash}`);
+        // A replaced code (no devices, no sign-ins) is still the member's: its refusal carries their id, so a device holding a
+        // pass made with it ends that pass now. Only for a request that proves a key, which is their own old device as a
+        // rule: no mark against its IP, and it may ask again at once (with the new code). Otherwise it is an unknown code.
+        if (rec?.replaced && (await deviceSigned(r.key, r.sig, "token", install, r.ts))) {
+            await this.ctx.storage.delete(`r:installMinute:${install}`);
+            return refuse(unhex(rec.sub));
+        }
+        if (!rec || rec.replaced) {
             await this.noteFailure(ipk);
             return refuse();
         }
         // The device proves it holds its key: the one it registered with, or (a new device) the one it brings.
-        const known = rec.installs.find((i) => i.h === install);
-        if (!(await deviceSigned(known ? known.k : r.key, r.sig, "token", install, r.ts))) return pad(text(403));
+        const deviceKey = rec.installs.find((i) => i.h === install)?.k ?? r.key;
+        if (!(await deviceSigned(deviceKey, r.sig, "token", install, r.ts))) return pad(text(403));
         if (rec.removed.includes(install)) return refuse(unhex(rec.sub));
+        const member = unhex(rec.sub);
         let status;
         try {
             status = await stripeStatus(this.env, rec.cus, this.fetchImpl, now);
         } catch {
             return pad(text(503));
         }
-        if (!status.active) return refuse(unhex(rec.sub));
+        if (!status.active) return refuse(member);
+        // Other requests ran while Stripe was asked (a new code, a sign-out, another device): go on from the record as it is
+        // now, so nothing they did is written over.
+        rec = await this.getLive(`c:${codeHash}`);
+        if (!rec || rec.replaced || rec.removed.includes(install)) return refuse(member);
+        const known = rec.installs.find((i) => i.h === install);
+        if (known && known.k !== deviceKey) return pad(text(403)); // (the same install, first seen with another key meanwhile)
         if (known) {
             known.t = now;
             if (r.name) known.n = r.name;
-        } else if (rec.installs.length >= MAX_INSTALLS) {
-            // A 4th device: nobody is signed out, the member picks one (409, unsigned: it can only show a list, never lock).
-            const day = new Date(this.now()).toISOString().slice(0, 10);
-            const k = `o:${day}:${rec.cus}`;
-            const v = (await this.ctx.storage.get(k)) || { n: 0, until: now + OVER_LIMIT_KEEP_S };
-            v.n += 1;
-            await this.ctx.storage.put(k, v);
+        } else if (rec.installs.length >= deviceLimit(this.env)) {
+            // A new device past the device limit (MAX_DEVICES, 3 by default): nobody is signed out, the member picks one (409, unsigned: it can only show a list, never lock).
+            await this.bump("o:", rec.cus);
             await this.count("full");
             const devices = rec.installs.map((i) => ({ id: i.h.slice(0, 12), name: i.n || "", last_seen: i.t - (i.t % 86400) }));
             return pad(text(409, JSON.stringify({ devices }), { "Content-Type": "application/json" }));
@@ -323,14 +363,15 @@ export class Issuer {
         }
         await this.ctx.storage.put(`c:${codeHash}`, rec);
         const exp = token.grantExp({ iat: now, renewing: status.renewing, pastDue: status.pastDue, periodEnd: status.periodEnd });
-        if (exp <= now) return refuse(unhex(rec.sub));
+        if (exp <= now) return refuse(member);
         const flags = (status.renewing ? token.FLAG_RENEWING : 0) | (status.pastDue ? token.FLAG_PAST_DUE : 0);
         await this.count("granted");
-        return pad(text(200, await this.answer(token.KIND_GRANT, { sub: unhex(rec.sub), installHash, flags, exp }), { "Content-Type": "text/plain" }));
+        return pad(text(200, await this.answer(token.KIND_GRANT, { sub: member, installHash, flags, exp }), { "Content-Type": "text/plain" }));
     }
 
     // "Sign out" one of the member's devices from a new one (the 409's list): the code and the new device's signature over
-    // the device id. The signed-out device gets the refusal at its next check (it can sign in again later, as a new one).
+    // the device id. The signed-out device gets the refusal at its next check and can't sign others out (a reinstall makes it
+    // a new device).
     async removeRoute(request) {
         const ipk = await this.ipKey(request.headers.get("CF-Connecting-IP"));
         if (await this.ipLimited(ipk)) return text(429);
@@ -344,8 +385,8 @@ export class Issuer {
         if (!r || Math.abs(this.nowS() - r.ts) > TS_SKEW_S) return text(400);
         const codeHash = await sha256Hex(r.code);
         if (await this.over("removeCodeDay", codeHash)) return text(429);
-        const rec = await this.ctx.storage.get(`c:${codeHash}`);
-        if (!rec) {
+        const rec = await this.getLive(`c:${codeHash}`);
+        if (!rec || rec.replaced || rec.removed.includes(r.install)) { // (one answer for all three)
             await this.noteFailure(ipk);
             return text(404);
         }
@@ -353,24 +394,21 @@ export class Issuer {
         const gone = rec.installs.filter((i) => i.h.startsWith(remove));
         if (gone.length !== 1) return text(404);
         rec.installs = rec.installs.filter((i) => i !== gone[0]);
-        rec.removed = [gone[0].h, ...rec.removed.filter((h) => h !== gone[0].h && h !== r.install)].slice(0, MAX_REMOVED);
+        rec.removed = [gone[0].h, ...rec.removed.filter((h) => h !== gone[0].h)].slice(0, MAX_REMOVED);
         await this.ctx.storage.put(`c:${codeHash}`, rec);
+        await this.bump("s:", rec.cus);
         await this.ctx.storage.delete(`r:installMinute:${r.install}`); // (the new device asks again at once: not "too many tries")
         return text(200, '{"ok":true}', { "Content-Type": "application/json" });
     }
 
-    // The weekly private report (the onboarding tool's abuse-report.py): per customer, 4th-device attempts in the last 7 days.
-    // Signed like an enrol (op "report"); counts only, flags only.
+    // The weekly private report (the onboarding tool's abuse-report.py): per customer, attempts past the device limit and
+    // sign-outs in the last 7 days. Signed like an enrol (op "report"); counts only, flags only.
     async reportRoute(request) {
         const p = await this.signedOp(request, ["report"]);
         if (p instanceof Response) return p;
         const since = new Date(this.now() - 7 * 86400 * 1000).toISOString().slice(0, 10);
-        const over = {};
-        for (const [k, v] of await this.ctx.storage.list({ prefix: "o:" })) {
-            const [, day, cus] = k.split(":");
-            if (day >= since && v.until > this.nowS()) over[cus] = (over[cus] || 0) + v.n;
-        }
-        return text(200, JSON.stringify({ since, over_limit: over }), { "Content-Type": "application/json" });
+        const report = { since, over_limit: await this.tally("o:", since), sign_outs: await this.tally("s:", since) };
+        return text(200, JSON.stringify(report), { "Content-Type": "application/json" });
     }
 
     // A request from the onboarding tool: Ed25519 over ENROL_DOMAIN || payload under the enrol key (its private half is the
@@ -418,15 +456,20 @@ export class Issuer {
     }
 
     // The onboarding tool registers or replaces a customer's code: one code per customer, so a new one replaces the old
-    // (which is then refused). A stolen enrol key can only swap a real member's code, never mint more.
+    // (which is then refused, and can't be registered again while it is on record as replaced). A stolen enrol key can only
+    // swap a real member's code, never mint more.
     async enrolRoute(request) {
         const p = await this.signedOp(request, ["enrol", "rotate"]);
         if (p instanceof Response) return p;
         if (!HEX64.test(p.code_hash || "") || !CUSTOMER.test(p.customer || "")) return text(400);
-        const taken = await this.ctx.storage.get(`c:${p.code_hash}`);
-        if (taken && taken.cus !== p.customer) return text(409);
+        const taken = await this.getLive(`c:${p.code_hash}`);
+        if (taken && (taken.replaced || taken.cus !== p.customer)) return text(409);
         const cust = (await this.ctx.storage.get(`u:${p.customer}`)) || { sub: hex(crypto.getRandomValues(new Uint8Array(16))) };
-        if (cust.code && cust.code !== p.code_hash) await this.ctx.storage.delete(`c:${cust.code}`);
+        if (cust.code && cust.code !== p.code_hash) { // only the old code's hash, the member's id and an end stay
+            await this.ctx.storage.put(`c:${cust.code}`, { sub: cust.sub, replaced: true, until: this.nowS() + REPLACED_KEEP_S });
+            cust.old = [cust.code, ...(cust.old || []).filter((h) => h !== cust.code && h !== p.code_hash)];
+            for (const h of cust.old.splice(MAX_REPLACED)) await this.ctx.storage.delete(`c:${h}`);
+        }
         cust.code = p.code_hash;
         await this.ctx.storage.put(`u:${p.customer}`, cust);
         if (!taken) await this.ctx.storage.put(`c:${p.code_hash}`, { cus: p.customer, sub: cust.sub, installs: [], removed: [] });
@@ -480,8 +523,8 @@ export class Issuer {
         if (!code) return back("code");
         const codeHash = await sha256Hex(code);
         if (await this.over("apkCodeDay", codeHash)) return back("busy");
-        const rec = await this.ctx.storage.get(`c:${codeHash}`);
-        if (!rec) {
+        const rec = await this.getLive(`c:${codeHash}`);
+        if (!rec || rec.replaced) {
             await this.noteFailure(ipk);
             return back("code");
         }

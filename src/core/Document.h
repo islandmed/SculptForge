@@ -12,6 +12,7 @@
 #include "core/PartArray.h"
 #include "core/PartGlass.h"
 #include "core/PolyMode.h"
+#include <tuple>
 #include "core/PrimitiveKit.h"
 #include "core/QRemeshGuides.h"
 #include "core/Reference.h"
@@ -88,6 +89,17 @@ struct Part {
     // Where the mesh is in the scene: world = transform * mesh position. Identity unless the Part is a linked copy
     // moved on its own (or was one: Make Unique keeps it). A similarity (rotation, translation, uniform scale).
     glm::mat4 transform{1.0f};
+    // Mirror copy (Document::mirrorCopy): this linked copy stands as the mirror image of Part `mirrorOf` (its id; 0 = not a
+    // mirror copy) across a world plane: transform = mirror * (that Part's transform), kept in step both ways (moving either
+    // moves the other mirrored; Document::syncMirrors). The reflection has determinant -1: the only Parts whose transform is
+    // not a similarity. Kept out of line (hundreds of linked copies cost about one mesh: a Part stays small).
+    uint32_t mirrorOf = 0;
+    struct MirrorData {
+        glm::mat4 plane{1.0f};                                    // the reflection (world)
+        glm::mat4 sourceSeen{1.0f}, selfSeen{1.0f};              // both transforms as the last sync left them (who moved leads)
+    };
+    std::unique_ptr<MirrorData> mirrorData; // set while mirrorOf is
+    const glm::mat4& mirrorPlane() const { static const glm::mat4 none(1.0f); return mirrorData ? mirrorData->plane : none; }
     // Array (core/PartArray.h): copies of this Part placed by a rule, drawn from its mesh until Apply. Not shared by
     // its linked copies; saved in projects (optional key).
     ArraySpec array;
@@ -100,6 +112,8 @@ struct Part {
     Part(const Part&) = delete; // (a copy would share the data: a link; Document::linkedDuplicate makes those)
     Part& operator=(const Part&) = delete;
     bool moved() const { return transform != glm::mat4(1.0f); }
+    // Drawn as a mirror image (a mirror copy, or Make Unique'd from one): its transform reflects, so its winding turns.
+    bool reflected() const { return glm::determinant(glm::mat3(transform)) < 0.0f; }
 };
 
 // A folder in the Parts list (#96): a name the list groups its Parts under, so they hide, show and move
@@ -113,6 +127,8 @@ struct PartFolder {
 // An undo step that added Part `id` at list position `at` (UndoRecord::part): `stashed` holds the Part
 // while it's undone. With `isTransform` it instead moved Part `id` (a linked copy): `transform` holds the
 // other transform (undo and redo swap it with the Part's).
+struct FigurePoseState; // core/FigurePose.h
+
 struct PartStep {
     uint32_t id = 0;
     int at = 0;
@@ -129,6 +145,10 @@ struct PartStep {
     // folder id) top to bottom, swapped like `transform`.
     bool isOrder = false;
     std::vector<std::pair<uint32_t, uint32_t>> order;
+    // With `isVisibility` it instead showed or hid several Parts (part_visibility_set, the eye column's drag): `vis` holds
+    // each one's other state (Part id, visible, shownBeforeSolo), swapped like `transform`.
+    bool isVisibility = false;
+    std::vector<std::tuple<uint32_t, bool, int8_t>> vis;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
@@ -142,6 +162,13 @@ struct PartStep {
     uint32_t folderId = 0;
     PartFolder folder;
     int folderAt = 0;
+    // Figure Pose's end (Apply or Cancel, core/FigurePose.h): Part `id` is the Pose Mesh and `pose` the pose; undo puts
+    // both back (the pose resumes), redo takes them out again (swapped with Document::figurePose).
+    bool isPose = false;
+    std::shared_ptr<FigurePoseState> pose;
+    // With `isName` it instead renamed Part `id` (Document::renamePart): `name` holds the other name (swapped like `transform`).
+    bool isName = false;
+    std::string name;
 };
 
 // Extract's preview (core/ExtractMirror.h): Part `id`, made from the mask of Part `source` as it was at
@@ -151,7 +178,6 @@ struct ExtractPreview {
     uint64_t revision = 0;
 };
 
-struct FigurePoseState; // core/FigurePose.h
 
 // Everything that makes up the open scene: the mesh, its acceleration
 // structure and edit history. UI-independent so it can be driven by tests,
@@ -261,9 +287,24 @@ struct Document {
     // Adds a Part sharing Part `i`'s mesh and history, after it, offset by `offset` (world units), and makes it
     // active; one undoable step in the shared history. Returns its index.
     int linkedDuplicate(int i, const glm::vec3& offset);
+    // What a new copy of Part `from` shares with it, set on Part `to`: visibility, shading, glass, Boolean, AI tag.
+    void copyPartLook(int to, int from);
     // Gives Part `i` its own copy of the mesh (a fresh history), breaking its link; it keeps its transform.
     // False when it isn't linked.
-    bool makeUnique(int i);
+    // With `instead` (Apply, below) the mesh it gets is that one.
+    bool makeUnique(int i, Mesh* instead = nullptr);
+    // Mirror copy: a linked copy of Part `i` standing as its mirror image across the plane normal to `axis` (0 X, 1 Y, 2 Z)
+    // through `plane` (world units; the origin, or the Part's centre). It follows the Part as they move and as either is sculpted;
+    // one undoable step. Made active; returns its index.
+    int mirrorCopy(int i, int axis, const glm::vec3& plane);
+    // Apply: the mirror copy `i` becomes real geometry, its own mesh (the mirrored mesh, with the Part's transform folded in) and a
+    // fresh history, no longer following. False when it isn't a mirror copy.
+    bool applyMirror(int i);
+    // The Part `i` mirrors, or that mirrors Part `i` (the other end of a mirror pair), -1 for none.
+    int mirrorPartner(int i) const;
+    // Puts mirror copies back in step with the Parts they mirror (after a move, an undo, a load) and lets go of those whose Part
+    // is gone or no longer shares their mesh. Cheap: a loop over the Parts, nothing when there is no mirror copy.
+    void syncMirrors();
     // Sets Part `i`'s transform as an undoable step in its history (`label`).
     void setPartTransform(int i, const glm::mat4& transform, const std::string& label);
     // Sets Part `i`'s array (core/PartArray.h) as an undoable step in its history; nothing when it's the same.
@@ -279,6 +320,14 @@ struct Document {
     void replaceActiveMesh(Mesh m);
     // Removes Part `i` (never the last one); the active one moves to a neighbour if needed.
     bool removePart(int i);
+    // removePart as one undo step (in the history of the Part that is active afterwards): undo puts the Part back with its
+    // data, its own history, its place in the list and its folder. The step holds the mesh until the history lets it go.
+    bool removePartUndoable(int i, const std::string& label = "Delete Part");
+    // Renames Part `i` to exactly `name` (callers make it unique), as one undo step in the active Part's history.
+    void renamePart(int i, const std::string& name, const std::string& label = "Rename Part");
+    // Records that Part `at` was just added (addPart), as one undo step in the active Part's history: undo takes it away,
+    // redo brings it back. `returnTo`: the Part that was active before, made active again by undo when the new one is.
+    void recordPartAdded(int at, uint32_t returnTo, const std::string& label = "Append Part");
     // Moves Part `i` one place up (-1) or down (+1) in the list.
     void movePart(int i, int direction);
     // Drag-reorder: Part `i` goes just above (or below) Part `target` and joins its folder (or none), one undo step.
@@ -299,8 +348,11 @@ struct Document {
         uint32_t activeId = 0;
         uint64_t revision = 0;
     } awayRedo;
+    // Older ones, when one undo walk (a batch) took several made Parts away: each is the newest again once the one above it
+    // is back (redoOnce). The most recent 64 are kept; each holds its Part.
+    std::vector<AwayRedo> awayRedoBelow;
     // Whether Redo has a step: the active Part's own, or the made Part undo took away (awayRedo).
-    bool canRedo() const { return undo.canRedo() || awayRedoValid(); }
+    bool canRedo() const;
     const std::string& redoLabel() const;
     bool awayRedoValid() const;
 

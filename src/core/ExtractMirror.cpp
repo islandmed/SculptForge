@@ -770,7 +770,11 @@ void registerExtractMirrorCommands(CommandRegistry& reg) {
              "+ side of the plane through the origin, mirror it onto the other side and weld the seam into one "
              "watertight mesh. Face Groups, vertex paint, mask, UVs and sculpt layers are kept. One undo step.",
              {{"axis", T::String, "Axis whose plane to mirror across: x (default), y or z; several (xz) in turn.", false},
-              {"side", T::String, "The side kept: positive (default) or negative.", false}},
+              {"side", T::String, "The side kept: positive (default) or negative.", false},
+              {"sides", T::String,
+               "The side kept per axis, one character each in the order of `axis`: + or - (\"+-\" with axis xz keeps +X and -Z). "
+               "Overrides `side`. The Last stroke choice of the panel uses it.",
+               false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  std::vector<int> axes;
                  if (!parseAxes(argString(a, "axis", "x"), axes)) return {false, "Bad axis (expected x, y, z or e.g. xz)"};
@@ -778,17 +782,22 @@ void registerExtractMirrorCommands(CommandRegistry& reg) {
                  const bool positive = side == "positive" || side == "+" || side == "pos";
                  if (!positive && side != "negative" && side != "-" && side != "neg")
                      return {false, "Bad side '" + side + "' (positive or negative)"};
+                 const std::string sides = argString(a, "sides", "");
+                 if (!sides.empty() && sides.size() != axes.size()) return {false, "sides needs one + or - for each axis"};
+                 for (char c : sides)
+                     if (c != '+' && c != '-') return {false, "Bad sides '" + sides + "' (only + and -)"};
                  if (!doc.mesh.forgespheres.empty()) return {false, "Make Symmetric works on meshes; make the Forge Spheres a mesh first"};
                  if (!doc.mesh.tube.empty()) return {false, "Make Symmetric works on meshes; bake the Tube first"};
                  if (doc.mesh.triangleCount() == 0) return {false, "The Part is empty"};
                  const size_t before = doc.mesh.triangleCount();
                  Mesh m = doc.mesh;
                  std::string names;
-                 for (int axis : axes) {
+                 for (size_t k = 0; k < axes.size(); ++k) {
+                     const bool keep = sides.empty() ? positive : sides[k] == '+';
                      std::string error;
-                     m = mirrorAndWeld(m, axis, positive, error);
+                     m = mirrorAndWeld(m, axes[k], keep, error);
                      if (m.triangleCount() == 0) return {false, error};
-                     names += axisName(axis);
+                     names += axisName(axes[k]); // (the message keeps its words; the kept side is in the arguments)
                  }
                  const size_t after = m.triangleCount();
                  doc.replaceMeshUndoable(std::move(m), "Make Symmetric");
