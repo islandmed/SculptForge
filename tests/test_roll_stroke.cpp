@@ -3,8 +3,12 @@
 //
 // Roll (core/RollStroke.h): the alpha laid along a stroke as one strip. The tile geometry (period = the alpha's length,
 // phase carried over input samples, direction = the path's tangent) and, on a flat Part, the measured height profile
-// along the strip: no gap and no double depth where one tile meets the next, pressure sets the depth.
+// along the strip: no gap and no double depth where one tile meets the next, pressure sets the depth. The *_invariant tests
+// hold the same promise on the dense curved sphere (GeomInvariants.h): raise or cut only, no spike at a join or the strip's
+// soft sides, symmetry holds.
 #include "TestHarness.h"
+
+#include "GeomInvariants.h"
 
 #include "core/AlphaOptions.h"
 #include "core/BrushAlpha.h"
@@ -297,4 +301,121 @@ TEST(roll_options_are_saved_with_the_brush) {
     live.alphaOptions.roll = true;
     const BrushToolSettings next = store.switchBrush(brushSettingsKey("Standard"), brushSettingsKey("Clay"), live);
     CHECK(!next.alphaOptions.roll);
+}
+
+namespace {
+
+// Roll tiles laid on the dense unit sphere seen straight on from +z (orthographic, as the app picks the surface under the
+// pointer): screen pixel (x, y) is the sphere point under (x, -y) * kSpherePx, close to the cap's middle (the tiles are spaced
+// on the screen, core/RollStroke.h); each tile's top along its rollAngle, as App::dabAt sets it.
+constexpr float kSpherePx = 0.001f;
+struct RolledSphere {
+    std::vector<glm::vec3> before, normals, centers;
+    Mesh after;
+    float radius = 0.0f, edge = 0.0f;
+};
+RolledSphere rollOnSphere(const std::vector<PathDab>& tiles, float radiusPx, bool invert, Symmetry sym) {
+    Document d = geom::denseSphere();
+    RolledSphere r;
+    r.before = d.mesh.positions;
+    r.normals = d.mesh.normals;
+    r.radius = radiusPx * kSpherePx;
+    r.edge = geom::meanEdge(d.mesh);
+    static const BrushAlpha band = BrushAlpha::band();
+    CHECK(d.sculptor.beginStroke(d.mesh, "Roll"));
+    for (const PathDab& t : tiles) {
+        DabParams p;
+        const float wx = t.x * kSpherePx, wy = -t.y * kSpherePx;
+        p.center = glm::vec3(wx, wy, std::sqrt(std::max(0.0f, 1.0f - wx * wx - wy * wy)));
+        p.viewDir = glm::vec3(0.0f, 0.0f, -1.0f);
+        p.radius = r.radius;
+        p.strength = 0.5f;
+        p.invert = invert;
+        p.alpha = &band;
+        p.focal = -1.0f;
+        p.alphaUp = glm::vec3(-std::sin(t.rollAngle), std::cos(t.rollAngle), 0.0f);
+        r.centers.push_back(p.center);
+        d.sculptor.dab(d.mesh, d.bvh, BrushType::Standard, p, sym);
+    }
+    d.undo.push(d.sculptor.endStroke());
+    r.after = d.mesh;
+    return r;
+}
+// A gentle arc (radius 300 px) right of the mirror plane, left to right and curving down: 4+ tiles of 60 px.
+std::vector<glm::vec2> arcPath() {
+    std::vector<glm::vec2> pts;
+    for (int i = 0; i <= 60; ++i) {
+        const float a = -0.55f + 1.1f * float(i) / 60.0f;
+        pts.push_back({60.0f + 300.0f * std::sin(a + 0.55f), -150.0f + 300.0f * (1.0f - std::cos(a + 0.55f)) * 0.6f});
+    }
+    return pts;
+}
+// Ring vertices (GeomInvariants edgeOutliers) away from the strip's two cut ends: a tape's ends are square by design.
+geom::EdgeReport sideOutliers(const RolledSphere& r) {
+    RolledSphere cut = r;
+    const glm::vec3 a = r.centers.front(), b = r.centers.back();
+    for (uint32_t v = 0; v < cut.after.vertexCount(); ++v)
+        if (glm::distance(r.before[v], a) < 1.5f * r.radius || glm::distance(r.before[v], b) < 1.5f * r.radius)
+            cut.after.positions[v] = r.before[v]; // (measured as unmoved: the ring test skips them)
+    std::vector<glm::vec3> inner(r.centers.begin() + 1, r.centers.end() - 1);
+    return geom::edgeOutliers(cut.after, r.before, inner, r.radius, r.edge);
+}
+
+} // namespace
+
+TEST(roll_invariant_raise_only_no_spikes_on_a_dense_sphere) {
+    // Standard raises: along a gentle arc on the 1.31M-triangle sphere no vertex sinks, nothing flips or goes non-finite, and the
+    // strip's soft sides and its tile joins make no spike (the cut ends are left out: square by design).
+    const std::vector<PathDab> tiles = tilesAlong(arcPath(), 30.0f, false);
+    CHECK(tiles.size() >= 4);
+    const RolledSphere r = rollOnSphere(tiles, 30.0f, false, kNoSymmetry);
+    CHECK(geom::maxRise(r.before, r.after, r.normals) > 0.2f * r.edge); // it did sculpt
+    CHECK(geom::maxSink(r.before, r.after, r.normals) < 1e-6f);
+    CHECK(geom::nonFinite(r.after) == 0);
+    CHECK(geom::flippedFaces(r.before, r.after) == 0);
+    const geom::EdgeReport e = sideOutliers(r);
+    std::printf("  roll raise: ring %d, worst %.3f edges, spikes %d\n", e.ring, e.worst, e.spikes);
+    CHECK(e.ring > 100);
+    CHECK(e.spikes == 0);
+}
+
+TEST(roll_invariant_cut_only_and_symmetric_on_a_dense_sphere) {
+    // Sub (invert) cuts: no vertex rises along its normal; with X symmetry the mirrored strip is the mirror image.
+    const std::vector<PathDab> tiles = tilesAlong(arcPath(), 30.0f, false);
+    const RolledSphere r = rollOnSphere(tiles, 30.0f, true, Symmetry{true, false, false});
+    CHECK(geom::maxSink(r.before, r.after, r.normals) > 0.2f * r.edge);
+    CHECK(geom::maxRise(r.before, r.after, r.normals) < 1e-6f);
+    CHECK(geom::nonFinite(r.after) == 0);
+    CHECK(geom::flippedFaces(r.before, r.after) == 0);
+    static const std::vector<uint32_t> map = geom::mirrorMapX(geom::denseSphereFixture().mesh);
+    const float sym = geom::symmetryError(r.after, map);
+    std::printf("  roll cut: symmetry error %.2e (edge %.2e)\n", double(sym), double(r.edge));
+    CHECK(sym < 1e-3f * r.edge + 1e-6f);
+    CHECK(sideOutliers(r).spikes == 0);
+}
+
+TEST(roll_invariant_joins_hold_their_height_on_a_dense_sphere) {
+    // A straight path over the cap (a great circle): along the strip's middle the height at every join is within 10% of the
+    // mean between joins: no dip where tiles meet, no ridge where they overlap.
+    const float rpx = 30.0f, L = rollTilePx(rpx);
+    const float x0 = -110.0f;
+    const std::vector<PathDab> tiles = tilesAlong({{x0, 0.0f}, {x0 + 4.0f * L, 0.0f}}, rpx, false);
+    CHECK(tiles.size() == 4);
+    const RolledSphere r = rollOnSphere(tiles, rpx, false, kNoSymmetry);
+    double sum = 0.0;
+    int n = 0;
+    float lo = 1e9f, hi = -1e9f;
+    for (uint32_t v = 0; v < r.after.vertexCount(); ++v) {
+        const glm::vec3 b = r.before[v];
+        if (b.z < 0.5f) continue;
+        const float px = b.x / kSpherePx, py = -b.y / kSpherePx; // (back to the screen)
+        if (std::abs(py) > 0.5f * rpx || px < x0 + 0.3f * rpx || px > x0 + 4.0f * L - 0.3f * rpx) continue;
+        const float h = glm::dot(r.after.positions[v] - b, r.normals[v]);
+        lo = std::min(lo, h), hi = std::max(hi, h), sum += h, ++n;
+    }
+    CHECK(n > 200);
+    const float mean = float(sum / std::max(n, 1));
+    std::printf("  roll joins: %d vertices, mean %.2e, lo %.3f, hi %.3f of it\n", n, double(mean), double(lo / mean), double(hi / mean));
+    CHECK(lo > 0.9f * mean);
+    CHECK(hi < 1.1f * mean);
 }
