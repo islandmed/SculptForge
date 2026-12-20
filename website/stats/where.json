@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20T07:37:01Z",
+ "updated": "2026-12-20T10:37:01Z",
  "note": "Aggregate counts only: by country, referrer domain, campaign tag and platform. No IPs, no per-person data.",
  "visitors": {
   "since_30d": "2026-11-21",
@@ -8,7 +8,7 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 3381
+     "visits": 3382
     },
     {
      "name": "Brazil",
@@ -28,7 +28,7 @@
     },
     {
      "name": "France",
-     "visits": 934
+     "visits": 936
     },
     {
      "name": "Germany",
@@ -40,7 +40,7 @@
     },
     {
      "name": "India",
-     "visits": 670
+     "visits": 674
     },
     {
      "name": "Spain",
@@ -48,7 +48,7 @@
     },
     {
      "name": "South Korea",
-     "visits": 441
+     "visits": 444
     },
     {
      "name": "Indonesia",
@@ -70,15 +70,15 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 4905
+     "visits": 4918
     },
     {
      "name": "youtube.com",
-     "visits": 1377
+     "visits": 1378
     },
     {
      "name": "bing.com",
-     "visits": 586
+     "visits": 589
     },
     {
      "name": "chatgpt.com",
@@ -191,15 +191,15 @@
      "visits": 5
     }
    ],
-   "direct": 3761,
+   "direct": 3765,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 2283
+     "clicks": 2289
     },
     {
      "name": "macOS",
-     "clicks": 354
+     "clicks": 356
     },
     {
      "name": "Releases page",
@@ -223,7 +223,7 @@
    "countries": [
     {
      "name": "United States",
-     "visits": 9419
+     "visits": 9420
     },
     {
      "name": "Japan",
@@ -247,11 +247,11 @@
     },
     {
      "name": "France",
-     "visits": 2347
+     "visits": 2349
     },
     {
      "name": "India",
-     "visits": 2262
+     "visits": 2266
     },
     {
      "name": "Italy",
@@ -259,7 +259,7 @@
     },
     {
      "name": "South Korea",
-     "visits": 1625
+     "visits": 1628
     },
     {
      "name": "Spain",
@@ -285,15 +285,15 @@
    "referrers": [
     {
      "name": "Google",
-     "visits": 14556
+     "visits": 14569
     },
     {
      "name": "youtube.com",
-     "visits": 9626
+     "visits": 9627
     },
     {
      "name": "bing.com",
-     "visits": 1515
+     "visits": 1518
     },
     {
      "name": "duckduckgo.com",
@@ -406,11 +406,11 @@
      "visits": 7
     }
    ],
-   "direct": 10239,
+   "direct": 10243,
    "download_clicks": [
     {
      "name": "Windows",
-     "clicks": 7764
+     "clicks": 7770
     },
     {
      "name": "Bridge plug-in",
@@ -418,7 +418,7 @@
     },
     {
      "name": "macOS",
-     "clicks": 1197
+     "clicks": 1199
     },
     {
      "name": "Releases page",
