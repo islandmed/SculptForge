@@ -9430,7 +9430,7 @@ constexpr Entry kRussian[] = {
     {"Sharp corner", "Острый угол"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Превращает выбранные точки в углы: кривая плавна до острой точки, затем резко поворачивает, а трубка стыкуется там под углом без сужения. Нажмите еще раз, чтобы вернуть плавную. Квадратные точки острые, круглые плавные. Также в меню правой кнопки на точке."},
-    // --- Gizmo scale modifiers and Mirror twins (feat/gizmo-wacom-pass) ---
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
     {"Alt: move the gizmo only", "Alt: переместить только гизмо"},
     {"Alt: the far side stays put", "Alt: дальняя сторона остаётся на месте"},
     {"Alt: turn the gizmo's axes only", "Alt: повернуть только оси гизмо"},
@@ -9445,14 +9445,8 @@ constexpr Entry kRussian[] = {
     {"Shift: 10% steps", "Shift: шаг 10%"},
     {"Shift: 15° steps", "Shift: шаг 15°"},
     {"Shift: grid steps", "Shift: шаг сетки"},
-    {"%s (Mirror Copy)", "%s (Зеркальная копия)"},
     {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Каждое перетаскивание ручки перемещения сначала копирует немаскированную область внутри Части (новая группа граней; оригинал остаётся на месте под маской) и перемещает копию. Перетаскивание ручки перемещения с Ctrl делает то же самое один раз, без этого переключателя."},
     {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Гизмо, Масштаб: тяните шар для растяжения вдоль оси или центр для равномерного масштабирования (вправо или вверх: больше). Shift привязывает к шагу 10%; Alt+перетаскивание шара удерживает противоположную сторону, Ctrl+перетаскивание срезает плоско, Ctrl+Shift+перетаскивание раздувает. Ещё раз E: вернуться к Рисованию."},
-    {"Mirror twin", "Зеркальный двойник"},
-    {"Mirror twin follows:", "Зеркальный двойник повторяет:"},
-    {"Stop moving these two together (both Parts stay where they are)", "Перестать перемещать эти две вместе (обе Части останутся на месте)"},
-    {"The Part across the symmetry plane (a left and a right ear). While Symmetry is on along that axis, a Gizmo move, turn or scale of either takes the other along, mirrored, as one undo step.", "Часть по другую сторону плоскости симметрии (левое и правое ухо). Пока Симметрия включена по этой оси, перемещение, поворот или масштабирование любой из них с помощью Гизмо зеркально изменяет вторую в одном шаге отмены."},
-    {"Unlink", "Отвязать"},
 };
 
 } // namespace

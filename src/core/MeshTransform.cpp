@@ -96,19 +96,6 @@ MeshTransform MeshTransform::evenScale() const {
     return out;
 }
 
-MeshTransform mirroredTransform(const MeshTransform& t, int axis, float plane) {
-    axis = std::clamp(axis, 0, 2);
-    glm::mat3 R(1.0f);
-    R[axis][axis] = -1.0f;
-    MeshTransform out = t;
-    out.pivot[axis] = 2.0f * plane - t.pivot[axis];
-    out.translate = R * t.translate;
-    out.rotate = glm::normalize(glm::quat_cast(R * glm::mat3_cast(t.rotate) * R)); // (a proper rotation again)
-    out.frame = R * t.frame;
-    out.frame[0] = -out.frame[0]; // (right-handed again; a scale along an axis doesn't care which way it points)
-    return out;
-}
-
 glm::vec2 extentAlong(const Mesh& mesh, const std::vector<float>& weights, const glm::mat4& place, const glm::vec3& dir) {
     // dot(dir, A p + b) = dot(A^T dir, p) + dot(dir, b): one dot per vertex.
     const glm::vec3 d = glm::transpose(glm::mat3(place)) * dir;

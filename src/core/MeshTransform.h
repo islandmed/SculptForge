@@ -54,9 +54,6 @@ struct MeshTransform {
     MeshTransform evenScale() const;
 };
 
-// The same transform seen in the mirror across the world plane normal to `axis` (0 X, 1 Y, 2 Z) through `plane` on that axis:
-// M t M. A Mirror twin's share of a gizmo drag (the Part across the symmetry plane gets the mirrored move, turn or scale).
-MeshTransform mirroredTransform(const MeshTransform& t, int axis, float plane = 0.0f);
 // The smallest (x) and largest (y) of dot(dir, place * p) over the vertices with weight > 0 (every vertex for empty
 // weights): how far what moves reaches along a gizmo axis (Alt+drag Scale keeps the far side, Ctrl+drag Scale clips).
 // (0, 0) when nothing moves.

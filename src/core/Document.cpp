@@ -662,30 +662,6 @@ int Document::mirrorPartner(int i) const {
     return -1;
 }
 
-int Document::twinPartner(int i) const {
-    if (i < 0 || i >= partCount() || !parts[size_t(i)].twin) return -1;
-    const int k = partIndex(parts[size_t(i)].twin);
-    return k >= 0 && k != i && parts[size_t(k)].twin == parts[size_t(i)].id ? k : -1;
-}
-
-bool Document::setTwin(int a, int b, int axis) {
-    if (a < 0 || b < 0 || a >= partCount() || b >= partCount() || a == b) return false;
-    clearTwin(a);
-    clearTwin(b);
-    parts[size_t(a)].twin = parts[size_t(b)].id;
-    parts[size_t(b)].twin = parts[size_t(a)].id;
-    parts[size_t(a)].twinAxis = parts[size_t(b)].twinAxis = uint8_t(std::clamp(axis, 0, 2));
-    modified = true;
-    return true;
-}
-
-void Document::clearTwin(int i) {
-    if (i < 0 || i >= partCount()) return;
-    if (const int k = twinPartner(i); k >= 0) parts[size_t(k)].twin = 0;
-    if (parts[size_t(i)].twin) modified = true;
-    parts[size_t(i)].twin = 0;
-}
-
 void Document::syncMirrors() {
     // Two passes: a mirror copy of a mirror copy follows its Part the same frame whatever their order in the list.
     for (int pass = 0; pass < 2; ++pass)

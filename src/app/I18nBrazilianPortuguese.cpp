@@ -5910,7 +5910,7 @@ constexpr Entry kPortuguese[] = {
     {"Sharp corner", "Canto vivo"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Transforma os pontos selecionados em cantos: a curva é suave até um ponto vivo, depois vira de forma brusca, e o tubo é unido em meia-esquadria, sem estrangulamento. Clique de novo para voltar a Suave. Pontos quadrados são cantos, pontos redondos são suaves. Também está no menu de clique direito em um ponto."},
-    // --- Gizmo scale modifiers and Mirror twins (feat/gizmo-wacom-pass) ---
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
     {"Alt: move the gizmo only", "Alt: mover apenas o gizmo"},
     {"Alt: the far side stays put", "Alt: o lado oposto fica fixo"},
     {"Alt: turn the gizmo's axes only", "Alt: girar apenas os eixos do gizmo"},
@@ -5925,14 +5925,8 @@ constexpr Entry kPortuguese[] = {
     {"Shift: 10% steps", "Shift: passos de 10%"},
     {"Shift: 15° steps", "Shift: passos de 15°"},
     {"Shift: grid steps", "Shift: passos da grade"},
-    {"%s (Mirror Copy)", "%s (Cópia espelhada)"},
     {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Cada arrasto de uma alça de movimento copia primeiro a área sem máscara dentro da Parte (um novo grupo de faces; o original fica onde estava, mascarado) e move a cópia. Ctrl+arrastar uma alça de movimento faz o mesmo uma vez, sem ativar esta opção."},
     {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Gizmo, Escala: arraste uma esfera para esticar ao longo de um eixo ou o centro para escalar uniformemente (direita ou cima: maior). Shift ajusta em passos de 10%; Alt+arrastar uma esfera mantém o lado oposto fixo, Ctrl+arrastar achata, Ctrl+Shift+arrastar infla. E novamente: voltar para Desenhar."},
-    {"Mirror twin", "Gêmeo espelhado"},
-    {"Mirror twin follows:", "O gêmeo espelhado acompanha:"},
-    {"Stop moving these two together (both Parts stay where they are)", "Parar de mover estas duas juntas (ambas as Partes ficam onde estão)"},
-    {"The Part across the symmetry plane (a left and a right ear). While Symmetry is on along that axis, a Gizmo move, turn or scale of either takes the other along, mirrored, as one undo step.", "A Parte do outro lado do plano de simetria (uma orelha esquerda e uma direita). Enquanto a Simetria estiver ativada nesse eixo, mover, girar ou escalar qualquer uma com o Gizmo leva a outra junto, espelhada, em uma única etapa de desfazer."},
-    {"Unlink", "Desvincular"},
 };
 
 } // namespace

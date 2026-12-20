@@ -1127,8 +1127,6 @@ struct LoadedPart {
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
     int mirrorOf = -1;          // a Mirror Copy of this Part (any Part, by manifest index; optional key mirror)
-    int twinOf = -1;            // Part::twin, by manifest index (optional key twin)
-    int twinAxis = 0;
     glm::mat4 mirror{1.0f};     // Part::mirror
     glm::mat4 transform{1.0f};  // Part::transform
     ArraySpec array;            // Part::array (optional key array)
@@ -1233,12 +1231,6 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (s.booleanBlend > 0.0f) st.set("boolean_blend", double(s.booleanBlend)); // (optional: the fillet radius)
         if (!s.ai.empty()) st.set("ai_provenance", aiProvenanceToJson(s.ai)); // (optional, as shading; core/AiProvenance.h)
         if (const int f = doc.partFolderIndex(s.folder); f >= 0) st.set("folder", folderIndex[size_t(f)]); // (#96: optional, as shading)
-        if (const int k = doc.twinPartner(i); k >= 0 && newIndex[size_t(k)] >= 0) { // a Mirror twin (optional, as shading)
-            Json tj = Json::object();
-            tj.set("of", newIndex[size_t(k)]);
-            tj.set("axis", int(s.twinAxis));
-            st.set("twin", std::move(tj));
-        }
         if (s.moved()) {
             st.set("transform", matrixJson(s.transform));
             version.need(8);
@@ -1545,13 +1537,6 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             s.array = arraySpecFromJson(sj["array"]);
             if (PrimitiveSpec spec; primitiveSpecFromJson(sj["primitive"], spec)) s.primitive = spec;
             s.ai = aiProvenanceFromJson(sj["ai_provenance"]);
-            if (const Json& tj = sj["twin"]; tj.isObject() && tj["of"].isNumber()) { // (checked against the Part count after the loop)
-                const double of = tj["of"].asNumber(-1), axis = tj["axis"].asNumber(0);
-                if (of >= 0 && of < double(kMaxProjectParts) && axis >= 0 && axis <= 2) {
-                    s.twinOf = int(of);
-                    s.twinAxis = int(axis);
-                }
-            }
             if (const Json& lj = sj["link"]; lj.isNumber()) {
                 const double l = lj.asNumber(-1);
                 if (!(l >= 0 && l < double(parts.size() - 1)) || parts[size_t(l)].link >= 0) {
@@ -1772,14 +1757,6 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             c.mirrorData->selfSeen = c.transform;
         }
     doc.syncMirrors(); // (lets go of one whose Part doesn't share its mesh)
-    // Mirror twins: both ends name each other, else neither is linked (a damaged file can't make a one-sided or chained link).
-    for (size_t i = 0; i < parts.size() && i < doc.parts.size(); ++i) {
-        const int k = parts[i].twinOf;
-        if (k < 0 || size_t(k) >= parts.size() || size_t(k) >= doc.parts.size() || size_t(k) == i || parts[size_t(k)].twinOf != int(i))
-            continue;
-        doc.parts[i].twin = doc.parts[size_t(k)].id;
-        doc.parts[i].twinAxis = uint8_t(parts[i].twinAxis);
-    }
     // Folders (#96): a Part pointing at a folder that isn't there is simply outside any folder.
     if (const Json& folders = manifest["part_folders"]; folders.isArray() && folders.size() <= kMaxProjectParts) {
         std::vector<uint32_t> ids;

@@ -1,10 +1,10 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The Transform gizmo's scale-ball modifiers and Mirror twins (wacom on Discord), as geometric promises on a dense curved
+// The Transform gizmo's scale-ball modifiers (wacom on Discord), as geometric promises on a dense curved
 // mesh (tests/GeomInvariants.h): Ctrl+drag Scale clips flat (nothing passes the plane, nothing short of it moves), Ctrl+Shift
-// inflates (straight out along the normals, masked stays), Alt+drag scales from the opposite side (that side stays put), and
-// a Mirror twin takes the mirrored transform. Each one undoes bit for bit.
+// inflates (straight out along the normals, masked stays), Alt+drag scales from the opposite side (that side stays put).
+// Each one undoes bit for bit.
 #include "GeomInvariants.h"
 
 #include "core/Commands.h"
@@ -147,64 +147,4 @@ TEST(gizmo_extent_along_follows_the_part_placement) {
     CHECK(std::abs(e.x - 3.0f) < 1e-4f && std::abs(e.y - 7.0f) < 1e-4f);
     std::vector<float> none(m.vertexCount(), 0.0f);
     CHECK(extentAlong(m, none, place, glm::vec3(1, 0, 0)) == glm::vec2(0.0f));
-}
-
-TEST(gizmo_mirrored_transform_is_the_mirror_image) {
-    MeshTransform t;
-    t.pivot = glm::vec3(0.7f, -0.2f, 0.3f);
-    t.frame = glm::mat3_cast(glm::angleAxis(0.6f, glm::normalize(glm::vec3(1, 2, 3))));
-    t.translate = glm::vec3(0.3f, 0.1f, -0.4f);
-    t.rotate = glm::angleAxis(0.9f, glm::normalize(glm::vec3(-1, 0.5f, 2)));
-    t.scale = glm::vec3(1.3f, 0.8f, 1.1f);
-    const glm::vec3 pts[] = {{0, 0, 0}, {1, 2, 3}, {-0.5f, 0.25f, 4}, {2, -1, -1}};
-    for (int axis = 0; axis < 3; ++axis) {
-        const MeshTransform m = mirroredTransform(t, axis);
-        CHECK(glm::determinant(m.frame) > 0.99f);
-        for (const glm::vec3& p : pts) {
-            glm::vec3 rp = p;
-            rp[axis] = -rp[axis];
-            glm::vec3 want = t.apply(p);
-            want[axis] = -want[axis];
-            CHECK(near(m.apply(rp), want, 1e-4f)); // M t M
-        }
-        const MeshTransform back = mirroredTransform(m, axis); // twice is the transform again
-        for (const glm::vec3& p : pts) CHECK(near(back.apply(p), t.apply(p), 1e-4f));
-    }
-}
-
-// Two Parts with their own meshes (a left and a right ear): linked by name only, saved in the project, unlinked by clear.
-TEST(gizmo_mirror_twin_link_saves_and_unlinks) {
-    CommandRegistry reg;
-    Document doc;
-    doc.setMesh(makeIcosphere(2), "Ear L");
-    Mesh right = makeIcosphere(2);
-    for (glm::vec3& p : right.positions) p.x += 3.0f;
-    doc.addPart(std::move(right), "Ear R");
-    doc.addPart(makeIcosphere(1), "Head");
-    CHECK(doc.twinPartner(0) < 0 && doc.twinPartner(1) < 0); // never guessed
-    doc.selectPart(0);
-    CHECK(!reg.execute(doc, "part_twin", {{"with", std::string("Ear L")}}).ok); // not with itself
-    CHECK(!reg.execute(doc, "part_twin", {{"with", std::string("Nope")}}).ok);
-    CHECK(reg.execute(doc, "part_twin", {{"with", std::string("Ear R")}, {"axis", std::string("x")}}).ok);
-    CHECK(doc.twinPartner(0) == 1 && doc.twinPartner(1) == 0 && doc.twinPartner(2) < 0);
-    // Relinking one end lets go of its old partner.
-    doc.selectPart(2);
-    CHECK(reg.execute(doc, "part_twin", {{"with", std::string("Ear R")}, {"axis", std::string("y")}}).ok);
-    CHECK(doc.twinPartner(0) < 0 && doc.twinPartner(1) == 2 && doc.parts[1].twinAxis == 1);
-    doc.selectPart(0);
-    CHECK(reg.execute(doc, "part_twin", {{"with", std::string("Ear R")}}).ok);
-    const std::string path = tempPath("sf_mirror_twin.sfproj");
-    std::string err;
-    CHECK(saveProject(path, doc, err));
-    Document back;
-    CHECK(loadProject(path, back, err));
-    CHECK(back.partCount() == 3 && back.twinPartner(0) == 1 && back.twinPartner(1) == 0 && back.parts[0].twinAxis == 0);
-    CHECK(back.twinPartner(2) < 0);
-    back.selectPart(1);
-    CHECK(reg.execute(back, "part_twin", {{"clear", true}}).ok);
-    CHECK(back.twinPartner(0) < 0 && back.twinPartner(1) < 0);
-    // A deleted twin is no twin.
-    doc.selectPart(1);
-    CHECK(reg.execute(doc, "part_delete").ok);
-    CHECK(doc.twinPartner(0) < 0);
 }

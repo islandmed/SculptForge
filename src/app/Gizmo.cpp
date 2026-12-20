@@ -9,8 +9,7 @@
 // the release makes one undo step per Part. Shift snaps (15 degrees, the grid, 10%), Alt+drag moves the pivot
 // or turns the axes only, Alt+click on the model puts the pivot there. A scale ball's modifiers (wacom on Discord):
 // Alt+drag scales from the opposite side, Ctrl+drag clips flat along the axis, Ctrl+Shift+drag inflates; Ctrl+drag copies
-// with move handles only. A Mirror twin (Part::twin) takes every drag mirrored while Symmetry is on along its axis, in
-// the same undo step. Resting on a handle shows those keys. The Transform gizmo panel adds numeric entry.
+// with move handles only. Resting on a handle shows those keys. The Transform gizmo panel adds numeric entry.
 #include "app/App.h"
 #include "app/Ui.h"
 #include "core/FigurePose.h"
@@ -896,27 +895,15 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
             gizmo_.handle = H::None;
             return true;
         }
-        gizmo_.twin.clear();
-        gizmo_.wholeTwin.clear();
+        // (A Mirror Copy shares its Part's mesh and follows on its own: syncMirrors.)
         const std::vector<int> targets = bySelection ? std::vector<int>{doc_.activePart} : gizmoTargets();
-        // Mirror twins (Part::twin) of what moves take the drag mirrored while Symmetry is on along their plane's axis (never
-        // with a selection, nor when the twin moves anyway). A Mirror Copy shares its Part's mesh and follows on its own.
-        std::vector<std::pair<int, int8_t>> list;
-        for (int i : targets) list.emplace_back(i, int8_t(-1));
-        if (!bySelection)
-            for (int i : targets)
-                if (const int k = doc_.twinPartner(i); k >= 0 && std::find(targets.begin(), targets.end(), k) == targets.end() &&
-                                                       doc_.parts[size_t(k)].visible) {
-                    const int ax = doc_.parts[size_t(i)].twinAxis;
-                    if (ax == 0 ? symmetry_.x : ax == 1 ? symmetry_.y : symmetry_.z) list.emplace_back(k, int8_t(ax));
-                }
         const bool measure = gizmo_.scaleKind == SK::OneSide || gizmo_.scaleKind == SK::Clip || gizmo_.scaleKind == SK::ClipFar;
         auto reach = [&](const Mesh& m, const std::vector<float>& w, const glm::mat4& place) { // OneSide / Clip: the extent
             if (!measure || m.vertexCount() == 0) return;
             const glm::vec2 e = extentAlong(m, w, place, f[axis]);
             gizmo_.extent = glm::vec2(std::min(gizmo_.extent.x, e.x), std::max(gizmo_.extent.y, e.y));
         };
-        for (const auto& [i, twin] : list) {
+        for (int i : targets) {
             Mesh& m = doc_.partMesh(i);
             const Part& s = doc_.parts[size_t(i)];
             if (edits && doc_.linkCount(i) > 1) continue; // (a mesh linked copies share: clipping it would clip every copy)
@@ -924,8 +911,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
                 if (m.vertexCount() == 0) continue;
                 gizmo_.wholeParts.push_back(i);
                 gizmo_.wholeStart.push_back(s.transform);
-                gizmo_.wholeTwin.push_back(twin);
-                if (twin < 0) reach(m, {}, s.transform);
+                reach(m, {}, s.transform);
                 continue;
             }
             if (std::find(meshes.begin(), meshes.end(), s.data.get()) != meshes.end()) continue;
@@ -939,8 +925,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
                 sym.pivot = symmetryPivot(m);
                 sym.frame = m.frame.axes;
             }
-            const glm::vec3 seen = twin >= 0 ? mirroredTransform(MeshTransform{gizmo_.pivot}, twin).pivot : gizmo_.pivot;
-            const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(seen, 1.0f)) : seen;
+            const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(gizmo_.pivot, 1.0f)) : gizmo_.pivot;
             // Polygon mode: the selection's mirror image moves with it, the transform mirrored (the planes of X / Y / Z / Local).
             std::vector<float> weights = bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff);
             if (bySelection && (sym.x || sym.y || sym.z)) {
@@ -948,17 +933,14 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
                 weights = mirrorPolyWeights(m, std::move(weights), PolyMirrorIndex(m, sym), &lost);
                 if (lost) gizmo_.mirrorNote = polyMirrorLostText(lost) + ": "; // (leads the status after the drag)
             }
-            if (twin < 0) reach(m, weights, s.transform);
+            reach(m, weights, s.transform);
             if (!session.begin(m, std::move(weights), bySelection && !(sym.x || sym.y || sym.z) ? Symmetry{false, false, false} : sym, pivot,
                                layer))
                 continue;
-            glm::vec3 dir = toward;
-            if (twin >= 0) dir[twin] = -dir[twin];
-            session.towards(s.moved() ? glm::mat3(glm::inverse(s.transform)) * dir : dir);
+            session.towards(s.moved() ? glm::mat3(glm::inverse(s.transform)) * toward : toward);
             if (i == doc_.activePart && figurePoseEditing(doc_) && !edits) session.keepOp(); // a Pose Mesh move (core/FigurePose.h)
             gizmo_.parts.push_back(i);
             gizmo_.sessions.push_back(std::move(session));
-            gizmo_.twin.push_back(twin);
         }
         if (measure && !(gizmo_.extent.x <= gizmo_.extent.y)) gizmo_.extent = glm::vec2(glm::dot(f[axis], c)); // (nothing measured)
         if (gizmo_.sessions.empty() && gizmo_.wholeParts.empty()) {
@@ -1120,16 +1102,11 @@ void App::gizmoDragTo(float x, float y) {
     for (size_t i = 0; i < gizmo_.sessions.size(); ++i) {
         if (gizmo_.gpu[i]) continue; // (drawn by gizmoDrawnTransform; the release moves the vertices)
         const Part& s = doc_.parts[size_t(gizmo_.parts[i])];
-        const MeshTransform ti = gizmoTransformFor(i, false);
+        const MeshTransform ti = gizmo_.current;
         gizmo_.sessions[i].apply(doc_.partMesh(gizmo_.parts[i]), s.moved() ? ti.inSpaceOf(s.transform) : ti);
     }
     for (size_t i = 0; i < gizmo_.wholeParts.size(); ++i) // (a linked copy scales evenly: it stays a similarity)
-        doc_.parts[size_t(gizmo_.wholeParts[i])].transform = gizmoTransformFor(i, true).evenScale().matrix() * gizmo_.wholeStart[i];
-}
-
-MeshTransform App::gizmoTransformFor(size_t k, bool whole) const {
-    const std::vector<int8_t>& twin = whole ? gizmo_.wholeTwin : gizmo_.twin;
-    return k < twin.size() && twin[k] >= 0 ? mirroredTransform(gizmo_.current, twin[k]) : gizmo_.current;
+        doc_.parts[size_t(gizmo_.wholeParts[i])].transform = gizmo_.current.evenScale().matrix() * gizmo_.wholeStart[i];
 }
 
 // Ctrl+drag a scale ball clips flat along its axis: a plane comes in from the far end on the ball's side (s = 1: none clipped,
@@ -1152,9 +1129,7 @@ std::string App::gizmoScaleEdit(float s) {
     gizmo_.current.pivot = gizmo_.startPivot;
     for (size_t i = 0; i < gizmo_.sessions.size(); ++i) {
         const Part& part = doc_.parts[size_t(gizmo_.parts[i])];
-        const int8_t twin = i < gizmo_.twin.size() ? gizmo_.twin[i] : int8_t(-1);
-        glm::vec3 a = clip ? f[axis] * sign : glm::vec3(0.0f);
-        if (twin >= 0) a[twin] = -a[twin]; // (the plane through the origin: the twin's clip plane is the mirror image)
+        const glm::vec3 a = clip ? f[axis] * sign : glm::vec3(0.0f);
         // In the Part's own space: its placement is a similarity (or a mirror copy's reflection), so a plane stays a plane
         // and a length scales by one factor.
         const glm::mat4 inv = glm::inverse(part.transform);
@@ -1190,7 +1165,7 @@ glm::mat4 App::gizmoDrawnTransform(int index) const {
     const glm::mat4& place = doc_.parts[size_t(index)].transform;
     if (drag_ != Drag::Gizmo || gizmo_.handle == H::None) return place;
     for (size_t k = 0; k < gizmo_.parts.size() && k < gizmo_.gpu.size(); ++k)
-        if (gizmo_.parts[k] == index && gizmo_.gpu[k]) return gizmoTransformFor(k, false).matrix() * place;
+        if (gizmo_.parts[k] == index && gizmo_.gpu[k]) return gizmo_.current.matrix() * place;
     return place;
 }
 
@@ -1198,7 +1173,7 @@ std::vector<std::pair<uint32_t, glm::mat4>> App::gizmoMatrixDrags() const {
     std::vector<std::pair<uint32_t, glm::mat4>> out;
     if (drag_ != Drag::Gizmo || gizmo_.handle == H::None || gizmo_.gpuModel == glm::mat4(1.0f)) return out;
     for (size_t k = 0; k < gizmo_.parts.size() && k < gizmo_.gpu.size(); ++k)
-        if (gizmo_.gpu[k]) out.emplace_back(doc_.parts[size_t(gizmo_.parts[k])].id, gizmoTransformFor(k, false).matrix());
+        if (gizmo_.gpu[k]) out.emplace_back(doc_.parts[size_t(gizmo_.parts[k])].id, gizmo_.current.matrix());
     return out;
 }
 
@@ -1245,17 +1220,12 @@ void App::gizmoRelease() {
                         : isRotate(h)         ? "Gizmo Rotate"
                         : isScale(h)          ? "Gizmo Scale"
                                               : "Gizmo Move";
-    // A Mirror twin's step goes with the Part's: one undo step for both (core/UndoBatch.h).
-    const bool twinned = std::any_of(gizmo_.twin.begin(), gizmo_.twin.end(), [](int8_t a) { return a >= 0; }) ||
-                         std::any_of(gizmo_.wholeTwin.begin(), gizmo_.wholeTwin.end(), [](int8_t a) { return a >= 0; });
-    std::optional<UndoBatchScope> batch;
-    if (twinned) batch.emplace(true);
     size_t moved = 0;
     for (size_t i = 0; i < gizmo_.sessions.size(); ++i) {
         const int st = gizmo_.parts[i];
         if (i < gizmo_.gpu.size() && gizmo_.gpu[i]) { // drawn by a matrix while dragging: now the vertices move, once
             const Part& s = doc_.parts[size_t(st)];
-            const MeshTransform ti = gizmoTransformFor(i, false);
+            const MeshTransform ti = gizmo_.current;
             gizmo_.sessions[i].apply(doc_.partMesh(st), s.moved() ? ti.inSpaceOf(s.transform) : ti);
         }
         const size_t n = gizmo_.sessions[i].movingVertices();
@@ -1271,15 +1241,12 @@ void App::gizmoRelease() {
         doc_.setPartTransform(gizmo_.wholeParts[i], now, label);
         moved += now != gizmo_.wholeStart[i] ? doc_.partMesh(gizmo_.wholeParts[i]).vertexCount() : 0;
     }
-    batch.reset();
     gizmo_.sessions.clear();
     gizmo_.parts.clear();
     gizmo_.gpu.clear();
     gizmo_.gpuModel = glm::mat4(1.0f);
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
-    gizmo_.twin.clear();
-    gizmo_.wholeTwin.clear();
     if (moved == 0) {
         gizmo_.pivot = gizmo_.startPivot; // (nothing moved: the gizmo goes back)
         if (copied && undoOnce(doc_)) status_ = "Nothing moved: no copy made"; // (a click, not a drag)
@@ -1321,7 +1288,6 @@ void App::gizmoRelease() {
     else if (gizmo_.folder && doc_.activePartInfo().folder) args["folder"] = true;
     if (bySelection) args["selection"] = true; // Polygon mode moved the selection
     status_ = gizmo_.mirrorNote + std::string(label) + " " + readout + ": " + vertexCountText(moved);
-    if (twinned) status_ += " (its Mirror twin too)";
     consoleEcho("transform", args, {true, status_});
     updateTitle();
 }
@@ -1344,8 +1310,6 @@ bool App::gizmoCancel() {
     gizmo_.gpuModel = glm::mat4(1.0f);
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
-    gizmo_.twin.clear();
-    gizmo_.wholeTwin.clear();
     gizmo_.scaleKind = GizmoState::ScaleKind::Plain;
     gizmo_.current = MeshTransform();
     gizmo_.handle = H::None;
@@ -1474,11 +1438,6 @@ void App::drawGizmo() {
                      tr("Ctrl+Alt: flatten from the far end"), tr("Ctrl+Shift: inflate (push out along the surface)")};
         std::string tip;
         for (const char* l : lines) tip += (tip.empty() ? "" : "\n") + std::string(l);
-        if (const int k = doc_.twinPartner(doc_.activePart); k >= 0) {
-            const int ax = doc_.activePartInfo().twinAxis;
-            if (ax == 0 ? symmetry_.x : ax == 1 ? symmetry_.y : symmetry_.z)
-                tip += std::string("\n") + tr("Mirror twin follows:") + " " + doc_.parts[size_t(k)].name;
-        }
         ui::TooltipReplace(tip);
     }
     // All: a ring seen edge-on is faint and no handle (app/GizmoAll.h); resting on its end says what to do instead.

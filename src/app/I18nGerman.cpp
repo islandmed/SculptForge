@@ -9556,7 +9556,7 @@ constexpr Entry kGerman[] = {
     {"Sharp corner", "Scharfe Ecke"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Macht die ausgewählten Punkte zu Ecken: Die Kurve verläuft glatt bis zu einem scharfen Punkt, knickt dort ab, und die Röhre wird dort auf Gehrung verbunden, ohne Einschnürung. Erneut klicken für Glatt. Eckige Punkte sind scharf, runde sind glatt. Auch im Rechtsklickmenü eines Punkts."},
-    // --- Gizmo scale modifiers and Mirror twins (feat/gizmo-wacom-pass) ---
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
     {"Alt: move the gizmo only", "Alt: nur das Gizmo verschieben"},
     {"Alt: the far side stays put", "Alt: gegenüberliegende Seite bleibt fest"},
     {"Alt: turn the gizmo's axes only", "Alt: nur die Gizmo-Achsen drehen"},
@@ -9571,14 +9571,8 @@ constexpr Entry kGerman[] = {
     {"Shift: 10% steps", "Shift: 10%-Schritte"},
     {"Shift: 15° steps", "Shift: 15°-Schritte"},
     {"Shift: grid steps", "Shift: Rasterschritte"},
-    {"%s (Mirror Copy)", "%s (Spiegelkopie)"},
     {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "Jedes Ziehen an einem Verschiebe-Griff kopiert zuerst den unmaskierten Bereich im Teil (eine neue Flächengruppe; das Original bleibt maskiert an seinem Platz) und verschiebt die Kopie. Ctrl+Ziehen an einem Verschiebe-Griff macht dasselbe einmalig, ohne diesen Schalter."},
     {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "Gizmo, Skalieren: Eine Kugel ziehen, um entlang einer Achse zu dehnen, oder die Mitte, um gleichmäßig zu skalieren (rechts oder oben: größer). Shift rastet in 10%-Schritten ein; Alt+Ziehen an einer Kugel hält die Gegenseite fest, Ctrl+Ziehen flacht ab, Ctrl+Shift+Ziehen bläht auf. Erneut E: zurück zu Zeichnen."},
-    {"Mirror twin", "Spiegelzwilling"},
-    {"Mirror twin follows:", "Spiegelzwilling folgt:"},
-    {"Stop moving these two together (both Parts stay where they are)", "Diese beiden nicht mehr gemeinsam bewegen (beide Teile bleiben, wo sie sind)"},
-    {"The Part across the symmetry plane (a left and a right ear). While Symmetry is on along that axis, a Gizmo move, turn or scale of either takes the other along, mirrored, as one undo step.", "Das Teil auf der anderen Seite der Symmetrieebene (ein linkes und ein rechtes Ohr). Solange Symmetrie auf dieser Achse aktiv ist, bewegt, dreht oder skaliert das Gizmo beim Bearbeiten des einen das andere gespiegelt mit, als ein Rückgängig-Schritt."},
-    {"Unlink", "Trennen"},
 };
 
 } // namespace

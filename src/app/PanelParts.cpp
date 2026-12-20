@@ -950,46 +950,6 @@ void App::drawPartsContents() {
                                        "Make Unique lets go but keeps the mirrored place."));
         ui::PinControl("Apply mirror");
     }
-    // Mirror twin (Part::twin; wacom on Discord): the Part across the symmetry plane, its own mesh, that the Gizmo takes along
-    // mirrored while Symmetry is on along that axis. Picked here by name, never guessed; Unlink is the way back. A Mirror Copy
-    // pair counts as twins already (it shares its mesh), so it is named, not picked.
-    {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(tr("Mirror twin"));
-        const char* twinHelp = tr("The Part across the symmetry plane (a left and a right ear). While Symmetry is on along that axis, a "
-                                  "Gizmo move, turn or scale of either takes the other along, mirrored, as one undo step.");
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", twinHelp);
-        ImGui::SameLine();
-        const int copyPartner = doc_.mirrorPartner(doc_.activePart);
-        const int twin = doc_.twinPartner(doc_.activePart);
-        if (copyPartner >= 0) {
-            ImGui::TextDisabled(tr("%s (Mirror Copy)"), doc_.parts[size_t(copyPartner)].name.c_str());
-        } else {
-            const int symAxis = symmetry_.x ? 0 : symmetry_.y ? 1 : symmetry_.z ? 2 : 0;
-            const int axis = twin >= 0 ? doc_.activePartInfo().twinAxis : symAxis;
-            const std::string preview = twin >= 0 ? doc_.parts[size_t(twin)].name + " (" + char('X' + axis) + ")" : std::string(tr("None"));
-            const float unlinkW = twin >= 0 ? ImGui::CalcTextSize(tr("Unlink")).x + 2.0f * style.FramePadding.x + style.ItemSpacing.x : 0.0f;
-            ImGui::SetNextItemWidth(std::max(ImGui::GetFrameHeight() * 3.0f, ImGui::GetContentRegionAvail().x - unlinkW));
-            if (ImGui::BeginCombo("##mirror_twin", preview.c_str())) {
-                for (int k = 0; k < count; ++k) {
-                    if (k == doc_.activePart) continue;
-                    ImGui::PushID(k);
-                    if (ImGui::Selectable(doc_.parts[size_t(k)].name.c_str(), k == twin))
-                        runCommand("part_twin", {{"with", doc_.parts[size_t(k)].name}, {"axis", std::string(1, char('x' + axis))}});
-                    ImGui::PopID();
-                }
-                ImGui::EndCombo();
-            }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", twinHelp);
-            ui::PinControl("Mirror twin");
-            if (twin >= 0) {
-                ImGui::SameLine();
-                if (ImGui::Button(tr("Unlink"))) runCommand("part_twin", {{"clear", true}});
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-                    ImGui::SetTooltip("%s", tr("Stop moving these two together (both Parts stay where they are)"));
-            }
-        }
-    }
     drawPrimitiveSection();
 
     const float arrowW = ImGui::GetFrameHeight();

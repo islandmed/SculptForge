@@ -159,15 +159,10 @@ plane only slide along it, so the middle never tears. With the pivot on the plan
 the side you drag toward, or the side of the ring you grab, leads and the other half mirrors it. This needs a
 mask; a Part moved as a whole just moves.
 
-### Mirror twins: two Parts that move together
+### A left and a right Part that move together
 
-A left and a right ear made as two Parts don't share a mesh, so moving one leaves the other. Link them as **Mirror
-twins**: pick the active Part's twin under **Mirror twin** in the Parts panel (it starts at None; nothing is ever
-linked for you). While **Symmetry** is on along that axis (the axis shows beside the name: X for the first symmetry axis
-that was on when you linked them), any Gizmo move, turn or scale of either Part takes the other along as its mirror image,
-and the drag is **one undo step** for both. Turn Symmetry off to move one alone; **Unlink** ends the pair. A
-[Mirror Copy](parts.md) pair is shown as twins too: it shares its mesh and always follows. The link is saved with the
-project. Script: `part_twin with="Ear R" axis=x` (`clear=true` unlinks).
+Make the second one a [Mirror Copy](linked-duplicates.md#mirror-copy) of the first (a left and a right ear): it shares
+the mesh and stands as its mirror image, so every Gizmo move, turn or scale of the first is mirrored on it as you drag.
 
 ## The pivot
 

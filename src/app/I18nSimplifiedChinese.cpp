@@ -8236,7 +8236,7 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Sharp corner", "尖角"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "将所选点变为尖角：曲线平滑地通向尖点，然后急转，管子在此处斜接，不会收缩。再次点击恢复平滑。方形点为尖角，圆形点为平滑。也可在点上的右键菜单中使用。"},
-    // --- Gizmo scale modifiers and Mirror twins (feat/gizmo-wacom-pass) ---
+    // --- Gizmo scale modifiers (feat/gizmo-wacom-pass) ---
     {"Alt: move the gizmo only", "Alt: 仅移动操控器"},
     {"Alt: the far side stays put", "Alt: 远端保持不动"},
     {"Alt: turn the gizmo's axes only", "Alt: 仅旋转操控器的轴向"},
@@ -8251,14 +8251,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Shift: 10% steps", "Shift: 10% 步进"},
     {"Shift: 15° steps", "Shift: 15° 步进"},
     {"Shift: grid steps", "Shift: 网格步进"},
-    {"%s (Mirror Copy)", "%s (镜像副本)"},
     {"Each drag of a move handle copies the unmasked part inside the Part first (a new face group; the original stays where it was, masked) and moves the copy. Ctrl+drag a move handle does the same once, without this switch.", "每次拖动移动手柄时，会先复制部件内未遮罩的部分（新建面组；原部分保留在原位并加上遮罩），再移动副本。Ctrl+拖动移动手柄可执行一次相同操作，无需打开此开关。"},
     {"Gizmo, Scale: drag a ball to stretch along an axis or the centre to scale evenly (right or up: bigger). Shift snaps to 10% steps; Alt+drag a ball keeps the opposite side, Ctrl+drag clips flat, Ctrl+Shift+drag inflates. E again: back to Draw.", "操控器，缩放：拖动球体沿轴向拉伸，或拖动中心均匀缩放（向右或向上放大）。Shift 按 10% 步进吸附；Alt+拖动球体可固定对侧，Ctrl+拖动可压平裁剪，Ctrl+Shift+拖动可沿表面膨胀。再按 E：返回绘制。"},
-    {"Mirror twin", "镜像配对"},
-    {"Mirror twin follows:", "镜像配对跟随："},
-    {"Stop moving these two together (both Parts stay where they are)", "停止同步移动这两个部件（两个部件都留在原位）"},
-    {"The Part across the symmetry plane (a left and a right ear). While Symmetry is on along that axis, a Gizmo move, turn or scale of either takes the other along, mirrored, as one undo step.", "位于对称平面另一侧的部件（例如左耳和右耳）。当该轴向开启对称时，使用操控器移动、旋转或缩放其中任意一个，另一个都会同步镜像跟随，并作为一次撤销步骤。"},
-    {"Unlink", "取消链接"},
 };
 
 } // namespace
