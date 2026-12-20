@@ -65,4 +65,14 @@ ViewFigureLook makeViewFigureLook(const Mesh& m);
 void renderViewFigure(const Mesh& m, const ViewFigureLook& look, const glm::mat3& rot, int size, std::vector<uint8_t>& rgba,
                       int supersample = 3);
 
+// The preferences' one-time move to "the View Figure is on for everyone" (0.16.18). Older profiles always wrote showViewFigure, and
+// wrote false while it was off by default, so a saved false cannot tell "never touched" from "hidden by hand". A profile without
+// the marker key (kViewFigureMarkerKey, written from now on) is read as never touched: on. With the marker the saved choice stands,
+// so Hide View Figure (or the checkbox turned off) stays off.
+constexpr const char* kViewFigureMarkerKey = "viewFigureDefaultOn";
+inline bool viewFigureShownAfterLoad(bool hasMarker, bool hasSavedChoice, bool savedChoice, bool fallback) {
+    if (!hasMarker) return true;
+    return hasSavedChoice ? savedChoice : fallback;
+}
+
 } // namespace sf

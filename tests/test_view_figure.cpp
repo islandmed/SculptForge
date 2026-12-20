@@ -246,3 +246,14 @@ TEST(view_figure_outline_is_the_same_at_every_width) {
         for (int x = rowFirst; x <= rowLast; ++x) CHECK(a[(size_t(y) * size + x) * 4 + 3] > 0); // no gap across the middle row
     }
 }
+
+TEST(view_figure_is_turned_on_once_for_older_profiles) {
+    // Older profiles always wrote showViewFigure, false while it was off by default: no marker = never touched = on.
+    CHECK(viewFigureShownAfterLoad(false, true, false, true));   // old profile, saved false
+    CHECK(viewFigureShownAfterLoad(false, true, true, true));    // old profile, saved true
+    CHECK(viewFigureShownAfterLoad(false, false, false, true));  // old profile without the key
+    // After the move (marker written): a hand-hidden figure stays off, a shown one stays on.
+    CHECK(!viewFigureShownAfterLoad(true, true, false, true));
+    CHECK(viewFigureShownAfterLoad(true, true, true, true));
+    CHECK(viewFigureShownAfterLoad(true, false, false, true));   // marker, key missing: the default
+}

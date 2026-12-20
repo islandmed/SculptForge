@@ -1,0 +1,23 @@
+# The View Figure is on for everyone (0.16.18). A profile saved before that wrote showViewFigure=false (it was off by default):
+# it is read as never touched, so the figure shows. Hidden after the move, it stays hidden.
+run ui_look look=classic layout=classic
+key f
+expect_value view_figure == 1                  # a new profile
+
+restart data/prefs/ui_view_figure_old_off.json # an older version's profile: saved false, no marker
+expect_value view_figure == 1
+shot migrated_on
+
+view_figure_click 0 0 right                    # hide it by hand from its menu
+click "Hide View Figure"
+expect_value view_figure == 0
+restart                                        # saved, read again: the hide is kept
+expect_value view_figure == 0
+
+restart data/prefs/ui_view_figure_hidden.json  # a profile that already has the marker and false
+expect_value view_figure == 0
+click "Draw##palette.draw"                    # the way back: Draw > Camera > View Figure
+expect_value view_figure == 0
+run ui_look view_figure=1
+expect_value view_figure == 1
+shot hidden_then_shown

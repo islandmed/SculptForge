@@ -160,8 +160,8 @@ struct UiPrefs {
                               // reaches the surface instead of turning the view (off: it turns the view, classic)
     bool showAxes = true;              // Draw > Camera > Axes: the X / Y / Z gizmo in the canvas corner (#31)
     int axisGizmoSize = 1;             // Draw > Camera > Gizmo size: 0 Small, 1 Medium, 2 Large (axisGizmoScale)
-    // Draw > Camera > View Figure: a small shaded head that turns with the view. On for a new profile (kViewFigureShownByDefault);
-    // a saved choice (the key is always written) is kept.
+    // Draw > Camera > View Figure: a small shaded head that turns with the view. On for a new profile (kViewFigureShownByDefault) and,
+    // once, for every older profile (viewFigureShownAfterLoad, core/ViewFigure.h); after that a saved choice is kept.
     bool showViewFigure = kViewFigureShownByDefault;
     int viewFigureKind = 0;            // ... which figure: 0 the head, 1 the skull, 2 the user's model (ViewFigureKind, core/ViewFigure.h)
     bool screencastKeys = false;       // Draw > Camera > Screencast keys: pressed keys and buttons in a corner of the canvas (ScreencastKeys.h)

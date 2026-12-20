@@ -6,6 +6,7 @@
 // Controls sheet (generated from the action registry) and classic
 // shortcut assignment.
 #include <cstdlib>
+#include "core/ViewFigure.h"
 #include "app/IconsUsed.h"
 #include "app/UiScale.h"
 #include "app/NativeDialog.h"
@@ -190,6 +191,7 @@ Json toJson(const UiPrefs& p) {
     j.set("showAxes", p.showAxes);
     j.set("axisGizmoSize", std::string(p.axisGizmoSize == 0 ? "small" : p.axisGizmoSize == 2 ? "large" : "medium"));
     j.set("showViewFigure", p.showViewFigure);
+    j.set(kViewFigureMarkerKey, true); // (the one-time move to on for everyone is done: a later Hide stays hidden)
     if (p.viewFigureKind >= 1 && p.viewFigureKind <= 4) {
         static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
         j.set("viewFigure", std::string(kNames[p.viewFigureKind]));
@@ -384,7 +386,8 @@ void fromJson(const Json& j, UiPrefs& p) {
         const std::string size = j["axisGizmoSize"].asString();
         p.axisGizmoSize = size == "small" ? 0 : size == "large" ? 2 : 1;
     }
-    p.showViewFigure = j["showViewFigure"].asBool(p.showViewFigure);
+    p.showViewFigure = viewFigureShownAfterLoad(j[kViewFigureMarkerKey].isBool(), j["showViewFigure"].isBool(),
+                                                j["showViewFigure"].asBool(p.showViewFigure), p.showViewFigure);
     if (j["viewFigure"].isString()) {
         static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
         p.viewFigureKind = 0;
