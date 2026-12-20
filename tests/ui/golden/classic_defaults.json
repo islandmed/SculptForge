@@ -256,6 +256,7 @@
     "showAxes": true,
     "axisGizmoSize": "medium",
     "showViewFigure": true,
+    "viewFigureDefaultOn": true,
     "alphabeticalPalettes": false,
     "appendAtOrigin": false,
     "appendLowPoly": false,
