@@ -5,7 +5,7 @@ if(APPLE)
 endif()
 # "beta.1" while this is a beta of that version (title bar and About: "0.11.0 Beta 1"), "" for a stable release.
 # scripts/release.sh sets it; release.yml checks the tag against both (v0.11.0-beta.1).
-set(SCULPTFORGE_PRERELEASE "beta.1")
+set(SCULPTFORGE_PRERELEASE "")
 include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -148,6 +148,7 @@ add_library(sculptforge_core STATIC
   src/core/HardwareTier.cpp
   src/core/MemoryGuard.cpp
   src/core/Sculpt.cpp
+  src/core/StrokeSynth.cpp
   src/core/ModifierBrush.cpp
   src/core/SculptBatch.cpp
   src/core/Dyntopo.cpp
@@ -193,6 +194,7 @@ add_library(sculptforge_core STATIC
   src/core/TransformCommands.cpp
   src/core/Decimate.cpp
   src/core/ViewFigure.cpp
+  src/core/ViewFigureData.cpp
   src/core/Script.cpp
   src/core/Macro.cpp
   src/core/Pack.cpp
@@ -391,6 +393,11 @@ embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedStarterMeshes.cpp sf::assets
   starterCapsule ${CMAKE_CURRENT_SOURCE_DIR}/assets/starter/capsule.sfproj.z
   starterRing ${CMAKE_CURRENT_SOURCE_DIR}/assets/starter/ring.sfproj.z)
 target_sources(sculptforge_core PRIVATE src/core/StarterMeshes.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedStarterMeshes.cpp)
+# Parametric Head (core/GnmHead.h): a reduced copy of Google's GNM Head v4 model (Apache-2.0), baked by
+# tools/gnm/bake_gnm_head.py (docs/parametric-head.md).
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp sf::assets
+  gnmHeadData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/gnm-head.bin.z)
+target_sources(sculptforge_core PRIVATE src/core/GnmHead.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp)
 # The PBR viewport's bundled environments (core/EnvironmentMath.h): CC0 HDRIs from Poly Haven, 512 x 256
 # (THIRD_PARTY_NOTICES.md).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHdri.cpp sf::assets
@@ -720,6 +727,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Demo.cpp
     src/app/UiTest.cpp
     src/app/UiTestModes.cpp
+    src/app/UiTestSynth.cpp
     src/app/UiTestRender.cpp
     src/app/NativeDialog.cpp
     src/app/UiServe.cpp
@@ -797,6 +805,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelGenerate3D.cpp
     src/app/PanelForgeSpheres.cpp
     src/app/PanelMannequins.cpp
+    src/app/PanelParamHead.cpp
     src/app/PanelTube.cpp
     src/app/InsertPreview.cpp
     src/app/PanelSkeleton.cpp
@@ -1735,8 +1744,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     # T0's test jobs: the split by measured duration and the merged verdict (t0.yml, tools/ci/t0.sh).
     add_test(NAME ci_shard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/shard.py --self-test)
     add_test(NAME ci_verdict COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/verdict.py --self-test)
+    add_test(NAME ci_full_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/full_reuse.py --self-test)
     # The stage's CI leaves out its Linux x86_64 test shards only on the tree of a green full T0 (ci.yml step t0).
     add_test(NAME ci_t0_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_reuse.py --self-test)
+    # T0's notes tier: a diff of only changes/, docs/ and website/ runs the Python-only checks and no build (tools/ci/t0_notes.py).
+    add_test(NAME ci_t0_notes COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_notes.py --self-test)
     add_test(NAME test_impact COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/impacted.py --self-test)
     add_test(NAME test_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/run.py --self-test)
     # Areas (tests/areas.map, docs/testing-flow.md): the picker's self-test, and every test in exactly one area.
@@ -1855,6 +1867,7 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                        --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/texture_16k_frames_${size})
       set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "ui;bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
     endforeach()
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/parts_eye_multi(_2x|_scaled)?\\.sfui$") # (dragged by pixels: only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids_languages\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/held_flyout_(tiles|narrow)\\.sfui$") # (only at 1440 and 2880 / 640 wide, below)
@@ -1862,6 +1875,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_figure(_ipad11)?\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/poly_orbit\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
@@ -1901,6 +1915,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/part_reorder\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/history_label_size_mm\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ipad_save_chip\\.sfui$") # (only at an iPad's sizes, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/view_figure_ipad\\.sfui$") # (only at an iPad's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/view_figure_(choices|large)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(ipad_top_bar|android_top_bar_(phone|phone_landscape|tablet))\\.sfui$") # (each at an iPad's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
@@ -1944,8 +1960,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(shell_fold_motion shell_fold_motion --size 1440x900)
     sculptforge_ui_test(touch_edge_swipe touch_edge_swipe --size 1080x2400)
     sculptforge_ui_test(sculpt_hint_phone sculpt_hint_phone --size 1080x2400)
+    sculptforge_ui_test(view_figure_choices_1440 view_figure_choices --size 1440x900)
+    sculptforge_ui_test(view_figure_choices_2880 view_figure_choices --size 2880x1800)
+    sculptforge_ui_test(view_figure_large_1440 view_figure_large --size 1440x900)
+    sculptforge_ui_test(view_figure_large_2880 view_figure_large --size 2880x1800)
+    sculptforge_ui_test(view_figure_ipad_11 view_figure_ipad --size 1668x2388)
     sculptforge_ui_test(still_render_1440 still_render --size 1440x900)
     sculptforge_ui_test(still_render_2880 still_render --size 2880x1800)
+    sculptforge_ui_test(drag_resize_snaps_2880 drag_resize_snaps --size 2880x1800)
+    sculptforge_ui_test(drag_resize_left_handed_2880 drag_resize_left_handed --size 2880x1800)
     sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)
     sculptforge_ui_test(eyedropper_button_1440 eyedropper_button --size 1440x900)
     sculptforge_ui_test(eyedropper_button_2880 eyedropper_button --size 2880x1800)
@@ -1968,6 +1991,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(shelf_chips_slim_states_2880 shelf_chips_slim_states --size 2880x1800)
     sculptforge_ui_test(preview_2027_wide_1440 preview_2027_wide --size 1440x900)
     sculptforge_ui_test(preview_2027_wide_2880 preview_2027_wide --size 2880x1800)
+    sculptforge_ui_test(preview_2027_figure_1280 preview_2027_figure --size 1280x720)
+    sculptforge_ui_test(preview_2027_figure_1440 preview_2027_figure --size 1440x900)
+    sculptforge_ui_test(preview_2027_figure_2880 preview_2027_figure --size 2880x1800)
+    sculptforge_ui_test(preview_2027_figure_ipad11 preview_2027_figure_ipad11 --size 2388x1668)
     sculptforge_ui_test(preview_2027_first_start_1440 preview_2027_first_start --size 1440x900)
     sculptforge_ui_test(preview_2027_first_start_2880 preview_2027_first_start --size 2880x1800)
     sculptforge_ui_test(preview_2027_first_start_ipad preview_2027_first_start_ipad --size 1366x1024)
@@ -2094,6 +2121,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(part_reorder_2880 part_reorder --size 2880x1800)
     sculptforge_ui_test(parts_numbered_duplicates_1440 parts_numbered_duplicates --size 1440x900) # Head.01, Head.02 in the Parts list
     sculptforge_ui_test(parts_numbered_duplicates_2880 parts_numbered_duplicates --size 2880x1800)
+    sculptforge_ui_test(parts_eye_multi_1440 parts_eye_multi --size 1440x900) # drag down the eyes, Alt+click solo
+    sculptforge_ui_test(parts_eye_multi_2880 parts_eye_multi_2x --size 2880x1800)
+    sculptforge_ui_test(parts_eye_multi_scaled_1440 parts_eye_multi_scaled --size 1440x900) # the same drag at Menu size 85%
     sculptforge_ui_test(stop_at_mesh_depth_1440 stop_at_mesh_depth --size 1440x900) # Crease Line ten laps over one line: no sawtooth; Stop at mesh depth
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
     sculptforge_ui_test(surface_distance_1440 surface_distance --size 1440x900) # Brush > Surface distance: the row in both setups, on and off, a Move and an Elastic Grab stroke with it on
@@ -2112,6 +2142,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(gizmo_all_ortho_axes_2880 gizmo_all_ortho_axes --size 2880x1800)
     sculptforge_ui_test(gizmo_all_arrows_outside_1440 gizmo_all_arrows_outside --size 1440x900) # All: the option Arrows outside, grabbing follows the drawing
     sculptforge_ui_test(gizmo_all_arrows_outside_2880 gizmo_all_arrows_outside --size 2880x1800)
+    sculptforge_ui_test(gizmo_pivot_follows_1440 gizmo_pivot_follows --size 1440x900) # a Move drag carries the pivot with the Part, mid-drag and after
+    sculptforge_ui_test(gizmo_pivot_follows_2880 gizmo_pivot_follows --size 2880x1800)
+    sculptforge_ui_test(gizmo_copy_drag_modes_1440 gizmo_copy_drag_modes --size 1440x900) # Ctrl+drag a handle copies in every stroke mode, and a Tube Part
+    sculptforge_ui_test(gizmo_copy_drag_modes_2880 gizmo_copy_drag_modes --size 2880x1800)
     sculptforge_ui_test(gizmo_appearance_1440 gizmo_appearance --size 1440x900) # All: the outer scale ring, and the gizmo's look (size, lines, opacity, fade)
     sculptforge_ui_test(gizmo_appearance_2880 gizmo_appearance --size 2880x1800)
     sculptforge_ui_test(gizmo_all_ortho_boolean_1440 gizmo_all_ortho_boolean --size 1440x900) # the same in a scene with Boolean previews
@@ -2473,6 +2507,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Cutter presets: Add cutter... on the Boolean row, a drag on the model places a Subtract Part (tests/ui/cutter_presets.sfui).
     sculptforge_ui_test(cutter_presets_1440 cutter_presets --size 1440x900)
     sculptforge_ui_test(cutter_presets_2880 cutter_presets --size 2880x1800)
+    # The active Part's mask drawn on the Boolean preview's result (tests/ui/boolean_preview_mask.sfui), at the review sizes.
+    sculptforge_ui_test(boolean_preview_mask_1440 boolean_preview_mask --size 1440x900)
+    sculptforge_ui_test(boolean_preview_mask_2880 boolean_preview_mask --size 2880x1800)
     # The held base stroke with the cuts still shown (tests/ui/part_boolean_slow_base_stroke.sfui), at the review sizes.
     sculptforge_ui_test(part_boolean_slow_base_stroke_1440 part_boolean_slow_base_stroke --size 1440x900)
     sculptforge_ui_test(part_boolean_slow_base_stroke_2880 part_boolean_slow_base_stroke --size 2880x1800)
@@ -2494,6 +2531,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The alpha pool and Scale / Position jitter (tests/ui/alpha_pool.sfui), at 1440 px of UI and at 200 % (2880 px).
     sculptforge_ui_test(alpha_pool_1440 alpha_pool --size 1440x900)
     sculptforge_ui_test(alpha_pool_2880 alpha_pool --size 2880x1800)
+    # Smooth group borders in Tool > Face Groups and Tool > Reshape (tests/ui/group_borders_smooth.sfui), at 1440 and 2880 px.
+    sculptforge_ui_test(group_borders_smooth_1440 group_borders_smooth --size 1440x900)
+    sculptforge_ui_test(group_borders_smooth_2880 group_borders_smooth --size 2880x1800)
     # The command line in the F3 search (tests/ui/command_bar.sfui).
     sculptforge_ui_test(command_bar_1440 command_bar --size 1440x900)
     sculptforge_ui_test(command_bar_2880 command_bar --size 2880x1800)
@@ -2635,7 +2675,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(facegroup_visible_fresh_id_1440 facegroup_visible_fresh_id --size 1440x900) # Ctrl+W on a partly hidden, ungrouped mesh
     sculptforge_ui_test(facegroup_visible_fresh_id_2880 facegroup_visible_fresh_id --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_1440 facegroup_grow_shrink --size 1440x900) # Grow / Shrink by groups
+    sculptforge_ui_test(visibility_grow_shrink_ring_1440 visibility_grow_shrink_ring --size 1440x900) # Grow / Shrink visible (one ring of faces)
+    sculptforge_ui_test(visibility_grow_shrink_ring_2880 visibility_grow_shrink_ring --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_2880 facegroup_grow_shrink --size 2880x1800)
+    sculptforge_ui_test(facegroup_by_normals_smooth_1440 facegroup_by_normals_smooth --size 1440x900) # By normals: smooth stays one group
+    sculptforge_ui_test(facegroup_by_normals_smooth_2880 facegroup_by_normals_smooth --size 2880x1800)
     sculptforge_ui_test(facegroup_reroll_colour_1440 facegroup_reroll_colour --size 1440x900) # Ctrl+W again re-rolls the group's colour
     sculptforge_ui_test(facegroup_reroll_colour_2880 facegroup_reroll_colour --size 2880x1800)
     sculptforge_ui_test(gizmo_copy_drag_1440 gizmo_copy_drag --size 1440x900) # Ctrl+drag a Gizmo handle copies the unmasked part inside the Part
@@ -3012,6 +3056,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Seeded user-action fuzz, many seeds (tests/ui/monkey.sfui runs a few in T0): nightly only (T3).
     sculptforge_ui_test(monkey_many nightly/monkey_many)
     set_tests_properties(ui_monkey_many PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+    # The human-like stroke sweep (tests/ui/stroke_synth_sweep.sfui; T0 runs 3 seeds per brush) for 200 seeds (~2-4 min).
+    sculptforge_ui_test(stroke_synth_sweep_night stroke_synth_sweep)
+    set_tests_properties(ui_stroke_synth_sweep_night PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+    set_property(TEST ui_stroke_synth_sweep_night APPEND PROPERTY ENVIRONMENT SF_SWEEP_SEEDS=200 SF_UI_TIMEOUT=1790)
     # The Deform panel for the look review (tests/ui/sizes/: scripts only run at their own sizes).
     sculptforge_ui_test(deform_panel_1440 sizes/deform_panel --size 1440x900)
     sculptforge_ui_test(deform_panel_1024 sizes/deform_panel_1024 --size 1024x768)
@@ -3060,6 +3108,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(touch_finger_nav_1440_200 sizes/touch_finger_nav --size 2880x1800)
     sculptforge_ui_test(my_panel_paths_1440 sizes/my_panel_paths --size 1440x900)
     sculptforge_ui_test(my_panel_paths_1440_200 sizes/my_panel_paths --size 2880x1800)
+    sculptforge_ui_test(my_panel_layout_1440 sizes/my_panel_layout --size 1440x900)
+    sculptforge_ui_test(my_panel_layout_1440_200 sizes/my_panel_layout --size 2880x1800)
     # A crash leaves a note in the log file (#16). Needs no window.
     add_test(NAME crash_log COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/crash-log-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/crash_log.cmake)

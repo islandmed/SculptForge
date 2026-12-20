@@ -52,13 +52,13 @@
   <meta property="og:url" content="https://sculptforge.app/it/">
   <link rel="canonical" href="https://sculptforge.app/it/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.15", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.17", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
-  <link rel="stylesheet" href="../home.css?v=8">
+  <link rel="stylesheet" href="../home.css?v=9">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../media/home-lion-gold-640.avif 640w, ../media/home-lion-gold-960.avif 960w, ../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../motion.js?v=16" defer></script>
   <script src="../testimonials.js?v=3" defer></script>
@@ -92,9 +92,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.15" aria-label="Ultima versione">
+    <aside class="news-bar" data-version="0.16.17" aria-label="Ultima versione">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01615"><span class="news-pill">Novità</span><span class="news-bar-text">Vista silhouette, un pulsante di cambio morph e orbita fluida su modelli grandi</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01617"><span class="news-pill">Novità</span><span class="news-bar-text">Una testa parametrica da cui partire, posa di tutte le Parti con i movimenti del pennello, un'anteprima Boolean mentre trascini, più opzioni di rendering per Blender e la ricerca nella Guida</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="Chiudi questo annuncio">&times;</button>
       </div>
     </aside>
@@ -133,6 +133,22 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="Scarica per la tua piattaforma"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>Installer</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon e Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage, .deb, .rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play, per i membri</span></a></div>
       </div>
     </div>
+    <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
+      <div class="wrap ha-head-grid">
+        <div class="ha-head-copy">
+          <h2 id="ph-t">Novità in 0.16.17: parti da una testa parametrica</h2>
+          <p>Modella una testa con i cursori, premi Random Face o scegli un'espressione. Quando ti sembra giusta, premi Sculpt It e continua con i tuoi pennelli.</p>
+          <p>Basato sul modello di testa open source GNM di Google (Apache-2.0). Funziona completamente sul tuo computer.</p>
+          <p><a class="btn primary" href="../guide/parametric-head.html">Come funziona</a></p>
+        </div>
+        <figure class="ha-head-pic">
+          <picture>
+            <source type="image/webp" srcset="../media/home-parametric-head-640.webp 640w, ../media/home-parametric-head-960.webp 960w, ../media/home-parametric-head-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
+            <img src="../media/home-parametric-head-960.webp" width="960" height="540" loading="eager" decoding="async" alt="SculptForge con una nuova Testa Parametrica aperta: una testa umana liscia e neutra con le spalle nella viewport, vista frontale.">
+          </picture>
+        </figure>
+      </div>
+    </section>
     <div class="wrap">
       <p class="ha-award"><a href="https://sourceforge.net/projects/sculptforge/" rel="noopener"><img src="../img/sourceforge-rising-star.svg" width="72" height="72" alt="Badge SourceForge Rising Star"></a><span>SourceForge ha nominato SculptForge progetto Rising Star. <a href="https://sourceforge.net/projects/sculptforge/" rel="noopener">Guardalo su SourceForge</a></span></p>
     </div>
@@ -168,12 +184,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">Tutto ciò che è cambiato</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">changelog</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01615"><div class="wn-card-body"><h3>Vista silhouette <small>novità in 0.16.15</small></h3><ul><li>Vista silhouette e angolazioni della camera salvate</li><li>Pulsante di cambio morph</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01614"><div class="wn-card-body"><h3>Genera 3D, menu File su telefoni e tablet, Android <small>novità nella 0.16.14</small></h3><p>Render con Eevee da File &gt; Render con e un menu File che si adatta a telefoni e tablet.</p><ul><li>Render con Eevee</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01613"><div class="wn-card-body"><h3>iPad in orizzontale, schermo intero <small>novità nella 0.16.13</small></h3><p>Su iPad in orizzontale, ora l'app occupa l'intero schermo quando ci rientri.</p><ul><li>Su iPad in orizzontale, l'app occupa l'intero schermo quando ci rientri (la correzione della 0.16.12 non copriva questo caso)</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01617"><div class="wn-card-body"><h3>Inizia da una testa parametrica <small>novità in 0.16.17</small></h3><ul><li>Inizia da una testa parametrica</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01616"><div class="wn-card-body"><h3>Un primo avvio più tranquillo <small>novità in 0.16.16</small></h3><p>Un primo avvio più tranquillo, una riga di istruzioni e una Leviga più stabile sui modelli densi</p><ul><li>Un primo avvio più tranquillo</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01615"><div class="wn-card-body"><h3>Vista silhouette <small>novità in 0.16.15</small></h3><p>Vista silhouette, un pulsante di cambio morph e orbita fluida su modelli grandi</p><ul><li>Vista silhouette e angolazioni della camera salvate</li><li>Pulsante di cambio morph</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01612"><h3>Da 0.16.0 a 0.16.12</h3><ul></ul><span>Tutte le modifiche →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01614"><h3>Da 0.16.0 a 0.16.14</h3><ul></ul><span>Tutte le modifiche →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>Serie</li></ul><span>Tutte le modifiche →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 e precedenti</h3><ul><li>Modalità poligono</li><li>Operazioni booleane tra Parti</li><li>I tasti di pan e zoom funzionano di nuovo</li><li>Capi e stoffa</li></ul><span>Tutte le modifiche →</span></a>
         </div>
@@ -374,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>Scarica</h2>
-        <p class="section-lede">Versione 0.16.15. Tutte le build provengono dall'<a href="https://github.com/islandmed/SculptForge/releases/latest">ultima release su GitHub</a>, con checksum SHA-256. Gratuita per sempre; l'<a href="support.html">abbonamento</a> aggiunge build anticipate (da SculptForge 2027, ogni versione con circa due settimane di anticipo), oltre alle Richieste dei membri, al voto sulla roadmap e al nome nei crediti.</p>
+        <p class="section-lede">Versione 0.16.17. Tutte le build provengono dall'<a href="https://github.com/islandmed/SculptForge/releases/latest">ultima release su GitHub</a>, con checksum SHA-256. Gratuita per sempre; l'<a href="support.html">abbonamento</a> aggiunge build anticipate (da SculptForge 2027, ogni versione con circa due settimane di anticipo), oltre alle Richieste dei membri, al voto sulla roadmap e al nome nei crediti.</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · installer (.exe)</span></a>

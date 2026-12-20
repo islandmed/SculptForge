@@ -363,6 +363,23 @@ glm::mat4 matrixFromJson(const Json& a) {
     return m;
 }
 
+// A Mirror Copy's plane is taken only if it is a true reflection: every entry finite and sane, the bottom row 0 0 0 1, the upper
+// 3x3 orthonormal with determinant -1 (a damaged or hand-edited file must not feed NaN, a singular or a non-mirroring matrix into
+// both Parts' transforms every frame). Otherwise the copy stays a plain linked copy, as a bad frame is dropped below.
+bool validMirrorPlane(const glm::mat4& m) {
+    constexpr float kTol = 1.0e-3f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(m[c][r]) || std::abs(m[c][r]) > 1.0e9f) return false;
+    if (std::abs(m[0][3]) > kTol || std::abs(m[1][3]) > kTol || std::abs(m[2][3]) > kTol || std::abs(m[3][3] - 1.0f) > kTol) return false;
+    const glm::mat3 r(m);
+    const glm::mat3 g = glm::transpose(r) * r;
+    for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(g[c][k] - (c == k ? 1.0f : 0.0f)) > kTol) return false;
+    return std::abs(glm::determinant(r) + 1.0f) <= kTol;
+}
+
 // A Part's frame (Mesh::frame): `{"axes": [9 numbers, the columns one after another], "origin": [3], "scale": s}`. Optional in the
 // file, written only when not the identity. The reader takes a frame only if every part of it is sane: axes finite, orthonormal
 // and right-handed, origin finite, scale finite and above 0; anything else (a missing or short array, a non-number, a skewed matrix)
@@ -1109,6 +1126,8 @@ struct LoadedPart {
     int folder = -1; // index into the manifest's part_folders (#96)
     int activeLayer = -1;
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
+    int mirrorOf = -1;          // a Mirror Copy of this Part (any Part, by manifest index; optional key mirror)
+    glm::mat4 mirror{1.0f};     // Part::mirror
     glm::mat4 transform{1.0f};  // Part::transform
     ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
@@ -1224,6 +1243,14 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
         if (link >= 0) {
             st.set("link", link);
             version.need(8);
+            if (s.mirrorOf) { // a Mirror Copy: the Part it mirrors (saved, else it is just a moved copy) and the plane
+                if (const int src = doc.partIndex(s.mirrorOf); src >= 0 && newIndex[size_t(src)] >= 0) {
+                    Json mj = Json::object();
+                    mj.set("of", newIndex[size_t(src)]);
+                    mj.set("matrix", matrixJson(s.mirrorPlane()));
+                    st.set("mirror", std::move(mj)); // (optional: older versions load a plain linked copy where it stands)
+                }
+            }
             parts.push(std::move(st));
             continue;
         }
@@ -1517,6 +1544,15 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                     return false;
                 }
                 s.link = int(l);
+                if (const Json& mj = sj["mirror"]; mj.isObject() && mj["of"].isNumber() && mj["matrix"].isArray()) {
+                    const double of = mj["of"].asNumber(-1);
+                    if (of >= 0 && of < double(kMaxProjectParts) && of != double(parts.size() - 1)) { // (checked against the Part count after the loop)
+                        if (const glm::mat4 plane = matrixFromJson(mj["matrix"]); validMirrorPlane(plane)) {
+                            s.mirrorOf = int(of);
+                            s.mirror = plane;
+                        }
+                    }
+                }
                 continue;
             }
             if (!readMesh(r, sj["mesh"], sj["layers"], s.mesh, error, false, false)) return false;
@@ -1695,6 +1731,32 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
         s.data->qremeshGuides = std::move(parts[i].qremeshGuides);
         if (parts[i].primitive) setPrimitiveSpec(*s.data, *parts[i].primitive, s.data->undo.revision());
     }
+    // Mirror Copies: each names the Part it mirrors by list position (a Part that isn't there makes it a moved linked copy).
+    // A crafted cycle (A mirrors B, B mirrors A, or longer) would trade transforms every frame: every link on a cycle is dropped.
+    std::vector<char> onCycle(parts.size(), 0);
+    for (size_t i = 0; i < parts.size(); ++i) {
+        size_t at = i;
+        for (size_t step = 0; step <= parts.size(); ++step) {
+            const int next = parts[at].mirrorOf;
+            if (next < 0 || size_t(next) >= parts.size()) break;
+            at = size_t(next);
+            if (at == i) {
+                onCycle[i] = 1;
+                break;
+            }
+        }
+    }
+    for (size_t i = 0; i < parts.size(); ++i)
+        if (!onCycle[i] && parts[i].mirrorOf >= 0 && size_t(parts[i].mirrorOf) < doc.parts.size() && size_t(parts[i].mirrorOf) != i) {
+            Part& c = doc.parts[i];
+            const Part& src = doc.parts[size_t(parts[i].mirrorOf)];
+            c.mirrorOf = src.id;
+            c.mirrorData = std::make_unique<Part::MirrorData>();
+            c.mirrorData->plane = parts[i].mirror;
+            c.mirrorData->sourceSeen = src.transform;
+            c.mirrorData->selfSeen = c.transform;
+        }
+    doc.syncMirrors(); // (lets go of one whose Part doesn't share its mesh)
     // Folders (#96): a Part pointing at a folder that isn't there is simply outside any folder.
     if (const Json& folders = manifest["part_folders"]; folders.isArray() && folders.size() <= kMaxProjectParts) {
         std::vector<uint32_t> ids;

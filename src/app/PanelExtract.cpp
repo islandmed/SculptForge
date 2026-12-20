@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <optional>
 #include <string>
 
 namespace sf {
@@ -22,6 +23,22 @@ std::string App::axesText(const bool axes[3]) {
     for (int k = 0; k < 3; ++k)
         if (axes[k]) s += char('x' + k);
     return s;
+}
+
+std::string App::mirrorWeldSides(bool* fromStroke) const {
+    std::string out;
+    bool any = false;
+    const auto last = (mirrorWeldSide_ == 2 && lastStrokePart_ == doc_.activePart) ? std::optional<glm::vec3>(lastStrokeLocal_)
+                                                                                    : std::nullopt;
+    for (int k = 0; k < 3; ++k) {
+        if (!mirrorWeldAxes_[k]) continue;
+        if (mirrorWeldSide_ == 3) out += '=';
+        else if (mirrorWeldSide_ == 1) out += '-';
+        else if (last) out += (*last)[k] < 0.0f ? '-' : '+', any = true;
+        else out += '+';
+    }
+    if (fromStroke) *fromStroke = any;
+    return out;
 }
 
 void App::runExtract() {
@@ -295,6 +312,17 @@ void App::drawSymmetryContents() {
     ui::HelpAction(*this, "geometry.mirror_weld");
     ImGui::SameLine();
     ui::Segmented(*this, {"geometry.mirror_weld_x", "geometry.mirror_weld_y", "geometry.mirror_weld_z"}, -1.0f);
+    // Which side is copied (kept for the session): + to -, - to +, or the side sculpted last.
+    ui::Segmented(*this, {"geometry.mirror_weld_pos", "geometry.mirror_weld_neg", "geometry.mirror_weld_last",
+                    "geometry.mirror_weld_both"}, -1.0f);
+    if (mirrorWeldSide_ == 2) {
+        bool fromStroke = false;
+        mirrorWeldSides(&fromStroke);
+        ImGui::PushTextWrapPos(0.0f);
+        if (fromStroke) ImGui::TextDisabled("%s", tr("Copies the side you sculpted last onto the other."));
+        else ImGui::TextDisabled("%s", tr("Sculpt this Part once: until then + is copied onto -."));
+        ImGui::PopTextWrapPos();
+    }
     // Mirror flips the whole Part (no weld): beside Make Symmetric, the other way to use the symmetry plane.
     ui::ActionButton(*this, "deformation.mirror",
                      ImVec2(ImGui::GetContentRegionAvail().x - 3.0f * axisW - 2.0f - style.ItemSpacing.x, 0));
@@ -315,6 +343,7 @@ void App::drawDeformationContents() {
     // (Smooth, Relax, Polish and Balloon are its Surface steps; Mirror is in Geometry > Symmetry).
     drawDeformSize();  // PanelDeform.cpp
     drawDeformStack();
+    drawGroupBordersSection(true); // Smooth group borders (PanelDeform.cpp)
     drawNoiseSection();  // PanelNoise.cpp (Make Noise opens the Noise window)
     drawDisplaceSection(); // PanelDisplace.cpp (Apply Displacement Map opens its window)
     drawDeformPlugins(); // PanelPlugins.cpp

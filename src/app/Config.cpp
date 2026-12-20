@@ -185,11 +185,15 @@ Json toJson(const UiPrefs& p) {
     j.set("slideRotateKey", std::string(p.slideRotateKey == 1 ? "ctrl" : p.slideRotateKey == 2 ? "alt" : p.slideRotateKey == 3 ? "off" : "shift"));
     j.set("cursorFollowsSurface", p.cursorFollowsSurface);
     j.set("hideRingWhileStroking", p.hideRingWhileStroking);
+    j.set("showBrushNormalLine", p.showBrushNormalLine);
     j.set("timelinePosition", std::string(p.timelineTop ? "top" : "bottom"));
     j.set("showAxes", p.showAxes);
     j.set("axisGizmoSize", std::string(p.axisGizmoSize == 0 ? "small" : p.axisGizmoSize == 2 ? "large" : "medium"));
     j.set("showViewFigure", p.showViewFigure);
-    if (p.viewFigureKind == 1 || p.viewFigureKind == 2) j.set("viewFigure", std::string(p.viewFigureKind == 2 ? "model" : "skull"));
+    if (p.viewFigureKind >= 1 && p.viewFigureKind <= 4) {
+        static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
+        j.set("viewFigure", std::string(kNames[p.viewFigureKind]));
+    }
     if (p.screencastKeys) j.set("screencastKeys", true); // (off is the default: not written, so the saved prefs of everyone else stay as they were)
     if (p.cornerWidget >= 0) j.set("cornerGizmo", std::string(p.cornerWidget == 1 ? "orientation" : "axes"));
     if (p.cornerPosition == 1) j.set("cornerGizmoPosition", std::string("top-right"));
@@ -210,6 +214,7 @@ Json toJson(const UiPrefs& p) {
     lookToJson(p, j);
     j.set("language", p.language);
     j.set("lengthUnit", p.lengthUnit);
+    j.set("showBrushMm", p.showBrushMm);
     j.set("fileUnit", p.fileUnit);
     j.set("tablet", toJson(p.tablet));
     j.set("spaceMouse", toJson(p.spaceMouse));
@@ -372,6 +377,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     p.cursorFollowsSurface = j["cursorFollowsSurface"].asBool(p.cursorFollowsSurface);
     p.hideRingWhileStroking = j["hideRingWhileStroking"].asBool(p.hideRingWhileStroking);
+    p.showBrushNormalLine = j["showBrushNormalLine"].asBool(p.showBrushNormalLine);
     if (j["timelinePosition"].isString()) p.timelineTop = j["timelinePosition"].asString() != "bottom";
     p.showAxes = j["showAxes"].asBool(p.showAxes);
     if (j["axisGizmoSize"].isString()) {
@@ -379,7 +385,12 @@ void fromJson(const Json& j, UiPrefs& p) {
         p.axisGizmoSize = size == "small" ? 0 : size == "large" ? 2 : 1;
     }
     p.showViewFigure = j["showViewFigure"].asBool(p.showViewFigure);
-    if (j["viewFigure"].isString()) p.viewFigureKind = j["viewFigure"].asString() == "model" ? 2 : j["viewFigure"].asString() == "skull" ? 1 : 0;
+    if (j["viewFigure"].isString()) {
+        static const char* const kNames[] = {"head", "skull", "model", "anvil", "planar"};
+        p.viewFigureKind = 0;
+        for (int i = 0; i < 5; ++i)
+            if (j["viewFigure"].asString() == kNames[i]) p.viewFigureKind = i;
+    }
     p.screencastKeys = j["screencastKeys"].asBool(p.screencastKeys);
     if (j["cornerGizmo"].isString()) p.cornerWidget = j["cornerGizmo"].asString() == "orientation" ? 1 : 0;
     if (j["cornerGizmoPosition"].isString()) p.cornerPosition = j["cornerGizmoPosition"].asString() == "top-right" ? 1 : 0;
@@ -406,6 +417,7 @@ void fromJson(const Json& j, UiPrefs& p) {
     }
     if (j["language"].isString()) p.language = languageCode(languageFromCode(j["language"].asString()));
     if (const LengthUnit* u = findLengthUnit(j["lengthUnit"].asString())) p.lengthUnit = u->id;
+    p.showBrushMm = j["showBrushMm"].asBool(p.showBrushMm);
     if (const LengthUnit* u = findLengthUnit(j["fileUnit"].asString())) p.fileUnit = u->id;
     fromJson(j["tablet"], p.tablet);
     fromJson(j["spaceMouse"], p.spaceMouse);
@@ -839,7 +851,7 @@ void App::initActions() {
     add("part.figure_pose_apply", "Apply Pose", "Tool > Parts", nullptr, [this] { runCommand("figure_pose_apply"); },
         nullptr, "figure_pose_apply", nullptr, [this] { return figurePoseActive(doc_); },
         "Give every Part the Pose Mesh's moves at full resolution, as one undo step, and remove the Pose Mesh.");
-    add("part.figure_pose_cancel", "Cancel Pose", "Tool > Parts", nullptr, [this] { runCommand("figure_pose_cancel"); },
+    add("part.figure_pose_cancel", "Cancel Pose", "Tool > Parts", nullptr, [this] { askCancelPose(); },
         nullptr, "figure_pose_cancel", nullptr, [this] { return figurePoseActive(doc_); },
         "Remove the Pose Mesh and show the Parts again; nothing changes.");
     // Solidify (core/Solidify.h, PanelExtract.cpp): thickness for a flat, single-sided Part, in place.
@@ -888,10 +900,25 @@ void App::initActions() {
         nullptr, nullptr, [this] { return extractTriBorder_; }, nullptr,
         "Triangle border: the whole rim of the extracted shell is made of triangles instead of quads.");
     add("geometry.mirror_weld", "Make Symmetric", "Tool > Geometry", nullptr,
-        [this] { runCommand("mirror_and_weld", {{"axis", axesText(mirrorWeldAxes_)}}); }, nullptr, "mirror_and_weld",
-        nullptr, [this] { return !axesText(mirrorWeldAxes_).empty() && doc_.mesh.triangleCount() > 0; },
-        "Mirror the + side of the Part onto the - side across the chosen axis and weld the seam into one "
-        "watertight mesh. Face Groups and vertex paint come along. To keep the other side, Symmetry > Mirror first.");
+        [this] { runCommand("mirror_and_weld", {{"axis", axesText(mirrorWeldAxes_)}, {"sides", mirrorWeldSides()}}); }, nullptr,
+        "mirror_and_weld", nullptr, [this] { return !axesText(mirrorWeldAxes_).empty() && doc_.mesh.triangleCount() > 0; },
+        "Mirror one side of the Part onto the other across the chosen axis and weld the seam into one watertight "
+        "mesh. The arrows beside it pick which side is copied: + to -, - to +, or the side you sculpted last. "
+        "Face Groups and vertex paint come along.");
+    add("geometry.mirror_weld_pos", "+ to -", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 0; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 0; }, nullptr,
+        "Make Symmetric copies the + side onto the - side (X: the model's left onto its right).");
+    add("geometry.mirror_weld_neg", "- to +", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 1; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 1; }, nullptr,
+        "Make Symmetric copies the - side onto the + side (X: the model's right onto its left).");
+    add("geometry.mirror_weld_last", "Last stroke", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 2; }, nullptr, nullptr,
+        [this] { return mirrorWeldSide_ == 2; }, nullptr,
+        "Make Symmetric keeps the side you sculpted last and copies it onto the other. Until you have sculpted this Part, "
+        "the + side is used.");
+    add("geometry.mirror_weld_both", "Both sides (average)", "Tool > Geometry", nullptr, [this] { mirrorWeldSide_ = 3; }, nullptr,
+        nullptr, [this] { return mirrorWeldSide_ == 3; }, nullptr,
+        "Make Symmetric blends the two sides: each point moves halfway to where the other side mirrors it, then the result is "
+        "copied across. Use it when neither side is the one to keep. The two sides may have different topology.");
     add("deformation.mirror", "Mirror", "Tool > Geometry", nullptr,
         [this] {
             runCommand("mirror", {{"axis", axesText(mirrorAxes_)}, {"parts", std::string(mirrorVisibleParts() ? "visible" : "active")}});
@@ -946,6 +973,13 @@ void App::initActions() {
                 [this] { return doc_.mesh.vertexCount() > 0; },
                 kHelp[k]);
     }
+    // Smooth group borders (PanelDeform.cpp): its Strength and Iterations are in Tool > Reshape and Tool > Face Groups.
+    add("facegroup.smooth_borders", "Smooth group borders", "Tool > Reshape", nullptr, [this] { smoothGroupBorders(); }, nullptr,
+        "smooth_group_borders", nullptr, [this] { return doc_.mesh.vertexCount() > 0; }, // (no groups: the click says so in the status line)
+        "Relax every face group border into a clean curve in one click (set Strength and Iterations beside it, in Tool > "
+        "Reshape or Tool > Face Groups). Border points slide along the surface, so the shape and size stay; points where "
+        "three groups meet stay put. The mask holds what it covers, mirror axes are respected, hidden faces stay; one "
+        "undo step. It needs face groups (Tool > Face Groups > By normals or From mask makes some).");
     // Reshape > Stack (PanelDeform.cpp, docs/design/deform-panel.md).
     {
         auto sel = [this]() -> DeformStep* {
@@ -1364,12 +1398,13 @@ void App::initActions() {
     registerBakeUiActions();    // Tool > Bake (PanelBake.cpp)
     registerUvEditorActions();  // UV Editor (PanelUvEditor.cpp)
     registerGarmentActions();   // Tool > Garments, the Pattern window (PanelGarments.cpp)
-    registerRetopoUiActions(); // Geometry > QRemesh, Part > ProjectAll (PanelRetopo.cpp)
+    registerRetopoUiActions(); // Remesh > QRemesh, Part > ProjectAll (PanelRetopo.cpp)
     registerEdgeUiActions();   // Geometry > Edges (PanelEdges.cpp)
     registerFaceGroupBrushActions(); // Tool > Face Groups: the brush (PanelFaceGroupBrush.cpp)
     registerPolygonUiActions(); // Tool > Polygon (PanelPolygon.cpp)
     registerForgeSphereUiActions(); // Tool > Forge Spheres (PanelForge Spheres.cpp)
     registerMannequinUiActions();   // Mannequins (PanelMannequins.cpp)
+    registerParamHeadUiActions();   // Tool > Parametric Head (PanelParamHead.cpp)
     registerTubeUiActions();        // Tool > Tube (PanelTube.cpp)
     registerSplatTrainUi();    // Splats > Train from capture (PanelSplatTrain.cpp)
     registerRenderBridgeUi();  // File > Render with... (PanelRenderBridge.cpp)
@@ -2839,6 +2874,12 @@ void drawInterfaceSection(App& app) {
             "OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for "
             "Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so "
             "a part keeps its size. STL is always millimetres.");
+    ImGui::Checkbox(tr("Show brush size in mm"), &p.showBrushMm);
+    ui::HelpText("Show brush size in mm", nullptr,
+                 "The Size sliders and the brush readout add the brush radius on the model next to the pixels (\"Size 60 px, 12 mm\", in the "
+                 "unit above). Off: just the pixels. With World Size on the real size always shows, as the size is kept in it. Also in the "
+                 "right-click menu of a Size slider.",
+                 "Preferences > Interface");
     ImGui::Checkbox(tr("Fix triangle winding on import"), &p.fixImportWinding);
     ui::HelpText("Fix triangle winding on import", nullptr,
                  "Opening a model file turns triangles wound against their neighbours, and closed pieces wound inside out, the right way "

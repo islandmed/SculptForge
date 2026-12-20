@@ -400,6 +400,94 @@ void keepVisibleSurface(const Mesh& mesh, const BVH& bvh, const DabParams& p, fl
     verts.resize(n);
 }
 
+// Covered front: a vertex that faces the camera but has another shell of the model between it and the camera (the inside of
+// the shell the brush crosses: two spheres merged into one Part, a horn through a head). It is not what the cursor is on, yet it
+// lay in the brush's sphere, so the dab's plane (mean of normals and centre of everything inside, Clay Slab's cut depth too) was
+// part its surface, part the hidden one, and shifted with how much of it each dab reached: a stroke across the seam cut twice as
+// deep there, pinched, and left ridges; a building brush pulled the hidden shell up through the skin.
+// "Another shell": what covers it is a piece of the brush's region the vertex has no way to along the region's edges. A fold of
+// its own surface (a ridge's far flank, an ear) is the same piece and stays, as before. A sample of the region is cast first (a
+// smooth model has none covered: a few rays a dab); only when the sample finds one is the region split into pieces and tested.
+static constexpr float kCoveredFacing = 0.1f; // (cosine: a vertex turned this far towards the camera, covered by a hit)
+static constexpr size_t kCoverSamples = 96;
+// Past this many vertices (a big brush on a dense model: millions on a scan) the test is skipped: splitting the region into
+// pieces costs about a dab's own work there (bench: 240 px on Lucy 28M, p50 435 -> 972 ms), and a brush that wide is not
+// laying a plane across a seam. The dab keeps its old plane.
+static constexpr size_t kCoverMaxRegion = 60000;
+
+static size_t dropCoveredFront(const Mesh& mesh, const BVH& bvh, const DabParams& p, float radius, std::vector<uint32_t>& verts) {
+    const float len = glm::length(p.viewDir);
+    if (verts.size() < 2 || verts.size() > kCoverMaxRegion || len < 1e-9f || mesh.normals.size() != mesh.vertexCount()) return 0;
+    const glm::vec3 parallel = -p.viewDir / len;
+    // The covering triangle's index, or ~0u when nothing covers `v` (or it faces away).
+    const auto coveredBy = [&](uint32_t v) -> uint32_t {
+        glm::vec3 toward = parallel;
+        if (p.hasEye) {
+            toward = p.eye - mesh.positions[v];
+            const float d = glm::length(toward);
+            toward = d > 1e-9f ? toward / d : parallel;
+        }
+        if (glm::dot(mesh.normals[v], toward) <= kCoveredFacing) return ~0u; // (facing away: not this test's)
+        RayHit hit;
+        return bvh.raycast(mesh, mesh.positions[v] + toward * (kVisibleLift * radius), toward, hit) ? hit.triangle : ~0u;
+    };
+    const size_t stride = std::max<size_t>(1, verts.size() / kCoverSamples);
+    bool any = false;
+    for (size_t i = 0; i < verts.size() && !any; i += stride) any = coveredBy(verts[i]) != ~0u;
+    if (!any) return 0;
+    // The pieces of the region (edges between its vertices): piece[v] for a vertex of it, 0 for any other.
+    static thread_local std::vector<uint32_t> pieceStore, queueStore;
+    std::vector<uint32_t>& piece = pieceStore; // (the workers read the caller's, not their own thread_local)
+    std::vector<uint32_t>& queue = queueStore;
+    static thread_local uint32_t pieceBase = 0;
+    if (piece.size() != mesh.vertexCount()) piece.assign(mesh.vertexCount(), 0), pieceBase = 0;
+    if (pieceBase > 0xf0000000u) piece.assign(piece.size(), 0), pieceBase = 0;
+    const uint32_t base = pieceBase; // (this call's labels are base + 1 + n; the rest hold older ones or 0)
+    for (uint32_t v : verts) piece[v] = base + 1; // (in the region, not yet reached: the first label's number, marks "unlabelled")
+    uint32_t pieces = 0;
+    for (uint32_t seed : verts) {
+        if (piece[seed] != base + 1) continue;
+        ++pieces;
+        const uint32_t label = base + 1 + pieces;
+        piece[seed] = label;
+        queue.assign(1, seed);
+        while (!queue.empty()) {
+            const uint32_t v = queue.back();
+            queue.pop_back();
+            for (uint32_t n : mesh.neighbors(v))
+                if (piece[n] == base + 1) piece[n] = label, queue.push_back(n);
+        }
+    }
+    pieceBase = base + 2 + pieces;
+    const auto otherShell = [&](uint32_t v, uint32_t tri) {
+        if (tri == ~0u) return false;
+        const glm::uvec3 t = mesh.triangles[tri];
+        bool known = false;
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t l = piece[t[k]];
+            if (l <= base + 1) continue; // (outside the region, or not in a piece: unknown)
+            if (l == piece[v]) return false; // (its own piece covers it: a fold)
+            known = true;
+        }
+        return known;
+    };
+    bool dropAny = false;
+    for (size_t i = 0; i < verts.size() && !dropAny; i += stride) dropAny = otherShell(verts[i], coveredBy(verts[i]));
+    if (!dropAny) return 0;
+    static thread_local std::vector<uint8_t> keepStore;
+    std::vector<uint8_t>& keep = keepStore;
+    keep.resize(verts.size());
+    poolFor(verts.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) keep[i] = !otherShell(verts[i], coveredBy(verts[i]));
+    }, 512);
+    size_t n = 0;
+    for (size_t i = 0; i < verts.size(); ++i)
+        if (keep[i]) verts[n++] = verts[i];
+    const size_t dropped = verts.size() - n;
+    verts.resize(n);
+    return dropped;
+}
+
 namespace {
 
 glm::vec3 projectOnPlane(const glm::vec3& v, const glm::vec3& n) { return v - n * glm::dot(v, n); }
@@ -510,6 +598,15 @@ constexpr float kPinchReach = 0.15f;
 // groove a radius deep has its rim just outside the brush, and one in and out of reach read as shallow again, and the dig went on.
 constexpr float kGrooveSoft = 0.8f, kGrooveHard = 1.15f, kGrooveReach = 1.8f;
 constexpr float kTendrilRingEdges = 2.0f; // Tendril with Dynamic on: its horn never pinches thinner than this many edges of radius
+// Tendril on a fixed mesh (#204, Sculptor::refineTendril): the trail is kept at kTendrilEdgeScale times the Part's edge length, or
+// kTendrilBrushEdge times the brush radius when that is longer (Dynamic topology's own default detail, 0.126 radii: a big brush pulls a
+// big smooth form). Once the pull stretches an edge under the tip past kTendrilStretch times that, the region within kTendrilReach
+// radii of the tip is refined towards it, and edges it squashed under kTendrilSquash times the Part's edge are collapsed; at most once
+// per kTendrilRefineEvery brush radii of travel, on a Part of up to kTendrilRefineMaxTriangles triangles (the remesher keeps the
+// whole mesh's adjacency).
+constexpr float kTendrilEdgeScale = 2.5f, kTendrilBrushEdge = 0.12f, kTendrilStretch = 1.4f, kTendrilReach = 0.6f;
+constexpr float kTendrilSquash = 0.45f, kTendrilRefineEvery = 0.09f;
+constexpr size_t kTendrilRefineMaxTriangles = 6000000;
 constexpr float kTendrilDepth = 0.5f;     // Tendril under View falloff: full strength to 0.75 radii of depth from the tip, none beyond 1.5
 constexpr float kRelaxLambda = 0.6f; // (the share of the way to the middle of its neighbours a dragged vertex slides, per round)
 constexpr int kRelaxRounds = 2;
@@ -699,6 +796,8 @@ bool Sculptor::beginStroke(const Mesh& mesh, std::string label, int layer) {
     lastRegion_ = 0;
     lastRegionRadius_ = 0.0f;
     strokeDiagonal_ = 0.0f;
+    tendrilEdge_ = 0.0f;
+    tendrilTravel_ = 0.0f;
     lastRemesh_ = false;
     topologyHeld_ = false;
     microMesh_ = nullptr;
@@ -1519,7 +1618,10 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
         // A Smooth dab on the mirror plane is its own mirror image: the copy reaches the same vertices with the same weights, and
         // smoothing them a second time made the seam smooth twice as hard as the rest of the model (the member: it "happens more
         // often at the mirror location"). The copies' regions are the same only when they do not depend on the view.
-        if ((type == BrushType::Smooth || type == BrushType::SmoothPeaks) && ci > 0 && !p.viewFalloff && !p.frontFacesOnly &&
+        // Crease the same: a stroke on the mirror line cut its groove twice as deep as one beside it (the second copy working on what
+        // the first moved), and the seam crumpled before any Smooth.
+        const bool onePerSpot = type == BrushType::Smooth || type == BrushType::SmoothPeaks || type == BrushType::Crease;
+        if (onePerSpot && ci > 0 && !p.viewFalloff && !p.frontFacesOnly &&
             !p.visibleOnly && !p.contactFacing && !(p.alpha && !p.alpha->empty()) && !p.stencil.active()) { // (Connected only follows the surface from the centre, not the view)
             bool same = false;
             for (size_t cj = 0; cj < ci && !same; ++cj) same = glm::distance(mp.center, all[cj].point(p.center)) < 0.02f * p.radius;
@@ -1539,6 +1641,38 @@ void Sculptor::dab(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& p, Sym
     }
     if (!dabVerts_.empty() || !dabLeaves_.empty() || lastLazyLeaves_.empty()) updateDabNormals(mesh, bvh);
     if (type != BrushType::Move) repairDab(mesh, bvh);
+    if (type == BrushType::Tendril && !dyntopo.enabled && !topologyHeld_) {
+        tendrilTravel_ += glm::length(p.strokeDelta);
+        if (p.tendrilRefine) refineTendril(mesh, bvh, p, sym);
+    }
+}
+
+// Tendril pulls the surface along its stroke: behind the tip the triangles stretch into long slivers, and ahead of it the re-centred
+// tip squeezes what it runs into (a crossing stroke's stretched slivers) until they turn over (#204: 4572 triangles folded over their
+// neighbours on the filed 1.3M-triangle session). Dynamic topology keeps such a pull sound by remeshing; on a fixed mesh the same is
+// done here, only where it is needed: once an edge under the tip is stretched past kTendrilStretch times the stroke's edge length, the
+// region around the tip is refined (the remesher's refine-only mode: stretched edges split, valences evened, edges the pull squashed
+// collapsed, nothing else moves or coarsens). A short pull stretches nothing that far and is left exactly as before.
+void Sculptor::refineTendril(Mesh& mesh, BVH& bvh, const DabParams& p, Symmetry sym) {
+    if (!active_ || mesh.triangleCount() > kTendrilRefineMaxTriangles || !dyntopoBlocker(mesh).empty()) return;
+    if (tendrilTravel_ < kTendrilRefineEvery * p.radius) return;
+    if (tendrilEdge_ <= 0.0f) tendrilEdge_ = refreshEdgeLength(mesh, bvh, p.center, p.radius);
+    const float target = std::max(kTendrilEdgeScale * tendrilEdge_, kTendrilBrushEdge * p.radius);
+    const float stretch = kTendrilStretch * target, limit2 = stretch * stretch;
+    bool stretched = false;
+    for (size_t i = 0; i < dabVerts_.size() && !stretched; ++i) {
+        const uint32_t v = dabVerts_[i];
+        if (v >= mesh.vertexCount()) continue;
+        for (uint32_t n : mesh.polygonNeighbors(v)) {
+            const glm::vec3 e = mesh.positions[n] - mesh.positions[v];
+            if (glm::dot(e, e) > limit2) { stretched = true; break; }
+        }
+    }
+    if (!stretched) return;
+    tendrilTravel_ = 0.0f;
+    dynTopo_.refineCollapse = kTendrilSquash * tendrilEdge_;
+    refreshTopologyDab(mesh, bvh, p.center, kTendrilReach * p.radius, target, sym);
+    dynTopo_.refineCollapse = 0.0f;
 }
 
 // Inflate along each vertex's own normal (#194). That swells a form, but where Crease or Pinch cut a groove the grid across
@@ -1795,6 +1929,8 @@ void Sculptor::dabSingle(Mesh& mesh, BVH& bvh, BrushType type, const DabParams& 
         keepVisibleSurface(mesh, bvh, p, p.radius * reach, verts_);
         if (verts_.empty()) return;
     }
+    dropCoveredFront(mesh, bvh, p, p.radius * reach, verts_); // (a shell inside another one the brush crosses stays out of its plane)
+    if (verts_.empty()) return;
     bool facing = p.contactFacing && keepFacing(mesh, bvh, p, reach);
     if (p.contactFacing && verts_.empty()) return;
     facing = autoMaskDab(mesh, p, facing) || facing; // (its weights ride with Contact facing's)
@@ -3155,6 +3291,8 @@ void Sculptor::dabRecipeSingle(Mesh& mesh, BVH& bvh, const BrushRecipe& r, const
         keepVisibleSurface(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_);
         if (verts_.empty()) return;
     }
+    dropCoveredFront(mesh, bvh, p, p.radius * (useAlpha ? kAlphaReach : 1.0f), verts_); // (as dabSingle)
+    if (verts_.empty()) return;
     // A locked Flatten cut never moves a point below its plane (Crisp Flatten only cuts), and once a stroke has cut
     // deep, as much of a dab's sphere lies under the facet as above it: those points leave the region here, before
     // their weights. (A 240 px stroke across a scan, its thin parts cut flat, took half as many dabs, each with 2.5M

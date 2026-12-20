@@ -57,6 +57,9 @@ std::string indicesText(const std::vector<int>& v) {
     return out;
 }
 
+// A corner: an inner point flagged Sharp (the ends of a curve have none).
+bool sharpPoint(const TubeShape& t, size_t k) { return t.points[k].sharp && k > 0 && k + 1 < t.points.size(); }
+
 std::string pointText(const glm::vec3& v) {
     char buf[96];
     std::snprintf(buf, sizeof buf, "%.7g,%.7g,%.7g", double(v.x), double(v.y), double(v.z));
@@ -67,10 +70,12 @@ std::string pointText(const glm::vec3& v) {
 
 void App::registerTubeUiActions() {
     auto add = [this](const char* id, const char* label, std::function<void()> run, std::function<bool()> enabled,
-                      std::function<bool()> checked, const char* description, const char* command = "") {
+                      std::function<bool()> checked, const char* description, const char* command = "",
+                      const char* shortcut = "") {
         Action a;
         a.id = id;
         a.label = label;
+        a.shortcut = shortcut;
         a.palette = kTubePath;
         a.run = std::move(run);
         a.enabled = std::move(enabled);
@@ -238,6 +243,18 @@ void App::registerTubeUiActions() {
         "Make the active Curve Part a tube, with the Shape, Ends and modifiers set here. Undo brings the curve back.",
         "tube_from_curve");
     const auto selected = [this] { return tubeSelection() >= 0; };
+    add("tube.sharp", "Sharp corner",
+        [this] { tubeSetCorner(tubeSelectedPoints(), -1); },
+        [this] {
+            const std::vector<int> sel = tubeSelectedPoints();
+            const size_t n = doc_.mesh.tube.points.size();
+            return std::any_of(sel.begin(), sel.end(), [&](int i) { return i > 0 && size_t(i) + 1 < n; }); // (an end is no corner)
+        },
+        [this] { return tubeSelectionSharp(); },
+        "Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred "
+        "there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu "
+        "on a point.",
+        "tube_corner", "Shift+K");
     add("tube.delete_point", "Delete Point",
         [this] {
             const std::vector<int> sel = tubeSelectedPoints();
@@ -532,6 +549,7 @@ void App::drawTubeContents() {
     }
     if (t.curve) ui::ActionButton(*this, "tube.from_curve", ImVec2(full, 0));
     const float half = (full - style.ItemSpacing.x) * 0.5f;
+    ui::ActionButton(*this, "tube.sharp", ImVec2(full, 0));
     ui::ActionButton(*this, "tube.delete_point", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "tube.insert_point", ImVec2(-1, 0));
@@ -762,6 +780,11 @@ void App::drawCurveBrushControls(float full) {
                  "stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha "
                  "repeats as a pattern.",
                  kTubePath);
+    ui::Checkbox(tr("Whole stamps##curvebrush"), &curveBrushFit_);
+    ui::HelpText("Whole stamps", nullptr,
+                 "Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and "
+                 "ends clean, with the Spacing above rounded to what fits.",
+                 kTubePath);
     ui::Checkbox(tr("Follow thickness##curvebrush"), &curveBrushFollow_);
     ui::HelpText("Follow thickness", nullptr,
                  "The brush presses as hard as the curve is thick there, so a tapered curve fades the stroke out.", kTubePath);
@@ -787,7 +810,10 @@ void App::drawCurveBrushControls(float full) {
     std::strncat(label, "###curvebrush.apply", sizeof label - std::strlen(label) - 1);
     if (ImGui::Button(label, ImVec2(full, 0))) {
         Args a{{"curve", std::to_string(picked)}, {"width", double(curveBrushWidth_)}, {"strength", double(strength_)},
-               {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}};
+               {"follow_thickness", curveBrushFollow_}, {"invert", curveBrushInvert_}, {"fit", curveBrushFit_},
+               // the alpha's own turn (Alpha palette): along the curve when Follow stroke direction is on, Angle, Angle jitter
+               {"alpha_follow", alphaOptions_.followStroke}, {"alpha_angle", double(alphaOptions_.angle)},
+               {"alpha_jitter", double(alphaOptions_.jitter)}};
         if (curveBrushSpacing_ >= kCurveBrushSpacingMin) a["spacing"] = double(curveBrushSpacing_);
         if (!custom) a["brush"] = std::string(brushName(brush_));
         std::string axes;
@@ -969,6 +995,75 @@ bool App::tubeGrabsPoints(SDL_Keymod keys) const {
 }
 
 glm::vec3 App::tubeViewDir() const { return glm::normalize(camera_.target - camera_.position()); }
+
+void App::tubeSetCorner(const std::vector<int>& points, int sharp) {
+    if (!tubeActive() || points.empty()) return;
+    Args a{{"indices", indicesText(points)}};
+    if (sharp >= 0) a["sharp"] = sharp != 0;
+    runCommand("tube_corner", a);
+}
+
+bool App::tubeSelectionSharp() const {
+    const TubeShape& t = doc_.mesh.tube;
+    bool any = false;
+    for (const int i : tubeSelectedPoints()) {
+        if (i <= 0 || size_t(i) + 1 >= t.points.size()) continue;
+        if (!t.points[size_t(i)].sharp) return false;
+        any = true;
+    }
+    return any;
+}
+
+bool App::tubeRightDown(float x, float y) {
+    tubeMenu_ = {};
+    int part = -1;
+    const int point = tubePointAt(x, y, &part);
+    if (point < 0 || part != doc_.activePart || !tubeMatchesMesh(doc_.mesh)) return false;
+    tubeMenu_.armed = true;
+    tubeMenu_.point = point;
+    tubeMenu_.x = x;
+    tubeMenu_.y = y;
+    rightClick_.pending = true; // a click opens the menu; a drag past the slop still turns the view
+    return true;
+}
+
+void App::drawTubeMenu() {
+    constexpr const char* kMenu = "Tube point##tube_menu";
+    const bool appearing = tubeMenu_.open;
+    if (tubeMenu_.open) {
+        ImGui::OpenPopup(kMenu);
+        tubeMenu_.open = false;
+        // The point under the pointer is what the menu is about: it joins the selection (or is it, when it was not in it).
+        std::vector<int> sel = tubeSelectedPoints();
+        if (std::find(sel.begin(), sel.end(), tubeMenu_.point) == sel.end()) tubeSetSelection({tubeMenu_.point});
+    }
+    if (appearing) ImGui::SetNextWindowPos(ImVec2(tubeMenu_.x, tubeMenu_.y));
+    tubeMenuShown_ = false;
+    if (!ImGui::BeginPopup(kMenu)) return;
+    tubeMenuShown_ = true;
+    if (!tubeActive() || tubeSelectedPoints().empty()) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    Demo::pushScope("Tube point menu");
+    const std::vector<int> sel = tubeSelectedPoints();
+    ImGui::TextDisabled(sel.size() > 1 ? tr("%d points") : tr("Point %d"), sel.size() > 1 ? int(sel.size()) : sel.front());
+    ImGui::Separator();
+    const auto item = [&](const char* id, const char* label, bool checked = false) {
+        const Action* a = actions_.find(id);
+        if (!a) return;
+        const bool enabled = !a->enabled || a->enabled();
+        const std::string keys = actions_.shortcutText(id);
+        if (ImGui::MenuItem(tr(label), keys.empty() ? nullptr : keys.c_str(), checked, enabled) && a->run) a->run();
+    };
+    const bool allSharp = tubeSelectionSharp();
+    item("tube.sharp", "Sharp corner", allSharp); // (ticked: all sharp; click for smooth)
+    item("tube.insert_point", "Insert Point");
+    item("tube.delete_point", "Delete Point");
+    Demo::popScope();
+    ImGui::EndPopup();
+}
 
 int App::tubeSelection() const {
     return tubeActive() && tubeSelected_ >= 0 && size_t(tubeSelected_) < doc_.mesh.tube.points.size() ? tubeSelected_ : -1;
@@ -1561,6 +1656,7 @@ bool App::tubeKey(SDL_Keycode key, SDL_Keymod mod) {
     if (key != SDLK_ESCAPE && !(a && (a->id == "edit.undo" || a->id == "edit.redo"))) return false;
     if (drag_ == Drag::Gizmo) { // the gizmo's drag on the curve's points: put them back
         tubeGizmoCancel();
+        gizmo_.pivot = gizmo_.startPivot; // (the drag carried the gizmo along)
         gizmo_.handle = GizmoHandle::None;
         gizmo_.readout.clear();
         drag_ = Drag::None;
@@ -1655,8 +1751,15 @@ void App::drawTubeOverlay() {
             const ImU32 col = hot ? ((inputMods() & SDL_KMOD_ALT) ? IM_COL32(255, 90, 80, 240) : IM_COL32(120, 200, 255, 240))
                               : sel ? IM_COL32(255, 170, 60, 240)
                                     : IM_COL32(235, 235, 235, active ? 220 : 120);
-            dl->AddCircleFilled(p, (hot || sel ? 4.5f : 3.5f) * s, col, 12);
-            dl->AddCircle(p, (hot || sel ? 4.5f : 3.5f) * s, IM_COL32(20, 20, 20, 200), 12, 1.0f * s);
+            const float rad = (hot || sel ? 4.5f : 3.5f) * s;
+            if (sharpPoint(t, k)) { // a corner: a square handle (a smooth point is round)
+                const ImVec2 lo(p.x - rad, p.y - rad), hi(p.x + rad, p.y + rad);
+                dl->AddRectFilled(lo, hi, col);
+                dl->AddRect(lo, hi, IM_COL32(20, 20, 20, 200), 0.0f, 0, 1.0f * s);
+                continue;
+            }
+            dl->AddCircleFilled(p, rad, col, 12);
+            dl->AddCircle(p, rad, IM_COL32(20, 20, 20, 200), 12, 1.0f * s);
         }
     }
     // Draw Tube's cursor: how thick the tube will be.

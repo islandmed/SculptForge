@@ -7,7 +7,7 @@
 
 
 <p align="center">
-  <strong>New in 0.16.16:</strong> a calmer first start, a how-to line, and steadier Smooth on dense models (<a href="https://sculptforge.app/guide/welcome.html">how it works</a>)
+  <strong>New in 0.16.17:</strong> a parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help (<a href="https://sculptforge.app/guide/parametric-head.html">how it works</a>)
 </p>
 
 <p align="center">

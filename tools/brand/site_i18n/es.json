@@ -1765,5 +1765,14 @@
  "A calmer first start": "Un primer inicio más tranquilo",
  "A calmer first start <1>new in {v}</1>": "Un primer inicio más tranquilo <1>nuevo en {v}</1>",
  "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "Las compilaciones anticipadas proceden de un repositorio privado en GitHub: envíanos tu usuario de GitHub (al pagar, respondiendo al correo o en #members) y recibirás una invitación. Únete al <1>Discord de SculptForge</1> e indícanos tu membresía para entrar en #members. <2>Para estudios</2>.",
- "Turntable video and GIF export": "Exportación de video giratorio y GIF"
+ "Turntable video and GIF export": "Exportación de video giratorio y GIF",
+ "Render options for Blender, Polygon mode that turns and mirrors, and search in Help": "Opciones de render para Blender, un modo Polígono que gira y refleja, y búsqueda en la Ayuda",
+ "Polygon mode turns like sculpting <1>new in {v}</1>": "El modo Polígono gira como al esculpir <1>nuevo en {v}</1>",
+ "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help": "Una cabeza paramétrica para empezar, posar todas las Partes con movimientos de pincel, una vista previa de Boolean mientras arrastras, además de opciones de render para Blender y búsqueda en la Ayuda",
+ "Start from a parametric head": "Empieza con una cabeza paramétrica",
+ "Start from a parametric head <1>new in {v}</1>": "Empieza con una cabeza paramétrica <1>nuevo en {v}</1>",
+ "New in {v}: start from a parametric head": "Novedad en {v}: empieza con una cabeza paramétrica",
+ "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "Da forma a una cabeza con los deslizadores, pulsa Random Face o elige una expresión. Cuando te guste el resultado, pulsa Sculpt It y sigue con tus pinceles.",
+ "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "Basado en el modelo de cabeza GNM de código abierto de Google (Apache-2.0). Funciona por completo en tu equipo.",
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge con una nueva Cabeza Paramétrica abierta: una cabeza humana con hombros, lisa y neutral, en el visor, vista frontal."
 }

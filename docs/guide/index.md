@@ -62,6 +62,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
     - [Fill layers, Mesh Maps and Material Recipes](fill-layers.md)
 19. [Sculpt layers and blend shapes](layers.md)
 20. [Facial shapes and live face](facial-shapes.md)
+    - [Parametric Head: a realistic head from sliders](parametric-head.md)
 21. [Subdivision levels](subdivision-levels.md)
     - [Edges: selecting edges for creases](edges.md)
     - [Polygon mode: modelling with points, edges and faces](polygon-mode.md)

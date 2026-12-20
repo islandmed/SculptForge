@@ -232,6 +232,103 @@ TEST(mirror_and_weld_closes_a_half_model) {
     CHECK(whole.vertexCount() == cube.vertexCount());
 }
 
+TEST(mirror_and_weld_direction_both_ways) {
+    // Make Symmetric works in either direction (and per axis): the kept side's shape ends up on both. A lopsided
+    // sphere has a bump on +x and a dent on -x; "positive" repeats the bump, "negative" the dent, "sides" picks per axis.
+    auto lopsided = [](Document& doc, CommandRegistry& reg) {
+        CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 4.0}}).ok);
+        for (auto& p : doc.mesh.positions) {
+            if (p.x > 0.3f) p.x *= 1.25f;      // +x: pushed out
+            else if (p.x < -0.3f) p.x *= 0.8f; // -x: pushed in
+        }
+        doc.mesh.recomputeAllNormals();
+    };
+    for (const bool positive : {true, false}) {
+        Document doc;
+        CommandRegistry reg;
+        lopsided(doc, reg);
+        const CommandResult r = reg.execute(doc, "mirror_and_weld", {{"side", std::string(positive ? "positive" : "negative")}});
+        CHECK(r.ok);
+        const Mesh& m = doc.mesh;
+        CHECK(watertight(m));
+        CHECK(signedVolume(m) > 0.0);
+        const AABB b = m.bounds();
+        CHECK(std::abs(b.min.x + b.max.x) < 1e-5f);
+        CHECK(positive ? b.max.x > 1.1f : b.max.x < 0.9f); // the kept side's reach, both sides
+        CHECK(doc.undo.undoLabel() == "Make Symmetric");
+        CHECK(reg.execute(doc, "undo").ok); // one step
+        CHECK(doc.mesh.bounds().max.x > 1.1f && doc.mesh.bounds().min.x > -0.9f);
+        CHECK(!doc.undo.canUndo() || doc.undo.undoLabel() != "Make Symmetric");
+    }
+    // sides: one + or - per axis, the same as the single `side` when they agree, one undo step for all axes.
+    Document a, b;
+    CommandRegistry reg;
+    lopsided(a, reg);
+    lopsided(b, reg);
+    CHECK(reg.execute(a, "mirror_and_weld", {{"axis", std::string("x")}, {"sides", std::string("-")}}).ok);
+    CHECK(reg.execute(b, "mirror_and_weld", {{"axis", std::string("x")}, {"side", std::string("negative")}}).ok);
+    CHECK(a.mesh.triangleCount() == b.mesh.triangleCount() && a.mesh.vertexCount() == b.mesh.vertexCount());
+    Document c;
+    lopsided(c, reg);
+    CHECK(reg.execute(c, "mirror_and_weld", {{"axis", std::string("xz")}, {"sides", std::string("-+")}}).ok);
+    CHECK(watertight(c.mesh));
+    CHECK(c.undo.undoLabel() == "Make Symmetric");
+    CHECK(reg.execute(c, "undo").ok && (!c.undo.canUndo() || c.undo.undoLabel() != "Make Symmetric"));
+    CHECK(!reg.execute(c, "mirror_and_weld", {{"axis", std::string("xz")}, {"sides", std::string("+")}}).ok); // one per axis
+    CHECK(!reg.execute(c, "mirror_and_weld", {{"axis", std::string("x")}, {"sides", std::string("*")}}).ok);
+}
+
+TEST(mirror_and_weld_both_sides_average) {
+    // "Both sides (average)": a sphere with a bump on +x and a dent on -x meets in the middle: the result is mirror
+    // symmetric, closed, outward, and its reach lies between the two sides' (neither side's shape is kept whole).
+    auto lopsided = [](Document& doc, CommandRegistry& reg) {
+        CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 4.0}}).ok);
+        for (auto& p : doc.mesh.positions) {
+            if (p.x > 0.3f) p.x *= 1.25f;
+            else if (p.x < -0.3f) p.x *= 0.8f;
+        }
+        doc.mesh.recomputeAllNormals();
+    };
+    Document doc;
+    CommandRegistry reg;
+    lopsided(doc, reg);
+    const CommandResult r = reg.execute(doc, "mirror_and_weld", {{"sides", std::string("=")}});
+    CHECK(r.ok);
+    const Mesh& m = doc.mesh;
+    CHECK(watertight(m));
+    CHECK(signedVolume(m) > 0.0);
+    const AABB b = m.bounds();
+    CHECK(std::abs(b.min.x + b.max.x) < 1e-5f);
+    const float averagedReach = b.max.x;
+    CHECK(b.max.x > 0.9f && b.max.x < 1.2f); // between the dent's reach (0.8) and the bump's (1.25)
+    // every vertex has its mirror twin (symmetric), and no spike: no vertex farther from the centre than the bump
+    std::vector<glm::vec3> flipped;
+    for (const auto& p : m.positions) flipped.push_back({-p.x, p.y, p.z});
+    for (const auto& p : m.positions) {
+        float best = 1e9f;
+        for (const auto& q : flipped) best = std::min(best, glm::length(p - q));
+        CHECK(best < 1e-4f);
+        CHECK(glm::length(p) < 1.3f);
+    }
+    CHECK(doc.undo.undoLabel() == "Make Symmetric");
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.mesh.bounds().max.x > 1.1f && doc.mesh.bounds().min.x > -0.9f); // one step back
+    // `average` is the same as sides "=", and it works per axis next to a + / - one
+    Document a, c;
+    lopsided(a, reg);
+    lopsided(c, reg);
+    CHECK(reg.execute(a, "mirror_and_weld", {{"average", true}}).ok);
+    CHECK(a.mesh.triangleCount() > 0 && std::abs(a.mesh.bounds().max.x - averagedReach) < 1e-5f);
+    CHECK(reg.execute(c, "mirror_and_weld", {{"axis", std::string("xz")}, {"sides", std::string("=+")}}).ok);
+    CHECK(watertight(c.mesh));
+    // an already symmetric mesh stays as it is
+    Document sym;
+    CHECK(reg.execute(sym, "new_sphere", {{"subdivisions", 4.0}}).ok);
+    const AABB before = sym.mesh.bounds();
+    CHECK(reg.execute(sym, "mirror_and_weld", {{"sides", std::string("=")}}).ok);
+    CHECK(std::abs(sym.mesh.bounds().max.x - before.max.x) < 0.02f);
+}
+
 TEST(mirror_flip) {
     Document doc;
     CommandRegistry reg;

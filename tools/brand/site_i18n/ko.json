@@ -1765,5 +1765,14 @@
  "A calmer first start": "더 차분해진 첫 실행",
  "A calmer first start <1>new in {v}</1>": "더 차분해진 첫 실행 <1>{v}의 새로운 기능</1>",
  "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "얼리 빌드는 비공개 GitHub 저장소에서 제공됩니다. 결제 시, 이메일 회신으로, 또는 #members 채널에서 GitHub 사용자 이름을 알려 주시면 초대장을 보내 드립니다. <1>SculptForge Discord</1>에 참여해 멤버십 정보를 알려 주시면 #members 채널을 이용하실 수 있습니다. <2>스튜디오 안내</2>.",
- "Turntable video and GIF export": "턴테이블 동영상 및 GIF 내보내기"
+ "Turntable video and GIF export": "턴테이블 동영상 및 GIF 내보내기",
+ "Render options for Blender, Polygon mode that turns and mirrors, and search in Help": "Blender용 렌더 옵션, 회전과 대칭을 지원하는 폴리곤 모드, 도움말 검색",
+ "Polygon mode turns like sculpting <1>new in {v}</1>": "폴리곤 모드도 스컬프팅처럼 회전 <1>{v}의 새로운 기능</1>",
+ "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help": "시작점이 되는 파라메트릭 헤드, 브러시 움직임으로 모든 파트 포즈, 드래그하는 동안의 Boolean 미리보기, 그리고 Blender용 렌더 옵션과 도움말 검색",
+ "Start from a parametric head": "파라메트릭 헤드로 시작하기",
+ "Start from a parametric head <1>new in {v}</1>": "파라메트릭 헤드로 시작하기 <1>{v}의 새로운 기능</1>",
+ "New in {v}: start from a parametric head": "{v}의 새로운 기능: 파라메트릭 헤드로 시작하기",
+ "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "슬라이더로 머리 모양을 다듬거나 Random Face를 누르거나 표정을 골라보세요. 마음에 들면 Sculpt It을 눌러 브러시로 작업을 이어가세요.",
+ "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "Google의 오픈소스 GNM 헤드 모델(Apache-2.0)을 기반으로 합니다. 사용자 기기에서 완전히 실행됩니다.",
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "새 파라메트릭 헤드가 열린 SculptForge 화면: 뷰포트 정면에 매끄럽고 무표정한 사람의 머리와 어깨가 보입니다."
 }

@@ -471,7 +471,9 @@ glm::mat3 App::gizmoFrame() const {
 float App::gizmoRadius() const { return kBaseRadiusPx * uiPrefs_.gizmoSize; }
 
 float App::gizmoWorldSize() const {
-    return gizmoRadius() * uiScale_ * camera_.worldPerPixel(gizmo_.pivot, canvasHeight());
+    // (a Move drag carries the pivot along: the size stays the press's, or the drag's own scale would drift with the depth)
+    const bool carried = drag_ == Drag::Gizmo && gizmo_.handle != H::None && !gizmo_.pivotOnly;
+    return gizmoRadius() * uiScale_ * camera_.worldPerPixel(carried ? gizmo_.startPivot : gizmo_.pivot, canvasHeight());
 }
 
 bool App::gizmoProject(const glm::vec3& p, ImVec2& out) const {
@@ -712,16 +714,19 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     const GizmoHandle h = gizmoHandleAt(x, y);
     // Ctrl+drag a handle (or the panel's Duplicate on drag, for touch and pen) copies the unmasked part inside the Part
     // first and drags the copy; anywhere else Ctrl still masks, as before.
-    bool copy = false;
+    bool copy = false, copyTube = false;
     if (ctrlDown(mod) || (gizmo_.duplicate && h != H::None)) {
-        copy = h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask && !skeletonPosing() &&
-               doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2;
+        // A Tube Part copies as a whole Part (its points, the gizmo moves the copy's); any other copies the unmasked part inside the Part.
+        copyTube = h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && !skeletonPosing() && tubeActive() &&
+                   !doc_.mesh.tube.points.empty();
+        copy = copyTube || (h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask &&
+                            !skeletonPosing() && doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2);
         if (!copy && ctrlDown(mod)) return false;
         if (previewLod_ >= 0) clearLods();
     }
     gizmo_.duplicated = false;
     if (copy) {
-        runCommand("duplicate_unmasked");
+        runCommand(copyTube ? "part_duplicate" : "duplicate_unmasked");
         if (!lastCommandOk_) return true; // (the status line says why: nothing unmasked, or a mesh that can't take a copy)
         gizmo_.duplicated = true;
         updateGizmoPivot();
@@ -1042,6 +1047,9 @@ void App::gizmoDragTo(float x, float y) {
         return;
     }
     gizmo_.current = t;
+    // The gizmo travels with what it moves while the drag is on (the release lands it at the same place: pivot + translate).
+    // Turning and scaling happen about the pivot, which stays.
+    gizmo_.pivot = c + t.translate;
     if (skel_.dragging) { // a joint (PanelSkeleton.cpp)
         skeletonGizmoApply(t);
         return;
@@ -1077,6 +1085,14 @@ glm::mat4 App::gizmoDrawnTransform(int index) const {
     return place;
 }
 
+std::vector<std::pair<uint32_t, glm::mat4>> App::gizmoMatrixDrags() const {
+    std::vector<std::pair<uint32_t, glm::mat4>> out;
+    if (drag_ != Drag::Gizmo || gizmo_.handle == H::None || gizmo_.gpuModel == glm::mat4(1.0f)) return out;
+    for (size_t k = 0; k < gizmo_.parts.size() && k < gizmo_.gpu.size(); ++k)
+        if (gizmo_.gpu[k]) out.emplace_back(doc_.parts[size_t(gizmo_.parts[k])].id, gizmo_.gpuModel);
+    return out;
+}
+
 void App::gizmoRelease() {
     flushGizmoDrag(); // (where the pointer was let go)
     if (gizmo_.pendingSnap) {
@@ -1098,7 +1114,11 @@ void App::gizmoRelease() {
         const MeshTransform t = gizmo_.current;
         const glm::mat3 frameBefore = gizmo_.frame;
         const bool surfaceBefore = gizmo_.orientSurface;
-        if (!tubeGizmoEnd(isRotate(h) ? "Curve points turned" : isScale(h) ? "Curve points scaled" : "Curve points moved")) return;
+        if (!tubeGizmoEnd(isRotate(h) ? "Curve points turned" : isScale(h) ? "Curve points scaled" : "Curve points moved")) {
+            gizmo_.pivot = gizmo_.startPivot;
+            if (copied && undoOnce(doc_)) status_ = "Nothing moved: no copy made"; // (a click, not a drag)
+            return;
+        }
         status_ += " (" + readout + ")";
         gizmo_.pivot = t.pivot + t.translate;
         gizmo_.pivotPlaced = true;
@@ -1136,6 +1156,7 @@ void App::gizmoRelease() {
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
     if (moved == 0) {
+        gizmo_.pivot = gizmo_.startPivot; // (nothing moved: the gizmo goes back)
         if (copied && undoOnce(doc_)) status_ = "Nothing moved: no copy made"; // (a click, not a drag)
         return;
     }
@@ -1172,6 +1193,35 @@ void App::gizmoRelease() {
     status_ = gizmo_.mirrorNote + std::string(label) + " " + readout + ": " + vertexCountText(moved);
     consoleEcho("transform", args, {true, status_});
     updateTitle();
+}
+
+// Esc during a drag: what it moved goes back where it was, no undo step (a copy the drag made is taken back too). A joint
+// or curve points have their own (PanelSkeleton.cpp, PanelTube.cpp tubeKey); moving the pivot alone has nothing to put back.
+bool App::gizmoCancel() {
+    if (drag_ != Drag::Gizmo || skel_.dragging || tubeGizmo_.on || gizmo_.pivotOnly) return false;
+    if (gizmo_.sessions.empty() && gizmo_.wholeParts.empty()) return false;
+    for (size_t i = 0; i < gizmo_.sessions.size(); ++i) {
+        const int st = gizmo_.parts[i];
+        gizmo_.sessions[i].cancel(doc_.partMesh(st), doc_.partBvh(st)); // (a matrix drag never moved its vertices)
+    }
+    for (size_t i = 0; i < gizmo_.wholeParts.size(); ++i) doc_.parts[size_t(gizmo_.wholeParts[i])].transform = gizmo_.wholeStart[i];
+    const bool copied = std::exchange(gizmo_.duplicated, false);
+    const GizmoHandle h = gizmo_.handle;
+    gizmo_.sessions.clear();
+    gizmo_.parts.clear();
+    gizmo_.gpu.clear();
+    gizmo_.gpuModel = glm::mat4(1.0f);
+    gizmo_.wholeParts.clear();
+    gizmo_.wholeStart.clear();
+    gizmo_.current = MeshTransform();
+    gizmo_.handle = H::None;
+    gizmo_.readout.clear();
+    gizmo_.pending = false;
+    gizmo_.pendingSnap = false;
+    drag_ = Drag::None;
+    if (copied) undoOnce(doc_); // (the copy made at the press)
+    status_ = std::string(isRotate(h) ? "Rotate" : isScale(h) ? "Scale" : "Move") + " cancelled: put back where it was";
+    return true;
 }
 
 void App::rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore, bool placedBefore) {

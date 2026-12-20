@@ -263,8 +263,9 @@ right tray is open by default and holds the **Tool** palette; the left tray star
   the Classic layout, its name in the accent colour). Clicking the name
   scrolls the tray to the palette and flashes its header.
 - **Open or close a tray**: click its divider, the thin strip with a grip between the tray and the shelves.
-  **Drag** the divider (five dots) to make the tray wider or narrower: dashed lines show where it lets go, Compact (240 pixels)
-  or Full (480 pixels), and a tray dragged narrower than Compact folds away. On a phone or a tablet held upright the tray is a
+  **Drag** the divider (five dots) to make the tray wider or narrower: it keeps the width you let go at (between Compact, 240 pixels, and Full, 480 pixels),
+  also after a restart, and a tray dragged narrower than Compact folds away. The divider follows the tray's side, in the
+  left-handed layout too. On a phone or a tablet held upright the tray is a
   sheet along the bottom: drag the dots above it up or down for Compact or Full height, or down to fold it. The tray's
   line on the edge of the model (the lower half, see Edges below) does the same as its divider.
 
@@ -338,10 +339,19 @@ works like any other palette: put it in a tray, or open it in a window of its ow
   and choose **Remove from My Panel**.
 - **Fold a section** in My Panel by clicking its title. This does not change the same section in its own palette.
 - **Open it where you are working**: press <kbd>F4</kbd> (change the key in **Edit > Preferences > Hotkeys**, the action is
-  **My Panel**). My Panel appears at the cursor; press the key again or <kbd>Esc</kbd> to close it.
+  **My Panel**). My Panel appears at the cursor in a window you can resize by its edges (the size is kept); press the key
+  again or <kbd>Esc</kbd> to close it. With My Panel in a window of its own, the key brings that window up.
+- **Settings** (the **Settings** button at the bottom of My Panel):
+  - **Layout**: **Stacked** (the default) fills each line with buttons, one after the other. **Free grid** puts every button in
+    a cell of a grid: hold <kbd>Alt</kbd> and drop one on any cell, empty cells and rows stay empty, and a section or a control
+    takes a row of its own. **Button width** (Narrow, Medium, Wide) sets the cell size, and **Close gaps** moves the rows up
+    so no row is empty. Going back to **Stacked** keeps the order the grid had.
+  - **The key opens it as**: **A window** (the default) or **A popup**. A popup appears at the cursor like the Quick Menu (Space):
+    hold the key and let go to close it, or tap the key and it stays until you press a button in it, click outside it or press
+    <kbd>Esc</kbd>.
 
 However My Panel is open (its key, the Edit menu, a tray, or a window of its own), hold <kbd>Alt</kbd> and drag an
-entry onto it. In a window of its own the entry lands at the end of the panel; drag within that window to reorder.
+entry onto it. In a window of its own the entry lands where you let go of it; drag within that window to reorder.
 What is in My Panel is saved with your layout (**Edit > Preferences > Saving & Layouts**), and **Reset panels and shelves** empties it (**Undo last reset** brings it back).
 
 ## The shelves
@@ -606,6 +616,8 @@ brings the normal menu back, and nothing is sent anywhere: the search uses only 
 the language of the interface (English words find things as well). The same search is the console command
 `help_search query=...`.
 
+Shortcuts written with a punctuation key, like <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd>, match the character the key types on your keyboard layout (on a Russian layout that is the backslash key with Shift), and menus show the keys to press.
+
 ## The command palette
 
 Press <kbd>F3</kbd> (or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or click **Search** at the top right)
@@ -845,6 +857,7 @@ two identical monitors share one setting). A monitor the window has never been o
 | **Viewport cursor** | Crosshair | The pointer over the 3D view: a crosshair, or the arrow (#73). The crosshair stays while the view turns, pans or zooms. Panels, menus and popups always show the arrow |
 | **Cursor follows surface** | On | The brush ring lies on the model: a true circle at the brush's real size, in the plane of the surface (averaged over the brush, so bumps don't bend it), with a short line along the surface's direction. Symmetry and radial copies show as dots where their dabs land. Off: a flat ring on the screen |
 | **Hide ring while stroking** | Off | While a stroke runs, only the dot where the brush touches (and the symmetry dots) shows, not the ring |
+| **Show brush normal line** | On | The short line out of the ring's centre, along the direction of the surface. Off: the ring and the dot stay, the line goes. Also a button in the right-click Quick Menu |
 
 **Edit > Preferences > Hints**: **Show hints in the viewport** (on) and one box per hint (Strokes start off the model,
 How to turn, zoom and undo, Previewing an LOD, Face landmark steps, A Part off the symmetry plane). Each hint over the 3D view also has its own **Don't show again**; **Show
@@ -905,8 +918,8 @@ The choice saves itself for the next session, and each project keeps the backgro
 - <kbd>Shift</kbd>+<kbd>Tab</kbd> (or **View > Hide all panels**) hides every shelf, tray and edge grabber at once and leaves the menu bar; a note says how to come back the first time. The same key, <kbd>Tab</kbd> or **View > Show all panels** brings them back exactly as they were, each shelf with its own folded state. It is never kept for the next start. Desktop only.
 - <kbd>Tab</kbd> hides the shelves and trays; over a shelf, only that shelf (any combination; a tab on the canvas edge brings each back).
 - **Edges**: every shelf, tray and the Library has a thin line on its edge toward the model, open or folded.
-  Click (or tap) the line to open or close that panel; drag it to resize the panel, and it settles on its nearest size when you
-  let go (dragged small enough, it folds). A shelf and the tray on the same side share that edge, split by a small gap: the
+  Click (or tap) the line to open or close that panel; drag it to resize the panel: a tray or the left shelf keeps the width you let go at, the bottom shelf and the Library settle
+  on their nearest size (dragged small enough, any of them folds). A shelf and the tray on the same side share that edge, split by a small gap: the
   upper half is the shelf, the lower half the tray; a panel alone on its edge has all of it. On the top edge the left half is the top shelf and the right
   half the Library (mirrored when left-handed). The line widens under the pointer; on a touch screen it is always drawn a
   little wider and takes a finger anywhere near it, but a swipe in from the very edge of the screen stays the system's (Back,

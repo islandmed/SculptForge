@@ -375,20 +375,28 @@ TEST(left_shelf_width_default_clamp_and_roundtrip) {
     CHECK(Json::parse(R"({"leftShelfWidth": -40})", bad, err) && fromJson(bad, back, err) && back.leftShelfWidth == 0.0f);
 }
 
-// Dragging a grip lets go on a step: Folded, Compact or Full (a tray's width, a sheet's height), the left shelf on one of three widths.
-TEST(drag_resize_snaps_to_folded_compact_full) {
+// A bottom sheet's drag lets go on a step (Folded, Compact, Full); a tray's and the left shelf's width stays where it was let go.
+TEST(drag_resize_sheet_snaps_tray_and_shelf_stay) {
+    CHECK(dragTrayWidth(350.0f) == 350.0f && dragTrayWidth(300.0f) == 300.5f && dragTrayWidth(100.0f) == 240.0f && dragTrayWidth(9999.0f) == 480.0f);
+    CHECK(dragTrayWidth(std::nanf("")) == 240.0f);
+    CHECK(dragFoldsTray(100.0f) && dragFoldsTray(191.0f) && !dragFoldsTray(192.0f) && !dragFoldsTray(350.0f));
+    // The pointer's move follows the panel's side: the right one grows leftward, the left one rightward (swapped in the mirrored layout).
+    CHECK(sideDragDelta(30.0f, true) == -30.0f && sideDragDelta(30.0f, false) == 30.0f);
+    CHECK(sideDragDelta(-30.0f, true) == 30.0f && sideDragDelta(-30.0f, false) == -30.0f);
+    {
+        UiLayout l = standardLayout();
+        l.rightTrayWidth = dragTrayWidth(357.0f);
+        UiLayout back;
+        std::string err;
+        CHECK(fromJson(toJson(l), back, err) && back.rightTrayWidth == 357.0f && trayWidth(back.rightTrayWidth, 1600.0f) == 357.0f);
+    }
     // A tray: 240 Compact, 480 Full; pulled below 80 % of Compact it folds, the middle (360) goes to the nearer.
     CHECK(snapStep(100.0f, 240.0f, 480.0f) == 0 && snapStep(-50.0f, 240.0f, 480.0f) == 0 && snapStep(191.0f, 240.0f, 480.0f) == 0);
     CHECK(snapStep(192.0f, 240.0f, 480.0f) == 1 && snapStep(359.0f, 240.0f, 480.0f) == 1);
     CHECK(snapStep(360.0f, 240.0f, 480.0f) == 2 && snapStep(9999.0f, 240.0f, 480.0f) == 2);
     CHECK(snapStep(std::nanf(""), 240.0f, 480.0f) == 0); // (garbage folds, it never invents a size)
-    CHECK(trayStepWidth(1) == 240.0f && trayStepWidth(2) == 480.0f);
     // A sheet: 154 Compact, Full is what the window allows.
     CHECK(snapStep(60.0f, 154.0f, 330.0f) == 0 && snapStep(200.0f, 154.0f, 330.0f) == 1 && snapStep(260.0f, 154.0f, 330.0f) == 2);
-    // The left shelf: the default, the middle or the widest, never between.
-    CHECK(snapLeftShelfWidth(90.0f, 1600.0f) == 0.0f && snapLeftShelfWidth(0.0f, 1600.0f) == 0.0f);
-    CHECK(snapLeftShelfWidth(125.0f, 1600.0f) == 128.0f && snapLeftShelfWidth(500.0f, 1600.0f) == 168.0f);
-    CHECK(snapLeftShelfWidth(100.0f, 1000.0f) == 0.0f || snapLeftShelfWidth(100.0f, 1000.0f) >= 72.0f); // (narrow: inside its cap)
 }
 
 // A shelf or tray folding or opening eases: the regions part way are the blend of the two layouts, a region that is empty at one end
@@ -542,6 +550,102 @@ TEST(my_panel_layout_json) {
     CHECK(fromJson(toJson(shelved), back, err));
     CHECK(back.topShelf == shelved.topShelf && back.leftShelf == shelved.leftShelf);
     CHECK(!shelfEmpty(shelved.leftShelf));
+}
+
+// My Panel's free grid (PanelMyPanel.cpp, UiLayout.h): placement is pure logic, tested here; saved panels still load.
+TEST(my_panel_free_grid) {
+    // A panel saved before the settings existed: stacked, no cells, medium buttons, a window, sized by what it holds.
+    UiLayout old = standardLayout();
+    old.myPanel = {"action:view.wire", "section:tool.masking"};
+    Json oldJson = toJson(old);
+    CHECK(!oldJson.has("myPanelFree") && !oldJson.has("myPanelCells") && !oldJson.has("myPanelSize") && !oldJson.has("myPanelPopup"));
+    UiLayout back;
+    std::string err;
+    CHECK(fromJson(oldJson, back, err));
+    CHECK(!back.myPanelFree && !back.myPanelPopup && back.myPanelCell == 1 && back.myPanelW == 0.0f && back.myPanelCells.empty());
+    CHECK(back.myPanel == old.myPanel);
+    // The settings and cells round-trip; a cell for an entry that is gone, or out of range, is dropped or clamped.
+    UiLayout l = standardLayout();
+    l.myPanel = {"action:a", "action:b", "section:tool.part"};
+    l.myPanelFree = true;
+    l.myPanelPopup = true;
+    l.myPanelCell = 2;
+    l.myPanelW = 340;
+    l.myPanelH = 420;
+    l.myPanelCells = {{"action:a", {0, 0}}, {"action:b", {3, 2}}, {"section:tool.part", {0, 5}}};
+    CHECK(fromJson(toJson(l), back, err));
+    CHECK(back.myPanelFree && back.myPanelPopup && back.myPanelCell == 2 && back.myPanelW == 340.0f && back.myPanelH == 420.0f);
+    CHECK(back.myPanelCells.size() == 3 && back.myPanelCells["action:b"].col == 3 && back.myPanelCells["action:b"].row == 2);
+    Json j;
+    CHECK(Json::parse(R"({"myPanel": ["action:a"], "myPanelCells": {"action:a": [99, 999], "action:gone": [1, 1], "bad": "x"}, "myPanelCell": 9, "myPanelSize": [5, 5]})", j, err));
+    CHECK(fromJson(j, back, err));
+    CHECK(back.myPanelCells.size() == 1 && back.myPanelCells["action:a"].col == kMyPanelMaxCol && back.myPanelCells["action:a"].row == kMyPanelMaxRow);
+    CHECK(back.myPanelCell == 2 && back.myPanelW == 0.0f); // (too small a window size is not kept)
+
+    // A stack becomes a grid that looks like it: buttons fill a row to the columns, a section takes a row.
+    const std::vector<std::string> list = {"action:a", "action:b", "action:c", "section:tool.part", "action:d"};
+    MyPanelCells cells;
+    myPanelAssignCells(list, cells, 2);
+    CHECK(cells["action:a"].col == 0 && cells["action:a"].row == 0 && cells["action:b"].col == 1 && cells["action:b"].row == 0);
+    CHECK(cells["action:c"].col == 0 && cells["action:c"].row == 1);
+    CHECK(cells["section:tool.part"].row == 2 && cells["action:d"].row == 3 && cells["action:d"].col == 0);
+    CHECK(myPanelGridOrder(list, cells) == list);
+    // A new button takes the first free cell (a gap), a new section the row below the last.
+    cells.erase("action:b");
+    std::vector<std::string> more = {"action:a", "action:c", "section:tool.part", "action:d", "action:e", "section:tool.masking"};
+    myPanelAssignCells(more, cells, 2);
+    CHECK(cells["action:e"].row == 0 && cells["action:e"].col == 1);
+    CHECK(cells["section:tool.masking"].row == 4);
+
+    // Drop on an empty cell: gaps stay. Drop on a button from a cell: they swap. From outside: the one there steps aside.
+    MyPanelCells g = {{"action:a", {0, 0}}, {"action:b", {1, 0}}};
+    std::vector<std::string> ab = {"action:a", "action:b"};
+    CHECK(myPanelPlaceCell(ab, g, "action:a", 3, 2, 4));
+    CHECK(g["action:a"].col == 3 && g["action:a"].row == 2 && g["action:b"].col == 1 && g["action:b"].row == 0);
+    CHECK(myPanelPlaceCell(ab, g, "action:a", 1, 0, 4)); // onto b: swap (a came from (3, 2))
+    CHECK(g["action:a"].col == 1 && g["action:a"].row == 0 && g["action:b"].col == 3 && g["action:b"].row == 2);
+    std::vector<std::string> abc = {"action:a", "action:b", "action:c"};
+    CHECK(myPanelPlaceCell(abc, g, "action:c", 1, 0, 4)); // a new one onto a: a steps right
+    CHECK(g["action:c"].col == 1 && g["action:c"].row == 0 && g["action:a"].col == 2 && g["action:a"].row == 0);
+    // A section dropped on a row with buttons gets a row of its own there; the rows below move down.
+    std::vector<std::string> abcs = {"action:a", "action:b", "action:c", "section:tool.part"};
+    CHECK(myPanelPlaceCell(abcs, g, "section:tool.part", 0, 0, 4));
+    CHECK(g["section:tool.part"].row == 0 && g["action:c"].row == 1 && g["action:a"].row == 1 && g["action:b"].row == 3);
+    // A button dropped on a row with a section gets a row of its own too.
+    std::vector<std::string> abcsd = {"action:a", "action:b", "action:c", "section:tool.part", "action:d"};
+    CHECK(myPanelPlaceCell(abcsd, g, "action:d", 2, 0, 4));
+    CHECK(g["action:d"].row == 0 && g["section:tool.part"].row == 1);
+    // A full row (one column) steps aside by a new row; the grid never passes its last row.
+    MyPanelCells narrow = {{"action:a", {0, 0}}, {"action:b", {0, kMyPanelMaxRow}}};
+    CHECK(!myPanelPlaceCell({"action:a", "action:b", "action:c"}, narrow, "action:c", 0, 0, 1)); // (no room for a new row)
+    CHECK(narrow.size() == 2 && narrow["action:a"].row == 0);
+    // Close gaps: the rows used count 0, 1, 2 and keep their columns; the stack follows the grid.
+    MyPanelCells gaps = {{"action:a", {2, 5}}, {"action:b", {0, 9}}, {"action:c", {1, 5}}};
+    myPanelCloseGaps(gaps);
+    CHECK(gaps["action:a"].row == 0 && gaps["action:c"].row == 0 && gaps["action:b"].row == 1 && gaps["action:a"].col == 2);
+    CHECK(myPanelGridOrder({"action:b", "action:a", "action:c"}, gaps) ==
+          std::vector<std::string>({"action:c", "action:a", "action:b"}));
+    CHECK(myPanelCellWidth(0) < myPanelCellWidth(1) && myPanelCellWidth(1) < myPanelCellWidth(2) && myPanelCellWidth(7) == myPanelCellWidth(1));
+}
+
+// A drag from the main window ends over My Panel's own window (Member bug, tysoares): the pointer counts where the main window
+// last had it, because by the frames that finish the drag ImGui has it "left" (-FLT_MAX) and the entry was never added.
+TEST(my_panel_window_drop_pointer) {
+    // Main window at (100, 50); the panel's window at (900, 200), 320 x 500.
+    const float none = -1.0e9f;
+    // The pointer was at (850, 300) in the main window = (950, 350) on the desktop: inside the panel's window.
+    CHECK(pointerOverPanelWindow(850, 300, 100, 50, 0, 0, 900, 200, 320, 500));
+    // ... at (500, 300) = (600, 350): not.
+    CHECK(!pointerOverPanelWindow(500, 300, 100, 50, 0, 0, 900, 200, 320, 500));
+    // The main window never had it (left before the drag moved): the system's pointer decides.
+    CHECK(!pointerOverPanelWindow(none, none, 100, 50, 10, 10, 900, 200, 320, 500));
+    CHECK(pointerOverPanelWindow(none, none, 100, 50, 1000, 400, 900, 200, 320, 500));
+    // The window's edges: left and top are in, right and bottom out.
+    CHECK(pointerOverPanelWindow(800, 150, 100, 50, 0, 0, 900, 200, 320, 500));
+    CHECK(!pointerOverPanelWindow(1120, 400, 100, 50, 0, 0, 900, 200, 320, 500));
+    CHECK(!pointerOverPanelWindow(799, 150, 100, 50, 0, 0, 900, 200, 320, 500));
+    // No window positions (Wayland: every window at 0, 0): the main window's coordinates mean nothing there.
+    CHECK(!pointerOverPanelWindow(50, 50, 0, 0, 0, 0, 0, 0, 320, 500));
 }
 
 // ui.json keeps the layout in use ("layout", autosaved) and the one Save Layout kept ("layoutSaved", what Revert returns to).

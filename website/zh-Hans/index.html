@@ -52,13 +52,13 @@
   <meta property="og:url" content="https://sculptforge.app/zh-Hans/">
   <link rel="canonical" href="https://sculptforge.app/zh-Hans/">
   <script type="application/ld+json">
-  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.15", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
+  {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "SculptForge", "url": "https://sculptforge.app/", "applicationCategory": "MultimediaApplication", "applicationSubCategory": "3D sculpting", "operatingSystem": "Windows 10, Windows 11, macOS, Linux", "softwareVersion": "0.16.17", "description": "Free, open-source digital sculpting for VFX, animation and game studios.", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "downloadUrl": "https://github.com/islandmed/SculptForge/releases/latest", "image": "https://sculptforge.app/img/social-preview.png?v=7", "sameAs": ["https://github.com/islandmed/SculptForge"]}
   </script>
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../style.css?v=47">
-  <link rel="stylesheet" href="../home.css?v=8">
+  <link rel="stylesheet" href="../home.css?v=9">
   <link rel="preload" as="image" type="image/avif" imagesrcset="../media/home-lion-gold-640.avif 640w, ../media/home-lion-gold-960.avif 960w, ../media/home-lion-gold-1280.avif 1280w" imagesizes="(min-width: 900px) 620px, 100vw" fetchpriority="high">
   <script src="../motion.js?v=16" defer></script>
   <script src="../testimonials.js?v=3" defer></script>
@@ -92,9 +92,9 @@
 
   <main id="top">
     <!-- news-hero:start (build_site.py rewrites this bar and the hero line below from the newest What's New version each release; a hand-edited one for the same version is kept) -->
-    <aside class="news-bar" data-version="0.16.15" aria-label="最新版本">
+    <aside class="news-bar" data-version="0.16.17" aria-label="最新版本">
       <div class="wrap news-bar-inner">
-        <a class="news-bar-link" href="../guide/whats-new.html#version-01615"><span class="news-pill">最新</span><span class="news-bar-text">剪影视图、变形切换按钮，以及大型模型上流畅的轨道旋转</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
+        <a class="news-bar-link" href="../guide/whats-new.html#version-01617"><span class="news-pill">最新</span><span class="news-bar-text">可作为起点的参数化头部、用笔刷动作摆放所有部件的姿势、拖动时的 Boolean 预览，以及 Blender 渲染选项和帮助内搜索</span><span class="news-bar-go" aria-hidden="true">&rarr;</span></a>
         <button class="news-bar-x" type="button" aria-label="关闭此公告">&times;</button>
       </div>
     </aside>
@@ -133,6 +133,22 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <div class="plat-row" role="group" aria-label="下载对应平台版本"><a class="plat" data-os="windows" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe"><strong>Windows</strong><span>安装程序</span></a><a class="plat" data-os="macos" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-macos.dmg"><strong>macOS</strong><span>Apple Silicon 与 Intel</span></a><a class="plat" data-os="linux" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-linux-x86_64.AppImage"><strong>Linux</strong><span>AppImage、.deb、.rpm</span></a><a class="plat" data-os="android" href="#android"><strong>Android</strong><span>Google Play，会员专享</span></a></div>
       </div>
     </div>
+    <section class="ha-head" id="parametric-head" aria-labelledby="ph-t">
+      <div class="wrap ha-head-grid">
+        <div class="ha-head-copy">
+          <h2 id="ph-t">0.16.17 新功能：从参数化头部开始</h2>
+          <p>用滑块调整头型，也可以按 Random Face 或选择一个表情。满意后按 Sculpt It，接着用画笔继续雕刻。</p>
+          <p>基于 Google 的开源 GNM 头部模型 (Apache-2.0)。它完全在你的电脑上运行。</p>
+          <p><a class="btn primary" href="../guide/parametric-head.html">运作方式</a></p>
+        </div>
+        <figure class="ha-head-pic">
+          <picture>
+            <source type="image/webp" srcset="../media/home-parametric-head-640.webp 640w, ../media/home-parametric-head-960.webp 960w, ../media/home-parametric-head-1440.webp 1440w" sizes="(min-width: 900px) 640px, 100vw">
+            <img src="../media/home-parametric-head-960.webp" width="960" height="540" loading="eager" decoding="async" alt="打开新建参数化头部的 SculptForge 界面：视口正面显示着一个光滑、中性表情的人类头部与肩部模型。">
+          </picture>
+        </figure>
+      </div>
+    </section>
     <div class="wrap">
       <p class="ha-award"><a href="https://sourceforge.net/projects/sculptforge/" rel="noopener"><img src="../img/sourceforge-rising-star.svg" width="72" height="72" alt="SourceForge Rising Star 徽章"></a><span>SourceForge 将 SculptForge 评为 Rising Star（新星）项目。<a href="https://sourceforge.net/projects/sculptforge/" rel="noopener">在 SourceForge 上查看</a></span></p>
     </div>
@@ -168,12 +184,12 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
         <!-- whats-new:start (tools/guide/build_site.py writes this from docs/guide/whats-new.md: edit that) -->
         <p class="section-lede"><a href="../guide/whats-new.html">全部更新内容</a> · <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md">更新日志</a></p>
         <div class="wn-home">
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01615"><div class="wn-card-body"><h3>剪影视图 <small>0.16.15 新功能</small></h3><ul><li>剪影视图和已保存的相机视角</li><li>变形切换按钮</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01614"><div class="wn-card-body"><h3>生成 3D、手机和平板上的文件菜单、Android <small>0.16.14 新增</small></h3><p>通过“文件 &gt; 使用…渲染”进行 Eevee 渲染，文件菜单也适配了手机和平板屏幕。</p><ul><li>Eevee 渲染</li></ul></div></a></article>
-          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01613"><div class="wn-card-body"><h3>iPad 横屏全屏显示 <small>0.16.13 新增</small></h3><p>在 iPad 横屏模式下，切换回应用时现已恢复全屏显示。</p><ul><li>在 iPad 横屏模式下，切换回应用时能够铺满整个屏幕（0.16.12 的修复遗漏了此情况）</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01617"><div class="wn-card-body"><h3>从参数化头部开始 <small>0.16.17 新功能</small></h3><ul><li>从参数化头部开始</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01616"><div class="wn-card-body"><h3>更平静的首次启动 <small>0.16.16 新功能</small></h3><p>更平静的首次启动、一行操作提示，以及在高密度模型上更稳定的平滑</p><ul><li>更平静的首次启动</li></ul></div></a></article>
+          <article class="wn-home-card"><a href="../guide/whats-new.html#version-01615"><div class="wn-card-body"><h3>剪影视图 <small>0.16.15 新功能</small></h3><p>剪影视图、变形切换按钮，以及大型模型上流畅的轨道旋转</p><ul><li>剪影视图和已保存的相机视角</li><li>变形切换按钮</li></ul></div></a></article>
         </div>
         <div class="wn-home-groups">
-          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01612"><h3>0.16.0 至 0.16.12</h3><ul></ul><span>全部变更 →</span></a>
+          <a class="wn-home-group" href="../guide/whats-new.html#versions-0160-to-01614"><h3>0.16.0 至 0.16.14</h3><ul></ul><span>全部变更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-015x"><h3>0.15.x</h3><ul><li>阵列</li></ul><span>全部变更 →</span></a>
           <a class="wn-home-group" href="../guide/whats-new.html#versions-014-and-earlier"><h3>0.14 及更早版本</h3><ul><li>多边形模式</li><li>部件间的布尔运算</li><li>平移与缩放快捷键恢复正常</li><li>服装与布料</li></ul><span>全部变更 →</span></a>
         </div>
@@ -374,7 +390,7 @@ b.querySelector(".news-bar-x").onclick=function(){b.hidden=true;try{localStorage
     <section id="download" class="section alt">
       <div class="wrap">
         <h2>下载</h2>
-        <p class="section-lede">版本 0.16.15。所有构建均来自 <a href="https://github.com/islandmed/SculptForge/releases/latest">GitHub 最新发布版本</a>，并附带 SHA-256 校验和。永久免费；<a href="support.html">会员</a>可额外获得抢先构建版（自 SculptForge 2027 起，每个版本提前约两周发布）、会员需求、路线图投票与致谢署名。</p>
+        <p class="section-lede">版本 0.16.17。所有构建均来自 <a href="https://github.com/islandmed/SculptForge/releases/latest">GitHub 最新发布版本</a>，并附带 SHA-256 校验和。永久免费；<a href="support.html">会员</a>可额外获得抢先构建版（自 SculptForge 2027 起，每个版本提前约两周发布）、会员需求、路线图投票与致谢署名。</p>
         <div class="downloads">
           <a class="dl" href="https://github.com/islandmed/SculptForge/releases/latest/download/SculptForge-windows-x86_64-setup.exe">
             <strong>Windows</strong><span>10 / 11 · 安装程序 (.exe)</span></a>

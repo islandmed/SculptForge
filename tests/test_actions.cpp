@@ -34,6 +34,38 @@ TEST(action_chords) {
     CHECK((chordKeys("Enter") == std::vector<std::string>{"Enter"}));
 }
 
+// Beta.1 (a member, Windows, Russian layout): Help > Search help is Ctrl+Shift+/, and the key that types '/' with Shift there is the backslash
+// key, so SDL says Ctrl+Shift+backslash and the shortcut never ran. The key is matched by the character it types when its keycode has no action.
+TEST(action_shortcuts_match_the_typed_character) {
+    ActionRegistry reg;
+    int search = 0, plain = 0, slash = 0;
+    reg.add({"help.search", "Search help", nullptr, "", "Help", "Ctrl+Shift+/", "", [&] { ++search; }, nullptr, nullptr});
+    reg.add({"x.slash", "Slash", nullptr, "", "X", "Ctrl+/", "", [&] { ++slash; }, nullptr, nullptr});
+    reg.add({"x.bs", "Backslash", nullptr, "", "X", "Ctrl+Alt+\\", "", [&] { ++plain; }, nullptr, nullptr});
+    const SDL_Keymod cs = SDL_Keymod(SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT), c = SDL_KMOD_LCTRL;
+    SDL_Keycode k = SDLK_UNKNOWN;
+    SDL_Keymod m = SDL_KMOD_NONE;
+    // US: the key is '/', nothing to translate.
+    const Action* a = reg.actionForTypedKey(SDLK_SLASH, SDLK_QUESTION, cs, &k, &m);
+    CHECK(a && a->id == "help.search" && k == SDLK_SLASH && m == cs);
+    // Russian: the backslash key, Shift types '/': Ctrl+Shift there is Ctrl+Shift+/.
+    a = reg.actionForTypedKey(SDLK_BACKSLASH, SDLK_SLASH, cs, &k, &m);
+    CHECK(a && a->id == "help.search" && k == SDLK_SLASH && m == cs);
+    // German: '/' is Shift+7: Ctrl+Shift+7 is Ctrl+/ (the chord without Shift) and Ctrl+Shift+/ at once; the exact chord wins.
+    a = reg.actionForTypedKey(SDLK_7, SDLK_SLASH, cs, &k, &m);
+    CHECK(a && a->id == "help.search" && k == SDLK_SLASH);
+    // A layout that types '/' with Shift, shortcut Ctrl+/ only: Shift is dropped.
+    ActionRegistry only;
+    only.add({"x.slash", "Slash", nullptr, "", "X", "Ctrl+/", "", [&] { ++slash; }, nullptr, nullptr});
+    a = only.actionForTypedKey(SDLK_7, SDLK_SLASH, cs, &k, &m);
+    CHECK(a && a->id == "x.slash" && k == SDLK_SLASH && m == c);
+    // The keycode's own action stays first; a plain key with no chord finds nothing.
+    a = reg.actionForTypedKey(SDLK_SLASH, SDLK_SLASH, c, &k, &m);
+    CHECK(a && a->id == "x.slash");
+    CHECK(!reg.actionForTypedKey(SDLK_8, SDLK_SLASH, SDL_KMOD_NONE, &k, &m));
+    CHECK(chordDisplay("Ctrl+Z") == "Ctrl+Z" && chordDisplay("Ctrl+Shift+Z / Ctrl+Y") == "Ctrl+Shift+Z / Ctrl+Y");
+}
+
 TEST(action_registry_keys_and_overrides) {
     ActionRegistry reg;
     int undo = 0, redo = 0, wire = 0;

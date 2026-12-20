@@ -56,7 +56,7 @@ expect_value whats_new_open == 0
 expect_value guide_open == 1
 expect_guide whats-new.md
 expect_text "Version 0.16.17"
-expect_text "Render options for Blender, Polygon mode that turns and mirrors, and search in Help"
+expect_text "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help"
 expect_text "Version 0.16.16"
 expect_text "A calmer first start, a how-to line, and steadier Smooth on dense models"
 expect_text "Version 0.16.15"

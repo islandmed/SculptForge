@@ -100,6 +100,8 @@ inside the same Part as a loose shell in a **new face group**; the original stay
 copy stays active, so the drag moves the copy. It is a good way to block out repeated pieces (a row of teeth, plates,
 a second horn) without a Part for each. A click that moves nothing makes no copy, and each copy and move is its own undo
 step. Turn on **Duplicate on drag** in the Gizmo panel to copy on every drag instead, for a pen or a finger.
+It works whichever stroke mode is picked (Dots, Lasso, Rect, Circle or Polyline). On a **Tube** Part the copy is a whole new
+Part, curve points and all, and the drag moves the copy.
 
 A Part with subdivision levels, paint layers, a Tube, Forge Spheres or a rig can't be copied this way (use **Duplicate**
 in the Parts list); a Part in a linked copy group neither. Script: `duplicate_unmasked`.
@@ -133,6 +135,8 @@ mask; a Part moved as a whole just moves.
 
 The pivot is the point rotation and scaling turn about, and where the gizmo sits. It starts at the centre of what
 will move (the Part, or its unmasked part) and follows it when you change the mask or pick another Part.
+The gizmo travels with what you move: drag a Move handle and the pivot goes along with the Part during the drag and stays
+there after it (turning and scaling happen about the pivot, which stays).
 
 | To | Do this |
 |---|---|

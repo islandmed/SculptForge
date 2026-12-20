@@ -1765,5 +1765,14 @@
  "A calmer first start": "Более спокойный первый запуск",
  "A calmer first start <1>new in {v}</1>": "Более спокойный первый запуск <1>новое в {v}</1>",
  "Early builds come from a private GitHub repository: send us your GitHub username (at checkout, by email reply or in #members) and you'll get an invite. Join the <1>SculptForge Discord</1> and tell us your membership for #members. <2>For studios</2>.": "Ранние сборки выходят в приватном репозитории на GitHub: пришлите нам свой логин GitHub (при оформлении, в ответе на письмо или в #members), и вы получите приглашение. Заходите в <1>Discord SculptForge</1> и сообщите о своем членстве для доступа в #members. <2>Для студий</2>.",
- "Turntable video and GIF export": "Экспорт кругового видео и GIF"
+ "Turntable video and GIF export": "Экспорт кругового видео и GIF",
+ "Render options for Blender, Polygon mode that turns and mirrors, and search in Help": "Параметры рендера для Blender, режим полигонов с вращением и зеркалированием и поиск в справке",
+ "Polygon mode turns like sculpting <1>new in {v}</1>": "Режим полигонов вращается, как при скульптинге <1>новое в {v}</1>",
+ "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help": "Параметрическая голова для старта, поза всех частей движениями кисти, предпросмотр Boolean во время перетаскивания, а также параметры рендера для Blender и поиск в справке",
+ "Start from a parametric head": "Начните с параметрической головы",
+ "Start from a parametric head <1>new in {v}</1>": "Начните с параметрической головы <1>новое в {v}</1>",
+ "New in {v}: start from a parametric head": "Новое в {v}: начните с параметрической головы",
+ "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "Настройте форму головы ползунками, нажмите Random Face или выберите выражение лица. Когда результат устроит, нажмите Sculpt It и продолжайте работу кистями.",
+ "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "В основе — открытая модель головы GNM компании Google (Apache-2.0). Она работает полностью на вашем компьютере.",
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge с открытой новой Параметрической головой: гладкая нейтральная человеческая голова с плечами во вьюпорте, вид спереди."
 }

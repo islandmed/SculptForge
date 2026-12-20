@@ -254,6 +254,12 @@ void App::registerInputActions() {
         "throughout.",
         [this] { uiPrefs_.hideRingWhileStroking = !uiPrefs_.hideRingWhileStroking; },
         [this] { return uiPrefs_.hideRingWhileStroking; });
+    add("cursor.normal_line", "Show brush normal line", nullptr, "Quick Menu", "",
+        "The short line out of the centre of the brush ring, along the direction of the surface under it. Off: the ring "
+        "and the dot where the brush touches stay, the line goes. Needs Cursor follows surface. The same switch in "
+        "Preferences > Cursor.",
+        [this] { uiPrefs_.showBrushNormalLine = !uiPrefs_.showBrushNormalLine; },
+        [this] { return uiPrefs_.showBrushNormalLine; });
     add("input.import_blender", "Import Blender keymap...", ICON_LC_FILE_INPUT, "Preferences > Input", "",
         "Use the keys from a keymap you exported in Blender (Preferences > Keymap > Export, a .py file). Switches "
         "to the Blender style, then takes the navigation and sculpt keys SculptForge has an equivalent for. The "
@@ -271,6 +277,14 @@ void App::registerInputActions() {
         "Show only the face group under the cursor; again, with it isolated, shows everything (Blender: toggle "
         "visibility).",
         [this] { hideGroupUnderCursor(true); });
+    add("visibility.grow_ring", "Grow visible", ICON_LC_EXPAND, "Tool > Visibility", "Ctrl+]",
+        "Show one more ring of faces around the shown part (Ctrl+]); press again to keep walking outwards. With symmetry "
+        "on, the mirrored side grows too. One undo step.",
+        [this] { runCommand("grow_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
+    add("visibility.shrink_ring", "Shrink visible", ICON_LC_SHRINK, "Tool > Visibility", "Ctrl+[",
+        "Hide the outermost ring of faces of the shown part (Ctrl+[); press again to keep walking inwards (takes back "
+        "what Grow visible added). With symmetry on, the mirrored side shrinks too. One undo step.",
+        [this] { runCommand("shrink_visible", withSymmetryArgs({})); }, nullptr, [this] { return doc_.mesh.hasHidden(); });
     add("visibility.grow_groups", "Grow by groups", ICON_LC_PLUS, "Tool > Visibility", "",
         "Show the whole face groups next to the shown part, one ring a press (isolate a group, then grow to its neighbours). "
         "One undo step.",
@@ -373,9 +387,17 @@ void App::registerViewActions() {
     add("view.figure_head", "Head", "", "View Figure: the shaded head (the default).",
         [this] { setViewFigure(ViewFigureKind::Head); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Head); });
+    add("view.figure_planar", "Planar head", "", "View Figure: a head of flat planes, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Planar); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Planar); });
     add("view.figure_skull", "Skull", "", "View Figure: a skull, made in SculptForge.",
         [this] { setViewFigure(ViewFigureKind::Skull); },
         [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Skull); });
+    add("view.figure_show", "Show View Figure", "", "View Figure: show the small head in the corner again.",
+        [this] { uiPrefs_.showViewFigure = true; }, [this] { return uiPrefs_.showViewFigure; });
+    add("view.figure_anvil", "Anvil", "", "View Figure: an anvil, made in SculptForge.",
+        [this] { setViewFigure(ViewFigureKind::Anvil); },
+        [this] { return uiPrefs_.viewFigureKind == int(ViewFigureKind::Anvil); });
     add("view.figure_model", "Model", "",
         "View Figure: your own model, the one you last picked with Use active Part or Choose OBJ (the active Part when "
         "you have not picked one yet).",
@@ -637,6 +659,8 @@ void App::applyInputStyle() {
         {"visibility.hide_group", {"", "", "H"}},
         {"visibility.isolate_group", {"", "", "Shift+H"}},
         {"visibility.show_all", {"", "", "Alt+H"}},
+        // Grow visible also on Ctrl+Shift+X (a member's habit from other sculpting apps); Shrink has no second key: Ctrl+Shift+S is Save As.
+        {"visibility.grow_ring", {"Ctrl+] / Ctrl+Shift+X", "Ctrl+] / Ctrl+Shift+X", "Ctrl+]"}},
         {"visibility.delete_hidden", {"", "Ctrl+Shift+H", ""}}, // (Ctrl+H is View Mask; the Classic and Blender keys stay as they were)
     };
     for (const Keys& k : kKeys) actions_.setDefaultShortcut(k.id, k.keys[style]);
@@ -1265,6 +1289,9 @@ void App::drawCursorSection() {
     if (ui::Checkbox("Cursor follows surface##input.surface_cursor", &surfaceCursor))
         uiPrefs_.cursorFollowsSurface = surfaceCursor;
     ui::HelpAction(*this, "input.surface_cursor");
+    bool normalLine = uiPrefs_.showBrushNormalLine;
+    if (ui::Checkbox("Show brush normal line##cursor.normal_line", &normalLine)) uiPrefs_.showBrushNormalLine = normalLine;
+    ui::HelpAction(*this, "cursor.normal_line");
     bool hideRing = uiPrefs_.hideRingWhileStroking;
     if (ui::Checkbox("Hide ring while stroking##cursor.hide_ring_stroking", &hideRing)) uiPrefs_.hideRingWhileStroking = hideRing;
     ui::HelpAction(*this, "cursor.hide_ring_stroking");
@@ -1376,6 +1403,16 @@ void App::rightClickRelease() {
         zsMenu_.open = click;
         return;
     }
+    if (tubeMenu_.armed) { // on a point of the active tube: its menu instead (PanelTube.cpp)
+        tubeMenu_.armed = false;
+        tubeMenu_.open = click;
+        return;
+    }
+    if (figMenu_.armed) { // on the View Figure: its menu instead
+        figMenu_.armed = false;
+        figMenu_.open = click;
+        return;
+    }
     if (!click || !uiPrefs_.rightClickQuickMenu) return;
     // Opened as a tap of Space would: it stays until a click elsewhere or Esc.
     quickMenu_.open = true;
@@ -1456,6 +1493,7 @@ void App::drawQuickMenu() {
         ui::ActionButton(*this, "view.cursor_surface", ImVec2(viewW, 0));
         ImGui::SameLine();
         ui::ActionButton(*this, "view.pbr_toggle", ImVec2(viewW, 0));
+        ui::ActionButton(*this, "cursor.normal_line", ImVec2(4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x, 0)); // (its own row: the label is long)
         // X-Ray's See-through amount right under its button: the Parts panel's own slider, so one value everywhere.
         drawSeeThroughSlider("##qm_seethrough", true, 4.0f * tile + 3.0f * ImGui::GetStyle().ItemSpacing.x); // (an auto-sized window: never -1)
         // The symmetry switches (a member's request: X is turned off often): the toolbar buttons' own actions, so the
@@ -1467,7 +1505,7 @@ void App::drawQuickMenu() {
         ImGui::BeginGroup();
         const float sw = 180.0f * s; // "Size 60 px  289 mm" whole
         ImGui::SetNextItemWidth(sw);
-        drawSizeSlider("##qm_drawsize", "Quick Menu", "Brush radius in screen pixels (0.5 to 800), and in mm on the surface.");
+        drawSizeSlider("##qm_drawsize", "Quick Menu", "Brush radius in screen pixels (0.5 to 800). Right-click: Show brush size in mm.");
         float focal = focalShift_ * 100.0f;
         ImGui::SetNextItemWidth(sw);
         ui::DefaultNextOf(focalShift_, 100.0f); // (right-click: Reset to default, ValueReset.h)

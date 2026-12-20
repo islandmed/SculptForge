@@ -42,6 +42,7 @@ and they catch up a moment after you stop changing a Part (not during a stroke).
 | Shade it smooth or flat | Click the mark left of the eye: it goes from **as the scene** (dim) to **Smooth** (a disc) to **Flat** (a faceted hexagon) and back. Only this Part changes; the scene's own setting is **Render > Materials > Shading** |
 | Duplicate or delete it | Right-click the row > **Duplicate** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>) or **Delete...** |
 | Make a copy that shares the mesh | Right-click the row > **Linked Duplicate**, or the **Linked Duplicate** button; see [Linked Duplicates](linked-duplicates.md) |
+| Make a mirrored copy that follows the Part | **Mirror Copy** X, Y or Z under the Parts list (or right-click the row > **Mirror Copy**); see [Mirror Copy](linked-duplicates.md#mirror-copy) |
 | See its vertex and triangle counts | Point at the row for a moment |
 
 The list shows six rows and scrolls when there are more. Names are kept unique: renaming a Part to a name that
@@ -219,6 +220,13 @@ You can also add files as Parts from elsewhere:
 ## Show, hide and solo
 
 - The eye on each row shows or hides that Part.
+- <kbd>Alt</kbd>+click an eye to show only that Part (same as **Solo**, from the eye); <kbd>Alt</kbd>+click it
+  again to bring the others back. The eye's tooltip says so.
+- Press on an eye and drag down or up the eye column: every row you pass is set to the same state (show or hide,
+  whatever the first one becomes). Letting go is one undo step. Drag back and the rows you leave stay as they were.
+- On a touch screen or with a pen, rest on an eye for half a second: a small menu offers **Show only this** and
+  **Show all**.
+- The eye on a folder's row shows or hides every Part in the folder.
 - **Solo** shows only the active Part. Click it again to bring the others back. The **Solo** button on the right
   shelf does the same.
 - **X-Ray**, next to **Solo**, shows the active Part through the others: the other Parts turn see-through and only
@@ -297,9 +305,15 @@ or keep only where they overlap.
 2. The shown Parts with a Boolean combine **in list order**. The first one is the base; each one below it is added to,
    subtracted from or intersected with what the ones above it made. Move a Part up or down to change the order.
 3. While **Preview** is on (in the **Boolean** row under the list), the view shows the result in place of those Parts.
-   Sculpt or move a Part and the result follows as you go. Cutters that don't reach each other are cut in one go,
-   so many cutters cost little more than one. On scenes too heavy to follow every move, the last result stays while
-   you move or sculpt a cutter (the cutter itself is drawn as it is) and the new result comes when you let go.
+   The Part you are working on shows its mask on the result like any Part (mask it, and the masked area darkens
+   in every shading mode). Sculpt or move a Part and the result follows as you go, also while you drag a cutter with
+   the Transform gizmo (<kbd>W</kbd>, <kbd>E</kbd>, <kbd>R</kbd>): the cut slides along with it. The cutter you pick
+   (Subtract or Intersect) is drawn see-through over the result, so you see the cut under it; **See-through cutter**
+   under **Preview** turns that off. <kbd>Esc</kbd> while the button is still down puts the cutter back where the drag
+   started (no undo step). A cutter inside the base shows faintly through it. Cutters that don't reach each other are
+   cut in one go, so many cutters cost little more than one. Results up to about 350,000 triangles follow the drag; on
+   scenes too heavy for that, the last result stays while you move or sculpt a cutter (the cutter itself is drawn as
+   it is) and the new result comes when you let go.
    Sculpting the base of such a scene sculpts the result you see, cuts and all; where the brush reaches a cut edge,
    the edge catches up when you let go. The text beside **Preview** says
    how long the last result took, or that it can't be shown (point at it for why).
@@ -406,9 +420,16 @@ Part:
    to place it on a joint) while you change the mask or sculpt, so you place it once per joint.
 3. Click **Apply Pose**. Every Part takes the same moves at full resolution, its sculpt layers, subdivision levels
    and micro level following; the Pose Mesh goes away. The whole pose is **one undo step** across every Part.
-   **Cancel Pose** removes the Pose Mesh and changes nothing.
+   **Cancel Pose** removes the Pose Mesh and leaves the Parts as they were; when the Pose Mesh has moves it asks
+   first (**Keep posing** is the default, Enter keeps posing too).
 
-Only Gizmo moves carry over for now: a brush stroke on the Pose Mesh stops Apply until you undo it. A Part you edit
+You never lose a pose: Ctrl+Z right after Apply Pose or Cancel Pose brings the Pose Mesh back with every move on it,
+and you carry on posing. Ctrl+Shift+Z applies (or cancels) it again. If undo memory fills up later (see Preferences >
+Performance), the oldest steps go first; when that takes the pose's way back, the status line says so.
+
+Brush strokes on the Pose Mesh (Move, Clay and the rest) carry over too: Apply Pose moves every Part by what the
+strokes moved the Pose Mesh at that spot, blended smoothly between its points, on top of the Gizmo moves; the status
+line names the strokes it carried. A Part you edit
 while posing (by selecting it in the list) keeps your edit and is left out of the pose; the status line says which.
 
 A [linked copy](linked-duplicates.md) is left out too (shown, not posed): posing it would pose every copy; Make Unique
@@ -600,15 +621,15 @@ script: `part_glass preset=water`, or `part_glass transmission=0.9 ior=1.7 tint=
 
 ## Delete a Part
 
-Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted, and a
-delete can't be undone.
+Click **Delete...** (or right-click a row > **Delete...**) and confirm. The last Part can't be deleted. **Undo** brings a
+deleted Part back with its mesh, its place in the list and its folder.
 
 ## Parts in files
 
 | Format | What happens to Parts |
 |---|---|
 | Project (`.sfproj`) | Every Part is saved with its name, visibility, folder, attributes, layers and active layer; [linked copies](linked-duplicates.md) keep their link |
-| OBJ | Each visible Part is an `o` object; on import, `o` objects become Parts and `g` groups become face groups |
+| OBJ | Each visible Part is an `o` object; on import, `o` objects become Parts, `g` groups become face groups, and a `usemtl` material zone becomes a face group too (a face with its own `g` keeps that group; a file with one material adds none) |
 | glTF / GLB | One node and mesh per visible Part, both ways; a [glass](#glass-water-and-diamond) Part keeps its transmission, index and tint |
 | FBX | One model per visible Part (with LODs, an LOD group each), both ways |
 | USD | One Mesh prim per visible Part, both ways; a skinned mesh (UsdSkel) comes in with its [skeleton](#pose-with-a-skeleton) |
@@ -632,6 +653,7 @@ used.
 | `part_primitive segments=16` | Change a fresh primitive's settings and rebuild it (`rings=`, `caps=`, `quad_caps=`, `radius=`, `radius2=`, `height=`, `axis=x|y|z`, `preset=lowpoly` or `dense`; `info=true` reports them) |
 | `part_duplicate` | Copy a Part (or `index=` / `name=`); `indices=1,3,4` copies several at once, `folder=Eyes` a whole folder into a new one |
 | `part_duplicate_linked` / `part_make_unique` | A [linked copy](linked-duplicates.md) sharing the mesh / break the link |
+| `part_mirror_copy axis=x` / `part_mirror_apply` | A [Mirror Copy](linked-duplicates.md#mirror-copy): a linked copy standing as the Part's mirror image, following it live / make it real geometry |
 | `part_array count=8 rule=radial` / `part_array_apply` / `part_array_remove` | An [array](linked-duplicates.md#arrays) of live copies (radial, linear, grid, spiral) / make them Parts (`merge=true`: one mesh) / take it away |
 | `part_delete name=Helmet` | Delete a Part |
 | `part_rename to=Body` | Rename a Part |

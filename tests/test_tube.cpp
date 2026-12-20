@@ -1542,6 +1542,222 @@ TEST(tube_straight_polyline_spans_and_corners) {
     CHECK(tubeSweep(sharp).triangleCount() > 0);
 }
 
+// Sharp points (TubePoint::sharp): a corner in a smooth curve, mitred in the tube.
+namespace {
+// Path (-2,0,0) -> (-1,0,0) -> (0,0,0) [sharp] -> (0,1,0) -> (0,2,0): a right-angle corner at the origin.
+TubeShape cornerTube(bool sharp, TubeShape::Profile profile = TubeShape::Profile::Round) {
+    TubeShape s;
+    s.points = {{vec3(-2, 0, 0), 0.1f}, {vec3(-1, 0, 0), 0.1f}, {vec3(0, 0, 0), 0.1f}, {vec3(0, 1, 0), 0.1f}, {vec3(0, 2, 0), 0.1f}};
+    s.points[2].sharp = sharp;
+    s.profile = profile;
+    s.flatCaps = true;
+    s.edge = 0.03f;
+    return s;
+}
+} // namespace
+
+TEST(tube_invariant_sharp_point_makes_a_clean_mitred_corner) {
+    const float r = 0.1f;
+    TubeShape smooth = cornerTube(false), sharp = cornerTube(true);
+    smooth.up = sharp.up = vec3(0, 0, 1); // (the first ring's orientation: a vertex of every ring faces +Z)
+    // The centre line: smooth rounds the corner off; sharp passes through the point exactly, bisector tangent, and each leg
+    // is straight to it (the neighbours are on the axes).
+    const std::vector<TubeSample> sl = tubeCenterline(sharp, 0.03f), ml = tubeCenterline(smooth, 0.03f);
+    float dSharp = 1e9f, offAxisSmooth = 0.0f;
+    const TubeSample* corner = nullptr;
+    for (const TubeSample& t : sl)
+        if (glm::length(t.position) < dSharp) dSharp = glm::length(t.position), corner = &t;
+    for (const TubeSample& t : ml) offAxisSmooth = std::max(offAxisSmooth, std::min(std::abs(t.position.x), std::abs(t.position.y)));
+    CHECK(dSharp < 1e-5f && offAxisSmooth > 0.02f); // (a smooth curve rounds the corner off: its samples leave the two axes)
+    CHECK(corner && glm::distance(corner->tangent, glm::normalize(vec3(1, 1, 0))) < 1e-4f);
+    CHECK(corner && std::abs(corner->miter - std::sqrt(2.0f)) < 1e-3f && std::abs(std::abs(glm::dot(corner->miterDir, vec3(-1, 1, 0) / std::sqrt(2.0f))) - 1.0f) < 1e-4f);
+    for (const TubeSample& t : sl) CHECK(std::abs(t.position.z) < 1e-6f && (std::abs(t.position.x) < 1e-5f || std::abs(t.position.y) < 1e-5f));
+
+    // The round tube: closed, outward, and the outside of the corner is where a mitre puts it: (r, -r), not pinched to 0.7 of it.
+    const Mesh m = tubeSweep(sharp);
+    CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+    // The farthest the corner ring reaches across the bend (along (1,-1,0) outside, (-1,1,0) inside): the mitre puts it
+    // at r*sqrt(2) (a ring vertex within one side step of it), a pinched corner would stop at r.
+    float outer = 0.0f, inner = 0.0f;
+    for (const vec3& v : m.positions) {
+        if (std::abs(v.x + v.y) > 1e-4f) continue; // (the corner ring's plane: the legs run on past it)
+        outer = std::max(outer, glm::dot(v, vec3(1, -1, 0)) / std::sqrt(2.0f));
+        inner = std::max(inner, glm::dot(v, vec3(-1, 1, 0)) / std::sqrt(2.0f));
+    }
+    CHECK(outer < r * std::sqrt(2.0f) + 1e-4f && outer > 0.97f * r * std::sqrt(2.0f));
+    CHECK(inner < r * std::sqrt(2.0f) + 1e-4f && inner > 0.97f * r * std::sqrt(2.0f));
+    // No pinch: the tube is as wide at the corner as anywhere (the cross-section area of the mitre ring is pi r^2 / cos 45
+    // ... measured as the ring's own extent: r across the bend's normal, r*sqrt(2) along it).
+    float zMax = 0.0f;
+    for (const vec3& v : m.positions) zMax = std::max(zMax, std::abs(v.z));
+    CHECK(std::abs(zMax - r) < 1e-4f);
+
+    // A square tube (flat sides facing +-Z): every corner-ring vertex is on a top or bottom side (|z| = r) or on a side face
+    // that the mitre has stretched to r*sqrt(2) across the bend (no twist), and the ring reaches that far, the mitre of the sides.
+    const Mesh sq = tubeSweep([&] {
+        TubeShape q = cornerTube(true, TubeShape::Profile::Square);
+        q.up = vec3(0, 0, 1);
+        return q;
+    }());
+    CHECK(watertight(sq) && oriented(sq) && signedVolume(sq) > 0.0);
+    int ring = 0;
+    float reach = 0.0f;
+    for (const vec3& v : sq.positions) {
+        if (std::abs(v.x + v.y) > 1e-4f) continue; // the corner ring's plane: x + y = 0 (normal along the bisector (1,1,0))
+        ++ring;
+        const float across = std::abs(v.y - v.x) / std::sqrt(2.0f); // along the bend's direction (-1,1,0)/sqrt 2
+        CHECK(std::abs(std::abs(v.z) - r) < 1e-4f || std::abs(across - r * std::sqrt(2.0f)) < 1e-4f);
+        reach = std::max(reach, glm::length(vec3(v.x, v.y, 0.0f)));
+    }
+    CHECK(ring >= 8 && std::abs(reach - r * std::sqrt(2.0f)) < 2e-3f);
+    // Both legs keep their own width: far from the corner every vertex is r from its axis (square: |z| and the in-plane offset <= r).
+    for (const vec3& v : sq.positions) {
+        if (v.x < -0.5f && v.x > -1.5f) CHECK(std::abs(v.y) <= r + 1e-4f && std::abs(v.z) <= r + 1e-4f);
+        if (v.y > 0.5f && v.y < 1.5f) CHECK(std::abs(v.x) <= r + 1e-4f && std::abs(v.z) <= r + 1e-4f);
+    }
+    // The tube is the same sweep from its points (editing stays possible), also as a curve's wire, with a mirror copy, uniform.
+    Mesh part = tubeMesh(sharp);
+    CHECK(tubeMatchesMesh(part));
+    TubeShape wire = sharp;
+    wire.curve = true;
+    CHECK(watertight(tubeSweep(wire)));
+    TubeShape mirrored = sharp;
+    mirrored.mirrorX = true;
+    CHECK(watertight(tubeSweep(mirrored)));
+    CHECK(watertight(tubeSweep(sharp, true)));
+    // A rope, a braid and a sleeve still sweep (they take the bisector, no stretch).
+    for (const auto prof : {TubeShape::Profile::Rope, TubeShape::Profile::Braid, TubeShape::Profile::Sleeve, TubeShape::Profile::Ribbon}) {
+        TubeShape o = sharp;
+        o.profile = prof;
+        CHECK(tubeSweep(o).triangleCount() > 0);
+    }
+    // A hairpin (a full reversal) and a point on a curve's end are harmless.
+    TubeShape hair = sharp;
+    hair.points[3].position = vec3(-1, 0, 0);
+    hair.points[3].sharp = true;
+    CHECK(tubeSweep(hair).triangleCount() > 0);
+    TubeShape ends = sharp;
+    ends.points.front().sharp = ends.points.back().sharp = true;
+    CHECK(tubeSweep(ends).triangleCount() == tubeSweep(sharp).triangleCount());
+}
+
+TEST(tube_invariant_tight_sharp_corners_never_overlap_inside_the_bend) {
+    // Turns of 20, 90 and 150 degrees on every profile: the vertices before the corner ring stay on its near side of the mitre
+    // plane and those after on the far side (the inside of a tight bend used to reach past it and tear), still closed + outward.
+    const float pi = 3.14159265f;
+    for (const float turn : {20.0f, 90.0f, 150.0f}) {
+        const float a = turn * pi / 180.0f;
+        const vec3 out(std::cos(a), std::sin(a), 0.0f);
+        for (const auto prof : {TubeShape::Profile::Round, TubeShape::Profile::Square, TubeShape::Profile::Triangle, TubeShape::Profile::Ribbon,
+                                TubeShape::Profile::Star, TubeShape::Profile::Sleeve}) {
+            TubeShape s;
+            s.points = {{vec3(-2, 0, 0), 0.1f}, {vec3(-1, 0, 0), 0.1f}, {vec3(0, 0, 0), 0.1f}, {out, 0.1f}, {2.0f * out, 0.1f}};
+            s.points[2].sharp = true;
+            s.profile = prof;
+            s.up = vec3(0, 0, 1);
+            s.flatCaps = true;
+            s.edge = 0.03f;
+            for (const bool uniform : {false, true}) {
+                const Mesh m = tubeSweep(s, uniform);
+                CHECK(watertight(m) && oriented(m) && signedVolume(m) > 0.0);
+                // The mitre plane's normal: the bisector of the two directions.
+                const vec3 b = glm::normalize(vec3(1, 0, 0) + out);
+                // The vertices are numbered in ring order, so those before the corner ring come first: halves by index (the path is
+                // symmetric), the corner ring itself sits on the plane within the tolerance.
+                const size_t half = m.positions.size() / 2;
+                float worst = 0.0f;
+                for (size_t i = 0; i < m.positions.size(); ++i) {
+                    const float side = glm::dot(m.positions[i], b);
+                    worst = std::max(worst, i < half ? side : -side);
+                }
+                if (!uniform && prof != TubeShape::Profile::Sleeve) CHECK(worst < 1e-4f); // (a sleeve numbers its outer wall first; an even-edge sweep's rings differ in size)
+            }
+        }
+    }
+}
+
+TEST(tube_sharp_corner_command_undo_save_and_edits) {
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "tube_new", {{"points", std::string("0,0,0,0.1 1,0,0,0.1 1,1,0,0.1 2,1,0,0.1 3,1,1,0.1")}}).ok);
+    doc.selectPart(1);
+    const size_t tris = doc.mesh.triangleCount();
+    CHECK(!reg.execute(doc, "tube_corner", {{"index", 0.0}}).ok && !reg.execute(doc, "tube_corner", {{"indices", std::string("4")}}).ok); // (ends)
+    CHECK(!reg.execute(doc, "tube_corner", {{"index", 9.0}}).ok);
+    // A toggle on mixed points makes them all sharp; again, all smooth. One undo step each.
+    CHECK(reg.execute(doc, "tube_corner", {{"index", 1.0}}).ok && doc.mesh.tube.points[1].sharp && !doc.mesh.tube.points[2].sharp);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("1 2 3")}}).ok);
+    CHECK(doc.mesh.tube.points[1].sharp && doc.mesh.tube.points[2].sharp && doc.mesh.tube.points[3].sharp);
+    CHECK(reg.execute(doc, "tube_list").message.find("sharp") != std::string::npos);
+    CHECK(tubeMatchesMesh(doc.mesh) && watertight(doc.mesh) && doc.mesh.triangleCount() != tris);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("1 2 3")}}).ok);
+    CHECK(!doc.mesh.tube.points[1].sharp && !doc.mesh.tube.points[2].sharp && !doc.mesh.tube.points[3].sharp);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.points[2].sharp && tubeMatchesMesh(doc.mesh));
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && doc.mesh.tube.points[1].sharp && !doc.mesh.tube.points[2].sharp);
+    CHECK(doc.undo.undo(doc.mesh, doc.bvh) && !doc.mesh.tube.points[1].sharp && doc.mesh.triangleCount() == tris);
+    CHECK(doc.undo.redo(doc.mesh, doc.bvh) && doc.mesh.tube.points[1].sharp);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("2 3")}, {"sharp", true}}).ok && doc.mesh.tube.points[3].sharp);
+    CHECK(reg.execute(doc, "tube_corner", {{"indices", std::string("2 3")}, {"sharp", true}}).ok && doc.mesh.tube.points[3].sharp); // (explicit: not a toggle)
+
+    // Editing the other way: a moved point keeps its corner; an inserted point is smooth; deleting a neighbour keeps the rest.
+    CHECK(reg.execute(doc, "tube_set_point", {{"index", 2.0}, {"position", std::string("1,1.5,0")}}).ok && doc.mesh.tube.points[2].sharp);
+    CHECK(reg.execute(doc, "tube_insert_point", {{"index", 1.0}}).ok && doc.mesh.tube.points[2].sharp == false && doc.mesh.tube.points[1].sharp);
+    CHECK(reg.execute(doc, "tube_delete_point", {{"index", 2.0}}).ok && doc.mesh.tube.points[1].sharp);
+
+    // Saved and loaded: the corners come back, and a tube with none is saved as before (no key).
+    const std::string path = tempPath("sf_tube_sharp.sfproj");
+    std::string err;
+    CHECK(saveProject(path, doc, err));
+    Document back;
+    CHECK(loadProject(path, back, err));
+    const TubeShape& t = back.partMesh(1).tube;
+    CHECK(t.points.size() == doc.mesh.tube.points.size());
+    for (size_t i = 0; i < t.points.size(); ++i) CHECK(t.points[i].sharp == doc.mesh.tube.points[i].sharp);
+    back.selectPart(1);
+    CHECK(tubeMatchesMesh(back.mesh));
+    std::filesystem::remove(path);
+    CHECK(!tubeToJson(cornerTube(false))["sharp"].isArray() && tubeToJson(cornerTube(true))["sharp"].size() == 1);
+    CHECK(tubeFromJson(tubeToJson(cornerTube(true))).points[2].sharp && !tubeFromJson(tubeToJson(cornerTube(true))).points[1].sharp);
+    // (a bad index in the list is dropped, not a refusal)
+    Json j = tubeToJson(cornerTube(true));
+    Json bad = Json::array();
+    bad.push(99.0);
+    bad.push(-1.0);
+    j.set("sharp", std::move(bad));
+    CHECK(!tubeFromJson(j).empty() && !tubeFromJson(j).points[2].sharp);
+}
+
+TEST(tube_sharp_points_survive_resample_fit_and_simplify) {
+    TubeShape s;
+    for (int i = 0; i <= 40; ++i) s.points.push_back({vec3(float(i) * 0.1f, 0.3f * std::sin(float(i) * 0.4f), 0), 0.05f});
+    s.points[13].sharp = s.points[27].sharp = true;
+    // Resample: the exact count, the corners still there (on the original points).
+    const std::vector<TubePoint> rs = tubeResample(s.points, 30);
+    CHECK(rs.size() == 30);
+    int n = 0;
+    for (const TubePoint& p : rs)
+        if (p.sharp) {
+            ++n;
+            CHECK(glm::distance(p.position, s.points[13].position) < 1e-6f || glm::distance(p.position, s.points[27].position) < 1e-6f);
+        }
+    CHECK(n == 2 && !rs.front().sharp && !rs.back().sharp);
+    // Fit: the corners are kept however loose the tolerance.
+    const std::vector<TubePoint> ft = tubeFit(s.points, false, 10.0f);
+    int fitSharp = 0;
+    for (const TubePoint& p : ft) fitSharp += p.sharp ? 1 : 0;
+    CHECK(fitSharp == 2 && ft.size() == 4);
+    // Simplify: never takes a corner out.
+    const std::vector<TubePoint> sp = tubeSimplify(s.points, 0.0f);
+    int simSharp = 0;
+    for (const TubePoint& p : sp) simSharp += p.sharp ? 1 : 0;
+    CHECK(simSharp == 2 && sp.size() == 4);
+    // A duplicated point keeps its corner when the twin goes.
+    TubeShape d = cornerTube(false);
+    d.points.insert(d.points.begin() + 2, d.points[2]);
+    d.points[3].sharp = true;
+    CHECK(tubeCenterline(d, 0.03f).size() == tubeCenterline(cornerTube(true), 0.03f).size());
+}
+
 TEST(tube_straight_resample_stays_on_the_polyline) {
     std::vector<TubePoint> pts = {{vec3(0, 0, 0), 0.05f}, {vec3(1, 0, 0), 0.05f}, {vec3(1, 1, 0), 0.05f}, {vec3(2, 1, 0), 0.05f}};
     const std::vector<TubePoint> straight = tubeResample(pts, 13, true);

@@ -2,7 +2,7 @@
 # in the app (not a system dialog): Unhide and continue shows everything and goes on, Cancel changes nothing. Merge by
 # Distance with Masked only (and the mask shown) just merges the masked points.
 run new_sphere subdivisions=4
-run hide_rect x0=0 y0=-1 x1=1 y1=1 inside=true
+run hide_rect x0=0 y0=-1 x1=1 y1=1 inside=true touching=false
 expect_value hidden > 0
 expect_value triangles == 5120
 click "Geometry##tool.geometry"
@@ -27,6 +27,7 @@ key ctrl+z
 expect_value hidden > 0
 
 # Quad Remesh and Voxel Remesh don't ask (#244): the hidden faces carry across, so what was hidden stays hidden.
+click "Remesh##tool.remesh"
 click "QRemesh/Quad Remesh"
 expect_not "Hidden/Unhide and continue"
 wait_idle 300
@@ -44,8 +45,9 @@ expect_value triangles == 5120
 
 # Merge by Distance: asks on the unwelded cube with half of it hidden; with Masked only and the mask shown it doesn't.
 run open path=$SCRIPT_DIR/../data/check_mesh_cube.obj keep_winding=true
-run hide_rect x0=0 y0=-1 x1=1 y1=1 inside=true
+run hide_rect x0=0 y0=-1 x1=1 y1=1 inside=true touching=false
 expect_value hidden > 0
+click "Geometry##tool.geometry"
 expect_text 16 points will merge
 click "Merge##weld_points"
 expect "Hidden/Unhide and continue"

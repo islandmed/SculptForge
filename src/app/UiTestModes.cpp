@@ -174,6 +174,7 @@ const char* const kNeverRun[] = {
     "sculptable.", // Make sculptable: a splat and its workers
     "studio.",     // studio mode: its own folder
     "discord.",    // Rich Presence: Discord's socket
+    "view.frame_last_stroke", // flies to where the case before it last sculpted, so whether the probe's stroke at the model's centre still hits depends on the shard (orbit_background_pivot covers it)
     "ui.my_panel", // a floating window of its own at the cursor (ui_my_panel); one more toggle shifted every seed's picks
 };
 

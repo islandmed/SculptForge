@@ -25,8 +25,12 @@ public:
     // centre of the free area it fits into (the canvas less the bands that cover it), so orbiting still turns about
     // the model and opening or closing a band doesn't move the view.
     glm::vec2 shift{0.0f};
+    // Set by inSpaceOf for a mirrored space (a Mirror Copy's local frame, det < 0): the view is the proper one seen through
+    // a flip of local x. target stays the true local point; position(), forward(), view(), screenRay() and rotate() apply the flip.
+    bool mirrored = false;
 
     glm::quat orientation() const;
+    glm::vec3 rotate(const glm::vec3& v) const; // orientation() * v, flipped for a mirrored space (screen right / up in this space)
     glm::vec3 position() const;
     glm::vec3 forward() const;
     glm::mat4 view() const;
@@ -90,7 +94,8 @@ public:
     void screenRay(float x, float y, float width, float height, glm::vec3& origin, glm::vec3& dir) const;
     // The same view as seen from a space placed by `place` (a similarity: rotation, translation, uniform scale;
     // e.g. a linked Part's transform): view() becomes view() * place up to a uniform scale, which the projection
-    // ignores, so rays, projections and pixel sizes in that space match the view's.
+    // ignores, so rays, projections and pixel sizes in that space match the view's. A reflecting `place` (det < 0, a
+    // Mirror Copy) gives a `mirrored` camera.
     Camera inSpaceOf(const glm::mat4& place) const;
     // World units covered by one window pixel at the depth of `point`.
     float worldPerPixel(const glm::vec3& point, float viewportHeight) const;

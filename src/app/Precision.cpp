@@ -87,7 +87,7 @@ const LengthUnit& App::lengthUnit() const {
 
 std::string App::drawSizeLabel(bool world) const {
     std::string s = radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px";
-    if (world && cursorWorldPerPx_ > 0.0f) s += ", " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
+    if (world && showBrushMm() && cursorWorldPerPx_ > 0.0f) s += ", " + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit());
     return s;
 }
 
@@ -95,11 +95,12 @@ std::string App::drawSizeStatus() const {
     char buf[96];
     std::snprintf(buf, sizeof buf, radiusPx_ < 10.0f ? "Size %.1f px" : "Size %.0f px", double(radiusPx_));
     std::string s = buf;
-    if (cursorWorldPerPx_ > 0.0f) s += " (" + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit()) + ")";
+    if (showBrushMm() && cursorWorldPerPx_ > 0.0f) s += " (" + sizeText(shownRadius(radiusPx_, worldRadius_, worldSize_, cursorWorldPerPx_), lengthUnit()) + ")";
     return s;
 }
 
 void App::drawSizeSlider(const char* id, const char* helpPath, const char* help, bool world) {
+    ui::MenuToggleFor(&radiusPx_, "Show brush size in mm", &uiPrefs_.showBrushMm); // (right-click: the preference, ValueReset.h)
     ui::SliderInside(id, &radiusPx_, kMinDrawSizePx, kMaxDrawSizePx, drawSizeLabel(world).c_str(),
                     ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp); // (a typed number stays in 0.5-800)
     if (ImGui::IsItemActivated()) { // where the ring shows: the surface point last under the cursor, if still in view
@@ -179,7 +180,9 @@ void App::drawPrecisionCursor(ImDrawList* dl, ImVec2 c, float r, ImU32 col) {
         sizeReadoutUntil_ = ImGui::GetTime() + 1.5;
     }
     if (drag_ == Drag::SizeScrub || worldSize_ || ImGui::GetTime() < sizeReadoutUntil_) {
-        const std::string text = drawSizeStatus().substr(10); // without "Size "
+        const std::string status = drawSizeStatus();
+        const size_t paren = status.find(" ("); // the mm after the pixels, when shown; else the pixels alone
+        const std::string text = paren != std::string::npos ? status.substr(paren) : status.substr(5); // (without "Size ")
         const ImVec2 at(c.x + std::max(r, 6.0f * s) + 6.0f * s, c.y - ImGui::GetFontSize() * 0.5f);
         dl->AddText(ImVec2(at.x + 1, at.y + 1), IM_COL32(0, 0, 0, 160), text.c_str());
         dl->AddText(at, IM_COL32(240, 240, 240, 230), text.c_str());

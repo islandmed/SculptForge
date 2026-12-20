@@ -1,0 +1,77 @@
+# The gizmo travels with what it moves while you drag (thanks tysoares on Discord): a Move drag carries the pivot along,
+# mid-drag and after the release; a turn or a scale keeps the pivot where it is; undo / redo put it back / forward; a
+# placed pivot (Alt+drag) is still the member's own, and Reset takes it back to the centre. Two Parts and symmetry too.
+run new_sphere subdivisions=4
+key f
+key w
+wait 0.1
+expect_value pivot_x < 0.001
+expect_value pivot_x > -0.001
+
+# Move mid-drag: the pivot has left the start (it used to wait for the release).
+gizmo_drag move_x 90 0 0.5 keep
+expect_value pivot_x > 0.05
+shot move-mid-drag
+release
+wait 0.1
+expect_value pivot_x > 0.05
+expect_status Gizmo Move
+shot move-released
+key ctrl+z
+wait 0.1
+expect_value pivot_x < 0.001
+expect_value pivot_x > -0.001
+key ctrl+shift+z
+wait 0.1
+expect_value pivot_x > 0.05
+
+# Turn and scale: about the pivot, which stays.
+key ctrl+z
+key r
+wait 0.1
+gizmo_drag rotate_z 0 -60 0.5 keep
+expect_value pivot_x < 0.001
+expect_value pivot_x > -0.001
+release
+wait 0.1
+expect_value pivot_x < 0.001
+expect_value pivot_x > -0.001
+key ctrl+z
+key e
+wait 0.1
+gizmo_drag scale_uniform 40 0 0.5 keep
+expect_value pivot_x < 0.001
+expect_value pivot_x > -0.001
+release
+key ctrl+z
+
+# A click with no move leaves it alone.
+key w
+wait 0.1
+gizmo_drag move_y 0 0
+expect_value pivot_y < 0.001
+expect_value pivot_y > -0.001
+
+# A placed pivot: Alt+drag puts it, the next Move still carries it.
+hold alt
+gizmo_drag move_x -60 0
+hold none
+expect_value pivot_placed == 1
+expect_value pivot_x < -0.05
+gizmo_drag move_y 0 -60 0.5 keep
+expect_value pivot_y > 0.05
+expect_value pivot_x < -0.05
+release
+wait 0.1
+expect_value pivot_placed == 1
+expect_value pivot_y > 0.05
+
+# Two Parts: the active one moves, the gizmo follows it (a new Part starts from its own centre).
+run part_duplicate
+wait 0.1
+expect_value pivot_placed == 0
+remember pivot_x dup_start
+gizmo_drag move_x 90 0 0.5 keep
+expect_value pivot_x > $dup_start
+release
+shot pivot-followed

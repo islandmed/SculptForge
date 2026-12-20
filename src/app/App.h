@@ -41,6 +41,7 @@
 #include "core/StoreMembership.h"
 #include "core/MemberToken.h"
 #include "core/BrushSets.h"
+#include "core/GnmHead.h"
 #include "core/BrushSettings.h"
 #include "core/Commands.h"
 #include "core/ViewFigure.h"
@@ -511,6 +512,7 @@ private:
     // Local symmetry's centre (symmetry_.pivot) follows the active Part: worked out again, outside strokes, when
     // the Part, its vertex count or the undo history changed (refreshSymmetryPivot, PanelMasking.cpp).
     uint64_t symmetryPivotKey_ = ~uint64_t(0);
+    bool mirrorAboutPart_ = false; // Parts > Mirror copy: the plane goes through the Part's centre (else the world's)
     void refreshSymmetryPivot();
     // The symmetry arguments of the commands that follow the brushes' symmetry (symmetry, radial, radial_axis,
     // local), added to `args`.
@@ -1320,6 +1322,7 @@ private:
     // where Alt is free, or the option); Shift changed since the press (pressed for Mask, let go for Select and Cut,
     // which hold it already) or the option keeps it round. The ellipse always runs from the press to the cursor.
     bool circleFromCorner_ = false, circleRound_ = false; // the options (Tool > Masking, Visibility, Cut)
+    bool hideTouching_ = true; // Tool > Visibility: a face the shape touches hides/stays (false: only a face whose centre is inside)
     bool selectCorner_ = false, selectShiftAtPress_ = false; // latched when the drag starts
     DragEllipse selectEllipse() const;                       // window pixels
     void drawCircleOptions(const char* scope); // scope: the panel, so two open panels keep their own checkboxes
@@ -1350,6 +1353,7 @@ private:
     float worldSyncedPx_ = 0.0f; // radiusPx_ as worldSize sync last set it (a different value: the user set it)
     float cursorWorldPerPx_ = 0.0f; // at the surface under the pointer (0: not seen yet)
     void syncWorldSize();           // every frame, outside strokes
+    bool showBrushMm() const { return uiPrefs_.showBrushMm || worldSize_; } // the Size readouts add mm: the preference, or World Size (kept in mm)
     std::string drawSizeLabel(bool world = true) const; // "Size %.1f px  0.42 mm" (an ImGui slider format; the Units preference)
     std::string drawSizeStatus() const; // "Size 3.5 px (0.42 mm)"
     void drawPrecisionCursor(ImDrawList* dl, ImVec2 cursor, float radius, ImU32 col);
@@ -1473,6 +1477,8 @@ private:
     void drawClothSection();
     void drawClothPanel();                          // Tool > Cloth: the brush settings and Drape together
     void showClothPanel();                          // open it (the "Cloth settings..." links)
+    void showToolSection(const char* id);           // open a Tool section ("tool.remesh") as its header click would
+    void drawQRemeshLink();                         // Tool > Geometry: "Quad Remesh is in Remesh" + Open Remesh (PanelRetopo.cpp)
     void drawClothSettingsLink(const char* id);
     bool inClothPanel_ = false;
     void prepareClothColliders();
@@ -2014,7 +2020,7 @@ private:
     double sculptableTestValue(const std::string& name);     // NaN for names it doesn't know
     double autoMaskTestValue(const std::string& name) const; // auto_mask_<kind>: its Strength, -1 when off (NaN: other names)
     std::shared_ptr<struct SculptableUiState> sculptable_;
-    // Geometry > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
+    // Tool > Remesh > QRemesh (quad retopology on a worker thread) and Part > Project (ProjectAll); PanelRetopo.cpp.
     void registerFaceGroupBrushActions(); // the Face group brush, New group each stroke, Pick group (PanelFaceGroupBrush.cpp)
     void registerRetopoUiActions();
     void registerEdgeUiActions(); // Geometry > Edges (PanelEdges.cpp)
@@ -2169,7 +2175,7 @@ private:
     void guideDragTo(float x, float y);
     void guideRelease();
     void drawQRemeshGuides();                                 // the curves over the model, and the one being drawn
-    void drawQRemeshGuideControls();                          // Geometry > QRemesh > Guides
+    void drawQRemeshGuideControls();                          // Remesh > QRemesh > Guides
     int guideAt(float x, float y) const;                      // the guide drawn under the cursor, or -1
     bool guidesMode_ = false;
     bool guidesFold_ = false; // guidesMode_ draws Fold guides (cloth folds form along them)
@@ -2306,6 +2312,16 @@ private:
     float zoomDragAmount(float dx, float dy) const; // Drag::Zoom's step (App.cpp)
     void drawForgeSphereMenu();
     bool zsMenuShown_ = false; // the menu was drawn this frame (UI tests)
+    // The right-click menu on the View Figure (Head / Skull / Anvil / Model, Hide): armed by a right press on the figure,
+    // opened if it was a click (a drag still turns the view).
+    struct ViewFigureMenu {
+        bool armed = false, open = false;
+        float x = 0.0f, y = 0.0f;
+    } figMenu_;
+    void drawViewFigureMenu();
+    void drawViewFigureShowButton(); // after Hide: a labelled "Show View Figure" button for a few seconds
+    double figHiddenAt_ = -1.0;
+    bool figMenuShown_ = false; // the menu was drawn this frame (UI tests)
     // Delete, Insert (a joint on the link to its parent) or Set as root on sphere `i`, symmetric, one undo step.
     enum class ForgeSphereEdit { Delete, Insert, SetRoot };
     void forgesphereEdit(ForgeSphereEdit edit, int i);
@@ -2321,6 +2337,17 @@ private:
     int poseChoice_ = 0;               // the pose list's pick
     char poseName_[64] = "My Pose";    // Save Pose's name
     bool mannequinFilesTried_ = false;
+    // Parametric Head (PanelParamHead.cpp, core/GnmHead.h): a realistic head reshaped by sliders until Sculpt It.
+    void registerParamHeadUiActions();
+    void drawParamHeadContents();                    // Tool > Parametric Head
+    void newParamHeadUi(const GnmHeadParams& params); // a new head at `params`, the sliders shown
+    GnmHeadParams paramHead_;                        // the sliders
+    GnmHeadParams paramHeadApplied_;                 // what Sculpt It last divided (Shape Again)
+    bool paramHeadHasApplied_ = false;
+    bool paramHeadEyesLinked_ = true;                // Both eyes alike
+    int paramHeadPresetsClipped_ = 0;                // Expression names wider than their button (UI test)
+    int paramHeadPresetsFrame_ = -100;               // The frame that last drew them
+    uint32_t paramHeadSeed_ = 1;                     // Random Face's next seed
     mutable std::vector<std::string> savedPosesCache_; // savedPoses(), listed again once a second at most
     mutable uint64_t savedPosesAt_ = 0;                // SDL_GetTicks() of that listing (0 = list it now)
     struct ForgeSphereDrag {
@@ -2363,6 +2390,19 @@ private:
     int tubePointAt(float x, float y, int* part = nullptr) const; // control point under the cursor (of `part`), or -1
     int tubeSelection() const;                              // tubeSelected_ when it is still a point, else -1
     glm::vec3 tubeViewDir() const;                          // into the screen
+    // Sharp / Smooth: the selected points of the active tube or curve (or `point` alone) become corners, or smooth again.
+    // `sharp`: 1 sharp, 0 smooth, -1 toggle (all sharp when any is smooth). One undo step (tube_corner).
+    void tubeSetCorner(const std::vector<int>& points, int sharp);
+    bool tubeSelectionSharp() const; // every selected inner point is a corner
+    // The right-click menu on a point of the active tube: armed by a right press on it, opened if it was a click.
+    struct TubeMenu {
+        bool armed = false, open = false;
+        int point = -1;
+        float x = 0.0f, y = 0.0f;
+    } tubeMenu_;
+    bool tubeRightDown(float x, float y); // a right press on a point of the active tube arms the menu
+    void drawTubeMenu();
+    bool tubeMenuShown_ = false; // the menu was drawn this frame (UI tests)
     bool tubeGrabsPoints(SDL_Keymod keys) const;            // a press on a dot edits it (Draw Tube on: Shift/Ctrl/Alt)
     // Where a press at x, y draws (the depth rule and Snap to surfaces), and how thick: as a stroke's first sample.
     glm::vec3 tubeDrawPoint(float x, float y, float& radius, glm::vec3& planeNormal);
@@ -2481,6 +2521,7 @@ private:
     uint32_t curveBrushPart_ = 0;   // Brush along curve: the Curve Part to follow (its id; 0 = the newest curve)
     float curveBrushWidth_ = 1.0f;  // ... the dab as wide as this many times the curve's thickness
     float curveBrushSpacing_ = 0.0f; // ... dabs this many dab radii apart (below kCurveBrushSpacingMin: the brush's own)
+    bool curveBrushFit_ = false;    // ... a whole number of stamps over the curve
     bool curveBrushFollow_ = false, curveBrushInvert_ = false; // ... pressure from the thickness; carve
     void drawCurveBrushControls(float full);
     // Hide curve after apply: a curve whose stroke is still on the surface isn't drawn in close-ups (thicker than a
@@ -2714,6 +2755,10 @@ private:
         int dockRows = 1;
         bool dockAutoFold = false;        // the first start's bar/hint leave the shelf no room: the dock shows as its pill until the user opens it
         float dockOpenH = 0.0f;           // the open dock's height at its last open draw (the room check)
+        bool shelfFoldedByDock = false;   // the user opened the dock on a tight view and that folded the shelf: hiding the dock unfolds it again
+        double curveLastUp = -1e9;        // when the last press on the Falloff curve let go, and where (a double-click is two presses close in time and place)
+        ImVec2 curveLastUpPos{0.0f, 0.0f}, curveDownPos{0.0f, 0.0f};
+        bool curveResetHeld = false;      // a double-click reset the falloff curve: the press that is still down does not drag it back
         float shelfTop = 0.0f;            // where the open shelf starts (under the view-axis widget when that is on its side)
     } p27_;
     bool deckApplied_ = false;        // what the link was last told
@@ -3002,9 +3047,14 @@ private:
     // moved when that is quick, else on release.
     std::unique_ptr<struct BooleanPreviewState> boolPreview_;
     bool booleanPreview_ = true;         // Parts > Boolean > Preview
+    bool booleanGhost_ = true;           // Parts > Boolean > See-through cutter: the picked cutter drawn see-through over the result
     BooleanSceneOptions booleanOptions_; // Make Boolean Mesh's options
     void updateBooleanPreview();         // syncScene, before the upload: takes a finished run, starts the next
     bool booleanPreviewDrawn(uint32_t partId) const; // Part `partId` is drawn as part of the shown result
+    // The cutter picked to work on while the result is shown (Subtract or Intersect, not glass itself): drawn see-through
+    // over it, so the cut shows under it as it moves (-1: none, or See-through cutter is off).
+    int booleanGhostPart();
+    static constexpr float kBooleanGhostOpacity = 0.45f; // (under half its own shading: the cut reads through it, its outline still shows)
     // The Boolean's cutter Parts (Part indices) the view leaves out: not drawn, not in the orbit or Frame bounds. All of
     // them while Preview is on and the active Part is not one of them (the base, or any other Part, is being worked on:
     // only the result, or the base as it is, shows); none while a cutter is active or Preview is off (BooleanPreview.cpp).
@@ -3046,7 +3096,9 @@ private:
     // Not-undoable Part commands wait for a confirmation popup.
     struct PartConfirm {
         std::string title, message, button, command;
+        std::string keep; // set: the safe choice's label, shown first and taken by Enter and Esc (Keep posing)
     };
+    void askCancelPose(); // Cancel Pose: asks first when the Pose Mesh has moves (PanelParts.cpp)
     PartConfirm partConfirm_;
     bool openPartConfirm_ = false;
     // Split by face groups needs more than one group; counted only when the active mesh changes.
@@ -3316,7 +3368,36 @@ private:
     struct MyPanelDrag {
         bool active = false, accepted = false, fromPanel = false;
         std::string entry;
+        ImVec2 last{-1.0e9f, -1.0e9f}; // the pointer, in the main window, the last frame it was a real place (it "leaves" at the release)
     } myPanelDrag_;
+    // A drop on My Panel's own window (another ImGui context): where, in that window, and what; its next frame takes it.
+    struct MyPanelWindowDrop {
+        bool pending = false;
+        ImVec2 at{0, 0};
+        std::string entry;
+        double since = 0.0;
+    } myPanelWindowDrop_;
+    // The popup mode (Settings > the key opens it as a popup): at the cursor like the Space menu; a tap leaves it open until a
+    // click on a button, outside it, Esc or the key again; a held key closes it when let go (unless the pointer is on it).
+    struct MyPanelPopup {
+        bool active = false;      // the floating My Panel is the popup kind
+        ImVec2 at{0, 0};
+        double openedAt = 0.0;
+        bool keyHeld = false, untilLeave = false;
+        SDL_Keycode key = SDLK_UNKNOWN;
+        int openedFrame = -1;
+    } myPanelPopup_;
+    bool myPanelSettingsOpen_ = false; // its Settings row is unfolded (session only)
+    bool myPanelClicked_ = false;      // a button in My Panel was pressed this frame (the popup closes on it)
+    int myPanelCols_ = 4;              // the free grid's columns as last drawn (a drop from outside places by it)
+    int myPanelMenus_ = 0;             // "Remove from My Panel" menus drawn last frame (UI test: one, not one per entry)
+    int myPanelMenusFrame_ = -1;
+    int myPanelFitFrames_ = 0;         // frames the floating window still sizes itself to what it holds (no saved size)
+    size_t myPanelFitKey_ = 0;         // what it held when it last fitted: a change fits it again (until the member sizes it)
+    ImVec2 myPanelFitSize_{0, 0};      // the size that fit gave
+    bool myPanelDrawPopup_ = false;    // drawPalette_MyPanel runs for the popup (no hint text, no title)
+    void myPanelKeyUp(SDL_Keycode key); // a held My Panel key let go (popup mode)
+    void drawMyPanelSettings();
     void noteLayoutChanged();
     void applyPreset(int preset);
     void updateCameraAspect(); // camera_.aspect from the canvas
@@ -3377,8 +3458,8 @@ private:
     void drawMyPanelFloating();
     void registerMyPanelActions();
     void finishMyPanelDrag();
-    bool droppedOnMyPanelWindow(); // the pointer is over My Panel's own window as a drag ends
-    bool myPanelAdd(const std::string& entry, int at); // false when it is not an entry
+    bool droppedOnMyPanelWindow(ImVec2* local = nullptr); // the pointer is over My Panel's own window as a drag ends
+    bool myPanelAdd(const std::string& entry, int at, const MyPanelCell* cell = nullptr); // false when it is not an entry
     void drawRadialSymmetryControls(); // Transform > Symmetry: radial symmetry's toggle, count and axis (Palettes.cpp)
     void drawAlphaSection();
     void drawLayersContents();
@@ -3427,6 +3508,14 @@ private:
     };
     bool partPressSet_ = false;
     ImVec2 partPressAt_;
+    // The eye column's drag (press an eye, move down/up: every Part passed gets the first one's new state, one undo step).
+    int partEyeFrom_ = -1;          // the Part whose eye is held (-1: none)
+    bool partEyeAlt_ = false;       // Alt was down when it was pressed (show only this Part)
+    bool partEyeMoved_ = false;     // the pointer left the pressed spot: a drag, so no rest menu
+    bool partEyeTarget_ = false;    // the state the drag sets
+    bool partEyeLongPressed_ = false; // a finger / pen rested on the eye: its menu opened, the release does nothing
+    std::vector<int> partEyeSet_;   // the Parts the drag has passed (preview and what the release sets)
+    int partEyeMenu_ = -1;          // the Part whose eye menu (Show only this / Show all) is open
     bool partPressMoved_ = false; // the press in progress moved before resting 0.5 s (finger or pen: a scroll, not a Part drag)
     std::string partDragHint_; // what dropping the dragged Part here would do (the target sets it, the drag's tooltip shows it)
     // Parts ticked with Ctrl+click (or "Duplicate together" in a row's menu) to be copied with the active one at once.
@@ -3535,6 +3624,10 @@ private:
     void updatePanelPreview();             // syncScene: the hidden region and the panel up to date (or dropped)
     void dropPanelPreview();               // give the Part its hidden flags back (before any command)
     bool mirrorWeldAxes_[3] = {true, false, false}; // Make Symmetric's X Y Z
+    int mirrorWeldSide_ = 0; // Make Symmetric's direction, kept for the session: 0 + to -, 1 - to +, 2 the side last sculpted, 3 both sides averaged
+    // The `sides` argument of mirror_and_weld for the chosen axes ("+-": one char per axis), and whether the last stroke
+    // decided it (false: none on this Part yet, so + was used).
+    std::string mirrorWeldSides(bool* fromStroke = nullptr) const;
     bool mirrorAxes_[3] = {true, false, false};     // Symmetry > Mirror's X Y Z
     int mirrorPartsPick_ = -1;       // Symmetry > Mirror's choice: 0 This Part, 1 Visible Parts, -1 = not chosen (= This Part)
     uint32_t mirrorPartsFor_ = 0;    // the Part the choice was made on (another Part active: back to the default)
@@ -3563,6 +3656,12 @@ private:
         bool uniform = true;
     } deformSize_;
     void drawDeformSize();
+    // Smooth Face Group Borders (PanelDeform.cpp, core/Deform.h; tysoares on Discord): Strength and Iterations with one button, in
+    // Tool > Reshape and Tool > Face Groups; the same settings drive the action (menu, search, keys).
+    float groupBorderStrength_ = 50.0f;
+    int groupBorderIterations_ = 10;
+    void drawGroupBordersSection(bool title);
+    void smoothGroupBorders(); // runs smooth_group_borders with the settings above and the current mirror axes
     // Reshape > Noise (PanelNoise.cpp, core/Noise.h): Make Noise opens the Noise window; while it is open with Preview on,
     // a copy of the active Part with the noise is drawn in its place (nothing changes until Apply). The copy is made
     // again when the Part changes (undo revision, Part, vertex count) and its noise again when a setting changes.
@@ -3881,6 +3980,9 @@ private:
     bool viewBackgroundLight() const;                   // the 3D view's background is light (the gizmo's disc darkens)
     glm::vec2 viewFigureCentre() const;                 // Draw > Camera > View Figure: where it sits, how big
     float viewFigureRadius() const;
+    bool phoneSizedWindow() const; // the shorter side is under 600 logical px
+    bool viewFigureOn() const; // the figure is shown (not off, and not on a phone-sized window)
+    CanvasRect viewFigureRect() const;                  // its square (the 2027 preview's clear check)
     void drawViewFigure();
     // The figure's shape (core/ViewFigure.h): the head, the skull or the user's model, built when first drawn. The model
     // is kept as a small OBJ in the user folder (viewFigureFile), so the choice survives a restart.
@@ -3891,7 +3993,17 @@ private:
     std::string viewFigureFile() const;
     void chooseViewFigureFile(); // Choose OBJ...: a file dialog (FileAction::ViewFigure)
     Mesh viewFigureMesh_;
+    ViewFigureLook viewFigureLook_; // its hollows, built with it
     int viewFigureBuilt_ = -1;   // the kind viewFigureMesh_ holds, -1 = none yet
+    // The figure is shaded into an image (renderViewFigure) only when the view, the size or the figure changes.
+    unsigned viewFigureTex_ = 0;
+    int viewFigureTexSize_ = 0;
+    int viewFigureTexSerial_ = -1;
+    int viewFigureSerial_ = 0; // bumped whenever viewFigureMesh_ changes
+    glm::mat3 viewFigureTexRot_{1.0f};
+    double viewFigureChangedAt_ = 0.0; // the last frame the picture changed (SDL clock, seconds)
+    bool viewFigureRefined_ = true;    // the picture is the full-quality one (false: drawn quick while turning, redrawn at rest)
+    std::vector<uint8_t> viewFigurePixels_;
     // The orientation widget (OrientationWidget.h, CornerGizmo.cpp): Draw > Camera > Corner gizmo. The disc, the axes'
     // drawAxisGizmo or the widget, the view's name and the orbit-lock badge are one drawing (drawCornerGizmo).
     bool orientationWidgetOn() const; // the corner shows the widget (not the axes): the preference, else by layout
@@ -4102,6 +4214,9 @@ private:
     void gizmoDragTo(float x, float y);
     void flushGizmoDrag(); // the newest pointer position of a drag, once a frame (gizmo_.pending)
     void gizmoRelease();
+    bool gizmoCancel(); // Esc during a drag: put back, no undo step (Gizmo.cpp)
+    // The Parts a drag moves by the gizmo's matrix (gizmo_.gpu: their vertices move at the release), with that matrix.
+    std::vector<std::pair<uint32_t, glm::mat4>> gizmoMatrixDrags() const;
     // Where the scene draws Part `index` (its transform), with a whole-Part Gizmo drag drawn by the GPU (gizmo_.gpu).
     glm::mat4 gizmoDrawnTransform(int index) const;
     void drawGizmo();          // the handles over the canvas, and the Transform gizmo panel
