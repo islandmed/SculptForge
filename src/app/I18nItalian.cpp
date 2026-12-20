@@ -3641,6 +3641,8 @@ constexpr Entry kItalian[] = {
     {"Curve brush width", "Larghezza pennello curva"},
     {"Spacing: brush's own", "Spaziatura: quella del pennello"},
     {"Curve brush spacing", "Spaziatura pennello curva"},
+    {"Whole stamps", "Timbri interi"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "Distribuisce i timbri in modo che un numero intero copra la curva da un capo all'altro: il motivo inizia e finisce pulito, con la spaziatura sopra arrotondata a quella che sta."},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "Distanza tra i timbri, in raggi del pennello. All'inizio vale la spaziatura propria del pennello: i timbri si sovrappongono e sfumano in una linea. Con 2 i timbri si susseguono bordo a bordo e l'alpha si ripete come un motivo."},
     {"Curve to follow", "Curva da seguire"},
     {"Follow thickness", "Segui spessore"},

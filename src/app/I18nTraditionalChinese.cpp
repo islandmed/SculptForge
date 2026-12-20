@@ -5628,6 +5628,8 @@ constexpr Entry kTraditionalChinese[] = {
     {"Curve brush width", "曲線筆刷寬度"},
     {"Spacing: brush's own", "間距：筆刷自帶"},
     {"Curve brush spacing", "曲線筆刷間距"},
+    {"Whole stamps", "整數個印章"},
+    {"Spaces the stamps so a whole number of them covers the curve from end to end: the pattern starts and ends clean, with the Spacing above rounded to what fits.", "調整印章間距，使整數個印章正好鋪滿曲線兩端：圖案首尾乾淨，上面的間距會取整到合適的值。"},
     {"How far apart the stamps are, in brush radii. Left at the start, the brush's own spacing is used: stamps overlap and blur into a line. 2 puts one stamp after another, edge to edge, so an alpha repeats as a pattern.", "印章之間的距離（以筆刷半徑為單位）。預設使用筆刷自身的間距，印章會重疊並模糊成一條線。設為 2 時，印章首尾相接依序排列，Alpha 就會重複成圖案。"},
     {"Curve to follow", "跟隨曲線"},
     {"Follow thickness", "跟隨粗細"},

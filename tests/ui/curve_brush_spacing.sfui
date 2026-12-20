@@ -1,4 +1,4 @@
-# Brush along curve > Spacing (Tool > Tube, PanelTube.cpp drawCurveBrushControls; reported by Clarois3D on Discord): a
+# Brush along curve > Spacing, alpha Follow stroke / Angle, Whole stamps (Tool > Tube, PanelTube.cpp drawCurveBrushControls; reported by Clarois3D on Discord): a
 # curve drawn on a sphere with the app's own clicks, the Rivets alpha stamped along it. The brush's own spacing overlaps
 # the stamps into one band (before); Spacing 2 lays them edge to edge, one clean 3x3 block per step (after). The shots
 # feed the guide's Tube chapter.
@@ -49,10 +49,28 @@ wait 0.3
 shot after-spacing-2-200
 ui_scale 100
 wait 0.3
-# Stitches, turned with the curve.
+# Stitches, upright (the alpha's Follow stroke direction is off: the stamps keep one direction), then turned with the curve.
 key ctrl+z
 run brush_set_alpha name=stitches
 click "Tube/###curvebrush.apply"
 wait 0.5
 expect_status "Stroked along the curve"
+shot stitches-upright
+key ctrl+z
+run brush_alpha_options follow_stroke=true
+wait 0.2
+click "Tube/###curvebrush.apply"
+wait 0.5
+expect_status "Stroked along the curve"
 shot stitches
+key ctrl+z
+# Angle turns them on top of that, and Whole stamps ends the pattern clean at both ends of the curve.
+run brush_alpha_options angle=45
+click "Tube/Whole stamps##curvebrush"
+expect_value curve_brush_fit == 1
+wait 0.2
+shot panel-whole-stamps
+click "Tube/###curvebrush.apply"
+wait 0.5
+expect_status "Stroked along the curve"
+shot stitches-whole-angle
