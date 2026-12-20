@@ -1770,5 +1770,9 @@
  "Polygon mode turns like sculpting <1>new in {v}</1>": "La modalità Poligoni ruota come nella scultura <1>novità in {v}</1>",
  "A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help": "Una testa parametrica da cui partire, posa di tutte le Parti con i movimenti del pennello, un'anteprima Boolean mentre trascini, più opzioni di rendering per Blender e la ricerca nella Guida",
  "Start from a parametric head": "Inizia da una testa parametrica",
- "Start from a parametric head <1>new in {v}</1>": "Inizia da una testa parametrica <1>novità in {v}</1>"
+ "Start from a parametric head <1>new in {v}</1>": "Inizia da una testa parametrica <1>novità in {v}</1>",
+ "New in {v}: start from a parametric head": "Novità in {v}: parti da una testa parametrica",
+ "Shape a head with sliders, or press Random Face or pick an expression. When it looks right, press Sculpt It and keep going with your brushes.": "Modella una testa con i cursori, premi Random Face o scegli un'espressione. Quando ti sembra giusta, premi Sculpt It e continua con i tuoi pennelli.",
+ "Built on Google's open-source GNM head model (Apache-2.0). It runs fully on your machine.": "Basato sul modello di testa open source GNM di Google (Apache-2.0). Funziona completamente sul tuo computer.",
+ "SculptForge with a new Parametric Head open: a smooth, neutral human head and shoulders in the viewport, front view.": "SculptForge con una nuova Testa Parametrica aperta: una testa umana liscia e neutra con le spalle nella viewport, vista frontale."
 }
