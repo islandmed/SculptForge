@@ -3,7 +3,9 @@ name: T0
 # T0 of the test flow (docs/testing-flow.md) on GitHub's free runners, so branches don't queue for the PC: an agent
 # pushes its branch to refs/heads/t0/<branch> (~/Work/.sf/t0-ci.sh does, and deletes the ref after). The run is jobs:
 #   build   check_marks, the gallery gate, the build (compiler cache), the tests tools/test/impacted.py picks, and their split over
-#           runners by measured duration (tools/ci/shard.py, tools/ci/test_costs.json); uploads the build folder (t0-tree)
+#           runners by measured duration (tools/ci/shard.py, tools/ci/test_costs.json); uploads the build folder (t0-tree).
+#           A diff of only changes/, docs/ and website/ (tools/ci/t0_notes.py classify) skips the installs, the caches, the build and the
+#           tests: tier "notes", about two minutes (checks only; the run says so in its summary).
 #   test    N runners (a matrix sized by the plan: a few tests, one runner) each download the build and run their share
 #   iwyu    tools/ci/iwyu_lite.py on the changed C++ files, next to the tests
 #   verdict tools/ci/verdict.py merges them into the artifact t0-result (result.json, summary.md ...) t0-ci.sh and ready.sh read
@@ -50,7 +52,12 @@ jobs:
         with:
           fetch-depth: 0 # impacted.py: the merge base with origin/main and the last 600 commits' file lists
           filter: blob:none
+      - name: Classify the diff (notes tier, tools/ci/t0_notes.py)
+        id: kind
+        if: github.ref != 'refs/heads/main'
+        run: python3 -I tools/ci/t0_notes.py classify --github-output || echo "notes=false" >> "$GITHUB_OUTPUT"
       - name: Downloads (ci.yml's, restored only)
+        if: steps.kind.outputs.notes != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .deps
@@ -60,11 +67,13 @@ jobs:
         with:
           python-version: '3.13' # as ci.yml: the same compile lines, so main's compiler cache hits
       - name: Install dependencies
+        if: steps.kind.outputs.notes != 'true'
         run: |
           sudo ./packaging/linux/install-build-deps.sh >/dev/null
           sudo ./packaging/linux/apt-retry.sh install -y -qq --no-install-recommends ccache ninja-build libgl1-mesa-dri libegl1 mold g++-11 glslang-tools >/dev/null
           python -m pip install -q numpy pytest
       - name: Compiler cache (restore, this ref's then main's)
+        if: steps.kind.outputs.notes != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache

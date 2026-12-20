@@ -6,6 +6,9 @@
 #   tools/ci/t0.sh --warm                 the build only (t0.yml on main: saves the compiler cache every T0 starts from)
 #   tools/ci/t0.sh --build [DIR]          marks, gallery gate, slop check (report-only), configure, build, test selection, shard plan -> DIR/plan.json
 #                                         (DIR/result.json too when the run ended here: red, or green with no tests)
+#                                         A diff that touches only changes/, docs/ and website/ (tools/ci/t0_notes.py) ends after the marks,
+#                                         guide and guard checks and the Python-only notes checks: tier "notes", no configure, build or tests.
+#                                         The build prints `ccache -s` before and after into DIR/build.log, its hit rate goes into result.json.
 #   tools/ci/t0.sh --iwyu PLAN_DIR [DIR]  iwyu_lite on the changed files -> DIR/iwyu.json
 #   tools/ci/t0.sh --test K PLAN_DIR [DIR] shard K of the plan -> DIR/shard.json (+ ctest.log, times.tsv, failed.txt, output.txt)
 #   tools/ci/t0.sh --verdict DIR PLAN_DIR RESULT_DIR...   merges them into DIR/result.json + summary.md (tools/ci/verdict.py)
@@ -43,7 +46,7 @@ finish() {
   python3 -I -c 'import json,sys; json.dump({"early": True, "started": float(sys.argv[2]), "result": sys.argv[1]}, open(sys.argv[3] + "/plan.json", "w"))' \
     "$result" "$start" "$out"
   [ -n "$GITHUB_OUTPUT" ] && printf 'shards=[]\niwyu=false\nearly=true\n' >> "$GITHUB_OUTPUT"
-  echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')"
+  echo "T0 $result${failed:+: $failed}$([ "$tier" = push ] && echo ' (push tier: not a READY verdict)')$([ "$tier" = notes ] && echo ' (notes tier: only changes/, docs/, website/ changed; no build, no tests)')"
   exit 0
 }
 
@@ -84,6 +87,21 @@ if [ $mode = build ] || [ $mode = warm ]; then
     cat "$out/slop.txt"
     if [ $slop_rc -eq 1 ]; then failed=slop_check; cp "$out/slop.txt" "$out/output.txt"; finish; fi
   fi
+  # Notes tier (tools/ci/t0_notes.py): a diff of only changes/, docs/ and website/ that nothing built reads has nothing to build or
+  # test: the checks above plus the Python-only tests impacted.py would pick (marks ran above). A t0/push/ ref stays tier "push"
+  # (never a READY verdict) and only says "notes_only" in result.json. t0.yml classifies the same way to skip its installs.
+  if [ $mode = build ] && [ -f tools/ci/t0_notes.py ]; then
+    python3 -I tools/ci/t0_notes.py classify > "$out/notes.json" 2> "$out/notes.err"
+    if python3 -I -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1])).get("notes") is True else 1)' "$out/notes.json" 2>/dev/null; then
+      stage=notes
+      case "${GITHUB_REF_NAME:-}" in t0/push/*) tier=push ;; *) tier=notes ;; esac; [ "${SF_T0_TIER:-}" = push ] && tier=push
+      python3 -I tools/ci/t0_notes.py checks --skip marks --out "$out" > "$out/notes-checks.out" 2>&1; nrc=$?
+      cat "$out/notes-checks.out"
+      python3 -I tools/ci/t0_notes.py summary "$out" # extra.json: the honest summary line + notes_only in result.json
+      if [ $nrc -ne 0 ]; then failed=$(tr '\n' ' ' < "$out/failed.txt" 2>/dev/null); [ -n "$failed" ] || failed=notes_checks; finish; fi
+      result=green; finish
+    fi
+  fi
   stage=configure
   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSCULPTFORGE_USE_SYSTEM_SDL=OFF \
     -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
@@ -94,13 +112,19 @@ if [ $mode = build ] || [ $mode = warm ]; then
   # rest cheap), then the impacted tests.
   stage=build
   t=$(date +%s)
+  # `ccache -s` before (the restored cache, with the counters it was saved with) and after (this build only) go into build.log:
+  # a cache at its size limit shows cleanups and a size at the cap, a cold one few hits (cto 12-19: is the 500 MB cap evicting?).
+  { echo "== ccache -s before the build (CCACHE_MAXSIZE ${CCACHE_MAXSIZE:-default})"; ccache -s 2>&1; } > "$out/build.log"
   ccache -z >/dev/null 2>&1
-  cmake --build build --parallel 4 > "$out/build.log" 2>&1; rc=$?
+  cmake --build build --parallel 4 >> "$out/build.log" 2>&1; rc=$?
   build_s=$(($(date +%s) - t))
+  { echo; echo "== ccache -s after the build (this build's counters)"; ccache -s 2>&1; } >> "$out/build.log"
   ccache -s 2>/dev/null | tail -12
-  # Hits and misses of this build (the cache a release T0 saves only when it is worth saving: t0.yml, "ccache_save").
-  read -r hits misses < <(ccache --print-stats 2>/dev/null | awk -F'\t' '$1=="direct_cache_hit"||$1=="preprocessed_cache_hit"{h+=$2} $1=="cache_miss"{m+=$2} END{print h+0, m+0}')
+  # Hits and misses of this build (the cache a release T0 saves only when it is worth saving: t0.yml, "ccache_save"), the cache's
+  # size and the cleanups it ran (evictions) -> result.json (ccache_hit_pct ...) and the run summary (extra.json).
+  read -r hits misses ckib cleanups < <(ccache --print-stats 2>/dev/null | awk -F'\t' '$1=="direct_cache_hit"||$1=="preprocessed_cache_hit"{h+=$2} $1=="cache_miss"{m+=$2} $1=="cache_size_kibibyte"{k=$2} $1=="cleanups_performed"{c=$2} END{print h+0, m+0, k+0, c+0}')
   echo "T0: compiler cache ${hits:-0} hits, ${misses:-0} misses"
+  python3 -I tools/ci/verdict.py ccache "$out" "${hits:-0}" "${misses:-0}" "${ckib:-0}" "${cleanups:-0}" "${CCACHE_MAXSIZE:-}"
   [ -n "$GITHUB_OUTPUT" ] && echo "ccache_save=$([ "$(( ${misses:-0} * 10 ))" -gt "$(( ${hits:-0} + ${misses:-0} ))" ] && [ "${misses:-0}" -ge 20 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
   [ $mode = warm ] && { echo "warm build: exit $rc, $build_s s"; exit 0; }
   if [ $rc -ne 0 ]; then grep -E -A3 'error|FAILED' "$out/build.log" | head -150 > "$out/output.txt"; finish; fi
@@ -147,6 +171,9 @@ import json, os, sys
 out, regex, areas, tier, base, build_s, start, n, iwyu, full, files = sys.argv[1:]
 p = {"regex": regex, "unit_areas": areas, "tier": tier, "base": base, "build_s": int(build_s), "started": float(start),
      "n": int(n), "iwyu": iwyu == "true", "full": full == "true", "files": files.split()}
+if os.path.exists(f"{out}/extra.json"):  # (the compiler cache numbers: verdict.py puts them in result.json and the summary)
+    ex = json.load(open(f"{out}/extra.json"))
+    p["fields"], p["lines"] = ex.get("fields", {}), ex.get("lines", [])
 if os.path.exists(f"{out}/shards.json"):
     p["shards"] = json.load(open(f"{out}/shards.json"))["shards"]
     p["tests"] = json.load(open(f"{out}/shards.json"))["tests"]

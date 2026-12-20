@@ -10,7 +10,14 @@
       already ended the run), each SHARD_DIR a test job's (shard.json, ctest.log, failed.txt, output.txt, times.tsv);
       writes OUT/{result.json,summary.md,output.txt,failed.txt,times.tsv,ui-fails/}. A shard that left nothing writes
       no result at all (the caller reruns the failed jobs once, as for any runner that died).
+  tools/ci/verdict.py ccache OUT HITS MISSES CACHE_KIB CLEANUPS MAXSIZE
+      writes OUT/extra.json: the compiler cache's hit rate, size and cleanups (evictions) of this build
   tools/ci/verdict.py --self-test
+
+OUT/extra.json ({"fields": {...}, "lines": [...]}, written by `ccache` and by t0_notes.py summary) is merged into the next
+result.json (fields: ccache_hit_pct, ccache_hits, ccache_misses, ccache_size_mb, ccache_max_mb, ccache_cleanups, notes_only) and
+summary.md (lines). A sharded run carries them in plan.json ("fields", "lines"). tier "notes": the diff touched only changes/,
+docs/ and website/ and nothing was configured, built or tested (tools/ci/t0_notes.py); a green one stands for notes, never for code.
 
 result.json keeps the fields ~/Work/.sf/t0-ci.sh and ready.sh read ({result, stage, sha, base, regex, failed, build_s,
 test_s, total_s, tier}); tests_run and shards are new. `full` is true for a green run of every test (no areas, not the push tier):
@@ -24,25 +31,46 @@ import sys
 import time
 
 
-def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, tier, tests_run=0, shards=1, extra=(), full=False):
+def finish(out, result, stage, regex, build_s, test_s, total_s, base, failed, tier, tests_run=0, shards=1, extra=(), full=False, fields=None):
     os.makedirs(out, exist_ok=True)
     r = {"result": result, "stage": stage, "sha": os.environ.get("GITHUB_SHA", ""), "base": base, "regex": regex,
          "failed": failed.split(), "build_s": int(build_s), "test_s": int(test_s), "total_s": int(total_s), "tier": tier,
          "tests_run": int(tests_run), "shards": int(shards), "full": full is True}
+    ex = read_json(f"{out}/extra.json") or {}  # (the compiler cache and notes-tier lines t0.sh left in this folder)
+    r.update(ex.get("fields") or {})
+    r.update(fields or {})
+    r["full"] = full is True  # (never from a file)
     json.dump(r, open(f"{out}/result.json", "w"), indent=1)
-    # (a push-tier green is the per-push smoke, never the READY verdict: its title says so)
-    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else ""), "",
+    # (a push-tier green is the per-push smoke, never the READY verdict: its title says so; a notes-tier green says what it did not run)
+    lines = [f"## T0 {result}" + ("" if result == "green" else f" ({stage})") + (" (push tier: not a READY verdict)" if tier == "push" else "")
+             + (" (notes tier: no build, no tests)" if tier == "notes" else ""), "",
              f"- commit `{r['sha'][:8]}`, base `{base[:8]}`; build {build_s} s, tests {test_s} s, {total_s} s in all",
              f"- tests: `{regex or 'none'}`" + (f", {tests_run} run in {shards} runner(s)" if tests_run else "")]
     if r["failed"]:
         lines += ["- failed: " + " ".join(f"`{n}`" for n in r["failed"])]
-    lines += list(extra)
+    lines += list(ex.get("lines") or []) + list(extra)
     for name, title in (("failed.txt", "LastTestsFailed + FAILED lines"), ("output.txt", "output on failure (last 300 lines)")):
         p = f"{out}/{name}"
         if os.path.exists(p) and os.path.getsize(p):
             lines += ["", f"### {title}", "", "```", open(p, errors="replace").read()[-60000:].rstrip(), "```"]
     open(f"{out}/summary.md", "w").write("\n".join(lines) + "\n")
     return r
+
+
+def ccache_extra(out, hits, misses, kib, cleanups, cap):
+    """OUT/extra.json for the compiler cache numbers of one build (CCACHE_MAXSIZE as ccache reads it: 500M, 2G, ...)."""
+    import re
+    m = re.fullmatch(r"([0-9.]+)\s*([KMGT]?)i?B?", (cap or "").strip(), re.I)
+    cap_mb = round(float(m.group(1)) * {"": 1 / 1048576, "K": 1 / 1024, "M": 1, "G": 1024, "T": 1048576}[m.group(2).upper()]) if m else 0
+    total = hits + misses
+    pct = round(100.0 * hits / total, 1) if total else None
+    fields = {"ccache_hit_pct": pct, "ccache_hits": hits, "ccache_misses": misses, "ccache_size_mb": round(kib / 1024),
+              "ccache_max_mb": cap_mb, "ccache_cleanups": cleanups}
+    line = (f"- compiler cache: {pct if pct is not None else 'n/a'}% hits ({hits} of {total}), {round(kib / 1024)} MB of "
+            f"{cap_mb or '?'} MB, {cleanups} cleanup(s) (evictions)")
+    os.makedirs(out, exist_ok=True)
+    json.dump({"fields": fields, "lines": [line]}, open(f"{out}/extra.json", "w"))
+    return fields
 
 
 def read_json(path):
@@ -130,7 +158,11 @@ def merge(out, plan_dir, shard_dirs):
     green = not failed and all(r == "green" for *_, r in rows)
     finish(out, "green" if green else "red", "test" if green else stage, plan.get("regex", ""), plan.get("build_s", 0),
            max([s.get("test_s", 0) for _, s in shards.values()] or [0]), elapsed, plan.get("base", ""), " ".join(failed),
-           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green)
+           plan.get("tier", "ready"), ran, n, extra, full=plan.get("full") is True and green, fields=plan.get("fields"))
+    if plan.get("lines"):  # (the compiler cache line: after the run's own lines, before the tables)
+        t = read_text(f"{out}/summary.md")
+        head, sep, tail = t.partition("\n\n| test job")
+        open(f"{out}/summary.md", "w").write(head.rstrip("\n") + "\n" + "\n".join(plan["lines"]) + "\n" + (("\n| test job" + tail) if sep else ""))
     return 0
 
 
@@ -189,6 +221,34 @@ def self_test():
         r = json.load(open(f"{o2}/result.json"))
         assert r["result"] == "red" and r["failed"] == ["test_timing_guard"] and r["stage"] == "guard", r
         assert "raw ms assert" in open(f"{o2}/output.txt").read() and "test_timing_guard" in open(f"{o2}/summary.md").read()
+        # compiler cache numbers and the notes tier ride in extra.json / plan.json fields
+        ccd = f"{d}/cc"
+        f = ccache_extra(ccd, 1218, 163, 310 * 1024, 0, "500M")
+        assert f["ccache_hit_pct"] == 88.2 and f["ccache_max_mb"] == 500 and f["ccache_size_mb"] == 310, f
+        assert ccache_extra(ccd, 0, 0, 0, 0, "")["ccache_hit_pct"] is None and ccache_extra(ccd, 1, 1, 0, 0, "2G")["ccache_max_mb"] == 2048
+        ccache_extra(ccd, 1218, 163, 310 * 1024, 2, "500M")
+        finish(ccd, "red", "build", "x", 5, 0, 5, "b" * 40, "", "ready", full=True)
+        r = json.load(open(f"{ccd}/result.json"))
+        assert r["ccache_hit_pct"] == 88.2 and r["ccache_cleanups"] == 2 and r["full"] is True, r
+        assert "88.2% hits" in open(f"{ccd}/summary.md").read()
+        json.dump({"n": 1, "regex": "x", "build_s": 5, "base": "b" * 40, "tier": "ready", "started": time.time(),
+                   "fields": {"ccache_hit_pct": 50.0}, "lines": ["- compiler cache: 50.0% hits"]}, open(f"{pl}/plan.json", "w"))
+        json.dump({"shard": 0, "result": "green", "failed": [], "ran": 1, "tests": 1, "test_s": 1}, open(f"{d}/s0/shard.json", "w"))
+        merge(o, pl, [f"{d}/s0"])
+        r = json.load(open(f"{o}/result.json"))
+        assert r["ccache_hit_pct"] == 50.0 and r["result"] == "green", r
+        assert "50.0% hits" in open(f"{o}/summary.md").read() and "| test job" in open(f"{o}/summary.md").read()
+        nd = f"{d}/notes"
+        os.makedirs(nd)
+        json.dump({"fields": {"notes_only": True, "notes_files": 2}, "lines": ["- notes tier: ..."]}, open(f"{nd}/extra.json", "w"))
+        finish(nd, "green", "notes", "", 0, 0, 12, "b" * 40, "", "notes")
+        r = json.load(open(f"{nd}/result.json"))
+        assert r["tier"] == "notes" and r["notes_only"] is True and r["full"] is False, r
+        assert "(notes tier: no build, no tests)" in open(f"{nd}/summary.md").read() and "- notes tier:" in open(f"{nd}/summary.md").read()
+        # the early path (marks .. build ended the run) keeps the fields
+        json.dump({"early": True, "started": time.time()}, open(f"{nd}/plan.json", "w"))
+        merge(f"{d}/o3", nd, [])
+        assert json.load(open(f"{d}/o3/result.json"))["notes_only"] is True
     print("verdict.py self-test ok")
     return 0
 
@@ -198,6 +258,9 @@ def main(argv):
         return self_test()
     if argv[:1] == ["finish"] and len(argv) >= 11:
         finish(*argv[1:])
+        return 0
+    if argv[:1] == ["ccache"] and len(argv) >= 6:
+        ccache_extra(argv[1], int(argv[2]), int(argv[3]), int(argv[4]), int(argv[5]), argv[6] if len(argv) > 6 else "")
         return 0
     if argv[:1] == ["merge"] and len(argv) >= 3:
         return merge(argv[1], argv[2], argv[3:])
