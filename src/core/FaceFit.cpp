@@ -132,6 +132,8 @@ std::vector<V3> lmPositions(const LmData& d, const State& s) {
     return pos;
 }
 
+constexpr double kBehindSigma = 1e3; // a point behind the camera costs as much as one 1000 sigma off
+
 struct Problem {
     const LmData* d;
     const std::vector<Obs>* views;
@@ -160,7 +162,10 @@ double accumulate(const Problem& pb, const State& s, std::vector<double>* JtJ, s
             if (o.sigma[l] <= 0) continue;
             const V3 rp = mv(ps.R, pos[l]);
             const V3 pc = add(rp, ps.t);
-            if (pc[2] < 1.0) continue;
+            if (pc[2] < 1.0) { // behind or at the camera: a fixed large cost, so no step that pushes points there wins
+                cost += 2.0 * pb.huber * (2.0 * kBehindSigma - pb.huber);
+                continue;
+            }
             const double iz = 1.0 / pc[2];
             const double uv[2] = {f * pc[0] * iz + o.cam.cx, f * pc[1] * iz + o.cam.cy};
             const double dd[2][3] = {{f * iz, 0, -f * pc[0] * iz * iz}, {0, f * iz, -f * pc[1] * iz * iz}};
@@ -169,7 +174,8 @@ double accumulate(const Problem& pb, const State& s, std::vector<double>* JtJ, s
                 const double r = (uv[axis] - o.p[l][axis]) * inv;
                 const double ar = std::fabs(r);
                 const double w = ar <= pb.huber ? 1.0 : pb.huber / ar;
-                cost += w * r * r;
+                // Huber: r^2 inside, 2k|r| - k^2 outside; its gradient is twice w * r * J, as is the prior's below.
+                cost += ar <= pb.huber ? r * r : pb.huber * (2.0 * ar - pb.huber);
                 if (!JtJ) continue;
                 const double* dp = dd[axis];
                 const V3 dR{dp[0] * ps.R[0] + dp[1] * ps.R[3] + dp[2] * ps.R[6],
@@ -252,7 +258,7 @@ State applyStep(const Problem& pb, const State& s, const std::vector<double>& dx
         n.poses[vi].R = mm(rodrigues({-dx[i], -dx[i + 1], -dx[i + 2]}), s.poses[vi].R);
         for (int a = 0; a < 3; ++a) n.poses[vi].t[a] -= dx[i + 3 + a];
     }
-    if (pb.fitFocal) n.f = s.f * std::exp(std::clamp(-dx.back(), -0.5, 0.5));
+    if (pb.fitFocal) n.f = std::clamp(s.f * std::exp(std::clamp(-dx.back(), -0.5, 0.5)), 0.25, 4.0);
     return n;
 }
 
@@ -361,24 +367,47 @@ bool toObs(const FaceLandmarkView& v, const FaceLandmarkTable& table, FaceLandma
 
 constexpr int kMinSeen = 50;
 
+bool tableMatches(const GnmHeadModel& model, const FaceLandmarkTable& table) {
+    if (table.points.size() != size_t(kFaceLandmarkCount) || model.expression.size() < 32) return false;
+    for (const auto& p : table.points)
+        if (size_t(p.vertex) >= model.vertexCount()) return false;
+    return true;
+}
+
+bool optionsOk(const FaceFitOptions& o) {
+    return std::isfinite(o.huber) && o.huber > 0 && std::isfinite(o.priorIdentity) && o.priorIdentity >= 0 &&
+           std::isfinite(o.priorExpression) && o.priorExpression >= 0 &&
+           (o.landmarks == FaceLandmarkModel::Small || o.landmarks == FaceLandmarkModel::Large);
+}
+
+bool poseOk(const Pose& p) {
+    for (double x : p.R)
+        if (!std::isfinite(x)) return false;
+    return std::isfinite(p.t[0]) && std::isfinite(p.t[1]) && std::isfinite(p.t[2]) && p.t[2] > 1.0;
+}
+
 } // namespace
 
 bool parseFaceLandmarkTable(const char* text, size_t size, const GnmHeadModel& model, FaceLandmarkTable& out,
                             std::string& error) {
     out.points.assign(kFaceLandmarkCount, {});
     std::vector<bool> got(kFaceLandmarkCount, false);
-    std::istringstream in(std::string(text, size));
+    std::istringstream in(text ? std::string(text, size) : std::string());
     std::string line;
     int rows = 0;
     while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty() || line[0] == '#') continue;
         std::istringstream f(line);
         long i = -1, part = -1, pos = -1, flags = -1;
         float c[8];
         f >> i >> part >> pos >> flags;
         for (float& x : c) f >> x;
-        if (!f || i < 0 || i >= kFaceLandmarkCount || got[size_t(i)] || flags < 0 || flags > 3 || part < 0 ||
-            size_t(part) >= model.parts.size() || pos < 0 || uint32_t(pos) >= model.parts[size_t(part)].vertexCount) {
+        const bool full = bool(f); // all 12 columns read
+        std::string extra;
+        if (!full || (f >> extra) || i < 0 || i >= kFaceLandmarkCount || got[size_t(i)] || flags < 0 || flags > 3 || part < 0 ||
+            size_t(part) >= model.parts.size() || pos < 0 || pos >= long(model.parts[size_t(part)].vertexCount) ||
+            size_t(model.parts[size_t(part)].firstVertex) + size_t(pos) >= model.vertexCount()) {
             error = "face landmark table: bad row " + std::to_string(rows + 1);
             return false;
         }
@@ -438,8 +467,12 @@ bool fitGnmHeadToLandmarks(const GnmHeadModel& model, const FaceLandmarkTable& t
         error = "no pictures to fit";
         return false;
     }
-    if (table.points.size() != size_t(kFaceLandmarkCount) || model.expression.size() < 32) {
+    if (!tableMatches(model, table)) {
         error = "face landmark table and head model don't match";
+        return false;
+    }
+    if (!optionsOk(options)) {
+        error = "bad fit options";
         return false;
     }
     const int nId = std::clamp(options.identityCount, 0, int(model.identity.size()));
@@ -481,7 +514,11 @@ bool fitGnmHeadToLandmarks(const GnmHeadModel& model, const FaceLandmarkTable& t
             State r = s;
             r.poses = {initialPose(d, o, y)};
             r = levenberg(pp, r, 15);
-            if (r.cost < bestCost) bestCost = r.cost, best = r.poses[0];
+            if (r.cost < bestCost && poseOk(r.poses[0])) bestCost = r.cost, best = r.poses[0];
+        }
+        if (!(bestCost < 1e300)) {
+            error = "could not place the head in a picture";
+            return false;
         }
         s.poses.push_back(best);
     }
@@ -520,7 +557,7 @@ bool fitGnmHeadToLandmarks(const GnmHeadModel& model, const FaceLandmarkTable& t
 bool fitGnmHeadExpressionFrame(const GnmHeadModel& model, const FaceLandmarkTable& table, const FaceLandmarkView& view,
                                const std::vector<float>& identity, const FaceFitOptions& options, FacePose& pose,
                                std::vector<float>& expression, int iterations) {
-    if (table.points.size() != size_t(kFaceLandmarkCount) || model.expression.size() < 32) return false;
+    if (!tableMatches(model, table) || !optionsOk(options)) return false;
     const int nId = int(model.identity.size()), nEx = 32;
     const LmData d = lmData(model, table, nId, nEx, options.landmarks);
     std::vector<Obs> obs(1);
@@ -532,9 +569,10 @@ bool fitGnmHeadExpressionFrame(const GnmHeadModel& model, const FaceLandmarkTabl
     s.ex.assign(nEx, 0.0);
     for (int i = 0; i < nEx && i < int(expression.size()); ++i) s.ex[i] = expression[i];
     s.poses = {toPose(pose)};
-    if (!(s.poses[0].t[2] > 1.0)) s.poses[0] = initialPose(d, obs[0], 0.0); // no usable warm start
+    if (!poseOk(s.poses[0])) s.poses[0] = initialPose(d, obs[0], 0.0); // no usable warm start
     Problem pb{&d, &obs, options.priorIdentity, options.priorExpression, double(options.huber), false, true, false};
     s = levenberg(pb, s, std::max(1, iterations));
+    if (!poseOk(s.poses[0])) return false;
     expression.assign(model.expression.size(), 0.0f);
     for (int i = 0; i < nEx; ++i) expression[i] = float(std::clamp(s.ex[i], -double(kGnmParamLimit), double(kGnmParamLimit)));
     pose = fromPose(s.poses[0]);
@@ -546,8 +584,10 @@ void projectFaceLandmarks(const GnmHeadModel& model, const FaceLandmarkTable& ta
                           std::vector<glm::vec2>& out) {
     std::vector<glm::vec3> v;
     evaluateGnmHead(model, params, v);
-    out.resize(table.points.size());
+    out.assign(table.points.size(), glm::vec2(NAN, NAN));
+    if (int(landmarks) < 0 || int(landmarks) > 1) return;
     for (size_t l = 0; l < table.points.size(); ++l) {
+        if (table.points[l].vertex >= v.size()) continue;
         const glm::vec3 p = v[table.points[l].vertex] + table.points[l].offset[int(landmarks)];
         const glm::vec3 c = pose.rotation * p + pose.translation;
         out[l] = c.z > 1e-3f ? glm::vec2(camera.focal * c.x / c.z + camera.cx, camera.focal * c.y / c.z + camera.cy)
@@ -567,7 +607,11 @@ bool parseFaceLandmarksJson(const std::string& text, std::vector<FaceLandmarkVie
         error = "landmarks: not a JSON object" + (error.empty() ? std::string() : " (" + error + ")");
         return false;
     }
-    const std::string model = j["model"].isString() ? j["model"].asString() : std::string("GLR v4 small");
+    if (j.has("model") && !j["model"].isString()) {
+        error = "landmarks: model must be \"GLR v4 small\" or \"GLR v4 large\"";
+        return false;
+    }
+    const std::string model = j.has("model") ? j["model"].asString() : std::string("GLR v4 small");
     if (model == "GLR v4 small") which = FaceLandmarkModel::Small;
     else if (model == "GLR v4 large") which = FaceLandmarkModel::Large;
     else {
@@ -605,18 +649,21 @@ bool parseFaceLandmarksJson(const std::string& text, std::vector<FaceLandmarkVie
         v.camera = cam;
         v.points.assign(kFaceLandmarkCount, glm::vec2(NAN, NAN));
         v.sigma.assign(kFaceLandmarkCount, 0.0f);
+        std::vector<bool> got(kFaceLandmarkCount, false);
         for (size_t k = 0; k < pts.size(); ++k) {
             const Json& p = pts[k];
             const double i = p["i"].asNumber(-1.0), s = p["sigma"].asNumber(0.0);
             const Json& uv = p["uv"];
             if (!(i >= 0 && i < kFaceLandmarkCount && i == std::floor(i)) || !uv.isArray() || uv.size() != 2 ||
-                !uv[0].isNumber() || !uv[1].isNumber() || !(s > 0 && s < 1e4)) {
+                !uv[0].isNumber() || !uv[1].isNumber() || !(s >= 1e-3 && s < 1e4) ||
+                !(std::fabs(uv[0].asNumber()) < 1e6 && std::fabs(uv[1].asNumber()) < 1e6) || got[size_t(i)]) {
                 error = "landmarks: frame " + std::to_string(f + 1) + ", point " + std::to_string(k + 1) +
-                        " needs i (0-728), uv [x, y] and sigma > 0";
+                        " needs a new i (0-728), uv [x, y] within the picture's reach and sigma 0.001-10000";
                 return false;
             }
             v.points[size_t(i)] = glm::vec2(float(uv[0].asNumber()), float(uv[1].asNumber()));
             v.sigma[size_t(i)] = float(s);
+            got[size_t(i)] = true;
         }
         views.push_back(std::move(v));
     }

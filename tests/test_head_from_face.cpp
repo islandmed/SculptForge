@@ -174,6 +174,32 @@ TEST(head_from_face_noise_and_outliers_stay_close) {
     CHECK(sumOut / 3 < sumClean / 3 + 0.5);
 }
 
+// Many outliers: the robust cost (Huber, consistent with its gradient) keeps the fit near the clean one.
+TEST(head_from_face_heavy_outliers) {
+    const GnmHeadParams truth = randomHead(131);
+    std::vector<FaceLandmarkView> dirty;
+    uint32_t k = 0;
+    for (double y : {-30.0, 0.0, 30.0}) dirty.push_back(view(truth, poseAt(y), 1.0f, 0.15f, 700 + k++));
+    FaceFitResult r;
+    std::string err;
+    CHECK(fitGnmHeadToLandmarks(model(), table(), dirty, {}, r, err));
+    const double e = faceError(r.params, truth), m = faceError(average(), truth);
+    std::printf("  15%% outliers: %.3f mm, average head %.3f mm\n", e, m);
+    CHECK(e < 0.35 * m);
+    // Options that would break the solver are refused.
+    FaceFitOptions o;
+    o.huber = 0.0f;
+    CHECK(!fitGnmHeadToLandmarks(model(), table(), dirty, o, r, err));
+    o = {};
+    o.priorIdentity = -1.0f;
+    CHECK(!fitGnmHeadToLandmarks(model(), table(), dirty, o, r, err));
+    // A focal fit stays within its bounds.
+    o = {};
+    o.fitFocal = true;
+    CHECK(fitGnmHeadToLandmarks(model(), table(), dirty, o, r, err));
+    CHECK(r.focalScale >= 0.25f && r.focalScale <= 4.0f);
+}
+
 TEST(head_from_face_placement_does_not_change_the_shape) {
     const GnmHeadParams truth = randomHead(21);
     FaceFitResult a, b;
@@ -246,7 +272,9 @@ TEST(head_from_face_damaged_table_is_refused) {
                          "0\t0\t5\t1\tnan\t0\t0\t1\t0\t0\t0\t1\n",        // not a number
                          "0\t0\t5\t1\t0\t0\t0\t0\t0\t0\t0\t1\n",          // sigma scale 0
                          "800\t0\t5\t1\t0\t0\t0\t1\t0\t0\t0\t1\n",        // no such landmark
-                         "0\t0\t5\t1\t0\t0\n"};                           // short row
+                         "0\t0\t5\t1\t0\t0\n",                            // short row
+                         "0\t0\t4294967301\t1\t0\t0\t0\t1\t0\t0\t0\t1\n",  // wraps to 5 in 32 bits
+                         "0\t0\t5\t1\t0\t0\t0\t1\t0\t0\t0\t1\t7\n"};      // a 13th column
     for (const char* b : bad) {
         err.clear();
         CHECK(!parseFaceLandmarkTable(b, std::strlen(b), model(), t, err));
@@ -294,7 +322,12 @@ TEST(head_from_face_landmarks_json_and_command) {
                          "{\"image\":{\"w\":100,\"h\":100},\"frames\":[{\"points\":[{\"i\":729,\"uv\":[1,2],\"sigma\":1}]}]}",
                          "{\"image\":{\"w\":100,\"h\":100},\"frames\":[{\"points\":[{\"i\":3,\"uv\":[1],\"sigma\":1}]}]}",
                          "{\"image\":{\"w\":100,\"h\":100},\"frames\":[{\"points\":[{\"i\":3,\"uv\":[1,2],\"sigma\":0}]}]}",
-                         "{\"image\":{\"w\":100,\"h\":100},\"camera\":{\"f\":0},\"frames\":[{\"points\":[]}]}"};
+                         "{\"image\":{\"w\":100,\"h\":100},\"camera\":{\"f\":0},\"frames\":[{\"points\":[]}]}",
+                         "{\"model\":null,\"image\":{\"w\":100,\"h\":100},\"frames\":[{\"points\":[]}]}",
+                         "{\"image\":{\"w\":100,\"h\":100},\"frames\":[{\"points\":[{\"i\":3,\"uv\":[1e39,2],\"sigma\":1}]}]}",
+                         "{\"image\":{\"w\":100,\"h\":100},\"frames\":[{\"points\":[{\"i\":3,\"uv\":[1,2],\"sigma\":1e-40}]}]}",
+                         "{\"image\":{\"w\":100,\"h\":100},\"frames\":[{\"points\":[{\"i\":3,\"uv\":[1,2],\"sigma\":1},"
+                         "{\"i\":3,\"uv\":[5,6],\"sigma\":1}]}]}"};
     for (const char* b : bad) {
         err.clear();
         CHECK(!parseFaceLandmarksJson(b, views, which, err));
