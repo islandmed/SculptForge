@@ -251,7 +251,6 @@
             <tr><td>🖌️ Brushes: Fewer, clearer brushes: many Clay-type brushes look alike with different names and icons and crowd the interface; asked for a leaner brush set / less clutter</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Dynamic mode option to match the existing mesh&#x27;s detail regardless of brush size (a large brush makes a dent with a different triangle density than the surrounding sculpt); asks for an auto-match, like sampling the current density</td><td class="st">Queued</td></tr>
             <tr><td>⚪ Forge Spheres: Rotate a hierarchy: rotate a sphere together with all its child spheres around its parent (e.g. bend a finger chain at the knuckle); tested on a hand</td><td class="st">Queued</td></tr>
-            <tr><td>👁️ View &amp; Camera: A more readable head under the view compass: a true 3D face, an anvil-style shape, or a customizable one</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: ActiveTris in the top bar shows the triangle count of the ACTIVE Part (today it counts all visible Parts; TotalTris counts every Part)</td><td class="st">Queued</td></tr>
             <tr><td>📦 Files &amp; Pipeline: A bridge to 2D image-editing programs (send a render or the painted texture, not only meshes to Blender / Maya)</td><td class="st">Queued</td></tr>
             <tr><td>〰️ Curves &amp; Tubes: Spiral tube, join two curve points into one by dragging one onto another, and draw the tube profile as points on a 2D grid, with a library of saved profiles and L / T shaped cross-sections swept along the curve (hair, lashes; pictures viewed 11-25)</td><td class="st">Queued</td></tr>
@@ -339,7 +338,6 @@
             <tr><td>👁️ View &amp; Camera: A size reference in millimetres in the viewport (for example a ruler or grid with mm labels), because added Parts such as spheres are often smaller than the default sphere and the scale of the project is lost</td><td class="st">Queued</td></tr>
             <tr><td>👁️ View &amp; Camera: New spheres (Insert/Append, Parts, Forge Spheres) sometimes appear smaller than the default sphere: check whether the new size follows the scene&#x27;s scale (repro first; becomes a fix if a sphere lands at a fixed size)</td><td class="st">Queued</td></tr>
             <tr><td>⌨️ Interface: Timeline strip at the bottom: the edge line above it is drawn only across the left half of the viewport, though no tray handle shares that edge (screenshot viewed 12-12)</td><td class="st">Queued</td></tr>
-            <tr><td>⌨️ Interface: Polygon mode: orbit, pan and zoom work like in sculpt mode (drag on empty space orbits; a drag on the model keeps selecting); today orbiting is Alt + right-drag</td><td class="st">Queued</td></tr>
             <tr><td>🎭 Masking &amp; Face Groups: Cut Polyline: turn a point (or several selected points) of the polyline into a smoothed point, so a trim line can have rounded corners next to sharp ones</td><td class="st">Queued</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Render bench Turntable... saves a movie file (e.g. MP4) as well as the 36 stills, so a turntable video needs no other editor (he made one from the stills by hand)</td><td class="st">Queued</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Two-step lattice deformer</td><td class="st">Queued</td></tr>
@@ -353,7 +351,6 @@
             <tr><td>〰️ Curves &amp; Tubes: Brush along curve: Angle and Jitter along the curve (today the stamps turn with the curve; Angle and Jitter are ignored)</td><td class="st">Queued</td></tr>
             <tr><td>📦 Files &amp; Pipeline: Eevee render (File &gt; Render with...): lighting controls (light intensity, move the lights, rotate the HDRI; today only the Studio, Rim and Outdoor looks, which ignore the viewport lighting), and a Studio look that is less washed out so each render doesn&#x27;t look the same...</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Roll stroke mode: the alpha is laid along the stroke as one strip that bends with the gesture, instead of a single stamp repeated (today: Sculpt &gt; Alpha &gt; Follow stroke direction turns each stamp with the stroke; Brush along curve has Spacing) (link to another app&#x27;s docs not opened)</td><td class="st">Queued</td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Import keeps material zones: an OBJ&#x27;s material assignments (usemtl) come in as separate zones on the Part, not only its groups (g lines become Face groups today; Parts per o object); so a figure arrives with groups and material zones intact</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Voxel Remesh Resolution below 32 (today 32 to 4096; 32 gives about 10k triangles): lower values such as 16 or 8 to start a sculpt from a very coarse mesh (picture viewed 12-18)</td><td class="st">Queued</td></tr>
             <tr><td>🐞 Brushes: Bug (0.16.16): Smooth at Intensity 100 barely smooths a dense Quad-Remeshed mesh (361k triangles) and leaves a swirl of stretched triangles around a groove; he used Reshape relax instead (2 screenshots + clip viewed 12-18; related to the open Smooth fix for lighter-Crease grooves)</td><td class="st">Queued</td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
@@ -387,6 +384,8 @@
           <thead><tr><th scope="col">Ideia</th><th scope="col">Lançado em</th><th scope="col">Agradecimentos</th></tr></thead>
           <tbody lang="en">
             <tr><td>🧩 Parts &amp; Scene: Pose all Parts: carry brush moves on the Pose Mesh over on Apply, not only Gizmo moves</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
+            <tr><td>👁️ View &amp; Camera: A more readable head under the view compass: a true 3D face, an anvil-style shape, or a customizable one</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
+            <tr><td>⌨️ Interface: Polygon mode: orbit, pan and zoom work like in sculpt mode</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Masking &amp; Face Groups: Bug: Face groups By normals splits a curved body into many stair-stepped strips</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Masking &amp; Face Groups: Hide with the rectangle hides a polygon only when the rectangle covers most of it</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🎭 Masking &amp; Face Groups: Hide or unhide one loop at a time, grow and shrink the visible area by a loop</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
@@ -399,16 +398,16 @@
             <tr><td>⌨️ Interface: My Panel: arrange buttons freely instead of always stacking, resize the window opened by its key, and the right-click remove...</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: My Panel opens like a popup, as Space does</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Masking &amp; Face Groups: Bug: A Part with Boolean on does not show its mask</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
-            <tr><td>🐞 Parts &amp; Scene: Bug: Ctrl+drag on a handle duplicates only in the Dots stroke mode</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
-            <tr><td>🧩 Parts &amp; Scene: Boolean: show the cutter semi-transparent and a real-time Boolean preview</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
           </tbody>
         </table>
         </div>
-        <details class="shipped-more"><summary>Mostrar 193 ideias lançadas mais antigas</summary>
+        <details class="shipped-more"><summary>Mostrar 196 ideias lançadas mais antigas</summary>
           <div class="table-wrap">
           <table class="queue">
             <thead><tr><th scope="col">Ideia</th><th scope="col">Lançado em</th><th scope="col">Agradecimentos</th></tr></thead>
             <tbody lang="en">
+            <tr><td>🐞 Parts &amp; Scene: Bug: Ctrl+drag on a handle duplicates only in the Dots stroke mode</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
+            <tr><td>🧩 Parts &amp; Scene: Boolean: show the cutter semi-transparent and a real-time Boolean preview</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🔷 Topology: Reshape menu: a &quot;Polish by Face groups&quot; action</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>〰️ Curves &amp; Tubes: Tube: each point gets its own smooth or straight setting</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: Quad Remesh options appear twice, in both the Geometry and Remesh menus: show them in one place</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
@@ -418,6 +417,7 @@
             <tr><td>🐞 Interface: Bug: double-clicking the Falloff curve in the Stroke Dock does not reset it, though its tooltip says it does</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Help: Bug: the Search help hotkey Ctrl+Shift+/ does nothing, Help &gt; Search help works</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Brushes: Bug: an Alt Clay Slab stroke across two overlapping spheres leaves abrupt pinching and wavy ridges where the Parts cross</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Import keeps material zones: an OBJ&#x27;s material assignments come in as separate zones on the Part, not only its groups</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🎨 Sculpting: Show the line of symmetry on the model, with a switch to hide it and its own colour and opacity</td><td class="st">0.16.16<span class="detail">Dec 18, 2026</span></td><td>the_grass_trainer on Discord</td></tr>
             <tr><td>🧩 Parts &amp; Scene: Pose all Parts: choose the Pose Mesh size in the panel</td><td class="st">0.16.15<span class="detail">Dec 16, 2026</span></td><td></td></tr>
             <tr><td>👁️ View &amp; Camera: Silhouette view: small window with a flat black outline of the model, saved camera angles and lens in mm</td><td class="st">0.16.15<span class="detail">Dec 16, 2026</span></td><td></td></tr>
