@@ -1,0 +1,47 @@
+    // --- Color, Vertex Paint, paint layers ---
+    {"Fill", "Füllen"},
+    {"Fill layer", "Füllebene"},
+    {"Fill masked", "Maskiertes füllen"},
+    {"Line Gradient", "Linienverlauf"},
+    {"End", "Ende"},
+    {"Swap", "Tauschen"},
+    {"Drag a line across the model.", "Ziehe eine Linie über das Modell."},
+    {"Drag its ends to adjust. Enter keeps it, Esc takes it back.", "Ziehe an den Enden zum Anpassen. Enter übernimmt es, Esc verwirft es."},
+    {"Swap the paint colour and the End colour.", "Malfarbe und Endfarbe vertauschen."},
+    {"The colour at the end of the line. The start is the paint colour above.",
+     "Die Farbe am Ende der Linie. Der Anfang ist die obige Malfarbe."},
+    {"Fade the paint colour out instead: the paint underneath shows through towards the end of the line.",
+     "Stattdessen die Malfarbe ausblenden: Die darunterliegende Farbe scheint zum Ende der Linie hin "
+     "durch."},
+    {"Drag a line across the model: the paint colour at its start runs into the End colour (or fades to "
+     "clear) at its end, in screen space, into vertex paint or the texture. Drag either end to adjust it; "
+     "Enter keeps it, Esc takes it back. Respects the mask; one undo step.",
+     "Ziehe eine Linie über das Modell: Die Malfarbe am Anfang geht an ihrem Ende im Bildschirmraum "
+     "in die Endfarbe über (oder blendet transparent aus), in das Vertex-Malen oder die Textur. Ziehe "
+     "an beiden Enden zum Anpassen; Enter übernimmt es, Esc nimmt es zurück. Berücksichtigt die "
+     "Maske; ein Rückgängig-Schritt."},
+    {"Fill the unmasked area (the whole mesh if nothing is masked)",
+     "Den unmaskierten Bereich füllen (das gesamte Netz, wenn nichts maskiert ist)"},
+    {"Cavity", "Vertiefung"},
+    {"Darken creases and cavities (respects the mask)", "Falten und Vertiefungen abdunkeln (berücksichtigt die Maske)"},
+    {"Background", "Hintergrund"},
+    {"Shading", "Shading"},
+    {"Scene", "Szene"},
+    {"Colour", "Farbe"},
+    {"Base colour", "Basisfarbe"},
+    {"Paint brush (P)", "Malpinsel (P)"},
+    {"Paint into", "Malen in"},
+    {"Paint layer", "Malebene"},
+    {"Painting on: %s", "Malen auf: %s"},
+    {"Painting on: texture, %s", "Malen auf: Textur, %s"},
+    {"Layer channel", "Ebenenkanal"},
+    {"Channel view", "Kanalansicht"},
+    {"RGB while sculpting", "RGB beim Modellieren"},
+    {"Sculpt brushes also paint the colour", "Modellierpinsel malen auch die Farbe"},
+    {"Min Opacity", "Min. Deckkraft"},
+    {"+ Add", "+ Neu"},
+    {"Group %d", "Gruppe %d"},
+    {"Group", "Gruppe"},
+    {"(Ctrl paints, Ctrl+Alt erases)", "(Ctrl malt, Ctrl+Alt radiert)"},
+    {"(Ctrl masks, Ctrl+Alt unmasks)", "(Ctrl maskiert, Ctrl+Alt demaskiert)"},
+

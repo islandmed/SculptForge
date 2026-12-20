@@ -1,0 +1,68 @@
+    // --- PanelVertexPaint.cpp (tools/i18n/coverage.py) ---
+    {"The view's flat background colour. Choosing one switches the background to Flat Colour. It is saved "
+     "automatically for the next session; projects keep their own.",
+     "뷰의 단색 배경 색상. 색상을 선택하면 배경이 Flat Colour로 전환됩니다. 다음 세션을 위해 자동으로 저장되며 프로젝트는 자체 설정을 유지합니다."},
+    {"The paint layer the Paint brush and fills write into. Add and arrange layers in Tool > Paint Layers.",
+     "Paint 브러시와 채우기가 기록되는 페인트 레이어. 도구 > Paint Layers에서 레이어를 추가하고 정렬하세요."},
+    {"Remove all vertex paint from the Part, paint layers included (undoable).",
+     "파트에서 페인트 레이어를 포함한 모든 버텍스 페인트를 제거합니다(실행 취소 가능)."},
+    {"On a Part with no vertex paint, the colour above tints its Lit Sphere material, so you can try a skin, stone or "
+     "metal tone without painting. Grey and black leave the material as it is. Vertex paint, once there, shows "
+     "instead.",
+     "버텍스 페인트가 없는 파트의 경우, 위의 색상이 Lit Sphere 머티리얼에 색조를 입혀 페인팅 없이 피부, 돌 또는 금속 톤을 테스트해 볼 수 있습니다. 회색과 "
+     "검은색은 머티리얼을 그대로 유지합니다. 버텍스 페인트가 적용되면 대신 표시됩니다."},
+    {"Use a Lit Sphere image of your own: a lit sphere filling a square PNG, JPG or EXR. It joins the list and is "
+     "kept in Documents/SculptForge/Lit Spheres; images you put in that folder show up when a material list opens. "
+     "Right-click one of your Lit Spheres to remove it.",
+     "직접 만든 Lit Sphere 이미지를 사용합니다: 정사각형 PNG, JPG 또는 EXR을 채우는 lit sphere입니다. 목록에 추가되고 "
+     "Documents/SculptForge/Lit Spheres에 보관되며, 해당 폴더에 넣은 이미지는 머티리얼 목록이 열릴 때 표시됩니다. 제거하려면 Lit Spheres "
+     "중 하나를 마우스 우클릭하세요."},
+    {"Viewport Shading", "Viewport Shading"},
+    {"Environment", "환경"},
+    {"The light around the model: Studio (generated), Photo Studio, Small Studio and Outdoor Sky. HDR files (.hdr, .exr) in the folders of SCULPTFORGE_HDRI_PATH are listed after them, then the files you added with Add HDRI... at the end of the list.",
+     "모델 주변의 조명: Studio(생성됨), Photo Studio, Small Studio 및 Outdoor Sky. SCULPTFORGE_HDRI_PATH 폴더에 있는 "
+     "HDR 파일(.hdr, .exr)이 그 뒤에 나열되고, Add HDRI...로 추가한 파일이 목록 끝에 표시됩니다."},
+    {"Environment fixed to",
+     "환경 고정 기준"},
+    {"Fixed in the world",
+     "월드에 고정"},
+    {"Follows the view",
+     "뷰를 따름"},
+    {"Fixed in the world: the environment's highlights and background stay where they are while you orbit, so they move on screen. Follows the view: they stay still on screen while the model turns, as the Lit Sphere view does. The lights you add always follow the view. The Rotation slider works either way. Saved with the project.",
+     "월드에 고정: 회전하는 동안 환경의 하이라이트와 배경이 제자리에 유지되므로 화면에서는 움직입니다. 뷰를 따름: Lit Sphere 뷰처럼 모델이 회전하는 동안 화면에서 "
+     "고정된 상태로 유지됩니다. 추가한 조명은 항상 뷰를 따릅니다. Rotation 슬라이더는 어느 방식에서나 작동합니다. 프로젝트와 함께 저장됩니다."},
+    {"This HDRI can't be used",
+     "이 HDRI는 사용할 수 없습니다"},
+    {"can't be used",
+     "사용할 수 없음"},
+    {"Couldn't add this file",
+     "이 파일을 추가할 수 없습니다"},
+    {"Add HDRI...",
+     "Add HDRI..."},
+    {"Remove from list",
+     "목록에서 제거"},
+    {"missing",
+     "누락됨"},
+    {"This HDRI's file is missing. Put it back where it was, or remove it from the list.",
+     "이 HDRI 파일이 누락되었습니다. 원래 위치로 되돌려 놓거나 목록에서 제거하세요."},
+    {"Takes the HDRI you added out of the Environment list. The file itself is not touched.",
+     "추가한 HDRI를 환경 목록에서 제거합니다. 파일 자체는 변경되지 않습니다."},
+    {"Brightness of the light in stops: +1 doubles it.", "스톱 단위의 조명 밝기: +1은 두 배입니다."},
+    {"Exposure %+.1f EV", "노출 %+.1f EV"},
+    {"Turns the environment about the up axis, moving the highlights.",
+     "환경을 상단 축을 중심으로 회전하여 하이라이트를 이동합니다."},
+    {"Tone map", "톤 맵"},
+    {"How bright light maps to the screen: ACES (filmic contrast), AgX (softer, keeps bright colours from going "
+     "flat), Reinhard (gentle) or None.",
+     "밝은 빛이 화면에 매핑되는 방식: ACES(필름형 대비), AgX(더 부드러움, 밝은 색상이 밋밋해지는 것을 방지), Reinhard(완만함) 또는 None."},
+    {"Show environment", "환경 표시"},
+    {"Show the environment behind the model instead of the background.",
+     "배경 대신 모델 뒤에 환경을 표시합니다."},
+    {"How soft the environment behind the model is.", "모델 뒤 환경의 부드러운 정도입니다."},
+    {"Roughness of Parts without a material texture (their colour comes from vertex paint or the base colour).",
+     "머티리얼 텍스처가 없는 파트의 거칠기(색상은 버텍스 페인트 또는 기본 색상에서 가져옴)."},
+    {"Roughness %.2f", "거칠기 %.2f"},
+    {"Metallic of Parts without a material texture.", "머티리얼 텍스처가 없는 파트의 메탈릭."},
+    {"Metallic %.2f", "메탈릭 %.2f"},
+    {"How much the sculpt's creases darken, so detail reads under even light. 0 is plain PBR.",
+     "균일한 조명 아래에서도 디테일이 보이도록 스컬프트의 주름을 얼마나 어둡게 할지 결정합니다. 0은 일반 PBR입니다."},

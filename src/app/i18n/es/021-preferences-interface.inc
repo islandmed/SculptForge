@@ -1,0 +1,95 @@
+    // --- Preferences > Interface ---
+    {"Language", "Idioma"},
+    {"Language:", "Idioma:"},
+    {"Change", "Cambiar"},
+    {"SculptForge is in %s.", "SculptForge está en %s."},
+    {"Units", "Unidades"},
+    {"OBJ/PLY in", "OBJ/PLY en"},
+    {"Part size", "Tamaño de la parte"},
+    {"Export size", "Tamaño al exportar"},
+    {"Active Part only", "Solo la parte activa"},
+    {"Exports write only the active Part (even if it is hidden), not every visible Part.",
+     "Las exportaciones escriben solo la parte activa (aunque esté oculta), no todas las partes visibles."},
+    {"The unit sizes show in: the brush size, the Part size in Tool and the export size in File. SculptForge works in metres; this only changes how sizes read.", "La unidad en que se muestran los tamaños: el tamaño del pincel, el tamaño de la parte en Tool y el tamaño al exportar en File. SculptForge trabaja en metros; esto solo cambia cómo se leen los tamaños."},
+    {"OBJ and PLY files have no units. Their numbers are read in this unit (mm for most 3D printing files, m for Blender and game tools), and exporting OBJ or PLY writes them back in the unit they were opened with, so a part keeps its size. STL is always millimetres.", "Los archivos OBJ y PLY no tienen unidades. Sus números se leen en esta unidad (mm para la mayoría de archivos de impresión 3D, m para Blender y herramientas de juegos), y al exportar OBJ o PLY se escriben en la unidad con la que se abrieron, así la parte conserva su tamaño. STL siempre está en milímetros."},
+    {"The active Part's width x height x depth (X, Y, Z). The unit is set in Preferences > Interface > Units; STL exports write it in millimetres.", "Ancho x alto x profundidad de la parte activa (X, Y, Z). La unidad se elige en Preferences > Interface > Units; las exportaciones STL la escriben en milímetros."},
+    {"The language of menus, palettes, shelves and messages. Brush and tool names (Quad Remesh, Forge Spheres, "
+     "Clay Block...) stay as they are.",
+     "El idioma de los menús, las paletas, los estantes y los mensajes. Los nombres de pinceles y herramientas "
+     "(Quad Remesh, Forge Spheres, Clay Block...) se quedan como están."},
+    {"Ask before dropping subdivision levels", "Preguntar antes de quitar niveles de subdivisión"},
+    {"Subdivide, Voxel and Quad Remesh, Decimate, Delete Masked or Hidden, Split, Mirror, Make Symmetric and Merge by Distance remove the subdivision levels of a Part that has them. On: they ask first (Ctrl+Z brings the levels back). Off: they go straight through.",
+     "Subdividir, Voxel y Quad Remesh, Decimar, Eliminar enmascarado u oculto, Dividir, Espejo, Hacer simétrico y Unir por distancia quitan los niveles de subdivisión de una pieza que los tiene. Activado: preguntan antes (Ctrl+Z recupera los niveles). Desactivado: se ejecutan directamente."},
+    {"Ctrl+hover help", "Ayuda con Ctrl+pasar el ratón"},
+    {"Help box opacity", "Opacidad del cuadro de ayuda"},
+    {"Tooltip delay", "Retardo de las descripciones"},
+    {"One sub-palette open", "Una subpaleta abierta"},
+    {"Reduce motion", "Reducir movimiento"},
+    {"Auto collapse left tray", "Plegar sola la bandeja izquierda"},
+    {"Auto collapse right tray", "Plegar sola la bandeja derecha"},
+    {"Palettes strictly A-Z", "Paletas estrictamente de la A a la Z"},
+    {"Left-handed layout", "Diseño para zurdos"},
+    {"Shelf tiles", "Fichas del estante"},
+    {"Interface size", "Tamaño de la interfaz"},
+    {"Smaller", "Más pequeña"},
+    {"Larger", "Más grande"},
+    {"The size of text and buttons, the same as Preferences > Interface > UI scale.", "El tamaño del texto y de los botones, igual que Preferencias > Interfaz > Escala de la interfaz."},
+    {"Click to show the tools", "Haz clic para ver las herramientas"},
+    {"Tap to show the tools", "Toca para ver las herramientas"},
+    {"Menu size", "Tamaño de los menús"},
+    {"Menu size:", "Tamaño de los menús:"},
+    {"Make the menus smaller or larger: Compact, Normal or Large (Preferences > Interface).",
+     "Haz los menús más pequeños o más grandes: Compacto, Normal o Grande (Preferencias > Interfaz)."},
+    {"Makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85%, Normal 100%, Large 120% (a phone tops out at 110%). Applied when you let the slider go. It adds to the UI scale below.",
+     "Reduce o aumenta a la vez los estantes, las teselas, el texto y el espaciado de los menús: Compacto 85%, Normal 100%, Grande 120% (un teléfono llega como máximo al 110%). Se aplica al soltar el control deslizante. Se suma a la escala de la interfaz de abajo."},
+    {"Swipe in from the edge to show the tools", "Desliza desde el borde para ver las herramientas"},
+    {"UI scale", "Escala de la interfaz"},
+    {"Automatic", "Automática"},
+    {"Rotation", "Rotación"},
+    {"Free", "Libre"},
+    {"Orbit lock",
+     "Bloqueo de órbita"},
+    {"Y (turntable)",
+     "Y (plataforma giratoria)"},
+    {"Rotation drags turn the view about the screen's axes and can roll it over the top (the default). "
+     "Saved with the preferences.",
+     "Arrastrar para girar mueve la vista sobre los ejes de la pantalla y puede darle la vuelta por "
+     "arriba (lo predeterminado). Se guarda con las preferencias."},
+    {"Rotation drags turn the view like a turntable: the model stays upright and turns about its vertical "
+     "(Y) axis. Saved with the preferences.",
+     "Arrastrar para girar mueve la vista como una plataforma giratoria: el modelo se queda derecho y "
+     "gira sobre su eje vertical (Y). Se guarda con las preferencias."},
+    {"Rotation drags turn the view about the world X axis only (red): from the front, an up or down drag "
+     "tips the model towards you or away. Shift still snaps to a side view; the axis gizmo shows the "
+     "lock. Saved with the preferences.",
+     "Arrastrar para girar mueve la vista solo sobre el eje X del mundo (rojo): desde el frente, "
+     "arrastrar arriba o abajo inclina el modelo hacia ti o hacia atrás. Mayús sigue ajustando a una "
+     "vista lateral; el gizmo de ejes muestra el bloqueo. Se guarda con las preferencias."},
+    {"Rotation drags turn the view about the world Z axis only (blue): from the front, a drag around the "
+     "middle turns the model like a wheel. Shift still snaps to a side view; the axis gizmo shows the "
+     "lock. Saved with the preferences.",
+     "Arrastrar para girar mueve la vista solo sobre el eje Z del mundo (azul): desde el frente, "
+     "arrastrar alrededor del centro gira el modelo como una rueda. Mayús sigue ajustando a una vista "
+     "lateral; el gizmo de ejes muestra el bloqueo. Se guarda con las preferencias."},
+    {"Turntable", "Plataforma giratoria"},
+    {"Camera notch", "Muesca de la cámara"},
+    {"Always reserve", "Reservar siempre"},
+    {"Off", "Desactivado"},
+    {"Hold Ctrl and point at any control to see what it does and its shortcut. Ctrl+Alt shows a command's scripting "
+     "parameters.",
+     "Mantén Ctrl y apunta a cualquier control para ver qué hace y su atajo. Ctrl+Alt muestra los parámetros de "
+     "script del comando."},
+    {"How solid the Ctrl-help box is.", "Lo opaca que es la ayuda de Ctrl."},
+    {"How long to point at an icon-only button (or a clipped label) before its name appears.",
+     "Cuánto hay que apuntar a un botón de solo icono (o a una etiqueta cortada) antes de que aparezca su nombre."},
+    {"Opening a sub-palette closes the others in that palette. Shift+click opens more than one.",
+     "Abrir una subpaleta cierra las demás de esa paleta. Mayús+clic abre más de una."},
+    {"Opening a palette in the left tray collapses the others when they would not fit.",
+     "Abrir una paleta en la bandeja izquierda pliega las demás cuando no caben."},
+    {"Opening a palette in the right tray collapses the others when they would not fit.",
+     "Abrir una paleta en la bandeja derecha pliega las demás cuando no caben."},
+    {"Mirror the shelves and trays: tools on the left, navigation on the right.",
+     "Refleja los estantes y las bandejas: herramientas a la izquierda, navegación a la derecha."},
+    {"How big the brush tiles on the bottom shelf are. Small leaves the most room for the model.",
+     "El tamaño de las fichas de pinceles del estante inferior. Pequeño deja más sitio al modelo."},
+

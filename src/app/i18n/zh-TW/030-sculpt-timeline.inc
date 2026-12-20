@@ -1,0 +1,12 @@
+    // --- Sculpt Timeline ---
+    {"Sculpt Timeline", "雕刻時間軸"},
+    {"Step %zu of %zu", "第 %zu 步，共 %zu 步"},
+    {"Step %d: %s", "第 %d 步：%s"},
+    {"Save with project", "與專案一併儲存"},
+    {"Start of the history", "歷史記錄起點"},
+    {"Show the model here", "在此顯示模型"},
+    {"Sculpting from an earlier step starts a branch;\nthe later steps stay as a lane above.",
+     "從較早的步驟開始雕刻會建立分支；\n後續步驟則會保留在上方的時間軸軌道中。"},
+    {"The history of the active Part (%zu steps up to the cursor) played as a turntable.", "以轉盤方式播放目前部件的歷史記錄（游標之前共 %zu 步）。"},
+    {"Length", "長度"},
+    {"Rendering timelapse", "正在算繪縮時影片"},

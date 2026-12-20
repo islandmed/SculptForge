@@ -12,6 +12,8 @@ same job.)
 3. The PR's CI runs the fast set (Linux x86_64 and ARM64, macOS, Windows over 4 runners; about 10 minutes). Add the
    label `full-ci` for the VFX Reference Platform and Blender add-on jobs too (build or packaging changes).
 4. `scripts/merge-queue.sh add <pr>`, write REPORT.md, tell the coordinator.
+5. Dropped for a conflict in the translation tables: merge `origin/main` as in
+   [translations.md](translations.md#a-branch-from-before-the-split) and queue it again.
 
 ## For the coordinator
 

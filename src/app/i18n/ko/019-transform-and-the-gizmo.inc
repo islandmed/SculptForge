@@ -1,0 +1,41 @@
+    // --- Transform and the gizmo ---
+    {"Gizmo", "기즈모"},
+    {"Front view", "전면 보기"},
+    {"Back view", "후면 보기"},
+    {"Left view", "좌측 보기"},
+    {"Right view", "우측 보기"},
+    // The orientation widget's sides (Draw > Camera > Corner gizmo; Top, Bottom, Front and Rear have entries elsewhere)
+    {"Right", "오른쪽"},
+    {"Left", "왼쪽"},
+    {"Corner gizmo", "코너 기즈모"},
+    {"Orientation", "방향"},
+    {"Corner gizmo: the X / Y / Z axes in the corner of the canvas. Click an end to look from that side, drag the disc "
+     "to orbit.",
+     "코너 기즈모: 캔버스 모서리의 X / Y / Z 축입니다. 끝을 클릭하여 해당 방향에서 보고, 디스크를 드래그하여 회전합니다."},
+    {"Corner gizmo: the orientation widget, the axes through a glass ball with a dot at each end. Click a dot to look from "
+     "that side with a short move (the dot facing you again: the opposite side), drag it to orbit, double-click to frame "
+     "the model.",
+     "코너 기즈모: 각 끝에 점이 있는 유리 구슬을 통과하는 축인 방향 위젯입니다. 점을 클릭하면 짧은 이동으로 해당 방향에서 보고(점을 다시 마주보면 반대편), 드래그하여 "
+     "회전하며, 더블 클릭하면 모델에 맞춥니다."},
+    {"Position", "위치"},
+    {"Top left", "왼쪽 상단"},
+    {"Top right", "오른쪽 상단"},
+    {"Position: the corner gizmo and the View Figure at the top left of the canvas.",
+     "위치: 캔버스 왼쪽 상단의 코너 기즈모 및 View Figure입니다."},
+    {"Position: the corner gizmo and the View Figure at the top right of the canvas.",
+     "위치: 캔버스 오른쪽 상단의 코너 기즈모 및 View Figure입니다."},
+    {"Corner gizmo: nothing in the corner of the canvas.", "코너 기즈모: 캔버스 모서리에 표시하지 않습니다."},
+    {"Top view", "상단 보기"},
+    {"Bottom view", "하단 보기"},
+    {"Opposite side", "반대편"},
+    {"Orbit left", "왼쪽으로 궤도 회전"},
+    {"Orbit right", "오른쪽으로 궤도 회전"},
+    {"Orbit up", "위로 궤도 회전"},
+    {"Orbit down", "아래로 궤도 회전"},
+    {"Zoom in", "확대"},
+    {"Zoom out", "축소"},
+    {"Orthographic", "직교"},
+    {"Larger brush", "더 큰 브러시"},
+    {"Smaller brush", "더 작은 브러시"},
+    {"Pivot", "피벗"},
+

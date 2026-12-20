@@ -13,7 +13,7 @@ it does and how to call it; read that first. A tool that checks something has a 
 | `check_public_email.py` | A private inbox address must not appear in a public file |
 | `media_takedown.py` | Before the website deploys, removes any image or video that `check_marks_media.py` flagged, and its references in the pages |
 | `dev/check_literals.py`, `dev/check_macos_api.py`, `dev/icons_used.py` | Raw string literals MSVC accepts, calls the macOS 11 package cannot use, and the list of icons the code uses (`IconsUsed.h`) |
-| `i18n/coverage.py` | Which interface strings lack a translation, and raw labels that bypass the translator (`i18n/subset_cjk_font.py` cuts the CJK fonts down to the characters used) |
+| `i18n/coverage.py` | Which interface strings lack a translation, and raw labels that bypass the translator (`i18n/subset_cjk_font.py` cuts the CJK fonts down to the characters used; `i18n/to_fragments.py` moves a pre-split branch's table edits into the fragments, `src/app/i18n/README.md`) |
 | `ci/` | Helpers CI calls: `t0.sh` (build and run only the tests a change can break), `no_revert.py`, `iwyu_lite.py` (headers compile without the precompiled header), `prune_caches.py`, signing checks |
 
 ## Testing

@@ -34,6 +34,7 @@ ALLOW = [re.compile(p) for p in (
     r"^src/app/Panel[^/]*\.cpp$",
     r"^src/app/Ui[^/]*\.cpp$",
     r"^src/app/I18n[^/]*\.cpp$",
+    r"^src/app/i18n/[^/]+/[^/]+\.inc$",
     r"^tests/ui/",
     r"^tests/test_i18n\.cpp$",
     r"^docs/.*\.md$",
@@ -138,7 +139,7 @@ def self_test():
     # the lists by name
     for p in ("src/app/IosShell.mm", "src/app/IosBridge.swift", "src/app/AndroidHttp.cpp", "android/app/src/main/java/a/B.java",
               "android/app/src/main/res/xml/network.xml", "packaging/ios/Info.plist.in", "src/app/Shell.cpp", "src/app/PanelBrush.cpp",
-              "src/app/UiScale.cpp", "src/app/I18nDe.cpp", "tests/ui/a.sfui", "tests/test_i18n.cpp", "docs/guide/a.md",
+              "src/app/UiScale.cpp", "src/app/I18nDe.cpp", "src/app/i18n/de/tube.inc", "tests/ui/a.sfui", "tests/test_i18n.cpp", "docs/guide/a.md",
               "changes/fix-x.md", "fastlane/metadata/android/en-US/changelogs/16012.txt", "website/index.html"):
         assert classify(p) == (True, ""), p
     for p in ("src/core/Mesh.cpp", "src/render/Pass.cpp", "src/io/Obj.cpp", "src/ai/A.cpp", "src/link/L.cpp", "src/python/P.cpp",

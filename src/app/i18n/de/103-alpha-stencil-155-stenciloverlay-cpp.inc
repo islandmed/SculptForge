@@ -1,0 +1,63 @@
+    // --- Alpha > Stencil (#155, StencilOverlay.cpp) ---
+    {"Stencil",
+     "Schablone"},
+    {"Load Stencil...",
+     "Schablone laden..."},
+    {"Show Stencil",
+     "Schablone anzeigen"},
+    {"Adjust Stencil",
+     "Schablone anpassen"},
+    {"Use alpha",
+     "Alpha verwenden"},
+    {"Tile",
+     "Kacheln"},
+    {"Paint its colours",
+     "Dessen Farben malen"},
+    {"Hide while navigating",
+     "Beim Navigieren ausblenden"},
+    {"Outside the image",
+     "Außerhalb des Bildes"},
+    {"Block",
+     "Blockieren"},
+    {"What a stroke does where the Stencil's image isn't. Sculpt: it works as if there were no Stencil. Block: it does nothing (the image's edge is a wall). A tiled image covers the whole view.",
+     "Was ein Strich dort bewirkt, wo das Bild der Schablone nicht ist. Sculpt: Funktioniert so, als "
+     "gäbe es keine Schablone. Blockieren: Bewirkt nichts (der Bildrand ist eine Wand). Ein "
+     "gekacheltes Bild deckt die gesamte Ansicht ab."},
+    {"Reset placement",
+     "Platzierung zurücksetzen"},
+    {"Lay an image over the view and sculpt or paint through it: the sculpt brushes take its brightness (white = full effect), Vertex Paint its colours, only where it covers the model.",
+     "Lege ein Bild über die Ansicht und sculpte oder male hindurch: Die Sculpt-Pinsel übernehmen "
+     "seine Helligkeit (Weiß = volle Wirkung), Vertex-Malen seine Farben, nur dort, wo es das Modell "
+     "bedeckt."},
+    {"Hidden, the Stencil is off: the brushes work as if it weren't there.",
+     "Ausgeblendet ist die Schablone inaktiv: Die Pinsel arbeiten so, als wäre sie nicht da."},
+    {"Handles on the Stencil: drag inside it to move it, a corner to scale it, the round handle to turn it (Shift: 15 degree steps). Arrow keys move it, - and = scale it, comma and period turn it (Shift: finely). Enter or Esc goes back to sculpting.",
+     "Griffe an der Schablone: Ziehe im Inneren zum Verschieben, an einer Ecke zum Skalieren, am "
+     "runden Griff zum Drehen (Shift: 15-Grad-Schritte). Pfeiltasten verschieben sie, - und = "
+     "skalieren sie, Komma und Punkt drehen sie (Shift: fein). Enter oder Esc kehrt zum Sculpten "
+     "zurück."},
+    {"Make the brush's alpha (above, or one from the Library) the Stencil.",
+     "Das Alpha des Pinsels (oben oder eines aus der Bibliothek) zur Schablone machen."},
+    {"Lay an image over the view, then sculpt or paint through it. Move it and repeat.",
+     "Lege ein Bild über die Ansicht und sculpte oder male hindurch. Verschiebe es und wiederhole den "
+     "Vorgang."},
+    {"Take the Stencil off the view.",
+     "Schablone aus Ansicht entfernen."},
+    {"Use the image's negative: black works, white leaves the surface alone.",
+     "Negativ des Bildes verwenden: Schwarz wirkt, Weiß lässt die Oberfläche unberührt."},
+    {"Repeat the image across the whole view, for skin, fabric and other patterns.",
+     "Bild über die gesamte Ansicht wiederholen, für Haut, Stoff und andere Muster."},
+    {"Vertex Paint lays the image's own colours. Off, its brightness masks the paint colour instead.",
+     "Vertex-Malen trägt die Farben des Bildes auf. Ausgeschaltet maskiert seine Helligkeit "
+     "stattdessen die Malfarbe."},
+    {"Fade the Stencil while the view turns, moves or zooms, so you can see the model under it.",
+     "Schablone ausblenden, während die Ansicht gedreht, verschoben oder gezoomt wird, um das Modell "
+     "darunter zu sehen."},
+    {"How strongly the Stencil shows. The brushes always take all of it.",
+     "Wie deutlich die Schablone sichtbar ist. Die Pinsel übernehmen immer die volle Wirkung."},
+    {"The Stencil's height, in percent of the view's height.",
+     "Höhe der Schablone in Prozent der Ansichtshöhe."},
+    {"Turn the Stencil, in degrees counter-clockwise; Ctrl+click to type.",
+     "Drehe die Schablone in Grad gegen den Uhrzeigersinn; Ctrl+Klick zum Tippen."},
+    {"Centre the Stencil again, upright, 80% of the view's height.",
+     "Schablone wieder aufrecht zentrieren, 80% der Ansichtshöhe."},

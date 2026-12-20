@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Writes the four CJK UI fonts, Noto Sans CJK (SIL OFL) cut down to the characters each table uses plus CJK
-punctuation, so the binary carries a few hundred KB, not 16 MB:
-  assets/fonts/NotoSansTC-UI.otf  Noto Sans CJK TC, for src/app/I18nTraditionalChinese.cpp (Taiwan glyph shapes)
-  assets/fonts/NotoSansSC-UI.otf  Noto Sans CJK SC, for src/app/I18nSimplifiedChinese.cpp (mainland glyph shapes)
-  assets/fonts/NotoSansJP-UI.otf  Noto Sans CJK JP, for src/app/I18nJapanese.cpp (Japanese glyph shapes: kana + kanji)
-  assets/fonts/NotoSansKR-UI.otf  Noto Sans CJK KR, for src/app/I18nKorean.cpp (Hangul syllables)
+"""Writes the four CJK UI fonts, Noto Sans CJK (SIL OFL) cut down to the characters each table uses (its fragments,
+src/app/i18n/<lang>/*.inc) plus CJK punctuation, so the binary carries a few hundred KB, not 16 MB:
+  assets/fonts/NotoSansTC-UI.otf  Noto Sans CJK TC, for src/app/i18n/zh-TW (Taiwan glyph shapes)
+  assets/fonts/NotoSansSC-UI.otf  Noto Sans CJK SC, for src/app/i18n/zh-CN (mainland glyph shapes)
+  assets/fonts/NotoSansJP-UI.otf  Noto Sans CJK JP, for src/app/i18n/ja (Japanese glyph shapes: kana + kanji)
+  assets/fonts/NotoSansKR-UI.otf  Noto Sans CJK KR, for src/app/i18n/ko (Hangul syllables)
 
 Run it after changing a table; the test i18n_cjk_table_fits_the_font lists what a font is missing.
 
@@ -19,19 +19,19 @@ from fontTools import subset
 from fontTools.ttLib import TTCollection
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-# (face in the collection, table, output, the language's own name: the Preferences button, I18n.cpp languageName)
+# (face in the collection, table fragments' folder, output, the language's own name: the Preferences button, I18n.cpp languageName)
 FONTS = [
-    ("Noto Sans CJK TC", "src/app/I18nTraditionalChinese.cpp", "assets/fonts/NotoSansTC-UI.otf", "繁體中文"),
-    ("Noto Sans CJK SC", "src/app/I18nSimplifiedChinese.cpp", "assets/fonts/NotoSansSC-UI.otf", "简体中文"),
-    ("Noto Sans CJK JP", "src/app/I18nJapanese.cpp", "assets/fonts/NotoSansJP-UI.otf", "日本語"),
-    ("Noto Sans CJK KR", "src/app/I18nKorean.cpp", "assets/fonts/NotoSansKR-UI.otf", "한국어"),
+    ("Noto Sans CJK TC", "src/app/i18n/zh-TW", "assets/fonts/NotoSansTC-UI.otf", "繁體中文"),
+    ("Noto Sans CJK SC", "src/app/i18n/zh-CN", "assets/fonts/NotoSansSC-UI.otf", "简体中文"),
+    ("Noto Sans CJK JP", "src/app/i18n/ja", "assets/fonts/NotoSansJP-UI.otf", "日本語"),
+    ("Noto Sans CJK KR", "src/app/i18n/ko", "assets/fonts/NotoSansKR-UI.otf", "한국어"),
 ]
 # Always kept: CJK and full-width punctuation the translations (and future edits) reach for.
 PUNCTUATION = "，。、：；！？（）「」『』《》〈〉【】－～…·—％／＋〜・ー"
 
 
 def table_characters(table, name):
-    text = (ROOT / table).read_text(encoding="utf-8")
+    text = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / table).glob("*.inc")))
     chars = set()
     for literal in re.findall(r'"((?:[^"\\]|\\.)*)"', text):
         chars.update(c for c in literal if ord(c) > 0xFF)

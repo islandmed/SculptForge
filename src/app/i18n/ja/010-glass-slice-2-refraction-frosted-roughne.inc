@@ -1,0 +1,13 @@
+    // --- Glass, slice 2: refraction, frosted roughness, glass recipes, the Performance switch ---
+    {"Glass Refraction",
+     "ガラス屈折"},
+    {"Glass recipe",
+     "ガラスレシピ"},
+    {"Glass, water and diamond Parts (Material > This Part) show the scene behind them bent by their index and blurred when frosted: one copy of the frame per frame while a glass Part is on screen. Off, they are seen straight through, as a pane, and cost less on slow GPUs. Scenes without glass are unaffected either way.",
+     "ガラス、水、ダイヤモンドのパーツ (Material > This Part) は、その屈折率によって背後のシーンを歪ませて表示し、フロスト加工時はぼかして表示します：ガラスパーツが画面上にある間、1フレームにつき1回フレームをコピーします。オフにすると、ガラス板のようにそのまま透き通って見え、低速な GPU での負荷が軽減されます。ガラスのないシーンにはどちらの場合も影響しません。"},
+    {"How frosted the glass is: 0 shows the scene behind sharp, higher blurs it and softens the reflections (Frosted Glass is 0.4).",
+     "ガラスのフロスト度：0 は背後のシーンを鮮明に表示し、値が大きいほどぼかして反射を柔らかくします (Frosted Glass は 0.4)。"},
+    {"Lay a ready-made look on the Part: Clear Glass, Water, Diamond or Frosted Glass (a Material Recipe with a material; your own .sfmaterial files with one apply through Tool > Paint Layers or material_recipe). Undoable.",
+     "パーツに既成の外観を適用します：Clear Glass、Water、Diamond または Frosted Glass（マテリアルを含む Material Recipe。マテリアルを含む独自の .sfmaterial ファイルは Tool > Paint Layers または material_recipe から適用できます）。取り消し可能。"},
+    {"Roughness",
+     "粗さ"},

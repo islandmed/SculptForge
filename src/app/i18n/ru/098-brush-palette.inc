@@ -1,0 +1,88 @@
+    // --- Brush palette (tools/i18n/coverage.py) ---
+    {"Filter brushes", "Фильтр кистей"},
+    {"Alphas", "Alphas"},
+    {"Built-in", "Встроенные"},
+    {"Custom", "Пользовательские"},
+    {"Custom brushes", "Пользовательские кисти"},
+    {"Larger brush by 1 px", "Увеличить кисть на 1 px"},
+    {"Smaller brush by 1 px", "Уменьшить кисть на 1 px"},
+    {"On", "Вкл."},
+    {"Use global", "Использовать глобальные"},
+    {"Reset Brush to Default", "Сбросить кисть по умолчанию"},
+    {"Save Brush Settings", "Сохранить параметры кисти"},
+    {"Sort: Recent", "Сортировка: недавние"},
+    {"Stamp rotation", "Поворот штампа"},
+    {"Vector displacement", "Векторное смещение"},
+    {"World Size", "Глобальный размер"},
+    // Live mode (PanelAiLink.cpp)
+    {"\"%s\" on this computer asks to sculpt in this window.", "«%s» на этом компьютере запрашивает разрешение на лепку в этом окне."},
+    {"%d steps", "Шагов: %d"},
+    {"%s wants to run:", "%s запрашивает выполнение:"},
+    {"AI connected: ", "ИИ подключен: "},
+    {"AI connected: %s", "ИИ подключен: %s"},
+    {"AI connection declined", "Подключение ИИ отклонено"},
+    {"AI connection request timed out", "Истекло время ожидания запроса на подключение ИИ"},
+    {"AI step declined", "Шаг ИИ отклонен"},
+    {"AI tool reconnected: ", "Инструмент ИИ переподключён: "},
+    {"AI tool asks again before this step", "Инструмент ИИ снова спрашивает перед этим шагом"},
+    {"Allowed for this session: %s", "Разрешено на эту сессию: %s"},
+    {"Ask again before each of these steps.", "Спрашивать снова перед каждым из этих шагов."},
+    {"Allow for this session", "Разрешить на эту сессию"},
+    {"Don't ask again until it disconnects: %s. Revoke it in the AI connected badge.", "Больше не спрашивать до отключения: %s. Можно отозвать в значке «ИИ подключен»."},
+    {"Start a new scene over unsaved changes", "Начать новую сцену поверх несохранённых изменений"},
+    {"Recover AI-replaced scene", "Восстановить сцену, заменённую ИИ"},
+    {"Previous scene kept (File menu)", "Сцена сохранена (меню «Файл»)"},
+    {"No AI-replaced scene to recover", "Нет сцены, заменённой ИИ, для восстановления"},
+    {"AI-replaced scene recovered: save it to keep it", "Сцена, заменённая ИИ, восстановлена: сохраните её, чтобы не потерять"},
+    {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "Открыть сцену, которую инструмент ИИ заменил, пока это было разрешено вами для сеанса (последние 3 хранятся в папке настроек)."},
+    {"AI tool disconnected", "Инструмент ИИ отключен"},
+    {"AI tools can ask to control this window (Preferences > AI)", "Инструменты ИИ могут запрашивать управление этим окном (Preferences > AI)"},
+    {"AI tools can't control this window", "Инструменты ИИ не могут управлять этим окном"},
+    {"Allow once", "Разрешить один раз"},
+    {"Allow this AI step?", "Разрешить этот шаг ИИ?"},
+    {"Approve", "Одобрить"},
+    {"Deny", "Отклонить"},
+    {"Disconnect AI tool", "Отключить инструмент ИИ"},
+    {"Disconnect", "Отключить"},
+    {"It can run SculptForge's commands and see the viewport; what it sees goes to that tool's AI service. Every step is in Undo. Files outside the project, scripts and the network ask you first.", "Он может выполнять команды SculptForge и видеть область просмотра; изображение передается в "
+     "ИИ-сервис этого инструмента. Каждый шаг сохраняется в истории отмены. Доступ к файлам вне "
+     "проекта, скриптам и сети требует предварительного подтверждения."},
+    {"Let AI tools control this window", "Разрешить инструментам ИИ управлять этим окном"},
+    {"Let an AI tool control this window?", "Разрешить инструменту ИИ управлять этим окном?"},
+    {"Live mode can't start: ", "Режим Live mode не может запуститься: "},
+    {"Live mode: an AI tool on this computer (sculptforge-cli --mcp --attach) can ask to sculpt in this window while you watch. You approve each connection; files outside the project, scripts and the network ask first. Nothing listens on the network.", "Live mode: инструмент ИИ на этом компьютере (sculptforge-cli --mcp --attach) может запрашивать "
+     "лепку в этом окне под вашим наблюдением. Вы одобряете каждое подключение; доступ к файлам вне "
+     "проекта, скриптам и сети требует подтверждения. Сетевые порты не прослушиваются."},
+    {"Stop the AI tool controlling this window now (its steps stay in Undo).", "Остановить инструмент ИИ, управляющий этим окном (его шаги останутся в истории отмены)."},
+    {"Stop the AI tool now. Its steps stay in Undo.", "Остановить инструмент ИИ сейчас. Его шаги останутся в истории отмены."},
+    {"Your AI tool asks: ", "Ваш инструмент ИИ запрашивает: "},
+    // The in-app guide (Help > Connect an AI tool, PanelConnectAi.cpp) and its dialogs, in the guide's words
+    {"1. Pick your tool", "1. Выберите инструмент"},
+    {"2. Let it work in this window", "2. Разрешите ему работать в этом окне"},
+    {"3. What happens next", "3. Что произойдет дальше"},
+    {"Add this to its configuration file (Settings > Developer > Edit Config), then restart Claude Desktop.", "Добавьте это в файл его конфигурации (Settings > Developer > Edit Config), затем перезапустите "
+     "Claude Desktop."},
+    {"An AI tool on this computer can ask to work in this window while you watch. You approve it with a 6-digit code. Every step lands in Undo. Files outside the project, scripts and the network ask you first. What it sees goes to that tool's AI service. Nothing listens on the network. To set up your tool: Help > Connect an AI tool.", "Инструмент ИИ на этом компьютере может запросить разрешение на работу в этом окне под вашим "
+     "наблюдением. Вы подтверждаете его 6-значным кодом. Каждый шаг сохраняется в истории отмены. "
+     "Доступ к файлам вне проекта, скриптам и сети требует предварительного подтверждения. "
+     "Изображение передается в ИИ-сервис этого инструмента. Сетевые порты не прослушиваются. "
+     "Настройка инструмента: Help > Connect an AI tool."},
+    {"Approval lasts until it disconnects. Every step lands in Undo. Files outside the project, scripts and the network ask you first. What it sees goes to that tool's AI service.", "Одобрение действует до момента отключения. Каждый шаг сохраняется в истории отмены. Доступ к "
+     "файлам вне проекта, скриптам и сети требует предварительного подтверждения. Изображение "
+     "передается в ИИ-сервис этого инструмента."},
+    {"Ask your AI tool for something (below). SculptForge shows a 6-digit code: click Approve, or tell the AI the code.", "Запросите что-либо у вашего инструмента ИИ (ниже). SculptForge отобразит 6-значный код: нажмите "
+     "«Одобрить» или сообщите код ИИ."},
+    {"Block out a creature head with horns for me to sculpt.", "Создайте черновую форму головы существа с рогами для дальнейшей лепки."},
+    {"Click Approve, or tell your AI tool this code:", "Нажмите «Одобрить» или сообщите этот код вашему инструменту ИИ:"},
+    {"Every step lands in Undo as \"AI: ...\", so you can step back.", "Каждый шаг сохраняется в истории отмены как «AI: ...», так что вы можете вернуться назад."},
+    {"It asks you first before files outside the project, scripts and the network.", "Он запрашивает разрешение перед обращением к файлам вне проекта, скриптам и сети."},
+    {"It sees the viewport; what it sees goes to that tool's AI service.", "Он видит область просмотра; изображение передается в ИИ-сервис этого инструмента."},
+    {"Look at my model from all sides and tell me what to fix.", "Осмотрите мою модель со всех сторон и подскажите, что исправить."},
+    {"Make three rock variations I can refine.", "Создайте три варианта камней, которые я смогу доработать."},
+    {"On: your AI tool can ask to connect.", "Вкл.: ваш инструмент ИИ может запрашивать подключение."},
+    {"Plans and sign-in", "Тарифные планы и вход"},
+    {"Teach me: walk me through sculpting an ear, step by step.", "Обучите меня: проведите меня через лепку уха шаг за шагом."},
+    {"The AI blocks out a starting point and shows you options; you do the art.", "ИИ создает начальную болванку и предлагает варианты, а творчеством занимаетесь вы."},
+    {"Try asking", "Попробуйте спросить"},
+    {"While it works, the AI connected badge sits at the bottom right. Disconnect stops it.", "Во время работы значок подключения ИИ находится справа внизу. «Отключить» останавливает его."},
+

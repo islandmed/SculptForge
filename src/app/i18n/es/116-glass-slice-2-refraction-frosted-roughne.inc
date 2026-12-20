@@ -1,0 +1,13 @@
+    // --- Glass, slice 2: refraction, frosted roughness, glass recipes, the Performance switch ---
+    {"Glass Refraction",
+     "Refracción de vidrio"},
+    {"Glass recipe",
+     "Receta de vidrio"},
+    {"Glass, water and diamond Parts (Material > This Part) show the scene behind them bent by their index and blurred when frosted: one copy of the frame per frame while a glass Part is on screen. Off, they are seen straight through, as a pane, and cost less on slow GPUs. Scenes without glass are unaffected either way.",
+     "Las piezas de vidrio, agua y diamante (Material > This Part) muestran la escena detrás de ellas desviada por su índice y borrosa cuando está esmerilada: una copia del fotograma por fotograma mientras haya una pieza de vidrio en pantalla. Desactivadas, se ven directamente a través de ellas, como un cristal, y consumen menos en GPUs lentas. Las escenas sin vidrio no se ven afectadas en ningún caso."},
+    {"How frosted the glass is: 0 shows the scene behind sharp, higher blurs it and softens the reflections (Frosted Glass is 0.4).",
+     "Qué tan esmerilado está el vidrio: 0 muestra la escena detrás nítida, un valor más alto la desenfoca y suaviza los reflejos (Frosted Glass es 0.4)."},
+    {"Lay a ready-made look on the Part: Clear Glass, Water, Diamond or Frosted Glass (a Material Recipe with a material; your own .sfmaterial files with one apply through Tool > Paint Layers or material_recipe). Undoable.",
+     "Aplica un aspecto predefinido en la pieza: Clear Glass, Water, Diamond o Frosted Glass (una Material Recipe con un material; tus propios archivos .sfmaterial con uno se aplican a través de Tool > Paint Layers o material_recipe). Se puede deshacer."},
+    {"Roughness",
+     "Rugosidad"},

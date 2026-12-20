@@ -1,0 +1,88 @@
+    // --- Brush palette (tools/i18n/coverage.py) ---
+    {"Filter brushes", "Pinsel filtern"},
+    {"Alphas", "Alphas"},
+    {"Built-in", "Integriert"},
+    {"Custom", "Benutzerdefiniert"},
+    {"Custom brushes", "Benutzerdefinierte Pinsel"},
+    {"Larger brush by 1 px", "Größerer Pinsel um 1 px"},
+    {"Smaller brush by 1 px", "Kleinerer Pinsel um 1 px"},
+    {"On", "Ein"},
+    {"Use global", "Global verwenden"},
+    {"Reset Brush to Default", "Pinsel auf Standard zurücksetzen"},
+    {"Save Brush Settings", "Pinseleinstellungen speichern"},
+    {"Sort: Recent", "Sortierung: Zuletzt verwendet"},
+    {"Stamp rotation", "Stempeldrehung"},
+    {"Vector displacement", "Vektor-Displacement"},
+    {"World Size", "Weltgröße"},
+    // Live mode (PanelAiLink.cpp)
+    {"\"%s\" on this computer asks to sculpt in this window.", "\"%s\" auf diesem Computer bittet darum, in diesem Fenster zu sculpten."},
+    {"%d steps", "%d Schritte"},
+    {"%s wants to run:", "%s möchte Folgendes ausführen:"},
+    {"AI connected: ", "AI verbunden: "},
+    {"AI connected: %s", "AI verbunden: %s"},
+    {"AI connection declined", "AI-Verbindung abgelehnt"},
+    {"AI connection request timed out", "AI-Verbindungsanfrage abgelaufen"},
+    {"AI step declined", "AI-Schritt abgelehnt"},
+    {"AI tool reconnected: ", "AI-Werkzeug wieder verbunden: "},
+    {"AI tool asks again before this step", "AI-Werkzeug fragt vor diesem Schritt wieder nach"},
+    {"Allowed for this session: %s", "Für diese Sitzung erlaubt: %s"},
+    {"Ask again before each of these steps.", "Vor jedem dieser Schritte wieder nachfragen."},
+    {"Allow for this session", "Für diese Sitzung erlauben"},
+    {"Don't ask again until it disconnects: %s. Revoke it in the AI connected badge.", "Bis zur Trennung nicht mehr fragen: %s. Du kannst es im Badge \"AI verbunden\" widerrufen."},
+    {"Start a new scene over unsaved changes", "Neue Szene trotz ungespeicherter Änderungen starten"},
+    {"Recover AI-replaced scene", "Durch AI ersetzte Szene wiederherstellen"},
+    {"Previous scene kept (File menu)", "Szene gesichert (Menü Datei)"},
+    {"No AI-replaced scene to recover", "Keine durch AI ersetzte Szene zum Wiederherstellen"},
+    {"AI-replaced scene recovered: save it to keep it", "Durch AI ersetzte Szene wiederhergestellt: Speichere sie, um sie zu behalten"},
+    {"Open the scene an AI tool replaced while you had allowed that for the session (the last 3 are kept in the settings folder).", "Öffnet die Szene, die ein AI-Werkzeug ersetzt hat, während du das für die Sitzung erlaubt hattest (die letzten 3 werden im Einstellungsordner aufbewahrt)."},
+    {"AI tool disconnected", "AI-Werkzeug getrennt"},
+    {"AI tools can ask to control this window (Preferences > AI)", "AI-Werkzeuge können anfragen, dieses Fenster zu steuern (Voreinstellungen > AI)"},
+    {"AI tools can't control this window", "AI-Werkzeuge können dieses Fenster nicht steuern"},
+    {"Allow once", "Einmal erlauben"},
+    {"Allow this AI step?", "Diesen AI-Schritt erlauben?"},
+    {"Approve", "Genehmigen"},
+    {"Deny", "Ablehnen"},
+    {"Disconnect AI tool", "AI-Werkzeug trennen"},
+    {"Disconnect", "Trennen"},
+    {"It can run SculptForge's commands and see the viewport; what it sees goes to that tool's AI service. Every step is in Undo. Files outside the project, scripts and the network ask you first.", "Es kann die Befehle von SculptForge ausführen und das Ansichtsfenster sehen; was es sieht, geht "
+     "an den AI-Dienst dieses Werkzeugs. Jeder Schritt ist in Rückgängig. Dateien außerhalb des "
+     "Projekts, Skripte und das Netzwerk fragen dich zuerst nach."},
+    {"Let AI tools control this window", "KI-Werkzeuge steuern Fenster"},
+    {"Let an AI tool control this window?", "Einem AI-Werkzeug erlauben, dieses Fenster zu steuern?"},
+    {"Live mode can't start: ", "Live-Modus kann nicht starten: "},
+    {"Live mode: an AI tool on this computer (sculptforge-cli --mcp --attach) can ask to sculpt in this window while you watch. You approve each connection; files outside the project, scripts and the network ask first. Nothing listens on the network.", "Live-Modus: Ein AI-Werkzeug auf diesem Computer (sculptforge-cli --mcp --attach) kann anfragen, "
+     "in diesem Fenster zu sculpten, während du zusiehst. Du genehmigst jede Verbindung; Dateien "
+     "außerhalb des Projekts, Skripte und das Netzwerk fragen zuerst nach. Nichts lauscht im Netzwerk."},
+    {"Stop the AI tool controlling this window now (its steps stay in Undo).", "Stoppe das AI-Werkzeug, das dieses Fenster steuert, jetzt (seine Schritte bleiben in Rückgängig)."},
+    {"Stop the AI tool now. Its steps stay in Undo.", "Stoppe das AI-Werkzeug jetzt. Seine Schritte bleiben in Rückgängig."},
+    {"Your AI tool asks: ", "Dein AI-Werkzeug fragt: "},
+    // The in-app guide (Help > Connect an AI tool, PanelConnectAi.cpp) and its dialogs, in the guide's words
+    {"1. Pick your tool", "1. Wähle dein Werkzeug"},
+    {"2. Let it work in this window", "2. Lass es in diesem Fenster arbeiten"},
+    {"3. What happens next", "3. Was als Nächstes passiert"},
+    {"Add this to its configuration file (Settings > Developer > Edit Config), then restart Claude Desktop.", "Füge dies zu dessen Konfigurationsdatei hinzu (Einstellungen > Entwickler > Konfiguration "
+     "bearbeiten), starte dann Claude Desktop neu."},
+    {"An AI tool on this computer can ask to work in this window while you watch. You approve it with a 6-digit code. Every step lands in Undo. Files outside the project, scripts and the network ask you first. What it sees goes to that tool's AI service. Nothing listens on the network. To set up your tool: Help > Connect an AI tool.", "Ein AI-Werkzeug auf diesem Computer kann anfragen, in diesem Fenster zu arbeiten, während du "
+     "zusiehst. Du genehmigst es mit einem 6-stelligen Code. Jeder Schritt landet in Rückgängig. "
+     "Dateien außerhalb des Projekts, Skripte und das Netzwerk fragen dich zuerst nach. Was es sieht, "
+     "geht an den AI-Dienst dieses Werkzeugs. Nichts lauscht im Netzwerk. So richtest du dein "
+     "Werkzeug ein: Hilfe > AI-Werkzeug verbinden."},
+    {"Approval lasts until it disconnects. Every step lands in Undo. Files outside the project, scripts and the network ask you first. What it sees goes to that tool's AI service.", "Die Genehmigung dauert an, bis die Verbindung getrennt wird. Jeder Schritt landet in "
+     "Rückgängig. Dateien außerhalb des Projekts, Skripte und das Netzwerk fragen dich zuerst nach. "
+     "Was es sieht, geht an den AI-Dienst dieses Werkzeugs."},
+    {"Ask your AI tool for something (below). SculptForge shows a 6-digit code: click Approve, or tell the AI the code.", "Bitte dein AI-Werkzeug um etwas (unten). SculptForge zeigt einen 6-stelligen Code an: Klicke "
+     "auf Genehmigen oder nenne der AI den Code."},
+    {"Block out a creature head with horns for me to sculpt.", "Erstelle ein Grobmodell eines Kreaturenkopfes mit Hörnern, an dem ich sculpten kann."},
+    {"Click Approve, or tell your AI tool this code:", "Klicke auf Genehmigen oder nenne deinem AI-Werkzeug diesen Code:"},
+    {"Every step lands in Undo as \"AI: ...\", so you can step back.", "Jeder Schritt landet in Rückgängig als \"AI: ...\", sodass du zurückgehen kannst."},
+    {"It asks you first before files outside the project, scripts and the network.", "Es fragt dich zuerst vor Dateien außerhalb des Projekts, Skripten und dem Netzwerk."},
+    {"It sees the viewport; what it sees goes to that tool's AI service.", "Es sieht das Ansichtsfenster; was es sieht, geht an den AI-Dienst dieses Werkzeugs."},
+    {"Look at my model from all sides and tell me what to fix.", "Sieh dir mein Modell von allen Seiten an und sag mir, was zu korrigieren ist."},
+    {"Make three rock variations I can refine.", "Erstelle drei Felsvariationen, die ich verfeinern kann."},
+    {"On: your AI tool can ask to connect.", "Ein: Dein AI-Werkzeug kann eine Verbindung anfragen."},
+    {"Plans and sign-in", "Pläne und Anmeldung"},
+    {"Teach me: walk me through sculpting an ear, step by step.", "Bring es mir bei: Führe mich Schritt für Schritt durch das Sculpten eines Ohrs."},
+    {"The AI blocks out a starting point and shows you options; you do the art.", "Die AI erstellt einen groben Ausgangspunkt und zeigt dir Optionen; du machst die Kunst."},
+    {"Try asking", "Versuche zu fragen"},
+    {"While it works, the AI connected badge sits at the bottom right. Disconnect stops it.", "Während der Arbeit steht das Badge für verbundene KI unten rechts. Trennen stoppt es."},
+

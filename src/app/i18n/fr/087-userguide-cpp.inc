@@ -1,0 +1,10 @@
+    // --- UserGuide.cpp (tools/i18n/coverage.py) ---
+    {"Go back to the page you were reading.", "Revenir à la page que vous lisiez."},
+    {"Back (Alt+Left)", "Retour (Alt+Left)"},
+    {"Go forward again.", "Avancer à nouveau."},
+    {"Forward (Alt+Right)", "Suivant (Alt+Right)"},
+    {"The guide's first page: every chapter.", "La première page du guide: tous les chapitres."},
+    {"Find every place in the guide that mentions all of these words.",
+     "Trouver tous les endroits du guide qui mentionnent l'ensemble de ces mots."},
+    {"Clear the search", "Effacer la recherche"},
+    {"Read this page on the SculptForge website.", "Lire cette page sur le site web de SculptForge."},

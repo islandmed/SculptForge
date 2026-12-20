@@ -1,0 +1,25 @@
+    // --- Face Groups and Visibility ---
+    {"By normals", "Par normales"},
+    {"By pieces", "Par pièces"},
+    {"From mask", "Depuis le masque"},
+    {"Clear groups", "Effacer les groupes"},
+    {"Angle", "Angle"},
+    {"Group from Mask", "Groupe depuis le masque"},
+    {"Group by UVs", "Grouper par UV"},
+    {"Masked triangles become a new group", "Les triangles masqués deviennent un nouveau groupe"},
+    {"New group wherever the surface turns more than the angle",
+     "Nouveau groupe dès que la surface tourne de plus que l'angle"},
+    {"One group per disconnected piece", "Un groupe par pièce déconnectée"},
+    {"Visible face groups", "Groupes de faces visibles"},
+    {"Hide face group under cursor", "Masquer le groupe de faces sous le curseur"},
+    {"Isolate face group under cursor", "Isoler le groupe de faces sous le curseur"},
+    {"Show only this", "Afficher seulement celle-ci"},
+    {"Show all", "Afficher tout"},
+    {"Unhide all", "Tout afficher"},
+    {"Invert visible", "Inverser les visibles"},
+    {"Hide", "Masquer"},
+    {"Show", "Afficher"},
+    {"Ctrl+Shift+click a group to isolate it, +Alt to hide it, on the background to show all.\nCtrl+Shift+drag hides outside the rectangle, lasso or circle (Alt: inside).", "Ctrl+Shift+clic sur un groupe pour l'isoler, +Alt pour le masquer, sur l'arrière-plan pour tout "
+     "afficher.\nCtrl+Shift+glisser masque l'extérieur du rectangle, du lasso ou du cercle (Alt: "
+     "l'intérieur)."},
+

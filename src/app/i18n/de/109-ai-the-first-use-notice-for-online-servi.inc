@@ -1,0 +1,218 @@
+    // --- AI: the first-use notice for online services (PanelAiConsent.cpp, ai/Consent.h) ---
+    {"Send to %s?", "An %s senden?"},
+    {"What", "Was"},
+    {"To", "An"},
+    {"Pays", "Zahlt"},
+    {"your brush description and the current brush settings", "deine Pinselbeschreibung und die aktuellen Pinseleinstellungen"},
+    {"this image (framed, up to 1024 px)", "dieses Bild (eingepasst, bis zu 1024 px)"},
+    {"your description of the model", "deine Beschreibung des Modells"},
+    {"a check that the server answers, then your image or description", "eine Prüfung, ob der Server antwortet, dann dein Bild oder deine Beschreibung"},
+    {"Free: Pollinations.ai pays (rate limited), no account", "Kostenlos: Pollinations.ai übernimmt die Kosten (ratenbegrenzt), kein Konto"},
+    {"Free: Hugging Face's shared GPUs (a daily allowance on your account or connection)", "Kostenlos: Geteilte GPUs von Hugging Face (ein tägliches Kontingent für dein Konto oder deine "
+     "Verbindung)"},
+    {"You: billed per generation to your fal.ai key", "Du: pro Generierung über deinen fal.ai-Schlüssel abgerechnet"},
+    {"You: billed per generation to your Meshy key", "Du: pro Generierung über deinen Meshy-Schlüssel abgerechnet"},
+    {"You: billed per generation to your Hyper3D key", "Du: pro Generierung über deinen Hyper3D-Schlüssel abgerechnet"},
+    {"You: billed to your Anthropic (Claude) key", "Du: über deinen Anthropic-Schlüssel (Claude) abgerechnet"},
+    {"You: billed to your OpenAI key", "Du: über deinen OpenAI-Schlüssel abgerechnet"},
+    {"You: billed to your OpenRouter key", "Du: über deinen OpenRouter-Schlüssel abgerechnet"},
+    {"You: billed to your API key", "Du: Abrechnung über deinen API-Schlüssel"},
+    {"Whoever runs that server (your key, if you added one)", "Wer diesen Server betreibt (dein Schlüssel, falls hinzugefügt)"},
+    {"Whoever runs that ComfyUI server", "Wer diesen ComfyUI-Server betreibt"},
+    {"Your sculpt stays on this computer. Asked once per service; Preferences > AI can revoke it.", "Dein Modell bleibt auf diesem Computer. Wird einmal pro Dienst abgefragt; Voreinstellungen > KI "
+     "kann dies widerrufen."},
+    {"Allow", "Erlauben"},
+    {"Use local instead", "Stattdessen lokal verwenden"},
+    {"Set up local", "Lokal einrichten"},
+    {"Looking for a model on this computer...", "Suche nach einem Modell auf diesem Computer..."},
+    {"Runs on this computer: nothing leaves it", "Läuft auf diesem Computer: Nichts verlässt ihn"},
+    {"No local model found: how to run one (User Guide)", "Kein lokales Modell gefunden: So wird eines ausgeführt (Benutzerhandbuch)"},
+    {"Online AI services", "Online-KI-Dienste"},
+    {"Before the first request to a service on someone else's computer, SculptForge says what is sent and asks. Models on this computer never ask.", "Vor der ersten Anfrage an einen Dienst auf einem fremden Computer teilt SculptForge mit, was "
+     "gesendet wird, und fragt nach. Modelle auf diesem Computer fragen nie nach."},
+    {"Blocked by your studio", "Durch dein Studio blockiert"},
+    {"Allowed by your studio", "Durch dein Studio erlaubt"},
+    {"Allowed", "Erlaubt"},
+    {"Asks first", "Fragt zuerst"},
+    {"Revoke", "Widerrufen"},
+    // Voxel Remesh up to 4096 (PanelRetopo.cpp)
+    {"Estimate",
+     "Schätzung"},
+    {"About %s triangles",
+     "Ungefähr %s Dreiecke"},
+    {"About %s triangles, ~%s of memory",
+     "Ungefähr %s Dreiecke, ~%s Speicher"},
+    {"About %s triangles, needs ~%s, %s free",
+     "Ungefähr %s Dreiecke, benötigt ~%s, %s frei"},
+    {"About %s triangles, needs ~%s, %s free (may use swap)",
+     "Ungefähr %s Dreiecke, benötigt ~%s, %s frei (kann Swap nutzen)"},
+    {"Proceed anyway",
+     "Trotzdem fortfahren"},
+    {"Remesh may use swap",
+     "Remesh nutzt möglicherweise Swap"},
+    {"This needs about %s; %s is free. It may use swap and be slow.",
+     "Dies benötigt etwa %s; %s ist frei. Es kann Swap nutzen und langsam sein."},
+    {"Voxel Remesh at resolution %d makes about %s triangles.",
+     "Voxel Remesh bei Auflösung %d erzeugt etwa %s Dreiecke."},
+    {"Your work is saved to the recovery copy first. Cancel in Tool > Remesh stops it and the Part stays as it is. This asks every time. A lower Resolution is lighter.",
+     "Deine Arbeit wird zuerst in der Wiederherstellungskopie gespeichert. Abbrechen in Werkzeug > "
+     "Remesh stoppt den Vorgang und das Teil bleibt, wie es ist. Dies wird jedes Mal abgefragt. Eine "
+     "niedrigere Auflösung ist ressourcenschonender."},
+    {"About how many triangles Voxel Remesh makes at this Resolution, from the Part's surface area (fine detail smaller than a voxel counts, so a dense scan comes out lower). Above 512 also the memory the remesh needs; in orange when that is more than is free now but could run on swap (slow), in red when the computer can't hold it at all.",
+     "Ungefähr wie viele Dreiecke Voxel Remesh bei dieser Auflösung anhand der Oberfläche des Teils "
+     "erzeugt (feine Details kleiner als ein Voxel zählen mit, daher fällt ein dichter Scan geringer "
+     "aus). Über 512 auch der vom Remesh benötigte Speicher; in Orange, wenn dies mehr als der "
+     "aktuell freie Speicher ist, aber über Swap laufen könnte (langsam), in Rot, wenn der Computer "
+     "ihn überhaupt nicht fassen kann."},
+    {"Voxels across the model, 32 to 4096: higher keeps more detail and makes more triangles (about 4x for each doubling). The line under it estimates the result. Above 512 a remesh can make tens of millions of triangles and take minutes; it asks once first. If it needs more than the free memory it asks every time (swap makes it slow), and it won't start if the computer can't hold it at all. Ctrl+click to type a value.",
+     "Voxel über das Modell hinweg, 32 bis 4096: Höhere Werte behalten mehr Details und erzeugen mehr "
+     "Dreiecke (etwa das 4-Fache bei jeder Verdopplung). Die Zeile darunter schätzt das Ergebnis. "
+     "Über 512 kann ein Remesh zig Millionen Dreiecke erzeugen und Minuten dauern; es fragt vorher "
+     "einmal nach. Wenn es mehr als den freien Speicher benötigt, fragt es jedes Mal nach (Swap "
+     "verlangsamt es), und es startet nicht, wenn der Computer ihn überhaupt nicht fassen kann. "
+     "Ctrl+Klick zum Eintippen eines Werts."},
+    {"High resolution remesh",
+     "Hochauflösendes Remesh"},
+    {"Voxel Remesh at resolution %d makes about %s triangles and needs about %s of memory (%s free).",
+     "Voxel Remesh bei Auflösung %d erzeugt etwa %s Dreiecke und benötigt etwa %s Speicher (%s frei)."},
+    {"It can take a few minutes; Cancel in Tool > Remesh stops it and the Part stays as it is. This won't ask again until the Resolution goes back to 512 or less.",
+     "Es kann einige Minuten dauern; Abbrechen in Werkzeug > Remesh stoppt den Vorgang und das Teil "
+     "bleibt, wie es ist. Dies wird erst wieder abgefragt, wenn die Auflösung wieder auf 512 oder "
+     "weniger sinkt."},
+    {"Sculpting that many triangles needs a fast computer: Decimate or a lower Resolution makes it lighter.",
+     "Das Bildhauen so vieler Dreiecke erfordert einen schnellen Computer: Dezimieren oder eine "
+     "niedrigere Auflösung macht es ressourcenschonender."},
+    // Panels in windows of their own (PanelWindows.cpp)
+    {"Back in the main window", "Zurück im Hauptfenster"},
+    {"Controls in its own window", "Steuerung in eigenem Fenster"},
+    {"In a window of its own", "In eigenem Fenster"},
+    {"Show it", "Anzeigen"},
+    {"Move Controls to a window of its own, to keep on another monitor. It opens there next time too.", "Steuerung in ein eigenes Fenster verschieben, um sie auf einem anderen Monitor zu behalten. Sie "
+     "öffnet sich beim nächsten Mal ebenfalls dort."},
+    {"Move the guide to a window of its own, to keep on another monitor. It opens there next time too.", "Den Leitfaden in ein eigenes Fenster verschieben, um ihn auf einem anderen Monitor zu behalten. "
+     "Er öffnet sich beim nächsten Mal ebenfalls dort."},
+    {"Move this palette to a window of its own, to keep on another monitor or a pen display. Close that window to bring it back. It opens there next time too.", "Diese Palette in ein eigenes Fenster verschieben, um sie auf einem anderen Monitor oder "
+     "Stiftdisplay zu behalten. Schließe dieses Fenster, um sie zurückzuholen. Sie öffnet sich beim "
+     "nächsten Mal ebenfalls dort."},
+    {"Open Controls (every shortcut and gesture) in a window of its own, to keep on another monitor.", "Steuerung (alle Kurzbefehle und Gesten) in einem eigenen Fenster öffnen, um sie auf einem "
+     "anderen Monitor zu behalten."},
+    {"Open in its own window", "In eigenem Fenster öffnen"},
+    {"Open the User Guide in a window of its own, to keep on another monitor. It opens there next time too.", "Das Benutzerhandbuch in einem eigenen Fenster öffnen, um es auf einem anderen Monitor zu "
+     "behalten. Es öffnet sich beim nächsten Mal ebenfalls dort."},
+    {"Put this panel back in the main window. Preferences > Saving & Layouts > Reset panel windows puts all of them back.", "Dieses Bedienfeld zurück ins Hauptfenster verschieben. Voreinstellungen > Speichern & Layouts > "
+     "Bedienfeldfenster zurücksetzen setzt alle zurück."},
+    {"Reset panel windows", "Bedienfeldfenster zurücksetzen"},
+    {"User Guide in its own window", "Benutzerhandbuch in eigenem Fenster"},
+    {"Alt+drag to add or move. Right-click an entry to remove it.", "Alt+Ziehen zum Hinzufügen oder Verschieben. Rechtsklick auf einen Eintrag, um ihn zu entfernen."},
+    {"Drop on My Panel to add", "Auf \"Mein Panel\" ablegen zum Hinzufügen"},
+    {"Drop on My Panel to move, elsewhere to remove", "Auf \"Mein Panel\" ablegen zum Verschieben, woanders zum Entfernen"},
+    {"Drop on My Panel or a shelf to add", "Auf \"Mein Panel\" oder einer Leiste ablegen zum Hinzufügen"},
+    {"Drop on My Panel or a shelf to move, elsewhere to remove", "Auf \"Mein Panel\" oder einer Leiste ablegen zum Verschieben, woanders zum Entfernen"},
+    {"Hold Alt and drag a button, or a section's title, from any palette into this panel. Right-click an entry to remove it.", "Halte Alt und ziehe eine Schaltfläche oder einen Abschnittstitel aus einer beliebigen Palette "
+     "in dieses Bedienfeld. Rechtsklick auf einen Eintrag, um ihn zu entfernen."},
+    {"My Panel", "Mein Panel"},
+    {"Add to My Panel", "Zu \"Mein Panel\" hinzufügen"},
+    {"Add to the top shelf", "Zur oberen Leiste hinzufügen"},
+    {"Add to the left shelf", "Zur linken Leiste hinzufügen"},
+    {"Add to the right shelf", "Zur rechten Leiste hinzufügen"},
+    {"Add to the bottom shelf", "Zur unteren Leiste hinzufügen"},
+    {"Remove from My Panel", "Aus \"Mein Panel\" entfernen"},
+    {"Your own panel, floating at the cursor: the buttons, controls and sections you dragged into it (hold Alt and drag from any palette). Press the key again, or Esc, to close it. It is also a palette (Edit > My Panel) for a tray, and can be moved to a window of its own.", "Dein eigenes Bedienfeld, freischwebend am Mauszeiger: die Schaltflächen, Steuerelemente und "
+     "Abschnitte, die du hineingezogen hast (halte Alt und ziehe aus einer beliebigen Palette). "
+     "Drücke die Taste erneut oder Esc, um es zu schließen. Es ist auch eine Palette (Bearbeiten > "
+     "Mein Panel) für eine Ablage und kann in ein eigenes Fenster verschoben werden."},
+    {"Add images...",
+     "Bilder hinzufügen..."},
+    {"Adjust Reference",
+     "Referenz anpassen"},
+    {"Behind the model: centred, 80% of the view's height. In the scene: just behind the model, as tall as it. Both back to the image's own proportions.",
+     "Hinter dem Modell: zentriert, 80% der Ansichtshöhe. In der Szene: direkt hinter dem Modell, "
+     "genauso hoch wie dieses. Beide zurück zu den Originalproportionen des Bildes."},
+    {"Embed",
+     "Einbetten"},
+    {"Embed in the project",
+     "Im Projekt einbetten"},
+    {"Flip across",
+     "Horizontal spiegeln"},
+    {"Flip up/down",
+     "Vertikal spiegeln"},
+    {"Front reference image",
+     "Vorderes Referenzbild"},
+    {"Front + side...",
+     "Vorne + Seite..."},
+    {"GPU memory",
+     "GPU-Speicher"},
+    {"GPU memory %.1f MB",
+     "GPU-Speicher %.1f MB"},
+    {"Handles on the selected reference image: drag inside it to move it, a corner to scale it (Shift keeps its proportions). Arrow keys move it, - and = scale it. Click another one to adjust that. Enter or Esc goes back to sculpting.",
+     "Anfasser am ausgewählten Referenzbild: Ziehe darin, um es zu verschieben, an einer Ecke zum "
+     "Skalieren (Shift behält die Proportionen bei). Pfeiltasten verschieben es, - und = skalieren "
+     "es. Klicke auf ein anderes, um jenes anzupassen. Enter oder Esc kehrt zum Bildhauen zurück."},
+    {"Hide every reference image, or show them again.",
+     "Blende alle Referenzbilder aus oder zeige sie wieder an."},
+    {"How strongly the reference image shows over what is behind it.",
+     "Wie deutlich das Referenzbild über dem dahinter Liegenden zu sehen ist."},
+    {"Locked, Adjust leaves it where it is.",
+     "Gesperrt, Anpassen belässt es an Ort und Stelle."},
+    {"Mirror the image left to right.",
+     "Spiegle das Bild von links nach rechts."},
+    {"Mirror the image top to bottom.",
+     "Spiegle das Bild von oben nach unten."},
+    {"(missing)",
+     "(fehlt)"},
+    {"(invalid image)",
+     "(ungültiges Bild)"},
+    {"linked:",
+     "verknüpft:"},
+    {"Not found:",
+     "Nicht gefunden:"},
+    {"Off, the reference shows only in this view: renders, exports, project thumbnails and the timelapse leave it out.",
+     "Aus: Die Referenz wird nur in dieser Ansicht angezeigt; Renders, Exporte, "
+     "Projekt-Miniaturbilder und der Zeitraffer sparen sie aus."},
+    {"Pictures that stay in the view while you sculpt, to match against: behind the model, or as a plane at its front, side or top. They never take strokes. Dropping an image on the window while this section shows adds it too.",
+     "Bilder, die beim Skulptieren zum Abgleich in der Ansicht bleiben: hinter dem Modell oder als "
+     "Ebene vorne, seitlich oder oben. Sie nehmen keine Striche an. Ein Bild auf das Fenster ziehen, "
+     "während dieser Bereich angezeigt wird, fügt es ebenfalls hinzu."},
+    {"Pictures to sculpt against: behind the model, or planes at its front, side or top. Drop images on the window while this shows.",
+     "Bilder zum Abgleich beim Skulptieren: hinter dem Modell oder als Ebenen vorne, seitlich oder "
+     "oben. Ziehe Bilder auf das Fenster, während dies angezeigt wird."},
+    {"Reference image",
+     "Referenzbild"},
+    {"Stamp view",
+     "Einfrieren"},
+    {"Clear all",
+     "Alle löschen"},
+    {"Frozen views",
+     "Eingefrorene Ansichten"},
+    {"Take every frozen view off the canvas.",
+     "Entfernt alle eingefrorenen Ansichten von der Arbeitsfläche."},
+    {"Freeze this view as a picture beside the model, turn, and freeze another to compare angles.",
+     "Friere diese Ansicht als Bild neben dem Modell ein, drehe und friere eine weitere ein, um Blickwinkel zu vergleichen."},
+    {"%d of %d frozen, %.1f MB of pictures",
+     "%d von %d eingefroren, %.1f MB Bilder"},
+    {"Freeze the current view as a flat picture down the edge of the canvas. Turn the model and stamp again to compare angles side by side. At most four: the oldest goes. Pictures only, no extra mesh memory; they are not saved with the project.",
+     "Friert die aktuelle Ansicht als flaches Bild am Rand der Arbeitsfläche ein. Drehe das Modell und friere erneut ein, um Blickwinkel nebeneinander zu vergleichen. Höchstens vier: das älteste fällt weg. Nur Bilder, kein zusätzlicher Netzspeicher; sie werden nicht mit dem Projekt gespeichert."},
+    {"Reference images",
+     "Referenzbilder"},
+    {"Save the image inside the project, so it opens anywhere. Off, the project keeps only the file's path (a smaller project; the image must stay where it is).",
+     "Bild im Projekt speichern, damit es überall geöffnet werden kann. Deaktiviert speichert das "
+     "Projekt nur den Dateipfad (kleineres Projekt; das Bild muss am Speicherort bleiben)."},
+    {"Show in renders",
+     "In Renders anzeigen"},
+    {"Show or hide this shelf on its own. Tab over a shelf hides it; its tab on the canvas edge brings it back.",
+     "Diese Leiste einzeln ein- oder ausblenden. Tab über einer Leiste blendet sie aus; ihr Reiter am Rand der Arbeitsfläche holt sie zurück."},
+    {"Show or hide this reference image.",
+     "Dieses Referenzbild anzeigen oder ausblenden."},
+    {"Show Reference Images",
+     "Referenzbilder anzeigen"},
+    {"Side reference image",
+     "Seitliches Referenzbild"},
+    {"Take this reference image off the view.",
+     "Dieses Referenzbild aus der Ansicht entfernen."},
+    {"Two images, a front and a side view: each a plane in the scene behind the model, the same height, so the front shows in the Front view and the side in the Right view.",
+     "Zwei Bilder, eine Vorder- und eine Seitenansicht: jeweils eine Ebene in der Szene hinter dem "
+     "Modell, gleich hoch, sodass die Front in der Ansicht \"Vorne\" und die Seite in der Ansicht "
+     "\"Rechts\" angezeigt wird."},
+    {"What the reference images' textures take on the graphics card. Images over 4096 pixels are scaled down when they load.",
+     "Grafikkartenspeicher, den die Texturen der Referenzbilder belegen. Bilder über 4096 Pixel "
+     "werden beim Laden herunterskaliert."},

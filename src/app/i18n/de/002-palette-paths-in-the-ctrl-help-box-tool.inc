@@ -1,0 +1,17 @@
+    // --- Palette paths in the Ctrl-help box ("Tool > Geometry") ---
+    {"Bottom shelf", "Untere Leiste"},
+    {"Left shelf", "Linke Leiste"},
+    {"Right shelf", "Rechte Leiste"},
+    {"Top shelf", "Obere Leiste"},
+    {"Title", "Titel"},
+    {"Layout", "Layout"},
+    {"Dynamic topology", "Dynamische Topologie"},
+    {"Camera", "Kamera"},
+    {"Import / Export", "Importieren / Exportieren"},
+    {"From an image", "Aus einem Bild"},
+    {"From Image", "Aus Bild"},
+    {"Voxel Remesh", "Voxel-Remesh"},
+    {"Quick Remesh", "Schnelles Remesh"},
+    {"Game Ready", "Game-Ready"},
+    {"Navigation", "Navigation"},
+

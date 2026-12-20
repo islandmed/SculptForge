@@ -1,0 +1,10 @@
+    // --- Generate ---
+    {"Generate 3D", "生成 3D 模型"},
+    {"Choose image", "選擇圖片"},
+    {"Change image", "更換圖片"},
+    {"Relief", "浮雕"},
+    {"Inflate", "膨脹"},
+    {"Stamp", "壓印"},
+    {"AI Brush", "AI 筆刷"},
+    {"Image or text to a sculptable 3D model: Hugging Face (free), fal.ai, Meshy, your ComfyUI server, your own command, or an offline blockout.",
+     "將圖片或文字轉換成可雕刻的 3D 模型：Hugging Face（免費）、fal.ai、Meshy、你的 ComfyUI 伺服器、自訂命令，或離線建立粗模。"},

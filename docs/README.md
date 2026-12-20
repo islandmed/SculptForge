@@ -23,6 +23,7 @@ also built into the app (Help > User Guide, Shift+F1) and published at [sculptfo
 | [project-layout.md](project-layout.md), [architecture-attributes.md](architecture-attributes.md) | Where things are; the mesh attributes the engine carries |
 | [project-format.md](project-format.md), [bridge-format.md](bridge-format.md) | The `.sfproj` project file and the Bridge exchange file |
 | [testing-flow.md](testing-flow.md) | The test tiers and how a change finds the tests it can break |
+| [translations.md](translations.md) | Where the interface translations live, adding strings, merging a branch from before the split |
 | [ui-design.md](ui-design.md) | The interface spec |
 | [releasing.md](releasing.md), [merge-queue.md](merge-queue.md) | How a release is built, signed and published; how changes land on `main` |
 | [starter-meshes.md](starter-meshes.md), [brand.md](brand.md) | Where the starter meshes come from; which logo goes where |

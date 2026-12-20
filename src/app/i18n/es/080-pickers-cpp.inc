@@ -1,0 +1,21 @@
+    // --- Pickers.cpp (tools/i18n/coverage.py) ---
+    {"Sort", "Ordenar"},
+    {"quad remesh Guides: draw curves on the model for Quad Remesh's edge loops to follow (a curve that ends where it "
+     "started makes a loop). Alt+click a curve to delete it.",
+     "Guías de quad remesh: dibuja curvas en el modelo para que las sigan los bucles de aristas de Quad Remesh (una "
+     "curva que acaba donde empezó forma un bucle). Alt+clic en una curva la borra."},
+    {"Brushes whose names start with this letter. Click to show only them.",
+     "Pinceles cuyo nombre empieza por esta letra. Haz clic para ver solo esos."},
+    {"Brush packs", "Paquetes de pinceles"},
+    {"How far spray dabs land from the cursor, as a fraction of the brush size.",
+     "A qué distancia del cursor caen los toques de Spray, como fracción del tamaño del pincel."},
+    {"Stamp this vector displacement map with the VDM brush (Drag Stamp).",
+     "Estampa este mapa de desplazamiento vectorial con el pincel VDM (Drag Stamp)."},
+    {"Use any grayscale image as the alpha: white = full effect, black = none.",
+     "Usa cualquier imagen en escala de grises como alpha: blanco = efecto completo, negro = nada."},
+    {"Load image alphas as their negative (black = full effect).",
+     "Carga los alphas de imagen en negativo (negro = efecto completo)."},
+    {"The vertex paint colour (C over the model picks one).",
+     "El color de pintura de vértices (C sobre el modelo toma uno)."},
+    {"Click to swap with the second colour.", "Clic para intercambiarlo con el segundo color."},
+    {"Click to swap it with the main colour.", "Clic para intercambiarlo con el color principal."},

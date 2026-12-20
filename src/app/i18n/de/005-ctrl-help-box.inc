@@ -1,0 +1,26 @@
+    // --- Ctrl-help box ---
+    {"No UVs yet: pick a method and Unwrap (or mark seams first)", "Noch keine UVs: Methode wählen und Abwickeln (oder zuerst Nähte markieren)"},
+    {"No mesh", "Kein Netz"},
+    {"No description yet.", "Noch keine Beschreibung."},
+    {"Not available right now.", "Derzeit nicht verfügbar."},
+    {"Learn more: %s", "Mehr erfahren: %s"},
+    {"Back to the palette bar", "Zurück zur Palettenleiste"},
+    {"Move to the tray", "In die Ablage verschieben"},
+    {"Take this palette out of the tray.", "Diese Palette aus der Ablage entfernen."},
+    {"Bevel",
+     "Abschrägen"},
+    {"Keep this palette in the right tray (Shift+click: left tray), or drag the icon onto a tray.",
+     "Diese Palette in der rechten Ablage behalten (Shift+Klick: linke Ablage) oder das Symbol auf "
+     "eine Ablage ziehen."},
+    {"Click to open or close. Opening one closes the others (Shift+click keeps them open; Preferences > Interface).",
+     "Klicken zum Öffnen oder Schließen. Öffnen einer Palette schließt die anderen (Shift+Klick hält "
+     "sie geöffnet; Voreinstellungen > Benutzeroberfläche)."},
+    {"Click to save the project. * means it has unsaved changes.",
+     "Klicken, um Projekt zu speichern. * bedeutet ungespeicherte Änderungen."},
+    {"Find any command, brush or material by name and run it.",
+     "Beliebigen Befehl, Pinsel oder Material nach Namen suchen und ausführen."},
+    {"Minimize the SculptForge window.", "SculptForge-Fenster minimieren."},
+    {"Left tray", "Linke Ablage"},
+    {"Right tray", "Rechte Ablage"},
+    {"Shortcut for", "Tastenkürzel für"},
+

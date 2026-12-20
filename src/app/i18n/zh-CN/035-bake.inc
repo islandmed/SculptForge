@@ -1,0 +1,11 @@
+    // --- Bake ---
+    {"Baking", "烘焙"},
+    {"AO rays", "AO 光线"},
+    {"AO reach", "AO 范围"},
+    {"Auto distance", "自动距离"},
+    {"Max Frontal Distance", "最大正面距离"},
+    {"Max Rear Distance", "最大背面距离"},
+    {"Normal map convention", "法线贴图惯例"},
+    {"Export preset", "导出预设"},
+    {"EXR displacement", "EXR 位移贴图"},
+    {"UV view", "UV 视图"},

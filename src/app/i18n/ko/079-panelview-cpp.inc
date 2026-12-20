@@ -1,0 +1,23 @@
+    // --- PanelView.cpp (tools/i18n/coverage.py) ---
+    {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is "
+     "see-through itself (#80, #91).",
+     "다른 파트를 투과하여 활성 파트를 봅니다(다시 누르면 불투명). 활성 파트만 표시된 경우 활성 파트 자체가 반투명해집니다(#80, #91)."},
+    {"Save Render writes a PNG (lossless).", "Save Render는 PNG(무손실)를 작성합니다."},
+    {"Save Render writes a JPG (smaller files, for sharing).",
+     "Save Render는 JPG(공유용 작은 파일)를 작성합니다."},
+    {"Save Render's longer side: twice the view (at most 4096 pixels), or 1080, 1920, 2048 or 4096 pixels.",
+     "Save Render의 긴 변: 뷰의 두 배(최대 4096픽셀) 또는 1080, 1920, 2048, 4096픽셀."},
+    {"Light", "조명"},
+    {"Light direction", "조명 방향"},
+    {"Drag on the ball to move the light around the model (the dot is the light); double-click puts it back where the "
+     "material has it. Lit Sphere and studio shading.",
+     "구를 드래그하여 모델 주변으로 조명을 이동합니다(점은 조명). 더블클릭하면 머티리얼의 원래 위치로 되돌아갑니다. Lit Sphere 및 스튜디오 셰이딩."},
+    {"How bright the light is: 1 is the material as made.",
+     "조명의 밝기: 1은 제작된 머티리얼 기준입니다."},
+    {"Ambient", "앰비언트"},
+    {"Even light from everywhere that lifts the shadows, so the dark side still reads.",
+     "어두운 면도 잘 보이도록 그림자를 밝혀주는 모든 방향에서의 균일한 조명입니다."},
+    {"Ambient %.2f", "앰비언트 %.2f"},
+    {"The material's own light again: direction, intensity and no ambient.",
+     "머티리얼 자체 조명으로 복귀: 방향, 강도 및 앰비언트 없음."},
+    {"PBR: Viewport Shading's rotation and exposure", "PBR: Viewport Shading의 회전 및 노출"},

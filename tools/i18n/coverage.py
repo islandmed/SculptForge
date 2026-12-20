@@ -36,11 +36,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "app"
 KEEP = Path(__file__).resolve().parent / "keep_english.txt"
 RAW_ALLOW = Path(__file__).resolve().parent / "raw_allow.txt"
-LANGS = {"es": SRC / "I18nSpanish.cpp", "zh-TW": SRC / "I18nTraditionalChinese.cpp",
-         "zh-CN": SRC / "I18nSimplifiedChinese.cpp", "ja": SRC / "I18nJapanese.cpp",
-         "it": SRC / "I18nItalian.cpp", "pt-BR": SRC / "I18nBrazilianPortuguese.cpp",
-         "fr": SRC / "I18nFrench.cpp", "de": SRC / "I18nGerman.cpp",
-         "ru": SRC / "I18nRussian.cpp", "ko": SRC / "I18nKorean.cpp"}
+# Each language's table: the fragments in src/app/i18n/<lang>/*.inc, one per feature or area (src/app/i18n/README.md),
+# that CMake assembles into I18n<Language>.cpp.
+LANGS = {code: SRC / "i18n" / code for code in ("es", "zh-TW", "zh-CN", "ja", "it", "pt-BR", "fr", "de", "ru", "ko")}
 SKIP_FILES = {"I18n.cpp", "I18nSpanish.cpp", "I18nTraditionalChinese.cpp", "I18nSimplifiedChinese.cpp", "I18nJapanese.cpp",
               "I18nItalian.cpp", "I18nBrazilianPortuguese.cpp", "I18nFrench.cpp", "I18nGerman.cpp", "I18nRussian.cpp", "I18nKorean.cpp"}
 
@@ -546,20 +544,27 @@ def visible(s):
     return s.split("##")[0]
 
 
-def load_table(path):
-    toks = tokens(path.read_text(encoding="utf-8"))
-    table, dups = {}, DUPLICATES.setdefault(path.name, [])
-    for i in range(len(toks) - 4):
-        if toks[i][1] == "{" and toks[i + 1][0] == "str" and toks[i + 2][1] == "," and toks[i + 3][0] == "str" \
-                and toks[i + 4][1] == "}":
-            key = toks[i + 1][1].replace(ICON, "")
-            if key in table:  # two branches added the same key; with different words, only one could ever show
-                dups.append((key, toks[i + 1][2]))
-            table[key] = toks[i + 3][1]
+def fragments(lang_dir):
+    """A language's table fragments in the order the build includes them (CMake sorts the file names)."""
+    return sorted(lang_dir.glob("*.inc"), key=lambda p: p.name)
+
+
+def load_table(lang_dir):
+    table = {}
+    for path in fragments(lang_dir):
+        toks = tokens(path.read_text(encoding="utf-8"))
+        dups = DUPLICATES.setdefault(f"{lang_dir.name}/{path.name}", [])
+        for i in range(len(toks) - 4):
+            if toks[i][1] == "{" and toks[i + 1][0] == "str" and toks[i + 2][1] == "," and toks[i + 3][0] == "str" \
+                    and toks[i + 4][1] == "}":
+                key = toks[i + 1][1].replace(ICON, "")
+                if key in table:  # two branches added the same key; with different words, only one could ever show
+                    dups.append((key, toks[i + 1][2]))
+                table[key] = toks[i + 3][1]
     return table
 
 
-DUPLICATES = {}  # table file -> [(key, line)] (load_table)
+DUPLICATES = {}  # "<lang>/<fragment>" -> [(key, line)] (load_table)
 
 
 def translates(table, text):

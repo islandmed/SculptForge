@@ -1,0 +1,13 @@
+    // --- Glass, slice 2: refraction, frosted roughness, glass recipes, the Performance switch ---
+    {"Glass Refraction",
+     "玻璃折射"},
+    {"Glass recipe",
+     "玻璃配方"},
+    {"Glass, water and diamond Parts (Material > This Part) show the scene behind them bent by their index and blurred when frosted: one copy of the frame per frame while a glass Part is on screen. Off, they are seen straight through, as a pane, and cost less on slow GPUs. Scenes without glass are unaffected either way.",
+     "玻璃、水和鑽石部件 (Material > This Part) 會顯示其後方受折射率偏折的場景，並在磨砂時模糊：當螢幕上有玻璃部件時，每幀複製一次畫面。關閉時，會像玻璃板一樣直接穿透可見，且在較慢的 GPU 上開銷更小。無論如何，沒有玻璃的場景均不受影響。"},
+    {"How frosted the glass is: 0 shows the scene behind sharp, higher blurs it and softens the reflections (Frosted Glass is 0.4).",
+     "玻璃的磨砂程度：0 會清晰顯示後方的場景，較高值則會使其模糊並柔化反射 (Frosted Glass 為 0.4)。"},
+    {"Lay a ready-made look on the Part: Clear Glass, Water, Diamond or Frosted Glass (a Material Recipe with a material; your own .sfmaterial files with one apply through Tool > Paint Layers or material_recipe). Undoable.",
+     "在部件上套用現成外觀：Clear Glass、Water、Diamond 或 Frosted Glass（包含材質的 Material Recipe；您自己的包含材質之 .sfmaterial 檔案可透過 Tool > Paint Layers 或 material_recipe 套用）。可復原。"},
+    {"Roughness",
+     "粗糙度"},

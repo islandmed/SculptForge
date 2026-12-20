@@ -1,0 +1,17 @@
+    // --- Palette paths in the Ctrl-help box ("Tool > Geometry") ---
+    {"Bottom shelf", "하단 셸프"},
+    {"Left shelf", "좌측 셸프"},
+    {"Right shelf", "우측 셸프"},
+    {"Top shelf", "상단 셸프"},
+    {"Title", "제목"},
+    {"Layout", "레이아웃"},
+    {"Dynamic topology", "다이내믹 토폴로지"},
+    {"Camera", "카메라"},
+    {"Import / Export", "가져오기 / 내보내기"},
+    {"From an image", "이미지에서"},
+    {"From Image", "이미지에서"},
+    {"Voxel Remesh", "복셀 리메시"},
+    {"Quick Remesh", "빠른 리메시"},
+    {"Game Ready", "게임 레디"},
+    {"Navigation", "내비게이션"},
+

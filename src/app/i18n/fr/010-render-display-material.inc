@@ -1,0 +1,60 @@
+    // --- Render, Display, Material ---
+    {"Wireframe", "Fil de fer"},
+    {"Show Mesh", "Afficher le maillage"},
+    {"Show Vertex Paint", "Afficher la peinture de sommets"},
+    {"Show Mask", "Afficher le masque"},
+    {"Show Face Groups", "Afficher les groupes de faces"},
+    {"Show Splats", "Afficher les Splats"},
+    {"Show mesh", "Afficher le maillage"},
+    {"Show mask", "Afficher le masque"},
+    {"Faces", "Faces"},
+    {"Touching", "Au contact"},
+    {"Centre inside", "Centre dedans"},
+    {"Touching: the rectangle, lasso or circle takes every face it touches, even a corner of one.\nCentre inside: only faces whose centre is inside it (dense meshes look alike either way).",
+     "Au contact : le rectangle, le lasso ou le cercle prend chaque face qu'il touche, même par un seul coin.\nCentre dedans : seulement les faces dont le centre est à l'intérieur (sur un maillage dense, presque pareil)."},
+    {"Show face groups", "Afficher les groupes de faces"},
+    {"Not shown with this device's graphics (OpenGL ES 3.0) yet.",
+     "Pas encore affiché avec les graphismes de cet appareil (OpenGL ES 3.0)."},
+    {"Face group colours and textures are not shown with this device's graphics (OpenGL ES 3.0) yet.",
+     "Les couleurs des groupes de faces et les textures ne sont pas encore affichées avec les graphismes de cet appareil (OpenGL ES 3.0)."},
+    {"Show vertex paint", "Afficher la peinture de sommets"},
+    {"Colour tints the material", "La couleur teinte le matériau"},
+    {"Show texture", "Afficher la texture"},
+    {"Show UVs", "Afficher les UV"},
+    {"Mask", "Masque"},
+    {"Groups", "Groupes"},
+    {"Material colour", "Couleur du matériau"},
+    {"Colour of the Studio material (the clay colour).", "Couleur du matériau Studio (la couleur de l'argile)."},
+    {"Frame model", "Cadrer le modèle"},
+    {"Frame Part", "Cadrer la Pièce"},
+    {"Reset view", "Réinitialiser la vue"},
+    {"Wheel zooms toward the pointer", "La molette zoome vers le pointeur"},
+    {"Orbit around the pointer", "Orbiter autour du pointeur"},
+    {"A rotation that starts over the model turns the view about the point under the pointer, and later zooms work at that depth. Started over the background, it turns about the middle of the view while that is on the model; when it is on empty space, it turns about where you last sculpted (if that is in view) or the middle of the model, so the model stays put. In every key style.",
+     "Une rotation qui commence sur le modèle fait pivoter la vue autour du point sous le pointeur, "
+     "et les zooms ultérieurs s'effectuent à cette profondeur. Commencée sur l'arrière-plan, elle "
+     "pivote autour du centre de la vue tant que celui-ci est sur le modèle; lorsqu'il est dans le "
+     "vide, elle pivote autour du dernier endroit sculpté (s'il est visible) ou du centre du modèle, "
+     "pour que le modèle reste en place. Dans tous les styles de touches."},
+    {"Frame last stroke", "Cadrer le dernier trait"},
+    {"Move in on where you last sculpted (no key by default: bind one in Preferences > Hotkeys). The view keeps its angle; Frame fits the whole model.",
+     "Rapprochez la vue du dernier endroit sculpté (aucune touche par défaut: attribuez-en une dans "
+     "Préférences > Hotkeys). La vue conserve son angle; Cadrer ajuste tout le modèle."},
+    {"Mouse orbit speed", "Vitesse d'orbite de la souris"},
+    {"How far the view turns for each pixel a mouse or trackpad rotation drag moves, in every key style. 1x is the usual turn; lower it if the view spins too fast. The pen has its own View speed in Preferences > Tablet.", "Amplitude de rotation de la vue pour chaque pixel déplacé à la souris ou au pavé tactile, dans "
+     "tous les styles de touches. 1x est la rotation habituelle; réduisez-la si la vue tourne trop "
+     "vite. Le stylet a sa propre Vitesse de vue dans Préférences > Tablet."},
+    {"Fullscreen", "Plein écran"},
+    {"Gradient", "Dégradé"},
+    {"Flat Colour", "Couleur unie"},
+    {"Background colour", "Couleur d'arrière-plan"},
+    {"Flat", "Plat"},
+    {"Load Lit Sphere", "Charger une Lit Sphere"},
+    {"Material picker", "Sélecteur de matériau"},
+    {"Material swatches", "Échantillons de matériau"},
+    {"Tick a channel to paint more than colour", "Cochez un canal pour peindre plus que la couleur"},
+    {"Set the brush's colour, roughness and metallic at once, and make it paint those channels (adding roughness and metallic to the texture if it lacks them).", "Définissez la couleur, la rugosité et le métallique du pinceau en une fois, et faites-lui "
+     "peindre ces canaux (en ajoutant la rugosité et le métallique à la texture si elle en manque)."},
+    {"The greyed channels are not on the texture yet: tick one to add it and paint it. Tool > Texture Image > Material Channels lists them too, and is where a channel is taken off again.", "Les canaux grisés ne sont pas encore sur la texture: cochez-en un pour l'ajouter et le peindre. "
+     "Outil > Texture Image > Material Channels les liste également, et permet de retirer un canal."},
+

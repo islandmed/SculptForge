@@ -1,0 +1,17 @@
+    // --- PanelSupportCard.cpp (tools/i18n/coverage.py) ---
+    {"I'm already a member", "이미 멤버입니다"},
+    {"Signs in with GitHub, as member builds do (Preferences > Updates): no more membership cards, and the member "
+     "builds are on.",
+     "멤버 빌드와 마찬가지로 GitHub로 로그인합니다(환경설정 > 업데이트): 더 이상 멤버십 카드가 필요 없으며 멤버 빌드가 활성화됩니다."},
+    {"Member Requests: one a month, built first, credited to you",
+     "Member Requests: 월 1회, 우선 제작, 회원 이름 명시"},
+    {"The monthly feature vote: pick what we build next",
+     "월간 기능 투표: 다음에 제작할 항목 선택"},
+    {"The members' channel on Discord",
+     "Discord의 멤버 전용 채널"},
+    {"Your name in the credits, in the app and on the website",
+     "앱과 웹사이트의 크레딧에 회원 이름 기재"},
+    {"Members' requests are built first.",
+     "멤버의 요청이 우선적으로 제작됩니다."},
+    {"$48 a year or $5 a month: the feature vote, Member Requests built first, and your name in the credits. Nothing in the desktop app is ever paywalled.",
+     "연간 $48 또는 월간 $5: 기능 투표, Member Requests 우선 제작, 크레딧에 이름 기재. 데스크톱 앱의 어떤 기능도 유료로 차단되지 않습니다."},

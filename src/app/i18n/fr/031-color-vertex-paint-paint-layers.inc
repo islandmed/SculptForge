@@ -1,0 +1,47 @@
+    // --- Color, Vertex Paint, paint layers ---
+    {"Fill", "Remplir"},
+    {"Fill layer", "Remplir le calque"},
+    {"Fill masked", "Remplir la zone masquée"},
+    {"Line Gradient", "Dégradé linéaire"},
+    {"End", "Fin"},
+    {"Swap", "Intervertir"},
+    {"Drag a line across the model.", "Tracez une ligne à travers le modèle."},
+    {"Drag its ends to adjust. Enter keeps it, Esc takes it back.", "Faites glisser ses extrémités pour ajuster. Enter valide, Esc annule."},
+    {"Swap the paint colour and the End colour.", "Intervertir la couleur de peinture et la couleur de Fin."},
+    {"The colour at the end of the line. The start is the paint colour above.",
+     "La couleur à la fin de la ligne. Le début correspond à la couleur de peinture ci-dessus."},
+    {"Fade the paint colour out instead: the paint underneath shows through towards the end of the line.",
+     "Faire fondre la couleur de peinture à la place: la peinture sous-jacente apparaît en "
+     "transparence vers la fin de la ligne."},
+    {"Drag a line across the model: the paint colour at its start runs into the End colour (or fades to "
+     "clear) at its end, in screen space, into vertex paint or the texture. Drag either end to adjust it; "
+     "Enter keeps it, Esc takes it back. Respects the mask; one undo step.",
+     "Tracez une ligne à travers le modèle: la couleur de peinture au départ se fond dans la couleur "
+     "de Fin (ou s'estompe jusqu'à la transparence) à son extrémité, dans l'espace écran, dans la "
+     "peinture de sommets ou la texture. Faites glisser l'une ou l'autre extrémité pour l'ajuster; "
+     "Enter valide, Esc annule. Respecte le masque; une seule étape d'annulation."},
+    {"Fill the unmasked area (the whole mesh if nothing is masked)",
+     "Remplir la zone non masquée (tout le maillage si rien n'est masqué)"},
+    {"Cavity", "Cavité"},
+    {"Darken creases and cavities (respects the mask)", "Assombrir les plis et cavités (respecte le masque)"},
+    {"Background", "Arrière-plan"},
+    {"Shading", "Ombrage"},
+    {"Scene", "Scène"},
+    {"Colour", "Couleur"},
+    {"Base colour", "Couleur de base"},
+    {"Paint brush (P)", "Pinceau de peinture (P)"},
+    {"Paint into", "Peindre dans"},
+    {"Paint layer", "Calque de peinture"},
+    {"Painting on: %s", "Peinture sur: %s"},
+    {"Painting on: texture, %s", "Peinture sur: texture, %s"},
+    {"Layer channel", "Canal du calque"},
+    {"Channel view", "Vue des canaux"},
+    {"RGB while sculpting", "RVB pendant la sculpture"},
+    {"Sculpt brushes also paint the colour", "Les pinceaux de sculpture peignent aussi la couleur"},
+    {"Min Opacity", "Opacité min"},
+    {"+ Add", "+ Ajout"},
+    {"Group %d", "Groupe %d"},
+    {"Group", "Groupe"},
+    {"(Ctrl paints, Ctrl+Alt erases)", "(Ctrl peint, Ctrl+Alt efface)"},
+    {"(Ctrl masks, Ctrl+Alt unmasks)", "(Ctrl masque, Ctrl+Alt démasque)"},
+

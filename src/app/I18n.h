@@ -4,7 +4,8 @@
 // The interface language (#44): English, the default, Spanish, Traditional Chinese
 // (#114), Simplified Chinese, Japanese, Italian, Brazilian Portuguese, French, German, Russian and Korean. A small, dependency-free layer: the English text is
 // the key, the translations are tables compiled into the binary (I18nSpanish.cpp,
-// I18nTraditionalChinese.cpp, I18nSimplifiedChinese.cpp, I18nJapanese.cpp, I18nItalian.cpp, I18nBrazilianPortuguese.cpp, I18nFrench.cpp, I18nGerman.cpp, I18nRussian.cpp, I18nKorean.cpp), and anything without an
+// I18nTraditionalChinese.cpp, I18nSimplifiedChinese.cpp, I18nJapanese.cpp, I18nItalian.cpp, I18nBrazilianPortuguese.cpp, I18nFrench.cpp, I18nGerman.cpp, I18nRussian.cpp, I18nKorean.cpp,
+// each assembled at build time from one fragment per feature or area: app/i18n/<lang>/*.inc, README there), and anything without an
 // entry stays in English, so a missing line never breaks a label.
 //
 //   ImGui::Button(tr("Decimate"))             "Diezmar" in Spanish

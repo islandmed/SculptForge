@@ -1,0 +1,26 @@
+    // --- Ctrl-help box ---
+    {"No UVs yet: pick a method and Unwrap (or mark seams first)", "Pas encore d'UV: choisissez une méthode et Dépliez (ou marquez d'abord les coutures)"},
+    {"No mesh", "Aucun maillage"},
+    {"No description yet.", "Pas encore de description."},
+    {"Not available right now.", "Non disponible actuellement."},
+    {"Learn more: %s", "En savoir plus: %s"},
+    {"Back to the palette bar", "Retour à la barre de palettes"},
+    {"Move to the tray", "Déplacer vers le panneau"},
+    {"Take this palette out of the tray.", "Retirer cette palette du panneau."},
+    {"Bevel",
+     "Biseau"},
+    {"Keep this palette in the right tray (Shift+click: left tray), or drag the icon onto a tray.",
+     "Conserver cette palette dans le panneau droit (Shift+clic: panneau gauche), ou faites glisser "
+     "l'icône sur un panneau."},
+    {"Click to open or close. Opening one closes the others (Shift+click keeps them open; Preferences > Interface).",
+     "Cliquez pour ouvrir ou fermer. En ouvrir un ferme les autres (Shift+clic les maintient ouverts; "
+     "Préférences > Interface)."},
+    {"Click to save the project. * means it has unsaved changes.",
+     "Cliquez pour enregistrer le projet. * signifie qu'il comporte des modifications non enregistrées."},
+    {"Find any command, brush or material by name and run it.",
+     "Recherchez une commande, un pinceau ou un matériau par son nom et exécutez-la."},
+    {"Minimize the SculptForge window.", "Réduire la fenêtre SculptForge."},
+    {"Left tray", "Panneau gauche"},
+    {"Right tray", "Panneau droit"},
+    {"Shortcut for", "Raccourci pour"},
+

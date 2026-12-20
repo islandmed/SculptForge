@@ -1,0 +1,22 @@
+    // --- PanelView.cpp (tools/i18n/coverage.py) ---
+    {"See through the other Parts to the active one (again: solid). With only the active Part shown, it is "
+     "see-through itself (#80, #91).",
+     "通过其他部件看到当前部件（再按一次：实体）。只显示当前部件时，它本身会变透明 (#80, #91)。"},
+    {"Save Render writes a PNG (lossless).", "“保存渲染”写出 PNG（无损）。"},
+    {"Save Render writes a JPG (smaller files, for sharing).", "“保存渲染”写出 JPG（文件较小，方便分享）。"},
+    {"Size", "大小"},
+    {"Save Render's longer side: twice the view (at most 4096 pixels), or 1080, 1920, 2048 or 4096 pixels.",
+     "“保存渲染”的长边：视图的两倍（最多 4096 像素），或 1080、1920、2048、4096 像素。"},
+    {"Light", "光线"},
+    {"Light direction", "光线方向"},
+    {"Drag on the ball to move the light around the model (the dot is the light); double-click puts it back where the "
+     "material has it. Lit Sphere and studio shading.",
+     "在球上拖动即可绕模型移动光线（圆点即光源）；双击可回到材质的原始位置。适用 Lit Sphere 与摄影棚着色。"},
+    {"How bright the light is: 1 is the material as made.", "光线亮度：1 为材质原本的样子。"},
+    {"Ambient", "环境光"},
+    {"Even light from everywhere that lifts the shadows, so the dark side still reads.",
+     "来自各方向的均匀光线，提亮阴影，让暗面仍清楚可见。"},
+    {"Ambient %.2f", "环境光 %.2f"},
+    {"The material's own light again: direction, intensity and no ambient.",
+     "回到材质自己的光线：方向、强度，且无环境光。"},
+    {"PBR: Viewport Shading's rotation and exposure", "PBR：视口着色的旋转与曝光"},

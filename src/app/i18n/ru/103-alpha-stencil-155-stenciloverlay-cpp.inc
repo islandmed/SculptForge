@@ -1,0 +1,63 @@
+    // --- Alpha > Stencil (#155, StencilOverlay.cpp) ---
+    {"Stencil",
+     "Трафарет"},
+    {"Load Stencil...",
+     "Загрузить трафарет..."},
+    {"Show Stencil",
+     "Показать трафарет"},
+    {"Adjust Stencil",
+     "Настроить трафарет"},
+    {"Use alpha",
+     "Использовать Alpha"},
+    {"Tile",
+     "Замостить"},
+    {"Paint its colours",
+     "Рисовать его цветами"},
+    {"Hide while navigating",
+     "Скрывать при навигации"},
+    {"Outside the image",
+     "Вне изображения"},
+    {"Block",
+     "Блокировать"},
+    {"What a stroke does where the Stencil's image isn't. Sculpt: it works as if there were no Stencil. Block: it does nothing (the image's edge is a wall). A tiled image covers the whole view.",
+     "Действие мазка за пределами изображения трафарета. Скульпт: работает так, будто трафарета нет. "
+     "Блокировать: ничего не делает (край изображения служит границей). Замощенное изображение "
+     "покрывает весь Вид."},
+    {"Reset placement",
+     "Сбросить положение"},
+    {"Lay an image over the view and sculpt or paint through it: the sculpt brushes take its brightness (white = full effect), Vertex Paint its colours, only where it covers the model.",
+     "Накладывает изображение поверх Вида для лепки или рисования сквозь него: кисти скульпта "
+     "считывают его яркость (белый = полный эффект), а Покраска вершин  -  цвета, только там, где оно "
+     "перекрывает модель."},
+    {"Hidden, the Stencil is off: the brushes work as if it weren't there.",
+     "В скрытом виде трафарет выключен: кисти работают так, как будто его нет."},
+    {"Handles on the Stencil: drag inside it to move it, a corner to scale it, the round handle to turn it (Shift: 15 degree steps). Arrow keys move it, - and = scale it, comma and period turn it (Shift: finely). Enter or Esc goes back to sculpting.",
+     "Маркеры трафарета: перетащите внутри для перемещения, за угол  -  для масштабирования, за "
+     "круглый маркер  -  для вращения (Shift: с шагом 15 градусов). Клавиши со стрелками перемещают "
+     "его, - и = масштабируют, запятая и точка вращают (Shift: плавно). Enter или Esc возвращают к "
+     "лепке."},
+    {"Make the brush's alpha (above, or one from the Library) the Stencil.",
+     "Использовать Alpha кисти (выше или из Библиотеки) как трафарет."},
+    {"Lay an image over the view, then sculpt or paint through it. Move it and repeat.",
+     "Накладывайте изображение поверх Вида, затем лепите или рисуйте сквозь него. Перемещайте его и "
+     "повторяйте."},
+    {"Take the Stencil off the view.",
+     "Убрать трафарет с Вида."},
+    {"Use the image's negative: black works, white leaves the surface alone.",
+     "Использовать негатив изображения: черный воздействует, белый оставляет поверхность нетронутой."},
+    {"Repeat the image across the whole view, for skin, fabric and other patterns.",
+     "Повторять изображение по всему Виду для создания текстур кожи, ткани и других узоров."},
+    {"Vertex Paint lays the image's own colours. Off, its brightness masks the paint colour instead.",
+     "Покраска вершин наносит собственные цвета изображения. Если выключено, его яркость маскирует "
+     "цвет краски."},
+    {"Fade the Stencil while the view turns, moves or zooms, so you can see the model under it.",
+     "Делать трафарет полупрозрачным при вращении, перемещении или масштабировании Вида, чтобы видеть "
+     "модель под ним."},
+    {"How strongly the Stencil shows. The brushes always take all of it.",
+     "Степень видимости трафарета. Кисти всегда используют его полностью."},
+    {"The Stencil's height, in percent of the view's height.",
+     "Высота трафарета в процентах от высоты Вида."},
+    {"Turn the Stencil, in degrees counter-clockwise; Ctrl+click to type.",
+     "Повернуть трафарет в градусах против часовой стрелки; Ctrl+клик для ввода."},
+    {"Centre the Stencil again, upright, 80% of the view's height.",
+     "Снова отцентрировать трафарет вертикально на 80% высоты Вида."},
