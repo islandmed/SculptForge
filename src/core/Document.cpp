@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <new>
 
@@ -198,27 +199,55 @@ void Document::movePart(int i, int direction) {
     modified = true;
 }
 
-int Document::movePartTo(int i, int target, bool below) {
-    if (i < 0 || target < 0 || i >= partCount() || target >= partCount()) return -1;
+int Document::movePartTo(int i, int target, bool below) { return movePartsTo({i}, target, below); }
+
+int Document::movePartsTo(const std::vector<int>& which, int target, bool below) {
+    if (target < 0 || target >= partCount() || which.empty()) return -1;
+    std::vector<int> idx = which; // list order, each once; the target itself can't move beside itself
+    std::sort(idx.begin(), idx.end());
+    idx.erase(std::unique(idx.begin(), idx.end()), idx.end());
+    for (int i : idx)
+        if (i < 0 || i >= partCount() || i == target) return -1;
     UndoRecord r;
-    r.label = "Move Part";
+    r.label = idx.size() > 1 ? "Move Parts" : "Move Part";
     r.part = std::make_shared<PartStep>();
-    r.part->id = parts[size_t(i)].id;
+    r.part->id = parts[size_t(idx.front())].id;
     r.part->isOrder = true;
     for (const Part& s : parts) r.part->order.emplace_back(s.id, s.folder);
     const uint32_t activeId = activePartInfo().id, targetId = parts[size_t(target)].id, folder = parts[size_t(target)].folder;
-    Part moving = std::move(parts[size_t(i)]);
-    parts.erase(parts.begin() + i);
-    const int t = partIndex(targetId) + (below ? 1 : 0); // (the target's place once the Part is out)
-    parts.insert(parts.begin() + t, std::move(moving));
-    parts[size_t(t)].folder = folder;
+    std::vector<Part> moving;
+    for (int i : idx) moving.push_back(std::move(parts[size_t(i)]));
+    for (size_t k = idx.size(); k-- > 0;) parts.erase(parts.begin() + idx[k]);
+    const int t = partIndex(targetId) + (below ? 1 : 0); // (the target's place once the Parts are out)
+    parts.insert(parts.begin() + t, std::make_move_iterator(moving.begin()), std::make_move_iterator(moving.end()));
+    for (size_t k = 0; k < idx.size(); ++k) parts[size_t(t) + k].folder = folder;
     activePart = partIndex(activeId);
     modified = true;
     std::vector<std::pair<uint32_t, uint32_t>> now;
     for (const Part& s : parts) now.emplace_back(s.id, s.folder);
-    if (now == r.part->order) return -1; // dropped where it was
+    if (now == r.part->order) return -1; // dropped where they were
     partUndo(activePart).push(std::move(r));
     return t;
+}
+
+bool Document::setPartsFolder(const std::vector<int>& which, uint32_t id) {
+    if (which.empty() || (id && partFolderIndex(id) < 0)) return false;
+    std::vector<uint32_t> ids; // list order, so they land in the folder in the order they had
+    for (int i = 0; i < partCount(); ++i)
+        if (std::find(which.begin(), which.end(), i) != which.end()) ids.push_back(parts[size_t(i)].id);
+    if (ids.empty()) return false;
+    UndoRecord r;
+    r.label = ids.size() > 1 ? "Move Parts to Folder" : "Move Part to Folder";
+    r.part = std::make_shared<PartStep>();
+    r.part->id = ids.front();
+    r.part->isOrder = true;
+    for (const Part& s : parts) r.part->order.emplace_back(s.id, s.folder);
+    for (uint32_t pid : ids) setPartFolder(partIndex(pid), id);
+    std::vector<std::pair<uint32_t, uint32_t>> now;
+    for (const Part& s : parts) now.emplace_back(s.id, s.folder);
+    if (now == r.part->order) return false;
+    partUndo(activePart).push(std::move(r));
+    return true;
 }
 
 int Document::partIndex(uint32_t id) const {

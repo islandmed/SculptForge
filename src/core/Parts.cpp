@@ -940,6 +940,27 @@ void moveMesh(Mesh& m, glm::vec3 by) {
 void registerPartCommands(CommandRegistry& reg) {
     using T = ParamSpec::Type;
     const ParamSpec indexParam{"index", T::Number, "Part index (0 = top of the list). Default: the active one.", false};
+    const ParamSpec indicesParam{"indices", T::String, "Several Parts at once: their indices separated by commas (1,3,4).", false};
+    // `indices` as a list of Part indices (all checked); false with the error in `err`.
+    auto parseIndices = [](const Document& doc, const std::string& list, std::vector<int>& out, std::string& err) {
+        size_t pos = 0;
+        while (pos <= list.size()) {
+            size_t end = list.find(',', pos);
+            if (end == std::string::npos) end = list.size();
+            const std::string tok = list.substr(pos, end - pos);
+            pos = end + 1;
+            if (tok.empty()) continue;
+            char* stop = nullptr;
+            const long i = std::strtol(tok.c_str(), &stop, 10);
+            if (*stop != 0 || i < 0 || i >= doc.partCount()) {
+                err = "Not a Part index: " + tok;
+                return false;
+            }
+            out.push_back(int(i));
+        }
+        if (out.empty()) err = "No Parts given";
+        return !out.empty();
+    };
     const ParamSpec nameParam{"name", T::String, "Part name (instead of index).", false};
 
     reg.add({"part_list", "List the Parts (separate meshes) in the scene.", {},
@@ -1430,20 +1451,27 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Made folder " + folder + " with " + doc.parts[size_t(at)].name};
              }});
 
-    reg.add({"part_set_folder", "Put a Part into a folder, or take it out (folder empty).",
-             {{"folder", T::String, "Folder name; empty = out of its folder.", true}, indexParam, nameParam},
-             [](Document& doc, const Args& a) -> CommandResult {
-                 const int i = targetPart(doc, a);
-                 if (i < 0) return notFound(a);
-                 const std::string name = doc.parts[size_t(i)].name;
+    reg.add({"part_set_folder", "Put a Part (or several: `indices`) into a folder, or take them out (folder empty). One undo step.",
+             {{"folder", T::String, "Folder name; empty = out of its folder.", true}, indexParam, nameParam, indicesParam},
+             [parseIndices](Document& doc, const Args& a) -> CommandResult {
+                 std::vector<int> which;
+                 if (a.contains("indices")) {
+                     std::string err;
+                     if (!parseIndices(doc, argString(a, "indices"), which, err)) return {false, err};
+                 } else {
+                     const int i = targetPart(doc, a);
+                     if (i < 0) return notFound(a);
+                     which.push_back(i);
+                 }
+                 const std::string who = which.size() == 1 ? doc.parts[size_t(which[0])].name : std::to_string(which.size()) + " Parts";
                  if (argString(a, "folder").empty()) {
-                     doc.setPartFolder(i, 0);
-                     return {true, name + " is out of its folder"};
+                     doc.setPartsFolder(which, 0);
+                     return {true, who + (which.size() == 1 ? " is" : " are") + " out of the folder"};
                  }
                  const int f = targetFolder(doc, a);
                  if (f < 0) return folderNotFound(a);
-                 doc.setPartFolder(i, doc.partFolders[size_t(f)].id);
-                 return {true, name + " is in " + doc.partFolders[size_t(f)].name};
+                 doc.setPartsFolder(which, doc.partFolders[size_t(f)].id);
+                 return {true, who + (which.size() == 1 ? " is in " : " are in ") + doc.partFolders[size_t(f)].name};
              }});
 
     reg.add({"part_folder_rename", "Rename a Part folder.",
@@ -1583,16 +1611,26 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Moved " + doc.parts[size_t(i + dir)].name + (dir < 0 ? " up" : " down")};
              }});
 
-    reg.add({"part_reorder", "Put a Part just above or below another one (it joins the other's folder): the Parts list drag.",
+    reg.add({"part_reorder", "Put a Part (or several: `indices`) just above or below another one (they join the other's folder): the Parts list drag. One undo step.",
              {{"target", T::Number, "Index of the Part to land beside.", true},
-              {"below", T::Bool, "Below it instead of above. Default false.", false}, indexParam, nameParam},
-             [](Document& doc, const Args& a) -> CommandResult {
-                 const int i = targetPart(doc, a), t = int(argNumber(a, "target", -1));
-                 if (i < 0 || t < 0 || t >= doc.partCount()) return notFound(a);
-                 const std::string name = doc.parts[size_t(i)].name, beside = doc.parts[size_t(t)].name;
+              {"below", T::Bool, "Below it instead of above. Default false.", false}, indexParam, nameParam, indicesParam},
+             [parseIndices](Document& doc, const Args& a) -> CommandResult {
+                 std::vector<int> which;
+                 const int t = int(argNumber(a, "target", -1));
+                 if (a.contains("indices")) {
+                     std::string err;
+                     if (!parseIndices(doc, argString(a, "indices"), which, err)) return {false, err};
+                 } else {
+                     const int i = targetPart(doc, a);
+                     if (i < 0) return notFound(a);
+                     which.push_back(i);
+                 }
+                 if (t < 0 || t >= doc.partCount()) return notFound(a);
+                 const std::string who = which.size() == 1 ? doc.parts[size_t(which[0])].name : std::to_string(which.size()) + " Parts",
+                                   beside = doc.parts[size_t(t)].name;
                  const bool below = argBool(a, "below", false);
-                 if (doc.movePartTo(i, t, below) < 0) return {false, name + " is already there"};
-                 return {true, "Moved " + name + (below ? " below " : " above ") + beside};
+                 if (doc.movePartsTo(which, t, below) < 0) return {false, who + (which.size() == 1 ? " is" : " are") + " already there"};
+                 return {true, "Moved " + who + (below ? " below " : " above ") + beside};
              }});
 
     reg.add({"part_merge_down",

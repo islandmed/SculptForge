@@ -7,6 +7,7 @@
 #include "TestHarness.h"
 
 #include "core/Commands.h"
+#include "core/ListAutoScroll.h"
 #include "core/FaceGroups.h"
 #include "core/Multires.h"
 #include "core/Primitives.h"
@@ -420,6 +421,99 @@ TEST(part_reorder_drag) {
     CHECK(doc.parts[doc.findPart("D")].folder == 0);
     CHECK(reg.execute(doc, "undo").ok && doc.parts[doc.findPart("D")].folder == doc.partFolders[0].id);
     CHECK(reg.execute(doc, "undo").ok && order() == "ABDC" && doc.parts[doc.findPart("A")].folder == 0);
+}
+
+TEST(part_reorder_several) {
+    // Shift+click a range, drag it: the Parts keep their order, land together beside the target and join its folder, one undo step.
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("A")}}).ok);
+    for (const char* name : {"B", "C", "D", "E", "F"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}}).ok);
+        CHECK(reg.execute(doc, "part_rename", {{"to", std::string(name)}}).ok);
+    }
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name;
+        return s;
+    };
+    CHECK(order() == "ABCDEF" && doc.activePartInfo().name == "F");
+    const size_t undoBefore = doc.partUndo(doc.activePart).undoCount();
+    // B, C, D (a range) below E: one step, in order; the active Part stays the active one.
+    CHECK(reg.execute(doc, "part_reorder", {{"indices", std::string("1,2,3")}, {"target", 4.0}, {"below", true}}).ok);
+    CHECK(order() == "AEBCDF" && doc.activePartInfo().name == "F");
+    CHECK(doc.partUndo(doc.activePart).undoCount() == undoBefore + 1);
+    CHECK(reg.execute(doc, "undo").ok && order() == "ABCDEF");
+    CHECK(reg.execute(doc, "redo").ok && order() == "AEBCDF");
+    CHECK(reg.execute(doc, "undo").ok && order() == "ABCDEF");
+    // Scattered picks (Ctrl+click) come together, in list order, whatever order they are named.
+    CHECK(reg.execute(doc, "part_reorder", {{"indices", std::string("4,0,2")}, {"target", 5.0}, {"below", true}}).ok);
+    CHECK(order() == "BDFACE");
+    CHECK(reg.execute(doc, "undo").ok && order() == "ABCDEF");
+    // Beside one of themselves, or already there: nothing happens (and no undo step).
+    CHECK(!reg.execute(doc, "part_reorder", {{"indices", std::string("1,2")}, {"target", 2.0}}).ok);
+    CHECK(!reg.execute(doc, "part_reorder", {{"indices", std::string("1,2")}, {"target", 3.0}}).ok);
+    CHECK(!reg.execute(doc, "part_reorder", {{"indices", std::string("1,x")}, {"target", 3.0}}).ok);
+    CHECK(!reg.execute(doc, "part_reorder", {{"indices", std::string("1,9")}, {"target", 3.0}}).ok);
+    CHECK(order() == "ABCDEF");
+    // A folder: dropped beside one of its members they all join it; undo takes them all out again in one step.
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("F1")}, {"index", 5.0}}).ok);
+    CHECK(reg.execute(doc, "part_reorder", {{"indices", std::string("0,1")}, {"target", 5.0}}).ok);
+    CHECK(order() == "CDEABF");
+    const uint32_t f1 = doc.partFolders[0].id;
+    CHECK(doc.parts[3].folder == f1 && doc.parts[4].folder == f1 && doc.parts[5].folder == f1 && doc.parts[2].folder == 0);
+    CHECK(reg.execute(doc, "undo").ok && order() == "ABCDEF" && doc.parts[0].folder == 0 && doc.parts[1].folder == 0);
+}
+
+TEST(part_set_folder_several) {
+    // Move to Folder for the whole selection: one undo step (and a single Part's move is undoable too).
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_rename", {{"to", std::string("A")}}).ok);
+    for (const char* name : {"B", "C", "D"}) {
+        CHECK(reg.execute(doc, "part_append", {{"type", std::string("sphere")}}).ok);
+        CHECK(reg.execute(doc, "part_rename", {{"to", std::string(name)}}).ok);
+    }
+    auto order = [&] {
+        std::string s;
+        for (const Part& p : doc.parts) s += p.name;
+        return s;
+    };
+    CHECK(reg.execute(doc, "part_folder_new", {{"folder", std::string("Box")}, {"empty", true}}).ok);
+    CHECK(reg.execute(doc, "part_set_folder", {{"indices", std::string("0,2")}, {"folder", std::string("Box")}}).ok);
+    const uint32_t box = doc.partFolders[0].id;
+    CHECK(doc.parts[doc.findPart("A")].folder == box && doc.parts[doc.findPart("C")].folder == box);
+    CHECK(doc.parts[doc.findPart("B")].folder == 0 && doc.parts[doc.findPart("D")].folder == 0);
+    CHECK(doc.findPart("C") == doc.findPart("A") + 1); // the folder's Parts stay together, in order
+    CHECK(reg.execute(doc, "undo").ok);
+    for (const Part& p : doc.parts) CHECK(p.folder == 0);
+    CHECK(order() == "ABCD");
+    CHECK(reg.execute(doc, "redo").ok && doc.parts[doc.findPart("A")].folder == box);
+    // Out of the folder again, as one step.
+    CHECK(reg.execute(doc, "part_set_folder", {{"indices", std::string("0,1")}, {"folder", std::string()}}).ok);
+    for (const Part& p : doc.parts) CHECK(p.folder == 0);
+    CHECK(reg.execute(doc, "undo").ok && doc.parts[doc.findPart("A")].folder == box && doc.parts[doc.findPart("C")].folder == box);
+    CHECK(!reg.execute(doc, "part_set_folder", {{"indices", std::string("0,2")}, {"folder", std::string("Nope")}}).ok);
+}
+
+TEST(list_auto_scroll_speed) {
+    // The Parts list scrolls by itself while a row is dragged near its top or bottom edge: nothing away from the edge,
+    // faster the closer the pointer is to it, the most at and past it.
+    const float edge = 40.0f;
+    CHECK(sf::listAutoScrollSpeed(edge + 1.0f, edge) == 0.0f);
+    CHECK(sf::listAutoScrollSpeed(edge, edge) == 0.0f);
+    CHECK(sf::listAutoScrollSpeed(1000.0f, edge) == 0.0f);
+    float last = 0.0f;
+    for (float inside = edge - 1.0f; inside >= 0.0f; inside -= 4.0f) {
+        const float v = sf::listAutoScrollSpeed(inside, edge);
+        CHECK(v > 0.0f && v >= last); // grows toward the edge
+        last = v;
+    }
+    CHECK(sf::listAutoScrollSpeed(0.0f, edge) == sf::listAutoScrollSpeed(-300.0f, edge)); // past the edge: the top speed
+    CHECK(sf::listAutoScrollSpeed(edge * 0.5f, edge) < sf::listAutoScrollSpeed(0.0f, edge));
+    CHECK(sf::listAutoScrollSpeed(0.0f, 0.0f) == 0.0f);
 }
 
 TEST(part_split_by_selection) {

@@ -345,6 +345,12 @@ struct Document {
     // Drag-reorder: Part `i` goes just above (or below) Part `target` and joins its folder (or none), one undo step.
     // Returns the Part's new index, -1 when nothing changed.
     int movePartTo(int i, int target, bool below);
+    // The same for several Parts at once (Shift+click range in the list): they keep their order, land together beside
+    // `target` (which must not be one of them) and join its folder; one undo step. Returns the first one's new index, -1 when
+    // nothing changed.
+    int movePartsTo(const std::vector<int>& which, int target, bool below);
+    // Several Parts into folder `id` (0 = out of any folder) as one undo step; false when nothing changed.
+    bool setPartsFolder(const std::vector<int>& which, uint32_t id);
     // Index of the Part called `name` (exact match, first one), or -1.
     int findPart(const std::string& name) const;
     // Index of the Part with this id, or -1.

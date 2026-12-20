@@ -3509,6 +3509,7 @@ private:
     struct PartFolderActions {
         std::string toggle, collapse, remove, gizmo, rename, renameTo, duplicate;
         int part = -1;      // a Part put into folder partTo ("" = out of its folder)
+        std::vector<int> parts; // with `part`: the whole selection it was dragged or menu'd with (Shift/Ctrl+click), `part` included
         std::string partTo;
         int reorderTo = -1; // with `part`: it lands beside this Part (above, or below when reorderBelow) instead
         bool reorderBelow = false;
@@ -3527,7 +3528,13 @@ private:
     std::string partDragHint_; // what dropping the dragged Part here would do (the target sets it, the drag's tooltip shows it)
     // Parts ticked with Ctrl+click (or "Duplicate together" in a row's menu) to be copied with the active one at once.
     std::vector<uint32_t> partMarked_;
+    // The selection the list acts on (drag, Move to Folder, Duplicate together): the active Part and the ticked ones. Shift+click
+    // ticks the range from the anchor (the last row clicked); the anchor and the ticks belong to the active Part they were made
+    // with (a pick in the view makes both start over).
+    uint32_t partAnchor_ = 0, partMarkedFor_ = 0;
     bool partIsMarked(uint32_t id) const { return std::find(partMarked_.begin(), partMarked_.end(), id) != partMarked_.end(); }
+    std::vector<int> payloadParts(const struct ImGuiPayload& p) const;
+    std::vector<int> partSelection(int row) const; // the selected Parts (list order) when `row` is one of them, else just `row`
     void duplicateParts(int row = -1); // Duplicate Part: the ticked Parts and the active one (or just `row`'s Part)
     void partReorderTarget(int row, PartFolderActions& fa);
     void drawPartFolderRow(int folder, float rowH, ImVec2 cellPad, PartFolderActions& fa);

@@ -212,10 +212,26 @@ You can also add files as Parts from elsewhere:
 > **Duplicate Part**) copies the active Part with its layers and attributes, numbers it (`Head` becomes `Head.01`,
 > then `Head.02`; a copy of a copy counts on from the same name) and puts it right under the original. Use it to keep a
 > safe copy before a destructive step such as a remesh.
-> To copy several Parts at once, <kbd>Ctrl</kbd>+click them in the list (or right-click a Part > **Duplicate together**,
-> for touch and pen) and press **Duplicate**: each copy lands right under its source.
+> To copy several Parts at once, select them as described under **Select several Parts** below and press **Duplicate**:
+> each copy lands right under its source.
 > **Linked Duplicate** instead makes a copy that shares the mesh and changes with it (rivets, legs, columns); see
 > [Linked Duplicates](linked-duplicates.md).
+
+## Select several Parts
+
+- <kbd>Shift</kbd>+click a row to select every Part from the last row you clicked to this one. <kbd>Ctrl</kbd>+click
+  adds or removes one Part. The active Part stays the one you sculpt; the others are highlighted with it.
+- Touch and pen have no keys: right-click a row and choose **Select up to here**, or **Duplicate together**
+  to add that one.
+- Drag any selected row to move the whole selection: the Parts keep their order and land together between the rows
+  you drop them on, or inside the folder you drop them on. The drag's tooltip says what the drop does. Moving them is
+  one undo step.
+- Right-click a selected row > **Folder** puts all of them into a folder (**New folder** makes one around them, **Out of
+  the folder** takes them out). One undo step.
+- Dragging a row to the top or bottom edge of a long list scrolls it by itself; the closer the pointer is to the edge
+  (or past it), the faster. It works with a pen or a finger too, after the half-second hold that starts a drag.
+- <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click a row to **Solo** that Part (it becomes the active Part and the others hide);
+  click it again to bring them back. In the 3D view, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click still isolates a face group.
 
 ## Show, hide and solo
 

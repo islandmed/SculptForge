@@ -17,6 +17,7 @@
 #include <IconsLucide.h>
 #include "core/CutterPresets.h"
 #include "core/FigurePose.h"
+#include "core/ListAutoScroll.h"
 #include "core/Units.h"
 #include "core/Multires.h"
 #include "app/PrimitiveIcons.h"
@@ -315,9 +316,16 @@ void App::drawPartsContents() {
         }
     }
 
+    // The ticked Parts (Ctrl/Shift+click) belong to the active Part they were made with: a pick elsewhere starts over.
+    if (!partMarked_.empty() && partMarkedFor_ != doc_.activePartInfo().id) partMarked_.clear();
+    partMarked_.erase(std::remove_if(partMarked_.begin(), partMarked_.end(), [&](uint32_t id) { return doc_.partIndex(id) < 0; }),
+                      partMarked_.end());
+    if (partAnchor_ && partMarkedFor_ != doc_.activePartInfo().id && partAnchor_ != doc_.activePartInfo().id) partAnchor_ = 0;
+
     // The list: name, levels, triangles, shading, eye. Row actions run after the loop (they change the list).
     bool rowClicked = false; // a row was clicked this frame: the list scrolls for nothing
-    int selectIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
+    int selectIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1, soloIndex = -1;
+    std::vector<int> shownOrder; // the Parts the list shows, top to bottom (what a Shift+click range runs over)
     struct EyeRow { int part; float y0, y1; };
     std::vector<EyeRow> eyeRows; // each shown Part row's eye, top to bottom (the drag works out the rows it passed)
     int linkIndex = -1, uniqueIndex = -1; // Linked Duplicate / Make Unique from the right-click menu
@@ -328,6 +336,7 @@ void App::drawPartsContents() {
     // Folders (#96): pending actions on one, by name; a Part put into a folder ("" = out of its folder).
     PartFolderActions fa;
     int newFolderPart = -1;
+    std::vector<int> newFolderMore; // the other Parts the new folder takes (the selection)
     // What the list shows, top to bottom: each folder's header where its first Part is, then (open) its Parts;
     // empty folders last.
     struct Row {
@@ -352,6 +361,8 @@ void App::drawPartsContents() {
         for (size_t f = 0; f < listed.size(); ++f)
             if (!listed[f]) rows.push_back({-1, int(f)});
     }
+    for (const Row& row : rows)
+        if (row.part >= 0) shownOrder.push_back(row.part);
     const ImVec2 cellPad(6.0f * scale, 4.0f * scale);
     // Each row starts with the Part's thumbnail (#43); the text is centred on its height.
     const float thumb = 30.0f * scale, lineH = ImGui::GetTextLineHeight();
@@ -426,24 +437,53 @@ void App::drawPartsContents() {
                                                       ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_NoAutoClosePopups;
                 const bool marked = partIsMarked(s.id);
                 const bool rowPressed = ImGui::Selectable(s.name.c_str(), isActive || marked, rowFlags, ImVec2(0.0f, innerH));
-                if (rowPressed && (keyMods() & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !isActive) { // Ctrl+click ticks a Part to be copied with the active one
+                const SDL_Keymod mods = keyMods();
+                const bool ctrlDown = (mods & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0, shiftDown = (mods & SDL_KMOD_SHIFT) != 0;
+                if (rowPressed && ctrlDown && shiftDown) { // Ctrl+Shift+click: Solo this Part (again: the others come back)
+                    soloIndex = i;
+                    rowClicked = true;
+                } else if (rowPressed && shiftDown) { // Shift+click: the range from the last row clicked, to this one
+                    const auto at = [&](uint32_t id) { return int(std::find_if(shownOrder.begin(), shownOrder.end(), [&](int k) { return doc_.parts[size_t(k)].id == id; }) - shownOrder.begin()); };
+                    const uint32_t from = partAnchor_ ? partAnchor_ : doc_.activePartInfo().id;
+                    int a = at(from);
+                    if (a >= int(shownOrder.size())) a = at(doc_.activePartInfo().id); // (its row is folded away: from the active Part)
+                    const int b = at(s.id);
+                    partMarked_.clear();
+                    if (a < int(shownOrder.size())) {
+                        partAnchor_ = doc_.parts[size_t(shownOrder[size_t(a)])].id;
+                        for (int k = std::min(a, b); k <= std::max(a, b); ++k)
+                            if (shownOrder[size_t(k)] != doc_.activePart) partMarked_.push_back(doc_.parts[size_t(shownOrder[size_t(k)])].id);
+                        partMarkedFor_ = doc_.activePartInfo().id;
+                    }
+                } else if (rowPressed && ctrlDown && !isActive) { // Ctrl+click ticks a Part to go with the active one (copy, drag, folder)
                     if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
                     else partMarked_.push_back(s.id);
+                    partAnchor_ = s.id;
+                    partMarkedFor_ = doc_.activePartInfo().id;
                 } else if (rowPressed && !isActive) {
                     selectIndex = i;
                     partMarked_.clear();
+                    partAnchor_ = s.id;
                     listedActivePart_ = s.id; // a click on a row never scrolls the list (the row is already under the pointer)
                     rowClicked = true;        // (nor to the old active Part, if its row is below this one and out of view this frame)
                 }
+                if (rowPressed && isActive && !ctrlDown && !shiftDown) partMarked_.clear(), partAnchor_ = s.id; // a plain click on the active row
                 ImGui::PopStyleVar();
                 if (!s.visible) ImGui::PopStyleColor();
                 // #96: drag a Part onto a folder, or between rows to put it there. A finger or the pen starts the drag
                 // after a half-second hold (a quicker touch is a tap or a scroll).
                 const bool holdOk = !ui::PointerIsFingerOrPen() || (!partPressMoved_ && ImGui::GetIO().MouseDownDuration[0] >= 0.5f);
                 if (holdOk && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoPreviewTooltip)) {
-                    ImGui::SetDragDropPayload("SF_PART", &s.id, sizeof s.id);
+                    // The payload: this row's id, then the others selected with it (Shift/Ctrl+click), when it is one of them.
+                    std::vector<uint32_t> carried{s.id};
+                    const std::vector<int> selected = partSelection(i);
+                    for (int k : selected)
+                        if (k != i) carried.push_back(doc_.parts[size_t(k)].id);
+                    ImGui::SetDragDropPayload("SF_PART", carried.data(), carried.size() * sizeof(uint32_t));
                     char text[256];
-                    std::snprintf(text, sizeof text, "%s", partDragHint_.empty() ? tr("Drag between rows to move it, onto a folder to put it inside") : partDragHint_.c_str());
+                    if (!partDragHint_.empty()) std::snprintf(text, sizeof text, "%s", partDragHint_.c_str());
+                    else if (carried.size() > 1) std::snprintf(text, sizeof text, tr("Drag %d Parts between rows to move them, onto a folder to put them inside"), int(carried.size()));
+                    else std::snprintf(text, sizeof text, "%s", tr("Drag between rows to move it, onto a folder to put it inside"));
                     partDragHint_.clear();
                     // Our own tooltip: left of the pointer, so it never covers the row's name (right of it where there is no room).
                     const ImVec2 mouse = ImGui::GetMousePos();
@@ -478,10 +518,13 @@ void App::drawPartsContents() {
                         std::snprintf(ai, sizeof ai, tr("AI: %s"), ui::AiProvenanceText(s.ai).c_str());
                         more += std::string("\n") + ai;
                     }
-                    ImGui::SetTooltip(tr("%s\n%zu vertices, %zu triangles%s%s%s\nClick to select, double-click to rename"),
-                                      s.name.c_str(), doc_.partMesh(i).vertexCount(), doc_.partMesh(i).triangleCount(),
-                                      subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
-                                      subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
+                    ImGui::BeginTooltip();
+                    ImGui::Text(tr("%s\n%zu vertices, %zu triangles%s%s%s\nClick to select, double-click to rename"),
+                                s.name.c_str(), doc_.partMesh(i).vertexCount(), doc_.partMesh(i).triangleCount(),
+                                subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
+                                subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
+                    ImGui::TextDisabled("%s", tr("Shift+click: a range. Ctrl+click: add or remove. Ctrl+Shift+click: Solo (again: show all). Drag the selection to move it."));
+                    ImGui::EndTooltip();
                 }
                 if (ImGui::BeginPopupContextItem("##row")) {
                     ImGui::TextDisabled("%s", s.name.c_str());
@@ -493,20 +536,39 @@ void App::drawPartsContents() {
                     if (ImGui::MenuItem(tr("Duplicate"), actions_.shortcutText("part.duplicate").c_str())) duplicateIndex = i;
                     if (!isActive && ImGui::MenuItem(tr("Duplicate together"), nullptr, marked)) { // (touch and pen: no Ctrl+click)
                         if (marked) partMarked_.erase(std::find(partMarked_.begin(), partMarked_.end(), s.id));
-                        else partMarked_.push_back(s.id);
+                        else partMarked_.push_back(s.id), partMarkedFor_ = doc_.activePartInfo().id;
+                        partAnchor_ = s.id;
+                    }
+                    if (!isActive && ImGui::MenuItem(tr("Select up to here"))) { // (touch and pen: no Shift+click)
+                        const auto at = [&](uint32_t id) { return int(std::find_if(shownOrder.begin(), shownOrder.end(), [&](int k) { return doc_.parts[size_t(k)].id == id; }) - shownOrder.begin()); };
+                        const int a = at(partAnchor_ ? partAnchor_ : doc_.activePartInfo().id), b = at(s.id);
+                        partMarked_.clear();
+                        if (a < int(shownOrder.size()))
+                            for (int k = std::min(a, b); k <= std::max(a, b); ++k)
+                                if (shownOrder[size_t(k)] != doc_.activePart) partMarked_.push_back(doc_.parts[size_t(shownOrder[size_t(k)])].id);
+                        partMarkedFor_ = doc_.activePartInfo().id;
                     }
                     if (ImGui::BeginMenu(tr("Folder"))) {
-                        if (ImGui::MenuItem(tr("New folder"))) newFolderPart = i;
+                        const std::vector<int> picked = partSelection(i); // (the selection when this row is part of it)
+                        if (ImGui::MenuItem(tr("New folder"))) {
+                            newFolderPart = i;
+                            newFolderMore = picked;
+                        }
                         if (!doc_.partFolders.empty()) ImGui::Separator();
                         for (const PartFolder& f : doc_.partFolders)
-                            if (ImGui::MenuItem((f.name + "##to folder").c_str(), nullptr, s.folder == f.id) && s.folder != f.id) {
+                            if (ImGui::MenuItem((f.name + "##to folder").c_str(), nullptr, s.folder == f.id && picked.size() < 2) &&
+                                (s.folder != f.id || picked.size() > 1)) {
                                 fa.part = i;
+                                fa.parts = picked;
                                 fa.partTo = f.name;
                             }
-                        if (s.folder) {
+                        bool inFolder = s.folder != 0;
+                        for (int k : picked) inFolder |= doc_.parts[size_t(k)].folder != 0;
+                        if (inFolder) {
                             ImGui::Separator();
                             if (ImGui::MenuItem(tr("Out of the folder"))) {
                                 fa.part = i;
+                                fa.parts = picked;
                                 fa.partTo.clear();
                             }
                         }
@@ -651,6 +713,23 @@ void App::drawPartsContents() {
                     ImGui::GetTextLineHeight() * 0.8f, shownNow, eyeCol);
             ImGui::PopID();
         }
+        // A Part dragged to the list's top or bottom edge scrolls it by itself, faster the closer the pointer is to the edge
+        // (and past it); mouse, pen and touch drags alike (all of them are this drag).
+        if (const ImGuiPayload* dp = ImGui::GetDragDropPayload(); dp && dp->IsDataType("SF_PART") && ImGui::GetScrollMaxY() > 0.0f) {
+            const ImGuiIO& io = ImGui::GetIO();
+            const ImVec2 w0 = ImGui::GetWindowPos();
+            const float w1x = w0.x + ImGui::GetWindowWidth(), w1y = w0.y + ImGui::GetWindowHeight();
+            const float edge = std::min(rowH * 1.1f, 0.4f * (w1y - w0.y));
+            if (io.MousePos.x >= w0.x - 2.0f * edge && io.MousePos.x <= w1x + 2.0f * edge) { // (over the list's column, a little past it)
+                const float up = listAutoScrollSpeed(io.MousePos.y - w0.y, edge), down = listAutoScrollSpeed(w1y - io.MousePos.y, edge);
+                const float speed = (down > 0.0f ? down : 0.0f) - (up > 0.0f ? up : 0.0f);
+                if (speed != 0.0f) {
+                    ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + speed * scale * std::min(io.DeltaTime, 0.05f), 0.0f, ImGui::GetScrollMaxY()));
+                    const double now = double(SDL_GetTicksNS()) * 1e-9; // (a still pointer sends no events: keep drawing while it scrolls)
+                    redrawAt_ = redrawAt_ > 0.0 ? std::min(redrawAt_, now + 0.016) : now + 0.016;
+                }
+            }
+        }
         ImGui::EndTable();
     }
     ImGui::PopStyleColor(3);
@@ -661,6 +740,14 @@ void App::drawPartsContents() {
     if (selectIndex >= 0) {
         runCommand("part_select", {{"index", double(selectIndex)}});
         partSelected("Parts list");
+    }
+    if (soloIndex >= 0) { // Ctrl+Shift+click on a row: it becomes the active Part, shown alone (the eye's Alt+click, from the row)
+        if (soloIndex != doc_.activePart) {
+            runCommand("part_select", {{"index", double(soloIndex)}});
+            partSelected("Solo");
+        }
+        runCommand("part_solo", {{"index", double(doc_.activePart)}});
+        partMarked_.clear();
     }
     if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click (show only), drag (set a run), rest (finger / pen menu)
         const ImGuiIO& io = ImGui::GetIO();
@@ -726,13 +813,27 @@ void App::drawPartsContents() {
     if (duplicateIndex >= 0) duplicateParts(duplicateIndex);
     if (booleanIndex >= 0)
         runCommand("part_boolean", {{"index", double(booleanIndex)}, {"mode", std::string(partBooleanName(booleanMode))}});
+    const auto indexList = [](const std::vector<int>& which) {
+        std::string list;
+        for (int k : which) list += (list.empty() ? "" : ",") + std::to_string(k);
+        return list;
+    };
     if (newFolderPart >= 0) {
         runCommand("part_folder_new", {{"index", double(newFolderPart)}});
+        const std::string made = doc_.partFolders.empty() ? std::string() : doc_.partFolders.back().name;
+        if (lastCommandOk_ && newFolderMore.size() > 1 && !made.empty()) // the whole selection goes in
+            runCommand("part_set_folder", {{"indices", indexList(newFolderMore)}, {"folder", made}});
         startFolderRename();
     }
-    if (fa.part >= 0 && fa.reorderTo >= 0)
-        runCommand("part_reorder", {{"index", double(fa.part)}, {"target", double(fa.reorderTo)}, {"below", fa.reorderBelow}});
-    else if (fa.part >= 0 && fa.partTo != partFolderName(doc_.parts[size_t(fa.part)].folder))
+    if (fa.part >= 0 && fa.parts.size() < 2) fa.parts = {fa.part};
+    if (fa.part >= 0 && fa.reorderTo >= 0) {
+        if (fa.parts.size() > 1)
+            runCommand("part_reorder", {{"indices", indexList(fa.parts)}, {"target", double(fa.reorderTo)}, {"below", fa.reorderBelow}});
+        else
+            runCommand("part_reorder", {{"index", double(fa.part)}, {"target", double(fa.reorderTo)}, {"below", fa.reorderBelow}});
+    } else if (fa.part >= 0 && fa.parts.size() > 1) {
+        runCommand("part_set_folder", {{"indices", indexList(fa.parts)}, {"folder", fa.partTo}});
+    } else if (fa.part >= 0 && fa.partTo != partFolderName(doc_.parts[size_t(fa.part)].folder))
         runCommand("part_set_folder", {{"index", double(fa.part)}, {"folder", fa.partTo}});
     if (!fa.toggle.empty()) runCommand("part_folder_visibility", {{"folder", fa.toggle}});
     if (!fa.duplicate.empty()) runCommand("part_duplicate", {{"folder", fa.duplicate}});
@@ -1838,16 +1939,17 @@ void App::startFolderRename() {
 void App::partDropTarget(const std::string& folder, PartFolderActions& fa) {
     if (!ImGui::BeginDragDropTarget()) return;
     if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART", ImGuiDragDropFlags_AcceptBeforeDelivery);
-        p && p->DataSize == sizeof(uint32_t)) {
-        uint32_t id = 0;
-        std::memcpy(&id, p->Data, sizeof id);
-        const int from = doc_.partIndex(id);
-        if (from >= 0) {
+        p && p->DataSize >= int(sizeof(uint32_t))) {
+        const std::vector<int> carried = payloadParts(*p);
+        if (!carried.empty()) {
+            const int from = carried.front();
             char text[256];
-            std::snprintf(text, sizeof text, tr("Move %s into %s"), doc_.parts[size_t(from)].name.c_str(), folder.c_str());
+            if (carried.size() > 1) std::snprintf(text, sizeof text, tr("Move %d Parts into %s"), int(carried.size()), folder.c_str());
+            else std::snprintf(text, sizeof text, tr("Move %s into %s"), doc_.parts[size_t(from)].name.c_str(), folder.c_str());
             partDragHint_ = text;
             if (p->IsDelivery()) {
                 fa.part = from;
+                fa.parts = carried;
                 fa.partTo = folder;
             }
         }
@@ -1857,6 +1959,27 @@ void App::partDropTarget(const std::string& folder, PartFolderActions& fa) {
 
 // A Part's row as a drop target: the upper half puts the dragged Part above this row, the lower half below it (it joins
 // this row's folder, or none); a line shows where. A folder's own header takes the drop into the folder (partDropTarget).
+// The Part indices a drag carries (its first is the row grabbed), the ones that still exist.
+std::vector<int> App::payloadParts(const ImGuiPayload& p) const {
+    std::vector<int> out;
+    for (int k = 0; k < p.DataSize / int(sizeof(uint32_t)); ++k) {
+        uint32_t id = 0;
+        std::memcpy(&id, static_cast<const char*>(p.Data) + size_t(k) * sizeof id, sizeof id);
+        const int i = doc_.partIndex(id);
+        if (i >= 0) out.push_back(i);
+    }
+    return out;
+}
+
+std::vector<int> App::partSelection(int row) const {
+    if (row < 0 || row >= doc_.partCount()) return {};
+    if (row != doc_.activePart && !partIsMarked(doc_.parts[size_t(row)].id)) return {row};
+    std::vector<int> out;
+    for (int i = 0; i < doc_.partCount(); ++i)
+        if (i == doc_.activePart || partIsMarked(doc_.parts[size_t(i)].id)) out.push_back(i);
+    return out;
+}
+
 void App::duplicateParts(int row) {
     std::string indices;
     auto add = [&](int i) { indices += (indices.empty() ? "" : ",") + std::to_string(i); };
@@ -1871,11 +1994,10 @@ void App::duplicateParts(int row) {
 void App::partReorderTarget(int row, PartFolderActions& fa) {
     if (!ImGui::BeginDragDropTarget()) return;
     const ImGuiPayload* p = ImGui::AcceptDragDropPayload("SF_PART", ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect);
-    if (p && p->DataSize == sizeof(uint32_t)) {
-        uint32_t id = 0;
-        std::memcpy(&id, p->Data, sizeof id);
-        const int from = doc_.partIndex(id);
-        if (from >= 0 && from != row) {
+    const std::vector<int> carried = p && p->DataSize >= int(sizeof(uint32_t)) ? payloadParts(*p) : std::vector<int>();
+    if (!carried.empty() && std::find(carried.begin(), carried.end(), row) == carried.end()) { // (not onto one of themselves)
+        const int from = carried.front();
+        {
             const ImVec2 r0 = ImGui::GetItemRectMin(), r1 = ImGui::GetItemRectMax();
             const bool below = ImGui::GetMousePos().y > (r0.y + r1.y) * 0.5f;
             const float y = below ? r1.y : r0.y;
@@ -1883,10 +2005,12 @@ void App::partReorderTarget(int row, PartFolderActions& fa) {
             const float x0 = ImGui::TableGetCellBgRect(table, 0).Min.x, x1 = ImGui::TableGetCellBgRect(table, table->ColumnsCount - 1).Max.x;
             ImGui::GetWindowDrawList()->AddLine(ImVec2(x0, y), ImVec2(x1, y), theme::u32(theme::accent), 2.0f * uiScale_);
             char text[256];
-            std::snprintf(text, sizeof text, tr(below ? "Move %s below %s" : "Move %s above %s"), doc_.parts[size_t(from)].name.c_str(), doc_.parts[size_t(row)].name.c_str());
+            if (carried.size() > 1) std::snprintf(text, sizeof text, tr(below ? "Move %d Parts below %s" : "Move %d Parts above %s"), int(carried.size()), doc_.parts[size_t(row)].name.c_str());
+            else std::snprintf(text, sizeof text, tr(below ? "Move %s below %s" : "Move %s above %s"), doc_.parts[size_t(from)].name.c_str(), doc_.parts[size_t(row)].name.c_str());
             partDragHint_ = text;
             if (p->IsDelivery()) {
                 fa.part = from;
+                fa.parts = carried;
                 fa.reorderTo = row;
                 fa.reorderBelow = below;
             }
