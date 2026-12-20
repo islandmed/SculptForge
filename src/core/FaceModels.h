@@ -59,8 +59,11 @@ bool manifestSignatureValid(const std::string& manifest, const std::string& sign
 // 1..kMaxModelBytes bytes, 64 lowercase hex digits. Unknown fields are ignored.
 bool parseManifest(const std::string& text, Manifest& out, std::string& error);
 
-// The highest serial accepted in `dir` (0 when none or unreadable); writing replaces it atomically.
-uint64_t readSerial(const std::string& dir);
+// The highest serial accepted in `dir`: true with 0 when there is none yet; false when it exists but can't be read
+// (then nothing is downloaded: an unreadable serial must not let an older list back in). Writing replaces it atomically
+// and reads it back.
+bool readSerial(const std::string& dir, uint64_t& serial);
+uint64_t readSerial(const std::string& dir); // 0 when none or unreadable (tests, status)
 bool writeSerial(const std::string& dir, uint64_t serial);
 
 // <dir>/<file> when that file exists with the manifest's size (the hash is checked again where it's loaded).
@@ -69,9 +72,12 @@ std::string installedPath(const std::string& dir, const Model& m);
 bool bytesMatch(const void* data, size_t size, const Model& m);
 
 // Fetches the manifest and its signature, checks them, then downloads model `id` into `dir`. On success
-// `out.staged` is the verified file's path. `freeBytes` (tests) replaces the disk's free space when set.
+// `out.staged` is the verified file's path. A copy already in `dir` is hashed and kept when it matches, else replaced.
+// A model whose min_app is newer than `appVersion` is refused ("" skips that check). `freeBytes` (tests) replaces the
+// disk's free space when set. The loader must hash the bytes it parses (bytesMatch) from a private copy or a mapping
+// no one else can write: this check alone can't stop a file changing after it.
 void downloadModel(const std::string& id, const std::string& dir, const uint8_t key[32], const update::Fetch& fetch,
-                   update::Download& out, int64_t freeBytes = -1);
+                   update::Download& out, const std::string& appVersion = "", int64_t freeBytes = -1);
 
 // "Forget the face models" (the setting's button): removes every model and .part from `dir`. The serial stays, so
 // forgetting never lets an older model list back in.

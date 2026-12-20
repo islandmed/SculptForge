@@ -5,6 +5,7 @@
 #include "core/Ed25519.h"
 #include "core/Json.h"
 #include "core/Sha256.h"
+#include "core/UpdateCheck.h"
 
 #include <algorithm>
 #include <cctype>
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <iterator>
 #include <set>
+#include <vector>
 
 namespace sf::facemodels {
 
@@ -38,10 +40,19 @@ bool safeId(const std::string& s) {
            std::all_of(s.begin(), s.end(), [](char c) { return lowerAlnum(c) || c == '-'; });
 }
 
-// ^[a-z0-9][a-z0-9.-]*\.tflite$, at most 64 characters, no "..".
+// Windows opens a device, not a file, for these stems (also with any extension after them: "nul.x.tflite").
+bool windowsDevice(const std::string& s) {
+    const std::string stem = s.substr(0, s.find('.'));
+    for (const char* d : {"con", "prn", "aux", "nul", "conin$", "conout$"})
+        if (stem == d) return true;
+    return stem.size() == 4 && (stem.compare(0, 3, "com") == 0 || stem.compare(0, 3, "lpt") == 0) &&
+           stem[3] >= '0' && stem[3] <= '9';
+}
+
+// ^[a-z0-9][a-z0-9.-]*\.tflite$, at most 64 characters, no "..", no Windows device name.
 bool safeFile(const std::string& s) {
     const std::string ext = ".tflite";
-    return s.size() > ext.size() && s.size() <= 64 && lowerAlnum(s[0]) && s.find("..") == std::string::npos &&
+    return s.size() > ext.size() && !windowsDevice(s) && s.size() <= 64 && lowerAlnum(s[0]) && s.find("..") == std::string::npos &&
            s.compare(s.size() - ext.size(), ext.size(), ext) == 0 &&
            std::all_of(s.begin(), s.end(), [](char c) { return lowerAlnum(c) || c == '.' || c == '-'; });
 }
@@ -67,14 +78,17 @@ bool fetchSmall(const Fetch& fetch, const std::string& url, size_t cap, Download
     const FetchResult r = fetch(
         url,
         [&](const char* data, size_t n) {
-            if (out.size() + n > cap) return !(tooBig = true);
+            if (n > cap - out.size()) return !(tooBig = true);
             out.append(data, n);
             return !d.cancel.load();
         },
-        [&](uint64_t, uint64_t total) { return total <= cap && !d.cancel.load(); });
+        [&](uint64_t, uint64_t total) {
+            if (total > cap) return !(tooBig = true);
+            return !d.cancel.load();
+        });
     const std::string name = url.substr(url.rfind('/') + 1);
     if (d.cancel) d.error = "cancelled";
-    else if (tooBig || (!r.error.empty() && out.size() >= cap)) d.error = name + " is too large";
+    else if (tooBig) d.error = name + " is too large";
     else if (!r.error.empty()) d.error = r.error;
     else if (r.status != 200) d.error = "the server answered " + std::to_string(r.status) + " for " + name;
     return d.error.empty();
@@ -108,8 +122,22 @@ bool manifestSignatureValid(const std::string& manifest, const std::string& sign
     return ed25519Verify(reinterpret_cast<const uint8_t*>(signature.data()), message.data(), message.size(), key);
 }
 
+namespace {
+bool parseInto(const std::string& text, Manifest& out, std::string& error);
+}
+
 bool parseManifest(const std::string& text, Manifest& out, std::string& error) {
-    out = Manifest();
+    Manifest m;
+    if (!parseInto(text, m, error)) {
+        out = Manifest();
+        return false;
+    }
+    out = std::move(m);
+    return true;
+}
+
+namespace {
+bool parseInto(const std::string& text, Manifest& out, std::string& error) {
     if (text.size() > kMaxManifestBytes) return (error = "the model list is too large"), false;
     Json j;
     if (!Json::parseStrict(text, j, error)) return (error = "the model list isn't valid JSON: " + error), false;
@@ -117,7 +145,7 @@ bool parseManifest(const std::string& text, Manifest& out, std::string& error) {
     double v = 0;
     if (!wholeNumber(j["schema"], 1, 1, v)) return (error = "the model list's schema isn't 1"), false;
     out.schema = 1;
-    if (!wholeNumber(j["serial"], 1, 9007199254740992.0, v)) return (error = "the model list has no valid serial"), false;
+    if (!wholeNumber(j["serial"], 1, 9007199254740991.0, v)) return (error = "the model list has no valid serial"), false;
     out.serial = uint64_t(v);
     const Json& models = j["models"];
     if (!models.isArray() || models.size() < 1 || models.size() > 8) return (error = "the model list needs 1-8 models"), false;
@@ -157,37 +185,62 @@ bool parseManifest(const std::string& text, Manifest& out, std::string& error) {
     }
     return true;
 }
+} // namespace
+
+bool readSerial(const std::string& dir, uint64_t& serial) {
+    serial = 0;
+    const fs::path p = fsPath(dir) / kSerialFile;
+    std::error_code ec;
+    if (!fs::exists(p, ec)) return !ec; // none yet (an error asking is not "none")
+    std::ifstream f(p, std::ios::binary);
+    std::string s;
+    if (!f || !std::getline(f, s)) return false;
+    if (!s.empty() && s.back() == '\r') s.pop_back();
+    if (s.empty() || s.size() > 16) return false;
+    for (char c : s) {
+        if (c < '0' || c > '9') return false;
+        serial = serial * 10 + uint64_t(c - '0');
+    }
+    return true;
+}
 
 uint64_t readSerial(const std::string& dir) {
-    std::ifstream f(fsPath(dir) / kSerialFile, std::ios::binary);
-    std::string s;
-    if (!f || !std::getline(f, s) || s.empty() || s.size() > 16) return 0;
     uint64_t v = 0;
-    for (char c : s) {
-        if (c < '0' || c > '9') return 0;
-        v = v * 10 + uint64_t(c - '0');
-    }
-    return v;
+    return readSerial(dir, v) ? v : 0;
 }
 
 bool writeSerial(const std::string& dir, uint64_t serial) {
     std::error_code ec;
     fs::create_directories(fsPath(dir), ec);
     const fs::path tmp = fsPath(dir) / (std::string(kSerialFile) + ".tmp"), dst = fsPath(dir) / kSerialFile;
+    bool written = false;
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!(f << serial << '\n')) return false;
+        f << serial << '\n';
+        f.flush();
+        f.close();
+        written = !f.fail();
     }
-    fs::rename(tmp, dst, ec);
-    if (ec) fs::remove(tmp, ec);
-    return !ec;
+    uint64_t back = 0;
+    std::ifstream check(tmp, std::ios::binary);
+    std::string line;
+    written = written && check && std::getline(check, line) && line == std::to_string(serial);
+    check.close();
+    if (written) fs::rename(tmp, dst, ec);
+    if (!written || ec) {
+        fs::remove(tmp, ec);
+        return false;
+    }
+    return readSerial(dir, back) && back == serial;
 }
 
 std::string installedPath(const std::string& dir, const Model& m) {
     if (!safeFile(m.file)) return {};
     const fs::path p = fsPath(dir) / m.file;
     std::error_code ec;
-    if (!fs::is_regular_file(p, ec) || fs::file_size(p, ec) != m.bytes || ec) return {};
+    const fs::file_status st = fs::symlink_status(p, ec);
+    if (ec || !fs::is_regular_file(st)) return {};
+    if (fs::file_size(p, ec) != m.bytes || ec) return {};
     return pathString(p);
 }
 
@@ -195,15 +248,37 @@ bool bytesMatch(const void* data, size_t size, const Model& m) {
     return data && size == m.bytes && sha256Hex(data, size) == m.sha256;
 }
 
+namespace {
+bool fileMatches(const std::string& path, const Model& m) {
+    std::ifstream f(fsPath(path), std::ios::binary);
+    if (!f) return false;
+    Sha256 h;
+    std::vector<char> buf(1 << 20);
+    uint64_t total = 0;
+    while (f) {
+        f.read(buf.data(), std::streamsize(buf.size()));
+        const std::streamsize n = f.gcount();
+        if (n <= 0) break;
+        h.update(buf.data(), size_t(n));
+        total += uint64_t(n);
+    }
+    return !f.bad() && total == m.bytes && h.hex() == m.sha256;
+}
+} // namespace
+
 void downloadModel(const std::string& id, const std::string& dir, const uint8_t key[32], const Fetch& fetch,
-                   Download& d, int64_t freeBytes) {
+                   Download& d, const std::string& appVersion, int64_t freeBytes) {
     struct Done {
         Download& d;
         ~Done() { d.done = true; }
     } done{d};
+    d.done = false;
     d.ok = false;
     d.error.clear();
     d.staged.clear();
+    d.sha256.clear();
+    d.received = 0;
+    d.total = 0;
 
     std::string manifest, sig;
     if (!fetchSmall(fetch, fileUrl(kManifestFile), kMaxManifestBytes, d, manifest) ||
@@ -219,7 +294,11 @@ void downloadModel(const std::string& id, const std::string& dir, const uint8_t 
         d.error = why;
         return;
     }
-    const uint64_t seen = readSerial(dir);
+    uint64_t seen = 0;
+    if (!readSerial(dir, seen)) {
+        d.error = "can't read " + std::string(kSerialFile) + " in " + dir + ": nothing was downloaded";
+        return;
+    }
     if (list.serial < seen) {
         d.error = "the model list is older than one this computer already has: nothing was downloaded";
         return;
@@ -233,22 +312,41 @@ void downloadModel(const std::string& id, const std::string& dir, const uint8_t 
         d.error = "the model list has no " + id;
         return;
     }
+    if (!m->minApp.empty() && !appVersion.empty() && compareVersions(appVersion, m->minApp) < 0) {
+        d.error = "this face model needs SculptForge " + m->minApp + " or newer";
+        return;
+    }
     d.sha256 = m->sha256;
     if (const std::string have = installedPath(dir, *m); !have.empty()) {
-        // Already here with the right size: the loader hashes it again before parsing.
-        d.staged = have;
-        d.ok = true;
-        return;
+        // Already here: hashed again (the loader hashes the bytes it parses once more); a damaged copy is replaced.
+        if (fileMatches(have, *m)) {
+            d.staged = have;
+            d.ok = true;
+            return;
+        }
+        std::error_code rm;
+        fs::remove(fsPath(have), rm);
     }
 
     const fs::path folder = fsPath(dir), part = folder / (m->file + ".part"), dst = folder / m->file;
     std::error_code ec;
     fs::create_directories(folder, ec);
     fs::remove(part, ec); // always from byte 0
-    const int64_t avail = freeBytes >= 0 ? freeBytes : int64_t(fs::space(folder, ec).available);
-    if (!ec && uint64_t(std::max<int64_t>(avail, 0)) < m->bytes + kDiskMargin) {
-        d.error = "not enough free disk space for the face model (" + std::to_string((m->bytes + kDiskMargin) >> 20) +
-                  " MB needed)";
+    if (fs::exists(part, ec)) {
+        d.error = "can't replace " + pathString(part);
+        return;
+    }
+    uint64_t avail = UINT64_MAX; // unknown: the write itself fails when the disk fills
+    if (freeBytes >= 0) {
+        avail = uint64_t(freeBytes);
+    } else {
+        std::error_code sec;
+        const fs::space_info sp = fs::space(folder, sec);
+        if (!sec && sp.available != static_cast<std::uintmax_t>(-1)) avail = uint64_t(sp.available);
+    }
+    if (avail < m->bytes + kDiskMargin) {
+        d.error = "not enough free disk space for the face model (" +
+                  std::to_string((m->bytes + kDiskMargin + (1 << 20) - 1) >> 20) + " MB needed)";
         return;
     }
     std::ofstream out(part, std::ios::binary | std::ios::trunc);
@@ -263,7 +361,7 @@ void downloadModel(const std::string& id, const std::string& dir, const uint8_t 
     const FetchResult r = fetch(
         fileUrl(m->file),
         [&](const char* data, size_t n) {
-            if (received + n > m->bytes) return !(tooBig = true);
+            if (n > m->bytes - received) return !(tooBig = true);
             out.write(data, std::streamsize(n));
             if (!out) return !(writeFailed = true);
             hash.update(data, n);
@@ -272,7 +370,7 @@ void downloadModel(const std::string& id, const std::string& dir, const uint8_t 
             return !d.cancel.load();
         },
         [&](uint64_t, uint64_t total) {
-            if (total && total != m->bytes) return !(tooBig = true);
+            if (total > m->bytes) return !(tooBig = true);
             return !d.cancel.load();
         });
     out.close();
@@ -296,16 +394,20 @@ void downloadModel(const std::string& id, const std::string& dir, const uint8_t 
 }
 
 bool forgetModels(const std::string& dir, std::string& error) {
+    error.clear();
     std::error_code ec;
     const fs::path folder = fsPath(dir);
-    if (!fs::exists(folder, ec)) return true;
+    if (!fs::exists(folder, ec)) {
+        if (ec) error = "couldn't read " + dir;
+        return !ec;
+    }
     bool ok = true;
-    for (const auto& e : fs::directory_iterator(folder, ec)) {
-        const std::string name = pathString(e.path().filename());
-        const bool model = name.size() > 7 && (name.ends_with(".tflite") || name.ends_with(".tflite.part"));
-        if (!model) continue; // the serial stays, so forgetting never re-opens an older model list
+    fs::directory_iterator it(folder, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        const std::string name = pathString(it->path().filename());
+        if (!name.ends_with(".tflite") && !name.ends_with(".tflite.part")) continue; // the serial stays
         std::error_code rm;
-        if (!fs::remove(e.path(), rm) || rm) {
+        if (!fs::remove(it->path(), rm) || rm) {
             ok = false;
             error = "couldn't remove " + name;
         }

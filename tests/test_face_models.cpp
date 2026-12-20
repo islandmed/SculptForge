@@ -16,6 +16,8 @@
 
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -113,6 +115,8 @@ TEST(face_models_urls) {
           "https://github.com/islandmed/SculptForge/releases/download/face-models-1/glr-v4-small-1.tflite");
     CHECK(allowedUrl(fileUrl(kManifestFile)) && allowedUrl(fileUrl(kSignatureFile)));
     CHECK(allowedUrl("https://release-assets.githubusercontent.com/github-production-release-asset/1/abc"));
+    CHECK(fileUrl("nul.tflite").empty() && fileUrl("com1.tflite").empty() && fileUrl("aux.x.tflite").empty());
+    CHECK(!fileUrl("console.tflite").empty() && !fileUrl("com10.tflite").empty());
     CHECK(fileUrl("../x.tflite").empty() && fileUrl("model.bin").empty() && fileUrl("A.tflite").empty());
     CHECK(!allowedUrl("https://github.com/islandmed/SculptForge/releases/download/v0.16.17/face-models.json"));
     CHECK(!allowedUrl("https://github.com/islandmed/SculptForge/releases/download/face-models-1/x/../y.tflite"));
@@ -161,12 +165,16 @@ TEST(face_models_parse) {
     CHECK(bad("\"bytes\":3000", "\"bytes\":1e12"));
     CHECK(bad(kBodySha, "FB5A5E7439FBB98B3DC324A722E08E9E89C21F0FD07307980E831CF7F97CC82B"));
     CHECK(bad("[448,448,3]", "[448,448]"));
+    CHECK(bad("\"serial\":2", "\"serial\":9007199254740993"));
+    CHECK(bad("glr-v4-small-1.tflite", "nul.tflite"));
+    CHECK(bad("\"input\":[448,448,3]", "\"input\":[448,448,3],\"min_app\":\"x/y\""));
+    CHECK(bad("[{", "[],\"x\":[{")); // no models
     CHECK(bad("\"schema\":1,", "\"schema\":1,\"schema\":1,")); // a key given twice
     CHECK(bad("]}", "]} x"));
     std::string twice = manifest(2);
     const size_t a = twice.find('{', 1), b = twice.rfind(']');
     twice.insert(b, "," + twice.substr(a, b - a)); // the same model listed twice
-    CHECK(!parseManifest(twice, m, e));
+    CHECK(!parseManifest(twice, m, e) && m.models.empty() && m.serial == 0); // nothing half-filled
     CHECK(!parseManifest(std::string(kMaxManifestBytes + 1, ' '), m, e));
     const std::string extra = manifest(2).replace(1, 0, "\"note\":\"ignored\",");
     CHECK(parseManifest(extra, m, e)); // unknown fields are ignored
@@ -181,7 +189,7 @@ TEST(face_models_download) {
     // A good release: the verified model lands under its own name, the serial is kept, no .part is left.
     f.serve(2, kSig2, body());
     update::Download ok;
-    downloadModel("glr-v4-small", d.s(), k, f.fetch(), ok, int64_t(1) << 40);
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), ok, "", int64_t(1) << 40);
     CHECK(ok.done && ok.ok && ok.error.empty() && ok.sha256 == kBodySha);
     CHECK(fs::path(ok.staged) == d.p / "glr-v4-small-1.tflite" && !fs::exists(d.p / "glr-v4-small-1.tflite.part"));
     CHECK(readSerial(d.s()) == 2 && d.files() == 1);
@@ -199,7 +207,7 @@ TEST(face_models_download) {
     // Already installed: no model fetch, only the manifest and its signature.
     f.asked.clear();
     update::Download again;
-    downloadModel("glr-v4-small", d.s(), k, f.fetch(), again, int64_t(1) << 40);
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), again, "", int64_t(1) << 40);
     CHECK(again.ok && f.asked.size() == 2);
 
     // An older (validly signed) manifest is refused, and forgetting the models doesn't reset that.
@@ -207,14 +215,14 @@ TEST(face_models_download) {
     CHECK(forgetModels(d.s(), why) && d.files() == 0 && readSerial(d.s()) == 2);
     f.serve(1, kSig1, body());
     update::Download old;
-    downloadModel("glr-v4-small", d.s(), k, f.fetch(), old, int64_t(1) << 40);
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), old, "", int64_t(1) << 40);
     CHECK(old.done && !old.ok && old.error.find("older") != std::string::npos && d.files() == 0);
 
     // A manifest signed the way SHA256SUMS.txt is (no prefix) is refused before any model is fetched.
     f.serve(2, kSig2Plain, body());
     f.asked.clear();
     update::Download plain;
-    downloadModel("glr-v4-small", d.s(), k, f.fetch(), plain, int64_t(1) << 40);
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), plain, "", int64_t(1) << 40);
     CHECK(!plain.ok && plain.error.find("signature") != std::string::npos && f.asked.size() == 2 && d.files() == 0);
 
     // Wrong bodies: one flipped byte, short, long, a wrong Content-Length. Nothing is left behind.
@@ -227,7 +235,7 @@ TEST(face_models_download) {
         if (c == 3) f.claimTotal = 4000;
         f.serve(2, kSig2, served);
         update::Download bad;
-        downloadModel("glr-v4-small", d.s(), k, f.fetch(), bad, int64_t(1) << 40);
+        downloadModel("glr-v4-small", d.s(), k, f.fetch(), bad, "", int64_t(1) << 40);
         CHECK(bad.done && !bad.ok && !bad.error.empty() && d.files() == 0);
     }
     f.claimTotal = 0;
@@ -235,21 +243,21 @@ TEST(face_models_download) {
     // Not enough disk: stops before writing anything.
     f.serve(2, kSig2, body());
     update::Download full;
-    downloadModel("glr-v4-small", d.s(), k, f.fetch(), full, 1000);
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), full, "", 1000);
     CHECK(!full.ok && full.error.find("disk") != std::string::npos && d.files() == 0);
 
     // An unknown model id, a missing signature file, cancelling.
     update::Download none;
-    downloadModel("glr-v4-large", d.s(), k, f.fetch(), none, int64_t(1) << 40);
+    downloadModel("glr-v4-large", d.s(), k, f.fetch(), none, "", int64_t(1) << 40);
     CHECK(!none.ok && none.error.find("glr-v4-large") != std::string::npos);
     f.files.erase(kSignatureFile);
     update::Download nosig;
-    downloadModel("glr-v4-small", d.s(), k, f.fetch(), nosig, int64_t(1) << 40);
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), nosig, "", int64_t(1) << 40);
     CHECK(!nosig.ok && nosig.error.find("404") != std::string::npos && d.files() == 0);
     f.serve(2, kSig2, body());
     update::Download cancelled;
     cancelled.cancel = true;
-    downloadModel("glr-v4-small", d.s(), k, f.fetch(), cancelled, int64_t(1) << 40);
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), cancelled, "", int64_t(1) << 40);
     CHECK(!cancelled.ok && cancelled.error == "cancelled" && d.files() == 0);
 }
 
@@ -262,4 +270,74 @@ TEST(face_models_serial_file) {
         f << "7x\n";
     }
     CHECK(readSerial(d.s()) == 0); // damaged: read as none (the signature still guards every manifest)
+}
+
+TEST(face_models_download_more) {
+    Dir d("sf_face_models_more");
+    uint8_t k[32];
+    key(k);
+    FakeRelease f;
+    f.serve(2, kSig2, body());
+
+    // A same-size damaged copy already there is hashed, removed and downloaded again.
+    std::error_code ec;
+    fs::create_directories(d.p, ec);
+    std::string damaged = body();
+    damaged[10] ^= 1;
+    { std::ofstream(d.p / "glr-v4-small-1.tflite", std::ios::binary) << damaged; }
+    { std::ofstream(d.p / "glr-v4-small-1.tflite.part", std::ios::binary) << "left over"; }
+    { std::ofstream(d.p / "notes.txt") << "mine"; }
+    update::Download fixed;
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), fixed, "", int64_t(1) << 40);
+    CHECK(fixed.ok && !fs::exists(d.p / "glr-v4-small-1.tflite.part"));
+    std::ifstream in(d.p / "glr-v4-small-1.tflite", std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == body());
+    in.close();
+
+    // Forget removes models and .part files only.
+    { std::ofstream(d.p / "glr-v4-small-1.tflite.part", std::ios::binary) << "x"; }
+    std::string why;
+    CHECK(forgetModels(d.s(), why) && why.empty());
+    CHECK(!fs::exists(d.p / "glr-v4-small-1.tflite") && !fs::exists(d.p / "glr-v4-small-1.tflite.part"));
+    CHECK(fs::exists(d.p / "notes.txt") && readSerial(d.s()) == 2);
+
+    // Cancelled halfway through the model: nothing kept, one attempt only.
+    f.asked.clear();
+    update::Download mid;
+    const update::Fetch inner = f.fetch();
+    const update::Fetch cancelling = [&](const std::string& url, const std::function<bool(const char*, size_t)>& onData,
+                                         const std::function<bool(uint64_t, uint64_t)>& onProgress) {
+        return inner(url, [&](const char* p, size_t n) {
+            if (url.ends_with(".tflite")) mid.cancel = true;
+            return onData(p, n);
+        }, onProgress);
+    };
+    downloadModel("glr-v4-small", d.s(), k, cancelling, mid, "", int64_t(1) << 40);
+    CHECK(!mid.ok && mid.error == "cancelled" && !fs::exists(d.p / "glr-v4-small-1.tflite.part") && f.asked.size() == 3);
+
+    // A server error for the model: one attempt, nothing kept.
+    f.files.erase("glr-v4-small-1.tflite");
+    f.asked.clear();
+    update::Download gone;
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), gone, "", int64_t(1) << 40);
+    CHECK(!gone.ok && gone.error.find("404") != std::string::npos && f.asked.size() == 3);
+    CHECK(!fs::exists(d.p / "glr-v4-small-1.tflite.part"));
+
+    // An unreadable serial (damaged) stops before any model is fetched.
+    f.serve(2, kSig2, body());
+    { std::ofstream(d.p / kSerialFile, std::ios::trunc) << "garbage\n"; }
+    update::Download unread;
+    downloadModel("glr-v4-small", d.s(), k, f.fetch(), unread, "", int64_t(1) << 40);
+    CHECK(!unread.ok && unread.error.find(kSerialFile) != std::string::npos);
+    { std::ofstream(d.p / kSerialFile, std::ios::trunc) << "2\r\n"; } // CRLF is read
+    uint64_t v = 0;
+    CHECK(readSerial(d.s(), v) && v == 2);
+}
+
+TEST(face_models_min_app) {
+    Manifest m;
+    std::string e;
+    const std::string withMin = manifest(2).replace(manifest(2).find("\"landmarks\""), 0, "\"min_app\":\"0.17.0\",");
+    CHECK(parseManifest(withMin, m, e) && m.models[0].minApp == "0.17.0");
+    // (A signed manifest with min_app would need a new test signature; the comparison itself is UpdateCheck's.)
 }
