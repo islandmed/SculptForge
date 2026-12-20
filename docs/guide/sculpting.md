@@ -543,6 +543,19 @@ type; see [Precision work](#precision-work).
 **Continuous**, under the stroke tiles in the stroke picker and in **Sculpt > Stroke**, keeps the brush working
 while you hold it still on the model (30 dabs a second), with any stroke type.
 
+**Roll stroke**, beside it (also on the Stroke Dock), lays the brush's alpha along the stroke like a wheel or a tape: one
+whole alpha per tile, its top pointing along the path and bending with it, each tile starting where the last one
+ended. Seams, stitches, chains, zips and treads come out as one continuous strip instead of stamped dabs. A tile
+appears once the pen has gone its length (the alpha is as long as the brush is wide), and on release the strip ends
+within half a tile of the pen; a click lays one. Pen pressure sets the depth, and **Roll stroke width follows pressure**
+(under Roll when it is on) lays a narrower strip for a lighter press while each tile keeps its full length. Roll
+works with the **Dots** and **Lazy Stroke** types, symmetry and Local symmetry, Dynamic topology and micro levels. Pick
+an alpha that repeats from top to bottom (**Stitch Strip**, or the **Roll Stitch** brush in Cloth & Folds, which
+starts with it); with no alpha Roll lays a flat band. Roll turns off Falloff, Follow stroke direction, the jitters and
+the alpha pool for that stroke, **Angle** still turns the pattern. On a surface turned well away from the view the tiles
+are laid at the view's spacing, so roll a seam where it faces you. Each brush keeps its own Roll. The same switch is
+under **Tube > Brush along curve**, where one tile goes on each stamp and **Whole stamps** shares the curve out equally.
+
 Notes:
 
 - With **Drag Stamp**, the stamp is placed where you first click. While you drag, it is redrawn at the new size
@@ -667,6 +680,7 @@ levels](micro-levels.md) too, with every stroke type including Drag Stamp.
 | **Scales** | Overlapping rounded scales in offset rows, for reptiles and fish. |
 | **Rivets** | A three by three grid of round rivet heads, for armour and machines. |
 | **Stitches** | A seam with cross stitches along it (drag along the seam with Drag Stamp or a stroke). |
+| **Stitch Strip** | A seam with slanted stitches that repeats edge to edge along its length: use it with **Roll** (Stroke settings) for one unbroken seam. |
 | **Fabric Weave** | Threads woven over and under, for cloth and canvas. |
 | **Bark** | Rough vertical ridges and furrows, as on tree bark. |
 | **Rock Strata** | Stepped layers of rock, wavy and broken, for cliffs and stone. |

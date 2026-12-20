@@ -8744,6 +8744,17 @@ constexpr Entry kSpanish[] = {
     {"Sharp corner", "Esquina viva"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Convierte los puntos seleccionados en esquinas: la curva es suave hasta un punto vivo, luego gira en seco, y el tubo se une en inglete sin estrecharse. Haz clic de nuevo para volver a Suave. Los puntos cuadrados son esquinas, los redondos son suaves. También está en el menú del clic derecho sobre un punto."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Trazo de rodillo"},
+    {"Roll stroke width follows pressure",
+     "El ancho del trazo de rodillo sigue la presión"},
+    {"A harder press lays a wider strip.",
+     "Una mayor presión traza una tira más ancha."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Coloca el alfa a lo largo de la curva como una tira continua, un alfa completo por sello. No se usa el Espaciado."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Coloca el alfa a lo largo del trazo como una cinta, un alfa completo tras otro sin huecos: costuras, puntadas, cremalleras y bandas de rodadura en una sola tira. Funciona con los tipos Puntos y Trazo perezoso."},
 };
 
 } // namespace

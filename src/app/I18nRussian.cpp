@@ -9444,6 +9444,17 @@ constexpr Entry kRussian[] = {
     {"Sharp corner", "Острый угол"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Превращает выбранные точки в углы: кривая плавна до острой точки, затем резко поворачивает, а трубка стыкуется там под углом без сужения. Нажмите еще раз, чтобы вернуть плавную. Квадратные точки острые, круглые плавные. Также в меню правой кнопки на точке."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Штрих прокаткой"},
+    {"Roll stroke width follows pressure",
+     "Ширина штриха прокаткой зависит от нажима"},
+    {"A harder press lays a wider strip.",
+     "Более сильный нажим создаёт более широкую полосу."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Укладывает альфу вдоль кривой одной непрерывной полосой, по одной целой альфе на отпечаток. Интервал не используется."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Укладывает альфу вдоль штриха как ленту, одну целую альфу за другой без разрывов: швы, стежки, молнии и протекторы одной полосой. Работает с типами штриха Точки и Ленивый штрих."},
 };
 
 } // namespace

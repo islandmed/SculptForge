@@ -89,6 +89,7 @@ struct DabParams {
     const BrushAlpha* alpha = nullptr;   // stamp shaping the falloff (null/empty = round)
     glm::vec3 alphaUp{0.0f, 1.0f, 0.0f}; // world direction of the alpha's top edge (screen up, or rotated)
     float focal = 0.0f;                  // classic Falloff, -1..1 (brushFalloff; alphaFalloff with an alpha)
+    float alphaWidth = 1.0f;             // 0.1..1: the alpha's width across (Roll > Width: a pressed pen's narrower strip); its length stays whole
     const VectorDisplacement* vdm = nullptr; // the Vdm brush's map (null = the built-in Horn); top edge = alphaUp
     // Accumulate (the brush's own switch, on = how every brush worked): off, a stroke that crosses itself or turns back does not pile
     // up where it passes twice: within one stroke a vertex moves at most as far from where the stroke found it as the strongest

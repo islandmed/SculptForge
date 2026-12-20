@@ -8250,6 +8250,17 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Sharp corner", "尖角"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "将所选点变为尖角：曲线平滑地通向尖点，然后急转，管子在此处斜接，不会收缩。再次点击恢复平滑。方形点为尖角，圆形点为平滑。也可在点上的右键菜单中使用。"},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "滚印笔画"},
+    {"Roll stroke width follows pressure",
+     "滚印笔画宽度跟随压感"},
+    {"A harder press lays a wider strip.",
+     "按压越重，绘制的条带越宽。"},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "沿曲线将 Alpha 铺成一条连续不断的条带，每次印记为一个完整 Alpha。不使用间距。"},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "沿笔画像胶带一样铺开 Alpha，一个接一个完整连接无间隙：一条即可画出接缝、缝线、拉链和花纹。适用于点状和延迟笔画类型。"},
 };
 
 } // namespace

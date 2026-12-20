@@ -9690,6 +9690,17 @@ constexpr Entry kFrench[] = {
     {"Sharp corner", "Angle vif"},
     {"Make the selected points corners: the curve is smooth up to a Sharp point, then turns sharply, and the tube is mitred there with no pinch. Click again for Smooth. Square dots are sharp, round dots smooth. Also in the right-click menu on a point.",
      "Transforme les points sélectionnés en angles : la courbe est lisse jusqu'à un point vif, puis tourne net, et le tube est raccordé en onglet sans pincement. Cliquez à nouveau pour revenir à Lisse. Les points carrés sont vifs, les ronds sont lisses. Aussi dans le menu du clic droit sur un point."},
+    // --- Roll stroke (Stroke settings) ---
+    {"Roll stroke",
+     "Trait en rouleau"},
+    {"Roll stroke width follows pressure",
+     "Largeur du trait en rouleau selon la pression"},
+    {"A harder press lays a wider strip.",
+     "Une pression plus forte trace une bande plus large."},
+    {"Lays the alpha along the curve as one unbroken strip, one whole alpha per stamp. Spacing is not used.",
+     "Déroule l'alpha le long de la courbe en une seule bande continue, un alpha entier par tampon. L'Espacement n'est pas utilisé."},
+    {"Lays the alpha along the stroke like a tape, one whole alpha after another with no gaps: seams, stitches, zips and treads in one strip. Works with the Dots and Lazy Stroke types.",
+     "Déroule l'alpha le long du trait comme un ruban, un alpha entier après l'autre sans espace : coutures, piqûres, fermetures éclair et crampons en une seule bande. Fonctionne avec les types Points et Trait lent."},
 };
 
 } // namespace
