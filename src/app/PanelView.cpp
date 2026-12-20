@@ -7,10 +7,13 @@
 // so scripts and the console see the same thing.
 #include "app/App.h"
 #include "app/I18n.h"
+#include "app/ItemInfo.h"
 #include "app/Ui.h"
 #include "core/Mesh.h"
+#include "core/Texture.h"
 #include "core/TierConfig.h"
 #include "core/VertexPaint.h"
+#include "render/CameraViews.h"
 
 #include <IconsLucide.h>
 
@@ -181,15 +184,84 @@ void App::registerViewUiCommands() {
                        }
                        return {true, said};
                    }});
+    commands_.add({"lens",
+                   "The viewport's lens in millimetres, as on a full-frame camera (24 mm tall frame): 15 to 300, "
+                   "short exaggerates perspective, long flattens it. Presets: 24, 35, 50, 85, 135. Saved with the "
+                   "project; orthographic views ignore it.",
+                   {{"mm", T::Number, "The focal length, 15 to 300 (omit to read the current one).", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       if (a.contains("mm")) {
+                           const double mm = argNumber(a, "mm", 0.0);
+                           if (!(mm >= double(kMinFocalMm) && mm <= double(kMaxFocalMm)))
+                               return {false, "Lens: 15 to 300 mm"};
+                           camera_.fovY = focalToFov(float(mm));
+                       }
+                       char buf[96];
+                       std::snprintf(buf, sizeof buf, "Lens %.0f mm (%.1f deg)", double(fovToFocal(camera_.fovY)),
+                                     double(glm::degrees(camera_.fovY)));
+                       return {true, buf};
+                   }});
+    commands_.add({"saved_view",
+                   "Saved views (View > Views): remember the current camera under a name, go to a saved view, rename, "
+                   "update (to the current camera) or delete one. Saved with the project. Keys 1-9 go to the 1st to 9th "
+                   "saved view where the key style leaves them free.",
+                   {{"action", T::String, "save (default), go, rename, update or delete.", false},
+                    {"name", T::String, "The view's name (save: optional, a free name when empty).", false},
+                    {"to", T::String, "rename: the new name.", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       const std::string action = argString(a, "action", "save"), name = argString(a, "name");
+                       if (action == "save") {
+                           saveView(name);
+                           return {true, status_};
+                       }
+                       const auto it = std::find_if(savedViews_.begin(), savedViews_.end(),
+                                                    [&](const SavedView& v) { return v.name == name; });
+                       if (it == savedViews_.end()) return {false, "No saved view named '" + name + "'"};
+                       const int index = int(it - savedViews_.begin());
+                       if (action == "go") restoreView(index);
+                       else if (action == "update") updateView(index);
+                       else if (action == "delete") deleteView(index);
+                       else if (action == "rename") {
+                           if (argString(a, "to").empty()) return {false, "Rename to what? (to=...)"};
+                           renameView(index, argString(a, "to"));
+                       } else {
+                           return {false, "action is save, go, rename, update or delete"};
+                       }
+                       return {true, status_};
+                   }});
+    commands_.add({"silhouette",
+                   "Silhouette view (View > Silhouette view): a small window with the model as a dark outline on a light "
+                   "ground, from the view you work in or from a saved view. Costs nothing while closed.",
+                   {{"on", T::Bool, "On or off (default: toggle).", false},
+                    {"from", T::String, "A saved view's name to look from, or 'view' (default) to follow the view you work in.", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       if (a.contains("from")) {
+                           const std::string from = argString(a, "from", "view");
+                           silhouetteSource_ = -1;
+                           if (from != "view") {
+                               const auto it = std::find_if(savedViews_.begin(), savedViews_.end(),
+                                                            [&](const SavedView& v) { return v.name == from; });
+                               if (it == savedViews_.end()) return {false, "No saved view named '" + from + "'"};
+                               silhouetteSource_ = int(it - savedViews_.begin());
+                           }
+                       }
+                       showSilhouette_ = argBool(a, "on", a.contains("from") ? true : !showSilhouette_);
+                       return {true, showSilhouette_ ? "Silhouette view on" : "Silhouette view off"};
+                   }});
     commands_.add({"xray",
                    "X-Ray (#80, #91): draw the other visible Parts see-through so the active Part shows through them "
                    "(with only the active Part shown, it is see-through itself). Only changes the view.",
                    {{"on", T::Bool, "On or off (default: toggle).", false},
-                    {"opacity", T::Number, "How solid the see-through Parts look, 0.05 to 1 (default 0.3).", false}},
+                    {"opacity", T::Number, "How solid the see-through Parts look, 0.03 to 1 (default 0.3).", false},
+                    {"strength", T::Number, "See-through strength in percent, 0 (solid) to 100 (a faint ghost); default 70. "
+                                            "Instead of opacity.", false}},
                    [this](Document&, const Args& a) -> CommandResult {
                        RenderSettings& v = renderSettings_;
-                       v.xray = argBool(a, "on", a.contains("opacity") ? v.xray : !v.xray);
-                       v.xrayOpacity = std::clamp(float(argNumber(a, "opacity", v.xrayOpacity)), 0.05f, 1.0f);
+                       const bool sets = a.contains("opacity") || a.contains("strength");
+                       v.xray = argBool(a, "on", sets ? v.xray : !v.xray);
+                       if (a.contains("strength")) v.xrayOpacity = 1.0f - float(argNumber(a, "strength", 70.0)) / 100.0f;
+                       else v.xrayOpacity = float(argNumber(a, "opacity", v.xrayOpacity));
+                       v.xrayOpacity = std::clamp(v.xrayOpacity, kXrayMinOpacity, 1.0f);
                        return {true, v.xray ? "X-Ray on" : "X-Ray off"};
                    }});
     commands_.add({"view_resolution",
@@ -235,6 +307,16 @@ void App::registerViewUiCommands() {
                        std::string message;
                        const bool ok = saveRender(r, message);
                        return {ok, message};
+                   }});
+
+    // View > Show symmetry line (a member's request): the mirror planes drawn on the active Part.
+    commands_.add({"symmetry_line",
+                   "Show or hide the symmetry line (View > Show symmetry line): a thin line where each Symmetry plane "
+                   "(X, Y or Z) cuts the active Part. Off by default; saved with the preferences.",
+                   {{"on", T::Bool, "true to show it, false to hide it (default: toggle).", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       uiPrefs_.showSymmetryLine = argBool(a, "on", !uiPrefs_.showSymmetryLine);
+                       return {true, uiPrefs_.showSymmetryLine ? "Symmetry line: shown" : "Symmetry line: hidden"};
                    }});
 
     // View > Orbit lock (a request from foirgairwolf on Discord): which way a rotation drag turns the view.
@@ -299,6 +381,11 @@ void App::registerViewUiCommands() {
         [this] { renderJpg_ = true; }, [this] { return renderJpg_; });
 }
 
+void App::saveRenderChoice(int& size, float& aspect) const {
+    size = kRenderSizes[std::clamp(renderSize_, 0, int(std::size(kRenderSizes)) - 1)];
+    aspect = kAspects[std::clamp(renderAspect_, 0, kAspectCount - 1)].ratio;
+}
+
 void App::runSaveRender() {
     Args a{{"aspect", std::string(kAspects[std::clamp(renderAspect_, 0, kAspectCount - 1)].id)},
            {"format", std::string(renderJpg_ ? "jpg" : "png")}};
@@ -309,7 +396,21 @@ void App::runSaveRender() {
 
 // Material: Save Render with its size, shape and format.
 void App::applyViewEffects() {
+    // A Lighting presets preview shows only while its list is drawn: when the panel stops being drawn with the list open
+    // (Escape closed the palette, a window changed) the look it replaced comes back here (PanelLighting.cpp).
+    if (lightingPreview_ && ImGui::GetFrameCount() > lightingPreviewSeen_) {
+        const LightingPreset back = *lightingPreview_;
+        lightingPreview_.reset();
+        lightingPreviewName_.clear();
+        applyLighting(back); // (its own applyViewEffects finds no preview)
+        return;
+    }
     const TierConfig tier = currentTierConfig();
+    if (!perTriangleNoted_ && !Renderer::perTriangleViews() &&
+        (renderSettings_.showFaceGroups || (renderSettings_.showTexture && hasTexture(doc_.mesh)))) {
+        perTriangleNoted_ = true;
+        status_ = tr("Face group colours and textures are not shown with this device's graphics (OpenGL ES 3.0) yet.");
+    }
 #ifdef SF_GLES
     const bool headroom = false; // (phones and tablets: off unless chosen)
 #else
@@ -412,6 +513,7 @@ namespace {
 bool lightPad(const char* id, float side, float scale, bool enabled, float& yaw, float& pitch, bool& reset) {
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton(id, ImVec2(side, side));
+    ui::MarkDragWidget(); // (a drag: never a long press)
     const bool held = ImGui::IsItemActive() && enabled;
     const ImVec2 c(p0.x + side * 0.5f, p0.y + side * 0.5f);
     const float r = side * 0.5f - 2.0f * scale;

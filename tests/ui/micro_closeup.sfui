@@ -21,22 +21,22 @@ look 0 0 1
 camera_distance 0.02
 wait_idle 60
 shot micro-close-100
-click "Flat shading##view.flat_shading"
+run set_shading mode=flat
 wait_idle 30
 shot micro-close-100-flat
-click "Flat shading##view.flat_shading"
+run set_shading mode=smooth
 # 1/250: three or four stored cells across the view (facets or smooth)
 camera_distance 0.008
 wait_idle 60
 shot micro-close-250
-click "Flat shading##view.flat_shading"
+run set_shading mode=flat
 wait_idle 30
 shot micro-close-250-flat
-click "Flat shading##view.flat_shading"
+run set_shading mode=smooth
 # 1/500: two stored cells across the view
 camera_distance 0.004
 wait_idle 60
 shot micro-close-500
-click "Flat shading##view.flat_shading"
+run set_shading mode=flat
 wait_idle 30
 shot micro-close-500-flat

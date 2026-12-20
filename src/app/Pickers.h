@@ -39,9 +39,14 @@ void litsphereMenu(App& app, int index, const std::function<void()>& beforeRemov
 // brush the brush. The Alpha picker shows them first while the VDM brush is the brush.
 void drawVdmGrid(App& app, GridMode mode);
 
+// The shapes Insert on the model places (Tool > Parts > Append > Insert on the model, and the picker's Insert group), and a
+// shape's label ("quadsphere" -> "Quad Sphere").
+const std::vector<std::string>& insertShapeTypes();
+std::string insertShapeLabel(const std::string& type);
+
 // One brush of the picker, the Library Brush tab and the shelves.
 struct BrushItem {
-    enum class Kind { Type, Paint, Recipe, File, Guides } kind = Kind::Type; // Guides: QRemesh Guides (PanelRetopo.cpp)
+    enum class Kind { Type, Paint, Recipe, File, Guides, FaceGroup, Insert } kind = Kind::Type; // Guides: QRemesh Guides (PanelRetopo.cpp); FaceGroup: the Face group brush (PanelFaceGroupBrush.cpp); Insert: Append > Insert on the model started from the picker (path: "shape:<type>", "set:<path>", "set-file", "set-folder")
     int index = -1;   // BrushType (Type) or doc.brushes index (Recipe)
     std::string name; // shown under the tile
     std::string path; // .sfbrush (File)
@@ -63,6 +68,9 @@ struct PickerUi {
     static void sizePopup(App& app, Slider which);
     // The open slider's knob (its current value) in window coordinates, as last drawn; false when none is open.
     static bool sliderKnob(ImVec2& knob);
+    static bool sliderGrabsPress(); // a press now takes the knob of a pop-up whose bar sits below a small ring (it starts no stroke)
+    static float sortOverflow(); // UI tests: how far the last Sort button ended past its window's right edge (<= 0: whole)
+    static bool sliderRect(ImVec2& lo, ImVec2& hi); // the S / U / I / O pop-up's window, as drawn (UI tests: size_popup_*)
     // While Size (S) or Falloff (O) is open (#138): where it opened (window coordinates), which, and the value it is
     // setting: the number being typed (not applied before Enter), else the current one. Size and Falloff show a ring;
     // Intensity (U, I) is a disc inside it, 0..1. False otherwise.
@@ -91,8 +99,9 @@ std::string brushOriginText(const struct BrushRecipe& recipe);
 // A thumbnail tile: the image (or `glyph` on a dark square while it loads), the label under it,
 // accent outline when selected. `id` must be unique in the window. Returns true on click; check
 // ImGui::IsItemHovered() / IsMouseDoubleClicked() after it for more.
+// `labelLines` > 1 wraps a long label at its spaces onto that many lines (the last one elides) instead of cutting it short.
 bool AssetTile(const char* id, ImTextureID texture, const char* glyph, const std::string& label, float thumbSize,
-               bool selected, const char* badge = nullptr, bool dim = false);
+               bool selected, const char* badge = nullptr, bool dim = false, int labelLines = 1);
 // Draws the 1.5x hover "glow" of the tile under the mouse (call once the grid is drawn).
 void AssetTileHoverGlow();
 

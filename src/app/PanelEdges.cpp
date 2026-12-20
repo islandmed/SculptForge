@@ -3,7 +3,8 @@
 //
 // Tool > Geometry > Edges (#108): Edges mode picks edges of the base level on the model (click, Shift adds, Ctrl
 // removes, double-click takes the edge loop) and selects them by angle, along open borders, grows and shrinks the
-// selection; Crease sets a crease (0..1) on the selected edges for subdivision. The selection is core/EdgeSelect.h's
+// selection; Crease sets a crease (0..1) on the selected edges for subdivision, Curve from Edges makes a Curve Part
+// along them (core/Tube.h). The selection is core/EdgeSelect.h's
 // (Document::edgeSelection), drawn here over the model with the creased edges (shown at the base level in every
 // mode); every change runs the edge_select / edge_crease command, so the console and scripts show it.
 #include "app/App.h"
@@ -85,6 +86,27 @@ void App::registerEdgeUiActions() {
         "edge_crease");
     add("geometry.edges_uncrease", "Uncrease", [this] { runCommand("edge_crease", {{"clear", true}}); },
         "Remove the crease from the selected edges.", "edge_crease");
+    {
+        Action a;
+        a.id = "geometry.edges_curve";
+        a.label = "Curve from Edges";
+        a.icon = ICON_LC_SPLINE;
+        a.palette = kEdgesPath;
+        a.run = [this] {
+            runCommand("curve_from_edges");
+            if (lastCommandOk_ && doc_.mesh.tube.curve) { // made, and active: Tool > Tube edits it
+                const std::string made = status_;
+                setEdgesMode(false);
+                status_ = made;
+            }
+        };
+        a.enabled = [this] { return edgesMode_ && doc_.edgeSelection.count > 0; };
+        a.description = "Make a Curve Part along the selected edges (an edge loop stays a closed loop): its points are "
+                        "the vertices. Resample, Fit and Tube from curve in Tool > Tube work on it. Separate lines of "
+                        "edges make one curve each.";
+        a.command = "curve_from_edges";
+        actions_.add(std::move(a));
+    }
 }
 
 void App::setEdgesMode(bool on) {
@@ -288,6 +310,7 @@ void App::drawEdgesSection() {
     ui::ActionButton(*this, "geometry.edges_crease", ImVec2(half, 0));
     ImGui::SameLine();
     ui::ActionButton(*this, "geometry.edges_uncrease", ImVec2(-1, 0));
+    ui::ActionButton(*this, "geometry.edges_curve", ImVec2(-1, 0), ui::Look::IconLabel);
     ImGui::EndDisabled();
     if (edgesMode_) {
         const EdgeSelection& sel = doc_.edgeSelection;

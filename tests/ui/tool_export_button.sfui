@@ -1,0 +1,38 @@
+# Tool panel: an Export button beside Open / Save / Import (a member request; Export was only under File). It lists the
+# export formats; each asks where to save. In the SculptForge layout (the Tool tray) and in Classic (the Tool drop-down).
+run ui_look look=forge layout=sculptforge
+run new_sphere subdivisions=3
+expect "Open...##file.open"
+expect "Save##file.save"
+expect "Import##file.import"
+expect "Export##file.export"
+expect_value dialogs_requested == 0
+shot export_button
+click "Export##file.export"
+expect "Export OBJ...##file.export_obj"
+expect "Export STL...##file.export_stl"
+expect "Export GLB...##file.export_glb"
+expect "Export USD / USDZ...##file.export_usd"
+expect "Export FBX...##file.export_fbx_plain"
+shot export_formats
+click "Export GLB...##file.export_glb"
+expect_value dialogs_requested == 1
+wait 0.2
+expect_not "Export OBJ...##file.export_obj"
+
+# Asked from elsewhere (search, a shortcut): the same list.
+action file.export
+wait 0.2
+expect "Export OBJ...##file.export_obj"
+key escape
+wait 0.2
+expect_not "Export OBJ...##file.export_obj"
+
+# Classic: the Tool drop-down.
+run ui_look look=classic layout=classic
+click "Tool##palette.tool"
+expect "Export##file.export"
+click "Export##file.export"
+expect "Export STL...##file.export_stl"
+click "Export STL...##file.export_stl"
+expect_value dialogs_requested == 2

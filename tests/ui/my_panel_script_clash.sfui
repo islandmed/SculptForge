@@ -1,0 +1,38 @@
+# Two scripts each add a panel to My Panel, and both have a preset button called "0" (a member's two scripts did this and
+# SculptForge froze). Each script's controls are its own: both panels draw, nothing hangs, no ID is shared.
+run ui_look look=classic layout=classic newer_rows=true
+run new_sphere subdivisions=2
+click "Preferences##palette.preferences"
+click "Scripts##preferences.scripts"
+click "Enable Python scripts##prefs.python"
+expect_value python_enabled == 1
+key escape
+
+key `
+click "Console/Python##console_mode1"
+# script one: a panel with a button "0" (its own callback) and a slider called "0" and a check box (the same names in the other script)
+type Console/##console "p = sf.ui.panel('one', 'Script one'); p.button(label='0', callback=lambda: print('one 0')); p.slider('0', 'Preset', 4, 0, 9, integer=True); p.checkbox('on', 'On')"
+key enter
+type Console/##console "sf.ui.place('one', 'my_panel')"
+key enter
+# script two: a panel of its own with the same names (and the action id "one.0" does not clash with "two.0")
+type Console/##console "q = sf.ui.panel('two', 'Script two'); q.button(label='0', callback=lambda: print('two 0')); q.slider('0', 'Preset', 7, 0, 9, integer=True); q.checkbox('on', 'On')"
+key enter
+type Console/##console "sf.ui.place('two', 'my_panel')"
+key enter
+# the same script run again: it declares both panels again (a script that is run twice), and places them again
+type Console/##console "p = sf.ui.panel('one', 'Script one'); p.button(label='0', callback=lambda: print('one 0')); p.slider('0', 'Preset', 4, 0, 9, integer=True); p.checkbox('on', 'On'); sf.ui.place('one', 'my_panel'); sf.ui.place('two', 'my_panel')"
+key enter
+key `
+wait 0.3
+expect_value mypanel_entries == 2
+key f4
+wait 0.3
+expect_value mypanel_floating == 1
+expect_value id_conflicts == 0
+shot clash
+click "My Panel/0##script.py.one.0"
+wait 0.2
+click "My Panel/0##script.py.two.0"
+wait 0.2
+expect_value id_conflicts == 0

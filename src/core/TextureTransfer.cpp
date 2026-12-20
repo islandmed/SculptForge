@@ -254,6 +254,7 @@ std::shared_ptr<PaintTexture> blankLike(const PaintTexture& like, bool withLayer
         t->activeLayer = like.activeLayer;
     }
     t->heightNormalStrength = like.heightNormalStrength;
+    t->ignoreVertexColor = like.ignoreVertexColor;
     for (int ch = 1; ch < kChannelCount; ++ch)
         if (channelEnabled(like, Channel(ch))) setChannelEnabled(*t, Channel(ch), true);
     return t;
@@ -445,7 +446,7 @@ bool carryTexture(const Mesh& source, Mesh& target, std::string& error, TextureT
     const auto start = Clock::now();
     AutoUvResult uv;
     const int res = std::max(source.texture->width, source.texture->height);
-    if (!computeAutoUv(target.positions, target.triangles, res, uv, error, progress)) return false;
+    if (!computeAutoUv(target.positions, target.triangles, res, uv, error, progress, autoUvQuadMates(target))) return false;
     st.uvSeconds = secondsSince(start);
     st.charts = uv.charts;
     target.uvs = std::move(uv.uvs);

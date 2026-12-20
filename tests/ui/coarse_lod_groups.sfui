@@ -1,0 +1,64 @@
+# Face group colours ride the coarse levels: an over-budget mesh drawn at its coarse level while the view moves shows the same
+# group colours as full detail (each cell takes the group of a triangle at it), and keeps coarse (coarse_clusters > 0) with the
+# Face group brush on. A stroke edits the cells' groups without a full upload; at rest the groups are the mesh's exact ones.
+run ui_look look=classic layout=classic
+# (small budget, and a still frame never fits, so every frame here is the coarse one, as in coarse_lod_colour)
+env SF_TRIANGLE_BUDGET 40000
+env SF_STILL_FRAME_MS 0.001
+run new_sphere subdivisions=6
+camera 0 0
+wait 0.6
+expect_value coarse_clusters > 0
+action brush.facegroup
+brush_size 70
+# The first press builds the groups (a full upload): a band across the middle is group 1, the rest group 0.
+stroke 0.15 0.5 0.85 0.5
+wait 0.6
+expect_value coarse_pending == 0
+expect_value coarse_clusters > 0
+expect_value group_errors == 0
+shot groups-coarse
+remember rgb_r@0.41,0.57 band_r
+remember rgb_g@0.41,0.57 band_g
+remember rgb_b@0.41,0.57 band_b
+remember rgb_r@0.41,0.68 rest_r
+remember rgb_g@0.41,0.68 rest_g
+remember rgb_b@0.41,0.68 rest_b
+# A second stroke across the upper part: its cells take group 2 in the coarse frame too, with no full upload.
+remember face_uploads before
+stroke 0.15 0.36 0.85 0.36
+wait 0.6
+expect_value coarse_clusters > 0
+expect_value face_uploads == $before
+expect_value group_errors == 0
+shot groups-coarse-second
+remember rgb_r@0.41,0.44 upper_r
+remember rgb_g@0.41,0.44 upper_g
+remember rgb_b@0.41,0.44 upper_b
+# (the groups are told apart in the coarse frame: the band is bluer than the rest, the upper stroke redder than the band)
+expect_value rgb_b@0.41,0.57 > $rest_b+20
+expect_value rgb_r@0.41,0.44 > $band_r+50
+# Orbit: still coarse, the band still there.
+camera 35 20
+wait 0.6
+expect_value coarse_clusters > 0
+shot groups-orbit
+camera 0 0
+wait 0.6
+# At rest in full detail: the same colours as the coarse frame showed.
+env SF_STILL_FRAME_MS 100000
+wait 1.2
+expect_value coarse_clusters == 0
+shot groups-full-detail
+expect_value rgb_r@0.41,0.57 > $band_r-30
+expect_value rgb_r@0.41,0.57 < $band_r+30
+expect_value rgb_g@0.41,0.57 > $band_g-30
+expect_value rgb_g@0.41,0.57 < $band_g+30
+expect_value rgb_b@0.41,0.57 > $band_b-30
+expect_value rgb_b@0.41,0.57 < $band_b+30
+expect_value rgb_r@0.41,0.44 > $upper_r-30
+expect_value rgb_r@0.41,0.44 < $upper_r+30
+expect_value rgb_g@0.41,0.44 > $upper_g-30
+expect_value rgb_g@0.41,0.44 < $upper_g+30
+expect_value rgb_b@0.41,0.44 > $upper_b-30
+expect_value rgb_b@0.41,0.44 < $upper_b+30

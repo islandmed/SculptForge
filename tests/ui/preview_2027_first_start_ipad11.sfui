@@ -1,0 +1,55 @@
+# cold
+# The 2027 preview on a stranger's first start (an iPad at real density, with fingers: touch_display like first_five_ipad.sfui):
+# the calm first screen (lit clay open, the "Where are you starting from?" bar, the how-to hint line) with the Tool Shelf and Stroke
+# Dock on beside it. Nothing may overlap (p27_clear), the bar and the hint stay readable, and a stroke still works through all of it.
+env SF_FIRST_MOVES 1
+touch_display 2388 1668 200
+ui_scale auto
+safe_area 0 24 0 20
+wait 0.6
+expect_value triangles > 0
+expect_value start_bar == 1
+expect_value welcome_open == 0
+run ui_2027 on=true light=false
+wait_idle 20
+expect_value p27_clear == 1
+expect_value start_bar == 1
+expect_text Where are you starting from?
+expect_text Turn:
+shot 01_first_start_2027_dark
+run ui_2027 light=true
+wait_idle 20
+expect_value p27_clear == 1
+expect_text Where are you starting from?
+shot 02_first_start_2027_light
+run ui_2027 light=false
+wait_idle 10
+# A finger on the dock's pill, its Hide and the Tools pill is not a dab on the model (artist-qa: a finger stroke counted 2 undo steps
+# after Hide / Show here). The dock waits as its pill on this view; opening it folds the shelf, Hide folds it and brings the shelf back.
+touch_tap "##dock2027.show"
+wait_idle 10
+expect_value undo_steps == 0
+expect_value p27_clear == 1
+touch_tap "##dock2027.hide"
+wait_idle 10
+expect_value undo_steps == 0
+# (the dock's Hide brings the shelf the dock had folded back: no Tools pill to tap)
+expect_value p27_shelf_w > 0
+expect_value undo_steps == 0
+expect_value p27_clear == 1
+touch_stroke 0.4 0.5 0.6 0.5
+wait 0.4
+expect_value undo_steps == 1
+expect_value p27_clear == 1
+shot 03_first_start_2027_after_stroke
+# The bar goes under a stroke (first_launch_calm.sfui); the dock settles back where the hint line allows, nothing overlaps.
+wait 1.0
+expect_value p27_clear == 1
+shot 04_settled_2027
+click "##shelf2027.move"
+wait_idle 5
+expect_value p27_flyout == 3
+expect_value p27_clear == 1
+shot 05_flyout_2027
+key escape
+wait_idle 5

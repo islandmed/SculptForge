@@ -123,3 +123,132 @@ TEST(touch_retain_drops_fingers_whose_lift_was_lost) {
     g.retain({4});
     CHECK(g.fingers() == 1 && g.gesture());
 }
+
+// ---- Multi-finger taps and the three-finger brush drag (Android touch gestures) ----
+
+TEST(multitap_counts_the_fingers_of_a_short_still_touch) {
+    for (int n = 2; n <= 4; ++n) {
+        MultiTap t;
+        for (int i = 0; i < n; ++i) t.down(uint64_t(i + 1), {100.0f + 60.0f * float(i), 200}, 1.0 + 0.01 * i);
+        CHECK(t.possible(1.1));
+        for (int i = 0; i < n - 1; ++i) CHECK(t.up(uint64_t(i + 1), 1.10 + 0.01 * i) == 0); // not the last
+        CHECK(t.up(uint64_t(n), 1.20) == n);
+    }
+}
+
+TEST(multitap_one_finger_is_not_a_tap) {
+    MultiTap t;
+    t.down(1, {10, 10}, 0.0);
+    CHECK(t.up(1, 0.1) == 0);
+}
+
+TEST(multitap_moving_or_holding_is_not_a_tap) {
+    MultiTap t;
+    t.down(1, {100, 100}, 0.0);
+    t.down(2, {200, 100}, 0.02);
+    t.move(2, {205, 103}); // a tap's own wobble stays under the slop
+    CHECK(t.possible(0.1));
+    t.move(2, {240, 100}); // a pan or pinch: 40 px
+    CHECK(!t.possible(0.1));
+    CHECK(t.up(1, 0.15) == 0 && t.up(2, 0.16) == 0);
+    // Held too long: a rest, not a tap.
+    t.down(1, {100, 100}, 5.0);
+    t.down(2, {200, 100}, 5.01);
+    CHECK(!t.possible(5.5));
+    CHECK(t.up(1, 5.5) == 0 && t.up(2, 5.51) == 0);
+}
+
+TEST(multitap_a_late_or_fifth_finger_spoils_it) {
+    MultiTap t;
+    t.down(1, {0, 0}, 0.0);
+    t.down(2, {100, 0}, 0.30); // landed long after the first (kLandSeconds)
+    CHECK(t.up(1, 0.31) == 0 && t.up(2, 0.32) == 0);
+    MultiTap h;
+    for (int i = 0; i < 5; ++i) h.down(uint64_t(i + 1), {float(i) * 50.0f, 0}, 0.0);
+    for (int i = 0; i < 5; ++i) CHECK(h.up(uint64_t(i + 1), 0.1) == 0);
+    // And a fresh touch afterwards starts clean.
+    h.down(1, {0, 0}, 1.0);
+    h.down(2, {50, 0}, 1.01);
+    CHECK(h.up(1, 1.05) == 0 && h.up(2, 1.06) == 2);
+}
+
+TEST(multitap_four_fingers_may_land_a_fifth_of_a_second_apart) {
+    // A hand's four fingers rarely land within 0.15 s (member report, Android 0.15.0: the four-finger tap did nothing).
+    MultiTap t;
+    for (int i = 0; i < 4; ++i) t.down(uint64_t(i + 1), {100.0f + 60.0f * float(i), 200}, 1.0 + 0.06 * i);
+    CHECK(t.possible(1.25));
+    for (int i = 0; i < 3; ++i) CHECK(t.up(uint64_t(i + 1), 1.25 + 0.01 * i) == 0);
+    CHECK(t.up(4, 1.30) == 4);
+}
+
+TEST(touch_tap_action_four_fingers_fill_the_screen_the_way_the_device_can) {
+    CHECK(touchTapAction(2, false) == TouchTapAction::Undo && touchTapAction(2, true) == TouchTapAction::Undo);
+    CHECK(touchTapAction(3, false) == TouchTapAction::Redo && touchTapAction(3, true) == TouchTapAction::Redo);
+    CHECK(touchTapAction(4, false) == TouchTapAction::Fullscreen); // a window on a desktop touch screen
+    CHECK(touchTapAction(4, true) == TouchTapAction::CleanView);   // Android is fullscreen already: hide the panels
+    CHECK(touchTapAction(1, true) == TouchTapAction::None && touchTapAction(5, true) == TouchTapAction::None);
+}
+
+TEST(multitap_ignores_nonfinite_input) {
+    MultiTap t;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    t.down(1, {nan, 0}, 0.0);
+    CHECK(!t.possible(0.0));
+    t.down(1, {0, 0}, 0.0);
+    t.down(2, {50, 0}, 0.01);
+    t.move(2, {nan, nan});
+    CHECK(t.possible(0.05));
+    CHECK(t.up(2, nan) == 0); // (the last finger is still down)
+    CHECK(t.up(1, 0.1) == 2); // (the bad move was ignored, so it still counts)
+}
+
+TEST(brush_drag_locks_to_the_dominant_axis) {
+    BrushDrag d;
+    d.begin({300, 300});
+    CHECK(!d.update({305, 296})); // inside the slop: nothing yet
+    CHECK(d.axis() == BrushDrag::Axis::None);
+    // Up and a little sideways: Size, and the amount counts from where it locked.
+    CHECK(d.update({310, 270}));
+    CHECK(d.axis() == BrushDrag::Axis::Size && near(d.along(), 0.0f));
+    CHECK(d.update({340, 220})); // sideways drift is ignored once locked
+    CHECK(d.axis() == BrushDrag::Axis::Size && near(d.along(), 50.0f));
+    CHECK(d.update({340, 290})); // down: negative
+    CHECK(near(d.along(), -20.0f));
+    // Sideways first: Intensity, right positive.
+    d.begin({300, 300});
+    CHECK(d.update({340, 310}));
+    CHECK(d.axis() == BrushDrag::Axis::Intensity);
+    CHECK(d.update({400, 330}));
+    CHECK(near(d.along(), 60.0f));
+    CHECK(d.update({300, 330}));
+    CHECK(near(d.along(), -40.0f));
+}
+
+TEST(brush_drag_intensity_stays_in_range) {
+    CHECK(near(touchIntensityDrag(0.5f, 150.0f, 300.0f), 1.0f));
+    CHECK(near(touchIntensityDrag(0.5f, 75.0f, 300.0f), 0.75f));
+    CHECK(near(touchIntensityDrag(0.5f, -900.0f, 300.0f), 0.0f));
+    CHECK(near(touchIntensityDrag(0.5f, std::numeric_limits<float>::infinity(), 300.0f), 0.5f));
+    CHECK(near(touchIntensityDrag(0.4f, 10.0f, 0.0f), 0.4f));
+}
+
+TEST(touch_centroid_is_the_middle_of_every_finger) {
+    TouchGesture g;
+    CHECK(near(g.centroid().x, 0.0f));
+    g.down(1, {0, 0});
+    g.down(2, {90, 0});
+    g.down(3, {0, 90});
+    CHECK(near(g.centroid().x, 30.0f) && near(g.centroid().y, 30.0f));
+}
+
+TEST(multitap_retain_drops_a_lost_lift) {
+    MultiTap t;
+    t.down(1, {0, 0}, 0.0);
+    t.down(2, {50, 0}, 0.01);
+    t.retain({2}); // finger 1's lift never arrived
+    CHECK(!t.possible(0.02));
+    CHECK(t.up(2, 0.05) == 0); // (not a tap: a finger was lost)
+    t.down(1, {0, 0}, 3.0); // the next touch starts clean
+    t.down(2, {50, 0}, 3.01);
+    CHECK(t.up(1, 3.05) == 0 && t.up(2, 3.06) == 2);
+}

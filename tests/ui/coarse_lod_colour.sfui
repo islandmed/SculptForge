@@ -1,7 +1,7 @@
 # Coarse levels keep the paint (0.11.7 regression, found on a 12M scan): an over-budget mesh drawn at its coarse
 # level while the view moves shows the same vertex colour and mask as full detail, the cells' means of the fine
 # mesh's. A paint stroke draws the clusters it touched in full while it runs; their cells take the new colour after.
-# (Face groups and textures draw in full: per-triangle data never takes the coarse path.)
+# (Textures draw in full: per-triangle data never takes the coarse path; face group colours ride it, coarse_lod_groups.)
 run ui_look look=classic layout=classic
 # (window fractions: 0.41,0.51 is the view centre, 0.38 above the stroke; small budgets, as in coarse_lod; a still
 # frame never fits, so every frame here is the coarse one)

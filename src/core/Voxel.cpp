@@ -17,8 +17,10 @@
 #include <unordered_map>
 
 #include "core/CloseHoles.h"
+#include "core/MeshCheck.h"
 #include "core/HardwareProfile.h"
 #include "core/MemoryGuard.h"
+#include "core/SurfaceNetsCell.h"
 #include "core/SurfaceQuery.h"
 #include "core/ThreadPool.h"
 #include "core/VoxelSparse.h"
@@ -186,9 +188,15 @@ bool hasOpenEdges(const Mesh& mesh) {
     return open.load();
 }
 
+constexpr float kSpeckCells = 64.0f; // (a ball 5 voxels across)
+
 // Drops the pieces of a surface-nets mesh (quads as triangle pairs t, t + 1) with fewer than `maxTriangles`
-// triangles, when a bigger one is left: single-voxel specks where a sign flips next to a cap.
-void dropSpecks(Mesh& m, size_t maxTriangles) {
+// triangles, or (minCells > 0) enclosing less than minCells voxels at `resolution` across, when a bigger one is left:
+// single-voxel specks where a sign flips next to a cap, and the loose bits and slivers a crease's rim leaves (surface nets
+// used to weld them to the wall at one vertex; they are pieces of their own now, and under ~4 voxels they are no detail).
+// A piece that is a small shell of the source itself (a separate bead or stud of a few voxels) is detail and stays: its
+// box holds the whole box of a source shell that small.
+void dropSpecks(Mesh& m, const Mesh& source, size_t maxTriangles, int resolution = 0, float minCells = 0.0f) {
     std::vector<uint32_t> parent(m.vertexCount());
     std::iota(parent.begin(), parent.end(), 0u);
     auto find = [&](uint32_t a) {
@@ -201,11 +209,113 @@ void dropSpecks(Mesh& m, size_t maxTriangles) {
     }
     std::vector<uint32_t> size(m.vertexCount(), 0);
     for (const glm::uvec3& t : m.triangles) ++size[find(t.x)];
-    if (std::count_if(size.begin(), size.end(), [&](uint32_t c) { return c >= maxTriangles; }) == 0) return;
+    // (a piece of 4096 triangles or more is no speck by size or by volume: nothing to judge then, the usual case)
+    constexpr uint32_t kSmall = 4096;
+    bool anySmall = false;
+    for (uint32_t v = 0; v < m.vertexCount() && !anySmall; ++v) anySmall = size[v] > 0 && size[v] < kSmall;
+    if (!anySmall) return;
+    std::unordered_map<uint32_t, double> volume;     // (of the small pieces, in voxels)
+    std::unordered_map<uint32_t, uint8_t> membrane;  // (pieces with no thickness)
+    if (resolution > 0) {
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (const glm::vec3& p : m.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+        const double cell = double(std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z})) / double(resolution);
+        // Each small piece's volume against its own centre (a closed piece's volume doesn't depend on the origin, an open sheet's does:
+        // measured from its own centre a flat one is 0) and its area: a piece thinner than 0.05 voxel on average is a membrane, whatever
+        // its triangle count (a flat piece along the tip line of a crease, gh#240); a one-voxel fin is 0.5.
+        std::unordered_map<uint32_t, std::pair<glm::dvec3, double>> centre;
+        for (const glm::uvec3& t : m.triangles)
+            if (const uint32_t root = find(t.x); size[root] < kSmall) {
+                auto& c = centre[root];
+                c.first += glm::dvec3(m.positions[t.x]) + glm::dvec3(m.positions[t.y]) + glm::dvec3(m.positions[t.z]), c.second += 3.0;
+            }
+        for (auto& [root, c] : centre) c.first /= c.second;
+        std::unordered_map<uint32_t, double> area;
+        for (const glm::uvec3& t : m.triangles)
+            if (const uint32_t root = find(t.x); size[root] < kSmall) {
+                const glm::dvec3 o = centre[root].first, a = glm::dvec3(m.positions[t.x]) - o, b = glm::dvec3(m.positions[t.y]) - o,
+                                 c = glm::dvec3(m.positions[t.z]) - o;
+                volume[root] += glm::dot(a, glm::cross(b, c)) / 6.0;
+                area[root] += 0.5 * glm::length(glm::cross(b - a, c - a));
+            }
+        for (auto& [root, v] : volume) {
+            membrane[root] = std::abs(v) < 0.05 * area[root] * cell;
+            v = std::abs(v) / (cell * cell * cell);
+        }
+    }
+    auto isSpeckRaw = [&](uint32_t root) {
+        if (size[root] < maxTriangles) return true;
+        if (const auto mem = membrane.find(root); mem != membrane.end() && mem->second) return true;
+        const auto it = volume.find(root);
+        return minCells > 0.0f && it != volume.end() && it->second < double(minCells);
+    };
+    // (the specks' boxes, then the source's small shells: only when there is a speck to judge)
+    std::vector<uint32_t> specks;
+    for (uint32_t v = 0; v < m.vertexCount(); ++v)
+        if (size[v] > 0 && size[v] < kSmall && find(v) == v && isSpeckRaw(v)) specks.push_back(v);
+    std::vector<uint8_t> detail(m.vertexCount(), 0);
+    // (a piece of under 24 triangles is under two voxels across: no shell of the source is that small, nothing to look up for it)
+    constexpr uint32_t kTiny = 24;
+    const bool judge = resolution > 0 && std::any_of(specks.begin(), specks.end(), [&](uint32_t v) { return size[v] >= kTiny; });
+    if (judge) {
+        glm::vec3 lo(1e30f), hi(-1e30f);
+        for (const glm::vec3& p : m.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+        const float cell = std::max({hi.x - lo.x, hi.y - lo.y, hi.z - lo.z}) / float(resolution);
+        // Source shells (welded by position, a quarter cell), those whose box is under 8 cells across.
+        std::unordered_map<uint64_t, uint32_t> ids;
+        std::vector<uint32_t> sp(source.positions.size()), sparent;
+        auto idOf = [&](const glm::vec3& p) {
+            const glm::ivec3 q = glm::ivec3(glm::floor(p / (cell * 0.25f)));
+            const uint64_t k = (uint64_t(uint32_t(q.x) & 0x1fffff) << 42) | (uint64_t(uint32_t(q.y) & 0x1fffff) << 21) | (uint32_t(q.z) & 0x1fffff);
+            const auto [it, added] = ids.emplace(k, uint32_t(sparent.size()));
+            if (added) sparent.push_back(it->second);
+            return it->second;
+        };
+        for (size_t i = 0; i < sp.size(); ++i) sp[i] = idOf(source.positions[i]);
+        auto sfind = [&](uint32_t a) {
+            while (sparent[a] != a) a = sparent[a] = sparent[sparent[a]];
+            return a;
+        };
+        for (const glm::uvec3& t : source.triangles) {
+            sparent[sfind(sp[t.y])] = sfind(sp[t.x]);
+            sparent[sfind(sp[t.z])] = sfind(sp[t.x]);
+        }
+        struct Box { glm::vec3 lo{1e30f}, hi{-1e30f}; };
+        std::unordered_map<uint32_t, Box> shells;
+        for (const glm::uvec3& t : source.triangles)
+            for (int k = 0; k < 3; ++k) {
+                Box& b = shells[sfind(sp[t[k]])];
+                b.lo = glm::min(b.lo, source.positions[t[k]]);
+                b.hi = glm::max(b.hi, source.positions[t[k]]);
+            }
+        std::vector<Box> small;
+        for (const auto& [root, b] : shells)
+            if (std::max({b.hi.x - b.lo.x, b.hi.y - b.lo.y, b.hi.z - b.lo.z}) < 8.0f * cell) small.push_back(b);
+        if (!small.empty()) {
+            std::unordered_map<uint32_t, Box> pieceBoxes;
+            for (uint32_t v : specks)
+                if (size[v] >= kTiny) pieceBoxes[v];
+            for (uint32_t v = 0; v < m.vertexCount(); ++v)
+                if (auto it = pieceBoxes.find(find(v)); it != pieceBoxes.end()) {
+                    it->second.lo = glm::min(it->second.lo, m.positions[v]);
+                    it->second.hi = glm::max(it->second.hi, m.positions[v]);
+                }
+            for (const auto& [root, pb] : pieceBoxes)
+                for (const Box& b : small)
+                    if (glm::all(glm::lessThanEqual(pb.lo - 1.5f * cell, b.lo)) && glm::all(glm::lessThanEqual(b.hi, pb.hi + 1.5f * cell))) {
+                        detail[root] = 1;
+                        break;
+                    }
+        }
+    }
+    auto isSpeck = [&](uint32_t root) { return isSpeckRaw(root) && !detail[root]; };
+    bool bigOne = false;
+    for (uint32_t v = 0; v < m.vertexCount() && !bigOne; ++v) bigOne = size[v] > 0 && find(v) == v && !isSpeck(v);
+    if (!bigOne) return;
     std::vector<glm::uvec3> kept;
     kept.reserve(m.triangles.size());
     for (const glm::uvec3& t : m.triangles)
-        if (size[find(t.x)] >= maxTriangles) kept.push_back(t);
+        if (!isSpeck(find(t.x))) kept.push_back(t);
     if (kept.size() == m.triangles.size()) return;
     std::vector<uint32_t> remap(m.vertexCount(), ~0u);
     std::vector<glm::vec3> positions;
@@ -230,21 +340,24 @@ void dropSpecks(Mesh& m, size_t maxTriangles) {
 
 } // namespace
 
+void dropVoxelSpecks(Mesh& m, const Mesh& source, int resolution) { dropSpecks(m, source, 64, resolution, kSpeckCells); }
+
 // The stages with Cancel and progress inside (StagePoll above); Voxel.h's plain versions call these with no poll.
 std::vector<uint8_t> solidifyShellPolled(const VoxelGrid& shell, float threshold, int closeRadius, bool keepAllParts,
                                          const StagePoll& poll, bool& stopped);
 bool rasterizeMeshShellPolled(const Mesh& mesh, VoxelGrid& grid, const StagePoll& poll);
 Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, float iso, int smoothIterations, const StagePoll& poll,
-                         bool& stopped);
+                         bool& stopped, size_t* splitCells = nullptr);
 // `nearestOut`: each sample's nearest triangle (-1: none measured), for snapCreases.
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
                                              float band, const StagePoll& poll, bool& stopped,
-                                             std::vector<int32_t>* nearestOut = nullptr);
+                                             std::vector<int32_t>* nearestOut = nullptr, size_t* sealedOpened = nullptr);
 
 glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c);
 
 namespace {
 bool g_creaseSnap = true; // (tests: setVoxelCreaseSnap)
+bool g_keepLattice = true; // (tests: setVoxelKeepLatticeVertices)
 
 // Segment pq through the inside of triangle abc (Moller-Trumbore; touching an edge or a corner doesn't count).
 bool segmentCrossesTriangle(const glm::vec3& p, const glm::vec3& q, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
@@ -264,6 +377,7 @@ bool segmentCrossesTriangle(const glm::vec3& p, const glm::vec3& q, const glm::v
 } // namespace
 
 void setVoxelCreaseSnap(bool on) { g_creaseSnap = on; }
+void setVoxelKeepLatticeVertices(bool on) { g_keepLattice = on; }
 
 // Creases under two voxels wide (gh#240: wrinkles on a decimated head came out stair-stepped). Surface nets puts each
 // vertex at the mean of its cell's edge crossings, interpolated linearly between samples a voxel apart, so a groove
@@ -733,6 +847,192 @@ glm::vec3 closestOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::v
     return a + ab * (vb * denom) + ac * (vc * denom);
 }
 
+float sideOfTriangle(const Mesh& mesh, uint32_t t, const glm::vec3& p) {
+    const auto& P = mesh.positions;
+    const glm::uvec3 tri = mesh.triangles[t];
+    const glm::vec3 nrm = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
+    return glm::dot(p - closestOnTriangle(p, P[tri.x], P[tri.y], P[tri.z]), nrm);
+}
+
+void ShellOverlap::build(const Mesh& mesh) {
+    piece_.clear();
+    overlapped_.clear();
+    const size_t nt = mesh.triangles.size();
+    if (nt < 2) return;
+    std::vector<uint32_t> parent(mesh.positions.size());
+    std::iota(parent.begin(), parent.end(), 0u);
+    auto find = [&](uint32_t v) {
+        while (parent[v] != v) v = parent[v] = parent[parent[v]];
+        return v;
+    };
+    for (const glm::uvec3& t : mesh.triangles) {
+        const uint32_t a = find(t.x), b = find(t.y), c = find(t.z);
+        parent[b] = a;
+        parent[c] = a;
+    }
+    std::vector<uint32_t> id(mesh.positions.size(), ~0u); // (root vertex -> piece number, in order of first triangle)
+    std::vector<AABB> boxes;
+    std::vector<uint32_t> piece(nt);
+    for (size_t t = 0; t < nt; ++t) {
+        uint32_t& slot = id[find(mesh.triangles[t].x)];
+        if (slot == ~0u) slot = uint32_t(boxes.size()), boxes.emplace_back();
+        piece[t] = slot;
+        for (int k = 0; k < 3; ++k) boxes[slot].expand(mesh.positions[mesh.triangles[t][k]]);
+    }
+    if (boxes.size() < 2) return;
+    // Pieces whose boxes overlap another's (sweep along x: a scan can have thousands of pieces). `live`: the pieces that count.
+    auto overlaps = [&](const std::vector<uint8_t>& live, std::vector<uint8_t>& overlapped) {
+        std::vector<uint32_t> order;
+        for (uint32_t i = 0; i < boxes.size(); ++i)
+            if (live[i]) order.push_back(i);
+        std::sort(order.begin(), order.end(), [&](uint32_t x, uint32_t y) { return boxes[x].min.x < boxes[y].min.x; });
+        overlapped.assign(boxes.size(), 0);
+        bool any = false;
+        for (size_t i = 0; i < order.size(); ++i)
+            for (size_t j = i + 1; j < order.size() && boxes[order[j]].min.x <= boxes[order[i]].max.x; ++j) {
+                const AABB &p = boxes[order[i]], &q = boxes[order[j]];
+                if (p.min.y <= q.max.y && q.min.y <= p.max.y && p.min.z <= q.max.z && q.min.z <= p.max.z)
+                    overlapped[order[i]] = overlapped[order[j]] = any = true;
+            }
+        return any;
+    };
+    std::vector<uint8_t> live(boxes.size(), 1), overlapped;
+    if (!overlaps(live, overlapped)) return;
+    // Only closed pieces are shells (an open patch has no inside): one with a boundary edge doesn't count, nor do its hits.
+    {
+        std::vector<std::pair<uint64_t, uint32_t>> edges; // (edge, piece)
+        edges.reserve(nt * 3);
+        for (size_t t = 0; t < nt; ++t)
+            for (int k = 0; k < 3; ++k) {
+                const uint64_t u = mesh.triangles[t][k], v = mesh.triangles[t][(k + 1) % 3];
+                edges.emplace_back((std::min(u, v) << 32) | std::max(u, v), piece[t]);
+            }
+        std::sort(edges.begin(), edges.end());
+        for (size_t i = 0; i < edges.size();) {
+            size_t j = i;
+            while (j < edges.size() && edges[j].first == edges[i].first) ++j;
+            if (j - i == 1) live[edges[i].second] = 0;
+            i = j;
+        }
+    }
+    if (!overlaps(live, overlapped)) return;
+    piece_ = std::move(piece);
+    overlapped_ = std::move(overlapped);
+    live_ = std::move(live);
+    bvh_.build(mesh.positions, mesh.triangles);
+}
+
+bool ShellOverlap::inside(const glm::vec3& p, const glm::vec3& n, uint32_t skipTriangle, uint32_t skipPiece, float reach) const {
+    // Pieces entered along the ray; a back face of one never entered is a shell `p` is inside.
+    uint32_t entered[16];
+    int nEntered = 0;
+    glm::vec3 from = p;
+    float left = reach;
+    for (int hits = 0; hits < 32 && left > 0.0f; ++hits) {
+        SurfaceHit hit;
+        if (!bvh_.raycast(from, n, left, hit)) return false;
+        const float step = std::max(hit.distance, 0.0f) + 1e-5f * reach;
+        from += n * step;
+        left -= step;
+        const uint32_t s = piece_[hit.prim];
+        if (!live_[s]) continue;
+        const float facing = glm::dot(bvh_.faceNormal(hit.prim), n);
+        if (hit.prim == skipTriangle || s == skipPiece || facing == 0.0f) continue;
+        if (facing < 0.0f) { // a front face: the ray goes into that shell
+            if (nEntered < 16) entered[nEntered++] = s;
+            continue;
+        }
+        bool matched = false;
+        for (int k = 0; k < nEntered && !matched; ++k)
+            if (entered[k] == s) entered[k] = entered[--nEntered], matched = true;
+        if (!matched) return true; // leaving a shell that was never entered: `p` is inside it
+    }
+    return false;
+}
+
+bool ShellOverlap::insideAnotherShell(const glm::vec3& p, const glm::vec3& n, uint32_t t, float reach) const {
+    if (piece_.empty() || t >= piece_.size() || !overlapped_[piece_[t]]) return false;
+    return inside(p, n, t, ~0u, reach);
+}
+
+std::vector<uint8_t> ShellOverlap::buriedTriangles(const Mesh& mesh, float cell, float reach) const {
+    std::vector<uint8_t> buried;
+    if (piece_.empty()) return buried;
+    buried.assign(piece_.size(), 0);
+    const float lift = 0.1f * cell;
+    poolFor(piece_.size(), [&](size_t b, size_t e) {
+        for (size_t t = b; t < e; ++t) {
+            if (!live_[piece_[t]] || !overlapped_[piece_[t]]) continue;
+            const glm::uvec3 tri = mesh.triangles[t];
+            const glm::vec3 &x = mesh.positions[tri.x], &y = mesh.positions[tri.y], &z = mesh.positions[tri.z];
+            const glm::vec3 m = glm::cross(y - x, z - x);
+            const float l = glm::length(m);
+            if (!(l > 0.0f)) continue;
+            const glm::vec3 n = m / l, centre = (x + y + z) / 3.0f;
+            // Buried: points all over the triangle (about 1.5 cells apart, none beyond 16 rows; just inside its corners), each
+            // lifted off the surface, are inside another shell. A triangle that reaches out of the other shell anywhere stays: it is
+            // part of the surface at the crossing.
+            const float longest = std::max({glm::distance(x, y), glm::distance(y, z), glm::distance(z, x)});
+            const int rows = std::clamp(int(std::ceil(longest / (1.5f * cell))), 1, 16);
+            bool all = true;
+            for (int i = 0; i <= rows && all; ++i)
+                for (int j = 0; i + j <= rows && all; ++j) {
+                    const glm::vec3 q = x + (y - x) * (float(i) / float(rows)) + (z - x) * (float(j) / float(rows));
+                    all = inside(centre + (q - centre) * 0.97f + n * lift, n, ~0u, piece_[t], reach);
+                }
+            buried[t] = all;
+        }
+    }, 1 << 10);
+    return buried;
+}
+
+bool orientBySolid(const Mesh& mesh, const glm::vec3& origin, float cell, const std::function<int(const glm::ivec3&)>& solidAt,
+                   Mesh& oriented) {
+    // Two samples out along the normal and two back from the centre: the solid's edge is within a sample of the source, so a
+    // wall faced the right way has outside in front and solid behind; one with solid in front and outside behind is turned.
+    // A plate has outside on both sides and keeps its winding. The wall of a thin hollow's cavity faces into the solid too (the
+    // outside never reaches the cavity) with the outside behind it, but the hollow's outer wall lies between: a triangle with the
+    // source behind it within kBehind samples keeps its winding.
+    constexpr float kReach = 2.0f, kBehind = 3.0f;
+    const auto& P = mesh.positions;
+    std::vector<uint32_t> candidates;
+    {
+        std::vector<uint8_t> turn(mesh.triangles.size(), 0);
+        poolFor(mesh.triangles.size(), [&](size_t b, size_t e) {
+            for (size_t t = b; t < e; ++t) {
+                const glm::uvec3 tri = mesh.triangles[t];
+                const glm::vec3 m = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
+                const float l = glm::length(m);
+                if (!(l > 0.0f)) continue;
+                const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f, step = m / l * (kReach * cell);
+                auto at = [&](const glm::vec3& p) { return solidAt(glm::ivec3(glm::round((p - origin) / cell))); };
+                if (at(c + step) == 1 && at(c - step) == 0) turn[t] = 1;
+            }
+        }, 1 << 14);
+        for (uint32_t t = 0; t < uint32_t(turn.size()); ++t)
+            if (turn[t]) candidates.push_back(t);
+    }
+    if (candidates.empty()) return false;
+    TriangleBVH bvh;
+    bvh.build(mesh.positions, mesh.triangles);
+    std::vector<uint8_t> keep(candidates.size(), 0);
+    poolFor(candidates.size(), [&](size_t b, size_t e) {
+        for (size_t k = b; k < e; ++k) {
+            const glm::uvec3 tri = mesh.triangles[candidates[k]];
+            const glm::vec3 n = glm::normalize(glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]));
+            const glm::vec3 c = (P[tri.x] + P[tri.y] + P[tri.z]) / 3.0f;
+            SurfaceHit hit;
+            keep[k] = bvh.raycast(c - n * (0.01f * cell), -n, kBehind * cell, hit) ? 1 : 0;
+        }
+    }, 1 << 12);
+    oriented.positions = mesh.positions;
+    oriented.triangles = mesh.triangles;
+    bool turned = false;
+    for (size_t k = 0; k < candidates.size(); ++k)
+        if (!keep[k]) std::swap(oriented.triangles[candidates[k]].y, oriented.triangles[candidates[k]].z), turned = true;
+    return turned;
+}
+
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells) {
     if (!box.valid()) return false;
     resolution = std::max(resolution, 4);
@@ -743,6 +1043,31 @@ bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid
     grid.dims = dims;
     grid.cell = cell;
     grid.origin = box.center() - glm::vec3(dims - 1) * 0.5f * cell;
+    grid.values.assign(grid.size(), 0.0f);
+    return true;
+}
+
+bool voxelLattice(const AABB& box, int resolution, int padding, VoxelLattice& lattice) {
+    if (!box.valid()) return false;
+    resolution = std::max(resolution, 4);
+    const glm::vec3 ext = glm::max(box.extent(), glm::vec3(1e-6f));
+    const double asked = double(std::max({ext.x, ext.y, ext.z})) / double(resolution);
+    constexpr double kSteps = 32.0; // (ladder steps per octave)
+    const double cell = double(float(std::exp2(std::round(std::log2(asked) * kSteps) / kSteps)));
+    const glm::dvec3 lo = glm::floor(glm::dvec3(box.min) / cell) - double(padding), hi = glm::ceil(glm::dvec3(box.max) / cell) + double(padding);
+    lattice.cell = float(cell);
+    lattice.dims = glm::ivec3(hi - lo) + 1;
+    lattice.origin = glm::vec3(lo * cell);
+    return true;
+}
+
+bool makeStableVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells) {
+    VoxelLattice l;
+    if (!voxelLattice(box, resolution, padding, l)) return false;
+    if (double(l.dims.x) * l.dims.y * l.dims.z > double(maxCells)) return false;
+    grid.dims = l.dims;
+    grid.cell = l.cell;
+    grid.origin = l.origin;
     grid.values.assign(grid.size(), 0.0f);
     return true;
 }
@@ -837,7 +1162,7 @@ Mesh meshFromField(const VoxelGrid& grid, const std::vector<float>& f, float iso
 }
 
 Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, float iso, int smoothIterations, const StagePoll& poll,
-                         bool& stopped) {
+                         bool& stopped, size_t* splitCells) {
     stopped = false;
     auto stop = [&] { return stopped = true, Mesh{}; };
     const glm::ivec3 dims = grid.dims;
@@ -849,6 +1174,8 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
 
     // One vertex per cell that the surface passes through (surface nets). Slices run in parallel, each numbering its
     // own vertices; the slices' counts then give the global numbers, in the same z, y, x order as a serial scan.
+    const SurfaceNetsCells& cells3 = SurfaceNetsCells::get();
+    std::atomic<size_t> split{0};
     std::vector<std::vector<glm::vec3>> slicePositions(size_t(cells.z));
     poolFor(size_t(cells.z), [&](size_t zb, size_t ze) {
         for (int z = int(zb); z < int(ze); ++z) {
@@ -862,25 +1189,31 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
                         inside += c[size_t(k)] > iso;
                     }
                     if (inside == 0 || inside == 8) continue;
-                    glm::vec3 sum(0.0f);
-                    int crossings = 0;
+                    const int config = SurfaceNetsCells::key(c, iso);
+                    glm::vec3 sum[4] = {glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f), glm::vec3(0.0f)};
+                    int crossings[4] = {0, 0, 0, 0};
                     for (int a = 0; a < 8; ++a)
-                        for (int bit = 1; bit < 8; bit <<= 1) {
-                            if (a & bit) continue;
-                            const int b = a | bit;
+                        for (int axis = 0; axis < 3; ++axis) {
+                            if (a >> axis & 1) continue;
+                            const int b = a | 1 << axis;
                             const float fa = c[size_t(a)], fb = c[size_t(b)];
                             if ((fa > iso) == (fb > iso)) continue;
                             const float t = (iso - fa) / (fb - fa);
                             const glm::vec3 pa(a & 1, (a >> 1) & 1, (a >> 2) & 1);
                             const glm::vec3 pb(b & 1, (b >> 1) & 1, (b >> 2) & 1);
-                            sum += glm::mix(pa, pb, t);
-                            ++crossings;
+                            const int piece = cells3.piece[size_t(config)][size_t(SurfaceNetsCells::edgeId(a, axis))];
+                            sum[piece] += glm::mix(pa, pb, t);
+                            ++crossings[piece];
                         }
-                    cellVertex[cellIndex(x, y, z)] = int32_t(out.size());
-                    out.push_back(grid.position(x, y, z) + sum / float(crossings) * grid.cell);
+                    const int pieces = cells3.count[size_t(config)];
+                    if (pieces > 1) split.fetch_add(1, std::memory_order_relaxed);
+                    const int32_t first = int32_t(out.size());
+                    cellVertex[cellIndex(x, y, z)] = pieces == 1 ? first : -(first + 2); // (a cell of several pieces: -(first + 2))
+                    for (int i = 0; i < pieces; ++i) out.push_back(grid.position(x, y, z) + sum[i] / float(crossings[i]) * grid.cell);
                 }
         }
     }, 1);
+    if (splitCells) *splitCells = split.load();
     if (!poll.at(1, 5)) return stop();
     std::vector<size_t> firstVertex(size_t(cells.z) + 1, 0);
     for (size_t z = 0; z < size_t(cells.z); ++z) firstVertex[z + 1] = firstVertex[z] + slicePositions[z].size();
@@ -893,6 +1226,7 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
             if (firstVertex[z] == 0) continue;
             for (size_t i = z * cellSlice; i < (z + 1) * cellSlice; ++i)
                 if (cellVertex[i] >= 0) cellVertex[i] += int32_t(firstVertex[z]);
+                else if (cellVertex[i] != -1) cellVertex[i] -= int32_t(firstVertex[z]);
         }
     }, 1);
 
@@ -921,7 +1255,15 @@ Mesh meshFromFieldPolled(const VoxelGrid& grid, const std::vector<float>& f, flo
                             glm::ivec3 c = p;
                             c[u] += du[k];
                             c[v] += dv[k];
-                            quad[size_t(k)] = cellVertex[cellIndex(c.x, c.y, c.z)];
+                            int32_t vtx = cellVertex[cellIndex(c.x, c.y, c.z)];
+                            if (vtx < -1) { // (a cell of several pieces: the one holding this grid edge)
+                                std::array<float, 8> cv;
+                                for (int j = 0; j < 8; ++j) cv[size_t(j)] = f[grid.index(c.x + (j & 1), c.y + ((j >> 1) & 1), c.z + ((j >> 2) & 1))];
+                                const int config = SurfaceNetsCells::key(cv, iso);
+                                const glm::ivec3 lo = p - c;
+                                vtx = -vtx - 2 + cells3.piece[size_t(config)][size_t(SurfaceNetsCells::edgeId(lo.x | lo.y << 1 | lo.z << 2, axis))];
+                            }
+                            quad[size_t(k)] = vtx;
                             ok &= quad[size_t(k)] >= 0;
                         }
                         if (!ok) continue;
@@ -1001,7 +1343,8 @@ std::vector<float> insideDistanceField(const Mesh& mesh, const VoxelGrid& grid, 
 }
 
 std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid,
-                                             float band, const StagePoll& poll, bool& stopped, std::vector<int32_t>* nearestOut) {
+                                             float band, const StagePoll& poll, bool& stopped, std::vector<int32_t>* nearestOut,
+                                             size_t* sealedOpened) {
     stopped = false;
     auto stop = [&] { return stopped = true, std::vector<float>{}; };
     static const bool timing = std::getenv("SF_VOXEL_TIMING") != nullptr;
@@ -1036,6 +1379,14 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
     const auto& P = mesh.positions;
     const float inv = 1.0f / grid.cell;
     const uint32_t triangles = uint32_t(mesh.triangleCount());
+    // Shells of one Part that overlap (Parts merged while they intersected): see ShellOverlap. Inactive for any other mesh.
+    // (as far as the grid goes: a surface buried at a shallow angle can leave the shell that holds it a long way off the normal)
+    const float overlapReach = glm::length(glm::vec3(dims)) * grid.cell;
+    ShellOverlap overlap;
+    overlap.build(mesh);
+    // The triangles inside another shell aren't part of the union's surface: they measure no distance, so a sample inside the
+    // union is as far from the surface as the union's own surface is (not the buried one next to it).
+    const std::vector<uint8_t> buriedTri = overlap.buriedTriangles(mesh, grid.cell, overlapReach);
     constexpr float kSmall = 1.0f; // (bounding radius in cells) at most: gathered; bigger: splatted
     constexpr uint8_t kNear = 1, kFar = 2, kFar3 = 4;
     auto local = [&](uint32_t t, glm::vec3& a, glm::vec3& b, glm::vec3& c, glm::ivec3& lo, glm::ivec3& hi) {
@@ -1043,6 +1394,7 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
         a = (P[tri.x] - grid.origin) * inv, b = (P[tri.y] - grid.origin) * inv, c = (P[tri.z] - grid.origin) * inv;
         lo = glm::max(glm::ivec3(glm::floor(glm::min(a, glm::min(b, c)) - band)), glm::ivec3(0));
         hi = glm::min(glm::ivec3(glm::ceil(glm::max(a, glm::max(b, c)) + band)), dims - 1);
+        if (!buriedTri.empty() && buriedTri[t]) lo = glm::ivec3(1), hi = glm::ivec3(0); // (none)
     };
     auto sphere = [](const glm::vec3& a, const glm::vec3& b, const glm::vec3& c, glm::vec3& centre, float& radius) {
         centre = (a + b + c) / 3.0f;
@@ -1350,14 +1702,40 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
     // Sign: the flood fill is certain about the outside and about the deep inside; next to the surface (nearOutside:
     // within 2 samples, any axis, of an outside sample) the nearest triangle's side decides, which keeps sub-voxel
     // detail instead of voxel stair-steps.
+    // A crease narrower than about 4 samples is sealed by the wall closing (the walls are thickened by a sample each and
+    // the flood never gets in): its air counts as solid, and the sign of the nearest triangle only reached 2 samples down
+    // from its mouth, so the rest filled up and the surface between the two came out as speckled sheets (gh#240). The
+    // nearest triangle decides for every solid sample within kSealed of the surface too. A surface buried inside another
+    // part must still count as buried there: its front side is solid, as a sealed gap is; the difference is that a gap's
+    // far wall is within kHug of the probe and has the sample on its outer side as well.
+    constexpr float kSealed = 2.5f, kHug = 2.0f, kBack = -0.3f, kProbe = 2.5f, kGap = 1.25f;
+    // A crease's far wall: the surface nearest the probe (within kHug cells) has this sample on its outer side too, faces back at
+    // this sample's own surface (`n`: its unit normal; normals more than ~107 degrees apart: neighbouring triangles of one smooth
+    // surface, a pole's fan, a terrace step are never a crease's wall), and the gap between the two walls (kProbe along the normal
+    // from the near wall, less or plus the probe's distance to the far wall, by its side of it) is at least kGap cells: a closed
+    // slit (the lips) is narrower than the grid can hold, and opening it only chips its edge. `pw`: the probe's position.
+    auto outsideFarWall = [&](size_t probeIndex, const glm::vec3& p, const glm::vec3& pw, const glm::vec3& n) {
+        if (nearest[probeIndex] < 0 || dist2[probeIndex] >= kHug * kHug) return false;
+        const glm::uvec3 t = mesh.triangles[size_t(nearest[probeIndex])];
+        const glm::vec3 m = glm::cross(P[t.y] - P[t.x], P[t.z] - P[t.x]);
+        const float l = glm::length(m);
+        if (!(l > 0.0f) || glm::dot(m / l, n) >= kBack || sideOfTriangle(mesh, uint32_t(nearest[probeIndex]), p) <= 0.0f) return false;
+        const glm::vec3 d = pw - closestOnTriangle(pw, P[t.x], P[t.y], P[t.z]);
+        const float e = glm::length(d) / grid.cell;
+        const float gap = glm::dot(d, m) > 0.0f ? kProbe + e : kProbe - e; // (the probe in the gap, or past the far wall)
+        return gap >= kGap;
+    };
     std::vector<uint8_t> inside(n);
+    std::atomic<size_t> opened{0};
     poolFor(size_t(dims.z), [&](size_t zb, size_t ze) {
+        size_t openedHere = 0;
         for (int z = int(zb); z < int(ze); ++z)
             for (int y = 0; y < dims.y; ++y)
                 for (int x = 0; x < dims.x; ++x) {
                     const size_t i = grid.index(x, y, z);
+                    const bool sealed = solid[i] && !nearOutside[i] && nearest[i] >= 0 && dist2[i] <= kSealed * kSealed;
                     if (!solid[i]) inside[i] = 0;
-                    else if (!nearOutside[i] || nearest[i] < 0) inside[i] = 1;
+                    else if (!(nearOutside[i] || sealed) || nearest[i] < 0) inside[i] = 1;
                     else {
                         const glm::uvec3 tri = mesh.triangles[size_t(nearest[i])];
                         const glm::vec3 nrm = glm::cross(P[tri.y] - P[tri.x], P[tri.z] - P[tri.x]);
@@ -1365,15 +1743,47 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
                         const glm::vec3 onSurface = closestOnTriangle(p, P[tri.x], P[tri.y], P[tri.z]);
                         // A surface buried inside another part (solid just outside it too) doesn't bound the solid.
                         const float len = glm::length(nrm);
-                        const glm::ivec3 probe(glm::round((onSurface + nrm * (2.5f * grid.cell / std::max(len, 1e-20f)) -
-                                                           grid.origin) / grid.cell));
+                        const glm::vec3 probeAt = onSurface + nrm * (kProbe * grid.cell / std::max(len, 1e-20f));
+                        const glm::ivec3 probe(glm::round((probeAt - grid.origin) / grid.cell));
                         const bool buried = len > 0.0f && glm::all(glm::greaterThanEqual(probe, glm::ivec3(0))) &&
-                                            glm::all(glm::lessThan(probe, dims)) && solid[grid.index(probe.x, probe.y, probe.z)];
-                        inside[i] = buried || glm::dot(p - onSurface, nrm) < 0.0f;
+                                            glm::all(glm::lessThan(probe, dims)) && solid[grid.index(probe.x, probe.y, probe.z)] &&
+                                            !outsideFarWall(grid.index(probe.x, probe.y, probe.z), p, probeAt, nrm / len);
+                        inside[i] = buried || glm::dot(p - onSurface, nrm) < 0.0f ||
+                                    (len > 0.0f && overlap.active() && overlap.insideAnotherShell(p, nrm / len, uint32_t(nearest[i]), overlapReach));
+                        openedHere += sealed && !inside[i];
                     }
                 }
+        opened.fetch_add(openedHere, std::memory_order_relaxed);
     }, 1);
+    if (sealedOpened) *sealedOpened = opened.load();
     std::vector<uint8_t>().swap(nearOutside);
+    // Loose samples the sign test got wrong next to the surface (an inside sample with at most 3 of its 6 face neighbours inside that
+    // the nearest triangle puts outside the source): extra voxels that make a dotted rim along a deep crease (gh#240). Decided on the
+    // signs as they are, then applied (VoxelSparse.cpp does the same on the bricks).
+    {
+        constexpr float kBand = 3.0f;
+        constexpr float kMin = 0.5f; // (a sample within half a cell of the source is on its surface: the tip line of a crease at Resolution 2048 stays as it is)
+        constexpr int kT = 3; // (a wire of one voxel has 2 inside neighbours; what keeps a real fin or wire is the source's own side)
+        const size_t X0 = size_t(dims.x), S0 = X0 * size_t(dims.y);
+        std::vector<std::vector<uint32_t>> flips(size_t(dims.z));
+        poolFor(size_t(dims.z), [&](size_t zb, size_t ze) {
+            for (size_t z = std::max<size_t>(zb, 1); z < std::min<size_t>(ze, size_t(dims.z) - 1); ++z)
+                for (int y = 1; y + 1 < dims.y; ++y)
+                    for (int x = 1; x + 1 < dims.x; ++x) {
+                        const size_t i = grid.index(x, y, int(z));
+                        if (!solid[i] || !inside[i] || nearest[i] < 0 || dist2[i] > kBand * kBand || dist2[i] < kMin * kMin) continue;
+                        const int in = inside[i - 1] + inside[i + 1] + inside[i - X0] + inside[i + X0] + inside[i - S0] + inside[i + S0];
+                        if (in > kT) continue;
+                        // (only when the nearest triangle of the source says it is outside too; a thin fin or wire of the source itself is
+                        // inside it and stays)
+                        if (sideOfTriangle(mesh, uint32_t(nearest[i]), grid.position(x, y, int(z))) > 0.0f) flips[z].push_back(uint32_t(i));
+                    }
+        }, 1);
+        for (auto& v : flips) {
+            for (uint32_t i : v) inside[i] ^= 1;
+            std::vector<uint32_t>().swap(v);
+        }
+    }
     // The late gather: a solid sample 3 from the outside next to one the sign test turned may be half of a straddling
     // pair, so it needs its value too (the small triangles' part; the big ones splatted it already). Rare.
     if (smallCount) {
@@ -1424,7 +1834,7 @@ std::vector<float> insideDistanceFieldPolled(const Mesh& mesh, const VoxelGrid& 
     std::vector<float> f(n);
     poolFor(n, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
-            const float d = std::sqrt(dist2[i]);
+            const float d = std::max(std::sqrt(dist2[i]), kOnSurface); // (a sample exactly on the source keeps its sign: +0 would read as outside)
             f[i] = inside[i] || !reached[i] ? d : -d;
         }
     }, 1 << 16);
@@ -1496,21 +1906,131 @@ VoxelRemeshEstimate estimateVoxelRemesh(const Mesh& mesh, int resolution, double
         grid = cellsOfArea * 26.0 * 15.0 + bricks.x * bricks.y * bricks.z * 6.0;
     }
     e.bytes = size_t(grid + double(e.triangles) * kVoxelResultBytesPerTriangle);
+    if (remeshInterpolatesPaint(mesh, e.triangles)) e.bytes += size_t(double(mesh.triangleCount()) * kVoxelPaintBvhBytesPerTriangle);
     return e;
 }
+
+namespace {
+// A remesh of a surface that is itself a remesh result (gh#240, Voxel Remesh again on an unchanged mesh): the grid is the same
+// lattice, but surface nets cuts a sharp crease or ridge a little each pass, and the crease pass can only snap to the surface
+// it is given, so detail faded pass by pass. A new vertex within kKeepReach of a source vertex in a lattice cell holding at
+// most two (a remesh result has one per cell, two where a crease's walls share it; a dense sculpt has many and is left as it
+// was) takes that vertex's position, each source vertex once (mutual nearest). An unchanged surface is then a fixed point, and a stroke
+// elsewhere changes only the cells it touched. Returns how many vertices were kept.
+// Only a source that looks like a remesh result takes part: quads (surface nets makes pairs) and edges about one cell long
+// (median within 0.7-1.5 cells, 90% within 0.35-2). A decimated or hand-built surface, even with a vertex or two per cell,
+// keeps what the mesher made of it (a vertex snapped onto its thin triangles folds the crease).
+constexpr float kKeepReach = 0.25f; // cells
+bool looksLikeRemeshResult(const Mesh& source, float cell) {
+    const size_t nt = source.triangles.size();
+    if (nt == 0 || source.quadPartners.size() != nt) return false;
+    const size_t step = std::max<size_t>(1, nt / 20000);
+    size_t paired = 0, total = 0, inside = 0;
+    std::vector<float> lengths;
+    for (size_t t = 0; t < nt; t += step) {
+        const uint32_t u = source.quadPartners[t];
+        paired += u < nt && source.quadPartners[u] == t;
+        ++total;
+        const glm::uvec3 tri = source.triangles[t];
+        for (int k = 0; k < 3; ++k) {
+            const float l = glm::distance(source.positions[tri[k]], source.positions[tri[(k + 1) % 3]]) / cell;
+            lengths.push_back(l);
+            inside += l >= 0.35f && l <= 2.0f;
+        }
+    }
+    if (paired * 10 < total * 9 || inside * 10 < lengths.size() * 9) return false;
+    std::nth_element(lengths.begin(), lengths.begin() + long(lengths.size() / 2), lengths.end());
+    const float median = lengths[lengths.size() / 2];
+    return median >= 0.7f && median <= 1.5f;
+}
+size_t keepLatticeVertices(Mesh& out, const Mesh& source, int resolution) {
+    const size_t ns = source.positions.size(), no = out.positions.size();
+    VoxelLattice lat;
+    if (!g_keepLattice || ns == 0 || no == 0 || !voxelLattice(source.bounds(), resolution, 4, lat)) return 0;
+    if (!looksLikeRemeshResult(source, lat.cell)) return 0;
+    const float inv = 1.0f / lat.cell;
+    auto pack = [](const glm::ivec3& c) {
+        return (uint64_t(uint32_t(c.x + (1 << 20))) << 42) | (uint64_t(uint32_t(c.y + (1 << 20))) << 21) | uint64_t(uint32_t(c.z + (1 << 20)));
+    };
+    auto cellOf = [&](const glm::vec3& p) { return glm::ivec3(glm::floor((p - lat.origin) * inv)); };
+    constexpr uint32_t kNone = ~0u, kMany = ~0u - 1;
+    constexpr int kPerCell = 2;
+    size_t cap = 16;
+    while (cap < 2 * ns) cap <<= 1;
+    std::vector<uint64_t> keys(cap, ~0ull);
+    std::vector<std::array<uint32_t, kPerCell>> val(cap, {kNone, kNone});
+    auto slotOf = [&](uint64_t k) { return size_t((k * 0x9E3779B97F4A7C15ull) >> 20) & (cap - 1); };
+    for (uint32_t i = 0; i < ns; ++i) {
+        const glm::vec3& p = source.positions[i];
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) continue;
+        const uint64_t k = pack(cellOf(p));
+        size_t h = slotOf(k);
+        while (keys[h] != ~0ull && keys[h] != k) h = (h + 1) & (cap - 1);
+        if (keys[h] == ~0ull) keys[h] = k;
+        if (val[h][0] == kNone) val[h][0] = i;
+        else if (val[h][1] == kNone) val[h][1] = i;
+        else val[h][0] = kMany;
+    }
+    static const std::array<uint32_t, kPerCell> kEmpty = {kNone, kNone};
+    auto lookup = [&](const glm::ivec3& c) -> const std::array<uint32_t, kPerCell>& {
+        const uint64_t k = pack(c);
+        for (size_t h = slotOf(k); keys[h] != ~0ull; h = (h + 1) & (cap - 1))
+            if (keys[h] == k) return val[h];
+        return kEmpty;
+    };
+    std::vector<uint32_t> pick(no, kNone);
+    std::vector<float> pickDist(no, 0.0f);
+    poolFor(no, [&](size_t b, size_t e) {
+        for (size_t v = b; v < e; ++v) {
+            const glm::vec3 p = out.positions[v];
+            const glm::vec3 q = (p - lat.origin) * inv;
+            const glm::ivec3 c = glm::ivec3(glm::floor(q));
+            const glm::vec3 f = q - glm::vec3(c);
+            glm::ivec3 lo(0), hi(0);
+            for (int a = 0; a < 3; ++a) lo[a] = f[a] < kKeepReach ? -1 : 0, hi[a] = f[a] > 1.0f - kKeepReach ? 1 : 0;
+            float best = kKeepReach * lat.cell;
+            for (int z = lo.z; z <= hi.z; ++z)
+                for (int y = lo.y; y <= hi.y; ++y)
+                    for (int x = lo.x; x <= hi.x; ++x) {
+                        const auto& in = lookup(c + glm::ivec3(x, y, z));
+                        if (in[0] == kMany) continue;
+                        for (uint32_t i : in) {
+                            if (i == kNone) continue;
+                            const float d = glm::distance(p, source.positions[i]);
+                            if (d < best) best = d, pick[v] = i, pickDist[v] = d;
+                        }
+                    }
+        }
+    }, 1 << 13);
+    std::vector<uint32_t> owner(ns, kNone);
+    std::vector<float> ownerDist(ns, 1e30f);
+    for (uint32_t v = 0; v < no; ++v)
+        if (pick[v] != kNone && pickDist[v] < ownerDist[pick[v]]) owner[pick[v]] = v, ownerDist[pick[v]] = pickDist[v];
+    size_t kept = 0;
+    for (uint32_t i = 0; i < ns; ++i)
+        if (owner[i] != kNone) out.positions[owner[i]] = source.positions[i], ++kept;
+    if (kept) out.markAllDirty();
+    return kept;
+}
+} // namespace
 
 namespace {
 // The Resolution hint (gh#240): when the crease pass lost at least 64 crease vertices, and 1 in 20 of them (not one stray
 // crease: most of a head's are eyelids, lips and ears, which come through), the Resolution that makes those creases'
 // typical width two voxels, rounded up to the slider's step, if it fits the free memory; else none.
-// Only creases one to two voxels wide (median): thinner ones on a real sculpt are mostly the facets of a decimated
-// surface, which keep turning up finer at every Resolution, so no number would be honest for them.
+// Only creases about one to two voxels wide (median): thinner ones on a real sculpt are mostly the facets of a decimated
+// surface, which keep turning up finer at every Resolution, so no number would be honest for them. "About one": the
+// median moves by a tenth of a voxel with where the lattice falls on the creases (the starter head at 120: 0.97 to 1.09),
+// while those facets measure 0.6 at 160 and 200, so the floor sits between.
 void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, VoxelRemeshNotes* notes) {
     if (!notes || r.fine < 64 || r.fine * 20 < r.creases || !(r.fineWidth > 0.0f)) return;
     const glm::vec3 ext = mesh.bounds().extent();
     const double longest = double(std::max({ext.x, ext.y, ext.z}));
-    const double voxels = double(r.fineWidth) * double(resolution) / longest;
-    if (voxels < 1.0 || voxels >= 2.0) return;
+    VoxelLattice lattice; // (the cell the remesh used: rounded to the lattice's ladder, not longest / resolution)
+    if (!voxelLattice(mesh.bounds(), resolution, 4, lattice)) return;
+    constexpr double kFloorVoxels = 0.9;
+    const double voxels = double(r.fineWidth) / double(lattice.cell);
+    if (voxels < kFloorVoxels || voxels >= 2.0) return;
     double want = std::ceil(2.0 * longest / double(r.fineWidth));
     const int stepSize = want > 2048 ? 64 : want > 512 ? 16 : 8;
     want = std::ceil(want / stepSize) * stepSize;
@@ -1519,6 +2039,32 @@ void noteFineCreases(const Mesh& mesh, int resolution, const CreaseReport& r, Vo
     if (classifyMemory(e.bytes, memoryLimits()) != MemoryTier::Fits) return;
     notes->creaseResolution = int(want);
     notes->creaseTriangles = e.triangles;
+}
+
+// The surface nets of a very ragged Part can leave a few open edges where sealed gaps touch (cells of several pieces): a remesh is
+// a closed solid, so they are capped here, plainly (no new points beyond the caps' own, the voxels have smoothed everything).
+void sealResidualHoles(Mesh& out) {
+    if (out.triangleCount() == 0 || !hasOpenEdges(out)) return;
+    CloseHolesOptions plain;
+    plain.refine = false;
+    plain.newGroup = false;
+    CloseHolesStats stats;
+    std::string ignored;
+    closeHoles(out, plain, stats, ignored);
+    out.recomputeAllNormals();
+}
+
+// Hidden faces (#244) and, with Keep Face Groups, the face groups onto the rebuilt surface: ONE tree over the source when both
+// need one (it is 80 bytes a triangle, and a stroke's remesh does this every stroke).
+void transferHiddenAndGroups(const Mesh& source, Mesh& out, bool keepGroups) {
+    const bool hides = source.hasHidden() && source.hidden.size() == source.triangleCount() &&
+                       std::any_of(source.hidden.begin(), source.hidden.end(), [](uint8_t h) { return h != 0; });
+    const bool groups = keepGroups && source.hasFaceGroups();
+    TriangleBVH bvh;
+    if (hides && groups) bvh.build(source.positions, source.triangles);
+    const TriangleBVH* shared = hides && groups && !bvh.empty() ? &bvh : nullptr;
+    if (hides) transferHidden(source, out, shared);
+    if (groups) transferFaceGroups(source, out, shared);
 }
 
 Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, const std::function<bool(float)>& progress,
@@ -1531,12 +2077,27 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (open) {
         capped.positions = source.positions;
         capped.triangles = source.triangles;
-        CloseHolesOptions o;
-        o.refine = false; // (the voxels smooth the cap; no new vertices to carry attributes to)
-        o.newGroup = false;
-        CloseHolesStats stats;
+        // The plain caps first, as ever (the voxels smooth them, so no new points). Only when open edges are left (a crack or a
+        // thin neck a cap can't close, a seam of doubled points) the fuller fix runs, from the Part again: cracks sewn, doubled
+        // points merged, caps that avoid the Part's own edges (core/MeshCheck.h). Costs nothing on a Part the caps close.
+        CloseHolesOptions plain;
+        plain.refine = false;
+        plain.newGroup = false;
+        CloseHolesStats ignoredStats;
         std::string ignored;
-        closeHoles(capped, o, stats, ignored);
+        closeHoles(capped, plain, ignoredStats, ignored);
+        if (hasOpenEdges(capped)) {
+            Mesh again;
+            again.positions = source.positions;
+            again.triangles = source.triangles;
+            again.rebuildTopology();
+            HoleFixOptions o;
+            o.refine = false;
+            o.newGroup = false;
+            HoleFixStats stats;
+            Mesh closed;
+            if (fixHoles(again, closed, stats, o) && !hasOpenEdges(closed)) capped = std::move(closed);
+        }
     }
     const Mesh& mesh = open ? capped : source;
     auto step = [&](float f) {
@@ -1578,15 +2139,18 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
             else if (error && error->empty()) *error = "Remesh produced no surface";
             return {};
         }
-        if (open) dropSpecks(out, 64);
+        if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
+        const bool rims = creases.sealedOpened > 0 || creases.splitCells > 0; // (sealed creases opened, or walls touching)
+        if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+        if (open) sealResidualHoles(out);
         noteFineCreases(mesh, resolution, creases, notes);
         if (!step(0.9f)) return {};
-        transferVertexAttributes(source, out);
-        if (keepGroups) transferFaceGroups(source, out);
+        transferRemeshPaint(source, out);
+        transferHiddenAndGroups(source, out, keepGroups);
         step(1.0f);
         return out;
     }
-    if (mesh.triangleCount() == 0 || !makeVoxelGrid(mesh.bounds(), resolution, 4, grid)) {
+    if (mesh.triangleCount() == 0 || !makeStableVoxelGrid(mesh.bounds(), resolution, 4, grid)) {
         if (error) *error = mesh.triangleCount() == 0 ? "The mesh is empty" : "Resolution too high for this mesh";
         return {};
     }
@@ -1596,6 +2160,25 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
     if (!step(0.1f)) return {};
     std::vector<uint8_t> solid = solidifyShellPolled(grid, 0.5f, 1, true, {&stepFn, 0.1f, 0.25f}, stopped);
     if (stopped) return {};
+    if (open) {
+        // A torn or scanned Part (cracks and loose flaps no cap closes, wider than the one cell the wall closing seals) lets
+        // the flood fill in: the outside reaches the inside and only a pocket of it stays solid (a face, not the whole head).
+        // Widen the closing until the solid stops growing by more than a few percent a step: a leak closing makes it many
+        // times bigger, a sealed one grows about 1% per cell (measured on a torn scan: x9 at the step that closes the leak,
+        // then +1%). Only open Parts: a closed one has no leak, and a wider closing would seal its real creases.
+        constexpr int kMaxClose = 6;
+        constexpr double kStillGrowing = 1.04;
+        auto count = [](const std::vector<uint8_t>& v) { return size_t(std::count(v.begin(), v.end(), uint8_t(1))); };
+        size_t have = count(solid);
+        for (int r = 2; r <= kMaxClose && have > 0; ++r) {
+            std::vector<uint8_t> wider = solidifyShellPolled(grid, 0.5f, r, true, {&stepFn, 0.1f, 0.25f}, stopped);
+            if (stopped) return {};
+            const size_t more = count(wider);
+            if (double(more) <= double(have) * kStillGrowing) break; // (the previous one stands: nothing more leaked)
+            solid = std::move(wider);
+            have = more;
+        }
+    }
     std::vector<float>().swap(grid.values);
     if (!step(0.25f)) return {};
     if (open) {
@@ -1615,40 +2198,134 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         }
     }
     // Mesh the signed distance to the original surface (positive inside), not the blocky occupancy: the result
-    // lands on the original surface with no voxel terracing.
+    // lands on the original surface with no voxel terracing. The side of a flipped triangle is read the right way round.
+    Mesh oriented;
+    const bool turned = orientBySolid(mesh, grid.origin, grid.cell, [&](const glm::ivec3& s) {
+        return glm::all(glm::greaterThanEqual(s, glm::ivec3(0))) && glm::all(glm::lessThan(s, grid.dims)) ? int(solid[grid.index(s.x, s.y, s.z)]) : -1;
+    }, oriented);
+    const Mesh& sided = turned ? oriented : mesh;
     std::vector<int32_t> nearest;
-    const std::vector<float> field =
-        insideDistanceFieldPolled(mesh, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped, g_creaseSnap ? &nearest : nullptr);
+    size_t sealedOpened = 0;
+    const std::vector<float> field = insideDistanceFieldPolled(sided, grid, solid, 3.0f, {&stepFn, 0.25f, 0.6f}, stopped,
+                                                               g_creaseSnap ? &nearest : nullptr, &sealedOpened);
     if (stopped) return {};
     std::vector<uint8_t>().swap(solid);
     if (!step(0.6f)) return {};
-    Mesh out = meshFromFieldPolled(grid, field, 0.0f, 2, {&stepFn, 0.6f, 0.85f}, stopped);
+    Mesh out = meshFromFieldPolled(grid, field, 0.0f, 2, {&stepFn, 0.6f, 0.85f}, stopped, &creases.splitCells);
     if (stopped) return {};
     if (g_creaseSnap) {
-        if (snapCreases(out, mesh, grid, [&](const glm::ivec3& s) { return nearest[grid.index(s.x, s.y, s.z)]; }, &creases))
+        if (snapCreases(out, sided, grid, [&](const glm::ivec3& s) { return nearest[grid.index(s.x, s.y, s.z)]; }, &creases))
             out.rebuildTopology();
         out.recomputeAllNormals();
         noteFineCreases(mesh, resolution, creases, notes);
     }
-    if (open) dropSpecks(out, 64); // (a few voxels: never detail at a remesh resolution)
+    if (keepLatticeVertices(out, mesh, resolution)) out.recomputeAllNormals();
+    // (a few voxels: never detail at a remesh resolution. Where the sign test opened a sealed crease, the tip of a groove
+    // under a voxel wide can leave one-voxel pieces of its own.)
+    const bool rims = sealedOpened > 0 || creases.splitCells > 0;
+    if (open || rims) dropSpecks(out, mesh, 64, resolution, rims ? kSpeckCells : 0.0f);
+    if (open) sealResidualHoles(out);
     if (out.triangleCount() == 0 && error) *error = "Remesh produced no surface";
     if (!step(0.9f)) return {};
-    // Mask and vertex paint follow the nearest original vertex; hidden flags and UVs don't survive a rebuild (everything
-    // becomes visible group 0), and face groups only with Keep Face Groups (the nearest original triangle's).
+    // Mask and vertex paint follow the nearest original vertex; UVs don't survive a rebuild, hidden faces follow the
+    // nearest original triangle (#244), and face groups only with Keep Face Groups (the nearest original triangle's).
     // The original's quads don't either: the new surface is all quads of its own.
-    transferVertexAttributes(source, out);
-    if (keepGroups) transferFaceGroups(source, out);
+    transferRemeshPaint(source, out);
+    transferHiddenAndGroups(source, out, keepGroups);
     step(1.0f);
     return out;
 }
 } // namespace
 
-void transferFaceGroups(const Mesh& source, Mesh& dst) {
-    if (!source.hasFaceGroups() || source.facegroups.size() != source.triangleCount() || dst.triangleCount() == 0 ||
-        source.triangleCount() == 0)
+bool remeshInterpolatesPaint(const Mesh& source, size_t resultTriangles) {
+    return source.colors.size() == source.positions.size() && !source.colors.empty() && resultTriangles > source.triangleCount();
+}
+
+void transferRemeshPaint(const Mesh& source, Mesh& dst) {
+    const bool smooth = remeshInterpolatesPaint(source, dst.triangleCount());
+    transferVertexAttributes(source, dst, !smooth);
+    if (smooth) transferSmoothColors(source, dst);
+}
+
+void transferSmoothColors(const Mesh& source, Mesh& dst) {
+    if (source.colors.size() != source.positions.size() || source.colors.empty() || source.triangleCount() == 0 ||
+        dst.positions.empty())
         return;
     TriangleBVH bvh;
     bvh.build(source.positions, source.triangles);
+    if (bvh.empty()) return;
+    const float reach = glm::length(source.bounds().extent()) + glm::length(dst.bounds().extent());
+    dst.colors.assign(dst.positions.size(), glm::vec3(1.0f));
+    poolFor(dst.positions.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            SurfaceHit hit;
+            if (!bvh.closestPoint(dst.positions[i], reach, hit)) continue;
+            const glm::uvec3 tri = source.triangles[hit.prim];
+            const glm::vec3 c = source.colors[tri.x] * hit.bary.x + source.colors[tri.y] * hit.bary.y + source.colors[tri.z] * hit.bary.z;
+            if (std::isfinite(c.x) && std::isfinite(c.y) && std::isfinite(c.z)) dst.colors[i] = c;
+            else dst.colors[i] = source.colors[tri[hit.bary.y > hit.bary.x ? (hit.bary.z > hit.bary.y ? 2 : 1) : (hit.bary.z > hit.bary.x ? 2 : 0)]];
+        }
+    }, 1 << 13);
+    dst.markAllDirty();
+}
+
+std::string vertexPaintNote(const Mesh& source, const Mesh& result) {
+    if (source.colors.size() != source.positions.size() || source.colors.empty()) return {};
+    if (result.positions.size() >= source.positions.size()) return {};
+    return "; vertex paint now sits on " + std::to_string(result.positions.size()) + " vertices (was " +
+           std::to_string(source.positions.size()) + "), so paint finer than that is softened: raise the Resolution to keep it";
+}
+
+void transferHidden(const Mesh& source, Mesh& dst, const TriangleBVH* given) {
+    if (!source.hasHidden() || source.hidden.size() != source.triangleCount() || dst.triangleCount() == 0) return;
+    if (std::none_of(source.hidden.begin(), source.hidden.end(), [](uint8_t h) { return h != 0; })) return;
+    TriangleBVH own;
+    if (!given) {
+        own.build(source.positions, source.triangles);
+        given = &own;
+    }
+    if (given->empty()) return;
+    const size_t nt = dst.triangleCount();
+    const size_t nq = std::min(dst.quadPartners.size(), nt);
+    const float reach = glm::length(source.bounds().extent()) + glm::length(dst.bounds().extent());
+    std::vector<uint8_t>& hidden = dst.ensureHidden();
+    hidden.assign(nt, 0);
+    poolFor(nt, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const uint32_t t = uint32_t(i);
+            const uint32_t u = t < nq ? dst.quadPartners[t] : Mesh::kNoQuad;
+            if (u < nq && u < t && dst.quadPartners[u] == t) continue; // (the partner after its leader, below)
+            const glm::uvec3 a = dst.triangles[t];
+            glm::vec3 c = dst.positions[a.x] + dst.positions[a.y] + dst.positions[a.z];
+            float n = 3.0f;
+            if (u < nt && u > t && dst.quadPartners[u] == t) { // a quad: its four corners once each
+                const glm::uvec3 q = dst.triangles[u];
+                for (int k = 0; k < 3; ++k)
+                    if (q[k] != a.x && q[k] != a.y && q[k] != a.z) {
+                        c += dst.positions[q[k]];
+                        n = 4.0f;
+                        break;
+                    }
+            }
+            SurfaceHit hit;
+            const uint8_t h = given->closestPoint(c / n, reach, hit) && source.hidden[hit.prim] ? 1 : 0;
+            hidden[t] = h;
+            if (n == 4.0f) hidden[u] = h;
+        }
+    }, 1 << 12);
+    dst.markAllDirty();
+}
+
+void transferFaceGroups(const Mesh& source, Mesh& dst, const TriangleBVH* given) {
+    if (!source.hasFaceGroups() || source.facegroups.size() != source.triangleCount() || dst.triangleCount() == 0 ||
+        source.triangleCount() == 0)
+        return;
+    TriangleBVH own;
+    if (!given) {
+        own.build(source.positions, source.triangles);
+        given = &own;
+    }
+    const TriangleBVH& bvh = *given;
     if (bvh.empty()) return;
     // Polygons: a quad pair counts once (its first triangle leads; the partner follows it).
     const size_t nt = dst.triangleCount();

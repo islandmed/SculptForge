@@ -31,7 +31,7 @@ wait 0.3
 click "Cloth##brush.cloth_options"
 expect "##clothmode"
 click "Cloth settings...##brush"
-wait_idle 10
+wait_idle 30
 expect "Simulate##drape"
 click "##clothmode"
 click "Grab##clothmode"

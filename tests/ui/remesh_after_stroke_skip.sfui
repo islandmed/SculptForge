@@ -1,5 +1,6 @@
-# Remesh after each stroke passes over a Part with subdivision levels (a remesh would remove them) and says so once:
-# the status names the reason and the way out, the topology stays as it was, and the second stretching stroke is quiet.
+# Remesh after each stroke on a Part with subdivision levels asks first (the levels confirm). Cancel keeps the Part as it
+# was and says why once: the status names the reason and the way out, and the second stretching stroke is quiet and asks
+# nothing (remesh_after_stroke_levels.sfui has Freeze Levels and Proceed).
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=3
 key f
@@ -13,12 +14,16 @@ click "Remesh after each stroke##remesh.after_stroke"
 expect_value remesh_after_stroke == 1
 expect_value remesh_skip_notes == 0
 
-# A long Move pull on the levelled Part: no remesh, and the status says why (Shift+R is the bound key).
+# A long Move pull on the levelled Part: the levels confirm opens; Cancel, no remesh, and the status says why (Shift+R is the bound key).
 click "Move##brush.move"
 snapshot
 stroke 0.86 0.5 0.98 0.38
 expect_value moved > 0
 wait_idle 30
+expect "Levels/Freeze Levels and Proceed"
+expect_value remesh_skip_notes == 0
+click "Levels/Cancel##remesh_levels"
+expect_not "Levels/Freeze Levels and Proceed"
 expect_value voxel_remesh_running == 0
 expect_value triangles == $before
 expect_value sdiv_levels == 2
@@ -27,9 +32,10 @@ expect_status Remesh after each stroke: skipped, this Part has subdivision level
 expect_status Shift+R remeshes it anyway
 shot skipped_levels
 
-# Told once: the next stretching stroke adds nothing.
+# Told once: the next stretching stroke adds nothing and asks nothing.
 stroke 0.86 0.5 0.98 0.62
 wait_idle 30
+expect_not "Levels/Freeze Levels and Proceed"
 expect_value voxel_remesh_running == 0
 expect_value triangles == $before
 expect_value remesh_skip_notes == 1

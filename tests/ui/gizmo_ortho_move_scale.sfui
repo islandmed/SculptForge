@@ -1,0 +1,59 @@
+# Transform gizmo, Move and Scale (one Part): in the orthographic Front / Side / Top views the axis pointing at the viewer used
+# to lose its arrow (and Scale its ball), so it could not be grabbed. It now stands on a screen diagonal, as in All mode; a
+# drag along it moves (or scales) along the view direction. Shots at 1440 and 2880 (CMakeLists.txt).
+run new_sphere subdivisions=5 ; transform scale=1.2,0.8,0.8 pivot=origin
+key f
+run gizmo_mode mode=move
+expect_value gizmo_mode == 1
+key numpad1
+wait 0.3
+expect_value camera_ortho == 1
+remember center_x cx0
+remember center_y cy0
+remember center_z cz0
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+gizmo_hover move_z
+expect_value gizmo_hover == 3
+shot move-front
+snapshot
+gizmo_drag move_z 40 40
+expect_value moved > 1000
+expect_value center_x == $cx0
+expect_value center_y == $cy0
+expect_value center_z != $cz0
+key ctrl+z
+expect_value moved == 0
+
+run gizmo_mode mode=scale
+expect_value gizmo_mode == 2
+gizmo_hover scale_x
+expect_value gizmo_hover == 12
+gizmo_hover scale_z
+expect_value gizmo_hover == 14
+shot scale-front
+gizmo_drag scale_z 40 40
+expect_value moved > 1000
+key ctrl+z
+expect_value moved == 0
+
+key numpad7
+wait 0.3
+gizmo_hover scale_y
+expect_value gizmo_hover == 13
+run gizmo_mode mode=move
+gizmo_hover move_y
+expect_value gizmo_hover == 2
+shot move-top
+gizmo_drag move_y 40 40
+expect_value moved > 1000
+key ctrl+z
+key numpad3
+wait 0.3
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+gizmo_drag move_x 40 40
+expect_value moved > 1000
+key ctrl+z

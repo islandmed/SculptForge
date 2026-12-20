@@ -1,0 +1,53 @@
+# File > Export > Turntable video... (PanelTurntable.cpp, core/TurntablePlan.h): a window with every choice labelled (format,
+# length, size, shape, background, frame rate, speed), a Cancel that is always there, Esc closes it, a GIF says it looks choppier
+# than an MP4, Transparent is greyed for an MP4 with the reason beside it, and a short export writes ONE file with its size said.
+# ffmpeg missing is the window's own dialog (frames + the command + Copy), and Stop removes what was written.
+env SCULPTFORGE_FFMPEG /no/such/folder/ffmpeg
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+expect_value turntable_window == 0
+action file.export_turntable
+wait 0.3
+expect_value turntable_window == 1
+expect_text "Turntable video"
+expect_text "MP4 video"
+expect_text "Wide 16:9"
+expect_text "Transparent"
+expect_text "an MP4 has no transparency"
+expect_text "Ease in/out"
+expect_text "180 frames, 1080 x 608, 2.0 degrees apart"
+expect_text "no repeated picture"
+expect_text "Cancel"
+shot turntable-window-mp4
+click "GIF"
+wait 0.2
+expect_text "choppier than an MP4"
+shot turntable-window-gif
+click "Transparent"
+click "Tall 9:16"
+expect_text "frames, 360 x 640"
+click "MP4 video"
+wait 0.2
+expect_no_text "choppier"
+key escape
+wait 0.3
+expect_value turntable_window == 0
+
+# Cancel is the way back; nothing is written
+action file.export_turntable
+wait 0.3
+click "Cancel"
+wait 0.3
+expect_value turntable_window == 0
+expect_value turntable_running == 0
+
+# Without ffmpeg: a short GIF still ends in PNG frames, one line of why and a Copy button for the command (never a silent nothing)
+run turntable_video path=sf_ui_turntable.gif seconds=2 size=240 wait=true
+expect_value turntable_ok == 1
+expect_value turntable_frames == 50
+expect_text "ffmpeg isn't installed"
+expect_text "Copy command"
+shot turntable-needs-ffmpeg
+click "Close"
+wait 0.3
+expect_no_text "Copy command"

@@ -1,6 +1,6 @@
 # Front faces only is easy to leave on: Smooth (and every brush) then skips the inner side of a thin or Extract-made
-# Part. While it is on, the brush cursor carries a "Front faces only" tag and the Brush palette says so, with a
-# Turn off button; off, neither shows.
+# Part. Switching it on shows a "Front faces only" tag by the brush cursor for about 2 s, then it fades (never on every
+# stroke); the Brush palette keeps saying so, with a Turn off button; off, neither shows.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=4
 key f
@@ -10,6 +10,12 @@ action draw.front_faces
 hover_model 0.52 0.5
 expect_value front_faces_tag == 1
 shot front-faces-cursor
+wait 3
+hover_model 0.5 0.5
+expect_value front_faces_tag == 0
+hover_model 0.53 0.5
+expect_value front_faces_tag == 0
+shot front-faces-faded
 click "Brush##palette.brush"
 expect "Turn off##front_faces_off"
 shot front-faces-on

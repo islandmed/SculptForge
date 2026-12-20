@@ -17,6 +17,8 @@
 
 namespace sf {
 
+class TriangleBVH;
+
 struct VoxelGrid {
     glm::ivec3 dims{0};
     glm::vec3 origin{0.0f}; // world position of sample (0,0,0)
@@ -33,6 +35,18 @@ struct VoxelGrid {
 // `maxCells`.
 bool makeVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells = 400'000'000);
 
+// The grid Voxel Remesh uses (gh#240): fixed in space, so an untouched surface resamples onto the lattice it already
+// sits on. The cell size is the requested one (longest side / resolution) rounded to the nearest step of a ladder of 1/32
+// octave (within 1.1% of it, up or down, so no systematic extra cells), and the origin is a whole number of cells, so a
+// remesh's own bounds (a little off its source's) give the same lattice again. `padding` empty cells surround the box.
+struct VoxelLattice {
+    glm::ivec3 dims{0};
+    glm::vec3 origin{0.0f};
+    float cell = 1.0f;
+};
+bool voxelLattice(const AABB& box, int resolution, int padding, VoxelLattice& lattice);
+bool makeStableVoxelGrid(const AABB& box, int resolution, int padding, VoxelGrid& grid, size_t maxCells = 400'000'000);
+
 // Converts a shell (cells with value > threshold) into a watertight solid:
 // gaps up to `closeRadius` cells are closed, the outside is flood-filled from
 // the grid border, and only the largest solid piece is kept (drops floaters)
@@ -47,6 +61,11 @@ Mesh meshFromSolid(const VoxelGrid& grid, const std::vector<uint8_t>& solid, int
 // then `smoothIterations` of Taubin smoothing. Triangles face outwards, in quad pairs (Mesh::quadPartners).
 Mesh meshFromField(const VoxelGrid& grid, const std::vector<float>& field, float iso, int smoothIterations);
 
+// The clean-up the remesh does after the surface nets (tests): drops the loose pieces of `m` that are under 64 triangles, under 64 voxels
+// of volume (at `resolution` across) or have no thickness, unless they are a small shell of `source` itself; keeps everything when no
+// bigger piece is left.
+void dropVoxelSpecks(Mesh& m, const Mesh& source, int resolution);
+
 // Signed distance in cells from each sample to `mesh` (positive inside, by `solid`; exact within `band` cells of the
 // surface, +-band beyond).
 std::vector<float> insideDistanceField(const Mesh& mesh, const VoxelGrid& grid, const std::vector<uint8_t>& solid, float band);
@@ -60,6 +79,10 @@ constexpr int kVoxelResolutionMin = 32, kVoxelDenseMax = 512, kVoxelResolutionMa
 constexpr int kVoxelResolutionDefault = 200; // (the panel's and the remesh command's)
 // A remeshed surface in the app, per triangle (as MemoryGuard counts a mesh: arrays, adjacency, BVH, GPU, undo).
 constexpr double kVoxelResultBytesPerTriangle = 150.0;
+// Peak memory of the triangle tree transferSmoothColors builds over the old surface, per old triangle (measured: 21M
+// triangles took 1.6 GB). Counted in estimateVoxelRemesh only when the paint is interpolated (a painted Part whose
+// result is denser than it was; a denser Part keeps the nearest-vertex copy, which needs no tree).
+constexpr double kVoxelPaintBvhBytesPerTriangle = 80.0;
 
 // The Resolution slider's travel (0..1): two thirds for 32-512, a sixth for 528-2048 (steps of 16), a sixth for
 // 2112-4096 (steps of 64), so the everyday range keeps its precision.
@@ -80,6 +103,9 @@ VoxelRemeshEstimate estimateVoxelRemesh(const Mesh& mesh, int resolution, double
 void setVoxelSparseAbove(int resolution);
 // Tests: whether voxelRemesh sharpens creases finer than its voxels (default on; Voxel.cpp snapCreases, gh#240).
 void setVoxelCreaseSnap(bool on);
+// Tests: whether voxelRemesh gives a vertex back its source position when the source is a remesh result and the new vertex
+// lands within a quarter voxel of it (default on; Voxel.cpp keepLatticeVertices, gh#240).
+void setVoxelKeepLatticeVertices(bool on);
 
 // Rebuilds the mesh as an even, watertight surface (`resolution` cells across
 // its longest side). Overlapping parts are merged. Sculpt layers are baked. Open borders (a neck, a cut) are capped
@@ -112,7 +138,29 @@ std::string voxelRemeshNote(const VoxelRemeshNotes& notes);
 // from Mesh::quadPartners, else a triangle) takes the group of the source triangle nearest its centre, then isolated
 // polygons whose edge neighbours all agree on another group take that one (no salt and pepper along a border; a border
 // stays a hard line, one group per polygon). Nothing happens when `source` has no face groups. Safe to call from a
-// worker thread (read-only on `source`).
-void transferFaceGroups(const Mesh& source, Mesh& dst);
+// worker thread (read-only on `source`). `bvh` (optional): a tree over `source` the caller already has (transferHidden's too).
+void transferFaceGroups(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
+
+// Mask and vertex paint onto a rebuilt surface (what Voxel Remesh does): the mask from the nearest old vertex; the paint
+// interpolated (transferSmoothColors) when the new surface has more triangles than the old one, else from the nearest old
+// vertex, which needs no tree (a source that dense is sampled finely enough, and its tree would cost 80 bytes a triangle).
+void transferRemeshPaint(const Mesh& source, Mesh& dst);
+
+// Hidden faces onto a rebuilt surface (every remesh: Voxel, Quad, after each stroke): each polygon of `dst` (a quad pair,
+// else a triangle) is hidden when the source triangle nearest its centre is, so a Hide Outside stays hidden after a
+// remesh (#244). Nothing happens when `source` hides nothing. Safe on a worker thread (read-only on `source`). `bvh`
+// (optional): a tree over `source` the caller already has.
+void transferHidden(const Mesh& source, Mesh& dst, const TriangleBVH* bvh = nullptr);
+// Whether transferRemeshPaint interpolates, for a result of `resultTriangles`.
+bool remeshInterpolatesPaint(const Mesh& source, size_t resultTriangles);
+
+// Vertex paint onto a rebuilt surface: each vertex of `dst` takes the colour at the closest point of `source`'s surface,
+// interpolated across that triangle (the nearest-vertex copy of transferVertexAttributes steps in blocks wherever the new
+// surface is denser than the old one, so a paint edge came out jagged). Nothing if `source` has no paint.
+void transferSmoothColors(const Mesh& source, Mesh& dst);
+
+// What a remesh does to vertex paint, for the status line: "" when the Part has none, else how many vertices carry it and,
+// when the new surface has fewer, that paint finer than its vertices is softened.
+std::string vertexPaintNote(const Mesh& source, const Mesh& result);
 
 } // namespace sf

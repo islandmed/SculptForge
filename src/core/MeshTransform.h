@@ -61,6 +61,8 @@ glm::vec3 eulerDegrees(const glm::quat& q);
 // Per-vertex weights of a transform: 1 - mask (when `useMask`), 0 on hidden vertices. With a `falloff` (a
 // fraction of the mesh's bounding box diagonal) the weight eases in (smoothstep) over that distance along the
 // surface from the masked part (mask >= 0.5), which itself stays still: a soft joint whatever the resolution.
+// The ease is at most half of each free (unmasked, connected) area's depth, so a small area still moves fully
+// in its middle.
 // Empty means "every vertex, fully" (no mask, nothing hidden).
 std::vector<float> transformWeights(const Mesh& mesh, bool useMask, float falloff);
 // Centre of the bounds of the vertices that move (weight >= 0.5, or the heaviest ones when none reach it);
@@ -75,6 +77,7 @@ AABB transformBounds(const Mesh& mesh, const std::vector<float>& weights);
 struct TransformOp {
     MeshTransform transform;
     Symmetry mirror{false, false, false};
+    glm::vec3 towards{0.0f}; // the reference sides the step's planes took (TransformSession::towards), as a direction
     std::vector<uint32_t> verts;
     std::vector<uint16_t> levels;
     // Per-vertex weights of a mesh with `vertexCount` vertices.
@@ -87,12 +90,19 @@ struct TransformOp {
 // Only moved vertices are touched: their normals, the GPU dirty range (Mesh::markDirty) and the BVH.
 class TransformSession {
 public:
-    // `weights` as from transformWeights (empty = all). `mirror`: with a mask, the parts on the far side of
-    // each enabled symmetry plane (through the origin, as for brushes) from the pivot take the mirrored
-    // transform, so both arms pose together. Ignored for unmasked transforms and pivots on the plane.
+    // `weights` as from transformWeights (empty = all). `mirror`: with a mask, each enabled symmetry plane (through
+    // the origin, as for brushes; with Local through the Part's centre, turned with the Part's axes: Symmetry::pivot,
+    // frame) splits the moving vertices: on the reference side they take the transform, on the other side its mirror
+    // image, so both arms (or both halves of a jaw) pose together, and on the plane its motion along the plane only.
+    // The reference side is the pivot's; for a pivot on the plane, see towards() and apply(). Ignored for unmasked
+    // transforms.
     // `layer`: the sculpt layer the transform records into (-1 = Base mesh: move the base and every layer).
     // False (and nothing to do) when no vertex can move or `layer`'s weight is 0 (see layerWeightZero).
     bool begin(const Mesh& mesh, std::vector<float> weights, Symmetry mirror, const glm::vec3& pivot, int layer = -1);
+    // With a symmetry plane through the pivot: the side of it the drag starts toward (`dir` from the pivot, the
+    // mesh's space; e.g. a rotation ring's grabbed point). Without it, the first apply() that moves across the plane
+    // decides (a move along it needs no mirror), and a turn or scale takes the + side. Call after begin().
+    void towards(const glm::vec3& dir);
     void apply(Mesh& mesh, const MeshTransform& t);
     void restore(Mesh& mesh); // back to the originals (the session stays open)
     // Refits the BVH and returns the undo step (empty when nothing moved). Ends the session.
@@ -103,7 +113,7 @@ public:
 
     bool active() const { return active_; }
     size_t movingVertices() const { return verts_.size(); }
-    bool mirrored() const { return mirrors_.size() > 1; }
+    bool mirrored() const { return codes_.size() > 1; }
     // True when every vertex of `mesh` takes the whole transform (no mask, nothing hidden, no mirror): the mesh
     // moves rigidly, as one matrix would draw it.
     bool wholeRigid(const Mesh& mesh) const { return active_ && whole_ && verts_.size() == mesh.vertexCount(); }
@@ -124,22 +134,32 @@ private:
     float invWeight_ = 1.0f;         // 1 / that layer's weight
     std::vector<uint32_t> verts_;    // vertices with weight > 0
     std::vector<uint16_t> level_;    // their weight, quantized to kLevels
-    std::vector<uint8_t> side_;      // index into mirrors_
+    std::vector<uint8_t> side_;      // index into codes_
     std::vector<uint32_t> boundary_; // vertices whose normals are recomputed (partial weight or a still neighbour)
     std::vector<glm::vec3> base_, normals_;           // originals: Mesh::layerTarget(-1) (positions when
                                                       // recording into a layer) and normals
     std::vector<std::vector<glm::vec3>> deltas_;      // originals of each sculpt layer's offsets (only layer_'s)
-    std::vector<glm::vec3> mirrors_;                  // sign vectors; [0] = (1,1,1)
+    std::vector<uint8_t> codes_;                      // the vertices' sides, base 3 per plane (0 +, 1 -, 2 on it); [0] = 0
+    bool mirrorAxis_[3] = {false, false, false};      // the planes that split the moving vertices
+    float refSign_[3] = {0.0f, 0.0f, 0.0f};           // each one's reference side (0: not decided yet, + for now)
     std::vector<uint8_t> usedLevels_;                 // which quantized weights occur
-    std::vector<Level> table_;                        // mirrors_.size() * (kLevels + 1)
+    std::vector<Level> table_;                        // codes_.size() * (kLevels + 1)
     bool moved_ = false;
     bool keepOp_ = false;
     bool whole_ = false; // every vertex at full weight, one mirror (begin)
+    // A whole, unmasked transform of the base mesh also moves Mesh::frame (the Part follows what moves it: Local symmetry's
+    // planes, a triplanar projection): `frame0_` is what it was at begin; the step keeps it for undo.
+    bool turnsFrame_ = false;
+    PartFrame frame0_;
+    glm::vec3 centre_{0.0f};     // the mirror planes' point and axes (Local symmetry: the Part's centre and turn)
+    glm::mat3 frame_{1.0f};
+    bool turnedMirror_ = false;  // them not the world's (begin)
     Symmetry mirror_{false, false, false}; // as asked for in begin
     MeshTransform last_;                   // the last transform applied
 
 public:
     static constexpr int kLevels = 4096;
+    static constexpr float kPlaneEps = 1e-5f; // "on a symmetry plane": within this fraction of the Part's size
 };
 
 // True when a transform moves Part `index` as a whole, by its Part::transform: a linked copy (#94) or a Part

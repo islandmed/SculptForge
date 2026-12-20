@@ -29,10 +29,13 @@
 // apart don't merge) and hard edges keep their loops and corners.
 #pragma once
 
+#include "core/Commands.h"
 #include "core/Mesh.h"
 #include "core/QRemeshGuides.h"
 
+#include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 
 namespace sf {
@@ -45,6 +48,15 @@ struct Document;
 // Legacy: the 0.9 method (Instant Meshes style position field, extracted at twice the spacing and split).
 enum class QRemeshMethod { V2 = 0, Legacy = 1 };
 
+// Target Quads: the lowest the slider, the 50% button, the script and MCP `qremesh` target accept, and the count from which a result is
+// taken as it comes. Below kQRemeshCheckedTarget (a very simple blockout) the result is checked (closed, manifold, no zero-area faces,
+// the source's area) and the target raised in small steps until the layout holds, so a head blockout asked for 40 gets the fewest quads
+// that make a clean shell (a box 16, a sphere 18).
+constexpr int kQRemeshMinTarget = 16;
+constexpr int kQRemeshCheckedTarget = 100;
+constexpr float kQRemeshLowMaxDistance = 9.0f; // the largest distance to the sculpt a low-target result may have, % of its bounding-box diagonal
+constexpr int kQRemeshRaiseCap = 140; // a raised target stops here at the latest (a head blockout needs 60-130 on the way)
+
 struct QRemeshOptions {
     QRemeshMethod method = QRemeshMethod::V2;
     int targetQuads = 5000;  // the classic Target Quads Count (here in polygons, not thousands)
@@ -52,6 +64,7 @@ struct QRemeshOptions {
     bool keepGroups = false; // edge loops along face group borders; the result keeps the groups
     bool detectEdges = true; // hard edges (faces meeting at more than 50 degrees) get an edge loop
     bool useVertexPaint = false; // red vertex paint: up to 4x the density, blue: down to 1/4
+    std::shared_ptr<std::atomic<int>> passes; // optional: +1 each time a piece starts over (a retry), for the status line
     int symmetryAxis = -1;   // -1 none, 0 X, 1 Y, 2 Z
     // The mirror plane's position along the axis. symmetryAuto: the plane is found from the model (the world
     // origin's plane when the model is symmetric about it, else the model's own middle, as for an off-centre
@@ -68,6 +81,10 @@ struct QRemeshOptions {
     // Measure the result against the source after remeshing (QRemeshStats::quality): poles, valences, angles and the
     // distance to the sculpt. Costs a closest-point query per vertex of both.
     bool measureQuality = true;
+    // Fuse Overlapping Pieces: pieces that cross or sit inside one another (a kitbash) first become one closed surface
+    // (their exact boolean union, so the seams stay crisp; voxels for a piece that isn't closed), so the result has no
+    // faces inside it. Pieces that overlap nothing are remeshed as they are.
+    bool fuseOverlapping = false;
 };
 
 // How good a quad mesh is (the quality report shown after QRemesh).
@@ -99,9 +116,14 @@ struct QRemeshStats {
     size_t guides = 0;           // QRemesh Guides used
     size_t guidesSkipped = 0;    // guides left out: mostly off the surface (the Part moved since)
     double seconds = 0;
+    bool targetNotClean = false; // a raised target hit kQRemeshRaiseCap without a layout that passed the check (the best of the tries is the last)
+    int targetAsked = 0, targetUsed = 0; // Target Quads as asked and as used (higher when a very low target did not make a clean layout)
     QRemeshMethod method = QRemeshMethod::V2;
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)
+    size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
+    size_t holesClosed = 0;      // a closed model came out with this many open edges: they were capped (the result is closed again)
+    bool legacyForHoles = false; // ... or Quad Remesh 2 left holes it could not cap and the Legacy method's closed result was used
     QuadQuality quality;         // with measureQuality
 };
 
@@ -113,6 +135,15 @@ using QRemeshProgress = std::function<bool(float fraction)>;
 // sculpt, face groups with Follow Face Groups. False with `error` set on failure or cancel.
 bool qremesh(const Mesh& source, const QRemeshOptions& options, Mesh& out, std::string& error,
              const QRemeshProgress& progress = {}, QRemeshStats* stats = nullptr);
+
+// The promise that a closed model comes out closed: caps the holes a remesh left in `out` (fixHoles, plain caps: the quads' own
+// layout is kept) and returns how many open edges it had. 0: it was closed already, nothing was done. qremesh calls it on a result
+// whose source had none; the Legacy method is tried when Quad Remesh 2's result cannot be closed, and a result that stays open is
+// an error ("never ship a hole").
+size_t closeRemeshHoles(Mesh& out);
+// qremesh's refusal to hand back a hole in a closed model: its error text starts so. The plain message names no panel; each caller
+// adds its own advice (Tool > Remesh: Fill Holes First / Target Quads; Generate: Resolution; Make sculptable: Detail).
+inline bool qremeshLeftHoles(const std::string& error) { return error.rfind("Quad Remesh left ", 0) == 0; }
 
 // Edge-manifold check used by the tests and the status line: faces as exported (quads counted once).
 struct TopologyReport {
@@ -131,6 +162,35 @@ TopologyReport topologyReport(const Mesh& mesh);
 std::string applyQRemesh(Document& doc, Mesh result, bool keepOriginal, const QRemeshStats& stats);
 // The quality report as text for the status line ("" when empty).
 std::string qualitySummary(const QuadQuality& quality);
+
+
+// The qremesh command in three steps, so a host can run the middle one on a worker (the app does, for the console, scripts
+// and AI tools: a 600k-triangle Part takes minutes and the window must stay alive, with progress and Cancel).
+// plan: reads the arguments and copies the Part (call it on the thread that owns the Document); run: the heavy work on the
+// copy, touching no Document and never throwing (a failure is `error`, the Part untouched); finish: applies the result as
+// one undo step and returns the status message.
+// Deletes the triangles that repeat another's three points (either winding) from the working copy `mesh`; the note for the status
+// line ("" when there were none). Quad Remesh does it first (never with Keep Masked: the kept triangles are numbered).
+std::string dropDuplicateTrianglesFirst(Mesh& mesh);
+// Closes the cracks of a Part that looks closed (an unwelded seam, T-junctions, a hairline gap; core/MeshCheck.h closeSeamsFirst) on
+// the working copy, always, with or without Fill Holes First: left apart, the two sides are remeshed as open pieces and the result
+// has a gap along the crack. Same rules as the above (never with Keep Masked); the note for the status line.
+std::string weldSeamsFirst(Mesh& mesh);
+
+struct QRemeshCommandPlan {
+    Mesh source;                 // the Part as it was asked (Fill Holes First closes it in place during run)
+    QRemeshOptions options;
+    std::vector<uint8_t> keep;   // Keep Masked: triangles that stay as they are
+    bool keeping = false, fillHoles = false, keepOriginal = false, keepTexture = true;
+};
+struct QRemeshCommandResult {
+    Mesh out;
+    QRemeshStats stats;
+    std::string notes; // holes, texture, UVs and Keep Masked, for the status line
+};
+bool planQRemeshCommand(const Document& doc, const Args& args, QRemeshCommandPlan& plan, std::string& error);
+bool runQRemeshCommand(QRemeshCommandPlan& plan, QRemeshCommandResult& result, std::string& error, const QRemeshProgress& progress = {});
+CommandResult finishQRemeshCommand(Document& doc, const QRemeshCommandPlan& plan, QRemeshCommandResult&& result);
 
 // qremesh (core/RetopoCommands.cpp) and project_all (core/Projection.h).
 void registerRetopoCommands(CommandRegistry& registry);

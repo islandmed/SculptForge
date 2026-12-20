@@ -16,7 +16,7 @@ Android builds the same code as a shared library (`SCULPTFORGE_GLES`); the macOS
 | `Actions`, `CommandPalette`, `CommandBar` | One registry of user-facing actions drives shelves, palettes, shortcuts, help on hover and customisation; every registry command without required parameters becomes an action |
 | `Input`, `Tablet`, `Wintab`, `Touch`, `SpaceMouse`, `RadialMenu` | Mouse, pen (pressure, Wintab on Windows), touch, 3D mouse and pie menus. Input changes need a usability check with each device |
 | `Config`, `UserData` | Preferences (`ui.json` and friends), saved layouts, shortcut overrides |
-| `I18n*.cpp` | Interface translations: the English text is the key; Spanish, Traditional and Simplified Chinese and Japanese are tables compiled in. A missing line stays English |
+| `I18n*.cpp` | Interface translations: the English text is the key; Spanish, Traditional and Simplified Chinese, Japanese, Italian, Brazilian Portuguese, Russian and Korean are tables compiled in. A missing line stays English |
 | `LibraryBrowser`, `AssetLibrary`, `UserGuide`, `QuickTour`, `WhatsNewPopup` | The Library strip (comma key), the guide embedded in the app (built from [docs/guide](../../docs/guide)), the tour and the What's New window |
 | `UiTest*.cpp`, `UiServe` | The UI test harness (below) |
 | `Demo`, `Bench*`, `ProofMode`, `CrashLog` | The scripted demo recorder, benchmarks, and the log file |
@@ -25,7 +25,7 @@ Android builds the same code as a shared library (`SCULPTFORGE_GLES`); the macOS
 
 - The app asks `core` to do things by command and shows the result; it does not hold the only copy of a rule. If a
   feature cannot be driven from `sculptforge-cli` it is probably in the wrong place.
-- Every user-visible string goes through the translator; add the Spanish, Chinese and Japanese lines or let
+- Every user-visible string goes through the translator; add the Spanish, Chinese, Japanese, Italian, Portuguese, Russian and Korean lines or let
   `tools/i18n/coverage.py` tell you what is missing.
 - Never block the frame: long work goes to a worker thread with progress and Cancel.
 - A new control gets a UI test script, and screenshots of it at the normal and 2x scale.

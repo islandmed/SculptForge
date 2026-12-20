@@ -76,6 +76,7 @@ std::vector<std::string> App::latchedForTest() const {
     add(strokeLatch() == StrokeLatch::Mask, "mode: Mask latch");
     add(strokeLatch() == StrokeLatch::Select, "mode: Select latch");
     add(guidesMode_, "mode: QRemesh Guides");
+    add(faceGroupMode_, "mode: Face group brush");
     // Polygon mode holds the viewport (clicks and drags select; PanelPolygon.cpp) except while a gizmo mode is on, which is
     // named above and works inside it (W / E / R move the selection; Draw, Esc and a brush leave both).
     add(polyMode_ && gizmo_.mode == GizmoMode::Off, "mode: Polygon");
@@ -86,6 +87,8 @@ std::vector<std::string> App::latchedForTest() const {
     add(gradient_.armed || gradient_.placed, "mode: Line Gradient");
     add(capture_.armed, "mode: Capture from view");
     add(facePlacing_, "mode: Place Landmarks");
+    add(eyedropperArmed_, "mode: Eyedropper");
+    add(flying_, "mode: Fly");
     // Input still captured: a drag that never ended, an ImGui item still holding the mouse.
     if (drag_ != Drag::None) out.push_back("input: drag " + std::to_string(int(drag_)));
     if (const ImGuiContext* g = ImGui::GetCurrentContext(); g && g->ActiveId != 0 && g->ActiveIdMouseButton >= 0)
@@ -114,6 +117,7 @@ void App::unlatchForTest() {
     gizmo_.hover = GizmoHandle::None;
     strokeLatch_ = {};
     guidesMode_ = false;
+    faceGroupMode_ = false;
     if (polyMode_) setPolyMode(false); // (restores the wireframe toggle too)
     maskBrush_.on = false;
     stencil_.adjust = false;
@@ -122,6 +126,8 @@ void App::unlatchForTest() {
     gradient_.handle = -1;
     capture_.armed = capture_.open = false;
     facePlacing_ = false;
+    eyedropperArmed_ = false;
+    if (flying_) setFly(false);
     packs_.newOpen = false; // (a floating window Esc leaves open, over the model: it would hide later cases' strokes)
     showBrushGallery_ = false; // (the same: Community brushes and AI Brush float over the model and survive Esc; a monkey
     showBrushLab_ = false;     // sequence that opened one lost its final stroke to the window on the Actions runner, 11-24)
@@ -168,6 +174,7 @@ const char* const kNeverRun[] = {
     "sculptable.", // Make sculptable: a splat and its workers
     "studio.",     // studio mode: its own folder
     "discord.",    // Rich Presence: Discord's socket
+    "view.frame_last_stroke", // flies to where the case before it last sculpted, so whether the probe's stroke at the model's centre still hits depends on the shard (orbit_background_pivot covers it)
     "ui.my_panel", // a floating window of its own at the cursor (ui_my_panel); one more toggle shifted every seed's picks
 };
 
@@ -541,9 +548,11 @@ int Demo::openEdges() const {
 }
 
 // The set-up every generated case starts from: a small sphere, the Standard brush, nothing latched.
-// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar)
+// (wait_idle: a background job an earlier case started, Quad Remesh, would write its progress over the status bar;
+// splat_clear: Sculpt to Splats left its cloud in the document, and every case after it ran 3x slower on a software GL
+// runner: shard 3 of the matrix took 128-185 s on ARM64 CI, the others 14-45 s)
 static const std::vector<std::string> kReset = {"release", "hold none", "key escape", "unlatch", "wait_idle 120", "run new_sphere subdivisions=3",
-                                                "action brush.standard", "action tool.draw", "unlatch", "reset_sliders", "wait 0.1"};
+                                                "run splat_clear", "action brush.standard", "action tool.draw", "unlatch", "reset_sliders", "wait 0.1"};
 
 // tests/ui/mode_matrix_known.txt: "ID | EXIT | the fix task" per line. Those cases' failures are logged as KNOWN, not
 // failed; one that passes now (or whose action is no longer a mode) fails, so the line goes when the fix lands.
@@ -683,6 +692,7 @@ bool Demo::buildModeMatrix(int line, const std::vector<std::string>& args, std::
         };
         auto enabled = [this, id, dialogsBefore, windowsBefore, action = en.action] {
             const Action* x = app_.actions_.find(id);
+            SDL_Log("mode_matrix: t=%.1f s: %s", double(SDL_GetTicks()) / 1000.0, id.c_str()); // (an entry's cost = the next one's t minus this)
             isMode_[id] = false;
             *dialogsBefore = dialogs::requested();
             windowsBefore->clear();
@@ -753,10 +763,15 @@ bool Demo::buildMonkey(int line, uint64_t seed, int count, std::string& error) {
         error = "monkey: no brushes in the registry";
         return false;
     }
-    std::vector<std::string> lines = {"release", "hold none", "unlatch", "run new_sphere subdivisions=3", "action brush.standard",
-                                      "action tool.draw", "unlatch", "wait 0.1", "snapshot_start"};
+    // Every seed starts from the same input style and sliders: the style radios and a Blender-style F (the Size pop-up, whose
+    // pointer motion sets Size to a few pixels) are preferences, not latches, and survived into the next seed, where a plain
+    // stroke with a 0.5 px brush touches no vertex (11-29: 180 seeds red on the PC, replay of seed 1022 green alone).
+    std::vector<std::string> lines = {"release", "hold none", "unlatch", "input_style sculptforge", "reset_sliders",
+                                      "run new_sphere subdivisions=3", "action brush.standard", "action tool.draw", "unlatch", "wait 0.1",
+                                      "snapshot_start"};
+    // Frame by its action: the key F is Frame in Classic and SculptForge but Size in the Blender style (Home frames there).
     static const char* const kViews[] = {"key numpad1", "key numpad3", "key numpad7", "orbit 60 0", "orbit 0 40", "orbit -80 20",
-                                         "camera 30 15", "key f"};
+                                         "camera 30 15", "action view.frame"};
     for (int i = 0; i < count; ++i) {
         const int r = rng.below(100);
         if (r < 30) {

@@ -1,6 +1,6 @@
 # Merge by Distance and Find Problems in Tool > Geometry (foirgairwolf on Discord), on a cube whose faces don't share their
-# points (each face nudged 1e-5 apart, so the importer keeps them), with one flipped and one repeated triangle.
-run open path=$SCRIPT_DIR/../data/check_mesh_cube.obj
+# points (each face nudged 1e-5 apart, so the importer keeps them), with one flipped and one repeated triangle (opened with keep_winding: import would turn the flipped one).
+run open path=$SCRIPT_DIR/../data/check_mesh_cube.obj keep_winding=true
 expect_value vertices == 24
 click "Geometry##tool.geometry"
 # The panel open but its distance untouched: no orange dots on the model (on a dense model they read as a fault).

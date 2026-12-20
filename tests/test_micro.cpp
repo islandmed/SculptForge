@@ -1117,8 +1117,31 @@ TEST(micro_commands) {
     CHECK(microLevel(doc.mesh) == microLevelFor(doc.mesh, 1000000));
     CHECK(reg.execute(doc, "micro_noise", {{"amplitude", 0.002}}).ok);
     CHECK(reg.execute(doc, "micro_info").message.find("Micro level") != std::string::npos);
-    CHECK(reg.execute(doc, "micro_bake", {{"level", 1.0}}).ok);
+    // The baked Part is the active one and the source is hidden.
+    const CommandResult baked = reg.execute(doc, "micro_bake");
+    CHECK(baked.ok);
+    CHECK(baked.message.find("Baked Micro ") == 0);
+    CHECK(baked.message.find(" into 'Sculpt baked'") != std::string::npos);
+    CHECK(baked.message.find("'Sculpt' is hidden") != std::string::npos);
     CHECK(doc.partCount() == 2);
+    CHECK(doc.activePart == 1);
+    CHECK(doc.parts[0].visible == false);
+    CHECK(doc.parts[1].visible == true);
+    CHECK(doc.mesh.micro == nullptr);
+    CHECK(doc.buriedPartNote().empty()); // (the source is hidden)
+    doc.parts[0].visible = true;
+    uint32_t denseId = 0;
+    CHECK(doc.buriedPartNote(&denseId).empty()); // (the active one is the dense one)
+    doc.selectPart(0);
+    CHECK(doc.buriedPartNote(&denseId).find("You're sculpting 'Sculpt'") == 0);
+    CHECK(denseId == doc.parts[1].id);
+    doc.selectPart(1);
+    doc.parts[0].visible = false;
+    CHECK(reg.execute(doc, "undo").ok); // one Undo: the baked Part goes, the source is back, shown, with its micro level
+    CHECK(doc.partCount() == 1);
+    CHECK(doc.activePart == 0);
+    CHECK(doc.parts[0].visible);
+    CHECK(doc.mesh.micro != nullptr);
     CHECK(reg.execute(doc, "micro_delete").ok);
     CHECK(doc.mesh.micro == nullptr);
     CHECK(reg.execute(doc, "undo").ok);

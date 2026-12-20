@@ -23,6 +23,6 @@ SculptForge-9.9.9-x86_64.AppImage.zsync
 SculptForge-9.9.9-x86_64.flatpak
 sculptforge_bridge-9.9.9-legacy.zip
 sculptforge_bridge-9.9.9.zip
-sculptforge_maya.zip
+sculptforge_maya-1.0.0.zip
 SHA256SUMS.txt
 SHA256SUMS.txt.sig

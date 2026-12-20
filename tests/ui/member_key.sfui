@@ -1,0 +1,56 @@
+# The offline member key (core/MemberKey.h): I'm already a member offers the GitHub sign-in AND a field for the key from
+# the welcome mail. A genuine key ends the sign-in and every membership ask for good, and says "Thanks, <code>" on screen
+# only; a refused one says so and changes nothing; the saved key is verified again at each start (an edited one counts as
+# none). The keys here are signed with a throwaway pair (tests/test_member_key.cpp), never ours.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+member_key test_key=c62eb702325b2e633ca8876460d2bcc9b8fe4601a7a62694d4d831dc3450a448
+expect_value plea_blocked == 0
+launch_appeal start starts=3
+wait_idle
+wait 0.3
+expect_value launch_appeal_open == 1
+click "I'm already a member##launch_appeal.member"
+wait 0.3
+expect_value member_card_verifying == 1
+expect_text On GitHub, enter this code:
+expect_text No GitHub? Paste your member key from the welcome mail:
+expect "Use key##member_key.use.member_card"
+shot member_key_field
+# A key from another pair: refused, the sign-in still runs, still no member.
+type "##member_key.member_card" SFMK-AD34TJR1-1NT6AWVM-5NPPAVB2-CNS2TDTA-059K4BGD-SDYRVXYZ-38J1Y2FV-JQ4EGNF9-C2DBYJTK-JMC20PPK-TFKVBYHP-PEAP81R9-GN9HKQ7C-P5YZ9THT-8AG4HY36-QF9JT5A5-XWSB4XG1
+key enter
+wait 0.1
+expect_value member_key_refused == 1
+expect_text That key didn't work.
+expect_value member_key_ok == 0
+expect_value plea_blocked == 0
+expect_value member_card_verifying == 1
+shot member_key_refused
+# The genuine key: thanks on screen, the sign-in over without its 3-day "no sign-in" snooze, no ask any more.
+type "##member_key.member_card" SFMK-AD34TJR1-1NT6AWVM-5NPPAVB2-CNS2TDTA-0799V4J3-9FF8YXBZ-73GFNWFE-579H2Q31-XNTYWFZC-7R9H6BMG-B4V16JRR-SAEK1FVX-TT9MW4N1-8QAQ1Z8B-DF7AV2PT-XGXCFW4H-1XC9Z089
+click "Use key##member_key.use.member_card"
+wait 0.2
+expect_value member_key_ok == 1
+expect_value member_key_refused == 0
+expect_value plea_blocked == 1
+expect_value member_card_verifying == 0
+expect_status Thanks, test-member-7!
+shot member_key_thanks
+expect_value supporter == 0
+launch_appeal new_launch start starts=4
+wait 0.3
+expect_value launch_appeal_queued == 0
+expect_value launch_appeal_open == 0
+expect_value support_requests == 0
+# The next start verifies the saved key again: genuine, still a member.
+member_key restart
+expect_value member_key_ok == 1
+# A saved key edited to anything else counts as none: the appeal is back.
+member_key stored=SFMK-AD34TJR1-1NT6AWVM-junk
+expect_value member_key_ok == 0
+expect_value plea_blocked == 0
+launch_appeal new_launch start starts=5
+wait 0.3
+expect_value launch_appeal_open == 1
+key escape

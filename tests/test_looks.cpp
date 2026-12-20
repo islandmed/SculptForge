@@ -18,6 +18,13 @@ using namespace sf;
 
 namespace {
 
+Json parsed(const std::string& text) {
+    Json j;
+    std::string err;
+    Json::parse(text, j, err);
+    return j;
+}
+
 bool near(float a, float b) { return std::abs(a - b) < 0.01f; }
 
 bool overlaps(const CanvasRect& a, const CanvasRect& b) {
@@ -91,6 +98,89 @@ TEST(looks_parse_hex) {
     CHECK(looks::parseHex("#1a1b26ff", v) && v == 0x1a1b26);
     CHECK(!looks::parseHex("#12345", v));
     CHECK(!looks::parseHex("#zzzzzz", v));
+}
+
+// Custom colours: the WCAG ratio, the AA check, and the palette made from three colours.
+TEST(looks_contrast_ratio_matches_wcag) {
+    CHECK(std::abs(looks::contrastRatio(0x000000, 0xffffff) - 21.0) < 0.001);
+    CHECK(std::abs(looks::contrastRatio(0xffffff, 0xffffff) - 1.0) < 0.001);
+    CHECK(std::abs(looks::contrastRatio(0xffffff, 0x000000) - 21.0) < 0.001); // either order
+    CHECK(std::abs(looks::contrastRatio(0x777777, 0xffffff) - 4.48) < 0.01);  // the textbook #777 on white: just under AA
+    CHECK(std::abs(looks::contrastRatio(0x767676, 0xffffff) - 4.54) < 0.01);  // #767676: the lightest grey that passes
+}
+
+TEST(looks_custom_contrast_warns_below_aa) {
+    looks::CustomColours c; // the defaults are Neutral's: orange on 202020, d7d7d7 text
+    CHECK(looks::checkContrast(c).ok());
+    c.text = 0x777777; // grey on near-black: 4.0:1 is below 4.5
+    looks::ContrastReport r = looks::checkContrast(c);
+    CHECK(!r.textOk && r.accentOk && !r.ok());
+    c = looks::CustomColours{};
+    c.accent = 0x303030; // an accent that vanishes into the panel
+    r = looks::checkContrast(c);
+    CHECK(r.textOk && !r.accentOk);
+    c.accent = 0x7a7a7a; // 3.7:1 on 202020: passes the 3:1 for graphics
+    CHECK(looks::checkContrast(c).accentOk);
+    // The edge: text exactly at 4.5:1 passes, a step below does not.
+    looks::CustomColours edge{0xf0882e, 0xffffff, 0x767676};
+    CHECK(looks::checkContrast(edge).textOk);
+    edge.text = 0x777777;
+    CHECK(!looks::checkContrast(edge).textOk);
+}
+
+TEST(looks_custom_palette_follows_the_three_colours) {
+    auto lum = [](unsigned c) { return 0.2126f * float((c >> 16) & 0xff) + 0.7152f * float((c >> 8) & 0xff) + 0.0722f * float(c & 0xff); };
+    const looks::CustomColours dark{0x4d9de0, 0x1a1b26, 0xc0caf5};
+    const looks::Palette p = looks::customPalette(dark);
+    CHECK(p.base == 0x1a1b26 && p.text == 0xc0caf5 && p.accent == 0x4d9de0);
+    CHECK(!p.light);
+    CHECK(lum(p.crust) < lum(p.mantle) && lum(p.mantle) < lum(p.base) && lum(p.base) < lum(p.surface0)); // the same order as the schemes
+    CHECK(lum(p.surface0) < lum(p.surface1) && lum(p.surface1) < lum(p.surface2) && lum(p.surface2) < lum(p.overlay));
+    CHECK(looks::contrastRatio(p.text, p.base) >= 4.5 && looks::contrastRatio(p.bright, p.base) >= looks::contrastRatio(p.text, p.base));
+    // A light panel flips the steps (as for a light Omarchy theme): the shelves and gaps get lighter than the panel,
+    // surfaces step towards the dark text.
+    const looks::Palette l = looks::customPalette({0x0b5fff, 0xf4f1ea, 0x222222});
+    CHECK(l.light);
+    CHECK(lum(l.crust) > lum(l.mantle) && lum(l.mantle) > lum(l.base));
+    CHECK(lum(l.surface0) < lum(l.base) && lum(l.surface2) < lum(l.surface0));
+    // The same input always gives the same palette (it is saved as three colours, not the palette).
+    const looks::Palette again = looks::customPalette(dark);
+    CHECK(again.crust == p.crust && again.surface1 == p.surface1 && again.subtext == p.subtext && again.bright == p.bright);
+    // Neutral's three colours give back Neutral's own surfaces to within a step: the defaults look like the default.
+    const looks::Palette n = looks::customPalette(looks::CustomColours{});
+    const looks::Palette& ref = looks::findScheme("neutral")->palette;
+    CHECK(std::abs(lum(n.mantle) - lum(ref.mantle)) < 4.0f);
+    CHECK(std::abs(lum(n.surface0) - lum(ref.surface0)) < 6.0f);
+}
+
+TEST(looks_hex_round_trip) {
+    CHECK(looks::toHex(0x7aa2f7) == "#7aa2f7");
+    CHECK(looks::toHex(0x000a0b) == "#000a0b");
+    unsigned v = 0;
+    for (unsigned c : {0x000000u, 0xffffffu, 0x123456u, 0xf0882eu}) CHECK(looks::parseHex(looks::toHex(c), v) && v == c);
+}
+
+// ui.json's look.custom survives a save and a load, ignores what is not a colour, and keeps the colours while off.
+TEST(looks_custom_json_round_trip) {
+    bool on = true;
+    looks::CustomColours c{0x4d9de0, 0x1a1b26, 0xc0caf5};
+    const std::string text = looks::customToJson(on, c).dump();
+    CHECK(text.find("#4d9de0") != std::string::npos && text.find("#1a1b26") != std::string::npos);
+    bool on2 = false;
+    looks::CustomColours c2;
+    looks::customFromJson(parsed(text), on2, c2);
+    CHECK(on2 && c2.accent == c.accent && c2.panel == c.panel && c2.text == c.text);
+    // Off keeps the colours.
+    on = false;
+    looks::customFromJson(parsed(looks::customToJson(on, c).dump()), on2, c2);
+    CHECK(!on2 && c2.accent == 0x4d9de0);
+    // Garbage leaves the defaults; one bad colour does not take the others with it.
+    looks::CustomColours d;
+    bool on3 = false;
+    looks::customFromJson(parsed(R"({"enabled":true,"accent":"nope","panel":"#102030","text":5})"), on3, d);
+    CHECK(on3 && d.accent == looks::CustomColours{}.accent && d.panel == 0x102030 && d.text == looks::CustomColours{}.text);
+    looks::customFromJson(parsed("[1,2]"), on3, d);
+    CHECK(on3 && d.panel == 0x102030);
 }
 
 TEST(looks_omarchy_colors_toml) {

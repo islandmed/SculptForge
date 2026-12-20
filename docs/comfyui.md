@@ -78,9 +78,10 @@ on the titled nodes above.
 **Export** node all work, and so do most 3D node packs. End your workflow with one of them. If the
 workflow finishes without saving a mesh, SculptForge lists what it did produce.
 
-The picture is prepared the same way as for the hosted services: the subject is cropped out of a
-transparent background, centred on a square and scaled to at most 1024 px. It's uploaded to ComfyUI's
-`input` folder as `sculptforge_<random>.png`.
+The picture keeps its proportions (padded, never cropped or stretched): the subject is framed with a
+small margin on a transparent background, and scaled to at most 1024 px on its longer side (**Image size**
+in the panel: 1024, 1536 or 2048). It's uploaded to ComfyUI's `input` folder as `sculptforge_<random>.png`.
+Your workflow decides what to do with a non-square picture.
 
 ### Make your own workflow
 

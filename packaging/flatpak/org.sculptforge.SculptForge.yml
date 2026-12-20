@@ -103,11 +103,11 @@ modules:
         dest: _deps-src/plog
       - type: archive
         only-arches: [x86_64]
-        url: https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-x86_64-linux-c-api.tar.xz
-        sha256: 515694e57d8b376f536280a7343a69b976e83d1ce6fb57bdb87c658b18b356d3
+        url: https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-x86_64-linux-c-api.tar.xz
+        sha256: a568e7d5e9beb8cd46960dd704409c7ca25d66933549601d3a4351daf4c64ede
         dest: _deps-src/wasmtime
       - type: archive
         only-arches: [aarch64]
-        url: https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-aarch64-linux-c-api.tar.xz
-        sha256: d18377afebb814a356119bb1b4de6b9aac7fec3151bf3d7ba112532c58b1506c
+        url: https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.1/wasmtime-v51.0.1-aarch64-linux-c-api.tar.xz
+        sha256: 5473bceff8baa3e8dea1ee9f2ff293caf46d0e6eaef2ded999bd3479d9c90bef
         dest: _deps-src/wasmtime

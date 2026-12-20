@@ -136,7 +136,23 @@
   // tag is never empty and organic traffic is told apart from the links we post ourselves. ---
   const given = (new URLSearchParams(location.search).get("utm_campaign") || "")
     .toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 200);
-  const ref = given || "site";
+  // A member's share link (sculptforge.app/?ref=<6 letters/digits>, a random code that says nothing about the member) is
+  // remembered in this browser's local storage for 30 days and tags the checkout as ref-<code>; the code only counts if
+  // it is in the members' private list, so an invented one counts for nothing. The site sends it nowhere else. A tagged
+  // link of ours (utm_campaign) on this visit wins over a stored code, except the after-download card's (download-card.js):
+  // that link is on our own site, and a member whose share link brought the visitor keeps the credit.
+  const shareCode = (() => {
+    const ok = (c) => typeof c === "string" && /^[a-z0-9]{6}$/.test(c);
+    try {
+      const q = (new URLSearchParams(location.search).get("ref") || "").toLowerCase();
+      if (ok(q)) { localStorage.setItem("sf-share", JSON.stringify({ c: q, t: Date.now() })); return q; }
+      const v = JSON.parse(localStorage.getItem("sf-share") || "null");
+      if (v && ok(v.c) && Date.now() - v.t < 30 * 864e5) return v.c;
+      if (v) localStorage.removeItem("sf-share");
+    } catch (e) { /* storage blocked: the visit simply isn't tagged */ }
+    return "";
+  })();
+  const ref = (given === "after-download" && shareCode ? "" : given) || (shareCode ? "ref-" + shareCode : "site");
   const buy = 'a[href^="https://buy.stripe.com/"]';
   const tag = (u) => {
     if (!ref || !u) return u;
@@ -161,6 +177,7 @@
     document.querySelectorAll(buy).forEach((a) => {
       a.href = tag(a.href);
       if (a.dataset.yearly) a.dataset.yearly = tag(a.dataset.yearly);
+      if (a.dataset.monthly) a.dataset.monthly = tag(a.dataset.monthly);
     });
     // A script that swaps the link later (support.html's monthly/yearly switch) can put an untagged one back: tag it
     // again as the visitor reaches for it.

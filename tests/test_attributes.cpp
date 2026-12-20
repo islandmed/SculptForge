@@ -127,7 +127,13 @@ TEST(attributes_transfer_through_remesh) {
     Mesh r = voxelRemesh(m, 48, &err);
     CHECK(r.triangleCount() > 0);
     CHECK(r.mask.size() == r.vertexCount() && r.colors.size() == r.vertexCount());
-    CHECK(!r.hasFaceGroups() && !r.hasHidden() && !r.hasUvs()); // documented reset
+    CHECK(!r.hasFaceGroups() && !r.hasUvs()); // documented reset (groups only with Keep Face Groups)
+    CHECK(r.hasHidden() && r.hidden.size() == r.triangleCount()); // hidden faces carry across (#244): the bottom cap stays hidden
+    for (uint32_t t = 0; t < r.triangleCount(); ++t) {
+        const glm::uvec3 a = r.triangles[t];
+        const float y = (r.positions[a.x].y + r.positions[a.y].y + r.positions[a.z].y) / 3.0f;
+        if (y > -0.5f) CHECK(!r.hidden[t]);
+    }
     int wrong = 0, checked = 0;
     for (uint32_t v = 0; v < r.vertexCount(); ++v) {
         const glm::vec3& p = r.positions[v];
@@ -135,7 +141,8 @@ TEST(attributes_transfer_through_remesh) {
             ++checked;
             if (r.mask[v] != (p.y > 0.0f ? 1.0f : 0.0f)) ++wrong;
         }
-        if (std::abs(p.x) > 0.15f && r.colors[v] != (p.x > 0.0f ? glm::vec3(1, 0, 0) : glm::vec3(1))) ++wrong;
+        // (Colour is interpolated across the closest old triangle: exact away from the red/white edge, to rounding.)
+        if (std::abs(p.x) > 0.15f && glm::length(r.colors[v] - (p.x > 0.0f ? glm::vec3(1, 0, 0) : glm::vec3(1))) > 1e-4f) ++wrong;
     }
     CHECK(checked > 100 && wrong == 0);
 }

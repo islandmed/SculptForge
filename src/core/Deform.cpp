@@ -5,11 +5,14 @@
 #include "core/Commands.h"
 #include "core/Document.h"
 #include "core/PathStroke.h"
+#include "core/Sculpt.h"
+#include "core/SurfaceQuery.h"
 #include "core/ThreadPool.h"
 
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -626,6 +629,115 @@ size_t deformActivePart(Document& doc, const std::vector<DeformStep>& steps, std
     return commitPositions(doc, deformStackPositions(doc.mesh, steps), label, masked, error);
 }
 
+std::vector<glm::vec3> smoothGroupBordersPositions(const Mesh& m, const GroupBorderOptions& o) {
+    std::vector<vec3> P = m.positions;
+    if (m.vertexCount() == 0 || m.triangleCount() == 0 || !m.hasFaceGroups()) return P;
+    // The border topology never changes while the vertices slide: find the movable ones (exactly two border neighbours,
+    // the brush's own rule) once.
+    const std::vector<float> k = freedom(m, o.useMask);
+    struct Mover {
+        uint32_t v, a, b;
+    };
+    std::vector<std::vector<Mover>> found((m.vertexCount() + 8191) / 8192);
+    poolFor(found.size(), [&](size_t cb, size_t ce) {
+        for (size_t c = cb; c < ce; ++c) {
+            const uint32_t end = uint32_t(std::min<size_t>(m.vertexCount(), (c + 1) * 8192));
+            for (uint32_t v = uint32_t(c * 8192); v < end; ++v) {
+                if (k[v] <= 0.0f) continue;
+                const IndexRing tris = m.vertexTriangles(v);
+                bool mixed = false;
+                for (uint32_t t : tris) mixed |= m.facegroupAt(t) != m.facegroupAt(tris[0]);
+                uint32_t nb[3];
+                if (mixed && groupBorderNeighbours(m, v, nb) == 2) found[c].push_back({v, nb[0], nb[1]});
+            }
+        }
+    }, 1);
+    std::vector<Mover> movers;
+    for (const auto& f : found) movers.insert(movers.end(), f.begin(), f.end());
+    if (movers.empty()) return P;
+
+    TriangleBVH surface; // the surface as it was: the border slides along it
+    surface.build(m);
+    const float diagonal = glm::length(m.bounds().extent());
+    const float onPlane = 1e-4f * std::max(diagonal, 1e-12f);
+    const float t = std::clamp(o.strength, 0.0f, 100.0f) * 0.005f; // 100 = half way to the midpoint: stable on a chain
+    std::vector<vec3> next(movers.size());
+    for (int it = 0; it < std::clamp(o.iterations, 1, 200); ++it) {
+        poolFor(movers.size(), [&](size_t b, size_t e) {
+            for (size_t i = b; i < e; ++i) {
+                const Mover& mv = movers[i];
+                vec3 n(0.0f);
+                for (uint32_t tri : m.vertexTriangles(mv.v)) {
+                    const glm::uvec3& f = m.triangles[tri];
+                    n += glm::cross(P[f.y] - P[f.x], P[f.z] - P[f.x]);
+                }
+                const float nl = glm::length(n);
+                vec3 d = 0.5f * (P[mv.a] + P[mv.b]) - P[mv.v];
+                if (nl > 1e-30f) d -= n / nl * glm::dot(n / nl, d); // along the surface only
+                d *= t * k[mv.v];
+                vec3 q = P[mv.v] + d;
+                const float reach = 2.0f * glm::length(d) + 1e-6f * diagonal;
+                SurfaceHit hit;
+                if (glm::length(d) > 0.0f && surface.closestPoint(q, reach, hit)) q = hit.position; // back onto the surface
+                for (int a = 0; a < 3; ++a) // a vertex on a mirror plane stays on it
+                    if ((o.symmetryAxes & (1 << a)) && std::abs(m.positions[mv.v][a]) < onPlane) q[a] = m.positions[mv.v][a];
+                next[i] = q;
+            }
+        }, kGrain);
+        // No triangle may turn (45 degrees) or shrink to a fifth against the surface as it was: a vertex whose move does that takes
+        // half the step, then a quarter, and so on, and stays after four tries. Neighbours sliding toward each other can undo
+        // each other's check, so look again with the new steps in place.
+        std::vector<vec3> trial = P;
+        std::vector<float> scale(movers.size(), 1.0f);
+        std::vector<vec3> full(next);
+        for (size_t i = 0; i < movers.size(); ++i) trial[movers[i].v] = next[i];
+        for (int round = 0; round < 8; ++round) {
+            std::atomic<int> changed{0};
+            std::vector<uint8_t> bad(movers.size(), 0);
+            poolFor(movers.size(), [&](size_t b, size_t e) {
+                for (size_t i = b; i < e; ++i) {
+                    if (scale[i] == 0.0f) continue;
+                    for (uint32_t tri : m.vertexTriangles(movers[i].v)) {
+                        const glm::uvec3& f = m.triangles[tri];
+                        const vec3 was = glm::cross(m.positions[f.y] - m.positions[f.x], m.positions[f.z] - m.positions[f.x]);
+                        const vec3 now = glm::cross(trial[f.y] - trial[f.x], trial[f.z] - trial[f.x]);
+                        // (the face turns at most 45 degrees and keeps a fifth of its area: also holds a point back where the surface
+                        // creases sharply, a nostril, a lip; catches NaN)
+                        const float lw = glm::length(was), ln = glm::length(now);
+                        if (!(glm::dot(was, now) > 0.7f * lw * ln && ln > 0.2f * lw)) bad[i] = 1;
+                    }
+                    if (bad[i]) changed.fetch_add(1, std::memory_order_relaxed);
+                }
+            }, kGrain);
+            if (changed == 0) break;
+            for (size_t i = 0; i < movers.size(); ++i) {
+                if (!bad[i]) continue;
+                scale[i] = scale[i] > 0.1f ? scale[i] * 0.5f : 0.0f; // 1, 1/2, 1/4, 1/8, then 0
+                if (scale[i] < 0.1f) scale[i] = 0.0f;
+                trial[movers[i].v] = P[movers[i].v] + (full[i] - P[movers[i].v]) * scale[i];
+            }
+        }
+        P.swap(trial); // (Jacobi: all read the old positions)
+    }
+    return P;
+}
+
+size_t smoothGroupBordersActivePart(Document& doc, const GroupBorderOptions& o, std::string& error) {
+    const char* name = "Smooth Group Borders";
+    if (!canDeform(doc, name, error)) return 0;
+    if (!doc.mesh.hasFaceGroups()) {
+        error = std::string(name) + ": the active Part has no face groups (Tool > Face Groups makes some)";
+        return 0;
+    }
+    doc.syncBvh();
+    const std::vector<vec3> P = smoothGroupBordersPositions(doc.mesh, o);
+    if (P == doc.mesh.positions) {
+        error = std::string(name) + ": no face group borders to smooth (or they are all masked)";
+        return 0;
+    }
+    return commitPositions(doc, P, name, o.useMask, error);
+}
+
 size_t resizeActivePart(Document& doc, const glm::vec3& size, bool useMask, std::string& error) {
     if (!canDeform(doc, "Size", error)) return 0;
     const Mesh& m = doc.mesh;
@@ -744,6 +856,29 @@ void registerDeformCommands(CommandRegistry& reg) {
                                        std::to_string(moved) + " vertices"};
                  }});
     }
+    reg.add({"smooth_group_borders",
+             "Smooth Face Group Borders: relax every face group border of the active Part into a clean curve in one go. "
+             "Border vertices slide along the surface (the mesh keeps its shape and doesn't shrink); junctions, inner "
+             "vertices and open borders stay. Mask-aware (partly masked vertices move partly), hidden faces stay; one undo step.",
+             {{"strength", T::Number, "Percent, 0 to 100 (default 50): how far each iteration moves.", false},
+              {"iterations", T::Number, "How many passes, 1 to 200 (default 10).", false},
+              {"masked", T::Bool, "Masked parts stay (default true; false ignores the mask).", false},
+              {"symmetry", T::String, "Mirror planes through the origin the border keeps its points on: any of x, y, z (default none).", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 GroupBorderOptions o;
+                 o.strength = float(std::clamp(argNumber(a, "strength", 50.0), 0.0, 100.0));
+                 o.iterations = int(std::clamp(argNumber(a, "iterations", 10.0), 1.0, 200.0));
+                 o.useMask = argBool(a, "masked", true);
+                 for (char ch : argString(a, "symmetry", "")) {
+                     const int k = std::tolower(static_cast<unsigned char>(ch)) - 'x';
+                     if (k >= 0 && k <= 2) o.symmetryAxes |= uint8_t(1 << k);
+                 }
+                 if (o.strength == 0.0f) return {true, "Smooth Group Borders: strength 0, nothing to do"};
+                 std::string err;
+                 const size_t moved = smoothGroupBordersActivePart(doc, o, err);
+                 if (moved == 0) return {false, err};
+                 return {true, "Smooth Group Borders: moved " + std::to_string(moved) + " vertices"};
+             }});
     reg.add({"deform_size",
              "Resize the active Part to exact dimensions in scene units about its bounds centre (x, y, z; an axis "
              "left out keeps its size; uniform=N scales evenly so the largest side is N). Mask-aware; one undo step.",

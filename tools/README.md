@@ -31,7 +31,7 @@ it does and how to call it; read that first. A tool that checks something has a 
 | Tool | Makes |
 |---|---|
 | `brand/` | The app icon in every size, the marks and the social icons ([docs/brand.md](../docs/brand.md)) |
-| `starter/`, `creature-bones/`, `face/` | The starter meshes, the Creature bones insert set and the facial-shapes template in [assets](../assets/README.md) |
+| `starter/`, `creature-bones/`, `face/` | The starter meshes, the built-in insert sets (Creature bones, Eyes, Ears and fins, Hard-surface bits) and the facial-shapes template in [assets](../assets/README.md) |
 | `guide/` | The website's user guide from `docs/guide`, its screenshots, and the keyboard table ([README](guide/README.md)) |
 | `brush-packs/`, `brush-gallery/` | The built-in brush packs and the community brush gallery on the website (`brush-gallery/repo` is the gallery's own repository, with its README) |
 | `plugin/sfplugin.py` | A `.sfplugin` from a WebAssembly module and a manifest ([sdk/plugin](../sdk/plugin/README.md)) |
@@ -46,7 +46,7 @@ it does and how to call it; read that first. A tool that checks something has a 
 | `publish/` | Signed apt and dnf repositories, and mirrors for networks that block new domains |
 | `studio/` | Checks a studio profile before it is baked into a studio build ([docs/studios.md](../docs/studios.md)) |
 | `upstream-watch/` | Opens an issue when a project we target has a new release (`packaging/upstream.json`) |
-| `download-stats.py`, `jobs/`, `drops/`, `member-requests/` | Data and community features of the website and Discord: download statistics, the jobs page, daily drops and monthly member requests |
+| `download-stats.py` (GitHub + SourceForge), `jobs/`, `drops/`, `member-requests/` | Data and community features of the website and Discord: download statistics, the jobs page, daily drops and monthly member requests |
 | `comfyui-smoke.sh`, `comfyui-validate-workflow.py` | Run and validate a ComfyUI workflow against a ComfyUI server you started |
 
 ## Adding a tool

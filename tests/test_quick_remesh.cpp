@@ -170,7 +170,7 @@ TEST(voxel_remesh_open_starter_head_stays_solid) {
 }
 
 // A mesh that can't be made solid keeps the original: an empty result and a reason, never a holed shell. A sphere
-// with its top cut off and a fin on one edge of the opening: that edge has two triangles, so the border is no loop
+// with its top cut off and one triangle of the opening doubled: its edges have three triangles, so the border is no loop
 // Fill Holes can cap, and the outside floods in.
 TEST(voxel_remesh_uncappable_open_mesh_says_why) {
     Mesh bowl = makeIcosphere(4);
@@ -189,8 +189,9 @@ TEST(voxel_remesh_uncappable_open_mesh_says_why) {
     CHECK(loops.size() == 1);
     Mesh fin = bowl;
     const uint32_t a = loops[0][0], b = loops[0][1];
-    fin.positions.push_back((fin.positions[a] + fin.positions[b]) * 0.5f + glm::vec3(0.0f, 0.3f, 0.0f));
-    fin.triangles.push_back(glm::uvec3(a, b, uint32_t(fin.positions.size() - 1))); // (a -> b twice)
+    for (const glm::uvec3& t : bowl.triangles)
+        for (int k = 0; k < 3; ++k)
+            if (t[k] == a && t[(k + 1) % 3] == b) fin.triangles.push_back(t); // (the rim triangle on a -> b, twice)
     fin.rebuildTopology();
     CHECK(boundaryLoops(fin).empty()); // (nothing Fill Holes could cap)
     err.clear();

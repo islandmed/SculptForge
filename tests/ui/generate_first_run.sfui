@@ -1,0 +1,95 @@
+# Generate 3D's first run with a paid service (owner 12-11: "this needs to be slick"): choose the service, paste the key
+# (it applies on paste and says "Key saved (...last 4)", no Save step), press Generate, ONE confirm that says what goes
+# to which host, who pays and the list price ("Allow and generate", remembered, revocable in Preferences > AI), then the
+# model lands as a Part and Ctrl+Z takes it back. A stub stands in for fal.ai (generator_stub: never the network, nothing
+# billed, http_requests stays 0). Run at desktop, iPad and phone sizes (CMakeLists.txt).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=3
+generator_stub sphere
+drop ../../assets/demo/teddy-sketch.png
+wait_for "Generate 3D/Generate 3D model" 5
+expect_not "Generate 3D/Save settings"           # no separate Save step
+expect_not "Generate 3D/Candidates"              # advanced knobs folded under Options
+expect "Generate 3D/Options##generate"
+shot first-run-panel
+
+# 1. The service: fal.ai, its model, and a key field that says there is no key yet.
+click "Generate 3D/##service"
+click "fal.ai - paid, your key"
+wait 0.2
+expect_text No key yet.
+expect "Generate 3D/Get a key##ai/fal"
+expect_text Paste your fal.ai key above to generate.
+click "Generate 3D/Generate 3D model"            # without a key: nothing is sent, and it says where the key goes
+expect_status Add your fal.ai API key
+expect_text paste it into API key above
+expect_value http_requests == 0
+
+# 2. Paste the key: applied at once, shown by its last 4 characters.
+clipboard test-key-not-real-3f9a
+click "Generate 3D/API key"
+key ctrl+v
+wait 0.2
+expect_text Key saved (...3f9a)
+expect "Generate 3D/Remove key##ai/fal"
+expect_text Sends to queue.fal.run: $0.25-0.35 a generation (list price) on your fal.ai key.
+expect_text Asks once before the first send.
+key escape
+shot first-run-key-saved
+
+# Options: a smaller sculpting base keeps the test quick (the default choice, folded until wanted).
+click "Generate 3D/Options##generate"
+click "Generate 3D/Advanced##sculpting_base"
+drag_item "Generate 3D/Resolution" -400 0
+click "Generate 3D/Options##generate"
+expect_not "Generate 3D/Candidates"
+
+# 3. Generate: the one confirm, inside the panel.
+remember undo_steps before
+click "Generate 3D/Generate 3D model"
+expect_text Send to fal.ai?
+expect_text queue.fal.run
+expect_text this image (framed, up to 1024 px)
+expect_text $0.25-0.35 a generation (list price)
+expect "Allow and generate##send"
+expect "Cancel##send"
+expect_text Asked once for fal.ai. Preferences > AI can revoke it.
+expect_value http_requests == 0
+shot first-run-confirm
+click "Allow and generate##send"
+expect_status fal.ai allowed
+wait_idle 90
+expect_status Sculpting base ready
+expect_value parts == 2                          # the model (a sculpting base) and its hidden high-detail Reference
+expect_value generated_part == 0
+expect_value http_requests == 0
+expect_text Result
+shot first-run-result
+
+# Undo takes the steps back, one at a time, to the scene before.
+key ctrl+z
+key ctrl+z
+wait 0.2
+expect_value undo_steps == before
+
+# Remembered: the next Generate goes straight on (no second confirm).
+click "Generate 3D/Generate 3D model"
+expect_no_text Send to fal.ai?
+wait_idle 90
+expect_value http_requests == 0
+
+# Preferences > AI: fal.ai is listed as Allowed, with Revoke; others have Allow.
+click "Preferences##palette.preferences"
+click "AI##preferences.ai"
+expect_text Online AI services
+expect_text fal.ai
+expect "Revoke"
+expect "Allow##prefs.send"
+shot first-run-prefs
+key escape
+
+# Remove key: back to "No key yet" (the way back from a key).
+click "Generate 3D/Remove key##ai/fal"
+expect_text No key yet.
+expect_status Key removed
+generator_stub off

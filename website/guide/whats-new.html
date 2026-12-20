@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>What&#x27;s new - SculptForge User Guide</title>
   <meta name="description" content="What changed in each version of SculptForge, newest first. The first time you start a new version, a window shows its main features, each with a Try it button; Help›What&#x27;s New opens it again. Below are the last three versions in full, then the older ones in groups. Every detail is in the changelog.">
   <meta name="theme-color" content="#111114">
@@ -14,15 +14,15 @@
   <meta property="og:type" content="article">
   <meta property="og:title" content="What&#x27;s new - SculptForge User Guide">
   <meta property="og:description" content="What changed in each version of SculptForge, newest first. The first time you start a new version, a window shows its main features, each with a Try it button; Help›What&#x27;s New opens it again. Below are the last three versions in full, then the older ones in groups. Every detail is in the changelog.">
-  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=5">
+  <meta property="og:image" content="https://sculptforge.app/img/social-preview.png?v=7">
   <meta property="og:url" content="https://sculptforge.app/guide/whats-new.html">
   <script>document.documentElement.classList.add("js")</script>
-  <link rel="stylesheet" href="../style.css?v=44">
-  <script src="../motion.js?v=15" defer></script>
+  <link rel="stylesheet" href="../style.css?v=47">
+  <script src="../motion.js?v=16" defer></script>
   <script data-goatcounter="https://sculptforge.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
-  <script src="search-index.js?v=62" defer></script>
+  <script src="search-index.js?v=72" defer></script>
 </head>
-<body class="guide-page" data-section="start" data-prev="first-sculpt.html" data-next="quick-tour.html">
+<body class="guide-page" data-section="start" data-prev="coming-from-another-app.html" data-next="quick-tour.html">
   <div class="scroll-progress" aria-hidden="true"></div>
   <header class="nav">
     <div class="wrap nav-inner">
@@ -32,8 +32,10 @@
         <a href="../index.html#demos">Demos</a>
         <a href="../brushes.html">Brushes</a>
         <a href="../guide/index.html" aria-current="page">Guide</a>
+        <a href="../tutorials.html">Tutorials</a>
         <a href="../studios.html">For studios</a>
         <a href="../why.html">About</a>
+        <a href="../community.html">Get involved</a>
         <a href="../labs/index.html">Labs</a>
         <a href="https://sculptforge-shop.fourthwall.com/?utm_source=site&amp;utm_medium=nav" rel="noopener">Shop</a>
         <span class="nav-social"><a class="gh" href="https://discord.gg/gWrYkEmQhH" rel="noopener" aria-label="Discord" title="Discord"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#discord"/></svg></a><a class="gh" href="https://github.com/islandmed/SculptForge" rel="noopener" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#github"/></svg></a><a class="gh" href="https://x.com/SculptForgeApp?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="X" title="X"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#x"/></svg></a><a class="gh" href="https://bsky.app/profile/sculptforge.bsky.social?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Bluesky" title="Bluesky"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#bluesky"/></svg></a><a class="gh" href="https://www.instagram.com/sculptforge.app?utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#instagram"/></svg></a><a class="gh" href="https://www.facebook.com/profile.php?id=61596196961617&amp;utm_source=site&amp;utm_medium=nav" rel="noopener" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><use href="../img/social.svg#facebook"/></svg></a></span>
@@ -52,14 +54,912 @@
           <input type="search" id="guide-q" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off">
           <div class="search-results" id="guide-results" hidden></div>
         </div>
-        <nav class="toc" aria-label="User guide"><a class="toc-home" href="index.html">Contents</a><p class="toc-group" data-section="start">Getting started</p><ul><li><a href="welcome.html">Welcome to SculptForge</a></li><li><a href="first-sculpt.html">Your first sculpt in 10 minutes</a></li><li><a href="whats-new.html" class="current" aria-current="page">What&#x27;s new</a><ul class="toc-sections"><li><a href="#version-0142">Version 0.14.2</a></li><li><a href="#version-0141">Version 0.14.1</a></li><li><a href="#version-0140">Version 0.14.0</a></li><li><a href="#versions-013x">0.13.x</a></li><li><a href="#versions-012x">0.12.x</a></li><li><a href="#versions-011-and-earlier">0.11 and earlier</a></li></ul></li><li><a href="quick-tour.html">Quick tour for experienced sculptors</a></li><li><a href="installing.html">Install SculptForge on Windows, macOS and Linux</a></li><li><a href="interface.html">The interface</a></li><li><a href="navigation.html">Navigating the view</a></li><li><a href="reference-images.html">Reference images</a></li></ul><p class="toc-group" data-section="sculpt">Sculpting</p><ul><li><a href="sculpting.html">Sculpting and brushes</a></li><li><a href="brush-lab.html">Brush Lab and sharing brushes</a></li><li><a href="brush-packs.html">Brush packs</a></li><li><a href="masking.html">Masking</a></li><li><a href="face-groups.html">Face Groups and visibility</a></li><li><a href="selection-sets.html">Selection sets and morph targets</a></li><li><a href="parts.html">Parts</a></li><li><a href="linked-duplicates.html">Linked Duplicates</a></li><li><a href="garments.html">Garments: sewing patterns at real size</a></li><li><a href="forge-spheres.html">Forge Spheres</a></li><li><a href="tube.html">Tube: draw in 3D space</a></li><li><a href="scatter.html">Scatter: copies over a surface</a></li><li><a href="vertex-paint.html">Vertex Paint and materials</a></li><li><a href="texture-painting.html">Texture painting</a></li><li><a href="uv-editor.html">UV Editor</a></li><li><a href="pbr-painting.html">Material painting (PBR)</a></li><li><a href="fill-layers.html">Fill layers, Mesh Maps and Material Recipes</a></li><li><a href="layers.html">Sculpt layers and blend shapes</a></li><li><a href="facial-shapes.html">Facial shapes and live face</a></li><li><a href="subdivision-levels.html">Subdivision levels</a></li><li><a href="edges.html">Edges: selecting and creasing edges</a></li><li><a href="polygon-mode.html">Polygon mode: modelling with points, edges and faces</a></li><li><a href="micro-levels.html">Micro levels: hundreds of millions of polygons</a></li><li><a href="dynamic-topology.html">Dynamic topology</a></li><li><a href="timeline.html">Sculpt Timeline and timelapse</a></li><li><a href="gizmo.html">Moving, rotating and posing (Gizmo)</a></li><li><a href="geometry.html">Subdivide, remesh, decimate and LODs</a></li><li><a href="cut.html">Cut: line, lasso, rectangle, circle and polyline</a></li><li><a href="retopology.html">Quad retopology and detail projection</a></li></ul><p class="toc-group" data-section="ai">AI and capture</p><ul><li><a href="generate-3d.html">Image and text to 3D</a></li><li><a href="splats.html">Gaussian splats</a></li><li><a href="scan-to-splat.html">Scan an object into a splat</a></li><li><a href="scan-to-sculptable.html">From scan to sculptable mesh</a></li><li><a href="phone-capture.html">Phone capture and AR</a></li></ul><p class="toc-group" data-section="files">Files and pipelines</p><ul><li><a href="baking.html">Baking normal and displacement maps</a></li><li><a href="exporting.html">Exporting, Unreal and Bridge</a></li><li><a href="render-bridge.html">Render with your renderer</a></li><li><a href="export-presets.html">Export presets</a></li><li><a href="blender.html">Working with Blender</a></li><li><a href="maya.html">Working with Maya</a></li><li><a href="projects.html">Projects, autosave and snapshots</a></li><li><a href="scripting.html">Scripting and automation</a></li><li><a href="python.html">Python scripting</a></li><li><a href="python-package.html">The Python package</a></li><li><a href="packs-and-macros.html">Packs and macros</a></li><li><a href="studios.html">SculptForge for studios</a></li><li><a href="security.html">Security overview for IT reviews</a></li></ul><p class="toc-group" data-section="ref">Reference</p><ul><li><a href="shortcuts.html">Keyboard and mouse</a></li><li><a href="performance.html">Performance and big meshes</a></li><li><a href="troubleshooting.html">Troubleshooting: tablets, display, crashes and FAQ</a></li><li><a href="glossary.html">Glossary</a></li><li><a href="discord.html">Show SculptForge on Discord</a></li><li><a href="forge-deck.html">Forge Deck (prototype)</a></li><li><a href="support.html">Support and membership</a></li></ul></nav>
+        <nav class="toc" aria-label="User guide"><a class="toc-home" href="index.html">Contents</a><p class="toc-group" data-section="start">Getting started</p><ul><li><a href="welcome.html">Welcome to SculptForge</a></li><li><a href="first-sculpt.html">Your first sculpt in 10 minutes</a></li><li><a href="learn.html">Learn SculptForge: a lesson series</a></li><li><a href="learn-1-view-and-brush.html">Lesson 1: View, brush and symmetry</a></li><li><a href="learn-2-block-out-remesh.html">Lesson 2: Block out, then remesh</a></li><li><a href="coming-from-another-app.html">Coming from another sculpting app</a></li><li><a href="whats-new.html" class="current" aria-current="page">What&#x27;s new</a><ul class="toc-sections"><li><a href="#version-01617">Version 0.16.17</a></li><li><a href="#version-01616">Version 0.16.16</a></li><li><a href="#version-01615">Version 0.16.15</a></li><li><a href="#versions-0160-to-01614">0.16.0 to 0.16.14</a></li><li><a href="#versions-015x">0.15.x</a></li><li><a href="#versions-014-and-earlier">0.14 and earlier</a></li></ul></li><li><a href="quick-tour.html">Quick tour for experienced sculptors</a></li><li><a href="installing.html">Install SculptForge on Windows, macOS and Linux</a></li><li><a href="interface.html">The interface</a></li><li><a href="navigation.html">Navigating the view</a></li><li><a href="reference-images.html">Reference images</a></li></ul><p class="toc-group" data-section="sculpt">Sculpting</p><ul><li><a href="sculpting.html">Sculpting and brushes</a></li><li><a href="brush-lab.html">Brush Lab and sharing brushes</a></li><li><a href="brush-packs.html">Brush packs</a></li><li><a href="masking.html">Masking</a></li><li><a href="face-groups.html">Face Groups and visibility</a></li><li><a href="selection-sets.html">Selection sets and morph targets</a></li><li><a href="parts.html">Parts</a></li><li><a href="linked-duplicates.html">Linked Duplicates</a></li><li><a href="garments.html">Garments: sewing patterns at real size</a></li><li><a href="forge-spheres.html">Forge Spheres</a></li><li><a href="mannequins.html">Mannequins</a></li><li><a href="tube.html">Tube: draw in 3D space</a></li><li><a href="scatter.html">Scatter: copies over a surface</a></li><li><a href="vertex-paint.html">Vertex Paint and materials</a></li><li><a href="texture-painting.html">Texture painting</a></li><li><a href="uv-editor.html">UV Editor</a></li><li><a href="pbr-painting.html">Material painting (PBR)</a></li><li><a href="fill-layers.html">Fill layers, Mesh Maps and Material Recipes</a></li><li><a href="layers.html">Sculpt layers and blend shapes</a></li><li><a href="facial-shapes.html">Facial shapes and live face</a></li><li><a href="parametric-head.html">Parametric Head</a></li><li><a href="subdivision-levels.html">Subdivision levels</a></li><li><a href="edges.html">Edges: selecting and creasing edges</a></li><li><a href="polygon-mode.html">Polygon mode: modelling with points, edges and faces</a></li><li><a href="micro-levels.html">Micro levels: hundreds of millions of polygons</a></li><li><a href="dynamic-topology.html">Dynamic topology</a></li><li><a href="timeline.html">Sculpt Timeline and timelapse</a></li><li><a href="gizmo.html">Moving, rotating and posing (Gizmo)</a></li><li><a href="geometry.html">Subdivide, remesh, decimate and LODs</a></li><li><a href="cut.html">Cut: line, lasso, rectangle, circle and polyline</a></li><li><a href="retopology.html">Quad retopology and detail projection</a></li></ul><p class="toc-group" data-section="ai">AI and capture</p><ul><li><a href="generate-3d.html">Image and text to 3D</a></li><li><a href="splats.html">Gaussian splats</a></li><li><a href="scan-to-splat.html">Scan an object into a splat</a></li><li><a href="scan-to-sculptable.html">From scan to sculptable mesh</a></li><li><a href="phone-capture.html">Phone capture and AR</a></li></ul><p class="toc-group" data-section="files">Files and pipelines</p><ul><li><a href="baking.html">Baking normal and displacement maps</a></li><li><a href="exporting.html">Exporting, Unreal and Bridge</a></li><li><a href="render-bridge.html">Render with your renderer</a></li><li><a href="forge-notes.html">Forge Notes: client markup without a server</a></li><li><a href="export-presets.html">Export presets</a></li><li><a href="blender.html">Working with Blender</a></li><li><a href="maya.html">Working with Maya</a></li><li><a href="max.html">Working with 3ds Max</a></li><li><a href="artcraft.html">Working with ArtCraft</a></li><li><a href="projects.html">Projects, autosave and snapshots</a></li><li><a href="scripting.html">Scripting and automation</a></li><li><a href="python.html">Python scripting</a></li><li><a href="python-package.html">The Python package</a></li><li><a href="packs-and-macros.html">Packs and macros</a></li><li><a href="studios.html">SculptForge for studios</a></li><li><a href="security.html">Security overview for IT reviews</a></li></ul><p class="toc-group" data-section="ref">Reference</p><ul><li><a href="shortcuts.html">Keyboard and mouse</a></li><li><a href="performance.html">Performance and big meshes</a></li><li><a href="troubleshooting.html">Troubleshooting: tablets, display, crashes and FAQ</a></li><li><a href="glossary.html">Glossary</a></li><li><a href="discord.html">Show SculptForge on Discord</a></li><li><a href="forge-deck.html">Forge Deck (prototype)</a></li><li><a href="preview-2027.html">2027 preview (Ember look, Tool Shelf, Stroke Dock)</a></li><li><a href="support.html">Support and membership</a></li></ul></nav>
       </div>
     </div>
     <main class="guide-main" id="top">
       <article class="guide-article">
 <h1 id="whats-new">What&#x27;s new</h1>
 <p>What changed in each version of SculptForge, newest first. The first time you start a new version, a window shows its main features, each with a <strong>Try it</strong> button; <span class="path"><span>Help</span><i>&#8250;</i><span>What&#x27;s New</span></span> opens it again. Below are the last three versions in full, then the older ones in groups. Every detail is in the <a href="https://github.com/islandmed/SculptForge/blob/main/CHANGELOG.md" rel="noopener">changelog</a>.</p>
-<section class="wn-version" id="version-0142"><header class="wn-band"><h2>Version 0.14.2<a class="anchor" href="#version-0142" aria-label="Link to this version">#</a></h2><time datetime="2026-11-26">2026-11-26</time><p class="wn-tagline">Dynamic keeps your painted texture, pinching cuts hold smooth walls, and dense Micro levels shade closer behind the brush.</p></header><div class="wn-cards wn-n3"><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Dynamic keeps your paint</h3><p>Turn Dynamic on over a painted Part and sculpt: the texture stays where you painted it, and Undo brings back every detail.</p><a class="wn-more" href="dynamic-topology.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Smooth walls on repeated cuts</h3><p>Crease Line, Engrave and the other pinching cuts stop deepening once the mesh can&#x27;t hold the groove; untick Stop at mesh depth to cut on.</p><a class="wn-more" href="brush-lab.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Add to a shelf by touch</h3><p>On a tablet, long-press a control, a button or a section&#x27;s title and pick Add to My Panel or a shelf; with a mouse, right-click it.</p><a class="wn-more" href="interface.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article></div><details class="wn-all" open><summary>All changes</summary><div class="wn-body"><ul>
+<section class="wn-version" id="version-01617"><header class="wn-band"><h2>Version 0.16.17<a class="anchor" href="#version-01617" aria-label="Link to this version">#</a></h2><time datetime="2026-12-19">2026-12-19</time><p class="wn-tagline">A parametric head to start from, Pose all Parts with brush moves, a Boolean preview while you drag, plus Render options for Blender and search in Help</p></header><div class="wn-cards wn-n1"><article class="wn-card wn-text"><div class="wn-card-body"><h3>Start from a parametric head</h3><p>File &gt; New from Starter Mesh &gt; New Parametric Head: shape a realistic head with sliders, then Sculpt It.</p><a class="wn-more" href="parametric-head.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article></div><details class="wn-all" open><summary>All changes</summary><div class="wn-body"><ul>
+<li>
+<strong>Parametric Head</strong>: <span class="path"><span>File</span><i>&#8250;</i><span>New from Starter Mesh</span><i>&#8250;</i><span>New Parametric Head</span></span> starts from a realistic head you shape before you sculpt (Masculine - Feminine, an Ancestry mix, Strength, named expressions, Random Face and fine sliders), then <strong>Sculpt It</strong> to sculpt it.
+</li>
+<li>
+<strong>Pose all Parts carries brush moves</strong>: Move, Clay and other brush strokes on the Pose Mesh now carry over to every Part at <strong>Apply Pose</strong>, on top of the Gizmo moves, in the same single undo step.
+</li>
+<li>
+<strong>Boolean preview follows a moved cutter</strong>: with <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Boolean</span><i>&#8250;</i><span>Preview</span></span> on, dragging a Subtract or Intersect Part with the Transform gizmo now shows the cut moving with it, the cutter drawn see-through over the result (<strong>See-through cutter</strong> turns that off). <strong>Esc</strong> during the drag puts it back; <strong>Make Boolean Mesh</strong> applies it.
+</li>
+<li>
+<strong>Eevee lighting options</strong>: the Render window&#x27;s new <strong>Lighting options</strong> set Eevee&#x27;s own exposure, view transform, world (flat colour or a Sky, Sunset, Overcast or Softboxes environment with rotation) and a list of lights (angle, height, distance, power, size, colour, on/off), kept in the project. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Use viewport lighting</strong> and a <strong>Studio clay</strong> look for Eevee renders: File &gt; Render with... &gt; Eevee &gt; Lighting options &gt; <strong>Use viewport lighting</strong> copies the viewport&#x27;s lighting into the render&#x27;s options: its lights (direction, colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere, so the still comes out as bright and lit from the same side as the viewport. <strong>Studio clay</strong> is a new Look: the viewport&#x27;s soft studio light with a soft key and a blue rim for a plasticine clay look. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Transform gizmo</strong>: a thin outer ring in All mode scales the model evenly (drag out to grow, in to shrink), and <span class="path"><span>Sculpt</span><i>&#8250;</i><span>Draw &amp; Tablet</span><i>&#8250;</i><span>Camera</span><i>&#8250;</i><span>Transform gizmo</span></span> (also <strong>Look</strong> in the Gizmo panel) sets Handle size, Line weight, Opacity and <strong>Fade while dragging</strong>, so the model shows through the gizmo while you drag.
+</li>
+<li>
+<strong>Search help</strong>: type what you want in your own words (&quot;make it smoother&quot;, &quot;lost my model&quot;) at the top of the right-click menu or <strong>Help</strong>, and get the control, its key and the guide section, with <strong>Show me</strong> and <strong>Do it</strong>.
+</li>
+<li>
+<strong>Lighting presets</strong>: <span class="path"><span>Material</span><i>&#8250;</i><span>Viewport Shading</span><i>&#8250;</i><span>Lighting presets</span></span> applies a whole lit look in one pick, starting with <strong>Studio clay</strong>. Save your own, share them as a small file.
+</li>
+<li>
+<strong>Export timelapse</strong> on Windows and macOS needs nothing installed: the video is made by the system&#x27;s own encoder (MP4, H.264). Linux uses ffmpeg as before.
+</li>
+<li>
+<strong>Polygon mode follows symmetry (first slice)</strong>: with X, Y, Z or Local on, <strong>Extrude, Inset, Bevel, Delete and Flip</strong> and <strong>gizmo moves, turns and scales of the selection</strong> also act on the selection&#x27;s mirror image, as one undo step, and the mirrored selection is drawn dimmer. The symmetry toggles are no longer greyed in Polygon mode. Radial mirrors the five operations but not gizmo moves yet; Edge loop, Span, Dissolve, Merge and Collapse do not mirror yet (they say so in the status line).
+</li>
+<li>
+<strong>Polygon mode</strong>: dragging on empty space now turns the view exactly as in sculpt mode (same speed and pivot, Lock camera respected), and a click there still deselects. Box-select from empty space with Shift or Ctrl held, with Lock camera on, or with the new <strong>Box select from empty space</strong> checkbox in Tool &gt; Polygon.
+</li>
+<li>
+<strong>Turntable video and GIF</strong>: <span class="path"><span>File</span><i>&#8250;</i><span>Export</span><i>&#8250;</i><span>Turntable video...</span></span> turns your model once round into an MP4 or a looping GIF (or PNG frames for an editor), smooth and loop-ready.
+</li>
+<li>
+<strong>2027 preview</strong> (Edit &gt; Preferences &gt; Experimental): the first piece of the 2027 interface, off by default. The Ember look, a Tool Shelf with the brushes in seven families, and a Stroke Dock with Size, Intensity and a Falloff curve you can drag.
+</li>
+<li>
+<strong>Open links in What&#x27;s New</strong>: a What&#x27;s New line about a control now ends with a small link such as <strong>Open Silhouette view</strong>, which opens the panel that holds it and outlines it.
+</li>
+<li>
+<strong>Export timelapse</strong> without ffmpeg now shows the steps for your computer: the install command with <strong>Copy command</strong>, <strong>Pick ffmpeg</strong> for a copy you already have (no settings or variables), and <strong>Check again</strong>, which starts the export.
+</li>
+<li>
+<strong>Brush normal line is optional</strong>: <span class="path"><span>Preferences</span><i>&#8250;</i><span>Cursor</span><i>&#8250;</i><span>Show brush normal line</span></span> (or the Quick Menu on right-click) hides the short line out of the brush ring&#x27;s centre.
+</li>
+<li>
+<strong>Brush size in mm is optional</strong>: the Size slider reads &quot;Size 60 px&quot; again; turn on <span class="path"><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Show brush size in mm</span></span> (or right-click a Size slider) to add the real-world size.
+</li>
+<li>
+<strong>My Panel</strong> can lay its buttons out freely (<span class="path"><span>Settings</span><i>&#8250;</i><span>Layout</span><i>&#8250;</i><span>Free grid</span></span>: a button in any cell, gaps stay), is resizable however it opens, and can open as a popup at the cursor (<span class="path"><span>Settings</span><i>&#8250;</i><span>The key opens it as</span><i>&#8250;</i><span>A popup</span></span>) that closes after a click, like the Quick Menu (Space). It also takes a drag onto a window of its own again, and a right-click on a button lists <strong>Remove from My Panel</strong> once. <em>Requested by a member</em>
+</li>
+<li>
+<strong>OBJ material zones.</strong> Opening an OBJ now turns each <code>usemtl</code> material zone into a face group, so a model from another app keeps its skin, cloth and metal regions to mask, hide or split.
+</li>
+<li>
+<strong>Mirror Copy</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Mirror Copy</span></span> (X, Y or Z) makes a linked copy of the active Part standing as its mirror image. Sculpt either and both change; move or turn either and the other moves mirrored. <strong>Apply</strong> makes it real geometry. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Hide or show many Parts at once</strong>: in the Parts list, drag down or up the eye column to show or hide every row you pass, or Alt+click an eye to show only that Part (click again to bring the others back). On touch or pen, rest on an eye for <strong>Show only this / Show all</strong>.
+</li>
+<li>
+<strong>Pose all Parts never loses a pose</strong>: Ctrl+Z right after <strong>Apply Pose</strong> or <strong>Cancel Pose</strong> brings the Pose Mesh back with every move, <strong>Cancel Pose</strong> asks first (<strong>Keep posing</strong> is the default), and Apply carries brush strokes too instead of doing nothing.
+</li>
+<li>
+<strong>Smooth group borders</strong>: one click in <span class="path"><span>Tool</span><i>&#8250;</i><span>Face Groups</span></span> (and <span class="path"><span>Tool</span><i>&#8250;</i><span>Reshape</span></span>) relaxes every face group border into a clean curve. Set <strong>Strength</strong> and <strong>Iterations</strong>; the border points slide along the surface, so the shape and size stay. The mask, hidden faces and mirror axes are respected, and it is one undo step.
+</li>
+<li>
+<strong>Make Symmetric both ways</strong>: beside the button in <span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span><i>&#8250;</i><span>Symmetry</span></span>, pick <strong>+ to -</strong>, <strong>- to +</strong> or <strong>Last stroke</strong>, which keeps the side you sculpted last. The choice is kept for the session.
+</li>
+<li>
+<strong>Sharp or smooth, point by point</strong>: in <span class="path"><span>Tool</span><i>&#8250;</i><span>Tube</span></span>, select points and press <strong>Sharp corner</strong> (or Shift+K, or right-click a dot) to make them corners on a smooth curve. The tube is mitred there, a clean bend with no pinch or twist. Sharp points show as square dots; press again for smooth. Thanks tysoares on Discord.
+</li>
+<li>
+<strong>A View Figure that reads</strong>: a calm head with a strong brow, a nose wedge, a jaw and ears sits in the corner under the compass by default, bigger and sharper, with a built-in <strong>Anvil</strong> too; a right click on it picks Head, Planar head, Skull, Anvil or Model, or hides it (<span class="path"><span>Draw</span><i>&#8250;</i><span>Camera</span><i>&#8250;</i><span>View Figure</span></span> brings it back). <em>Requested by a member</em>
+</li>
+<li>
+<strong>Grow visible / Shrink visible</strong>: with part of the mesh hidden, <span class="path"><span>Tool</span><i>&#8250;</i><span>Visibility</span><i>&#8250;</i><span>Grow visible</span></span> (<strong>Ctrl+]</strong>) shows one more ring of faces around what is shown and <strong>Shrink visible</strong> (<strong>Ctrl+[</strong>) hides the outermost ring, one ring a press, so you can walk the visible area out or in ring by ring; with symmetry on both sides follow. Thanks tysoares on Discord.
+</li>
+<li>
+<strong>Parts</strong>: adding, renaming and deleting a Part are now undo steps. <strong>Delete...</strong> is no longer final: undo brings the Part back with its mesh, its place in the list and its folder. An AI agent&#x27;s batch that adds, renames or deletes Parts now rolls back whole when a step fails.
+</li>
+<li>
+<strong>Masks show on a Part with a Boolean</strong>: the Boolean preview draws the Part&#x27;s mask on the result, in every shading mode.
+</li>
+<li>
+<strong>Ctrl+drag a gizmo handle copies in every stroke mode</strong>: it only worked with the Dots stroke; with Lasso, Rect, Circle or Polyline picked it drew a mask shape instead. It also works on a Tube Part now (the copy is a whole new Part, curve points included).
+</li>
+<li>
+<span class="path"><span>Face Group</span><i>&#8250;</i><span>By normals</span></span> now follows the surface instead of cutting it into patches. A smooth, curved body stays one group however far it bends; only a crease sharper than the angle starts a new group. A body with a flat top gives two groups: the flat top and the rest. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Hide after Dynamic topology</strong>: hiding part of a Part you sculpted with Dynamic on no longer draws a mess of spiky shards.
+</li>
+<li>
+<strong>Hide by shape takes what it touches</strong>: the rectangle, lasso and circle in <span class="path"><span>Tool</span><i>&#8250;</i><span>Visibility</span></span> now take every face they touch, so a small rectangle on a big low-poly face hides or keeps it. <strong>Faces: Centre inside</strong> brings back the old rule.
+</li>
+<li>
+<strong>Side panels keep their width</strong>: drag a tray or the left shelf to the width you want and it stays, also after a restart. In the Left-handed layout the resize handles now follow the panel&#x27;s side.
+</li>
+<li>
+<strong>The gizmo moves with the object</strong>: dragging a Move handle (or the centre) now carries the gizmo and its pivot along while you drag, and it stays at the new place afterwards. It used to wait at the old place until you let go.
+</li>
+<li>
+<strong>Quad Remesh in one place</strong>: its options are now only in <span class="path"><span>Tool</span><i>&#8250;</i><span>Remesh</span></span>, next to Voxel Remesh. <span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span></span> keeps a small &quot;Quad Remesh is in Remesh&quot; row with an <strong>Open Remesh</strong> button.
+</li>
+<li>
+<strong>Tendril</strong> no longer folds a long pull into itself: with Dynamic off, a pull that stretches the surface now evens out the triangles along its trail as you drag, so the pull stays smooth and a second pull across it doesn&#x27;t crease.
+</li>
+</ul></div></details></section>
+<section class="wn-version" id="version-01616"><header class="wn-band"><h2>Version 0.16.16<a class="anchor" href="#version-01616" aria-label="Link to this version">#</a></h2><time datetime="2026-12-18">2026-12-18</time><p class="wn-tagline">A calmer first start, a how-to line, and steadier Smooth on dense models</p></header><div class="wn-cards wn-n1"><article class="wn-card wn-text"><div class="wn-card-body"><h3>A calmer first start</h3><p>A new install opens straight on a clay sphere with a short line on how to sculpt, turn, zoom and undo.</p><a class="wn-more" href="welcome.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article></div><details class="wn-all"><summary>All changes</summary><div class="wn-body"><ul>
+<li>
+<strong>A line that says how to sculpt, turn, zoom, move and undo</strong> along the bottom of the view on a new install, in the words of your input (mouse, Blender or Maya keys, fingers); it goes away once you have turned and zoomed.
+</li>
+<li>
+<strong>A calmer first start</strong>: a new install opens straight on a lit clay sphere with the Clay brush in hand, no welcome window in front. One small bar asks once whether you are new to sculpting or have sculpted before (the latter offers the Classic sculpting keys or Blender keys in one tap), and <strong>New here? Your first sculpt (10 min)</strong> sits beside the how-to line. <span class="path"><span>Help</span><i>&#8250;</i><span>Getting started</span></span> opens the welcome any time.
+</li>
+<li>
+<strong>Send to Blender</strong> keeps the place of every Part: Linked Duplicates arrive as Blender linked duplicates (one shared mesh, each with its own location, rotation and scale).
+</li>
+<li>
+<strong>Eevee renders</strong>: the Studio, Rim and Outdoor looks are no longer washed out; a mid-grey Part renders mid-grey and shadows show.
+</li>
+<li>
+<strong>iPad: Save is on screen.</strong> A labelled <strong>Save</strong> chip in the top bar shows whether the project has unsaved changes; its arrow (or a long press) has Save As.
+</li>
+<li>
+The strip along the top of the view says <strong>History</strong>, and hovering <strong>Size</strong> tells you what its mm means.
+</li>
+<li>
+<strong>Orbiting a model with thin parts</strong> (flaps, a visor, folds, a shell) no longer shows dark specks and lines while the view moves.
+</li>
+<li>
+<strong>Remesh keeps what you hid</strong>: a remesh (Voxel, Quad, Remesh after each stroke) no longer shows hidden faces again.
+</li>
+<li>
+<strong>Smooth</strong> no longer folds a narrow groove or slot on a very dense model into a knot or a zigzag.
+</li>
+<li>
+<strong>Smooth</strong> takes down a narrow fold or crease on a dense model, also where the surface there is made of much finer triangles than the rest.
+</li>
+<li>
+<strong>Smooth</strong> along the symmetry line is as strong as everywhere else, and <strong>Smooth keeps volume</strong> no longer sharpens a V-shaped groove.
+</li>
+<li>
+<strong>Blender add-on 1.3.1</strong>: SculptForge and Blender now say when the add-on is older than the one this SculptForge comes with (<span class="path"><span>File</span><i>&#8250;</i><span>Blender</span></span>, the add-on&#x27;s panel and its preferences), with how to update it.
+</li>
+<li>
+<strong>Parts list</strong> stays put when you click a Part; <span class="path"><span>View</span><i>&#8250;</i><span>Show symmetry line</span></span> draws where Symmetry mirrors; <strong>Quad Remesh</strong> no longer leaves a gap along an unwelded seam and never hands back holes in a closed model.
+</li>
+<li>
+<strong>Panels</strong>: pulling a folded shelf, tray or the Library open with a drag brings it back at the size it had, as a click on its edge line does.
+</li>
+<li>
+<strong>Brush shelf</strong>: folding the left shelf with its edge line and opening it again keeps the brush tiles and the colour picker at their size.
+</li>
+</ul></div></details></section>
+<section class="wn-version" id="version-01615"><header class="wn-band"><h2>Version 0.16.15<a class="anchor" href="#version-01615" aria-label="Link to this version">#</a></h2><time datetime="2026-12-16">2026-12-16</time><p class="wn-tagline">Silhouette view, a Morph Switch button, and smooth orbiting on big models</p></header><div class="wn-cards wn-n1"><article class="wn-card wn-text"><div class="wn-card-body"><h3>Silhouette view</h3><p>View &gt; Silhouette view opens a small window with your model as a flat dark outline, from the view you work in or a saved view.</p><a class="wn-more" href="navigation.html#silhouette-view">Read more<span aria-hidden="true"> &rarr;</span></a></div></article></div><details class="wn-all"><summary>All changes</summary><div class="wn-body"><ul>
+<li>
+<strong>Model pictures from the command line</strong>: <code>sculptforge-cli</code> can now write a PNG of a model with <code>save_image</code>, with no window, display or GPU. Choose the view and size.
+</li>
+<li>
+<strong>Brush along curve</strong> has a <strong>Spacing</strong> slider: 2 lays the stamps edge to edge, so an alpha repeats along a curve as a pattern.
+</li>
+<li>
+<strong>Morph panel</strong>: a <strong>Switch</strong> button swaps the surface with the stored Morph Target, so you can keep the original as the surface, the detailed version as the target, and bring detail back with the Morph brush.
+</li>
+<li>
+<strong>Silhouette view</strong> (View &gt; Silhouette view): a small window with the model as a flat dark outline, from the view you work in or from a saved view. <strong>Saved views</strong> can be renamed and updated (the ... button or a right-click), keys 1-9 go to them, and there is a 3/4 view. The <strong>Lens</strong> shows degrees beside the mm, with a 24 mm preset.
+</li>
+<li>
+<strong>Thin walls with Dynamic</strong>: stroking a thin, low-detail surface at a high Detail no longer knots it.
+</li>
+<li>
+<strong>Render with Eevee</strong>: the Render window no longer lags, fits on screen, and now asks Blender for your vertex paint colors (Standard view transform).
+</li>
+<li>
+<strong>Meshy 7.5 on fal.ai</strong>: Generate 3D &gt; fal.ai &gt; Model lists Meshy 7.5, and Meshy models on fal now return the shape only.
+</li>
+<li>
+<strong>Pose all Parts</strong>: the Gizmo stays where you put it while you mask and sculpt on the Pose Mesh. New adjustable <strong>Pose Mesh detail</strong> above the button.
+</li>
+<li>
+<strong>Orbiting a big model</strong> no longer flickers: on a fast graphics card it stays in full detail while you turn the view, and where it does show its lighter view, the insides and undersides shade the same as at rest.
+</li>
+<li>
+<strong>Smooth</strong> works on a Part made with Extract and Voxel Remesh.
+</li>
+</ul></div></details></section>
+<p class="wn-earlier">Earlier versions</p>
+<section class="wn-group" id="versions-0160-to-01614"><header class="wn-band wn-band-small"><h2>0.16.0 to 0.16.14<a class="anchor" href="#versions-0160-to-01614" aria-label="Link to these versions">#</a></h2></header><ul class="wn-highlights"><li>Eevee hero stills and turntables from File &gt; Render with...</li><li>Fold any menu away, and make the menus smaller or larger</li><li>Still Render</li><li>16K textures</li><li>Restart to update works again on Linux and macOS</li><li>Pose rigged USD characters by their joints</li></ul><details class="wn-all"><summary>All changes</summary><div class="wn-body"><h3 id="version-01614" class="wn-ver">Version 0.16.14<time datetime="2026-12-14">2026-12-14</time></h3><ul>
+<li>
+<strong>Generate 3D setup in three clicks</strong>: paste a key and it is saved at once (<strong>Key saved</strong> with its last four characters), press <strong>Generate 3D model</strong>, then <strong>Allow and generate</strong> in one confirm that shows where the image goes and who pays (fal.ai bills your own key; see fal.ai&#x27;s pricing page). Drop an image on the panel or the window to start; extra settings are folded under <strong>Options</strong>.
+</li>
+<li>
+<strong>Eevee renders</strong>: File &gt; Render with... now offers <strong>Eevee (Blender)</strong> next to the other renderers. With Blender 3.6 or newer on your computer, one click renders a <strong>hero still</strong> or a <strong>turntable</strong> of the model in one of three looks (<strong>Studio</strong>, <strong>Rim</strong>, <strong>Outdoor</strong>); the turntable plays here as a loop and its frames are kept in a folder. Blender runs without a window, only to render, and your sculpting view stays as it is.
+</li>
+<li>
+<strong>Android</strong>: panels and menus stay above the system&#x27;s navigation bar, and a phone or tablet no longer shows the desktop &quot;open in its own window&quot; button or the &quot;drop images on the window&quot; hint.
+</li>
+<li>
+<strong>File menu on phones and tablets</strong>: the menu fits the screen with its sections as tabs, every row is finger-sized, Android&#x27;s Back closes it, and <strong>Save As</strong> asks for a name and shows where the file goes. The brush row keeps readable names.
+</li>
+</ul><h3 id="version-01613" class="wn-ver">Version 0.16.13<time datetime="2026-12-12">2026-12-12</time></h3><h3 id="version-01612" class="wn-ver">Version 0.16.12<time datetime="2026-12-12">2026-12-12</time></h3><ul>
+<li>
+<strong>iPad</strong>: after you leave the app and come back, it fills the whole screen again; before, it could be drawn too narrow and cut off at the bottom, with black on the right.
+</li>
+</ul><h3 id="version-01611" class="wn-ver">Version 0.16.11<time datetime="2026-12-12">2026-12-12</time></h3><ul>
+<li>
+<strong>Pickers close on a choice</strong>: choosing an alpha or a stroke closes its menu, as the Brush and Material pickers already do.
+</li>
+<li>
+<strong>Eyedropper</strong>: press the model and drag, the colour shows live in the swatch and a loupe, and lifting your finger takes it.
+</li>
+<li>
+<strong>Hide all panels</strong>: <kbd>Shift</kbd>+<kbd>Tab</kbd> (or <span class="path"><span>View</span><i>&#8250;</i><span>Hide all panels</span></span>) hides every shelf, tray and edge grabber at once; the same key brings them back as they were. <em>Requested by a member</em>
+</li>
+</ul><h3 id="version-01610" class="wn-ver">Version 0.16.10<time datetime="2026-12-12">2026-12-12</time></h3><h3 id="version-0169" class="wn-ver">Version 0.16.9<time datetime="2026-12-11">2026-12-11</time></h3><ul>
+<li>
+<strong>Curves and tubes, smoother to draw and edit.</strong> Placing points no longer locks the view: drag to turn it, click to place a point. Select all, Grow, Shrink and a Ctrl+Shift loop pick a curve&#x27;s points; Thickness scales the selected points&#x27; radii (or all of them) at once; Keep on surface holds a curve&#x27;s points on the model while you move them; a Curve shows the tube it will make while you move its points; and Repeat along curve has buttons to jump between the curve, the source Part and the result.
+</li>
+<li>
+<strong>Library on phones</strong>: the open Library no longer covers the tops of the side shelf and the rail.
+</li>
+<li>
+<strong>Brush picker on a tablet held upright</strong>: the &quot;Sort: A-Z&quot; button in the picker&#x27;s header is whole again (it was cut to &quot;S&quot;); the hint beside it gives way instead.
+</li>
+<li>
+<strong>Phone first start</strong>: the one-time &quot;Tap to show the tools&quot; hint no longer covers the view&#x27;s name under the corner axes.
+</li>
+</ul><h3 id="version-0168" class="wn-ver">Version 0.16.8<time datetime="2026-12-11">2026-12-11</time></h3><ul>
+<li>
+<strong>One edge for every panel</strong>: each shelf, tray and the Library keeps a thin line on its edge toward the model. Click it to open or close the panel, drag it to resize; a shelf and a tray on one side share the edge (solid half for the shelf, dotted half for the tray). The size of the menus now follows your screen by itself.
+</li>
+</ul><h3 id="version-0167" class="wn-ver">Version 0.16.7<time datetime="2026-12-11">2026-12-11</time></h3><ul>
+<li>
+<strong>Insert on the model</strong> can mask the original and leave the new piece free, and <strong>Append</strong> can put the Gizmo&#x27;s pivot on the inserted piece. <em>Requested by a member</em>
+</li>
+</ul><h3 id="version-0166" class="wn-ver">Version 0.16.6<time datetime="2026-12-11">2026-12-11</time></h3><h3 id="version-0165" class="wn-ver">Version 0.16.5<time datetime="2026-12-10">2026-12-10</time></h3><ul>
+<li>
+Repo tooling only.
+</li>
+<li>
+<strong>Polygon mode: Dissolve, Merge and Collapse, and a gizmo that follows the surface</strong>: <strong>Dissolve</strong> removes selected edges and whole edge loops and keeps the surface, <strong>Merge</strong> and <strong>Collapse</strong> weld points, edges or faces to one point, and Move, Scale and Rotate now work along the selection&#x27;s average normal (<strong>World</strong> switches it off).
+</li>
+<li>
+<strong>Quad Remesh</strong>: <strong>Target Quads</strong> now goes down to 16 (it stopped at 100), for very simple blockout meshes. A box takes 16 quads, a ball about 18; a head or creature blockout needs 60 to 130 for a clean layout, so a lower number is raised until it holds and the status line says so. The <strong>50%</strong> button and scripts (<code>qremesh</code>) take the same floor.
+</li>
+<li>
+<strong>Menu size</strong>: <span class="path"><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Menu size</span></span> (and the <strong>Aa</strong> chip beside the left edge of the model, or typing &quot;menu size&quot; in the search) makes the shelves, tiles, text and spacing of the menus smaller or larger together: Compact 85 %, Normal 100 %, Large 120 % or anything from 70 to 130 % (a phone up to 110 %), with Reset to go back.
+</li>
+<li>
+<strong>Fold the menus away, and see how</strong>: every shelf now has a small tab on its edge, always visible: one tap folds the shelf, and the bright pill that takes its place on the edge of the model brings it back. A new install on a phone starts with the side shelves folded (and, held sideways, the brush row and tool strip too), so the model gets nearly the whole screen, and a one-time bubble says what the pill does.
+</li>
+<li>
+<strong>Drag the menus to the size you want</strong>: the grip of a tray, a bottom sheet or the left shelf lets go on Compact or Full (dashed lines show where) and folds the menu if you pull it narrower than Compact; the choice is kept on this device.
+</li>
+<li>
+<strong>Menus ease, and open with a swipe</strong>: shelves and trays now ease open and shut instead of jumping (not with Reduce motion on), and on a touch screen a finger sliding in from the very edge of the window opens the side shelf folded there; on a phone the first stroke says so once.
+</li>
+<li>
+<strong>Smaller brush tiles</strong>: the brush, stroke, alpha and material pickers use smaller tiles (56 px, 48 on a small phone, 64 before), so more fit on screen and a phone&#x27;s six columns fit its width.
+</li>
+<li>
+<strong>More room for the model on a tablet or phone</strong>: a new install on an Android tablet or phone starts with the right tray folded away; a handle with an arrow on its edge opens and folds it with one tap (the choice is kept), and asking for one of its palettes (for example <strong>Tool</strong> in the menu bar) opens it. On a tablet held sideways the model gets about 74 % of the screen instead of 60 %.
+</li>
+</ul><h3 id="version-0164" class="wn-ver">Version 0.16.4<time datetime="2026-12-09">2026-12-09</time></h3><ul>
+<li>
+<strong>Duplicate Parts, folders and pieces</strong>: <strong>Duplicate</strong> (Ctrl+Shift+D) copies every Part you Ctrl+click in the Parts list at once, and a folder&#x27;s right-click menu has <strong>Duplicate folder</strong> (its Parts in a new folder, same order). With the Gizmo, Ctrl+drag a handle copies the unmasked part inside the same Part, in a new face group; the original stays where it was, masked. Pressing <strong>Ctrl+W</strong> again gives the new face group another colour. <em>Requested by a member</em>
+</li>
+</ul><h3 id="version-0163" class="wn-ver">Version 0.16.3<time datetime="2026-12-09">2026-12-09</time></h3><ul>
+<li>
+Repo tooling only.
+</li>
+<li>
+<strong>Insert is where you look for it.</strong> Press <strong>B</strong> and the brush picker has an <strong>Insert</strong> group: every shape, <strong>Insert set...</strong> and the built-in kitbash sets as tiles. Pick one, then drag on the model. Type <code>kitbash</code> in the picker (or <code>insert</code> in the Brush palette&#x27;s filter) to find them. Three new built-in sets join Creature bones: <strong>Eyes</strong>, <strong>Ears and fins</strong> and <strong>Hard-surface bits</strong>.
+</li>
+<li>
+<strong>Quick tour</strong> (<span class="path"><span>Help</span><i>&#8250;</i><span>Quick tour</span></span>): twelve stops now. Benches and the right-click Quick Menu join the first, Voxel and Quad Remesh share one, and new stops show how to build with Parts (Booleans, Arrays, Mannequins), pose and reshape, and render and share. On a phone held sideways the slide scrolls instead of running off the screen.
+</li>
+<li>
+<strong>Still Render</strong> (<span class="path"><span>Render</span><i>&#8250;</i><span>Materials</span></span>, under Save Render, and in the Render Bench): build a finished still from many frames of the view. Edges come out clean, shadows are soft and follow the light of the environment you picked, and depth of field is one switch. Press <strong>Render Still</strong>, watch the picture clear up, <strong>Stop</strong> when it looks right, then <strong>Save PNG</strong> or <strong>Save EXR</strong>. <strong>Turntable...</strong> renders a ring of stills into a folder. Nothing runs until you press it, so the view stays as fast as before.
+</li>
+<li>
+<strong>Displacement maps</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Reshape</span><i>&#8250;</i><span>Apply Displacement Map...</span></span> moves a Part along its normals by a height map read through its UVs (PNG, EXR or TIFF, up to 16K or 32K a side, UDIM sets too), and brush alphas can now be big images.
+</li>
+<li>
+Repo tooling only.
+</li>
+<li>
+<strong>First-start pop-ups</strong>: the welcome, the &quot;Tuned for your machine&quot; card, the quick tour offer, the language note and the tips now appear one at a time, in one place along the bottom of the 3D view and inside the safe area, bigger and finger sized on iPad and phones. On an iPad or tablet held upright the membership, What&#x27;s New and appeal cards are a sheet you can read.
+</li>
+<li>
+<strong>Surface distance</strong> (Sculpt &gt; Brush) no longer pinches the lip you pull: the pull eases down over the wall behind the rim, not within the few edges of the rim itself. <em>Requested by a member</em>
+</li>
+<li>
+Repeat along curve now follows Symmetry X: the mirror curve gets the same copies, mirrored. Turn and Twist along say exactly which way they turn and what they count.
+</li>
+</ul><h3 id="version-0162" class="wn-ver">Version 0.16.2<time datetime="2026-12-08">2026-12-08</time></h3><ul>
+<li>
+<strong>Insert preview</strong>: choosing a shape under Append &gt; Insert on the model now shows a ghost of it following the pointer over the model, sized and turned by your drag, before you let go. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Portrait on the iPad, and on upright phones and tablets</strong>: the iPad turns to portrait as well as landscape (all four ways up), and on any upright screen a tray opens as a sheet along the bottom with the 3D view keeping more than half of the height.
+</li>
+<li>
+<strong>Rising Star</strong>: SourceForge named SculptForge a Rising Star project; <span class="path"><span>Help</span><i>&#8250;</i><span>About SculptForge</span></span> shows its badge, and a click opens the project&#x27;s page there.
+</li>
+<li>
+<strong>16K textures</strong>: paint, bake and export textures up to 16384 x 16384 where your graphics card and memory carry them (Tool &gt; Texture Image &gt; size, and the Bake size). 2K stays the default; a computer that can&#x27;t carry 16K says what it would need.
+</li>
+<li>
+<strong>Phone-sized cards</strong>: on a phone the membership card, What&#x27;s New, the launch card and the small cards at the bottom fit the screen, scroll with a finger and keep their buttons (Become a member, Not now, Maybe later, Close) in reach. Their X is bigger on touch screens.
+</li>
+<li>
+<strong>The welcome window on a phone</strong> is a real phone layout: full width, text at the normal touch size instead of a third of it, rows that wrap, finger-sized buttons, a body that scrolls with a finger and Support SculptForge and Close always in view.
+</li>
+<li>
+<strong>Surface distance</strong> (Sculpt &gt; Brush) keeps to the lip you grab: the wall behind a lip, the inside of a fold and the other lip where two touch stay put with Move and Elastic Grab, and Move&#x27;s grabbed point follows the pen in full. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Close buttons on tablets and phones</strong> are finger sized: the X and the Close, Got it, Not now and Later buttons on the welcome window, What&#x27;s New, the membership cards, the first-run notes and the update banner each take a 44 px tap, however small they are drawn.
+</li>
+</ul><h3 id="version-0161" class="wn-ver">Version 0.16.1<time datetime="2026-12-07">2026-12-07</time></h3><ul>
+<li>
+<strong>Arrows outside</strong> (Gizmo panel, in All mode): puts the move arrows&#x27; heads outside the rings, at the end of each axis. Off by default. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Symmetry follows the bind pose</strong>: on a posed rigged Part, a mirrored stroke lands where the other side is in the bind pose, not across the world plane. Raise one arm, sculpt the other and the strokes mirror onto the raised arm. A <strong>Symmetry follows bind pose</strong> checkbox sits under <strong>Pose joints</strong> (on by default; off gives the old world-plane mirror). Requested by Hameron. <em>Requested by a member</em>
+</li>
+<li>
+<strong>SpaceMouse</strong>: when a 3Dconnexion driver keeps the cap&#x27;s input to itself, Preferences now says so plainly, with the one thing to do.
+</li>
+<li>
+<strong>A rigged Part keeps its skeleton through Subdivide and the subdivision levels</strong>: Subdivide, Add Level, Lower Level and Higher Level carry the skin weights to the new points, so you can pose at any level.
+</li>
+</ul><h3 id="version-0160" class="wn-ver">Version 0.16.0<time datetime="2026-12-07">2026-12-07</time></h3><ul>
+<li>
+<strong>Android is coming to Google Play</strong> for members (7-day free trial, then $5 a month or $48 a year). There is no <code>.apk</code> to download any more; Windows, macOS and Linux stay free for everyone.
+</li>
+<li>
+<strong>Work with ArtCraft</strong>: <span class="path"><span>File</span><i>&#8250;</i><span>ArtCraft</span><i>&#8250;</i><span>Open from ArtCraft...</span></span> lists the models ArtCraft saved in a folder you choose and opens the one you pick, then a <strong>Clean up</strong> step fixes mesh problems, remeshes to an even surface, centres it, scales it to a new sphere&#x27;s size and drops it to the floor. <strong>Send to ArtCraft...</strong> writes your Parts as a GLB to a folder you choose, ready to drop into ArtCraft. Files only: no connection, and nothing is read until you choose a folder.
+</li>
+<li>
+<strong>Benches</strong>: tabs under the menu bar switch the trays and shelves to a stage of your work (Sculpt, Paint, Pose, Topology, Render or your own) with one click or <strong>Ctrl+1</strong> to <strong>Ctrl+5</strong>. Every tool stays in the menus and search. Turn them on in <span class="path"><span>View</span><i>&#8250;</i><span>Bench tabs</span></span>. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Eyedropper</strong> button under <strong>Fill</strong> (left shelf and the <strong>Paint</strong> menu): press it, then tap or click the model to take the colour there. Works with touch and pen, and your brush stays as it was.
+</li>
+<li>
+<strong>Drag Parts to reorder</strong>: drag a Part&#x27;s row between two others in the Parts list; a line shows where it lands.
+</li>
+<li>
+<strong>Pose with a skeleton</strong>: a rigged USD model opens with its skeleton. Tick <strong>Pose joints</strong> under the Parts list, click a joint and turn it with the gizmo&#x27;s rings: its branch follows the skin weights, X symmetry turns the other side by joint name, and <strong>Reset pose</strong>, <strong>Rest pose</strong>, <strong>Save pose...</strong>, <strong>Load pose...</strong> and <strong>Apply as Part</strong> finish the job. Requested by Hameron. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Elastic Grab</strong> now ends at the brush circle, and <strong>Surface distance</strong> (Sculpt &gt; Brush) measures Move and Elastic Grab on one mesh along the surface, so the other lip stays when you grab one.
+</li>
+<li>
+<strong>Polyline Mask</strong> (Tool &gt; Masking): Ctrl+click points and close the polygon to mask inside it, like Cut Polyline; Backspace takes back the last point. <em>Requested by a member</em>
+</li>
+</ul></div></details></section>
+<section class="wn-group" id="versions-015x"><header class="wn-band wn-band-small"><h2>0.15.x<a class="anchor" href="#versions-015x" aria-label="Link to these versions">#</a></h2></header><ul class="wn-highlights"><li>Any brush along an editable curve</li><li>Soft blends on Booleans</li><li>A two-way 3ds Max bridge (requested by a member)</li><li>Per-brush auto-masking</li><li><strong>Arrays</strong>: live rings, rows, grids and spirals of a Part</li><li>Glass, water and diamond Parts</li></ul><details class="wn-all"><summary>All changes</summary><div class="wn-body"><h3 id="version-0159" class="wn-ver">Version 0.15.9<time datetime="2026-12-06">2026-12-06</time></h3><ul>
+<li>
+<strong>Forge Notes</strong>: <span class="path"><span>File</span><i>&#8250;</i><span>Export Forge Notes...</span></span> writes one page your client opens in any browser, offline, with nothing to install and no account. They draw on the model, add arrows, circles, text and pins with comment threads, save views and wipe between versions; <span class="path"><span>File</span><i>&#8250;</i><span>Import Forge Notes...</span></span> shows their notes on your model and <strong>Play notes</strong> flies from one to the next. Your mesh is never changed.
+</li>
+<li>
+<strong>Gizmo</strong>: in the Front, Side and Top views every axis has a handle (All, Move and Scale). The axis pointing at you gets its arrow and scale ball on a diagonal, and a ring seen edge-on has a dot at each end of its line to drag.
+</li>
+</ul><h3 id="version-0158" class="wn-ver">Version 0.15.8<time datetime="2026-12-06">2026-12-06</time></h3><ul>
+<li>
+<strong>Cut with tube</strong>: draw a tube along a surface, click Cut with tube, and the Part is shown carved by it. Drag the tube&#x27;s points, thicken it or change its shape and the groove or channel follows; Make Boolean Mesh keeps the result. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Panel strips</strong>: <strong>Make panel</strong> under <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Extract</span></span> turns a face group, the masked area or the strip along the mask&#x27;s edge into a thick inset panel: cut along its border with a <strong>Gap</strong>, pushed out or in by <strong>Depth</strong>, the visible edge bevelled (<strong>Bevel</strong>, <strong>Segments</strong>), its outline evened out (<strong>Edge Smooth</strong>). The Part shows the panel live while you drag a slider, even on a million-triangle sculpt; <strong>As new Part</strong> makes it a closed solid of its own. One undo step.
+</li>
+<li>
+<strong>glTF and GLB</strong> models now open with their colour: the base colour image and colour factor of the material are read, so a textured model no longer loads grey.
+</li>
+</ul><h3 id="version-0157" class="wn-ver">Version 0.15.7<time datetime="2026-12-05">2026-12-05</time></h3><ul>
+<li>
+<strong>Android</strong>: the app&#x27;s native libraries now run on phones and tablets that use 16 KB memory pages (Android 15 and newer on recent hardware).
+</li>
+<li>
+<strong>Lessons and a page for artists switching over</strong>: <span class="path"><span>Help</span><i>&#8250;</i><span>User Guide</span></span> now has a lesson series (view, brush and symmetry; block out, then remesh) and <strong>Coming from another sculpting app</strong>, which sets up the Classic sculpting keys and says where each everyday task lives.
+</li>
+<li>
+<strong>AI tools stay connected</strong>: in Live mode, an AI tool whose link drops comes back on its next step without asking you again (within 10 minutes, once), and the <strong>Allow this AI step?</strong> dialog offers <strong>Allow for this session</strong> for sculpt and edit steps, listed in the AI connected badge with <strong>Revoke</strong>. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Sculpt the base of a heavy Boolean scene and keep the cuts in view</strong>: on scenes too heavy for the Boolean preview to follow every stroke, sculpting the base now moves the result you see, cuts and all, instead of switching back to the bare Parts, and the new result comes in without a pause when you let go.
+</li>
+<li>
+<strong>Cutter presets</strong>: <strong>Add cutter...</strong> in the <strong>Boolean</strong> row (<span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span></span>) holds a rounded slot, a countersunk hole, a chamfered pocket, a cylinder bore and a panel groove. Click or drag on the model and the cutter stands on the surface, set to Subtract, sized with a readout in your unit. <strong>Save active Part as cutter...</strong> keeps your own shapes in the Library.
+</li>
+<li>
+<strong>Bridge curves</strong>: join two curves with a strip of quads (<span class="path"><span>Tool</span><i>&#8250;</i><span>Tube</span><i>&#8250;</i><span>Bridge to another curve</span></span>), as an open sheet or a closed solid with a thickness. The strip is a new Part that follows both curves while you move, add or resize their points; <strong>Follow surface</strong> lays it over a model for curves drawn on it.
+</li>
+<li>
+<strong>Brush along curve</strong> (Tool &gt; Tube): sculpt with any brush along a curve drawn on the model, a crease down a seam or an inflate along a vein; move the curve&#x27;s points and press again, and the stroke follows the new line.
+</li>
+<li>
+<strong>Brush along curve</strong> follows the curve as you edit it: drag a dot of the curve and let go, and its stroke is made again along the new line (one undo step with the move). <strong>Hide curve after apply</strong> keeps the curve from covering its stroke up close.
+</li>
+<li>
+<strong>Repeat along curve</strong> now follows the curve: drag a point and the chain, stitches or rivets move with it. Copies can taper, follow the curve&#x27;s thickness, twist along it and stand on the surface under it.
+</li>
+<li>
+<strong>Mannequins</strong>: ready-made posable figures in <span class="path"><span>Library</span><i>&#8250;</i><span>Tool</span><i>&#8250;</i><span>Mannequins</span></span> (or <kbd>F3</kbd> <em>mannequin</em>): three adult bodies, a hand, a head, a four-legged animal and a bird. <strong>Pose</strong> mode turns a joint with everything growing from it, starter poses (A-pose, T-pose, Standing, Sitting, Walking) and your own saved poses apply in one click, and <strong>Make Mesh</strong> turns the posed figure into a Part to sculpt.
+</li>
+<li>
+<strong>Reset to default</strong>: right-click any slider or drag number and choose <strong>Reset to default</strong> to put it back to its standard value (Size, Intensity, Falloff, the preferences and most panel settings). <em>Requested by a member</em>
+</li>
+<li>
+<strong>Mask the inserted piece</strong>: <span class="path"><span>Append</span><i>&#8250;</i><span>Insert on the model</span><i>&#8250;</i><span>Mask the inserted piece</span></span> masks what you insert (and its mirrored copy), so you can sculpt around it without touching it. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Visible surface only for mask shapes</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Masking</span></span> has <strong>Visible surface only</strong> for Lasso, Rectangle and Circle Mask. Kept between sessions; the cursor&#x27;s tag says whether it is on. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Export button</strong>: the Tool panel has <strong>Export</strong> beside Open, Save and Import, with the export formats in a list. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Undo for leaving a tray</strong>: taking a palette out of its tray shows a note with <strong>Undo</strong> that puts it back where it was. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Android tablets</strong>: the interface now fits a big tablet&#x27;s screen (a 12-inch 2560 x 1600 tablet in landscape shows both trays and every panel), and the interface size is one tap away: <strong>Interface size</strong> on the welcome, <strong>Interface size...</strong> in the <strong>Edit</strong> section of the <strong>Edit</strong> menu, or <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>UI scale</span></span>.
+</li>
+<li>
+<strong>Phone scans need no ffmpeg</strong>: the phone cuts your scan video into photos before sending, so training a splat from a phone-link video works without installing anything on the computer.
+</li>
+<li>
+<strong>Videos for splats say how to get ffmpeg</strong>: when ffmpeg is missing, a window gives the exact install command for your computer with a Copy button, Check again (no restart) and a way to use a folder of photos instead.
+</li>
+</ul><h3 id="version-0156" class="wn-ver">Version 0.15.6<time datetime="2026-12-05">2026-12-05</time></h3><ul>
+<li>
+<strong>Booleans follow you on heavy scenes</strong>: the Boolean preview keeps up with a moved cutter or a stroke on much heavier scenes, many cutters cost little more than one, and on scenes too heavy to follow every move the last result stays while the cutter you drag is drawn over it, so the view never stalls.
+</li>
+<li>
+<strong>Boolean blend</strong>: the <strong>Blend</strong> slider under <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Boolean</span></span> rounds the seam where a Part meets the Parts above it with a soft fillet of that radius; Add fills the crease, Subtract and Intersect round the rim. Live in the preview, applied by Make Boolean Mesh, saved with the Part.
+</li>
+<li>
+<strong>Fingers navigate, pen sculpts</strong>: on a touch screen with a pen, one finger turns the view, two fingers pan, pinch and twist it, a two-finger tap undoes, and the pen sculpts. It starts on once a pen has been used on the computer; <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Input</span><i>&#8250;</i><span>Fingers navigate, pen sculpts</span></span> turns it on or off.
+</li>
+<li>
+<strong>Booleans on touching shapes</strong>: a Boolean no longer leaves zero-area triangles where a cutter ends exactly on a ring of vertices, or a peak touches the surface at its vertices.
+</li>
+<li>
+<strong>Fixes from a member&#x27;s report</strong>: starting SculptForge again brings the open window to the front instead of opening a second copy with a Restore Autosave question; <span class="path"><span>Tool</span><i>&#8250;</i><span>Texture Image</span><i>&#8250;</i><span>Ignore vertex colour</span></span> stops the vertex paint from darkening a texture baked from it; Auto UV works on small meshes and dense scans that used to give &quot;no charts&quot;.
+</li>
+</ul><h3 id="version-0155" class="wn-ver">Version 0.15.5<time datetime="2026-12-04">2026-12-04</time></h3><ul>
+<li>
+<strong>3ds Max bridge</strong>: sculpt your 3ds Max meshes in SculptForge and send them back into the same objects. Choose <span class="path"><span>File</span><i>&#8250;</i><span>3ds Max</span><i>&#8250;</i><span>Exchange folder...</span></span> (and the same folder in the SculptForge script in 3ds Max), send from Max, sculpt, then <span class="path"><span>File</span><i>&#8250;</i><span>3ds Max</span><i>&#8250;</i><span>Send to 3ds Max</span></span>. Requested by a member. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Brush Lab never overwrites your brush</strong>: a refine that comes back under the same name is saved as &quot;NAME (refined)&quot;, and a new brush with a taken name gets a number. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Mask brush with View falloff</strong>: with <strong>Back faces</strong> ticked, a mask stroke no longer reaches the surface the model covers (the chest under the chin from the top view). <strong>Ctrl</strong>+drag on the background says it zooms while nothing is masked.
+</li>
+<li>
+<strong>Polygon mode</strong>: the symmetry toggles (X, Y, Z, R, Local) are greyed out while Polygon mode is on, and their tooltip says why: polygon operations and moves with the gizmo don&#x27;t mirror yet.
+</li>
+</ul><h3 id="version-0154" class="wn-ver">Version 0.15.4<time datetime="2026-12-03">2026-12-03</time></h3><ul>
+<li>
+<span class="path"><span>Find Problems</span><i>&#8250;</i><span>Holes</span><i>&#8250;</i><span>Fix</span></span> also handles holes beside extra triangles standing on an edge (scans and generated models): it loosens those triangles first (nothing is deleted), so many more holes close, and the status says which holes stay open and why. Reported by Fenix.
+</li>
+<li>
+<strong>Voxel Remesh of a torn or scanned model</strong>: a Part with many cracks and loose flaps now comes out whole at every Resolution, not as a lumpy core. Reported by Fenix.
+</li>
+<li>
+<strong>Mask shapes follow Back faces, View angle and Visible surface only</strong>: a <kbd>Ctrl</kbd>-drag rectangle, Lasso Mask or Circle Mask no longer masks through the model when you ticked them. Requested by a member.
+</li>
+<li>
+<strong>Brush Lab recipes with a Scrape or Fill plane follow Invert</strong> (Alt, or the pen&#x27;s eraser end): an inverted Scrape fills the low spots, an inverted Fill scrapes the high ones. Reported by Fenix.
+</li>
+<li>
+<strong>Gizmo, All mode</strong>: rest the pointer on the end of a ring seen edge-on and the status bar says to use <strong>Rotate</strong> (R) or turn the view a little. Reported by Fenix.
+</li>
+<li>
+<strong>Generate 3D with TRELLIS.2</strong>: works with the Space&#x27;s new interface; without a Hugging Face PRO token it stops and asks you to pick another model, instead of running Hunyuan3D 2.1 on its own.
+</li>
+</ul><h3 id="version-0153" class="wn-ver">Version 0.15.3<time datetime="2026-12-02">2026-12-02</time></h3><ul>
+<li>
+<strong>Auto-masking</strong> (<span class="path"><span>Sculpt</span><i>&#8250;</i><span>Brush</span><i>&#8250;</i><span>Auto-masking</span></span>): keeps each brush to the surface you want, without painting a mask: back faces, cavities (or ridges), the face group where the stroke begins, the connected surface, or the view angle, each with its own strength and curve. Every brush keeps its own. Requested by foirgairwolf; the Mask brush takes them too, reported by _wacom.
+</li>
+<li>
+<strong>Freeze Levels</strong>: change the base of a Part with subdivision levels (remesh it, edit its polygons) and <strong>Unfreeze Levels</strong> puts the sculpted detail back on new levels (<span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span></span>, Levels).
+</li>
+<li>
+<strong>Noise</strong> (<span class="path"><span>Tool</span><i>&#8250;</i><span>Reshape</span><i>&#8250;</i><span>Noise</span><i>&#8250;</i><span>Make Noise</span></span>): Bumps, Ridges, Cells or a tiled alpha over the whole Part, with a curve, a live preview that changes nothing until <strong>Apply</strong>, <strong>Mask</strong> and <strong>Unmask by noise</strong>, and presets you can save in the Library. Works on micro levels too.
+</li>
+<li>
+<strong>Watch a USD file</strong> (<span class="path"><span>File</span><i>&#8250;</i><span>Watch USD file...</span></span>): opens a USD file as Parts and reloads them each time the file is saved again, so a scene from another program stays in step while you sculpt. A Part you changed here asks first.
+</li>
+<li>
+<strong>Divide levels in Blender</strong>: send a Part with Divide levels to Blender and it arrives with a <strong>Multires</strong> modifier of the same number of levels; a Multires modifier&#x27;s levels come back as Divide levels.
+</li>
+<li>
+<strong>Frozen views</strong> (<span class="path"><span>View</span><i>&#8250;</i><span>Frozen views</span><i>&#8250;</i><span>Stamp view</span></span>): freeze the current view as a picture at the edge of the canvas, turn the model and stamp again to compare angles side by side.
+</li>
+<li>
+<span class="path"><span>Cut</span><i>&#8250;</i><span>Split</span></span> (<span class="path"><span>Tool</span><i>&#8250;</i><span>Cut</span></span>): draw a line or a shape and the faces it crosses are cut along it; what lies inside becomes a new Face group. Nothing is removed.
+</li>
+<li>
+<strong>Symmetry in the Quick Menu</strong>: X, Y, Z and R under the X-Ray controls. Requested by Fenix.
+</li>
+<li>
+<strong>Forge Spheres</strong>: a <strong>Child size</strong> slider sets how big a new sphere is, and <strong>Drag places child</strong> shows faint in-between spheres along the link as you place it.
+</li>
+<li>
+<strong>Frame (F)</strong> fits only what you can see: hidden Parts, Solo, Isolate and hidden areas no longer count, and the model fills the view with a smaller border.
+</li>
+<li>
+<strong>Holes close on imported scenes</strong>: <span class="path"><span>Find Problems</span><i>&#8250;</i><span>Holes</span><i>&#8250;</i><span>Fix</span></span> now closes the small gaps an imported mesh has and says how many could not be closed and why.
+</li>
+<li>
+<strong>Quad Remesh with symmetry no longer tears</strong> on the quad sphere or the starter heads, and <strong>a whole slit seam</strong> comes through from end to end (Blender add-on 1.2.1). Reported by @maxyui77.
+</li>
+<li>
+<strong>Voxel Remesh with Keep Masked</strong> after Dynamic strokes next to the mask no longer leaves spiky fans along the seam.
+</li>
+<li>
+<strong>Selection Sets after a remesh</strong>: Decimate, Remesh, Dynamic strokes and removed levels clear the sets they leave behind (with a note; Undo brings them back), so projects no longer keep sets sized for an old mesh.
+</li>
+<li>
+<strong>Dynamic topology</strong> takes a knot of small triangles apart a little more readily.
+</li>
+<li>
+<strong>Voxel Remesh</strong> with <strong>Keep Masked</strong> after Dynamic strokes next to the mask no longer leaves spiky fans along the seam, so redrawing the mask isn&#x27;t needed.
+</li>
+<li>
+<strong>Quad Remesh keeps a whole slit seam</strong>: a seam that ends inside a UV island now comes through from end to end, with no stray edges, in the remeshed Part and in Blender (add-on 1.2.1).
+</li>
+<li>
+The <strong>Quick Menu</strong> has the symmetry switches <strong>X</strong>, <strong>Y</strong>, <strong>Z</strong> and <strong>R</strong> under the X-Ray controls. <em>Requested by a member</em>
+</li>
+</ul><h3 id="version-0152" class="wn-ver">Version 0.15.2<time datetime="2026-12-01">2026-12-01</time></h3><ul>
+<li>
+<span class="path"><span>New scenes start with the classic sphere again; the Quad Sphere is under Parts</span><i>&#8250;</i><span>Append.</span></span> Quad Remesh with X symmetry on 0.15.1&#x27;s quad start sphere left poles and stretched quads along the mirror seam. Reported by Fenix.
+</li>
+</ul><h3 id="version-0151" class="wn-ver">Version 0.15.1<time datetime="2026-12-01">2026-12-01</time></h3><ul>
+<li>
+<strong>Arrays</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Array</span></span> shows the active Part as live copies in a ring, a row, a grid or a spiral. Sculpt the Part and every copy changes; <strong>Apply</strong> makes them linked Parts, <strong>Merge</strong> one mesh.
+</li>
+<li>
+<strong>Morph panel</strong> (<span class="path"><span>Tool</span><i>&#8250;</i><span>Morph</span></span>): store a Part&#x27;s shape, then blend back to it with the Morph slider, per axis with Width, Height and Distance, or snap onto it with <strong>Project Morph</strong>.
+</li>
+<li>
+<strong>Fly through the scene</strong>: tap <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> (rebind it in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Navigation</span></span>), then W A S D move, Q / E go down and up, the mouse looks around, the wheel sets the speed and Shift is faster. Esc or a click lands.
+</li>
+<li>
+<span class="path"><span>Tube</span><i>&#8250;</i><span>Result</span><i>&#8250;</i><span>Subtract</span></span>: draw a tube that carves into the active Part, a groove as deep as the tube is wide, with a live preview.
+</li>
+<li>
+<strong>Star tubes and rounded squares</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Tube</span><i>&#8250;</i><span>Shape</span></span> has a <strong>Star</strong> profile with 3 to 12 points, and <strong>Square</strong> gets a <strong>Corner</strong> slider from sharp to a full circle.
+</li>
+<li>
+<strong>Custom colours</strong> (<span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Look</span></span>): pick an accent, a panel and a text colour of your own, in any look and either layout, with a warning when they fall below WCAG AA contrast.
+</li>
+<li>
+<strong>Fold guides</strong> (<span class="path"><span>Tool</span><i>&#8250;</i><span>Cloth</span></span>): draw curves on a cloth Part and the Cloth brush and Drape fold the fabric along them.
+</li>
+<li>
+<strong>Stored Masks</strong> (<span class="path"><span>Tool</span><i>&#8250;</i><span>Stored Masks</span></span>): keep masks by name, load them back with Replace, Union, Intersect or Subtract, merge several into one, flatten soft edges, reorder, delete or wipe them.
+</li>
+<li>
+<strong>Visible surface only</strong> (<span class="path"><span>Sculpt</span><i>&#8250;</i><span>Brush</span></span>, off at first): a brush moves only the surface you can see, so a stroke across an eye or the mouth no longer reaches the hidden inside of the opening. Requested by _wacom.
+</li>
+<li>
+<strong>Mask strokes follow the stroke type and the alpha</strong>: <kbd>Ctrl</kbd>+drag with Drag Stamp, Slide Stamp, Spray or Lazy Stroke masks the way those sculpt, and the brush&#x27;s alpha shapes the mask.
+</li>
+<li>
+<strong>View Figure</strong> can be the head, a built-in skull or your own model: <span class="path"><span>Draw</span><i>&#8250;</i><span>Camera</span><i>&#8250;</i><span>View Figure</span></span>.
+</li>
+<li>
+<span class="path"><span>File</span><i>&#8250;</i><span>Export FBX...</span></span> saves the visible Parts as a plain FBX with no LOD copies, so the file stays small, and <span class="path"><span>File</span><i>&#8250;</i><span>Active Part only</span></span> makes every export write just the Part you&#x27;re on.
+</li>
+<li>
+<strong>Screencast keys</strong> (<span class="path"><span>Sculpt</span><i>&#8250;</i><span>Draw &amp; Tablet</span><i>&#8250;</i><span>Camera</span></span>): the keys, mouse buttons and pen buttons you press show in a corner of the canvas, for talks and tutorials.
+</li>
+<li>
+<strong>Frame, edge to edge</strong>: press <kbd>F</kbd> a second time and the model fills the view, fitted by its outline on screen. Requested by _wacom.
+</li>
+<li>
+<strong>Hide any shelf, any combination</strong>: <kbd>Tab</kbd> over a shelf hides that shelf alone; a small tab on the canvas edge, or <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span></span>, brings each back. Thanks to ebarranco (#169).
+</li>
+<li>
+<strong>Tooltips show the key</strong>: hover Size, Intensity, Falloff or any button and its tooltip names the key, like &quot;Size (S)&quot;, following your own bindings. Thanks to DorienG.
+</li>
+<li>
+<strong>Quad start sphere</strong>: new scenes start with an even quad sphere instead of a triangle ball, so strokes no longer spike at its poles. Requested by @SonicBlue555 (#212).
+</li>
+<li>
+<strong>See-through slider in the Quick Menu</strong>, under the X-Ray button. Requested by Fenix.
+</li>
+<li>
+<strong>Models with mixed triangle windings open clean</strong>: an OBJ, glTF, FBX or USD file whose triangles face different ways no longer shows holes; opening turns them the right way and the status line says how many. Requested by Fenix.
+</li>
+<li>
+<strong>Four-finger tap on Android</strong> hides the panels for a clean canvas, and a second tap brings them back. Requested by ebarranco.
+</li>
+<li>
+<strong>Dynamic topology</strong> no longer knots a detailed head into a hub of thin triangles that freezes the brush. Thanks to @cheteron (#244).
+</li>
+<li>
+<strong>Voxel Remesh repeated keeps its detail</strong>: remeshing again on a surface you haven&#x27;t changed gives the same wireframe and the same creases.
+</li>
+<li>
+<strong>Short seams survive Quad Remesh</strong>, with the UVs split along them.
+</li>
+<li>
+<strong>Split Groups</strong> and <strong>Split Parts</strong> keep the Part&#x27;s glass and shading on every piece.
+</li>
+<li>
+<span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span></span> puts Symmetry right under Levels, so a flip no longer needs a scroll to the bottom of the tray.
+</li>
+<li>
+Button labels on the orange accent are now dark for easier reading (Classic and Streamlined).
+</li>
+<li>
+<strong>What&#x27;s New</strong> reads better on a new install: cards without a picture show their words alone, and the What&#x27;s New card no longer blinks while it opens.
+</li>
+<li>
+<span class="path"><span>File</span><i>&#8250;</i><span>Active Part only</span></span> makes exports write just the Part you&#x27;re on, not every visible Part.
+</li>
+<li>
+<strong>Readable buttons on the orange</strong>: the label on an orange button (Got it, Unwrap, Become a member, the active tool and mode buttons) is dark, so it reads clearly in every look and colour scheme.
+</li>
+<li>
+The <strong>Quick Menu</strong> has the X-Ray <strong>See-through</strong> slider under the X-Ray button. <em>Requested by a member</em>
+</li>
+</ul><h3 id="version-0150" class="wn-ver">Version 0.15.0<time datetime="2026-11-30">2026-11-30</time></h3><ul>
+<li>
+<strong>Glass, water and diamond</strong>: <span class="path"><span>Render</span><i>&#8250;</i><span>Materials</span><i>&#8250;</i><span>This Part</span></span> makes a Part see-through, with an index of refraction (water, glass, diamond) that bends the scene behind it.
+</li>
+<li>
+<strong>Shape pack</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Parts</span><i>&#8250;</i><span>Append</span></span> has 18 more primitives: rounded and bevelled boxes, gears, coils, stairs and more.
+</li>
+<li>
+<strong>Curves from edge loops</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span><i>&#8250;</i><span>Edges</span><i>&#8250;</i><span>Curve from Edges</span></span>, ready for Resample and Tube from curve, and <strong>Fit Smooth</strong>.
+</li>
+<li>
+<strong>Fuse Overlapping Pieces</strong> (<span class="path"><span>Tool</span><i>&#8250;</i><span>Remesh</span><i>&#8250;</i><span>Quad Remesh</span></span>) fuses pieces that cross or sit inside one another.
+</li>
+<li>
+<strong>Remesh after each stroke</strong> keeps a painted texture and asks first on a Part with levels.
+</li>
+<li>
+<strong>Face group brush</strong>: paint face groups straight onto the model: pick <strong>Face Group</strong> in the brush picker (or <span class="path"><span>Tool</span><i>&#8250;</i><span>Face Groups</span></span>) and drag over the surface.
+</li>
+<li>
+<strong>Paint blend modes</strong>: <strong>Blend</strong> in Sculpt &gt; Draw &amp; Tablet sets how the Paint brush&#x27;s colour mixes with what is there: Multiply, Screen, Overlay, Add, Darken, Lighten and more, or Erase.
+</li>
+<li>
+<strong>Accumulate</strong> (Sculpt &gt; Brush): off, a stroke that crosses itself or turns back no longer piles up on the building brushes.
+</li>
+<li>
+<strong>Touch gestures</strong> on a touch screen: two fingers undo, three redo, four go fullscreen; three-finger drags set the brush Size and Strength. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Mask Pen</strong> (<kbd>Ctrl</kbd>+drag) masks only what faces you; untick <span class="path"><span>Tool</span><i>&#8250;</i><span>Masking</span><i>&#8250;</i><span>Front faces only</span></span> to paint through.
+</li>
+<li>
+<strong>From mask preview</strong>: hover <span class="path"><span>Face groups</span><i>&#8250;</i><span>From mask</span></span> and the faces it will take are outlined.
+</li>
+<li>
+<strong>Place at origin</strong> (<span class="path"><span>Parts</span><i>&#8250;</i><span>Append</span></span>): a new Part&#x27;s centre lands on the world origin, so symmetry works at once. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Quick Menu view toggles</strong>: <strong>X-Ray</strong>, <strong>Cursor</strong> and <strong>PBR</strong> under the Brush, Stroke, Alpha and Material tiles. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Same key twice</strong>: a two-key shortcut can be one key tapped twice, like A then A. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Micro</strong> button on the right shelf hides the micro detail to see the surface under it.
+</li>
+<li>
+<strong>F twice frames tighter</strong>; <strong>Tab over a shelf</strong> hides only that shelf.
+</li>
+<li>
+<strong>Strokes on heavy meshes</strong> follow the pen more closely, with no fewer dabs.
+</li>
+<li>
+<strong>Voxel Remesh</strong> with <strong>Keep Masked</strong> joins a finely detailed mask with an even strip at a low Resolution.
+</li>
+<li>
+<strong>Fixed</strong>: Redo after undoing Make Boolean Mesh brings the Part back; a project saved on Smooth no longer hands Smooth&#x27;s settings to the next brush; a generator command that exits with an error after writing its mesh is imported with a note.
+</li>
+<li>
+<strong>Downloads carry their version</strong> in the file name.
+</li>
+<li>
+<strong>Curves, part 3</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span><i>&#8250;</i><span>Edges</span><i>&#8250;</i><span>Curve from Edges</span></span> makes a curve along the selected edges of the model (an edge loop stays a closed loop, smooth where it meets itself), ready for Resample and Tube from curve; <span class="path"><span>Tool</span><i>&#8250;</i><span>Tube</span><i>&#8250;</i><span>Fit Smooth</span></span> turns a polyline of many points into a smooth curve with as few points as it needs. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Tab over a shelf</strong>: with the cursor over a shelf, <kbd>Tab</kbd> hides only that shelf; <kbd>Tab</kbd> anywhere else still hides every shelf and tray, and <kbd>Tab</kbd> again brings back what it hid.
+</li>
+<li>
+<strong>Brush after Smooth</strong>: a project saved on Smooth no longer hands Smooth&#x27;s size, falloff and tip to the next brush you pick.
+</li>
+<li>
+<strong>My generator command</strong>: a command that exits with an error code after writing its mesh is imported with a note, and a failure says the exit code and the last line it printed.
+</li>
+<li>
+<strong>Redo after undoing Make Boolean Mesh</strong> brings the made Part back (it stayed gone before).
+</li>
+</ul></div></details></section>
+<section class="wn-group" id="versions-014-and-earlier"><header class="wn-band wn-band-small"><h2>0.14 and earlier<a class="anchor" href="#versions-014-and-earlier" aria-label="Link to these versions">#</a></h2></header><ul class="wn-highlights"><li>Up to four lights of your own, balanced to one light&#x27;s exposure, and a Shadow strength slider</li><li><strong>Polygon mode</strong>: pick Points, Edges or Faces, then Extrude, Inset, Bevel, Edge loops and Span</li><li>SculptForge now speaks Japanese, a machine translation of the whole interface, and native review is welcome</li><li><strong>Booleans between Parts</strong>: Add, Subtract or Intersect from Tool &gt; Parts, with a live preview</li><li><strong>Pan and zoom keys work again</strong>: a tap nudges the view, holding glides (thanks Artizmo on Discord)</li><li><strong>Garments and cloth</strong>: real-size sewing patterns (millimetres, curves, notches, grain line, seam allowance) from 8 templates at your sizes, sewn with matched seam lengths; print at home at real size (PDF/SVG pages) or export DXF for cutters; plus a Cloth brush and Drape for folds on any mesh. For cosplay, costume and textile work</li></ul><details class="wn-all"><summary>All changes</summary><div class="wn-body"><h3 id="version-0148" class="wn-ver">Version 0.14.8<time datetime="2026-11-30">2026-11-30</time></h3><ul>
+<li>
+<strong>Quad Remesh keeps the UV map</strong>: the islands come back on the remeshed Part (and in Blender), the seams stay where they were, and other UV maps carried along are welded beside the seams (#246).
+</li>
+<li>
+<strong>Bridge</strong>: sending a model to the other app works again on Windows and macOS (#245). Thanks @infinder.
+</li>
+</ul><h3 id="version-0147" class="wn-ver">Version 0.14.7<time datetime="2026-11-30">2026-11-30</time></h3><ul>
+<li>
+<strong>macOS: Focus Detail</strong> draws very dense Micro levels again (levels streamed from a detail file, or a project saved with a <code>.sfdetail</code> file). Reported by Fenix.
+</li>
+<li>
+<strong>Android</strong>: release builds are signed with a stable key, so a new version installs over the previous one.
+</li>
+<li>
+<strong>Voxel Remesh</strong> with <strong>Keep Masked</strong> on a sparse mesh rebuilds the whole unmasked surface up to an even seam, and the seam no longer folds on Quad Remesh (#244).
+</li>
+<li>
+<strong>Quad Remesh</strong>: progress shows again in Clean view, and long thin horns no longer break it.
+</li>
+<li>
+<strong>From mask</strong> keeps quads whole along the group border; after <strong>Bake Micro</strong> your strokes land on the baked Part.
+</li>
+<li>
+<strong>Brush rings</strong>: with a small brush, the Size, Strength or Falloff bar no longer covers the ring you are tuning.
+</li>
+<li>
+<strong>No freeze</strong> after every stroke while Tool &gt; Geometry is open on a dense Part.
+</li>
+<li>
+<strong>Membership ask</strong>: &quot;I&#x27;m already a member&quot; without a sign-in hides it for 3 days (it was 30).
+</li>
+<li>
+<strong>Fixed</strong>: big frames on Windows Subsystem for Linux no longer lose the graphics device; damaged FBX files are rejected safely.
+</li>
+<li>
+<strong>I&#x27;m already a member</strong> without a sign-in now hides the membership ask for 3 days (it was 30), then it comes back.
+</li>
+<li>
+Setting <strong>Size</strong>, <strong>Strength</strong> or <strong>Falloff</strong> with a small brush: the number bar now sits just below the ring instead of on it, so you can see the ring while you tune it. <em>Requested by a member</em>
+</li>
+</ul><h3 id="version-0146" class="wn-ver">Version 0.14.6<time datetime="2026-11-29">2026-11-29</time></h3><ul>
+<li>
+<strong>Six new interface languages</strong>: Italian, Brazilian Portuguese, French, German, Russian and Korean, in <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Language</span></span>; a computer set to one of them starts in it. They are machine translations, and native speakers are welcome to review them (#testers on Discord, or an issue).
+</li>
+<li>
+<strong>Pen and touch</strong>: slow drags on sliders, the light ball, the colour square and hue strip and the Vertex Paint wheel work again, and a pen drag on a detached panel&#x27;s scroll bar scrolls it.
+</li>
+<li>
+<strong>Symmetry</strong>: Mirror can flip every visible Part together, so the Eyes follow the head; Transform with symmetry moves each side on its own; symmetry follows a Part&#x27;s turned axes.
+</li>
+<li>
+<strong>Wireframe</strong> (Shift+F): layered Parts no longer flicker into each other.
+</li>
+<li>
+<strong>Member key</strong>: paste the key from your welcome mail and membership asks stop on that computer. A membership appeal now opens at start for anyone who isn&#x27;t a member; one click closes it.
+</li>
+<li>
+<strong>Blender add-on</strong>: Carry seams and UV maps keeps an object&#x27;s seams and other UV maps when SculptForge remeshes it.
+</li>
+<li>
+<strong>Fixed</strong>: quitting during a network request no longer crashes, and a faint cavity seam along cluster borders after a stroke is gone. Damaged PNG, PLY splat, USDZ and project files open safely.
+</li>
+<li>
+<strong>Masking guide</strong>: how to get a harder mask edge (lower Falloff, lasso or Sharpen), and that X symmetry mirrors mask strokes.
+</li>
+<li>
+<strong>French and German</strong>: the whole interface in <strong>Français</strong> and <strong>Deutsch</strong>, from <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Language</span></span>; computers set to French or German start in it. A machine translation, native review welcome.
+</li>
+<li>
+<strong>Russian and Korean</strong>: <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Language</span></span> has two more languages, machine translations that native speakers are welcome to review. A computer set to Russian or Korean starts in them.
+</li>
+<li>
+A membership appeal opens each time you start SculptForge (one click closes it; members never see it).
+</li>
+<li>
+No GitHub? Paste the member key from your welcome mail and membership asks stop for good.
+</li>
+<li>
+<strong>Carry seams and UV maps</strong> (Blender add-on): keep an object&#x27;s seams and other UV maps when SculptForge remeshes it.
+</li>
+<li>
+<strong>Italiano and Português (Brasil)</strong>: <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Language</span></span> has two more languages, machine translations that native speakers are welcome to review. A computer set to Italian or Portuguese starts in them.
+</li>
+</ul><h3 id="version-0145" class="wn-ver">Version 0.14.5<time datetime="2026-11-28">2026-11-28</time></h3><ul>
+<li>
+<strong>Voxel Remesh</strong> follows deep, narrow creases all the way down, keeps a closed lip line or fold as one seam, and leaves no dotted rim or loose bits of voxels along a crease (#240).
+</li>
+<li>
+<strong>Project Detail</strong> no longer leaves shards and fins along crevices and plate borders, and a concave pocket no longer pinches into a star. The default settings are clean now.
+</li>
+<li>
+<strong>Controller buttons</strong>: any button of a game controller or SpaceMouse can run any action (<span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Hotkeys</span></span>). Nothing changes without a controller. <em>Requested by a member</em>
+</li>
+<li>
+<strong>See-through</strong>: a slider under <strong>Solo</strong> and <strong>X-Ray</strong> (Parts panel, and View &gt; Render) sets X-Ray&#x27;s strength. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Saving &amp; Layouts, safer</strong>: every reset asks once and keeps what it replaces; <strong>Undo last reset</strong> puts it back.
+</li>
+<li>
+<strong>Each blur widens</strong> (Tool &gt; Masking): consecutive Blur clicks reach further each time. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Quad Remesh</strong>: <strong>50%</strong> and <strong>200%</strong> halve and double the Target Quads, click after click. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Quick Menu in the Classic layout</strong> has Quick Remesh, Quad Remesh and Remove Hidden too. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Stack buttons stay put</strong> (Tool &gt; Reshape &gt; Stack): Repeat, Remove and Apply sit at the top and the steps scroll below them. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Fixed</strong>: the app no longer closes after typing a slider&#x27;s number with Alt held over a palette, and <strong>Fast Navigation</strong> says when Turbo is what keeps the view light. Thanks @HG4Science (#184).
+</li>
+<li>
+<strong>Fast Navigation</strong> (Preferences &gt; Performance) says when <strong>Turbo</strong> is what keeps the view light while it moves, with a button to turn Turbo off.
+</li>
+</ul><h3 id="version-0144" class="wn-ver">Version 0.14.4<time datetime="2026-11-27">2026-11-27</time></h3><ul>
+<li>
+<strong>Micro levels</strong>: with X symmetry on a dense Micro level, both sides of a stroke shade while you sculpt; before, the mirrored side often waited until you lifted the pen. The shading per frame is the same. Thanks @HG4Science (#184).
+</li>
+<li>
+<strong>Monochrome colours</strong>: the Command palette&#x27;s frame and highlighted row, shortcut boxes, the radial menu&#x27;s highlight, the corner gizmo&#x27;s hover dot, the guide&#x27;s search highlight, selected text and the Library&#x27;s page buttons take the white accent instead of orange. <em>Requested by a member</em>
+</li>
+</ul><h3 id="version-0143" class="wn-ver">Version 0.14.3<time datetime="2026-11-27">2026-11-27</time></h3><ul>
+<li>
+<strong>SculptForge on Android</strong> (early test build): free for everyone, a sideloaded <code>.apk</code> for tablets, phones and Chromebooks from the latest release. It checks once a day for a newer version and shows the usual banner; <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Updates</span></span> or the welcome window turns that off. Members still get builds first.
+</li>
+<li>
+<strong>Add HDRI...</strong> in the PBR view&#x27;s Environment list: a <code>.hdr</code> or <code>.exr</code> of your own, listed and remembered. The environment can stay <strong>Fixed in the world</strong> or <strong>Follow the view</strong>.
+</li>
+<li>
+<strong>Clean view</strong> (<span class="path"><span>View</span><i>&#8250;</i><span>Clean view</span></span>, <kbd>Shift</kbd>+<kbd>F11</kbd>): fullscreen with only the 3D view. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Monochrome colours</strong> (<span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Look</span><i>&#8250;</i><span>Colours</span></span>): a grey-only scheme with a white accent, and <span class="path"><span>Paint</span><i>&#8250;</i><span>Layers</span></span> in the Color palette: each paint layer&#x27;s eye, blend mode and opacity. <em>Requested by members</em>
+</li>
+<li>
+<strong>Focus Detail</strong> streams very dense Micro levels on Windows too, and keeps up while you sculpt and orbit.
+</li>
+<li>
+<strong>Voxel Remesh</strong> keeps vertex paint smooth instead of blocky.
+</li>
+<li>
+<strong>Polygon mode</strong>: the selection on the far side of the model shows dimmer (<span class="path"><span>Tool</span><i>&#8250;</i><span>Polygon</span><i>&#8250;</i><span>Show hidden selection</span></span>), and Bevel on faces rounds only the outline of the selected faces.
+</li>
+<li>
+<strong>Wax</strong> and <strong>Oil Stain</strong> Material Recipes, and every button, slider and box can now go on a shelf or My Panel.
+</li>
+<li>
+A latched Line, Lasso or Rectangle shape turns off with Esc, by picking it again, or with its own button.
+</li>
+<li>
+<strong>Android early build</strong>: free for everyone; download the <code>.apk</code> from the latest release on GitHub (Installing). Members still get builds first.
+</li>
+<li>
+<strong>Android update check</strong>: SculptForge for Android checks once a day whether a newer version is out and shows the usual banner with a link to the download page. <span class="path"><span>Edit</span><i>&#8250;</i><span>Preferences</span><i>&#8250;</i><span>Updates</span></span> (and the welcome window) turns it off.
+</li>
+<li>
+<span class="path"><span>Paint</span><i>&#8250;</i><span>Layers</span></span>: a compact list of the paint layers above the material channels, with each layer&#x27;s eye, blend mode and opacity, so painting stays in one palette. <em>Requested by a member</em>
+</li>
+<li>
+<strong>Wax and Oil Stain Material Recipes</strong>: in <span class="path"><span>Tool</span><i>&#8250;</i><span>Paint Layers</span><i>&#8250;</i><span>Material Recipe</span></span>, Wax lays semi-glossy candle wax with a soft build-up and glossier edges; Oil Stain lays darker, more saturated patches with a soft edge, glossy in the middle and rougher toward the rim. <em>Requested by a member</em>
+</li>
+<li>
+<strong>What&#x27;s New</strong> ends with one quiet line about memberships after an update (free and stays free; members get a say, their requests first, their name in the credits), with a <strong>Membership</strong> link to the membership page. Members, Studio builds and builds without update checks never see it, and it replaces the separate start-up note for that version.
+</li>
+<li>
+<strong>Polygon mode Bevel on faces</strong> rounds only the outline of the selected faces (one side of a gridded box keeps its inner cells), and <span class="path"><span>Extrude</span><i>&#8250;</i><span>Inset</span></span> is now a share of the selected faces&#x27; width.
+</li>
+<li>
+<strong>Hidden selection in Polygon mode</strong>: selected points, edges and faces on the far side of the model are drawn too, dimmer than the visible ones. <span class="path"><span>Tool</span><i>&#8250;</i><span>Polygon</span><i>&#8250;</i><span>Show hidden selection</span></span> turns it off.
+</li>
+<li>
+<strong>Turning off a latched Mask, Select or Cut shape</strong>: a Line, Lasso or Rectangle picked in the stroke popup stays on for every drag until you turn it off, and now there are three ways: press Esc, pick it again, or press its own button in Tool &gt; Masking, Visibility or Cut. A label in the corner of the canvas shows what is on and that Esc turns it off.
+</li>
+<li>
+<strong>Every control on a shelf</strong>: <strong>Remove Hidden</strong> and about 45 more buttons, sliders and boxes (Face Groups, Masking, Parts, Color, Export, Visibility) can now go on a shelf or My Panel with Alt+drag or a long press, like the rest.
+</li>
+<li>
+<strong>Threads (next start)</strong> counts every thread of your computer, even when an earlier start of the app saw fewer.
+</li>
+<li>
+<strong>Voxel Remesh and vertex paint</strong>: the paint now follows the old surface smoothly (edges no longer come out in blocks), and the status line says when a coarser result softens fine paint.
+</li>
+</ul><h3 id="version-0142" class="wn-ver">Version 0.14.2<time datetime="2026-11-26">2026-11-26</time></h3><ul>
 <li>
 <strong>Add to a shelf by touch</strong>: on a tablet, long-press a control, a button or a section&#x27;s title and choose <strong>Add to My Panel</strong> or a shelf from the small menu. With a mouse, right-click it. <em>Requested by a member</em>
 </li>
@@ -72,8 +972,7 @@
 <li>
 <strong>Cmd+W, Cmd+H and Cmd+M on macOS</strong>: Cmd+W (Group from Mask) also asked to close the window and Cmd+H (View Mask) also hid the app; now only SculptForge&#x27;s own action runs. A Shift, Ctrl or Alt release that a macOS menu or another app took is now noticed, so the key no longer stays held down.
 </li>
-</ul></div></details></section>
-<section class="wn-version" id="version-0141"><header class="wn-band"><h2>Version 0.14.1<a class="anchor" href="#version-0141" aria-label="Link to this version">#</a></h2><time datetime="2026-11-25">2026-11-25</time><p class="wn-tagline">Up to four lights of your own with a shadow strength, any control on any shelf, and one place for the camera&#x27;s navigation bindings.</p></header><div class="wn-cards wn-n3"><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Lights of your own</h3><p>Render &gt; Materials &gt; Light &gt; Lights adds up to four lights on top of the environment; together they keep one light&#x27;s exposure, and Shadow strength sets how dark the cast shadows are.</p><a class="wn-more" href="pbr-painting.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Any control on any shelf</h3><p>Hold Alt and drag a checkbox, slider, choice or readout from a palette onto a shelf or My Panel; it works there just as it does in its palette.</p><a class="wn-more" href="interface.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Navigation bindings</h3><p>Edit &gt; Preferences &gt; Navigation: hold a key and drag to orbit, pan or zoom, set drag gestures and the pen&#x27;s Zoom view, with a warning for every clash.</p><a class="wn-more" href="navigation.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article></div><details class="wn-all"><summary>All changes</summary><div class="wn-body"><ul>
+</ul><h3 id="version-0141" class="wn-ver">Version 0.14.1<time datetime="2026-11-25">2026-11-25</time></h3><ul>
 <li>
 <strong>Lights</strong> (<span class="path"><span>Render</span><i>&#8250;</i><span>Materials</span><i>&#8250;</i><span>Light</span><i>&#8250;</i><span>Lights</span></span>): up to four directional lights on top of the environment, balanced so together they add one light&#x27;s worth of exposure; <strong>Shadow strength</strong> sets how dark cast shadows are.
 </li>
@@ -149,8 +1048,7 @@
 <li>
 <strong>Layered Parts at rest</strong>: a garment, Shell, Drape result or Duplicate lying close over or under the body no longer flickers or shows through in patches when the view stands still.
 </li>
-</ul></div></details></section>
-<section class="wn-version" id="version-0140"><header class="wn-band"><h2>Version 0.14.0<a class="anchor" href="#version-0140" aria-label="Link to this version">#</a></h2><time datetime="2026-11-24">2026-11-24</time><p class="wn-tagline">Polygon mode lets you pick Points, Edges or Faces, then Extrude, Inset, Bevel, Edge loops and Span, and Split view shows a second live view of your scene.</p></header><div class="wn-cards wn-n3"><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Polygon mode</h3><p>Tool &gt; Polygon: select Points, Edges or Faces on the model, move them with the Gizmo, then Extrude, Inset, Bevel, add Edge loops or Span a gap, each one undo step.</p><a class="wn-more" href="polygon-mode.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Split view</h3><p>View &gt; Split view (Shift+V): a second live view beside or below the first, each with its own camera; sculpt in one and watch the other follow.</p><a class="wn-more" href="navigation.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article><article class="wn-card"><div class="wn-pic"></div><div class="wn-card-body"><h3>Curves, point by point</h3><p>Tool &gt; Tube &gt; Draw &gt; Points places a curve point by point; Straight keeps the corners, Smooth curves through them, and the Gizmo moves selected points.</p><a class="wn-more" href="tube.html">Read more<span aria-hidden="true"> &rarr;</span></a></div></article></div><details class="wn-all"><summary>All changes</summary><div class="wn-body"><ul>
+</ul><h3 id="version-0140" class="wn-ver">Version 0.14.0<time datetime="2026-11-24">2026-11-24</time></h3><ul>
 <li>
 <strong>Polygon mode</strong> (<span class="path"><span>Tool</span><i>&#8250;</i><span>Polygon</span></span>): select Points, Edges or Faces of a Part on the model, move them with the Gizmo and run <strong>Extrude</strong>, <strong>Inset</strong>, <strong>Bevel</strong>, <strong>Edge loops</strong> and <strong>Span</strong> on them, each one undo step.
 </li>
@@ -196,9 +1094,7 @@
 <li>
 <strong>Remesh and Remove Hidden one click away</strong>: right-click the canvas (or press <kbd>Space</kbd>) for Quick Remesh, Quad Remesh and Remove Hidden; <kbd>Shift</kbd>+<kbd>R</kbd> remeshes without a visit to Tool &gt; Remesh (SculptForge layout; Classic keeps the Tool &gt; Remesh &gt; Quick Remesh checkbox off until you tick it), and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> removes the hidden part. Cancel stops a Voxel Remesh at once. <em>Requested by a member</em>
 </li>
-</ul></div></details></section>
-<p class="wn-earlier">Earlier versions</p>
-<section class="wn-group" id="versions-013x"><header class="wn-band wn-band-small"><h2>0.13.x<a class="anchor" href="#versions-013x" aria-label="Link to these versions">#</a></h2></header><ul class="wn-highlights"><li>Scatter covers a Part or its masked area with copies, and Keep apart stops them overlapping</li><li>Contact facing keeps your brush off the far wall of a slot or the other side of a fold</li><li>Forge Sphere chains stay smooth while you drag, even with hundreds of spheres</li><li>Sculpt layers travel to Blender and back as shape keys, with names and order kept</li><li>In our benchmark on an Apple M1 Pro limited to entry-level budgets, 805 million triangles of detail still orbit at 209 frames a second</li><li>Circle and ellipse shapes for Mask, Select and Cut</li></ul><details class="wn-all"><summary>All changes</summary><div class="wn-body"><h3 id="version-01314" class="wn-ver">Version 0.13.14<time datetime="2026-11-24">2026-11-24</time></h3><ul>
+</ul><h3 id="version-01314" class="wn-ver">Version 0.13.14<time datetime="2026-11-24">2026-11-24</time></h3><ul>
 <li>
 <strong>Scatter</strong> (Tool &gt; Scatter): copies of a pebble, a cube, a hex or any other Part over a Part or its masked area, each at a random size and turn. <strong>Keep apart</strong> slides them over the surface until no two overlap.
 </li>
@@ -555,8 +1451,7 @@ Scripts and tools that use SculptForge&#x27;s Python API or command line can be 
 <li>
 <strong>Shadows and ambient occlusion in the view</strong>: the key light casts shadows on the sculpt (the nose on the cheek, the brow over the eyes) and creases and hollows darken softly. <span class="path"><span>Material</span><i>&#8250;</i><span>Viewport Shading</span></span> (PBR) and <span class="path"><span>Preferences</span><i>&#8250;</i><span>Display</span><i>&#8250;</i><span>Shadows &amp; AO</span></span>: on, off or Auto, with AO strength, AO softness and shadow softness.
 </li>
-</ul></div></details></section>
-<section class="wn-group" id="versions-012x"><header class="wn-band wn-band-small"><h2>0.12.x<a class="anchor" href="#versions-012x" aria-label="Link to these versions">#</a></h2></header><ul class="wn-highlights"><li>SculptForge now speaks Japanese, a machine translation of the whole interface, and native review is welcome</li><li>The user guide is redesigned, with new pictures, an In short box on every chapter and menu paths as chips</li><li>Braid is round woven strands with a Spread from loose to tight, and Turn, Twist and Spin work as before</li><li><strong>Booleans between Parts</strong>: Add, Subtract or Intersect from Tool &gt; Parts, with a live preview</li><li><strong>Pan and zoom keys work again</strong>: a tap nudges the view, holding glides (thanks Artizmo on Discord)</li><li><strong>Garments and cloth</strong>: real-size sewing patterns (millimetres, curves, notches, grain line, seam allowance) from 8 templates at your sizes, sewn with matched seam lengths; print at home at real size (PDF/SVG pages) or export DXF for cutters; plus a Cloth brush and Drape for folds on any mesh. For cosplay, costume and textile work</li></ul><details class="wn-all"><summary>All changes</summary><div class="wn-body"><h3 id="version-01216" class="wn-ver">Version 0.12.16<time datetime="2026-11-13">2026-11-13</time></h3><ul>
+</ul><h3 id="version-01216" class="wn-ver">Version 0.12.16<time datetime="2026-11-13">2026-11-13</time></h3><ul>
 <li>
 <strong>Pop-up colours</strong>: pop-ups now stand out from the panels, each kind in its own colour with an icon: tips blue, the welcome and the quick tour teal, What&#x27;s New orange, warnings amber, deletes red. <span class="path"><span>Preferences</span><i>&#8250;</i><span>Interface</span><i>&#8250;</i><span>Look</span><i>&#8250;</i><span>Pop-up colours</span><i>&#8250;</i><span>Plain</span></span> keeps the old look. The User Guide&#x27;s tips, notes and warnings get the same colours and icons, and each part of the guide has its own accent.
 </li>
@@ -816,9 +1711,6 @@ The layout now saves itself. Customize Shelves edits, trays and palettes are wri
 <strong>Remesh asks before dropping levels</strong>: Voxel Remesh, Quad Remesh and Decimate say how many subdivision levels they would drop, with <strong>Freeze Levels</strong>, <strong>Proceed</strong> or <strong>Cancel</strong>. Thanks @TheLycanFenrir (#173).
 </li>
 <li>
-<strong>Founding Studio</strong> is for the first 5 studios, a flat $150 a month, locked.
-</li>
-<li>
 <strong>Keyboard and mouse</strong> guide: Option is Alt on macOS, and how to make Option Alt and Cmd Ctrl when the Windows version runs under CrossOver or Wine on a Mac. Thanks @fenixpoints.
 </li>
 <li>
@@ -909,8 +1801,7 @@ The layout now saves itself. Customize Shelves edits, trays and palettes are wri
 <li>
 <strong>Faster remeshing</strong>: <span class="path"><span>Tool</span><i>&#8250;</i><span>Geometry</span><i>&#8250;</i><span>Quad Remesh</span></span> at the defaults is up to 2.3 times faster (a 1,000-triangle sculpt: 1.24 s before, 0.54 s now on our floor-tier laptop), and <strong>Voxel Remesh</strong> on a 10 million triangle sculpt takes 1.6 s instead of 4.0 s. The quality is the same. Thanks factoberplay on YouTube for the report.
 </li>
-</ul></div></details></section>
-<section class="wn-group" id="versions-011-and-earlier"><header class="wn-band wn-band-small"><h2>0.11 and earlier<a class="anchor" href="#versions-011-and-earlier" aria-label="Link to these versions">#</a></h2></header><ul class="wn-highlights"><li><strong>Gizmo All</strong>: one gizmo with move, rotate and scale handles at once, on Shift+W (thanks fenix on Discord, @fenixpoints)</li><li><strong>Fixed</strong>: big Clay strokes on Micro levels could break the surface into shards (since 0.11.10); Micro sculpting is back to 0.11.9&#x27;s speed</li><li><strong>Linked duplicates</strong>: sculpt one Part and every copy follows, each in its own place (thanks @ebarranco, #94)</li><li><strong>Your languages</strong>: names you type in Chinese, Japanese or Korean (Parts, layers, folders, brush sets, files) draw with your system&#x27;s fonts instead of &quot;?&quot;</li><li><strong>Stencil</strong>: place a reference image over the model, then sculpt or paint through it, and move it and repeat (thanks @kenttumanda123-netizen, #155)</li><li><strong>Exports keep their real size</strong>: what you import in mm or cm comes back out the same size, for 3D printing and other apps (thanks @Swar55, @NicTanghe, #148)</li></ul><details class="wn-all"><summary>All changes</summary><div class="wn-body"><h3 id="version-01116" class="wn-ver">Version 0.11.16<time datetime="2026-11-07">2026-11-07</time></h3><ul>
+</ul><h3 id="version-01116" class="wn-ver">Version 0.11.16<time datetime="2026-11-07">2026-11-07</time></h3><ul>
 <li>
 <strong>Gizmo, All</strong>: <strong>Shift+W</strong> (or <strong>All</strong> beside Rotate) puts move, rotate and scale handles on one gizmo: arrows and squares inside the rings, boxes past them to stretch, four outer tabs to scale evenly.
 </li>
@@ -1220,7 +2111,7 @@ New icon and logo.
 <strong>Founding Members and Member Requests</strong>: the first 100 members are <strong>Founding Members</strong> for good (a badge, their name in the credits, their price locked for as long as they stay), and each month every member can ask for a brush, an alpha or a material in <strong>#member-requests</strong> on Discord: we make it, credited to them. A small membership card shows now and then at a good moment (never mid-stroke, at most once a week); members sign in once with <strong>I&#x27;m already a member</strong> and it never shows again.
 </li>
 <li>
-<strong>Membership, simplified</strong>: two memberships instead of four. <strong>Member</strong> ($5 a month or $48 a year) gets betas and early builds, the monthly feature vote, Member Requests, #members and a name in the credits; <strong>Studio</strong> ($150 a month) covers up to 10 artists, with priority support and a private channel. Help &gt; Support SculptForge... shows both. Every release stays free for everyone.
+<strong>Membership, simplified</strong>: two memberships instead of four. <strong>Member</strong> ($5 a month or $48 a year) gets betas and early builds, the monthly feature vote, Member Requests, #members and a name in the credits; <strong>Studio</strong> (a personal quote) covers up to 10 artists, with priority support and a private channel. Help &gt; Support SculptForge... shows both. Every release stays free for everyone.
 </li>
 <li>
 <strong>One-click update</strong>: on the Linux AppImage and on Windows (installer or portable zip) the update banner has an <strong>Update</strong> button: it downloads the new version in the background, checks its signature and checksum, and installs it on <strong>Restart now</strong> or when you quit (<strong>Later</strong>). The old version is kept until the new one has started, and put back if it doesn&#x27;t. Package-manager installs show what to run instead.
@@ -1289,11 +2180,11 @@ New icon and logo.
 </ul></div></details></section>
 <script>(function(){function o(){var h=location.hash.slice(1);if(!h)return;var e=document.getElementById(h);for(var p=e;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;if(e)e.scrollIntoView();}addEventListener('hashchange',o);o();})();</script>
       </article>
-      <nav class="pager" aria-label="Previous and next chapter"><a class="prev" rel="prev" href="first-sculpt.html"><span>Previous</span>Your first sculpt in 10 minutes</a><a class="next" rel="next" href="quick-tour.html"><span>Next</span>Quick tour for experienced sculptors</a></nav>
+      <nav class="pager" aria-label="Previous and next chapter"><a class="prev" rel="prev" href="coming-from-another-app.html"><span>Previous</span>Coming from another sculpting app</a><a class="next" rel="next" href="quick-tour.html"><span>Next</span>Quick tour for experienced sculptors</a></nav>
       <p class="guide-meta fine">Also in the app: <strong>Help &gt; User Guide</strong> (<kbd>Shift</kbd>+<kbd>F1</kbd>).
         Found a mistake? <a href="https://github.com/islandmed/SculptForge/edit/main/docs/guide/whats-new.md">Edit this page on GitHub</a>.</p>
     </main>
-    <aside class="on-page" aria-label="On this page"><p>On this page</p><ul><li><a href="#version-0142">Version 0.14.2</a></li><li><a href="#version-0141">Version 0.14.1</a></li><li><a href="#version-0140">Version 0.14.0</a></li><li><a href="#versions-013x">0.13.x</a></li><li><a href="#versions-012x">0.12.x</a></li><li><a href="#versions-011-and-earlier">0.11 and earlier</a></li></ul></aside>
+    <aside class="on-page" aria-label="On this page"><p>On this page</p><ul><li><a href="#version-01617">Version 0.16.17</a></li><li><a href="#version-01616">Version 0.16.16</a></li><li><a href="#version-01615">Version 0.16.15</a></li><li><a href="#versions-0160-to-01614">0.16.0 to 0.16.14</a></li><li><a href="#versions-015x">0.15.x</a></li><li><a href="#versions-014-and-earlier">0.14 and earlier</a></li></ul></aside>
   </div>
   <footer class="footer">
     <div class="wrap footer-grid">

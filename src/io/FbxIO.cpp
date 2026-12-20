@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "io/FbxIO.h"
 
+#include "core/HardwareProfile.h"
 #include "core/Units.h"
 
 #include "io/TextureExport.h"
@@ -9,7 +10,10 @@
 #include "ufbx.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <limits>
+#include <system_error>
 #include <map>
 #include <filesystem>
 #include <fstream>
@@ -618,14 +622,30 @@ std::string objectName(const ufbx_node* node) {
 }
 
 // Merges every mesh node into one object, or (split) makes one object per node.
-bool readFbx(const std::string& path, bool split, std::vector<MeshObject>& out, std::string& error) {
+bool readFbx(const std::string& path, bool split, std::vector<MeshObject>& out, std::string& error,
+             FbxLoadStats* stats = nullptr) {
     ufbx_load_opts opts = {};
     opts.target_axes = ufbx_axes_right_handed_y_up;
     opts.target_unit_meters = 1.0;
     opts.space_conversion = UFBX_SPACE_CONVERSION_MODIFY_GEOMETRY;
+    // A damaged file can declare arrays of billions of values (an 18 KB file asked for 6 GB: the nightly fuzz, 11-29).
+    std::error_code sizeError;
+    const uint64_t fileBytes = std::filesystem::file_size(std::filesystem::path(std::u8string(path.begin(), path.end())), sizeError);
+    const uint64_t limit = fbxLoadMemoryLimit(sizeError ? 0 : fileBytes);
+    opts.temp_allocator.memory_limit = opts.result_allocator.memory_limit =
+        size_t(std::min<uint64_t>(limit, uint64_t(std::numeric_limits<size_t>::max() / 2)));
+    if (stats) stats->fileBytes = sizeError ? 0 : fileBytes, stats->limitBytes = limit;
     ufbx_error err;
     ufbx_scene* scene = ufbx_load_file_len(path.data(), path.size(), &opts, &err);
+    if (scene && stats) stats->peakBytes = std::max<uint64_t>(scene->metadata.temp_memory_used, scene->metadata.result_memory_used);
     if (!scene) {
+        if (err.type == UFBX_ERROR_MEMORY_LIMIT) {
+            char gb[32];
+            std::snprintf(gb, sizeof gb, "%.1f", double(limit) / double(uint64_t(1) << 30));
+            error = std::string("This FBX needs more memory than SculptForge allows for a file of its size (limit ") + gb +
+                    " GB on this computer). If it's a valid file, please report it.";
+            return false;
+        }
         char buf[512];
         ufbx_format_error(buf, sizeof buf, &err);
         error = "Cannot read FBX: " + std::string(buf);
@@ -709,9 +729,30 @@ bool readFbx(const std::string& path, bool split, std::vector<MeshObject>& out, 
 
 } // namespace
 
-bool loadFbx(const std::string& path, Mesh& out, std::string& error) {
+uint64_t fbxLoadMemoryLimit(uint64_t fileBytes, uint64_t ramBytes) {
+    // Each of ufbx's two allocators (while loading, and the scene it returns) gets this much. Deflate packs at most
+    // about 1032:1, so a real file can't inflate past ~1032 times its size; 2048 times leaves room for ufbx's own
+    // tables on top (tests/test_malformed_files.cpp measures its peak on a dense sculpt). Never below 1 GB, never above
+    // half of this computer's memory (a damaged big file mustn't take it all; a real file needing more would fail anyway).
+    const uint64_t perByte = 2048, floor = uint64_t(1) << 30;
+    uint64_t limit = fileBytes > std::numeric_limits<uint64_t>::max() / perByte ? std::numeric_limits<uint64_t>::max()
+                                                                                 : std::max(floor, fileBytes * perByte);
+    if (ramBytes) limit = std::min(limit, std::max(floor, ramBytes / 2));
+    return limit;
+}
+
+uint64_t fbxLoadMemoryLimit(uint64_t fileBytes) {
+    static const uint64_t ram = [] {
+        HardwareInfo info;
+        probeSystem(info);
+        return info.ramMB << 20;
+    }();
+    return fbxLoadMemoryLimit(fileBytes, ram);
+}
+
+bool loadFbx(const std::string& path, Mesh& out, std::string& error, FbxLoadStats* stats) {
     std::vector<MeshObject> objects;
-    if (!readFbx(path, false, objects, error)) return false;
+    if (!readFbx(path, false, objects, error, stats)) return false;
     out = std::move(objects.front().mesh);
     return true;
 }

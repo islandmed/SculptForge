@@ -1,0 +1,16 @@
+# cold
+# The first-run tier card's "Got it" on Android screens, both ways up: the button is as tall as its label (it was a fixed
+# 44 px, half its label on a 420 dpi phone), inside the screen, and one tap puts the card away. CMake writes one script per
+# screen (its first line) and sets SF_HW_PROFILE_IN_TESTS=1, SF_NO_CALIBRATION=1, SF_HW_SIMULATE=high.
+@SF_SCREEN@
+ui_scale auto
+run new_sphere subdivisions=3
+wait 1.5
+expect_value tier_card == 1
+expect_value clipped_labels == 0
+expect_value dismiss_outside_px == 0
+expect_value first_load_outside_px == 0
+shot card
+touch_tap "Got it"
+wait 0.5
+expect_value tier_card == 0

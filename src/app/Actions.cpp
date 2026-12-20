@@ -188,6 +188,45 @@ Chord chordFromEvent(SDL_Keycode key, SDL_Keymod mods) {
     return c;
 }
 
+std::string chordDisplay(std::string_view shortcut) {
+    std::string out;
+    size_t start = 0;
+    while (start <= shortcut.size()) { // alternatives: " / "
+        size_t end = shortcut.find(" / ", start);
+        if (end == std::string_view::npos) end = shortcut.size();
+        std::string_view alt = shortcut.substr(start, end - start);
+        std::string shown;
+        for (size_t pos = 0;;) { // a sequence: " then "
+            size_t at = alt.find(kThen, pos);
+            const std::string_view step = alt.substr(pos, at == std::string_view::npos ? std::string_view::npos : at - pos);
+            Chord c;
+            std::string text(step);
+            if (parseChord(step, c) && c.key > 32 && c.key < 127 && !std::isalnum(int(c.key))) {
+                SDL_Keymod needs = SDL_KMOD_NONE;
+                const SDL_Scancode sc = SDL_GetScancodeFromKey(c.key, &needs);
+                if (sc != SDL_SCANCODE_UNKNOWN) {
+                    const SDL_Keycode cap = SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, false); // what the key reads without Shift
+                    if (cap > 32 && cap < 127 && cap != c.key) {
+                        Chord shownChord = c;
+                        shownChord.key = cap;
+                        if (needs & SDL_KMOD_SHIFT) shownChord.shift = true;
+                        text = chordText(shownChord);
+                    }
+                }
+            }
+            shown += text;
+            if (at == std::string_view::npos) break;
+            shown += kThen;
+            pos = at + kThen.size();
+        }
+        if (!out.empty()) out += " / ";
+        out += shown;
+        if (end >= shortcut.size()) break;
+        start = end + 3;
+    }
+    return out;
+}
+
 std::vector<std::string> chordKeys(std::string_view chord) {
     std::vector<std::string> keys;
     Chord c;
@@ -207,7 +246,9 @@ bool parseSequence(std::string_view text, KeySequence& out) {
     const size_t at = text.find(kThen);
     if (at == std::string_view::npos) return false;
     if (!parseChord(text.substr(0, at), out.first) || !parseChord(text.substr(at + kThen.size()), out.second)) return false;
-    return out.first.key != out.second.key; // two different keys: no double tap
+    // Two different keys, or the very same chord twice (a double tap: a separate press, see handleKey); the same key
+    // with other modifiers (A then Shift+A) is neither.
+    return out.first.key != out.second.key || out.first == out.second;
 }
 
 std::string sequenceText(const KeySequence& s) { return chordText(s.first) + std::string(kThen) + chordText(s.second); }
@@ -336,6 +377,28 @@ const Action* ActionRegistry::actionForKey(SDL_Keycode key, SDL_Keymod mods) con
     return a;
 }
 
+const Action* ActionRegistry::actionForTypedKey(SDL_Keycode key, SDL_Keycode typed, SDL_Keymod mods, SDL_Keycode* keyOut,
+                                                SDL_Keymod* modsOut) const {
+    if (const Action* a = actionForKey(key, mods)) {
+        if (keyOut) *keyOut = key;
+        if (modsOut) *modsOut = mods;
+        return a;
+    }
+    // Only punctuation: letters and digits are the keycode's own (and a Latin-letter fallback is SDL's job).
+    if (typed == key || typed <= 32 || typed >= 127 || std::isalnum(int(typed))) return nullptr;
+    const SDL_Keymod noShift = SDL_Keymod(mods & ~SDL_KMOD_SHIFT);
+    std::vector<SDL_Keymod> tries{mods};
+    if (noShift != mods) tries.push_back(noShift);
+    for (const SDL_Keymod m : tries) {
+        if (const Action* a = actionForKey(typed, m)) {
+            if (keyOut) *keyOut = typed;
+            if (modsOut) *modsOut = m;
+            return a;
+        }
+    }
+    return nullptr;
+}
+
 int brushSizeStep(const Action* a) {
     if (!a) return 0;
     if (a->id == "brush.size_down" || a->id == "brush.size_down_fine") return -1;
@@ -391,8 +454,10 @@ bool ActionRegistry::handleKey(SDL_Keycode key, SDL_Keymod mods, bool repeat) {
         if (inTime) {
             // The waiting key then this one; or this key then the waiting one, when the waiting key is still held
             // (V went down before C, both down together: "C then V").
-            const Action* seq = actionForSequence({first, chord});
-            if (!seq && pending_.down) seq = actionForSequence({chord, first});
+            // The same key twice is a double tap: the first press has to be up again (a held key is one press).
+            const bool sameKey = first.key == chord.key;
+            const Action* seq = sameKey && pending_.down ? nullptr : actionForSequence({first, chord});
+            if (!seq && pending_.down && !sameKey) seq = actionForSequence({chord, first});
             if (seq) {
                 pending_ = {}; // the sequence replaces both keys' own actions
                 runAction(seq);

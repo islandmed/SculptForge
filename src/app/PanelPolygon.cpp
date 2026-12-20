@@ -9,11 +9,13 @@
 #include "app/App.h"
 #include "app/I18n.h"
 #include "app/Palettes.h"
+#include "app/PolyPress.h"
 #include "app/Ui.h"
 
 #include "core/EdgeSelect.h"
 #include "core/PolyMode.h"
 #include "core/PolyOps.h"
+#include "core/PolySymmetry.h"
 
 #include <IconsLucide.h>
 
@@ -30,7 +32,11 @@ constexpr const char* kPolyPath = "Tool > Polygon";
 constexpr size_t kDrawnFaces = 60000, kDrawnEdges = 150000, kDrawnPoints = 100000;
 constexpr ImU32 kSelected = IM_COL32(255, 168, 48, 255), kSelectedFill = IM_COL32(255, 168, 48, 70),
                 kHover = IM_COL32(250, 246, 220, 255), kRemove = IM_COL32(255, 96, 80, 255),
+                kMirrored = IM_COL32(255, 168, 48, 125), kMirroredFill = IM_COL32(255, 168, 48, 28),
                 kPreview = IM_COL32(90, 205, 255, 235), kShadow = IM_COL32(12, 12, 16, 170);
+
+// The selection on the far side of the surface: about a third as opaque and a quarter thinner than the visible part.
+constexpr float kHiddenFade = 0.35f, kHiddenWidth = 0.75f;
 
 bool ctrlKey(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; }
 
@@ -163,7 +169,7 @@ void App::setPolyMode(bool on) {
         polyWireBefore_ = renderSettings_.wireframe;
         renderSettings_.wireframe = true; // the polygons are what is being edited
         status_ = "Polygon mode (" + std::string(elementStatus(doc_.polySelection.element)) +
-                  "): click selects, Shift adds, Ctrl removes, drag a box; double-click an edge for its loop, a face for its "
+                  "): click selects, Shift adds, Ctrl removes, drag a box (a drag from empty space turns the view); double-click an edge for its loop, a face for its "
                   "group; W / E / R move the selection; " +
                   polySelectionText(doc_.polySelection, doc_.mesh);
     } else {
@@ -220,7 +226,34 @@ bool App::polyMouseDown(float x, float y, SDL_Keymod mod) {
         return false;
     }
     polyPressClicks_ = mouseClicks_; // (reset after the press: read it at the release)
+    // Empty space turns the view as it does in sculpt mode (same speed, pivot and axis lock), unless the press is a selection
+    // gesture: Shift / Ctrl (add / remove), Box select from empty space, or Lock camera (the camera stays put, so the drag is
+    // the box). A click that never moves still deselects; the drag decides at its first steps (polyBackgroundOrbit).
+    RayHit hit;
+    polyOrbitPending_ = polyPressOrbits(pick(x, y, hit), (mod & SDL_KMOD_SHIFT) != 0, ctrlKey(mod), uiPrefs_.polyBoxFromEmpty, uiPrefs_.airStrokes);
     beginSelection(x, y, SelectTarget::Poly, SelectShape::Rect); // a click or a box, decided at the release
+    return true;
+}
+
+// The first steps of a press that began on empty space in Polygon mode: past the click slop the box gives way to an orbit
+// from the press, so the view turns exactly as a drag beside the model does in sculpt mode.
+bool App::polyBackgroundOrbit(float x, float y, bool fromPen) {
+    if (!polyOrbitPending_ || !polyMode_ || drag_ != Drag::Select || selectTarget_ != SelectTarget::Poly || selectPath_.empty()) return false;
+    const ImVec2 start = selectPath_.front();
+    constexpr float kSlopPx = 4.0f; // as selectionMove's click slop
+    if (std::abs(x - start.x) < kSlopPx && std::abs(y - start.y) < kSlopPx) return true; // still a click
+    polyOrbitPending_ = false;
+    selectPath_.clear();
+    selectMoved_ = false;
+    drag_ = Drag::Orbit;
+    panFromAlt_ = false;
+    rollPending_ = false;
+    float ox = x - start.x, oy = y - start.y; // everything since the press, so nothing is lost to the slop
+    if (fromPen) {
+        ox *= uiPrefs_.tablet.viewSpeed;
+        oy *= uiPrefs_.tablet.viewSpeed;
+    }
+    orbitBy(x, y, ox, oy, !fromPen);
     return true;
 }
 
@@ -261,8 +294,9 @@ void App::polySelectMouseUp() {
 void App::polyRunOp(const std::string& id) {
     const PolyOp* op = PolyOpRegistry::instance().find(id);
     if (!op) return;
-    Args args = polyOpValues_[id];
+    Args args = withSymmetryArgs(polyOpValues_[id]); // (symmetry on: the op also runs on the selection's mirror image)
     args["op"] = id;
+    if (uiPrefs_.polyAutoGroup) args["auto_group"] = true;
     polyOverlay_.previewOk = false;
     polyOverlay_.previewOp.clear();
     runCommand("poly_op", args);
@@ -276,10 +310,19 @@ void App::drawPolyOverlay() {
     PolySelection& sel = doc_.polySelection;
     const EdgeTopology& topo = sel.sync(m, doc_.edgeSelection.topo);
     PolyOverlay& ov = polyOverlay_;
-    if (ov.topo != sel.topo.get() || ov.revision != sel.revision || ov.element != sel.element) {
+    // The mirrored selection (symmetry on): the partners of the selected elements are drawn dimmer after them.
+    const bool mirrorOn = symmetry_.x || symmetry_.y || symmetry_.z || symmetry_.radialOn();
+    uint64_t symKey = 0;
+    if (mirrorOn) {
+        symKey = 1u + (symmetry_.x ? 2u : 0u) + (symmetry_.y ? 4u : 0u) + (symmetry_.z ? 8u : 0u) + (symmetry_.local ? 16u : 0u) +
+                 (symmetry_.radialOn() ? 32u + 64u * uint64_t(symmetry_.radial) + 8192u * uint64_t(symmetry_.radialAxis) : 0u);
+        symKey = (symKey * 1099511628211ull) ^ doc_.undo.revision();
+    }
+    if (ov.topo != sel.topo.get() || ov.revision != sel.revision || ov.element != sel.element || ov.symKey != symKey) {
         ov.topo = sel.topo.get();
         ov.revision = sel.revision;
         ov.element = sel.element;
+        ov.symKey = symKey;
         ov.items.clear();
         switch (sel.element) {
         case PolyElement::Points:
@@ -294,6 +337,12 @@ void App::drawPolyOverlay() {
             for (uint32_t t = 0; t < sel.faces.size(); ++t)
                 if (sel.faces[t] && edgePolygon(m, t) == t) ov.items.push_back(t);
             break;
+        }
+        ov.mirrorFrom = ov.items.size();
+        if (mirrorOn && !ov.items.empty()) {
+            refreshSymmetryPivot();
+            const std::vector<uint32_t> partners = mirrorPolyItems(m, topo, PolyMirrorIndex(m, symmetry_), sel.element, ov.items);
+            ov.items.insert(ov.items.end(), partners.begin(), partners.end());
         }
         ov.visibleKey = 0;
     }
@@ -347,17 +396,24 @@ void App::drawPolyOverlay() {
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
     dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
     const float s = uiScale_;
+    // `fade` scales the opacity and the width of what is drawn: 1 for the visible selection, kHiddenFade for the part of it
+    // on the far side of the surface (the overlay has no depth test, so it is drawn over the model either way).
+    float fade = 1.0f;
+    auto faded = [&](ImU32 col) {
+        const float a = float((col >> IM_COL32_A_SHIFT) & 0xFF) * fade;
+        return (col & ~IM_COL32_A_MASK) | (ImU32(a + 0.5f) << IM_COL32_A_SHIFT);
+    };
     auto line = [&](uint32_t a, uint32_t b, ImU32 col, float width) {
         ImVec2 pa, pb;
         if (!partProject(m.positions[a], pa) || !partProject(m.positions[b], pb)) return;
-        dl->AddLine(pa, pb, kShadow, width + 2.0f * s);
-        dl->AddLine(pa, pb, col, width);
+        dl->AddLine(pa, pb, faded(kShadow), width + 2.0f * s);
+        dl->AddLine(pa, pb, faded(col), width);
     };
     auto point = [&](uint32_t v, ImU32 col, float r) {
         ImVec2 p;
         if (!partProject(m.positions[v], p)) return;
-        dl->AddCircleFilled(p, r + 1.5f * s, kShadow, 12);
-        dl->AddCircleFilled(p, r, col, 12);
+        dl->AddCircleFilled(p, r + 1.5f * s, faded(kShadow), 12);
+        dl->AddCircleFilled(p, r, faded(col), 12);
     };
     auto face = [&](uint32_t t, ImU32 fill, ImU32 col, float width) {
         uint32_t vs[4];
@@ -365,20 +421,39 @@ void App::drawPolyOverlay() {
         ImVec2 pts[4];
         for (int i = 0; i < n; ++i)
             if (!partProject(m.positions[vs[i]], pts[i])) return;
-        if ((fill >> IM_COL32_A_SHIFT) != 0) dl->AddConvexPolyFilled(pts, n, fill);
-        dl->AddPolyline(pts, n, col, ImDrawFlags_Closed, width);
+        if ((fill >> IM_COL32_A_SHIFT) != 0) dl->AddConvexPolyFilled(pts, n, faded(fill));
+        dl->AddPolyline(pts, n, faded(col), ImDrawFlags_Closed, width);
     };
     const size_t cap = sel.element == PolyElement::Points ? kDrawnPoints : sel.element == PolyElement::Edges ? kDrawnEdges : kDrawnFaces;
     const size_t step = std::max<size_t>(1, ov.items.size() / cap);
-    for (size_t i = 0; i < ov.items.size(); i += step) {
-        if (!ov.visible[i]) continue;
-        const uint32_t id = ov.items[i];
-        switch (sel.element) {
-        case PolyElement::Points: point(id, kSelected, 3.0f * s); break;
-        case PolyElement::Edges: line(topo.ends[id].x, topo.ends[id].y, kSelected, 2.0f * s); break;
-        case PolyElement::Faces: face(id, kSelectedFill, kSelected, 1.5f * s); break;
+    // Two passes: the hidden part first (dim, thinner, outlines only, at most a 128th of the caps (about 470 faces, 1170 edges): an element costs the same
+    // as a visible one, and a select-all on a dense Part must stay quick), then the visible part over it exactly as before.
+    ov.drawnFront = ov.drawnHidden = 0;
+    for (int pass = uiPrefs_.showHiddenSelection ? 0 : 1; pass < 2; ++pass) {
+        const bool front = pass == 1;
+        size_t& drawn = front ? ov.drawnFront : ov.drawnHidden;
+        fade = front ? 1.0f : kHiddenFade;
+        const float w = front ? 1.0f : kHiddenWidth;
+        size_t stride = step, seen = 0;
+        if (!front) {
+            const size_t hiddenCount = size_t(std::count(ov.visible.begin(), ov.visible.end(), uint8_t(0)));
+            stride = std::max<size_t>(1, hiddenCount / std::max<size_t>(1, cap / 128));
+        }
+        for (size_t i = 0; i < ov.items.size(); i += front ? step : 1) {
+            if ((ov.visible[i] != 0) != front) continue;
+            if (!front && seen++ % stride != 0) continue;
+            const uint32_t id = ov.items[i];
+            ++drawn;
+            const bool ghost = i >= ov.mirrorFrom; // a mirror partner: the same, dimmer
+            const ImU32 col = ghost ? kMirrored : kSelected;
+            switch (sel.element) {
+            case PolyElement::Points: point(id, col, 3.0f * s * w); break;
+            case PolyElement::Edges: line(topo.ends[id].x, topo.ends[id].y, col, 2.0f * s * w); break;
+            case PolyElement::Faces: face(id, front ? (ghost ? kMirroredFill : kSelectedFill) : 0, col, 1.5f * s * w); break;
+            }
         }
     }
+    fade = 1.0f;
     // The op preview: the result's selected faces, outlined.
     if (ov.previewOk)
         for (const auto& [a, b] : ov.previewEdges) {
@@ -433,9 +508,30 @@ void App::drawPolygonContents() {
     ImGui::SameLine();
     ui::ActionButton(*this, "polygon.group", ImVec2(-1, 0));
     if (polyMode_) ImGui::TextDisabled("%s", polySelectionText(doc_.polySelection, doc_.mesh).c_str());
+    ui::Checkbox(tr("Box select from empty space"), &uiPrefs_.polyBoxFromEmpty);
+    ui::HelpText("Box select from empty space", nullptr,
+                 "Off: a drag from empty space turns the view, as in sculpting (Alt, the right or middle button and Space still "
+                 "navigate too). On, with Lock camera on, or holding Shift (add) or Ctrl (remove): a drag from empty space draws a "
+                 "selection box. A drag that starts on the model always selects. Remembered in the preferences.", kPolyPath);
+    ui::Checkbox(tr("Show hidden selection"), &uiPrefs_.showHiddenSelection);
+    ui::HelpText("Show hidden selection", nullptr,
+                 "Draw the selected points, edges and faces on the far side of the model too, dimmer than the visible ones.", kPolyPath);
+    ui::Checkbox(tr("Auto Face group"), &uiPrefs_.polyAutoGroup);
+    ui::HelpText("Auto Face group", nullptr,
+                 "Every operation that makes new faces (Extrude walls, Inset rim, Bevel, Span) puts them in one new face group of "
+                 "its own, so one double-click selects them. Off: each keeps its own setting (Inset's rim and Bevel's New face "
+                 "group checkboxes). Remembered in the preferences.", kPolyPath);
 
     ImGui::Spacing();
     tray::GroupLabel(*this, "Operations");
+    if (polyMode_ && (symmetry_.x || symmetry_.y || symmetry_.z || symmetry_.radialOn())) { // what symmetry does here, and the way off
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("%s", tr("Symmetry is on: operations and Gizmo moves of the selection also act on its mirror image (drawn dimmer). "
+                                    "An operation that doesn't mirror yet says so and applies to the selection only, not its mirror image."));
+        if (symmetry_.radialOn())
+            ImGui::TextWrapped("%s", tr("Radial: operations mirror; Gizmo moves of the selection don't follow it yet."));
+        ImGui::PopStyleColor();
+    }
     PolyOverlay& ov = polyOverlay_;
     std::string previewOp;
     Args previewArgs;
@@ -447,8 +543,12 @@ void App::drawPolygonContents() {
         bool active = false;
         for (const PolyOpParam& p : op.params) {
             if (p.isBool) {
-                bool b = argBool(vals, p.name, p.value != 0.0);
+                const bool forced = uiPrefs_.polyAutoGroup &&
+                                    std::find(op.groupParams.begin(), op.groupParams.end(), p.name) != op.groupParams.end();
+                bool b = forced || argBool(vals, p.name, p.value != 0.0);
+                ImGui::BeginDisabled(forced); // (Auto Face group decides it)
                 if (ImGui::Checkbox(tr(p.label.c_str()), &b)) vals[p.name] = b;
+                ImGui::EndDisabled();
             } else {
                 float v = float(argNumber(vals, p.name, p.value));
                 const std::string fmt = std::string(tr(p.label.c_str())) + (p.max - p.min >= 10.0 ? " %.0f" : " %.2f");
@@ -461,7 +561,8 @@ void App::drawPolygonContents() {
         }
         if (active && op.preview && polyMode_) {
             previewOp = op.id;
-            previewArgs = vals;
+            previewArgs = withSymmetryArgs(vals);
+            if (uiPrefs_.polyAutoGroup) previewArgs["auto_group"] = true;
         }
         ImGui::PopID();
     }

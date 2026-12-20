@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 using namespace sf;
 
@@ -262,4 +263,124 @@ TEST(camera_orbit_around_the_pointer_ignores_points_behind_the_eye) {
     const Camera keep = c;
     c.targetDepthOf(c.position() - c.forward()); // behind the eye
     CHECK(near(c.target, keep.target) && c.distance == keep.distance);
+}
+
+namespace {
+
+// The empty share (0..1) of the free area `area` on each axis once `pts` are projected through `c`; `clipped` when a point is outside it.
+struct Empty {
+    float x = 0, y = 0;
+    bool clipped = false;
+};
+
+Empty emptyShare(const Camera& c, const glm::vec4& area, const std::vector<glm::vec3>& pts) {
+    const glm::mat4 vp = c.projection() * c.view();
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (const glm::vec3& p : pts) {
+        const glm::vec4 h = vp * glm::vec4(p, 1.0f);
+        const float x = h.x / h.w * 0.5f + 0.5f, y = 0.5f - h.y / h.w * 0.5f; // 0..1 from the top left
+        x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+    }
+    Empty e;
+    e.x = 1.0f - (x1 - x0) / (area.z - area.x);
+    e.y = 1.0f - (y1 - y0) / (area.w - area.y);
+    e.clipped = x0 < area.x - 1e-4f || x1 > area.z + 1e-4f || y0 < area.y - 1e-4f || y1 > area.w + 1e-4f;
+    return e;
+}
+
+std::vector<glm::vec3> lumpyPoints() { // a long, deep, off-centre blob: not a sphere
+    std::vector<glm::vec3> pts;
+    for (int i = 0; i < 4000; ++i) {
+        const float u = float(i) * 0.61803f, v = float(i % 97) / 97.0f * 3.14159f;
+        pts.push_back(glm::vec3(3.0f * std::sin(v) * std::cos(u), 0.6f * std::cos(v), 1.2f * std::sin(v) * std::sin(u)) + glm::vec3(5, -2, 1));
+    }
+    return pts;
+}
+
+} // namespace
+
+TEST(camera_silhouette_fit_fills_the_area) {
+    const std::vector<glm::vec3> pts = lumpyPoints();
+    for (const bool ortho : {false, true})
+        for (const glm::vec4 area : {glm::vec4(0, 0, 1, 1), glm::vec4(0.0f, 0.12f, 0.8f, 0.9f)})
+            for (const float aspect : {1.6f, 0.6f}) {
+                Camera c;
+                c.aspect = aspect;
+                c.ortho = ortho;
+                c.orbit(120.0f, 40.0f);
+                c.target = glm::vec3(1, 2, 3); // not where the model is
+                Camera::SilhouetteFit fit(c, area);
+                for (const glm::vec3& p : pts) fit.add(p);
+                CHECK(fit.apply(c));
+                const Empty e = emptyShare(c, area, pts);
+                CHECK(!e.clipped);
+                CHECK(std::min(e.x, e.y) <= 0.02f); // the limiting axis is full to within 2%
+                CHECK(std::min(e.x, e.y) >= -1e-3f);
+                CHECK(std::isfinite(c.distance) && c.distance > 0.0f);
+            }
+}
+
+TEST(camera_silhouette_fit_is_tighter_than_the_box) {
+    const std::vector<glm::vec3> pts = lumpyPoints();
+    AABB box;
+    for (const glm::vec3& p : pts) box.expand(p);
+    Camera a;
+    a.orbit(70.0f, 20.0f);
+    Camera b = a;
+    a.frame(box, glm::vec4(0, 0, 1, 1), 1.05f);
+    Camera::SilhouetteFit fit(b, glm::vec4(0, 0, 1, 1));
+    for (const glm::vec3& p : pts) fit.add(p);
+    CHECK(fit.apply(b));
+    CHECK(b.distance < a.distance); // the old half-margin frame is a sphere round the box: the outline gets closer
+    CHECK(!fit.empty());
+    Camera::SilhouetteFit none(b, glm::vec4(0, 0, 1, 1));
+    Camera before = b;
+    CHECK(!none.apply(b));
+    CHECK(b.distance == before.distance && b.target == before.target);
+}
+
+// Member Fenix: the timelapse "mostly a close-up of a flat grey surface, then shards and a blue backdrop". The turntable
+// camera is fitted to the box alone: whatever the box (far from the origin, huge, tiny, tall, flat), every corner is
+// inside the frame at every yaw of the turn (the first and the last step share the one distance and centre), the box is
+// not a speck, and nothing is clipped by the planes. Nothing of a live view goes in: two different lenses' worth of
+// state in the caller change nothing.
+TEST(camera_turntable_holds_the_box_at_every_yaw) {
+    struct Case { glm::vec3 lo, hi; float aspect, pitch; };
+    const Case cases[] = {
+        {{-1, -1, -1}, {1, 1, 1}, 16.0f / 9.0f, 0.3f},
+        {{499, 299, -201}, {501, 301, -199}, 16.0f / 9.0f, 0.3f},        // far from the origin
+        {{-5000, -5000, -5000}, {5000, 5000, 5000}, 16.0f / 9.0f, 0.0f}, // huge
+        {{0.001f, 0.001f, 0.001f}, {0.002f, 0.002f, 0.002f}, 16.0f / 9.0f, 0.2f}, // tiny
+        {{-0.2f, -3, -0.2f}, {0.2f, 3, 0.2f}, 16.0f / 9.0f, 0.4f},      // tall and thin
+        {{-4, -0.1f, -2}, {4, 0.1f, 2}, 16.0f / 9.0f, 0.1f},            // flat and wide
+        {{-4, -0.1f, -2}, {4, 0.1f, 2}, 9.0f / 16.0f, 1.4f},            // portrait video, a steep live pitch
+        {{-100, 0, -100}, {100, 300, 100}, 1.0f, -0.5f},
+    };
+    for (const Case& c : cases) {
+        AABB box;
+        box.expand(c.lo);
+        box.expand(c.hi);
+        const Camera base = Camera::turntable(box, c.aspect, 0.7f, c.pitch);
+        CHECK(!base.ortho && base.roll == 0.0f && base.shift == glm::vec2(0.0f));
+        CHECK(near(base.target, box.center(), 1e-3f * glm::length(box.extent()) + 1e-6f));
+        float fill = 0.0f;
+        for (int turn = 0; turn < 32; ++turn) {
+            Camera cam = base;
+            cam.yaw = base.yaw + 6.2831853f * float(turn) / 32.0f;
+            const glm::mat4 vp = cam.projection() * cam.view();
+            float side = 0.0f;
+            for (int k = 0; k < 8; ++k) {
+                const glm::vec4 p = vp * glm::vec4(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y,
+                                                   k & 4 ? box.max.z : box.min.z, 1.0f);
+                CHECK(p.w > 0.0f && std::abs(p.z) < p.w); // inside the near and far planes
+                side = std::max({side, std::abs(p.x / p.w), std::abs(p.y / p.w)});
+            }
+            CHECK(side <= 1.0f); // the whole box in the frame
+            fill = std::max(fill, side);
+        }
+        CHECK(fill > 0.5f); // and filling it: not a speck
+    }
+    // An empty box leaves a usable default, never NaN.
+    const Camera none = Camera::turntable(AABB(), 1.5f, 0.0f, 0.0f);
+    CHECK(std::isfinite(none.distance) && none.distance > 0.0f);
 }

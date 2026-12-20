@@ -1,0 +1,33 @@
+# File > Watch USD file: a watched USD file reloads its Parts when it is saved again (checked every frame in UI tests, once a
+# second in the app), as one undo step; a Part changed here asks first. The two versions are staged from tests/ui/data/usd_watch
+# into the working directory (the build folder under ctest).
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+copy data/usd_watch/v1.usda sf_ui_usd_watch/scene.usda
+choose_file watch_usd sf_ui_usd_watch/scene.usda
+wait 0.2
+expect_status "Watching scene.usda"
+expect_value parts == 3
+shot watching
+
+# The menu while watching: Stop is offered, not Watch.
+click "File##palette.file"
+expect "Stop watching USD file##file.stop_watch_usd"
+expect_not "Watch USD file...##file.watch_usd"
+key escape
+
+# Saved again with more triangles in A: it reloads once the file has settled.
+copy data/usd_watch/v2.usda sf_ui_usd_watch/scene.usda
+wait_real 1.5
+expect_status "Reloaded 2 Parts from scene.usda"
+shot reloaded
+
+# A change here, then another save: it asks, and Keep mine leaves the Part.
+run subdivide
+copy data/usd_watch/v1.usda sf_ui_usd_watch/scene.usda
+wait_real 1.5
+expect "Keep mine##usdwatch"
+expect_text "USD file changed"
+shot asks
+click "Keep mine##usdwatch"
+expect_status "Kept your changes"

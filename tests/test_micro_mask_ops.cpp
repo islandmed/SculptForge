@@ -261,8 +261,11 @@ TEST(micro_ctrl_w_groups_from_micro_mask) {
     // Ctrl+W: facegroup_from_mask, then mask_clear (App::groupMasked).
     std::vector<uint32_t> before(doc.mesh.triangleCount());
     for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) before[t] = doc.mesh.facegroupAt(t);
+    const size_t baseTris = doc.mesh.triangleCount(), baseVerts = doc.mesh.vertexCount(), samplesBefore = doc.mesh.micro->samples;
     const CommandResult r = registry().execute(doc, "facegroup_from_mask");
     CHECK(r.ok);
+    CHECK(doc.mesh.triangleCount() == baseTris && doc.mesh.vertexCount() == baseVerts); // grouping never splits
+    CHECK(doc.mesh.micro && doc.mesh.micro->samples == samplesBefore);
     const MicroMesh& mm = *doc.mesh.micro;
     auto maskedPoints = [&](uint32_t t) {
         return size_t(std::count_if(mask.begin() + std::ptrdiff_t(t * mm.samples), mask.begin() + std::ptrdiff_t((t + 1) * mm.samples),
@@ -272,11 +275,13 @@ TEST(micro_ctrl_w_groups_from_micro_mask) {
     bool rule = true;
     size_t grouped = 0;
     for (uint32_t t = 0; t < doc.mesh.triangleCount(); ++t) {
-        const size_t masked = maskedPoints(t);
+        const uint32_t u = doc.mesh.quadPartnerAt(t); // (a quad's two triangles decide together)
+        const size_t masked = maskedPoints(t) + (u == Mesh::kNoQuad ? 0 : maskedPoints(u));
+        const size_t all = mm.samples * (u == Mesh::kNoQuad ? 1 : 2);
         const bool in = doc.mesh.facegroupAt(t) == id;
         rule = rule && (in || doc.mesh.facegroupAt(t) == before[t]);
         grouped += in;
-        rule = rule && in == (2 * masked > mm.samples);
+        rule = rule && in == (2 * masked > all);
     }
     CHECK(grouped > 0);
     CHECK(rule);

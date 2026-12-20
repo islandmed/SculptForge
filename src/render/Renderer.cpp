@@ -18,6 +18,7 @@
 #include <glm/gtc/type_ptr.hpp>
 
 #include <algorithm>
+#include <new>
 #include <atomic>
 #include <bit>
 #include <cctype>
@@ -27,6 +28,7 @@
 #include <unordered_map>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -57,6 +59,11 @@ uniform float uGridStep;
 uniform usamplerBuffer uClusterPrims;
 uniform int uPrimBase; // >= 0: this cluster's first drawn triangle (clusters drawn one by one)
 flat out int vPrimBase;
+#if !defined(TEXTURED) && !defined(MICRO)
+layout(location = 4) in uint aGroup; // a coarse level's cell: its face group (the coarse draw sets uCoarseGroups)
+uniform int uCoarseGroups;
+flat out int vGroupId;
+#endif
 #endif
 out vec4 vNormalCurv; // view-space normal, curvature
 #ifdef FLAT
@@ -104,6 +111,13 @@ float clayPull(float s) { return s >= 0.5 ? 1.0 : 2.0 * max(s, 0.0); }
 vec3 ghostMove(vec3 x, vec3 n, int first, int end, inout vec3 g, inout float lap) {
     float sgn = uGhostKind.y != 0 ? -1.0 : 1.0;
     int kind = uGhostKind.x;
+    float share4 = 0.0;
+    if (kind == 10) { // Live Move: the copies' falloffs at the grab's start (each takes f^4 / sum f^4, Sculptor::beginGrab)
+        for (int j = 0; j < uGhostRange[uGhostGroups - 1].y; ++j) {
+            float f = ghostFalloff(length(ghostStart - uGhostA[j].xyz), uGhostA[j].w).x;
+            share4 += f * f * f * f;
+        }
+    }
     for (int i = first; i < end; ++i) {
         vec3 c = uGhostA[i].xyz;
         float r = uGhostA[i].w;
@@ -173,6 +187,9 @@ vec3 ghostMove(vec3 x, vec3 n, int first, int end, inout vec3 g, inout float lap
             g += radial * (cn * a * 4.0 * f3 * F.y);
             lap += cn * a * (12.0 * f * f * F.y * F.y + 4.0 * f3 * F.z + 4.0 * f3 * F.y * inv);
         } else if (kind == 10) { // Live Move: x0 + d w(x0) (dist from x0), normals by the inverse transpose
+            float q = f * f * f * f / max(share4, 1e-30); // (the mirrors' share here; its slope in the distance is left out)
+            f *= q;
+            F.y *= q;
             vec3 gw = (ghostStart - c) * (s * F.y * inv);
             x += an * (s * f);
             g += gw * (cn / max(1.0 + dot(gw, an), 1e-3));
@@ -221,6 +238,9 @@ void main() {
 #endif
 #ifdef PRIM
     vPrimBase = uPrimBase >= 0 ? uPrimBase : int(texelFetch(uClusterPrims, gl_VertexID >> 7).r);
+#if !defined(TEXTURED) && !defined(MICRO)
+    vGroupId = uCoarseGroups != 0 ? int(aGroup) : -1;
+#endif
 #endif
     gl_Position = uProj * p;
 }
@@ -332,6 +352,9 @@ in vec4 vPaint;
 #endif
 #ifdef PRIM
 flat in int vPrimBase;
+#if !defined(MICRO)
+flat in int vGroupId; // >= 0: a coarse level's cell group (no per-triangle table for those)
+#endif
 #endif
 #endif
 #ifdef PAINT
@@ -485,8 +508,8 @@ uniform int uLightCount;      // added lights (RenderSettings::lights; 0 = none,
 uniform vec3 uLightDir[4];    // towards each one, view space
 uniform vec3 uLightCol[4];    // its linear colour times its intensity
 vec3 gShadeN = vec3(0.0, 0.0, 1.0); // (main sets it: the normal the pixel is shaded with)
-uniform int uTwoSided;        // 1: back faces shade with the normal turned towards the viewer; 0: the motion proxy,
-                              // whose folds face backwards on the outside of the surface
+uniform int uTwoSided;        // 1: back faces shade with the normal turned; 0: the coarse levels and motion proxy, whose
+                              // folds face backwards on the outside of the surface: turned only where it points away
 out vec4 fragColor;
 // Masked areas: a cool dark tint that keeps the form readable (darkest at 1). The vertex mask is eased so its
 // edge is a soft band rather than a hard, stepped one along the triangles.
@@ -551,6 +574,121 @@ vec3 viewRay() {
     vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
     return normalize(vec3(-ndc / uProjScale, 1.0));
 }
+)"
+R"(#ifdef GLASS
+// Glass (core/PartGlass.h): Fresnel-weighted, tinted deeper where it is thicker, and the opaque scene behind it seen
+// through the refracted view ray (screen space: a copy of the frame before the glass pass, uSceneColor, mipmapped so a
+// frosted Part blurs it). Where that ray leaves the view there is no data: the pixel's own unbent view stays, as a pane.
+// uGlass = transmission, F0, the length of full tint in view units (0 = none) and 1 when the back faces' depth
+// (uBackDepth) is there for the thickness; uProjZ = the projection's [2][2], [3][2] and 1 for an orthographic view;
+// uRefract = 1 when uSceneColor holds this frame, the thickness to assume where no back face is behind (view units),
+// the roughness, and 1 / ior (uRefract.x = 2 when uSceneDepth holds the frame's depth too).
+uniform vec4 uGlass;
+uniform vec3 uGlassTint;
+uniform vec3 uProjZ;
+uniform vec4 uRefract;
+uniform mat4 uProj;
+uniform mat4 uInvProj;
+uniform sampler2D uBackDepth;
+uniform sampler2D uSceneColor;
+uniform sampler2D uSceneDepth; // the opaque scene's depth (uRefract.x = 2: there; 1: the colour alone)
+float gGlassThick = -1.0; // the glass behind this pixel along the view axis (-1: no back face found)
+float gDebug = 0.0; // (SF_GLASS_DEBUG: 1 where the depth check turned the refraction down)
+float gSampleDepth = 1.0;
+float eyeDistance(float zw) {
+    float zn = zw * 2.0 - 1.0;
+    return uProjZ.z > 0.5 ? (uProjZ.y - zn) / uProjZ.x : uProjZ.y / (zn + uProjZ.x);
+}
+// n faces the viewer. base: the Part's own surface (its weight is 1 - transmission), refl: the light the surface
+// mirrors, body: the light the tint catches inside. Returns the colour (linear, not premultiplied) and its cover; the
+// rest of the pixel is what is behind the glass (glassCompose).
+vec4 glassOut(vec3 n, vec3 v, vec3 base, vec3 refl, vec3 body) {
+    float k = 1.0 - max(dot(n, v), 1e-4);
+    float F = uGlass.y + (1.0 - uGlass.y) * k * k * k * k * k;
+    if (!gl_FrontFacing) F *= 0.5; // (the far side seen from inside: a fainter mirror)
+    float absorbed = 0.0;
+    if (gl_FrontFacing && uGlass.w > 0.5) {
+        float back = texelFetch(uBackDepth, ivec2(gl_FragCoord.xy), 0).r;
+        // (no back face behind: an open sheet has no thickness)
+        if (back < 0.99999) gGlassThick = max(eyeDistance(back) - eyeDistance(gl_FragCoord.z), 0.0);
+    }
+    if (gGlassThick > 0.0 && uGlass.z > 0.0) {
+        vec3 att = -log(max(uGlassTint, vec3(0.002)));
+        // (never fully opaque: tinted glass gets darker where it is thick, but what is behind it still shows)
+        absorbed = min(1.0 - dot(exp(-att * (gGlassThick / uGlass.z)), vec3(1.0 / 3.0)), 0.7);
+    }
+    float a = F + (1.0 - F) * absorbed;
+    vec3 rgb = F * refl + (1.0 - F) * absorbed * body;
+    float t = uGlass.x;
+    float cover = 1.0 - t * (1.0 - a);
+    return vec4((t * rgb + (1.0 - t) * base) / max(cover, 1e-4), cover);
+}
+// (a masked glass Part keeps its mask tint: the tint is applied to the glass colour and the mask raises the cover
+// by the same amount, so the dark area reads on a see-through Part)
+vec4 glassFinish(vec3 c, float cover) {
+    if (uShowMask == 1) {
+        float k = smoothstep(0.0, 1.0, clamp(V_MASK, 0.0, 1.0)) * uMaskDarkness;
+        c = maskTint(c, V_MASK);
+        cover = mix(cover, 1.0, k);
+    }
+    return vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), cover);
+}
+)" // (two literals: MSVC stops at ~16K characters a literal, C2026; tools/dev/check_literals.py)
+R"(// The opaque scene where the view ray, bent by the index at this surface (Snell: refract with 1 / ior), leaves the
+// glass (gGlassThick behind the point, or uRefract.y where no back face was found), blurred by the roughness. False
+// where that lands outside the view. The CPU twin is sf::glassRefractShift (core/PartGlass.cpp).
+bool refractedScene(vec3 n, vec3 v, out vec3 scene) {
+    vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+    vec4 ph = uInvProj * vec4(ndc, gl_FragCoord.z * 2.0 - 1.0, 1.0);
+    vec3 p = ph.xyz / ph.w;
+    vec3 r = refract(-v, n, uRefract.w);
+    if (dot(r, r) < 1e-6) r = -v;
+    vec4 q = uProj * vec4(p + r * (gGlassThick >= 0.0 ? gGlassThick : uRefract.y), 1.0);
+    if (q.w <= 1e-6) return false;
+    vec2 px = uViewport.xy + (q.xy / q.w * 0.5 + 0.5) * uViewport.zw;
+    if (any(lessThan(px, uViewport.xy + 0.5)) || any(greaterThan(px, uViewport.xy + uViewport.zw - 0.5))) return false;
+    // What is there must be behind this surface: a Part standing in front of the glass must not be bent onto it (a Part
+    // inside the glass, or a backdrop the glass reaches into, is seen bent: compared at the entry, not the exit). The
+    // neighbouring texels too: the colour copy is a multisample resolve, so a pixel just outside a Part's silhouette
+    // carries a trace of its colour while its own depth is the background's (the "fin" of 11-29).
+    if (uRefract.x > 1.5) {
+        ivec2 ip = ivec2(px);
+        gSampleDepth = min(min(texelFetch(uSceneDepth, ip, 0).r, texelFetch(uSceneDepth, ip + ivec2(1, 0), 0).r),
+                           min(min(texelFetch(uSceneDepth, ip - ivec2(1, 0), 0).r, texelFetch(uSceneDepth, ip + ivec2(0, 1), 0).r),
+                               texelFetch(uSceneDepth, ip - ivec2(0, 1), 0).r));
+        if (gSampleDepth < gl_FragCoord.z - 1e-5) { gDebug = 1.0; return false; }
+    }
+    vec2 size = vec2(textureSize(uSceneColor, 0));
+    float rough = uRefract.z;
+    vec3 c;
+    if (rough > 0.01) {
+        // Frosted: the mip level the roughness picks (scaled with the view's height, so the frost looks the same on a 4K
+        // monitor as at 1080p), four taps half a level's texel apart so one level's blocks don't show.
+        float lod = clamp(rough * 7.0 + log2(max(uViewport.w, 1.0) / 1000.0), 0.0, log2(max(size.x, size.y)));
+        vec2 uv = px / size, d = exp2(lod) * 0.5 / size;
+        c = (textureLod(uSceneColor, uv + d, lod).rgb + textureLod(uSceneColor, uv - d, lod).rgb +
+             textureLod(uSceneColor, uv + vec2(d.x, -d.y), lod).rgb + textureLod(uSceneColor, uv + vec2(-d.x, d.y), lod).rgb) * 0.25;
+    } else {
+        c = texelFetch(uSceneColor, ivec2(px), 0).rgb;
+    }
+    scene = pow(c, vec3(2.2)); // (the frame is display-encoded: finish() and glassFinish() gamma)
+    return true;
+}
+// The glass colour `c` (display-linear, the tone map done) with its cover over what is behind it: the refracted scene
+// where there is one (the pixel is then replaced), else the frame's own pixel, through blending.
+vec4 glassCompose(vec3 n, vec3 v, vec3 c, float cover) {
+    vec3 scene;
+    if (gl_FrontFacing && uRefract.x > 0.5 && refractedScene(n, v, scene)) {
+        c = c * cover + scene * (1.0 - cover);
+        cover = 1.0;
+        if (uRefract.x > 2.5) c = mix(c, vec3(0.0, 1.0, 0.0), 0.3); // (debug: refracted)
+    } else if (uRefract.x > 2.5 && gDebug > 0.5) {
+        c = vec3(1.0, 0.0, 1.0); // (debug: the depth check turned it down)
+        cover = 1.0;
+    }
+    return glassFinish(c, cover);
+}
+#endif
 #ifdef PBR
 // PBR viewport (core/EnvironmentMath.h): Cook-Torrance GGX through the split sum (the environment prefiltered per
 // roughness level in the mips of uEnvTex, the BRDF's scale and bias in uBrdfLut), diffuse from the environment's
@@ -648,7 +786,13 @@ void main() {
 #endif
 #ifdef PRIM
     if (uGroups == 3) albedo = tint = faceColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
-    else if (uGroups == 1) albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+    else if (uGroups == 1) {
+#if defined(TEXTURED) || defined(MICRO)
+        albedo = tint = groupColor(texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#else
+        albedo = tint = groupColor(vGroupId >= 0 ? uint(vGroupId) : texelFetch(uGroupIds, vPrimBase + gl_PrimitiveID).r);
+#endif
+    }
     else
 #endif
     if (uGroups == 2 || uGroups == 1) albedo = tint = groupColor(0u);
@@ -661,14 +805,14 @@ void main() {
     else if (uGroups == 0) albedo = tint = (uPaint == 1 ? V_COLOR : vec3(1.0)) * texture(uPaintTex, vUv).rgb;
 #endif
 #ifdef FLAT
-    // The triangle's own normal, from its plane's screen-space slopes, turned towards the viewer: a back face (seen
-    // through a hole) keeps it that way unless it is the motion proxy's, which shades back faces turned away.
+    // The triangle's own normal, from its plane's screen-space slopes, turned towards the viewer, a back face's too (seen
+    // through a hole, a sheet's underside), at full detail and on the coarse levels and motion proxy alike: turned away
+    // there, the coarse frames of an orbit shaded such faces unlike the still frame's.
     vec3 n = cross(dFdx(vViewPos), dFdy(vViewPos));
     n = dot(n, n) > 1e-30 ? normalize(n) : normalize(vNormalCurv.xyz);
     // Towards the viewer: against the pixel's view ray (in an orthographic view the eye can sit inside the
     // model, where the direction from it to the point would turn the facet the wrong way).
     if (dot(n, viewRay()) < 0.0) n = -n;
-    if (!gl_FrontFacing && uTwoSided == 0) n = -n;
 #else
     vec3 n = normalize(vNormalCurv.xyz);
 #endif
@@ -683,7 +827,12 @@ void main() {
     n = normalize(tn.x * T + tn.y * B + tn.z * n);
 #endif
 #ifndef FLAT
-    if (!gl_FrontFacing && uTwoSided == 1) n = -n;
+    // A back face shades with its normal turned: towards the viewer, as the front faces it stands for. On the coarse levels
+    // and the motion proxy (uTwoSided 0) only where it points away: a fold of those faces backwards on the outside of the
+    // surface with its normal already outward, while a real back face (a sheet's underside, inside a sleeve or a visor)
+    // turns as at full detail. Kept unturned there, such faces drew lit while the view moved and dark at rest: patches
+    // swapping on every orbit (rand_gogh, after a Quad Remesh, 0.16.11 to 0.16.14).
+    if (!gl_FrontFacing && (uTwoSided == 1 || dot(n, viewRay()) < 0.0)) n = -n;
 #endif
     gShadeN = n;
     if (uUnlit == 1) { // the base colour alone: vertex paint, texture or face groups, plus the mask tint
@@ -706,6 +855,15 @@ void main() {
         }
         if (uHasEmissive == 1) emissive = texture(uEmissiveTex, vUv).rgb;
 #endif
+#ifdef GLASS
+        {
+            float ex = exp2(uExposure);
+            vec3 base = uGlass.x < 0.999 ? pbrShade(albedo, n, v, rough, metal, ao, curvature, emissive) : vec3(0.0);
+            vec4 g = glassOut(n, v, base, envSample(reflect(-v, n), mix(0.04, 0.8, uRefract.z) * uEnvLevels) * ex, uGlassTint * shIrradiance(n) * ex);
+            fragColor = glassCompose(n, v, toneMapped(g.rgb), g.a);
+            return;
+        }
+#endif
         vec3 c = toneMapped(pbrShade(albedo, n, v, rough, metal, ao, curvature, emissive));
         if (uShowMask == 1) c = maskTint(c, V_MASK);
         fragColor = finish(c);
@@ -725,6 +883,13 @@ void main() {
         float mridge = smoothstep(0.03, 0.2, -curvature);
         vec3 c = mc * tint * (1.0 - uLitSphereCavity.x * mcrease) * (1.0 + uLitSphereCavity.y * mridge);
         if (uLightCount > 0) c += addedLights(n, v, tint, 40.0) * (1.0 - uLitSphereCavity.x * mcrease);
+#ifdef GLASS
+        {
+            vec4 g = glassOut(n, v, c, mc, mc * uGlassTint);
+            fragColor = glassCompose(n, v, g.rgb, g.a);
+            return;
+        }
+#endif
         if (uShowMask == 1) c = maskTint(c, V_MASK);
         fragColor = finish(c);
         return;
@@ -748,22 +913,71 @@ void main() {
     c += vec3(spec) * (1.0 - crease) + rim * vec3(0.8, 0.85, 1.0);
     c = c * uLightLevels.x + albedo * uLightLevels.y * 0.6;
     if (uLightCount > 0) c += addedLights(n, v, albedo, 40.0) * cavity;
+#ifdef GLASS
+    {
+        vec3 lit = vec3(0.12 * hemi + 0.95 * diff * diff + fillL) * uLightLevels.x + vec3(uLightLevels.y * 0.6);
+        vec4 g = glassOut(n, v, c, lit + vec3(spec * 2.0), lit * uGlassTint);
+        fragColor = glassCompose(n, v, g.rgb, g.a);
+        return;
+    }
+#endif
     if (uShowMask == 1) c = maskTint(c, V_MASK);
     fragColor = finish(c);
 }
 )";
 
-// The wireframe: positions only. Every edge is drawn once; the old overlay drew each edge twice (once per
-// triangle) at 0.35 opacity, which this alpha matches.
+// The wireframe. Every edge is drawn once; the old overlay drew each edge twice (once per triangle) at 0.35 opacity,
+// which this alpha matches. The lines win the depth test against the fills (their own Part's and near-coplanar Parts')
+// by moving toward the eye in depth by a slope-aware bias: pixel size in the world * (0.3 px * tan(angle between the
+// normal and the view direction) + 0.1 px), measured against the old fill offset on a thin rod and a head at 1440. A constant
+// bias or glDepthRange fails at grazing angles (lines vanish into the fill, or shine through it at silhouettes), so the
+// slope is clamped and the bias fades to zero at the silhouette.
+// In perspective the shift is a true view-depth one (see the code), so it stays a few pixels' worth at any distance from the eye.
 const char* kWireVS = R"(#version 330 core
 layout(location = 0) in uvec2 aPos;
+layout(location = 1) in uint aNormal;
 uniform mat4 uView;
 uniform mat4 uProj;
 uniform vec3 uGridOrigin;
 uniform float uGridStep;
+uniform vec2 uViewportPx;
+vec3 decodeNormal(uint a) {
+    vec2 e = vec2(float(int(a & 2047u) - 1024), float(int((a >> 11) & 2047u) - 1024)) / 1023.0;
+    vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+    float t = max(-n.z, 0.0);
+    n.x += n.x >= 0.0 ? -t : t;
+    n.y += n.y >= 0.0 ? -t : t;
+    return normalize(n);
+}
 void main() {
     uvec3 q = uvec3(aPos.x & 0x1FFFFFu, (aPos.x >> 21) | ((aPos.y & 0x3FFu) << 11), (aPos.y >> 10) & 0x1FFFFFu);
-    gl_Position = uProj * (uView * vec4(uGridOrigin + vec3(q) * uGridStep, 1.0));
+    vec4 p = uView * vec4(uGridOrigin + vec3(q) * uGridStep, 1.0);
+    bool ortho = uProj[3][3] > 0.5;
+    vec3 n = mat3(uView) * decodeNormal(aNormal);
+    vec3 v = ortho ? vec3(0.0, 0.0, 1.0) : normalize(-p.xyz);
+    float facing = dot(n, v);
+    float c = abs(facing);
+    float slope = min(sqrt(max(1.0 - c * c, 0.0)) / max(c, 1e-3), 4.0);
+    float w = ortho ? 1.0 : max(-p.z, 1e-6);
+    float pixel = 2.0 * w / (uProj[1][1] * max(uViewportPx.y, 1.0)); // world size of a pixel at this depth
+    // Front faces take the whole bias. Back faces a quarter: a Part's inside (an open mesh, a cut neck) still shows its
+    // lines, but the far side of a thin form (lips, eyelids, a rod's back) doesn't shine through.
+    float side = facing > 0.0 ? smoothstep(0.0, 0.12, facing) : 0.25 * smoothstep(0.0, 0.12, -facing);
+    float bias = pixel * (0.3 * slope + 0.1) * side;
+    vec4 clip = uProj * p;
+    if (ortho) {
+        clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen
+    } else {
+        // The same in perspective: x, y and w stay, and z becomes the depth of a point `s` nearer the eye. (Adding
+        // uProj[2][2] * bias to clip z, as the orthographic view does, moves the depth by bias * w / |uProj[3][2]| of view
+        // space there: with the pixel-sized bias that grows with the square of the distance, past half the way to the eye
+        // when the model is ~30x the orbit distance away, so lines of the far side shone through the front: the wireframe
+        // "leaked" after a pan or a pivot set on a near surface.) 50 = 1 / (2 x the near plane's share of the orbit
+        // distance, 0.01, Camera::nearPlane): s equals the old shift at the orbit distance, and grows with w from there.
+        float s = min(bias * 50.0, 0.5 * w); // never past the eye
+        clip.z += uProj[3][2] * s / (w - s);
+    }
+    gl_Position = clip;
 }
 )";
 
@@ -1081,6 +1295,7 @@ constexpr GLenum kTexture5 = 0x84C5; // kTexture5 (baked normal map)
 constexpr GLenum kTexture6 = 0x84C6; // kTexture6 (its tangents)
 constexpr GLenum kRgb = 0x1907, kRgb8 = 0x8051; // GL_RGB, GL_RGB8
 // PBR view: ORM 8, emissive 9, environment 10, BRDF table 11.
+constexpr GLenum kTexture13 = 0x84CD, kTexture14 = 0x84CE, kTexture15 = 0x84CF; // (glass: the back faces' depth, the scene colour and depth; a micro level's program: 6, 7, 5)
 constexpr GLenum kTexture8 = 0x84C8, kTexture9 = 0x84C9, kTexture10 = 0x84CA, kTexture11 = 0x84CB;
 constexpr GLenum kRgba16f = 0x881A, kRgb16f = 0x881B, kRg16f = 0x822F, kRg = 0x8227, kRepeat = 0x2901, kMaxLevel = 0x813D;
 
@@ -1205,6 +1420,11 @@ bool Renderer::init(std::string& error) {
         SDL_Log("GL vendor %s, GLSL %s, max samples %d, texture buffer %d texels, fragment uniforms %d", str(0x1F00),
                 str(0x8B8C), samples, texels, vecs);
     }
+    { // what this card allows a texture side to be: 16K textures are offered only where it is 16384 or more (core/Texture.h)
+        GLint maxTexture = 0;
+        gl::GetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexture);
+        setTextureHardware(int(maxTexture));
+    }
     for (int f : {0, kPaint}) // the common ones up front, so a broken driver fails here rather than mid-session
         if (!meshProgram(f)) {
             error = programError_;
@@ -1212,7 +1432,8 @@ bool Renderer::init(std::string& error) {
         }
     wireProgram_ = link(kWireVS, kWireFS, error);
     if (!wireProgram_) return false;
-    wireLineProgram_ = link(kWireVS, kWireLineFS, error, nullptr, kWireLineGS);
+    // (the ES 3.0 tier has no geometry shader: edge lists draw without the sub-pixel fade)
+    wireLineProgram_ = gl::es30Tier() ? link(kWireVS, kWireFS, error) : link(kWireVS, kWireLineFS, error, nullptr, kWireLineGS);
     if (!wireLineProgram_) return false;
     bgProgram_ = link(kBgVS, kBgFS, error);
     if (!bgProgram_) return false;
@@ -1292,27 +1513,15 @@ bool Renderer::init(std::string& error) {
 }
 
 const Renderer::MeshProgram* Renderer::meshProgram(int features) {
-    if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
-    // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
-    if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | ((features & kFocus) ? kFocus : kTiles);
-    MeshProgram& p = programs_[features & 255];
+    features = meshProgramKey(features);
+    MeshProgram& p = programs_[features];
     if (p.id) return &p;
     const auto simpler = [&]() -> const MeshProgram* {
         const int next = simplerMeshFeatures(features);
         return next == features ? nullptr : meshProgram(next);
     };
     if (p.failed) return simpler(); // (not every frame again)
-    std::string prefix = "#version 330 core\n";
-    if (features & kMicro)
-        prefix += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
-    if ((features & kMicro) && (features & kWide)) prefix += "#define WIDE\n";
-    else if (features & kPaint) prefix += "#define PAINT\n";
-    if ((features & kPrim) && !(features & kMicro)) prefix += "#define PRIM\n";
-    if (features & kTextured) prefix += "#define TEXTURED\n";
-    if (features & kNormalMap) prefix += "#define NORMALMAP\n";
-    if (features & kFlat) prefix += "#define FLAT\n";
-    if ((features & kGhost) && !(features & kMicro)) prefix += "#define GHOST\n";
-    if (features & kPbr) prefix += "#define PBR\n";
+    const std::string prefix = "#version 330 core\n" + meshProgramDefines(features);
     const std::string vs = prefix + ((features & kMicro) ? microVertexShaderSource() : kMeshVS), fs = prefix + kMeshFS,
                       gs = prefix + kMeshGS;
     p.id = link(vs.c_str(), fs.c_str(), programError_, nullptr, (features & kTextured) ? gs.c_str() : nullptr);
@@ -1358,6 +1567,7 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     if (p.lightCols < 0) p.lightCols = at("uLightCol");
     p.microWire = at("uMicroWire");
     p.primBase = at("uPrimBase");
+    p.coarseGroups = at("uCoarseGroups");
     p.hasPaint = at("uHasPaint");
     p.normalFlipY = at("uNormalFlipY");
     p.twoSided = at("uTwoSided");
@@ -1382,6 +1592,11 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     p.pbrCavity = at("uPbrCavity");
     p.viewToEnv = at("uViewToEnv");
     p.sh = at("uSH");
+    p.glass = at("uGlass");
+    p.glassTint = at("uGlassTint");
+    p.projZ = at("uProjZ");
+    p.refract = at("uRefract");
+    p.invProj = at("uInvProj");
     // Texture units: groups 1, lit sphere 2, UVs 3, painted texture 4, normal map 5, tangents 6, cluster table 7.
     gl::UseProgram(p.id);
     gl::Uniform1i(at("uGroupIds"), 1);
@@ -1397,10 +1612,17 @@ const Renderer::MeshProgram* Renderer::meshProgram(int features) {
     gl::Uniform1i(at("uEmissiveTex"), 9);
     // A micro level's buffer textures take units 8-15 (render/MicroRenderer.cpp, MicroFocus.cpp): two samplers of
     // different types on one unit fail every draw, and a micro mesh in the PBR view drew nothing at all. Its program has
-    // no UVs or painted texture, so the environment and BRDF table go on their units (3, 4) there.
+    // no UVs, painted texture, normal map, tangents or cluster table, so the environment and BRDF table go on their units
+    // (3, 4) there, and the glass pass's back-face depth and scene colour on 6 and 7 (13 and 14 in the plain programs).
     const bool micro = (features & kMicro) != 0;
     p.envUnit = micro ? GL_TEXTURE3 : kTexture10;
     p.brdfUnit = micro ? GL_TEXTURE4 : kTexture11;
+    p.backDepthUnit = micro ? kTexture6 : kTexture13;
+    p.sceneUnit = micro ? kTexture7 : kTexture14;
+    p.sceneDepthUnit = micro ? kTexture5 : kTexture15;
+    gl::Uniform1i(at("uBackDepth"), GLint(p.backDepthUnit - GL_TEXTURE0));   // (glass: this Part's back faces' depth)
+    gl::Uniform1i(at("uSceneColor"), GLint(p.sceneUnit - GL_TEXTURE0));      // (glass: the opaque scene, for the refraction)
+    gl::Uniform1i(at("uSceneDepth"), GLint(p.sceneDepthUnit - GL_TEXTURE0)); // (glass: ... and its depth)
     gl::Uniform1i(at("uEnvTex"), GLint(p.envUnit - GL_TEXTURE0));
     gl::Uniform1i(at("uBrdfLut"), GLint(p.brdfUnit - GL_TEXTURE0));
     gl::UseProgram(0);
@@ -1507,12 +1729,12 @@ Renderer::MeshSlot& Renderer::slot(uint32_t id) {
         gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
         gl::EnableVertexAttribArray(0);
         gl::VertexAttribIPointer(0, 2, GL_UNSIGNED_INT, sizeof(PackedVertex), nullptr);
+        gl::EnableVertexAttribArray(1); // (the wire's lines take the normal too: their depth bias)
+        gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
         if (vao == s.lineVao) {
             gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, s.lineBuffer);
             continue;
         }
-        gl::EnableVertexAttribArray(1);
-        gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
         // Colour (2) and mask (3) arrays are only enabled while the mesh has them.
         gl::BindBuffer(GL_ARRAY_BUFFER, s.colorBuffer);
         gl::VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, nullptr);
@@ -1547,6 +1769,7 @@ void Renderer::freeSlot(MeshSlot& s) {
         gl::DeleteBuffers(1, &s.coarseIndices);
         gl::DeleteBuffers(1, &s.coarseColors);
         gl::DeleteBuffers(1, &s.coarseMask);
+        if (s.coarseGroupBuf) gl::DeleteBuffers(1, &s.coarseGroupBuf);
         gl::DeleteVertexArrays(1, &s.coarseVao);
     }
     s.micro.reset();
@@ -1567,6 +1790,13 @@ size_t Renderer::microPendingShading() const {
     size_t total = 0;
     for (const MeshSlot& s : slots_)
         if (s.micro) total += s.micro->pendingShading();
+    return total;
+}
+
+size_t Renderer::microSideCount(bool shaded, int side) const {
+    size_t total = 0;
+    for (const MeshSlot& s : slots_)
+        if (s.micro) total += shaded ? s.micro->sideShaded(side) : s.micro->sideDirty(side);
     return total;
 }
 
@@ -1606,6 +1836,13 @@ bool Renderer::microShadingWantsFrame() const { // (the Parts drawn last sync on
     return false;
 }
 
+bool Renderer::textureMipsWantFrame() const {
+    if (stroking_) return false;
+    for (const MeshSlot& s : slots_)
+        if (s.mipsStale) return true;
+    return false;
+}
+
 bool Renderer::microTilePagesWantFrame() const {
     for (const MeshSlot& s : slots_)
         if (s.micro && s.micro->tilePagesWantFrame()) return true;
@@ -1640,6 +1877,7 @@ size_t Renderer::gpuBytes() const {
 void Renderer::shutdown() {
     screenPass_.release();
     occlusion_.release();
+    stillRelease();
     for (auto& s : slots_) freeSlot(s);
     for (Staging& st : persist_) {
         if (st.fence) gl::DeleteSync(st.fence);
@@ -1653,6 +1891,7 @@ void Renderer::shutdown() {
     litsphereTextures_.clear();
     litsphereHashes_.clear();
     litsphereRevision_ = 0;
+    freeBackDepth();
     for (GLuint* t : {&envTexture_, &brdfTexture_})
         if (*t) gl::DeleteTextures(1, t);
     envIndex_ = envFailedIndex_ = -1;
@@ -2000,6 +2239,8 @@ int hiddenDiagonal(const Mesh& mesh, uint32_t t) {
 // keeps the environment it has until the new one is ready (the very first one is waited for).
 struct Renderer::EnvJob {
     int index = -1;
+    EnvironmentInfo info; // (a copy: the list may change while the worker reads the file)
+    std::string error;
     std::atomic<bool> done{false};
     bool ok = false;
     EnvironmentLighting light;
@@ -2036,9 +2277,10 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
                 if (o.id == m.id && o.visible && o.active) first = &o;
             MeshSlot& ms = slot(m.id);
             ms.overlay = first->active ? first->overlay : nullptr;
-            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr);
+            ms.textureIgnoresColors = first->mesh->texture && first->mesh->texture->ignoreVertexColor; // (Texture.h)
+            sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
-        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model});
+        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass, m.glass.active() ? 0.0f : m.ghost});
     }
 }
 
@@ -2057,6 +2299,9 @@ glm::mat3 Renderer::normalFixFor(const glm::mat3& m) {
 }
 
 void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings) {
+    // Glass has its own passes (drawGlassParts): the opaque passes skip the glass Parts and they skip the opaque ones; the
+    // opaque depth pass before the glass pass (3) draws the opaque Parts again, depth only.
+    if (item.glassDraw != (glassPass_ != 0 && glassPass_ != 3)) return;
     if (!item.moved) {
         drawSlot(s, item.active, item.flat, settings);
         return;
@@ -2067,10 +2312,324 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     frameNormalFix_ = normalFixFor(glm::mat3(item.model));
     frameCull_ = CullView::from(frameView_, frameProj_);
     frameCull_.backfaces = cull.backfaces;
+    // A mirror copy (its matrix reflects): its triangles wind the other way on screen, so the front face turns with it.
+    const bool mirrored = glm::determinant(glm::mat3(item.model)) < 0.0f;
+    if (mirrored) gl::FrontFace(GL_CW);
     drawSlot(s, item.active, item.flat, settings);
+    if (mirrored) gl::FrontFace(GL_CCW);
     frameView_ = view;
     frameNormalFix_ = glm::mat3(1.0f);
     frameCull_ = cull;
+}
+
+// ---------------------------------------------------------------------------
+// Glass (core/PartGlass.h)
+// ---------------------------------------------------------------------------
+
+namespace {
+constexpr GLenum kGlassLess = 0x0201, kGlassDepthComponent = 0x1902, kGlassR8 = 0x8229, kDrawFramebufferBinding = 0x8CA6;
+} // namespace
+
+void Renderer::freeBackDepth() {
+    if (backDepthFbo_) gl::DeleteFramebuffers(1, &backDepthFbo_);
+    if (backDepthRb_) gl::DeleteRenderbuffers(1, &backDepthRb_);
+    if (backDepthTex_) gl::DeleteTextures(1, &backDepthTex_);
+    backDepthFbo_ = backDepthRb_ = backDepthTex_ = 0;
+    backDepthW_ = backDepthH_ = 0;
+    backDepthReady_ = false;
+}
+
+// The target the glass Parts' back faces draw their depth into: a depth texture the size of the view (a one-channel
+// colour target beside it, so the target is complete on every driver). Made when glass first shows, freed when the
+// last glass Part goes. False when the driver can't (or SF_GLASS_NO_THICKNESS=1, to try that path): the glass is then
+// clear, without the thickness tint.
+bool Renderer::ensureBackDepth(int width, int height) {
+    const char* noThickness = std::getenv("SF_GLASS_NO_THICKNESS"); // =1: try the path of a chip that can't (tests)
+    if (noThickness && *noThickness && *noThickness != '0') {
+        if (backDepthTex_) freeBackDepth();
+        return false;
+    }
+    if (backDepthTex_ && width == backDepthW_ && height == backDepthH_) return true;
+    if (width == backDepthFailedW_ && height == backDepthFailedH_) return false; // (not every frame again)
+    freeBackDepth();
+    bool ok = width > 0 && height > 0;
+    if (ok) {
+        GLint previous = 0;
+        gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+        gl::ActiveTexture(kTexture13);
+        gl::GenTextures(1, &backDepthTex_);
+        gl::BindTexture(GL_TEXTURE_2D, backDepthTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kGlassDepthComponent, GL_UNSIGNED_INT, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenRenderbuffers(1, &backDepthRb_);
+        gl::BindRenderbuffer(GL_RENDERBUFFER, backDepthRb_);
+        gl::RenderbufferStorage(GL_RENDERBUFFER, kGlassR8, width, height);
+        gl::GenFramebuffers(1, &backDepthFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, backDepthFbo_);
+        gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, backDepthRb_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, backDepthTex_, 0);
+        ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+    }
+    if (!ok) {
+        freeBackDepth();
+        backDepthFailedW_ = width;
+        backDepthFailedH_ = height;
+        SDL_Log("Glass: no depth target for the thickness tint on this graphics chip; glass draws clear");
+        return false;
+    }
+    backDepthW_ = width;
+    backDepthH_ = height;
+    backDepthFailedW_ = backDepthFailedH_ = 0;
+    return true;
+}
+
+void Renderer::freeSceneColor() {
+    if (sceneColorFbo_) gl::DeleteFramebuffers(1, &sceneColorFbo_);
+    if (sceneColorTex_) gl::DeleteTextures(1, &sceneColorTex_);
+    sceneColorFbo_ = sceneColorTex_ = 0;
+    sceneColorW_ = sceneColorH_ = 0;
+    sceneColorReady_ = false;
+}
+
+void Renderer::freeSceneDepth() {
+    if (sceneDepthFbo_) gl::DeleteFramebuffers(1, &sceneDepthFbo_);
+    if (sceneDepthRb_) gl::DeleteRenderbuffers(1, &sceneDepthRb_);
+    if (sceneDepthTex_) gl::DeleteTextures(1, &sceneDepthTex_);
+    sceneDepthFbo_ = sceneDepthRb_ = sceneDepthTex_ = 0;
+    sceneDepthW_ = sceneDepthH_ = 0;
+    sceneDepthReady_ = false;
+}
+
+// The target the opaque Parts' depth pass draws into while a glass Part is visible (draw(): glassPass_ 3): a depth texture
+// the size of the target, depth-only with no draw buffer (the shadow pass's shape, render/Occlusion.cpp), with a one-channel
+// colour target added only if the driver wants one to be complete. False when it can't: the colour alone refracts.
+bool Renderer::ensureSceneDepth(int width, int height) {
+    if (sceneDepthTex_ && width == sceneDepthW_ && height == sceneDepthH_) return true;
+    if (width == sceneDepthFailedW_ && height == sceneDepthFailedH_) return false; // (not every frame again)
+    freeSceneDepth();
+    bool ok = width > 0 && height > 0;
+    if (ok) {
+        GLint previous = 0;
+        gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+        gl::ActiveTexture(kTexture15);
+        gl::GenTextures(1, &sceneDepthTex_);
+        gl::BindTexture(GL_TEXTURE_2D, sceneDepthTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_DEPTH_COMPONENT24), width, height, 0, kGlassDepthComponent, GL_UNSIGNED_INT, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_NEAREST));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenFramebuffers(1, &sceneDepthFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepthTex_, 0);
+        const GLenum none = 0;
+        gl::DrawBuffers(1, &none);
+        ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        if (!ok) { // (a driver that wants a colour buffer: the back-depth target's shape)
+            gl::GenRenderbuffers(1, &sceneDepthRb_);
+            gl::BindRenderbuffer(GL_RENDERBUFFER, sceneDepthRb_);
+            gl::RenderbufferStorage(GL_RENDERBUFFER, kGlassR8, width, height);
+            gl::FramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sceneDepthRb_);
+            const GLenum first = GL_COLOR_ATTACHMENT0;
+            gl::DrawBuffers(1, &first);
+            ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        }
+        ok = ok && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+    }
+    if (!ok) {
+        freeSceneDepth();
+        sceneDepthFailedW_ = width;
+        sceneDepthFailedH_ = height;
+        SDL_Log("Glass: no depth target for the refraction on this graphics chip; a Part in front of glass may show through it bent");
+        return false;
+    }
+    sceneDepthW_ = width;
+    sceneDepthH_ = height;
+    sceneDepthFailedW_ = sceneDepthFailedH_ = 0;
+    return true;
+}
+
+// The opaque scene for the refraction: the frame so far (readFbo, the target draw() is drawing into, multisampled or
+// not) copied into an RGBA8 texture the size of the target, the view's rectangle only; with `mips` (a frosted Part is
+// visible) its mip chain is built for the blur. Made when glass first shows, freed when the last glass Part goes.
+// False when the driver can't (SF_GLASS_NO_REFRACTION=1 tries that path): the scene behind is then seen straight.
+bool Renderer::copySceneColor(GLuint readFbo, int width, int height, bool mips) {
+    const char* off = std::getenv("SF_GLASS_NO_REFRACTION"); // =1: the look without refraction (tests, a chip that can't copy)
+    if (off && *off && *off != '0') {
+        if (sceneColorTex_) freeSceneColor();
+        return false;
+    }
+    if (width == sceneColorFailedW_ && height == sceneColorFailedH_ && readFbo == sceneColorFailedFbo_) return false; // (not every frame again)
+    if (!sceneColorTex_ || width != sceneColorW_ || height != sceneColorH_) {
+        freeSceneColor();
+        if (width <= 0 || height <= 0) return false;
+        gl::ActiveTexture(kTexture14);
+        gl::GenTextures(1, &sceneColorTex_);
+        gl::BindTexture(GL_TEXTURE_2D, sceneColorTex_);
+        gl::TexImage2D(GL_TEXTURE_2D, 0, GLint(GL_RGBA8), width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR_MIPMAP_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GLint(GL_LINEAR));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GLint(GL_CLAMP_TO_EDGE));
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GLint(GL_CLAMP_TO_EDGE));
+        gl::GenerateMipmap(GL_TEXTURE_2D); // (allocates the chain: a sample at a level never built reads nothing)
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+        gl::GenFramebuffers(1, &sceneColorFbo_);
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneColorFbo_);
+        gl::FramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneColorTex_, 0);
+        const bool ok = gl::CheckFramebufferStatus(GL_DRAW_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl::GetError() == GL_NO_ERROR;
+        gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, readFbo);
+        if (!ok) {
+            freeSceneColor();
+            sceneColorFailedW_ = width;
+            sceneColorFailedH_ = height;
+            sceneColorFailedFbo_ = readFbo;
+            SDL_Log("Glass: no colour target for the refraction on this graphics chip; the scene behind glass is seen straight");
+            return false;
+        }
+        sceneColorW_ = width;
+        sceneColorH_ = height;
+    }
+    // The view's rectangle, same size both sides (a multisampled frame resolves in the copy).
+    const int x = int(frameViewport_.x), y = int(frameViewport_.y), w = int(frameViewport_.z), h = int(frameViewport_.w);
+    gl::BindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
+    gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneColorFbo_);
+    gl::Disable(GL_SCISSOR_TEST);
+    gl::BlitFramebuffer(x, y, x + w, y + h, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    const GLenum e = gl::GetError();
+    gl::BindFramebuffer(GL_FRAMEBUFFER, readFbo);
+    if (frameViewport_.z < float(width) || frameViewport_.w < float(height)) gl::Enable(GL_SCISSOR_TEST); // (draw(): an inset view keeps its scissor)
+    if (e != GL_NO_ERROR) { // (a window target whose format the driver won't resolve into a texture: as slice 1 drew it)
+        freeSceneColor();
+        sceneColorFailedW_ = width;
+        sceneColorFailedH_ = height;
+        sceneColorFailedFbo_ = readFbo;
+        SDL_Log("Glass: copying the frame for the refraction failed (GL error 0x%04x); the scene behind glass is seen straight", unsigned(e));
+        return false;
+    }
+    if (mips) {
+        gl::ActiveTexture(kTexture14);
+        gl::BindTexture(GL_TEXTURE_2D, sceneColorTex_);
+        gl::GenerateMipmap(GL_TEXTURE_2D);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        gl::ActiveTexture(GL_TEXTURE0);
+    }
+    sceneColorFailedW_ = sceneColorFailedH_ = 0;
+    sceneColorFailedFbo_ = 0;
+    return true;
+}
+
+void Renderer::setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const {
+    const PartGlass& g = glassCur_;
+    const float size = s.box.valid() ? glm::length(s.box.max - s.box.min) : 1.0f;
+    const bool thickness = glassPass_ == 1 && backDepthReady_;
+    // The length of glass that gives the full tint: `depth` quarter-sizes of the Part, in view-space units.
+    const float length = thickness ? g.depth * kGlassWallFraction * size * glassScale_ : 0.0f;
+    gl::Uniform4fv(p.glass, 1, glm::value_ptr(glm::vec4(g.transmission, glassF0(g.ior), length, thickness ? 1.0f : 0.0f)));
+    gl::Uniform3fv(p.glassTint, 1, glm::value_ptr(g.tint));
+    const bool orthographic = frameProj_[3][3] == 1.0f;
+    gl::Uniform3fv(p.projZ, 1, glm::value_ptr(glm::vec3(frameProj_[2][2], frameProj_[3][2], orthographic ? 1.0f : 0.0f)));
+    // The refraction: the scene copy is there, the thickness to assume where no back face is behind (a wall's worth of
+    // this Part), the roughness, and 1 / ior for refract().
+    const bool refraction = glassPass_ == 1 && sceneColorReady_;
+    static const bool debug = std::getenv("SF_GLASS_DEBUG") != nullptr; // =1: green where the scene refracts, magenta where the depth check stopped it
+    gl::Uniform4fv(p.refract, 1, glm::value_ptr(glm::vec4(refraction ? (sceneDepthReady_ ? (debug ? 3.0f : 2.0f) : 1.0f) : 0.0f, kGlassWallFraction * size * glassScale_,
+                                                          std::clamp(g.roughness, 0.0f, 1.0f), 1.0f / std::max(g.ior, 1.0f))));
+    gl::UniformMatrix4fv(p.invProj, 1, GL_FALSE, glm::value_ptr(glm::inverse(frameProj_)));
+    gl::ActiveTexture(p.backDepthUnit);
+    gl::BindTexture(GL_TEXTURE_2D, thickness ? backDepthTex_ : 0);
+    gl::ActiveTexture(p.sceneUnit);
+    gl::BindTexture(GL_TEXTURE_2D, refraction ? sceneColorTex_ : 0);
+    gl::ActiveTexture(p.sceneDepthUnit);
+    gl::BindTexture(GL_TEXTURE_2D, refraction && sceneDepthReady_ ? sceneDepthTex_ : 0);
+    gl::ActiveTexture(GL_TEXTURE0);
+}
+
+// The glass Parts, farthest first (by where their bounds' centre is in front of the eye: exact for Parts that don't
+// interleave, which is what a one-sort-per-Part pass can give): each draws its back faces' depth (for the tint),
+// then its back faces and its front faces blended over everything drawn so far. Nothing is written to the depth
+// buffer, so what is behind one glass Part stays visible through the next.
+void Renderer::drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, int targetHeight, const RenderSettings& settings) {
+    auto findSlot = [this](uint32_t id) -> const MeshSlot* {
+        for (const auto& s : slots_)
+            if (s.id == id) return &s;
+        return nullptr;
+    };
+    std::vector<float> distance;
+    distance.reserve(items.size());
+    for (const DrawItem* item : items) {
+        const MeshSlot* s = findSlot(item->id);
+        const glm::vec3 centre = s && s->box.valid() ? 0.5f * (s->box.min + s->box.max) : glm::vec3(0.0f);
+        distance.push_back(-(frameView_ * item->model * glm::vec4(centre, 1.0f)).z);
+    }
+    GLint previous = 0;
+    gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+    backDepthReady_ = ensureBackDepth(targetWidth, targetHeight);
+    // The opaque scene so far, once, for every glass Part's refraction (a glass Part seen through another shows the
+    // opaque scene behind both: no glass through glass); its mips only when a frosted one is visible.
+    bool frosted = false;
+    for (const DrawItem* item : items) frosted = frosted || item->glass.roughness > 0.01f;
+    sceneColorReady_ = settings.glassRefraction && !thumbnailPass_ && copySceneColor(GLuint(previous), targetWidth, targetHeight, frosted);
+    if (!settings.glassRefraction) {
+        if (sceneColorTex_) freeSceneColor();
+        if (sceneDepthTex_) freeSceneDepth();
+    }
+    sceneDepthReady_ = sceneDepthReady_ && sceneColorReady_; // (the depth pass ran in draw(); only worth anything with the colour)
+    glassRefractionLast_ = sceneColorReady_;
+    if (static const bool log = std::getenv("SF_GLASS_LOG") != nullptr; log) // SF_GLASS_LOG=1: what each glass pass did
+        SDL_Log("glass pass: %zu Parts, refraction setting %d, frame copy %d (depth %d), frosted %d, thumbnail %d", items.size(),
+                int(settings.glassRefraction), int(sceneColorReady_), int(sceneDepthReady_), int(frosted), int(thumbnailPass_));
+    keepBackfaces_ = true;
+    for (const size_t k : glassDrawOrder(distance)) {
+        const DrawItem& item = *items[k];
+        const MeshSlot* s = findSlot(item.id);
+        if (!s) continue;
+        glassCur_ = item.glass;
+        glassScale_ = item.moved ? std::cbrt(std::abs(glm::determinant(glm::mat3(item.model)))) : 1.0f;
+        if (backDepthReady_) { // the back faces' depth alone, this Part's
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, backDepthFbo_);
+            gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            gl::DepthMask(GL_TRUE);
+            gl::Clear(GL_DEPTH_BUFFER_BIT);
+            gl::DepthFunc(kGlassLess);
+            glassPass_ = 2;
+            xrayCull_ = GL_FRONT;
+            drawItem(*s, item, settings);
+            gl::DepthFunc(GL_LEQUAL);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+        }
+        gl::Enable(GL_BLEND);
+        gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE); // (the alpha channel carries the shadows' facing: left alone)
+        gl::DepthMask(GL_FALSE);
+        glassPass_ = 1;
+        for (GLenum cull : {GL_FRONT, GL_BACK}) { // back faces, then front faces
+            xrayCull_ = cull;
+            drawItem(*s, item, settings);
+        }
+    }
+    xrayCull_ = 0;
+    glassPass_ = 0;
+    keepBackfaces_ = false;
+    gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    gl::DepthMask(GL_TRUE);
+    gl::Disable(GL_BLEND);
+    gl::CullFace(GL_BACK);
+    sceneColorReady_ = sceneDepthReady_ = false; // (the copy is this frame's)
+    for (GLenum unit : {kTexture15, kTexture14, kTexture13, kTexture7, kTexture6, kTexture5}) {
+        gl::ActiveTexture(unit);
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+    }
+    gl::ActiveTexture(GL_TEXTURE0);
 }
 
 // The packed vertices of dirtyRuns_ (all of them when `full`, which also sizes the buffer). A vertex that left
@@ -2185,8 +2744,13 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const size_t nc = s.order.clusters().size();
     s.drawCount.assign(nc, 0);
+    // The buffer holds the layout's slots, not the mesh's current triangles: dynamic topology collapses leave the mesh
+    // with fewer than the layout was made for (the clusters over the missing slots are patched and draw nothing here), and
+    // a buffer sized for the mesh refused the upload of the layout's last chunk (GL_INVALID_VALUE: the whole chunk
+    // stayed unset, and the surface drew as shards of spiky triangles after a hide, #244).
+    const size_t slots = std::max<size_t>(nt, s.layoutTriangles);
     gl::BindVertexArray(s.vao);
-    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(nt * 3 * sizeof(uint16_t)), nullptr, GL_STATIC_DRAW);
+    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(slots * 3 * sizeof(uint16_t)), nullptr, GL_STATIC_DRAW);
     constexpr size_t kChunk = 64; // clusters per upload
     std::vector<uint16_t> staging;
     for (size_t c0 = 0; c0 < nc; c0 += kChunk) {
@@ -2214,7 +2778,8 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
                 s.order.localTriangles(mesh, c, local.data());
                 size_t drawn = 0;
                 for (uint32_t t = 0; t < count; ++t) {
-                    if (mesh.hidden[s.order.triangle(c, t)]) continue;
+                    const uint32_t id = s.order.triangle(c, t);
+                    if (id < nt && mesh.hidden[id]) continue; // (a slot past the mesh's end is a degenerate triangle, as localTriangles makes it)
                     std::copy_n(local.data() + t * 3, 3, out + drawn * 3);
                     ++drawn;
                 }
@@ -2230,7 +2795,10 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
 // A GL error after one of the calls a mesh upload or a textured draw makes, named once per call and code (Mali-G72, 11-22:
 // a textured mesh drew nothing and the log had only "GL error 0x0501 after drawing the view", from no call in particular;
 // that check stops after 300 frames, long before a texture exists). Returns the first error, GL_NO_ERROR when there was none.
+static std::atomic<size_t> g_glErrors{0};
+size_t Renderer::glErrorCount() { return g_glErrors.load(); }
 static void noteGlErrorCode(const char* what, GLenum e) {
+    ++g_glErrors;
     static std::vector<std::pair<const char*, GLenum>> seen;
     const std::pair<const char*, GLenum> key{what, e};
     if (seen.size() < 64 && std::find(seen.begin(), seen.end(), key) == seen.end()) {
@@ -2253,6 +2821,8 @@ static GLenum noteGlError(const char* what) {
 // UVs of every drawn triangle in draw order (looked up by that plus gl_PrimitiveID). The wireframe's edges and
 // motion proxies are rebuilt on next need.
 void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone) {
+    ++s.faceUploads;
+    s.coarseGroupsStale = true; // (the coarse levels' groups follow the next sync)
     const size_t nt = mesh.triangleCount();
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const bool overlay = s.overlay && s.overlay->colors.size() == nt && nt > 0;
@@ -2302,44 +2872,56 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     s.uvsWanted = wantUvs;
     s.uvsLost = uvsExist && !textured;
     if (s.uvsLost) SDL_Log("Texture not shown: %zu triangles need %zu UV texels, past this GPU's limits (texture buffer %d texels)", drawn, drawn * 3, maxTexels);
-    std::vector<uint32_t> drawnTris(groups || textured ? drawn : 0);
-    if (!drawnTris.empty()) poolFor(nc, [&](size_t c0, size_t c1) {
+    // The drawn triangles in draw order are kept only for the UVs (and the normal map's tangents); the groups are read as the
+    // order is walked: a copy of the order the size of the mesh (112 MB on Lucy 28M) is not made for them.
+    std::vector<uint32_t> drawnTris(textured ? drawn : 0);
+    // Ids that all fit 16 bits (nearly always) are written straight into the 16-bit buffer: no 32-bit copy of the draw order
+    // (112 MB on Lucy 28M) beside it.
+    bool small = false;
+    if (groups && !overlay) {
+        std::atomic<uint32_t> top{0};
+        poolFor(mesh.facegroups.size(), [&](size_t b, size_t e) {
+            uint32_t m = 0;
+            for (size_t i = b; i < e; ++i) m = std::max(m, mesh.facegroups[i]);
+            uint32_t cur = top.load();
+            while (m > cur && !top.compare_exchange_weak(cur, m)) {}
+        }, 1 << 16);
+        small = top.load() <= 0xFFFFu;
+    }
+    std::vector<uint16_t> ids16(groups && small ? drawn : 0);
+    visibleGroups_.resize(groups && !small ? drawn : 0);
+    if (textured || groups) poolFor(nc, [&](size_t c0, size_t c1) {
         for (size_t c = c0; c < c1; ++c) {
-            uint32_t* out = drawnTris.data() + s.primBase[c];
             if (s.drawCount[c] == 0) continue; // (nothing drawn: hidden, or drawn by a patch)
+            size_t at = s.primBase[c];
             for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
                 const uint32_t t = s.order.triangle(uint32_t(c), i);
-                if (!hidden || !mesh.hidden[t]) *out++ = t;
+                if (hidden && mesh.hidden[t]) continue;
+                if (textured) drawnTris[at] = t;
+                if (groups) {
+                    if (small) ids16[at] = uint16_t(mesh.facegroups[t]);
+                    else visibleGroups_[at] = overlay ? s.overlay->colors[t] : mesh.facegroups[t];
+                }
+                ++at;
             }
         }
     }, 16);
-    visibleGroups_.resize(groups ? drawn : 0);
-    if (groups)
-        poolFor(drawn, [&](size_t b, size_t e) {
-            for (size_t i = b; i < e; ++i) visibleGroups_[i] = overlay ? s.overlay->colors[drawnTris[i]] : mesh.facegroups[drawnTris[i]];
-        }, 1 << 16);
-    s.hasGroups = groups && !visibleGroups_.empty() && visibleGroups_.size() <= size_t(std::max(maxTexels, 0));
+    const size_t groupCount = small ? ids16.size() : visibleGroups_.size();
+    s.hasGroups = groups && groupCount > 0 && groupCount <= size_t(std::max(maxTexels, 0));
+    std::vector<uint32_t>().swap(s.groupChunk); // (built again by the next updateGroups)
     s.overlayColors = overlay && s.hasGroups;
     s.overlaySerial = s.overlay ? s.overlay->serial : 0;
     s.bytes[5] = 0;
     if (s.hasGroups) {
-        // 16 bits per triangle when every id fits (nearly always).
-        const bool small = !overlay && *std::max_element(visibleGroups_.begin(), visibleGroups_.end()) <= 0xFFFFu;
+        s.groupsSmall = small;
         gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
-        if (small) {
-            std::vector<uint16_t> ids(visibleGroups_.size());
-            poolFor(ids.size(), [&](size_t b, size_t e) {
-                for (size_t i = b; i < e; ++i) ids[i] = uint16_t(visibleGroups_[i]);
-            }, 1 << 16);
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids.size() * sizeof(uint16_t)), ids.data(), GL_STATIC_DRAW);
-        } else {
-            gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
-        }
+        if (small) gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(ids16.size() * sizeof(uint16_t)), ids16.data(), GL_STATIC_DRAW);
+        else gl::BufferData(GL_TEXTURE_BUFFER, GLsizeiptr(visibleGroups_.size() * sizeof(uint32_t)), visibleGroups_.data(), GL_STATIC_DRAW);
         gl::BindTexture(GL_TEXTURE_BUFFER, s.groupTexture);
         gl::TexBuffer(GL_TEXTURE_BUFFER, small ? GL_R16UI : GL_R32UI, s.groupData);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
         gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
-        s.bytes[5] = visibleGroups_.size() * (small ? 2 : 4);
+        s.bytes[5] = groupCount * (small ? 2 : 4);
     }
     // Texture painting (and a baked normal map preview): the UVs of every drawn triangle's corners, looked up
     // by the drawn triangle's index.
@@ -2392,6 +2974,100 @@ void Renderer::uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool ind
     if (visibleUvs_.capacity() > (size_t(1) << 16)) std::vector<glm::vec2>().swap(visibleUvs_);
     // Scratch only: don't keep a big mesh's copy around.
     if (visibleGroups_.capacity() > (size_t(1) << 16)) std::vector<uint32_t>().swap(visibleGroups_);
+}
+
+bool Renderer::updateGroups(MeshSlot& s, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    if (!s.hasGroups || s.overlayColors || s.anyHidden || !s.patches.empty() || mesh.facegroups.size() != nt || nt == 0 ||
+        mesh.hasQuads() || s.drawnTriangles != nt || s.outOfMemory)
+        return false;
+    constexpr uint32_t kChunk = UploadOrder::kChunkTriangles;
+    const size_t chunks = (nt + kChunk - 1) / kChunk;
+    // A chunk's triangles are consecutive in the draw order: UploadOrder keeps whole chunks in a cluster (triangle(c, i) is
+    // chunk << 6 + (i & 63)), and nothing is hidden or patched here. ui/facegroup_brush_gpu.sfui reads the buffer back to prove it.
+    if (s.groupChunk.size() != chunks) { // (the draw order's position of each chunk's first triangle)
+        s.groupChunk.assign(chunks, ~0u);
+        const size_t nc = s.order.clusters().size();
+        for (size_t c = 0; c < nc; ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); i += kChunk) {
+                const uint32_t chunk = s.order.triangle(uint32_t(c), i) / kChunk;
+                if (chunk >= chunks || s.drawCount[c] == 0) return std::vector<uint32_t>().swap(s.groupChunk), false;
+                s.groupChunk[chunk] = s.primBase[c] + i;
+            }
+    }
+    // The chunks the changed triangles are in (a flag per chunk, not a sort: a big brush changes millions of triangles a frame).
+    static thread_local std::vector<uint8_t> marked;
+    static thread_local std::vector<uint32_t> changed;
+    marked.assign(chunks, 0);
+    for (uint32_t t : mesh.groupChanged) {
+        if (t / kChunk >= chunks) return false;
+        marked[t / kChunk] = 1;
+    }
+    changed.clear();
+    for (size_t c = 0; c < chunks; ++c)
+        if (marked[c]) changed.push_back(uint32_t(c));
+    const size_t bytesPerId = s.groupsSmall ? 2 : 4;
+    static thread_local std::vector<uint8_t> staging;
+    staging.clear();
+    for (uint32_t chunk : changed) {
+        if (chunk >= chunks || s.groupChunk[chunk] == ~0u) return false;
+        const uint32_t first = chunk * kChunk, count = uint32_t(std::min<size_t>(kChunk, nt - first));
+        const size_t at = staging.size();
+        staging.resize(at + count * bytesPerId);
+        for (uint32_t j = 0; j < count; ++j) {
+            const uint32_t g = mesh.facegroups[first + j];
+            if (s.groupsSmall) {
+                if (g > 0xFFFFu) return false; // (the buffer holds 16 bits: a full upload widens it)
+                const uint16_t id = uint16_t(g);
+                std::memcpy(staging.data() + at + j * 2, &id, 2);
+            } else {
+                std::memcpy(staging.data() + at + j * 4, &g, 4);
+            }
+        }
+    }
+    if (staging.empty()) return true;
+    upload_.stage(staging.data(), staging.size()); // (render/BufferUpload.h: copies on the GPU where BufferSubData loses the device)
+    // One copy per run of changed chunks that follow each other on the GPU too (a big brush changes thousands of them).
+    auto chunkCount = [&](uint32_t chunk) { return size_t(std::min<size_t>(kChunk, nt - size_t(chunk) * kChunk)); };
+    size_t from = 0;
+    for (size_t k = 0; k < changed.size();) {
+        const size_t dst = s.groupChunk[changed[k]];
+        size_t count = chunkCount(changed[k]);
+        for (++k; k < changed.size() && s.groupChunk[changed[k]] == dst + count; ++k) count += chunkCount(changed[k]);
+        upload_.copy(s.groupData, from, dst * bytesPerId, count * bytesPerId);
+        from += count * bytesPerId;
+    }
+    BufferUpload::done();
+    ++s.groupUpdates;
+    return true;
+}
+
+size_t Renderer::groupErrors(uint32_t id, const Mesh& mesh) {
+    const size_t nt = mesh.triangleCount();
+    for (MeshSlot& s : slots_) {
+        if (s.id != id || !s.hasGroups || s.overlayColors || mesh.facegroups.size() != nt) continue;
+        const bool hidden = mesh.hidden.size() == nt && nt > 0;
+        std::vector<uint32_t> want; // what uploadFaces sends: the drawn triangles' groups in the clusters' order
+        for (size_t c = 0; c < s.order.clusters().size(); ++c)
+            for (uint32_t i = 0; i < s.order.clusterTriangles(uint32_t(c)); ++i) {
+                const uint32_t t = s.order.triangle(uint32_t(c), i);
+                if (!hidden || !mesh.hidden[t]) want.push_back(mesh.facegroups[t]);
+            }
+        const size_t bytes = want.size() * (s.groupsSmall ? 2 : 4);
+        std::vector<uint8_t> got(bytes);
+        gl::BindBuffer(GL_TEXTURE_BUFFER, s.groupData);
+        gl::GetBufferSubData(GL_TEXTURE_BUFFER, 0, GLsizeiptr(bytes), got.data());
+        gl::BindBuffer(GL_TEXTURE_BUFFER, 0);
+        size_t errors = 0;
+        for (size_t i = 0; i < want.size(); ++i) {
+            uint32_t g = 0;
+            if (s.groupsSmall) g = uint32_t(got[i * 2]) | uint32_t(got[i * 2 + 1]) << 8;
+            else std::memcpy(&g, got.data() + i * 4, 4);
+            errors += g != want[i];
+        }
+        return errors;
+    }
+    return 0;
 }
 
 // The wireframe's edges, each once (from the lowest-numbered drawn triangle using it), without quad diagonals;
@@ -2653,12 +3329,12 @@ void Renderer::uploadPatches(MeshSlot& s, const Mesh& mesh, bool wireframe) {
             gl::BindBuffer(GL_ARRAY_BUFFER, s.patchVertices);
             gl::EnableVertexAttribArray(0);
             gl::VertexAttribIPointer(0, 2, GL_UNSIGNED_INT, sizeof(PackedVertex), nullptr);
+            gl::EnableVertexAttribArray(1);
+            gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
             if (vao == s.patchLineVao) {
                 gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, s.patchLines);
                 continue;
             }
-            gl::EnableVertexAttribArray(1);
-            gl::VertexAttribIPointer(1, 1, GL_UNSIGNED_INT, sizeof(PackedVertex), reinterpret_cast<const void*>(2 * sizeof(uint32_t)));
             gl::BindBuffer(GL_ARRAY_BUFFER, s.patchColors);
             gl::VertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, nullptr);
             gl::BindBuffer(GL_ARRAY_BUFFER, s.patchMask);
@@ -2868,8 +3544,8 @@ void Renderer::drawPatches(const MeshSlot& s, GLenum mode, DrawPart part, GLint 
     if (primBaseLocation >= 0) gl::Uniform1i(primBaseLocation, -1);
 }
 
-void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr) {
-    if (mesh.micro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
+void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, bool wireframe, bool pbr, bool hideMicro) {
+    if (mesh.micro && !hideMicro && microMatches(mesh)) { // a micro level draws its own way (render/MicroRenderer.h)
         if (!s.micro) s.micro = std::make_shared<MicroRenderer>();
         s.micro->viewMoving = proxyUsed_; // (the last draw's: the view moving)
         s.micro->cameraMoving = cameraMoved_;
@@ -2979,6 +3655,8 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         updateBounds(s, mesh, full, full); // (a full upload computed them while building)
         if (syncLog) boundsMs = lapMs(lap);
     }
+    if (full) ++s.layoutSerial;
+    else if (ranged) ++s.editSerial;
     if (full) {
         s.proxyAllocated = false; // sized for the old mesh
         s.coarse.reset(), s.coarseTried = false, s.coarseDirty.clear(), s.coarsePending.clear();
@@ -3009,6 +3687,7 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         }
     }
     if (!full && (mesh.facesDirty || wantUvs != s.uvsWanted || overlayChanged)) uploadFaces(s, mesh, wantUvs);
+    else if (!full && !mesh.groupChanged.empty() && !updateGroups(s, mesh)) uploadFaces(s, mesh, wantUvs); // (Face group brush)
     if (wireframe && !s.linesValid && !s.outOfMemory) buildLines(s, mesh);
     // Small meshes draw in full while the view moves too (their proxy would save little).
     constexpr size_t kProxyMinTriangles = size_t(1) << 18;
@@ -3032,10 +3711,22 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
         }
     }
     // (Not while a stroke remeshes this mesh: its full uploads would each rebuild them, and they are for the view moving.)
+    if (s.coarseJob.valid() && s.coarseJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        std::unique_ptr<CoarseLevels> levels = s.coarseJob.get();
+        const bool current = s.coarseJobLayout == s.layoutSerial && s.coarseJobEdits == s.editSerial;
+        if (levels && current && !s.coarse && coarseLod_ && !s.outOfMemory) {
+            const double buildMs = levels->buildMs;
+            if (std::getenv("SF_COARSE_LOG")) std::fprintf(stderr, "coarse lod: built on another thread, the main thread copied for %.0f ms\n", levels->copyMs);
+            installCoarse(s, std::move(levels), buildMs);
+        } else if (levels && !current && !s.coarse) {
+            s.coarseTried = false; // (made for points that have moved since: again, from these)
+        }
+    }
     if (coarseLod_ && !s.remeshing && !s.coarseTried && !s.outOfMemory && s.drawnTriangles > (lodBudget_ ? lodBudget_ : triangleBudget(RenderSettings())))
         buildCoarse(s, mesh);
     if (s.coarse && !s.coarsePending.empty() && !s.coarseEdited && !stroking_) updateCoarse(s, mesh); // (the stroke is over)
     s.coarseEdited = false;
+    if (s.coarse) syncCoarseGroups(s, mesh);
     if (syncLog) proxyMs = lapMs(lap);
     syncTexture(s, mesh, pbr);
     syncNormalMap(s, mesh, normalMap);
@@ -3088,6 +3779,10 @@ void Renderer::sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap, boo
 // The painted texture (core/Texture.h): a full upload when it is new or replaced, then only the rectangle
 // painted since this slot's last upload (PaintTexture::revision / dirtyFrom), with fresh mipmaps. In the PBR view
 // the material channels go up the same way as packed planes (pbrViewTexels): ORM, normal and emissive.
+namespace {
+constexpr size_t kDeferMipTexels = size_t(8192) * size_t(8192); // textures this big keep their mipmaps for after a stroke
+}
+
 void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
     PaintTexture* tex = s.hasUvs ? mesh.texture.get() : nullptr;
     GLuint* planeTex[3] = {&s.ormTexture, &s.matNormalTexture, &s.emissiveTexture};
@@ -3108,6 +3803,35 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
     // Planes to send whole: new ones, or all of them with a new texture.
     const uint32_t wholePlanes = fresh || s.pbrSerial != tex->serial ? want : want & ~s.pbrPlanes;
     s.pbrPlanes &= want;
+    // 8K and up: the mipmaps of the whole texture cost ~8 ms at 16K, so while a stroke paints they are left (the minifying
+    // filter drops to plain linear, which shows the newest texels at once) and rebuilt when the stroke ends.
+    const bool bigTexture = size_t(tex->width) * size_t(tex->height) >= kDeferMipTexels;
+    const bool deferMips = bigTexture && stroking_;
+    auto setMinFilter = [&](GLuint t, bool mipped) {
+        gl::BindTexture(GL_TEXTURE_2D, t);
+        gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(mipped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR));
+    };
+    GLuint* planes[3] = {&s.ormTexture, &s.matNormalTexture, &s.emissiveTexture};
+    auto finishMips = [&](GLuint t) { // (t is bound)
+        if (deferMips) {
+            gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR));
+            s.mipsStale = true;
+        } else {
+            gl::GenerateMipmap(GL_TEXTURE_2D);
+            gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GLint(GL_LINEAR_MIPMAP_LINEAR));
+        }
+        (void)t;
+    };
+    if (s.mipsStale && !deferMips && !fresh) { // the stroke ended: the mipmaps catch up with what it painted
+        for (GLuint t : {s.paintTexture, *planes[0], *planes[1], *planes[2]}) {
+            if (!t) continue;
+            gl::BindTexture(GL_TEXTURE_2D, t);
+            gl::GenerateMipmap(GL_TEXTURE_2D);
+            setMinFilter(t, true);
+        }
+        gl::BindTexture(GL_TEXTURE_2D, 0);
+        s.mipsStale = false;
+    }
     if (!fresh && s.textureRevision == tex->revision && !wholePlanes) return;
     gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1);
     const bool rect = !fresh && s.textureRevision >= tex->dirtyFrom && tex->dirtyMin.x < tex->dirtyMax.x && tex->dirtyMin.y < tex->dirtyMax.y;
@@ -3142,7 +3866,8 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
         s.textureSerial = tex->serial;
         s.textureW = tex->width;
         s.textureH = tex->height;
-        gl::GenerateMipmap(GL_TEXTURE_2D);
+        s.mipsStale = false;
+        gl::GenerateMipmap(GL_TEXTURE_2D); // (a whole upload: once)
         noteGlError("the paint texture's upload");
     } else if (changed) {
         gl::BindTexture(GL_TEXTURE_2D, s.paintTexture);
@@ -3155,7 +3880,7 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
         if (!rect) upload(0, 0, tex->width, tex->height);
         else dirtyRuns(upload); // only the dirty tiles of the rectangle, as runs along each tile row
         gl::PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        gl::GenerateMipmap(GL_TEXTURE_2D);
+        finishMips(s.paintTexture);
         noteGlError("the paint texture's update");
     }
     // PBR planes: packed rectangle by rectangle (a staging buffer the size of what is sent).
@@ -3178,6 +3903,7 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
             pack(0, 0, tex->width, tex->height);
             gl::TexImage2D(GL_TEXTURE_2D, 0, format, tex->width, tex->height, 0, GL_RGBA, GL_UNSIGNED_BYTE, staging.data());
             setParams();
+            gl::GenerateMipmap(GL_TEXTURE_2D);
         } else {
             gl::BindTexture(GL_TEXTURE_2D, t);
             // (one texel wider for the normal: the height's normal reads its neighbours)
@@ -3189,7 +3915,7 @@ void Renderer::syncTexture(MeshSlot& s, Mesh& mesh, bool pbr) {
                 gl::TexSubImage2D(GL_TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE, staging.data());
             });
         }
-        gl::GenerateMipmap(GL_TEXTURE_2D);
+        if (!whole) finishMips(t);
         s.pbrPlanes |= bit;
     }
     s.pbrSerial = tex->serial;
@@ -3275,6 +4001,12 @@ void Renderer::syncNormalMap(MeshSlot& s, const Mesh& mesh, const NormalMapView*
 // ---------------------------------------------------------------------------
 
 bool Renderer::ensureEnvironment(int index) {
+    if (envRevision_ != environmentsRevision()) { // entries were added or removed: what was kept by index may be another entry
+        envRevision_ = environmentsRevision();
+        envIndex_ = envFailedIndex_ = envErrorIndex_ = -1;
+        envError_.clear();
+        envJob_.reset();
+    }
     if (index < 0 || index >= environmentCount()) index = 0;
     if (envFailedIndex_ == index) index = 0; // (a file that failed once: the built-in studio instead)
     if (!brdfTexture_) {
@@ -3292,10 +4024,10 @@ bool Renderer::ensureEnvironment(int index) {
     if (!envJob_ || envJob_->index != index) {
         auto job = std::make_shared<EnvJob>();
         job->index = index;
+        job->info = environments()[size_t(index)];
         envJob_ = job;
         std::thread([job, wake = envWake_] {
-            std::string error;
-            job->ok = buildEnvironmentLighting(job->index, job->light, error);
+            job->ok = buildEnvironmentLighting(job->info, job->index, job->light, job->error);
             job->done = true;
             if (wake) wake();
         }).detach();
@@ -3307,6 +4039,8 @@ bool Renderer::ensureEnvironment(int index) {
     std::shared_ptr<EnvJob> job = std::move(envJob_);
     if (!job->ok) {
         envFailedIndex_ = job->index;
+        envError_ = job->error;
+        envErrorIndex_ = job->index;
         if (job->index == 0) return envTexture_ != 0;
         return ensureEnvironment(0);
     }
@@ -3661,7 +4395,10 @@ int Renderer::drawView(const Camera& camera, int width, int height, const Render
     const bool screen = !viewport.secondary && !screenStroke_.dabs.empty() && settings.litsphere >= 0 && !settings.pbr() && !settings.unlit;
     // ... and so do the view's shadows and AO (they read its depth).
     const bool occlusion = occlusionWanted(settings);
-    if (samples <= 1 && !((screen || occlusion) && viewTarget(width, height, 1))) {
+    // ... and a glass Part's refraction copies the frame (core/PartGlass.h): from the view target, whose format the copy
+    // always matches (the window's may not: last frame's glass decides, one frame late at most).
+    const bool glass = glassDrawnLast_ && settings.glassRefraction;
+    if (samples <= 1 && !((screen || occlusion || glass) && viewTarget(width, height, 1))) {
         gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
         draw(camera, width, height, settings, viewport);
         logViewFrame("window", width, height, 1, 1.0f, lastDrawn_, false);
@@ -3905,7 +4642,10 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         const float yaw = glm::radians(settings.environmentRotation);
         const glm::mat3 spin(glm::vec3(std::cos(yaw), 0.0f, -std::sin(yaw)), glm::vec3(0.0f, 1.0f, 0.0f),
                              glm::vec3(std::sin(yaw), 0.0f, std::cos(yaw)));
-        frameViewToEnv_ = spin * glm::transpose(glm::mat3(view));
+        // Fixed in the world: view space -> world -> the environment's yaw, so the environment stays where it is as the
+        // camera orbits. Fixed to the view: view space straight into the environment, which turns with the camera.
+        frameViewToEnv_ = settings.environmentFixedToView ? spin : spin * glm::transpose(glm::mat3(view));
+        if (!thumbnailPass_) envLookDirection_ = frameViewToEnv_ * glm::vec3(0.0f, 0.0f, -1.0f); // (not the Parts' thumbnails)
     }
 
     // Background: charcoal with a radial vignette (or the flat colour cleared above); in the PBR view optionally
@@ -3974,31 +4714,46 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     gl::ActiveTexture(kTexture2);
     gl::BindTexture(GL_TEXTURE_2D, litsphereTexture(settings.litsphere));
     gl::ActiveTexture(GL_TEXTURE0);
-    // The fills step back (by their slope) only under the wireframe, so its lines win over their own triangles. Always
-    // on, each Part stepped back by its own triangles' slope: a garment or a copy 0.5-2% off the body fought it at rest.
-    const bool offsetFills = settings.wireframe;
-    if (offsetFills) gl::Enable(GL_POLYGON_OFFSET_FILL);
-    gl::PolygonOffset(1.0f, 1.0f);
+    // (No polygon offset on the fills: under the wireframe its lines move toward the eye instead, kWireVS. Stepping every
+    // Part back by its own triangles' slope made a garment or a copy 0.5-2% off the body fight at rest.)
     // X-Ray (#80, #91): the other Parts are see-through, or the active one when it is the only one shown.
     const bool xray = settings.xray && !thumbnailPass_;
     bool others = false;
     for (const DrawItem& item : drawList_)
         if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.active) others = true;
     auto seeThrough = [&](const DrawItem& item) { return xray && (others ? !item.active : true); };
+    bool ghosts = false; // (SceneMesh::ghost: after the opaque Parts and X-Ray, below)
+    for (const DrawItem& item : drawList_) ghosts = ghosts || (item.ghost > 0.0f && !seeThrough(item));
     drawAlpha_ = 1.0f;
+    // Glass Parts (core/PartGlass.h) wait for their own pass after the opaque ones (a micro-displaced Part too: drawMicro
+    // takes the pass's cull and program); a thumbnail shows the Part as it is, not see-through.
+    std::vector<DrawItem*> glassItems;
+    for (DrawItem& item : drawList_) {
+        const MeshSlot* s = thumbnailPass_ || !item.glass.active() ? nullptr : findSlot(item.id);
+        item.glassDraw = s && s->drawnTriangles > 0;
+        if (item.glassDraw) glassItems.push_back(&item);
+    }
+    if (!thumbnailPass_) { // (a Part thumbnail's draw has no glass: it must not end the view's)
+        glassDrawnLast_ = !glassItems.empty();
+        glassItemsLast_ = int(glassItems.size());
+        if (glassItems.empty()) { // (no glass: nothing of it stays in memory)
+            if (backDepthTex_) freeBackDepth();
+            if (sceneColorTex_) freeSceneColor();
+            if (sceneDepthTex_) freeSceneDepth();
+            glassRefractionLast_ = false;
+        }
+    }
     for (const DrawItem& item : drawList_)
-        if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item))
+        if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item) && !(item.ghost > 0.0f))
             drawItem(*s, item, settings);
     drawMark(2);
     if (!references_.empty()) { // In the scene: behind or in front of the opaque Parts, under the see-through ones
-        gl::Disable(GL_POLYGON_OFFSET_FILL);
         drawReferences(false, view, proj, camera.ortho, viewAspect);
-        if (offsetFills) gl::Enable(GL_POLYGON_OFFSET_FILL);
     }
     if (xray) {
         gl::Enable(GL_BLEND);
         gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        const float opacity = std::clamp(settings.xrayOpacity, 0.05f, 1.0f);
+        const float opacity = std::clamp(settings.xrayOpacity, kXrayMinOpacity, 1.0f);
         if (others) {
             // Only each see-through Part's nearest surface: its depth first, then its colour where that depth is
             // (no inside folds or back faces piling up), over the opaque active Part.
@@ -4013,16 +4768,25 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
                 if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && seeThrough(item))
                     drawItem(*s, item, settings);
         } else {
-            // The lone active Part: its back faces first, then its front faces over them, so its far side and
-            // insides show through in order (exact for a convex Part, close for the rest).
-            gl::DepthMask(GL_FALSE);
+            // The lone active Part: its nearest back faces, then its nearest front faces over them, so the far side and
+            // insides show through in order and a dense Part doesn't pile its folds into soup: each layer is a depth
+            // pre-pass (colour off) and then its colour where that depth is. The same sorted blended path any later
+            // see-through material (glass) can reuse: depth first, colour at equal depth, no depth write while blending.
             keepBackfaces_ = true;
-            drawAlpha_ = opacity;
             for (GLenum cull : {GL_FRONT, GL_BACK}) {
                 xrayCull_ = cull;
+                gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+                gl::DepthMask(GL_TRUE);
                 for (const DrawItem& item : drawList_)
                     if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0)
                         drawItem(*s, item, settings);
+                gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                gl::DepthMask(GL_FALSE);
+                drawAlpha_ = opacity;
+                for (const DrawItem& item : drawList_)
+                    if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0)
+                        drawItem(*s, item, settings);
+                drawAlpha_ = 1.0f;
             }
             xrayCull_ = 0;
             keepBackfaces_ = false;
@@ -4031,13 +4795,73 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         gl::DepthMask(GL_TRUE);
         gl::Disable(GL_BLEND);
     }
+    if (ghosts) { // as X-Ray draws the other Parts: each ghost's nearest surface, depth first, then its colour there, blended
+        gl::Enable(GL_BLEND);
+        gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (int pass = 0; pass < 2; ++pass) {
+            gl::ColorMask(pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE);
+            gl::DepthMask(pass ? GL_FALSE : GL_TRUE);
+            for (const DrawItem& item : drawList_) {
+                if (!(item.ghost > 0.0f) || seeThrough(item)) continue;
+                const MeshSlot* s = findSlot(item.id);
+                if (!s || s->drawnTriangles == 0) continue;
+                drawAlpha_ = pass ? item.ghost : 1.0f;
+                drawItem(*s, item, settings);
+            }
+        }
+        // Where it is hidden (inside or behind the other Parts): faintly, so a cutter sunk into the base still shows where it is.
+        gl::DepthFunc(GL_GREATER);
+        for (const DrawItem& item : drawList_) {
+            if (!(item.ghost > 0.0f) || seeThrough(item)) continue;
+            const MeshSlot* s = findSlot(item.id);
+            if (!s || s->drawnTriangles == 0) continue;
+            drawAlpha_ = item.ghost * 0.35f;
+            drawItem(*s, item, settings);
+        }
+        gl::DepthFunc(GL_LEQUAL);
+        drawAlpha_ = 1.0f;
+        gl::DepthMask(GL_TRUE);
+        gl::Disable(GL_BLEND);
+    }
+    if (!glassItems.empty()) {
+        // The opaque Parts' depth, for the refraction (a sample that lands on a Part in front of the glass is not bent onto
+        // it): a depth-only pass into its own target, the same draws as above. Only while a glass Part is visible.
+        sceneDepthReady_ = false;
+        if (settings.glassRefraction && !thumbnailPass_ && ensureSceneDepth(targetWidth, targetHeight)) {
+            GLint previous = 0;
+            gl::GetIntegerv(kDrawFramebufferBinding, &previous);
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneDepthFbo_);
+            gl::ColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+            gl::DepthMask(GL_TRUE);
+            gl::Clear(GL_DEPTH_BUFFER_BIT);
+            glassPass_ = 3;
+            for (const DrawItem& item : drawList_)
+                if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.glassDraw && !seeThrough(item) && !(item.ghost > 0.0f))
+                    drawItem(*s, item, settings);
+            glassPass_ = 0;
+            gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            if (static const char* row = std::getenv("SF_GLASS_DEPTH_ROW"); row) { // SF_GLASS_DEPTH_ROW=y: the depth pass's values along that row (debug)
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, sceneDepthFbo_);
+                std::string line;
+                for (int x = 520; x <= 760; x += 20) {
+                    float d = -1.0f;
+                    gl::ReadPixels(x, std::atoi(row), 1, 1, kGlassDepthComponent, GL_FLOAT, &d);
+                    line += " " + std::to_string(x) + ":" + std::to_string(d).substr(0, 7);
+                }
+                SDL_Log("glass depth pass row %s:%s (GL error 0x%04x)", row, line.c_str(), unsigned(gl::GetError()));
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(previous));
+            }
+            gl::BindFramebuffer(GL_DRAW_FRAMEBUFFER, GLuint(previous));
+            sceneDepthReady_ = true;
+        }
+        drawGlassParts(glassItems, targetWidth, targetHeight, settings);
+    }
     proxyUsed_ = settings.motionProxy;
-    gl::Disable(GL_POLYGON_OFFSET_FILL);
     for (GLenum unit : {kTexture7, kTexture6, GL_TEXTURE3, GL_TEXTURE1}) {
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_BUFFER, 0);
     }
-    for (GLenum unit : {kTexture11, kTexture10, kTexture9, kTexture8, kTexture5, GL_TEXTURE4, GL_TEXTURE3, kTexture2}) {
+    for (GLenum unit : {kTexture15, kTexture14, kTexture13, kTexture11, kTexture10, kTexture9, kTexture8, kTexture7, kTexture6, kTexture5, GL_TEXTURE4, GL_TEXTURE3, kTexture2}) {
         gl::ActiveTexture(unit);
         gl::BindTexture(GL_TEXTURE_2D, 0);
     }
@@ -4052,8 +4876,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::UniformMatrix4fv(gl::GetUniformLocation(prog, "uProj"), 1, GL_FALSE, glm::value_ptr(proj));
             gl::Uniform3fv(gl::GetUniformLocation(prog, "uGridOrigin"), 1, glm::value_ptr(slot.grid.origin));
             gl::Uniform1f(gl::GetUniformLocation(prog, "uGridStep"), slot.grid.step);
-            if (prog == wireLineProgram_)
-                gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
+            gl::Uniform2f(gl::GetUniformLocation(prog, "uViewportPx"), float(fbWidth), float(fbHeight));
             return prog;
         };
         gl::Enable(GL_BLEND);
@@ -4159,7 +4982,7 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
 // Clark 1976: the detail from what the screen can hold. Everything in full detail if it fits the budget; else every
 // visible cluster at one level, the finest that fits (the coarsest if none does): one level for all keeps the surface
 // closed (render/Clusters.h). Clusters an edit moved draw in full until updated (their seams may gap until then).
-void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budget) {
+void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budget, bool proxy) {
     cull(s, frame, false); // (the visible clusters, in full)
     coarseClusters_.clear();
     coarseLevel_.clear();
@@ -4168,15 +4991,10 @@ void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budge
     if (full <= budget) return;
     // (clusters facing away stay out: the coarse ones go to the GPU's culling as the full ones)
     const CoarseLevels& L = *s.coarse;
-    int pick = int(L.levels.size()) - 1;
-    for (int level = 0; level < int(L.levels.size()); ++level) {
-        size_t total = 0;
-        for (uint32_t c : drawClusters_)
-            total += s.coarseDirty[c] || L.clusters[c].levels <= level ? size_t(s.drawCount[c]) / 3 : L.clusters[c].count[level] / 3;
-        if (total <= budget) {
-            pick = level;
-            break;
-        }
+    const int pick = coarsePickLevel(L, drawClusters_, s.coarseDirty, budget);
+    if (pick < 0) { // (a visible cluster has no level: no coarse one beside it, the motion proxy while the view moves)
+        if (proxy) cull(s, frame, true);
+        return;
     }
     size_t kept = 0;
     for (uint32_t c : drawClusters_) {
@@ -4287,21 +5105,61 @@ static glm::vec3 materialTintShift(const RenderSettings& settings, bool hasColor
     return settings.materialTint - glm::vec3(1.0f);
 }
 
-// The triangles a frame may draw: the tier's budget, lowered by the governed one (core/HardwareProfile.h: the frame
-// governor, SF_HW_SIMULATE=floor); half of it while the view moves (Fast Navigation), so orbiting stays smooth.
+// The triangles a frame may draw (render/Clusters.h viewTriangleBudget): the view budget, governed (core/HardwareProfile.h:
+// the frame governor, SF_HW_SIMULATE=floor), else the tier's; half of it while the view moves (Fast Navigation), so
+// orbiting stays smooth. RenderSettings::renderTriangleBudget and SF_TRIANGLE_BUDGET (tests) set it outright.
 size_t Renderer::triangleBudget(const RenderSettings& settings) const {
-    size_t full = settings.renderTriangleBudget ? settings.renderTriangleBudget : size_t(currentTierConfig().activeTriangleBudget);
+    const TierConfig& tier = currentTierConfig();
+    size_t full = viewTriangleBudget(renderTriangleBudget(), tier.activeTriangleBudget, tier.tier == ProfileTier::Software, false);
+    if (settings.renderTriangleBudget) full = settings.renderTriangleBudget;
     if (const char* forced = std::getenv("SF_TRIANGLE_BUDGET"); forced && std::atoll(forced) > 0) full = size_t(std::atoll(forced)); // (tests)
-    if (const uint64_t governed = renderTriangleBudget(); governed > 0) full = std::min(full, size_t(governed));
     return settings.motionProxy ? full / 2 : full;
 }
 
-// The coarse levels (render/Clusters.h): built at once, timed; their own vertices and 32-bit indices.
+// The coarse levels (render/Clusters.h): their own vertices and 32-bit indices. Built at once, timed; for a big mesh on
+// another thread from copies of its points and triangles (a third of a second on 5M triangles: a frame that long when a
+// big mesh, such as a Boolean result, comes in), the mesh drawn in full meanwhile; not while a stroke runs. Not above 16M
+// triangles: the copies would be 0.4 GB and more at the peak (a 28M scan: 0.7 GB) for a floor machine, so those build at
+// once as they always did. Destroying a slot while its job runs waits for the job (the future's destructor): a new scene
+// or a deleted Part during the build; the build was synchronous before, so it is no new wait, a shorter one than before.
 void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
+    constexpr size_t kAsideMax = size_t(1) << 24;
+    size_t aside = size_t(1) << 21; // (2M: smaller ones build in a few tens of ms)
+    if (const char* n = std::getenv("SF_COARSE_ASIDE_TRIANGLES"); n && *n) aside = size_t(std::atoll(n)); // (tests)
+    if (s.coarseJob.valid()) return; // (one under way: it lands first)
+    if (mesh.triangleCount() >= aside && mesh.triangleCount() < kAsideMax) {
+        if (stroking_) return;
+        s.coarseTried = true;
+        const auto copyStart = std::chrono::steady_clock::now();
+        auto copy = std::make_shared<Mesh>();
+        copy->positions = mesh.positions;
+        copy->triangles = mesh.triangles;
+        if (mesh.normals.size() == mesh.positions.size()) copy->normals = mesh.normals;
+        const double copyMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - copyStart).count();
+        s.coarseJobLayout = s.layoutSerial, s.coarseJobEdits = s.editSerial;
+        s.coarseJob = std::async(std::launch::async, [copy, order = s.order, copyMs]() mutable {
+            const auto start = std::chrono::steady_clock::now();
+            std::unique_ptr<CoarseLevels> levels;
+            try {
+                levels = std::make_unique<CoarseLevels>(buildCoarseLevels(*copy, order));
+                levels->buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+                levels->copyMs = copyMs;
+            } catch (const std::bad_alloc&) {
+                levels.reset(); // (out of memory: drawn in full, as when the levels can't be made)
+            }
+            copy.reset(); // (the copies go now, not when the slot picks the levels up)
+            order = UploadOrder();
+            return levels;
+        });
+        return;
+    }
     s.coarseTried = true;
     const auto start = std::chrono::steady_clock::now();
     auto levels = std::make_unique<CoarseLevels>(buildCoarseLevels(mesh, s.order));
-    const double buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    installCoarse(s, std::move(levels), std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+}
+
+void Renderer::installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs) {
     if (levels->clusters.size() != s.order.clusters().size() || levels->indices.empty()) return;
     if (!s.coarseVao) {
         gl::GenVertexArrays(1, &s.coarseVao);
@@ -4310,7 +5168,9 @@ void Renderer::buildCoarse(MeshSlot& s, const Mesh& mesh) {
         gl::GenBuffers(1, &s.coarseColors);
         gl::GenBuffers(1, &s.coarseMask);
     }
+    if (!s.coarseGroupBuf) gl::GenBuffers(1, &s.coarseGroupBuf);
     s.coarse = std::move(levels);
+    s.coarseGroupsStale = true, s.coarseGroupsOn = false;
     s.coarseDirty.assign(s.coarse->clusters.size(), 0);
     s.coarsePending.clear();
     gl::BindVertexArray(s.coarseVao);
@@ -4346,6 +5206,56 @@ void Renderer::uploadCoarsePoints(MeshSlot& s) {
     });
     gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseVertices);
     gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(packed.size() * sizeof(PackedVertex)), packed.data(), GL_STATIC_DRAW);
+}
+
+// The coarse cells' face groups (render/Clusters.h coarseGroups): built whole when stale, else the cells of the edited triangles
+// (a Face group brush stroke) sent as runs. Not while the groups can't show (hidden triangles, patches, colour overlays).
+void Renderer::syncCoarseGroups(MeshSlot& s, const Mesh& mesh) {
+    constexpr size_t kWholeAbove = size_t(1) << 19; // (edited triangles: more than this, the cells are built and go up whole)
+    CoarseLevels& L = *s.coarse;
+    const size_t nt = mesh.triangleCount();
+    const bool wanted = s.hasGroups && !s.overlayColors && !s.anyHidden && s.patches.empty() && mesh.facegroups.size() == nt && nt > 0 &&
+                        !mesh.hasQuads() && s.coarseGroupBuf != 0;
+    if (!wanted) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
+    if (!s.coarseGroupsStale && s.coarseGroupsOn && mesh.groupChanged.empty()) return;
+    // A stroke's frames draw in full anyway (the coarse levels are for the view moving): building the cells' groups whole waits
+    // for its end (the first press's full upload, a brush too big for the partial update), so no stroke frame pays for it.
+    if (stroking_ && (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove)) {
+        s.coarseGroupsOn = false;
+        s.coarseGroupsStale = true;
+        return;
+    }
+    gl::BindVertexArray(s.coarseVao);
+    gl::BindBuffer(GL_ARRAY_BUFFER, s.coarseGroupBuf);
+    if (s.coarseGroupsStale || !s.coarseGroupsOn || L.groups.size() != L.positions.size() || mesh.groupChanged.size() > kWholeAbove) {
+        coarseGroups(L, mesh);
+        if (L.groups.empty()) {
+            s.coarseGroupsOn = false;
+            gl::DisableVertexAttribArray(4);
+        } else {
+            gl::BufferData(GL_ARRAY_BUFFER, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data(), GL_DYNAMIC_DRAW);
+            gl::VertexAttribIPointer(4, 1, GL_UNSIGNED_INT, 0, nullptr);
+            gl::EnableVertexAttribArray(4);
+            s.coarseGroupsOn = true;
+        }
+        s.coarseGroupsStale = false;
+    } else if (!mesh.groupChanged.empty()) {
+        const std::vector<uint32_t> cells = coarseGroupsUpdate(L, mesh, mesh.groupChanged);
+        if (cells.size() * 4 > L.groups.size())
+            gl::BufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(L.groups.size() * sizeof(uint32_t)), L.groups.data());
+        else for (size_t i = 0; i < cells.size();) {
+            size_t j = i + 1;
+            while (j < cells.size() && cells[j] == cells[j - 1] + 1) ++j;
+            gl::BufferSubData(GL_ARRAY_BUFFER, GLintptr(cells[i]) * GLintptr(sizeof(uint32_t)), GLsizeiptr((j - i) * sizeof(uint32_t)), &L.groups[cells[i]]);
+            i = j;
+        }
+    }
+    gl::BindVertexArray(0);
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 // The cells' colours and mask as the full mesh's go up (whole: a few MB), or the arrays off where it has none.
@@ -4453,10 +5363,12 @@ void Renderer::updateCoarse(MeshSlot& s, const Mesh& mesh) {
 
 void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings) {
     const MeshProgram* p = meshProgram(kMicro | (flat ? kFlat : 0) | (settings.pbr() && envTexture_ ? kPbr : 0) |
-                                       (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0));
+                                       (s.micro && s.micro->focus() ? kFocus : 0) | (s.micro && s.micro->tilePagesOn() ? kTiles : 0) | (s.micro && s.micro->wide() ? kWide : 0) |
+                                       (glassPass_ == 1 ? kGlass : 0));
     if (!p) return;
     gl::UseProgram(p->id);
     setPbrUniforms(*p, settings, false, s);
+    if (glassPass_ == 1) setGlassUniforms(*p, s); // (a glass Part with levels: core/PartGlass.h, drawGlassParts)
     gl::UniformMatrix4fv(p->view, 1, GL_FALSE, glm::value_ptr(frameView_));
     gl::UniformMatrix3fv(p->normalFix, 1, GL_FALSE, glm::value_ptr(frameNormalFix_));
     gl::UniformMatrix4fv(p->proj, 1, GL_FALSE, glm::value_ptr(frameProj_));
@@ -4484,7 +5396,14 @@ void Renderer::drawMicro(const MeshSlot& s, bool active, bool flat, const Render
     const float target = settings.microTargetPx * (moving ? 2.0f : 1.0f);
     // (the budget is shared by the micro Parts on screen: each gets it whole; one is the usual case)
     s.micro->flatShading = flat; // (flat shading draws the stored grid, nothing above it: MicroRenderer::maxDrawLevel)
+    // The glass pass draws the back faces' depth, the back faces, then the front faces: its cull (the micro draw turns
+    // culling on only for a closed level, and off after; it leaves the face it culls to the caller).
+    if (xrayCull_) {
+        gl::Enable(GL_CULL_FACE);
+        gl::CullFace(xrayCull_);
+    }
     const_cast<MeshSlot&>(s).microDrawn = s.micro->draw(p->id, frameCull_, frameProj_, frameViewport_, budget, target);
+    if (xrayCull_) gl::CullFace(GL_BACK);
     lastDrawn_ += s.microDrawn;
 }
 
@@ -4587,19 +5506,24 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     // The UV Editor's checker on the model.
     const bool checker = active && s.hasUvs && !s.texturedFailed && s.overlay && s.overlay->checker;
     // A painted texture shows through the textured program (vertex paint still multiplies it).
-    const bool textured = s.hasUvs && !s.texturedFailed && ((s.paintTexture && settings.showVertexPaint && settings.showTexture) || checker);
+    // (the ES 3.0 tier has neither the geometry shader nor gl_PrimitiveID: no texture preview, no face group colours; the
+    // View panel says so, Renderer::perTriangleViews)
+    const bool triangleViews = perTriangleViews();
+    const bool textured = triangleViews && s.hasUvs && !s.texturedFailed && ((s.paintTexture && settings.showVertexPaint && settings.showTexture) || checker);
     const bool pbr = settings.pbr() && envTexture_;
     // A baked normal map preview bends the shading normal (core/Bake.h), and in the PBR view the texture's
     // Normal / Height channels do (syncTexture's material normal, with tangents from syncNormalMap).
     const GLuint normalTex = s.normalTexture ? s.normalTexture : (pbr && textured ? s.matNormalTexture : 0);
-    const bool normalMapped = s.hasUvs && normalTex && s.hasTangents;
-    const int groups = active && s.overlayColors                 ? 3
+    const bool normalMapped = triangleViews && s.hasUvs && normalTex && s.hasTangents;
+    const int groups = !triangleViews                             ? 0
+                       : active && s.overlayColors                 ? 3
                        : active && settings.showFaceGroups && !s.overlayColors ? (s.hasGroups ? 1 : 2)
                                                                                : 0;
     // (Not through the textured program's geometry shader: those meshes are sculpted without the preview.)
     const bool ghost = active && s.id == ghostId_ && !ghost_.empty() && !settings.motionProxy && !textured && !normalMapped;
     const int features = (s.hasColors || s.hasMask ? kPaint : 0) | (groups == 1 || groups == 3 ? kPrim : 0) |
-                         (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0);
+                         (textured ? kTextured : 0) | (normalMapped ? kNormalMap : 0) | (flat ? kFlat : 0) | (pbr ? kPbr : 0) |
+                         (glassPass_ == 1 ? kGlass : 0);
     const MeshProgram* p = meshProgram(features);
     if (!p) return;
     const auto bind = [&](const MeshProgram* p) {
@@ -4644,13 +5568,15 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     gl::ActiveTexture(GL_TEXTURE1);
     gl::BindTexture(GL_TEXTURE_BUFFER, s.hasGroups ? s.groupTexture : dummyUintBufferTexture_);
     gl::ActiveTexture(GL_TEXTURE0);
-    gl::Uniform1i(p->paint, settings.showVertexPaint && s.hasColors ? 1 : 0);
+    gl::Uniform1i(p->paint, settings.showVertexPaint && s.hasColors && !(textured && s.textureIgnoresColors) ? 1 : 0);
     gl::Uniform1i(p->showMask, active && settings.showMask && s.hasMask ? 1 : 0);
     gl::Uniform1f(p->maskDarkness, std::clamp(settings.maskDarkness, 0.0f, 1.0f));
     gl::Uniform4fv(p->maskColor, 1, glm::value_ptr(glm::vec4(settings.maskColor, settings.maskColorCustom ? 1.0f : 0.0f)));
     gl::Uniform1i(p->groups, groups);
+    if (p->coarseGroups >= 0) gl::Uniform1i(p->coarseGroups, 0); // (the coarse draw sets it)
     gl::Uniform1i(p->dim, !active && settings.dimInactive ? 1 : 0);
     setLightUniforms(*p, settings);
+    if (features & kGlass) setGlassUniforms(*p, s);
     gl::Uniform1i(p->twoSided, 1);
     gl::Uniform1i(p->checker, checker ? 1 : 0);
     gl::Uniform1f(p->checkerScale, checker ? s.overlay->checkerScale : 8.0f);
@@ -4672,7 +5598,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
     // While the view moves, the motion proxy where it is built: not with per-triangle data, which follows the
     // full triangles, nor under the wireframe, whose edges would sink into it.
     const bool perTriangle = features & (kPrim | kTextured | kNormalMap); // (not kFlat: no per-triangle data)
-    const bool coarseAllowed = !perTriangle && !(active && settings.wireframe);
+    // Face group colours ride the coarse levels' cells (their own group per cell, attribute 4): the other per-triangle data don't.
+    const bool coarseGroups = (features & kPrim) && !(features & (kTextured | kNormalMap)) && groups == 1 && s.coarseGroupsOn && s.coarse &&
+                              !s.coarse->groups.empty() && p->coarseGroups >= 0;
+    const bool coarseAllowed = (!perTriangle || coarseGroups) && !(active && settings.wireframe);
     const size_t budget = coarseLod_ ? triangleBudget(settings) : 0;
     // (While a stroke's edits wait for their levels, all of it in full: edited clusters in full beside coarse ones
     // would leave seams, and squeeze the rest to the coarsest level.)
@@ -4707,10 +5636,10 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         std::fprintf(stderr, "coarse lod: not drawn (per-triangle %d, wireframe %d, drawn %zu, budget %zu)\n", int(perTriangle),
                      int(active && settings.wireframe), s.drawnTriangles, budget);
     if (coarse) {
-        cullCoarse(s, frameCull_, budget);
+        cullCoarse(s, frameCull_, budget, settings.motionProxy && !perTriangle);
     } else {
         coarseClusters_.clear();
-        cull(s, frameCull_, settings.motionProxy && coarseAllowed);
+        cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
     }
     lastCoarseClusters_ += coarseClusters_.size();
     // The back faces left in clusters along the silhouette: the GPU skips them too when they can't show.
@@ -4821,6 +5750,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         if (s.coarse->colors.empty()) gl::VertexAttrib4f(2, 1.0f, 1.0f, 1.0f, 1.0f);
         if (s.coarse->mask.empty()) gl::VertexAttrib1f(3, 0.0f);
         gl::Uniform1i(p->twoSided, 0);
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 1);
         drawCounts_.clear();
         drawOffsets_.clear();
         size_t indices = 0;
@@ -4834,6 +5764,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         drawBases_.assign(drawCounts_.size(), 0);
         gl::MultiDrawElementsBaseVertex(GL_TRIANGLES, drawCounts_.data(), GL_UNSIGNED_INT, drawOffsets_.data(), GLsizei(drawCounts_.size()),
                                         drawBases_.data());
+        if (coarseGroups) gl::Uniform1i(p->coarseGroups, 0);
         gl::BindVertexArray(s.vao);
     }
     if (!proxyClusters_.empty()) {
@@ -4980,7 +5911,9 @@ bool Renderer::prepareStrokeUpload(uint32_t id, Mesh& mesh, StrokeUpload& out, c
                 PackedVertex pv{};
                 if (v < nv) {
                     float c = curvature ? curvature[v] : curvatureAt(mesh, v);
-                    const bool keep = std::isnan(c);
+                    // (strokeCurvature is exact for the vertices the stroke marked only: a clean vertex sharing a block with
+                    // them goes up with the bits it already has, all its copies the same.)
+                    const bool keep = std::isnan(c) || (curvature && sent && !mesh.vertexDirty(v));
                     if (keep && !sent) c = curvatureAt(mesh, v);
                     inside &= packVertex(grid, mesh.positions[v], mesh.normals[v], keep && sent ? 0.0f : c, pv);
                     if (sent) {
@@ -5132,6 +6065,28 @@ void Renderer::commitStrokeUpload(StrokeUpload& up) {
 }
 
 void Renderer::setDraftNormals(uint32_t id) { draftId_ = id; }
+
+long long Renderer::cavityCopyMismatches(uint32_t id, const Mesh& mesh) {
+    MeshSlot* found = nullptr;
+    for (MeshSlot& s : slots_)
+        if (s.id == id) found = &s;
+    if (!found || found->micro || found->fresh || !found->patches.empty() || !found->vertexBuffer) return -1;
+    MeshSlot& s = *found;
+    const size_t ns = s.order.size(), nv = mesh.vertexCount();
+    std::vector<PackedVertex> slots(ns);
+    gl::BindBuffer(GL_ARRAY_BUFFER, s.vertexBuffer);
+    gl::GetBufferSubData(GL_ARRAY_BUFFER, 0, GLsizeiptr(ns * sizeof(PackedVertex)), slots.data());
+    gl::BindBuffer(GL_ARRAY_BUFFER, 0);
+    const std::span<const uint32_t> order = s.order.fromGpu();
+    long long bad = 0;
+    for (size_t i = 0; i < ns; ++i) {
+        const uint32_t v = order[i];
+        if (v >= nv || s.order.toGpu(v) == i) continue;
+        bad += (slots[i].normal >> 22) != (slots[s.order.toGpu(v)].normal >> 22);
+    }
+    if (bad) SDL_Log("cavity bits: %lld slots differ from their vertex's first slot", bad);
+    return bad;
+}
 
 bool Renderer::persistentUpload() const {
     static const int env = [] {
@@ -5301,6 +6256,61 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);
     thumbnailPass_ = false;
     proxyUsed_ = proxyUsed; // (what the view drew decides which proxies sync keeps current)
+    drawList_.swap(scene);
+
+    gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
+    gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    return ok;
+}
+
+uint64_t Renderer::shapeRevision() const {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+    for (const DrawItem& item : drawList_) {
+        mix(item.id);
+        if (item.moved) {
+            const float* m = &item.model[0][0];
+            for (int k = 0; k < 16; ++k) {
+                uint32_t u;
+                std::memcpy(&u, m + k, sizeof u);
+                mix(u);
+            }
+        }
+        for (const MeshSlot& s : slots_)
+            if (s.id == item.id) {
+                mix(s.fullUploads);
+                mix(s.vertexSyncs);
+                mix(uint64_t(s.drawnTriangles));
+            }
+    }
+    return h;
+}
+
+bool Renderer::renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                                std::vector<uint8_t>& rgba, std::string& error) {
+    if (drawList_.empty()) return false;
+    constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
+    GLint fbo = 0, viewport[4] = {};
+    gl::GetIntegerv(kFramebufferBinding, &fbo);
+    gl::GetIntegerv(kViewport, viewport);
+
+    RenderSettings sil = settings;
+    sil.showMask = sil.showFaceGroups = sil.wireframe = false;
+    sil.dimInactive = false;
+    sil.showMesh = true; // (the outline is the mesh's even while the view shows only splats or wireframe)
+    size_t triangles = 0;
+    for (const MeshSlot& s : slots_)
+        for (const DrawItem& item : drawList_)
+            if (item.id == s.id) triangles += size_t(s.drawnTriangles);
+    constexpr size_t kProxyTriangles = size_t(1) << 20; // a big scene: the lighter proxies, where current, are plenty at this size
+    sil.motionProxy = triangles >= kProxyTriangles;
+    std::vector<DrawItem> scene = drawList_; // (every visible Part, none active: no ghost, draft or mask)
+    for (DrawItem& item : drawList_) item.active = false;
+    const bool proxyUsed = proxyUsed_;
+    thumbnailPass_ = true; // (transparent background, no grid; the picture's alpha is the coverage)
+    const bool ok = renderToImage(camera, width, height, sil, rgba, error);
+    thumbnailPass_ = false;
+    proxyUsed_ = proxyUsed;
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));

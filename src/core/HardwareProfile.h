@@ -63,6 +63,7 @@ struct HardwareInfo {
     std::vector<std::string> simd; // what the CPU supports: "sse4.2", "avx2", "avx512f", "neon", "sve"
     std::string simdBuild;        // what this build was compiled to use, e.g. "sse2", "avx2", "neon"
     std::string appVersion;
+    std::string driverEnv;        // what the app set for the driver before OpenGL started (core/DriverEnv.h), "" = nothing
 };
 
 // Logical threads this process can use: the C++ library's count, and on Windows every processor group's (the library

@@ -1,0 +1,18 @@
+{
+  "format": "sculptforge-material-recipe",
+  "version": 2,
+  "id": "clear_glass",
+  "name": "Clear Glass",
+  "description": "Clear glass: see-through with an index of refraction of 1.5, the scene behind it bent in the view and the edges mirroring the environment. No tint. Needs no texture: it sets the Part's own look.",
+  "material": {
+    "transmission": 1.0,
+    "ior": 1.5,
+    "tint": [
+      1,
+      1,
+      1
+    ],
+    "thickness_scale": 1.0,
+    "roughness": 0.0
+  }
+}

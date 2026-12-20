@@ -1,6 +1,8 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Texture.h"
+#include "core/HardwareProfile.h"
+#include "core/MemoryGuard.h"
 #include "core/AtomicRef.h"
 #include "core/Parallel.h"
 
@@ -403,7 +405,11 @@ inline void compositeTexel(const PaintTexture& t, size_t i, uint8_t* out) {
 }
 
 // Writes paint of weight `w` into texel `px` of the target (Base / plain when `layer` < 0), starting from `orig`.
-inline void paintTexel(uint8_t* px, const uint8_t* orig, bool layer, const glm::vec3& color, float w, bool erase) {
+inline void paintTexel(uint8_t* px, const uint8_t* orig, bool layer, const glm::vec3& paint, float w, bool erase,
+                       BlendMode mode = BlendMode::Normal) {
+    // The brush's blend mode works against what the texel held when the stroke began (as paintVertex does).
+    const glm::vec3 color =
+        erase || mode == BlendMode::Normal ? paint : blendedPaintColor(mode, linearRgb(orig), layer ? float(orig[3]) / 255.0f : 1.0f, paint);
     if (!layer) {
         putLinear(px, glm::mix(linearRgb(orig), erase ? glm::vec3(1.0f) : color, w));
         px[3] = 255;
@@ -495,6 +501,7 @@ std::shared_ptr<PaintTexture> packTexture(const PaintTexture* t, const PaintText
     shell->activeLayer = t->activeLayer;
     shell->channels = t->channels; // material channels: copy-on-write tiles, shared until either side edits them
     shell->heightNormalStrength = t->heightNormalStrength;
+    shell->ignoreVertexColor = t->ignoreVertexColor;
     shell->meshMaps = t->meshMaps;
     shell->layers.reserve(t->layers.size());
     for (const TextureLayer& l : t->layers) {
@@ -545,6 +552,7 @@ std::shared_ptr<PaintTexture> unpackTexture(const PaintTexture& shell, const std
     t->activeLayer = shell.activeLayer;
     t->channels = shell.channels;
     t->heightNormalStrength = shell.heightNormalStrength;
+    t->ignoreVertexColor = shell.ignoreVertexColor;
     t->meshMaps = ref && ref->width == shell.width && ref->height == shell.height ? ref->meshMaps : shell.meshMaps;
     t->layers = shell.layers;
     const size_t n = t->texelCount() * 4, stride = size_t(t->width) * 4;
@@ -581,7 +589,54 @@ std::shared_ptr<PaintTexture> unpackTexture(const PaintTexture& shell, const std
 
 uint32_t newTextureLayerId() { return gTextureLayerId++; }
 
-bool validTextureSize(int size) { return size == 1024 || size == 2048 || size == 4096 || size == 8192; }
+bool validTextureSize(int size) { return size == 1024 || size == 2048 || size == 4096 || size == 8192 || size == 16384; }
+
+namespace {
+std::atomic<int> gGlMaxTexture{0};
+constexpr uint64_t kGiB = uint64_t(1) << 30;
+std::string gbText(uint64_t bytes) { return std::to_string((bytes + kGiB / 2) / kGiB); }
+} // namespace
+
+void setTextureHardware(int glMaxTextureSize) { gGlMaxTexture = glMaxTextureSize; }
+
+uint64_t textureColourBytes(int size, int copies) { return uint64_t(size) * uint64_t(size) * 4 * uint64_t(std::max(copies, 1)); }
+
+std::string textureSizeNote(int size, int layers) {
+    if (size < kLargeTextureSize) return {};
+    const uint64_t need = textureColourBytes(size, layers > 0 ? layers + 2 : 1) + textureColourBytes(size, 2) + 2 * kGiB;
+    return std::to_string(size / 1024) + "K is for detail: small and medium brushes stay smooth, big brushes slow down (needs about " +
+           gbText(need) + " GB of free memory and 6 GB of video memory).";
+}
+
+std::string textureSlowHint() {
+    return "Painting zoomed out at 16K is slow: zoom in, use a smaller brush, or start a new texture at 8K.";
+}
+
+std::string textureSizeProblem(int size, int layers) {
+    if (size < kLargeTextureSize) return {};
+    const int glMax = gGlMaxTexture;
+    if (glMax > 0 && glMax < size)
+        return std::to_string(size / 1024) + "K textures need a graphics card that allows " + std::to_string(size) +
+               " texels a side (this one allows " + std::to_string(glMax) + ")";
+    // The video memory budget of the profile in effect (overrides and the simulated floor tier included): the texture with
+    // its mipmaps (and one more copy while it goes up), with room for the scene. Unknown without a window.
+    const uint64_t vramMB = glMax > 0 ? currentPerformanceSettings().vramBudgetMB : 0;
+    constexpr uint64_t kNeedVramMB = 6 * 1024;
+    if (vramMB > 0 && vramMB < kNeedVramMB) {
+        char have[32];
+        std::snprintf(have, sizeof have, "%.1f", double(vramMB) / 1024.0);
+        return std::to_string(size / 1024) + "K textures need about " + gbText(kNeedVramMB << 20) +
+               " GB of video memory (this computer's budget is " + have + " GB); 8K is the largest that fits";
+    }
+    // System memory: Base + the composite + each layer, one more copy while an edit keeps the undo copy, and room.
+    const uint64_t colour = textureColourBytes(size, layers > 0 ? layers + 2 : 1);
+    const uint64_t need = colour + textureColourBytes(size, 2) + 2 * kGiB;
+    const uint64_t freeBytes = availableMemoryBytes();
+    if (freeBytes > 0 && freeBytes < need)
+        return std::to_string(size / 1024) + "K textures with " + std::to_string(std::max(layers, 0)) + " layers need about " +
+               gbText(need) + " GB of free memory (" + gbText(freeBytes) + " GB free now)";
+    return {};
+}
 
 void PaintTexture::markDirty(int x0, int y0, int x1, int y1) {
     x0 = std::max(x0, 0), y0 = std::max(y0, 0), x1 = std::min(x1, width), y1 = std::min(y1, height);
@@ -1539,7 +1594,7 @@ size_t TexturePainter::dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const
         std::vector<std::pair<glm::ivec2, glm::ivec2>> rects;
         const size_t changed = dabTiles(ctx, [&](Tile& t, size_t li, int x, int y, float acc, float) {
             if (paintColor)
-                paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert);
+                paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert, p.paintBlend);
             for (const ChanJob& j : jobs) {
                 const ChannelTile& ct = t.channels[size_t(j.c)];
                 paintChannelTexel(ct.texels + li * size_t(j.tb), ct.origTexels + li * size_t(ct.origStride), j.n, j.bits,
@@ -1657,7 +1712,7 @@ size_t TexturePainter::dab(Mesh& mesh, const BVH& bvh, const DabParams& p, const
                 float& acc = t.coverage[li];
                 acc += std::min(wgt, 1.0f) * (1.0f - acc);
                 if (paintColor)
-                    paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert);
+                    paintTexel(&target[(size_t(y) * size_t(w) + size_t(x)) * 4], &t.original[li * 4], onLayer, color, acc, p.invert, p.paintBlend);
                 for (const ChanJob& j : jobs) {
                     const ChannelTile& ct = t.channels[size_t(j.c)];
                     paintChannelTexel(ct.texels + li * size_t(j.tb), ct.origTexels + li * size_t(ct.origStride), j.n, j.bits,
@@ -2394,6 +2449,66 @@ size_t textureFill(Mesh& m, const glm::vec3& color, const std::vector<float>& vw
     return changed;
 }
 
+size_t textureFill(Mesh& m, const BrushMaterial& material, bool fillColour, const std::vector<float>& vw) {
+    if (!hasTexture(m) || vw.size() != m.vertexCount()) return 0;
+    PaintTexture& tex = mutableTexture(m);
+    const int layer = tex.layers.empty() ? -1 : tex.activeLayer;
+    if (!textureLayerEditable(tex, layer)) return 0;
+    std::vector<uint8_t>& target = tex.target(layer);
+    const bool onLayer = layer >= 0;
+    // The material channels to write: the brush's, on this texture, with an image on the target layer.
+    struct Job {
+        TileImage* img;
+        int n;
+        bool normal;
+        float val[4];
+    };
+    std::vector<Job> jobs;
+    for (int c = 1; c < kChannelCount; ++c) {
+        if (!(material.channels & (1u << c)) || !channelEnabled(tex, Channel(c))) continue;
+        TileImage* img = onLayer ? &tex.layers[size_t(layer)].channels[size_t(c)].image : &tex.channels[size_t(c)].base;
+        if (!img->valid() || img->width() != tex.width || img->height() != tex.height) continue;
+        Job j{img, channelFormat(c).components, c == int(Channel::Normal), {}};
+        const std::array<float, 4> v = material.encoded(Channel(c));
+        for (int k = 0; k < 4; ++k) j.val[k] = v[size_t(k)];
+        jobs.push_back(j);
+    }
+    size_t changed = 0;
+    bakeTexels(m, tex, [&](uint32_t t, float b0, float b1, float b2, int x, int y) {
+        const glm::uvec3& tv = m.triangles[t];
+        const float wgt = std::clamp(vw[tv.x] * b0 + vw[tv.y] * b1 + vw[tv.z] * b2, 0.0f, 1.0f);
+        if (wgt <= 0.0f) return;
+        if (fillColour) {
+            uint8_t* px = &target[(size_t(y) * size_t(tex.width) + size_t(x)) * 4];
+            uint8_t orig[4];
+            std::memcpy(orig, px, 4);
+            paintTexel(px, orig, onLayer, material.color, wgt, false);
+        }
+        for (const Job& j : jobs) { // (as paintChannelTexel: Base mixes towards the value, a layer paints over its coverage)
+            float o[4] = {}, v[4] = {};
+            j.img->values(x, y, o);
+            if (!onLayer) {
+                for (int k = 0; k < j.n; ++k) v[k] = o[k] + (j.val[k] - o[k]) * wgt;
+            } else {
+                const float a = o[j.n], na = a + wgt * (1.0f - a);
+                for (int k = 0; k < j.n; ++k) v[k] = na > 0.0f ? (o[k] * (a * (1.0f - wgt)) + j.val[k] * wgt) / na : j.val[k];
+                v[j.n] = na;
+            }
+            if (j.normal) {
+                glm::vec3 d(v[0] * 2.0f - 1.0f, v[1] * 2.0f - 1.0f, v[2] * 2.0f - 1.0f);
+                const float len = glm::length(d);
+                d = len > 1e-6f ? d / len : glm::vec3(0, 0, 1);
+                v[0] = d.x * 0.5f + 0.5f, v[1] = d.y * 0.5f + 0.5f, v[2] = d.z * 0.5f + 0.5f;
+            }
+            j.img->setValues(x, y, v);
+        }
+        ++changed;
+    });
+    if (!jobs.empty() && !tex.layers.empty()) compositeChannels(tex, 0, 0, tex.width, tex.height);
+    compositeTextureAll(tex);
+    return changed;
+}
+
 size_t textureFillBy(Mesh& m, const std::vector<float>& tv, const std::vector<float>& vw,
                      const std::function<glm::vec4(float)>& shade) {
     if (!hasTexture(m) || vw.size() != m.vertexCount() || tv.size() != m.vertexCount()) return 0;
@@ -2463,33 +2578,137 @@ Image textureImage(const PaintTexture& t) {
     return img;
 }
 
-bool loadTextureImage(PaintTexture& t, const Image& img, std::string& error) {
-    if (img.empty() || img.rgba.size() != size_t(img.width) * size_t(img.height) * 4) {
-        error = "The image is empty";
-        return false;
-    }
-    if (img.width > 16384 || img.height > 16384) {
-        error = "The image is larger than 16384 pixels";
-        return false;
-    }
+namespace {
+// A texture about to be filled from a file: the layers go, the material channels start again at their defaults at the
+// new size, the coverage is stale.
+void beginTextureLoad(PaintTexture& t, int width, int height) {
     const uint32_t channels = enabledChannelMask(t);
-    t.width = img.width;
-    t.height = img.height;
+    t.width = width;
+    t.height = height;
     t.layers.clear();
     t.base.clear();
     t.activeLayer = -1;
-    // The material channels start again at their defaults at the new size.
     for (int c = 1; c < kChannelCount; ++c) {
         t.channels[size_t(c)] = ChannelPlane();
         if (channels & (1u << c)) setChannelEnabled(t, Channel(c), true);
     }
     t.coverage.clear();
     t.coverageUvs = 0;
+}
+} // namespace
+
+bool loadTextureImage(PaintTexture& t, const Image& img, std::string& error) {
+    if (img.empty() || img.rgba.size() != size_t(img.width) * size_t(img.height) * 4) {
+        error = "The image is empty";
+        return false;
+    }
+    if (img.width > kMaxTextureSize || img.height > kMaxTextureSize) {
+        error = "The image is larger than 16384 pixels";
+        return false;
+    }
+    beginTextureLoad(t, img.width, img.height);
     t.pixels.resize(img.rgba.size());
     const size_t row = size_t(t.width) * 4;
     for (int y = 0; y < t.height; ++y) std::memcpy(&t.pixels[size_t(y) * row], &img.rgba[size_t(t.height - 1 - y) * row], row);
     for (size_t i = 3; i < t.pixels.size(); i += 4) t.pixels[i] = 255; // the paint is opaque
     t.markAllDirty();
+    return true;
+}
+
+bool loadTextureFile(PaintTexture& t, const std::string& path, std::string& error, const BigProgress& progress) {
+    std::string probeError;
+    BigImageLimits limits;
+    limits.maxSide = kMaxTextureSize;
+    auto reader = openBigImage(path, probeError, limits);
+    if (!reader) {
+        if (probeError.find("too large") != std::string::npos) {
+            error = "The image is larger than 16384 pixels";
+            return false;
+        }
+        Image img; // not a PNG: the general loader (JPEG, TGA, ... are small; stb refuses a huge one)
+        if (!Image::load(path, img, error)) return false;
+        return loadTextureImage(t, img, error);
+    }
+    const int side = std::max(reader->width(), reader->height());
+    if (side > 8192)
+        if (const std::string why = textureSizeProblem(kLargeTextureSize, 0); !why.empty()) {
+            error = why;
+            return false;
+        }
+    beginTextureLoad(t, reader->width(), reader->height());
+    try {
+        t.pixels.assign(t.texelCount() * 4, 255);
+    } catch (const std::bad_alloc&) {
+        error = "Not enough memory for a " + std::to_string(t.width) + " x " + std::to_string(t.height) + " texture";
+        return false;
+    }
+    const size_t row = size_t(t.width) * 4;
+    while (!reader->done()) {
+        const int y = reader->rowsRead();
+        uint8_t* dst = &t.pixels[size_t(t.height - 1 - y) * row];
+        if (!reader->readRow(dst, BigFormat::U8, 4, error)) return false;
+        for (size_t i = 3; i < row; i += 4) dst[i] = 255; // the paint is opaque
+        if (progress && (y & 63) == 0 && !progress(float(y) / float(t.height))) {
+            error = "Cancelled";
+            return false;
+        }
+    }
+    t.markAllDirty();
+    return true;
+}
+
+bool saveTexturePng(const PaintTexture& t, const std::string& path, std::string& error, const BigProgress& progress) {
+    if (t.width <= 0 || t.pixels.size() != t.texelCount() * 4) {
+        error = "The texture is empty";
+        return false;
+    }
+    BigPngWriter w;
+    if (!w.open(path, t.width, t.height, 4, 8, error)) return false;
+    const size_t row = size_t(t.width) * 4;
+    for (int y = 0; y < t.height; ++y) { // bottom-up texture rows -> top-down image rows
+        if (!w.writeRow(&t.pixels[size_t(t.height - 1 - y) * row], error)) return false;
+        if (progress && (y & 63) == 0 && !progress(float(y) / float(t.height))) {
+            w.abort();
+            error = "Cancelled";
+            return false;
+        }
+    }
+    return w.finish(error);
+}
+
+bool encodeTexturePng(int width, int height, const std::vector<uint8_t>& rgba, std::vector<uint8_t>& png, std::string& error) {
+    if (rgba.size() != size_t(width) * size_t(height) * 4) {
+        error = "The texture data has the wrong size";
+        return false;
+    }
+    BigPngWriter w;
+    if (!w.openMemory(png, width, height, 4, 8, error)) return false;
+    const size_t row = size_t(width) * 4;
+    for (int y = 0; y < height; ++y)
+        if (!w.writeRow(&rgba[size_t(height - 1 - y) * row], error)) return false;
+    return w.finish(error);
+}
+
+bool decodeTexturePng(const uint8_t* png, size_t size, int width, int height, std::vector<uint8_t>& rgba, std::string& error) {
+    BigImageLimits limits;
+    limits.maxSide = kMaxTextureSize;
+    auto r = openBigImageMemory(png, size, error, limits);
+    if (!r) return false;
+    if (r->width() != width || r->height() != height) {
+        error = "The image is " + std::to_string(r->width()) + "x" + std::to_string(r->height());
+        return false;
+    }
+    try {
+        rgba.resize(size_t(width) * size_t(height) * 4);
+    } catch (const std::bad_alloc&) {
+        error = "Not enough memory for the texture";
+        return false;
+    }
+    const size_t row = size_t(width) * 4;
+    while (!r->done()) {
+        const int y = r->rowsRead();
+        if (!r->readRow(&rgba[size_t(height - 1 - y) * row], BigFormat::U8, 4, error)) return false;
+    }
     return true;
 }
 

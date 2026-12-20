@@ -43,6 +43,19 @@ While the Paint brush is active:
 
 Press <kbd>P</kbd> again, or click **Sculpt** on the top shelf, to go back to sculpting.
 
+### Blend mode
+
+**Blend** in **Sculpt > Draw & Tablet** sets how the brush's colour mixes with the colour already
+there. **Normal** lays the colour as it always did. **Multiply** and **Darken** darken, **Screen**, **Add** and
+**Lighten** lighten, **Overlay** and **Soft Light** add contrast, **Subtract** and **Difference** take away, and
+**Erase** paints back to white (on a paint layer it removes the layer's coverage, like <kbd>Alt</kbd>). The maths is the
+[paint layers'](#paint-layers), so a stroke in Multiply leaves what a Multiply layer of that colour would. On a paint layer the
+mode works against the colour the layer already holds; where the layer is still empty the colour goes down as it is.
+
+Each brush keeps its own Blend mode, with its size and intensity, and Save Brush Settings stores it; a brush you
+haven't set starts on Normal. It works the same on a Part painted into a [texture](texture-painting.md). Scripts and
+the MCP tools set it with `brush_paint_blend`.
+
 ## Paint while sculpting
 
 Turn on **Rgb** on the top shelf (or **RGB while sculpting** in the **Paint** menu). Every sculpt brush then also
@@ -51,7 +64,7 @@ never paint; with a sculpt brush <kbd>Shift</kbd> smooths the shape, and with th
 
 ## Choose a colour
 
-- The **left shelf** has a colour picker (a square plus a hue strip), two swatches and a **Fill** button. Clicking
+- The **left shelf** has a colour picker (a square plus a hue strip), two swatches, a **Fill** button and an **Eyedropper** button. Clicking
   the second swatch swaps it with the main colour.
 - Under the two swatches, the **recent colours** are the last eight you painted with or filled with, newest first.
   Click one to paint with it again. They are kept when you restart.
@@ -59,6 +72,10 @@ never paint; with a sculpt brush <kbd>Shift</kbd> smooths the shape, and with th
   orange, yellow, green, blue, purple, skin and brown) and the fill buttons.
 - Press <kbd>C</kbd> with the cursor over the model to pick the colour under it (the mesh needs vertex paint for this,
   or a texture while painting into the texture).
+- The **Eyedropper** button, right under **Fill** (on the left shelf and in the **Paint** menu), does the same
+  with a tap: press it, then tap or click the model. It takes the colour there as the paint colour and lets go, and
+  your brush stays as it was. It works with a finger or pen (no hover and no <kbd>C</kbd> key needed) and with the mouse.
+  <kbd>Esc</kbd> cancels it; a tap beside the model keeps it ready.
 
 ## Fill, cavity paint and clear
 

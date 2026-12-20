@@ -27,16 +27,41 @@ expect_value visible_parts == 3
 expect "Parts/Pose all Parts"
 shot applied
 
-# One undo step for every Part; redo poses them again.
+# One undo step for every Part, and it brings the pose back (the Pose Mesh with its moves); redo applies it again.
 key ctrl+z
+expect_value parts == 4
+expect_value visible_parts == 1
+expect "Parts/Apply Pose"
 shot undone
 key ctrl+shift+z
+expect_value parts == 3
+expect_value visible_parts == 3
 shot redone
 
-# Cancel leaves the scene as it was.
+# A brush stroke on the Pose Mesh (Apply carries it over as a displacement; here Cancel is tested).
 click "Parts/Pose all Parts"
 run transform translate=0,1,0 masked=false
+run stroke brush=Clay points="-1,1,1 0,1,1" view=0,0,-1 radius=0.15 strength=1
+wait 0.2
+shot brush-stroke
+
+# Cancel asks first; Enter keeps posing (the default), Discard ends it, Ctrl+Z brings the pose back.
 click "Parts/Cancel Pose"
+wait 0.2
+shot cancel-asks
+key enter
+wait 0.2
+expect_value parts == 4
+click "Parts/Cancel Pose"
+wait 0.2
+click "Discard the pose?/Discard"
 expect_value parts == 3
 expect_value visible_parts == 3
 shot cancelled
+key ctrl+z
+expect_value parts == 4
+expect_value visible_parts == 1
+shot cancel-undone
+key ctrl+shift+z
+expect_value parts == 3
+expect_value visible_parts == 3

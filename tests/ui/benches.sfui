@@ -1,0 +1,80 @@
+# Benches (src/app/Benches.h, PanelBenches.cpp; guide: interface.md#benches): the tab strip under the menu bar, one
+# click (or Ctrl+number) per Bench, each Bench its own trays, shelves and Tool sections; nothing else changes.
+run bench tabs=true beginner=true
+run new_head
+expect "Sculpt##bench.sculpt"
+expect "Paint##bench.paint"
+expect "Render##bench.render"
+expect "New Bench##bench.new"
+expect "Parts/Append"                     # Sculpt (a new install): Parts in the Tool palette ...
+expect_not "Tube##tool.tube"              # ... and not every section: the Mesh menu and F3 have the rest
+shot sculpt
+
+# Switching keeps the work: a stroke, then every Bench, then Undo still takes the stroke back.
+click "Clay##brush.clay"
+stroke 0.35 0.45 0.6 0.5
+expect_value can_undo == 1
+click "Paint##bench.paint"
+expect_value paint_mode == 1
+expect "Paint Layers##tool.paint_layers"
+shot paint
+key ctrl+3
+expect "Reshape##tool.deformation"
+shot pose
+key ctrl+4
+expect "Remesh##tool.remesh"
+shot topology
+key ctrl+5
+expect_not "Clay##brush.clay"             # Render has no brush shelf
+shot render
+key ctrl+1
+expect_value paint_mode == 0
+expect "Clay##brush.clay"
+expect_value can_undo == 1
+
+# Edits stay with their Bench: close the right tray on Sculpt, Paint still has it, Sculpt still has it closed.
+action ui.tray.right
+expect_value right_tray == -1
+click "Paint##bench.paint"
+expect_value right_tray == 2                # Color and Tool
+click "Sculpt##bench.sculpt"
+expect_value right_tray == -1
+
+# A Bench of your own: a copy of the active one, renamed; reset; delete.
+run bench new=true rename="Hard surface"
+expect "Hard surface##bench.my.1"
+run bench reset=true
+run bench delete=true
+expect_not "Hard surface##bench.my.1"
+
+# Hidden tabs: the canvas takes the room back; Ctrl+number still switches.
+run bench tabs=false
+expect_not "Sculpt##bench.sculpt"
+key ctrl+2
+expect_value paint_mode == 1
+
+# A shortened Tool palette says so: "N more sections" shows every section on this Bench.
+run bench tabs=true name=sculpt
+action ui.tray.right                      # (closed above)
+expect_value right_tray == 1
+expect_not "Tube##tool.tube"
+click "More sections##bench.more"
+expect "Tube##tool.tube"
+
+# A section's own menu in a tray: right-click its header to leave it out of this Bench; Show all sections brings it back.
+right_click "Geometry##tool.geometry"
+click "Hide on this Bench"
+expect_not "Geometry##tool.geometry"
+expect "Tube##tool.tube"                  # (only that one)
+expect "More sections##bench.more"
+right_click "Tube##tool.tube"
+click "Show all sections"
+expect "Geometry##tool.geometry"
+
+# New Bench with every tool: a copy of the active Bench whose trays show every Tool section.
+run bench reset=true
+expect_not "Tube##tool.tube"
+run bench new=true every_tool=true
+expect "Tube##tool.tube"
+expect_not "More sections##bench.more"
+run bench delete=true

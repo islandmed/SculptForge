@@ -7,8 +7,11 @@
 // sessions; --render, --record and demos run straight through.
 #include "ai/SpaceHealth.h"
 #include "app/App.h"
+#include "app/Demo.h"
 #include "app/NativeDialog.h"
 #include "app/Support.h"
+#include "app/BackgroundRestore.h"
+#include "app/RecoveryFiles.h"
 #include "app/BigMeshTip.h"
 #include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
@@ -24,6 +27,8 @@
 
 #include "core/LitSphere.h"
 #include "core/Project.h"
+#include "core/SingleInstance.h"
+#include "render/CameraViews.h"
 
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
@@ -47,7 +52,6 @@ namespace {
 
 const SDL_DialogFileFilter kProjectFilters[] = {{"SculptForge project", "sfproj"}, {"All files", "*"}};
 constexpr const char* kUnsavedPopup = "Unsaved Changes";
-constexpr const char* kRestorePopup = "Restore Autosave?";
 
 std::filesystem::path fsPath(const std::string& p) { return std::filesystem::path(std::u8string(p.begin(), p.end())); }
 std::string utf8(const std::filesystem::path& p) {
@@ -88,9 +92,26 @@ void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
     req->app->queueFile(req->action, files && files[0] ? std::string(files[0]) : std::string());
 }
 
+// What was typed as a file name: no folders or characters a file system refuses, no spaces at either end, the format's extension.
+std::string saveNameFile(const char* typed, const std::string& extension) {
+    std::string name;
+    for (const char* c = typed; *c; ++c)
+        if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    const std::string dotted = "." + extension;
+    if (name.empty() || name == dotted || name.front() == '.') return {}; // (no name, or a hidden file: ".sfproj" alone)
+    if (!extension.empty() &&
+        (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        })))
+        name += dotted;
+    return name;
+}
+
 } // namespace
 
-bool App::interactive() const { return options_.renderPath.empty() && options_.recordPath.empty() && !demo_; }
+bool App::interactive() const { return projectTest_ || (options_.renderPath.empty() && options_.recordPath.empty() && !demo_); }
 
 // The Windows installer's "Check for updates once a day" box (bin/installer.json next to the program, written by the
 // installer): applied once per installer run, so a reinstall sets it again and Preferences > Updates stays free in between.
@@ -156,10 +177,29 @@ void App::initProject() {
         // 0.11.1 are honoured as they were: a member said so.)
         supportCardPrefs_.supporter = prefs["supporter"].asBool(false) || !prefs["support_card"].asBool(true);
         bigMeshTipDone_ = prefs["big_mesh_tip_done"].asBool(false);
+        firstCardOwed_ = prefs["first_card_owed"].asBool(false);
         supportCardPrefs_.shownAt = int64_t(prefs["support_card_shown_at"].asNumber(0));
         supportCardPrefs_.updateOwed = prefs["update_card_owed"].asBool(false);
         if (prefs["appeal_version"].isString()) supportCardPrefs_.appealVersion = prefs["appeal_version"].asString().substr(0, 40);
         supportCardPrefs_.hiddenUntil = int64_t(prefs["member_card_hidden_until"].asNumber(0));
+        supportCardPrefs_.appealHiddenUntil = int64_t(prefs["appeal_hidden_until"].asNumber(0));
+        supportCardPrefs_.appealHero = int(prefs["appeal_hero"].asNumber(-1));
+        // A store build's remembered membership (core/StoreMembership.h; the store's own answer replaces it at each start).
+        storeCache_.confirmedAt = int64_t(prefs["store_member_confirmed_at"].asNumber(0));
+        storeCache_.highestSeen = int64_t(prefs["store_clock_seen"].asNumber(0));
+        if (prefs["store_member_product"].isString() && store::isMemberProduct(prefs["store_member_product"].asString()))
+            storeCache_.product = prefs["store_member_product"].asString();
+        storeCache_.ended = prefs["store_member_ended"].asBool(false);
+        // Member sign-in's token (core/MemberToken.h): counts only once it verifies for this install (tickMemberSignin).
+        if (prefs["signin_token"].isString() && prefs["signin_token"].asString().size() <= membertoken::kAnswerMax)
+            signinToken_.token = prefs["signin_token"].asString();
+        signinToken_.iat = int64_t(prefs["signin_iat"].asNumber(0));
+        signinToken_.highestSeen = int64_t(prefs["signin_clock_seen"].asNumber(0));
+        signinToken_.revoked = prefs["signin_revoked"].asBool(false);
+        signinToken_.ended = prefs["signin_ended"].asBool(false);
+        // A pasted member key, verified again now (Support.h restoreMemberKey): an edited one counts as none.
+        restoreMemberKey(supportCardPrefs_, prefs["member_key"].isString() ? prefs["member_key"].asString() : std::string(),
+                         memberkey::dayFromUnix(memberClock()));
         if (prefs["member_card_challenge"].isString())
             supportCardPrefs_.challengeSeen = prefs["member_card_challenge"].asString().substr(0, 32);
         { // the backoff and the milestones' counts (this computer only: never sent)
@@ -213,13 +253,18 @@ void App::initProject() {
         const bool onNewLook = uiPrefs_.look.look == int(looks::LookId::ForgeTerminal) && uiPrefs_.shellLayout == 1;
         newLookCard_ = !newLookCardDone_ && !onNewLook && !uiConfigDeterministic_;
     } else {
-        showWelcome_ = options_.uiTest.empty() && options_.demo.empty() && !options_.benchmark; // the first start: no prefs yet
+        // The first start (no prefs yet) opens straight on the scene: no welcome in front of it (Help > Getting started brings it up).
+        const bool realStart = options_.uiTest.empty() && options_.demo.empty() && !options_.benchmark;
+        calmFirstStart_ = calmStartAllowed();
+#if SF_UPDATE_CHECK && defined(__ANDROID__)
+        showWelcome_ = realStart; // (the Android app's one network request is said in the welcome's first start: it stays there until it moves to a note of its own)
+#endif
         startInputStyle_ = uiPrefs_.inputStyle; // a new install: SculptForge's keys until the welcome's choice
         // The OS language, if SculptForge has it (PanelSupport.cpp). Never for a headless display, a test, a demo, a
         // studio build (its profile sets the language) or a ui.json someone already made.
         const char* driver = SDL_GetCurrentVideoDriver();
         const bool noScreen = driver && (std::strcmp(driver, "offscreen") == 0 || std::strcmp(driver, "dummy") == 0);
-        if (showWelcome_ && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
+        if (realStart && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
             offerFirstRunLanguage(osLanguageTag());
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }
@@ -235,7 +280,7 @@ void App::initProject() {
     // The full membership card on the first start (Support.h); after an update, the small card's moment; then a
     // milestone due (the starts are counted above).
     startupUpdateMoment();
-    launchSupportCard(!hadPrefs,
+    launchSupportCard(!hadPrefs || firstCardOwed_,
                       std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
                       supportCardTestMode());
     memberMilestoneCheck();
@@ -243,34 +288,84 @@ void App::initProject() {
 #if SF_UPDATE_CHECK
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     applyUpdatePolicy();
-    if (checkUpdates_ && options_.uiTest.empty() && options_.benchmarkScript.empty() && // (a take: local only)
-        !std::getenv("SF_NO_UPDATE_CHECK") && updateCheckDue(updateCheckedAt_, now))
+    std::string mirror;
+    const bool localOnly = updateCheckLocalOnly(!options_.uiTest.empty() || !options_.benchmarkScript.empty(),
+                                                options_.throwawayProfile,
+                                                updateFeedSource(studioMode(), std::getenv("SF_UPDATE_FEED"), mirror));
+    if (updateCheckWanted(checkUpdates_, std::getenv("SF_NO_UPDATE_CHECK") != nullptr, localOnly,
+                          updateCheckedAt_, now))
         startUpdateCheck(false);
 #endif
+    { // The launch appeal waits half an hour after a crash (recovery first): the crash log's marker (CrashLog.h
+      // previousCrashed) and the time of its last line (the previous log's last write).
+        const int64_t nowSec =
+            std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        int64_t crashedAt = 0;
+        std::error_code ec;
+        if (crashlog::previousCrashed() && !crashlog::previousPath().empty()) {
+            const auto written = std::filesystem::last_write_time(fsPath(crashlog::previousPath()), ec);
+            if (!ec)
+                crashedAt = nowSec - int64_t(std::chrono::duration_cast<std::chrono::seconds>(
+                                                 std::filesystem::file_time_type::clock::now() - written).count());
+        }
+        launchAppealCrashRecent_ = crashRestartRecent(crashlog::previousCrashed(), crashedAt, nowSec);
+    }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
-    // An autosave newer than the last clean exit means the previous session ended unexpectedly.
-    std::error_code ec;
-    auto autosave = fsPath(autosavePath(prefDir_));
-    const auto marker = fsPath(prefDir_ + "clean_exit");
-    if (!std::filesystem::is_regular_file(autosave, ec)) autosave = fsPath(autosavePrevPath(prefDir_)); // (the one before a skipped prompt)
-    if (std::filesystem::is_regular_file(autosave, ec)) {
-        const auto saved = std::filesystem::last_write_time(autosave, ec);
-        std::error_code ec2;
-        const auto exited = std::filesystem::last_write_time(marker, ec2);
-        offerRestore_ = !ec && (ec2 || saved > exited);
+    findRecovery();
+}
+
+// An autosave newer than the last clean exit means the previous session ended unexpectedly (app/RecoveryFiles.h).
+void App::findRecovery() {
+    recoveryFile_ = recovery::offered(prefDir_);
+    offerRestore_ = recoveryUnanswered_ = !recoveryFile_.empty();
+#ifdef SF_IOS
+    // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+    std::error_code ec, ec3;
+    const auto saved = std::filesystem::last_write_time(fsPath(recoveryFile_), ec);
+    const auto bgSaved = std::filesystem::last_write_time(fsPath(prefDir_ + "background_saved"), ec3);
+    if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
+#endif
+    recoveryHeld_ = offerRestore_ || restoreQuietly_;
+}
+
+// The offered autosave; with none offered, the current one, else the one before a skipped prompt.
+std::string App::recoveryPath() const {
+    if (!recoveryFile_.empty()) return recoveryFile_;
+    return fileExists(autosavePath(prefDir_)) ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
+}
+
+// The offered autosave opened as unsaved work.
+void App::restoreAutosave() {
+    std::string autosave = recoveryPath();
+    recovery::takeBack(prefDir_, autosave);
+    recoveryFile_ = autosave;
+    lastCommandOk_ = false;
+    runCommand("open_project", {{"path", autosave}});
+    if (lastCommandOk_) {
+        doc_.path.clear();     // Save asks where to put it
+        doc_.modified = true;  // still unsaved work
+        autosaveWritten_ = true;
+        recoveryUnanswered_ = false;
     }
+}
+
+void App::markBackgroundSaved() {
+    if (prefDir_.empty() || instanceLockWaiting_ || autosaveHeld() || recoveryUnanswered_) return; // (unanswered: ask again, never restore quietly)
+    std::ofstream(fsPath(prefDir_ + "background_saved"), std::ios::binary | std::ios::trunc) << "saved on the way to the background\n";
 }
 
 void App::finishProject() {
     if (!interactive() || prefDir_.empty()) return;
     finishSelfUpdate(); // an update left for Later installs now
     saveProjectPrefs();
-    std::ofstream(fsPath(prefDir_ + "clean_exit"), std::ios::binary | std::ios::trunc) << "SculptForge exited normally\n";
+    dropKeptAutosave();
+    // (no clean_exit while the Welcome back card is unanswered, or a closed store gate holds the autosave: offered again)
+    if (!recoveryUnanswered_ && !autosaveHeld()) recovery::markCleanExit(prefDir_);
 }
 
 void App::saveProjectPrefs() {
-    if (prefDir_.empty()) return;
+    if (prefDir_.empty() || instanceLockWaiting_) return; // (a copy without the one-copy lock never writes what the other one owns)
     Json prefs = Json::object(), recent = Json::array();
     for (const auto& p : recentFiles_) recent.push(p);
     prefs.set("recent_files", std::move(recent));
@@ -291,11 +386,24 @@ void App::saveProjectPrefs() {
     prefs.set("member_builds", memberBuilds_ && !memberSessionOnly_);
     if (memberBuilds_ && !memberSessionOnly_ && !memberLogin_.empty()) prefs.set("member_login", memberLogin_);
     prefs.set("supporter", supportCardPrefs_.supporter); // the membership cards (Support.h)
+    if (firstCardOwed_) prefs.set("first_card_owed", true);
     prefs.set("big_mesh_tip_done", bigMeshTipDone_); // the one big-mesh tip (BigMeshTip.h)
     prefs.set("support_card_shown_at", double(supportCardPrefs_.shownAt));
     if (!supportCardPrefs_.appealVersion.empty()) prefs.set("appeal_version", supportCardPrefs_.appealVersion);
     if (supportCardPrefs_.updateOwed) prefs.set("update_card_owed", true);
     prefs.set("member_card_hidden_until", double(supportCardPrefs_.hiddenUntil));
+    if (supportCardPrefs_.appealHiddenUntil > 0) prefs.set("appeal_hidden_until", double(supportCardPrefs_.appealHiddenUntil));
+    if (supportCardPrefs_.appealHero >= 0) prefs.set("appeal_hero", supportCardPrefs_.appealHero);
+    if (storeCache_.confirmedAt > 0) prefs.set("store_member_confirmed_at", double(storeCache_.confirmedAt));
+    if (storeCache_.highestSeen > 0) prefs.set("store_clock_seen", double(storeCache_.highestSeen));
+    if (!storeCache_.product.empty()) prefs.set("store_member_product", storeCache_.product);
+    if (storeCache_.ended) prefs.set("store_member_ended", true);
+    if (!signinToken_.token.empty()) prefs.set("signin_token", signinToken_.token); // (signed, bound to this install: not secret)
+    if (signinToken_.iat > 0) prefs.set("signin_iat", double(signinToken_.iat));
+    if (signinToken_.highestSeen > 0) prefs.set("signin_clock_seen", double(signinToken_.highestSeen));
+    if (signinToken_.revoked) prefs.set("signin_revoked", true);
+    if (signinToken_.ended) prefs.set("signin_ended", true);
+    if (!supportCardPrefs_.memberKey.empty()) prefs.set("member_key", supportCardPrefs_.memberKey);
     if (!supportCardPrefs_.challengeSeen.empty()) prefs.set("member_card_challenge", supportCardPrefs_.challengeSeen);
     {
         const SupportCardPrefs& c = supportCardPrefs_;
@@ -346,13 +454,49 @@ void App::rememberPaintColor(const glm::vec3& linear) {
     saveProjectPrefs();
 }
 
+std::string App::aiReplacedPath(int k) const {
+    return prefDir_.empty() ? std::string() : prefDir_ + (k ? "ai-replaced." + std::to_string(k) + ".sfproj" : "ai-replaced.sfproj");
+}
+
+bool App::aiKeepReplacedScene() {
+    if (prefDir_.empty()) return false;
+    std::error_code ec;
+    for (int k = 2; k >= 1; --k) // ai-replaced.sfproj -> .1 -> .2 (the oldest of 3 goes)
+        if (std::filesystem::is_regular_file(fsPath(aiReplacedPath(k - 1)), ec))
+            std::filesystem::rename(fsPath(aiReplacedPath(k - 1)), fsPath(aiReplacedPath(k)), ec);
+    storeProjectSettings();
+    std::string err;
+    if (!saveProject(aiReplacedPath(), doc_, err, /*autosave*/ true)) {
+        SDL_Log("AI-replaced scene not kept: %s", err.c_str());
+        return false;
+    }
+    return true;
+}
+
+void App::recoverAiReplaced() {
+    const std::string path = aiReplacedPath();
+    std::error_code ec;
+    if (path.empty() || !std::filesystem::is_regular_file(fsPath(path), ec)) {
+        status_ = tr("No AI-replaced scene to recover");
+        return;
+    }
+    confirmDiscard([this, path] {
+        lastCommandOk_ = false;
+        runCommand("open_project", {{"path", path}});
+        if (lastCommandOk_) { // as Restore does with an autosave
+            doc_.path.clear();    // Save asks where to put it
+            doc_.modified = true; // still unsaved work
+            status_ = tr("AI-replaced scene recovered: save it to keep it");
+        }
+    });
+}
+
 void App::rememberRecent(const std::string& path) {
     if (path.empty() || prefDir_.empty()) return;
     std::error_code ec;
     std::string full = utf8(std::filesystem::absolute(fsPath(path), ec).lexically_normal());
     if (ec) full = path;
-    if (full == utf8(fsPath(autosavePath(prefDir_)).lexically_normal())) return;
-    if (full == utf8(fsPath(autosavePrevPath(prefDir_)).lexically_normal())) return;
+    if (isRecoveryCopy(full)) return; // (the app's own autosaves and AI-replaced copies)
     recentFiles_ = addRecentFile(std::move(recentFiles_), full);
     saveProjectPrefs();
 }
@@ -376,14 +520,55 @@ void App::tickBigMeshTip() {
     }
 }
 
+// A second launch left a request (core/SingleInstance.h): come to the front and open its file, as if it had been dropped
+// on the window (it asks about unsaved work first). Asleep or awake, a few times a second.
+void App::pollInstanceRequest(float dt) {
+    instancePollTimer_ += dt;
+    if (instancePollTimer_ < 0.2f) return;
+    instancePollTimer_ = 0.0f;
+    if (selfUpdateStage_ == SelfUpdateStage::Restarting) return; // (the new version is starting: a request left now is its to take)
+    if (instanceLockWaiting_) { // an update's restart: the old version closes, then this copy is the one (never blocks, a few checks a second)
+        bool raise = false;
+        const bool got = single_instance::pollWithoutLock(prefDir_, instanceQueuedOpen_, raise); // (a file opened meanwhile is kept for the lock)
+        if (raise && window_) SDL_RaiseWindow(window_);
+        if (got) {
+            instanceLockWaiting_ = false;
+            SDL_Log("single instance: the previous version has closed; this copy holds the lock now");
+            if (!instanceQueuedOpen_.empty()) { // once, as the dropped file it is
+                const std::string path = std::move(instanceQueuedOpen_);
+                instanceQueuedOpen_.clear();
+                std::error_code ec;
+                if (std::filesystem::is_regular_file(fsPath(path), ec) && !capture::isVideoFile(path)) openPathConfirmed(path);
+            }
+        } else if (double(SDL_GetTicksNS()) * 1e-9 - instanceLockSince_ > 30.0 && instanceLockSince_ > 0.0) {
+            SDL_Log("single instance: the previous version still holds the lock after 30 s; waiting (prefs and autosave are not written meanwhile)");
+            instanceLockSince_ = -1.0; // (said once)
+        }
+        return;
+    }
+    if (!single_instance::requestPending(prefDir_)) return;
+    std::string path;
+    if (!single_instance::takeRequest(prefDir_, path)) return;
+    if (window_) {
+        SDL_ShowWindow(window_);
+        SDL_RestoreWindow(window_);
+        SDL_RaiseWindow(window_);
+    }
+    activeUntil_ = std::max(activeUntil_, double(SDL_GetTicksNS()) * 1e-9 + 1.0);
+    std::error_code ec;
+    if (!path.empty() && std::filesystem::is_regular_file(fsPath(path), ec) && !capture::isVideoFile(path)) openPathConfirmed(path);
+}
+
 void App::tickProject(float dt) {
     updateTitle();
     if (!interactive() || prefDir_.empty()) return;
+    pollInstanceRequest(dt);
     if (!doc_.dirty()) {
         autosaveTimer_ = 0.0f;
-        if (autosaveWritten_) { // nothing left to recover
+        if (autosaveWritten_ && !autosaveHeld()) { // nothing left to recover
             std::error_code ec;
             std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
+            std::filesystem::remove(fsPath(recovery::infoPath(autosavePath(prefDir_))), ec);
             autosaveWritten_ = false;
             autosaveRevision_ = ~uint64_t(0);
         }
@@ -395,6 +580,7 @@ void App::tickProject(float dt) {
     // while it is set autosave every interval rather than trusting an unchanged revision.
     if (autosaveMinutes_ <= 0 || autosaveTimer_ < float(autosaveMinutes_) * 60.0f || doc_.sculptor.strokeActive() ||
         drag_ == Drag::Tube || // (a tube point drag shows a coarse preview, not the Part)
+        panel_.hiding() ||     // (Make panel's preview holds the Part's faces hidden while a slider is held)
         (revision == autosaveRevision_ && !doc_.modified))
         return;
     autosaveTimer_ = 0.0f;
@@ -406,11 +592,17 @@ void App::tickProject(float dt) {
 bool App::autosaveNow() {
     // (UI tests run as a demo script, so interactive() is false there; they set prefDir_ before it and write the file too.)
     const bool recording = !options_.renderPath.empty() || !options_.recordPath.empty() || (demo_ && options_.uiTest.empty());
-    if (recording || prefDir_.empty() || !doc_.dirty()) return false;
+    if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_ || autosaveHeld()) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
-    if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec))
+    if (recoveryUnanswered_ && !recovery::setAside(prefDir_, recoveryFile_)) { // (never written over)
+        status_ = "Autosave failed: the autosave waiting to be restored couldn't be set aside";
+        return false;
+    }
+    if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec)) {
         std::filesystem::rename(fsPath(autosavePath(prefDir_)), fsPath(autosavePrevPath(prefDir_)), ec);
+        std::filesystem::rename(fsPath(recovery::infoPath(autosavePath(prefDir_))), fsPath(recovery::infoPath(autosavePrevPath(prefDir_))), ec);
+    }
     autosaveTimer_ = 0.0f;
     storeProjectSettings();
     std::string err;
@@ -420,8 +612,34 @@ bool App::autosaveNow() {
     }
     autosaveRevision_ = revision;
     autosaveWritten_ = true;
+    // The project's name rides beside it, so the Welcome back card can say what is saved.
+    std::ofstream(fsPath(recovery::infoPath(autosavePath(prefDir_))), std::ios::binary | std::ios::trunc) << recovery::infoText(autosaveProjectName());
     SDL_Log("Autosaved to %s", autosavePath(prefDir_).c_str());
     return true;
+}
+
+// The name the Welcome back card shows for the autosave: the project's file name, else its Part's (never the default "Sculpt").
+std::string App::autosaveProjectName() const {
+    if (!doc_.path.empty()) return utf8(fsPath(doc_.path).stem());
+    if (!recoveryName_.empty()) return recoveryName_;
+    const std::string& part = doc_.activePartInfo().name;
+    return part == "Sculpt" ? std::string() : part;
+}
+
+// "Start fresh" kept the old autosave; the next save or a normal quit lets it go (the session's own autosave is the tick's to remove).
+void App::dropKeptAutosave() {
+    if (!recoveryKept_ || prefDir_.empty() || autosaveHeld()) return;
+    recoveryKept_ = false;
+    if (recoveryFile_ == recovery::heldFile(prefDir_)) { // the one declined; a later crash's autosave stays
+        recovery::removeAutosave(recoveryFile_);
+        return;
+    }
+    std::error_code ec;
+    for (const std::string& f : {autosavePrevPath(prefDir_), autosaveWritten_ ? std::string() : autosavePath(prefDir_)}) {
+        if (f.empty()) continue;
+        std::filesystem::remove(fsPath(f), ec);
+        std::filesystem::remove(fsPath(recovery::infoPath(f)), ec);
+    }
 }
 
 void App::saveProjectAs(bool forceDialog) {
@@ -431,6 +649,13 @@ void App::saveProjectAs(bool forceDialog) {
     }
     std::string suggestion;
     if (!doc_.path.empty()) suggestion = utf8(fsPath(doc_.path).replace_extension(kProjectExtension));
+    else if (const std::string name = saveNameFile(recoveryName_.c_str(), "sfproj"); !name.empty()) { // a recovery copy's name
+        const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+        const std::filesystem::path folder = !recentFiles_.empty() ? fsPath(recentFiles_.front()).parent_path()
+                                             : docs                ? fsPath(docs)
+                                                                   : std::filesystem::path();
+        suggestion = utf8(folder / fsPath(name));
+    }
     sf::dialogs::saveFile(onProjectChosen, &dialogRequests_[int(FileAction::SaveProject)], window_, kProjectFilters, 2,
                            suggestion.empty() ? nullptr : suggestion.c_str());
 }
@@ -449,7 +674,14 @@ void App::saveProjectTo(const std::string& path) {
         return;
     }
     runCommand("save_project", {{"path", path}});
-    if (lastCommandOk_) countMemberSave(); // (the 100th save milestone: counted on this computer only)
+    if (!lastCommandOk_ && isRecoveryCopy(path)) { // one of the recovery copies was picked: ask for another name
+        saveProjectAs(true);
+        return;
+    }
+    if (lastCommandOk_) {
+        countMemberSave(); // (the 100th save milestone: counted on this computer only)
+        dropKeptAutosave();
+    }
     if (continueAfterSave_) {
         continueAfterSave_ = false;
         auto action = std::move(discardAction_);
@@ -471,25 +703,14 @@ void App::storeProjectSettings() {
     cam.set("shift_x", double(camera_.shift.x));
     cam.set("shift_y", double(camera_.shift.y));
     s.set("camera", std::move(cam));
-    Json views = Json::array();
-    for (const SavedView& v : savedViews_) {
-        Json o = Json::object();
-        o.set("name", v.name);
-        o.set("target", vec3Json(v.camera.target));
-        o.set("distance", double(v.camera.distance));
-        o.set("yaw", double(v.camera.yaw));
-        o.set("pitch", double(v.camera.pitch));
-        o.set("roll", double(v.camera.roll));
-        o.set("fov_y", double(v.camera.fovY));
-        o.set("ortho", v.camera.ortho);
-        o.set("shift_x", double(v.camera.shift.x));
-        o.set("shift_y", double(v.camera.shift.y));
-        views.push(std::move(o));
-    }
-    s.set("views", std::move(views));
+    std::vector<NamedCamera> views;
+    for (const SavedView& v : savedViews_) views.push_back({v.name, v.camera});
+    s.set("views", savedViewsToJson(views));
 
     Json render = Json::object();
     render.set("wireframe", renderSettings_.wireframe);
+    render.set("xray", renderSettings_.xray); // (display only: see-through, with its strength)
+    render.set("xray_opacity", double(renderSettings_.xrayOpacity));
     render.set("base_color", vec3Json(renderSettings_.baseColor));
     render.set("show_vertexpaint", renderSettings_.showVertexPaint);
     render.set("color_tints_material", renderSettings_.colorTintsMaterial);
@@ -533,6 +754,7 @@ void App::storeProjectSettings() {
         pbr.set("shading", std::string(v.pbr() ? "pbr" : "lit_sphere"));
         pbr.set("environment", environments()[size_t(std::clamp(v.environment, 0, environmentCount() - 1))].id);
         pbr.set("rotation", double(v.environmentRotation));
+        pbr.set("environment_fixed", std::string(v.environmentFixedToView ? "view" : "world"));
         pbr.set("exposure", double(v.exposure));
         pbr.set("tone_map", std::string(toneMapId(v.toneMap)));
         pbr.set("background", v.environmentBackground);
@@ -541,6 +763,9 @@ void App::storeProjectSettings() {
         pbr.set("metallic", double(v.pbrMetallic));
         pbr.set("cavity", double(v.pbrCavity));
         render.set("viewport", std::move(pbr));
+        // The whole lit look as one object (core/LightingPreset.h): what the Eevee render options' "Use viewport lighting" and
+        // other tools read. Opening a project takes the values above; the shadows and AO stay the member's preferences.
+        render.set("lighting", lightingPresetToJson(currentLighting()));
     }
     // A custom Lit Sphere travels inside the project (a PNG attachment), so the project opens with it on any machine.
     for (auto it = doc_.projectFiles.begin(); it != doc_.projectFiles.end();)
@@ -559,13 +784,17 @@ void App::storeProjectSettings() {
     brush.set("smooth_strength", double(smoothStrength_));
     brush.set("smooth_keep_volume", smoothKeepVolume_);
     brush.set("smooth_group_borders", smoothGroupBorders_);
+    if (!accumulate_) brush.set("accumulate", false); // (on is the default: projects stay as they were)
     brush.set("rgb_intensity", double(rgbIntensity_));
+    if (paintBlend_ != 0) brush.set("paint_blend", brushBlendId(paintBlend_));
     brush.set("focal_shift", double(focalShift_));
     brush.set("invert", invertToggle_);
     brush.set("front_faces_only", frontFacesOnly_);
     brush.set("connected_only", uiPrefs_.connectedOnly);
     brush.set("view_falloff", uiPrefs_.viewFalloff);
+    brush.set("surface_distance", uiPrefs_.surfaceDistance);
     brush.set("contact_facing", uiPrefs_.contactFacing);
+    brush.set("visible_surface_only", uiPrefs_.visibleOnly);
     brush.set("facing_angle", double(uiPrefs_.facingAngle));
     brush.set("pressure_strength", pressureStrength_);
     brush.set("pressure_size", pressureSize_);
@@ -590,6 +819,7 @@ void App::storeProjectSettings() {
     gizmo.set("pivot", vec3Json(gizmo_.pivot));
     gizmo.set("pivot_placed", gizmo_.pivotPlaced);
     gizmo.set("orient_surface", gizmo_.orientSurface);
+    gizmo.set("poly_local", gizmo_.polyLocal);
     gizmo.set("axis_x", vec3Json(gizmo_.frame[0]));
     gizmo.set("axis_y", vec3Json(gizmo_.frame[1]));
     gizmo.set("use_mask", gizmo_.useMask);
@@ -623,29 +853,13 @@ void App::applyProjectSettings() {
         camera_.fovY = std::clamp(camera_.fovY, 0.05f, 3.0f);
     }
     savedViews_.clear();
-    lastSavedView_ = -1;
-    if (const Json& views = s["views"]; views.isArray())
-        for (size_t i = 0; i < views.size(); ++i) {
-            const Json& o = views[i];
-            if (!o.isObject() || !o["name"].isString()) continue;
-            SavedView v{o["name"].asString(), camera_};
-            readVec3(o["target"], v.camera.target);
-            readFloat(o, "distance", v.camera.distance);
-            readFloat(o, "yaw", v.camera.yaw);
-            readFloat(o, "pitch", v.camera.pitch);
-            readFloat(o, "roll", v.camera.roll);
-            readFloat(o, "fov_y", v.camera.fovY);
-            readBool(o, "ortho", v.camera.ortho);
-            v.camera.shift = glm::vec2(0.0f);
-            readFloat(o, "shift_x", v.camera.shift.x);
-            readFloat(o, "shift_y", v.camera.shift.y);
-            v.camera.shift = glm::clamp(v.camera.shift, glm::vec2(-1.0f), glm::vec2(1.0f));
-            v.camera.distance = std::max(v.camera.distance, 1e-4f);
-            v.camera.fovY = std::clamp(v.camera.fovY, 0.05f, 3.0f);
-            savedViews_.push_back(std::move(v));
-        }
+    lastSavedView_ = silhouetteSource_ = -1;
+    for (NamedCamera& v : savedViewsFromJson(s["views"], camera_)) savedViews_.push_back({std::move(v.name), v.camera});
     if (const Json& r = s["render"]; r.isObject()) {
         readBool(r, "wireframe", renderSettings_.wireframe);
+        renderSettings_.xray = r["xray"].asBool(false); // (per scene: projects from before it open solid, at the default strength)
+        renderSettings_.xrayOpacity = float(r["xray_opacity"].asNumber(RenderSettings().xrayOpacity));
+        renderSettings_.xrayOpacity = std::clamp(renderSettings_.xrayOpacity, kXrayMinOpacity, 1.0f);
         readVec3(r["base_color"], renderSettings_.baseColor);
         readBool(r, "show_vertexpaint", renderSettings_.showVertexPaint);
         readBool(r, "color_tints_material", renderSettings_.colorTintsMaterial);
@@ -672,6 +886,9 @@ void App::applyProjectSettings() {
             const int env = pbr.isObject() && pbr["environment"].isString() ? findEnvironment(pbr["environment"].asString()) : -1;
             v.environment = env >= 0 ? env : 0;
             v.environmentRotation = num("rotation", defaults.environmentRotation, -360.0f, 360.0f);
+            v.environmentFixedToView = pbr.isObject() && pbr["environment_fixed"].isString()
+                                           ? pbr["environment_fixed"].asString() == "view"
+                                           : defaults.environmentFixedToView;
             v.exposure = num("exposure", defaults.exposure, -10.0f, 10.0f);
             v.toneMap = defaults.toneMap;
             if (pbr.isObject() && pbr["tone_map"].isString()) parseToneMap(pbr["tone_map"].asString(), v.toneMap);
@@ -750,6 +967,7 @@ void App::applyProjectSettings() {
         readFloat(b, "strength", strength_);
         readFloat(b, "smooth_strength", smoothStrength_);
         readFloat(b, "rgb_intensity", rgbIntensity_);
+        if (!parseBrushBlend(b["paint_blend"].asString(), paintBlend_)) paintBlend_ = 0;
         readFloat(b, "focal_shift", focalShift_);
         radiusPx_ = clampDrawSize(radiusPx_);
         strength_ = std::clamp(strength_, 0.0f, 1.0f);
@@ -759,10 +977,14 @@ void App::applyProjectSettings() {
         readBool(b, "invert", invertToggle_);
         readBool(b, "smooth_keep_volume", smoothKeepVolume_);
         readBool(b, "smooth_group_borders", smoothGroupBorders_);
+        accumulate_ = true;
+        readBool(b, "accumulate", accumulate_);
         readBool(b, "front_faces_only", frontFacesOnly_);
         readBool(b, "connected_only", uiPrefs_.connectedOnly);
         readBool(b, "view_falloff", uiPrefs_.viewFalloff);
+        readBool(b, "surface_distance", uiPrefs_.surfaceDistance);
         readBool(b, "contact_facing", uiPrefs_.contactFacing);
+        readBool(b, "visible_surface_only", uiPrefs_.visibleOnly);
         readFloat(b, "facing_angle", uiPrefs_.facingAngle);
         uiPrefs_.facingAngle = std::clamp(uiPrefs_.facingAngle, 30.0f, 180.0f);
         readBool(b, "pressure_strength", pressureStrength_);
@@ -799,6 +1021,7 @@ void App::applyProjectSettings() {
         readVec3(g["pivot"], gizmo_.pivot);
         readBool(g, "pivot_placed", gizmo_.pivotPlaced);
         readBool(g, "orient_surface", gizmo_.orientSurface);
+        readBool(g, "poly_local", gizmo_.polyLocal);
         readVec3(g["axis_x"], x);
         readVec3(g["axis_y"], y);
         if (glm::length(glm::cross(x, y)) > 1e-3f) { // orthonormal again, whatever the file holds
@@ -824,10 +1047,23 @@ void App::applyProjectSettings() {
 void App::afterCommand(const std::string& name, const Args& args, const CommandResult& r) {
     if (!r.ok) return;
     if (name == "undo" || name == "redo") gizmoAfterUndo(name == "redo");
+    if ((name == "insert_primitive" || name == "insert_mesh") && r.placedCentre && argBool(args, "place_pivot", false)) {
+        const glm::vec3 before = gizmo_.pivot;
+        const glm::mat3 frameBefore = gizmo_.frame;
+        const bool surfaceBefore = gizmo_.orientSurface, placedBefore = gizmo_.pivotPlaced;
+        placeGizmoPivot(doc_.parts[size_t(doc_.activePart)].transform * glm::vec4(*r.placedCentre, 1.0f));
+        rememberGizmoStep(before, frameBefore, surfaceBefore, placedBefore);
+    }
     if (name == "uv_pack" || name == "uv_unwrap") uvPackGridUsed(args);
     const std::string path = argString(args, "path", doc_.path);
     const bool project = name == "open_project" || (name == "open" && isProjectPath(path));
+    if (name == "save_project") recoveryName_.clear(); // (saved: it has a file name of its own now)
     if (project) {
+        recoveryName_.clear(); // a recovery copy opens untitled: Save suggests the name it was autosaved with
+        if (isRecoveryCopy(path)) {
+            std::ifstream in(fsPath(recovery::infoPath(path)), std::ios::binary);
+            recoveryName_ = recovery::infoName(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+        }
         if (!doc_.projectSettings["camera"].isObject()) frameView(sceneBounds()); // e.g. saved by the CLI
         applyProjectSettings(); // after runCommand framed the camera, so the saved view wins
     }
@@ -863,6 +1099,7 @@ void App::openPathConfirmed(const std::string& path) {
 }
 
 void App::drawFileMenuProjectItems() {
+    std::optional<ui::TouchRows> rows(std::in_place, ui::kTouchRowPitch * uiScale_); // (fingers: 48 dp rows, up to the slider)
     if (ImGui::BeginMenu(tr("Open Recent"), !recentFiles_.empty())) {
         const size_t before = recentFiles_.size();
         recentFiles_ = pruneRecentFiles(std::move(recentFiles_), fileExists);
@@ -881,11 +1118,14 @@ void App::drawFileMenuProjectItems() {
         ImGui::EndMenu();
         if (!chosen.empty()) openPathConfirmed(chosen);
     }
-    if (ImGui::MenuItem(tr("Save"), "Ctrl+S")) saveProjectAs(false);
-    if (ImGui::MenuItem(tr("Save As..."), "Ctrl+Shift+S")) saveProjectAs(true);
+    const bool keys = !ui::TouchShortcutsHidden(uiScale_);
+    if (ImGui::MenuItem(tr("Save"), keys ? "Ctrl+S" : nullptr)) saveProjectAs(false);
+    if (ImGui::MenuItem(tr("Save As..."), keys ? "Ctrl+Shift+S" : nullptr)) saveProjectAs(true);
     if (ImGui::MenuItem(tr("Save Visible Parts As..."))) saveVisiblePartsAs();
+    rows.reset();
     ImGui::SetNextItemWidth(120.0f * uiScale_);
     ImGui::SliderInt(tr("Autosave (min)"), &autosaveMinutes_, 0, 60, tr(autosaveMinutes_ ? "%d" : "off"));
+    ui::PinControl("Autosave (min)");
     if (ImGui::IsItemDeactivatedAfterEdit()) saveProjectPrefs();
 }
 
@@ -933,8 +1173,14 @@ void App::drawProjectPopups() {
         ImGui::EndPopup();
     }
 
-    if (offerRestore_) {
-        ImGui::OpenPopup(kRestorePopup);
+    if (restoreQuietly_) { // (the iPad: saved on the way to the background, BackgroundRestore.h)
+        restoreQuietly_ = false;
+        restoreAutosave();
+    }
+    if (recoveryLater_ && !storeGateBlocking()) recoveryLater_ = false, offerRestore_ = true; // (the gate opened)
+    // (while the store's first answer is awaited the card waits: its buttons depend on it)
+    if (offerRestore_ && !(storeGateBlocking() && !storeGateLocked_)) { // the "Welcome back" card (PanelRecovery.cpp)
+        openRecoveryCard(recoveryPath());
         offerRestore_ = false;
     }
     if (showWhatsNew_ && !supportCard_ && !showWelcome_) { // after the membership card, if it showed
@@ -942,42 +1188,124 @@ void App::drawProjectPopups() {
         showWhatsNew_ = false;
     }
     drawUpdateBanner();
-    ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    ui::PushRole(theme::Role::Warning);
-    const bool restoreOpen = ImGui::BeginPopupModal(kRestorePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-    ui::PopRole();
-    if (restoreOpen) {
-        ui::RoleStrip(theme::Role::Warning);
-        ImGui::TextUnformatted(tr("SculptForge did not close normally last time."));
-        ImGui::TextUnformatted(tr("Restore the autosaved work?"));
-        if (crashlog::previousCrashed()) {
-            ImGui::Spacing();
-            ImGui::TextDisabled("%s", tr("What happened is in sculptforge-previous.log (Help > Open log folder);"));
-            ImGui::TextDisabled("%s", tr("please attach it if you report the problem."));
-        }
-        ImGui::Spacing();
-        const float w = 110.0f * uiScale_;
-        std::error_code existsEc;
-        const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
-                                         ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
-        if (ImGui::Button(tr("Restore"), ImVec2(w, 0))) {
-            ImGui::CloseCurrentPopup();
-            runCommand("open_project", {{"path", autosave}});
-            if (doc_.path == autosave) {
-                doc_.path.clear();     // Save asks where to put it
-                doc_.modified = true;  // still unsaved work
-                autosaveWritten_ = true;
+    drawRecoveryCard(center);
+    drawSaveNameSheet();
+    // The offer is settled (restored, or Start fresh) and the gate is open: the hold ends. From here the autosave is this
+    // session's own, also if the gate closes later, so a membership that lapses mid-session still saves the newest edits.
+    if (recoveryHeld_ && !storeGateBlocking() && !offerRestore_ && !restoreQuietly_ && !recoveryLater_ && !recoveryCardUp_)
+        recoveryHeld_ = false;
+}
+
+// --- Save name sheet (a phone, an iPad) ---
+
+void App::askSaveName(void* app, const dialogs::SaveNameRequest& request) {
+    App* self = static_cast<App*>(app);
+    // No way past the gate screen: while it is closed, a save asked by anything but its own buttons is cancelled at once.
+    if (self->storeGateBlocking() && !self->gateAsking_) return dialogs::answerSaveName(request, "");
+    if (self->saveName_) self->answerSaveNameSheet(false); // (one at a time: the older one is cancelled)
+    self->saveName_ = request;
+    std::string stem = request.name; // the name without the format's extension ("v1.2" stays "v1.2")
+    const std::string dotted = "." + request.extension;
+    if (!request.extension.empty() && stem.size() > dotted.size() && stem.compare(stem.size() - dotted.size(), dotted.size(), dotted) == 0)
+        stem.resize(stem.size() - dotted.size());
+    if (stem.empty()) stem = "Untitled";
+    self->saveNameChecked_.clear();
+    std::snprintf(self->saveNameBuf_, sizeof self->saveNameBuf_, "%s", stem.c_str());
+    self->saveNameOpen_ = true;
+    self->redrawIn(0.0);
+}
+
+void App::answerSaveNameSheet(bool save) {
+    if (!saveName_) return;
+    const dialogs::SaveNameRequest request = std::move(*saveName_);
+    saveName_.reset();
+    const std::string file = save ? saveNameFile(saveNameBuf_, request.extension) : std::string();
+    const std::string path = file.empty() ? std::string() : utf8(fsPath(request.folder) / fsPath(file));
+    dialogs::answerSaveName(request, path);
+    redrawIn(0.0);
+}
+
+bool App::saveSheetShowing() const {
+    return saveName_ && (saveNameOpen_ || ImGui::IsPopupOpen(ImGuiID(saveNamePopupId_), 0));
+}
+
+// Save As on a phone (owner 12-13: "make them better, more intuitive"): the name, where it goes, Replace when that name is
+// taken, Cancel and Save at finger size. Near the top, so the on-screen keyboard never covers the field or the buttons.
+void App::drawSaveNameSheet() {
+    const std::string title = std::string(tr("Save As...")) + "###savename"; // (### : the same popup in every language)
+    const char* kId = title.c_str();
+    if (!saveName_) { // answered from outside (Back): only the sheet closes
+        const ImGuiID id = ImGui::GetID(kId);
+        const ImGuiContext* g = ImGui::GetCurrentContext();
+        for (int i = 0; g && i < g->OpenPopupStack.Size; ++i)
+            if (g->OpenPopupStack[i].PopupId == id) {
+                ImGui::ClosePopupToLevel(i, false);
+                break;
             }
-        }
-        ImGui::SameLine();
-        if (ImGui::Button(tr("Discard"), ImVec2(w, 0))) {
-            ImGui::CloseCurrentPopup();
-            std::error_code ec;
-            std::filesystem::remove(fsPath(autosavePath(prefDir_)), ec);
-            std::filesystem::remove(fsPath(autosavePrevPath(prefDir_)), ec);
-        }
-        ImGui::EndPopup();
+        return;
     }
+    if (saveNameOpen_) {
+        ImGui::OpenPopup(kId);
+        saveNamePopupId_ = ImGui::GetID(kId); // (the gate asks from another place in the frame)
+        saveNameOpen_ = false;
+    }
+    const float s = uiScale_;
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const CanvasRect safe = safeRect();
+    const float w = std::min(safe.w - 32.0f * s, 440.0f * s);
+    ImGui::SetNextWindowPos(ImVec2(safe.x + (safe.w - w) * 0.5f, std::max(safe.y, shell_.title.y + shell_.title.h) + 12.0f * s));
+    ImGui::SetNextWindowSize(ImVec2(w, 0.0f));
+    (void)vp;
+    if (!ImGui::BeginPopupModal(kId, nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (!ImGui::IsPopupOpen(kId)) answerSaveNameSheet(false); // (closed some other way: as Cancel)
+        return;
+    }
+    struct SheetScope { // (what the sheet draws, for UI tests: clipped_labels@SaveSheet)
+        SheetScope() { Demo::pushScope("SaveSheet"); }
+        ~SheetScope() { Demo::popScope(); }
+    } const scope;
+    const float rowH = std::max(ImGui::GetFrameHeight(), ui::kTouchRowPitch * s * (ui::TouchLayout() ? 1.0f : 0.6f));
+    ImGui::TextUnformatted(tr("Name"));
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    const float paste = ui::PasteButtonWidth("Paste##savename.paste");
+    ImGui::SetNextItemWidth(-(paste > 0.0f ? paste + ImGui::GetStyle().ItemSpacing.x : 0.0f));
+    const bool enter = ImGui::InputText("##savename.name", saveNameBuf_, sizeof saveNameBuf_, ImGuiInputTextFlags_EnterReturnsTrue);
+    if (paste > 0.0f) {
+        ImGui::SameLine();
+        ui::PasteButton("Paste##savename.paste", saveNameBuf_, sizeof saveNameBuf_);
+    }
+    const std::string file = saveNameFile(saveNameBuf_, saveName_->extension);
+    if (file != saveNameChecked_) { // (the folder is looked at once per name typed, not every frame)
+        saveNameChecked_ = file;
+        std::error_code ec;
+        saveNameTaken_ = !file.empty() && std::filesystem::exists(fsPath(saveName_->folder) / fsPath(file), ec);
+    }
+    const bool taken = saveNameTaken_;
+    ImGui::PushTextWrapPos(0.0f);
+    char where[512];
+    std::snprintf(where, sizeof where, tr("Folder: %s"), (saveName_->where + (file.empty() ? "" : " / " + file)).c_str());
+    ImGui::TextDisabled("%s", where);
+    if (taken) {
+        ImGui::TextColored(theme::danger, "%s", tr("A file with this name is already there: Replace writes over it."));
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+    bool cancel = ImGui::Button(tr("Cancel##savename.cancel"), ImVec2(half, rowH)) || ImGui::IsKeyPressed(ImGuiKey_Escape);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(file.empty());
+    if (taken) ui::PushRole(theme::Role::Danger);
+    const bool save = ImGui::Button(taken ? tr("Replace##savename.save") : tr("Save##savename.save"), ImVec2(half, rowH)) ||
+                      (enter && !file.empty() && !taken); // (Enter never writes over a file: Replace is a tap)
+    if (taken) ui::PopRole();
+    ImGui::EndDisabled();
+    if (save || cancel) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        answerSaveNameSheet(save);
+        return;
+    }
+    ImGui::EndPopup();
 }
 
 // --- Update check ---
@@ -1011,24 +1339,29 @@ void App::startUpdateCheck(bool manual) {
         job->done = true;
         return;
     }
-    // Detached: a slow network never holds up quitting (the job is shared, so it outlives the app if it must).
+    // On a network worker: quitting cancels it and waits for it (2 s at most, ai/HttpWorkers.h).
     const UpdateChannel channel = updateChannel_;
     // Member builds only when signed in, never in UI tests (the network) and never in studio mode (its own channel).
     const std::shared_ptr<MemberAuth> member =
         memberBuilds_ && options_.uiTest.empty() && !studioMode().active ? memberAuth_ : nullptr;
     // The featured creator card's feed rides along on the public feed only (never a studio's own channel).
+#ifdef __ANDROID__
+    const bool featuredToo = false; // Android fetches latest.json only (app/AndroidHttp.h)
+#else
     const bool featuredToo = !studioMode().active && policy::current().updateFeed.empty() && policy::current().updateMirror.empty();
+#endif
     const std::string featuredDir = prefDir_;
-    std::thread([job, source, fallback, channel, member, featuredToo, featuredDir] {
+    const bool started = httpWorkers_.start([job, source, fallback, channel, member, featuredToo, featuredDir] {
         std::string body;
         // A URL or a local file (a studio's mirror on a share; UI tests).
         auto fetch = [&](const std::string& from) { return readFeedText(from, body, job->error); };
         if (!fetch(source) && !fallback.empty()) fetch(fallback);
         if (job->error.empty()) job->ok = parseUpdateFeed(body, job->info, job->error, channel);
         if (featuredToo && !featuredDir.empty()) fetchFeatured(*job, source, fallback, featuredDir);
-        if (member) checkMemberBuilds(*member, *job); // (PanelUpdate.cpp)
+        if (member && !ai::httpAborted()) checkMemberBuilds(*member, *job); // (PanelUpdate.cpp)
         job->done = true;
-    }).detach();
+    });
+    if (!started) job->error = "quitting", job->done = true;
 }
 
 void App::pollUpdateCheck() {
@@ -1102,7 +1435,12 @@ void App::drawUpdateBanner() {
         ImGui::TextDisabled(tr("(you have %s)"), appVersionLabel().c_str());
         for (const auto& h : u.highlights) ImGui::BulletText("%s", h.c_str());
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)); // wrapped: the sentence is long
-        ImGui::TextWrapped("%s %s", kFreeReleaseNote, tr("Members get early builds, like SculptForge for Android today.")); // memberships (Support.h)
+#ifdef __ANDROID__
+        ImGui::TextWrapped("%s", kFreeReleaseNote); // (this is the Android app: no "like SculptForge for Android")
+#else
+        ImGui::TextWrapped("%s %s", kFreeReleaseNote,
+                           kSiteMembershipShown ? tr("Insiders will get each release about two weeks early, starting with SculptForge 2027.") : ""); // (Support.h)
+#endif
         ImGui::PopStyleColor();
         if (guide_.bodyFont()) ImGui::PopFont();
         ImGui::Spacing();
@@ -1115,9 +1453,11 @@ void App::drawUpdateBanner() {
                 close = true;
             }
             ImGui::SameLine();
-            if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
-            ImGui::SameLine();
-            if (ImGui::Button(tr("Later"))) close = true;
+            if (kSiteMembershipShown) {
+                if (ImGui::Button(tr("Become a member"))) openSupportPage("update-banner");
+                ImGui::SameLine();
+            }
+            if (ui::DismissButton(tr("Later"))) close = true;
             ImGui::SameLine();
             if (ImGui::Button(tr("Skip this version"))) {
                 updateSkipped_ = u.version;
@@ -1153,13 +1493,16 @@ void App::drawUpdatesSection() {
     ImGui::TextUnformatted(tr("Update channel"));
     int channel = updateChannel_ == UpdateChannel::Preview ? 1 : 0;
     ImGui::BeginDisabled(channelLocked);
+    ImGui::BeginGroup(); // (both buttons are the one control the help below names)
     bool changed = ImGui::RadioButton((std::string(tr("Stable")) + "##prefs.update_stable").c_str(), &channel, 0);
     ImGui::SameLine();
     changed |= ImGui::RadioButton((std::string(tr("Preview (early builds)")) + "##prefs.update_preview").c_str(), &channel, 1);
+    ImGui::EndGroup();
     ImGui::EndDisabled();
     if (channelLocked) ui::ManagedBadge();
     ui::HelpText("Update channel", nullptr,
-                 "Members get early builds here when there are any. Right now this channel gets the same releases as Stable.",
+                 kSiteMembershipShown ? "Members get early builds here when there are any. Right now this channel gets the same releases as Stable."
+                                      : "Early builds come here when there are any. Right now this channel gets the same releases as Stable.",
                  "Preferences > Updates");
     if (changed) {
         updateChannel_ = channel ? UpdateChannel::Preview : UpdateChannel::Stable;
@@ -1172,7 +1515,7 @@ void App::drawUpdatesSection() {
     ui::ActionButton(*this, "help.check_updates", ImVec2(-1, 0));
     if (updateJob_) ImGui::TextDisabled("%s", tr("Checking..."));
     else if (!updateStatus_.empty()) ImGui::TextWrapped("%s", updateStatus_.c_str());
-#if SF_UPDATE_CHECK
+#if SF_UPDATE_CHECK && !defined(__ANDROID__) // (no GitHub sign-in on Android: its builds come from the download page)
     drawMemberBuildsSection(); // (PanelUpdate.cpp)
 #endif
 }

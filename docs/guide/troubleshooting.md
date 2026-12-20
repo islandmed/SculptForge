@@ -19,7 +19,7 @@ Quick answers:
 | The cursor jumps when the pen touches down | **Edit > Preferences > Tablet > Mouse mode (relative)** |
 | "Windows protected your PC" | **More info**, then **Run anyway** ([First launch warnings](#first-launch-warnings-on-macos-and-windows)) |
 | Text and buttons too small or too large | **Edit > Preferences > Interface > UI scale** ([details](#text-and-buttons-are-too-small-or-too-large)) |
-| Menus or shelves look wrong after an update | **Edit > Preferences > Saving & Layouts > Reset Layout and Shortcuts** ([Reset the interface](#reset-the-interface)) |
+| Menus or shelves look wrong after an update | **Edit > Preferences > Saving & Layouts > Reset layout and shortcuts** ([Reset the interface](#reset-the-interface)) |
 | Sculpting feels slow | [The viewport is slow](#the-viewport-is-slow) |
 | Lost work after a crash | [Recovering work after a crash](#recovering-work-after-a-crash) |
 | Want the Classic layout back | **Edit > Preferences > Interface > Look > Layout > Classic** |
@@ -130,7 +130,7 @@ If no pen is detected or pressure doesn't change:
 | *Hugging Face's free GPU time is used up for now* | The anonymous daily allowance ran out. Add a free token (huggingface.co/settings/tokens, read access) in **HF token** in the Generate 3D window, or set `HF_TOKEN`; or wait for it to refill (about a day); or pick another model |
 | *The Hugging Face Space is asleep or restarting* | The model's demo is starting up. Try again in a minute, or pick another model |
 | Waiting in the queue for a long time | The demos are shared. Try a faster model (Hunyuan3D 2 mini Turbo, Stable Fast 3D) or another time of day |
-| TRELLIS.2 fails without a token | TRELLIS.2 needs a Hugging Face token |
+| TRELLIS.2 fails without a token | TRELLIS.2 needs a Hugging Face PRO token |
 
 ### fal.ai and Meshy
 
@@ -214,23 +214,26 @@ when you let the slider go and keeps it for the next start, per monitor. On a 4K
 scaling makes everything too large, go below 100%: the text is built sharp at the small size. **Automatic** uses
 the scale of the monitor the window is on: on Windows that is **Settings > Display > Scale**, per monitor, and the
 interface follows when you drag the window to another monitor. On Linux under X11 it comes from the desktop's
-font DPI (Xft.dpi); if Automatic looks wrong there, pick a size.
+font DPI (Xft.dpi); if Automatic looks wrong there, pick a size. On an Android tablet it is the same
+slider; **Interface size...** in the **Edit** section of the **Edit** menu and the **Interface size** row of **Help > Getting started** go straight to it.
 
 ### My layout is gone after a restart
 
 Shortcuts, preferences and the layout (shelves, trays, open palettes) save themselves: the layout a couple of seconds after
-you change it, and again when you quit. If a layout is not what you left, **Revert to Saved Layout**
-(**Edit > Preferences > Saving & Layouts**) goes back to the one **Save Layout** last kept, and a copy of `ui.json` from
+you change it, and again when you quit. If a layout is not what you left, **Restore my saved layout**
+(**Edit > Preferences > Saving & Layouts**) goes back to the one **Save my layout** last kept, and a copy of `ui.json` from
 before each session that changed it is kept as `ui.prev.json` and `ui.prev2.json` in the settings folder (quit, rename one to
 `ui.json`). See [The interface](interface.md#saving-preferences-and-layouts).
 
 ### Reset the interface
 
-- **Edit > Preferences > Saving & Layouts > Reset Layout and Shortcuts** returns to the built-in layout and default shortcuts. Both
-  save themselves; **Revert to Saved Layout** still returns to the layout **Save Layout** last kept.
-- **Reset Layout** (same place, or <kbd>F3</kbd> and type "reset layout") restores only the shelves, trays and panels and keeps your shortcuts and preferences. It works whatever state the layout is in. Starting `sculptforge --reset-layout` does it before the window opens.
+- **Every reset asks once and keeps what it replaces as a backup.** Reset the wrong thing? **Edit > Preferences > Saving & Layouts > Undo last reset**
+  puts back the layout, shortcuts, radial menus and panel windows you had, also after a restart.
+- **Edit > Preferences > Saving & Layouts > Reset layout and shortcuts** returns to the built-in layout and default shortcuts. Both
+  save themselves; **Restore my saved layout** still returns to the layout **Save my layout** last kept.
+- **Reset panels and shelves** (same place, or <kbd>F3</kbd> and type "reset panels") restores only the shelves, trays and panels and keeps your shortcuts and preferences. It works whatever state the layout is in. Starting `sculptforge --reset-layout` does it before the window opens.
 - A colour picker, brush tile or slider you dragged off a shelf is listed in the same section with **Put back on the shelf**.
-- **Revert to Saved Layout** goes back to the layout the last **Save Layout** kept (the layout in use saves itself, so Revert is the way back to the one you marked).
+- **Restore my saved layout** goes back to the layout the last **Save my layout** kept (the layout in use saves itself, so Restore is the way back to the one you marked). With nothing saved it says "Nothing saved yet" and changes nothing.
 - To start completely fresh, quit SculptForge and delete `ui.json` (layout, shortcuts, interface preferences)
   and `imgui.ini` (positions of floating windows such as Brush Lab) from the settings folder below.
 
@@ -253,13 +256,15 @@ SculptForge keeps its settings in one folder per user:
 
 | File or folder | What it holds |
 |---|---|
-| `ui.json` | Shortcut changes, preferences and the layout (saved as you change them), and the layout **Save Layout** kept |
+| `ui.json` | Shortcut changes, preferences and the layout (saved as you change them), and the layout **Save my layout** kept |
+| `ui.reset-backup.json` | What the last reset or restore replaced (**Undo last reset** reads it) |
 | `ui.prev.json`, `ui.prev2.json` | Copies of `ui.json` from before the last two sessions that changed the layout |
 | `imgui.ini` | Positions and sizes of floating windows |
 | `ai.json` | AI settings: providers, models, keys, ComfyUI address (readable only by your account) |
 | `project.json` | Recent files and the autosave interval |
 | `autosave.sfproj` | The autosaved copy of unsaved work (removed once you save) |
-| `clean_exit` | Marks a normal exit; without it, the autosave is offered for restore |
+| `autosave.unanswered.sfproj` | A copy still waiting on the **Welcome back** card, set aside so a newer autosave can't replace it (**Unrestored autosave** in the Library) |
+| `clean_exit` | Marks a normal exit or **Start fresh**; an autosave newer than it is offered for restore |
 | `sculptforge.log`, `sculptforge-previous.log` | What this session and the last one did, and what crashed (see [The log file](#the-log-file)) |
 | `console_history.txt` | The console's command history |
 | `recent_actions.txt` | Recently used entries of the command palette |
@@ -271,7 +276,7 @@ Your **library folder** (projects, tools, alphas, images, splats and snapshots s
 separate: `Documents/SculptForge` by default, changeable in **Edit > Preferences > Library > Library folder**.
 
 > **Tip:** To move settings to another computer, copy `ui.json`, `ai.json` and the `brushes` folder. For a
-> shared layout, use **Edit > Preferences > Saving & Layouts > Export Interface...** and **Import Interface...** instead.
+> shared layout, use **Edit > Preferences > Saving & Layouts > Export layout file...** and **Import layout file...** instead.
 
 ## The log file
 
@@ -285,7 +290,9 @@ SculptForge writes what it does to `sculptforge.log` in its [settings folder](#w
 | Linux | `~/.local/share/SculptForge/SculptForge/sculptforge.log` |
 
 It holds the version, your system and GPU (the `OpenGL ... on ...` line), warnings and errors, and each command you
-ran. If SculptForge crashes, it ends with lines starting `CRASH:` that say what crashed and what was done last.
+ran. If SculptForge crashes, it ends with lines starting `CRASH:`: one plain `CRASH: summary:` line (what stopped it, the
+last thing it did, your graphics card and driver, the memory in use) and the same as separate fields, then the stack.
+The [Welcome back card](#recovering-work-after-a-crash) after a crash shows those under **Details**.
 
 Every start keeps the previous session's log as `sculptforge-previous.log` beside it, so after a crash
 **attach `sculptforge-previous.log` to your report** (the new `sculptforge.log` is the session after it). It holds no
@@ -305,10 +312,17 @@ lines move to `sculptforge-trace-previous.log`) and never leaves your computer.
 ## Recovering work after a crash
 
 SculptForge autosaves unsaved work every 5 minutes by default (**Edit > Preferences > Autosave**, 0 turns it off).
-After a crash, the next start asks "SculptForge did not close normally last time. Restore the autosaved work?".
+After a crash, the next start opens a **Welcome back** card: what happened in plain words, what was saved (the
+project's name, when, and a small picture of it), and two choices.
 
-**Restore** opens it as unsaved work (save it under a name); **Discard** deletes it. See [Projects, autosave and
-snapshots](projects.md). The dialog also points to the crashed session's [log file](#the-log-file).
+- **Restore my work** (or Enter) opens it as unsaved work: save it under a name.
+- **Start fresh** (or Esc) starts with an empty scene and keeps the autosave until you next save or quit, so nothing is lost.
+
+Under the buttons, **Details** shows what the crashed session's log says: the version, your graphics card and driver,
+the memory in use, and the last thing SculptForge did. **Show log folder** and **Copy log** put the
+[log file](#the-log-file) where you can attach it, and **Report it** and **Ask on Discord** open the issue tracker or the
+chat in your browser. Nothing is sent anywhere: the card never uploads a log or a report. See [Projects, autosave and
+snapshots](projects.md).
 
 ## Frequently asked questions
 

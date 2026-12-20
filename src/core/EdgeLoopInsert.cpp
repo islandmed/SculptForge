@@ -120,17 +120,21 @@ struct Walk {
 
 } // namespace
 
-EdgeRing edgeRing(const Mesh& m, const EdgeTopology& topo, uint32_t seed) {
+EdgeRing edgeRing(const Mesh& m, const EdgeTopology& topo, uint32_t seed, EdgeRingWork* work) {
     EdgeRing ring;
     if (seed >= topo.edgeCount() || topo.cornerEdge.size() != m.triangleCount() * 3 || nonManifold(topo, seed))
         return ring;
     const uint32_t seedLeft = topo.ends[seed].x, seedRight = topo.ends[seed].y;
     std::unordered_set<uint32_t> visitedQuads, visitedEdges{seed};
+    // Counts the polygons read and the edge-side lookups (cornerEdge, ends, twin, the visited sets) for tests.
+    const auto polys = [&](size_t n) { if (work) work->polygons += n; };
+    const auto looks = [&](size_t n) { if (work) work->edgeLookups += n; };
 
     auto walk = [&](uint32_t poly, Walk& w) {
         uint32_t l = seedLeft, r = seedRight;
         for (;;) {
             if (poly == kNoEdge) return; // the ring ends on an open border (that edge is still split)
+            looks(1);
             if (visitedQuads.count(poly)) {
                 // Crossed already by the other walk: the edge we arrived through is a side of a split strip and
                 // cannot be split too. Take it back; the quad before it is fanned instead.
@@ -144,6 +148,7 @@ EdgeRing edgeRing(const Mesh& m, const EdgeTopology& topo, uint32_t seed) {
                 return;
             }
             const Poly p = polygonOf(m, poly);
+            polys(1);
             if (p.n == 3) {
                 w.end = poly;
                 return;
@@ -152,6 +157,7 @@ EdgeRing edgeRing(const Mesh& m, const EdgeTopology& topo, uint32_t seed) {
             if (i < 0) return; // (cannot happen: the quad lies across the edge l-r)
             const int oi = (i + 2) % 4;
             const uint32_t next = topo.cornerEdge[p.edgeCorner[oi]];
+            looks(1);
             // Edge i runs v[i] -> v[i + 1]; v[i + 3] is the other end of the rail through v[i].
             const bool straight = p.v[i] == l;
             const uint32_t nl = straight ? p.v[(i + 3) % 4] : p.v[oi];
@@ -162,6 +168,7 @@ EdgeRing edgeRing(const Mesh& m, const EdgeTopology& topo, uint32_t seed) {
                 visitedQuads.insert(poly);
                 return;
             }
+            looks(2); // visitedEdges, nonManifold (an open edge scans its vertex's edges: a few more, counted there)
             if (next == kNoEdge || visitedEdges.count(next) || nonManifold(topo, next)) {
                 // The loop cannot go on through `next`: this quad is where it ends (fanned, `next` stays whole).
                 w.end = poly;
@@ -175,6 +182,7 @@ EdgeRing edgeRing(const Mesh& m, const EdgeTopology& topo, uint32_t seed) {
             w.left.push_back(nl);
             w.right.push_back(nr);
             l = nl, r = nr;
+            looks(3); // across: edgeCorner, twin, the polygon id
             poly = across(m, topo, next, poly);
         }
     };

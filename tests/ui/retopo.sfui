@@ -7,7 +7,7 @@ run stroke points="-0.6,0.35,2 0,0.55,2 0.6,0.35,2" brush=Standard radius=0.16 s
 run stroke points="-0.55,-0.35,2 0.55,-0.4,2" brush=Crease radius=0.12 strength=1
 run stroke points="0,0.15,2 0.1,-0.1,2" brush=Clay radius=0.22 strength=1 invert=true
 stroke 0.5 0.15 0.5 0.85
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/Quad Remesh"
 expect "QRemesh/##qadaptive"
 expect_value quads == 0
@@ -19,13 +19,15 @@ expect_help "all-quad topology"
 hover "QRemesh/Follow Face Groups"
 expect_help "face group borders"
 hover "QRemesh/200%"
-expect_help "twice"
+expect_help "Double the target"
 hover "QRemesh/##qtarget"
 expect_help "how many quads"
 hold none
 
-# Target Quads about 3000 (drag the slider), keep the original.
-drag_item "QRemesh/##qtarget" -16 0
+# Target Quads 3000 (typed: the slider's drag is in slider_drag.sfui; its low end went down to 16), keep the original.
+double_click "QRemesh/##qtarget"
+type_here 3000
+key enter
 expect_text "Target Quads 3"
 click "QRemesh/Keep Original"
 remember triangles sculpt_tris
@@ -49,8 +51,7 @@ expect_value triangles == $sculpt_tris
 key ctrl+shift+z
 expect_value quads > 2400
 
-# 50% / 100% / 200% set the target from the current polygon count.
-# (2400-4400 polygons doubled can't start with a 3, unlike the dragged target of about 3000.)
+# 200% doubles the Target (the dragged one, about 3000: doubled it can't start with a 3; tests/ui/quad_target_steps.sfui).
 click "QRemesh/200%"
 expect_text "Target Quads"
 expect_no_text "Target Quads 3"
@@ -81,7 +82,7 @@ expect_value moved == 0
 # Cancel: a big target on the sculpt stops part way and leaves it as it was.
 run part_select index=1
 run part_visibility index=1 visible=true
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 click "QRemesh/Keep Original"
 click "QRemesh/100%"
 remember triangles before_cancel
@@ -98,7 +99,9 @@ expect_value quads == 0
 drop ../../assets/demo/lion-head.glb
 wait_idle 30
 click "QRemesh/Keep Original"
-drag_item "QRemesh/##qtarget" 6 0
+double_click "QRemesh/##qtarget"
+type_here 5000
+key enter
 expect_text "Target Quads 5"
 click "QRemesh/Quad Remesh"
 wait_idle 120

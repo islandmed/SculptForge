@@ -45,6 +45,7 @@ BrushToolSettings App::liveBrushSettings() const {
     s.strength = strength_;
     s.focal = focalShift_;
     s.rgbIntensity = rgbIntensity_;
+    s.paintBlend = paintBlend_;
     s.stroke = strokeType_;
     s.sprayScatter = sprayScatter_;
     s.lazyRadius = lazyMouse_.radius;
@@ -55,13 +56,17 @@ BrushToolSettings App::liveBrushSettings() const {
     s.alphaOptions = alphaOptions_;
     s.pressureSize = penSize_;
     s.pressureStrength = penStrength_;
+    s.autoMask = autoMask_;
+    s.accumulate = accumulate_;
+    s.inheritedAlpha = inheritedAlpha_;
     return s;
 }
 
 bool App::thumbnailLook(const std::string& key, BrushToolSettings& out) const {
     if (key == brushSettingsKey_) out = liveBrushSettings();
     else if (!brushSettings_.peek(key, out)) return false;
-    return hasAlphaLook(out);
+    // An alpha the brush only took over from the last one (a photo, a viewport capture) is not its own: the tile stays the clay ball.
+    return hasAlphaLook(out) && !out.alphaIsInherited();
 }
 
 ImTextureID App::brushThumbnail(int brushType) {
@@ -102,16 +107,20 @@ void App::regenerateRecipeThumbnail(const BrushRecipe& recipe) {
 void App::applyBrushSettings(const BrushToolSettings& in) {
     BrushToolSettings s = in;
     s.clamp();
+    inheritedAlpha_ = s.inheritedAlpha;
     radiusPx_ = s.radiusPx;
     strength_ = s.strength;
     focalShift_ = s.focal;
     rgbIntensity_ = s.rgbIntensity;
+    paintBlend_ = s.paintBlend;
     strokeType_ = s.stroke;
     sprayScatter_ = s.sprayScatter;
     lazyMouse_.radius = s.lazyRadius;
     alphaOptions_ = s.alphaOptions;
     penSize_ = s.pressureSize;
     penStrength_ = s.pressureStrength;
+    autoMask_ = s.autoMask;
+    accumulate_ = s.accumulate;
     // The alpha, loaded only when it differs; one that can't be loaded any more (a moved image) leaves the current.
     const BrushToolSettings live = liveBrushSettings();
     if (lower(live.alphaName) == lower(s.alphaName) && live.alphaPath == s.alphaPath && live.alphaInvert == s.alphaInvert)
@@ -123,7 +132,11 @@ void App::applyBrushSettings(const BrushToolSettings& in) {
     }
     BrushAlpha a;
     std::string err;
-    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) return;
+    if (!BrushAlpha::fromFile(s.alphaPath, s.alphaName, s.alphaInvert, a, err)) {
+        status_ = "This brush's saved picture '" + (s.alphaName.empty() ? s.alphaPath : s.alphaName) +
+                  "' could not be loaded (moved or deleted?). Pick it again, then Save Brush Settings keeps it";
+        return;
+    }
     doc_.brushAlpha = std::move(a);
 }
 
@@ -132,9 +145,11 @@ void App::initBrushSettings() {
     brushSettingsOn_ = !recording && !options_.benchmark && options_.timelapsePath.empty() &&
                        options_.renderPath.empty() && options_.measureIdle <= 0.0f && options_.measureStroke <= 0.0f && !options_.measureKeyNav;
     brushSettingsKey_ = currentBrushKey();
+    registerPaintBlendCommand();
     registerAlphaOptionsCommand();
     registerAlphaPoolCommand();
     registerPenPressureCommand();
+    registerAutoMaskCommand();
     shippedPenPressure();
     if (!brushSettingsOn_) return;
     std::string err;
@@ -164,6 +179,8 @@ void App::syncBrushSettings() {
         next.alphaInvert = plain.alphaInvert;
         next.alphaOptions = plain.alphaOptions;
     }
+    // A brush not used yet strokes with the alpha on, but that alpha is not its own: its thumbnail keeps the plain ball.
+    if (firstUse) next.inheritedAlpha = hasAlphaLook(next) ? next.alphaIdentity() : std::string();
     if (firstUse) recipeAlpha(next); // a brush-pack brush starts with its own alpha (or none), not the last brush's
     if (firstUse) recipePenPressure(next);
     applyBrushSettings(next);
@@ -193,6 +210,7 @@ void App::recipeAlpha(BrushToolSettings& s) const {
         s.alphaPath.clear();
         s.alphaInvert = false;
         s.alphaOptions.tileX = s.alphaOptions.tileY = 1;
+        s.inheritedAlpha.clear(); // (the brush's own, whatever was on before)
     }
     s.alphaOptions.followStroke = r.alphaFollow;
     s.alphaOptions.angle = r.alphaAngle;
@@ -267,6 +285,23 @@ void App::syncAlphaTile() { // Tile lives on the alpha (a new alpha starts at 1 
     alphaOptions_.clamp();
     doc_.brushAlpha.tileX = alphaOptions_.tileX;
     doc_.brushAlpha.tileY = alphaOptions_.tileY;
+}
+
+void App::registerPaintBlendCommand() {
+    using T = ParamSpec::Type;
+    commands_.add({"brush_paint_blend",
+                   "The brush's Blend mode for painting colour (Draw palette; kept per brush): how the paint mixes with the colour "
+                   "already there, with the paint layers' maths. normal, multiply, screen, overlay, soft_light, add, subtract, "
+                   "darken, lighten, difference, or erase (paint back to white, a layer's coverage away).",
+                   {{"mode", T::String, "The blend mode.", true}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       uint8_t mode = 0;
+                       if (!parseBrushBlend(argString(a, "mode"), mode))
+                           return {false, "Unknown blend mode '" + argString(a, "mode") +
+                                              "' (normal, multiply, screen, overlay, soft_light, add, subtract, darken, lighten, difference, erase)"};
+                       paintBlend_ = mode;
+                       return {true, std::string("Paint blend: ") + brushBlendLabel(mode)};
+                   }});
 }
 
 void App::registerAlphaOptionsCommand() {

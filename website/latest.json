@@ -1,18 +1,15 @@
 {
-  "version": "0.14.2",
+  "version": "0.16.17",
   "download": "https://github.com/islandmed/SculptForge/releases/latest",
   "notes": "https://sculptforge.app/guide/whats-new.html",
   "highlights": [
-    "Dynamic keeps a painted Part's texture: sculpt with Dynamic on and the paint stays",
-    "Crease Line, Engrave and the other pinching cuts keep smooth walls over repeated passes",
-    "Dense Micro levels shade the surface right behind the brush (#184)",
-    "Add any control to a shelf or My Panel by touch: long-press it (requested by a member)"
+    "Start from a parametric head"
   ],
   "support": {
     "founding": {
-      "taken": 17,
+      "taken": 29,
       "limit": 100
     },
-    "member_requests_this_release": 1
+    "member_requests_this_release": 10
   }
 }
