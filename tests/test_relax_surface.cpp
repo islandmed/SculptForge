@@ -257,7 +257,7 @@ TEST(relax_surface_dab_speed_on_a_2m_triangle_part) {
     std::sort(ms.begin(), ms.end());
     std::printf("  Relax Surface dab on %zu triangles: median %.1f ms, slowest %.1f ms\n", tris, ms[ms.size() / 2], ms.back());
     CHECK(tris > 1900000);
-    CHECK(ms[ms.size() / 2] < 250.0); // (a loose bound for a loaded CI box; the number above is the measure)
+    CHECK(ms[ms.size() / 2] < 250.0); // timing-ok: a loose bound (4x the measured dab) for a loaded CI box; the number above is the measure
 }
 
 // artist-qa 12-01: against a stored shape with a groove, each vertex took the nearest point of the stored surface, which for a
