@@ -349,10 +349,10 @@
             <tr><td>🔷 Topology: Dynamic detail finer than today&#x27;s Detail 100, set more freely (an exact triangle size, like a detail size you type in), because 100 is not fine enough on a dense mesh</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Shift-smooth with its own settings (stroke type, alpha, falloff, not only Intensity), so smoothing works while a Scatter-type brush is active</td><td class="st">Queued</td></tr>
             <tr><td>〰️ Curves &amp; Tubes: Brush along curve: Angle and Jitter along the curve (today the stamps turn with the curve; Angle and Jitter are ignored)</td><td class="st">Queued</td></tr>
-            <tr><td>📦 Files &amp; Pipeline: Eevee render (File &gt; Render with...): lighting controls (light intensity, move the lights, rotate the HDRI; today only the Studio, Rim and Outdoor looks, which ignore the viewport lighting), and a Studio look that is less washed out so each render doesn&#x27;t look the same...</td><td class="st">Queued</td></tr>
             <tr><td>🖌️ Brushes: Roll stroke mode: the alpha is laid along the stroke as one strip that bends with the gesture, instead of a single stamp repeated (today: Sculpt &gt; Alpha &gt; Follow stroke direction turns each stamp with the stroke; Brush along curve has Spacing) (link to another app&#x27;s docs not opened)</td><td class="st">Queued</td></tr>
             <tr><td>🔷 Topology: Voxel Remesh Resolution below 32 (today 32 to 4096; 32 gives about 10k triangles): lower values such as 16 or 8 to start a sculpt from a very coarse mesh (picture viewed 12-18)</td><td class="st">Queued</td></tr>
             <tr><td>🐞 Brushes: Bug (0.16.16): Smooth at Intensity 100 barely smooths a dense Quad-Remeshed mesh (361k triangles) and leaves a swirl of stretched triangles around a groove; he used Reshape relax instead (2 screenshots + clip viewed 12-18; related to the open Smooth fix for lighter-Crease grooves)</td><td class="st">Queued</td></tr>
+            <tr><td>⌨️ Interface: A switch (or a shortcut) to turn two-key shortcuts off and on, so single-key shortcuts don&#x27;t wait for a possible second key (Two-key window)</td><td class="st">Queued</td></tr>
             <tr><td>Generate a cavity map <span class="tag">member</span></td><td class="st">Already in the app<span class="detail">Tool &gt; Bake &gt; Cavity; Masking &gt; By cavity</span></td></tr>
             <tr><td>Light rotation on one axis</td><td class="st">Already in the app<span class="detail">PBR shading &gt; Rotation</span></td></tr>
             <tr><td>Duplicate Part shortcut</td><td class="st">Already in the app<span class="detail">Ctrl+Shift+D</span></td></tr>
@@ -385,6 +385,7 @@
           <tbody lang="en">
             <tr><td>🧩 Parts &amp; Scene: Pose all Parts: carry brush moves on the Pose Mesh over on Apply, not only Gizmo moves</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>👁️ View &amp; Camera: A more readable head under the view compass: a true 3D face, an anvil-style shape, or a customizable one</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
+            <tr><td>📦 Files &amp; Pipeline: Eevee render: lighting controls, and a Studio look that is less washed out so each render doesn&#x27;t look the same</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: Polygon mode: orbit, pan and zoom work like in sculpt mode</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Masking &amp; Face Groups: Bug: Face groups By normals splits a curved body into many stair-stepped strips</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Masking &amp; Face Groups: Hide with the rectangle hides a polygon only when the rectangle covers most of it</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
@@ -397,15 +398,15 @@
             <tr><td>🐞 Interface: Bug: My Panel floating: shortcuts cannot be dragged into it unless it was opened by its key, and it flickers sometimes</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: My Panel: arrange buttons freely instead of always stacking, resize the window opened by its key, and the right-click remove...</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>⌨️ Interface: My Panel opens like a popup, as Space does</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
-            <tr><td>🐞 Masking &amp; Face Groups: Bug: A Part with Boolean on does not show its mask</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
           </tbody>
         </table>
         </div>
-        <details class="shipped-more"><summary>Afficher 196 idées plus anciennes déjà sorties</summary>
+        <details class="shipped-more"><summary>Afficher 197 idées plus anciennes déjà sorties</summary>
           <div class="table-wrap">
           <table class="queue">
             <thead><tr><th scope="col">Idée</th><th scope="col">Sorti dans</th><th scope="col">Merci à</th></tr></thead>
             <tbody lang="en">
+            <tr><td>🐞 Masking &amp; Face Groups: Bug: A Part with Boolean on does not show its mask</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🐞 Parts &amp; Scene: Bug: Ctrl+drag on a handle duplicates only in the Dots stroke mode</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🧩 Parts &amp; Scene: Boolean: show the cutter semi-transparent and a real-time Boolean preview</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
             <tr><td>🔷 Topology: Reshape menu: a &quot;Polish by Face groups&quot; action</td><td class="st">0.16.17<span class="detail">Dec 19, 2026</span></td><td></td></tr>
