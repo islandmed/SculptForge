@@ -1,13 +1,17 @@
 # 2027 preview (Ember look, Tool Shelf, Stroke Dock)
 
 > **In short:**
-> - A first look at the 2027 interface, for people who want to try it early. It is off until you switch it on in **Edit > Preferences > Experimental > 2027 preview**.
+> - A first look at the 2027 interface. A new install asks on the first start whether to use **Classic** or the **2027 preview**; you can also switch any time in **Edit > Preferences > Interface > Interface** (or **Experimental > 2027 preview**).
 > - You get the **Ember** look, a **Tool Shelf** with the brushes in seven families, and a **Stroke Dock** with Size, Intensity and a Falloff curve, floating over the 3D view.
 > - Every brush and every key works exactly as before. Switching it off brings the Classic look back as it was.
 
+## Pick it on the first start
+
+A new install opens on the lit clay sphere with one small card, **Pick your interface**, showing a picture of **Classic** and of the **2027 preview**. Click or tap one (the suggested one is outlined and tagged **Suggested**: the 2027 preview, or Classic in a phone-sized window), or press <kbd>Esc</kbd> or the close button to keep the suggested one. Nothing is locked: you can sculpt with the card up, and the line under the pictures says where to change it later, **Edit > Preferences > Interface > Interface**. Installs that already ran are never asked and keep their look.
+
 ## Switch it on and off
 
-1. Open **Edit > Preferences > Experimental** and check **2027 preview**. The shell takes the SculptForge layout (the preview needs it) and the Ember look.
+1. Open **Edit > Preferences > Interface** and choose **2027 preview** in the **Interface** row (or **Edit > Preferences > Experimental** and check **2027 preview**). The shell takes the SculptForge layout (the preview needs it) and the Ember look.
 2. Check **Light (Daylight Atelier)** for the plaster-and-bronze variant, or **Solid panels** if you want the panels opaque instead of tinted glass (clearest text over bright clay).
 3. Uncheck **2027 preview** to go back. The look and layout you had before come back exactly as they were; nothing is migrated.
 
