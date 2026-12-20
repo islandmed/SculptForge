@@ -9334,7 +9334,6 @@ constexpr Entry kJapanese[] = {
     {"Filmic", "Filmic"},
     {"Area", "エリア"},
     {"Sun", "太陽"},
-    {"Point light", "ポイントライト"},
     {"Use viewport lighting", "ビューポートのライティングを使う"},
     {"Copy the viewport's lighting into these options: its lights (direction, colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere.", "ビューポートのライティングをこれらの設定にコピーします。ライト（向き、色、強さ、影のオン／オフ）、露出とトーンマップ、そして PBR 環境または Lit Sphere の光がコピーされます。"},
     {"ACES becomes Filmic, 0.7 EV brighter to match. An HDRI or Lit Sphere comes as its soft light, without sharp reflections; shadow strength, ambient occlusion and roughness are not read.", "ACES は合わせて 0.7 EV 明るい Filmic になります。HDRI や Lit Sphere はくっきりした反射のない柔らかな光として取り込まれ、影の強さ、アンビエントオクルージョン、粗さは使われません。"},

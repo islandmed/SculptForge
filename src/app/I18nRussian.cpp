@@ -9317,7 +9317,6 @@ constexpr Entry kRussian[] = {
     {"Filmic", "Filmic"},
     {"Area", "Панель"},
     {"Sun", "Солнце"},
-    {"Point light", "Точечный свет"},
     {"Use viewport lighting", "Взять свет из окна просмотра"},
     {"Copy the viewport's lighting into these options: its lights (direction, colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere.", "Копирует освещение окна просмотра в эти настройки: источники света (направление, цвет, силу, тени вкл. или выкл.), экспозицию и тональную компрессию, а также свет его PBR-окружения или Lit Sphere."},
     {"ACES becomes Filmic, 0.7 EV brighter to match. An HDRI or Lit Sphere comes as its soft light, without sharp reflections; shadow strength, ambient occlusion and roughness are not read.", "ACES становится Filmic, на 0,7 EV ярче для соответствия. HDRI или Lit Sphere передаются как мягкий свет, без резких отражений; сила теней, Ambient occlusion и шероховатость не используются."},

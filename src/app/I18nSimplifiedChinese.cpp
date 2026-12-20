@@ -8123,7 +8123,6 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Filmic", "Filmic"},
     {"Area", "面光"},
     {"Sun", "太阳光"},
-    {"Point light", "点光源"},
     {"Use viewport lighting", "使用视口光照"},
     {"Copy the viewport's lighting into these options: its lights (direction, colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere.", "将视口的光照复制到这些选项中：其光线（方向、颜色、强度、阴影开关）、曝光和色调映射，以及其 PBR 环境或 Lit Sphere 的光线。"},
     {"ACES becomes Filmic, 0.7 EV brighter to match. An HDRI or Lit Sphere comes as its soft light, without sharp reflections; shadow strength, ambient occlusion and roughness are not read.", "ACES 会变为 Filmic，并调亮 0.7 EV 以匹配。HDRI 或 Lit Sphere 会以柔和光线呈现，无锐利反射；阴影强度、环境光遮蔽和粗糙度不会被读取。"},

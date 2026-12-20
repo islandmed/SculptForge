@@ -8464,7 +8464,6 @@ constexpr Entry kKorean[] = {
     {"Filmic", "Filmic"},
     {"Area", "영역"},
     {"Sun", "태양"},
-    {"Point light", "점광원"},
     {"Use viewport lighting", "뷰포트 조명 사용"},
     {"Copy the viewport's lighting into these options: its lights (direction, colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere.", "뷰포트의 조명을 이 옵션으로 복사합니다. 조명(방향, 색상, 세기, 그림자 켜기/끄기), 노출과 톤 맵, 그리고 PBR 환경이나 Lit Sphere의 빛이 포함됩니다."},
     {"ACES becomes Filmic, 0.7 EV brighter to match. An HDRI or Lit Sphere comes as its soft light, without sharp reflections; shadow strength, ambient occlusion and roughness are not read.", "ACES는 밝기를 맞추기 위해 0.7 EV 더 밝은 Filmic이 됩니다. HDRI나 Lit Sphere는 선명한 반사 없는 부드러운 빛으로 적용되며, 그림자 강도, 앰비언트 오클루전, 거칠기는 반영되지 않습니다."},

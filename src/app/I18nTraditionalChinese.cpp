@@ -8122,7 +8122,6 @@ constexpr Entry kTraditionalChinese[] = {
     {"Filmic", "Filmic"},
     {"Area", "面光"},
     {"Sun", "太陽光"},
-    {"Point light", "點光源"},
     {"Use viewport lighting", "使用視埠光照"},
     {"Copy the viewport's lighting into these options: its lights (direction, colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere.", "將視埠的光照複製到這些選項中：其光線（方向、顏色、強度、陰影開關）、曝光與色調映射，以及其 PBR 環境或 Lit Sphere 的光線。"},
     {"ACES becomes Filmic, 0.7 EV brighter to match. An HDRI or Lit Sphere comes as its soft light, without sharp reflections; shadow strength, ambient occlusion and roughness are not read.", "ACES 會變為 Filmic，並調亮 0.7 EV 以匹配。HDRI 或 Lit Sphere 會以柔和光線呈現，無銳利反射；陰影強度、環境遮蔽與粗糙度不會被讀取。"},

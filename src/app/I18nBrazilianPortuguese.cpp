@@ -5797,7 +5797,6 @@ constexpr Entry kPortuguese[] = {
     {"Filmic", "Filmic"},
     {"Area", "Área"},
     {"Sun", "Sol"},
-    {"Point light", "Luz pontual"},
     {"Use viewport lighting", "Usar a iluminação da viewport"},
     {"Copy the viewport's lighting into these options: its lights (direction, colour, strength, shadow on or off), exposure and tone map, and the light of its PBR environment or its Lit Sphere.", "Copia a iluminação da viewport para estas opções: suas luzes (direção, cor, intensidade, sombra ligada ou desligada), a exposição e o mapeamento de tom, e a luz de seu ambiente PBR ou de seu Lit Sphere."},
     {"ACES becomes Filmic, 0.7 EV brighter to match. An HDRI or Lit Sphere comes as its soft light, without sharp reflections; shadow strength, ambient occlusion and roughness are not read.", "ACES vira Filmic, 0,7 EV mais claro para equivaler. Um HDRI ou Lit Sphere vem como sua luz suave, sem reflexos nítidos; a intensidade da sombra, a oclusão ambiental e a rugosidade não são lidas."},
