@@ -8,8 +8,8 @@ LIST is tools/ci/platform_paths.txt. Its non-comment lines:
   REGEX     a path matching it is a platform path
   -REGEX    a path matching it is NOT one, unless CMake names it (below)  (third_party licence, notice, readme, text and json files)
   +REGEX    a path matching it counts again after a '-' line (CMakeLists.txt stays whole)
-FILES: the changed paths, one per line. --cmake-text T: a file holding the base's CMakeLists.txt and cmake/*.cmake; a '-' path that
-that text names (the path itself, or a glob over its folder: dir/*, dir/**) still counts: CMake reads or packages it. Without
+FILES: the changed paths, one per line. --cmake-text T: a file holding the base's CMakeLists.txt, then every other CMakeLists.txt and *.cmake of the tree, each after a line '@@@ <path>'; a '-' path that
+that text names (the path itself, or relative to the CMake file's own folder, or a glob over its folder: dir/*, dir/**; a CMake file in a folder above that uses GLOB counts every file below it) still counts: CMake reads or packages it. Without
 --cmake-text a '-' path counts (fail closed). --cmake-patch P: the diff hunks of CMakeLists.txt; when EVERY changed line is a test
 registration (sculptforge_ui_test(, add_test(, set_tests_properties() or a '#' comment (or blank), CMakeLists.txt is not a platform
 path for this change; a mixed hunk, a target_sources, option() or find_package line, or no patch at all keeps it.
@@ -39,15 +39,37 @@ def parse_list(text):
     return inc, skip, keep
 
 
-def referenced(path, cmake_text):
-    """CMake names the path, or globs over a folder that holds it"""
-    if path in cmake_text:
-        return True
-    parts = path.split("/")
-    for i in range(1, len(parts)):
-        d = "/".join(parts[:i])
-        if d + "/*" in cmake_text or d + "/**" in cmake_text:
+def parse_cmake(text):
+    """the base's CMake files as [(folder, text)]: a line '@@@ <path>' starts the next file (no marker: the top CMakeLists.txt)"""
+    if text is None:
+        return None
+    parts, cur, buf = [], "", []
+    for ln in text.splitlines():
+        if ln.startswith("@@@ "):
+            parts.append((cur, "\n".join(buf)))
+            cur, buf = ln[4:].strip().rpartition("/")[0], []
+        else:
+            buf.append(ln)
+    parts.append((cur, "\n".join(buf)))
+    return parts
+
+
+def referenced(path, parts):
+    """some CMake file names the path (whole, or relative to its own folder), globs over a folder that holds it, or (a CMake file in
+    a folder above it) globs at all: it reads or packages it"""
+    for d, body in parts:
+        if path in body:  # (any CMake file, from any folder: CMAKE_SOURCE_DIR-relative)
             return True
+        if d and not path.startswith(d + "/"):
+            continue
+        rel = path[len(d) + 1:] if d else path
+        if rel in body or (d and "GLOB" in body.upper()):
+            return True
+        segs = rel.split("/")
+        for i in range(1, len(segs)):
+            a = "/".join(segs[:i])
+            if a + "/*" in body or a + "/**" in body:
+                return True
     return False
 
 
@@ -63,6 +85,7 @@ def cmake_tests_only(patch):
 
 def classify(list_text, files, cmake_patch=None, cmake_text=None):
     inc, skip, keep = parse_list(list_text)
+    parts = parse_cmake(cmake_text)
     hits = []
     for f in files:
         f = f.strip()
@@ -71,7 +94,7 @@ def classify(list_text, files, cmake_patch=None, cmake_text=None):
         if f == "CMakeLists.txt" and cmake_tests_only(cmake_patch):
             continue
         if any(r.search(f) for r in skip) and not any(r.search(f) for r in keep) \
-                and cmake_text is not None and not referenced(f, cmake_text):
+                and parts is not None and not referenced(f, parts):
             continue
         hits.append(f)
     return hits
@@ -80,7 +103,10 @@ def classify(list_text, files, cmake_patch=None, cmake_text=None):
 def selftest():
     lst = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "platform_paths.txt")).read()
     cm = "target_sources(x PRIVATE third_party/xatlas/xatlas.cpp)\ninstall(FILES third_party/wasmtime/CRATE_NOTICES.md DESTINATION d)\n" \
-         "file(READ third_party/gnm/shapes.json S)\nfile(GLOB T third_party/pack/*)\n"
+         "file(READ third_party/gnm/shapes.json S)\nfile(GLOB T third_party/pack/*)\n" \
+         "@@@ third_party/lib/CMakeLists.txt\ninstall(FILES data.json notes.md DESTINATION d)\n" \
+         "@@@ third_party/g/CMakeLists.txt\nfile(GLOB X *.json)\n" \
+         "@@@ cmake/Foo.cmake\nfile(READ ${CMAKE_SOURCE_DIR}/third_party/foo/table.json T)\n"
     fail = 0
 
     def ok(name, files, want, patch=None, text=cm):
@@ -102,6 +128,12 @@ def selftest():
     ok("third_party/x/CMakeLists.txt: yes (kept whole)", ["third_party/x/CMakeLists.txt"], True)
     ok("licence + one source file: yes", ["third_party/glr/LICENSE", "third_party/glr/glr.cpp"], True)
     ok("no CMake text: a skipped path still counts (fail closed)", ["third_party/glr/LICENSE"], True, text=None)
+    ok("third_party/lib/CMakeLists.txt install(FILES data.json): data.json is platform", ["third_party/lib/data.json"], True)
+    ok("  and its notes.md", ["third_party/lib/notes.md"], True)
+    ok("  but an unnamed file in that folder is not", ["third_party/lib/other.json"], False)
+    ok("  nor a file of the same name in another folder", ["third_party/other/data.json"], False)
+    ok("a sub-folder CMake with a GLOB: its folder's json is platform", ["third_party/g/deep/x.json"], True)
+    ok("a cmake/*.cmake that file(READ)s a third_party json: platform", ["third_party/foo/table.json"], True)
     ok("packaging/x.txt: yes", ["packaging/x.txt"], True)
     ok("src/app/Tablet.cpp: yes", ["src/app/Tablet.cpp"], True)
     ok("lib file: no", ["src/core/Mesh.cpp"], False)

@@ -154,9 +154,13 @@ jobs:
                gh api "repos/$REPO/contents/tools/ci/platform_filter.py?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/platform_filter.py" 2>/dev/null &&
                printf '%s\n' "$plat" > "$RUNNER_TEMP/plat.txt" && printf '%s\n' "$files" > "$RUNNER_TEMP/files.txt"; then
               fargs=("$RUNNER_TEMP/plat.txt" "$RUNNER_TEMP/files.txt")
-              if gh api "repos/$REPO/contents/CMakeLists.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/cmake.txt" 2>/dev/null; then
-                for c in $(gh api "repos/$REPO/contents/cmake?ref=$BASE" --jq '.[] | select(.type == "file") | .path' 2>/dev/null); do
-                  gh api "repos/$REPO/contents/$c?ref=$BASE" -H 'Accept: application/vnd.github.raw' >> "$RUNNER_TEMP/cmake.txt" 2>/dev/null || { rm -f "$RUNNER_TEMP/cmake.txt"; break; }
+              # CMake's own text at the base: the top CMakeLists.txt, then every other CMakeLists.txt and *.cmake of the tree (one tree call,
+              # recursive; a third_party/<lib>/CMakeLists.txt names its own data files), each after a '@@@ <path>' line. A truncated tree or
+              # any failed fetch: no text, so every skipped path counts (fail closed).
+              if cm=$(gh api "repos/$REPO/git/trees/$BASE?recursive=1" --jq 'if .truncated then error("truncated") else .tree[] | select(.type == "blob") | .path | select(test("(^|/)CMakeLists\\.txt$|\\.cmake$")) end' 2>/dev/null) &&
+                 gh api "repos/$REPO/contents/CMakeLists.txt?ref=$BASE" -H 'Accept: application/vnd.github.raw' > "$RUNNER_TEMP/cmake.txt" 2>/dev/null; then
+                for c in $(grep -vx 'CMakeLists.txt' <<< "$cm"); do
+                  { echo "@@@ $c"; gh api "repos/$REPO/contents/$c?ref=$BASE" -H 'Accept: application/vnd.github.raw'; } >> "$RUNNER_TEMP/cmake.txt" 2>/dev/null || { rm -f "$RUNNER_TEMP/cmake.txt"; break; }
                 done
                 if [ -f "$RUNNER_TEMP/cmake.txt" ]; then fargs+=(--cmake-text "$RUNNER_TEMP/cmake.txt"); fi
               fi
