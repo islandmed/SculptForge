@@ -2803,6 +2803,9 @@ constexpr Entry kFrench[] = {
      "dures."},
     {"View falloff", "Atténuation de vue"},
     {"Visible surface only", "Surface visible seulement"},
+    {"Blend across Parts", "Fondre entre les Pièces"},
+    {"Smooth and Dynamic strokes blend the Part you sculpt into the shown Parts it overlaps. With Dynamic on, a stroke that starts where another Part crosses this one first merges the two into one Part (the originals are kept, hidden; Undo brings them back), so the seam remeshes and smooths away. With Dynamic off, Smooth rounds this Part into the other along the seam and keeps them apart. Off at first. Saved with the preferences and the project.",
+     "Les traits de Smooth et Dynamique fondent la Pièce que vous sculptez dans les Pièces visibles qu'elle chevauche. Avec Dynamique activé, un trait qui commence là où une autre Pièce croise celle-ci fusionne d'abord les deux en une seule Pièce (les originaux sont conservés, masqués ; Annuler les restaure), afin que la jonction soit remaillée et s'efface au lissage. Avec Dynamique désactivé, Smooth arrondit cette Pièce vers l'autre le long de la jonction et les garde séparées. Désactivé au départ. Enregistré avec les préférences et le projet."},
     {"A brush moves only the surface you can see: what the model covers along the view (the inside of an eye, the mouth behind the lips, the far wall of a deep fold) stays as it is. Off (the default): brushes reach everything inside the brush. Saved with the preferences, the project and brush files.",
      "Un pinceau ne déplace que la surface que vous voyez : ce que le modèle cache dans la vue (l'intérieur d'un oeil, la bouche derrière les lèvres, la paroi lointaine d'un pli profond) reste tel quel. Désactivé (par défaut) : les pinceaux atteignent tout ce qui est dans le pinceau. Enregistré avec les préférences, le projet et les fichiers de pinceau."},
     {"Contact facing", "Orientation au contact"},
@@ -7304,6 +7307,8 @@ constexpr Entry kFrench[] = {
     {"Individual", "Individuel"},
     {"Even thickness", "Épaisseur régulière"},
     {"Keep shape", "Conserver la forme"},
+    {"Close bottom", "Fermer le dessous"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "Un patch ouvert entier (un plan, une feuille) voit son dos refermé, le résultat est donc plein ; une sélection sur une Pièce fermée ne change pas."},
     {"Edges along normals", "Arêtes le long des normales"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "Extrudez les faces sélectionnées le long de leurs normales (vers l'intérieur avec une distance "
      "négative) avec de nouvelles parois latérales, en une seule région ou face par face; les arêtes "

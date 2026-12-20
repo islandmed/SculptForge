@@ -184,7 +184,7 @@
 //                            edited_parts (Parts with undo history), user_brushes (brushes in the
 //                            user library), library_files (.sfbrush files in it; UI tests get an empty
 //                            one in --ui-out/brush-library), ui_config (1 once ui.json is written: the preferences save themselves, or Save Layout),
-//                            console_open, command_palette_open, customize, shelves_visible,
+//                            selection_pressed (a Ctrl+Shift press waits to be a click or a drag), console_open, command_palette_open, customize, shelves_visible,
 //                            right_tray_open, left_tray_open, sheet_step / sheet_height (the bottom sheet's step and height, logical px), right_tray_width / left_tray_width / left_shelf_stored (stored, logical px), left_handed, right_tray_drawn_w / left_tray_drawn_w / right_tray_x / left_tray_x (as drawn, logical px), right_tray_shown / left_tray_shown (drawn), shell_narrow, touch_layout, dropdown_clearance (window px under the open drop-down's bottom edge), title_overlaps (top bar widgets over each other), timeline_overlaps (the timeline header's pieces over each other),  timeline_covers_windows (floating windows the Timeline strip is drawn over), menu_rect_changes (the open task menu moved or resized since last read), offscreen_items / offscreen_items@SCOPE (past the window edge; @##render_bridge: that window only), clipped_labels / clipped_labels@SCOPE (controls whose label is wider than they are, e.g. @Extract), hscroll_windows (shown vertical windows wider inside than out), hscrolled_windows (shown windows scrolled sideways), Library_open, guide_open, guide_hits (search results), shelves (1 shown), shelves_hidden (the shelves Tab hid one by one: 1 top, 2 left, 4 right, 8 bottom), left_tray / right_tray (palettes in
 //                            the tray, -1 when closed); OP is == != < <= > >=; N may be $NAME, $NAME*K,
 //                            $NAME+K or $NAME-K (see remember)
@@ -1399,6 +1399,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "insert_preview_max_ms") return app_.insertPreviewMaxMs_;
     if (name == "insert_preview_tris") return double(app_.insertPreviewTriangles_); // what the ghost drew last frame (0: none)
     if (name == "visible_surface_only") return app_.uiPrefs_.visibleOnly ? 1.0 : 0.0;
+    if (name == "blend_parts") return app_.uiPrefs_.blendParts ? 1.0 : 0.0;
     if (name == "smooth_remesh") return std::round(app_.doc_.sculptor.dyntopo.smoothRemesh * 100.0f);
     if (name == "invert_zoom") return app_.uiPrefs_.invertZoom ? 1.0 : 0.0;
     if (name == "invert_twist") return app_.uiPrefs_.invertTwist ? 1.0 : 0.0;
@@ -1575,6 +1576,7 @@ double Demo::query(const std::string& name, bool& known) const {
     if (name == "help_search_broken") return double(app_.helpSearch_.brokenTargets(app_).size()); // synonym targets no longer in the registry or guide
     if (name == "help_search_rows") return double(app_.helpSearch_.rowCount("quickmenu"));
     if (name == "help_search_focus") return app_.helpSearch_.fieldHasKeyboard("quickmenu") ? 1.0 : 0.0; // the cursor is in the QuickMenu's box
+    if (name == "help_search_focus_help") return app_.helpSearch_.fieldHasKeyboard("help") ? 1.0 : 0.0; // the cursor is in the Help menu's box
     if (name == "quickmenu_top") { // the open Quick Menu's top edge, px (-1 when it is not drawn)
         ImGuiWindow* w = ImGui::FindWindowByName(tr("Quick Menu##quickmenu"));
         return app_.quickMenu_.open && w ? std::round(w->Pos.y) : -1.0;
@@ -2718,6 +2720,7 @@ double Demo::query(const std::string& name, bool& known) const {
         for (float v : m.mask) n += v > 0.01f && v < 0.99f;
         return double(n);
     }
+    if (name == "selection_pressed") return app_.drag_ == App::Drag::Select ? 1.0 : 0.0; // a Ctrl+Shift / Ctrl press is waiting to become a click or a drag
     if (name == "selection_shown") return app_.drag_ == App::Drag::Select && app_.selectMoved_ ? 1.0 : 0.0;
     if (name == "selection_x0") return app_.selectPath_.empty() ? 0.0 : double(app_.selectPath_.front().x); // the shape's first point
     if (name == "selection_y0") return app_.selectPath_.empty() ? 0.0 : double(app_.selectPath_.front().y);
@@ -3602,6 +3605,16 @@ void Demo::testClick(int line, const std::string& label, int button, bool double
 void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
     std::string keyName;
     const SDL_Keymod mods = parseMods(combo, &keyName);
+    // "key NAME@SCANCODE": another layout's key, the keycode NAME on the physical key SCANCODE (key .@/ is the slash key of a layout that types '.' there)
+    SDL_Scancode scancodeOf = SDL_SCANCODE_UNKNOWN;
+    if (const size_t at = keyName.find('@', 1); at != std::string::npos) {
+        scancodeOf = SDL_GetScancodeFromName(keyName.substr(at + 1).c_str());
+        keyName.resize(at);
+        if (scancodeOf == SDL_SCANCODE_UNKNOWN) {
+            run([this, line, combo] { fail(line, "unknown scancode in \"" + combo + "\""); });
+            return;
+        }
+    }
     std::string lower = keyName;
     std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     if (lower == "enter") keyName = "Return"; // SDL's name for it
@@ -3621,14 +3634,14 @@ void Demo::testKey(int line, const std::string& combo, int phase, int repeats) {
         run([this, line, keyName] { fail(line, "unknown key \"" + keyName + "\""); });
         return;
     }
-    steps_.push_back([this, mods, key, phase, repeats](float) {
+    steps_.push_back([this, mods, key, phase, repeats, scancodeOf](float) {
         const SDL_Keymod before = SDL_GetModState();
         SDL_SetModState(mods | held_);
         SDL_Event e{};
         e.type = SDL_EVENT_KEY_DOWN;
         e.key.windowID = SDL_GetWindowID(app_.window_);
         e.key.key = key;
-        e.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+        e.key.scancode = scancodeOf != SDL_SCANCODE_UNKNOWN ? scancodeOf : SDL_GetScancodeFromKey(key, nullptr);
         e.key.mod = mods | held_;
         e.key.down = true;
         if (phase == 3) { // key_repeat: the OS's auto-repeat of a key already held (the key stays down: no key-up)
@@ -4342,6 +4355,9 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
             run([this, dx, dy] {
                 const glm::vec2 c = app_.viewFigureCentre() + glm::vec2(dx, dy) * app_.viewFigureRadius();
                 mouseMotion(c.x, c.y);
+            });
+            wait(0.12f); // (a pointer arrives before it presses: the frames in between show what it is over)
+            run([this] {
                 mouseButton(true, SDL_BUTTON_RIGHT);
                 mouseButton(false, SDL_BUTTON_RIGHT);
             });
