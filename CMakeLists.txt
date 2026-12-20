@@ -228,6 +228,7 @@ add_library(sculptforge_core STATIC
   src/core/Cut.cpp
   src/core/BooleanBlend.cpp
   src/core/MeshBoolean.cpp
+  src/core/PartBlend.cpp
   src/core/PartBoolean.cpp
   src/core/CloseHoles.cpp
   src/core/PolySpan.cpp
@@ -398,6 +399,11 @@ target_sources(sculptforge_core PRIVATE src/core/StarterMeshes.cpp ${CMAKE_CURRE
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp sf::assets
   gnmHeadData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/gnm-head.bin.z)
 target_sources(sculptforge_core PRIVATE src/core/GnmHead.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp)
+# Head from face (core/FaceFit.h): Google GLR v4's 729 face points -> Parametric Head vertices + calibration
+# (Apache-2.0 landmark indices), written by tools/gnm/bake_face_landmarks.py.
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFaceLandmarks.cpp sf::assets
+  faceLandmarkTableData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/face-landmarks.tsv)
+target_sources(sculptforge_core PRIVATE src/core/FaceFit.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFaceLandmarks.cpp)
 # The PBR viewport's bundled environments (core/EnvironmentMath.h): CC0 HDRIs from Poly Haven, 512 x 256
 # (THIRD_PARTY_NOTICES.md).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHdri.cpp sf::assets
@@ -2105,6 +2111,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(local_symmetry_turned_2880 local_symmetry_turned --size 2880x1800)
     sculptforge_ui_test(mirror_all_parts_1440 mirror_all_parts --size 1440x900) # Symmetry > Mirror with Visible Parts: the Eyes follow the head
     sculptforge_ui_test(mirror_all_parts_2880 mirror_all_parts --size 2880x1800)
+    sculptforge_ui_test(mirror_copy_apart_1440 mirror_copy_apart --size 1440x900) # Mirror Copy posed apart: Follow, Re-mirror, a stroke on the turned copy
+    sculptforge_ui_test(mirror_copy_apart_2880 mirror_copy_apart --size 2880x1800)
+    sculptforge_ui_test(local_symmetry_every_brush_1440 local_symmetry_every_brush --size 1440x900) # Local symmetry with every brush
+    sculptforge_ui_test(local_symmetry_every_brush_2880 local_symmetry_every_brush --size 2880x1800)
     sculptforge_ui_test(local_axes_pre_turned_1440 local_axes_pre_turned --size 1440x900) # a head already turned: Set local axes, and the saved axes
     sculptforge_ui_test(local_axes_pre_turned_2880 local_axes_pre_turned --size 2880x1800)
     sculptforge_ui_test(color_panel_layers_menu_1440 color_panel_layers_menu --size 1440x900)
@@ -2130,6 +2140,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(surface_distance_2880 surface_distance --size 2880x1800)
     sculptforge_ui_test(visible_surface_only_1440 visible_surface_only --size 1440x900) # Brush > Visible surface only: the row in both setups, on and off
     sculptforge_ui_test(visible_surface_only_2880 visible_surface_only --size 2880x1800)
+    sculptforge_ui_test(blend_across_parts_1440 blend_across_parts --size 1440x900) # Brush > Blend across Parts: the row, a fillet, a merge
+    sculptforge_ui_test(blend_across_parts_2880 blend_across_parts --size 2880x1800)
     sculptforge_ui_test(mask_zoom_hint_1440 mask_zoom_hint --size 1440x900) # Ctrl+drag on the background zooms with nothing masked: the note, once
     sculptforge_ui_test(mask_zoom_hint_2880 mask_zoom_hint --size 2880x1800)
     sculptforge_ui_test(gizmo_pick_clarity_1440 gizmo_pick_clarity --size 1440x900)
@@ -2675,6 +2687,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(facegroup_visible_fresh_id_1440 facegroup_visible_fresh_id --size 1440x900) # Ctrl+W on a partly hidden, ungrouped mesh
     sculptforge_ui_test(facegroup_visible_fresh_id_2880 facegroup_visible_fresh_id --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_1440 facegroup_grow_shrink --size 1440x900) # Grow / Shrink by groups
+    sculptforge_ui_test(click_scrolls_into_view_1440 click_scrolls_into_view --size 1440x900) # click/drag steps wheel a hidden target into view
+    sculptforge_ui_test(click_scrolls_into_view_2880 click_scrolls_into_view --size 2880x1800)
     sculptforge_ui_test(visibility_grow_shrink_ring_1440 visibility_grow_shrink_ring --size 1440x900) # Grow / Shrink visible (one ring of faces)
     sculptforge_ui_test(visibility_grow_shrink_ring_2880 visibility_grow_shrink_ring --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_2880 facegroup_grow_shrink --size 2880x1800)
@@ -3110,6 +3124,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(my_panel_paths_1440_200 sizes/my_panel_paths --size 2880x1800)
     sculptforge_ui_test(my_panel_layout_1440 sizes/my_panel_layout --size 1440x900)
     sculptforge_ui_test(my_panel_layout_1440_200 sizes/my_panel_layout --size 2880x1800)
+    # My Panel must not flicker: the same stability scripts at 200 % (the free grid's columns and the window's fit are measured in scaled px).
+    sculptforge_ui_test(my_panel_stable_200 my_panel_stable --size 2880x1800)
+    sculptforge_ui_test(my_panel_stable_many_200 my_panel_stable_many --size 2880x1800)
+    sculptforge_ui_test(my_panel_fit_1440 my_panel_fit --size 1440x900)
+    sculptforge_ui_test(my_panel_fit_1440_200 my_panel_fit --size 2880x1800)
     # A crash leaves a note in the log file (#16). Needs no window.
     add_test(NAME crash_log COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/crash-log-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/crash_log.cmake)

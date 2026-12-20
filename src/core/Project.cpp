@@ -381,6 +381,24 @@ bool validMirrorPlane(const glm::mat4& m) {
     return std::abs(glm::determinant(r) + 1.0f) <= kTol;
 }
 
+// A Mirror Copy moved apart keeps its own transform: it must still be a reflection that is a similarity (columns finite, at right
+// angles, one length above 0, determinant < 0, the bottom row 0 0 0 1). Anything else and the copy goes back to the mirrored place.
+bool validApartTransform(const glm::mat4& m) {
+    constexpr float kTol = 1.0e-3f;
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            if (!std::isfinite(m[c][r]) || std::abs(m[c][r]) > 1.0e9f) return false;
+    if (std::abs(m[0][3]) > kTol || std::abs(m[1][3]) > kTol || std::abs(m[2][3]) > kTol || std::abs(m[3][3] - 1.0f) > kTol) return false;
+    const glm::mat3 r(m);
+    const float scale = glm::length(r[0]);
+    if (!(scale > 1.0e-6f)) return false;
+    const glm::mat3 g = glm::transpose(r) * r;
+    for (int c = 0; c < 3; ++c)
+        for (int k = 0; k < 3; ++k)
+            if (std::abs(g[c][k] / (scale * scale) - (c == k ? 1.0f : 0.0f)) > kTol) return false;
+    return glm::determinant(r) < 0.0f;
+}
+
 // A Part's frame (Mesh::frame): `{"axes": [9 numbers, the columns one after another], "origin": [3], "scale": s}`. Optional in the
 // file, written only when not the identity. The reader takes a frame only if every part of it is sane: axes finite, orthonormal
 // and right-handed, origin finite, scale finite and above 0; anything else (a missing or short array, a non-number, a skewed matrix)
@@ -1133,6 +1151,7 @@ struct LoadedPart {
     int link = -1;              // a linked copy of this earlier Part (#94): no mesh of its own
     int mirrorOf = -1;          // a Mirror Copy of this Part (any Part, by manifest index; optional key mirror)
     glm::mat4 mirror{1.0f};     // Part::mirror
+    bool mirrorFollow = true;   // Part::MirrorData::follow (optional key mirror.follow; absent or not a boolean = follows)
     glm::mat4 transform{1.0f};  // Part::transform
     ArraySpec array;            // Part::array (optional key array)
     std::optional<PrimitiveSpec> primitive; // a primitive from Append whose settings still apply (core/PrimitiveKit.h)
@@ -1268,6 +1287,7 @@ bool saveProject(const std::string& path, const Document& doc, std::string& erro
                     Json mj = Json::object();
                     mj.set("of", newIndex[size_t(src)]);
                     mj.set("matrix", matrixJson(s.mirrorPlane()));
+                    if (s.mirrorData && !s.mirrorData->follow) mj.set("follow", false); // (Move apart; absent = follows, as older files)
                     st.set("mirror", std::move(mj)); // (optional: older versions load a plain linked copy where it stands)
                 }
             }
@@ -1577,6 +1597,7 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
                         if (const glm::mat4 plane = matrixFromJson(mj["matrix"]); validMirrorPlane(plane)) {
                             s.mirrorOf = int(of);
                             s.mirror = plane;
+                            if (mj["follow"].isBool()) s.mirrorFollow = mj["follow"].asBool(true);
                         }
                     }
                 }
@@ -1782,6 +1803,11 @@ bool loadProject(const std::string& path, Document& doc, std::string& error) {
             c.mirrorData->plane = parts[i].mirror;
             c.mirrorData->sourceSeen = src.transform;
             c.mirrorData->selfSeen = c.transform;
+            if (!parts[i].mirrorFollow) { // Move apart: kept only when the copy's own place is sane, else it is back at the mirrored place
+                if (validApartTransform(c.transform)) c.mirrorData->follow = false;
+                else c.transform = c.mirrorData->plane * src.transform;
+                c.mirrorData->selfSeen = c.transform;
+            }
         }
     doc.syncMirrors(); // (lets go of one whose Part doesn't share its mesh)
     // Folders (#96): a Part pointing at a folder that isn't there is simply outside any folder.

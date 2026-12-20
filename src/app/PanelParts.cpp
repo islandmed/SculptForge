@@ -954,6 +954,26 @@ void App::drawPartsContents() {
                                        "Make Unique lets go but keeps the mirrored place."));
         ui::PinControl("Apply mirror");
     }
+    if (const int partner = doc_.mirrorPartner(doc_.activePart); partner >= 0) {
+        // Either end of a Mirror Copy pair: Follow (ticked: a move or turn of either carries across mirrored) or move apart (unticked:
+        // each is posed on its own; the shared mesh still mirrors and Local symmetry still works about the mesh's own centre
+        // and axes), with Re-mirror beside it as the way back to the mirrored place. Ctrl+Z undoes either.
+        const Part& copy = doc_.parts[size_t(doc_.parts[size_t(doc_.activePart)].mirrorOf ? doc_.activePart : partner)];
+        bool follow = !copy.mirrorData || copy.mirrorData->follow;
+        if (ImGui::Checkbox(tr("Follow##mirror_follow"), &follow))
+            runCommand("part_mirror_follow", {{"index", double(doc_.activePart)}, {"follow", follow}});
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Ticked: move or turn either Part and the other goes mirrored. Untick to pose the copy on its own; sculpting "
+                                       "still changes both, and Symmetry > Local still mirrors about the Part's own centre and axes."));
+        ui::PinControl("Mirror follow");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(follow);
+        if (ImGui::Button(tr("Re-mirror##mirror_remirror"))) runCommand("part_mirror_follow", {{"index", double(doc_.activePart)}, {"follow", true}});
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Snap the copy back to the mirrored place of its Part and follow it again. Ctrl+Z undoes it."));
+        ui::PinControl("Re-mirror");
+    }
     drawPrimitiveSection();
 
     const float arrowW = ImGui::GetFrameHeight();

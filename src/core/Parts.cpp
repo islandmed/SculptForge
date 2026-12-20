@@ -1297,6 +1297,23 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, doc.parts[size_t(i)].name + " is real geometry now"};
              }});
 
+    reg.add({"part_mirror_follow",
+             "Mirror Copy: let the copy and its Part be moved and turned apart (`follow` false: each on its own, the mesh still "
+             "shared and mirrored, Local symmetry still about the mesh's own centre and axes), or Re-mirror (`follow` true: the "
+             "copy snaps back to the mirrored place and the pair follows each other again). Undoable.",
+             {indexParam, nameParam,
+              {"follow", T::Bool, "true = Re-mirror and follow; false = move apart. Default: true.", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 if (doc.mirrorPartner(i) < 0) return {false, doc.parts[size_t(i)].name + " isn't part of a Mirror Copy"};
+                 const bool follow = argBool(a, "follow", true);
+                 if (!doc.setMirrorFollow(i, follow))
+                     return {true, doc.parts[size_t(i)].name + (follow ? " already follows its mirror" : " is already moved apart")};
+                 return {true, follow ? "Re-mirrored: " + doc.parts[size_t(i)].name + " follows its mirror again"
+                                      : doc.parts[size_t(i)].name + " moves apart from its mirror"};
+             }});
+
     reg.add({"part_make_unique",
              "Make Unique: give a linked Part its own copy of the mesh, so it no longer changes with the others "
              "(#94). It stays where it is; its edit history starts fresh.",

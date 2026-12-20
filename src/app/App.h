@@ -51,6 +51,7 @@
 #include "core/Macro.h"
 #include "core/Pack.h"
 #include "core/Plugin.h"
+#include "core/PartBlend.h"
 #include "core/PartBoolean.h"
 #include "core/Parts.h"
 #include "core/Document.h"
@@ -303,6 +304,11 @@ private:
     ModifierSlot strokeSlot_ = ModifierSlot::None; // the slot the stroke going on began with
     void registerModifierBrushCommands(); // set_modifier_brush, brush.shift_reset, brush.ctrl_reset
     void beginStroke(float x, float y, const RayHit& hit);
+    // Blend across Parts (core/PartBlend.h) as a stroke starts: Dynamic on, merges the shown Parts the brush touches and that
+    // cross the active one into it (`hit` is then picked again on the merged Part); off, returns the surfaces Smooth fillets
+    // onto (the stroke hands them to the sculptor once it has begun).
+    std::shared_ptr<const PartBlendField> blendPartsAtStroke(float x, float y, RayHit& hit);
+    std::shared_ptr<const PartBlendField> partBlendCache_; // (the last field: reused while the other Parts are unchanged)
     // Preferences > Input > Start strokes off the model (#62): a left press on the background waits as
     // Drag::AirStroke; the stroke begins where the drag first reaches the surface (airStrokeTo, Input.cpp).
     bool airStrokeMouseDown(float x, float y, SDL_Keymod mod);
@@ -3396,6 +3402,7 @@ private:
     int myPanelFitFrames_ = 0;         // frames the floating window still sizes itself to what it holds (no saved size)
     size_t myPanelFitKey_ = 0;         // what it held when it last fitted: a change fits it again (until the member sizes it)
     ImVec2 myPanelFitSize_{0, 0};      // the size that fit gave
+    float myPanelFitContentH_ = -1.0f; // the content's height when it last fitted: a section folded or a control that came fits it again
     bool myPanelDrawPopup_ = false;    // drawPalette_MyPanel runs for the popup (no hint text, no title)
     void myPanelKeyUp(SDL_Keycode key); // a held My Panel key let go (popup mode)
     void drawMyPanelSettings();

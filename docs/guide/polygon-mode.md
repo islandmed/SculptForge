@@ -132,6 +132,7 @@ UVs and paint. With a negative **Distance** the faces sink in instead.
 | **Individual** | Each face on its own: every face gets its own walls, with a groove down to the surface between neighbours. Off: the connected selection moves as one region, with walls only on its border. |
 | **Even thickness** | Where the selection bends (two sides of a box), every face still moves the full distance along its own normal. Off: the shared edge moves along the averaged normal and comes out less. |
 | **Keep shape** | The whole region moves along one direction (its average normal) and keeps its shape, instead of inflating along each point's normal. |
+| **Close bottom** | On by default. When the selection is a whole open patch (a plane, a sheet, a lid), the original faces stay behind the walls, facing outward, so the result is a closed solid instead of a hollow shell. A selection with a border on the surface (a side of a cube, cells in the middle of a plane) is unchanged; so is **Individual**. Untick it for the open shell. |
 | **Edges along normals** | In **Edges**: the strip stands on the surface instead of extending it. |
 
 In **Edges**, Extrude takes the selected open border edges (a plane's rim, the edge of a hole) and extends the surface
@@ -278,6 +279,8 @@ Borders with different numbers of edges pair by distance along each border, and 
 round the band. The band is a face group of its own and stays selected afterwards, ready to move or smooth.
 
 **Tip:** if the preview shows a crossed or pinched band, drag **Twist** until it runs straight, or turn on **Reverse**.
+
+**Undo:** one Undo takes the band away and selects the borders again, as they were before Span (Redo selects the band).
 
 **Limit:** Span needs exactly two borders (or one closed one): with a different number the status line says so and
 nothing changes.
