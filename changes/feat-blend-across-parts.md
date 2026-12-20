@@ -5,6 +5,7 @@ testers:
   - Any OS: New sphere, Append a smaller sphere half sunk into its side. With the big sphere active, turn on Sculpt > Brush > Blend across Parts, Dynamic off, Smooth along the join: the big sphere curves up into the small one; the Parts list still has two Parts.
   - Any OS: same scene, Dynamic on, start a Smooth stroke on the join: the Parts list shows one merged Part (the two originals hidden), and the seam smooths away. Undo twice: the stroke, then the merge; the two spheres are back.
   - Any OS: switch off, Smooth on the join: as before (nothing merges, the crease stays).
+tour: none (a checkbox in the Brush palette, no slide)
 ---
 Core: core/PartBlend.{h,cpp} (field of the other shown Parts' surfaces, the fillet target, Sculptor::blendDab after Smooth dabs),
 blendPartsIntoActive in core/PartBoolean.cpp (exact union only, no voxel fallback; refuses on mask/layers/hidden/micro). App:
