@@ -298,6 +298,12 @@ matters for **Merge down** and is the order objects are written to files.
 - **Merge visible...** merges every visible Part into one new Part called `Merged`. Hidden Parts stay as
   they are.
 
+When two Parts nearly coincide (for example two copies of one imported file, or a Part pushed flush onto another: over 5% of
+the smaller one lies within 0.1% of the pair's size of the other), the confirm window says so, because merged surfaces that
+share the same place flicker as black dots. It offers **Nudge apart** (the coinciding surface of the lower Part moves off by
+0.2% of the size first; `overlap=nudge` in the commands) and **Voxel merge** (merge, then a Voxel Remesh at 300 voxels
+across, one even surface). **Merge** goes ahead as it is. Without a near-overlap the window is as before.
+
 Merging keeps every attribute, gives each original mesh its own face groups (so you can split them again later) and
 matches sculpt layers by name. The merged Part starts with an empty undo history. A Part with
 [subdivision levels](subdivision-levels.md) is merged (or split) at the level it is on, which becomes the base of
@@ -497,6 +503,12 @@ Exporting the skeleton and weights (USD, glTF, FBX) comes later; exports write t
 - **Split groups** makes one Part per face group. It is available when the active Part has more than one
   face group.
 - **Split parts** makes one Part per disconnected piece, largest first.
+
+**Keep mirrored pieces together** (checkbox under **Split**, on at first): a piece and its mirror image across the X, Y or Z
+plane through the origin (an Insert or a Library append made with Symmetry on) stay in one Part when you split, so the two
+horns or eyes do not end up in separate Parts. It applies to **Split groups**, **Split parts** and the **Hidden**, **Masked**
+and **Unmasked** buttons (the mirror image of the part you pick comes along, when it is a separate piece). Turn it off to split
+every piece apart (`keep_mirrored=false` in the commands).
 
 Both replace the active Part with the pieces. Because a merge keeps each original mesh in its own face group,
 **Split groups** undoes a merge.

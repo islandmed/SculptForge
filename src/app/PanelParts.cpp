@@ -866,6 +866,7 @@ void App::drawPartsContents() {
     for (const auto& s : doc_.parts) visibleCount += s.visible ? 1 : 0;
     auto confirm = [this](std::string title, std::string message, std::string button, std::string command) {
         partConfirm_ = {std::move(title), std::move(message), std::move(button), std::move(command)};
+        partConfirm_.choices.clear();
         openPartConfirm_ = true;
     };
     if (deleteIndex >= 0) {
@@ -1122,23 +1123,46 @@ void App::drawPartsContents() {
     drawSeeThroughSlider("##seethrough_parts");
 
     const float half = (ImGui::GetContentRegionAvail().x - style.ItemSpacing.x) * 0.5f;
+    // Parts that nearly coincide z-fight once merged (black dots): the confirm says so and offers Nudge apart / Voxel merge.
+    auto overlapChoices = [&](float overlap, const char* command) {
+        if (overlap <= 0.05f) return;
+        char line[256];
+        std::snprintf(line, sizeof line, tr("\n\nThese Parts nearly coincide over %d%% of their surface: merged as they are, the surfaces can flicker as black dots."),
+                      int(std::round(overlap * 100.0f)));
+        partConfirm_.message += line;
+        partConfirm_.choices.push_back({tr("Nudge apart"), tr("Merge after moving the coinciding surface of the lower Part 0.2% of the size off the other"),
+                                        command, Args{{"overlap", std::string("nudge")}}, "", {}});
+        partConfirm_.choices.push_back({tr("Voxel merge"), tr("Merge, then rebuild the result as one even surface with a Voxel Remesh (300 voxels across)"),
+                                        command, Args{}, "remesh", Args{{"resolution", 300.0}}});
+    };
     ImGui::BeginDisabled(active >= count - 1);
-    if (ImGui::Button(tr("Merge down..."), ImVec2(half, 0)))
+    if (ImGui::Button(tr("Merge down..."), ImVec2(half, 0))) {
         confirm("Merge Down?",
                 "Merge \"" + doc_.parts[size_t(std::min(active + 1, count - 1))].name + "\" into \"" + activeName +
                     "\"? This can't be undone,\nbut Split groups separates them again.",
                 "Merge", "part_merge_down");
+        overlapChoices(partsOverlapFraction(doc_, active, active + 1), "part_merge_down");
+    }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("Merge the active Part with the one below it"));
     ui::PinControl("Merge down...");
     ImGui::SameLine();
     ImGui::BeginDisabled(visibleCount < 2);
-    if (ImGui::Button(tr("Merge visible..."), ImVec2(half, 0)))
+    if (ImGui::Button(tr("Merge visible..."), ImVec2(half, 0))) {
         confirm("Merge Visible?",
                 "Merge the " + std::to_string(visibleCount) + " visible Parts into one? This can't be undone,\n"
                 "but Split groups separates them again.",
                 "Merge", "part_merge_visible");
+        std::vector<int> shown;
+        for (int i = 0; i < count; ++i)
+            if (doc_.parts[size_t(i)].visible) shown.push_back(i);
+        float overlap = 0.0f; // (every pair of the first few Parts, else each with the next)
+        for (size_t x = 0; x < shown.size() && x < 8; ++x)
+            for (size_t y = x + 1; y < shown.size() && (shown.size() <= 6 || y == x + 1); ++y)
+                overlap = std::max(overlap, partsOverlapFraction(doc_, shown[x], shown[y]));
+        overlapChoices(overlap, "part_merge_visible");
+    }
                 ui::PinControl("Merge visible...");
     ImGui::EndDisabled();
 
@@ -1190,14 +1214,14 @@ void App::drawPartsContents() {
                                std::any_of(g.begin(), g.end(), [&](uint32_t id) { return id != g.front(); });
     }
     ImGui::BeginDisabled(!splitGroupsPossible_);
-    if (ImGui::Button(tr("Split groups"), ImVec2(half, 0))) runCommand("part_split_groups");
+    if (ImGui::Button(tr("Split groups"), ImVec2(half, 0))) runCommand("part_split_groups", {{"keep_mirrored", splitKeepMirrored_}});
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("One Part per face group"));
     ui::PinControl("Split groups");
     ImGui::SameLine();
     ImGui::BeginDisabled(doc_.mesh.triangleCount() == 0);
-    if (ImGui::Button(tr("Split parts"), ImVec2(half, 0))) runCommand("part_split_parts");
+    if (ImGui::Button(tr("Split parts"), ImVec2(half, 0))) runCommand("part_split_parts", {{"keep_mirrored", splitKeepMirrored_}});
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
         ImGui::SetTooltip("%s", tr("One Part per disconnected piece"));
@@ -1213,7 +1237,7 @@ void App::drawPartsContents() {
         auto splitButton = [&](const char* label, const char* command, bool enabled, const char* tip) {
             ImGui::BeginDisabled(!enabled);
             if (ImGui::Button(tr(label), ImVec2(third, 0)))
-                runCommand(command, splitKeepOriginal_ ? Args{{"keep", true}} : Args{});
+                runCommand(command, Args{{"keep", splitKeepOriginal_}, {"keep_mirrored", splitKeepMirrored_}});
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
                 ImGui::SetTooltip("%s", tr(tip));
@@ -1231,6 +1255,11 @@ void App::drawPartsContents() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Split copies the triangles into the new Part and leaves this Part as it is"));
         ui::PinControl("Keep original");
+        ImGui::Checkbox(tr("Keep mirrored pieces together##part_split"), &splitKeepMirrored_);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("A piece and its mirror image across the X, Y or Z plane (from Insert or a Library append "
+                                       "with Symmetry on) stay in one Part when you split. Off: they split apart."));
+        ui::PinControl("Keep mirrored pieces together");
     }
     drawBooleanSection();
     drawArraySection();
@@ -2350,6 +2379,15 @@ void App::drawPartPopups() {
     if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
         ImGui::CloseCurrentPopup();
         runCommand(partConfirm_.command);
+    }
+    for (const PartConfirm::Choice& c : partConfirm_.choices) { // (the way out of a merge that would z-fight)
+        ImGui::SameLine();
+        if (ImGui::Button(c.label.c_str(), ImVec2(w, 0))) {
+            ImGui::CloseCurrentPopup();
+            runCommand(c.command, c.args);
+            if (!c.then.empty() && lastCommandOk_) runCommand(c.then, c.thenArgs);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", c.tip.c_str());
     }
     ImGui::SameLine();
     if (ImGui::Button(tr("Cancel"), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();

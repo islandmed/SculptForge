@@ -3103,6 +3103,15 @@ private:
     struct PartConfirm {
         std::string title, message, button, command;
         std::string keep; // set: the safe choice's label, shown first and taken by Enter and Esc (Keep posing)
+        // More ways to go ahead, beside the main button (Merge on Parts that nearly coincide: Nudge apart, Voxel merge): the
+        // command with these args, then `then` (a command run after it, e.g. the voxel remesh).
+        struct Choice {
+            std::string label, tip, command;
+            Args args;
+            std::string then;
+            Args thenArgs;
+        };
+        std::vector<Choice> choices;
     };
     void askCancelPose(); // Cancel Pose: asks first when the Pose Mesh has moves (PanelParts.cpp)
     PartConfirm partConfirm_;
@@ -3111,6 +3120,7 @@ private:
     uint64_t splitGroupsKey_ = ~uint64_t(0);
     bool splitGroupsPossible_ = false;
     bool splitKeepOriginal_ = false; // Split Hidden / Masked / Unmasked copy instead of move (keep=true)
+    bool splitKeepMirrored_ = true;  // Split keeps a piece with its mirror-image twin in one Part (keep_mirrored)
     // Primitive settings (core/PrimitiveKit.h): the sliders edit this copy of the active primitive's spec, taken again
     // whenever the Part or its settings change (the key), and applied with part_primitive when a slider is let go.
     PrimitiveSpec primEdit_;

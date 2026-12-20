@@ -16,6 +16,7 @@
 #include "core/PrimitiveKit.h"
 #include "core/Primitives.h"
 #include "core/Sculpt.h"
+#include "core/SurfaceQuery.h"
 #include "core/Texture.h"
 #include "core/TextureTransfer.h"
 #include "core/VertexPaint.h"
@@ -32,6 +33,7 @@
 #include <cmath>
 #include <deque>
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -408,6 +410,215 @@ std::vector<Mesh> splitIntoParts(const Mesh& mesh) {
     return out;
 }
 
+// Mirror twins (Parts.h). A triangle is found by a 64-bit hash of its three corners snapped to a grid of 1e-4 of the mesh's size
+// (corners in sorted order, so the winding does not matter), mirrored ones by reflecting the corners first.
+namespace {
+struct TwinGrid {
+    float cell = 1e-6f;
+    static uint64_t mix(uint64_t h, int64_t v) { return (h ^ uint64_t(v)) * 0x9E3779B97F4A7C15ull + 0x7F4A7C15ull; }
+    std::array<int64_t, 3> snap(glm::vec3 p, int plane) const {
+        if (plane >= 0) p[plane] = -p[plane];
+        return {std::llround(double(p.x) / cell), std::llround(double(p.y) / cell), std::llround(double(p.z) / cell)};
+    }
+    uint64_t key(const Mesh& m, uint32_t t, int plane) const {
+        std::array<std::array<int64_t, 3>, 3> c;
+        for (int k = 0; k < 3; ++k) c[size_t(k)] = snap(m.positions[m.triangles[t][k]], plane);
+        std::sort(c.begin(), c.end());
+        uint64_t h = 1469598103934665603ull;
+        for (const auto& v : c)
+            for (int64_t x : v) h = mix(h, x);
+        return h;
+    }
+};
+
+TwinGrid twinGrid(const Mesh& m) {
+    TwinGrid g;
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    for (const glm::vec3& p : m.positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    if (!m.positions.empty()) g.cell = std::max(1e-6f, glm::length(hi - lo) * 1e-4f);
+    return g;
+}
+
+// (key, triangle) sorted by key.
+std::vector<std::pair<uint64_t, uint32_t>> twinIndex(const Mesh& m, const TwinGrid& g) {
+    std::vector<std::pair<uint64_t, uint32_t>> v;
+    v.reserve(m.triangles.size());
+    for (uint32_t t = 0; t < uint32_t(m.triangles.size()); ++t) v.emplace_back(g.key(m, t, -1), t);
+    std::sort(v.begin(), v.end());
+    return v;
+}
+
+// Which connected piece each triangle is in (triangles that share a vertex index are one piece).
+std::vector<uint32_t> twinPieces(const Mesh& m) {
+    std::vector<uint32_t> parent(m.positions.size());
+    std::iota(parent.begin(), parent.end(), 0u);
+    const auto find = [&](uint32_t v) {
+        while (parent[v] != v) v = parent[v] = parent[parent[v]];
+        return v;
+    };
+    for (const glm::uvec3& f : m.triangles) {
+        parent[find(f.y)] = find(f.x);
+        parent[find(f.z)] = find(f.x);
+    }
+    std::vector<uint32_t> piece(m.triangles.size());
+    for (size_t t = 0; t < piece.size(); ++t) piece[t] = find(m.triangles[t].x);
+    return piece;
+}
+
+// The triangle that mirrors triangle t across `plane`, or -1 (a triangle lying in the plane mirrors to itself).
+int64_t twinOf(const Mesh& m, const TwinGrid& g, const std::vector<std::pair<uint64_t, uint32_t>>& index, uint32_t t, int plane) {
+    const uint64_t k = g.key(m, t, plane);
+    const auto it = std::lower_bound(index.begin(), index.end(), std::make_pair(k, uint32_t(0)));
+    return it != index.end() && it->first == k ? int64_t(it->second) : -1;
+}
+} // namespace
+
+int mirrorTwinPlane(const Mesh& mesh, const std::vector<uint8_t>& in) {
+    if (in.size() != mesh.triangleCount() || mesh.triangleCount() == 0) return -1;
+    const TwinGrid g = twinGrid(mesh);
+    const auto index = twinIndex(mesh, g);
+    const std::vector<uint32_t> piece = twinPieces(mesh); // (a twin is another piece: the far side of one sphere is not)
+    int best = -1;
+    size_t bestAdded = 0;
+    for (int plane = 0; plane < 3; ++plane) {
+        size_t added = 0;
+        for (uint32_t t = 0; t < uint32_t(in.size()); ++t) {
+            if (!in[t]) continue;
+            const int64_t w = twinOf(mesh, g, index, t, plane);
+            if (w >= 0 && !in[size_t(w)] && piece[size_t(w)] != piece[t]) ++added;
+        }
+        if (added > bestAdded) best = plane, bestAdded = added;
+    }
+    return best;
+}
+
+size_t addMirrorTwins(const Mesh& mesh, std::vector<uint8_t>& in, int plane) {
+    if (plane < 0 || plane > 2 || in.size() != mesh.triangleCount()) return 0;
+    const TwinGrid g = twinGrid(mesh);
+    const auto index = twinIndex(mesh, g);
+    const std::vector<uint32_t> piece = twinPieces(mesh);
+    std::vector<uint32_t> add;
+    for (uint32_t t = 0; t < uint32_t(in.size()); ++t) {
+        if (!in[t]) continue;
+        const int64_t w = twinOf(mesh, g, index, t, plane);
+        if (w >= 0 && !in[size_t(w)] && piece[size_t(w)] != piece[t]) add.push_back(uint32_t(w));
+    }
+    for (uint32_t w : add) in[w] = 1;
+    return add.size();
+}
+
+std::vector<Mesh> joinMirroredPieces(std::vector<Mesh> pieces, size_t* pairs) {
+    if (pairs) *pairs = 0;
+    const size_t n = pieces.size();
+    if (n < 2 || n > 2000) return pieces;
+    struct Box { glm::vec3 lo{1e30f}, hi{-1e30f}; };
+    std::vector<Box> box(n);
+    for (size_t i = 0; i < n; ++i)
+        for (const glm::vec3& p : pieces[i].positions) box[i].lo = glm::min(box[i].lo, p), box[i].hi = glm::max(box[i].hi, p);
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    for (const Box& b : box) lo = glm::min(lo, b.lo), hi = glm::max(hi, b.hi);
+    const float tol = glm::length(hi - lo) * 2e-3f;
+    std::vector<int> partner(n, -1);
+    for (int plane = 0; plane < 3; ++plane) {
+        for (size_t i = 0; i < n; ++i) {
+            if (partner[i] >= 0 || pieces[i].triangleCount() == 0) continue;
+            glm::vec3 rlo = box[i].lo, rhi = box[i].hi; // its box reflected
+            rlo[plane] = -box[i].hi[plane], rhi[plane] = -box[i].lo[plane];
+            if (glm::length(rlo - box[i].lo) + glm::length(rhi - box[i].hi) <= tol) continue; // it sits across the plane itself
+            for (size_t j = i + 1; j < n; ++j) {
+                if (partner[j] >= 0 || pieces[j].triangleCount() != pieces[i].triangleCount()) continue;
+                if (glm::length(box[j].lo - rlo) > tol || glm::length(box[j].hi - rhi) > tol) continue;
+                const TwinGrid g = twinGrid(pieces[j]); // (j's own grid: the two are the same size)
+                const auto index = twinIndex(pieces[j], g);
+                size_t found = 0;
+                for (uint32_t t = 0; t < uint32_t(pieces[i].triangleCount()); ++t) {
+                    const uint64_t k = g.key(pieces[i], t, plane);
+                    found += std::binary_search(index.begin(), index.end(), std::make_pair(k, uint32_t(0)),
+                                                [](const auto& a, const auto& b) { return a.first < b.first; });
+                }
+                if (found * 10 >= pieces[i].triangleCount() * 9) {
+                    partner[i] = int(j), partner[j] = int(i);
+                    break;
+                }
+            }
+        }
+    }
+    std::vector<Mesh> out;
+    size_t joined = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (partner[i] >= 0 && size_t(partner[i]) < i) continue; // (joined with the first of its pair)
+        if (partner[i] >= 0) {
+            out.push_back(mergeMeshes({&pieces[i], &pieces[size_t(partner[i])]}));
+            ++joined;
+        } else {
+            out.push_back(std::move(pieces[i]));
+        }
+    }
+    if (pairs) *pairs = joined;
+    return out;
+}
+
+float surfaceOverlapFraction(const Mesh& a, const Mesh& b, float tolerance, int samples) {
+    if (a.triangleCount() == 0 || b.triangleCount() == 0 || samples < 1 || tolerance <= 0.0f) return 0.0f;
+    std::vector<double> cumulative(a.triangleCount());
+    double total = 0.0;
+    for (size_t t = 0; t < a.triangleCount(); ++t) {
+        const glm::uvec3& f = a.triangles[t];
+        total += 0.5 * double(glm::length(glm::cross(a.positions[f.y] - a.positions[f.x], a.positions[f.z] - a.positions[f.x])));
+        cumulative[t] = total;
+    }
+    if (total <= 0.0) return 0.0f;
+    TriangleBVH tree;
+    if (!tree.build(b)) return 0.0f;
+    int near = 0;
+    size_t t = 0;
+    for (int s = 0; s < samples; ++s) { // evenly spaced through the area: the same answer every time
+        const double at = (double(s) + 0.5) / double(samples) * total;
+        while (t + 1 < cumulative.size() && cumulative[t] < at) ++t;
+        const glm::uvec3& f = a.triangles[t];
+        const glm::vec3 centre = (a.positions[f.x] + a.positions[f.y] + a.positions[f.z]) / 3.0f;
+        SurfaceHit hit;
+        if (tree.closestPoint(centre, tolerance, hit)) ++near;
+    }
+    return float(near) / float(samples);
+}
+
+size_t nudgeApart(Mesh& mover, const Mesh& other, float tolerance, float distance) {
+    if (mover.triangleCount() == 0 || other.triangleCount() == 0) return 0;
+    TriangleBVH tree;
+    if (!tree.build(other)) return 0;
+    std::vector<glm::vec3> normal(mover.positions.size(), glm::vec3(0.0f)); // (area-weighted, from the triangles)
+    for (const glm::uvec3& f : mover.triangles) {
+        const glm::vec3 n = glm::cross(mover.positions[f.y] - mover.positions[f.x], mover.positions[f.z] - mover.positions[f.x]);
+        normal[f.x] += n, normal[f.y] += n, normal[f.z] += n;
+    }
+    size_t count = 0;
+    for (size_t v = 0; v < mover.positions.size(); ++v) {
+        SurfaceHit hit;
+        if (!tree.closestPoint(mover.positions[v], tolerance, hit) || glm::dot(normal[v], normal[v]) < 1e-20f) continue;
+        const glm::vec3 d = glm::normalize(normal[v]) * distance;
+        mover.positions[v] += d;
+        if (mover.base.size() == mover.positions.size()) mover.base[v] += d; // (sculpt layers: positions = base + layers)
+        ++count;
+    }
+    return count;
+}
+
+float partsOverlapFraction(const Document& doc, int a, int b) {
+    if (a < 0 || b < 0 || a >= doc.partCount() || b >= doc.partCount() || a == b) return 0.0f;
+    if (doc.partMesh(a).triangleCount() + doc.partMesh(b).triangleCount() > 4000000) return 0.0f; // (the check would be slow)
+    Mesh pa, pb;
+    const Mesh& ma = partPlacedMesh(doc, a, pa);
+    const Mesh& mb = partPlacedMesh(doc, b, pb);
+    glm::vec3 lo(1e30f), hi(-1e30f);
+    for (const Mesh* m : {&ma, &mb})
+        for (const glm::vec3& p : m->positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    if (ma.positions.empty() || mb.positions.empty()) return 0.0f;
+    const float tolerance = glm::length(hi - lo) * 0.001f;
+    const bool aSmaller = ma.triangleCount() <= mb.triangleCount();
+    return surfaceOverlapFraction(aSmaller ? ma : mb, aSmaller ? mb : ma, tolerance);
+}
+
 namespace {
 
 std::string fileStem(const std::string& path) {
@@ -492,11 +703,23 @@ void replaceWithPieces(Document& doc, int index, std::vector<Mesh> pieces) {
 // With `keep` (Keep original, _tfx on Discord) the triangles are copied instead: the source stays untouched,
 // levels and all, and undo just takes the new Part away.
 CommandResult splitOffPart(Document& doc, TriangleSet set, const char* label, const char* suffix, const char* what,
-                           bool keep) {
+                           bool keep, bool keepMirrored) {
     size_t n = 0;
     std::vector<uint8_t> in = trianglesIn(doc.mesh, set, &n);
     const std::string source = doc.activePartInfo().name;
     if (n == 0) return {false, "Nothing in " + source + " is " + what};
+    // Keep mirrored pieces together: the mirror image of what is chosen (the other eye, the other horn) goes along.
+    size_t twins = 0;
+    if (keepMirrored) {
+        std::vector<uint8_t> grown = in;
+        if (const int plane = mirrorTwinPlane(doc.mesh, in); plane >= 0) twins = addMirrorTwins(doc.mesh, grown, plane);
+        if (twins && (keep || n + twins < doc.mesh.triangleCount())) {
+            in = std::move(grown);
+            n += twins;
+        } else {
+            twins = 0; // (it would take everything: nothing would stay)
+        }
+    }
     if (!keep && n == doc.mesh.triangleCount())
         return {false, "Everything in " + source + " is " + what + ": nothing would stay"};
     Mesh piece = extractTriangles(doc.mesh, in);
@@ -534,11 +757,12 @@ CommandResult splitOffPart(Document& doc, TriangleSet set, const char* label, co
         r.part = std::move(step);
         doc.undo.push(std::move(r));
         doc.modified = true;
-        return {true, "Copied " + countText(n) + " into " + name + "; " + source + " is unchanged"};
+        return {true, "Copied " + countText(n) + " into " + name + "; " + source + " is unchanged" + (twins ? " (mirrored twins kept together)" : "")};
     }
     doc.replaceMeshUndoable(std::move(rest), label);
     if (UndoRecord* r = doc.undo.lastUndo()) r->part = std::move(step);
-    return {true, "Split " + countText(n) + " into " + name + ", " + countText(doc.mesh.triangleCount()) + " stay in " + source};
+    return {true, "Split " + countText(n) + " into " + name + ", " + countText(doc.mesh.triangleCount()) + " stay in " + source +
+                      (twins ? " (mirrored twins kept together)" : "")};
 }
 
 // Reads the mesh in a model file for insert_mesh (#34): OBJ, PLY or GLB / glTF through the importers, every
@@ -1637,7 +1861,8 @@ void registerPartCommands(CommandRegistry& reg) {
              "Merge the active Part with the one below it into one mesh (not undoable). Each keeps its own "
              "face groups, so part_split_groups can separate them again. Painted textures are kept in one new "
              "texture on new Auto UVs.",
-             {{"keep_texture", T::Bool, "Keep painted textures (Auto UV the result and copy them in). Default true.", false}},
+             {{"keep_texture", T::Bool, "Keep painted textures (Auto UV the result and copy them in). Default true.", false},
+              {"overlap", T::String, "Parts that nearly coincide: 'nudge' moves the lower Part's coinciding surface off by 0.2% of their size first, so the merged surfaces don't z-fight. Default: none.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = doc.activePart;
                  if (i + 1 >= doc.partCount()) return {false, "There's no Part below " + doc.activePartInfo().name};
@@ -1645,7 +1870,19 @@ void registerPartCommands(CommandRegistry& reg) {
                  // Both where they are in the scene (linked copies, #94): the merged Part isn't moved.
                  Mesh placedA, placedB;
                  const Mesh& a0 = partPlacedMesh(doc, i, placedA);
-                 const Mesh& b0 = partPlacedMesh(doc, i + 1, placedB);
+                 const Mesh* b1 = &partPlacedMesh(doc, i + 1, placedB);
+                 Mesh nudged;
+                 size_t nudgedCount = 0;
+                 if (argString(a, "overlap") == "nudge") {
+                     glm::vec3 lo(1e30f), hi(-1e30f);
+                     for (const Mesh* m : {&a0, b1})
+                         for (const glm::vec3& p : m->positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+                     const float size = glm::length(hi - lo);
+                     nudged = *b1;
+                     nudgedCount = nudgeApart(nudged, a0, size * 0.001f, size * 0.002f);
+                     b1 = &nudged;
+                 }
+                 const Mesh& b0 = *b1;
                  Mesh merged = mergeMeshes({&a0, &b0});
                  merged.frame = doc.mesh.frame; // (the active Part's frame: the merged Part is that Part, bigger)
                  const std::string texture = carryMergedTexturesNote({&a0, &b0}, merged, argBool(a, "keep_texture", true));
@@ -1654,24 +1891,45 @@ void registerPartCommands(CommandRegistry& reg) {
                  doc.removePart(i + 1);
                  doc.replaceActiveMesh(std::move(merged));
                  doc.activePartInfo().transform = glm::mat4(1.0f);
-                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture};
+                 return {true, "Merged " + below + " into " + name + " (" + countText(doc.mesh.triangleCount()) + ")" + texture +
+                                   (nudgedCount ? "; nudged " + std::to_string(nudgedCount) + " coinciding points apart" : "")};
              }});
 
     reg.add({"part_merge_visible",
              "Merge every visible Part into one new Part, replacing them (not undoable). Hidden Parts stay "
              "as they are. Painted textures are kept in one new texture on new Auto UVs.",
-             {{"keep_texture", T::Bool, "Keep painted textures (Auto UV the result and copy them in). Default true.", false}},
+             {{"keep_texture", T::Bool, "Keep painted textures (Auto UV the result and copy them in). Default true.", false},
+              {"overlap", T::String, "Parts that nearly coincide: 'nudge' moves each later Part's coinciding surface off by 0.2% of the scene's size first, so the merged surfaces don't z-fight. Default: none.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  std::vector<int> visible;
                  for (int i = 0; i < doc.partCount(); ++i)
                      if (doc.parts[size_t(i)].visible) visible.push_back(i);
                  if (visible.size() < 2) return {false, "Show at least two Parts to merge"};
                  Mesh merged = mergedVisibleMesh(doc);
-                 merged.frame = doc.partMesh(std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front()).frame; // (the active Part's frame)
                  std::vector<const Mesh*> parts; // as mergedVisibleMesh gathers them
                  std::deque<Mesh> placed;
                  for (int i : visible)
                      if (doc.partMesh(i).triangleCount()) parts.push_back(&partPlacedMesh(doc, i, placed.emplace_back()));
+                 size_t nudgedCount = 0;
+                 std::deque<Mesh> moved; // (the nudged copies: `parts` points into it until the textures are carried over)
+                 if (argString(a, "overlap") == "nudge" && parts.size() > 1) { // each Part is moved off the ones before it
+                     glm::vec3 lo(1e30f), hi(-1e30f);
+                     for (const Mesh* m : parts)
+                         for (const glm::vec3& p : m->positions) lo = glm::min(lo, p), hi = glm::max(hi, p);
+                     const float size = glm::length(hi - lo);
+                     for (size_t k = 1; k < parts.size(); ++k) {
+                         Mesh copy = *parts[k];
+                         size_t here = 0;
+                         for (size_t j = 0; j < k; ++j)
+                             if (surfaceOverlapFraction(copy, *parts[j], size * 0.001f, 500) > 0.0f) here += nudgeApart(copy, *parts[j], size * 0.001f, size * 0.002f);
+                         if (here) {
+                             nudgedCount += here;
+                             parts[k] = &moved.emplace_back(std::move(copy));
+                         }
+                     }
+                     if (nudgedCount) merged = mergeMeshes(parts);
+                 }
+                 merged.frame = doc.partMesh(std::find(visible.begin(), visible.end(), doc.activePart) != visible.end() ? doc.activePart : visible.front()).frame; // (the active Part's frame)
                  const std::string texture =
                      parts.size() > 1 ? carryMergedTexturesNote(parts, merged, argBool(a, "keep_texture", true)) : std::string();
                  for (int k : visible) notePartLevelsDropped(doc, k); // merged at their current levels
@@ -1680,25 +1938,37 @@ void registerPartCommands(CommandRegistry& reg) {
                  doc.addPart(std::move(merged), "Merged", true, at);
                  for (auto it = visible.rbegin(); it != visible.rend(); ++it) doc.removePart(*it + 1);
                  return {true, "Merged " + std::to_string(visible.size()) + " Parts into " +
-                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture};
+                                   doc.activePartInfo().name + " (" + countText(tris) + ")" + texture +
+                                   (nudgedCount ? "; nudged " + std::to_string(nudgedCount) + " coinciding points apart" : "")};
              }});
 
-    reg.add({"part_split_groups", "Split the active Part into one Part per face group (not undoable).", {},
-             [](Document& doc, const Args&) -> CommandResult {
+    const ParamSpec keepMirroredParam{"keep_mirrored", T::Bool,
+                                      "Keep mirrored pieces together: a piece and its mirror image across the X, Y or Z plane "
+                                      "through the origin (an Insert or a Library append made with Symmetry) stay in one Part. "
+                                      "Default true.",
+                                      false};
+    reg.add({"part_split_groups", "Split the active Part into one Part per face group (not undoable).", {keepMirroredParam},
+             [](Document& doc, const Args& a) -> CommandResult {
                  auto pieces = splitByFaceGroups(doc.mesh);
                  if (pieces.empty()) return {false, doc.activePartInfo().name + " has only one face group"};
+                 size_t joined = 0;
+                 if (argBool(a, "keep_mirrored", true)) pieces = joinMirroredPieces(std::move(pieces), &joined);
                  const size_t n = pieces.size();
                  replaceWithPieces(doc, doc.activePart, std::move(pieces));
-                 return {true, "Split into " + std::to_string(n) + " Parts"};
+                 return {true, "Split into " + std::to_string(n) + " Parts" +
+                                   (joined ? " (" + std::to_string(joined) + " mirrored " + (joined == 1 ? "pair" : "pairs") + " kept together)" : "")};
              }});
 
-    reg.add({"part_split_parts", "Split the active Part into one Part per disconnected piece (not undoable).", {},
-             [](Document& doc, const Args&) -> CommandResult {
+    reg.add({"part_split_parts", "Split the active Part into one Part per disconnected piece (not undoable).", {keepMirroredParam},
+             [](Document& doc, const Args& a) -> CommandResult {
                  auto pieces = splitIntoParts(doc.mesh);
                  if (pieces.empty()) return {false, doc.activePartInfo().name + " is a single piece"};
+                 size_t joined = 0;
+                 if (argBool(a, "keep_mirrored", true)) pieces = joinMirroredPieces(std::move(pieces), &joined);
                  const size_t n = pieces.size();
                  replaceWithPieces(doc, doc.activePart, std::move(pieces));
-                 return {true, "Split into " + std::to_string(n) + " Parts"};
+                 return {true, "Split into " + std::to_string(n) + " Parts" +
+                                   (joined ? " (" + std::to_string(joined) + " mirrored " + (joined == 1 ? "pair" : "pairs") + " kept together)" : "")};
              }});
 
     const ParamSpec keepParam{"keep", T::Bool,
@@ -1706,28 +1976,28 @@ void registerPartCommands(CommandRegistry& reg) {
                               "(undo takes the copy away). Default false.",
                               false};
     reg.add({"part_split_hidden", "Move the hidden triangles of the active Part into a new Part below it (one undo step).",
-             {keepParam},
+             {keepParam, keepMirroredParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  return splitOffPart(doc, TriangleSet::Hidden, "Split Hidden", "hidden", "hidden",
-                                     argBool(a, "keep", false));
+                                     argBool(a, "keep", false), argBool(a, "keep_mirrored", true));
              }});
 
     reg.add({"part_split_masked",
              "Move the masked triangles of the active Part (corners' average mask above 0.5) into a new, unmasked "
              "Part below it (one undo step).",
-             {keepParam},
+             {keepParam, keepMirroredParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  return splitOffPart(doc, TriangleSet::Masked, "Split Masked", "masked", "masked",
-                                     argBool(a, "keep", false));
+                                     argBool(a, "keep", false), argBool(a, "keep_mirrored", true));
              }});
 
     reg.add({"part_split_unmasked",
              "Move the unmasked triangles of the active Part (corners' average mask 0.5 or less) into a new Part "
              "below it; the masked ones stay (one undo step).",
-             {keepParam},
+             {keepParam, keepMirroredParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  return splitOffPart(doc, TriangleSet::Unmasked, "Split Unmasked", "unmasked", "unmasked",
-                                     argBool(a, "keep", false));
+                                     argBool(a, "keep", false), argBool(a, "keep_mirrored", true));
              }});
 }
 

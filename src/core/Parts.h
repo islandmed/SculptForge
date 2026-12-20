@@ -91,6 +91,27 @@ std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instance
 // `fallbackName` (e.g. the file name). Clears the edit history like setMesh.
 void setSceneObjects(Document& doc, std::vector<MeshObject> objects, const std::string& fallbackName);
 
+// Mirror twins: the same shape on the other side of the X, Y or Z plane through the mesh's origin (an Insert or a Library
+// append made with Symmetry on). Split keeps a piece and its twin together (the "Keep mirrored pieces together" option).
+// The plane (0 X, 1 Y, 2 Z) across which the most triangles of `in` have a mirror-image triangle outside it, in another piece, -1 when
+// none does. `in` is one flag per triangle.
+int mirrorTwinPlane(const Mesh& mesh, const std::vector<uint8_t>& in);
+// `in` plus the triangles that are the mirror images (across `plane`) of triangles in it; how many were added.
+size_t addMirrorTwins(const Mesh& mesh, std::vector<uint8_t>& in, int plane);
+// Pieces (separate meshes) where a piece and its mirror-image twin are joined into one mesh each; `pairs` (optional) counts
+// the joins. The order of the rest stays.
+std::vector<Mesh> joinMirroredPieces(std::vector<Mesh> pieces, size_t* pairs = nullptr);
+
+// How much of mesh `a`'s surface lies within `tolerance` of mesh `b`'s surface, 0..1 (about `samples` area-weighted points).
+// Merge uses it to notice Parts that nearly coincide (their merged surfaces z-fight: black dots).
+float surfaceOverlapFraction(const Mesh& a, const Mesh& b, float tolerance, int samples = 3000);
+// Parts `a` and `b` as the scene shows them: the share of the smaller Part's surface that lies within 0.1% of the pair's
+// size of the other, 0 when either is empty or the pair is too big to check quickly.
+float partsOverlapFraction(const Document& doc, int a, int b);
+// Moves the vertices of `mover` that lie within `tolerance` of `other`'s surface off it by `distance` along their own normals
+// (Merge's "Nudge apart": the merged surfaces no longer z-fight); how many moved.
+size_t nudgeApart(Mesh& mover, const Mesh& other, float tolerance, float distance);
+
 // One mesh per face group, in increasing group id order (empty if there's only one group).
 std::vector<Mesh> splitByFaceGroups(const Mesh& mesh);
 // One mesh per connected piece, largest first (empty if the mesh is one piece).
