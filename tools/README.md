@@ -22,6 +22,7 @@ it does and how to call it; read that first. A tool that checks something has a 
 |---|---|
 | `test/` | The test flow: `run.py` (ctest plus a result cache, a flake rerun and a time budget), `impacted.py` and `affected.py` (which tests a change can break; `tests/areas.map`), `warm_ui.py` (a pool of warm UI-test servers), `shard_times.py`, `shrink_sfui.py` (shrinks a failing UI script to the fewest lines), `tsan.sh` |
 | `qa/` | Artist-style sessions: plays `tests/artist/*.sfui` and close-ups in the real app and measures them (mirror check, close-up sheets). [README](qa/README.md) |
+| `winpen/` | `sf_winpen` (Windows only): drives the real window through `InjectSyntheticPointerInput` (pen pressure, tilt, hover, barrel, eraser, focus loss, touch pinch) and asserts with UiTest checks. Runs only on the CI runner. [README](winpen/README.md) |
 | `export_check/` | Checks textured exports with other tools than our own loaders ([README](export_check/README.md)) |
 | `wintest.sh` | Cross-compiles for Windows with llvm-mingw and runs the whole suite under Wine |
 | `bench_strokes.sh`, `precision_check.sh`, `benchmark/`, `perf_scoreboard.py`, `dev/edit_timing.sh` | Performance: stroke benchmark, precision at extreme zoom, the bench scene pack and result validator, and how long the edit-build loop takes. See [bench](../bench/README.md) |
