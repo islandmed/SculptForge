@@ -3891,6 +3891,8 @@ constexpr Entry kItalian[] = {
     {"Individual", "Individuale"},
     {"Even thickness", "Spessore uniforme"},
     {"Keep shape", "Mantieni forma"},
+    {"Close bottom", "Chiudi il fondo"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "Una patch aperta intera (un piano, un foglio) ha il retro chiuso, così il risultato è solido; una selezione su una Parte chiusa non cambia."},
     {"Edges along normals", "Spigoli lungo le normali"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "Spingi le facce selezionate verso l'esterno lungo le loro normali (verso l'interno, con una distanza negativa) con nuove pareti laterali, come un'unica regione o faccia per faccia; gli spigoli di bordo aperti selezionati vengono estrusi in una striscia lungo la superficie."},
     {"How far out, as a fraction of the Part's size (negative: in).", "Quanto verso l'esterno, come frazione delle dimensioni della Parte (negativo: verso l'interno)."},

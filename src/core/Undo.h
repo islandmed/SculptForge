@@ -161,6 +161,18 @@ inline constexpr int kActivePaintLayer = -2;
 //  - sets: the Selection Sets list (core/SelectionSets.h)
 //  - creases: per triangle corner edge creases (core/EdgeSelect.h)
 //  - transformOp / group: see below (bookkeeping only; nothing to apply)
+// Polygon mode's selection on either side of an operation (core/PolyOps.h): one Undo puts back the mesh AND what was
+// selected, one Redo what the operation left selected. Ids are the mesh's own (triangles, vertices, edges as vertex
+// pairs); `element` is a PolyElement.
+struct PolySelSnapshot {
+    uint8_t element = 2;
+    std::vector<uint32_t> points, faces;
+    std::vector<glm::uvec2> edges;
+};
+struct PolySelUndo {
+    PolySelSnapshot before, after;
+};
+
 // Record old values before changing them (ensureX() the attribute first);
 // undo allocates a missing attribute so values can always be restored.
 struct UndoRecord {
@@ -193,6 +205,7 @@ struct UndoRecord {
     std::unique_ptr<SelectionSetsUndo> sets;
     std::unique_ptr<SkinUndo> skin;       // the skeleton and pose before a pose step (core/Skeleton.h)
     std::unique_ptr<PartFrame> frame;     // Mesh::frame before this step (undo and redo swap it with the mesh's)
+    std::shared_ptr<PolySelUndo> polySel; // a Polygon mode op: the selection before and after (undoOnce / redoOnce restore it)
     UndoChannel<float> creases;           // per corner, like `uvs`
     std::shared_ptr<const TransformOp> transformOp; // a Pose Mesh transform (core/FigurePose.h); not applied by undo
     // Steps pushed together on several Parts' histories (Figure Pose's Apply) share a non-zero id: the undo and

@@ -7296,6 +7296,8 @@ constexpr Entry kFrench[] = {
     {"Individual", "Individuel"},
     {"Even thickness", "Épaisseur régulière"},
     {"Keep shape", "Conserver la forme"},
+    {"Close bottom", "Fermer le dessous"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "Un patch ouvert entier (un plan, une feuille) voit son dos refermé, le résultat est donc plein ; une sélection sur une Pièce fermée ne change pas."},
     {"Edges along normals", "Arêtes le long des normales"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "Extrudez les faces sélectionnées le long de leurs normales (vers l'intérieur avec une distance "
      "négative) avec de nouvelles parois latérales, en une seule région ou face par face; les arêtes "

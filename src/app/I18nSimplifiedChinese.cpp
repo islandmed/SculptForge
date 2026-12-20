@@ -5994,6 +5994,8 @@ constexpr Entry kSimplifiedChinese[] = {
     {"Individual", "各自"},
     {"Even thickness", "均匀厚度"},
     {"Keep shape", "保持形状"},
+    {"Close bottom", "封闭底部"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "完整的开放面片（平面、薄片）会封上背面，结果成为实体；封闭部件上的选区保持不变。"},
     {"Edges along normals", "沿法线的边"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "沿所选面的法线向外推出（负距离时向内），并生成新的侧壁，可作为单个区域或逐面进行；所选的开放边界边会沿表面挤出一条带状面。"},
     {"How far out, as a fraction of the Part's size (negative: in).", "向外推出的距离，以零件尺寸的比例表示（负值：向内）。"},

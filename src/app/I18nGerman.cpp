@@ -7188,6 +7188,8 @@ constexpr Entry kGerman[] = {
     {"Individual", "Einzeln"},
     {"Even thickness", "Gleichmäßige Dicke"},
     {"Keep shape", "Form beibehalten"},
+    {"Close bottom", "Unterseite schließen"},
+    {"A whole open patch (a plane, a sheet) gets its back closed, so the result is solid; a selection on a closed Part is unchanged.", "Ein ganzes offenes Flächenstück (eine Ebene, ein Blatt) bekommt seine Rückseite geschlossen, sodass das Ergebnis massiv ist; eine Auswahl auf einem geschlossenen Teil bleibt unverändert."},
     {"Edges along normals", "Kanten entlang Normalen"},
     {"Push the selected faces out along their normals (in, with a negative distance) with new side walls, as one region or face by face; selected open border edges extrude into a strip along the surface.", "Schiebe die ausgewählten Flächen entlang ihrer Normalen heraus (hinein bei negativem Abstand) "
      "mit neuen Seitenwänden, als ein Bereich oder Fläche für Fläche; ausgewählte offene Randkanten "
