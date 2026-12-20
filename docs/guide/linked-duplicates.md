@@ -70,6 +70,12 @@ every way (one mesh, one undo history, a few bytes of memory), and in addition:
   turns the other way. Move or turn the *copy* and the Part follows the same way. Each move is one undo step, and undo
   and redo keep the two in step.
 - **Sculpt either one**: it is the same mesh, so a stroke on the copy shows on the Part and the other way round.
+- **Pose them apart**: untick **Follow** (under **Mirrors <Part>**, whichever of the two is the active Part) and each one
+  moves and turns on its own, so the two ears can be posed differently. Nothing else changes: it is still one mesh, a
+  stroke on either still shows on both, and with **Symmetry > Local** every stroke mirrors about the Part's own centre
+  and axes in the mesh, so it stays symmetric on whichever ear you draw. **Re-mirror** (beside it) snaps the copy back
+  to the mirrored place of its Part and ticks **Follow** again. Each is one undo step (<kbd>Ctrl</kbd>+<kbd>Z</kbd>
+  brings the apart place back). Projects keep it; a project saved apart opens apart.
 - The copy is a true mirror image: it faces outward, lights correctly and exports as its own outward-facing mesh (OBJ,
   STL, PLY, FBX, glTF and USD write it as geometry where it stands).
 - A project keeps the pair and it is still live when you open it again.
@@ -148,6 +154,7 @@ Every change is one undo step; drag a slider and the copies follow, then it is r
 | `part_make_unique` | Give a linked Part its own mesh |
 | `part_mirror_copy` | A [Mirror Copy](#mirror-copy) of the active Part (or `index=` / `name=`): `axis=x\|y\|z` (default x), `about=world\|part` (default world) |
 | `part_mirror_apply` | Make a Mirror Copy real geometry (its own mesh, no longer following) |
+| `part_mirror_follow follow=false\|true` | Pose a Mirror Copy apart from its Part (`false`), or Re-mirror it: back at the mirrored place, following again (`true`, default); `index=` / `name=` either of the pair |
 | `part_list` | Linked Parts show `linked xN`, a Mirror Copy `mirror of <Part>` |
 | `part_array count=8 rule=radial` | An array on the Part (`rule=radial\|linear\|grid\|spiral\|none`, `count=`, `axis=x\|y\|z`, `center=x,y,z`, `span=`, `radius=`, `offset=x,y,z`, `grid=x,y,z`, `spacing=x,y,z`, `turns=`, `rise=`); settings left out keep their values |
 | `part_array_apply` | Make the copies linked Parts; `merge=true`: one mesh |
