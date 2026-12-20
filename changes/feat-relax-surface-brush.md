@@ -13,4 +13,5 @@ testers:
   - Any OS: Crease a deep groove across a sphere, then paint Relax Surface over it with Intensity near 100; the triangles around the groove even out and the groove stays as deep.
   - Any OS: Tool > Reshape > Stack > Add step > Surface > Relax with Keep shape on; Apply; compare with it off.
   - Any OS: Brush > Store shape for Relax, sculpt a bump, paint Relax Surface over it with Snap to stored shape on; the bump goes back toward the stored form.
+tour: none (a brush and a Relax option, no slide)
 ---
