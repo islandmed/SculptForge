@@ -377,25 +377,53 @@ const Action* ActionRegistry::actionForKey(SDL_Keycode key, SDL_Keymod mods) con
     return a;
 }
 
+SDL_Keycode usKeyForScancode(SDL_Scancode sc) {
+    switch (sc) { // the punctuation keys' characters on a US keyboard (the layout the shortcut names are written for)
+    case SDL_SCANCODE_GRAVE: return '`';
+    case SDL_SCANCODE_MINUS: return '-';
+    case SDL_SCANCODE_EQUALS: return '=';
+    case SDL_SCANCODE_LEFTBRACKET: return '[';
+    case SDL_SCANCODE_RIGHTBRACKET: return ']';
+    case SDL_SCANCODE_BACKSLASH: return '\\';
+    case SDL_SCANCODE_SEMICOLON: return ';';
+    case SDL_SCANCODE_APOSTROPHE: return '\'';
+    case SDL_SCANCODE_COMMA: return ',';
+    case SDL_SCANCODE_PERIOD: return '.';
+    case SDL_SCANCODE_SLASH: return '/';
+    default: return SDLK_UNKNOWN;
+    }
+}
+
 const Action* ActionRegistry::actionForTypedKey(SDL_Keycode key, SDL_Keycode typed, SDL_Keymod mods, SDL_Keycode* keyOut,
-                                                SDL_Keymod* modsOut) const {
+                                                SDL_Keymod* modsOut, SDL_Keycode physical, SDL_Keycode unshifted) const {
     if (const Action* a = actionForKey(key, mods)) {
         if (keyOut) *keyOut = key;
         if (modsOut) *modsOut = mods;
         return a;
     }
     // Only punctuation: letters and digits are the keycode's own (and a Latin-letter fallback is SDL's job).
-    if (typed == key || typed <= 32 || typed >= 127 || std::isalnum(int(typed))) return nullptr;
+    auto punctuation = [](SDL_Keycode k) { return k > 32 && k < 127 && !std::isalnum(int(k)); };
     const SDL_Keymod noShift = SDL_Keymod(mods & ~SDL_KMOD_SHIFT);
     std::vector<SDL_Keymod> tries{mods};
     if (noShift != mods) tries.push_back(noShift);
-    for (const SDL_Keymod m : tries) {
-        if (const Action* a = actionForKey(typed, m)) {
-            if (keyOut) *keyOut = typed;
-            if (modsOut) *modsOut = m;
-            return a;
+    std::vector<SDL_Keycode> candidates;
+    if (typed != key && punctuation(typed)) candidates.push_back(typed); // the character the key types with these modifiers
+    // The key's own character without Shift: a layout that types '/' on the key whose Shift level is '\\' (Canadian Multilingual Standard's
+    // top-left key) reports the shifted '\\' on some systems, while the shortcut's Ctrl+Shift+/ means that key held with Shift.
+    if (unshifted != key && unshifted != typed && punctuation(unshifted)) candidates.push_back(unshifted);
+    // The physical key last: a layout switched under the fingers (Windows' Ctrl+Shift swaps the input language) or one whose key types
+    // a letter of its own there ('.' or a Cyrillic letter on the key that is '/' on a US keyboard) still means the key's US character.
+    // Never for a key that types a Latin letter or digit: an AZERTY 'a' is not the 'q' under it.
+    const bool latin = key < 128 && std::isalnum(int(key));
+    if (!latin && physical != key && physical != typed && punctuation(physical)) candidates.push_back(physical);
+    for (const SDL_Keycode c : candidates)
+        for (const SDL_Keymod m : tries) {
+            if (const Action* a = actionForKey(c, m)) {
+                if (keyOut) *keyOut = c;
+                if (modsOut) *modsOut = m;
+                return a;
+            }
         }
-    }
     return nullptr;
 }
 
