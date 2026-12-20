@@ -1,5 +1,12 @@
 # Install SculptForge on Windows, macOS and Linux
 
+![The SculptForge window](images/interface-overview.jpg)
+
+> **In short:**
+> - Runs on Windows 10 or 11, macOS 11 or later, and 64-bit Linux.
+> - Download a package, install with one command, or use a package manager.
+> - Also covers the first launch and building from source.
+
 This chapter covers what SculptForge needs, which package to download for your system, what to expect the
 first time you open it, and how to build it from source.
 
@@ -15,11 +22,13 @@ first time you open it, and how to build it from source.
 - **Network**: not needed for sculpting. The free AI features (Brush Lab and image or text to 3D) and the
   community brush gallery need an internet connection unless you run models on your own machine.
 
-> **Note:** SculptForge is a 64-bit desktop application. There is no web, iPad or Android version.
+> **Note:** SculptForge is a 64-bit desktop application. There is no web version; Android is coming to Google
+> Play for members, see [Android (early)](#android-early), and members get early iPad builds through TestFlight, see
+> [iPad (early)](#ipad-early).
 
 ## Download
 
-Each link below downloads the newest version. Pick the one for your system:
+Each link below downloads the newest version, and on this website the saved file's name carries the version number. Pick the one for your system:
 
 | System | Download | How to install |
 |---|---|---|
@@ -36,6 +45,42 @@ Each link below downloads the newest version. Pick the one for your system:
 
 Most PCs are x86_64; ARM64 is for ARM laptops, Raspberry Pi and Apple Silicon Macs running Linux (it runs on 4,
 16 and 64 KiB memory pages). Older versions are on the [releases page](https://github.com/islandmed/SculptForge/releases).
+
+### iPad (early)
+
+Members get early SculptForge builds for the iPad through TestFlight, by invitation only. It works held either way up:
+turn the iPad and the layout turns with it, with a tray opening as a sheet along the bottom in portrait.
+
+### Android (early)
+
+SculptForge for Android (Android 9 or later: tablets, phones and Chromebooks, with touch and pen) is **coming to Google Play
+for members**: a 7-day free trial, then Member at $5 a month or $48 a year. It is an early build, and until its Google Play
+listing is public there is nothing to download. There is no `.apk` file to install, and the earlier test builds are no longer offered. Windows, macOS and Linux stay free for
+everyone.
+
+When the listing is public, install it from Google Play and sign in with your membership (members who joined on the website
+sign in). Google Play updates it, so the app makes no update check of its own. A build you installed earlier from an `.apk`
+keeps working, with its daily update check (see [Updating](#updating-and-uninstalling)); report bugs in #members on Discord or
+on [GitHub](https://github.com/islandmed/SculptForge/issues).
+
+Store builds ask you to sign in as a member the first time you open them; your membership works on every device you use.
+
+### Android: signing in as a member (coming soon)
+
+Members who joined on the website will sign in on Android with the **member code** from their welcome mail, and download
+the Android build for members from the members' page of the website with the same code (there is no public link).
+
+- **First start:** the membership screen asks for the code (26 letters and digits; dashes and spaces don't matter).
+  **Help > Membership** shows it later, with **Replace code** for a new one.
+- **Offline:** a phone or tablet keeps working for up to two weeks without a connection; three days before that it says
+  *Connect once to keep your membership active*.
+- **2 devices per membership.** On a third, SculptForge lists the two (model and the day each was last used) so you can
+  sign one out; nothing is signed out unless you pick it.
+- **Your files are always yours:** without a membership, the membership screen still opens, saves and exports your
+  scenes; only sculpting waits.
+- **Safe on any network:** only an answer signed by SculptForge's sign-in service, naming your own membership, can end a
+  pass early. A dropped connection, an error page or someone else's answer never locks you out.
+- Lost the code? Reply to your welcome mail and we'll send a new one (the old one then stops working).
 
 ### Install with one command
 
@@ -169,6 +214,22 @@ size in **Edit > Preferences > Interface > UI scale** (**Automatic** follows Win
 
 See [Where settings live](troubleshooting.md#where-settings-live) for every file.
 
+### A portable copy (a USB stick)
+
+The portable .zip keeps everything it saves in its own folder, so the unzipped folder carries your workbench from one
+PC to another: settings, brushes and the library, layouts, shelves, hotkeys, My Panel, recent files, the log and
+caches go into `data` next to `sculptforge.exe`. Projects still save wherever you choose.
+
+- It works because of the small file `portable.txt` in the `bin` folder (a `data` folder there counts too). Delete
+  the file and the copy uses the computer's own settings again. The installer never has it.
+- **First run on a computer that already has SculptForge settings:** it asks **Import my settings and brushes** or
+  **Start fresh**. Importing copies; the installed copy's files are not changed, and a portable copy never writes to
+  them. Your AI keys stay in the computer's keychain and are not copied to the stick.
+- **Read-only stick:** SculptForge says so once in the status line and uses the computer's own folder for that session.
+- **Updates** keep the `data` folder.
+- The same works elsewhere: put an empty `portable.txt` next to the AppImage (Linux) or next to `SculptForge.app`
+  (macOS), and the data goes into a `data` folder beside it.
+
 ## Opening SculptForge for the first time
 
 The builds are not code-signed yet, so your operating system may warn you the first time.
@@ -194,6 +255,14 @@ The `.deb` and `.rpm` packages add SculptForge to your desktop's application men
 made executable first (`chmod +x SculptForge-*.AppImage`, or tick "Allow executing file as program" in your
 file manager's properties).
 
+**"Third-party app, only install if you trust the developer."** Your software center (GNOME Software, KDE
+Discover, App Center) shows this for any app that doesn't come from Flathub or your distribution's own
+repositories. SculptForge isn't there yet, so it appears for the FlatPark repository, a downloaded `.flatpak`, and
+a `.deb` or `.rpm` opened by double-click; every independent app gets the same notice. It is safe to continue
+when the file came from our [release page](https://github.com/islandmed/SculptForge/releases/latest) or FlatPark.
+To check a download, put `SHA256SUMS.txt` from the same release next to it and run
+`sha256sum -c SHA256SUMS.txt --ignore-missing`; it should print `OK`. FlatPark pins our release file by its SHA-256.
+
 ### Wayland and X11
 
 Every Linux package (.deb, .rpm, AppImage, Flatpak, tar.gz) opens as a native Wayland window on a Wayland
@@ -207,12 +276,24 @@ SculptForge with:
 SDL_VIDEO_DRIVER=x11 sculptforge
 ```
 
+The start-up splash is its own small window with the app id `sculptforge-splash` (the main window's is `sculptforge`). On
+Hyprland 0.56 and newer, this rule in your Lua config keeps the splash floating, centred, opaque and without a border
+or shadow (Omarchy's default opacity would otherwise make it see-through):
+
+```lua
+hl.window_rule({ match = { class = "^sculptforge-splash$" }, tag = "-default-opacity", float = true, center = true,
+                 border_size = 0, no_shadow = true, opacity = "1 1" })
+```
+
 Pen tablets work on both. On Wayland, pressure, tilt, the eraser end and side buttons come through the
 desktop's tablet protocol (tablet-v2), so the tablet must be set up in your desktop's settings rather than
 through X11 tools such as `xsetwacom`. If pressure doesn't respond, check **Edit > Preferences > Tablet** for the
 live pressure reading.
 
 ## What you see at start-up
+
+A small splash with the SculptForge logo and version shows for at least half a second while SculptForge loads, then
+fades into the main window. Turn it off in **Edit > Preferences > Interface > Show startup splash** for an instant start.
 
 SculptForge opens a 1600 x 960 window with a sphere ready to sculpt and the **Library** open along the top of
 the canvas on its **Project** tab, so you can reopen recent work with a double-click. Press <kbd>,</kbd>
@@ -234,29 +315,50 @@ The next chapter, [The interface](interface.md), explains what everything on scr
 
 ## Updating and uninstalling
 
-SculptForge tells you when there is a new version. Once a day at start-up it downloads a small file from its
-website that names the newest version; if yours is older, a banner at the top of the 3D view says what's new, with
-**What's new**, **Download**, **Later** and **Skip this version**. Nothing about you or your computer is sent.
-**Help > Check for updates** asks right away, and **Edit > Preferences > Updates** turns the daily check off (and
-picks the update channel: **Stable**, or **Preview** for the betas).
+SculptForge tells you when there is a new version. Once a day at start-up it downloads a small file from its website
+that names the newest version; if yours is older, a banner at the top of the 3D view says what's new, with
+**What's new**, **Download**, **Later** and **Skip this version**.
 
-**One-click update.** The Linux AppImage and the Windows installer and portable zip also get an **Update** button
-on the banner. It downloads the new version in the background (with a progress bar and **Cancel**), checks it, and
+Nothing about you or your computer is sent. **Help > Check for updates** asks right away, and
+**Edit > Preferences > Updates** turns the daily check off (and picks the update channel: **Stable**, or **Preview**
+for early builds).
+
+**On Android** (a build installed earlier from an `.apk`) it is the same file and the same switch (**Edit > Preferences >
+Updates**, also on the welcome window the first time), and the only network request that app makes: no ids, nothing about
+you or your device. There is no `.apk` to download any more: the banner's **Download** opens [Android](#android-early), which is
+moving to Google Play. The Google Play app makes no update check; Google Play updates it. The Android build for members (coming soon) has no update check either: each release is announced to members, and
+its only network request is the membership check (the member code, a hash of a random install id, the device model and the
+app version).
+
+**One-click update.** The Linux AppImage, the Windows installer and portable zip, and the macOS app also get an
+**Update** button on the banner (on a Mac from the moment the project switches it on for everyone; until then the banner
+offers **Download**). It downloads the new version in the background (with a progress bar and **Cancel**), checks it, and
 then asks: **Restart now** installs it and starts the new version; **Later** installs it when you quit, so the
 next start is the new version. If you have unsaved changes, Restart now asks first, as quitting does.
 
-What the check means: the files come only from SculptForge's own GitHub releases, over a checked secure
-connection; the release's list of checksums must carry the SculptForge release signature (a key built into the
-app); and the download must match its checksum. If any of that fails, nothing is changed and nothing downloaded
-is run: the banner says what went wrong and **Download** still opens the release page. The current version is
-kept beside the new one (the AppImage as `<name>.AppImage.old`, the portable folder as `<folder>.old`) until the
-new version has started once, then removed; if the new version doesn't start, the old one is put back. The
-Windows installer asks for permission to change Program Files, as installing does.
+What the check means: the files come only from SculptForge's own GitHub releases, over a checked secure connection;
+the release's list of checksums must carry the SculptForge release signature (a key built into the app); and the
+download must match its checksum. That protects against a broken or altered download, not against someone who
+controls the project's GitHub releases. If any of that fails, nothing is changed and nothing downloaded is run: the
+banner says what went wrong and **Download** still opens the release page.
+
+The current version is kept beside the new one (the AppImage as `<name>.AppImage.old`, the portable folder as
+`<folder>.old`, the Mac app as `SculptForge.app.old`) until the new version has started once, then removed; if the new
+version doesn't start, the old one is put back. The Windows installer asks for permission to change Program Files, as
+installing does.
+
+On a Mac the download is the release's disk image, kept in `~/Library/Caches/SculptForge/updates` until it is installed.
+Before anything is replaced, the app inside it must also pass macOS's own code signature check (`codesign --verify
+--deep --strict`); a developer-signed Mac build (coming later) will also have to come from the same developer as the
+SculptForge you are running. SculptForge never asks for an
+administrator password: if your Applications folder isn't yours to write to, the banner says so and **Download** still
+works. A SculptForge installed with Homebrew is updated with `brew upgrade --cask sculptforge` instead.
 
 **Member builds.** Members get each release early. In **Edit > Preferences > Updates > Member builds**, click
 **Sign in with GitHub**: SculptForge shows a short code; open **github.com/login/device**, sign in with the GitHub
-account that accepted the invitation to the member repository, and enter the code. From then on the update check
-also offers the member builds, and **Update** installs them exactly like releases, with the same signature check.
+account that accepted the invitation to the member repository, and enter the code. From then on the update check also
+offers the member builds, and **Update** installs them exactly like releases, with the same signature check.
+
 The sign-in can only read the member repository's releases (nothing else on your GitHub account), it is kept in your
 system's keychain (Windows Credential Manager, or the Secret Service on Linux such as GNOME Keyring or KWallet; never
 in SculptForge's settings), and **Sign out** removes it. Without a keychain the sign-in lasts until you quit.

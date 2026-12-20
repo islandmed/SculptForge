@@ -10,10 +10,10 @@ The clay bust melting into an anvil, on its dark rounded tile. It is who we are:
 
 | Where | File |
 |---|---|
-| Site header lockup: bust + "SculptForge" (44 px, 1x-3x; 32 px in the footer) | `website/img/bust-mark-44/88/132.png` (`class="brand-mark"`, pages and `tools/guide/build_site.py`) |
+| Site header/footer brand: the wordmark (cube + SCULPT FORGE; 32 px, 24 px in the footer; cube only on very narrow bars) | `website/img/logo-wordmark-dark.svg`, `logo-cube.svg` (`class="brand-wordmark"`/`brand-cube`, pages and `tools/guide/build_site.py`); light/press copies in `website/press/` |
 | README hero | `website/img/bust-256.png` |
-| Social previews (site, GitHub) | `website/img/social-preview.png`, `docs/images/social-preview.png` |
-| GitHub org avatar, Discord bot avatar and server icon (uploaded by hand) | `make_icons.py --discord DIR`: `github-avatar-500.png`, `discord-bot-avatar-512.png`, `discord-server-icon-512.png` |
+| Social profiles, banners and link previews (site, GitHub) | **the lion** (owner 12-13), not the bust: `website/img/social-preview.png`, `website/img/github-social-preview.png`, README banners `docs/images/readme/banner-{dark,light}.png` (all made by hand; owner 12-14: the bronze lion, a CC0 Poly Haven scan by Tina, keeps its small "restyled with AI" label) |
+| Profile pictures (social accounts, Discord bot and server, GitHub org; uploaded by hand) | **the lion head** (owner 12-13), not the bust |
 | Splash/About, What's New, support card in the app (`brand::bust`) | `assets/branding/bust/bust-256.png` |
 | Site What's New cards, press kit | `website/img/bust-256.png`, `bust-512.png`, `website/press/sculptforge-bust-1024.png` |
 
@@ -67,4 +67,4 @@ history; no shipped file uses them. "SF" is fine as a nickname in text only.
     python -I tools/brand/make_icons.py ~/Work/.sf/brand/icon-concept-anvil-bust-A.jpeg --discord ~/Work/.sf/brand
 
 (`--style filled` for the alternative.) Then `tools/check_marks.py` and `tools/check_marks_media.py`. Trademark review
-of the bust before 1.0; the cube is a stock ISC icon, so it can't be registered as our mark.
+of the bust before the SculptForge 2027 launch; the cube is a stock ISC icon, so it can't be registered as our mark.

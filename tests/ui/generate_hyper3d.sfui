@@ -8,9 +8,9 @@ click "Generate 3D/##service"
 expect_text Hyper3D Rodin (direct) - paid, your key
 click "Hyper3D Rodin (direct) - paid, your key"
 wait 0.2
-expect_text Off until you add your own key
-expect_text Sends your image or description to Hyper3D (api.hyper3d.com)
-expect_text billed to your Hyper3D account
+expect_text No key yet.
+expect "Generate 3D/Get a key##ai/hyper3d"
+expect_text Paste your Hyper3D Rodin key above to generate.
 shot generate-hyper3d-image
 
 click "Generate 3D/Tier"
@@ -23,11 +23,11 @@ expect_text Gen-2.5 Medium
 
 click "Generate 3D/Generate 3D model"
 wait 0.5
-expect_status Add your Hyper3D API key
+expect_status Add your Hyper3D Rodin API key
 
 click "Generate 3D/From text"
 wait 0.2
-expect_text Sends your image or description to Hyper3D
+expect_text Paste your Hyper3D Rodin key above to generate.
 shot generate-hyper3d-text
 
 run ui_policy json="{\"format\":\"sculptforge-policy\",\"version\":1,\"organization\":\"Acme Animation\",\"ai\":{\"enabled\":true,\"providers\":[\"fal\",\"huggingface\"]}}"

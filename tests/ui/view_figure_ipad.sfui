@@ -1,0 +1,36 @@
+# View Figure on an iPad 11 inch held upright (touch_display fakes its screen at 200 %): the head and the anvil read in the corner,
+# turn with the view, and a tap on the figure snaps to the nearest side view. CMake runs it at 1668x2388.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=4
+touch_display 1668 2388 200 fresh
+ui_scale auto
+wait_idle 30
+key f
+click "Draw##palette.draw"
+click "Head##view.figure_head"
+expect_value view_figure == 1
+expect_value view_figure_kind == 0
+key escape
+key numpad6
+shot head
+click "Draw##palette.draw"
+click "Anvil##view.figure_anvil"
+expect_value view_figure_kind == 3
+key escape
+shot anvil
+
+# An iPad shows the figure at every size (it is only a phone-sized window, a shorter side under 600 points, that has none):
+# a 13 inch iPad is 1067 points wide, still the narrow shell, then a phone's 390.
+touch_display off
+logical_width 1067
+wait_idle 30
+expect_value shell_narrow == 1
+expect_value view_figure_drawn == 1
+shot ipad13
+logical_width 800
+wait_idle 30
+expect_value view_figure_drawn == 1
+logical_width 390
+wait_idle 30
+expect_value view_figure == 1                   # the choice is kept ...
+expect_value view_figure_drawn == 0             # ... and nothing is drawn on a phone

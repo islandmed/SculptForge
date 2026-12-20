@@ -11,11 +11,16 @@
 // (1.3M, 5.2M and 21M triangles; SF_BENCH_SIZES=1,5,21 picks) with the peak memory of each run.
 #include "TestHarness.h"
 
+#include <glm/gtc/matrix_transform.hpp>
+
 #include "core/Commands.h"
+#include "core/MeshCheck.h"
 #include "core/Primitives.h"
 #include "core/QRemesh.h"
 #include "core/SurfaceQuery.h"
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -24,10 +29,14 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <vector>
 
 using namespace sf;
 
 namespace {
+
+constexpr double kHornsVsSphere = 40.0; // (qremesh2_invariant_pulled_horns_stay_fast: 13.8x with the cap, 142x without, 11-29)
 
 float diag(const Mesh& m) { return glm::length(m.bounds().extent()); }
 
@@ -183,7 +192,160 @@ TEST(qremesh2_thin_horn_stays_clean) {
     CHECK(t.manifold() && t.boundaryEdges == 0);
     CHECK(r.st.quality.measured && r.st.quality.hausdorff < 2.0f);
     CHECK(r.st.quality.poles < 600);
-    CHECK(ms < 30000.0); // "takes an eternity" guard only: CI machines differ
+    CHECK(ms < timeLimit(30000.0)); // "takes an eternity" guard only: CI machines differ
+}
+
+// Long thin horns pulled out of a ~20k-triangle sphere with Move (a member, 0.14.5: "stalls at 70%", minutes on a
+// small model): the sharp-tip passes and Size Variation grew the proxy to 13x the even one (266k triangles) and the grid
+// map solve to minutes. The proxy's growth is capped (QRemesh2.cpp kGrowth), so the horns take a small multiple of a
+// plain sphere's time; the bar never goes back (a retry takes the rest of it, it doesn't start over).
+namespace {
+Mesh pulledHorns() {
+    Mesh m = makeQuadSphere(40, 2.0f); // 19200 triangles
+    const glm::vec3 dirs[5] = {{1, 0.1f, 0}, {0.9f, 0.4f, 0.2f}, {0.8f, -0.5f, 0.1f}, {0.9f, 0.1f, -0.5f}, {0.6f, 0.7f, -0.3f}};
+    std::vector<glm::vec3> start = m.positions;
+    for (glm::vec3 d : dirs) {
+        d = glm::normalize(d);
+        for (size_t v = 0; v < start.size(); ++v) {
+            const float dist = glm::length(glm::normalize(start[v]) - d);
+            if (dist < 0.05f) m.positions[v] += d * (10.0f * 0.5f * (1.0f + std::cos(3.14159265f * dist / 0.05f)));
+        }
+    }
+    m.recomputeAllNormals();
+    return m;
+}
+} // namespace
+
+TEST(qremesh2_invariant_pulled_horns_stay_fast) {
+    using Clock = std::chrono::steady_clock;
+    const Mesh horns = pulledHorns(), sphere = makeQuadSphere(40, 2.0f);
+    QRemeshOptions o;
+    o.targetQuads = 5000;
+    std::string err;
+    Mesh out;
+    CHECK(qremesh(sphere, o, out, err)); // warm-up (cold caches, thread start)
+    auto t0 = Clock::now();
+    CHECK(qremesh(sphere, o, out, err));
+    const double plain = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::vector<float> bar;
+    QRemeshStats st;
+    t0 = Clock::now();
+    const bool ok = qremesh(horns, o, out, err, [&](float f) { return bar.push_back(f), true; }, &st);
+    const double horned = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("  pulled horns: %zu quads in %.2f s, plain sphere %.2f s (%.1fx), %d attempts\n", st.quads, horned, plain,
+                horned / plain, st.attempts);
+    CHECK(ok);
+    CHECK(topologyReport(out).manifold());
+    CHECK(st.quads > 0.8 * 5000.0 && st.quads < 1.2 * 5000.0);
+    CHECK(horned < kHornsVsSphere * plain); // a ratio, not a time: CI machines differ
+    CHECK(std::is_sorted(bar.begin(), bar.end())); // the bar never goes back
+}
+
+// The cap only acts on a proxy that would grow past it: ordinary models come out exactly as without it.
+TEST(qremesh2_invariant_growth_cap_leaves_ordinary_models_alone) {
+    for (const Mesh& m : {makeQuadSphere(40, 2.0f), creature()}) {
+        QRemeshOptions o;
+        o.targetQuads = 3000;
+        std::string err;
+        Mesh capped, uncapped;
+        CHECK(qremesh(m, o, capped, err));
+#if defined(_WIN32)
+        _putenv_s("SF_QR2_GROWCAP", "1e9");
+        CHECK(qremesh(m, o, uncapped, err));
+        _putenv_s("SF_QR2_GROWCAP", "");
+#else
+        setenv("SF_QR2_GROWCAP", "1e9", 1);
+        CHECK(qremesh(m, o, uncapped, err));
+        unsetenv("SF_QR2_GROWCAP");
+#endif
+        CHECK(capped.positions == uncapped.positions && capped.triangles == uncapped.triangles);
+    }
+}
+
+// gh#226 (Quad Remesh held at 52% and Cancel did nothing): Cancel from another thread, as the app's button does, at
+// points spread over a whole run (each phase: proxy build, cross field, grid map, extraction, relax) returns within a
+// second and writes nothing; the run after it is the same as an uncancelled one. Two sizes keep it inside the 20 s
+// test budget (the first draft ran 25 s on the PC): the ~82k-triangle sculpt takes every press point with and without
+// Symmetry, and the ~330k one (the dense path, parallel pre-decimation) three points.
+namespace {
+// Presses Cancel at each fraction of a warm uncancelled run's time (the first run is the warm-up and the reference for
+// the same-result check); returns the worst Cancel-to-return latency in seconds.
+double cancelSweep(const Mesh& m, const QRemeshOptions& o, const std::vector<double>& points) {
+    using Clock = std::chrono::steady_clock;
+    Mesh whole, again;
+    std::string err;
+    CHECK(qremesh(m, o, whole, err)); // warm-up: the first run pays cold caches and thread start, so it is no timing
+    const auto t0 = Clock::now();
+    CHECK(qremesh(m, o, again, err));
+    const double total = std::chrono::duration<double>(Clock::now() - t0).count();
+    CHECK(again.positions == whole.positions && again.triangles == whole.triangles);
+    double worst = 0.0;
+    for (double at : points) {
+        std::atomic<bool> cancel{false};
+        Clock::time_point asked{};
+        Mesh out;
+        std::thread button([&] {
+            std::this_thread::sleep_for(std::chrono::duration<double>(at * total));
+            asked = Clock::now();
+            cancel = true;
+        });
+        const bool ok = qremesh(m, o, out, err, [&](float) { return !cancel.load(); });
+        const auto back = Clock::now();
+        button.join();
+        if (ok) continue; // finished before the press (a faster run than the timed one)
+        const double latency = std::chrono::duration<double>(back - asked).count();
+        worst = std::max(worst, latency);
+        std::printf("  %u tris, symmetry %d, cancel at %.0f%% of %.2f s: back in %.0f ms\n", m.triangleCount(),
+                    o.symmetryAxis, 100.0 * at, total, 1000.0 * latency);
+        CHECK(err.find("cancelled") != std::string::npos);
+        CHECK(out.triangleCount() == 0); // nothing written
+        CHECK(latency < timeLimit(1.0));
+    }
+    std::printf("  %u tris, symmetry %d: worst Cancel latency %.0f ms\n", m.triangleCount(), o.symmetryAxis, 1000.0 * worst);
+    return worst;
+}
+} // namespace
+
+TEST(qremesh2_cancel_answers_within_a_second) {
+    const Mesh small = sculptedSphere(0);
+    for (int symmetry : {-1, 0}) { // Symmetry on adds the mirror-plane search and the cut before the pieces
+        QRemeshOptions o;
+        o.targetQuads = 3000;
+        o.symmetryAxis = symmetry;
+        cancelSweep(small, o, {0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92});
+    }
+    QRemeshOptions o;
+    o.targetQuads = 3000;
+    cancelSweep(sculptedSphere(1), o, {0.05, 0.25, 0.6}); // dense path: decimation first
+}
+
+// gh#226: a dense sculpt with grain (pores, scan noise) along its normals. The grain's sharp edges join into a net
+// that is no hard edge, its points are no sharp tips, and a field with a singularity every few quads goes to the
+// legacy method instead of the grid map: it finishes in seconds near the target (on the member's 2.4M triangles the
+// grain gave 1.4M "hard edges", 690k singularities and a grid map that never finished). The target is 1500 quads: at
+// 5000 the run took 15 s alone on the PC (20 s under load, over the budget); the mesh and the grain are the same
+// (835 singularities, 9.5 s). Whether the field falls back to legacy depends on the singularities per target quad, so
+// the test asserts the result (near the target, in time), not the path.
+TEST(qremesh2_grainy_sculpt_is_not_hard_edges) {
+    using Clock = std::chrono::steady_clock;
+    Mesh m = sculptedSphere(1);
+    m.recomputeAllNormals();
+    const float d = diag(m);
+    uint32_t state = 12345u;
+    for (size_t v = 0; v < m.positions.size(); ++v) {
+        state = state * 1664525u + 1013904223u;
+        m.positions[v] += m.normals[v] * (0.002f * d * (2.0f * float(state >> 8) / float(1u << 24) - 1.0f));
+    }
+    m.recomputeAllNormals();
+    const auto t0 = Clock::now();
+    const Run r = run(m, 1500, QRemeshMethod::V2);
+    const double s = std::chrono::duration<double>(Clock::now() - t0).count();
+    std::printf("  grainy %u triangles: %.2f s, %zu quads, %zu singularities, %zu legacy pieces\n", m.triangleCount(),
+                s, r.out.triangleCount() / 2, r.st.singularities, r.st.fallbackPieces);
+    CHECK(r.ok);
+    const double quads = double(r.out.triangleCount()) / 2.0;
+    CHECK(quads > 0.75 * 1500.0 && quads < 1.25 * 1500.0);
+    CHECK(s < timeLimit(20.0));
 }
 
 TEST(qremesh2_is_deterministic) {
@@ -341,7 +503,112 @@ TEST(qremesh2_large_inputs) {
                         m.triangleCount(), target, r.st.quads, s, r.st.seconds, peakRssMb(), peakRssMb() - base, q.poles,
                         q.angleDeviation, q.meanDistance, q.hausdorff);
             std::fflush(stdout);
-            CHECK(r.st.seconds < (m.triangleCount() > 10'000'000 ? 120.0 : 30.0));
+            CHECK(r.st.seconds < (m.triangleCount() > 10'000'000 ? 120.0 : 30.0)); // timing-ok: the test returns early without SF_BENCH_LIMITS
         }
     }
+}
+
+// 12-12 crash report (a 592k-triangle AI mesh after Delete Masked, mesh_fix all and close_holes twice: a cut-open Part with
+// duplicated triangles, where the cap of a duplicate is a duplicate again, then qremesh fill_holes=true): the same defects
+// on a small sphere. The command must answer (done or an error), never take the app with it, and the Part must stay editable.
+namespace {
+Mesh damagedSphere() {
+    Mesh m = makeIcosphere(5);
+    std::vector<glm::uvec3> kept;
+    for (size_t i = 0; i < m.triangles.size(); ++i) {
+        const glm::uvec3 t = m.triangles[i];
+        const glm::vec3 c = (m.positions[t.x] + m.positions[t.y] + m.positions[t.z]) / 3.0f;
+        if (c.z > 0.9f || (c.x > 0.8f && std::abs(c.y) < 0.15f)) continue; // two cut-open patches
+        kept.push_back(t);
+        if (i % 97 == 0) kept.push_back(t); // duplicated triangles (non-manifold edges)
+        if (i % 211 == 0) kept.push_back({t.z, t.y, t.x}); // and flipped copies
+    }
+    m.triangles = kept;
+    m.rebuildTopology();
+    return m;
+}
+} // namespace
+
+TEST(qremesh_invariant_damaged_part_with_fill_holes_answers_and_stays_on_the_surface) {
+    CommandRegistry reg;
+    Document doc = makeDoc(damagedSphere());
+    const size_t before = doc.mesh.triangleCount();
+    const auto start = std::chrono::steady_clock::now();
+    CommandResult r = reg.execute(doc, "qremesh", {{"target", 800.0}, {"fill_holes", true}, {"keep_original", true}, {"quality", false}});
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("  %.1f s: %s\n", seconds, r.message.c_str());
+    CHECK(!r.message.empty());
+    // The duplicates go first: kept in, their false non-manifold edges made the grid map take 24 s here (0.4 s without them).
+    CHECK(r.message.find("duplicate triangles first") != std::string::npos);
+    CHECK(seconds < timeLimit(10.0));
+    if (r.ok) {
+        CHECK(doc.mesh.triangleCount() > 0 && doc.partCount() == 2);
+        // The promise: the quads lie on the sphere the damaged Part came from (no vertex off the surface, nothing non-finite),
+        // and no triangle repeats another.
+        float worst = 0.0f;
+        for (const glm::vec3& p : doc.mesh.positions) worst = std::max(worst, std::abs(glm::length(p) - 1.0f));
+        CHECK(worst < 0.15f); // (a flat cap over the cut-open patch is 0.1 off the sphere at most)
+        CHECK(checkMesh(doc.mesh).count[size_t(MeshIssue::Duplicate)] == 0);
+    }
+    else CHECK(doc.mesh.triangleCount() == before); // a failure leaves the Part as it was
+    CHECK(reg.execute(doc, "undo", {}).ok || !r.ok);
+}
+
+TEST(qremesh_command_steps_match_the_command_and_fail_safe) {
+    CommandRegistry reg;
+    Document a = makeDoc(makeIcosphere(4));
+    Document b = makeDoc(makeIcosphere(4));
+    const Args args{{"target", 600.0}, {"quality", false}};
+    CHECK(reg.execute(a, "qremesh", args).ok);
+    // The same in three steps, as the app's worker runs it: plan (copies the Part), run (no Document), finish (one undo step).
+    QRemeshCommandPlan plan;
+    std::string error;
+    CHECK(planQRemeshCommand(b, args, plan, error));
+    QRemeshCommandResult done;
+    float last = 0.0f;
+    CHECK(runQRemeshCommand(plan, done, error, [&](float f) { last = f; return true; }));
+    CHECK(last > 0.0f);
+    const size_t untouched = b.mesh.triangleCount();
+    CHECK(finishQRemeshCommand(b, plan, std::move(done)).ok);
+    CHECK(b.mesh.triangleCount() == a.mesh.triangleCount());
+    CHECK(b.mesh.triangleCount() != untouched);
+    CHECK(b.undo.canUndo());
+
+    // Cancel: an error and nothing to apply.
+    Document c = makeDoc(makeIcosphere(4));
+    CHECK(planQRemeshCommand(c, args, plan, error));
+    QRemeshCommandResult cancelled;
+    CHECK(!runQRemeshCommand(plan, cancelled, error, [](float) { return false; }));
+    CHECK(!error.empty());
+    CHECK(c.mesh.triangleCount() == untouched);
+
+    // A failure inside (here: the progress hook throws, as a bad_alloc deep in a solver would) is the command's error.
+    CHECK(planQRemeshCommand(c, args, plan, error));
+    QRemeshCommandResult failed;
+    error.clear();
+    CHECK(!runQRemeshCommand(plan, failed, error, [](float) -> bool { throw std::bad_alloc(); }));
+    CHECK(error.find("unchanged") != std::string::npos);
+    CHECK(c.mesh.triangleCount() == untouched);
+
+    // Everything masked: refused up front, before any copy.
+    Document d = makeDoc(makeIcosphere(3));
+    d.mesh.mask.assign(d.mesh.vertexCount(), 1.0f);
+    CHECK(!planQRemeshCommand(d, {{"keep_masked", true}}, plan, error));
+}
+
+// ASan, 12-12: applyQRemesh read the active Part's transform through a reference into doc.parts after addPart had grown (and
+// freed) the vector: the hidden "Original" got whatever the freed memory held. Its place and name come from the Part as it was.
+TEST(qremesh_keep_original_copies_the_parts_place_and_name) {
+    CommandRegistry reg;
+    Document doc = makeDoc(makeIcosphere(3));
+    for (int i = 0; i < 5; ++i) doc.addPart(makeIcosphere(2), "Filler " + std::to_string(i), false); // (a vector that must grow on insert)
+    doc.activePart = 0;
+    doc.parts[0].name = "Hamster";
+    const glm::mat4 place = glm::translate(glm::mat4(1.0f), glm::vec3(2.0f, -1.0f, 0.5f));
+    doc.parts[0].transform = place;
+    CHECK(reg.execute(doc, "qremesh", {{"target", 300.0}, {"keep_original", true}, {"quality", false}}).ok);
+    CHECK(doc.partCount() == 7);
+    CHECK(doc.parts[1].name == "Hamster Original");
+    CHECK(!doc.parts[1].visible);
+    CHECK(doc.parts[1].transform == place);
 }

@@ -3,6 +3,7 @@
 #include "core/Commands.h"
 
 #include "core/AgentTools.h"
+#include "core/DetailPass.h"
 #include "core/ViewCapture.h"
 
 #include "core/Bake.h"
@@ -10,6 +11,7 @@
 #include "core/BrushAlpha.h"
 #include "core/BrushLibrary.h"
 #include "core/Decimate.h"
+#include "core/OpControl.h"
 #include "core/KeepMasked.h"
 #include "core/Macro.h"
 #include "core/Pack.h"
@@ -17,34 +19,54 @@
 #include "core/Dyntopo.h"
 #include "core/EnginePresets.h"
 #include "core/ExtractMirror.h"
+#include "core/CutterPresets.h"
+#include "core/PrimitiveKit.h"
+#include "core/Solidify.h"
+#include "core/PanelStrips.h"
 #include "core/Face.h"
 #include "core/HardwareProfile.h"
 #include "core/ImageTo3D.h"
 #include "core/Masking.h"
 #include "core/Backdrop.h"
 #include "core/CloseHoles.h"
+#include "core/EdgeLoopInsert.h"
 #include "core/Cut.h"
 #include "core/Multires.h"
+#include "core/PolyMode.h"
+#include "core/PolyOps.h"
 #include "core/Micro.h"
+#include "core/DisplaceMap.h"
+#include "core/Noise.h"
 #include "core/FigurePose.h"
+#include "core/Skeleton.h"
+#include "core/UndoBatch.h"
 #include "core/MeshTransform.h"
 #include "core/MeshCheck.h"
 #include "core/PathStroke.h"
+#include "core/CurveBrush.h"
 #include "core/FaceGroups.h"
 #include "core/SelectionSets.h"
+#include "core/PartBoolean.h"
+#include "core/PartArray.h"
 #include "core/Parts.h"
 #include "core/Units.h"
+#include "core/ReviewPack.h"
 #include "core/VertexPaint.h"
 #include "core/Primitives.h"
 #include "core/Project.h"
 #include "core/QRemesh.h"
 #include "core/ForgeSpheres.h"
+#include "core/CurveBridge.h"
+#include "core/Mannequins.h"
 #include "core/Tube.h"
+#include "core/Scatter.h"
 #include "core/Garment.h"
+#include "core/GarmentDrape.h"
 #include "core/Deform.h"
 #include "core/Drape.h"
 #include "core/Sculptable.h"
 #include "core/Splats.h"
+#include "core/GnmHead.h"
 #include "core/StarterMeshes.h"
 #include "core/TextureTransfer.h"
 #include "core/Timeline.h"
@@ -61,8 +83,10 @@
 #include "io/PlyIO.h"
 #include "io/StlIO.h"
 #include "io/UsdIO.h"
+#include "core/Utf8Path.h"
 
 #include <algorithm>
+#include <exception>
 #include <cctype>
 #include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
@@ -98,7 +122,7 @@ namespace {
 constexpr size_t kMaxSubdivideTriangles = 50'000'000;
 
 std::string lowerExtension(const std::string& path) {
-    std::string ext = std::filesystem::path(std::u8string(path.begin(), path.end())).extension().string();
+    std::string ext = extensionUtf8(path);
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return ext;
 }
@@ -144,6 +168,48 @@ void fileUnitsToMetres(Mesh& m, double perMetre) {
         for (glm::vec3& d : layer.delta) d = glm::vec3(glm::dvec3(d) / perMetre);
 }
 
+// Imported objects wound one way per connected piece, closed pieces facing outward (core/MeshCheck.h): a file with
+// mixed windings shows holes where the back faces are culled. Each object on its own (nothing is welded across
+// Parts). Returns the triangles turned.
+struct WindingFixed {
+    size_t turned = 0, left = 0; // turned to face outward; still against their neighbours (can't be wound one way)
+    bool nestSkipped = false;    // too many closed pieces to check which way out each faces
+};
+WindingFixed orientImportedObjects(std::vector<MeshObject>& objects) {
+    WindingFixed r;
+    for (auto& o : objects) {
+        size_t left = 0;
+        OrientInfo info;
+        r.turned += orientWinding(o.mesh, &left, &info);
+        r.left += left;
+        r.nestSkipped |= info.nestSkipped;
+    }
+    return r;
+}
+
+std::string withCommas(size_t n) {
+    std::string digits = std::to_string(n), grouped;
+    for (size_t i = 0; i < digits.size(); ++i) {
+        if (i && (digits.size() - i) % 3 == 0) grouped += ',';
+        grouped += digits[i];
+    }
+    return grouped;
+}
+
+// "Turned 325,909 triangles to face outward" (+ "; 3,519 can't be wound one way: Find Problems > Flipped triangles lists them")
+std::string turnedText(const WindingFixed& w) {
+    std::string s = "Turned " + withCommas(w.turned) + (w.turned == 1 ? " triangle" : " triangles") + " to face outward";
+    if (w.left)
+        s += "; " + withCommas(w.left) + (w.left == 1 ? " is" : " are") +
+             " still against " + (w.left == 1 ? "its" : "their") + " neighbours (a twisted or non-manifold piece): Find Problems lists them";
+    if (w.nestSkipped) s += "; there were too many closed pieces to check which way each faces out";
+    return s;
+}
+
+constexpr const char* kKeepWindingHelp = "Keep the file's triangle winding as it is. By default an imported model's "
+                                         "triangles are turned to one winding per connected piece, closed pieces "
+                                         "facing outward (the status says how many), so mixed windings don't show holes.";
+
 constexpr const char* kUnitArgHelp = "Unit of the numbers in a unit-less file (STL, OBJ, PLY): mm, cm, m or in. Default "
                                      "mm for STL, m for OBJ and PLY. Exports to the same kind of file write that unit "
                                      "back, so the part keeps its size.";
@@ -154,8 +220,9 @@ CommandRegistry::CommandRegistry() {
     using T = ParamSpec::Type;
 
     add({"new_sphere",
-         "Replace the scene with a new sphere ready for sculpting.",
+         "Replace the scene with a new sphere ready for sculpting (a triangle icosphere; quad=true: a quad sphere).",
          {{"subdivisions", T::Number, "Icosphere subdivision level (0-8). Default 6.", false},
+          {"quad", T::Bool, "Make a quad sphere (cube-projected, even quads, 40,346 vertices) instead of the icosphere.", false},
           {"triangles", T::Number,
            "About this many triangles instead (a cube's quads pushed onto the sphere, up to 48M; benchmarks: "
            "tools/bench_strokes.sh).",
@@ -170,8 +237,8 @@ CommandRegistry::CommandRegistry() {
                  doc.path.clear();
                  return {true, "Created sphere with " + std::to_string(doc.mesh.triangleCount()) + " triangles"};
              }
-             int level = std::clamp(int(argNumber(a, "subdivisions", 6)), 0, 8);
-             doc.setMesh(makeIcosphere(level), "Sphere");
+             if (argBool(a, "quad", false)) doc.setMesh(makeStartSphere(), "Sphere");
+             else doc.setMesh(makeIcosphere(std::clamp(int(argNumber(a, "subdivisions", 6)), 0, 8)), "Sphere");
              doc.path.clear();
              return {true, "Created sphere with " + std::to_string(doc.mesh.triangleCount()) + " triangles"};
          }});
@@ -188,7 +255,8 @@ CommandRegistry::CommandRegistry() {
 
     add({"open_obj",
          "Load a Wavefront OBJ file, replacing the current scene.",
-         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false}},
+         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false},
+          {"keep_winding", T::Bool, kKeepWindingHelp, false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::vector<MeshObject> objects;
@@ -197,12 +265,14 @@ CommandRegistry::CommandRegistry() {
              if (!unit) return {false, err};
              if (!loadObj(path, objects, err)) return {false, err};
              for (auto& o : objects) fileUnitsToMetres(o.mesh, unit->perMetre);
+             const WindingFixed turned = argBool(a, "keep_winding", false) ? WindingFixed{} : orientImportedObjects(objects);
              const size_t count = objects.size();
              setSceneObjects(doc, std::move(objects), fileStem(path));
              doc.path = path;
              doc.unitlessScale = unit->perMetre;
              doc.unitlessFormat = "obj";
-             return {true, "Loaded " + path + (count > 1 ? " (" + std::to_string(count) + " Parts)" : "")};
+             return {true, "Loaded " + path + (count > 1 ? " (" + std::to_string(count) + " Parts)" : "") +
+                               (turned.turned ? ". " + turnedText(turned) : std::string())};
          }});
 
     add({"open",
@@ -211,7 +281,8 @@ CommandRegistry::CommandRegistry() {
          "glTF morph targets and FBX/USD blend shapes become sculpt layers. Files with several objects (OBJ `o`, "
          "glTF nodes, FBX models, USD meshes) open as one Part each. SculptForge projects (.sfproj) "
          "restore the whole scene.",
-         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false}},
+         {{"path", T::String, "File path (UTF-8).", true}, {"unit", T::String, kUnitArgHelp, false},
+          {"keep_winding", T::Bool, kKeepWindingHelp, false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              if (isProjectPath(path)) return openProjectCommand(doc, path);
@@ -244,7 +315,10 @@ CommandRegistry::CommandRegistry() {
              }
              if (m.triangleCount() > 0) objects.push_back({"", std::move(m)});
              std::erase_if(objects, [](const MeshObject& o) { return o.mesh.triangleCount() == 0; });
-             std::string msg = "Opened " + std::filesystem::path(path).filename().string();  // file name only: status shows in screen recordings
+             // Our own Bridge files already carry the winding they were saved with.
+             const bool foreign = ext != bridgefile::kExtLower && ext != ".sculptforge";
+             const WindingFixed turned = foreign && !argBool(a, "keep_winding", false) ? orientImportedObjects(objects) : WindingFixed{};
+             std::string msg = "Opened " + fileNameUtf8(path);  // file name only: status shows in screen recordings
              const bool hasMesh = !objects.empty();
              if (hasMesh) {
                  size_t tris = 0, quads = 0, layers = 0;
@@ -271,36 +345,49 @@ CommandRegistry::CommandRegistry() {
                         std::to_string(doc.splats.shDegree) + ")";
                  if (hasMesh) doc.markClean(); // a model with its own splats is one freshly opened scene
              }
+             if (turned.turned) msg += ". " + turnedText(turned);
              if (!warnings.empty()) msg += ". " + warnings;
              return {true, msg};
          }});
 
     add({"remesh",
-         "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even, watertight surface, merging overlapping "
-         "parts and fixing broken scans or generated models. Sculpt layers are baked in. A painted texture is "
-         "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false.",
-         {{"resolution", T::Number, "Voxels across the longest side (32-512). Default 200; higher keeps more detail.", false},
+         "Voxel remesh (like Voxel Remesh): rebuild the sculpt as an even surface, merging overlapping "
+         "parts and fixing broken scans or generated models. Gaps under about a voxel close; wider gaps stay open, so run close_holes first (solidify for a flat shell). Sculpt layers are baked in. A painted texture is "
+         "kept (new Auto UVs, colour projected from the old surface) unless keep_texture=false. Reports progress and can be cancelled (the scene stays as it was).",
+         {{"resolution", T::Number, "Voxels across the longest side (32-4096). Default 200; higher keeps more detail. "
+                                  "Above 512 it can make tens of millions of triangles; it stops with a message when "
+                                  "it would not fit in the free memory.", false},
           {"keep_texture", T::Bool, "Keep a painted texture: Auto UV the result and project the texture onto it. "
                                     "Default true.", false},
           {"keep_masked", T::Bool, "Keep masked: masked areas keep their triangles exactly; the rest is remeshed and "
-                                   "joined to them watertight. Default false.", false}},
+                                   "joined to them watertight. Default false.", false},
+          {"keep_groups", T::Bool, "Keep Face Groups: each new polygon takes the face group of the original surface nearest "
+                                   "its centre (hard borders). Default false: one face group.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string err;
              const std::vector<uint8_t> keep = argBool(a, "keep_masked", false) ? keepMaskedTriangles(doc.mesh) : std::vector<uint8_t>();
              const bool keeping = std::find(keep.begin(), keep.end(), 1) != keep.end();
              if (keeping && std::find(keep.begin(), keep.end(), 0) == keep.end())
                  return {false, "Remesh: everything is masked, so nothing would change"};
-             Mesh m = voxelRemesh(doc.mesh, std::clamp(int(argNumber(a, "resolution", 200)), 32, 512), &err);
+             VoxelRemeshNotes notes;
+             Mesh m = voxelRemesh(doc.mesh, std::clamp(int(argNumber(a, "resolution", kVoxelResolutionDefault)), kVoxelResolutionMin, kVoxelResolutionMax), &err,
+                                  [](float f) { // (progress and cancel for an MCP call, core/OpControl.h)
+                                      opProgress(0.9f * f, "Remeshing");
+                                      return !opCancelled();
+                                  }, false, argBool(a, "keep_groups", false), &notes);
              if (m.triangleCount() == 0) return {false, err};
+             if (opCancelled()) return {false, "Remesh cancelled; the scene is unchanged"};
              std::string keepNote;
              if (keeping) {
                  Mesh stitched;
                  if (!stitchKeptTriangles(doc.mesh, keep, m, stitched, err, &keepNote)) return {false, "Remesh (Keep masked): " + err};
                  m = std::move(stitched);
              }
-             const std::string texture = carryTextureNote(doc.mesh, m, argBool(a, "keep_texture", true));
-             doc.replaceMeshUndoable(std::move(m), "Remesh");
-             return {true, "Remeshed to " + std::to_string(doc.mesh.triangleCount()) + " triangles" + texture +
+             opProgress(0.95f, "Carrying the texture");
+             if (opCancelled()) return {false, "Remesh cancelled; the scene is unchanged"};
+             const std::string texture = carryTextureNote(doc.mesh, m, argBool(a, "keep_texture", true)) + vertexPaintNote(doc.mesh, m);
+             doc.replaceMeshUndoable(std::move(m), "Remesh", true);
+             return {true, voxelRemeshNote(notes) + "Remeshed to " + std::to_string(doc.mesh.triangleCount()) + " triangles" + texture +
                            (keepNote.empty() ? "" : "; Keep masked: " + keepNote)};
          }});
 
@@ -381,13 +468,14 @@ CommandRegistry::CommandRegistry() {
          "path and unsaved-changes state. UVs are kept; a textured Part also writes <name>.mtl and its PNG beside "
          "the file. Positions are in metres, or in the units of the STL/OBJ/PLY the scene was opened from (an STL's "
          "millimetres stay millimetres).",
-         {{"path", T::String, "File path (UTF-8). Defaults to the current document path unless that is a project.", false}},
+         {{"path", T::String, "File path (UTF-8). Defaults to the current document path unless that is a project.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path", isProjectPath(doc.path) ? std::string() : doc.path);
              if (path.empty()) return {false, "No path given"};
              if (isProjectPath(path)) return {false, "Use save_project for .sfproj files"};
              std::string err;
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              if (!saveObj(path, objects, err, doc.unitlessExportScale("obj"))) return {false, err};
              return {true, "Saved " + path + objectCountText(objects)};
@@ -395,7 +483,7 @@ CommandRegistry::CommandRegistry() {
 
     add({"subdivide",
          "Smoothly subdivide the mesh (Loop subdivision). Each level multiplies the triangle count by 4. Unlike "
-         "Divide (subdiv_divide), it keeps no lower levels to step back to.",
+         "Divide (subdiv_divide), it keeps no lower levels to step back to. Can be cancelled between levels.",
          {{"levels", T::Number, "Number of subdivision levels to apply (1-4). Default 1.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              int levels = std::clamp(int(argNumber(a, "levels", 1)), 1, 4);
@@ -403,8 +491,12 @@ CommandRegistry::CommandRegistry() {
              for (int i = 0; i < levels; ++i) projected *= 4;
              if (projected > kMaxSubdivideTriangles)
                  return {false, "Subdividing would exceed " + std::to_string(kMaxSubdivideTriangles) + " triangles"};
-             Mesh m = loopSubdivide(doc.mesh);
-             for (int i = 1; i < levels; ++i) m = loopSubdivide(m);
+             Mesh m = loopSubdivide(doc.mesh); // (a cancel point after each level: one level itself can't stop)
+             for (int i = 1; i <= levels; ++i) {
+                 opProgress(float(i) / float(levels), "Subdivided level " + std::to_string(i) + " of " + std::to_string(levels));
+                 if (opCancelled()) return {false, "Subdivide cancelled; the scene is unchanged"};
+                 if (i < levels) m = loopSubdivide(m);
+             }
              doc.replaceMeshUndoable(std::move(m), "Subdivide");
              return {true, "Subdivided to " + std::to_string(doc.mesh.triangleCount()) + " triangles"};
          }});
@@ -457,7 +549,7 @@ CommandRegistry::CommandRegistry() {
          }});
 
     add({"decimate",
-         "Reduce triangle count while preserving shape (quadric edge collapse). Sculpt layers are kept.",
+         "Reduce triangle count while preserving shape (quadric edge collapse). Sculpt layers are kept. Reports progress and can be cancelled (the scene stays as it was).",
          {{"ratio", T::Number, "Fraction of triangles to keep (0.01-1). Default 0.5.", false},
           {"triangles", T::Number, "Exact target triangle count (overrides ratio).", false},
           {"keep_masked", T::Bool, "Keep masked: masked vertices aren't moved or removed, so masked areas keep their "
@@ -467,7 +559,9 @@ CommandRegistry::CommandRegistry() {
                                  ? size_t(std::max(4.0, argNumber(a, "triangles", 4)))
                                  : size_t(double(doc.mesh.triangleCount()) *
                                           std::clamp(argNumber(a, "ratio", 0.5), 0.01, 1.0));
-             doc.replaceMeshUndoable(decimate(doc.mesh, target, argBool(a, "keep_masked", false)), "Decimate");
+             Mesh m = decimate(doc.mesh, target, argBool(a, "keep_masked", false));
+             if (opCancelled()) return {false, "Decimate cancelled; the scene is unchanged"};
+             doc.replaceMeshUndoable(std::move(m), "Decimate", true);
              return {true, "Decimated to " + std::to_string(doc.mesh.triangleCount()) + " triangles"};
          }});
 
@@ -476,11 +570,12 @@ CommandRegistry::CommandRegistry() {
          "each). Sculpt layers become "
          "morph targets (blend shapes). UVs are kept and Part textures are embedded. A baked face take "
          "(face_take_bake) becomes an animation of the morph target weights.",
-         {{"path", T::String, "Output .glb path (UTF-8).", true}},
+         {{"path", T::String, "Output .glb path (UTF-8).", true},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::string err;
-             const auto objects = visiblePartObjects(doc, true); // (linked copies, #94: one mesh, placed each)
+             const auto objects = visiblePartObjects(doc, true, argBool(a, "only_active", false)); // (linked copies, #94: one mesh, placed each)
              if (objects.empty()) return {false, "Nothing visible to export"};
              MorphAnimation take;
              const bool animated = bakedFaceAnimation(doc, take);
@@ -496,12 +591,13 @@ CommandRegistry::CommandRegistry() {
          "(packed into .usdz, else a PNG beside the file). A baked face take (face_take_bake) becomes time samples "
          "of the blend shape weights.",
          {{"path", T::String, "Output .usda, .usd or .usdz path (UTF-8).", true},
-          {"splats", T::Bool, "Include the loaded Gaussian splats. Default true.", false}},
+          {"splats", T::Bool, "Include the loaded Gaussian splats. Default true.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              std::string path = argString(a, "path");
              std::string err;
              const SplatCloud* splats = argBool(a, "splats", true) && !doc.splats.empty() ? &doc.splats : nullptr;
-             const auto objects = visiblePartObjects(doc, true); // (linked copies, #94: one mesh, placed each)
+             const auto objects = visiblePartObjects(doc, true, argBool(a, "only_active", false)); // (linked copies, #94: one mesh, placed each)
              MorphAnimation take;
              const bool animated = bakedFaceAnimation(doc, take);
              if (!saveUsd(path, objects, splats, doc.assetName(), err, animated ? &take : nullptr)) return {false, err};
@@ -517,10 +613,11 @@ CommandRegistry::CommandRegistry() {
          {{"path", T::String, "Output .fbx path (UTF-8).", true},
           {"lods", T::Number, "LOD levels including LOD0 (1-8). Default 1.", false},
           {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false},
-          {"scale", T::Number, "Multiply positions (FBX units are centimetres). Default 100 (1 unit = 1 m).", false}},
+          {"scale", T::Number, "Multiply positions (FBX units are centimetres). Default 100 (1 unit = 1 m).", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              const int levels = std::clamp(int(argNumber(a, "lods", 1)), 1, 8);
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              // One model per visible Part; with lods > 1 each gets its own LOD group (see FbxIO.h).
              std::vector<std::vector<Mesh>> lods(objects.size());
@@ -550,9 +647,11 @@ CommandRegistry::CommandRegistry() {
           {"name", T::String, "Asset name (default SM_<document> or SK_<document>).", false},
           {"height_cm", T::Number, "Model height in Unreal, in cm. Default: 1 unit = 1 m.", false},
           {"lods", T::Number, "LOD levels for static meshes (1-8). Default 4.", false},
-          {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false}},
+          {"ratio", T::Number, "Triangle ratio between LODs (0.1-0.9). Default 0.5.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              UnrealExportOptions o;
+             o.activeOnly = argBool(a, "only_active", false);
              o.folder = argString(a, "folder");
              o.assetName = argString(a, "name");
              o.heightCm = float(argNumber(a, "height_cm", 0.0));
@@ -562,28 +661,32 @@ CommandRegistry::CommandRegistry() {
              std::string err;
              if (!exportForUnreal(doc, o, r, err)) return {false, err};
              size_t morphs = 0;
-             for (const auto& obj : visiblePartObjects(doc)) morphs += obj.mesh->layers.size();
+             for (const auto& obj : visiblePartObjects(doc, false, o.activeOnly)) morphs += obj.mesh->layers.size();
              return {true, "Exported " + r.path + " (" + (r.skeletal ? "skeletal mesh, " + std::to_string(morphs) + " morph targets"
                                                                      : "static mesh, " + std::to_string(r.lodCount) + " LODs") + ")"};
          }});
 
     add({"export_lods",
          "Generate a LOD chain of every visible Part and export each level as <name>_LOD<n>.glb next to `path`. "
-         "Blend shapes are kept on every LOD.",
+         "Blend shapes are kept on every LOD. Reports progress and can be cancelled before it writes the files or between them.",
          {{"path", T::String, "Base output path, e.g. /assets/rock.glb.", true},
           {"levels", T::Number, "Number of LODs including LOD0 (1-8). Default 4.", false},
-          {"ratio", T::Number, "Triangle ratio between consecutive LODs (0.1-0.9). Default 0.5.", false}},
+          {"ratio", T::Number, "Triangle ratio between consecutive LODs (0.1-0.9). Default 0.5.", false},
+          {"only_active", T::Bool, "Export only the active Part (shown or not), not every visible Part. Default false.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
              const std::string pathArg = argString(a, "path");
              std::filesystem::path base(std::u8string(pathArg.begin(), pathArg.end()));
              int levels = std::clamp(int(argNumber(a, "levels", 4)), 1, 8);
              float ratio = float(std::clamp(argNumber(a, "ratio", 0.5), 0.1, 0.9));
-             const auto objects = visiblePartObjects(doc);
+             const auto objects = visiblePartObjects(doc, false, argBool(a, "only_active", false));
              if (objects.empty()) return {false, "Nothing visible to export"};
              // Every visible Part is decimated on its own; LOD n of each goes into <name>_LOD<n>.glb.
              std::vector<std::vector<Mesh>> lods;
-             for (const auto& o : objects) {
+             for (size_t k = 0; k < objects.size(); ++k) {
+                 const auto& o = objects[k];
+                 OpProgressWindow window(0.8f * float(k) / float(objects.size()), 0.8f / float(objects.size()));
                  lods.push_back(generateLods(*o.mesh, levels, ratio));
+                 if (opCancelled()) return {false, "Export LODs cancelled; nothing was written"};
                  // Decimation keeps the UVs, so every level can carry the Part's texture.
                  for (auto& l : lods.back()) l.texture = o.mesh->texture;
              }
@@ -592,6 +695,9 @@ CommandRegistry::CommandRegistry() {
              std::ostringstream msg;
              msg << "Exported";
              for (size_t i = 0; i < lods[0].size(); ++i) {
+                 // A cancel point before each file: the ones already written stay (they are complete files).
+                 opProgress(0.8f + 0.2f * float(i) / float(lods[0].size()), "Writing LOD" + std::to_string(i));
+                 if (opCancelled()) return {false, "Export LODs cancelled after " + std::to_string(i) + " of " + std::to_string(lods[0].size()) + " files"};
                  std::string fileName = stem + "_LOD" + std::to_string(i) + ".glb";
                  auto out = (base.parent_path() / std::u8string(fileName.begin(), fileName.end())).u8string();
                  std::string outPath(out.begin(), out.end());
@@ -607,6 +713,45 @@ CommandRegistry::CommandRegistry() {
                  msg << " LOD" << i << " (" << tris << " tris)";
              }
              return {true, msg.str()};
+         }});
+
+    add({"export_forge_notes",
+         "Write Forge Notes: one folder for a client to mark up the model with no server or account. notes.html "
+         "opens offline in any browser (the preview model inside it); the reviewer draws on the surface, adds arrows, "
+         "circles, text, pins with comment threads and saved views, and Save notes downloads forge-notes.json for "
+         "File > Import > Forge Notes. Also writes model_preview.glb, scene.txt and, with full_model, model_full.glb "
+         "(the full-resolution mesh). Reports progress and can be cancelled while it decimates.",
+         {{"folder", T::String, "Output folder (UTF-8); made if missing. Its Forge Notes files are replaced.", true},
+          {"title", T::String, "Title on the page. Default: the scene's name.", false},
+          {"notes", T::String, "The artist's notes the page shows.", false},
+          {"artist", T::String, "The artist or studio name in the page header.", false},
+          {"logo", T::String, "An image for the page header (PNG, JPEG ...; made at most 256 px).", false},
+          {"look", T::String, "The page's first look: clay (default), lit or gold. Vertex paint shows in each.", false},
+          {"preview_triangles", T::Number, "Triangles of the page's model (1000-500000). Default 200000.", false},
+          {"full_model", T::Bool, "Also write model_full.glb, the full-resolution mesh. Default false.", false},
+          {"only_active", T::Bool, "Only the active Part (shown or not), not every visible Part. Default false.", false},
+          {"compare", T::String, "An earlier version for the page's before / after wipe: a .glb, .gltf, .obj, .fbx or "
+                                 ".sfproj file (an earlier Forge Notes folder's model_preview.glb works).", false},
+          {"compare_label", T::String, "The earlier version's name on the page. Default: Before.", false}},
+         [](Document& doc, const Args& a) -> CommandResult {
+             ReviewPackOptions o;
+             o.comparePath = argString(a, "compare");
+             o.compareLabel = argString(a, "compare_label");
+             o.folder = argString(a, "folder");
+             o.title = argString(a, "title");
+             o.notes = argString(a, "notes");
+             o.artist = argString(a, "artist");
+             o.logoPath = argString(a, "logo");
+             o.look = argString(a, "look");
+             if (!o.look.empty() && o.look != "clay" && o.look != "lit" && o.look != "gold") return {false, "look is clay, lit or gold"};
+             o.previewTriangles = size_t(std::clamp(argNumber(a, "preview_triangles", 200000.0), 1000.0, 500000.0));
+             o.fullModel = argBool(a, "full_model", false);
+             o.activeOnly = argBool(a, "only_active", false);
+             ReviewPackResult r;
+             std::string err;
+             if (!writeReviewPack(doc, o, r, err)) return {false, err};
+             return {true, "Wrote Forge Notes: " + r.indexPath + " (" + std::to_string(r.previewTriangles) + " preview triangles, " +
+                               std::to_string(r.pageBytes >> 10) + " KB)"};
          }});
 
     {
@@ -625,6 +770,14 @@ CommandRegistry::CommandRegistry() {
                           false});
         params.push_back({"viewFalloff", T::Bool,
                           "Measure the falloff on screen: a cylinder through the model along the view. Default false.",
+                          false});
+        params.push_back({"planeLock", T::Bool,
+                          "Take the plane at the stroke's start and keep it for the whole stroke (false: the plane "
+                          "follows the surface). Default false.",
+                          false});
+        params.push_back({"crispEdge", T::Bool,
+                          "A hard tip edge with a thin anti-aliased band, and the plane pulled all the way: clean, "
+                          "sharp boundaries for hard-surface planes and bevels. Default false.",
                           false});
         add({"brush_create",
              "Create (or update, by name) a custom sculpting brush from a recipe and make it the active brush. "
@@ -695,16 +848,24 @@ CommandRegistry::CommandRegistry() {
     registerBrushLibraryCommands(*this); // brush_install, brush_code, brush_delete, ... (BrushLibrary.cpp)
     registerBrushCommands(*this); // brush_set_alpha (BrushAlpha.cpp)
     registerStencilCommands(*this); // stencil_load, stencil_set, stencil_clear (Stencil.cpp)
+    registerReferenceCommands(*this); // reference_add, reference_set, reference_remove, reference_pair (Reference.cpp)
     registerVdmCommands(*this);   // vdm_set, vdm_capture, vdm_stamp, ... (Vdm.cpp)
     registerKelvinletCommands(*this); // kelvinlet_settings (Kelvinlet.cpp)
     registerCaptureCommands(*this); // capture_alpha, capture_vdm: alpha / VDM from the viewport (ViewCapture.cpp)
     registerRetopoCommands(*this); // qremesh, project_all (RetopoCommands.cpp)
     registerQRemeshGuideCommands(*this); // qremesh_guide, ... (QRemeshGuides.cpp)
     registerForgeSphereCommands(*this);      // Forge Sphere_new, ... (Forge Spheres.cpp)
+    registerMannequinCommands(*this);        // mannequin_insert, pose_set, ... (Mannequins.cpp)
     registerTubeCommands(*this);             // tube_new, ... (Tube.cpp)
+    registerCurveBridgeCommands(*this);      // curve_bridge, ... (CurveBridge.cpp)
+    registerCurveBrushCommands(*this);       // curve_stroke (CurveBrush.cpp)
+    registerScatterCommands(*this);          // scatter (Scatter.cpp)
     registerAgentTools(*this);               // blockout, measure, scene_overview (core/AgentTools.cpp)
+    registerDetailCommands(*this);           // detail_pass (core/DetailPass.cpp)
     registerDrapeCommands(*this);        // cloth_drape (Drape.cpp)
     registerDeformCommands(*this);       // deform_polish, deform_relax, deform_smooth, deform_balloon (Deform.cpp)
+    registerDisplaceCommands(*this);     // displace_map (DisplaceMap.cpp)
+    registerNoiseCommands(*this);        // noise_apply (Noise.cpp; mask_by_noise is with the mask commands)
 
     add({"stroke",
          "Apply a brush along a path on the active Part, like dragging the cursor in the viewport (one undo "
@@ -713,12 +874,16 @@ CommandRegistry::CommandRegistry() {
          {{"points", T::String,
            "World-space path: \"x,y,z x,y,z ...\" (or separated by '|'). One point stamps a single dab.", true},
           {"brush", T::String,
-           "Custom brush (library name) or built-in brush (Standard, Clay, Crease, Inflate, ...). Default: the "
-           "active brush.",
+           "Custom brush (library name), built-in brush (Standard, Clay, Crease, Inflate, ...) or a detail preset "
+           "(Detail Crease, Detail Wrinkle, Detail Pores, Detail Skin, Detail Scales, Detail Scar: its own brush, "
+           "radius and strength, for fine detail on a dense mesh). Default: the active brush.",
            false},
           {"view", T::String, "Direction the path is projected along, \"x,y,z\" (default 0,0,-1: front view).", false},
-          {"radius", T::Number, "Brush radius in world units (default 4% of the mesh size).", false},
-          {"strength", T::Number, "Strength 0-1 (default 0.5).", false},
+          {"radius", T::Number,
+           "Brush radius in world units (default 4% of the mesh size: big forms; a detail preset's own, 0.3-2.5%). "
+           "Secondary forms want 1.5-4%, fine detail 0.3-1% on a mesh whose edges are under radius / 2.5.",
+           false},
+          {"strength", T::Number, "Strength 0-1 (default 0.5; a detail preset's own).", false},
           {"pressure", T::Number, "Constant pen pressure 0-1 (default 1).", false},
           {"invert", T::Bool, "Invert the brush (carve instead of build, like holding Alt).", false},
           {"curve", T::Bool, "Smooth curve through the points (default true); false = straight segments.", false},
@@ -731,12 +896,15 @@ CommandRegistry::CommandRegistry() {
              if (!parsePathPoints(argString(a, "points"), st.points, err)) return {false, err};
              const std::string view = argString(a, "view");
              if (!view.empty() && !parseVec3(view, st.view)) return {false, "Bad view '" + view + "' (expected x,y,z)"};
-             st.radius = float(argNumber(a, "radius", 0.0));
-             st.strength = float(argNumber(a, "strength", 0.5));
+             // A detail preset (core/DetailPass.h) brings its brush, size and strength; the arguments still win.
+             const DetailPreset* detail = findDetailPreset(argString(a, "brush"));
+             const float diag = glm::length(doc.mesh.bounds().extent());
+             st.radius = float(argNumber(a, "radius", detail ? detail->size * diag : 0.0));
+             st.strength = float(argNumber(a, "strength", detail ? detail->strength : 0.5));
              st.pressure = float(argNumber(a, "pressure", 1.0));
-             st.invert = argBool(a, "invert", false);
+             st.invert = argBool(a, "invert", false) != (detail && detail->invert);
              st.curve = argBool(a, "curve", true);
-             st.spacing = float(argNumber(a, "spacing", -1.0));
+             st.spacing = float(argNumber(a, "spacing", detail ? detail->spacing : -1.0));
              st.seed = uint32_t(std::max(argNumber(a, "seed", 1.0), 0.0));
              if (!symmetryArg(a, doc.mesh, st.symmetry, err)) return {false, err};
              if (const Part& part = doc.activePartInfo(); part.moved()) { // a moved linked copy (#94): into its space
@@ -756,6 +924,18 @@ CommandRegistry::CommandRegistry() {
              };
              const BrushRecipe* recipe = nullptr;
              BrushType type = BrushType::Standard;
+             if (detail) {
+                 // Its alpha for this stroke only: the user's own comes back after.
+                 BrushAlpha alpha;
+                 if (*detail->alpha) BrushAlpha::builtin(detail->alpha, alpha);
+                 std::swap(doc.brushAlpha, alpha);
+                 const int dabs = strokePath(doc, nullptr, detail->type, st, err);
+                 std::swap(doc.brushAlpha, alpha);
+                 if (dabs < 0) return {false, err};
+                 if (dabs == 0) return {false, "The path never crosses the surface (check the points and view)"};
+                 return {true, "Stroked " + std::to_string(dabs) + " dabs with " + detail->name + " (radius " +
+                                   std::to_string(st.radius) + ")"};
+             }
              if (name.empty()) {
                  if (doc.activeBrush >= 0 && doc.activeBrush < int(doc.brushes.size())) recipe = &doc.brushes[doc.activeBrush];
              } else {
@@ -839,8 +1019,8 @@ CommandRegistry::CommandRegistry() {
          {{"count", T::Number, "Number of splats (1000-5000000). Default 250000.", false},
           {"shading", T::Bool, "Bake soft lighting and cavity darkening into the colour. Default true.", false}},
          [](Document& doc, const Args& a) -> CommandResult {
-             Mesh merged; // no copy for a single Part
-             const Mesh& visible = doc.partCount() == 1 ? doc.mesh : (merged = mergedVisibleMesh(doc));
+             Mesh merged; // no copy for a single Part (without an array: core/PartArray.h)
+             const Mesh& visible = doc.partCount() == 1 && !doc.parts[0].array.active() ? doc.mesh : (merged = mergedVisibleMesh(doc));
              if (visible.triangleCount() == 0) return {false, "The mesh is empty"};
              MeshToSplatsOptions o;
              o.count = size_t(std::clamp(argNumber(a, "count", 250000), 1000.0, 5000000.0));
@@ -860,19 +1040,13 @@ CommandRegistry::CommandRegistry() {
 
     add({"undo", "Undo the last action.", {},
          [](Document& doc, const Args&) -> CommandResult {
-             if (!doc.undo.undo(doc.mesh, doc.bvh)) return {false, "Nothing to undo"};
-             if (UndoRecord* r = doc.undo.lastRedo(); r && r->part) doc.applyPartStep(*r->part);
-             if (UndoRecord* r = doc.undo.lastRedo(); r && r->group) undoGroupOnOtherParts(doc, r->group, true);
-             doc.modified = true;
+             if (!undoStepOrBatch(doc)) return {false, "Nothing to undo"};
              return {true, "Undone"};
          }});
 
     add({"redo", "Redo the last undone action.", {},
          [](Document& doc, const Args&) -> CommandResult {
-             if (!doc.undo.redo(doc.mesh, doc.bvh)) return {false, "Nothing to redo"};
-             if (UndoRecord* r = doc.undo.lastUndo(); r && r->part) doc.applyPartStep(*r->part);
-             if (UndoRecord* r = doc.undo.lastUndo(); r && r->group) undoGroupOnOtherParts(doc, r->group, false);
-             doc.modified = true;
+             if (!redoStepOrBatch(doc)) return {false, "Nothing to redo"};
              return {true, "Redone"};
          }});
 
@@ -890,17 +1064,27 @@ CommandRegistry::CommandRegistry() {
     registerMaskingCommands(*this);
     registerCutCommands(*this); // cut (core/Cut.h)
     registerCloseHolesCommands(*this); // close_holes (core/CloseHoles.h)
+    registerEdgeLoopCommands(*this);   // edge_loop (core/EdgeLoopInsert.h)
     registerBackdropCommands(*this);   // remove_flat_background (core/Backdrop.h)
     registerFaceGroupCommands(*this);
+    registerPolySelectCommands(*this); // poly_mode, poly_select (core/PolyMode.h)
+    registerPolyOpCommands(*this);     // poly_op (core/PolyOps.h)
     registerSelectionSetCommands(*this); // selection_set_* (core/SelectionSets.h)
     registerPartCommands(*this);
+    registerPartArrayCommands(*this);
+    registerBooleanCommands(*this); // part_boolean, boolean_parts, make_boolean_mesh (core/PartBoolean.h)
     registerSubdivCommands(*this); // subdiv_* (core/MultiresCommands.cpp)
     registerMicroCommands(*this);  // micro_* (core/MicroCommands.cpp)
     registerDyntopoCommands(*this); // dyntopo (core/DyntopoCommands.cpp)
     registerSculptableCommands(*this); // splat_to_mesh, face_guides (core/Sculptable.h)
     registerTransformCommands(*this); // transform (core/MeshTransform.h)
     registerFigurePoseCommands(*this); // figure_pose_* (core/FigurePose.h)
+    registerSkeletonCommands(*this);   // skeleton_* (core/Skeleton.h)
     registerExtractMirrorCommands(*this); // extract, mirror_and_weld, mirror (core/ExtractMirror.h)
+    registerSolidifyCommands(*this); // solidify (core/Solidify.h)
+    registerPanelStripsCommands(*this); // panel_strips (core/PanelStrips.h)
+    registerPrimitiveCommands(*this); // part_primitive (core/PrimitiveKit.h)
+    registerCutterCommands(*this); // cutter_list, cutter_preset, cutter_save (core/CutterPresets.h)
     registerMeshCheckCommands(*this);     // weld_points, mesh_check, mesh_fix (core/MeshCheck.h)
     registerPerformanceCommands(*this); // perf_info, set_multithreading (core/Benchmark.cpp)
     registerHardwareProfileCommands(*this); // performance_profile, calibrate, set_performance_override (core/HardwareProfile.cpp)
@@ -911,8 +1095,10 @@ CommandRegistry::CommandRegistry() {
     registerMayaCommands(*this); // maya_send/receive (io/MayaCommands.cpp)
     registerBakeCommands(*this); // bake (core/Bake.cpp)
     registerGarmentCommands(*this); // garment_* (core/GarmentCommands.cpp)
+    registerGarmentDrapeCommands(*this); // garment_place, garment_drape (core/GarmentDrape.cpp)
     registerFaceCommands(*this); // face_shapes_generate, face_weights, ... (core/FaceCommands.cpp)
     registerStarterMeshCommands(*this); // new_starter_mesh (core/StarterMeshes.h)
+    registerGnmHeadCommands(*this);     // new_parametric_head, parametric_head_shape (core/GnmHead.h)
     registerPackCommands(*this);    // pack_install, pack_list, pack_remove, ... (core/Pack.h)
     registerPluginCommands(*this);  // plugin_list, plugin_run, plugin_enable (core/Plugin.h)
     registerMacroCommands(*this);   // macro_run, macro_list, macro_check (core/Macro.h)
@@ -979,9 +1165,22 @@ CommandResult CommandRegistry::execute(Document& doc, const std::string& name, c
     // exporting never writes it.
     if (doc.extractPreview.id && name.rfind("extract", 0) != 0)
         doc.dropExtractPreview(!(name.rfind("save", 0) == 0 || name.rfind("export", 0) == 0));
-    CommandResult r = cmd->run(doc, args);
+    // A command that throws (a file name the system can't convert, a full disk, no memory) fails with the reason,
+    // never closes the app without a word (gh#223).
+    auto run = [&](const Args& a) -> CommandResult {
+        try {
+            return cmd->run(doc, a);
+        } catch (const std::exception& e) {
+            return {false, name + " failed: " + e.what()};
+        } catch (...) {
+            return {false, name + " failed"};
+        }
+    };
+    CommandResult r = run(args);
     if (!r.ok && anyOldValue(args)) // a name value an older version used: try today's; keep the first answer if it fails too
-        if (CommandResult again = cmd->run(doc, modernizedArgs(args, true)); again.ok) r = std::move(again);
+        if (CommandResult again = run(modernizedArgs(args, true)); again.ok) r = std::move(again);
+    if (r.ok) bridgeRefresh(doc); // bridge strips follow their curves (core/CurveBridge.h)
+    if (r.ok) tubeRepeatRefresh(doc); // Repeat Parts follow their curve after any command (an undo, a point set, a Part moved)
     if (const std::string notice = doc.takeNotice(); !notice.empty() && r.ok) r.message += ". " + notice;
     return r;
 }

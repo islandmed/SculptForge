@@ -4,6 +4,7 @@
 // subdiv_* commands: the classic Tool > Geometry subdivision levels for scripts, the console and the AI assistant.
 #include "core/Commands.h"
 #include "core/Multires.h"
+#include "core/Utf8Path.h"
 
 #include <algorithm>
 #include <cctype>
@@ -18,7 +19,7 @@ using T = ParamSpec::Type;
 CommandResult result(bool ok, std::string message) { return {ok, std::move(message)}; }
 
 std::string lowerExtension(const std::string& path) {
-    std::string ext = std::filesystem::path(std::u8string(path.begin(), path.end())).extension().string();
+    std::string ext = pathToUtf8(std::filesystem::path(std::u8string(path.begin(), path.end())).extension());
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return char(std::tolower(c)); });
     return ext;
 }
@@ -41,7 +42,7 @@ void registerSubdivCommands(CommandRegistry& reg) {
     reg.add({"subdiv_divide",
              "Divide: add a subdivision level above the highest one and step "
              "to it. Quads stay quads (Catmull-Clark); triangle meshes use Loop subdivision. Lower levels are kept, so "
-             "you can step down to sculpt big forms and back up to the detail. Each level has 4x the polygons.",
+             "you can step down to sculpt big forms and back up to the detail. Each level has 4x the polygons. It has no cancel point: once started it runs to the end.",
              {{"smooth", T::Bool, "Smooth: smooth the new level (default true); false divides flat, keeping hard edges.", false}},
              [](Document& doc, const Args& a) -> CommandResult {
                  std::string msg;
@@ -96,6 +97,31 @@ void registerSubdivCommands(CommandRegistry& reg) {
                  return result(ok, msg);
              }});
 
+    reg.add({"subdiv_freeze_detail",
+             "Freeze Levels, keeping the detail: the level shown becomes the Part's plain mesh (step to level 1 for the base "
+             "cage), so remeshing and "
+             "polygon edits can change its topology; subdiv_unfreeze then divides it again and projects the sculpted "
+             "detail back. One undo step.",
+             {}, [](Document& doc, const Args&) -> CommandResult {
+                 std::string msg;
+                 const bool ok = freezeDetailUndoable(doc, msg);
+                 return result(ok, msg);
+             }});
+
+    reg.add({"subdiv_unfreeze",
+             "Unfreeze Levels (after subdiv_freeze_detail): divide the base until it is about as dense as the frozen top "
+             "level, project the frozen detail onto the new top level (the lower levels follow) and step there. One "
+             "undo step.",
+             {{"distance", T::Number,
+               "How far to look for the frozen detail from the new surface, as a fraction of the Part's size (default "
+               "0.04). New forms further away than this stay smooth.",
+               false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 std::string msg;
+                 const bool ok = unfreezeUndoable(doc, float(argNumber(a, "distance", kUnfreezeDistance)), msg);
+                 return result(ok, msg);
+             }});
+
     reg.add({"subdiv_delete_higher",
              "Remove Above: delete the subdivision levels above the current one (and the detail sculpted on them).", {},
              [](Document& doc, const Args&) -> CommandResult {
@@ -117,6 +143,9 @@ void registerSubdivCommands(CommandRegistry& reg) {
     reg.add({"subdiv_info", "List the active Part's subdivision levels and their polygon counts.", {},
              [](Document& doc, const Args&) -> CommandResult {
                  const int n = subdivLevelCount(doc.mesh);
+                 if (n == 0 && doc.mesh.frozen)
+                     return {true, std::to_string(doc.mesh.frozen->levels) + " levels frozen: the base has " +
+                                       std::to_string(doc.mesh.triangleCount()) + " triangles (subdiv_unfreeze puts the detail back)"};
                  if (n == 0) return {true, "No subdivision levels (" + std::to_string(doc.mesh.triangleCount()) + " triangles)"};
                  std::string out = subdivLevelText(doc.mesh) + ":";
                  for (int i = 0; i < n; ++i) {

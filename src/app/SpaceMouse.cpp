@@ -53,11 +53,12 @@ const char* const kAxisNames[kSmAxes] = {"Pan X", "Zoom", "Pan Y", "Tilt", "Roll
 
 } // namespace
 
-void App::spaceMouseScan() {
+void App::spaceMouseScan(bool retry) {
     if (spaceMouse_) return;
     int count = 0;
     SDL_JoystickID* ids = SDL_GetJoysticks(&count);
     joysticksSeen_.clear();
+    spaceMouseOpenFailed_ = false;
     if (!ids) return;
     for (int i = 0; i < count && !spaceMouse_; ++i) {
         // UI tests take only their own virtual SpaceMouse, not one plugged into the machine running them.
@@ -68,15 +69,16 @@ void App::spaceMouseScan() {
         std::snprintf(seen, sizeof seen, "%s (%04x:%04x)", name && *name ? name : "?", vendor, product);
         auto skip = [&](const char* why) {
             joysticksSeen_.push_back(std::string(seen) + ": " + why);
-            SDL_Log("SpaceMouse: skipped %s", joysticksSeen_.back().c_str());
+            if (!retry) SDL_Log("SpaceMouse: skipped %s", joysticksSeen_.back().c_str()); // (a retry says it once)
         };
         if (!isSpaceMouseDevice(vendor, product, name ? name : "")) {
             skip("not a SpaceMouse");
             continue;
         }
         SDL_Joystick* j = SDL_OpenJoystick(ids[i]);
-        if (!j) {
+        if (!j) { // 3DxWare's DriverKit extension may hold it just now (it lets go when it quits or is suspended)
             skip((std::string("cannot open: ") + SDL_GetError()).c_str());
+            spaceMouseOpenFailed_ = true;
             continue;
         }
         if (SDL_GetNumJoystickAxes(j) < kSmAxes) { // a 3Dconnexion device without a 6-DoF cap
@@ -84,7 +86,9 @@ void App::spaceMouseScan() {
             SDL_CloseJoystick(j);
             continue;
         }
-        joysticksSeen_.push_back(std::string(seen) + ": in use");
+        // "Opened" is all this says: SDL's open of a HID device is shared, so it also succeeds while a driver (3DxWare)
+        // holds the cap's input to itself and nothing moves (#110: a Mac showed "in use" and no motion).
+        joysticksSeen_.push_back(std::string(seen) + ": opened by SculptForge");
         spaceMouse_ = j;
         spaceMouseId_ = ids[i];
         spaceMouseName_ = name && *name ? name : "SpaceMouse";
@@ -133,14 +137,23 @@ void App::spaceMouseEvent(const SDL_Event& e) {
             spaceMouseScan(); // another one may still be plugged in
         }
         break;
+    case SDL_EVENT_JOYSTICK_BUTTON_UP:
+        if (!spaceMouse_ || e.jbutton.which != spaceMouseId_) break;
+        controllerPress(controllerSpaceMouseId(e.jbutton.button), false); // (a pie menu held on it: let go)
+        break;
     case SDL_EVENT_JOYSTICK_BUTTON_DOWN: {
         if (!spaceMouse_ || e.jbutton.which != spaceMouseId_) break;
         spaceMouseLastButton_ = e.jbutton.button;
         const SpaceMouseSettings& s = uiPrefs_.spaceMouse;
+        // A button bound in Preferences > Hotkeys (any action) comes first; Preferences > Input > SpaceMouse keeps its
+        // own list for the buttons not bound there. Capturing a binding works whatever the SpaceMouse's own switches say.
+        const std::string id = controllerSpaceMouseId(e.jbutton.button);
+        if (!id.empty() && (capturingController() || (s.enabled && !spaceMouseHeld() && !uiPrefs_.controller.actionFor(id).empty())))
+            if (controllerPress(id, true)) break;
         if (!s.enabled || e.jbutton.button >= s.buttons.size() || spaceMouseHeld()) break;
-        const std::string& id = s.buttons[e.jbutton.button];
-        if (id.empty()) break;
-        const Action* a = actions_.find(id);
+        const std::string& actionId = s.buttons[e.jbutton.button];
+        if (actionId.empty()) break;
+        const Action* a = actions_.find(actionId);
         if (a && a->run && (!a->enabled || a->enabled())) a->run();
         break;
     }
@@ -156,7 +169,19 @@ void App::updateSpaceMouse(float dt) {
     spaceMouseReadNs_ = SDL_GetTicksNS();
     if (!spaceMouseMoving_) dt = std::min(dt, 1.0f / 60.0f);
     spaceMouseMoving_ = spaceMousePushed_ = false;
-    if (!spaceMouse_) return;
+    if (!spaceMouse_) {
+        // A SpaceMouse SDL listed but could not open (another program had it) is tried again every few seconds, so
+        // quitting the driver is enough: no unplugging, no restart (#110). The idle loop wakes for it.
+        if (spaceMouseOpenFailed_ && options_.uiTest.empty()) {
+            const double now = double(SDL_GetTicksNS()) * 1e-9;
+            if (now >= spaceMouseRetryAt_) {
+                spaceMouseRetryAt_ = now + kSpaceMouseRetrySeconds;
+                spaceMouseScan(true);
+            }
+            if (spaceMouseOpenFailed_) redrawIn(std::max(spaceMouseRetryAt_ - now, 0.0));
+        }
+        return;
+    }
     spaceMouseAxes_ = readAxes(spaceMouse_);
     if (spaceMouseStirred(spaceMouseAxes_, uiPrefs_.spaceMouse)) spaceMouseQuiet_ = 0.0f;
     for (float v : spaceMouseAxes_) spaceMouseReported_ = spaceMouseReported_ || v != 0.0f;
@@ -212,7 +237,7 @@ bool App::spaceMouseHeld() const {
 
 bool App::grabStroke() const {
     if (drag_ != Drag::Stroke || !strokeSculpt_ || strokeRecipe()) return false;
-    return strokeBrush_ == BrushType::Move || strokeBrush_ == BrushType::SnakeHook ||
+    return strokeBrush_ == BrushType::Move || strokeBrush_ == BrushType::Tendril ||
            strokeBrush_ == BrushType::KelvinSnake || (strokeBrush_ == BrushType::KelvinGrab && kelvinStrokeBrush());
 }
 
@@ -300,6 +325,13 @@ void App::drawSpaceMouseSection() {
         if (spaceMouse_)
             ImGui::TextUnformatted(tr("Push the cap: if the bars below stay still, another program (3DxWare, spacenavd) "
                                    "holds the SpaceMouse. See the Navigation page of the guide."));
+#if defined(_WIN32) || defined(__APPLE__)
+        // The one thing to do, said plainly (#110: the driver's helper cannot be stopped for good, other programs need it).
+        if (spaceMouse_)
+            ImGui::TextUnformatted(tr("Opened, but no motion arrives while the 3Dconnexion driver runs: it keeps the cap's "
+                                   "input to itself. Quit the driver (its menu bar or tray icon) while you sculpt here "
+                                   "and start it again afterwards, or turn the view with the pen, mouse or trackpad."));
+#endif
         if (joysticksSeen_.empty() && !spaceMouse_) ImGui::TextUnformatted(tr("No joysticks or game controllers seen."));
         for (const std::string& d : joysticksSeen_) { // (wrapped: a name and its ids can be long)
             ImGui::Bullet();
@@ -311,7 +343,7 @@ void App::drawSpaceMouseSection() {
             std::string r = std::string("SculptForge ") + SCULPTFORGE_VERSION + ", " + SDL_GetPlatform() + ", SDL " +
                             std::to_string(SDL_MAJOR_VERSION) + "." + std::to_string(SDL_MINOR_VERSION) + "." +
                             std::to_string(SDL_MICRO_VERSION) + "\nSpaceMouse: " +
-                            (spaceMouse_ ? spaceMouseName_ + (spaceMouseReported_ ? " (moving)" : " (no motion yet)")
+                            (spaceMouse_ ? spaceMouseName_ + (spaceMouseReported_ ? " (moving)" : " (opened, no motion yet: a driver may hold it)")
                                          : std::string("none")) +
                             "\nJoysticks seen:";
             for (const std::string& d : joysticksSeen_) r += "\n- " + d;

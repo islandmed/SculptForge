@@ -1,5 +1,12 @@
 # Material painting (PBR)
 
+![A painted lion bust](images/paint-layers.jpg)
+
+> **In short:**
+> - Material channels let one Paint stroke set roughness, metallic, bump and brightness.
+> - Channels share the colour's UVs and paint layers, and cost no memory until painted.
+> - Export them for Unreal, Unity, Godot, Blender, glTF and USD.
+
 A painted texture can carry more than colour. Turn on **material channels** and the Paint brush paints how rough,
 how metallic, how bumpy and how bright the surface is, all in one stroke, the way game engines and renderers
 describe materials (physically based rendering, PBR). Every channel lives on the same UVs and paint layers as the
@@ -28,14 +35,18 @@ what was painted in it; **Undo** brings it back.
 ## Turn channels on
 
 1. Give the Part a texture ([Texture painting](texture-painting.md)).
-2. Open **Tool > Texture Image**. Under **Material Channels**, tick the channels you want (for a typical game asset:
-   Roughness, Metallic and Normal; add Height to paint relief, Ambient Occlusion to paint dirt into crevices).
-3. **Channel memory** below the ticks shows what the painted tiles use; the same number, for every Part, is in
-   **Edit > Preferences > Performance** under Memory.
+2. Stay in the **Paint** menu: the **Material** section under the colour swatches lists every channel, the ones the
+   texture does not have yet in grey. Tick a channel to add it and paint it (for a typical game asset: Roughness,
+   Metallic and Normal; add Height to paint relief, Ambient Occlusion to paint dirt into crevices). A material swatch
+   (Gold, Bare metal...) adds Roughness and Metallic in one click.
+3. **Tool > Texture Image > Material Channels** lists the same channels, ticked when the texture has them; it is where
+   a channel is turned off again (that discards its paint; **Undo** brings it back). **Channel memory** below the
+   ticks shows what the painted tiles use; the same number, for every Part, is in **Edit > Preferences > Performance** under Memory.
 
 ## Paint a material
 
-Open the **Paint** menu. With a material texture, a **Material** section appears under the swatches:
+Open the **Paint** menu. As soon as the Part paints into a texture (**New Texture**), a **Material** section appears
+under the swatches:
 
 ![Paint > Material: material swatches, and per channel a tick, value swatches and a slider; Material Channels in Tool > Texture Image](images/pbr-brush-material.jpg)
 
@@ -48,8 +59,11 @@ Open the **Paint** menu. With a material texture, a **Material** section appears
 
 Untick Base Color to paint only roughness (a wet patch, a polished edge) without touching the colour. Every
 stroke is one undo step for all the channels it painted. The brush's falloff, alpha, pen pressure, symmetry and
-mask apply to every channel alike; erasing (<kbd>Alt</kbd>) paints Base back to each channel's default and makes
-layers transparent.
+mask apply to every channel alike; erasing (<kbd>Alt</kbd>, <kbd>Option</kbd> on a Mac) paints Base back to white and every channel back to its
+default, whichever channels the brush paints, and makes layers transparent. A material swatch (Gold, Bare metal...)
+sets the brush's metallic and roughness; picking a plain colour afterwards gives them back, so red after Gold is
+red paint, not red metal (click Metallic's 100% square or a swatch again for a red metal). Metal reflects its surroundings, so
+in the PBR view it looks dark in a dark environment.
 
 **C over the model picks the whole material**: the colour and every channel under the cursor become the brush
 material, and the brush then paints all of the texture's channels.
@@ -81,12 +95,50 @@ the light, emissive glows.
 - **Environment**: **Studio** (made by SculptForge), **Photo Studio**, **Small Studio** and **Outdoor Sky** (free
   CC0 photographs from Poly Haven). HDR images (`.hdr`, `.exr`) in the folders listed in the
   `SCULPTFORGE_HDRI_PATH` environment variable are added to the list.
+- **Add HDRI...** (the last row of the Environment list) picks a `.hdr` or `.exr` file of your own. It is listed by
+  its name from then on, in every session, and used at once. The file stays where it is: SculptForge keeps its path,
+  not a copy, so if you move or delete it, its entry greys out (marked "missing") until you put it back; a project that uses it opens with Studio's light meanwhile.
+  **Remove from list** takes an added HDRI out of the list again and never touches the file. Images up to
+  8192 x 4096 are read; for a bigger one, use a smaller copy (the view uses at most 256 pixels across).
+  SculptForge reads `.hdr` files and **uncompressed** `.exr` files. An `.exr` saved with ZIP, PIZ or another
+  compression is listed greyed out ("can't be used") with the reason, and Add HDRI... refuses it with the
+  same reason: save it again with compression off, or as `.hdr`.
+- **Lighting presets** (under the Lit Sphere | PBR buttons) apply a whole lit look in one pick: shading, environment and its
+  rotation, exposure, tone map, Roughness / Metallic / Cavity, shadows, ambient occlusion and every added light.
+  **Studio clay** is built in: a soft, plasticine clay look under a soft key, a strong blue rim and a faint cool fill.
+  Move the pointer over the list, or use the arrow keys, to see each look before you pick it; closing the list without
+  a pick gives your look back. **Save as...** keeps the look you have under a name of your own, **Rename** and **Delete**
+  work on your own presets, and **Reset to the look before** goes back to what you had before the last preset.
+  **Export yours...** and **Import presets...** share your presets as a small `.json` file. Scripts and the assistant use
+  the `lighting_preset` command (`lighting_preset name="Studio clay"`, `action=save name=...`, `action=get`).
 - **Exposure** in stops, **Rotation** of the environment, and the **Tone map**: ACES (filmic contrast), AgX
   (softer, keeps bright colours from going flat), Reinhard or None.
+- **Environment: Fixed in the world / Follows the view** chooses what the environment, and the background if
+  you show it, is fixed to. *Fixed in the world* (the default) keeps it where it is while you orbit, so the
+  highlights stay on the same side of the model and the background moves on screen. *Follows the view* keeps
+  the background and the highlights still on screen while the model turns, as the Lit Sphere view does. The
+  lights you add (Key, Fill, Rim) always follow the view, whichever you choose. **Rotation** works in both.
+  The setting is saved with the project.
 - **Show environment** puts the environment behind the model, with a **Blur**.
 - **Roughness** and **Metallic** apply to Parts without a material texture (their colour comes from vertex paint
   or the base colour), so you can judge a sculpt as metal or clay too.
 - **Cavity** darkens the sculpt's creases a little so fine detail reads under even light; 0 is plain PBR.
+- **Shadows & AO**: cast shadows and ambient occlusion from the drawn view, with **Shadow strength** (1 is the
+  light's own share of the darkness, towards 2 the shadows go black), **Shadow softness**, **AO strength** and
+  **AO softness** ([Performance](performance.md) has the Auto rule by hardware tier).
+
+### Lights of your own
+
+**Render > Materials > Light > Lights** adds up to four directional lights on top of the environment (and of the
+material's light in the Lit Sphere and studio views): a **Key** (warm, from the upper left in front), a **Fill**
+(cool and soft, from the right) or a **Rim** (from behind and above, along the silhouette). Each has its own ball
+to drag the direction on (past the edge sends the light round the back, where it shows as a ring; double-click
+puts it back where its role starts), a colour, an intensity and a **Shadows** tick: the ticked light is the one the
+cast shadows come from. Together the lights add one light's worth of exposure: a fill shares it with the key rather
+than piling on, so four lights at their starting intensities look balanced, not washed out; the brightest light's
+intensity is the total they share. In the PBR view they light the material channels with their roughness and metallic;
+the lights turn with the view, like the material's light. None are there until you add one, and they are saved with
+the project (`lights add=key`, `lights light=1 color=ff8040 intensity=1.5`, `lights remove=all`).
 
 ![The environment behind the model: Outdoor Sky with the AgX tone map](images/pbr-environment.jpg)
 
@@ -95,13 +147,46 @@ switch), and only the pixels on screen pay for it. A 20.9-million-triangle Part 
 to about 6 ms with Lit Sphere on an Apple M1 Pro. The settings are saved with the project
 (`viewport_shading mode=pbr environment=outdoor_sky exposure=0.5 tone_map=agx`).
 
+### Still Render
+
+**Render > Materials > Still Render** (under Save Render, and in the Render Bench) builds a finished picture from many
+frames of the view instead of one. Press **Render Still** and a window shows the picture clearing up; press **Stop**
+when it looks right, then **Save PNG** or **Save EXR**. Nothing runs until you press it, so the view stays as fast as
+before.
+
+- **Clean edges.** Every frame is moved by a fraction of a pixel, so the frames added up give smooth edges and thin
+  hairs without the stair-steps of one frame.
+- **Soft shadows from the environment.** In the PBR view each frame takes a few directions from the environment you
+  picked, more of them from its bright parts (a window or a sun) than from its dim ones, and casts a shadow from each.
+  The shadows fill in as frames are added: sharp where one light dominates, wide and gentle under an overcast sky. In
+  the Lit Sphere view the key light is used instead, over a small cone. **Lights per frame** (1 to 8) is how many
+  directions each frame uses; **Shadows** is how dark they get.
+- **Match view brightness** (on) lifts the picture a little so it is not darker than the view: shadows take light away, and
+  the lift puts back what they took on average. Turn it off to see them exactly as the light leaves them.
+- **Depth of field.** Tick **Depth of field** to blur what is nearer or farther than the focus. **Aperture** is the
+  lens size (larger blurs more) and **Focus** moves the sharp plane from where your line of sight enters the model (-1)
+  to where it leaves it (1); 0 is the middle. A turntable is always rendered without depth of field.
+- **Samples** is how many frames are added up: 16 is a quick look, 64 a good still, 256 for the final. The size and
+  shape are Save Render's (**Size** and the **View**, **1:1**, **16:9**... buttons just above).
+- **Save PNG** and **Save EXR** write into your library's Images folder. The EXR holds linear light in half floats
+  (it looks dark in a viewer that doesn't convert it, which is right), for compositing.
+- **Turntable...** asks for a folder and renders a ring of 36 stills turning once round the model, at 16 samples each,
+  as `turntable_000.png` and on.
+- Changing the scene while it renders (a stroke, an undo, showing a Part) starts the picture again from the first
+  sample. A phone or tablet stops at 64 samples and 2 lights a frame, to keep the device cool.
+
+Commands: `still_render samples=64 lights=4 dof=true aperture=0.4 focus=0.2 width=2000 height=1200`,
+`still_render_stop`, `still_render_save format=exr path=...`; from the command line,
+`sculptforge model.sfproj --render out.png --still-samples 64` (an `.exr` name writes an EXR).
+
 ## See one channel on its own
 
 **Tool > Texture Image > Normal view** opens a list: pick **Solo Roughness** (or any enabled channel) and the model
-shows just that channel, in grey for roughness, metallic, height, AO and opacity, as colours for the normal (with
-the height's normal in it) and in colour for emissive. Painting updates it live. Pick **Normal view** to go back.
-The viewport doesn't yet render the channels together as a lit PBR material; the solo view is how you check
-them for now.
+shows just that channel, in grey for roughness, metallic, height, AO and opacity, as colours for the normal (with the
+height's normal in it) and in colour for emissive. Painting updates it live.
+
+Pick **Normal view** to go back. The viewport doesn't yet render the channels together as a lit PBR material; the solo
+view is how you check them for now.
 
 ## Height and normals
 
@@ -125,6 +210,7 @@ material channels is still saved as format 6, so older versions keep opening it.
 | --- | --- |
 | `texture_channels enable=roughness,metallic,normal` | Turn channels on (`disable=...` off; no arguments lists them) |
 | `paint_material roughness=0.2 metallic=1 color=c0c0c8` | Set the brush material; `channels=all` / `channels=roughness` say exactly what it paints |
+| `paint_fill` | Fills the active layer with the colour and the channels the brush material paints, with `area` and `strength` as for the colour |
 | `texture_layer_channel channel=normal blend=normal_combine` | A layer's channel settings (`enabled`, `blend`, `opacity`; `layer` or `index`) |
 | `channel_view channel=roughness` | Solo a channel in the viewport (`off` to go back) |
 | `export_maps preset=unreal folder=...` | Write the maps ([Export presets](export-presets.md)) |

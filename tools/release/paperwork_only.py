@@ -11,7 +11,7 @@
 Paperwork is exactly what scripts/release.sh step bump writes, file by file and line by line: the version lines of
 CMakeLists.txt, CITATION.cff, packaging/rez/package.py and the metainfo's <release> lines; CHANGELOG.md; Markdown under
 docs/ (the guide's What's New included: release.sh step check runs the guide and What's New tests on the bumped tree);
-the generated website (website/, not website/link, which is built into the app); deleted note fragments (changes/).
+the generated website (website/, not website/link, which is built into the app); the Play notes file of the release (fastlane/metadata/android/en-US/changelogs/<code>.txt); deleted note fragments (changes/).
 Anything else, a rename, a mode change or an unreadable diff is not paperwork (fail safe).
 
 --post-tag: what a promote pushes to main after its tag (release.sh steps site and aur), which a staged batch may be
@@ -31,6 +31,10 @@ LINES = {
     "packaging/rez/package.py": r'version = "[0-9.]+"',
     "packaging/linux/org.sculptforge.SculptForge.metainfo.xml": r'\s*<release version="[0-9.]+" date="[0-9-]+"/>',
     "CHANGELOG.md": None,
+    # step bump pins the What's New test to the new version (tools/release/pin_whats_new_test.py: the pinned guide version,
+    # its comment and the expected "Version X" / tagline texts); step check runs that test on the bumped tree. Without
+    # this line every real bump failed this check and CI waited for a second full run (0.12.0's bump edits it).
+    "tests/ui/whats_new.sfui": r'(#.*|env SF_GUIDE_VERSION [0-9.]+|expect_text ".*")',
 }
 
 
@@ -45,6 +49,10 @@ POST_TAG_LINES = {
 # App inputs inside the site paths (tools/ci/site_lane.txt's '!' lines: docs/supporters.txt, website/founding.json,
 # website/link/): compiled into the app, so never paperwork in either mode (11-07: a Founding Member credit that skipped
 # the app tests broke ui_support on main).
+# The Play notes step bump generates (tools/android/fastlane_changelog.py): store text, never compiled into the app.
+STORE_NOTES = re.compile(r"fastlane/metadata/android/en-US/changelogs/[0-9]+\.txt")
+
+
 def app_inputs():
     lane = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ci", "site_lane.txt")
     try:
@@ -81,7 +89,7 @@ def allowed(path):
         return True
     if path.startswith("docs/") and path.endswith(".md"):
         return True
-    return False
+    return STORE_NOTES.fullmatch(path) is not None
 
 
 def git(*args):
@@ -146,6 +154,22 @@ def self_test():
             run("git", "add", "-A")
             run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "d")
             assert check("HEAD~1", "HEAD") == ["src/a.cpp: not release paperwork"]
+            assert allowed("fastlane/metadata/android/en-US/changelogs/16005.txt")  # (step bump writes the Play notes)
+            assert not allowed("fastlane/metadata/android/en-US/changelogs/x.sh") and not allowed("fastlane/Fastfile")
+            # the bump's pin of the What's New test: its version and expected texts only
+            os.makedirs("tests/ui")
+            w("tests/ui/whats_new.sfui", "# pinned to 1.2.3\nenv SF_GUIDE_VERSION 1.2.3\nexpect_text \"Version 1.2.3\"\nclick \"x\"\n")
+            run("git", "add", "-A")
+            run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "d2")
+            w("tests/ui/whats_new.sfui", "# pinned to 1.3.0\nenv SF_GUIDE_VERSION 1.3.0\nexpect_text \"Version 1.3.0\"\nclick \"x\"\n")
+            run("git", "add", "-A")
+            run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "d3")
+            assert check("HEAD~1", "HEAD") == [], check("HEAD~1", "HEAD")
+            w("tests/ui/whats_new.sfui", "# pinned to 1.3.0\nenv SF_GUIDE_VERSION 1.3.0\nexpect_text \"Version 1.3.0\"\nclick \"y\"\n")
+            run("git", "add", "-A")
+            run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "d4")
+            assert check("HEAD~1", "HEAD") == ['tests/ui/whats_new.sfui: -click "x"', 'tests/ui/whats_new.sfui: +click "y"'], check("HEAD~1", "HEAD")
+            run("git", "reset", "-q", "--hard", "HEAD~3")
             # --post-tag: only the site, docs Markdown and the AUR files' version lines; never code, tests, the build,
             # workflows, other packaging, note fragments, or a PKGBUILD build step
             os.makedirs("website/link")

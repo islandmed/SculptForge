@@ -5,17 +5,23 @@
 #include "core/EnvironmentMath.h"
 #include "core/LitSphere.h"
 #include "core/Mesh.h"
+#include "core/PartGlass.h"
+#include "core/Reference.h"
 #include "core/Splats.h"
 #include "core/UploadOrder.h"
+#include "render/BufferUpload.h"
 #include "render/Camera.h"
 #include "render/Clusters.h"
 #include "render/GL.h"
 #include "render/Ghost.h"
+#include "render/Occlusion.h"
 #include "render/ScreenStroke.h"
+#include "render/StillRender.h"
 
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
+#include <future>
 #include <list>
 #include <memory>
 #include <string>
@@ -24,6 +30,33 @@
 namespace sf {
 
 class MicroRenderer;
+
+// An added view light (RenderSettings::lights).
+struct ViewLight {
+    enum class Role : uint8_t { Key = 0, Fill = 1, Rim = 2 };
+    Role role = Role::Key;
+    float yaw = 0.0f, pitch = 0.0f; // degrees, as RenderSettings::lightYaw / lightPitch (view space)
+    glm::vec3 color{1.0f};         // linear RGB
+    float intensity = 1.0f;        // 0..3
+    bool shadows = false;          // the view's cast shadows come from this light (one light at most; a Key starts so)
+};
+constexpr int kMaxViewLights = 4;
+constexpr float kXrayMinOpacity = 0.03f; // X-Ray at 100% See-through still leaves a faint ghost (never an invisible Part)
+// What a light of that role starts as: the key from the upper left front, a cool fill from the right, a rim from
+// behind and above. The names are what the interface shows.
+ViewLight viewLightPreset(ViewLight::Role role);
+const char* viewLightRoleName(ViewLight::Role role);    // "Key", "Fill", "Rim"
+bool parseViewLightRole(const std::string& text, ViewLight::Role& out); // either name, any case
+// The direction towards the light in view space (yaw / pitch as lightRotation turns it from straight ahead).
+glm::vec3 viewLightDirection(float yawDegrees, float pitchDegrees);
+// Balance of the added lights: the factor every light's colour is scaled by so that together they add one light's worth
+// of exposure (their luminance-weighted intensities sum to at most the strongest light's own intensity, or 1 if that is
+// less). 1 with no light or one light: a single light is exactly what its slider says; four at their presets share it
+// instead of washing the model out.
+float viewLightsBalance(const std::vector<ViewLight>& lights);
+// The share of the light a cast shadow takes away: the light's own share `base` times RenderSettings::shadowStrength,
+// at most 1 (black).
+float shadowDarknessFor(float base, float strength);
 
 struct RenderSettings {
     bool wireframe = false;
@@ -36,11 +69,16 @@ struct RenderSettings {
     bool showTexture = true;     // with showVertex paint: a Part's painted texture (core/Texture.h) multiplies in
     bool showMask = true;        // masked areas render darker
     float maskDarkness = 0.7f;   // how dark: 0 = no tint .. 1 = darkest (Preferences > Interface > Mask darkness)
+    bool maskColorCustom = false; // masked areas blend towards maskColor (linear) instead of darkening (Mask colour)
+    glm::vec3 maskColor{0.20f, 0.22f, 0.30f};
     bool showFaceGroups = false; // colour each face group (see face groupColor)
     int litsphere = defaultLitSphere(); // built-in Lit Sphere material (core/Lit Sphere.h), Soft Clay; -1 = studio clay lighting
     bool showMesh = true;
+    bool showMicro = true;      // a micro level is drawn (off: the base surface under it; strokes on it wait, App::beginStroke)
     bool showSplats = true;
     float splatOpacity = 1.0f; // global fade for using a capture as reference
+    bool splatViewColor = true; // splats' view-dependent colour (SH degree >= 1); else their plain colour
+    bool splatShPerVertex = false; // tests only: that colour per quad corner, not by the once-a-splat pre-pass
     bool dimInactive = true;   // Parts other than the active one render slightly darker
     bool motionProxy = false;  // the view is moving (Fast Navigation): draw big meshes' lighter proxy (render/Clusters.h)
     double stillSeconds = 0.0; // how long the view has been still (0 while it moves): coarse levels give way to full detail
@@ -49,6 +87,9 @@ struct RenderSettings {
     // too slow for the still budget stays coarse while edited clusters draw in full until their levels follow, so
     // a timelapse seeking through the history flipped between the two from frame to frame (Discord, 0.11.10).
     bool fullDetail = false;
+    // Unlit (#168): every surface shows its base colour (vertex paint, texture, face groups) with no lighting, Lit Sphere
+    // or PBR shading, for judging painted colour as stored. The mask tint, wireframe and the dimming stay.
+    bool unlit = false;
     bool flatShading = false;  // the scene's shading (Material palette): faceted; Parts can override (core/Document.h)
     // Backface culling (#68, Tool > Viewport Look): back faces are never drawn, on any mesh (closed or not, from any
     // view). Off: they are skipped only where they can't show (a closed mesh seen from outside, Renderer::cull).
@@ -67,7 +108,7 @@ struct RenderSettings {
     glm::vec3 gradientEdge{0.106f, 0.106f, 0.114f};
     // Micro-displacement levels (render/MicroRenderer.h): the most triangles a frame draws for them (their level
     // of detail drops to fit; a hardware profile may set it), and the micro edge length to aim for on screen.
-    size_t renderTriangleBudget = 0; // 0 = TierConfig::activeTriangleBudget (core/TierConfig.h)
+    size_t renderTriangleBudget = 0; // 0 = the view budget (render/Clusters.h viewTriangleBudget)
     float microTargetPx = 2.0f;
     // Viewport shading: Lit Sphere (the lit sphere or studio lights above) or PBR, which shades the material channels
     // (core/TextureChannels.h) with image-based lighting from an environment (core/EnvironmentMath.h): GGX
@@ -77,21 +118,46 @@ struct RenderSettings {
     Shading shading = Shading::LitSphere;
     int environment = 0;              // index into environments()
     float environmentRotation = 0.0f; // degrees about the up axis
+    bool environmentFixedToView = false; // false: fixed in the world while the camera orbits; true: it turns with the view
     float exposure = 0.0f;            // stops
     ToneMap toneMap = ToneMap::Aces;
     bool environmentBackground = false; // show the environment behind the model (blurred by backgroundBlur)
     float backgroundBlur = 0.4f;        // 0 = sharp .. 1 = the roughest level
     float pbrRoughness = 0.45f, pbrMetallic = 0.0f;
     float pbrCavity = 0.5f; // how much the sculpt's creases darken under PBR (0 = physically plain)
+    // View shadows and ambient occlusion (render/Occlusion.h): traced in the drawn view's depth, in the PBR view and,
+    // with occlusionInLitSphere, the Lit Sphere and studio shading too. The app turns them on by the hardware tier
+    // (App::applyViewEffects) and off while the view moves or a stroke runs where they would cost the frame.
+    bool ambientOcclusion = false;
+    float aoStrength = 0.8f; // 0..1
+    float aoSoftness = 0.4f;  // 0..1: the blur's width
+    bool shadows = false;     // the key light's cast shadows (PBR: the environment's brightest direction)
+    float shadowSoftness = 0.35f;
+    // Shadow strength (a member's request): a multiplier on how dark the cast shadows get. 1 = the darkness Shadows & AO
+    // shipped with (the light's own share, Occlusion.h shadowDarkness), 2 = black shadows, 0 = none (shadowDarknessFor).
+    float shadowStrength = 1.0f;
+    bool occlusionInLitSphere = false;
+    // Added lights (Material > Light > Lights): up to kMaxViewLights directional lights on top of the material's
+    // own light (Lit Sphere / studio) or the environment (PBR), each a role it started as (Key, Fill, Rim), a
+    // direction in view space (yaw / pitch as the light above: they turn with the camera), a linear colour and an
+    // intensity. None by default: the view draws exactly as it did. The one with `shadows` on (a Key starts with
+    // it) is the light the cast shadows come from (Shadows & AO). Saved in the project.
+    std::vector<ViewLight> lights;
     // Lit Sphere and studio lighting (#80): the light turned from where the material has it, in degrees about the
     // view's up axis (yaw, + to the right) and its side axis (pitch, + up), its intensity (a multiplier) and an
     // ambient term that lifts the shadows (a share of the colour). The defaults leave the material as it is.
     float lightYaw = 0.0f, lightPitch = 0.0f;
     float lightIntensity = 1.0f, lightAmbient = 0.0f;
     // X-Ray (#80, #91): the other visible Parts are drawn see-through (only their nearest surface, at
-    // xrayOpacity), so the active Part shows through them; with no other Part shown, the active one is see-through.
+    // xrayOpacity), so the active Part shows through them; with no other Part shown, the active one is see-through
+    // (its nearest back and front faces). The "See-through" strength is 1 - xrayOpacity (the default 70% = today's look);
+    // display only: no material, mesh or export reads it.
     bool xray = false;
     float xrayOpacity = 0.3f;
+    // Glass Parts (core/PartGlass.h) show the opaque scene behind them bent by their index (screen-space refraction: one copy
+    // of the colour target per frame while a glass Part is visible, mipmapped when one is frosted). Off: the scene behind is
+    // seen straight, as slice 1 drew it (the Preferences > Performance switch for the floor tier).
+    bool glassRefraction = true;
     // The 3D view's resolution as a share of the window's (#80): lower draws fewer pixels on slow GPUs and scales
     // the picture up (Renderer::drawView). 1 = full resolution.
     float resolutionScale = 1.0f;
@@ -133,8 +199,12 @@ struct SceneMesh {
                             // outlining the triangles, quad diagonals included, until they are)
     bool flat = false;      // flat shading: each triangle shows its own face normal (faceted)
     bool pbr = false;       // the view shades PBR: upload the texture's material channels and their tangents
+    bool hideMicro = false; // draw the base surface, not the micro level on it (RenderSettings::showMicro)
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
+    PartGlass glass;       // the Part's glass look: drawn after the opaque Parts, farthest first (Part::glass)
+    float ghost = 0.0f;    // > 0: drawn see-through at this opacity over the opaque Parts, its nearest surface only (a
+                           // Boolean cutter over the preview's result, app/BooleanPreview.cpp)
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -142,6 +212,11 @@ struct SceneMesh {
 struct RenderViewport {
     int x = 0, y = 0, w = 0, h = 0;
     glm::vec3 surround{0.118f, 0.118f, 0.125f};
+    // Several views in one frame (App's Split view): multi = a scaled draw goes into the frame-size target and only this
+    // rect is copied to the window, so the panes share one target (no reallocation between them); keep = the target
+    // outside this rect is left as it is (the pane before drew there; the first pane clears it); secondary = no
+    // screen-stroke pass (the pending dabs' preview belongs to the view the stroke is in).
+    bool multi = false, keep = false, secondary = false;
 };
 
 // Display colour of a face group id (linear RGB): a stable hash spread over
@@ -158,18 +233,60 @@ glm::vec3 facegroupColor(uint32_t id);
 class Renderer {
 public:
     bool init(std::string& error);
+    // Face group colours, the texture preview and baked normal maps need per-triangle data in the shaders (a geometry
+    // shader, gl_PrimitiveID); the OpenGL ES 3.0 tier (iPad, gl::es30Tier) draws without them, and the UI says so.
+    static bool perTriangleViews() { return !gl::es30Tier(); }
     void shutdown();
     // The warm UI test server (app/UiServe.h): shaders linked once and kept for the next Renderer in the same GL
     // context (and the driver check init makes); false frees them.
     static void keepPrograms(bool keep);
+    // The variant meshProgram builds for `features` (the bits it can't use dropped) and that variant's #define lines: every key
+    // is listed in tests/data/mesh_variants.txt, which tools/dev/check_gles_shaders.py links stage by stage.
+    static int meshProgramKey(int features) {
+        if (!(features & kMicro) && (features & (kTextured | kNormalMap))) features |= kTextured | kPrim;
+        // (micro levels: no per-vertex paint, per-triangle data or predictive preview)
+        if (features & kMicro) features &= kMicro | kFlat | kPbr | kWide | kGlass | ((features & kFocus) ? kFocus : kTiles);
+        return features & 511;
+    }
+    static std::string meshProgramDefines(int features) {
+        features = meshProgramKey(features);
+        std::string d;
+        if (features & kMicro)
+            d += (features & kFocus) ? "#define MICRO\n#define FOCUS\n" : (features & kTiles) ? "#define MICRO\n#define TILES\n" : "#define MICRO\n";
+        // (a micro level's kWide, kFocus and kTiles reuse the ghost, paint and per-triangle bits: never GHOST, PAINT or PRIM there;
+        // PAINT under FOCUS made the fragment shader read a vPaint the micro vertex shader never writes, which Apple won't link)
+        if ((features & kMicro) && (features & kWide)) d += "#define WIDE\n";
+        if ((features & kPaint) && !(features & kMicro)) d += "#define PAINT\n";
+        if ((features & kPrim) && !(features & kMicro)) d += "#define PRIM\n";
+        if (features & kTextured) d += "#define TEXTURED\n";
+        if (features & kNormalMap) d += "#define NORMALMAP\n";
+        if (features & kFlat) d += "#define FLAT\n";
+        if ((features & kGhost) && !(features & kMicro)) d += "#define GHOST\n";
+        if (features & kPbr) d += "#define PBR\n";
+        if (features & kGlass) d += "#define GLASS\n";
+        return d;
+    }
+    // The next simpler mesh shader variant (the same feature bits meshProgram takes) for a driver that rejects one:
+    // drops the fanciest bit left, in the order ghost, PBR, normal map, texture, per-triangle data, flat. Returns
+    // `features` unchanged when nothing more can go (then the mesh isn't drawn, and the log says why).
+    static int simplerMeshFeatures(int features) {
+        for (int bit : {kGlass, kGhost, kPbr, kNormalMap, kTextured, kPrim, kFlat})
+            if ((features & bit) && !(bit == kGhost && (features & kMicro))) return features & ~bit; // (a micro level's kWide stays)
+        return features;
+    }
     // Makes `scene` what draw() shows, in order: uploads whatever each visible
     // mesh marked dirty and clears its dirty state (a new slot uploads
     // everything), and frees the slots of ids no longer listed.
     void syncScene(const std::vector<SceneMesh>& scene);
     // True when Part `id` didn't fit in GPU memory at its last full upload (it isn't drawn until it does).
     bool outOfMemory(uint32_t id) const;
-    // Re-uploads the splats when `version` differs from the last upload.
-    void syncSplats(const SplatCloud& splats, uint64_t version);
+    // Full mesh uploads so far (a whole layout and every vertex): UI tests check that an undo sends only what it changed.
+    uint64_t fullUploads() const { return fullUploads_; }
+    // Re-uploads the splats when `version` (or `viewColor`) differs from the last upload. `viewColor` false: their SH
+    // bands 1-3 stay on the CPU (no GPU memory) and they draw in their plain colour.
+    void syncSplats(const SplatCloud& splats, uint64_t version, bool viewColor);
+    // The splats' view colour comes from the once-a-splat pre-pass (false: none needed, or per quad corner).
+    bool splatColorPrepass() const { return splatColorWidth_ > 0; }
     using Viewport = RenderViewport;
     void draw(const Camera& camera, int fbWidth, int fbHeight, const RenderSettings& settings, const Viewport& viewport = {});
     // draw() for the app's window (whose framebuffer has no multisampling): through an offscreen target with
@@ -177,23 +294,58 @@ public:
     // target (e.g. out of memory) it uses fewer samples. Returns the samples used.
     int drawView(const Camera& camera, int fbWidth, int fbHeight, const RenderSettings& settings, const Viewport& viewport,
                  int samples);
+    // Reference images (core/Reference.h) for the next draws: Behind ones over the background, In the scene ones
+    // after the Parts (depth tested, so the model hides them, never writing depth). The window's view shows every
+    // shown one; renderToImage (renders, exports, the timelapse) only those with inRenders, thumbnails none.
+    void setReferences(const std::vector<ReferenceImage>& refs); // (their GPU memory: referenceGpuBytes)
     // Offscreen render (4x MSAA) into top-down RGBA8 pixels.
     bool renderToImage(const Camera& camera, int width, int height, const RenderSettings& settings,
                        std::vector<uint8_t>& rgba, std::string& error);
 
+    // Still Render (render/StillRender.h): one accumulation frame, the scene as renderToImage draws it (4x MSAA where the GPU has it),
+    // darkened by the shadows of frame.lights from shadow maps, into top-down RGBA8 pixels. The camera carries the frame's
+    // jitter (Camera::shift) and lens position. False with `error` when the GPU can't make the targets.
+    bool stillFrame(const Camera& camera, int width, int height, const RenderSettings& settings, const StillFrame& frame,
+                    std::vector<uint8_t>& rgba, std::string& error);
+    // Frees the Still Render targets (the shadow maps are the big ones: K x size x size x 4 bytes) once a still is done.
+    void stillRelease();
+
     // Persistent offscreen target (4x MSAA) for recording: draw between these calls.
     bool beginCapture(int width, int height, std::string& error);
     void endCapture(std::vector<uint8_t>& rgba); // top-down RGBA rows
+    // Between draw() and the interface drawn over it: the view's shadows and AO into the capture (never on the UI).
+    void captureViewDrawn();
 
     // PBR view: an environment's lighting is being built (the view shows the previous one meanwhile). `wake` is
     // called from the worker thread when it is ready (the app redraws then).
     bool environmentPending() const;
+    // Why environment `index` could not be loaded, "" when it can or has not been tried.
+    std::string environmentError(int index) const { return index == envErrorIndex_ ? envError_ : std::string(); }
+    // The direction in the environment that the centre of the view looks at (UI tests: the lock keeps it moving with the orbit).
+    glm::vec3 environmentLookDirection() const { return envLookDirection_; }
     // The PBR planes Part `id` has on the GPU (pbrViewPlanes bits: 1 ORM, 2 normal, 4 emissive), for tests.
     uint32_t pbrPlanes(uint32_t id) const;
     void setEnvironmentWake(std::function<void()> wake) { envWake_ = std::move(wake); }
 
     // GL texture of the painted texture of Part `id` as last synced (0 if none), for UI previews (rows bottom-up).
     GLuint paintTexture(uint32_t id) const;
+    // Part `id` has a painted texture (or UV checker) this GPU cannot show on the model (too many triangles for its
+    // limits): painting still goes into the texture, the model draws without it. The panel says so.
+    bool textureNotShown(uint32_t id) const;
+    // Glass: a see-through Part was drawn last frame, and whether it got the thickness tint (false: the graphics chip
+    // couldn't make the back-face depth target, or SF_GLASS_NO_THICKNESS is set: the glass is clear, not deeper where thick).
+    bool glassDrawn() const { return glassDrawnLast_; }
+    int glassItemsDrawn() const { return glassItemsLast_; } // (draws of glass last frame: an array's copies count each)
+    bool glassThickness() const { return backDepthReady_; }
+    // ... and whether it bent the scene behind it (false: the setting is off, SF_GLASS_NO_REFRACTION is set, or the copy
+    // of the colour target failed on this driver: the scene behind is then seen straight).
+    bool glassRefraction() const { return glassRefractionLast_; }
+    // The GPU rejected drawing the texture (a GL error at its first textured draw, logged): the Part draws plain, with a status.
+    bool textureRejected(uint32_t id) const;
+    bool microWide(uint32_t id) const; // (tests: Part `id` is a micro level whose per-slot tables are 2D textures)
+    uint32_t emptyBufferSamplers() const { return emptyBufferSamplers_; } // (tests: gl_limits)
+    // How Part `id`'s UVs reach the shader, for tests: 0 a texture buffer, N rows of N texels in a 2D texture.
+    int textureUvWidth(uint32_t id) const;
 
     // --- Strokes on heavy meshes (app/AsyncStroke.cpp) ---
     // The predictive stroke preview (render/Ghost.h) drawn on Part `id`; an empty stroke turns it off.
@@ -203,6 +355,14 @@ public:
     void setScreenStroke(const GhostStroke& stroke) { screenStroke_ = stroke; }
     // The last drawView applied the screen stroke.
     bool screenStrokeDrawn() const { return screenStrokeDrawn_; }
+    // View shadows and AO (render/Occlusion.h): the last view frame had them; false once the driver can't.
+    bool occlusionDrawn() const { return occlusionDrawn_; }
+    bool occlusionSupported() const { return !occlusion_.failed(); }
+    // `s` asks for them in its shading (and the driver hasn't refused them).
+    bool occlusionWanted(const RenderSettings& s) const {
+        return (s.ambientOcclusion || s.shadows) && (s.pbr() || s.occlusionInLitSphere) && !s.unlit && s.showMesh &&
+               !occlusion_.failed();
+    }
     // A sculpt stroke's vertex upload made in two halves: prepareStrokeUpload packs what the mesh marked dirty
     // (positions and normals only) and the culling bounds of the clusters that moved, on any thread and without
     // GL, while the GL thread keeps drawing from what it has; commitStrokeUpload sends it on the GL thread.
@@ -254,6 +414,9 @@ public:
     // A draft stroke on Part `id` (0: none): the clusters its uploads moved draw with per-pixel face normals
     // (theirs are stale) until refineStrokeBounds.
     void setDraftNormals(uint32_t id);
+    // GPU slots of the Part (a vertex in several clusters has several) whose cavity bits differ from the vertex's first
+    // slot (tests; -1 while the Part is drawn another way).
+    long long cavityCopyMismatches(uint32_t id, const Mesh& mesh);
     // refineStrokeBounds on the solver thread at a stroke's end, after prepareStrokeUpload: the exact bounds go
     // into `up` and commitStrokeUpload sets them.
     void refineStrokeBoundsInto(uint32_t id, const Mesh& mesh, StrokeUpload& up);
@@ -262,16 +425,64 @@ public:
     size_t gpuBytes() const;
     // Micro grid points whose shading still waits for a frame's budget (MicroRenderer::pendingShading, all slots).
     size_t microPendingShading() const;
+    size_t microSideCount(bool shaded, int side) const; // (tests: MicroRenderer's SF_MICRO_COUNT_SIDES counts; side 0 x >= 0, 1 x < 0)
+    size_t microPendingCoarse() const; // (MicroRenderer::pendingCoarse, all slots)
+    size_t microWidenDeferrals() const; // (MicroRenderer::widenDeferrals, all slots)
+    size_t microPendingPages() const;  // (MicroRenderer::pendingPages, all slots)
+    // Adaptive Detail tiles' delta pages alive on the GPU, all slots (MicroTilePages::pages), and their GPU bytes.
+    size_t microTilePages() const;
+    size_t microTilePageBytes() const;
+    bool textureMipsWantFrame() const; // a big painted texture's mipmaps wait for the stroke to end: one more frame rebuilds them
+    bool microTilePagesWantFrame() const; // (MicroTilePages::wantsFrame: one more frame pages what came into view)
+    bool microShadingWantsFrame() const;  // a shown micro level's shading still drains over frames (MicroRenderer::pendingShading)
+    // Focus Detail's GPU sync time by part since the last call (MicroFocus::Part; adds into out[MicroFocus::kParts]).
+    void takeFocusSplit(double* out);
     // Triangles the last draw() sent to the GPU (after culling), for the benchmark.
     size_t lastDrawnTriangles() const { return lastDrawn_; }
     bool floorGridDrawn() const { return floorGridDrawn_; } // the last draw() drew the floor grid (tests)
     // Coarse levels (tests): the clusters the last frame drew at a coarse level, and the edited clusters whose levels
     // are still to be updated (drawn in full until then).
     size_t coarseDrawnClusters() const { return lastCoarseClusters_; }
+    // The triangles a frame may draw before a mesh goes to its coarse levels (render/Clusters.h viewTriangleBudget).
+    size_t triangleBudget(const RenderSettings& settings) const;
     size_t coarsePendingClusters() const;
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // GL errors the mesh uploads and draws found since the program started (UI tests expect none).
+    static size_t glErrorCount();
+    // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
+    // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
+    uint64_t groupUpdates(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.groupUpdates;
+        return 0;
+    }
+    size_t groupErrors(uint32_t id, const Mesh& mesh);
+    // Bits per id of mesh slot `id`'s group buffer (tests): 16 when every id fits, else 32; 0 without groups.
+    int groupBits(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.hasGroups ? (s.groupsSmall ? 16 : 32) : 0;
+        return 0;
+    }
+    // Full uploads of mesh slot `id` (tests): a stroke that remeshes must not send the whole Part every frame.
+    uint64_t fullUploads(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.fullUploads;
+        return 0;
+    }
+    // Uploads of the per-triangle data of mesh slot `id` (tests): a Face group stroke after the first sends none (updateGroups).
+    uint64_t faceUploads(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.faceUploads;
+        return 0;
+    }
+    // Syncs of mesh slot `id` that sent vertices (tests): a Gizmo drag of a whole Part sends none until its release.
+    uint64_t vertexSyncs(uint32_t id) const {
+        for (const MeshSlot& s : slots_)
+            if (s.id == id) return s.vertexSyncs;
+        return 0;
+    }
     size_t patchCount(uint32_t id) const {
         for (const MeshSlot& s : slots_)
             if (s.id == id) return s.patches.size();
@@ -280,7 +491,7 @@ public:
     // The stroke-only programs (predictive preview, draft normals) compiled so far: drawSlot warms them before a stroke.
     int strokePrograms() const {
         int n = 0;
-        for (int f = 0; f < 256; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
+        for (int f = 0; f < 512; ++f) n += programs_[f].id && (f & (kGhost | kFlat)) ? 1 : 0;
         return n;
     }
     // At rest (still 150 ms, no stroke) an over-budget mesh draws in full detail when one full frame fits the still-frame
@@ -317,15 +528,36 @@ public:
     bool renderPartThumbnail(uint32_t id, float yaw, float pitch, int size, const RenderSettings& settings,
                                 std::vector<uint8_t>& rgba, std::string& error);
 
+    // The Silhouette view: every visible Part as last synced (its GPU buffers; nothing uploaded) from `camera`
+    // into a `width` x `height` top-down RGBA8 image with a transparent background, so alpha is the coverage.
+    // False when nothing is drawn. Keeps the caller's framebuffer and viewport.
+    // Changes whenever what renderSilhouette would draw changes shape: the drawn Parts (and copies), their places and
+    // any vertex upload. Cheap: a hash of the draw list and the upload counters.
+    uint64_t shapeRevision() const;
+    bool renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                          std::vector<uint8_t>& rgba, std::string& error);
+
 private:
     void drawFloorGrid(const Camera& camera, const glm::mat4& view, const glm::mat4& proj,
                        const RenderSettings& settings);
-    void drawSplats(const glm::mat4& view, const glm::mat4& proj, int fbWidth, int fbHeight, float opacity);
+    // `perVertexSh`: evaluate the view colour per quad corner (tests: compares with the pre-pass's, once a splat).
+    void drawSplats(const glm::mat4& view, const glm::mat4& proj, int fbWidth, int fbHeight, float opacity, bool viewColor,
+                    bool perVertexSh);
 
     GLuint wireProgram_ = 0, wireLineProgram_ = 0, bgProgram_ = 0, splatProgram_ = 0;
     // Splats: per-splat data in a texture buffer, drawn as instanced quads in back-to-front order.
     GLuint splatVao_ = 0, splatData_ = 0, splatTexture_ = 0, splatOrder_ = 0;
     GLsizei splatCount_ = 0;
+    GLuint splatShData_ = 0, splatShTexture_ = 0; // bands 1-3 of the SH (none at degree 0)
+    int splatShDegree_ = 0, splatShTexels_ = 0;
+    bool splatShWanted_ = true;
+    glm::mat3 splatShFrame_{1.0f};
+    // The view colour pre-pass: one RGBA32F texel a splat (rows of splatColorWidth_; 0: none, evaluated per corner),
+    // for the eye it was evaluated from.
+    GLuint splatColorProgram_ = 0, splatColorFbo_ = 0, splatColorTexture_ = 0;
+    int splatColorWidth_ = 0;
+    bool splatColorFresh_ = false;
+    glm::vec3 splatColorEye_{0.0f};
     uint64_t splatVersion_ = ~uint64_t(0);
     std::vector<glm::vec3> splatCenters_;
     std::vector<uint32_t> splatSorted_;
@@ -351,10 +583,30 @@ private:
     bool persistentUpload() const;  // the preference, SF_PERSISTENT_UPLOAD=0 / 1 overrides; needs GL_ARB_buffer_storage
     int captureW_ = 0, captureH_ = 0;
     GLuint emptyVao_ = 0;
+    // The textured program's two UV samplers (a buffer and a 2D texture) always have a complete texture of their own type
+    // bound, the unused one a single texel: a driver that checks every sampler (Mali) never meets an empty unit in the geometry shader.
+    GLuint dummyUvBufferData_ = 0, dummyUvBufferTexture_ = 0, dummyUv2D_ = 0;
+    // The same for the face group sampler (an unsigned one: the mesh program declares it in every variant): a Part without
+    // per-triangle ids (a mesh past a small GPU's buffer limit, or none set) binds this, never an empty unit (Mali-G72, 0.13.14:
+    // a 69632-triangle sphere drew with GL error 0x0501 "glTexBuffer ... beyond the allocated buffer" against a 65536-texel limit).
+    GLuint dummyUintBufferData_ = 0, dummyUintBufferTexture_ = 0;
+    uint32_t emptyBufferSamplers_ = 0; // tests only (gl_limits): draws that met a buffer sampler unit with no texture on it
     bool thumbnailPass_ = false; // draw(): transparent background, no gradient (renderMeshThumbnail)
+    std::vector<ReferenceImage> references_; // setReferences
+    struct ReferenceTexture {
+        std::shared_ptr<const Image> image; // (kept: the pointer stays the key while the texture lives)
+        GLuint tex = 0;
+    };
+    std::vector<ReferenceTexture> referenceTextures_;
+    GLuint referenceProgram_ = 0;
+    bool viewReferences_ = true; // false inside renderToImage: only the references marked for renders
+    void drawReferences(bool behind, const glm::mat4& view, const glm::mat4& proj, bool ortho, float aspect);
     // The GPU copy of one mesh (one Part), in the cluster layout of `order`.
     struct MeshSlot {
         uint32_t id = 0;
+        uint64_t fullUploads = 0; // (tests)
+        uint64_t vertexSyncs = 0; // (tests) syncs that found vertices to send (the mesh marked dirty)
+        bool remeshing = false;   // a stroke that changes this mesh's topology runs (dynamic topology)
         GLuint vao = 0, lineVao = 0;
         GLuint vertexBuffer = 0; // PackedVertex per GPU slot (render/Clusters.h)
         GLuint indexBuffer = 0;  // 16-bit, relative to each cluster's first vertex; kClusterTriangles * 3 per cluster
@@ -363,9 +615,18 @@ private:
         GLuint groupData = 0, groupTexture = 0; // face group id per drawn triangle (texture buffer, R16UI or R32UI)
         GLuint primData = 0, primTexture = 0;   // per GPU block: the first drawn triangle of its cluster (R32UI)
         GLuint uvData = 0, uvTexture = 0; // per drawn triangle corner UVs (texture buffer), meshes with a texture
+        // Past the GPU's texture buffer limit (Mali: 65536 texels, a 22k-triangle mesh): the same UVs as rows of uvWidth
+        // RG32F texels in a 2D texture (uvWidth 0: the buffer). uvsWanted: what the last upload was asked for, so a mesh
+        // that could not get UVs at all (uvsLost) is not re-uploaded every frame.
+        GLuint uvTexture2D = 0;
+        int uvWidth = 0;
+        bool uvsWanted = false, uvsLost = false;
+        // The first textured draw checks for a GL error (drawSlot): the driver rejected it, and the Part draws without the texture.
+        mutable bool texturedChecked = false, texturedFailed = false;
         GLuint paintTexture = 0;          // the painted texture (sRGB, mipmapped)
         uint64_t textureSerial = 0, textureRevision = 0;
         int textureW = 0, textureH = 0;
+        bool mipsStale = false; // a big texture's mipmaps were left during a stroke (syncTexture rebuilds them after it)
         // Baked normal map preview (NormalMapView): the map, and the tangents per drawn corner (texture buffer).
         GLuint normalTexture = 0, tangentData = 0, tangentTexture = 0;
         uint64_t normalSerial = 0;
@@ -380,9 +641,14 @@ private:
         bool tangentsFromMaterial = false;  // tangentTexture holds matTangents (not the baked preview's)
         bool hasTangents = false, tangentsStale = true, normalFlipGreen = false;
         bool hasColors = false, hasMask = false, hasGroups = false, hasUvs = false;
+        bool textureIgnoresColors = false; // PaintTexture::ignoreVertexColor: the vertex colours stay out of a textured draw
         const MeshOverlay* overlay = nullptr; // this frame's (SceneMesh::overlay)
         uint64_t overlaySerial = 0;           // the one uploaded
         bool overlayColors = false;           // the per-triangle data holds overlay colours, not face groups
+        bool groupsSmall = false;             // groupData holds 16-bit ids (R16UI)
+        uint64_t groupUpdates = 0;            // (tests) updateGroups calls that sent groups
+        uint64_t faceUploads = 0;             // (tests) uploadFaces calls
+        std::vector<uint32_t> groupChunk;     // per chunk of UploadOrder::kChunkTriangles mesh triangles: its first drawn index (updateGroups)
         bool fresh = true; // nothing uploaded yet
         bool regrid = false; // a stroke's vertex left the position grid (prepareStrokeUpload): the next sync re-sends everything
         bool outOfMemory = false; // the last full upload ran out of GPU memory: not drawn
@@ -406,10 +672,17 @@ private:
         // Coarse levels (buildCoarseLevels at the first sync over the budget, again after a new layout). Clusters an
         // edit moved draw in full (coarseDirty) until the first sync without new edits updates their levels.
         GLuint coarseVao = 0, coarseVertices = 0, coarseIndices = 0, coarseColors = 0, coarseMask = 0; // (colours RGBA8, mask R8)
+        GLuint coarseGroupBuf = 0;           // per cell: its face group id (R32UI, attribute 4)
+        bool coarseGroupsOn = false;         // the cells' groups are built and uploaded: a coarse level can show group colours
+        bool coarseGroupsStale = true;       // to build whole again (a new layout, new levels, or a full upload of the groups)
         std::unique_ptr<CoarseLevels> coarse;
         std::vector<uint8_t> coarseDirty;
         std::vector<uint32_t> coarsePending; // the dirty clusters, to update
         bool coarseTried = false, coarseEdited = false; // (coarseEdited: this sync marked some)
+        // A big mesh's levels are built on another thread (buildCoarse), from copies: the job, and the layout and the
+        // edits it started from (a new layout or an edit since: its levels are dropped and built again).
+        std::future<std::unique_ptr<CoarseLevels>> coarseJob;
+        uint64_t layoutSerial = 0, editSerial = 0, coarseJobLayout = 0, coarseJobEdits = 0;
         std::vector<uint32_t> drawnOrder; // the mesh triangle of each drawn triangle (meshes with UVs only)
         size_t drawnTriangles = 0;
         size_t vertexCapacity = 0;
@@ -433,6 +706,7 @@ private:
             std::vector<uint32_t> verts;     // the mesh vertex of each local index
             std::vector<uint16_t> local;     // triangles (local indices), while stale
             std::vector<uint32_t> groups;    // their face groups, while stale
+            std::vector<glm::vec2> uvs;      // their corners' UVs (3 each), while stale
             ClusterBounds bounds;
             bool stale = true;    // triangles changed: rebuild and upload everything
             bool uploaded = false;
@@ -442,8 +716,11 @@ private:
         std::vector<uint32_t> chunkCluster;           // per layout chunk of triangles: its cluster
         uint32_t layoutTriangles = 0;
         GLuint patchVao = 0, patchLineVao = 0, patchVertices = 0, patchIndices = 0, patchLines = 0, patchColors = 0,
-               patchMask = 0, patchGroupData = 0, patchGroupTexture = 0;
+               patchMask = 0, patchGroupData = 0, patchGroupTexture = 0, patchUvData = 0, patchUvTexture = 0;
         size_t patchParts = 0; // parts the patch buffers have room for
+        bool patchUvAlloc = false; // the patches' UV buffer exists (a Part with UVs, within the driver's texture buffer limit)
+        std::vector<glm::vec2> patchUvShadow; // the patches' UVs as the GPU holds them (3 per triangle, per part): sent in runs
+        std::vector<uint32_t> patchUvParts;   // parts whose UVs changed in this sync
         bool patchColorsOn = false, patchMaskOn = false, patchLinesOn = false;
         PositionGrid patchGrid; // the grid the patches' vertices were packed with
         size_t patchBytes = 0;
@@ -456,13 +733,16 @@ private:
     };
     MeshSlot& slot(uint32_t id); // created on first use
     static void freeSlot(MeshSlot& s);
-    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false);
+    void sync(MeshSlot& s, Mesh& mesh, const NormalMapView* normalMap = nullptr, bool wireframe = false, bool pbr = false,
+              bool hideMicro = false);
     void uploadVertices(MeshSlot& s, const Mesh& mesh, bool full);
     // `computed`: the bounds are already current (only the totals are left).
     void updateBounds(MeshSlot& s, const Mesh& mesh, bool all, bool computed = false);
     void buildLines(MeshSlot& s, const Mesh& mesh);
     void buildProxies(MeshSlot& s, const Mesh& mesh);
     bool proxyUsed_ = false; // the last draw() drew motion proxies: sync keeps them current
+    glm::vec3 prevEye_{0.0f}, prevForward_{0.0f, 0.0f, -1.0f};
+    bool cameraMoved_ = false; // this frame's camera differs from the last frame's (a micro level's shading catch-up waits)
     bool proxyPending_ = false; // (proxiesPending)
     bool proxyPrebuild_ = false; // (setProxyPrebuild)
     double proxyMsPerCluster_ = 0.0; // measured, so a frame's batches fit its budget on slow cores too
@@ -474,9 +754,10 @@ private:
     void updateCoarse(MeshSlot& s, const Mesh& mesh);
     size_t lodBudget_ = 0; // the last still draw's triangle budget: sync builds the coarse levels of meshes over it
     void buildCoarse(MeshSlot& s, const Mesh& mesh);
+    void installCoarse(MeshSlot& s, std::unique_ptr<CoarseLevels> levels, double buildMs);
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
-    size_t triangleBudget(const RenderSettings& settings) const;
+    void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;
@@ -484,11 +765,25 @@ private:
     void setGhostUniforms(const MeshProgram& p);
     GhostStroke screenStroke_;
     ScreenStroke screenPass_;
+    // View shadows and AO (render/Occlusion.h): the pass, and what draw() worked out for it this frame.
+    OcclusionPass occlusion_;
+    struct StillGl;
+    StillGl* still_ = nullptr; // Still Render's targets and programs (RendererStill.cpp), made on the first frame
+    OcclusionParams frameOcclusion_;
+    bool frameOcclusionWanted_ = false;
+    bool occlusionDrawn_ = false;
+    // The pass over the frame draw() just drew into `drawFbo` (resolved into `resolveFbo`), when it is wanted.
+    void applyOcclusion(GLuint drawFbo, GLuint resolveFbo, int width, int height);
+    void prepareOcclusion(const RenderSettings& settings, bool pbr, const glm::mat4& view);
     bool screenStrokeDrawn_ = false;
     void syncNormalMap(MeshSlot& s, const Mesh& mesh, const NormalMapView* normalMap);
     // `indicesDone`: the index buffer and drawCount are already written (a full upload writes them while
     // building the layout).
     void uploadFaces(MeshSlot& s, const Mesh& mesh, bool wantUvs, bool indicesDone = false);
+    // The Face group brush's strokes: re-sends the groups of the triangles Mesh::groupChanged lists, a chunk at a time (a few
+    // hundred bytes), where uploadFaces would rebuild the whole per-triangle state. False when it can't (hidden triangles,
+    // patches, quads, a new id past 16 bits, no group buffer yet): the caller then does the full upload.
+    bool updateGroups(MeshSlot& s, const Mesh& mesh);
     void uploadIndices(MeshSlot& s, const Mesh& mesh);
     // Dynamic topology patches: notePatches marks what Mesh::changedTriangles touched, preparePatches rebuilds
     // the stale ones on the CPU (each false when a full upload is due instead: too many, or a patch too big),
@@ -521,17 +816,23 @@ private:
     std::shared_ptr<EnvJob> envJob_;
     std::function<void()> envWake_;
     int envIndex_ = -1, envFailedIndex_ = -1;
+    std::string envError_; // why environment envErrorIndex_ could not be loaded (the view shows Studio instead)
+    int envErrorIndex_ = -1;
+    uint32_t envRevision_ = 0; // environmentsRevision() when envIndex_ was chosen
     SH9 envSh_;
     glm::mat3 frameViewToEnv_{1.0f};
+    glm::vec3 envLookDirection_{0.0f, 0.0f, -1.0f}; // the main view's (frameViewToEnv_ is the last pass drawn)
     // The clusters of `s` to draw this frame: in full (drawClusters_), and with `proxy` as their motion proxy
     // where it is built (proxyClusters_).
     void cull(const MeshSlot& s, const CullView& view, bool proxy = false);
     // The coarse-level cull: every visible cluster in full (drawClusters_) if that fits `budget`, else at one level
-    // (coarseClusters_, coarseLevel_), the finest that fits.
-    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget);
+    // (coarseClusters_, coarseLevel_), the finest that fits; never a level a visible cluster lacks (render/Clusters.h
+    // coarsePickLevel): then in full, or with `proxy` as cull's motion proxy.
+    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget, bool proxy);
     std::vector<uint32_t> coarseClusters_;
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
+    uint64_t fullUploads_ = 0;
     double gpuMsPerTriangle_ = 0.0; // measured (moving average), 0 = not yet
     double triangleRateM_ = 0.0;    // calibrated, million triangles a second (0 = unknown)
     std::vector<uint8_t> coarseLevel_;
@@ -554,20 +855,33 @@ private:
     glm::mat4 frameView_{1.0f}, frameProj_{1.0f};
     glm::vec4 frameViewport_{0.0f};
     CullView frameCull_;
+    glm::mat3 frameNormalFix_{1.0f}; // see normalFixFor; identity but inside drawItem
+    static glm::mat3 normalFixFor(const glm::mat3& m);
     // Mesh shader variants by feature bits (kPaint, kPrim, kTextured, kNormalMap, kFlat, kPbr), compiled on first use.
     struct MeshProgram {
         GLuint id = 0;
+        bool failed = false; // the driver rejected this variant (logged once): draws use a simpler one
+        GLint normalFix = -1;
+        GLint uvWidth = -1;
         GLint view = -1, proj = -1, gridOrigin = -1, gridStep = -1, viewport = -1, projScale = -1, baseColor = -1, paint = -1,
-              showMask = -1, maskDarkness = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1,
-              hasPaint = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
-              lightLevels = -1, alpha = -1, microWire = -1;
+              showMask = -1, maskDarkness = -1, maskColor = -1, groups = -1, litsphere = -1, litsphereCavity = -1, dim = -1, primBase = -1, coarseGroups = -1,
+              hasPaint = -1, unlit = -1, normalFlipY = -1, twoSided = -1, checker = -1, checkerScale = -1, tintShift = -1, lightRot = -1,
+              lightLevels = -1, alpha = -1, microWire = -1, occAlpha = -1, occLight = -1, lightCount = -1, lightDirs = -1,
+              lightCols = -1;
         GLint hasOrm = -1, hasEmissive = -1, hasMatNormal = -1, envLevels = -1, exposure = -1, toneMap = -1, material = -1,
-              pbrCavity = -1, viewToEnv = -1, sh = -1;
-        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
+              pbrCavity = -1, viewToEnv = -1, sh = -1, glass = -1, glassTint = -1, projZ = -1, refract = -1, invProj = -1;
+        // The units the environment and BRDF table are bound to (meshProgram: a micro level's own buffers hold 8-15), and the
+        // glass pass's back-face depth and scene colour (13 and 14; a micro level's program has them on 6 and 7).
+        GLenum envUnit = 0x84CA, brdfUnit = 0x84CB; // GL_TEXTURE10, GL_TEXTURE11
+        GLenum backDepthUnit = 0x84CD, sceneUnit = 0x84CE, sceneDepthUnit = 0x84CF; // GL_TEXTURE13, 14, 15 (a micro level's: 6, 7, 5)
+        GLint ghostGroups = -1, ghostRange = -1, ghostEdge = -1, ghostA = -1, ghostB = -1, ghostC = -1, ghostD = -1, ghostBound = -1, ghostKind = -1, ghostFocal = -1;
     };
     static constexpr int kPaint = 1, kPrim = 2, kTextured = 4, kNormalMap = 8, kFlat = 16, kMicro = 32, kGhost = 64,
-                         kPbr = 128;
-    MeshProgram programs_[256];
+                         kPbr = 128, kGlass = 256; // kGlass: the see-through Parts' shading (their own pass)
+    static constexpr int kFocus = kPaint; // with kMicro: a streamed level (render/MicroFocus.h; micro programs never paint)
+    static constexpr int kWide = kGhost;  // with kMicro: the per-slot tables are 2D textures (past the GPU's buffer-texture limit: TexelStore.h)
+    static constexpr int kTiles = kPrim;  // with kMicro: Adaptive Detail tile pages (render/MicroTilePages.h; only while a Part has some)
+    MeshProgram programs_[512];
     void drawMicro(const MeshSlot& s, bool active, bool flat, const RenderSettings& settings);
     std::string programError_;
     const MeshProgram* meshProgram(int features);
@@ -581,10 +895,49 @@ private:
         bool flat;
         bool moved = false;      // drawn with `model` (a linked copy, #94)
         glm::mat4 model{1.0f};
+        PartGlass glass;
+        float ghost = 0.0f;      // SceneMesh::ghost
+        bool glassDraw = false;  // drawn this frame in the glass pass (set by draw(); drawItem skips it in the opaque ones)
     };
+    // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and
+    // then its front faces, blended with a Fresnel opacity. glassPass_: 0 = not in a glass pass, 1 = the blended
+    // faces, 2 = the back faces' depth into backDepthTex_ (the front faces read it for the thickness tint), 3 = the opaque
+    // Parts' depth into sceneDepthTex_ (drawItem then draws the opaque Parts, not the glass ones).
+    void drawGlassParts(std::vector<DrawItem*>& items, int targetWidth, int targetHeight, const RenderSettings& settings);
+    void setGlassUniforms(const MeshProgram& p, const MeshSlot& s) const;
+    bool ensureBackDepth(int width, int height);
+    void freeBackDepth();
+    // Screen-space refraction: the opaque scene (what the frame holds before the glass pass) copied into a texture the glass
+    // shaders sample where the refracted view ray lands; its mip chain is the frosted blur. One copy per frame, only while a
+    // glass Part is visible; freed with the back-depth target when the last one goes.
+    bool copySceneColor(GLuint readFbo, int width, int height, bool mips);
+    void freeSceneColor();
+    GLuint sceneColorTex_ = 0, sceneColorFbo_ = 0;
+    // ... and the opaque scene's depth beside it: its own depth-only target, drawn by a depth pass of the opaque Parts just
+    // before the glass pass (not a blit: a multisample depth blit is silently a no-op on some drivers, Mesa on Apple
+    // silicon 11-29), so a refracted ray that lands on something in front of the glass is not shown through it; without
+    // the target (a driver that can't make it) the colour alone refracts.
+    bool ensureSceneDepth(int width, int height);
+    void freeSceneDepth();
+    GLuint sceneDepthTex_ = 0, sceneDepthFbo_ = 0, sceneDepthRb_ = 0;
+    int sceneDepthW_ = 0, sceneDepthH_ = 0, sceneDepthFailedW_ = 0, sceneDepthFailedH_ = 0;
+    int sceneColorW_ = 0, sceneColorH_ = 0, sceneColorFailedW_ = 0, sceneColorFailedH_ = 0;
+    GLuint sceneColorFailedFbo_ = 0;   // (the failure is remembered per target: the window may refuse what the view target gives)
+    bool sceneColorReady_ = false;     // this frame's copy is there (the glass pass samples it)
+    bool sceneDepthReady_ = false;     // ... with the depth
+    bool glassRefractionLast_ = false; // ... was, at the last glass pass
+    int glassPass_ = 0;
+    PartGlass glassCur_;
+    float glassScale_ = 1.0f; // the drawn Part's model scale (view-space lengths)
+    GLuint backDepthTex_ = 0, backDepthFbo_ = 0, backDepthRb_ = 0;
+    int backDepthW_ = 0, backDepthH_ = 0, backDepthFailedW_ = 0, backDepthFailedH_ = 0;
+    bool backDepthReady_ = false;
+    bool glassDrawnLast_ = false;
+    int glassItemsLast_ = 0;
     // drawSlot for `item`: with its model matrix in the frame's view and culling (restored after).
     void drawItem(const MeshSlot& s, const DrawItem& item, const RenderSettings& settings);
     std::vector<DrawItem> drawList_;      // visible meshes, in scene order
+    BufferUpload upload_;                 // updateGroups' partial updates, as GPU copies where BufferSubData is unsafe (render/BufferUpload.h)
     std::vector<uint32_t> visibleGroups_; // scratch for uploadFaces
     std::vector<glm::vec2> visibleUvs_;   // scratch for uploadFaces
     std::vector<GLuint> litsphereTextures_; // one per lit sphere (core/Lit Sphere.h): the built-ins, then custom ones

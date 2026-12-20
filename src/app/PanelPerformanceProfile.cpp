@@ -12,6 +12,7 @@
 // Tests, renders, recordings and the --measure-* runs never calibrate (their results must not depend on the
 // machine), and keep the fixed 10 million triangle Fast Navigation threshold.
 #include "app/App.h"
+#include "core/Texture.h"
 #include "app/Calibration.h"
 #include "app/HwProfileUi.h"
 #include "app/CrashLog.h"
@@ -97,7 +98,7 @@ void App::initHardwareProfile() {
     const char* inTests = std::getenv("SF_HW_PROFILE_IN_TESTS");
     const bool testThis = !options_.uiTest.empty() && inTests && std::string(inTests) == "1";
     if (!testThis && (uiConfigDeterministic_ || !options_.renderPath.empty() || !options_.recordPath.empty() ||
-                      !options_.uiTest.empty() || options_.measureIdle > 0.0f || options_.measureStroke > 0.0f))
+                      !options_.uiTest.empty() || options_.measureIdle > 0.0f || options_.measureStroke > 0.0f || options_.measureKeyNav))
         return;
     hwProfile_ = std::make_shared<HwProfileUi>();
     HwProfileUi& hw = *hwProfile_;
@@ -181,6 +182,7 @@ void App::applyHardwareProfile(const HardwareProfile& p, bool announce) {
     }
     hw.profile.settings.targetFps = s.targetFps;
     setCurrentPerformanceSettings(s);
+    setTextureHardware(p.hardware.maxTextureSize); // (16K textures are offered where this carries them)
     // (the still frame's cost before any is measured: the calibrated rate; the simulated floor tier keeps its budget's)
     renderer_.setTriangleRate(floor ? 0.0 : hw.profile.calibration.trianglesPerSecondM);
     GovernorConfig cfg;
@@ -289,6 +291,8 @@ void App::hardwareProfileFrameEnd() {
         const int hz = displayRefreshHz(window_);
         const PowerSource power = powerSource();
         if (hz != hw.displayHz || power != hw.power) {
+            SDL_Log("Display or power changed (%.1f s): %d Hz -> %d Hz, power %d -> %d; profile applied again", t, hw.displayHz, hz,
+                    int(hw.power), int(power));
             const bool battery = power == PowerSource::Battery, wasBattery = hw.power == PowerSource::Battery;
             hw.displayHz = hz;
             hw.power = power;
@@ -314,7 +318,7 @@ bool App::hardwareCalibrating() const { return hwProfile_ && hwProfile_->calibra
 void App::drawHardwareProfileOverlay() {
     // The first-run card is for people: benchmarks, takes and demos run without it (a take's stroke would land on it).
     const bool scripted = options_.benchmark || !options_.benchmarkScript.empty() || !options_.demo.empty();
-    if (hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted) drawTierCard();
+    if (hwProfile_ && !hwProfile_->calibrator && hwProfile_->tierCard && !scripted && !tierCardCovered()) drawTierCard();
     if (!hwProfile_ || !hwProfile_->calibrator) return;
     HwProfileUi& hw = *hwProfile_;
     const ImGuiViewport* vp = ImGui::GetMainViewport();
@@ -512,6 +516,8 @@ void App::drawPerformanceProfileSection() {
         {
             uint64_t threads = uint64_t(o.threads);
             number(tr("Threads (next start)"), threads, uint64_t(p.automatic.threads), 1.0, "");
+            // Up to every hardware thread (the default is 16; a value above it is the user's to ask for).
+            if (p.hardware.cpuThreads > 0) threads = std::min<uint64_t>(threads, uint64_t(p.hardware.cpuThreads));
             o.threads = int(threads);
         }
         const char* draftNames[] = {tr("Draft brushes: automatic"), tr("Draft brushes: always"), tr("Draft brushes: never")};
@@ -580,6 +586,7 @@ void App::togglePerfTrace() {
                          " (" + hw.glVendor + ", " + gpuKindName(hw.gpuKind) + ", " + std::to_string(hw.vramMB) +
                          " MB) | OpenGL " + hw.glVersion + " | " + hw.cpu + ", " + std::to_string(hw.cpuThreads) +
                          " threads, " + std::to_string(hw.ramMB) + " MB RAM, " + hw.simdBuild + " | " + hw.os;
+    if (!hw.driverEnv.empty()) header += " | " + hw.driverEnv;
     if (hwProfile_)
         header += std::string(" | profile ") + tierName(hwProfile_->profile.tier) + ", " +
                   std::to_string(hwProfile_->tier.targetHz) + " Hz target, display " + std::to_string(hwProfile_->displayHz) + " Hz";

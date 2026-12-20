@@ -13,6 +13,7 @@ deletes it; remove its lines once fixed.
 | 2026-11-06 | ui_stroke_background_preview | laptop (heavy.sh, -j3) | ed1b0099 |
 | 2026-11-06 | ui_stroke_persistent_upload | laptop (heavy.sh, -j3) | ed1b0099 |
 | 2026-11-06 | ui_idle_redraw | Linux aarch64, -j3 | bf383ffe |
+| 2026-11-11 | ui_monkey_many seed 1064 (passes alone on main and the branch: latent cross-seed leak, quarantined to 11-18 in tests/quarantine.txt, task fix/monkey-cross-seed-leak) | CI (quick-panel branch) | - |
 
 ## Owned
 
@@ -24,3 +25,8 @@ deletes it; remove its lines once fixed.
 - **discord_bursts_send_the_latest**, CI macOS (owner sfmonitor, Discord presence): a timing check
   (tests/test_discord_presence.cpp:537, `got.size() <= 2`) failed once on the macOS runner; the re-run passed.
 | 2026-11-07 | ui_hardware_profile | PC (WSL, RTX 3060) | 52ce3531 |
+| 2026-12-11 | ui_shelf_chips_slim_2880 | PC (WSL, RTX 3060) | 7175ed9e6 |
+| 2026-12-16 | ui_still_render_2880 | PC (WSL, RTX 3060) | 075e5a992 |
+| 2026-12-19 | ui_picker_choice_closes_2880 | PC (WSL, RTX 3060) | 61b432810 |
+| 2026-12-19 | ui_still_render_2880 | PC (WSL, RTX 3060) | 61b432810 |
+| 2026-12-19 | ui_nav_bindings_2880 | PC (WSL, RTX 3060) | 61b432810 |

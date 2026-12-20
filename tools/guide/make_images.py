@@ -55,6 +55,7 @@ CROPS = {
     "splats": ("splats", (300, 90, 1280, 865), 980),
     "user-guide": ("user-guide", (138, 108, 1180, 842), 1042),
     "extract": ("extract", (380, 140, 1000, 740), 620),
+    "booleans": ("booleans", (380, 46, 1600, 900), 960),
     "make-sculptable-panel": ("sculptable-panel", (1276, 500, 1600, 960), 324),
     "qremesh": ("qremesh", (0, 0, 1600, 960), MAX_WIDTH),
 }
@@ -62,14 +63,6 @@ CROPS = {
 # What's New feature pictures (tools/guide/whats_new_shots.sfui): name: (screenshot, crop with the 600:340 shape), saved
 # at exactly 600x340 (--whats-new).
 WHATS_NEW = {
-    "wn-new-look": ("wn-new-look", (0, 30, 1340, 789)),
-    "wn-wayland": ("wn-wayland", (0, 0, 600, 340)),
-    "wn-memberships": ("wn-memberships", (117, 90, 1483, 864)),
-    "wn-full-alpha": ("wn-full-alpha", (300, 290, 1020, 698)),
-    "wn-benchmark": ("wn-benchmark", (500, 190, 1100, 530)),
-    "wn-whats-new": ("wn-whats-new", (170, 120, 1430, 834)),
-    "wn-starter-meshes": ("wn-starter-meshes", (108, 145, 1212, 770)),
-    "wn-brush-settings": ("wn-brush-settings", (160, 145, 880, 553)),
     "wn-stencil": ("wn-stencil", (220, 244, 1138, 764)),
     "wn-stencil-overlay": ("wn-stencil-overlay", (220, 244, 1138, 764)),
 }
@@ -226,7 +219,7 @@ def qremesh_guides(shots: pathlib.Path):
 
 
 def make_sculptable(shots: pathlib.Path):
-    box = (455, 240, 865, 770)
+    box = (455, 215, 865, 745)
     names = [("sculptable-capture", "Splat capture"), ("sculptable-review", "Review: landmarks and loops"),
              ("sculptable-result", "Sculptable quads")]
     panels = [Image.open(shots / f"{n}.png").convert("RGB").crop(box) for n, _ in names]
@@ -278,19 +271,32 @@ def first_sculpt(shots: pathlib.Path) -> list:
                 raise SystemExit(f"no Save Render output under {shots}/library")
             render = Image.open(renders[-1]).convert("RGB")  # Save Render: twice the canvas size
             w, h = render.size
-            # What's New's card (600x340): the model's middle at the card's shape, downsampled from the 2x render.
-            ch = h * 72 // 100
-            cw = ch * WN_SIZE[0] // WN_SIZE[1]
-            card = render.crop(((w - cw) // 2, h * 13 // 100, (w + cw) // 2, h * 13 // 100 + ch))
-            card = card.resize(WN_SIZE, Image.LANCZOS)
-            card_path = OUT / "wn-first-sculpt.jpg"
-            card.save(card_path, "JPEG", quality=88, optimize=True, progressive=True)
-            made.append(card_path)
             img = render.crop((w * 27 // 100, h * 10 // 100, w * 73 // 100, h * 90 // 100))
         else:
             img = Image.open(shots / f"{name}.png").convert("RGB").crop(box)
         width = 960 if box is None or box[2] - box[0] > 1100 else 720
         made.append(save(img, f"first-sculpt/{name}", width))
+    return made
+
+
+# The lessons (learn-1-*.md, learn-2-*.md; tests/ui/learn_*.sfui): name -> crop in the 1600x960 window. The canvas crop
+# leaves out the shelves; "full" shots keep the shelves and menus.
+LEARN_CANVAS = (240, 128, 1085, 860)  # the viewport only: no timeline, shelves or tiles cut through
+LEARN_FULL = (0, 0, 1600, 960)
+LEARN = {
+    1: {"01-start": LEARN_FULL, "02-size": (150, 250, 1000, 700), "03-build": LEARN_CANVAS, "04-dig": LEARN_CANVAS,
+        "05-smooth": LEARN_CANVAS, "06-turned": LEARN_CANVAS, "07-mirror": LEARN_CANVAS, "08-undo": LEARN_CANVAS},
+    2: {"01-pulled": LEARN_CANVAS, "02-wire": LEARN_CANVAS, "03-remeshed": LEARN_CANVAS, "04-dynamic": LEARN_CANVAS,
+        "05-shaded": LEARN_CANVAS},
+}
+
+
+def learn(lesson: int, shots: pathlib.Path) -> list:
+    (OUT / f"learn-{lesson}").mkdir(parents=True, exist_ok=True)
+    made = []
+    for name, box in LEARN[lesson].items():
+        img = Image.open(shots / f"{name}.png").convert("RGB").crop(box)
+        made.append(save(img, f"learn-{lesson}/{name}", 960 if box == LEARN_FULL else 845))
     return made
 
 
@@ -301,9 +307,10 @@ def _crop(x0, y0):
 
 
 QUICK_TOUR = {
-    "01-where": _crop(200, 40), "02-voxel": _crop(430, 140), "03-dynamic": _crop(250, 40), "04-quad": _crop(430, 140),
+    "01-where": _crop(0, 40), "02-voxel": _crop(430, 140), "03-dynamic": _crop(250, 40),
     "05-levels": _crop(430, 140), "06-masking": _crop(430, 140), "07-cut": _crop(430, 140),
-    "08-library": _crop(90, 40), "09-bake": _crop(430, 140),
+    "08-library": _crop(90, 40), "09-bake": _crop(430, 140), "10-parts": _crop(430, 140), "11-pose": _crop(0, 40),
+    "12-render": _crop(370, 40),
 }
 
 
@@ -321,6 +328,10 @@ def main() -> int:
     ap.add_argument("--only", action="append", help="make only this image (repeatable), e.g. --only qremesh-guides")
     ap.add_argument("--first-sculpt", action="store_true",
                     help="the shots are tests/ui/first_sculpt.sfui's: make images/first-sculpt/*.jpg")
+    ap.add_argument("--learn", type=int, choices=sorted(LEARN),
+                    help="the shots are tests/ui/learn_*.sfui's: make images/learn-N/*.jpg for lesson N")
+    ap.add_argument("--coming", action="store_true",
+                    help="the shots are tests/ui/learn_coming_from.sfui's: make images/learn/coming-classic.jpg")
     ap.add_argument("--quick-tour", action="store_true",
                     help="the shots are tests/ui/quick_tour.sfui's: make images/quick-tour/*.jpg")
     ap.add_argument("--whats-new", action="store_true", help="make only the What's New pictures (whats_new_shots.sfui)")
@@ -328,6 +339,15 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     if args.first_sculpt:
         for p in first_sculpt(args.shots):
+            print(f"{p.relative_to(ROOT)}  {p.stat().st_size // 1024} KB")
+        return 0
+    if args.coming:
+        (OUT / "learn").mkdir(parents=True, exist_ok=True)
+        p = save(Image.open(args.shots / "coming-classic.png").convert("RGB"), "learn/coming-classic", 960)
+        print(f"{p.relative_to(ROOT)}  {p.stat().st_size // 1024} KB")
+        return 0
+    if args.learn:
+        for p in learn(args.learn, args.shots):
             print(f"{p.relative_to(ROOT)}  {p.stat().st_size // 1024} KB")
         return 0
     if args.quick_tour:

@@ -78,8 +78,11 @@ void buildNode(std::vector<FlatBVH::Node>& nodes, std::vector<uint32_t>& order, 
     }
     const int axis = ext.x >= ext.y && ext.x >= ext.z ? 0 : ext.y >= ext.z ? 1 : 2;
     const uint32_t mid = t.begin + count / 2;
-    std::nth_element(order.begin() + t.begin, order.begin() + mid, order.begin() + t.end,
-                     [&](uint32_t a, uint32_t b) { return centers[a][axis] < centers[b][axis]; });
+    // Equal centres by index: each half is then the same set whichever standard library splits it (libstdc++, libc++
+    // and MSVC order ties differently; the cloth drape followed which triangle a query found first).
+    std::nth_element(order.begin() + t.begin, order.begin() + mid, order.begin() + t.end, [&](uint32_t a, uint32_t b) {
+        return centers[a][axis] != centers[b][axis] ? centers[a][axis] < centers[b][axis] : a < b;
+    });
     const uint32_t left = uint32_t(nodes.size());
     nodes.push_back({});
     nodes.push_back({});
@@ -91,11 +94,17 @@ void buildNode(std::vector<FlatBVH::Node>& nodes, std::vector<uint32_t>& order, 
 
 } // namespace
 
-void FlatBVH::build(const std::vector<AABB>& boxes) {
+bool FlatBVH::build(const std::vector<AABB>& boxes, const std::function<bool()>& stop) {
     nodes_.clear();
     order_.resize(boxes.size());
     for (uint32_t i = 0; i < order_.size(); ++i) order_[i] = i;
-    if (boxes.empty()) return;
+    if (boxes.empty()) return true;
+    auto stopped = [&] {
+        if (!stop || stop()) return false;
+        nodes_.clear();
+        order_.clear();
+        return true;
+    };
     std::vector<glm::vec3> centers(boxes.size());
     poolFor(boxes.size(), [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) centers[i] = boxes[i].center();
@@ -120,21 +129,28 @@ void FlatBVH::build(const std::vector<AABB>& boxes) {
             buildNode(nodes_, order_, boxes, centers, t, true, [&](const BuildTask& c) { next.push_back(c); });
         }
         top.swap(next);
+        if (stopped()) return false;
     }
+    // The subtrees in rounds of a few per thread, Cancel asked between rounds (on this thread).
     std::vector<std::vector<Node>> local(subtrees.size());
-    poolFor(subtrees.size(), [&](size_t b, size_t e) {
-        for (size_t k = b; k < e; ++k) {
-            std::vector<Node>& nodes = local[k];
-            nodes.reserve(2 * size_t(subtrees[k].end - subtrees[k].begin) / kLeafSize + 2);
-            nodes.push_back({});
-            std::vector<BuildTask> stack{{0, subtrees[k].begin, subtrees[k].end}};
-            while (!stack.empty()) {
-                const BuildTask t = stack.back();
-                stack.pop_back();
-                buildNode(nodes, order_, boxes, centers, t, false, [&](const BuildTask& c) { stack.push_back(c); });
+    const size_t perRound = stop ? std::max<size_t>(2, size_t(std::max(1, ThreadPool::shared().threads())) * 2) : subtrees.size();
+    for (size_t first = 0; first < subtrees.size(); first += perRound) {
+        const size_t last = std::min(subtrees.size(), first + perRound);
+        poolFor(last - first, [&](size_t b, size_t e) {
+            for (size_t k = first + b; k < first + e; ++k) {
+                std::vector<Node>& nodes = local[k];
+                nodes.reserve(2 * size_t(subtrees[k].end - subtrees[k].begin) / kLeafSize + 2);
+                nodes.push_back({});
+                std::vector<BuildTask> stack{{0, subtrees[k].begin, subtrees[k].end}};
+                while (!stack.empty()) {
+                    const BuildTask t = stack.back();
+                    stack.pop_back();
+                    buildNode(nodes, order_, boxes, centers, t, false, [&](const BuildTask& c) { stack.push_back(c); });
+                }
             }
-        }
-    }, 1, 2);
+        }, 1, 2);
+        if (stopped()) return false;
+    }
     // Stitch: a subtree's root goes in its placeholder, the rest after the nodes so far (inner nodes' children
     // shifted to match; leaves index order_, which every subtree filled in place).
     for (size_t k = 0; k < subtrees.size(); ++k) {
@@ -147,6 +163,7 @@ void FlatBVH::build(const std::vector<AABB>& boxes) {
         nodes_[subtrees[k].node] = moved(nodes[0]);
         for (size_t i = 1; i < nodes.size(); ++i) nodes_.push_back(moved(nodes[i]));
     }
+    return true;
 }
 
 glm::vec3 closestPointOnTriangle(const glm::vec3& p, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c,
@@ -208,7 +225,7 @@ glm::vec3 closestPointOnTriangle(const glm::vec3& p, const glm::vec3& a, const g
     return a + ab * v + ac * w;
 }
 
-void TriangleBVH::build(std::vector<glm::vec3> positions, std::vector<glm::uvec3> triangles) {
+bool TriangleBVH::build(std::vector<glm::vec3> positions, std::vector<glm::uvec3> triangles, const std::function<bool()>& stop) {
     positions_ = std::move(positions);
     triangles_ = std::move(triangles);
     std::vector<AABB> boxes(triangles_.size());
@@ -219,7 +236,9 @@ void TriangleBVH::build(std::vector<glm::vec3> positions, std::vector<glm::uvec3
             boxes[t] = box;
         }
     });
-    bvh_.build(boxes);
+    if (bvh_.build(boxes, stop)) return true;
+    positions_.clear(), triangles_.clear(); // (stopped: empty, as never built)
+    return false;
 }
 
 glm::vec3 TriangleBVH::faceNormal(uint32_t t) const {
@@ -229,7 +248,16 @@ glm::vec3 TriangleBVH::faceNormal(uint32_t t) const {
     return len > 0.0f ? n / len : glm::vec3(0.0f);
 }
 
-bool TriangleBVH::closestPoint(const glm::vec3& p, float maxDistance, SurfaceHit& hit) const {
+namespace {
+// (the triangle normal is not normalised: its length is the cross product's, so compare against minDot * length)
+bool facesAlong(const FacingFilter* f, const glm::vec3& a, const glm::vec3& b, const glm::vec3& c) {
+    if (!f) return true;
+    const glm::vec3 n = glm::cross(b - a, c - a);
+    return glm::dot(n, f->dir) > f->minDot * glm::length(n);
+}
+} // namespace
+
+bool TriangleBVH::closestPoint(const glm::vec3& p, float maxDistance, SurfaceHit& hit, const FacingFilter* facing) const {
     if (bvh_.empty()) return false;
     const auto& nodes = bvh_.nodes();
     const auto& order = bvh_.order();
@@ -248,7 +276,8 @@ bool TriangleBVH::closestPoint(const glm::vec3& p, float maxDistance, SurfaceHit
                 glm::vec3 bary;
                 const glm::vec3 q = closestPointOnTriangle(p, positions_[tri.x], positions_[tri.y], positions_[tri.z], bary);
                 const float d2 = glm::dot(q - p, q - p);
-                if (d2 <= best2) {
+                if ((d2 < best2 || (d2 == best2 && (!found || t < hit.prim))) && // (a tie: the lowest triangle)
+                    facesAlong(facing, positions_[tri.x], positions_[tri.y], positions_[tri.z])) {
                     best2 = d2;
                     found = true;
                     hit.prim = t;
@@ -273,11 +302,16 @@ bool TriangleBVH::closestPoint(const glm::vec3& p, float maxDistance, SurfaceHit
     return found;
 }
 
-bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float maxT, SurfaceHit& hit) const {
+bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float maxT, SurfaceHit& hit,
+                          const FacingFilter* facing) const {
     if (bvh_.empty()) return false;
     const auto& nodes = bvh_.nodes();
     const auto& order = bvh_.order();
-    const glm::vec3 inv(1.0f / dir.x, 1.0f / dir.y, 1.0f / dir.z);
+    // (no 0 * inf = NaN in the slab test for an axis-aligned ray, as in BVH::raycast)
+    glm::vec3 safe = dir;
+    for (int i = 0; i < 3; ++i)
+        if (std::abs(safe[i]) < 1e-20f) safe[i] = std::copysign(1e-20f, safe[i]);
+    const glm::vec3 inv = 1.0f / safe;
     float bestT = maxT;
     bool found = false;
     uint32_t stack[64];
@@ -302,7 +336,8 @@ bool TriangleBVH::raycast(const glm::vec3& origin, const glm::vec3& dir, float m
                 const float v = glm::dot(dir, qv) * invDet;
                 if (v < 0.0f || u + v > 1.0f) continue;
                 const float tt = glm::dot(e2, qv) * invDet;
-                if (tt < 0.0f || tt > bestT) continue;
+                if (tt < 0.0f || tt > bestT || (tt == bestT && found && t > hit.prim)) continue; // (a tie: the lowest)
+                if (facing && !facesAlong(facing, a, positions_[tri.y], positions_[tri.z])) continue; // (on to the next hit)
                 bestT = tt;
                 found = true;
                 hit.prim = t;
@@ -361,7 +396,7 @@ bool SegmentBVH::closestPoint(const glm::vec3& p, float maxDistance, SurfaceHit&
                 float u = 0.0f;
                 const glm::vec3 q = closestPointOnSegment(p, a_[s], b_[s], u);
                 const float d2 = glm::dot(q - p, q - p);
-                if (d2 <= best2) {
+                if (d2 < best2 || (d2 == best2 && (!found || s < hit.prim))) { // (a tie: the lowest segment)
                     best2 = d2;
                     found = true;
                     hit.prim = s;

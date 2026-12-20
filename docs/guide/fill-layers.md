@@ -1,5 +1,12 @@
 # Fill layers, Mesh Maps and Material Recipes
 
+![A painted lion bust](images/paint-layers.jpg)
+
+> **In short:**
+> - A Fill layer lays a material over a Part through a mask built from effects.
+> - Masks read the Part's Mesh Maps, so wear lands where the form says.
+> - Material Recipes are ready-made stacks of Fill layers for any Part.
+
 A **Fill layer** lays a material over the whole Part, through a **mask** that you build from effects instead of
 painting it by hand: worn paint on the edges, dirt in the crevices, dust on the surfaces that face up. The mask
 reads the Part's **Mesh Maps** (its ambient occlusion, curvature, thickness and more, baked on its UVs), so the
@@ -20,11 +27,20 @@ roughness and the bumps as they will look in a game engine ([Material painting](
    - **Painted Edges**: painted metal with the paint chipped off its edges.
    - **Dirt and Dust**: dirt packed in the crevices and pale dust on top, to lay over any material.
    - **Rusted Iron**: dark iron with rust spreading from the crevices.
+   - **Wax**: warm, semi-glossy candle wax with a soft uneven build-up and glossier edges.
+     Its roughness drifts between satin and matte. SculptForge renders no translucency (light passing through a
+     material), so thin parts and edges get a lighter, warmer tint instead: a stand-in, not subsurface scattering.
+   - **Oil Stain**: patches of darker, more saturated amber with a soft edge, glossy in the middle and rougher
+     toward the rim. It lays its own colour; lay it over any material and the stain shows through its soft edge.
 3. The recipe adds its Fill layers on top of your layers, turning on the material channels it needs. The first
    time, the Part's Mesh Maps are baked in the background (a progress bar shows); the layers fill in when they
    are ready.
 
 Every layer of the recipe stays editable, and **Undo** removes the whole recipe in one step.
+
+Four more recipes set the Part's own look instead of Fill layers, so they need no texture: **Clear Glass**,
+**Water**, **Diamond** and **Frosted Glass** ([Glass, water and diamond](parts.md#glass-water-and-diamond)). They are
+also in **Render > Materials > This Part > Glass recipe**. Undo takes the look back in one step.
 
 ## Make a Fill layer
 
@@ -90,6 +106,11 @@ A recipe is a small text file (`.sfmaterial`) listing the Fill layers, their mat
 active Part's Fill layers with `material_recipe action=save name="My Rust" path=my_rust.sfmaterial` and lay it on
 another Part with `material_recipe path=my_rust.sfmaterial`. The built-in recipes are files of the same kind in
 the source code's `assets/materials` folder.
+
+A glass Part saves its look too: the file is then version 2 of the format, with a `material` object
+(`transmission`, `ior`, `tint`, `thickness_scale`, `roughness`) beside the layers, or alone when the Part has no
+texture. Version 1 files (Fill layers only) are unchanged, and older versions of SculptForge say a version 2 file is
+from a newer SculptForge rather than guessing at it.
 
 ## Projects
 

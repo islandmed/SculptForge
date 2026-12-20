@@ -67,6 +67,17 @@ TEST(ai_switch_saved_in_ai_json) {
 
 TEST(ai_switch_environment_wins) {
     AiState restore;
+    if (!aiAvailable()) { // iPad / Android: no HTTP transport, AI is off and locked whatever the environment says
+        for (const char* v : {static_cast<const char*>(nullptr), "on", "off"}) {
+            setEnv("SF_AI", v);
+            CHECK(!aiFeaturesAllowed(true));
+            CHECK(!aiFeaturesAllowed(false));
+            CHECK(aiPolicyLocked());
+            CHECK(aiOffError() == kAiUnavailable);
+        }
+        setEnv("SF_AI", nullptr);
+        return;
+    }
     CHECK(aiFeaturesAllowed(true));
     CHECK(!aiFeaturesAllowed(false));
     CHECK(!aiPolicyLocked());

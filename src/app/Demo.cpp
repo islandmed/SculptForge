@@ -5,12 +5,14 @@
 #include <utility>
 
 #include "app/App.h"
+#include "app/ItemNotes.h"
 #include "app/UiServe.h"
 #include "app/Ui.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -19,6 +21,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <set>
 
 // ---------------------------------------------------------------------------
 // Dear ImGui test-engine hooks: record where every labelled item was drawn.
@@ -51,6 +54,13 @@ struct ItemTable {
     std::map<ImGuiID, std::string> pastRight;
     // Controls whose label didn't fit them this frame, with the scopes open then.
     std::vector<std::pair<std::string, std::vector<std::string>>> clipped;
+    // Every labelled item drawn inside a pushScope this frame, by its full label ("Adjust##stencil.adjust").
+    struct Labelled {
+        std::string text;
+        Placed placed;
+        std::vector<std::string> scopes;
+    };
+    std::vector<Labelled> labelled;
 };
 ItemTable& items() {
     static ItemTable t;
@@ -60,8 +70,14 @@ ItemTable& items() {
 } // namespace
 
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb, const ImGuiLastItemData*) {
-    sf::ui::NoteItem(ctx, id, bb.Min, bb.Max); // the hover and focus rings (Ui.cpp)
     ImRect clip = bb;
+    // My Panel and the shelves show one control of a section by drawing the section cropped to it (PanelMyPanel.cpp
+    // drawPinnedControl, "##pinned.control." and "##pinned.measure." children): what the crop hides is not in the interface,
+    // and is no item here.
+    if (ctx && ctx->CurrentWindow && std::strstr(ctx->CurrentWindow->Name, "/##pinned.") && !ctx->CurrentWindow->ClipRect.Overlaps(bb)) {
+        items().rects.erase(id); // (a child window's name is "<parent>/<child>_<id>"; rects outlive the frame: none for it)
+        return;
+    }
     if (ctx && ctx->CurrentWindow) {
         clip = ctx->CurrentWindow->ClipRect;
         // Out of reach: past the screen, or cut off by its window where that window can't scroll to it (#105).
@@ -96,7 +112,6 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* ctx, ImGuiID id, const ImRect& bb
 }
 
 void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* label, ImGuiItemStatusFlags) {
-    sf::ui::NoteItemLabel(id);
     auto it = items().rects.find(id);
     if (!label || it == items().rects.end()) return;
     std::string text(label);
@@ -111,6 +126,7 @@ void ImGuiTestEngineHook_ItemInfo(ImGuiContext* ctx, ImGuiID id, const char* lab
         for (const auto& scope : items().scopes) items().byLabel[scope + "/" + key] = it->second;
     };
     add(text);
+    if (!items().scopes.empty()) items().labelled.push_back({text, it->second, items().scopes});
     if (const size_t hash = text.find("##"); hash != std::string::npos && hash > 0) add(text.substr(0, hash));
     // Labels that start with an icon (ICON_LC_*: UTF-8 private-use characters, U+E000-U+F8FF) are also found
     // by their words: "AI Brush" for "<sparkles> AI Brush".
@@ -156,6 +172,7 @@ void Demo::beginFrame() {
     items().offscreen.clear();
     items().pastRight.clear();
     items().clipped.clear();
+    items().labelled.clear();
     items().frame.clear();
     items().scopes.clear();
 }
@@ -192,6 +209,25 @@ std::vector<std::string> Demo::pastRightEdge(const std::string& window) {
     return out;
 }
 
+std::vector<std::string> Demo::scopeItems(const std::string& scope) {
+    std::set<std::string> out;
+    for (const auto& item : items().labelled) {
+        if (std::find(item.scopes.begin(), item.scopes.end(), scope) == item.scopes.end()) continue;
+        const float x = item.placed.rect.GetCenter().x; // (a control pushed past its panel's side can't be reached)
+        if (x >= item.placed.clip.Min.x && x <= item.placed.clip.Max.x) out.insert(item.text);
+    }
+    return {out.begin(), out.end()};
+}
+
+std::vector<std::string> Demo::scopeItemsInOrder(const std::string& scope) {
+    std::vector<std::string> out;
+    for (const auto& item : items().labelled)
+        if (std::find(item.scopes.begin(), item.scopes.end(), scope) != item.scopes.end() &&
+            std::find(out.begin(), out.end(), item.text) == out.end())
+            out.push_back(item.text);
+    return out;
+}
+
 void Demo::noteClippedLabel(const std::string& label) { items().clipped.push_back({label.substr(0, label.find("##")), items().scopes}); }
 
 std::vector<std::string> Demo::clippedLabels(const std::string& scope) {
@@ -202,9 +238,10 @@ std::vector<std::string> Demo::clippedLabels(const std::string& scope) {
     return out;
 }
 
-bool Demo::findItem(const std::string& label, ImVec2& center, bool* visible, ImVec4* clipOut) const {
+bool Demo::findItem(const std::string& label, ImVec2& center, bool* visible, ImVec4* clipOut, ImVec4* rectOut) const {
     auto found = [&](const Placed& p) {
         center = p.rect.GetCenter();
+        if (rectOut) *rectOut = ImVec4(p.rect.Min.x, p.rect.Min.y, p.rect.Max.x, p.rect.Max.y);
         if (visible) *visible = p.clip.Contains(center);
         if (clipOut) *clipOut = ImVec4(p.clip.Min.x, p.clip.Min.y, p.clip.Max.x, p.clip.Max.y);
         return true;
@@ -243,18 +280,43 @@ bool Demo::load(const std::string& name, std::string& error) {
     return true;
 }
 
+// A UI test fails on an ID that two items of one frame share (the popup ImGui shows a person who hovers one: tpqz.draw, 0.14.5).
+// SF_ID_CONFLICTS_LIST=1 (a developer's sweep): list every one in the log and go on.
+void Demo::reportIdConflicts() {
+    const std::vector<std::string> found = ui::TakeIdConflicts();
+    static const bool listOnly = std::getenv("SF_ID_CONFLICTS_LIST") != nullptr;
+    std::string names;
+    for (const std::string& f : found) {
+        if (!idConflictsSeen_.insert(f).second) continue;
+        std::fprintf(stderr, "id conflict: %s\n", f.c_str());
+        names += (names.empty() ? "" : ", ") + f;
+    }
+    if (!names.empty() && !listOnly)
+        fail(step_ < stepLines_.size() ? stepLines_[step_] : 0,
+             "two items share an ID (add ##suffix to one label, or PushID a scope): " + names);
+}
+
 void Demo::update(float dt) {
     clock_ += dt;
     if (ImGuiWindow* w = ImGui::FindWindowByName("Brush Lab"); w && std::getenv("SF_DEMO_TRACE"))
         SDL_Log("t=%.2f step=%zu brushlab=(%.0f,%.0f) mouse=(%.0f,%.0f) down=%d", clock_, step_, w->Pos.x, w->Pos.y, mouse_.x,
                 mouse_.y, int(buttonDown_));
     stride_ = 1;
+    reportIdConflicts();
     if (penResting_) penRestNoise(); // (UiTest.cpp)
     if (spaceMouseEcho_ || spaceMouseScrollEcho_) spaceMouseEchoFrame(dt);
     {
         const auto now = std::chrono::steady_clock::now();
-        if (lastFrame_.time_since_epoch().count() != 0)
-            longestFrameMs_ = std::max(longestFrameMs_, std::chrono::duration<double, std::milli>(now - lastFrame_).count());
+        if (lastFrame_.time_since_epoch().count() != 0) {
+            const double ms = std::chrono::duration<double, std::milli>(now - lastFrame_).count();
+            longestFrameMs_ = std::max(longestFrameMs_, ms);
+            if (frameMs_.size() < 100000) frameMs_.push_back(float(ms));
+        }
+        // SF_UI_FRAME_LOG=1 (with SF_UI_PROFILE=1): one log line per frame, "uiframe LINE MS", for percentile tables.
+        static const bool frameLog = std::getenv("SF_UI_FRAME_LOG") != nullptr;
+        if (frameLog && lastFrame_.time_since_epoch().count() != 0)
+            SDL_Log("uiframe %d %.2f", step_ < stepLines_.size() ? stepLines_[step_] : -1,
+                    std::chrono::duration<double, std::milli>(now - lastFrame_).count());
         lastFrame_ = now;
     }
     if (!stepLines_.empty()) { // SF_UI_PROFILE: the frame just drawn belongs to the step that was running
@@ -293,10 +355,14 @@ void Demo::mouseMotion(float x, float y, SDL_MouseID which) {
     e.motion.which = which;
     e.motion.x = x;
     e.motion.y = y;
-    e.motion.xrel = x - mouse_.x;
-    e.motion.yrel = y - mouse_.y;
+    // (While flying the pointer is captured: only `mouse_by` is the mouse turning the view; the glides onto a button or a
+    // model that other steps make carry no steps, as a real flight's pointer can't be moved there.)
+    const bool steps = (mouseSteps_ && (!app_.flying() || mouseLook_)) || which == SDL_PEN_MOUSEID;
+    e.motion.xrel = steps ? x - mouse_.x : 0.0f;
+    e.motion.yrel = steps ? y - mouse_.y : 0.0f;
     e.motion.state = buttonDown_ ? SDL_BUTTON_LMASK : 0;
     mouse_ = ImVec2(x, y);
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
     if (pointerHook) pointerHook(x, y);
 }
@@ -312,6 +378,7 @@ void Demo::mouseButton(bool down, int button, SDL_MouseID which, int clicks) {
     e.button.x = mouse_.x;
     e.button.y = mouse_.y;
     if (button == SDL_BUTTON_LEFT) buttonDown_ = down;
+    if (eventNs_) e.common.timestamp = eventNs_; // (stroke_synth: the sample's own time)
     app_.handleEvent(e);
 }
 
@@ -533,6 +600,7 @@ void Demo::orbit(float dx, float dy, float seconds) {
             e.button.x = at->x;
             e.button.y = at->y;
             app_.handleEvent(e);
+            if (down) app_.orbitPivotPicked_ = true; // a scripted orbit turns about the target, wherever the cursor is
         };
         if (t == 0.0f) {
             const CanvasRect r = app_.canvasRect();

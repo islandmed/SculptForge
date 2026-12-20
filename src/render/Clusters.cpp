@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "render/Clusters.h"
+#include "core/AtomicRef.h"
 
 #include "core/ThreadPool.h"
 
@@ -175,6 +176,7 @@ struct CellTable {
     std::vector<uint32_t> stamps = std::vector<uint32_t>(kSize, 0);
     std::vector<uint16_t> reps = std::vector<uint16_t>(kSize);
     std::vector<float> dists = std::vector<float>(kSize);
+    std::vector<glm::vec3> normals = std::vector<glm::vec3>(kSize); // of the vertex that opened the cell
     uint32_t stamp = 0;
     void clear() {
         if (++stamp == 0) {
@@ -230,6 +232,7 @@ bool clusterProxy(const Mesh& mesh, const UploadOrder& order, uint32_t c, size_t
     if (!(cell > 0.0f)) return false;
     thread_local CellTable cells;
     thread_local std::vector<uint32_t> cellOfVertex;
+    const bool haveNormals = mesh.normals.size() == mesh.vertexCount();
     cellOfVertex.resize(nl);
     rep.resize(nl);
     for (int attempt = 0; attempt < 4; ++attempt, cell *= 1.6f) {
@@ -240,15 +243,20 @@ bool clusterProxy(const Mesh& mesh, const UploadOrder& order, uint32_t c, size_t
             const glm::vec3 p = pos(l);
             const glm::vec3 q = glm::floor((p - box.min) * inv);
             const glm::vec3 centre = box.min + (q + 0.5f) * cell;
-            const uint64_t key = uint64_t(uint32_t(q.x)) | (uint64_t(uint32_t(q.y)) << 21) | (uint64_t(uint32_t(q.z)) << 42);
+            uint64_t key = uint64_t(uint32_t(q.x)) | (uint64_t(uint32_t(q.y)) << 21) | (uint64_t(uint32_t(q.z)) << 42);
             const float d = glm::distance(p, centre);
+            const glm::vec3 nrm = haveNormals ? mesh.normals[fromGpu[cl.firstVertex + l]] : glm::vec3(0.0f);
             bool found = false;
-            const uint32_t h = cells.slot(key, found);
+            uint32_t h = cells.slot(key, found);
+            // The other face of a thin shell (its normal turned away from the one that opened the cell) is a cell of its own:
+            // one vertex for both faces would mix them (specks while the view moves).
+            if (found && glm::dot(nrm, cells.normals[h]) < 0.0f) h = cells.slot(key ^ (uint64_t(1) << 63), found), key ^= uint64_t(1) << 63;
             if (!found) {
                 cells.stamps[h] = cells.stamp;
                 cells.keys[h] = key;
                 cells.reps[h] = uint16_t(l);
                 cells.dists[h] = d;
+                cells.normals[h] = nrm;
             } else if (d < cells.dists[h]) {
                 cells.reps[h] = uint16_t(l);
                 cells.dists[h] = d;
@@ -387,6 +395,7 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order) {
     // Room on the grid for the mesh to move a little (as PositionGrid's margin).
     L.origin = box.min - (box.max - box.min) * 0.125f - glm::vec3(L.cell);
     const bool hasNormals = mesh.normals.size() == nv;
+    std::vector<uint8_t> mixedCell; // per cell (as positions): its vertices' normals cancel (the two faces of a thin shell)
     // The cells of each level: the sorted keys of the vertices' cells, each once.
     std::vector<uint32_t> cellOfVertex(nv);
     for (int level = 0; level < CoarseLevels::kMaxLevels; ++level) {
@@ -424,6 +433,8 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order) {
         for (size_t k = 0; k < cells; ++k) {
             L.positions.push_back(glm::vec3(sum[k] / double(std::max(weight[k], 1u))));
             const float l = glm::length(nsum[k]);
+            // A cell the two faces of a shell share would be one point for both: its normals cancel (a sharp corner's don't).
+            mixedCell.push_back(hasNormals && weight[k] > 1 && l < 0.25f * float(weight[k]));
             L.normals.push_back(l > 1e-12f ? nsum[k] / l : glm::vec3(0.0f, 0.0f, 1.0f));
         }
         if (cells < 64) break;
@@ -481,6 +492,9 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order) {
             for (int level = 0; level < int(L.levels.size()); ++level) {
                 float error = 0.0f;
                 if (!clusterOnCells(L, mesh, order, uint32_t(c), level, tris, error)) break; // (every level: one is drawn for all)
+                // Thin shell: this level would put both faces on one point (specks, a collapsed sheet). The cluster has no
+                // level from here, so it draws in full whatever level the frame picks.
+                if (std::any_of(tris.begin(), tris.end(), [&](const std::array<uint32_t, 3>& m) { return mixedCell[m[0]] || mixedCell[m[1]] || mixedCell[m[2]]; })) break;
                 lod.first[lod.levels] = uint32_t(lists[c].size());
                 lod.count[lod.levels] = uint32_t(tris.size() * 3);
                 lod.error[lod.levels] = std::max(error, lod.levels > 0 ? lod.error[lod.levels - 1] : 0.0f);
@@ -503,6 +517,42 @@ CoarseLevels buildCoarseLevels(const Mesh& mesh, const UploadOrder& order) {
     return L;
 }
 
+int coarsePickLevel(const CoarseLevels& L, std::span<const uint32_t> visible, std::span<const uint8_t> dirty, size_t budget) {
+    // The levels every visible cluster has: one without a level (a thin shell's, an edit waiting) means none.
+    int count = std::min(int(L.levels.size()), int(CoarseLevels::kMaxLevels));
+    for (uint32_t c : visible) {
+        if (dirty[c]) return -1;
+        count = std::min(count, L.clusters[c].levels);
+        if (count <= 0) return -1;
+    }
+    if (visible.empty()) return -1;
+    size_t totals[CoarseLevels::kMaxLevels] = {};
+    size_t cheapest = ~size_t(0);
+    for (int level = 0; level < count; ++level) {
+        size_t total = 0;
+        for (uint32_t c : visible) total += L.clusters[c].count[level] / 3;
+        if (total <= budget) return level;
+        totals[level] = total;
+        cheapest = std::min(cheapest, total);
+    }
+    for (int level = 0; level < count; ++level)
+        if (totals[level] <= cheapest + cheapest / 10) return level;
+    return count - 1;
+}
+
+size_t viewTriangleBudget(uint64_t viewBudget, uint64_t tierBudget, bool softwareTier, bool moving) {
+    uint64_t full = viewBudget ? viewBudget : tierBudget;
+    if (softwareTier && viewBudget && tierBudget) full = std::min(viewBudget, tierBudget);
+    return size_t(moving ? full / 2 : full);
+}
+
+CoarseDraw coarseDraw(const CoarseFrame& f) {
+    constexpr double kStillDelay = 0.15;
+    if (f.moving) return CoarseDraw::Coarse;
+    if (f.fullFrameMs > f.stillFrameMs) return CoarseDraw::Preview;
+    return f.stillSeconds >= kStillDelay ? CoarseDraw::Full : CoarseDraw::UntilStill;
+}
+
 std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, const UploadOrder& order,
                                          const std::vector<uint32_t>& dirty) {
     std::vector<uint32_t> changed;
@@ -518,7 +568,7 @@ std::vector<uint32_t> updateCoarseLevels(CoarseLevels& L, const Mesh& mesh, cons
             const auto& cl = order.clusters()[dirty[d]];
             for (uint32_t l = 0; l < cl.vertexCount; ++l)
                 if (const uint32_t v = fromGpu[cl.firstVertex + l]; v < nv)
-                    std::atomic_ref<uint8_t>(flagged[L.vertexCell[v] - base0]).store(1, std::memory_order_relaxed);
+                    AtomicRef<uint8_t>(flagged[L.vertexCell[v] - base0]).store(1, std::memory_order_relaxed);
         }
     }, 16);
     std::vector<uint32_t> cells;
@@ -645,6 +695,56 @@ void coarseAttributes(CoarseLevels& L, const Mesh& mesh, std::vector<uint32_t> c
         }, 1024);
         cells = std::move(up);
     }
+}
+
+void coarseGroups(CoarseLevels& L, const Mesh& mesh) {
+    const size_t nv = mesh.vertexCount(), nt = mesh.triangleCount();
+    if (L.levels.empty() || L.vertexCell.size() != nv || nt == 0 || mesh.facegroups.size() != nt) {
+        std::vector<uint32_t>().swap(L.groups);
+        return;
+    }
+    L.groups.assign(L.positions.size(), 0);
+    // Level 0: the largest group id of the triangles at each cell (the same whatever the order the blocks run in).
+    poolFor(nt, [&](size_t t0, size_t t1) {
+        for (size_t t = t0; t < t1; ++t) {
+            const uint32_t g = mesh.facegroups[t];
+            if (g == 0) continue;
+            const glm::uvec3 tri = mesh.triangles[t];
+            for (int k = 0; k < 3; ++k) {
+                const AtomicRef<uint32_t> at(L.groups[L.vertexCell[tri[k]]]);
+                uint32_t cur = at.load();
+                while (cur < g && !at.compare_exchange_weak(cur, g)) {}
+            }
+        }
+    }, size_t(1) << 16);
+    // Each level above: its first child's.
+    for (size_t level = 1; level < L.levels.size(); ++level) {
+        const uint32_t first = L.levels[level].base, count = uint32_t(L.levels[level].keys.size());
+        poolFor(count, [&](size_t i0, size_t i1) {
+            for (size_t i = i0; i < i1; ++i) {
+                const uint32_t p = first + uint32_t(i);
+                if (L.childFirst[p] < L.childFirst[p + 1]) L.groups[p] = L.groups[L.children[L.childFirst[p]]];
+            }
+        }, 1024);
+    }
+}
+
+std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& L, const Mesh& mesh, const std::vector<uint32_t>& tris) {
+    std::vector<uint32_t> changed;
+    const size_t nv = mesh.vertexCount(), nt = mesh.triangleCount();
+    if (L.groups.size() != L.positions.size() || L.vertexCell.size() != nv || mesh.facegroups.size() != nt) return changed;
+    for (uint32_t t : tris) {
+        if (t >= nt) continue;
+        const uint32_t g = mesh.facegroups[t];
+        const glm::uvec3 tri = mesh.triangles[t];
+        for (int k = 0; k < 3; ++k)
+            for (uint32_t c = L.vertexCell[tri[k]]; c != ~0u; c = L.parent[c]) {
+                if (L.groups[c] != g) L.groups[c] = g, changed.push_back(c);
+            }
+    }
+    std::sort(changed.begin(), changed.end());
+    changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
+    return changed;
 }
 
 bool closedOriented(const Mesh& mesh) {

@@ -33,12 +33,21 @@ import sys
 from collections import Counter, defaultdict
 
 # Files no test command names, and the tests that read them. Globs match the repo-relative path.
+# Nightly tests T0 runs anyway when these files change: the real-model checks of an area whose regressions the per-push
+# suite can't see (0.13.1: a Voxel Remesh change broke Keep masked on the lion; only the Packages nightly run caught it).
+NIGHTLY_AREAS = [
+    ("src/core/Voxel*", "sculptforge_tests_nightly_voxel"), ("src/core/MemoryGuard*", "sculptforge_tests_nightly_voxel"),
+    ("src/core/*Remesh*", "sculptforge_tests_nightly_voxel"),
+    ("src/core/Dyntopo*", "sculptforge_tests_nightly_dyntopo"), ("src/core/Uv*", "sculptforge_tests_nightly_dyntopo"),
+    ("src/core/AutoUv*", "sculptforge_tests_nightly_dyntopo"),
+]
 HAND_MAP = [
     ("CMakeLists.txt", "."), ("cmake/*", "."),
     ("docs/guide/*", "guide_site guide_menu_paths ui_user_guide ui_user_guide_1080 ui_whats_new ui_guide_shortcuts ui_quick_tour"),
     ("docs/guide/whats-new.md", "release_notes ui_whats_new"),
     ("docs/supporters.txt", "ui_support ui_support_card"),
-    ("website/*", "guide_site"),
+    ("website/*", "guide_site public_email"),  # (public_email scans every page; the tests that read one file: site_readers)
+    ("website/brushes.html", "website_brush_packs"), ("website/img/brush-packs/*", "website_brush_packs"),
     ("changes/*", "release_notes release_notes_fragments"),
     ("CHANGELOG.md", "release_notes"),
     ("scripts/release.sh", "release_script_beta"),
@@ -47,26 +56,44 @@ HAND_MAP = [
     ("tests/release_beta_test.sh", "release_script_beta"),
     ("tools/release/*", "release_notes release_notes_fragments release_script_beta release_pin_whats_new release_workflows"
                         " release_workflows_self_test release_paperwork release_staged_run release_verify_staged"
-                        " release_install_assets release_install_assets_self_test"),
+                        " release_install_assets release_install_assets_self_test release_notes_names"),
     (".github/workflows/*", "release_workflows release_script_beta release_install_assets"),
     ("install/*", "release_install_assets"),
     ("packaging/windows/*", "ui_windows_dpi_2560 ui_windows_dpi_2160 ui_ui_scale_900"),
     ("addons/blender/*", "blender_exchange blender_addon_package blender_addon"),
     ("integrations/maya/*", "maya_shelf_script ui_maya_bridge"),
+    ("integrations/max/*", "max_script ui_max_bridge"),
     ("services/link-worker/*", "link_worker ui_phone_link"),
     ("tools/brush-gallery/*", "brush_gallery_index ui_brush_gallery"),
     ("tools/marks_*.txt", "marks"),
-    ("src/app/*.cpp", "i18n_coverage"), ("src/*", "native_dialogs"), ("tools/i18n/*", "i18n_coverage"),
-    ("tools/test/*", "test_impact"),
+    # Space is read in App.cpp's key handler (the camera #43, the QuickMenu, the selection slide #214) and by these scripts: a change
+    # to that handler or to the selection drag must run every test that presses Space (#210 and #214 both slipped past without them).
+    ("src/app/App.cpp", "ui_space_camera ui_classic_feel ui_right_click_drag ui_right_click_menu ui_paint_intensity ui_selection_space"),
+    ("src/app/Selection.cpp", "ui_selection_space ui_space_camera ui_mask_lasso ui_cut_tool"),
+    ("src/app/SpaceCamera.h", "ui_space_camera ui_classic_feel ui_right_click_drag ui_right_click_menu ui_paint_intensity ui_selection_space"),
+    ("src/app/*.cpp", "i18n_coverage"), ("src/*", "native_dialogs else_if_chains"),
+    ("scripts/check_else_if_chains.py", "else_if_chains else_if_chains_self_test"), ("tools/i18n/*", "i18n_coverage"),
+    ("tools/test/*", "test_impact test_affected test_areas"),
+    ("tests/render_matrix/*", "ui_render_matrix ui_render_matrix_es30"),
+    ("src/render/GL.*", "ui_render_matrix_es30"),
     ("tests/ui/data/*", ""),  # step 3 handles these
 ]
-# Public text is checked for third-party marks on every change: cheap, and the one check nobody may skip.
-ALWAYS = ["marks"]
+# Public text is checked for third-party marks on every change: cheap, and the one check nobody may skip. stale_tree
+# (a branch on an old base reverting main's work, ~10 s) too: 11-11 qa-lean replay, 5 of its reds only ran because a
+# CMake edit made the run full.
+ALWAYS = ["marks", "stale_tree", "test_hook_guard", "test_hook_guard_self_test", "betas_paused", "betas_paused_self_test"]
 # The app's own sanity set, whenever the app program changed.
-SMOKE = ["ui_shell_layout", "ui_sculpt_basics", "ui_idle_redraw", "ui_release_smoke",
-         "ui_mode_matrix", "ui_monkey"]  # (every mode can be left; seeded user-action fuzz: UiTestModes.cpp)
+SMOKE = ["ui_shell_layout", "ui_sculpt_basics", "ui_idle_redraw", "ui_release_smoke", "ui_render_matrix", "ui_render_matrix_es30",
+         "ui_mode_matrix_0of8", "ui_mode_matrix_1of8", "ui_mode_matrix_2of8", "ui_mode_matrix_3of8", "ui_mode_matrix_4of8", "ui_mode_matrix_5of8", "ui_mode_matrix_6of8", "ui_mode_matrix_7of8", "ui_monkey"]  # (every mode can be left; seeded user-action fuzz: UiTestModes.cpp)
+# The per-push tier's smoke (--tier push, docs/testing-flow.md "Tiers"): the app starts, opens a model and sculpts on the
+# real frame loop, undo / redo, a project saved and opened. The mode matrix, the monkey and the co-changed tests wait for
+# the READY T0 (the default tier), which runs SMOKE and the areas as before.
+PUSH_SMOKE = ["ui_release_smoke", "ui_sculpt_basics", "ui_parts_files"]
 # Sources whose change only matters to the app's UI (step 5); a core change reaches every test through the graph.
 APP_DIRS = ("src/app/", "src/render/", "src/link/")
+# Sources the unit tests (sculptforge_tests, all its shards) cover: a change here always runs the shards it reaches, and
+# all of them when the graph reaches none (a build folder without `ninja -t deps` yet, a header only a PCH names).
+UNIT_DIRS = ("src/core/", "src/io/")
 STOP_WORDS = {"panel", "tool", "tools", "util", "utils", "test", "impl", "main", "app", "core", "data", "file", "ui"}
 
 
@@ -81,6 +108,73 @@ def changed_files(root, base):
     mb = sh("git", "merge-base", base, "HEAD", cwd=root).strip() or base
     out = sh("git", "diff", "--name-only", mb, cwd=root) + sh("git", "ls-files", "-o", "--exclude-standard", cwd=root)
     return sorted({f for f in out.split("\n") if f})
+
+
+SITE_DIR = "website/"  # the pages the site lane pushes straight to main; app tests read some of them (retro 79)
+TEST_SRC_SUFFIXES = (".cpp", ".h", ".sfui", ".sh", ".py")
+SITE_READ_SKIP = {"tools/guide/build_site.py"}  # (the generator: guide_site is hand-mapped; tools/test/* name pages in their own text)
+PREFIX_READ = re.compile(r"website/[\"']\s*\+")  # "<...>/website/" + name: the path is built at run time
+
+
+def runnable_scripts(root):
+    """The tools/ scripts CMakeLists.txt names (a build's ctest json says the same; --site-readers has no build)."""
+    try:
+        text = open(os.path.join(root, "CMakeLists.txt"), encoding="utf-8").read()
+    except OSError:
+        return []
+    return sorted(set(re.findall(r"\b(tools/[A-Za-z0-9_./-]+\.(?:py|sh))", text)))
+
+
+def site_readers(root, files, runnable=()):
+    """Retro 79 (151b90d8 reworded website/support.html, tests/test_support.cpp pins it, main went red): test sources that
+    read a changed website/ file -> {test source: why}. A source reads a file when it names website/<path>, the path
+    itself or its file name as a whole token (not data/featured/latest.json for website/latest.json). A source that
+    builds the path at run time (a prefix read: "website/" + url.substr(..)) also reads what the headers it includes
+    name as sculptforge.app/<path> (the url lives in src/app/DiscordPresence.h). tools/ scripts count when a test runs them
+    (runnable: the files test commands name)."""
+    site = [f for f in files if f.startswith(SITE_DIR) and len(f) > len(SITE_DIR)]
+    if not site:
+        return {}
+    srcs, headers = {}, defaultdict(list)
+    for top in ("tests", "tools"):
+        for d, dirs, fs in os.walk(os.path.join(root, top)):
+            dirs[:] = [x for x in dirs if x not in ("data", "fixtures", "__pycache__")]
+            for f in fs:
+                rel = os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/")
+                if f.endswith(TEST_SRC_SUFFIXES) and rel not in SITE_READ_SKIP and not rel.startswith("tools/test/") and (top == "tests" or rel in runnable):
+                    try:
+                        srcs[rel] = open(os.path.join(root, rel), encoding="utf-8", errors="replace").read()
+                    except OSError:
+                        pass
+    for d, dirs, fs in os.walk(os.path.join(root, "src")):
+        for f in fs:
+            if f.endswith(".h"):
+                headers[f].append(os.path.join(d, f))
+    out = {}
+    for rel in site:
+        sub = rel[len(SITE_DIR):]
+        base = os.path.basename(sub)
+        # (the bare file name only for a top-level file: website/guide/index.html is not index.html)
+        pat = re.compile(r"website/" + re.escape(sub) + r"(?![\w-])|(?<![\w/.-])(?:" + re.escape(sub)
+                         + ("" if sub != base else "|" + re.escape(base)) + r")(?![\w-])")
+        url = re.compile(r"sculptforge\.app/" + re.escape(sub) + r"(?![\w-])")
+        for name, text in sorted(srcs.items()):
+            if sub not in text:
+                if not (PREFIX_READ.search(text) and name.endswith((".cpp", ".h"))):
+                    continue
+            hit = pat.search(text)
+            if not hit and PREFIX_READ.search(text) and name.endswith((".cpp", ".h")):
+                refs = [text]
+                for inc in re.findall(r'#include\s+"([^"]+)"', text):
+                    for hp in headers.get(os.path.basename(inc), ()):
+                        try:
+                            refs.append(open(hp, encoding="utf-8", errors="replace").read())
+                        except OSError:
+                            pass
+                hit = any(url.search(r) or re.search(r"(?<![\w/.-])" + re.escape(sub) + r"(?![\w-])", r) for r in refs)
+            if hit:
+                out.setdefault(name, f"reads {rel}")
+    return out
 
 
 def words(path):
@@ -206,8 +300,8 @@ def co_changed(root, files, ui_names, limit=600, top=6, log_file=None):
         hit = names & want
         if not hit:
             continue
-        scripts = {"ui_" + os.path.splitext(os.path.basename(f))[0] for f in names
-                   if f.startswith("tests/ui/") and f.endswith(".sfui")}
+        scripts = {("ui_e2e_" if f.startswith("tests/e2e/") else "ui_") + os.path.splitext(os.path.basename(f))[0] for f in names
+                   if f.startswith(("tests/ui/", "tests/e2e/")) and f.endswith(".sfui")}
         for f in hit:
             for s in scripts & ui_names:
                 pairs[f][s] += 1
@@ -241,13 +335,23 @@ def cmake_owners(text):
     return owner
 
 
-def test_registrations(text, diff):
-    """The tests a CMakeLists.txt diff (-U0) registers or changes, or None when it changes anything else."""
+SOURCE_COMMANDS = {"add_library", "add_executable", "target_sources"}
+GUARD = re.compile(r"(if|endif)\s*\(", re.I)
+
+
+def test_registrations(text, diff, files=None):
+    """The tests a CMakeLists.txt diff (-U0) registers or changes, or None when it changes anything else.
+    Also only a test's area (11-11 qa-lean: 11 of 29 full T0 runs, ~20 min each, were just these):
+    - a changed file added to a source list (files: the branch's changed files): the build graph picks its tests;
+    - an if() and its endif() added in one hunk (-U0: only added lines between them) around added test registrations."""
     owner, names = cmake_owners(text), set()
-    new_line = 0
+    changed = set(files or ())
+    new_line, opened = 0, 0
     for d in diff.split("\n"):
         m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", d)
         if m:
+            if opened:
+                return None  # a guard opened in one hunk, closed in another: it wraps lines that already existed
             new_line = int(m.group(1))
             continue
         if not d or d[0] not in "+-" or d.startswith(("+++", "---")):
@@ -261,6 +365,14 @@ def test_registrations(text, diff):
         cmd = owner.get(at)
         if d[0] == "-" and re.match(r"(add_test|set_tests_properties|sculptforge_ui_test)\s*\(", body):
             continue  # a test removed or rewritten: its new lines say what runs
+        if d[0] == "+" and GUARD.match(body) and cmd and cmd[1] == at and len(cmd[2]) == 1:
+            opened += -1 if body.lower().startswith("endif") else 1
+            if opened < 0:
+                return None
+            continue  # a guard around new tests (balanced within its hunk; the tests inside are checked as usual)
+        if (d[0] == "+" and cmd and cmd[0] in SOURCE_COMMANDS and cmd[1] != at
+                and all(p in changed for p in body.rstrip(")").split())):
+            continue  # a changed (new) file joins a target: its own path picks what links it (build graph, areas)
         if not cmd or cmd[0] not in TEST_COMMANDS:
             return None
         block = " ".join(cmd[2])
@@ -275,22 +387,26 @@ def test_registrations(text, diff):
         if not found or any("$" in n or not n for n in found):
             return None
         names.update(found)
-    return names
+    return None if opened else names
 
 
-def impacted(root, build, files, verbose=False, graph=None, tests=None, history=True, log_file=None, cmake_diff=None):
+def impacted(root, build, files, verbose=False, graph=None, tests=None, history=True, log_file=None, cmake_diff=None,
+             tier="ready"):
     log = (lambda *a: print(*a, file=sys.stderr)) if verbose else (lambda *a: None)
     tests = load_tests(build) if tests is None else tests
     graph = Graph(build, root) if graph is None else graph
     names = {t["name"] for t in tests}
     ui_names = {n for n in names if n.startswith("ui_")}
-    nightly = {t["name"] for t in tests if "nightly" in t["labels"]}
+    # (nightly_area: picked only through NIGHTLY_AREAS, never as a test of the binary it runs)
+    nightly = {t["name"] for t in tests if "nightly" in t["labels"] or "nightly_area" in t["labels"]}
     pick = {}
 
     def add(name, why):
         if name in names and name not in nightly and name not in pick:
             pick[name] = why
 
+    shards = sorted(t["name"] for t in tests if t["command"] and os.path.basename(t["command"][0]) == "sculptforge_tests"
+                    and "--nightly" not in t["command"])  # (a nightly area entry runs only through NIGHTLY_AREAS)
     # Every file a test's command names, and that file's folder (a script's sibling modules).
     by_file, by_dir, by_output = defaultdict(set), defaultdict(set), defaultdict(set)
     for t in tests:
@@ -309,13 +425,15 @@ def impacted(root, build, files, verbose=False, graph=None, tests=None, history=
                         by_dir[rel].add(t["name"])
 
     everything, app_files, unmapped = False, [], []
+    readers = site_readers(root, files, by_file)  # website/ files -> the test sources that read them (retro 79)
+    files = list(files) + [r for r in readers if r not in files]
     for f in files:
         before = len(pick)
         for glob, targets in HAND_MAP:
             if fnmatch.fnmatch(f, glob):
                 if targets == "." and f == "CMakeLists.txt" and cmake_diff is not None:
                     path = os.path.join(root, f)
-                    regs = test_registrations(open(path, encoding="utf-8").read(), cmake_diff) if os.path.isfile(path) else None
+                    regs = test_registrations(open(path, encoding="utf-8").read(), cmake_diff, files) if os.path.isfile(path) else None
                     if regs is not None:
                         for n in sorted(regs):
                             add(n, "registered or changed in CMakeLists.txt")
@@ -324,6 +442,11 @@ def impacted(root, build, files, verbose=False, graph=None, tests=None, history=
                     everything = True
                 for n in targets.split():
                     add(n, f"hand map {glob}")
+        for glob, targets in NIGHTLY_AREAS:
+            if fnmatch.fnmatch(f, glob):
+                for n in targets.split():
+                    if n in names and n not in pick:
+                        pick[n] = f"nightly area {glob}"
         for n in by_file.get(f, ()):
             add(n, f"runs {f}")
         d = os.path.dirname(f)
@@ -349,6 +472,15 @@ def impacted(root, build, files, verbose=False, graph=None, tests=None, history=
                     add(n, f"build graph: {f} -> {os.path.relpath(out, build)}")
         elif f.startswith(APP_DIRS):
             app_files.append(f)
+        if f in readers:
+            log(f"  {f}: {readers[f]}")
+            if f.endswith(".cpp") and not any(n in pick for n in shards) and "sculptforge_tests" in " ".join(
+                    c for t in tests for c in t["command"][:1]):
+                for n in shards:
+                    add(n, f"unit shards: {f} {readers[f]} and the build graph reached no shard")
+        if f.startswith(UNIT_DIRS) and not any(n in pick for n in shards):
+            for n in shards:
+                add(n, f"unit shards: {f} is core/io and the build graph reached no shard")
         if len(pick) == before and not everything and f not in app_files:
             unmapped.append(f)
 
@@ -363,11 +495,11 @@ def impacted(root, build, files, verbose=False, graph=None, tests=None, history=
             for n in ui_names:
                 if w & set(n[3:].split("_")):
                     add(n, f"name shares a word with {f}")
-        if history:
+        if history and tier != "push":
             for f, ns in co_changed(root, app_files, ui_names, log_file=log_file).items():
                 for n in ns:
                     add(n, f"changed together with {f}")
-        for n in SMOKE:
+        for n in (PUSH_SMOKE if tier == "push" else SMOKE):
             add(n, "smoke (the app changed)")
     if files:
         for n in ALWAYS:
@@ -391,13 +523,28 @@ def self_test():
         for p in ("tools/guide/build_site.py", "tools/guide/lib.py", "tests/ui/micro_levels.sfui", "tests/ui/bake.sfui"):
             open(os.path.join(root, p), "w").write("env F $SCRIPT_DIR/data/feed.json\n" if "bake" in p else "")
         open(os.path.join(root, "tests/ui/data/feed.json"), "w").write("{}")
+        # Tests that read website/ files (retro 79): a named read, a prefix read whose url is in a header, scripts.
+        os.makedirs(os.path.join(root, "src/app"))
+        os.makedirs(os.path.join(root, "website/press"))
+        for p, text in (("tests/test_support.cpp", 'read("support.html"); f("/../../website/" + name);\n'),
+                        ("tests/test_icon.cpp", '#include "app/Presence.h"\nf(SF_DIR "/../../website/" + url.substr(site.size()));\n'),
+                        ("src/app/Presence.h", 'constexpr auto kIcon = "https://sculptforge.app/press/icon-1024.png";\n'),
+                        ("tests/ui/support.sfui", "# Help > About: website/founding.json compiled in\nshot a\n"),
+                        ("tests/ui/featured.sfui", "env SF_UPDATE_FEED $SCRIPT_DIR/data/featured/latest.json\n"),
+                        ("tests/ui/plain.sfui", "shot b\n"),
+                        ("website/support.html", ""), ("website/latest.json", ""), ("website/brushes.html", ""),
+                        ("website/press/icon-1024.png", ""), ("website/press/other.png", "")):
+            open(os.path.join(root, p), "w").write(text)
         open(os.path.join(b, "build.ninja"), "w").write(
             "build CMakeFiles/core.dir/src/core/Mesh.cpp.o: CXX_COMPILER__core ../src/core/Mesh.cpp\n"
             "build libcore.a: CXX_STATIC_LIBRARY_LINKER__core CMakeFiles/core.dir/src/core/Mesh.cpp.o\n"
             "build CMakeFiles/app.dir/src/app/PanelMicro.cpp.o: CXX_COMPILER__app ../src/app/PanelMicro.cpp\n"
             "build sculptforge: CXX_EXECUTABLE_LINKER__app CMakeFiles/app.dir/src/app/PanelMicro.cpp.o | $\n"
             "    libcore.a\n"
-            "build sculptforge_tests: CXX_EXECUTABLE_LINKER__t libcore.a\n")
+            "build CMakeFiles/t.dir/tests/test_support.cpp.o: CXX_COMPILER__t ../tests/test_support.cpp\n"
+            "build CMakeFiles/t.dir/tests/test_icon.cpp.o: CXX_COMPILER__t ../tests/test_icon.cpp\n"
+            "build sculptforge_tests: CXX_EXECUTABLE_LINKER__t libcore.a CMakeFiles/t.dir/tests/test_support.cpp.o"
+            " CMakeFiles/t.dir/tests/test_icon.cpp.o\n")
         g = Graph(b, root)
         g.users[g.abs("../src/core/Mesh.h")].add(g.abs("CMakeFiles/core.dir/src/core/Mesh.cpp.o"))  # a -t deps line
         T = lambda n, *c, labels=(): {"name": n, "command": list(c), "labels": list(labels), "cwd": ""}
@@ -406,17 +553,39 @@ def self_test():
                  T("sculptforge_tests_1of2", os.path.join(b, "sculptforge_tests"), "--shard", "1/2"),
                  T("ui_micro_levels", app, "--ui-test", ui + "/micro_levels.sfui"),
                  T("ui_bake", app, "--ui-test", ui + "/bake.sfui"),
+                 T("ui_support", app, "--ui-test", ui + "/support.sfui"), T("ui_featured", app, "--ui-test", ui + "/featured.sfui"),
+                 T("ui_plain", app, "--ui-test", ui + "/plain.sfui"), T("public_email", "python3", root + "/tools/check_public_email.py"),
                  T("ui_bench", app, "--bench", labels=["ui", "nightly"]),
                  T("ui_shell_layout", app), T("marks", "python3", root + "/tools/check_marks.py"),
                  T("guide_site", "python3", root + "/tools/guide/build_site.py", "--check"),
-                 T("release_notes_fragments", "python3", "x.py")]
+                 T("release_notes_fragments", "python3", "x.py"),
+                 T("sculptforge_tests_nightly_voxel", os.path.join(b, "sculptforge_tests"), "--nightly", "voxel", labels=["nightly_area"]),
+                 T("sculptforge_tests_nightly_dyntopo", os.path.join(b, "sculptforge_tests"), "--nightly", "dyntopo", labels=["nightly_area"])]
         r = lambda *f: impacted(root, b, list(f), graph=g, tests=tests, history=False)
         assert r("src/core/Mesh.h") == "^(marks|sculptforge_tests_0of2|sculptforge_tests_1of2|ui_shell_layout)$", r("src/core/Mesh.h")
         assert r("src/app/PanelMicro.cpp") == "^(marks|ui_micro_levels|ui_shell_layout)$", r("src/app/PanelMicro.cpp")
+        rp = lambda *f: impacted(root, b, list(f), graph=g, tests=tests, history=False, tier="push")
+        assert rp("src/app/PanelMicro.cpp") == "^(marks|ui_micro_levels)$", rp("src/app/PanelMicro.cpp")  # (no PUSH_SMOKE here)
+        g0 = Graph(b, root)  # no `ninja -t deps` yet: a core header reaches nothing through the graph
+        r0 = lambda *f: impacted(root, b, list(f), graph=g0, tests=tests, history=False)
+        assert r0("src/core/Mesh.h") == "^(marks|sculptforge_tests_0of2|sculptforge_tests_1of2)$", r0("src/core/Mesh.h")
+        assert r0("src/io/ObjIO.cpp") == "^(marks|sculptforge_tests_0of2|sculptforge_tests_1of2)$", r0("src/io/ObjIO.cpp")
         assert r("tests/ui/bake.sfui") == "^(marks|ui_bake)$", r("tests/ui/bake.sfui")
         assert r("tests/ui/data/feed.json") == "^(marks|ui_bake)$"
         assert r("tools/guide/lib.py") == "^(guide_site|marks)$", r("tools/guide/lib.py")
-        assert r("changes/x.md") == "^(marks|release_notes_fragments)$"
+        # a nightly test only through its area: a Voxel change runs the real-model voxel nightlies, a Mesh change does not
+        assert "sculptforge_tests_nightly_voxel" in r0("src/core/Voxel.cpp"), r0("src/core/Voxel.cpp")
+        assert "sculptforge_tests_nightly_dyntopo" in r0("src/core/Dyntopo.cpp"), r0("src/core/Dyntopo.cpp")
+        assert "nightly" not in r("src/core/Mesh.h"), r("src/core/Mesh.h")
+        # website/ files: the tests whose source reads them (a prefix read through its header), none for a page nothing reads
+        shards2 = "sculptforge_tests_0of2|sculptforge_tests_1of2"
+        assert r("website/support.html") == f"^(guide_site|marks|public_email|{shards2})$", r("website/support.html")
+        assert r("website/founding.json") == "^(guide_site|marks|public_email|ui_support)$", r("website/founding.json")  # (comment in the script)
+        assert r("website/press/icon-1024.png") == f"^(guide_site|marks|public_email|{shards2})$", r("website/press/icon-1024.png")
+        assert r("website/press/other.png") == "^(guide_site|marks|public_email)$", r("website/press/other.png")  # (no test reads it)
+        assert r("website/latest.json") == "^(guide_site|marks|public_email)$", r("website/latest.json")  # (data/featured/latest.json is another file)
+        assert r0("website/support.html") == f"^(guide_site|marks|public_email|{shards2})$", r0("website/support.html")  # (no graph: all shards)
+        assert r("changes/x.md") == "^(marks|release_notes_fragments)$"  # (stale_tree: not in this fake build)
         assert r("CMakeLists.txt") == "."
         cm = ("project(x)\nadd_executable(sculptforge a.cpp\n  b.cpp)\nif(T)\n  # the bake\n"
               "  add_test(NAME ui_bake COMMAND app --ui-test\n           bake.sfui)\n"
@@ -430,6 +599,17 @@ def self_test():
         assert rc("@@ -9,0 +10 @@\n+sculptforge_ui_test(micro_levels micro_levels --size 2400x1350)\n") == "^(marks|ui_micro_levels)$"
         assert rc("@@ -3 +3 @@\n-  c.cpp)\n+  b.cpp)\n") == "."  # a source list: everything
         assert rc("@@ -1 +1 @@\n-project(y)\n+project(x)\n") == "."
+        rf = lambda diff, *f: impacted(root, b, ["CMakeLists.txt", *f], graph=g, tests=tests, history=False, cmake_diff=diff)
+        assert rf("@@ -2,0 +3 @@\n+  src/app/PanelMicro.cpp\n", "src/app/PanelMicro.cpp") == "^(marks|ui_micro_levels|ui_shell_layout)$"
+        assert rf("@@ -2,0 +3 @@\n+  src/app/PanelMicro.cpp\n") == "."  # a file the branch didn't change joins a target
+        assert rf("@@ -1,0 +2 @@\n+add_executable(sculptforge a.cpp\n", "a.cpp") == "."  # a new target
+        open(os.path.join(root, "CMakeLists.txt"), "w").write(
+            "add_executable(sculptforge a.cpp\n  b.cpp)\nif(T)\n  if(NOT WIN32)\n    add_test(NAME ui_bake COMMAND app)\n  endif()\n"
+            "  if(U)\n  add_executable(x x.cpp)\n  endif()\nendif()\n")
+        assert rc("@@ -3,0 +4,3 @@\n+  if(NOT WIN32)\n+    add_test(NAME ui_bake COMMAND app)\n+  endif()\n") == "^(marks|ui_bake)$"
+        assert rc("@@ -3,0 +4 @@\n+  if(NOT WIN32)\n@@ -5,0 +6 @@\n+  endif()\n") == "."  # a guard around an existing line
+        assert rc("@@ -6,0 +7,3 @@\n+  if(U)\n+  add_executable(x x.cpp)\n+  endif()\n") == "."  # a guard around a build change
+        assert rc("@@ -5,0 +6 @@\n+  endif()\n") == "."
         assert r() == ""
         assert words("src/app/PanelMicroLevels.cpp") == {"micro", "levels", "panelmicrolevels"}
         assert "spacemouse" in words("src/app/SpaceMouse.cpp")
@@ -444,12 +624,20 @@ def main():
     ap.add_argument("--files", nargs="*")
     ap.add_argument("--git-log", help="git log --no-merges --name-only --format=@@ output (a tree without .git)")
     ap.add_argument("--cmake-diff", help="git diff -U0 of CMakeLists.txt against the base (a tree without .git)")
+    ap.add_argument("--tier", choices=("push", "ready"), default="ready",
+                    help="push: the per-push smoke (PUSH_SMOKE, no co-changed tests); ready (default): the T0 before READY")
     ap.add_argument("-v", "--verbose", action="store_true")
     ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("--site-readers", nargs="+", metavar="FILE",
+                    help="no build needed: which test sources read these website/ files (sitepush.sh runs T0 when any do)")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
     root = sh("git", "rev-parse", "--show-toplevel").strip() or os.getcwd()
+    if a.site_readers:
+        for name, why in sorted(site_readers(root, a.site_readers, runnable=set(runnable_scripts(root))).items()):
+            print(f"{name}: {why}")
+        return 0
     build = os.path.abspath(a.build)
     files = a.files if a.files is not None else changed_files(root, a.base)
     if a.verbose:
@@ -457,7 +645,7 @@ def main():
     cmake_diff = open(a.cmake_diff, encoding="utf-8").read() if a.cmake_diff else None
     if cmake_diff is None and a.files is None and "CMakeLists.txt" in files:
         cmake_diff = sh("git", "diff", "-U0", sh("git", "merge-base", a.base, "HEAD", cwd=root).strip() or a.base, "--", "CMakeLists.txt", cwd=root)
-    print(impacted(root, build, files, a.verbose, log_file=a.git_log, cmake_diff=cmake_diff))
+    print(impacted(root, build, files, a.verbose, log_file=a.git_log, cmake_diff=cmake_diff, tier=a.tier))
     return 0
 
 

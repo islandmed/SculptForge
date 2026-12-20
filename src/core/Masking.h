@@ -8,6 +8,7 @@
 // changed. The mask_* commands wrap them with an undo step.
 #pragma once
 
+#include "core/AutoMask.h"
 #include "core/Commands.h"
 #include "core/Mesh.h"
 #include "core/Symmetry.h"
@@ -20,6 +21,9 @@
 
 namespace sf {
 
+class BVH;
+class NoiseField;
+
 class CommandRegistry;
 class ScreenPolygon;
 
@@ -28,6 +32,12 @@ bool maskAll(Mesh& mesh);
 bool maskInvert(Mesh& mesh);
 // Averages each value with its neighbours `iterations` times (softens edges).
 bool maskBlur(Mesh& mesh, int iterations);
+// Passes for the click number `streak` (0 = the first) of consecutive blur clicks: a blur's reach grows with the
+// square root of its passes, so a radius that widens `growth` times per click (1 = every click as `basePasses`, up to
+// 3) takes basePasses * growth^(2 * streak) passes. Capped at 100 (the command's limit) and so a dense Part still
+// answers fast: passes * vertexCount stays under kMaskBlurWorkBudget (never below `basePasses`).
+constexpr double kMaskBlurWorkBudget = 40e6;
+int maskBlurClickPasses(int basePasses, float growth, int streak, size_t vertexCount);
 // Pushes values towards 0 or 1 and tightens soft edges (inverse of blur).
 bool maskSharpen(Mesh& mesh, int iterations);
 // Grows / shrinks the masked region by one edge ring per iteration.
@@ -46,6 +56,9 @@ bool maskByPeaks(Mesh& mesh, float strength, float threshold);
 // Masks vertices whose vertex paint is within `tolerance` (0-1, distance in RGB / sqrt 3) of `color`, with a soft
 // ramp over the last fifth. A mesh without vertex paint is all white. With `add` the mask grows, else it is replaced.
 bool maskByColor(Mesh& mesh, const glm::vec3& color, float tolerance, float strength, bool add);
+// Mask by noise (Tool > Reshape > Noise, core/Noise.h): each visible vertex's mask becomes at least the noise's value
+// there (the curve's output 0..1); `unmask` instead lowers it to at most 1 - value.
+bool maskByNoise(Mesh& mesh, const NoiseField& field, bool unmask);
 // Masks vertices whose normal points within `angleDeg` (1-180) of `direction` (any length), with a soft ramp
 // over the last 15 degrees, e.g. the view direction reversed to mask what faces the camera, or +Y for what faces
 // up. With `add` the mask grows, else it is replaced.
@@ -73,6 +86,18 @@ bool maskBorder(Mesh& mesh, int rings, bool facegroups, bool soft, float strengt
 // `frontFacesOnly` (#91.3): only vertices whose normal faces the viewer (for a mirror image, its mirrored normal).
 bool maskInShape(Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape, float strength, bool unmask,
                  const std::vector<SymCopy>& mirrors = {}, bool frontFacesOnly = false);
+// What a shape holds back of the surface behind it, opt-in (all off: the shape masks straight through the model). Back faces
+// and View angle are the Mask brush's Auto-masking kinds (their Strength and Curve, the Limit angle; `autoMask`'s other kinds are
+// ignored), weighed by each vertex's normal against the view ray through it (core/AutoMask.h FacingWeight, the brushes' own).
+// `visibleOnly` (Visible surface only; needs `bvh`, current) drops what another part of the model covers along that ray.
+struct ShapeFilter {
+    bool frontFacesOnly = false;
+    AutoMask autoMask;
+    bool visibleOnly = false;
+    const BVH* bvh = nullptr;
+};
+bool maskInShape(Mesh& mesh, const glm::mat4& viewProj, const ScreenPolygon& shape, float strength, bool unmask,
+                 const std::vector<SymCopy>& mirrors, const ShapeFilter& filter);
 // Whether any visible vertex (or, with `mirrors`, its mirror image) projects
 // inside `shape`: a selection that covers none of the model clears the mask
 // instead (Ctrl+drag on the background).

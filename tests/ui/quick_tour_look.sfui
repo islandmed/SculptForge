@@ -1,0 +1,28 @@
+# The quick tour's look (src/app/QuickTour.cpp): the ring on the explained panel, the dots, the closing panel, at any screen size
+# (CMake runs it at 1440x900, 2880x1800 and an upright phone, 390x844): the window stays on the screen on the first, a middle and the
+# last slide. The twelve slides' text and the Show me actions are quick_tour.sfui's.
+run new_sphere subdivisions=3
+action help.quick_tour
+wait_idle 10
+expect_value quick_tour_open == 1
+expect_value quick_tour_outside_px == 0
+shot look-01
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+wait_idle 5
+expect_value quick_tour_slide == 5
+expect_value quick_tour_outside_px == 0
+shot look-05
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+click "Next##quicktour"
+wait_idle 5
+expect_value quick_tour_slide == 12
+expect_value quick_tour_outside_px == 0
+shot look-12

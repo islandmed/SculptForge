@@ -13,6 +13,7 @@
 #include <imgui.h>
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,7 @@ public:
     void open(const std::string& target = "");
     void toggle();
     bool isOpen() const { return open_; }
+    bool roleShown() const { return roleShown_; } // drew its Learn edge, strip and surface last frame (UI tests)
     void draw(App& app);
 
     // The chapter that explains a palette path from the Ctrl-help footer ("Tool > Masking" -> "masking.md"),
@@ -45,12 +47,24 @@ public:
     const guide::Document* document(const std::string& file);
     ImTextureID image(const std::string& path, ImVec2* size = nullptr);
 
+    // Help search (HelpSearch.cpp): the guide's sections that hold every word of QUERY, best first, and what a section is
+    // called and says. DESCRIBE is false when the chapter or the section's anchor does not exist (a stale search target).
+    struct Section {
+        std::string file, anchor, snippet;
+        bool heading = false; // the words are in the section's title
+    };
+    std::vector<Section> searchSections(const std::string& query, size_t limit);
+    bool describe(const std::string& file, const std::string& anchor, std::string& title, std::string& line,
+                  std::string* chapter = nullptr);
+
     // UI tests.
     std::string currentFile() const; // "index.md" or the chapter's file
     // What's New in the guide: the contents entries (versions in full, then the groups) and the sections open now.
     std::vector<std::string> whatsNewContents() const;
     int whatsNewExpanded() const;
     size_t searchHits() const { return hits_.size(); }
+    size_t chapterCount() const { return book_.chapters().size(); } // 0 until the guide has loaded (UI tests)
+    bool loadFailed() const { return loaded_ && !loadError_.empty(); }
 
 private:
     struct Place {
@@ -83,7 +97,7 @@ private:
     void prepareWhatsNew();
     std::string websiteUrl() const;
 
-    bool open_ = false, loaded_ = false, focusSearch_ = false;
+    bool open_ = false, loaded_ = false, focusSearch_ = false, roleShown_ = false;
     std::string loadError_;
     guide::Book book_;
     Place place_;
@@ -105,6 +119,7 @@ private:
     ImFont* h1_ = nullptr, *h2_ = nullptr, *h3_ = nullptr;
     ImFont* body_ = nullptr, *bodyBold_ = nullptr;
     int linkCounter_ = 0;
+    std::set<int> openDetails_;             // this page's <details> blocks that are open
     whatsnew::Page whatsNew_;               // whats-new.md as versions and groups (built when the guide loads)
     std::map<std::string, bool> expanded_;  // What's New sections open (by anchor): the newest version at first
     bool demoteHeadings_ = false;           // "###" drawn in the reading font (What's New's folded versions)

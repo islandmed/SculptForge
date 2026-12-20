@@ -1,0 +1,40 @@
+# cold
+# The calm first start, the newcomer path: Esc answers the one question as New and it is never asked again; the hint line stays, with its
+# quiet chip that opens the first-sculpt lesson; the machine note and the membership card wait until the view has been turned and
+# zoomed by hand. Help > Getting started still opens the welcome.
+env SF_FIRST_MOVES 1
+wait 0.6
+expect_value start_bar == 1
+expect_value start_settling == 1
+expect_value first_load_note == 0
+key escape
+wait 0.4
+expect_value start_experience == 0
+expect_value start_bar == 0
+expect_text Turn:
+expect_text New here? Your first sculpt (10 min)
+expect_value first_load_note == 0
+shot 01-after-esc
+
+# The hint is still teaching, so the machine note waits; turning and zooming by hand ends the hint, then the note shows.
+orbit 120 30
+wait 0.3
+expect_value first_load_note == 0
+wheel 0.5 0.5 3
+wait 1.4
+expect_no_text Turn:
+expect_value first_load_note == 3
+shot 02-machine-note
+click "Got it"
+wait 1.0
+expect_value first_load_note == 0
+
+# Help > Getting started: the welcome (the lesson, the tour, a starter head, language, look and keys) one click away.
+action help.welcome
+wait 0.8
+expect_value welcome_open == 1
+expect_text Start the 10-minute lesson
+shot 03-getting-started
+click "Close##welcome"
+wait 0.5
+expect_value welcome_open == 0

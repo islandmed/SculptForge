@@ -1,6 +1,7 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/PaintLayer.h"
+#include "core/Parallel.h"
 
 #include "core/Commands.h"
 #include "core/Mesh.h"
@@ -87,7 +88,7 @@ bool validLayer(const Mesh& m, int layer) { return layer >= -1 && layer < int(m.
 // Runs fn(begin, end) over [0, n) on several threads for big meshes.
 template <class Fn>
 void parallelRange(size_t n, Fn fn) {
-    const size_t threads = n < 200000 ? 1 : std::clamp<size_t>(std::thread::hardware_concurrency(), 1, 16);
+    const size_t threads = n < 200000 ? 1 : size_t(parallelThreads());
     if (threads <= 1) {
         fn(size_t(0), n);
         return;
@@ -160,6 +161,32 @@ glm::vec3 blendColors(BlendMode mode, const glm::vec3& b, const glm::vec3& s) {
     return s;
 }
 
+const char* brushBlendId(uint8_t blend) {
+    return blend == kBrushBlendErase ? "erase" : blendModeId(BlendMode(blend));
+}
+
+const char* brushBlendLabel(uint8_t blend) {
+    return blend == kBrushBlendErase ? "Erase" : blendModeLabel(BlendMode(blend));
+}
+
+bool parseBrushBlend(const std::string& text, uint8_t& out) {
+    if (squash(text) == "erase") {
+        out = kBrushBlendErase;
+        return true;
+    }
+    BlendMode mode;
+    if (!parseBlendMode(text, mode)) return false;
+    out = uint8_t(mode);
+    return true;
+}
+
+glm::vec3 blendedPaintColor(BlendMode mode, const glm::vec3& backdrop, float backdropAlpha, const glm::vec3& color) {
+    backdropAlpha = std::clamp(backdropAlpha, 0.0f, 1.0f);
+    if (mode == BlendMode::Normal || backdropAlpha <= 0.0f) return color;
+    const glm::vec3 blended = fastToLinear(glm::clamp(blendColors(mode, fastToSrgb(backdrop), fastToSrgb(color)), 0.0f, 1.0f));
+    return backdropAlpha >= 1.0f ? blended : glm::mix(color, blended, backdropAlpha);
+}
+
 bool hasPaintLayers(const Mesh& mesh) { return !mesh.paintLayers.empty(); }
 int paintLayerCount(const Mesh& mesh) { return int(mesh.paintLayers.size()); }
 
@@ -210,17 +237,34 @@ bool paintLayerEditable(const Mesh& m, int layer) {
     return !l.locked && l.visible;
 }
 
-void paintVertex(Mesh& m, uint32_t v, const glm::vec3& color, float w, bool erase) {
+void paintVertex(Mesh& m, uint32_t v, const glm::vec3& paint, float w, bool erase, BlendMode mode) {
     w = std::clamp(w, 0.0f, 1.0f);
     if (w <= 0.0f) return;
+    // The blend works against what the target holds here: the colour on plain paint and Base, the layer's own where it has
+    // coverage (a transparent spot takes the paint as it is).
+    glm::vec3 color = paint;
+    if (!erase && mode != BlendMode::Normal) {
+        if (m.paintLayers.empty()) color = blendedPaintColor(mode, m.colors[v], 1.0f, paint);
+        else if (m.activePaintLayer < 0) color = blendedPaintColor(mode, m.paintBase[v], 1.0f, paint);
+        else if (paintLayerEditable(m, m.activePaintLayer)) {
+            const PaintLayer& l = m.paintLayers[size_t(m.activePaintLayer)];
+            color = blendedPaintColor(mode, l.color[v], l.alpha[v], paint);
+        }
+    }
+    const glm::vec3 target = erase ? glm::vec3(1.0f) : color;
+    if (m.paintLayers.empty() || m.activePaintLayer < 0) {
+        Mesh::PaintTarget& pt = m.paintTarget;
+        if (pt.state == 0 || pt.settled) pt = {target, 1, false};
+        else if (pt.state == 1 && pt.color != target) pt.state = 2;
+    }
     if (m.paintLayers.empty()) {
-        m.colors[v] = glm::mix(m.colors[v], erase ? glm::vec3(1.0f) : color, w);
+        m.colors[v] = glm::mix(m.colors[v], target, w);
         m.markDirty(v);
         return;
     }
     const int active = m.activePaintLayer;
     if (active < 0) {
-        m.paintBase[v] = glm::mix(m.paintBase[v], erase ? glm::vec3(1.0f) : color, w);
+        m.paintBase[v] = glm::mix(m.paintBase[v], target, w);
     } else {
         if (!paintLayerEditable(m, active)) return;
         PaintLayer& l = m.paintLayers[size_t(active)];

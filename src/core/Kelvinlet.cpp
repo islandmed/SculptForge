@@ -88,7 +88,8 @@ KelvinletKernel makeKelvinletKernel(KelvinletKind kind, float radius, const Kelv
     radius = std::max(radius, 1e-6f);
     if (kind == KelvinletKind::Grab && !tight) {
         // Tri-scale (1/r^5 far field). The weights cancel the 1/r and 1/r^3 terms of the far field.
-        const float e1 = 0.75f * radius;
+        // (0.6: the pull's bulge and most of its reach lie inside the brush circle, where the cutoff window ends it)
+        const float e1 = 0.6f * radius;
         k.scales = 3;
         k.eps[0] = e1;
         k.eps[1] = 1.5f * e1;
@@ -471,7 +472,9 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
     float peak = 0.0f;
     for (int i = 0; i <= 32; ++i) peak = std::max(peak, k.envelope(1.5f * s.radius * float(i) / 32.0f));
     const glm::vec3 travel0 = k.kind == KelvinletKind::Grab ? (glm::length(s.travel) > 0.0f ? s.travel : s.delta) : glm::vec3(0.0f);
-    const float maxDist = 3.0f * s.radius;
+    // The pull ends at the brush circle (a Grab / Snake reached 1.5 radii and more with 8% of the move left at the rim, the
+    // circle's edge: a measured member report); a Twist / Scale keeps its own far field.
+    const float maxDist = (k.kind == KelvinletKind::Grab ? 1.0f : 3.0f) * s.radius;
     float fraction = 0.04f;
     float cut = k.cutoff(amount, std::max(fraction * amount * peak, 1e-7f * s.radius), maxDist);
     const size_t budget = kelvinlet.budget();
@@ -549,7 +552,7 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
     // A region bigger than kelvinlet.deferMinVertices (from the last move's density): the far field goes to the
     // lattice (gatherKelvinletFar), only the near field's vertices are moved now.
     const float nearReach = s.radius + 0.5f * glm::length(travel);
-    const bool defer = kelvinLastVerts_ > 0 && kelvinLastCut_ > 0.0f && reach > nearReach &&
+    const bool defer = !s.connectedOnly && !s.surfaceDistance && kelvinLastVerts_ > 0 && kelvinLastCut_ > 0.0f && reach > nearReach &&
                        double(kelvinLastVerts_) * double(reach * reach) / double(kelvinLastCut_ * kelvinLastCut_) >
                            double(kelvinlet.deferMinVertices);
     if (defer) {
@@ -567,6 +570,87 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
         kelvinLastVerts_ = size_t(double(verts_.size()) * double(reach * reach) / double(nearReach * nearReach));
     } else {
         brushVertices(mesh, bvh, mid, reach, verts_);
+        // Connected only: what the grabbed surface is joined to (another shell inside the reach stays put)
+        if (s.connectedOnly && !s.surfaceDistance && !verts_.empty()) { // (Surface distance reaches only what is joined, from the grabbed triangle)
+            if (kelvinSeedStroke_ != strokeId_) kelvinSeed_.clear(), kelvinSeedStroke_ = strokeId_;
+            if (kelvinSeed_.size() <= kelvinCopy_) kelvinSeed_.resize(kelvinCopy_ + 1, ~0u);
+            uint32_t& seed = kelvinSeed_[kelvinCopy_];
+            keepConnected(mesh, seed < mesh.vertexCount() ? mesh.positions[seed] : s.center, verts_, connected_);
+            if (seed >= mesh.vertexCount() && !verts_.empty()) { // (the first step: the vertex nearest the grab point)
+                float best = std::numeric_limits<float>::max();
+                for (uint32_t v : verts_) {
+                    const float d = glm::distance(mesh.positions[v], s.center);
+                    if (d < best) best = d, seed = v;
+                }
+            }
+        }
+        if (s.surfaceDistance && !verts_.empty()) { // the surface the press reached keeps its share; the rest of the region stays
+            if (kelvinGateStroke_ != strokeId_) kelvinGate_.clear(), kelvinGateStroke_ = strokeId_;
+            if (kelvinGate_.size() <= kelvinCopy_) kelvinGate_.resize(kelvinCopy_ + 1);
+            auto& gate = kelvinGate_[kelvinCopy_];
+            if (gate.empty()) { // (the first step: the distances along the surface from the grab point, once for the stroke)
+                // A vertex keeps the field in full when the way along the surface is about the way through space (the same sheet),
+                // none when it is far longer (the other lip, the far side of a fold): smooth between, by that ratio, so the gate does
+                // not depend on where the moving grab is. Out to twice the radius along the surface, fading to nothing at its end,
+                // so a pull that travels reaches surface the press did not take without a cut.
+                const float limit = 2.0f * cut;
+                std::vector<uint32_t> region;
+                brushVertices(mesh, bvh, s.center, limit, region);
+                std::vector<uint32_t> turned = region;
+                std::vector<float> along, alongTurned;
+                keepWithinSurface(mesh, s.center, limit, region, connected_, along);
+                // The way along the surface counting its turn (keepWithinSurface's bend: round a lip's rim onto the wall
+                // behind it), apart: what it adds to the plain way takes the gate off after the smoothing below, so the
+                // passes neither spread the lip's share onto the wall nor turn the parting into a band of the ratio's.
+                keepWithinSurface(mesh, s.center, limit, turned, connected_, alongTurned, s.radius);
+                std::unordered_map<uint32_t, float> extra;
+                {
+                    std::unordered_map<uint32_t, float> plain;
+                    for (size_t i = 0; i < region.size(); ++i) plain[region[i]] = along[i];
+                    for (size_t i = 0; i < turned.size(); ++i) {
+                        const auto it = plain.find(turned[i]);
+                        if (it != plain.end()) extra[turned[i]] = std::max(0.0f, alongTurned[i] - it->second);
+                    }
+                }
+                // Front faces only, here once from the press (not each step's facing as the surface turns under the drag,
+                // which let points drop in and out of the pull), eased in as Move's.
+                const float viewLen = std::max(glm::length(s.viewDir), 1e-12f);
+                const bool facing = s.frontFacesOnly && mesh.normals.size() == mesh.vertexCount();
+                const auto smooth = [](float t) {
+                    t = std::clamp(t, 0.0f, 1.0f);
+                    return t * t * (3.0f - 2.0f * t);
+                };
+                for (size_t i = 0; i < region.size(); ++i) {
+                    const float straight = std::max(glm::distance(mesh.positions[region[i]], s.center), 0.05f * s.radius);
+                    const float ratio = along[i] / straight;
+                    const float same = 1.0f - smooth((ratio - 1.4f) / 0.6f); // (1 up to 1.4, none from 2.0)
+                    const float inside = 1.0f - smooth((along[i] - 0.8f * limit) / (0.2f * limit));
+                    const float front = facing ? grabFrontWeight(-glm::dot(mesh.normals[region[i]], s.viewDir) / viewLen) : 1.0f;
+                    gate[region[i]] = same * inside * front;
+                }
+                // (the edge paths' own 15% unevenness would show as a sawtooth where the ratio crosses its band: a few passes of
+                // averaging over the neighbours that are in the gate, the broad shape stays)
+                for (int pass = 0; pass < 10; ++pass) {
+                    std::vector<float> next(region.size());
+                    for (size_t i = 0; i < region.size(); ++i) {
+                        float sum = gate[region[i]];
+                        int n = 1;
+                        for (uint32_t w : mesh.neighbors(region[i])) {
+                            const auto it = gate.find(w);
+                            if (it != gate.end()) sum += it->second, ++n;
+                        }
+                        next[i] = sum / float(n);
+                    }
+                    for (size_t i = 0; i < region.size(); ++i) gate[region[i]] = next[i];
+                }
+                for (uint32_t v : region) { // (the turn: none of the field from 0.65 of a radius added on, over that length as the wall costs it; past the turned way's reach none)
+                    const auto it = extra.find(v);
+                    gate[v] *= it != extra.end() ? 1.0f - smooth(it->second / (0.65f * s.radius)) : 0.0f;
+                }
+                if (gate.empty()) gate[~0u] = 0.0f; // (nothing reached: the cache still says it was taken)
+            }
+            std::erase_if(verts_, [&](uint32_t v) { return !gate.count(v); });
+        }
         kelvinLastVerts_ = verts_.size();
     }
     kelvinLastCut_ = reach;
@@ -575,7 +659,7 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
         std::fprintf(stderr, "kelvin move: %s, %zu vertices queried, reach %.3f (radius %.3f, travel %.3f), cut %.2f%%\n",
                      defer ? "near field now" : "all now", verts_.size(), reach, s.radius, glm::length(travel), fraction * 100.0f);
     if (verts_.empty()) return;
-    if (s.frontFacesOnly) {
+    if (s.frontFacesOnly && !s.surfaceDistance) { // (Surface distance: in the gate, from the press)
         const auto& nrm = mesh.normals;
         std::erase_if(verts_, [&](uint32_t v) { return glm::dot(nrm[v], s.viewDir) > 0.0f; });
         if (verts_.empty()) return;
@@ -638,6 +722,13 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
     }
     // Only what moves noticeably this step goes on (undo, normals, the BVH): the far part of the region moves
     // less than 0.5% of the step, which adds up to less than 0.5% of the whole drag.
+    if (s.surfaceDistance && kelvinGate_.size() > kelvinCopy_) {
+        const auto& gate = kelvinGate_[kelvinCopy_];
+        for (size_t i = 0; i < verts_.size(); ++i) {
+            const auto it = gate.find(verts_[i]);
+            scratch_[i] *= it != gate.end() ? it->second : 0.0f;
+        }
+    }
     const float keep = 5e-3f * moveScale, keep2 = keep * keep;
     const size_t total = verts_.size();
     size_t kept = 0;
@@ -665,11 +756,15 @@ void Sculptor::kelvinletSingle(Mesh& mesh, BVH& bvh, const KelvinletKernel& k, c
 
 void Sculptor::kelvinletStep(Mesh& mesh, BVH& bvh, BrushType type, const KelvinletStep& step, Symmetry sym) {
     if (!active_ || !isKelvinletBrush(type) || type == BrushType::DetailClone) return;
+    resolveBind(mesh, bvh, sym, step.center, step.radius);
     const KelvinletKernel k = makeKelvinletKernel(kindOf(type), step.radius, kelvinlet, type == BrushType::KelvinSnake);
     kelvinOverBudget_ = false;
     dabVerts_.clear();
     dabLeaves_.clear();
+    size_t copy = 0;
     for (const SymCopy& m : copies(sym)) {
+        kelvinCopy_ = copy++;
+        if (kelvinNearMask(mesh, bvh, m.point(step.center), step.radius)) continue;
         KelvinletStep ms = step;
         ms.center = m.point(step.center);
         ms.delta = m.dir(step.delta);
@@ -703,6 +798,8 @@ void Sculptor::dabKelvinlet(Mesh& mesh, BVH& bvh, BrushType type, const DabParam
     step.radius = p.radius;
     step.viewDir = p.viewDir;
     step.frontFacesOnly = p.frontFacesOnly;
+    step.connectedOnly = p.connectedOnly;
+    step.surfaceDistance = p.surfaceDistance;
     step.axis = glm::length(p.viewDir) > 1e-6f ? -glm::normalize(p.viewDir) : glm::vec3(0.0f, 0.0f, 1.0f);
     switch (type) {
     case BrushType::KelvinGrab:
@@ -783,6 +880,7 @@ void Sculptor::flushDetailClone(Mesh& mesh, BVH& bvh, Symmetry sym) {
     flushKelvinletFar(mesh, bvh, true); // (and the deferred far field of a Kelvinlet stroke)
     if (!active_ || clone_.stroke != strokeId_ || !clone_.pending || clone_.stamped) return;
     DabParams q = clone_.first;
+    resolveBind(mesh, bvh, sym, q.center, q.radius);
     cloneStamp(mesh, bvh, q, sym);
     clone_.pending = false;
     clone_.stamped = true;

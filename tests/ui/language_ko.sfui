@@ -1,0 +1,39 @@
+# 한국어: the picker shows the name as it is written, one click switches the whole interface live, Hangul from the KR font subset draw from
+# the bundled UI fonts (the shots show no "?" boxes, no text running out of the trays), the "##" ids stay so the same clicks
+# work, and brush names stay in English. CMake runs it at 1440 and 2880 px wide.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+expect "한국어##language.ko"
+click "한국어##language.ko"
+expect_text "언어"
+expect "환경설정##palette.preferences"
+expect_value glyphs_missing == 0
+shot ko-preferences
+click "입력##preferences.input"
+expect_value glyphs_missing == 0
+shot ko-preferences-input   # wrapped help text: nothing cut off at the tray edge
+key escape
+
+expect "파일##palette.file"
+expect "도구##palette.tool"
+expect "Clay Block##brush.clayblock"
+expect_value glyphs_missing == 0
+shot ko-tool-panel
+click "지오메트리##tool.geometry"
+expect_value glyphs_missing == 0
+shot ko-geometry
+click "리메시##tool.remesh"
+expect_value glyphs_missing == 0
+shot ko-remesh   # the longest labels and checkboxes of the Tool panel
+click "리메시##tool.remesh"
+click "지오메트리##tool.geometry"
+
+# Back to English unchanged.
+click "환경설정##palette.preferences"
+click "인터페이스##preferences.interface"
+click "English##language.en"
+expect "Preferences##palette.preferences"
+expect_no_text "언어"
+key escape

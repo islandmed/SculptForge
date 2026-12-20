@@ -7,9 +7,11 @@
 // mesh operations and the part_* commands.
 #pragma once
 
+#include "core/Commands.h"
 #include "core/Document.h"
 #include "io/MeshObject.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -29,17 +31,60 @@ Mesh placedMesh(const Mesh& mesh, const glm::mat4& transform);
 // Part `i`'s mesh where it is in the scene: the mesh itself when it isn't moved, else a placed copy in `scratch`.
 const Mesh& partPlacedMesh(const Document& doc, int i, Mesh& scratch);
 
+// The cutters of the scene's Boolean: the Parts after the base whose mode is Subtract or Intersect (the result lies inside the
+// base, so they never add to what the view shows: it leaves them out of the orbit and Frame bounds, and draws them only
+// while a cutter is the active Part). Empty with fewer than two Parts taking part (booleanPartIndices, core/PartBoolean.h).
+std::vector<int> booleanCutterParts(const Document& doc);
+
+// Pointer travel (window points: a Retina screen needs no scaling) that turns an Alt+click on a Part into a drag. A
+// trackpad click wobbles a few points, which made a click look like a drag (and start a stroke) on macOS.
+constexpr float kPartClickSlop = 6.0f;
+// How far from the pointer a Part still counts for a Part click.
+constexpr float kPartPickTolerance = 8.0f;
+inline bool partClickIsDrag(float dx, float dy) { return dx * dx + dy * dy >= kPartClickSlop * kPartClickSlop; }
+
+// The visible Part a click at a screen point lands on (the nearest hit of `rayAt(x, y, origin, dir)`), or -1. With
+// `tolerance` > 0 (screen units) a thin or far Part just beside the pointer counts too, when it is in front of what the
+// pointer is exactly on and that is the Part `active` or nothing (Alt+click to select a Part: a click a few pixels off
+// a wire or an edge still finds it). `hit` gets the exact hit, or the nearby one.
+using PartRayFn = std::function<void(float x, float y, glm::vec3& origin, glm::vec3& dir)>;
+int pickPartAt(Document& doc, const PartRayFn& rayAt, float x, float y, float tolerance = 0.0f, int active = -1,
+               RayHit* hit = nullptr);
+
+// The nearest visible Part along one scene-space ray, the Parts listed in `skip` left out (index, -1 for none); `hit` in
+// scene space. The camera's picks: what the view draws (App::pickShown).
+int nearestPartOnRayExcept(Document& doc, const glm::vec3& origin, const glm::vec3& dir, const std::vector<int>& skip, RayHit& hit);
+
+// The visible Part (not `skip`) whose closed surface has the scene point inside it, or -1: the camera sitting inside
+// a head, the eye's view from within. The innermost when several enclose it.
+int partEnclosing(Document& doc, const glm::vec3& point, int skip = -1);
+
+// What the colour pick (C) finds under a screen point: the nearest hit across every visible Part, never only the active
+// one. The colour is that Part's texture or vertex paint under the point; a Part with neither gives `base` (the colour
+// the view shows it in). `hit` is in the Part's own space (what sampleColor and sampleTextureAt want). When nothing can
+// be picked `part` is -1 and `message` says why (shown to the user).
+struct PartColorPick {
+    int part = -1;
+    RayHit hit;
+    glm::vec3 colour{1.0f}; // linear
+    enum class From { None, Texture, VertexPaint, Base } from = From::None;
+    std::string message;
+};
+PartColorPick pickPartColor(Document& doc, const PartRayFn& rayAt, float x, float y, const glm::vec3& base);
+
 // The visible Parts merged into one mesh (for exporters that write a single
 // mesh), where they are in the scene. With one Part this is a copy of it, whether shown or not.
-Mesh mergedVisibleMesh(const Document& doc);
+// `activeOnly` ("Active Part only" in File, `only_active` in scripts): just the active Part (and its array), shown or not.
+Mesh mergedVisibleMesh(const Document& doc, bool activeOnly = false);
 
 // The visible Parts that have triangles, in list order and named after
 // them, for exporters that write one object per Part. With a single Part
 // it is that one (shown or not) named doc.assetName(), so one-object exports
 // stay as they were. Moved Parts (linked copies, #94) come as placed copies, unless `instances`: then each
 // object refers to its Part's mesh as is, with the Part's transform, and linked copies name the first object
-// with their mesh (MeshObjectRef::instanceOf).
-std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances = false);
+// with their mesh (MeshObjectRef::instanceOf). `activeOnly`: only the active Part (and its array copies), shown or
+// not: the exports' "Active Part only".
+std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instances = false, bool activeOnly = false);
 
 // Replaces the scene with one Part per object (the first one active), named
 // after the objects. A single object, or an unnamed one, is named
@@ -64,11 +109,22 @@ constexpr int kInsertSetMaxItems = 512;
 bool listInsertSet(const std::string& path, std::vector<InsertSetItem>& items, std::string& error);
 // One item's mesh, and its name.
 bool loadInsertSetItem(const std::string& path, int index, Mesh& out, std::string& name, std::string& error);
+// The pieces behind insert_primitive / insert_mesh, shared with the live preview (app/InsertPreview.cpp), which draws them without
+// touching the Part. makeInsertPrimitive: `type` at `size` (false + error for an unknown type). loadInsertSource: the mesh
+// insert_mesh takes from part= / file= / set= (+ index=). normalizedInsertPiece: it centred and scaled to largest side `size`.
+// placeInsertPieces: `piece` (around the origin, +Y up) put on the surface point x/y/z / nx,ny,nz / twist / size, with a copy
+// for each symmetry image (symmetry, radial...): pieces[0] is the piece, the rest its copies; `radial` says a copy is turned.
+bool makeInsertPrimitive(const std::string& type, float size, Mesh& out, std::string& error);
+bool loadInsertSource(const Document& doc, const Args& a, Mesh& source, std::string& label, std::string& error);
+bool normalizedInsertPiece(const Mesh& source, float size, Mesh& out);
+bool placeInsertPieces(const Document& doc, Mesh piece, const Args& a, std::vector<Mesh>& pieces, bool& radial, std::string& error,
+                       bool normals = true); // normals false: the preview works out its own per face and skips the vertex normals
 // The built-in insert sets, inside the app (no file to pick): "builtin:<id>" works wherever a set path does.
-// Creature bones (#154): original pieces from tools/creature-bones (assets/insert-sets).
+// Creature bones (#154), Eyes, Ears and fins, Hard-surface bits: original pieces from tools/creature-bones (assets/insert-sets).
 struct BuiltinInsertSet {
-    const char* id;   // "creature-bones"
-    const char* name; // "Creature bones" (English; the UI translates it)
+    const char* id;    // "creature-bones"
+    const char* name;  // "Creature bones" (English; the UI translates it)
+    const char* about; // one line for the tooltip (English; translated)
 };
 const std::vector<BuiltinInsertSet>& builtinInsertSets();
 inline constexpr const char* kBuiltinInsertSetPrefix = "builtin:";

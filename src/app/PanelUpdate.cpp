@@ -8,6 +8,7 @@
 #include "app/I18n.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
+#include "app/UserData.h"
 #include "ai/Http.h"
 #include "ai/Process.h"
 #include "core/Keychain.h"
@@ -21,6 +22,7 @@
 #include <fstream>
 #include <mutex>
 #include <thread>
+#include <vector>
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -28,7 +30,9 @@
 #endif
 #if defined(__linux__)
 #include <csignal> // kill (endOldAppImage)
-#include <unistd.h>
+#endif
+#if !defined(_WIN32)
+#include <unistd.h> // getppid
 #endif
 
 namespace sf {
@@ -46,8 +50,8 @@ struct App::MemberSignIn {
     std::string userCode; // shown once GitHub has answered
     int64_t expiresAt = 0;
     std::atomic<bool> cancel{false}, done{false};
-    bool ok = false, saved = false;
-    std::string login, error;
+    member::SignInOutcome outcome; // read once `done`
+    bool saved = false;            // the token went into the keychain
 };
 
 namespace {
@@ -93,8 +97,40 @@ bool accentButton(const char* label) {
 
 bool releaseKey(uint8_t key[32]) { return update::parseHexKey(update::kUpdatePublicKeyHex, key); }
 
+// Whether this app carries a developer's team identifier (a Developer ID build). Today's Mac builds are ad-hoc signed:
+// false, and the banner's help never claims "the same developer" (cto 11-24: honest wording). Read once.
+bool runningAppHasTeam() {
+#if defined(__APPLE__) && !defined(SF_IOS)
+    static const bool has = [] {
+        std::string id, team;
+        return update::runningCodeIdentity(id, team) && !team.empty();
+    }();
+    return has;
+#else
+    return false;
+#endif
+}
+
+// SF_UPDATE_DRY_RUN=1 (testers): the update downloads, checks and unpacks, then removes what it unpacked instead of
+// replacing anything; the status line says what would have happened.
+bool updateDryRun() {
+    const char* v = std::getenv("SF_UPDATE_DRY_RUN");
+    return v && *v && std::string(v) != "0";
+}
+
+// Runs a system tool for the macOS install (update::MacTools::run): by its absolute path, no shell, stdin closed,
+// output discarded; its exit code, -1 when it couldn't start.
+int runTool(const std::vector<std::string>& argv) {
+    if (argv.empty()) return -1;
+    ai::ChildProcess tool;
+    std::string error;
+    if (!tool.start(argv[0], std::vector<std::string>(argv.begin() + 1, argv.end()), "", {}, error)) return -1;
+    return tool.wait();
+}
+
 constexpr double kConfirmAfterSeconds = 5.0; // a new version that has run this long counts as started
-constexpr double kRestartWaitSeconds = 90.0; // how long the old version waits for the new one to say so
+using update::kRestartWaitSeconds;
+constexpr double kRestartNoteSlackSeconds = 10.0; // a note older than the old version's wait plus this is a leftover
 
 // The release files over HTTPS, every hop checked (core/SelfUpdate.h); a member build's token goes only to the
 // member API URLs, never to the asset host a redirect points at.
@@ -128,6 +164,11 @@ const update::Install& App::updateInstall() {
             t.kind = update::InstallKind::PackageManager;
             t.manager = "pacman";
             t.command = "yay -Syu sculptforge";
+        } else if (std::string(kind) == "macapp") {
+            t.kind = update::InstallKind::MacApp;
+            t.target = "/Applications/SculptForge.app";
+            t.asset = "SculptForge-macos.dmg";
+            t.stagingDir = "/nonexistent/Library/Caches/SculptForge/updates";
         }
         updateInstall_ = t;
     }
@@ -137,7 +178,24 @@ const update::Install& App::updateInstall() {
 bool App::selfUpdateOffered(const UpdateInfo& u) {
     uint8_t key[32];
     const bool keyed = releaseKey(key) || !options_.uiTest.empty(); // no key compiled in yet: Download only
-    return keyed && update::selfUpdates(updateInstall().kind) && update::safeVersion(u.version);
+    // A Mac bundle only while the feed says so (UpdateInfo::macSelfUpdate; missing = no): the hold the site lane lifts.
+    const bool held = updateInstall().kind == update::InstallKind::MacApp && !u.macSelfUpdate;
+    return keyed && !held && update::selfUpdates(updateInstall().kind) && update::safeVersion(u.version);
+}
+
+// The new version's start while the old one still holds the one-copy lock (it closes once this one confirms it is up):
+// handing over would end this start at once with exit 0, which the old version reads as a failed start (core/SelfUpdate.h).
+bool App::isUpdateRestartLaunch() {
+    const std::string dir = userDataDir();
+    if (dir.empty()) return false;
+    // The old version started this one, so it is the parent (the note carries its pid; a note from 0.15.7 or older has none).
+    int parent = 0, grandparent = 0;
+#if !defined(_WIN32) // (Windows: a helper starts the new version after the old one has ended, the lock is free by then)
+    parent = int(getppid());
+    grandparent = update::parentProcessId(parent); // (AppImage extract-and-run: the runtime sits between the old copy and this one)
+#endif
+    return update::launchWithLockHeld(dir + "update_pending.json", appFullVersion(), kRestartWaitSeconds + kRestartNoteSlackSeconds,
+                                      parent, grandparent) == update::HeldLock::StartAndWaitLock;
 }
 
 void App::initSelfUpdate() {
@@ -156,7 +214,7 @@ void App::initSelfUpdate() {
                 p.from.c_str());
         ai::ChildProcess child;
         std::string err;
-        if (child.start(p.target, {}, "", {}, err)) child.detach();
+        if (child.start(update::appExecutable(p.target), {}, "", {}, err)) child.detach();
         running_ = false;
         break;
     }
@@ -183,19 +241,22 @@ void App::endOldAppImage() {
 void App::tickSelfUpdate() {
     if (memberSignIn_ && memberSignIn_->done) {
         const std::shared_ptr<MemberSignIn> job = std::move(memberSignIn_);
-        if (job->ok) {
+        const member::SignInOutcome& o = job->outcome;
+        const bool ok = o.result == member::SignInResult::Member;
+        memberInvitesLink_ = o.result == member::SignInResult::NoAccess || o.result == member::SignInResult::InvitePending;
+        if (ok) {
             memberBuilds_ = true;
             memberSessionOnly_ = !job->saved; // (no keychain: signed in until quitting, nothing saved)
-            memberLogin_ = job->login;
+            memberLogin_ = o.login;
             memberStatus_ = job->saved ? "" : "Signed in until you quit: this system has no keychain to keep it in.";
             saveProjectPrefs();
             startUpdateCheck(true); // what's there for members now
-        } else if (!job->cancel) {
-            memberStatus_ = "Couldn't sign in: " + job->error;
+        } else {
+            memberStatus_ = member::signInMessage(o); // (every outcome says something; a cancel says nothing)
         }
         if (auto done = std::move(memberSignInDone_)) {
             memberSignInDone_ = nullptr;
-            done(job->ok);
+            done(ok);
         }
     }
     if (confirmStartAt_ > 0.0 && nowSeconds() >= confirmStartAt_) {
@@ -239,7 +300,7 @@ void App::tickSelfUpdate() {
 }
 
 void App::startSelfUpdate(const UpdateInfo& u) {
-    if (selfUpdateStage_ == SelfUpdateStage::Downloading) return;
+    if (selfUpdateStage_ == SelfUpdateStage::Downloading || !selfUpdateOffered(u)) return; // (the feed's hold, among the rest)
     selfUpdateVersion_ = u.version;
     selfUpdateError_.clear();
     installAtQuit_ = false;
@@ -259,8 +320,8 @@ void App::startSelfUpdate(const UpdateInfo& u) {
     const std::shared_ptr<MemberAuth> auth = u.member ? memberAuth_ : nullptr;
     std::array<uint8_t, 32> k;
     std::copy(key, key + 32, k.begin());
-    // Detached like the update check: quitting never waits for it (the job is shared, so it outlives the app).
-    std::thread([d, install, version, k, files, auth] {
+    // On a network worker, like the update check: quitting cancels the download and waits for it (2 s at most).
+    const bool started = httpWorkers_.start([d, install, version, k, files, auth] {
         std::string token;
         if (auth) {
             bool signedOut = false;
@@ -271,7 +332,8 @@ void App::startSelfUpdate(const UpdateInfo& u) {
             }
         }
         update::downloadUpdate(version, install, k.data(), releaseFetcher(token), *d, files);
-    }).detach();
+    });
+    if (!started) d->error = "cancelled", d->done = true;
 }
 
 bool App::installSelfUpdate(bool relaunch, std::string& error) {
@@ -280,12 +342,44 @@ bool App::installSelfUpdate(bool relaunch, std::string& error) {
         return false;
     }
     const update::Install& install = updateInstall();
-    if (install.kind == update::InstallKind::AppImage) {
-        if (!update::installAppImage(install, *selfUpdate_, selfUpdateVersion_, appFullVersion(), updateNotePath(), error))
+    const bool dryRun = updateDryRun();
+    if (install.kind == update::InstallKind::AppImage || install.kind == update::InstallKind::MacApp) {
+        if (install.kind == update::InstallKind::AppImage) {
+            if (dryRun) { // (the download goes too: a dry run leaves nothing behind)
+                std::error_code ec;
+                fs::remove(fsPath(selfUpdate_->staged), ec);
+                status_ = "Dry run: SculptForge " + selfUpdateVersion_ + " would replace " + install.target + "; nothing was changed.";
+                return true;
+            }
+            if (!update::installAppImage(install, *selfUpdate_, selfUpdateVersion_, appFullVersion(), updateNotePath(), error))
+                return false;
+        } else {
+#if defined(__APPLE__) && !defined(SF_IOS)
+            update::MacTools tools;
+            tools.run = runTool;
+            tools.signature = update::macBundleSignature;
+            if (!update::runningCodeIdentity(tools.runningIdentifier, tools.runningTeamId)) { // compared below, never shown or kept
+                std::error_code ec;
+                fs::remove(fsPath(selfUpdate_->staged), ec);
+                error = "can't read this app's own code signature, so the new one can't be compared with it";
+                return false;
+            }
+            if (!update::installMacApp(install, *selfUpdate_, selfUpdateVersion_, appFullVersion(), updateNotePath(), tools, dryRun,
+                                       error))
+                return false;
+            if (dryRun) {
+                status_ = "Dry run: SculptForge " + selfUpdateVersion_ + " was downloaded, checked and unpacked beside " +
+                          install.target + ", then removed; nothing was changed.";
+                return true;
+            }
+#else
+            error = "this install can't update itself";
             return false;
+#endif
+        }
         if (!relaunch) return true;
         auto child = std::make_shared<ai::ChildProcess>();
-        if (!child->start(install.target, {}, "", {}, error)) {
+        if (!child->start(update::appExecutable(install.target), {}, "", {}, error)) {
             update::Pending p;
             std::string ignored;
             if (update::readPending(updateNotePath(), p)) update::rollback(p, updateNotePath(), ignored);
@@ -297,6 +391,12 @@ bool App::installSelfUpdate(bool relaunch, std::string& error) {
     }
 #if defined(_WIN32)
     if (install.kind == update::InstallKind::WindowsInstaller || install.kind == update::InstallKind::WindowsPortable) {
+        if (dryRun) {
+            std::error_code ec;
+            fs::remove(fsPath(selfUpdate_->staged), ec);
+            status_ = "Dry run: SculptForge " + selfUpdateVersion_ + " would replace " + install.target + "; nothing was changed.";
+            return true;
+        }
         // A helper finishes the job once this process has ended (Windows can't replace a running program).
         if (install.kind == update::InstallKind::WindowsPortable &&
             !update::writePending(updateNotePath(), {selfUpdateVersion_, appFullVersion(), install.target, install.target + ".old", 0})) {
@@ -337,6 +437,12 @@ void App::restartIntoUpdate() {
             selfUpdate_.reset();
             return;
         }
+        if (updateDryRun()) { // checked and removed again: back to the banner's Update button
+            SDL_Log("update: %s", status_.c_str());
+            selfUpdateStage_ = SelfUpdateStage::Idle;
+            selfUpdate_.reset();
+            return;
+        }
         selfUpdateStage_ = SelfUpdateStage::Restarting;
         if (restartChild_ && window_) SDL_HideWindow(window_); // (shown again if the new version doesn't start)
         if (restartChild_) { // hidden: the new version shows itself on Discord (if it's on), never both
@@ -370,17 +476,23 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
         return true;
     }
     if (thisVersion && selfUpdateStage_ == SelfUpdateStage::Ready) {
-        ImGui::Text(tr("SculptForge %s is downloaded and checked."), u.version.c_str());
+        // What the user confirms: the version, its size, where it came from, what it replaces. "Checked" is the
+        // release's signed checksum list and (macOS) the bundle's code signature once it is unpacked; the honest words.
+        const double mb = selfUpdate_ ? double(selfUpdate_->received.load()) / 1e6 : 0.0;
+        ImGui::Text(tr("SculptForge %s (%.0f MB) is downloaded from github.com/islandmed/SculptForge releases and checked."),
+                    u.version.c_str(), mb);
+        if (install.kind == update::InstallKind::MacApp)
+            ImGui::TextDisabled(tr("Restart now replaces %s after its code signature is checked too."), install.target.c_str());
         if (installAtQuit_) {
             ImGui::TextDisabled("%s", tr("It installs when you quit."));
             if (ImGui::Button(tr("Restart now##update.restart"))) restartIntoUpdate();
             ImGui::SameLine();
-            if (ImGui::Button(tr("Hide##update.hide"))) close = true;
+            if (ui::DismissButton(tr("Hide##update.hide"))) close = true;
             return true;
         }
         if (accentButton(tr("Restart now##update.restart"))) restartIntoUpdate();
         ImGui::SameLine();
-        if (ImGui::Button(tr("Later##update.later"))) installAtQuit_ = true;
+        if (ui::DismissButton(tr("Later##update.later"))) installAtQuit_ = true;
         ui::HelpText("Later", nullptr, "Install it when you quit SculptForge; the next start is the new version.",
                      "Update banner");
         return true;
@@ -412,10 +524,28 @@ bool App::drawSelfUpdate(const UpdateInfo& u, bool& close) {
         if (accentButton((std::string(tr(selfUpdateStage_ == SelfUpdateStage::Failed && thisVersion ? "Try again" : "Update")) +
                           "##update.update").c_str()))
             startSelfUpdate(u);
-        ui::HelpText("Update", nullptr,
-                     "Download the new version from SculptForge's GitHub releases, check its signature and checksum, "
-                     "and install it. The current version is kept until the new one has started.",
-                     "Update banner");
+        // What the checks prove, no more: the download arrived intact (the release's checksum list; its key lives with
+        // the project's releases, so it is no proof against someone who controls those) and, on a Mac, the bundle's
+        // own code signature; "the same developer" only once this app is a developer-signed build.
+        if (install.kind == update::InstallKind::MacApp && runningAppHasTeam())
+            ui::HelpText("Update", nullptr,
+                         "Download the new version from SculptForge's GitHub releases over a checked connection. SculptForge "
+                         "checks the download arrived intact (its checksum must match the release's checksum list) and that "
+                         "the app inside passes macOS's code signature check and comes from the same developer as this one. "
+                         "You confirm before anything is replaced; the current version is kept until the new one has started.",
+                         "Update banner");
+        else if (install.kind == update::InstallKind::MacApp)
+            ui::HelpText("Update", nullptr,
+                         "Download the new version from SculptForge's GitHub releases over a checked connection. SculptForge "
+                         "checks the download arrived intact (its checksum must match the release's checksum list) and that "
+                         "the app inside passes macOS's code signature check. You confirm before anything is replaced; the "
+                         "current version is kept until the new one has started.",
+                         "Update banner");
+        else
+            ui::HelpText("Update", nullptr,
+                         "Download the new version from SculptForge's GitHub releases, check the download arrived intact, "
+                         "and install it. The current version is kept until the new one has started.",
+                         "Update banner");
         ImGui::SameLine();
     }
     return false;
@@ -512,79 +642,64 @@ void App::startMemberSignIn(std::function<void(bool member)> onDone) {
     auto job = std::make_shared<MemberSignIn>();
     memberSignIn_ = job;
     memberStatus_.clear();
+    memberInvitesLink_ = false;
     if (!options_.uiTest.empty()) { // UI tests: the code screen, no network
         job->userCode = "TEST-CODE";
         job->expiresAt = unixNow() + 900;
         return;
     }
     const std::shared_ptr<MemberAuth> auth = memberAuth_;
-    std::thread([job, auth] {
+    const bool started = httpWorkers_.start([job, auth] {
         struct Done {
             MemberSignIn& j;
             ~Done() { j.done = true; }
         } done{*job};
-        ai::HttpResponse r = postGitHub(member::kDeviceCodeUrl, member::deviceCodeBody());
-        member::DeviceCode code;
-        if (r.status != 200 || !member::parseDeviceCode(r.body, unixNow(), code, job->error)) {
-            if (job->error.empty()) job->error = r.error.empty() ? "GitHub answered " + std::to_string(r.status) : r.error;
-            return;
-        }
-        {
+        member::SignInIo io;
+        io.post = [](const std::string& url, const std::string& body) {
+            const ai::HttpResponse r = postGitHub(url.c_str(), body);
+            return member::Reply{r.status, r.body, r.error};
+        };
+        io.get = [](const std::string& url, const std::string& token, size_t cap) {
+            const ai::HttpResponse r = memberGet(url, token, cap);
+            return member::Reply{r.status, r.body, r.error};
+        };
+        io.wait = [&job](int ms) { // (cancel, or quitting, is noticed within 100 ms)
+            for (int i = 0; i < ms / 100; ++i) {
+                if (job->cancel || ai::httpAborted()) return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+            return !job->cancel && !ai::httpAborted();
+        };
+        io.now = unixNow;
+        io.showCode = [&job](const member::DeviceCode& code) {
             std::lock_guard<std::mutex> lock(job->mutex);
             job->userCode = code.userCode;
             job->expiresAt = code.expiresAt;
-        }
-        int interval = code.interval;
-        member::Tokens tokens;
-        while (true) { // GitHub's pace: one poll per interval until the user has entered the code (or not)
-            for (int i = 0; i < interval * 10; ++i) {
-                if (job->cancel) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            }
-            if (unixNow() >= code.expiresAt) {
-                job->error = "the code ran out: sign in again";
-                return;
-            }
-            r = postGitHub(member::kTokenUrl, member::pollBody(code.deviceCode));
-            if (!r.error.empty()) continue; // (a dropped connection: the next poll)
-            const member::TokenReply reply = member::parseTokenReply(r.body, unixNow(), tokens, job->error);
-            if (reply == member::TokenReply::Ok) break;
-            if (reply == member::TokenReply::Pending) continue;
-            if (reply == member::TokenReply::SlowDown) {
-                interval += 5;
-                continue;
-            }
-            if (reply == member::TokenReply::Expired) job->error = "the code ran out: sign in again";
-            else if (reply == member::TokenReply::Denied) job->error = "the sign-in was declined on GitHub";
-            return;
-        }
-        // Signed in to GitHub; a member is one who can see the member repository's releases.
-        r = memberGet(member::kReleasesUrl, tokens.access, 4u << 20);
-        if (r.status != 200) {
-            job->error = r.status == 404 || r.status == 403
-                             ? "this GitHub account has no access to member builds (Member or Studio membership, "
-                               "with the invitation to the member repository accepted)"
-                             : r.error.empty() ? "GitHub answered " + std::to_string(r.status) : r.error;
-            return; // (the token is dropped)
-        }
-        r = memberGet(member::kUserUrl, tokens.access, 64u << 10);
-        if (r.status == 200) job->login = member::parseLogin(r.body);
-        job->saved = keychain::store(member::kKeychainAccount, member::tokensToSecret(tokens));
-        {
-            std::lock_guard<std::mutex> lock(auth->mutex);
-            auth->tokens = tokens;
-            auth->loaded = true;
-        }
-        job->ok = true;
-    }).detach();
+        };
+        job->outcome = member::runSignIn(io);
+        if (job->outcome.result != member::SignInResult::Member) return; // (the token is dropped)
+        job->saved = keychain::store(member::kKeychainAccount, member::tokensToSecret(job->outcome.tokens));
+        std::lock_guard<std::mutex> lock(auth->mutex);
+        auth->tokens = job->outcome.tokens;
+        auth->loaded = true;
+    });
+    if (!started) job->outcome.result = member::SignInResult::Cancelled, job->done = true;
 }
 
-void App::finishMemberSignInForTest(bool ok) {
+void App::finishMemberSignInForTest(member::SignInResult result) {
     if (!memberSignIn_ || options_.uiTest.empty()) return;
-    memberSignIn_->ok = ok;
-    memberSignIn_->login = ok ? "test-member" : "";
-    memberSignIn_->error = ok ? "" : "this GitHub account has no access to member builds";
+    memberSignIn_->outcome.result = result;
+    if (result != member::SignInResult::Declined && result != member::SignInResult::Expired) memberSignIn_->outcome.login = "test-member";
+    memberSignIn_->outcome.error = "no network in UI tests";
+    memberSignIn_->saved = result == member::SignInResult::Member;
     memberSignIn_->done = true;
+}
+
+// Ends a sign-in in progress without its answer (a member key was pasted meanwhile: nothing left to ask GitHub).
+void App::dropMemberSignIn() {
+    memberSignInDone_ = nullptr;
+    if (memberSignIn_) memberSignIn_->cancel = true;
+    memberSignIn_.reset();
 }
 
 void App::memberSignOut() {
@@ -593,6 +708,7 @@ void App::memberSignOut() {
     memberBuilds_ = memberSessionOnly_ = false;
     memberLogin_.clear();
     memberStatus_ = "Signed out.";
+    memberInvitesLink_ = false;
     saveProjectPrefs();
     const std::shared_ptr<MemberAuth> auth = memberAuth_;
     if (auth) {
@@ -600,7 +716,7 @@ void App::memberSignOut() {
         auth->tokens = {};
         auth->loaded = true; // (nothing more to read)
     }
-    if (options_.uiTest.empty()) std::thread([] { keychain::erase(member::kKeychainAccount); }).detach();
+    if (options_.uiTest.empty()) httpWorkers_.start([] { keychain::erase(member::kKeychainAccount); }); // (joined at quit too)
 }
 
 // A sign-in in progress: the code to enter on GitHub, Copy, the page, Cancel (Preferences > Updates and the
@@ -627,7 +743,7 @@ void App::drawMemberSignInSteps() {
     }
     if (ImGui::Button(tr("Cancel##member.cancel"))) {
         memberSignIn_->cancel = true;
-        if (!options_.uiTest.empty()) memberSignIn_->done = true;
+        if (!options_.uiTest.empty()) memberSignIn_->outcome.result = member::SignInResult::Cancelled, memberSignIn_->done = true;
     }
 }
 
@@ -644,13 +760,15 @@ void App::drawMemberBuildsSection() {
     if (memberSignIn_) {
         drawMemberSignInSteps();
     } else if (signedIn) {
-        if (memberLogin_.empty()) ImGui::TextUnformatted(tr("Signed in with GitHub."));
-        else ImGui::Text(tr("Signed in as %s on GitHub."), memberLogin_.c_str());
+        if (memberLogin_.empty()) ImGui::TextWrapped("%s", tr("Signed in with GitHub: member builds on."));
+        else ImGui::TextWrapped(tr("Signed in as %s: member builds on."), memberLogin_.c_str());
         if (ImGui::Button(tr("Sign out##member.sign_out"))) memberSignOut();
     } else {
         if (ImGui::Button(tr("Sign in with GitHub##member.sign_in"))) startMemberSignIn();
     }
     if (!memberStatus_.empty()) ImGui::TextWrapped("%s", memberStatus_.c_str());
+    if (memberInvitesLink_ && !memberSignIn_ && ImGui::Button(tr("Open the invitations page##member.invites")))
+        sf::dialogs::openUrl(member::kInvitationsPage); // (always this page)
 }
 
 } // namespace sf

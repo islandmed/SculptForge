@@ -507,3 +507,34 @@ TEST(qremesh_guide_sweep) {
     std::printf("  sweep: %d / %d closed loops, mean %.1f deg, %zu fans near the guides (plain %zu)\n", loops, runs,
                 angleSum / std::max(runs, 1), fans, fansPlain);
 }
+
+// Fold guides (the Cloth brush and Drape fold along them) share the storage with the Quad Remesh guides: a flag tells
+// them apart, Quad Remesh sees only its own, each kind's commands leave the other alone, and the flag survives a save.
+TEST(fold_guides_are_a_kind_of_guide) {
+    CommandRegistry reg;
+    Document doc;
+    reg.execute(doc, "new_sphere", {{"subdivisions", 5.0}});
+    const std::string front = "-0.5,0.1,2 0,0.2,2 0.5,0.1,2";
+    CHECK(reg.execute(doc, "qremesh_guide", {{"points", front}, {"view", std::string("0,0,-1")}}).ok);
+    CHECK(reg.execute(doc, "fold_guide", {{"points", std::string("-0.4,-0.3,2 0,-0.35,2 0.4,-0.3,2")},
+                                          {"view", std::string("0,0,-1")}, {"symmetry", std::string("x")}}).ok);
+    CHECK(doc.qremeshGuides.size() == 2); // (a fold curve that is its own mirror image is kept once)
+    CHECK(!doc.qremeshGuides[0].fold && doc.qremeshGuides[1].fold);
+    CHECK(foldGuideCount(doc.qremeshGuides) == 1);
+    CHECK(remeshGuides(doc.qremeshGuides).size() == 1);
+    CHECK(foldGuideLines(doc.qremeshGuides).size() == foldGuideCount(doc.qremeshGuides));
+    CHECK(reg.execute(doc, "qremesh_guides_info").message.find("1 Quad Remesh guides") != std::string::npos);
+    CHECK(reg.execute(doc, "fold_guides_info").message.find("Fold guides") != std::string::npos);
+    // The flag is saved and read back; a guide without it is a Quad Remesh guide (older projects).
+    const std::vector<QRemeshGuide> back = qremeshGuidesFromJson(qremeshGuidesToJson(doc.qremeshGuides));
+    CHECK(back.size() == doc.qremeshGuides.size());
+    for (size_t i = 0; i < back.size(); ++i) CHECK(back[i].fold == doc.qremeshGuides[i].fold);
+    // Delete Last and Clear take only their own kind.
+    CHECK(reg.execute(doc, "fold_guide_delete_last").ok);
+    CHECK(foldGuideCount(doc.qremeshGuides) == 0 && doc.qremeshGuides.size() == 1);
+    CHECK(!reg.execute(doc, "fold_guide_delete_last").ok && !reg.execute(doc, "fold_guides_clear").ok);
+    CHECK(reg.execute(doc, "fold_guide", {{"points", front}, {"view", std::string("0,0,-1")}}).ok);
+    CHECK(reg.execute(doc, "qremesh_guides_clear").ok);
+    CHECK(doc.qremeshGuides.size() == 1 && doc.qremeshGuides[0].fold);
+    CHECK(reg.execute(doc, "fold_guides_clear").ok && doc.qremeshGuides.empty());
+}

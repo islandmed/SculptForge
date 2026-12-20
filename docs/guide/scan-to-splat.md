@@ -1,9 +1,17 @@
 # Scan an object into a splat
 
+![A Gaussian splat of a lion bust](images/splats.jpg)
+
+> **In short:**
+> - Walk around an object with your phone and get a Gaussian splat in the viewport.
+> - Watch it sharpen while it trains; start with **Fast preview**, then **Quality**.
+> - Nothing is uploaded: everything runs on your computer.
+
 Walk around a clay maquette, a prop or a toy with your phone, and SculptForge turns the video or photos into a
 Gaussian splat in the viewport. You watch it sharpen while it trains, and you can orbit around it the whole time.
-From there you can sculpt against it, [make it sculptable](scan-to-sculptable.md), or save
-it for a splat viewer or a game engine. Nothing is uploaded: everything runs on your own computer.
+
+From there you can sculpt against it, [make it sculptable](scan-to-sculptable.md), or save it for a splat viewer or a
+game engine. Nothing is uploaded: everything runs on your own computer.
 
 ## What you need
 
@@ -16,10 +24,17 @@ it for a splat viewer or a game engine. Nothing is uploaded: everything runs on 
 |---|---|---|
 | [Brush](https://github.com/ArthurBrussee/brush) (Apache-2.0) | Trains the splat | SculptForge offers to download it the first time (about 45 MB on Linux and macOS, 160 MB on Windows) |
 | [COLMAP](https://colmap.github.io) (BSD) | Works out where each photo was taken | Windows: offered as a download (128 MB). Linux: your distribution's `colmap` package. macOS: `brew install colmap` |
-| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Usually installed already; Linux: the `ffmpeg` package, macOS: `brew install ffmpeg` |
+| [ffmpeg](https://ffmpeg.org) | Reads frames from a video | Not installed with Windows or macOS. Windows: run `winget install -e --id Gyan.FFmpeg` in PowerShell. macOS: `brew install ffmpeg`. Linux: your distribution's `ffmpeg` package (for example `sudo apt install ffmpeg`) |
 
 Captures from the SculptForge phone link that carry the phone's own camera positions, and COLMAP or nerfstudio
-datasets, don't need COLMAP. Photo folders don't need ffmpeg.
+datasets, don't need COLMAP. Photo folders don't need ffmpeg. Neither does a video from the phone link: the phone
+cuts it into photos (5 a second, at most 240) before sending, and falls back to sending the video itself only if
+that phone's browser can't read it. A video file picked from your disk does need ffmpeg.
+
+If ffmpeg is missing when you start a video, a window shows the exact command for your computer with **Copy
+command**. Run it in a terminal, then click **Check again**: SculptForge looks again and starts the training, with
+no restart (it also finds the Windows winget install, which a running program's search path doesn't list). Or click
+**Use a folder of photos instead**.
 
 ## Capture tips
 
@@ -103,7 +118,8 @@ this order:
    the program). Studios can point every workstation at a shared, approved build this way.
 2. The program chosen with **Choose Brush...** or **Choose COLMAP...**.
 3. A download made by SculptForge, in the `tools` folder of SculptForge's settings folder.
-4. `brush_app`, `colmap` and `ffmpeg` on the `PATH`.
+4. `brush_app`, `colmap` and `ffmpeg` on the `PATH`; for ffmpeg also the folders installers use (winget, Homebrew,
+   Chocolatey, Scoop, `/usr/bin`).
 
 There is no ready-made Brush for Linux on ARM (for example Asahi Linux on an Apple silicon Mac) or for Intel
 Macs. Build it from its source with Rust (`cargo build --release` in a Brush checkout) and choose the
@@ -147,6 +163,9 @@ are in pixels and can also be given per frame. Folders that already contain a CO
 
 - **"COLMAP could not place the cameras"**: too few views overlap, the photos are blurred, or the object is shiny
   or plain. Capture again more slowly, with more texture around the object. The details are in `work/colmap.log`.
+- **"COLMAP could not start its graphics support"** (or a "Qt platform plugin" line in `work/colmap.log`): the downloaded
+  COLMAP can't use the graphics card for its first step. SculptForge then finds the camera positions on the processor
+  instead, which takes a minute or two longer. If even that fails, choose another COLMAP with **Choose COLMAP...**.
 - **"Brush stopped with an error"**: often the graphics card ran out of memory. Try **Fast preview**, close
   other GPU-heavy programs, or update the graphics driver. The details are in `work/brush.log`.
 - **The splat is cloudy or full of floaters**: train **Quality**, then use **Clean floaters**. Shiny and see-through

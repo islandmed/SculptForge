@@ -9,6 +9,7 @@
 // like a mouse. The settings live in UiPrefs::tablet (saved automatically);
 // the math is in core/Tablet.h. User guide: docs/tablet.md.
 #include "app/App.h"
+#include "app/OsModifiers.h"
 #include "app/Ui.h"
 #include "app/I18n.h"
 
@@ -52,9 +53,10 @@ bool App::dropPenMouseEvent(const SDL_Event& e) const {
     }
 }
 
-void App::sendPenMouse(SDL_EventType type, float x, float y, SDL_WindowID window) {
+void App::sendPenMouse(SDL_EventType type, float x, float y, SDL_WindowID window, Uint64 timestamp) {
     SDL_Event m{};
     m.type = type;
+    m.common.timestamp = timestamp; // (the pen sample's time: the pen predictor reads it)
     if (type == SDL_EVENT_MOUSE_MOTION) {
         m.motion.windowID = window;
         m.motion.which = SDL_PEN_MOUSEID;
@@ -99,27 +101,27 @@ void App::penMouseEvents(const SDL_Event& e, bool before) {
     if (before) {
         if ((e.type == SDL_EVENT_PEN_PROXIMITY_OUT || e.type == SDL_EVENT_PEN_PROXIMITY_IN) && penMouseDown_) {
             penMouseDown_ = false;
-            sendPenMouse(SDL_EVENT_MOUSE_BUTTON_UP, penMouseX_, penMouseY_, e.pproximity.windowID);
+            sendPenMouse(SDL_EVENT_MOUSE_BUTTON_UP, penMouseX_, penMouseY_, e.pproximity.windowID, e.common.timestamp);
         }
         return;
     }
     switch (e.type) {
     case SDL_EVENT_PEN_DOWN:
         if (penMouseDown_) break; // another pen already touches
-        sendPenMouse(SDL_EVENT_MOUSE_MOTION, e.ptouch.x, e.ptouch.y, e.ptouch.windowID);
+        sendPenMouse(SDL_EVENT_MOUSE_MOTION, e.ptouch.x, e.ptouch.y, e.ptouch.windowID, e.common.timestamp);
         penMouseDown_ = true;
         penMouseOwner_ = e.ptouch.which;
-        sendPenMouse(SDL_EVENT_MOUSE_BUTTON_DOWN, e.ptouch.x, e.ptouch.y, e.ptouch.windowID);
+        sendPenMouse(SDL_EVENT_MOUSE_BUTTON_DOWN, e.ptouch.x, e.ptouch.y, e.ptouch.windowID, e.common.timestamp);
         break;
     case SDL_EVENT_PEN_UP:
         if (!penMouseDown_ || e.ptouch.which != penMouseOwner_) break;
         penMouseDown_ = false;
-        sendPenMouse(SDL_EVENT_MOUSE_BUTTON_UP, e.ptouch.x, e.ptouch.y, e.ptouch.windowID);
+        sendPenMouse(SDL_EVENT_MOUSE_BUTTON_UP, e.ptouch.x, e.ptouch.y, e.ptouch.windowID, e.common.timestamp);
         break;
     case SDL_EVENT_PEN_MOTION:
         if (penMouseDown_ && e.pmotion.which != penMouseOwner_) break;
         if (penNoise_ && mouseSincePen_) break; // a resting pen doesn't pull the cursor back from the mouse
-        sendPenMouse(SDL_EVENT_MOUSE_MOTION, e.pmotion.x, e.pmotion.y, e.pmotion.windowID);
+        sendPenMouse(SDL_EVENT_MOUSE_MOTION, e.pmotion.x, e.pmotion.y, e.pmotion.windowID, e.common.timestamp);
         if (!penMouseDown_) {
             // A hovering pen presses nothing. Should the UI still hold a left button (a driver's press whose
             // release never came), let go of it: the pen's next tap is a click again.
@@ -146,6 +148,9 @@ bool App::strayMouseMotion(const SDL_Event& e) const {
                       e.button.which != SDL_PEN_MOUSEID && e.button.button == SDL_BUTTON_LEFT;
     if (!motion && !left) return false;
     if (dragFromPen_ && drag_ != Drag::None) return true;
+    // A drag the mouse began (its press got through: the pen had been still for 0.1 s) is the mouse's to the end, so a
+    // fast flick right after a pen stroke keeps every sample of its path, not only the press and the release (#195).
+    if (drag_ != Drag::None) return false;
     if (left) return penInProximity_ && (penTouching_ || clickClockNs() - lastPenTouchNs_ < 100000000ull);
     return penInProximity_ && clickClockNs() - lastPenNs_ < 1000000000ull;
 }
@@ -156,6 +161,15 @@ bool App::strayMouseMotion(const SDL_Event& e) const {
 void App::keepImGuiOnPen() {
     flushPenMotion(); // (the scripted and recording loops: the frame's last pen motion)
     ImGuiIO& io = ImGui::GetIO();
+    // A finger has no hover: once it has lifted (and the press has been handled, a few frames on) the pointer leaves, so no tooltip or
+    // hover highlight stays on what the finger last touched (ImGui keeps the last position; the SDL backend only clears it when the
+    // pointer leaves the window). The next touch sends its position before it presses.
+    if (io.MouseSource == ImGuiMouseSource_TouchScreen) {
+        if (io.MouseDown[0] || io.MouseDown[1] || io.MouseDown[2]) touchIdleFrames_ = 0;
+        else if (touchIdleFrames_ < 3 && ++touchIdleFrames_ == 3) io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    } else {
+        touchIdleFrames_ = 0;
+    }
     const bool soft = penSoftCursor();
     io.MouseDrawCursor = soft && !viewportCursorWanted(); // over the view the brush ring is the cursor
     if (!soft && (!penInProximity_ || clickClockNs() - lastPenNs_ >= 1000000000ull)) return;
@@ -177,6 +191,10 @@ bool App::penSoftCursor() const { return uiPrefs_.tablet.mouseMode && penInProxi
 void App::mapPenPosition(SDL_Event& e) {
     penCursor_.mouseMode = uiPrefs_.tablet.mouseMode;
     const Uint64 now = SDL_GetTicksNS();
+    if (e.type >= SDL_EVENT_PEN_PROXIMITY_IN && e.type <= SDL_EVENT_PEN_AXIS) { // (palmGuard, Touch.cpp)
+        palm_.pen(e.type != SDL_EVENT_PEN_PROXIMITY_OUT, double(now) * 1e-9);
+        if (e.type == SDL_EVENT_PEN_PROXIMITY_IN || e.type == SDL_EVENT_PEN_DOWN) uiPrefs_.penEverSeen = true; // (Fingers navigate: Touch.cpp)
+    }
     switch (e.type) {
     case SDL_EVENT_PEN_PROXIMITY_IN:
     case SDL_EVENT_PEN_PROXIMITY_OUT: penCursor_.proximity(); break;
@@ -229,6 +247,13 @@ void App::handlePenEvent(const SDL_Event& e) {
     if (!penNoise_) {
         lastPenNs_ = clickClockNs(); // (UI tests: the script's time, as the 1 s rules below count it)
         mouseSincePen_ = false;
+    }
+    switch (e.type) {
+    case SDL_EVENT_PEN_MOTION: penButtonsSync(e.pmotion.pen_state); break;
+    case SDL_EVENT_PEN_AXIS: penButtonsSync(e.paxis.pen_state); break;
+    case SDL_EVENT_PEN_DOWN:
+    case SDL_EVENT_PEN_UP: penButtonsSync(e.ptouch.pen_state); break;
+    default: break;
     }
     switch (e.type) {
     case SDL_EVENT_PEN_PROXIMITY_IN:
@@ -301,41 +326,57 @@ void App::handlePenEvent(const SDL_Event& e) {
     }
 }
 
+// A side button's press starts the drag (or the radial menu) where the app's cursor is, which the pen's own motion has
+// kept current (the cursor is mouse-mode mapped there, too): the position in the button event is SDL's last one for the
+// pen, stale before the first motion since the pen came into range and not the cursor's after the mouse moved it. Taking
+// it as the drag's start made the first pen motion a jump of the view across the screen (#216, Wacom on Wayland).
+// penJump_ keeps the first motion after coming into range from moving a drag.
 void App::penButton(int button, bool down, float x, float y) {
     if (button < 1 || button > 31) return;
     const uint32_t bit = 1u << button;
     if (((penButtons_ & bit) != 0) == down) return;
     penButtons_ = down ? penButtons_ | bit : penButtons_ & ~bit;
     penSeen_ = true;
+    if (!canvasRect().contains(mouseX_, mouseY_) && canvasRect().contains(x, y)) mouseX_ = x, mouseY_ = y; // (nothing moved yet)
+    x = mouseX_;
+    y = mouseY_;
     if (radialPenButton(button, down, x, y)) return; // a radial menu's button (RadialMenu.cpp)
     // Invert and Smooth need nothing here: inputMods() reports them as Alt / Shift while held.
     const PenAction a = penButtonAction(button);
-    if (a != PenAction::RotateView && a != PenAction::PanView && a != PenAction::RightClick) return;
+    if (a != PenAction::RotateView && a != PenAction::PanView && a != PenAction::ZoomView && a != PenAction::RightClick) return;
     ImGuiIO& io = ImGui::GetIO();
     if (a == PenAction::RightClick) { // context menus and right-click items in the UI
         io.AddMouseSourceEvent(ImGuiMouseSource_Pen);
         io.AddMouseButtonEvent(ImGuiMouseButton_Right, down);
     }
     if (down) {
+        // A pen drag whose end never came (the tip's lift lost, a window that took the pen): end it, the press is a new one.
+        if (drag_ != Drag::None && dragFromPen_ && !penTouching_ && !penNavButton_) onMouseUp();
         if (drag_ != Drag::None || io.WantCaptureMouse || !canvasRect().contains(x, y)) return;
         lastInputPen_ = true;
         if (a == PenAction::RightClick) {
             onMouseDown(x, y, SDL_BUTTON_RIGHT); // drag to rotate (Shift: pan), as with the mouse
         } else {
-            mouseX_ = x;
-            mouseY_ = y;
-            drag_ = a == PenAction::RotateView ? Drag::Orbit : Drag::Pan;
+            drag_ = a == PenAction::RotateView ? Drag::Orbit : a == PenAction::PanView ? Drag::Pan : Drag::Zoom;
             dragFromPen_ = true;
         }
         if (drag_ != Drag::None) penNavButton_ = button;
     } else if (penNavButton_ == button) {
         if (a == PenAction::RightClick) rightClickRelease(); // a tap of the button: the QuickMenu, as the mouse's
-        if (drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom) {
-            drag_ = Drag::None;
-            dragFromPen_ = false;
-        }
+        // (The way the mouse's release ends it: the orbit's start state, the pivot it picked and the right click's
+        // slop are let go too. Without that the next orbit began from the view as this one began, or turned about
+        // its pivot: the view shifted and zoomed with the ring elsewhere, #216.)
+        if (drag_ == Drag::Orbit || drag_ == Drag::Pan || drag_ == Drag::Zoom) onMouseUp();
         penNavButton_ = 0;
     }
+}
+
+// Every pen event carries the buttons SDL holds for it. A button the app holds and SDL does not is one whose release the
+// app never got (the pen left or the window lost focus with it down, a pop-up took the release): let go of it, or its
+// view drag goes on and the tip's next press only navigates (#216, "the stylus stops responding").
+void App::penButtonsSync(SDL_PenInputFlags state) {
+    for (int b = 1; b <= 5; ++b)
+        if ((penButtons_ & (1u << b)) && !(state & (1u << b))) penButton(b, false, mouseX_, mouseY_);
 }
 
 void App::penLeft() {
@@ -393,7 +434,8 @@ const char* App::pressureStatus() const {
     return "Pressure: touch the tablet to check";
 }
 
-void App::drawPressureStatus() {
+void App::drawPressureStatus(const char* scope) {
+    ImGui::PushID(scope);
     const bool ok = penSeen_ && penTracker_.hasPressure();
     ImGui::TextColored(col(ok ? ui::color::accent : ui::color::textDim), "%s", tr(pressureStatus()));
     // Troubleshooting beside it, or on its own line where it would run past the panel (200% UI scale, narrow trays).
@@ -416,6 +458,7 @@ void App::drawPressureStatus() {
                  "your desktop's tablet settings.",
                  "Preferences > Tablet");
 #endif
+    ImGui::PopID();
 }
 
 // Windows with "Use Windows Ink" off in the tablet driver: no SDL pen events, the driver moves the mouse, and the
@@ -484,6 +527,24 @@ SDL_Keymod App::keyMods() const {
     return mods;
 }
 
+void App::syncModifiersFromOs() {
+    const SDL_Keymod sdl = SDL_GetModState();
+    if (!(sdl & (SDL_KMOD_SHIFT | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI))) return; // nothing held as far as SDL knows: nothing to clear, no system call
+    // (A scripted run, UI tests and demo recordings, sets the held keys itself: the real keyboard reports none of them.)
+    const int os = osModsOverride_ >= 0 ? osModsOverride_ : demo_ ? -1 : osModifiers();
+    const SDL_Keymod fixed = modsWithStaleCleared(sdl, os);
+    if (fixed == sdl) return;
+    SDL_SetModState(fixed);
+    // What SDL let go as far as we are concerned, ImGui and the held-key list must forget as well (as a modifier's key-up does).
+    ImGuiIO& io = ImGui::GetIO();
+    const SDL_Keymod gone = SDL_Keymod(sdl & ~fixed);
+    if (gone & SDL_KMOD_SHIFT) io.AddKeyEvent(ImGuiMod_Shift, false);
+    if (gone & SDL_KMOD_CTRL) io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    if (gone & SDL_KMOD_ALT) io.AddKeyEvent(ImGuiMod_Alt, false);
+    if (gone & SDL_KMOD_GUI) io.AddKeyEvent(ImGuiMod_Super, false);
+    keysDown_.clear();
+}
+
 bool App::erasing() const { return (lastInputPen_ || wintabPen_) && penEraser_; }
 
 void App::firstDab(float x, float y) {
@@ -493,8 +554,12 @@ void App::firstDab(float x, float y) {
     }
     firstDabPending_ = false;
     lastStrokePressure_ = strokePressure();
-    if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_}); // the solver thread places it (AsyncStroke.cpp)
-    else dabAt(x, y, lastStrokePressure_);
+    if (strokeMask_ && (strokeType_ == StrokeType::DragRect || strokeType_ == StrokeType::DragDot)) {
+        beginMaskStamp(x, y); // the stamp types of a mask stroke (PanelMasking.cpp)
+        return;
+    }
+    if (asyncStroke_) dabQueue_.push({x, y, lastStrokePressure_, true}); // the solver thread places it (AsyncStroke.cpp)
+    else dabAt(x, y, lastStrokePressure_, true);
 }
 
 // SDL has no pen names, so on Linux read the kernel's input device list; elsewhere the pen stays unnamed.
@@ -561,7 +626,7 @@ void App::drawTabletSection() {
         ImGui::TextColored(col(ui::color::textDim), "%s", info.c_str());
     }
 
-    drawPressureStatus();
+    drawPressureStatus("tablet");
 
     // --- Pen or mouse mode (#54) ---
     ImGui::Checkbox(tr("Mouse mode (relative)##tablet_mouse_mode"), &t.mouseMode);
@@ -569,6 +634,11 @@ void App::drawTabletSection() {
                  "Turn on if the tablet driver is set to Mouse mode: the pen moves the cursor by how far it moves, and "
                  "lifting it and putting it down elsewhere leaves the cursor where it was. Off (Pen mode): the cursor "
                  "is where the pen is.",
+                 path);
+    ImGui::Checkbox(tr("Ignore fingers while the pen is near##tablet_palm"), &t.palmRejection);
+    ui::HelpText("Palm rejection", nullptr,
+                 "A hand resting on the screen while you draw is not a touch: fingers that land while the pen is in range, "
+                 "and for a moment after it leaves, do nothing. A trackpad is never ignored. On by default on Android.",
                  path);
     ImGui::SetNextItemWidth(-FLT_MIN);
     ui::SliderInside("##tablet_view_speed", &t.viewSpeed, 0.1f, 2.0f, "View speed %.2f");
@@ -724,30 +794,11 @@ void App::drawTabletSection() {
 
     // --- Eraser and side buttons ---
     ImGui::Spacing();
-    auto mapping = [&](const char* label, PenAction& value, std::initializer_list<PenAction> choices, const char* help) {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(label);
-        ImGui::SameLine(width * 0.42f);
-        ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::BeginCombo((std::string("##") + label).c_str(), penActionLabel(value))) {
-            for (PenAction a : choices)
-                if (ImGui::Selectable((std::string(penActionLabel(a)) + "##" + label).c_str(), a == value)) value = a;
-            ImGui::EndCombo();
-        }
-        ui::HelpText(label, nullptr, help, path);
-    };
-    mapping(tr("Eraser"), t.eraser, {PenAction::Invert, PenAction::Smooth, PenAction::EraseMask, PenAction::None},
-            "What the pen's eraser end does. Invert: brushes subtract, like holding Alt (with Ctrl it erases mask). "
-            "Erase mask: removes mask wherever it draws.");
-    static const char* kButtonHelp[kPenButtons] = {
-        "The side button nearer the tip. Right-click: drag to rotate the view (Shift: pan) and open context menus.",
-        "The side button further from the tip. Invert (Alt): brushes subtract while it is held.",
-        "A third button, on pens that have one (e.g. Wacom Pro Pen 3D)."};
-    for (int b = 0; b < kPenButtons; ++b)
-        mapping(kButtonNames[b], t.buttons[size_t(b)],
-                {PenAction::RightClick, PenAction::Invert, PenAction::Smooth, PenAction::RotateView, PenAction::PanView,
-                 PenAction::None},
-                kButtonHelp[b]);
+    drawPenActionRow(tr("Eraser"), t.eraser, {PenAction::Invert, PenAction::Smooth, PenAction::EraseMask, PenAction::None},
+                     "What the pen's eraser end does. Invert: brushes subtract, like holding Alt (with Ctrl it erases mask). "
+                     "Erase mask: removes mask wherever it draws.",
+                     path, width);
+    for (int b = 0; b < kPenButtons; ++b) drawPenButtonRow(b, path, width);
     if (ImGui::SmallButton(tr(ICON_LC_ROTATE_CCW "  Tablet defaults"))) {
         const PressureCurve keep = t.curve;
         const bool mouseMode = t.mouseMode; // (follows the driver's setting, not a preference)
@@ -765,6 +816,37 @@ void App::drawTabletSection() {
 
     ImGui::Spacing();
     drawTabletDiagnostics();
+}
+
+// One pen mapping row (Preferences > Tablet, and the side buttons again in Preferences > Navigation): the label, then
+// a combo of what the eraser or that button does. `width`: the row's width (the combo starts at 42 % of it).
+void App::drawPenActionRow(const char* label, PenAction& value, std::initializer_list<PenAction> choices, const char* help,
+                           const char* path, float width) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine(width * 0.42f);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo((std::string("##") + label).c_str(), tr(penActionLabel(value)))) {
+        for (PenAction a : choices)
+            if (ImGui::Selectable((std::string(tr(penActionLabel(a))) + "##" + label).c_str(), a == value)) value = a;
+        ImGui::EndCombo();
+    }
+    ui::HelpText(label, nullptr, help, path);
+}
+
+// Side button B (0 lower, 1 upper, 2 third): Right-click, Invert, Smooth, Rotate / Pan / Zoom view or Nothing.
+void App::drawPenButtonRow(int b, const char* path, float width) {
+    static const char* kButtonHelp[kPenButtons] = {
+        "The side button nearer the tip. Right-click: drag to rotate the view (Shift: pan) and open context menus.",
+        "The side button further from the tip. Invert (Alt): brushes subtract while it is held.",
+        "A third button, on pens that have one (e.g. Wacom Pro Pen 3D)."};
+    if (b < 0 || b >= kPenButtons) return;
+    ImGui::PushID(path); // (Preferences > Tablet and > Navigation both draw these: one ID scope each)
+    drawPenActionRow(kButtonNames[b], uiPrefs_.tablet.buttons[size_t(b)],
+                     {PenAction::RightClick, PenAction::Invert, PenAction::Smooth, PenAction::RotateView, PenAction::PanView,
+                      PenAction::ZoomView, PenAction::None},
+                     kButtonHelp[b], path, width);
+    ImGui::PopID();
 }
 
 // What a bug report about the pen needs (Preferences > Tablet > Troubleshooting details, Copy details): which SDL
@@ -802,6 +884,18 @@ std::string App::tabletReport() const {
         SDL_free(mice);
     }
     facts.push_back({"Tablet devices", tablets.empty() ? "-" : tablets});
+    std::string touch;
+    if (SDL_TouchID* ids = SDL_GetTouchDevices(&n)) { // a tablet's touch surface shows up here too (#216)
+        static const char* const kinds[] = {"invalid", "touch screen", "trackpad", "trackpad (relative)"};
+        for (int i = 0; i < n; ++i) {
+            const char* name = SDL_GetTouchDeviceName(ids[i]);
+            const int t = int(SDL_GetTouchDeviceType(ids[i])) + 1;
+            touch += (touch.empty() ? "" : ", ") + std::string(name ? name : "?") + " (" + kinds[t >= 0 && t < 4 ? t : 0] + ")";
+        }
+        SDL_free(ids);
+    }
+    facts.push_back({"Touch devices", touch.empty() ? "-" : touch});
+    facts.push_back({"Palm rejection", uiPrefs_.tablet.palmRejection ? "on" : "off"});
     facts.push_back({"Mouse mode", uiPrefs_.tablet.mouseMode ? "on" : "off"});
     facts.push_back({"Classic pen timing", uiPrefs_.tablet.classicTiming ? "on" : "off"});
     return penReport(facts, penDiag_);

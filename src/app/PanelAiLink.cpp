@@ -6,19 +6,26 @@
 // open; no network port). The rules are link/AiLinkSession.h's; here they meet the window:
 //   - the Approve dialog, with the one-time code the user can read to the AI tool instead of clicking;
 //   - the "AI connected" badge with Disconnect (the kill switch; turning the switch or AI off also cuts it);
-//   - the Allow dialog before files outside the project, overwrites, scripts and the network;
+//   - the Allow dialog before files outside the project, overwrites, scripts and the network; for sculpt/edit asks
+//     only (link::sessionClassOf) also "Allow for this session", kept in memory for this link, listed in the badge
+//     with Revoke;
+//   - reconnect: after an unexpected drop the link's resume secret waits 10 minutes for the same client (one try);
+//     Disconnect, the switch, a new pairing or quitting voids it (link/AiLinkSession.h);
 //   - every command runs as if typed in the console (App::runCommand), its undo steps labelled "AI: ...";
 //   - the live-window tools: viewport_image (what the user sees, as an image), view_set (camera), view_turntable
-//     (the model from every side in one image) and stroke_screen (a brush stroke drawn in screen space).
+//     (the model from every side in one image), view_closeup (one spot up close, the user's camera untouched) and
+//     stroke_screen (a brush stroke drawn in screen space).
 // A background thread accepts and reads; everything else happens here on the main thread, one message at a time.
 #include "app/App.h"
 
 #include "app/I18n.h"
 #include "app/Theme.h"
 #include "app/Ui.h"
+#include "cli/McpAttach.h"
 #include "cli/McpServer.h"
 #include "cli/McpTools.h"
 #include "core/AuditLog.h"
+#include "core/DetailPass.h"
 #include "core/ManagedPolicy.h"
 #include "link/AiLink.h"
 #include "link/AiLinkSession.h"
@@ -33,6 +40,7 @@
 #include <cstring>
 #include <deque>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <mutex>
 #include <thread>
@@ -43,6 +51,10 @@ namespace sf {
 namespace {
 
 constexpr double kApprovalSeconds = 120.0; // an unanswered Approve dialog says no
+constexpr double kResumeSeconds = 600.0;   // a dropped link's client may come back without the dialog this long
+// Scene replaces one "Allow for this session" covers on a link: the copies kept (3) then always hold the user's own
+// scene, however often an AI tool replaces its own; the next one asks again.
+constexpr int kGrantedSceneReplaces = 3;
 
 double seconds() { return double(SDL_GetTicksNS()) * 1e-9; }
 
@@ -54,68 +66,6 @@ float dialogButtonWidth(const char* const (&labels)[2], float scale) {
     for (const char* l : labels)
         w = std::max(w, ImGui::CalcTextSize(l, nullptr, true).x + 2.0f * ImGui::GetStyle().FramePadding.x);
     return w;
-}
-
-Json schemaProp(const char* type, const char* description) {
-    Json p = Json::object();
-    p.set("type", type);
-    p.set("description", description);
-    return p;
-}
-
-Json liveTool(const char* name, const char* description, std::vector<std::pair<const char*, Json>> props) {
-    Json properties = Json::object();
-    for (auto& [k, v] : props) properties.set(k, std::move(v));
-    Json schema = Json::object();
-    schema.set("type", "object");
-    schema.set("properties", std::move(properties));
-    schema.set("required", Json::array());
-    Json t = Json::object();
-    t.set("name", name);
-    t.set("description", description);
-    t.set("inputSchema", std::move(schema));
-    return t;
-}
-
-Json liveTools() {
-    Json tools = Json::array();
-    const auto view = [] {
-        return std::vector<std::pair<const char*, Json>>{
-            {"preset", schemaProp("string", "front, back, left, right, top, bottom or three_quarter (front-right, a little from above).")},
-            {"yaw", schemaProp("number", "Degrees around the vertical axis: 0 = front, 90 = the model's right side, 180 = back.")},
-            {"elevation", schemaProp("number", "Degrees above the model (-89..89): 0 = level, 30 = looking down a little.")},
-            {"frame", schemaProp("string", "Frame the view on: all (every visible Part), active (the active Part) or a Part's name.")},
-            {"zoom", schemaProp("number", "Closer (2 = twice as close) or further (0.5) after framing.")},
-            {"ortho", schemaProp("boolean", "Orthographic (true) or perspective (false).")}};
-    };
-    Json image = viewportImageTool(); // (one schema with the headless server: cli/McpTools.h)
-    image.set("description", "See the model: the viewport exactly as the user sees it (without the interface), as a PNG. "
-                             "The view options turn the user's camera too (they stay; with none, the view as it is). "
-                             "Look after every step and correct what you see.");
-    tools.push(std::move(image));
-    tools.push(liveTool("view_set", "Turn and frame the camera the user sees (and viewport_image renders).", view()));
-    tools.push(liveTool("view_turntable",
-                        "The model from several sides in one image (a grid, labelled by yaw), to check form and "
-                        "proportions all around. The user's camera is put back afterwards.",
-                        {{"views", schemaProp("number", "4, 6 or 8 views around (default 4: front, right, back, left).")},
-                         {"elevation", schemaProp("number", "Degrees above the model (default 10).")},
-                         {"size", schemaProp("number", "Each view's side in pixels (192-512, default 320).")}}));
-    tools.push(liveTool(
-        "stroke_screen",
-        "Brush stroke drawn on the screen, as a user drags across the viewport: points in viewport coordinates "
-        "(0,0 = top left, 1,1 = bottom right), projected onto the model (points off the model are skipped). Use "
-        "viewport_image to see where things are. One undo step.",
-        {{"points", schemaProp("string", "\"u,v u,v ...\" in 0..1 viewport coordinates (at least one on the model).")},
-         {"brush", schemaProp("string", "Brush name (Standard, Clay, Clay Block, Crease, Inflate, Smooth, Pinch...). Default: the active brush.")},
-         {"radius", schemaProp("number", "Brush radius as a fraction of the viewport's height (default 0.04).")},
-         {"strength", schemaProp("number", "0-1 (default 0.5).")},
-         {"invert", schemaProp("boolean", "Carve instead of build (like holding Alt).")},
-         {"symmetry", schemaProp("string", "Mirror across these world planes, e.g. \"x\" (default none).")}}));
-    return tools;
-}
-
-bool isLiveTool(const std::string& name) {
-    return name == "viewport_image" || name == "view_set" || name == "view_turntable" || name == "stroke_screen";
 }
 
 // A studio's policy (core/ManagedPolicy.h) may allow only some kinds of tool: the rest are neither listed nor run.
@@ -142,9 +92,9 @@ void auditLive(const std::string& client, const std::string& name, const Args& a
 
 // Commands that start a new scene (Document::setMesh: the edit history is cleared).
 bool replacesScene(const std::string& name) {
-    static const char* const kNames[] = {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_bench_sphere",
+    static const char* const kNames[] = {"new_sphere", "new_plane", "new_head", "new_starter_mesh", "new_parametric_head", "new_bench_sphere",
                                          "open", "open_obj", "open_project", "calibrate", "bridge_import", "bridge_receive",
-                                         "blender_receive", "maya_receive"};
+                                         "blender_receive", "maya_receive", "max_receive"};
     for (const char* n : kNames)
         if (name == n) return true;
     return false;
@@ -186,8 +136,21 @@ struct App::AiLinkState {
     struct Pending {
         link::AiLinkCall call;
         std::string reason;
+        std::string sessionClass; // link::AiSessionClass::id when "Allow for this session" may cover it, else ""
     };
     std::optional<Pending> confirm;
+    std::set<std::string> sessionAllowed; // classes the user allowed for this link (memory only)
+    int grantedReplaces = 0;              // scene replaces run under the replace_scene grant (kGrantedSceneReplaces)
+    // After an unexpected drop of a paired link: its client's resume secret, until when, and the link's grants.
+    struct Resume {
+        std::string secret;
+        double until = 0.0;
+        std::string client;
+        std::set<std::string> allowed;
+        int grantedReplaces = 0;
+    };
+    std::optional<Resume> resume;
+    bool closing = false; // aiLinkDisconnect: the coming close is on purpose (no reconnect)
     // A call whose command works on a worker (uv_auto: App::commandRunning): its reply, and the next call, wait for it.
     struct Running {
         link::AiLinkCall call;
@@ -279,6 +242,10 @@ void App::syncAiLink() {
     if (want == bool(aiLink_)) return;
     if (!want) {
         if (aiLink_ && aiLink_->session) consoleEcho("ai_live", {}, {true, "AI tool disconnected"});
+        if (aiLink_ && aiLink_->connected) {
+            std::lock_guard lock(aiLink_->connMutex);
+            aiLink_->conn.writeLine(R"({"closed":true})"); // (switched off: its client doesn't try to come back)
+        }
         aiLink_.reset();
         return;
     }
@@ -298,14 +265,26 @@ void App::syncAiLink() {
 }
 
 void App::aiLinkDisconnect(const std::string& why) {
-    if (!aiLink_ || !aiLink_->connected) return;
+    if (!aiLink_) return;
+    aiLink_->resume.reset(); // a link cut on purpose never comes back without the dialog
+    if (!aiLink_->connected) return;
+    aiLink_->closing = true;
     aiLink_->drop = true;
     {
         std::lock_guard lock(aiLink_->connMutex);
+        aiLink_->conn.writeLine(R"({"closed":true})"); // (the client forgets its resume secret)
         aiLink_->conn.shutdown();
     }
     status_ = why;
 }
+
+void App::aiLinkRevoke(const std::string& sessionClass) {
+    if (!aiLink_ || !aiLink_->sessionAllowed.erase(sessionClass)) return;
+    status_ = tr("AI tool asks again before this step");
+    consoleEcho("ai_live", {}, {true, "Allow for this session revoked: " + sessionClass});
+}
+
+int App::aiLinkSessionAllowedCount() const { return aiLink_ ? int(aiLink_->sessionAllowed.size()) : 0; }
 
 void App::aiLinkPicked(const std::string& path) {
     if (aiLink_ && aiLink_->session) aiLink_->session->policy.addPicked(path);
@@ -361,6 +340,11 @@ void App::pollAiLink() {
     for (auto& e : events) {
         if (e.kind == AiLinkState::Event::Kind::Connected) {
             s.session = std::make_unique<link::AiLinkSession>(link::makePairingCode());
+            if (s.resume && seconds() <= s.resume->until) s.session->expectResume(s.resume->secret, s.resume->until);
+            else s.resume.reset();
+            s.sessionAllowed.clear();
+            s.grantedReplaces = 0;
+            s.closing = false;
             s.running.reset();
             s.session->policy.projectDir = macroProjectDir();
             for (const std::string& p : aiLinkPickedPaths_) s.session->policy.addPicked(p);
@@ -372,7 +356,13 @@ void App::pollAiLink() {
             if (s.session && s.session->state() == link::AiLinkSession::State::Paired) {
                 status_ = tr("AI tool disconnected");
                 consoleEcho("ai_live", {}, {true, "AI tool disconnected"});
+                if (!s.closing && !s.session->resumeSecret().empty()) // dropped, not cut: its client may come back
+                    s.resume = AiLinkState::Resume{s.session->resumeSecret(), seconds() + kResumeSeconds,
+                                                   s.session->client(), s.sessionAllowed, s.grantedReplaces};
             }
+            if (s.closing) s.resume.reset();
+            s.closing = false;
+            s.sessionAllowed.clear();
             s.session.reset();
             s.waiting.clear();
             s.confirm.reset();
@@ -402,19 +392,34 @@ void App::pollAiLink() {
     // One message at a time; none while a dialog waits for the user or a command works on a worker.
     while (!s.waiting.empty() && !s.confirm && !s.running && s.session && s.session->state() != link::AiLinkSession::State::Closed) {
         const bool wasPairing = s.session->state() == link::AiLinkSession::State::Pairing;
+        const bool wasHello = s.session->state() == link::AiLinkSession::State::Hello;
         const std::string line = std::move(s.waiting.front());
         s.waiting.pop_front();
         link::AiLinkSession::Step step = s.session->handle(line, seconds());
         using K = link::AiLinkSession::Step::Kind;
         if (!step.reply.empty() && step.kind != K::Execute && step.kind != K::ListTools) s.send(step.reply);
+        if (wasHello && step.kind == K::Resumed) { // the dropped link's client is back: no dialog
+            const AiLinkState::Resume r = std::move(*s.resume);
+            s.resume.reset();
+            s.sessionAllowed = r.allowed;
+            s.grantedReplaces = r.grantedReplaces;
+            status_ = std::string(tr("AI tool reconnected: ")) + s.session->client();
+            consoleEcho("ai_live", {}, {true, "AI tool reconnected: " + s.session->client()});
+            auditLive(s.session->client(), "live_reconnect", {}, true, "reconnected (was " + r.client + ")");
+        } else if (wasHello && s.session->resumeTried()) { // a wrong or late secret: used up, the dialog as for any new link
+            s.resume.reset();
+            auditLive(s.session->client(), "live_reconnect", {}, false, "refused: wrong or expired resume secret");
+        }
         if (wasPairing && s.session->state() == link::AiLinkSession::State::Paired) { // the right code
+            s.resume.reset(); // (a new pairing voids an older link's secret)
             s.approving = false;
             status_ = std::string(tr("AI connected: ")) + s.session->client();
             consoleEcho("ai_live", {}, {true, "AI connected: " + s.session->client()});
         }
         switch (step.kind) {
         case K::None:
-        case K::Reply: break;
+        case K::Reply:
+        case K::Resumed: break;
         case K::Close:
             aiLinkDisconnect(tr("AI tool disconnected"));
             return;
@@ -424,12 +429,7 @@ void App::pollAiLink() {
             s.approvalSince = seconds();
             break;
         case K::ListTools: {
-            Json tools = Json::array();
-            const Json commands = mcpToolList(commands_), live = liveTools();
-            for (const Json& t : commands.items()) // (mcpToolList leaves out what the policy doesn't allow)
-                if (!link::AiLinkPolicy::hidden(t["name"].asString())) tools.push(t);
-            for (const Json& t : live.items())
-                if (policyAllowsTool(nullptr, t["name"].asString())) tools.push(t);
+            Json tools = mcpAppToolList(commands_); // (cli/McpAttach.h: the same list `--attach` shows before pairing)
             s.send(link::AiLinkSession::listReply(step.call.id, std::move(tools)));
             break;
         }
@@ -437,21 +437,30 @@ void App::pollAiLink() {
         case K::Confirm: {
             const std::string& name = step.call.name;
             const Command* cmd = commands_.find(name);
-            if (!cmd && !isLiveTool(name)) {
+            if (!cmd && !mcpIsLiveTool(name)) {
                 s.send(link::AiLinkSession::resultReply(step.call.id, false, "Unknown tool: " + name));
                 break;
             }
-            if (std::string why; !policyAllowsTool(isLiveTool(name) ? nullptr : cmd, name, &why) ||
+            if (std::string why; !policyAllowsTool(mcpIsLiveTool(name) ? nullptr : cmd, name, &why) ||
                                  (audit::required() && !audit::writable(&why))) {
                 auditLive(s.session->client(), name, step.call.args, false, why);
                 s.send(link::AiLinkSession::resultReply(step.call.id, false, why));
                 break;
             }
             s.session->policy.projectDir = macroProjectDir();
-            link::AiDecision d = s.session->policy.classify(isLiveTool(name) ? nullptr : cmd, name, step.call.args);
+            link::AiDecision d = s.session->policy.classify(mcpIsLiveTool(name) ? nullptr : cmd, name, step.call.args);
             // A new scene clears the history: unsaved work couldn't be undone back.
             if (d.verdict == link::AiVerdict::Allow && doc_.dirty() && replacesScene(name))
-                d = link::confirmBecause("Replaces the scene: your unsaved changes would be lost");
+                d = link::confirmBecause(link::kAskReplacesScene);
+            const link::AiSessionClass* cls = link::sessionClassOf(d);
+            bool keptScene = false;
+            if (cls && s.sessionAllowed.count(cls->id)) { // the user allowed this kind of step for this link
+                // A new scene clears the history: the old one is kept first (no copy, no step: it asks as usual).
+                const bool scene = std::string(cls->id) == "replace_scene";
+                keptScene = scene && s.grantedReplaces < kGrantedSceneReplaces && aiKeepReplacedScene();
+                if (keptScene) ++s.grantedReplaces;
+                if (keptScene || !scene) d = {};
+            }
             if (d.verdict == link::AiVerdict::Deny) {
                 auditLive(s.session->client(), name, step.call.args, false, d.reason);
                 s.send(link::AiLinkSession::resultReply(step.call.id, false, d.reason));
@@ -459,11 +468,16 @@ void App::pollAiLink() {
                 // The dialog and the status line in the interface language; the tool only ever gets English.
                 std::string shown = d.format ? tr(d.format) : d.reason;
                 if (const size_t at = shown.find("%s"); d.format && at != std::string::npos) shown.replace(at, 2, d.subject);
-                s.confirm = AiLinkState::Pending{std::move(step.call), shown};
+                s.confirm = AiLinkState::Pending{std::move(step.call), shown, cls ? cls->id : ""};
                 s.focusDialog = true;
                 status_ = std::string(tr("Your AI tool asks: ")) + shown;
             } else {
                 aiLinkExecute(step.call);
+                if (keptScene) {
+                    status_ = tr("Previous scene kept (File menu)");
+                    statusWholeFor_ = status_;
+                    consoleEcho("ai_live", {}, {true, "Previous scene kept: " + aiReplacedPath()});
+                }
             }
             break;
         }
@@ -478,7 +492,7 @@ void App::aiLinkExecute(const link::AiLinkCall& call) {
     const auto elapsedMs = [&] {
         return int64_t(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count());
     };
-    if (isLiveTool(call.name)) {
+    if (mcpIsLiveTool(call.name)) {
         bool ok = true;
         Json content = aiLiveTool(call.name, call.args, ok);
         auditLive(s.session->client(), call.name, call.args, ok, ok ? "" : "failed", elapsedMs()); // (never the image)
@@ -561,13 +575,17 @@ bool App::aiApplyView(const Args& args, std::string& error) {
     return true;
 }
 
-bool App::aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error) {
+bool App::aiRenderView(const Camera& cam, int width, int height, Image& img, std::string& error, const RenderSettings* as) {
     img.width = width;
     img.height = height;
     RenderSettings settings = renderSettings_;
     settings.dimInactive = false;
     settings.showMask = true; // (the agent sees the mask it painted)
     settings.resolutionScale = 1.0f;
+    if (as) {
+        settings = *as;
+        settings.resolutionScale = 1.0f;
+    }
     constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
     GLint fbo = 0, viewport[4] = {};
     gl::GetIntegerv(kFramebufferBinding, &fbo);
@@ -657,6 +675,33 @@ Json App::aiLiveTool(const std::string& name, const Args& args, bool& ok) {
         return content;
     }
 
+    if (name == "view_closeup") {
+        Json j = Json::object();
+        for (const auto& [k, v] : args) { // (jsonToArgs made them Args; closeupArgs reads JSON, as the headless server)
+            if (const double* d = std::get_if<double>(&v)) j.set(k, *d);
+            else if (const bool* b = std::get_if<bool>(&v)) j.set(k, *b);
+            else j.set(k, std::get<std::string>(v));
+        }
+        Closeup c;
+        float span = 0.0f;
+        int size = 768;
+        if (!closeupArgs(doc_, j, c, span, size, err)) return fail(err);
+        // The camera on the point, looking along -eye, `span` high at the point's depth; the user's doesn't move.
+        Camera cam = camera_;
+        cam.target = c.point;
+        cam.shift = glm::vec2(0.0f);
+        cam.roll = 0.0f;
+        cam.ortho = false;
+        cam.aspect = 1.0f;
+        cam.yaw = std::atan2(-c.eye.x, c.eye.z);
+        cam.pitch = -std::asin(std::clamp(c.eye.y, -0.999f, 0.999f));
+        cam.distance = 0.5f * span / std::tan(0.5f * cam.fovY);
+        Image img;
+        if (!aiRenderView(cam, size, size, img, err) || !image(img)) return fail("Can't render the view: " + err);
+        text(closeupText(c, span) + " (" + std::to_string(size) + " px)");
+        return content;
+    }
+
     if (name == "stroke_screen") {
         const CanvasRect c = canvasRect();
         if (c.w < 2.0f || c.h < 2.0f) return fail("The viewport is too small");
@@ -664,6 +709,8 @@ Json App::aiLiveTool(const std::string& name, const Args& args, bool& ok) {
         int hits = 0, misses = 0;
         float radius = 0.0f;
         const float radiusFrac = std::clamp(float(argNumber(args, "radius", 0.04)), 0.002f, 0.5f);
+        // A detail preset without a radius keeps its own size on the model (core/DetailPass.h), not 4% of the view.
+        const bool presetSize = !args.contains("radius") && findDetailPreset(argString(args, "brush")) != nullptr;
         std::stringstream in(argString(args, "points"));
         std::string token;
         while (in >> token) {
@@ -690,8 +737,9 @@ Json App::aiLiveTool(const std::string& name, const Args& args, bool& ok) {
         const glm::vec3 f = camera_.forward();
         char view[96];
         std::snprintf(view, sizeof view, "%g,%g,%g", double(f.x), double(f.y), double(f.z));
-        Args a{{"points", worldPoints}, {"view", std::string(view)}, {"radius", double(radius)},
-               {"strength", argNumber(args, "strength", 0.5)}, {"invert", argBool(args, "invert", false)}};
+        Args a{{"points", worldPoints}, {"view", std::string(view)}, {"invert", argBool(args, "invert", false)}};
+        if (!presetSize) a["radius"] = double(radius);
+        if (args.contains("strength") || !presetSize) a["strength"] = argNumber(args, "strength", 0.5);
         if (args.contains("brush")) a["brush"] = argString(args, "brush");
         if (args.contains("symmetry")) a["symmetry"] = argString(args, "symmetry");
         const uint32_t part = activePartInfoId();
@@ -743,6 +791,7 @@ void App::drawAiLink() {
             if (ImGui::Button(labels[1], size) || ImGui::IsKeyPressed(ImGuiKey_Escape)) open = false;
             if (approve) {
                 s.send(s.session->approve());
+                s.resume.reset(); // (a new pairing voids an older link's secret)
                 s.approving = false;
                 showConnectAi_ = false; // its steps are done; the badge takes over
                 status_ = std::string(tr("AI connected: ")) + s.session->client();
@@ -760,7 +809,7 @@ void App::drawAiLink() {
     if (s.session->state() != link::AiLinkSession::State::Paired) return;
 
     // The badge: bottom right of the canvas (clear of the history strip on top), while connected.
-    const CanvasRect c = canvasRect();
+    const CanvasRect c = wholeCanvasRect();
     ImGui::SetNextWindowPos(ImVec2(c.x + c.w - 12 * sc, c.y + c.h - 12 * sc), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
     ImGui::SetNextWindowBgAlpha(0.92f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8 * sc);
@@ -779,6 +828,16 @@ void App::drawAiLink() {
         ImGui::SameLine();
         if (ImGui::SmallButton(tr("Disconnect##ailink"))) aiLinkDisconnect(tr("AI tool disconnected"));
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Stop the AI tool now. Its steps stay in Undo."));
+        std::string revoke;
+        for (const std::string& id : s.sessionAllowed) { // what the user allowed for this link, each one revocable
+            const link::AiSessionClass* cls = link::sessionClassById(id);
+            if (!cls) continue;
+            ImGui::TextDisabled(tr("Allowed for this session: %s"), tr(cls->label));
+            ImGui::SameLine();
+            if (ImGui::SmallButton((std::string(tr("Revoke")) + "##ailink_" + id).c_str())) revoke = id;
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Ask again before each of these steps."));
+        }
+        if (!revoke.empty()) aiLinkRevoke(revoke);
     }
     ImGui::End();
     ImGui::PopStyleColor();
@@ -788,7 +847,9 @@ void App::drawAiLink() {
     ImGui::SetNextWindowPos(centre, ImGuiCond_Always, ImVec2(0.5f, 0.5f)); // (Appearing: an auto-sized window has no size yet)
     if (std::exchange(s.focusDialog, false)) ImGui::SetNextWindowFocus();
     bool open = true;
-    bool allow = false;
+    bool allow = false, allowSession = false;
+    bool sendTarget = false;
+    ai::SendTarget target;
     if (ImGui::Begin(tr("Allow this AI step?###ailinkconfirm"), nullptr, dialog)) {
         ImGui::PushTextWrapPos(kDialogWrap * sc);
         ImGui::TextWrapped(tr("%s wants to run:"), s.session->client().c_str());
@@ -798,16 +859,49 @@ void App::drawAiLink() {
         if (!args.empty()) ImGui::TextWrapped("%s", args.c_str());
         if (fontMono_) ImGui::PopFont();
         ImGui::TextColored(theme::danger, "%s", s.confirm->reason.c_str());
+        // An AI service on someone else's computer: where it goes and who pays, and this Allow is the service's own
+        // first-use Allow too (remembered, Preferences > AI revokes it), so the step isn't refused after the yes.
+        sendTarget = ai::commandTarget(s.confirm->call.name, s.confirm->call.args, aiSettings_, target) && !target.local &&
+                     policy::aiProviderAllowed(target.policyId);
+        if (sendTarget) {
+            ImGui::TextDisabled("%s", tr("To"));
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s (%s)", target.host.c_str(), target.label.c_str());
+            ImGui::TextDisabled("%s", tr("Pays"));
+            ImGui::SameLine();
+            ImGui::TextWrapped("%s", sendPayerText(target).c_str());
+            if (!ai::sendRemembered(aiSettings_, target.id) && !ai::policyPreAllowed(target)) {
+                char once[200];
+                std::snprintf(once, sizeof once, tr("Allow also lets Generate 3D and later AI steps send to %s (Preferences > AI can revoke it)."),
+                              target.label.c_str());
+                ImGui::TextDisabled("%s", once);
+            }
+        }
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
-        const char* labels[] = {tr("Allow once##ailink"), tr("Deny##ailinkconfirm")};
+        const bool generate = s.confirm->call.name == "image_to_3d" || s.confirm->call.name == "text_to_3d";
+        const char* labels[] = {tr(!sendTarget ? "Allow once##ailink" : generate ? "Allow and generate##ailink" : "Allow and send##ailink"),
+                                tr("Deny##ailinkconfirm")};
         const ImVec2 size(dialogButtonWidth(labels, sc), 0);
         allow = ImGui::Button(labels[0], size);
         ImGui::SameLine();
         if (ImGui::Button(labels[1], size) || ImGui::IsKeyPressed(ImGuiKey_Escape)) open = false;
+        if (const link::AiSessionClass* cls = link::sessionClassById(s.confirm->sessionClass)) { // sculpt/edit asks only
+            if (ImGui::Button(tr("Allow for this session##ailink"))) allowSession = true;
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip(tr("Don't ask again until it disconnects: %s. Revoke it in the AI connected badge."),
+                                  tr(cls->label));
+        }
     }
     ImGui::End();
+    if (allowSession) {
+        s.sessionAllowed.insert(s.confirm->sessionClass);
+        s.grantedReplaces = 0; // (the user's own click: a fresh allowance)
+        consoleEcho("ai_live", {}, {true, "Allowed for this session: " + s.confirm->sessionClass});
+        allow = true;
+    }
     if (allow) {
+        if (sendTarget && !ai::sendRemembered(aiSettings_, target.id)) rememberSend(target.id, true);
         AiLinkState::Pending p = std::move(*s.confirm);
         s.confirm.reset();
         // The user said yes to this file: later steps may use it without asking again (as if picked).

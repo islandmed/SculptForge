@@ -11,8 +11,11 @@
 #include "app/I18n.h"
 #include "app/Ui.h"
 
+#include "ai/Http.h"
+#include "app/SoftKeyboard.h"
 #include "ai/AiCommands.h"
 #include "ai/Oidc.h"
+#include "ai/SpaceHealth.h"
 #include "core/AuditLog.h"
 #include "core/ManagedPolicy.h"
 
@@ -20,6 +23,9 @@
 #include <imgui.h>
 
 #include <atomic>
+#include <imgui_internal.h>
+
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -32,6 +38,35 @@ void App::registerPolicyTestCommand() {
     // if IT had deployed it, for tests/ui/studio_policy.sfui. The next script starts without one.
     if (options_.uiTest.empty()) return;
     policy::resetPolicyForTests();
+    // The iPad's and Android's state (no HTTP transport, ai/Http.h): AI and Community brushes hidden (tests/ui/ai_no_transport.sfui).
+    commands_.add({"ui_no_http", "UI tests: act as a build with no HTTP transport (the iPad and Android apps).", {},
+                   [this](Document&, const Args&) -> CommandResult {
+                       ai::setHttpTransportMissingForTests(true);
+                       applyAiFeatures(false, false);
+                       actions_.removePrefix("ui.brush_gallery");
+                       actions_.removePrefix("prefs.ai_");
+                       actions_.removePrefix("ai.live_disconnect");
+                       showBrushGallery_ = false;
+                       return {true, ai::kAiUnavailable};
+                   }});
+    // An on-screen keyboard over the window's bottom, as iPadOS reports one (tests/ui/brush_lab_touch_keyboard.sfui).
+    commands_.add({"ui_soft_keyboard", "UI tests: an on-screen keyboard covering this share of the window's height (%; 0 = none), or over_field px of the focused field.",
+                   {{"cover", ParamSpec::Type::Number, "Percent of the window's height, from the bottom.", false},
+                    {"over_field", ParamSpec::Type::Number, "Instead: px of the focused field the keyboard covers.", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       if (const float over = float(argNumber(a, "over_field", 0.0)); over > 0.0f) {
+                           const ImGuiContext& g = *GImGui;
+                           if (!g.PlatformImeData.WantVisible) return {false, "no field has the keyboard"};
+                           softkb::setTestKeyboardTop(g.PlatformImeData.InputPos.y + g.PlatformImeData.InputLineHeight - over);
+                           return {true, "soft keyboard set"};
+                       }
+                       int w = 0, h = 0;
+                       SDL_GetWindowSizeInPixels(window_, &w, &h);
+                       if (testWindowH_ > 0) h = testWindowH_;
+                       const float cover = std::clamp(float(argNumber(a, "cover", 0.0)), 0.0f, 90.0f);
+                       softkb::setTestKeyboardTop(cover > 0.0f ? float(h) * (1.0f - cover / 100.0f) : 0.0f);
+                       return {true, "soft keyboard set"};
+                   }});
     commands_.add({"ui_policy", "UI tests: apply a studio policy (policy.json text; \"\" removes it).",
                    {{"json", ParamSpec::Type::String, "The policy file's text.", true}},
                    [this](Document&, const Args& a) -> CommandResult {
@@ -49,9 +84,31 @@ void App::registerPolicyTestCommand() {
                        applyUpdatePolicy();
                        return {true, policy::describe(policy::current())};
                    }});
+    // UI tests only: what the update feed's "ai3d" block would say about the free Spaces (ai/SpaceHealth.h), as
+    // "id=state:note;id=state" (state up, slow or off); "" clears it.
+    commands_.add({"ui_space_health", "UI tests: set the free Spaces' health as the update feed would (\"id=off:note;id=slow\"; \"\" clears).",
+                   {{"spaces", ParamSpec::Type::String, "id=state[:note] entries separated by ';'.", true}},
+                   [](Document&, const Args& a) -> CommandResult {
+                       std::vector<SpaceHealthFeed> feed;
+                       const std::string text = argString(a, "spaces");
+                       size_t at = 0;
+                       while (at < text.size()) {
+                           const size_t end = std::min(text.find(';', at), text.size());
+                           const std::string item = text.substr(at, end - at);
+                           at = end + 1;
+                           const size_t eq = item.find('=');
+                           if (eq == std::string::npos) continue;
+                           const std::string rest = item.substr(eq + 1);
+                           const size_t colon = rest.find(':');
+                           feed.push_back({item.substr(0, eq), rest.substr(0, colon), colon == std::string::npos ? std::string() : rest.substr(colon + 1)});
+                       }
+                       ai::health::set(feed);
+                       return {true, std::to_string(feed.size()) + " Spaces"};
+                   }});
 }
 
 void App::registerAiActions() {
+    if (!ai::aiAvailable()) return; // (no transport: no AI switch to find either; Preferences > AI says why)
     // The switch itself: always there, so the command palette finds "AI" to turn it back on.
     Action sw;
     sw.id = "prefs.ai_features";
@@ -163,6 +220,10 @@ void App::applyAiFeatures(bool on, bool save) {
 }
 
 void App::drawAiPrefs() {
+    if (!ai::aiAvailable()) { // (the iPad and Android apps: no way to reach an AI service yet, so nothing to set)
+        ImGui::TextWrapped("%s.", tr(ai::kAiUnavailable));
+        return;
+    }
     const bool locked = ai::aiPolicyLocked();
     bool on = ai::aiEnabled();
     ImGui::BeginDisabled(locked);
@@ -251,7 +312,7 @@ void App::drawAiStudioPrefs() {
             if (ImGui::Button(tr("Sign in with your studio account"), ImVec2(-1, 0))) {
                 auto job = std::make_shared<StudioSignInJob>();
                 signInJob_ = job;
-                std::thread([job] {
+                httpWorkers_.start([job] {
                     std::string error;
                     const bool ok = ai::oidc::signIn(
                         [job](const ai::oidc::DeviceCode& c) {
@@ -263,14 +324,14 @@ void App::drawAiStudioPrefs() {
                             }
                             return !job->cancel;
                         },
-                        [job] { return job->cancel.load(); }, error);
+                        [job] { return job->cancel.load() || ai::httpAborted(); }, error); // (quitting too)
                     {
                         std::lock_guard lock(job->mutex);
                         job->error = error;
                     }
                     job->ok = ok;
                     job->done = true;
-                }).detach();
+                });
             }
             if (p.requireSignIn) hint(tr("Your studio requires the sign-in for AI features."));
         }

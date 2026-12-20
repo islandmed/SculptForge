@@ -1,5 +1,12 @@
 # Moving, rotating and posing (Gizmo)
 
+![A figure posed with the Gizmo](images/wn-0120-pose.jpg)
+
+> **In short:**
+> - The Gizmo moves, rotates and scales a whole Part, or only its unmasked part.
+> - Use it to place parts, fix proportions and pose a limb from its pivot.
+> - Hold <kbd>Shift</kbd> while dragging to snap.
+
 The Gizmo moves, rotates and scales a whole Part, or only the part of it you haven't masked. Use it to
 place parts (an eye in its socket, a sword in a hand), to fix proportions, and to pose: mask the body, put the
 pivot at the shoulder and swing the arm. It works, with the same keys.
@@ -18,7 +25,7 @@ Press a key, or click the button on the top shelf (they're also in **Sculpt > Sy
 | <kbd>Shift</kbd>+<kbd>W</kbd> | **All** | Every handle at once: see [All handles at once](#all-handles-at-once) |
 | <kbd>Q</kbd> | **Draw** | Back to sculpting: brushes work again and the gizmo goes away |
 
-Pressing the same key again also goes back to Draw. X is red, Y green and Z blue; the handle under the cursor
+In the Front, Side and Top views one axis points straight at you and has no direction on screen: its arrow (or ball) stands on a diagonal instead, and dragging along it moves (or stretches) along the view direction. Pressing the same key again also goes back to Draw. X is red, Y green and Z blue; the handle under the cursor
 turns yellow. While the gizmo is on, dragging anywhere off its handles still turns, pans and zooms the view, and
 <kbd>Ctrl</kbd> still paints the mask, so you can mask and move without leaving the gizmo.
 
@@ -32,20 +39,41 @@ goes back with it.
 can place, turn and size a part without switching modes:
 
 - Each axis is a thin line with a **ball** part way out and an **arrow** at its end, well inside the rings. The
-  arrow (and the line) moves along that axis; the ball stretches along it. Both hide while their axis points
-  straight at you (they would sit on the centre); turn the view a little to bring them back.
+  arrow (and the line) moves along that axis; the ball stretches along it. An axis that points straight at you
+  (one in every Front, Side and Top view) has no direction on screen, so its line, ball and arrow stand on a
+  diagonal of their own, away from the other axes: drag along it to move or stretch along the view direction.
 - The **squares** between the axes move in their plane, and the **ring in the centre** moves freely, as in Move.
 - The **rings** turn about each axis and the **white ring** around them turns in the view, as in Rotate. A ring
-  seen edge-on fades, so the axis lines lying along it stay clear.
-- The four **white tabs** on the outside scale evenly: drag right or up to grow, left or down to shrink.
+  seen edge-on (the red ring in the Front view) is a faint line, so the axis lines lying along it stay clear; it has
+  a **dot** at each end of that line, between the arrow heads and the white ring: drag a dot along its line (up or down
+  for the red ring in the Front view) to turn about that axis (the surface facing you follows the pointer). Rest the pointer beside a dot and the status bar says
+  the ring is edge-on.
+- The thin **white ring** on the very outside scales evenly about the pivot: it lights up and says **Scale all** under the
+  pointer; drag it away from the centre to grow, toward the centre to shrink (the size follows how far the pointer is from
+  the pivot, so where you grab it is 100%). <kbd>Shift</kbd> snaps to 10% steps; one undo step per drag.
 
-![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the white even-scale tabs outermost](images/gizmo-all.jpg)
+![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the thin white scale ring outermost](images/gizmo-all.jpg)
 
-Where handles cross, the one you see on top is the one you get: the centre first, then the balls and the tabs,
+**Arrows outside** (in the Gizmo panel while All is on; off by default) moves the arrow heads out beyond the rings, at
+the end of each axis, with the edge-on rings' dots just past them. What you grab follows what is drawn.
+
+Where handles cross, the one you see on top is the one you get: the centre first, then the balls and the outer ring,
 then an arrow or a square over a ring. Snapping, the readout, posing with a mask, <kbd>Alt</kbd>+drag for the
 pivot and one undo step per drag all work as in the single modes. Scripts switch modes with
 `gizmo_mode mode=all` (or `move`, `scale`, `rotate`, `draw`); like every action, **All** can take another key in
 **Edit > Preferences > Hotkeys**.
+
+### The gizmo's look
+
+**Sculpt > Draw & Tablet > Camera > Transform gizmo**, and **Look** in the Gizmo panel, set how the handles are drawn, live on the canvas:
+
+- **Handle size** (70% to 160%): how big the arrows and rings are on screen, on top of the UI scale.
+- **Line weight** (50% to 200%): how thick the lines are.
+- **Opacity** (30% to 100%): how solid the gizmo is at rest.
+- **Fade while dragging** (on by default) and **Opacity while dragging** (50% by default): while you hold a handle the whole
+  gizmo fades, so the model under it shows; the readout stays clear. Off: it stays as drawn.
+- **Reset gizmo look** puts all of them back (it is greyed out when nothing was changed). They are saved with your
+  preferences. The corner axes keep their own **Gizmo size** (see Navigation).
 
 ### Snapping
 
@@ -65,6 +93,19 @@ head and invert it with <kbd>Ctrl</kbd>+click on the background), then drag.
 
 Turn **Mask** off in the Gizmo panel to move the whole Part whatever the mask.
 
+### Copying a piece inside the Part
+
+<kbd>Ctrl</kbd>+drag a handle to copy before you move. The unmasked part (everything, when nothing is masked) is copied
+inside the same Part as a loose shell in a **new face group**; the original stays where it was and is masked, and the
+copy stays active, so the drag moves the copy. It is a good way to block out repeated pieces (a row of teeth, plates,
+a second horn) without a Part for each. A click that moves nothing makes no copy, and each copy and move is its own undo
+step. Turn on **Duplicate on drag** in the Gizmo panel to copy on every drag instead, for a pen or a finger.
+It works whichever stroke mode is picked (Dots, Lasso, Rect, Circle or Polyline). On a **Tube** Part the copy is a whole new
+Part, curve points and all, and the drag moves the copy.
+
+A Part with subdivision levels, paint layers, a Tube, Forge Spheres or a rig can't be copied this way (use **Duplicate**
+in the Parts list); a Part in a linked copy group neither. Script: `duplicate_unmasked`.
+
 ## Posing a limb
 
 1. Mask what should stay: for an arm, everything but the arm (<kbd>Ctrl</kbd>+paint, or **Lasso Mask**).
@@ -79,18 +120,23 @@ Turn **Mask** off in the Gizmo panel to move the whole Part whatever the mask.
 
 Falloff only ever eases in on the unmasked side: the masked part stays exactly where it was. It is measured
 along the surface, as a share of the Part's size, so it bends the same way on a rough model and on one with
-millions of polygons.
+millions of polygons. It reaches at most half of each free area, so a small one (an eye, a strip of jaw) still
+moves all the way in its middle.
 
 ### Symmetry
 
 With **X**, **Y** or **Z** symmetry on (top shelf), a masked transform is mirrored: the unmasked part on the
-other side of the symmetry plane takes the mirror image of the move, so both arms rise together. This needs a
-mask and a pivot off the plane; a Part moved as a whole just moves.
+other side of the symmetry plane takes the mirror image of the move, so both arms rise together. Points on the
+plane only slide along it, so the middle never tears. With the pivot on the plane (both halves of a jaw free),
+the side you drag toward, or the side of the ring you grab, leads and the other half mirrors it. This needs a
+mask; a Part moved as a whole just moves.
 
 ## The pivot
 
 The pivot is the point rotation and scaling turn about, and where the gizmo sits. It starts at the centre of what
 will move (the Part, or its unmasked part) and follows it when you change the mask or pick another Part.
+The gizmo travels with what you move: drag a Move handle and the pivot goes along with the Part during the drag and stays
+there after it (turning and scaling happen about the pivot, which stays).
 
 | To | Do this |
 |---|---|
@@ -99,6 +145,8 @@ will move (the Part, or its unmasked part) and follows it when you change the ma
 | Put the pivot on the surface | <kbd>Alt</kbd>+click the model, or **To Surface** then click the model |
 | Type the pivot | The three numbers under the mode buttons in the Gizmo panel |
 | Go back to the centre, with world axes | **Reset** |
+| Put the Part's bounding-box centre on the world origin 0,0,0 | **Center on origin** (one undo step; with **All Parts** every visible Part moves together and keeps its place among the others) |
+| Rest the Part on the floor (lowest point at Y = 0) | **Drop to floor** |
 
 After a drag the gizmo moves (and with **Surface** axes, turns) with what it moved.
 
@@ -110,11 +158,12 @@ for sliding a part along itself, or for twisting a forearm about its own length.
 
 ## Typing exact values
 
-The **Gizmo** panel opens in the corner of the canvas while the gizmo is on. Under the options it has
-**Move** (X, Y, Z), **Rotate** (degrees about X, then Y, then Z) and **Scale** (percent). Type the amounts and
-click **Apply**: the model moves, turns and scales by them about the pivot, along the gizmo's axes, in one undo
-step. **Clear** sets them back to 0 and 100%. The values stay after Apply, so clicking Apply again repeats the
-step (rotate by 15 degrees, again, again).
+The **Gizmo** panel opens in the corner of the canvas while the gizmo is on. Under the options it has **Move** (X, Y,
+Z), **Rotate** (degrees about X, then Y, then Z) and **Scale** (percent). Type the amounts and click **Apply**: the
+model moves, turns and scales by them about the pivot, along the gizmo's axes, in one undo step.
+
+**Clear** sets them back to 0 and 100%. The values stay after Apply, so clicking Apply again repeats the step (rotate
+by 15 degrees, again, again).
 
 ## All Parts
 
@@ -128,13 +177,17 @@ example both eyes. Right-click a folder's header in the Parts list > **Move with
 
 ## What a transform keeps
 
-A transform only changes where the vertices are. Face Groups, quads, UVs, vertex paint, textures, the mask and
-the topology stay as they are. With **Base mesh** active, [sculpt layers](layers.md) move with the surface: the
-base and every layer's offsets are transformed together, so a layer you sculpted on a forearm stays on it after
-posing, and layer sliders keep working. With a sculpt layer active, the transform goes into that layer, like a
-stroke: the base stays, and the layer's weight dials the move in and out (a pose as a blend shape). A layer whose
-weight is 0 can't be transformed into. With [subdivision levels](subdivision-levels.md) you can pose at a low level: the detail of
-the higher levels, sculpt layers included, turns with it when you step back up. Projects save the result, and the gizmo's pivot and options too.
+A transform only changes where the vertices are. Face Groups, quads, UVs, vertex paint, textures, the mask and the
+topology stay as they are. With **Base mesh** active, [sculpt layers](layers.md) move with the surface: the base and
+every layer's offsets are transformed together, so a layer you sculpted on a forearm stays on it after posing, and
+layer sliders keep working.
+
+With a sculpt layer active, the transform goes into that layer, like a stroke: the base stays, and the layer's weight
+dials the move in and out (a pose as a blend shape). A layer whose weight is 0 can't be transformed into. With
+[subdivision levels](subdivision-levels.md) you can pose at a low level: the detail of the higher levels, sculpt
+layers included, turns with it when you step back up.
+
+Projects save the result, and the gizmo's pivot and options too.
 
 ## Scripting
 

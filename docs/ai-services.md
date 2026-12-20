@@ -7,6 +7,24 @@ telemetry, no account and no servers of its own. When you use an AI feature, Scu
 **Your art is never uploaded or used for training. AI features run only when you use them and can be turned off.** Your sculpts stay on your computer; only what you hand an AI feature (a brush description,
 or the picture or text you give Generate 3D) goes to the service you picked.
 
+**Android:** the Android app has no AI requests yet. Its only network request is the once-a-day update check (the
+same `latest.json`, nothing about you or your device; **Edit > Preferences > Updates** turns it off).
+
+## Provenance tag on AI output
+
+A Part that Generate 3D (or `image_to_3d` / `text_to_3d`) made carries a small tag: the public **provider**
+(`Hugging Face`, `fal.ai`, `Meshy`, `Hyper3D`, `Tripo`, `ComfyUI` or `Your generator command`), the **model** when it is
+one of the built-in choices (for example `Hunyuan3D 2.1 (Tencent)` or `fal-ai/trellis-2`; a model id you typed yourself
+is left out), the local **date**, the SculptForge
+version (**app**) and the **pass** (`generated`, `sculpting base` or `reference`). It is shown when you hover the Part in
+the Parts list and by `scene_overview`, follows Duplicate, Split and linked copies, is saved in the project
+(`ai_provenance`, see [project files](project-format.md)) and kept on export where the format has a place for it: glTF
+node `extras.sculptforge_ai`, USD prim `customData` (`sculptforge_ai`), an OBJ comment line under the object. FBX, PLY and
+STL have none. The tag never holds a host, URL, address, file path, workflow name or key: your own ComfyUI or a custom
+endpoint is just its provider's name, so nothing of yours ends up in a file you share. It is written by SculptForge from
+your own settings; nothing in it is fetched from or sent to anyone, a Part you sculpted yourself gets no tag, and
+offline blockouts (Inflate) are not AI and get none either.
+
 ## Turning AI off
 
 **Preferences > AI > Enable AI features** (also asked in the first-run welcome). Off: Brush Lab and
@@ -21,20 +39,22 @@ way (see [IT deployment](guide/studios.md#it-deployment)).
 | Feature | Service (your choice) | What is sent | Key |
 |---|---|---|---|
 | Brush Lab | Free (default): Pollinations.ai's hosted open models, falling back to a running local Ollama. Or Anthropic (Claude), or any OpenAI-compatible endpoint such as a local Ollama / LM Studio | Your brush description and the current brush settings (text only) | None for Free and local models; your API key otherwise |
-| Generate 3D (image) | Hugging Face Spaces (free), fal.ai, Meshy, your own ComfyUI, or your own command | The image you chose, cropped and resized to at most 1024 px | Optional HF token; your fal.ai / Meshy key; none for ComfyUI |
-| Generate 3D (text) | Hugging Face Spaces (free), fal.ai, Meshy, your own ComfyUI | Your text description | As above |
+| Generate 3D (image) | Hugging Face Spaces (free), fal.ai, Meshy, Hyper3D, Tripo, your own ComfyUI, or your own command | The image you chose, cropped and resized to at most 1024 px | Optional HF token; your fal.ai / Meshy / Hyper3D / Tripo key; none for ComfyUI |
+| Generate 3D (text) | Hugging Face Spaces (free), fal.ai, Meshy, Hyper3D, Tripo, your own ComfyUI | Your text description | As above |
 | Send to Unreal | Your own Unreal Editor (local network) | The exported FBX | None |
 
 Before the first request to a service on someone else's computer (Pollinations, each Hugging Face Space family,
-fal.ai, Meshy, Hyper3D, a remote OpenAI-compatible server or ComfyUI), the panel shows what is sent, to which host and
-who pays; nothing is sent until **Allow**, which is remembered per service (`sendAllowed` in `ai.json`) and can be
-revoked in **Preferences > AI > Online AI services**. Scripts, `sculptforge-cli` and AI tools get the same refusal
-until it is allowed in the app. Servers on this computer never ask. A studio policy's `ai.providers` / `ai.endpoints`
+fal.ai, Meshy, Hyper3D, Tripo, a remote OpenAI-compatible server or ComfyUI), the panel shows what is sent, to which host and
+who pays (a paid Generate 3D service bills your own key; its pricing is on the service's pricing page); nothing is sent until **Allow and generate** / **Allow
+and create**, which is remembered per service (`sendAllowed` in `ai.json`) and can be allowed ahead of time or revoked
+in **Preferences > AI > Online AI services**. A live AI tool's **Allow this AI step?** dialog shows the same host and
+payer, and its Allow remembers the service too. Scripts and `sculptforge-cli` get the same refusal until it is
+allowed in the app; the refusal names those buttons. Servers on this computer never ask. A studio policy's `ai.providers` / `ai.endpoints`
 pre-allow what they list and forbid the rest.
 
 Keys are stored in your operating system's keychain (macOS Keychain, Windows Credential Manager, or the Secret
 Service on Linux), never in a settings file, or read from environment variables (`ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `HF_TOKEN`, `FAL_KEY`, `MESHY_API_KEY`). Keys saved by older versions in
+`OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `HF_TOKEN`, `FAL_KEY`, `MESHY_API_KEY`; the Hyper3D and Tripo keys are keychain only, there is no environment variable for them). Keys saved by older versions in
 `ai.json` move into the keychain at the first start.
 
 **Preferences > AI > Provider** has presets for Anthropic, OpenAI, Ollama, LM Studio, vLLM, llama.cpp server,
@@ -82,7 +102,7 @@ See [Generate 3D with your own ComfyUI](comfyui.md).
 
 ## Paid services
 
-fal.ai, Meshy and Hyper3D are paid services with their own terms of service and pricing; generations are
+fal.ai, Meshy, Hyper3D and Tripo are paid services with their own terms of service and pricing; generations are
 billed to your account with them. Model availability and names can change on their side.
 
 Hyper3D Rodin 2.5 can run two ways:
@@ -104,3 +124,34 @@ Hyper3D Rodin 2.5 can run two ways:
   - With **Enable AI features** off nothing is sent. Studios: the provider id is `hyper3d` in
     `ai.providers` (and `https://api.hyper3d.com/` in `ai.endpoints` when that list is used); each
     generation writes one audit log line (tier, image or text, prompt length; never the key or the image).
+
+### Tripo (direct)
+
+One more direct provider, built the same way as Hyper3D above: off until you enter your own key (kept in the
+system keychain, never in `ai.json`, never in a log, never in a project; no environment variable, no shared or trial
+key), one fixed API address, https with certificates checked and no redirects followed, the key sent only there.
+
+- **Tripo** (`openapi.tripo3d.ai`, provider id `tripo`): image or text to 3D with Tripo v3.1 (or v3.0), asked for the
+  shape only (no texture, the cheaper tier: about $0.20 a picture, $0.10 a description, billed to your Tripo account;
+  prices are Tripo's list prices and can change). Get a key at developers.tripo3d.ai. The model file is accepted only over
+  https from Tripo's own domains (`tripo3d.com`, `tripo3d.ai`), up to 200 MB, and only when it is a well-formed GLB; it
+  is saved in a private temporary folder and deleted after import. If a file would come from anywhere else it is not
+  downloaded, and the message gives the task id: the model stays in your Tripo account. Tripo's terms apply to your
+  key and your results (paid accounts own their outputs; keys may not be shared).
+
+With a studio policy the provider id is `tripo` in `ai.providers` (and the hosts in `ai.endpoints`);
+each generation writes one audit log line (model, input kind, prompt length; never the key or the image).
+
+## When a service is down
+
+Every call has a timeout, the wait for a model is capped, and the progress line says what is happening. When a paid
+service can't be reached, times out or is busy, SculptForge tries the free Hugging Face models **only if you have
+already allowed them** (their first-use notice), and says so in the result; it never moves to another paid service,
+so nothing is billed to an account you didn't choose. A rejected key, no credits or a refused picture is reported as it
+is, because any other provider would say the same.
+
+The free Spaces are run by other people and switch off, change or queue. The update check you already have (the
+`latest.json` feed, once a day) carries a short health note for each Space (up, slow to start, switched off, with a
+reason), written by a script that asks Hugging Face for each Space's public status; the app makes no extra request for
+it and sends nothing. A Space that is switched off is greyed out in the model list with the reason, and a run moves to
+the first Space that is up instead of waiting on a dead one.

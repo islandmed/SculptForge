@@ -70,6 +70,28 @@ expect_value splat_train_stage == 5
 expect_status "Brush stopped with an error"
 env FAKE_BRUSH_FAIL_AT -1
 
+# No ffmpeg: a video opens a prompt with the install command for this computer, nothing starts; Check again with
+# ffmpeg still missing says so; once it is installed (no restart) Check again starts the training by itself.
+copy ../data/CREDITS.md ui-shots/splat_train/walk.mp4
+env SCULPTFORGE_FFMPEG /nonexistent/ffmpeg
+run splat_train source=ui-shots/splat_train/walk.mp4
+expect_value splat_train_prompt == 1
+expect_value splat_training == 0
+expect_text "Videos need ffmpeg"
+expect "Copy command"
+expect "Use a folder of photos instead"
+shot ffmpeg_prompt
+click "Check again"
+expect_value splat_train_prompt == 1
+expect_text "ffmpeg is still not found."
+env SCULPTFORGE_FFMPEG ${SF_FAKE_SPLAT_TOOLS}
+click "Check again"
+expect_value splat_train_prompt == 0
+expect_value splat_training == 1
+click "Cancel##splats.train_cancel"
+wait_idle 30
+expect_value splat_train_stage == 6
+
 # No Brush: a prompt says what would be downloaded (nothing is, without a click).
 env SCULPTFORGE_BRUSH /nonexistent/brush_app
 run splat_train source=ui-shots/splat_train/capture

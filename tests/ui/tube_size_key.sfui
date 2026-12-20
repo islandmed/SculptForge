@@ -1,24 +1,36 @@
 # Size (S) on a tube (requested by GABO on Discord): with Draw Tube on, S sets the tube's Size (a ring where it opened),
 # not the brush's; with a Tube Part's point selected, it sets that point's Radius (a ring around the point), one undo
-# step when it closes.
+# step when it closes. The pop-up follows the mouse as the brush's does, and sits clear of the ring it sets.
 run ui_look look=classic layout=classic
 wait 0.3
 click "Tube##tool.tube"
 click "Tube/Draw Tube"
 expect_value tube_draw == 1
 
-# Draw Tube on: S drags the tube's Size; the brush Size stays.
+# Draw Tube on: S follows the mouse (+60 px of motion = +60 px of radius); the brush Size stays; a click keeps it.
 remember draw_size b0
 remember tube_size t0
 mouse_move 0.5 0.5
 key s
 expect_value size_popup_open == 1
-drag_path 0.5 0.5 0.6 0.5 keep
+expect_value tube_popup_clear == 1            # (the pop-up is below the ring, not on top of it)
+mouse_by 60 0
+expect_value tube_size == 74
+expect_value tube_popup_clear == 1
 shot size
-release
+click_here
 expect_value size_popup_open == 0
 expect_value tube_size > $t0
+expect_value tube_parts == 0                  # (the click began no tube)
 expect_value draw_size == $b0
+
+# Esc puts it back.
+key s
+mouse_by 20 0
+expect_value tube_size == 94
+key escape
+expect_value size_popup_open == 0
+expect_value tube_size == 74
 
 # A typed number sets it too.
 mouse_move 0.5 0.5
@@ -46,7 +58,9 @@ mouse_move 0.45 0.75 window                  # (window coordinates: the active P
 key s
 expect_value size_popup_open == 1
 shot radius-open
-drag 0.45 0.75 0.5 0.75 0.4
+mouse_by 30 0
+expect_value tube_selected_radius_x1000 == $r0   # (nothing is stored before it closes)
+click_here
 expect_value size_popup_open == 0
 expect_value tube_selected_radius_x1000 > $r0
 expect_value tube_size == $t1

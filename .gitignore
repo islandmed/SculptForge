@@ -18,6 +18,7 @@ build-flatpak/
 
 # Local outputs: a face_shapes UI test export and build logs
 /sf_ui_face.glb
+/sf_ui_lighting_export.json
 /build-*.log
 
 # Per-worktree agent status (REPORT.md at the top of a worktree): never committed, or merges stop on the
@@ -29,3 +30,15 @@ build-flatpak/
 /REPORT*.md
 /HANDOFF*.md
 /.design/
+
+# Android (scripts/android-build.sh)
+android/.gradle/
+android/app/build/
+android/local.properties
+# Signing keys and their passwords never enter the repository (scripts/android-sign.sh keeps ours under ~/.config/sculptforge)
+*.jks
+*.keystore
+*.p12
+*.pfx
+android-release.pass
+keystore.properties

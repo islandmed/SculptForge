@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <span>
 #include <cctype>
 #include <unordered_map>
 
@@ -37,10 +38,44 @@ bool sameName(std::string_view a, std::string_view b) {
 }
 
 constexpr uint32_t kKindShift = 30;
+// Fold guides: a held hinge's bend gives kFoldSoft times more, and pullFolds pulls its far corners toward a fold of tangent
+// kFoldTan, kFoldPull of the way each substep (both x the guides' drive); a band is at least kFoldCells edges wide.
+constexpr float kFoldSoft = 10.0f, kFoldTan = 0.5f, kFoldPull = 0.15f, kFoldCells = 4.0f;
+// A corner never moves more than this share of its reach in one pull: a hard pull (Fold strength 100, a wide band) fed on
+// itself and threw the sheet 24 m away.
+constexpr float kFoldStep = 0.35f;
+
+// How much a Fold guide holds the hinge a-b (0..1): 1 on the curve and along it, falling off over `width`, and zero for
+// a hinge across the curve (the fold runs along the hinge, so only hinges parallel to it help).
+float foldHold(const std::vector<std::pair<glm::vec3, glm::vec3>>& segments, std::span<const uint32_t> near, const glm::vec3& a,
+               const glm::vec3& b, float width) {
+    const glm::vec3 mid = 0.5f * (a + b), edge = b - a;
+    const float el = glm::length(edge);
+    if (el < 1e-12f) return 0.0f;
+    float best = width, along = 0.0f;
+    for (uint32_t si : near) {
+        const auto& [u, v] = segments[si];
+        const glm::vec3 d = v - u;
+        const float l2 = glm::dot(d, d);
+        const float t = std::clamp(glm::dot(mid - u, d) / l2, 0.0f, 1.0f);
+        const float dist = glm::length(u + d * t - mid);
+        if (dist < best) best = dist, along = std::abs(glm::dot(edge, d)) / (el * std::sqrt(l2));
+    }
+    if (best >= width) return 0.0f;
+    const float closeness = 1.0f - best / width;
+    return closeness * closeness * (3.0f - 2.0f * closeness) * along * along;
+}
+
 enum Kind : uint32_t { kStretch = 0, kBend = 1, kSeam = 2 };
 constexpr int kSeamRampFrames = 30;
 constexpr float kOmega = 1.0f; // (Gauss-Seidel over colours: no over-relaxation needed)
-constexpr float kDrag = 0.3f;  // air drag, 1/s (wind)
+// Wind: air (1.2 kg/m^3) moving through the cloth's face pushes it with half that density times the squared speed
+// (drag coefficient 1) over the fabric's mass per area; along the face it only skims, a small share of that.
+constexpr float kAirDensity = 1.2f, kSkim = 0.02f;
+constexpr float kTau = 6.2831853f;
+// A slow particle's contact (under this many times restSpeed: cloth settling) keeps last frame's triangle unless
+// another is nearer by this share of the contact thickness. (Moving cloth needs no keep; keeping slowed its settling.)
+constexpr float kContactKeepSpeed = 3.0f, kContactKeep = 0.5f;
 
 } // namespace
 
@@ -185,11 +220,22 @@ bool ClothColliders::raycast(const glm::vec3& origin, const glm::vec3& dir, floa
 bool ClothColliders::empty() const { return impl_->triangles.empty(); }
 size_t ClothColliders::triangles() const { return impl_->triangles.size(); }
 
-bool ClothColliders::closest(const glm::vec3& p, float maxDistance, glm::vec3& point, glm::vec3& normal) const {
+bool ClothColliders::closest(const glm::vec3& p, float maxDistance, glm::vec3& point, glm::vec3& normal, uint32_t* triangle,
+                             float keep) const {
     const Impl& m = *impl_;
     if (!m.built || m.triangles.empty()) return false;
     SurfaceHit hit;
     if (!m.bvh.closestPoint(p, maxDistance, hit)) return false;
+    if (triangle && *triangle < m.triangles.size() && *triangle != hit.prim) {
+        // (the last one, unless this one is clearly nearer: a particle resting near an edge went from one face to the
+        // next and back, its push and friction turning each time, and cloth on a faceted body crept round it)
+        const glm::uvec3 k = m.triangles[*triangle];
+        glm::vec3 bary;
+        const glm::vec3 q = closestPointOnTriangle(p, m.positions[k.x], m.positions[k.y], m.positions[k.z], bary);
+        const float d = glm::distance(p, q);
+        if (d <= maxDistance && d <= hit.distance + keep) hit.prim = *triangle, hit.position = q, hit.bary = bary, hit.distance = d;
+    }
+    if (triangle) *triangle = hit.prim;
     const glm::uvec3 t = m.triangles[hit.prim];
     glm::vec3 n = m.normals[t.x] * hit.bary.x + m.normals[t.y] * hit.bary.y + m.normals[t.z] * hit.bary.z;
     const float l = glm::length(n);
@@ -206,6 +252,7 @@ bool ClothSim::init(const ClothSetup& setup, const Fabric& fabric, const ClothSe
     if (n == 0 || setup.triangles.empty()) return false;
     if (!setup.rest.empty() && setup.rest.size() != n) return false;
     if (!setup.pin.empty() && setup.pin.size() != n) return false;
+    if (!setup.outward.empty() && setup.outward.size() != n) return false;
     for (const glm::uvec3& t : setup.triangles)
         if (t.x >= n || t.y >= n || t.z >= n) return false;
     for (const ClothSeam& s : setup.seams)
@@ -219,6 +266,11 @@ bool ClothSim::init(const ClothSetup& setup, const Fabric& fabric, const ClothSe
     v_.assign(n, glm::vec3(0.0f));
     dx_.assign(n, glm::vec3(0.0f));
     seamCompliance_ = setup.seamCompliance;
+    outward_.clear();
+    for (const glm::vec3& d : setup.outward) {
+        const float l = glm::length(d);
+        outward_.push_back(l > 1e-12f ? d / l : glm::vec3(0.0f));
+    }
 
     // Masses: density x a third of each rest triangle's area.
     const std::vector<glm::vec3>& rest = setup.rest.empty() ? setup.positions : setup.rest;
@@ -242,6 +294,9 @@ bool ClothSim::init(const ClothSetup& setup, const Fabric& fabric, const ClothSe
     double edges = 0.0;
     for (const Edge& e : stretch_) edges += e.rest;
     if (!stretch_.empty()) meanEdge_ = std::max(float(edges / double(stretch_.size())), 1e-4f);
+    glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+    for (const glm::vec3& p : rest) lo = glm::min(lo, p), hi = glm::max(hi, p);
+    size_ = std::max(glm::length(hi - lo), 4.0f * meanEdge_);
     return true;
 }
 
@@ -272,13 +327,38 @@ void ClothSim::buildConstraints(const ClothSetup& setup) {
     // Edges with the corner opposite them in each triangle: sorted, so pairs of triangles sharing an edge meet.
     struct HalfEdge {
         uint32_t a, b, opposite;
+        float side; // +1 when the triangle runs a -> b, -1 when b -> a (the side its winding faces)
     };
     std::vector<HalfEdge> half;
     half.reserve(tris_.size() * 3);
+    // Fold guides: the curve segments within reach of the cloth.
+    std::vector<std::pair<glm::vec3, glm::vec3>> segments;
+    struct HingeAt {
+        uint32_t a, b, c, d;
+        float sideC, sideD;
+    };
+    std::vector<HingeAt> hinges; // the hinge of each bend constraint, in order
+    float width = setup.folds.width;
+    const std::vector<glm::vec3>& space = setup.folds.atRest ? rest : setup.positions;
+    foldStrength_ = 0.0f;
+    bendFold_.clear();
+    foldHinges_.clear();
+    if (setup.folds.active()) {
+        glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+        for (const glm::vec3& p : space) lo = glm::min(lo, p), hi = glm::max(hi, p);
+        lo -= width, hi += width;
+        for (const auto& line : setup.folds.lines)
+            for (size_t k = 1; k < line.size(); ++k) {
+                const glm::vec3 u = line[k - 1], v = line[k];
+                if (glm::any(glm::greaterThan(glm::min(u, v), hi)) || glm::any(glm::lessThan(glm::max(u, v), lo))) continue;
+                if (glm::dot(v - u, v - u) > 0.0f) segments.emplace_back(u, v);
+            }
+        if (!segments.empty()) foldStrength_ = std::min(setup.folds.strength, 1.0f), foldDrive_ = std::max(setup.folds.drive, 0.0f);
+    }
     for (const glm::uvec3& t : tris_)
         for (int k = 0; k < 3; ++k) {
             const uint32_t a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3];
-            if (a != b) half.push_back({std::min(a, b), std::max(a, b), c});
+            if (a != b) half.push_back({std::min(a, b), std::max(a, b), c, a < b ? 1.0f : -1.0f});
         }
     std::sort(half.begin(), half.end(), [](const HalfEdge& l, const HalfEdge& r) {
         return l.a != r.a ? l.a < r.a : l.b != r.b ? l.b < r.b : l.opposite < r.opposite;
@@ -290,12 +370,47 @@ void ClothSim::buildConstraints(const ClothSetup& setup) {
         stretch_.push_back({a, b, glm::length(rest[a] - rest[b])});
         if (j - i == 2) { // (an interior edge between exactly two triangles: bend across it)
             const uint32_t c = half[i].opposite, d = half[i + 1].opposite;
-            if (c != d) bend_.push_back({c, d, glm::length(rest[c] - rest[d])});
+            if (c != d) {
+                bend_.push_back({c, d, glm::length(rest[c] - rest[d])});
+                if (!segments.empty()) hinges.push_back({a, b, c, d, half[i].side, half[i + 1].side});
+            }
         }
         i = j;
     }
     for (const ClothSeam& s : setup.seams)
         if (s.a != s.b) seam_.push_back({s.a, s.b, 0.0f});
+    if (!segments.empty()) {
+        // A band narrower than a few cells folds cell by cell (a row of teeth): at least kFoldCells edges wide.
+        double sum = 0.0;
+        for (const Edge& e : stretch_) sum += e.rest;
+        if (!stretch_.empty()) width = std::max(width, kFoldCells * float(sum / double(stretch_.size())));
+        // The segments in a grid of cells one width across, each in every cell its box (a width wider) touches: a hinge looks
+        // at its own cell only (every hinge against every segment took seconds on 2000 segments over 180k triangles).
+        glm::vec3 lo(std::numeric_limits<float>::max());
+        for (const auto& [u, v] : segments) lo = glm::min(lo, glm::min(u, v));
+        lo -= width;
+        auto cellOf = [&](const glm::vec3& p) {
+            const glm::ivec3 c = glm::ivec3(glm::max(glm::floor((p - lo) / width), glm::vec3(0.0f)));
+            return (uint64_t(uint32_t(c.x) & 0x1FFFFF) << 42) | (uint64_t(uint32_t(c.y) & 0x1FFFFF) << 21) | uint64_t(uint32_t(c.z) & 0x1FFFFF);
+        };
+        std::unordered_map<uint64_t, std::vector<uint32_t>> grid;
+        for (uint32_t si = 0; si < segments.size(); ++si) {
+            const glm::vec3 b0 = glm::min(segments[si].first, segments[si].second) - width, b1 = glm::max(segments[si].first, segments[si].second) + width;
+            const glm::ivec3 c0 = glm::ivec3(glm::max(glm::floor((b0 - lo) / width), glm::vec3(0.0f))), c1 = glm::ivec3(glm::max(glm::floor((b1 - lo) / width), glm::vec3(0.0f)));
+            for (int x = c0.x; x <= c1.x; ++x)
+                for (int y = c0.y; y <= c1.y; ++y)
+                    for (int z = c0.z; z <= c1.z; ++z)
+                        grid[(uint64_t(uint32_t(x) & 0x1FFFFF) << 42) | (uint64_t(uint32_t(y) & 0x1FFFFF) << 21) | uint64_t(uint32_t(z) & 0x1FFFFF)].push_back(si);
+        }
+        bendFold_.reserve(hinges.size());
+        for (const HingeAt& h : hinges) {
+            const auto cell = grid.find(cellOf(0.5f * (space[h.a] + space[h.b])));
+            const float hold = cell == grid.end() ? 0.0f : foldHold(segments, cell->second, space[h.a], space[h.b], width);
+            bendFold_.push_back(hold);
+            if (hold > 0.0f) foldHinges_.push_back({h.a, h.b, h.c, h.d, h.sideC, h.sideD, hold});
+        }
+    }
+    if (std::none_of(bendFold_.begin(), bendFold_.end(), [](float f) { return f > 0.0f; })) bendFold_.clear(), foldHinges_.clear(), foldStrength_ = 0.0f;
 
     // Colour every constraint so no two of one colour share a particle (greedy, in a fixed order: the same
     // colouring every time). Each colour then runs in parallel, the colours one after another (Gauss-Seidel).
@@ -340,10 +455,12 @@ void ClothSim::project(uint32_t id, float h2inv) {
     const float l = glm::length(d);
     if (l < 1e-12f) return;
     const float rest = kind != kSeam && !restScale_.empty() ? e.rest * 0.5f * (restScale_[e.a] + restScale_[e.b]) : e.rest;
+    // Held by a Fold guide: the bend gives more, so the cloth buckles along the guide (pullFolds folds it).
+    const float hold = kind == kBend && !bendFold_.empty() ? foldStrength_ * bendFold_[i] : 0.0f;
     const float c = l - rest;
     float alpha;
     if (kind == kStretch) alpha = (c > 0.0f ? fabric_.stretchCompliance : fabric_.compressCompliance) * rest;
-    else if (kind == kBend) alpha = fabric_.bendCompliance * std::max(rest, 1e-6f);
+    else if (kind == kBend) alpha = fabric_.bendCompliance * std::max(rest, 1e-6f) * (1.0f + kFoldSoft * hold);
     else alpha = seamAlpha_;
     const float dl = -c / (w + alpha * h2inv) * kOmega;
     const glm::vec3 g = d * (dl / l);
@@ -351,16 +468,59 @@ void ClothSim::project(uint32_t id, float h2inv) {
     x_[e.b] -= wb * g;
 }
 
+// Fold guides: each held hinge pulls its two far corners to one side of the sheet (the side its triangles face), up to a
+// fold of tangent kFoldTan x strength x hold, so every hinge along a guide folds the same way and the ridge is smooth.
+// Serial, in hinge order: a band is a thin strip of the cloth, and the result is the same on any thread count.
+void ClothSim::pullFolds() {
+    for (const FoldHinge& f : foldHinges_) {
+        const glm::vec3 axisv = x_[f.b] - x_[f.a], m = 0.5f * (x_[f.a] + x_[f.b]);
+        const float len = glm::length(axisv);
+        if (len < 1e-9f) continue;
+        const glm::vec3 axis = axisv / len;
+        // The sheet's normal at the hinge: both triangles' normals (each on its own side) summed.
+        const glm::vec3 n = f.sideC * glm::cross(axisv, x_[f.c] - x_[f.a]) + f.sideD * glm::cross(axisv, x_[f.d] - x_[f.a]);
+        const float nl = glm::length(n);
+        if (nl < 1e-12f) continue;
+        const glm::vec3 up = n / nl;
+        const float k = std::min(kFoldPull * foldDrive_, 1.0f) * foldStrength_ * f.hold;
+        // The corners go one way, the hinge the other: no net push on the sheet (it would fly off).
+        float lift = 0.0f;
+        for (uint32_t i : {f.c, f.d}) {
+            if (w_[i] <= 0.0f) continue;
+            const glm::vec3 v = x_[i] - m;
+            const float reach = glm::length(v - axis * glm::dot(v, axis));
+            const float d = std::clamp((reach * kFoldTan * foldDrive_ * foldStrength_ * f.hold - glm::dot(v, up)) * k, -kFoldStep * reach, kFoldStep * reach);
+            x_[i] += up * d;
+            lift += d;
+        }
+        for (uint32_t i : {f.a, f.b})
+            if (w_[i] > 0.0f) x_[i] -= up * (0.5f * lift);
+    }
+}
+
 void ClothSim::substep(float h) {
     const size_t n = x_.size();
     const glm::vec3 gravity = settings_.gravity, wind = settings_.wind;
-    const float windDrag = glm::dot(wind, wind) > 0.0f ? kDrag : 0.0f;
+    const bool windy = glm::dot(wind, wind) > 0.0f;
+    if (windy) updateNormals();
+    // Wind: the air moving through the face pushes along the normal (the normal's sign is of no account: it is used
+    // twice), the air along the face skims. Each is a relaxation toward the air's speed (a fraction a / (1 + a) of
+    // the difference, a = h x the drag rate), never past it, so a 20 m/s wind on silk stays smooth at any step.
+    const float push = h * 0.5f * kAirDensity / std::max(fabric_.density, 1e-4f);
     // Predict.
     poolFor(n, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             prev_[i] = x_[i];
             if (w_[i] <= 0.0f) continue;
-            v_[i] += h * (gravity + windDrag * (wind - v_[i]));
+            v_[i] += h * gravity;
+            if (windy) {
+                const glm::vec3 u = (windAt_.empty() ? wind : windAt_[i]) - v_[i];
+                const glm::vec3& nrm = normal_[i];
+                const float un = glm::dot(u, nrm);
+                const glm::vec3 ut = u - nrm * un;
+                const float an = push * std::abs(un), at = push * kSkim * glm::length(ut);
+                v_[i] += nrm * (un * (an / (1.0f + an))) + ut * (at / (1.0f + at));
+            }
             x_[i] += h * v_[i];
             // Soft pins pull toward their target before the constraints, so the fabric has the last word (a
             // driven region drags the cloth along instead of tearing it).
@@ -369,7 +529,8 @@ void ClothSim::substep(float h) {
     }, 8192);
     // Constraints, one colour at a time.
     const float h2inv = 1.0f / (h * h);
-    for (int it = 0; it < std::max(1, settings_.iterations); ++it) {
+    // (wind drives the cloth harder than gravity, a 6 m/s wind on cotton at 144 m/s^2: one pass left edges 8-28% long)
+    for (int it = 0; it < std::max(settings_.iterations, windy ? 2 : 1); ++it) {
         for (size_t c = 0; c + 1 < colourOffset_.size(); ++c) {
             const uint32_t b0 = colourOffset_[c], e0 = colourOffset_[c + 1];
             poolFor(e0 - b0, [&](size_t b, size_t e) {
@@ -378,10 +539,11 @@ void ClothSim::substep(float h) {
         }
         for (size_t k = serialBegin_; k < order_.size(); ++k) project(order_[k], h2inv);
     }
+    if (!foldHinges_.empty()) pullFolds();
     if (selfPairs_) separateSelf();
     if (!thin_.empty()) separateThin();
     // Pins (soft ones pull toward their target), contact, velocities.
-    const float thickness = fabric_.thickness, friction = std::clamp(fabric_.friction, 0.0f, 1.0f);
+    const float thickness = contactThickness(), friction = std::clamp(fabric_.friction, 0.0f, 1.0f);
     const float invH = 1.0f / h;
     poolFor(n, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
@@ -391,38 +553,161 @@ void ClothSim::substep(float h) {
                 continue;
             }
             if (contact_[i]) {
-                const glm::vec3 nrm = contactNormal_[i];
-                const float sd = glm::dot(x_[i] - contactPoint_[i], nrm);
-                if (sd < thickness) {
-                    x_[i] += nrm * (thickness - sd);
-                    // Friction: take back part of this substep's sliding along the surface.
-                    glm::vec3 move = x_[i] - prev_[i];
-                    move -= nrm * glm::dot(move, nrm);
-                    x_[i] -= move * friction;
-                }
+                // (two planes in a corner: a few rounds settle the particle into the wedge)
+                for (int round = 0; round < (contact2_[i] ? 3 : 1); ++round)
+                    for (int k = 0; k < (contact2_[i] ? 2 : 1); ++k) {
+                        const glm::vec3 nrm = k ? contactNormal2_[i] : contactNormal_[i];
+                        const float sd = glm::dot(x_[i] - (k ? contactPoint2_[i] : contactPoint_[i]), nrm);
+                        if (sd < thickness) {
+                            x_[i] += nrm * (thickness - sd);
+                            // Friction: take back part of this substep's sliding along the surface.
+                            glm::vec3 move = x_[i] - prev_[i];
+                            move -= nrm * glm::dot(move, nrm);
+                            x_[i] -= move * friction;
+                        }
+                    }
             }
             v_[i] = (x_[i] - prev_[i]) * invH;
         }
     }, 8192);
+    if (!seam_.empty() && colliders_) holdSeamsOnContact(h);
+}
+
+// Each substep in wind: every particle's normal, its triangles' area-weighted sum (the cloth turns tens of degrees
+// within a frame in a hard wind; a frame-old normal flutters).
+void ClothSim::updateNormals() {
+    const size_t n = x_.size();
+    normal_.assign(n, glm::vec3(0.0f));
+    for (const glm::uvec3& t : tris_) { // (one thread, in triangle order: the same sums on any machine)
+        const glm::vec3 nrm = glm::cross(x_[t.y] - x_[t.x], x_[t.z] - x_[t.x]);
+        normal_[t.x] += nrm, normal_[t.y] += nrm, normal_[t.z] += nrm;
+    }
+    poolFor(n, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const float l = glm::length(normal_[i]);
+            normal_[i] = l > 1e-20f ? normal_[i] / l : glm::vec3(0.0f);
+        }
+    }, 8192);
+}
+
+// Once a frame, in gusts: the wind at each particle. Gusts are three waves over place and time (along the wind,
+// across it and up; about half the cloth's size long, 0.7-1.1 Hz) and a slow swell of the steady wind: a function of
+// place and time, nothing random, so a drape repeats on any machine and thread count.
+void ClothSim::updateWind(float frame) {
+    const glm::vec3 wind = settings_.wind;
+    const float speed = glm::length(wind);
+    const size_t n = x_.size();
+    if (speed <= 0.0f) {
+        normal_.clear(), windAt_.clear();
+        return;
+    }
+    const float gust = std::clamp(settings_.turbulence, 0.0f, 1.0f);
+    if (gust <= 0.0f) {
+        windAt_.clear();
+        return;
+    }
+    const float t = float(frame_) * frame;
+    const glm::vec3 along = wind / speed;
+    glm::vec3 across = glm::cross(along, glm::vec3(0.0f, 1.0f, 0.0f));
+    if (glm::dot(across, across) < 1e-6f) across = glm::cross(along, glm::vec3(1.0f, 0.0f, 0.0f));
+    across = glm::normalize(across);
+    const glm::vec3 up = glm::cross(across, along);
+    const float k = kTau / (0.5f * size_);
+    const glm::vec3 steady = wind * (1.0f + 0.4f * gust * std::sin(kTau * 0.35f * t));
+    const float amp = gust * speed;
+    windAt_.resize(n);
+    poolFor(n, [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const glm::vec3& p = x_[i];
+            const float pa = glm::dot(p, along), pc = glm::dot(p, across), pu = glm::dot(p, up);
+            const glm::vec3 g = along * (0.6f * std::sin(k * pc + 0.7f * k * pu + kTau * 0.7f * t)) +
+                                across * (0.5f * std::sin(1.3f * k * pa + kTau * 1.1f * t + 1.7f)) +
+                                up * (0.5f * std::sin(0.8f * k * pa + 0.5f * k * pc + kTau * 0.9f * t + 3.1f));
+            windAt_[i] = steady + amp * g;
+        }
+    }, 8192);
+}
+
+// The contact push moves one end of a seam out and leaves the other behind. Closes the seams again, then pushes
+// both ends of each out together along the shared contact normal (the pair moves, not one end), so a seam under
+// contact keeps its gap.
+void ClothSim::holdSeamsOnContact(float h) {
+    const float thickness = contactThickness(), invH = 1.0f / h;
+    auto push = [&](uint32_t i) {
+        if (w_[i] <= 0.0f || !contact_[i]) return;
+        for (int k = 0; k < (contact2_[i] ? 2 : 1); ++k) {
+            const glm::vec3 nrm = k ? contactNormal2_[i] : contactNormal_[i];
+            const float sd = glm::dot(x_[i] - (k ? contactPoint2_[i] : contactPoint_[i]), nrm);
+            if (sd < thickness) x_[i] += nrm * (thickness - sd);
+        }
+    };
+    for (const Edge& e : seam_) {
+        project(uint32_t(&e - seam_.data()) | (kSeam << kKindShift), 1.0f / (h * h));
+        push(e.a), push(e.b);
+        // (the end that was not pushed follows the one that was, along its normal, by what the push moved it)
+        const bool ca = contact_[e.a] && w_[e.a] > 0.0f, cb = contact_[e.b] && w_[e.b] > 0.0f;
+        if (ca != cb) {
+            const uint32_t c = ca ? e.a : e.b, o = ca ? e.b : e.a;
+            if (w_[o] > 0.0f) {
+                const glm::vec3 n = contactNormal_[c];
+                const float lift = glm::dot(x_[c] - prev_[c], n);
+                if (lift > 0.0f) x_[o] += n * (lift * 0.5f);
+            }
+        }
+    }
+    for (const Edge& e : seam_)
+        for (uint32_t i : {e.a, e.b})
+            if (w_[i] > 0.0f) v_[i] = (x_[i] - prev_[i]) * invH;
 }
 
 void ClothSim::findContacts(float frame) {
     const size_t n = x_.size();
+    const bool corners = settings_.thinFeatures; // (the Cloth brush keeps plain contacts: per-dab cost)
     contact_.assign(n, 0);
     contactPoint_.resize(n);
     contactNormal_.resize(n);
+    contactTri_.resize(n, ~0u);
+    contactReach_.assign(n, 0.0f);
+    hadContact2_.swap(contact2_);
+    hadContact2_.resize(n, 0);
+    contact2_.assign(n, 0);
+    contactPoint2_.resize(n);
+    contactNormal2_.resize(n);
+    contactTri2_.resize(n, ~0u);
     if (!colliders_ || colliders_->empty()) return;
-    const float thickness = fabric_.thickness;
+    const float thickness = contactThickness();
     poolFor(n, [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
             if (w_[i] <= 0.0f) continue;
             // As far as the particle can travel this frame (gravity included), plus a margin.
             const float reach = thickness * 2.0f + (glm::length(v_[i]) + glm::length(settings_.gravity) * frame) * frame * 1.5f;
+            contactReach_[i] = reach;
             glm::vec3 q, nrm;
-            if (colliders_->closest(x_[i], reach, q, nrm)) {
+            const bool slow = glm::length(v_[i]) < kContactKeepSpeed * settings_.restSpeed;
+            const float keep = slow ? kContactKeep * thickness : 0.0f;
+            if (colliders_->closest(x_[i], reach, q, nrm, &contactTri_[i], keep)) {
                 contact_[i] = 1;
                 contactPoint_[i] = q;
                 contactNormal_[i] = nrm;
+                // In a concave corner, the push off this surface leads into another one: the particle keeps both, or
+                // it is pushed from one to the other frame after frame. A surface nearer than this one out along its
+                // normal (as far as the particle reaches this frame) closes the corner. Looked for every 8th frame
+                // (staggered: a corner is there for many frames), and every frame while the particle has one.
+                if (!corners || (!hadContact2_[i] && (uint32_t(frame_) + uint32_t(i)) % 8u != 0)) continue;
+                const float probe = reach;
+                glm::vec3 q2, n2;
+                // (and only one the particle, pushed off this surface, could reach this frame: a wrinkle nearby on a
+                // dense scan is no corner)
+                if (colliders_->closest(q + nrm * probe, probe * 0.999f, q2, n2, &contactTri2_[i], keep) &&
+                    glm::dot(n2, nrm) < 0.9f && glm::dot(q + nrm * thickness - q2, n2) < reach) {
+                    contact2_[i] = 1;
+                    contactPoint2_[i] = q2;
+                    contactNormal2_[i] = n2;
+                } else {
+                    contactTri2_[i] = ~0u;
+                }
+            } else {
+                contactTri_[i] = contactTri2_[i] = ~0u;
             }
         }
     }, 1024);
@@ -442,7 +727,7 @@ void ClothSim::findThinPairs(float span) {
     thinLastAt_.assign(nt + 1, 0);
     for (const ThinPair& p : thinLast_) ++thinLastAt_[p.tri + 1];
     for (size_t t = 0; t < nt; ++t) thinLastAt_[t + 1] += thinLastAt_[t];
-    const float thickness = fabric_.thickness;
+    const float thickness = contactThickness();
     float fastest = 0.0f;
     glm::vec3 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
     for (size_t i = 0; i < x_.size(); ++i) {
@@ -487,21 +772,23 @@ void ClothSim::findThinPairs(float span) {
             const float d00 = glm::dot(ab, ab), d01 = glm::dot(ab, ac), d11 = glm::dot(ac, ac);
             const float den = d00 * d11 - d01 * d01;
             if (std::abs(den) < 1e-20f) continue;
-            // Where vertex v is against this triangle: off the plane (signed) and whether it is over the outline.
-            const auto place = [&](uint32_t v, float& sd) {
+            // Where vertex v is against this triangle: off the plane (signed) and whether it is over the outline
+            // (`margin` past it: a held pair gets twice a new one's, or a tip by an edge, pushed a little past it,
+            // goes to the neighbour, is pushed back and returns, two frames over and over).
+            const auto place = [&](uint32_t v, float& sd, float margin) {
                 const glm::vec3 c = colliders_->vertex(v) - a;
                 sd = glm::dot(c, n);
                 const glm::vec3 q = c - n * sd;
                 const float d20 = glm::dot(q, ab), d21 = glm::dot(q, ac);
                 const float bv = (d11 * d20 - d01 * d21) / den, bw = (d00 * d21 - d01 * d20) / den;
-                return bv >= -0.15f && bw >= -0.15f && bv + bw <= 1.15f;
+                return bv >= -margin && bw >= -margin && bv + bw <= 1.0f + margin;
             };
             found.clear();
             // Held pairs: out to an edge length.
             for (uint32_t k = thinLastAt_[t]; k < thinLastAt_[t + 1]; ++k) {
                 float sd;
                 const ThinPair& p = thinLast_[k];
-                if (place(p.vertex, sd) && std::abs(sd) <= meanEdge_) found.push_back({p.side * sd, p});
+                if (place(p.vertex, sd, 0.3f) && std::abs(sd) <= meanEdge_) found.push_back({p.side * sd, p});
             }
             const size_t held = found.size();
             const glm::vec3 tlo = glm::min(a, glm::min(x_[tri.y], x_[tri.z])) - glm::vec3(reach);
@@ -518,7 +805,7 @@ void ClothSim::findThinPairs(float span) {
                             bool known = false;
                             for (size_t h = 0; h < held && !known; ++h) known = found[h].second.vertex == v;
                             float sd;
-                            if (known || !place(v, sd) || std::abs(sd) > reach || std::abs(sd) < 1e-7f) continue;
+                            if (known || !place(v, sd, 0.15f) || std::abs(sd) > reach || std::abs(sd) < 1e-7f) continue;
                             float side = sd > 0.0f ? 1.0f : -1.0f;
                             if (const auto nt0 = thinNearest_.find(v);
                                 nt0 != thinNearest_.end() && sharesParticle(nt0->second.tri, uint32_t(t))) {
@@ -560,7 +847,7 @@ void ClothSim::findThinPairs(float span) {
 // fixed: the corners move by their share, as in a point-triangle constraint). Serial: deterministic.
 void ClothSim::separateThin() {
     const size_t n = x_.size();
-    const float thickness = fabric_.thickness;
+    const float thickness = contactThickness();
     thinDx_.assign(n, glm::vec3(0.0f));
     thinCount_.assign(n, 0.0f);
     for (const ThinPair& p : thin_) {
@@ -579,7 +866,7 @@ void ClothSim::separateThin() {
         if (std::abs(den) < 1e-20f) continue;
         const float d20 = glm::dot(q, ab), d21 = glm::dot(q, ac);
         const float bv = (d11 * d20 - d01 * d21) / den, bw = (d00 * d21 - d01 * d20) / den;
-        if (bv < -0.25f || bw < -0.25f || bv + bw > 1.25f) continue; // (slid off: a neighbouring triangle has it)
+        if (bv < -0.3f || bw < -0.3f || bv + bw > 1.3f) continue; // (slid off: a neighbouring triangle has it)
         const float bary[3] = {std::clamp(1.0f - bv - bw, 0.0f, 1.0f), std::clamp(bv, 0.0f, 1.0f), std::clamp(bw, 0.0f, 1.0f)};
         const uint32_t ids[3] = {tri.x, tri.y, tri.z};
         float wsum = 0.0f;
@@ -606,18 +893,38 @@ void ClothSim::separateThin() {
         }
 }
 
+// A particle that starts inside a collider (on the back of the nearest surface) goes out the way it was put on: the
+// first surface along `outward` that it leaves through, `thickness` off. Its neighbours outside stay on that side;
+// pushed to the nearest surface instead, a sleeve's hem in the crook of an elbow splits across the forearm.
+void ClothSim::leaveColliders() {
+    if (!colliders_ || colliders_->empty()) return;
+    const float thickness = contactThickness();
+    poolFor(x_.size(), [&](size_t b, size_t e) {
+        for (size_t i = b; i < e; ++i) {
+            const glm::vec3 d = outward_[i];
+            if (w_[i] <= 0.0f || glm::dot(d, d) < 0.5f) continue;
+            glm::vec3 q, n;
+            if (!colliders_->closest(x_[i], 0.25f, q, n) || glm::dot(x_[i] - q, n) >= 0.0f) continue;
+            glm::vec3 p, fn;
+            if (!colliders_->raycast(x_[i], d, 1.0f, p, fn) || glm::dot(fn, d) <= 0.0f) continue; // (no way out)
+            x_[i] = prev_[i] = p + fn * thickness;
+        }
+    }, 1024);
+}
+
 // Each particle's path through the frame against the colliders: one that crossed a face from its front ends up
 // back in front of it (thickness off), its velocity into the surface removed. Catches what the frame's nearest
 // contact missed: a second, thin feature on the way (a nose or a beard lock past the cheek it was resting on).
 void ClothSim::sweepParticles() {
-    const float thickness = fabric_.thickness;
+    const float thickness = contactThickness();
     poolFor(x_.size(), [&](size_t b, size_t e) {
         for (size_t i = b; i < e; ++i) {
-            if (w_[i] <= 0.0f || !contact_[i]) continue;
+            if (w_[i] <= 0.0f) continue;
             glm::vec3 d = x_[i] - start_[i];
             const float len = glm::length(d);
-            // (shorter than the way to the nearest surface at the start: it crossed nothing)
-            if (len < 1e-6f || len < glm::distance(start_[i], contactPoint_[i])) continue;
+            // (shorter than the way to the nearest surface at the start, or than the contact search found clear: it
+            // crossed nothing)
+            if (len < 1e-6f || len < (contact_[i] ? glm::distance(start_[i], contactPoint_[i]) : contactReach_[i])) continue;
             d /= len;
             glm::vec3 p, fn;
             if (!colliders_->raycast(start_[i], d, len, p, fn) || glm::dot(fn, d) >= 0.0f) continue;
@@ -730,15 +1037,17 @@ bool ClothSim::step() {
     const float ramp = std::min(1.0f, float(frame_) / float(kSeamRampFrames));
     seamAlpha_ = std::exp(std::log(1e-2f) * (1.0f - ramp) + std::log(std::max(seamCompliance_, 1e-9f)) * ramp);
     if (ramp >= 1.0f && seamCompliance_ <= 0.0f) seamAlpha_ = 0.0f;
+    if (frame_ == 0 && !outward_.empty()) leaveColliders();
     findContacts(frame);
     findSelfPairs(frame);
+    updateWind(frame);
     // Thin pairs are looked for out to an edge length: a cloth moving farther than that in a frame looks again
     // within it, every `every` substeps.
     const bool thin = settings_.thinFeatures && colliders_ && !colliders_->empty();
     int every = substeps;
+    start_ = x_;
     if (thin) {
-        start_ = x_;
-        const float travel = (maxSpeed_ + glm::length(settings_.gravity) * frame) * frame * 1.5f;
+        const float travel = (maxSpeed_ + glm::length(settings_.gravity) * frame + glm::length(settings_.wind) * (1.0f + settings_.turbulence)) * frame * 1.5f;
         const int looks = std::clamp(int(std::ceil(travel / meanEdge_)), 1, substeps);
         every = (substeps + looks - 1) / looks;
         findThinPairs(h * float(every));
@@ -750,16 +1059,58 @@ bool ClothSim::step() {
         substep(h);
     }
     if (thin) sweepParticles();
-    // Damping once per frame, then the rest test.
+    // Damping once per frame, then the rest test: how far each particle got this frame. (Not its last substep's
+    // velocity: a particle held between a seam and a contact goes back and forth within the frame and stays put.)
     const float keep = 1.0f - std::clamp(fabric_.damping, 0.0f, 1.0f);
     float fastest = 0.0f;
     for (size_t i = 0; i < x_.size(); ++i) {
         v_[i] *= keep;
-        fastest = std::max(fastest, glm::dot(v_[i], v_[i]));
+        if (w_[i] > 0.0f) fastest = std::max(fastest, glm::dot(x_[i] - start_[i], x_[i] - start_[i]));
     }
-    maxSpeed_ = std::sqrt(fastest);
+    maxSpeed_ = std::sqrt(fastest) / frame;
     ++frame_;
-    restCount_ = maxSpeed_ < settings_.restSpeed ? restCount_ + 1 : 0;
+    // At rest: over `restFrames` frames no particle got half as far as restSpeed would take it, and none went fast.
+    // (A window, not every frame: a particle held between a seam and a contact can step back and forth a millimetre
+    // forever and go nowhere.)
+    // (the window's peak over two frames: a particle flipping between two spots a millimetre or two apart every other
+    // frame, held between a contact and the cloth around it, goes nowhere and must not keep the drape running)
+    if (twoBack_.size() != x_.size()) twoBack_ = start_;
+    float far = 0.0f;
+    for (size_t i = 0; i < x_.size(); ++i)
+        if (w_[i] > 0.0f) far = std::max(far, glm::dot(x_[i] - twoBack_[i], x_[i] - twoBack_[i]));
+    restPeak_ = std::max(restPeak_, std::sqrt(far) / (2.0f * frame));
+    twoBack_ = start_; // (this frame's start: two frames back at the end of the next one)
+    // (each particle's mean position over the window against the last window's, not where it ended: one going round
+    // three spots, or any short cycle, goes nowhere; at rest it stops at the middle of its cycle, not on one end of it.
+    // One moving steadily moves its mean as far as its end, so this is no looser for it.)
+    const int window = std::max(1, settings_.restFrames);
+    if (restSum_.size() != x_.size()) {
+        restFromFrame_ = frame_ - 1, restPeak_ = maxSpeed_;
+        restSum_.assign(x_.size(), glm::vec3(0.0f));
+        restMean_.clear();
+    }
+    for (size_t i = 0; i < x_.size(); ++i) restSum_[i] += x_[i];
+    if (frame_ - restFromFrame_ >= window) {
+        const float inv = 1.0f / float(frame_ - restFromFrame_);
+        float moved = std::numeric_limits<float>::max(); // (the first window has nothing to compare with)
+        if (restMean_.size() == x_.size()) {
+            moved = 0.0f;
+            for (size_t i = 0; i < x_.size(); ++i)
+                if (w_[i] > 0.0f) {
+                    const glm::vec3 d = restSum_[i] * inv - restMean_[i];
+                    moved = std::max(moved, glm::dot(d, d));
+                }
+            moved = std::sqrt(moved);
+        }
+        restMean_.resize(x_.size());
+        for (size_t i = 0; i < x_.size(); ++i) restMean_[i] = restSum_[i] * inv;
+        rested_ = moved < settings_.restSpeed * frame * float(window) * 0.5f && restPeak_ < settings_.restSpeed * 10.0f;
+        if (rested_)
+            for (size_t i = 0; i < x_.size(); ++i)
+                if (w_[i] > 0.0f) x_[i] = restMean_[i], v_[i] = glm::vec3(0.0f);
+        restFromFrame_ = frame_, restPeak_ = 0.0f;
+        restSum_.assign(x_.size(), glm::vec3(0.0f));
+    }
     return !atRest();
 }
 

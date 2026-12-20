@@ -1,0 +1,54 @@
+# The Face group brush's partial GPU update (Renderer::updateGroups) against a full upload: after random strokes the group
+# buffer read back from the GPU must equal the groups of the mesh (group_errors == 0), and the strokes must have gone the partial
+# way (group_updates). A mesh of several clusters whose triangle count is not a multiple of the 64-triangle chunk, strokes that
+# cross the cluster borders, 16-bit ids, then an id past 0xFFFF (a full upload widens the buffer to 32 bits, later strokes
+# update it partially again).
+run new_sphere subdivisions=5
+run decimate triangles=9999
+expect_value triangles_mod_chunk != 0
+expect_value triangles > 8192
+orbit 40 -20
+key f
+action brush.facegroup
+brush_size 45
+# The first press gives the mesh its groups (a full upload); nothing to compare before it.
+stroke 0.2 0.5 0.8 0.5
+expect_value group_errors == 0
+remember group_updates before
+remember face_uploads faces_before
+stroke 0.15 0.3 0.85 0.65
+stroke 0.3 0.8 0.7 0.2
+stroke 0.5 0.1 0.5 0.9
+stroke 0.1 0.9 0.9 0.1
+expect_value group_updates > $before
+# (the per-triangle data goes up whole once, with the first press: later strokes only send the groups they change)
+expect_value face_uploads == $faces_before
+expect_value group_errors == 0
+# Alt gives a group back (a drag along the borders of the others).
+hold alt
+stroke 0.2 0.55 0.8 0.45
+hold none
+expect_value group_errors == 0
+# Picking an existing group and painting with it, then undo and redo.
+hold shift
+stroke 0.5 0.5 0.5 0.5
+hold none
+stroke 0.2 0.35 0.8 0.35
+expect_value group_errors == 0
+key ctrl+z
+expect_value group_errors == 0
+key ctrl+shift+z
+expect_value group_errors == 0
+# An id past 16 bits: a full upload widens the buffer; the strokes after it are partial again and still right.
+facegroup_pick 70000
+stroke 0.25 0.25 0.75 0.75
+expect_value group_errors == 0
+remember group_updates before32
+stroke 0.2 0.7 0.8 0.3
+stroke 0.4 0.2 0.6 0.8
+expect_value group_updates > $before32
+expect_value group_errors == 0
+# Back to small ids on a 32-bit buffer: still right.
+facegroup_pick 3
+stroke 0.3 0.6 0.7 0.6
+expect_value group_errors == 0

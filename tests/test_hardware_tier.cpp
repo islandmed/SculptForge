@@ -155,7 +155,7 @@ TEST(hw_tier_budgets) {
     CHECK(f.focusGpuPoolMB == 384);
     CHECK(f.focusUpdateMs == 3.0);
     CHECK(f.focusLookaheadSeconds == 0.25);
-    CHECK(f.strokeBacklogMs == 50.0);
+    CHECK(f.strokeBacklogMs == 25.0);
     CHECK(f.draftDabVertices == 0);
     CHECK(f.normalsCatchUpMs == 0.0);
     CHECK(f.stillFrameMs == 100.0);
@@ -261,6 +261,27 @@ TEST(hw_tier_env_pins_and_simulate) {
     CHECK(choices.any());
 }
 
+TEST(hw_tier_stroke_shading_keeps_pace_on_high_and_extreme) {
+    // #184: a level without Focus Detail shades every patch a stroke frame changed (the view current while drawing), on
+    // the High and Extreme tiers (on Floor and Standard it cost a fifth to a third of the stroke's frame rate);
+    // SF_STROKE_KEEP_PACE pins it.
+    setEnv("SF_STROKE_KEEP_PACE", nullptr);
+    const HardwareInfo pcHw = box("NVIDIA Corporation", "NVIDIA GeForce RTX 3060/PCIe/SSE2", 12288, 32020, 12);
+    for (const char* name : {"floor", "standard", "high", "extreme"}) {
+        setEnv("SF_HW_SIMULATE", name);
+        const TierConfig c = tierConfigFor(mapProfile(pcHw, fast()), PowerSource::AC, 60);
+        const bool off = c.hwTier < HwTier::High; // (Floor, Standard)
+        CHECK(c.strokeShadeKeepPace == !off);
+        CHECK(strokeShadeKeepsPace(c) == !off);
+        setEnv("SF_STROKE_KEEP_PACE", off ? "1" : "0");
+        CHECK(strokeShadeKeepsPace(c) == off);
+        setEnv("SF_STROKE_KEEP_PACE", "tier");
+        CHECK(strokeShadeKeepsPace(c) == !off);
+        setEnv("SF_STROKE_KEEP_PACE", nullptr);
+    }
+    setEnv("SF_HW_SIMULATE", nullptr);
+}
+
 TEST(hw_tier_memory_guard) {
     TierMemoryGuard g;
     const uint64_t total = 32768;
@@ -292,6 +313,21 @@ TEST(hw_tier_memory_guard) {
     // Unknown memory: nothing.
     TierMemoryGuard none;
     CHECK(none.update(100.0, 0, 0, 0, 3) == 0);
+    // The first run's own measuring (hold) is not a computer short of memory: a fresh install's blank scene stayed quiet.
+    TierMemoryGuard fresh;
+    fresh.hold(0.0, 20.0);
+    CHECK(fresh.update(1.0, 500, total, 100, 3) == 0);
+    CHECK(fresh.update(19.0, 500, total, 100, 3) == 0);
+    CHECK(fresh.tightSince < 0.0 && fresh.stepDown == 0); // (nothing counted while it held)
+    // After it: tight for 2 s still steps down (real pressure is never ignored), once.
+    CHECK(fresh.update(20.5, 500, total, 100, 3) == 0);
+    CHECK(fresh.update(22.6, 500, total, 100, 3) == 1);
+    CHECK(fresh.stepDown == 1);
+    // Memory that stays roomy never steps at all.
+    TierMemoryGuard calm;
+    calm.hold(0.0, 20.0);
+    for (double t = 0.0; t < 120.0; t += 1.0) CHECK(calm.update(t, 20000, total, 6000, 3) == 0);
+    CHECK(calm.stepDown == 0);
 }
 
 TEST(hw_tier_compute) {

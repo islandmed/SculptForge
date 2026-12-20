@@ -1,0 +1,71 @@
+# French (Français) and German (Deutsch): the picker shows both names, one click switches the whole interface live, the accents,
+# umlauts and ß draw from the bundled Latin font (the shots show no "?" boxes), the "##" ids stay so the same clicks work, brush
+# names stay in English, and the longest German labels fit the tray (look at the shots at both sizes). CMake runs it at 1440 and
+# 2880 px wide.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+
+# Français
+click "Preferences##palette.preferences"
+click "Interface##preferences.interface"
+expect "Français##language.fr"
+expect "Deutsch##language.de"
+click "Français##language.fr"
+expect_text "Langue"
+expect "Préférences##palette.preferences"
+expect_value glyphs_missing == 0
+shot fr-preferences
+click "Entrée##preferences.input"
+expect_value glyphs_missing == 0
+shot fr-preferences-input
+key escape
+expect "Fichier##palette.file"
+expect "Outil##palette.tool"
+expect "Clay Block##brush.clayblock"
+expect_value glyphs_missing == 0
+shot fr-tool-panel
+click "Géométrie##tool.geometry"
+expect_value glyphs_missing == 0
+shot fr-geometry
+click "Géométrie##tool.geometry"
+click "Remailler##tool.remesh"
+shot fr-remesh   # "Peinture sommets" fits beside Symétrie
+click "Remailler##tool.remesh"
+
+# Deutsch (the longest words: tray widths)
+click "Préférences##palette.preferences"
+click "Interface##preferences.interface"
+click "Deutsch##language.de"
+expect_text "Sprache"
+expect "Voreinstellungen##palette.preferences"
+expect_value glyphs_missing == 0
+shot de-preferences
+click "Eingabe##preferences.input"
+expect_value glyphs_missing == 0
+shot de-preferences-input
+key escape
+expect "Datei##palette.file"
+expect "Werkzeug##palette.tool"
+expect "Clay Block##brush.clayblock"
+expect_value glyphs_missing == 0
+shot de-tool-panel
+click "Geometrie##tool.geometry"
+expect_value glyphs_missing == 0
+shot de-geometry
+click "Geometrie##tool.geometry"
+click "Remesh##tool.remesh"
+shot de-remesh   # "Mit Vertex-Malen" fits beside Symmetrie
+click "Remesh##tool.remesh"
+
+# Back to English unchanged; the CJK languages still draw next to them.
+click "Voreinstellungen##palette.preferences"
+click "Benutzeroberfläche##preferences.interface"
+click "日本語##language.ja"
+expect_text "言語"
+expect "Deutsch##language.de"
+expect_value glyphs_missing == 0
+click "English##language.en"
+expect "Preferences##palette.preferences"
+expect_no_text "言語"
+expect_no_text "Sprache"
+key escape

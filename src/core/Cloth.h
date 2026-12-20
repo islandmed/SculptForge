@@ -57,6 +57,22 @@ struct ClothSeam {
     uint32_t a = 0, b = 0;
 };
 
+// Fold guides: curves on the cloth that folds form along (the Part's Fold guides, drawn with the Fold Guides brush). Near
+// a curve, the bend constraints whose hinge runs along it give more and a pass pulls the hinge's far corners toward one
+// side of the sheet, every hinge the same way, so the cloth rolls into a smooth ridge along the curve; away from it the
+// cloth folds as it would. `strength` 0..1 (0: off); `width` is how far from a curve it reaches, in the units of the
+// positions (at least a few edges: a narrower band folds cell by cell).
+struct ClothFolds {
+    std::vector<std::vector<glm::vec3>> lines; // each curve's points (a loop repeats its first point at the end)
+    float strength = 0.5f;
+    float width = 0.0f;
+    // How hard the guides fold the cloth, x (1: Drape, which runs hundreds of frames; the Cloth brush, which runs a few
+    // frames a dab, takes more).
+    float drive = 1.0f;
+    bool atRest = false; // the curves are in the rest shape's space (the Cloth brush: the stroke's start), else the positions'
+    bool active() const { return strength > 0.0f && width > 0.0f && !lines.empty(); }
+};
+
 // What a simulation starts from. Garments fills it from its placed panels; Drape from a Part.
 struct ClothSetup {
     std::vector<glm::vec3> positions;  // start positions, world (metres)
@@ -68,6 +84,11 @@ struct ClothSetup {
     std::vector<float> pin;
     std::vector<ClothSeam> seams;
     float seamCompliance = 0.0f;       // 0 = rigid once closed
+    // Empty, or one per particle: the side it was put on from (Garments: the panel's facing, out of the body). A
+    // particle that starts inside a collider leaves it that way on the first frame, not toward the nearest surface
+    // (which, for a sleeve's hem inside a bent elbow, is half the time the far side of the arm).
+    std::vector<glm::vec3> outward;
+    ClothFolds folds; // Fold guides (`positions` space: where the curves were drawn)
 };
 
 // Surfaces the cloth collides with (other Parts). Holds its own copy of the triangles (built once per Drape).
@@ -82,8 +103,10 @@ public:
     void build() const; // after the last add (drapeToRest calls it; queries before it find nothing)
     bool empty() const;
     size_t triangles() const;
-    // The nearest surface point within `maxDistance` of `p` and the surface's outward normal there (false: none).
-    bool closest(const glm::vec3& p, float maxDistance, glm::vec3& point, glm::vec3& normal) const;
+    // The nearest surface point within `maxDistance` of `p` and the surface's outward normal there (false: none);
+    // `triangle`: in, the one to keep (~0u: none) unless another is nearer by more than `keep` (m); out, the one used.
+    bool closest(const glm::vec3& p, float maxDistance, glm::vec3& point, glm::vec3& normal, uint32_t* triangle = nullptr,
+                 float keep = 0.0f) const;
     // The first surface along origin + t * dir (dir unit length, t <= maxT): where, and that triangle's normal.
     bool raycast(const glm::vec3& origin, const glm::vec3& dir, float maxT, glm::vec3& point, glm::vec3& normal) const;
     // The vertices in the box [lo, hi] on sharp features: the surface turns round them tighter than `radius` (a
@@ -99,11 +122,18 @@ private:
 
 struct ClothSettings {
     glm::vec3 gravity{0.0f, -9.81f, 0.0f}; // m/s^2
-    glm::vec3 wind{0.0f};                  // m/s, air velocity (drag pulls the cloth toward it)
+    // Wind: the air's velocity, m/s. It pushes on the cloth's face (as on a sail) and skims along it; it never takes
+    // the cloth past its own speed. Zero: still air (no drag at all, as before).
+    glm::vec3 wind{0.0f};
+    // Gusts, 0..1: the wind differs from place to place and moment to moment by this share of its speed (waves about
+    // half the cloth's size across, around a second long; a function of place and time, nothing random, so a drape
+    // repeats on any machine and thread count). The cloth never rests in gusts.
+    float turbulence = 0.0f;
     float frameSeconds = 1.0f / 60.0f;
     int substeps = 12;
-    int iterations = 1; // constraint passes per substep (the brush uses more: its soft pins pull every substep)
-    // At rest: the largest particle speed (m/s) stays under this for `restFrames` frames in a row.
+    int iterations = 1; // constraint passes per substep (the brush uses more: its soft pins pull every substep; wind at least 2)
+    // At rest: every particle's mean position over `restFrames` frames moved from the last such window's mean less than
+    // half as far as this speed (m/s) would take it, and none went faster than ten times it over any two frames.
     float restSpeed = 0.01f;
     int restFrames = 10;
     // > 0: self-collision, particles keep at least this far apart (m; pairs closer than it at rest are skipped).
@@ -138,7 +168,7 @@ public:
 
     // One frame (settings.substeps substeps). Returns true while moving, false once at rest.
     bool step();
-    bool atRest() const { return restCount_ >= settings_.restFrames; }
+    bool atRest() const { return rested_; }
     float maxSpeed() const { return maxSpeed_; }    // last frame's, m/s
     double kineticEnergy() const;                   // J
     // The worst relative edge stretch, |l - rest| / rest, over all edges (tests, the stats readout).
@@ -165,7 +195,15 @@ private:
     void findThinPairs(float span); // (span: seconds until the next look)
     void separateThin();
     void sweepParticles();
+    void leaveColliders(); // (the first frame: particles that start inside go out along outward_)
     void substep(float h);
+    void updateNormals();         // each substep in wind: the particle normals
+    void updateWind(float frame); // once a frame in gusts: the wind at each particle
+    void holdSeamsOnContact(float h);
+    // How far off a collider the cloth is held: the fabric's, and at least an eighth of the particle spacing (a
+    // triangle between particles sags into a curved body: 1.9 mm at 15 mm spacing; a third (and a fifth to a seventh, unevenly) made a 20 mm bag over a ball
+    // flutter and never rest, and a fifth cost the 2M drape bench 25% more frames).
+    float contactThickness() const { return std::max(fabric_.thickness, meanEdge_ / 8.0f); }
 
     Fabric fabric_;
     ClothSettings settings_;
@@ -180,12 +218,31 @@ private:
     std::vector<uint32_t> selfNbr_;
     size_t selfPairs_ = 0;
     std::vector<Edge> stretch_, bend_, seam_;
+    std::vector<float> bendFold_;
+    // (bendFold_: per bend constraint 0..1, how much a Fold guide holds it; empty: no guides)
+    // The hinges a Fold guide holds: edge a-b between corners c and d, which side of the sheet each corner's triangle faces
+    // (+1 / -1, from its winding), and the hold 0..1. A serial pass folds them all the same way, so the ridge is smooth.
+    struct FoldHinge {
+        uint32_t a, b, c, d;
+        float sideC, sideD, hold;
+    };
+    std::vector<FoldHinge> foldHinges_;
+    float foldStrength_ = 0.0f, foldDrive_ = 1.0f;
+    void pullFolds(); // after each substep's constraints
     // Every constraint (kind << 30 | index), grouped by colour: no two of a colour share a particle.
     std::vector<uint32_t> order_, colourOffset_;
     uint32_t serialBegin_ = 0;
     // Per particle, this frame's nearest collider point and normal (contact_ = 0: none in reach).
     std::vector<uint8_t> contact_;
+    // contactTri_: its triangle, kept from frame to frame while it is slow unless another is clearly nearer
+    // (kContactKeep).
     std::vector<glm::vec3> contactPoint_, contactNormal_;
+    std::vector<uint32_t> contactTri_;
+    std::vector<uint8_t> contact2_;                   // a second surface in a concave corner (an armpit, a crotch)
+    std::vector<glm::vec3> contactPoint2_, contactNormal2_;
+    std::vector<uint32_t> contactTri2_;
+    std::vector<uint8_t> hadContact2_;                // last frame's contact2_ (looked for again every frame)
+    std::vector<float> contactReach_; // (how far findContacts looked: a move shorter than that crossed nothing)
     // Thin features: a collider vertex near a cloth triangle and the side of it the vertex keeps (+1 / -1).
     struct ThinPair {
         uint32_t tri, vertex;
@@ -201,13 +258,21 @@ private:
     std::vector<std::pair<uint64_t, uint32_t>> thinGrid_;
     glm::vec3 thinLo_{0.0f}, thinHi_{-1.0f};
     std::vector<glm::vec3> start_; // positions at the frame's start (the swept-path check)
+    std::vector<glm::vec3> outward_; // ClothSetup::outward (unit), for the first frame
     std::vector<glm::vec3> thinDx_;
     std::vector<float> thinCount_;
     float meanEdge_ = 0.01f;       // rest edge length, mean
+    float size_ = 1.0f;            // the rest shape's extent (its bounding box's diagonal): the gusts' scale
+    std::vector<glm::vec3> normal_; // per particle, this substep (only in wind; else empty)
+    std::vector<glm::vec3> windAt_; // per particle, this frame's wind (only in gusts; else empty: settings_.wind)
     float seamCompliance_ = 0.0f, seamAlpha_ = 0.0f;
     int frame_ = 0;
     float maxSpeed_ = 0.0f;
-    int restCount_ = 0;
+    std::vector<glm::vec3> restSum_, restMean_; // each particle's sum of positions over the window, the last window's mean
+    std::vector<glm::vec3> twoBack_;  // positions two frames ago (the window's peak is over two frames)
+    int restFromFrame_ = 0;
+    float restPeak_ = 0.0f;           // the fastest frame in the window, m/s
+    bool rested_ = false;
 };
 
 // The Cloth brush's settings (Brush > Cloth; saved with the brush settings).

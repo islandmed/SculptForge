@@ -201,7 +201,9 @@ void App::syncShelfBrushActions() {
                     doc_.activeBrush = i;
                     paintMode_ = false;
                     guidesMode_ = false;
+                    faceGroupMode_ = false;
                     edgesMode_ = false;
+                    if (polyMode_) setPolyMode(false); // and Polygon mode (PanelPolygon.cpp)
                     maskBrush_.on = false;
                 }
         };
@@ -405,7 +407,7 @@ void App::drawBrushSetSave() {
         const std::string name = trimmed(brushSets_.name);
         const int existing = name.empty() ? -1 : findSet(brushSets_.list, name);
         if (existing >= 0 && brushSets_.list[size_t(existing)].name == name)
-            ImGui::TextColored(ImVec4(0.94f, 0.53f, 0.18f, 1.0f), tr("Replaces the set %s."), name.c_str());
+            ImGui::TextColored(theme::ink(ImVec4(0.94f, 0.53f, 0.18f, 1.0f)), tr("Replaces the set %s."), name.c_str());
         ImGui::PopTextWrapPos();
         if (!error.empty()) ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.45f, 1.0f), "%s", error.c_str());
         ImGui::BeginDisabled(name.empty());
@@ -423,7 +425,11 @@ void App::drawBrushSetSave() {
     }
 
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal(deletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    ui::PushRole(theme::Role::Danger);
+    const bool deleting = ImGui::BeginPopupModal(deletePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+    ui::PopRole();
+    if (deleting) {
+        ui::RoleStrip(theme::Role::Danger);
         ImGui::Text(tr("Delete the brush set %s?"), brushSets_.deleting.c_str());
         ImGui::TextDisabled("%s", tr("Only the set goes: the brushes and the shelf stay as they are."));
         bool close = false;

@@ -11,7 +11,11 @@
 #include "app/Ui.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <future>
 #include <string>
+#include <thread>
 
 namespace sf {
 
@@ -19,31 +23,61 @@ namespace {
 
 // The count follows the slider live up to this many points; above it, when the slider is let go.
 constexpr size_t kLiveWeldPoints = 1500000;
+// A Part this small is counted on the spot (well under a millisecond); a bigger one on a worker, once it has been still
+// for kWeldStill seconds (or while the distance is dragged).
+constexpr size_t kInlineWeldPoints = 20000;
+constexpr double kWeldStill = 0.4;
 constexpr size_t kWeldPreviewPoints = 20000;
 // The preview shows only while the distance is dragged or hovered (an open panel alone draws nothing: on a dense
 // model the dots read as a rendering fault), stays a moment after (the overlay may draw before the panel in a
 // frame), then fades out.
 constexpr double kWeldPreviewHold = 0.1, kWeldPreviewFade = 0.3;
 
+// How many points a weld at `distance` would merge, and a sample of them for the preview.
+size_t weldCountOf(const Mesh& m, float distance, bool maskedOnly, std::vector<glm::vec3>& points) {
+    size_t count = 0;
+    const std::vector<uint32_t> target = weldTargets(m, distance, &count, maskedOnly);
+    points.clear();
+    const size_t step = std::max<size_t>(1, count / kWeldPreviewPoints);
+    size_t seen = 0;
+    for (uint32_t v = 0; v < target.size(); ++v)
+        if (target[v] != v && seen++ % step == 0) points.push_back(m.positions[v]);
+    return count;
+}
+
 } // namespace
 
 uint64_t App::meshCheckKey() const {
     const Mesh& m = doc_.mesh;
-    return (uint64_t(doc_.activePartInfo().id) << 48) ^ (doc_.undo.revision() * 0x9E3779B97F4A7C15ull) ^
+    return (uint64_t(doc_.activePartInfo().id) << 48) ^ (doc_.undo.baseRevision() * 0x9E3779B97F4A7C15ull) ^
            (uint64_t(m.triangleCount()) << 20) ^ uint64_t(m.vertexCount()) ^ uint64_t(reinterpret_cast<uintptr_t>(m.positions.data()));
 }
 
 void App::runMeshCheck() {
+    meshFixLeft_.clear();
     meshReport_ = checkMesh(doc_.mesh);
     meshReportKey_ = meshCheckKey() | 1; // (never 0: checked)
     meshReportScroll_ = 2; // (two frames: the first one's scroll is clamped to the size before the rows)
 }
 
+void App::runMeshFix(const std::string& issue) {
+    runCommand("mesh_fix", {{"issue", issue}});
+    const std::string said = status_;
+    runMeshCheck();
+    // What the fix couldn't do, and why, stays under the rows (the status line moves on).
+    for (const char* lead : {". Left: ", "Nothing fixed: "})
+        if (const size_t at = said.find(lead); at != std::string::npos) meshFixLeft_ = said.substr(at + std::strlen(lead));
+}
+
 void App::drawMeshCheckContents() {
     const Mesh& m = doc_.mesh;
     const ImGuiStyle& style = ImGui::GetStyle();
-    const float diag = m.vertexCount() ? glm::length(m.bounds().extent()) : 1.0f;
     const uint64_t key = meshCheckKey() | 1;
+    if (key != weldDiagKey_) { // (the size of the Part: measured once per mesh revision, not over every point each frame)
+        weldDiag_ = m.vertexCount() ? glm::length(m.bounds().extent()) : 1.0f;
+        weldDiagKey_ = key;
+    }
+    const float diag = weldDiag_;
 
     Demo::pushScope("Merge by Distance");
     tray::GroupLabel(*this, "Merge by Distance");
@@ -86,21 +120,61 @@ void App::drawMeshCheckContents() {
                  "Merge only masked points, with each other; the rest of the Part stays as it is. Mask a seam or an "
                  "area first. The points that would merge show on the model while you point at this or the distance.",
                  "Tool > Geometry > Merge by Distance");
-    // The count (and the preview's points) for this mesh and distance: live while dragging on smaller meshes.
-    if ((weldKey_ != key || weldKeyDistance_ != weldDistance_) && (!dragging || m.vertexCount() <= kLiveWeldPoints)) {
-        std::vector<uint32_t> target = weldTargets(m, weldDistance_, &weldCount_, weldMaskedOnly_);
-        weldPoints_.clear();
-        const size_t step = std::max<size_t>(1, weldCount_ / kWeldPreviewPoints);
-        size_t seen = 0;
-        for (uint32_t v = 0; v < target.size(); ++v)
-            if (target[v] != v && seen++ % step == 0) weldPoints_.push_back(m.positions[v]);
-        weldKey_ = key;
-        weldKeyDistance_ = weldDistance_;
+    // The count (and the preview's points) for this mesh and distance: live while dragging on smaller meshes. A Part of
+    // more than kInlineWeldPoints is counted on a worker, after it has been still for a moment (right after a stroke the
+    // pass over every point was a freeze), and the line shows "..." until the count is in.
+    if (key != weldSeenKey_) {
+        weldSeenKey_ = key;
+        weldSeenAt_ = ImGui::GetTime();
+    }
+    if (weldJob_ && weldJob_->done.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        const WeldCountJob& job = *weldJob_;
+        if (job.key == key && job.distance == weldDistance_ && job.maskedOnly == weldMaskedOnly_) {
+            weldCount_ = job.result->count;
+            weldPoints_ = std::move(job.result->points);
+            weldKey_ = key;
+            weldKeyDistance_ = weldDistance_;
+        }
+        weldJob_.reset();
+    }
+    const bool counted = weldKey_ == key && weldKeyDistance_ == weldDistance_;
+    const bool bigLive = dragging && m.vertexCount() > kLiveWeldPoints; // (counts when the slider is let go)
+    if (!counted && !bigLive) {
+        if (m.vertexCount() <= kInlineWeldPoints) {
+            weldCount_ = weldCountOf(m, weldDistance_, weldMaskedOnly_, weldPoints_);
+            weldKey_ = key;
+            weldKeyDistance_ = weldDistance_;
+        } else if (!weldJob_) {
+            const bool still = ImGui::GetTime() - weldSeenAt_ >= kWeldStill && !strokeDraining() && !solverBusy() &&
+                               !ImGui::IsMouseDown(ImGuiMouseButton_Left);
+            if (dragging || still) {
+                auto job = std::make_unique<WeldCountJob>();
+                job->key = key;
+                job->distance = weldDistance_;
+                job->maskedOnly = weldMaskedOnly_;
+                job->result = std::make_shared<WeldCountResult>();
+                // (the worker's own copy of what the count reads: the Part goes on changing under the next stroke)
+                auto snapshot = std::make_shared<Mesh>();
+                snapshot->positions = m.positions;
+                if (weldMaskedOnly_) snapshot->mask = m.mask;
+                std::promise<void> promise;
+                job->done = promise.get_future();
+                std::thread([promise = std::move(promise), snapshot, result = job->result, distance = weldDistance_,
+                             masked = weldMaskedOnly_]() mutable {
+                    result->count = weldCountOf(*snapshot, distance, masked, result->points);
+                    promise.set_value();
+                }).detach();
+                weldJob_ = std::move(job);
+            }
+        }
+        redrawIn(weldJob_ ? 0.05 : 0.1); // (a frame comes when the count is in, or the Part has been still long enough)
     }
     if (weldKey_ == key && weldKeyDistance_ == weldDistance_)
         ImGui::TextDisabled(weldCount_ == 1 ? tr("%zu point will merge") : tr("%zu points will merge"), weldCount_);
-    else
+    else if (bigLive)
         ImGui::TextDisabled("%s", tr("Let go of the slider to count"));
+    else
+        ImGui::TextDisabled("...");
     Demo::popScope();
 
     Demo::pushScope("Find Problems");
@@ -118,13 +192,13 @@ void App::drawMeshCheckContents() {
         if (MeshIssue(i) != MeshIssue::Holes) fixable += meshReport_.count[i];
     ImGui::BeginDisabled(!current || fixable == 0);
     if (ImGui::Button(tr("Fix all##mesh_fix"), ImVec2(-1, 0))) {
-        runCommand("mesh_fix", {{"issue", std::string("all")}});
-        runMeshCheck();
+        runMeshFix("all");
     }
     ImGui::EndDisabled();
     ui::HelpText("Fix all", nullptr,
-                 "Fix every problem listed except holes, as one undo step. Holes stay open: a mesh can be open on "
-                 "purpose (use their own Fix to cap them).",
+                 "Fix every problem listed except holes, as one undo step, checking again until none is left. Holes "
+                 "stay open: a mesh can be open on purpose (use their own Fix to cap them). Whatever can't be fixed "
+                 "is listed below the rows, with why.",
                  "Tool > Geometry > Find Problems");
     if (meshReportKey_ == 0) {
         ImGui::TextDisabled("%s", tr("Not checked yet"));
@@ -155,12 +229,22 @@ void App::drawMeshCheckContents() {
             ImGui::SameLine(ImGui::GetContentRegionMax().x - fixW - style.ItemSpacing.x - ImGui::CalcTextSize(n.c_str()).x);
             ImGui::TextColored(theme::accent, "%s", n.c_str());
             ImGui::SameLine(ImGui::GetContentRegionMax().x - fixW);
-            if (ImGui::Button(tr("Fix"), ImVec2(fixW, 0))) {
-                runCommand("mesh_fix", {{"issue", std::string(meshIssueName(MeshIssue(i)))}});
-                runMeshCheck();
+            const std::string fix = std::string(tr("Fix")) + "##mesh_fix_" + meshIssueName(MeshIssue(i));
+            if (ImGui::Button(fix.c_str(), ImVec2(fixW, 0))) {
+                runMeshFix(meshIssueName(MeshIssue(i)));
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", rows[i][1]);
             ImGui::PopID();
+        }
+        if (meshReport_.count[int(MeshIssue::Flipped)]) { // pits in the surface look like holes; Fill Holes can't close them
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s", tr("Pits in the surface are flipped triangles, not holes: Fix on Flipped triangles turns them."));
+            ImGui::PopStyleColor();
+        }
+        if (!meshFixLeft_.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("%s %s", tr("Not fixed:"), meshFixLeft_.c_str());
+            ImGui::PopStyleColor();
         }
     }
     if (meshReportScroll_ > 0) { // Find Problems's last line (the report's, or "check again") above the bottom edge

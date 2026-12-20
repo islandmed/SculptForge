@@ -13,8 +13,9 @@
   the test's ENVIRONMENT and the SF_/SCULPTFORGE_/SDL_/GL driver variables of this run. Tests that read the whole tree
   (marks, the guide, release notes...) hash every tracked file. A test that passed with the same fingerprint on this
   machine is skipped and reported as cached; a pass on the first try is recorded. Never on CI (nothing persists).
-* Flakes: failed tests run once more (ctest --rerun-failed). A pass on the rerun is a flake: logged (`flaky: name`
-  lines, appended to --flaky-log), not cached, and does not fail the run. A test labelled `flaky` that fails twice is
+* Flakes: failed tests run once more, by name (ctest --rerun-failed's test numbers can shift). A pass on the rerun is a
+  flake: logged (`flaky: name` lines, appended to --flaky-log), not cached, and does not fail the run. A test in tests/quarantine.txt (owner, date)
+  doesn't block until its date, then blocks again until it is fixed or deleted. A test labelled `flaky` that fails twice is
   reported but never fails the run either (it never blocks a release; fix it or delete it).
 * Budget: a non-nightly test that took longer than --budget seconds (default $SF_TEST_BUDGET or 20; 0 = off) fails
   the run, with the list. Make it wait on events instead of fixed frames, split it, or label it nightly. An
@@ -30,10 +31,12 @@ import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
 import time
+from xml.sax.saxutils import escape as xml_escape
 try:
     import xml.etree.ElementTree as ET
     ET.fromstring("<a/>")
@@ -50,8 +53,10 @@ READS = {
     "release_script_beta": ["*"], "upstream_watch": ["tools/upstream-watch"],
     "brush_gallery_index": ["tools/brush-gallery"], "insider_drops": ["tools/drops"],
     "blender_exchange": ["addons/blender", "tests/blender"], "blender_addon_package": ["addons/blender"],
-    "maya_shelf_script": ["integrations/maya", "tests/maya"], "link_worker": ["services/link-worker"],
+    "maya_shelf_script": ["integrations/maya", "tests/maya"], "max_script": ["integrations/max", "tests/max"], "link_worker": ["services/link-worker"],
     "release_smoke": ["tests/release_smoke.py", "tests/ui/release_smoke.sfui"],
+    "else_if_chains": ["src"], "test_hook_guard": ["src", "cmake/Dependencies.cmake"],
+    "gles_shaders": ["src/render", "tests/data/mesh_variants.txt"], "gles_shaders_self_test": ["tools/dev/check_gles_shaders.py"],
 }
 APP_READS = ["assets", "tests/ui/data", "docs/guide"]  # the app loads these at run time (docs/guide: Help)
 UNIT_READS = ["tests/data"]
@@ -71,6 +76,8 @@ def sha_file(path):
         st = os.stat(path)
     except OSError:
         return "missing"
+    if not stat.S_ISREG(st.st_mode):
+        return "special"  # a FIFO/socket/device left in a tree (11-09: a test's leftover pipe blocked open() for a day)
     key = (path, st.st_mtime_ns, st.st_size)
     if key not in memo:
         h = hashlib.sha256()
@@ -87,7 +94,7 @@ def sha_path(path):
         return memo[path]
     if os.path.isdir(path):
         h = hashlib.sha256()
-        for d, dirs, files in sorted(os.walk(path)):
+        for d, dirs, files in os.walk(path):  # lazy: the prune below only works before os.walk descends (sorted(os.walk()) hashed all of build/)
             dirs[:] = sorted(x for x in dirs if x not in (".git", "build", "__pycache__", "node_modules"))
             for f in sorted(files):
                 p = os.path.join(d, f)
@@ -173,6 +180,49 @@ def load_slow_list(path):
     return out
 
 
+def load_quarantine(path):
+    """tests/quarantine.txt: `name | owner | YYYY-MM-DD | task | why [| match]` lines (# comments): a known flake, fixed or
+    deleted by its owner before that date in the named task (a line without a task quarantines nothing). match: text every
+    FAIL line of the failure must hold (`[monkey 1064]`), so another case of the same test still blocks.
+    -> {name: (owner, date, task, match)}"""
+    out = {}
+    try:
+        for line in open(path, encoding="utf-8"):
+            line = line.split("#", 1)[0].strip()
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) >= 4 and parts[3] and re.fullmatch(r"\d{4}-\d{2}-\d{2}", parts[2]):
+                out[parts[0]] = (parts[1], parts[2], parts[3], parts[5] if len(parts) > 5 else "")
+    except OSError:
+        pass
+    return out
+
+
+def split_failures(failed, labels, quarantine, today, said=None):
+    """-> (blocking, tolerated, notes): a `flaky` label or a quarantine line before its date doesn't block; a quarantine
+    past its date does (fix it or delete it: a test nobody owns doesn't stay), and so does a failure whose FAIL lines
+    aren't all the quarantined case (its match). said: test -> its output; the notes name the failing cases."""
+    blocking, tolerated, notes = [], [], []
+    for n in failed:
+        q = quarantine.get(n)
+        fails = [l.strip() for l in (said or {}).get(n, "").splitlines() if l.lstrip().startswith("FAIL")]
+        cases = (": " + " / ".join(fails[:3]) + (f" (+{len(fails) - 3} more)" if len(fails) > 3 else "")) if fails else ""
+        if q and today <= q[1] and q[3] and not (fails and all(q[3] in l for l in fails)):
+            blocking.append(n)
+            notes.append(f"{n} is quarantined for {q[3]} only, and this failure isn't that case{cases or ' (no FAIL lines)'}")
+        elif q and today <= q[1]:
+            tolerated.append(n)
+            notes.append(f"failed but quarantined until {q[1]} (owner {q[0]}, {q[2]}; does not block): {n}{cases}")
+        elif q:
+            blocking.append(n)
+            notes.append(f"quarantine of {n} ran out {q[1]} (owner {q[0]}, {q[2]}): fix it or delete it")
+        elif "flaky" in labels.get(n, []):
+            tolerated.append(n)
+            notes.append(f"failed but labelled flaky (does not block): {n}")
+        else:
+            blocking.append(n)
+    return blocking, tolerated, notes
+
+
 def parallel_jobs(args):
     """N of ctest's -jN / -j N / --parallel N (1 when absent)."""
     for i, x in enumerate(args):
@@ -182,6 +232,13 @@ def parallel_jobs(args):
         if x in ("-j", "--parallel") and i + 1 < len(args) and args[i + 1].isdigit():
             return int(args[i + 1])
     return 1
+
+
+def names_args(names, args):
+    """Run exactly these tests again, by NAME. (ctest --rerun-failed goes by test number, and the numbers can shift between
+    the two runs: 11-24 a T0's rerun of #523 ran ui_generate_candidates_2880 instead of ui_async_stroke_undo_view_1440, so
+    that flake never got its rerun and turned 11 runs red.) Fixtures (the warm UI servers) come along as with any -R."""
+    return ["-R", "^(" + "|".join(re.escape(n) for n in names) + ")$", *rerun_args(args)]
 
 
 def rerun_args(args):
@@ -199,17 +256,23 @@ def rerun_args(args):
     return keep
 
 
+def alone_args(name, args):
+    """One test again, alone: with the main run's -C (a multi-config build, Windows, says "Not Run" without it)."""
+    return ["-R", f"^{re.escape(name)}$", *rerun_args(args)]
+
+
 def without_nightly(args):
     """The ctest args with nightly tests left out, unless the args pick labels themselves (-L / --label-regex, any
-    label: -L bench means every bench test, nightly ones too). ctest keeps only the last -LE: nightly folds into it."""
+    label: -L bench means every bench test, nightly ones too). ctest keeps only the last -LE: nightly folds into it. The
+    label `nightly` exactly: `nightly_area` tests (a real-model check T0 runs when its area changes) are not left out."""
     if any(x in ("-L", "--label-regex") or x.startswith(("-L=", "--label-regex=")) for x in args):
         return list(args)
     args = list(args)
     le = [i for i, x in enumerate(args) if x in ("-LE", "--label-exclude") and i + 1 < len(args)]
     if le:
-        args[le[-1] + 1] = f"({args[le[-1] + 1]})|nightly"
+        args[le[-1] + 1] = f"({args[le[-1] + 1]})|^nightly$"
     else:
-        args += ["-LE", "nightly"]
+        args += ["-LE", "^nightly$"]
     return args
 
 
@@ -229,6 +292,33 @@ def ctest(build, args, junit):
 # "PC unreachable").
 GPU_LOST = re.compile(r"Could not find a valid EGL device|D3D12: Removing Device|Offscreen framebuffer is not supported"
                       r"|failed to create dri2 screen|GL context lost")
+
+
+FAIL_LINE = re.compile(r"^(?:FAIL\b|FAILED\b|TIMEOUT\b|.*\b(?:assert|error|exception|crash|lost)\b)", re.I)
+
+
+# An absolute path of 2+ segments (/a/b, C:\a\b, a trailing separator too), not the tail of a relative one (src/app/x, 4/255, 58%/x).
+ABS_PATH = re.compile(r"(?<![\w.%/\\])(?:[A-Za-z]:)?(?:[\\/][\w.+~@<>-]+){2,}[\\/]?")
+# A home folder (/home/u, C:\Users\Ann Lee): its name may hold spaces or an apostrophe; group 1 is what follows it.
+HOME_PATH = re.compile(r"(?<![\w.%/\\])(?:[A-Za-z]:)?[\\/](?:home|Users)[\\/][\w.<>@+~-]+(?:[ '][\w.<>@+~-]+)*"
+                       r"((?:[\\/][\w.+~@<>-]+)*)[\\/]?", re.I)
+FILE_URL = re.compile(r"\bfile://(?:/(?=[A-Za-z]:)|(?=/))")
+
+
+def _last_segment(p):
+    return re.split(r"[\\/]", p.rstrip("\\/"))[-1]
+
+
+def failure_reason(out):
+    """One line for a retried test's first failure (the stage summary shows it beside "passed after retry"): the first
+    FAIL/error line of its output, else its last line, capped. Absolute paths (a home folder, the PC's /root/wt, C:\\...) shrink to
+    their file name: the line goes into logs that can be public and must not name a machine or a user."""
+    lines = [l.strip() for l in out.splitlines() if l.strip()]
+    line = next((l for l in lines if FAIL_LINE.match(l)), lines[-1] if lines else "")
+    line = FILE_URL.sub("", line)  # (file:///home/u/x.png is a path like any other)
+    line = HOME_PATH.sub(lambda m: _last_segment(m.group(1)) if m.group(1) else "~", line)  # (a bare home folder: its last segment is the user)
+    line = ABS_PATH.sub(lambda m: _last_segment(m.group(0)), line)
+    return re.sub(r"\s+", " ", re.sub(r"^FAIL\s+", "", line))[:400]
 
 
 def outputs(junit):
@@ -307,6 +397,15 @@ def run_tests(argv=None):
     ap.add_argument("--flaky-log", default="")
     ap.add_argument("--slow-list", default="tests/slow_tests.txt",
                     help="known slow tests (name seconds plan): over budget but within 1.5x their seconds is allowed")
+    ap.add_argument("--quarantine", default="tests/quarantine.txt",
+                    help="known flakes (name | owner | until YYYY-MM-DD | task | why): don't block until that date")
+    ap.add_argument("--budget-warnings", default="",
+                    help="a row (date, test, loaded s, alone s) for each test over budget under load only (default "
+                         "$SF_BUDGET_WARNINGS or ~/Work/.sf/state/budget-warnings.tsv, where that folder exists)")
+    ap.add_argument("--result", default="", help="write the red tests here: `failed<TAB>name` / `budget<TAB>name` lines")
+    ap.add_argument("--only", default=os.environ.get("SF_RUN_ONLY", ""),
+                    help="run ONLY these (comma list: a ctest name, or case:NAME for a sculptforge_tests case), each "
+                         "alone, against the budget; no other test runs (a stage red on budget only: t1.sh --only-tests)")
     ap.add_argument("--times", default="", help="write name<TAB>seconds<TAB>result for every test run here")
     ap.add_argument("--threads-per-test", default="", help="'auto': SF_THREADS = cores / ctest -j for each test process")
     ap.add_argument("--junit", default="", help="also keep the first run's JUnit file here (CI: build/ctest.xml)")
@@ -335,6 +434,8 @@ def run_tests(argv=None):
         return 2
     labels = {t["name"]: t["labels"] for t in tests}
     t0 = time.time()
+    if a.only:
+        return run_only([x for x in a.only.split(",") if x], build, args, tests, a, root)
 
     # Cache: skip tests whose fingerprint passed before.
     cached, prints = [], {}
@@ -351,7 +452,7 @@ def run_tests(argv=None):
               f"({time.time() - t0:.1f} s to fingerprint)")
     todo = [t["name"] for t in tests if not t["disabled"] and t["name"] not in cached]
     res, inner, gpu_lost, hung = {}, {}, [], {}
-    rc = 0
+    rc, said = 0, {}
     with tempfile.TemporaryDirectory() as tmp:
         if todo:
             run_args = list(args)
@@ -372,10 +473,10 @@ def run_tests(argv=None):
             for n, case in hung.items():
                 print(f"TIMEOUT: {n}" + (f" hung in {case}" if case else ""), flush=True)
             failed = [n for n, (s, _) in res.items() if s == "fail" and n not in hung]
-            flaky = []
+            flaky, why = [], {}
             if failed:
                 print(f"\nrerunning {len(failed)} failed test(s) once: {' '.join(failed)}", flush=True)
-                ctest(build, ["--rerun-failed", *rerun_args(args)], os.path.join(tmp, "b.xml"))
+                ctest(build, names_args(failed, args), os.path.join(tmp, "b.xml"))
                 again = results(os.path.join(tmp, "b.xml"))
                 said = outputs(os.path.join(tmp, "b.xml"))
                 gpu_lost = [n for n in failed if again.get(n, ("fail",))[0] != "pass" and GPU_LOST.search(said.get(n, ""))]
@@ -387,9 +488,10 @@ def run_tests(argv=None):
                             print(f"gpu: {n} failed with the graphics device gone, then passed: not a flake")
                         else:
                             flaky.append(n)
+                            why[n] = failure_reason(first.get(n, ""))
                             res[n] = ("flaky", res[n][1])
             for n in flaky:
-                print(f"flaky: {n} (failed, then passed on the rerun)")
+                print(f"flaky: {n} passed after retry ({why.get(n) or 'no output kept'})")
             if flaky and a.flaky_log:
                 sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
                 # The machine as a description (SF_MACHINE, else OS and CPU), never its host name: the file is public.
@@ -405,8 +507,9 @@ def run_tests(argv=None):
         for n, (s, _) in res.items():
             if s == "pass" and n in prints:
                 open(os.path.join(a.cache, prints[n]), "w").write(f"{n} {time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
-    real = [n for n, (s, _) in res.items() if s == "fail" and "flaky" not in labels.get(n, []) and n not in gpu_lost]
-    tolerated = [n for n, (s, _) in res.items() if s == "fail" and "flaky" in labels.get(n, [])]
+    quarantine = load_quarantine(os.path.join(root, a.quarantine) if not os.path.isabs(a.quarantine) else a.quarantine)
+    real, tolerated, notes = split_failures([n for n, (s, _) in res.items() if s == "fail" and n not in gpu_lost], labels,
+                                            quarantine, time.strftime("%Y-%m-%d"), said)
     # The budget is per test: a ctest entry, or one TEST case inside a sculptforge_tests shard (a shard is many tests).
     slow = sorted(((d, n) for n, (s, d) in res.items() if a.budget > 0 and d > a.budget and s != "skip"
                    and "nightly" not in labels.get(n, []) and not n.startswith("sculptforge_tests")), reverse=True)
@@ -419,8 +522,8 @@ def run_tests(argv=None):
             f.write("".join(f"case:{n}\t{d:.2f}\tpass\n" for n, d in sorted(inner.items())))
     print(f"\n== {len(res)} run, {len(cached)} cached, {len(real)} failed, {sum(s == 'flaky' for s, _ in res.values())} flaky, "
           f"{len(slow)} over the {a.budget:g} s budget; {time.time() - t0:.0f} s")
-    for n in tolerated:
-        print(f"failed but labelled flaky (does not block): {n}")
+    for line in notes:
+        print(line)
     known = load_slow_list(os.path.join(root, a.slow_list) if not os.path.isabs(a.slow_list) else a.slow_list)
     # The list's seconds are the PC's, where the budget is 20 s; a machine with a bigger budget (CI's software
     # OpenGL: 150 s) scales them the same way.
@@ -429,28 +532,115 @@ def run_tests(argv=None):
     slow = [(d, n) for d, n in slow if (d, n) not in listed]
     for d, n in listed:
         print(f"known slow: {n} {d:.1f} s (tests/slow_tests.txt: {known[n]:g} s; make it fast, then delete its line)")
-    # Over budget in a parallel run can be the machine's load (each full run a different UI test): once more, alone.
-    # Only a test still over its budget alone counts. (sculptforge_tests cases are timed inside their shard: not rerun.)
+    # Over budget in a parallel run can be the machine's load (0.16.8: one unit case 20.9 s against 20 s under -j10 went
+    # red and the whole 60 min stage reran): each such test, a ctest entry or one sculptforge_tests case, runs once more
+    # alone on this build. Only a test still over its budget alone counts; over only under load is a warning (+ a row for
+    # whoever fixes the flake). More than MAX_REMEASURE (8) of them is a real slowdown, not load: all fail.
     if slow and not a.no_alone:
         with tempfile.TemporaryDirectory() as tmp2:
-            for d, n in list(slow):
-                if n.startswith("sculptforge_tests"):
-                    continue
-                ctest(build, ["-R", f"^{re.escape(n)}$"], os.path.join(tmp2, "alone.xml"))
-                s2, d2 = results(os.path.join(tmp2, "alone.xml")).get(n, ("fail", d))
-                limit = 1.5 * known[n] * scale if n in known else a.budget
-                if s2 == "pass" and d2 <= limit:
-                    slow.remove((d, n))
-                    print(f"over budget under load only: {n} {d:.1f} s in the run, {d2:.1f} s alone (not counted)")
+            run_alone = alone_runner(build, args, tests, tmp2)
+            slow, warned = remeasure(slow, run_alone, known, scale, a.budget)
+        note_budget_warnings(warned, a.budget_warnings or os.environ.get(
+            "SF_BUDGET_WARNINGS", os.path.expanduser("~/Work/.sf/state/budget-warnings.tsv")))
     for d, n in slow:
         why = f"1.5x its {known[n] * scale:g} s in tests/slow_tests.txt" if n in known else f"the {a.budget:g} s budget"
         print(f"over budget: {n} {d:.1f} s, over {why} (wait on events, use a smaller mesh, split it, or label it nightly)")
+    if a.result:  # what is red, for t1.sh (a stage red on budget only reruns just those: --only)
+        with open(a.result, "w", encoding="utf-8") as f:
+            f.write("".join(f"failed\t{n}\n" for n in real) + "".join(f"budget\t{n}\n" for _, n in slow))
     for n in real:
         print(f"FAILED: {n}" + (f" (timed out in {hung[n]})" if hung.get(n) else " (timed out)" if n in hung else ""))
     if gpu_lost:
         print(f"GPU lost: {len(gpu_lost)} test(s) failed twice with the graphics device gone ({' '.join(gpu_lost[:8])}): "
               "the machine, not the code; run them again (ctest --rerun-failed)")
     return 1 if real or slow else 4 if gpu_lost else 0
+
+
+def alone_runner(build, args, tests, tmp):
+    """run_alone(name) -> (status, seconds): a ctest entry through ctest -R, `sculptforge_tests: case` in its shard's program."""
+    shard = next((t for t in tests if t["name"].startswith("sculptforge_tests") and t["command"]), None)
+
+    def run_alone(n):
+        if n.startswith("sculptforge_tests: "):
+            return case_alone(shard, n.split(": ", 1)[1])
+        ctest(build, alone_args(n, args), os.path.join(tmp, "alone.xml"))
+        return results(os.path.join(tmp, "alone.xml")).get(n, ("fail", 0.0))
+    return run_alone
+
+
+def run_only(names, build, args, tests, a, root):
+    """--only: just these tests, each once, alone, against the budget (the limit of a normal alone rerun); exit 0 when all
+    pass. Writes a JUnit file (--junit) so pc.sh sees a run that happened. The caller (t1.sh --only-tests) has checked that
+    every other result of this commit is green."""
+    names = [("sculptforge_tests: " + n[5:]) if n.startswith("case:") else n for n in names]
+    known = load_slow_list(os.path.join(root, a.slow_list) if not os.path.isabs(a.slow_list) else a.slow_list)
+    scale = max(1.0, a.budget / 20.0)
+    t0, red, cases = time.time(), [], []
+    with tempfile.TemporaryDirectory() as tmp:
+        run_alone = alone_runner(build, args, tests, tmp)
+        for n in names:
+            s, d = run_alone(n)
+            limit = 1.5 * known[n] * scale if n in known else a.budget
+            ok = s == "pass" and (a.budget <= 0 or d <= limit)
+            print(f"{'ok' if ok else 'over budget' if s == 'pass' else 'FAILED'}: {n} {d:.1f} s alone (limit {limit:g} s)")
+            if not ok:
+                red.append(n)
+            cases.append(f'<testcase name="{xml_escape(n)}" time="{d:.2f}" status="run">'
+                         + ("" if ok else '<failure message="Failed"/>') + "</testcase>")
+    if a.junit:
+        open(a.junit, "w", encoding="utf-8").write("<testsuite>" + "".join(cases) + "</testsuite>")
+    print(f"\n== {len(names)} run, 0 cached, {len(red)} failed, 0 flaky, {len(red)} over the {a.budget:g} s budget; {time.time() - t0:.0f} s")
+    for n in red:
+        print(f"FAILED: {n}")
+    return 1 if red else 0
+
+
+MAX_REMEASURE = 8
+
+
+def remeasure(slow, run_alone, known, scale, budget, cap=MAX_REMEASURE):
+    """Over-budget tests [(seconds, name)] -> (still over, [(name, loaded s, alone s)] over budget under load only).
+    run_alone(name) -> (status, seconds) runs ONE test once more with nothing else running. The limit alone is the same
+    as in the run (the budget, or 1.5x a known-slow test's seconds): no loosening. More than `cap` tests over budget is
+    a real slowdown, not one test's bad luck: none is rerun, all stay."""
+    if len(slow) > cap:
+        print(f"over budget: {len(slow)} tests (more than {cap}): a slowdown, not load; not rerun alone")
+        return list(slow), []
+    left, warned = list(slow), []
+    for d, n in slow:
+        s2, d2 = run_alone(n)
+        limit = 1.5 * known[n] * scale if n in known else budget
+        if s2 == "pass" and d2 <= limit:
+            left.remove((d, n))
+            warned.append((n, d, d2))
+            print(f"::warning::over budget under load only: {n} {d:.1f} s in the run, {d2:.1f} s alone (not counted)")
+    return left, warned
+
+
+def note_budget_warnings(warned, path, today=None):
+    """A row per test that was over budget under load only: date, test, loaded s, alone s. Only where the folder exists
+    (the PC and the coordinator's ~/Work/.sf/state; CI has the ::warning:: line in its log)."""
+    if not warned or not path or not os.path.isdir(os.path.dirname(path)):
+        return
+    today = today or time.strftime("%Y-%m-%d")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("".join(f"{today}\t{n}\t{d:.1f}\t{d2:.1f}\n" for n, d, d2 in warned))
+
+
+def case_alone(shard, case):
+    """One sculptforge_tests TEST case, alone, in the shard's own program and environment: (status, seconds). A case the
+    program does not report counts as failed."""
+    if not shard:
+        return "fail", 0.0
+    env = dict(os.environ)
+    for kv in shard["env"] if isinstance(shard["env"], list) else []:
+        k, _, v = kv.partition("=")
+        env[k] = v
+    out = subprocess.run([shard["command"][0], case], cwd=shard["cwd"], env=env, capture_output=True, text=True).stdout
+    print(f"+ {shard['command'][0]} {case}\n" + out[-2000:], flush=True)
+    m = re.search(r"^\[(?: OK |FAIL)\] " + re.escape(case) + r" \((\d+) ms\)$", out, re.M)
+    ok = m and re.search(r"^\[ OK \] " + re.escape(case) + r" \(", out, re.M)
+    return ("pass" if ok else "fail"), (int(m.group(1)) / 1000 if m else 0.0)
 
 
 FLAKY_HEADER = """# Flaky tests
@@ -465,6 +655,73 @@ deletes it; remove its lines once fixed.
 
 
 def self_test():
+    q = {"a": ("qa", "2026-11-18", "x", ""), "b": ("qa", "2026-11-01", "y", ""), "m": ("qa", "2026-11-18", "t", "[monkey 1064]")}
+    blocking, tolerated, notes = split_failures(["a", "b", "c", "d"], {"d": ["flaky"]}, q, "2026-11-11")
+    assert (blocking, tolerated) == (["b", "c"], ["a", "d"]), (blocking, tolerated)
+    assert "ran out 2026-11-01" in notes[1], notes
+    out = lambda *cases: {"m": "".join(f"FAIL monkey_many.sfui:3: nothing latched [monkey {c}]\n" for c in cases)}
+    assert split_failures(["m"], {}, q, "2026-11-11", out(1064))[:2] == ([], ["m"])
+    b, _, nt = split_failures(["m"], {}, q, "2026-11-11", out(1064, 77))
+    assert b == ["m"] and "[monkey 77]" in nt[0], nt  # another seed still blocks, and is named
+    assert split_failures(["m"], {}, q, "2026-11-11", {})[0] == ["m"]  # no FAIL lines to match: blocks
+    assert failure_reason("noise\nFAIL m.sfui:64: render cell x: it differs by 4/255\nmore\n") == "m.sfui:64: render cell x: it differs by 4/255"
+    assert failure_reason("a\nlast line\n") == "last line" and failure_reason("") == ""  # (no FAIL line: the last one)
+    assert failure_reason("FAIL m.sfui:6: x (picture: /root/wt/r014/src/build/ui-shots/m/FAIL-cell.png)") == \
+        "m.sfui:6: x (picture: FAIL-cell.png)"
+    assert failure_reason("error: cannot open /home/u/Work/c.txt and C:\\Users\\u\\x\\y.png") == "error: cannot open c.txt and y.png"
+    assert failure_reason("error: cannot open /home/<user>") == "error: cannot open ~"  # (2 segments: the home folder itself)
+    assert failure_reason("error: cwd /home/<user>/ now") == "error: cwd ~ now"  # (trailing separator)
+    assert failure_reason("error: C:\\Users\\<user>") == "error: ~"
+    assert failure_reason("error: file:///home/<user>/x.png") == "error: x.png"  # (a URL: the path after file:// like any other)
+    assert failure_reason("error: file:///C:/Users/Ann Lee/x.png failed") == "error: x.png failed"
+    assert failure_reason("error: C:\\Users\\Ann Lee\\x") == "error: x"  # (a user name with a space)
+    assert failure_reason("error: open '/home/ann' failed") == "error: open '~' failed"
+    assert failure_reason("error: /home/O'Brien/x.png") == "error: x.png"
+    assert failure_reason("error: no /tmp/x/ here") == "error: no x here"  # (any 2-segment path: its last segment)
+    assert failure_reason("error: src/app/x.cpp:4 differs 4/255, 58.5%/x") == "error: src/app/x.cpp:4 differs 4/255, 58.5%/x"  # (relative: kept)
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+        f.write("# name | owner | until | task | why\nui_x | qa-lean | 2026-11-18 | fix/x | seed 1064 # leak\n"
+                "ui_y | qa | 2026-11-18 |  | no task\nbad line\n")
+    assert load_quarantine(f.name) == {"ui_x": ("qa-lean", "2026-11-18", "fix/x", "")}, load_quarantine(f.name)
+    os.unlink(f.name)
+    # Over budget under load only: rerun alone, warned, a row written; still over alone fails; more than 3 = all fail.
+    alone = {"unit_a": ("pass", 3.0), "unit_b": ("pass", 25.0), "ui_c": ("fail", 1.0)}
+    ran = []
+
+    def fake_alone(n):
+        ran.append(n)
+        return alone[n]
+    left, warned = remeasure([(20.9, "unit_a"), (30.0, "unit_b"), (22.0, "ui_c")], fake_alone, {}, 1.0, 20.0)
+    assert left == [(30.0, "unit_b"), (22.0, "ui_c")] and warned == [("unit_a", 20.9, 3.0)] and ran == ["unit_a", "unit_b", "ui_c"], (left, warned)
+    left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 3.0}, 1.0, 20.0)  # known slow: limit 1.5 x 3 s = 4.5 s
+    assert left == [] and warned == [("unit_a", 21, 3.0)]
+    left, warned = remeasure([(21, "unit_a")], fake_alone, {"unit_a": 1.0}, 1.0, 20.0)  # alone 3.0 s: over 1.5 x 1 s
+    assert left == [(21, "unit_a")] and not warned
+    ran.clear()
+    nine = [(21.0, f"u{i}") for i in range(9)]
+    assert remeasure(nine, fake_alone, {}, 1.0, 20.0) == (nine, []) and not ran, "9 over budget: a slowdown, none rerun"
+    with tempfile.TemporaryDirectory() as wd:
+        tsv = os.path.join(wd, "budget-warnings.tsv")
+        note_budget_warnings([("unit_a", 20.9, 3.04)], tsv, today="2026-12-12")  # (a fake clock: the date is given)
+        note_budget_warnings([("ui_x", 41.0, 9.5)], tsv, today="2026-12-13")
+        note_budget_warnings([("unit_a", 20.9, 3.0)], os.path.join(wd, "nodir", "w.tsv"), today="2026-12-12")  # no folder: no file
+        assert open(tsv).read() == "2026-12-12\tunit_a\t20.9\t3.0\n2026-12-13\tui_x\t41.0\t9.5\n"
+        assert not os.path.exists(os.path.join(wd, "nodir"))
+        if os.name != "nt":  # (the fake shard program is a #!/bin/sh script: Windows cannot run it; Linux and macOS cover this)
+            fake = os.path.join(wd, "fake_tests")  # a program that reports like sculptforge_tests
+            open(fake, "w").write("#!/bin/sh\necho \"[ RUN] $1\"\necho \"[ OK ] $1 (2500 ms)\"\n")
+            os.chmod(fake, 0o755)
+            assert case_alone({"command": [fake, "--shard", "0/8"], "env": [], "cwd": wd}, "mesh_x") == ("pass", 2.5)
+            open(fake, "w").write("#!/bin/sh\necho \"[FAIL] $1 (9 ms)\"\n")
+            assert case_alone({"command": [fake], "env": [], "cwd": wd}, "mesh_x") == ("fail", 0.009) and case_alone(None, "x")[0] == "fail"
+            junit = os.path.join(wd, "only.xml")
+            shard = {"command": [fake], "env": [], "cwd": wd}
+            open(fake, "w").write("#!/bin/sh\necho \"[ OK ] $1 (2500 ms)\"\n")
+            ro = argparse.Namespace(slow_list="none.txt", budget=20.0, junit=junit)
+            tests = [{"name": "sculptforge_tests_0of8", "command": [fake], "env": [], "cwd": wd}]
+            assert run_only(["case:mesh_x"], wd, [], tests, ro, wd) == 0 and 'name="sculptforge_tests: mesh_x"' in open(junit).read()
+            open(fake, "w").write("#!/bin/sh\necho \"[ OK ] $1 (25000 ms)\"\n")
+            assert run_only(["case:mesh_x"], wd, [], tests, ro, wd) == 1 and "<failure" in open(junit).read(), "over budget alone: red"
     if ET is None:
         print("run.py self-test: no XML parser in this Python (pyexpat): skipped")
         return 0
@@ -499,13 +756,24 @@ def self_test():
         open(os.path.join(src, "other.md"), "w").write("new")  # an unlisted script test may read any file
         forget()
         assert fingerprint(py, src, d, {}) != g1, "unlisted script tests hash the whole tree"
+        # A test whose command names the source root (public_email) must neither descend into build/ nor block on a FIFO
+        # there (11-09: sorted(os.walk()) pruned too late; a leftover test-tmp pipe hung run.py in open() for a day).
+        if hasattr(os, "mkfifo"):
+            os.makedirs(os.path.join(src, "build", "test-tmp"))
+            os.mkfifo(os.path.join(src, "build", "test-tmp", "pipe.sfdetail"))
+            os.mkfifo(os.path.join(src, "assets", "odd.pipe"))
+            forget()
+            rootcmd = {"name": "walks_root", "command": [sys.executable, os.path.join(src, "t.py"), src], "labels": [], "env": [],
+                       "cwd": os.path.join(src, "build")}
+            fingerprint(rootcmd, src, os.path.join(src, "build"), {})  # (would hang here)
+            os.unlink(os.path.join(src, "assets", "odd.pipe"))
         junit = os.path.join(d, "j.xml")
         open(junit, "w").write('<testsuite><testcase name="a" time="1.5" status="run"/>'
                                '<testcase name="b" time="2" status="fail"><failure message="x"/></testcase></testsuite>')
         assert results(junit) == {"a": ("pass", 1.5), "b": ("fail", 2.0)}
         # Nightly tests stay out unless the args pick labels: any -L (bench tests labelled nightly too, pose-all).
-        assert without_nightly(["-j3"]) == ["-j3", "-LE", "nightly"]
-        assert without_nightly(["-LE", "ui", "-R", "x"]) == ["-LE", "(ui)|nightly", "-R", "x"]
+        assert without_nightly(["-j3"]) == ["-j3", "-LE", "^nightly$"]
+        assert without_nightly(["-LE", "ui", "-R", "x"]) == ["-LE", "(ui)|^nightly$", "-R", "x"]
         assert without_nightly(["-L", "bench", "-j2"]) == ["-L", "bench", "-j2"]
         assert without_nightly(["--label-regex", "nightly"]) == ["--label-regex", "nightly"]
         assert without_nightly(["--label-regex=bench", "-LE", "ui"]) == ["--label-regex=bench", "-LE", "ui"]
@@ -522,6 +790,9 @@ def self_test():
     assert parallel_jobs(["-j10"]) == 10 and parallel_jobs(["-C", "Release", "-j", "4"]) == 4 and parallel_jobs([]) == 1
     assert rerun_args(["-C", "Release", "-j", "4", "-L", "ui"]) == ["-C", "Release", "-j", "4"]
     assert rerun_args(["-j10", "-CRelease", "-R", "x"]) == ["-j10", "-CRelease"] and rerun_args(["-j"]) == ["-j"]
+    assert alone_args("ci_x", ["-C", "Release", "-j4", "-L", "ui"]) == ["-R", "^ci_x$", "-C", "Release", "-j4"]
+    assert alone_args("a.b", []) == ["-R", "^a\\.b$"]
+    assert names_args(["ui_a_1440", "t.b"], ["-j", "4", "-L", "ui"]) == ["-R", "^(ui_a_1440|t\\.b)$", "-j", "4"]
     print("run.py self-test passed")
     return 0
 

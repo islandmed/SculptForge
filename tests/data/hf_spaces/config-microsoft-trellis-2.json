@@ -1,0 +1,193 @@
+{
+ "_recorded": "2026-12-02 from https://microsoft-trellis-2.hf.space/config, trimmed to the endpoints Generate 3D calls (image_to_3d + extract_glb became generate_glb)",
+ "version": "6.1.0",
+ "components": [
+  {
+   "id": 6,
+   "type": "image",
+   "props": {
+    "label": "Image Prompt"
+   }
+  },
+  {
+   "id": 7,
+   "type": "radio",
+   "props": {
+    "label": "Resolution",
+    "value": "1024"
+   }
+  },
+  {
+   "id": 8,
+   "type": "slider",
+   "props": {
+    "label": "Seed",
+    "value": 0
+   }
+  },
+  {
+   "id": 10,
+   "type": "slider",
+   "props": {
+    "label": "Decimation Target",
+    "value": 300000
+   }
+  },
+  {
+   "id": 11,
+   "type": "slider",
+   "props": {
+    "label": "Texture Size",
+    "value": 2048
+   }
+  },
+  {
+   "id": 13,
+   "type": "downloadbutton",
+   "props": {
+    "label": "Download GLB"
+   }
+  },
+  {
+   "id": 17,
+   "type": "slider",
+   "props": {
+    "label": "Guidance Strength",
+    "value": 7.5
+   }
+  },
+  {
+   "id": 18,
+   "type": "slider",
+   "props": {
+    "label": "Guidance Rescale",
+    "value": 0.7
+   }
+  },
+  {
+   "id": 19,
+   "type": "slider",
+   "props": {
+    "label": "Sampling Steps",
+    "value": 12
+   }
+  },
+  {
+   "id": 20,
+   "type": "slider",
+   "props": {
+    "label": "Rescale T",
+    "value": 5.0
+   }
+  },
+  {
+   "id": 24,
+   "type": "slider",
+   "props": {
+    "label": "Guidance Strength",
+    "value": 7.5
+   }
+  },
+  {
+   "id": 25,
+   "type": "slider",
+   "props": {
+    "label": "Guidance Rescale",
+    "value": 0.5
+   }
+  },
+  {
+   "id": 26,
+   "type": "slider",
+   "props": {
+    "label": "Sampling Steps",
+    "value": 12
+   }
+  },
+  {
+   "id": 27,
+   "type": "slider",
+   "props": {
+    "label": "Rescale T",
+    "value": 3.0
+   }
+  },
+  {
+   "id": 31,
+   "type": "slider",
+   "props": {
+    "label": "Guidance Strength",
+    "value": 1.0
+   }
+  },
+  {
+   "id": 32,
+   "type": "slider",
+   "props": {
+    "label": "Guidance Rescale",
+    "value": 0.0
+   }
+  },
+  {
+   "id": 33,
+   "type": "slider",
+   "props": {
+    "label": "Sampling Steps",
+    "value": 12
+   }
+  },
+  {
+   "id": 34,
+   "type": "slider",
+   "props": {
+    "label": "Rescale T",
+    "value": 3.0
+   }
+  }
+ ],
+ "dependencies": [
+  {
+   "id": 2,
+   "api_name": "start_session",
+   "inputs": [],
+   "outputs": []
+  },
+  {
+   "id": 4,
+   "api_name": "preprocess_image",
+   "inputs": [
+    6
+   ],
+   "outputs": [
+    6
+   ]
+  },
+  {
+   "id": 6,
+   "api_name": "generate_glb",
+   "inputs": [
+    6,
+    8,
+    7,
+    17,
+    18,
+    19,
+    20,
+    24,
+    25,
+    26,
+    27,
+    31,
+    32,
+    33,
+    34,
+    10,
+    11
+   ],
+   "outputs": [
+    13
+   ]
+  }
+ ],
+ "api_prefix": "/gradio_api"
+}

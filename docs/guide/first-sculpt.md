@@ -1,11 +1,17 @@
 # Your first sculpt in 10 minutes
 
-Never sculpted before? In about ten minutes this lesson turns the default sphere into a cute owl head: ear tufts,
-a heart-shaped face, big amber eyes under stern brows and a little orange beak. It ends with a render you can
-share. You only need the built-in brushes, a mouse (a pen tablet is nicer, but not required) and these twelve
-steps.
-
 ![The finished owl](images/first-sculpt/12-render.jpg)
+
+> **In short:**
+> - Turn the default sphere into an owl head in about ten minutes.
+> - Built-in brushes only; a mouse is enough, a pen tablet is nicer.
+> - Twelve short steps, each with a goal, ending in a render you can share.
+
+Never sculpted before? In about ten minutes this lesson turns the default sphere into a cute owl head: ear tufts, a
+heart-shaped face, big amber eyes under stern brows and a little orange beak.
+
+It ends with a render you can share. You only need the built-in brushes, a mouse (a pen tablet is nicer, but not
+required) and these twelve steps.
 
 The lesson uses the default look: the **SculptForge layout**, with the menus **File, Edit, Sculpt, Paint, Mesh,
 View, Render, Help** along the top, a tool shelf under them, the brushes along the bottom and the **Tool** panel
@@ -163,7 +169,8 @@ it smaller and bigger.
 4. Click **Save Render** at the bottom of **Render > Materials**. The status bar names the picture (twice the
    size of the view); find it under **Library > Image**. **Size** and the shape buttons (1:1, 16:9, 9:16, 4:3)
    below it make a bigger or differently shaped picture, as a PNG or a JPG. **Light**, above it, turns the light
-   around the model.
+   around the model; **Lights** under it adds up to four of your own (a Key, a Fill, a Rim), each with its
+   direction, colour and intensity.
 5. Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save the project.
 
 ![Render > Materials with PBR shading and Save Render](images/first-sculpt/12-material.jpg)

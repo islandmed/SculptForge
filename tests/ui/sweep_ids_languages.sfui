@@ -1,0 +1,60 @@
+# No two items of one frame share an ID in ANY interface language (Japanese: "Flip" and "Invert" both read 反転, so both checkboxes were
+# "反転##silhouette" and opening the Silhouette window failed). A label that is translated is part of its ID unless it carries a "##id" of its own;
+# two English labels that translate to the same word then collide. This opens every palette with all its sections and each floating panel
+# (sweep_ids, as tests/ui/sweep_ids.sfui does in English), once per language, with the Silhouette window open.
+run ui_look look=classic layout=classic
+run new_sphere subdivisions=2
+run brush_create name="Sweep Slab" depth=0.4
+wait 0.1
+action view.silhouette
+wait 0.2
+
+ui_language es
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language zh-TW
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language zh-CN
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language ja
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language it
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language pt-BR
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language fr
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language de
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language ru
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
+
+ui_language ko
+wait 0.2
+sweep_ids
+expect_value id_conflicts == 0
