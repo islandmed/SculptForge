@@ -581,6 +581,12 @@ TEST(my_panel_free_grid) {
     CHECK(fromJson(j, back, err));
     CHECK(back.myPanelCells.size() == 1 && back.myPanelCells["action:a"].col == kMyPanelMaxCol && back.myPanelCells["action:a"].row == kMyPanelMaxRow);
     CHECK(back.myPanelCell == 2 && back.myPanelW == 0.0f); // (too small a window size is not kept)
+    // Huge, negative and fractional cell numbers clamp as doubles (no int-cast overflow).
+    CHECK(Json::parse(R"({"myPanel": ["action:a", "action:b", "action:c"], "myPanelCells": {"action:a": [1e300, -1e300], "action:b": [1e19, 2.9], "action:c": [-0.5, 1e10]}})", j, err));
+    CHECK(fromJson(j, back, err));
+    CHECK(back.myPanelCells["action:a"].col == kMyPanelMaxCol && back.myPanelCells["action:a"].row == 0);
+    CHECK(back.myPanelCells["action:b"].col == kMyPanelMaxCol && back.myPanelCells["action:b"].row == 2);
+    CHECK(back.myPanelCells["action:c"].col == 0 && back.myPanelCells["action:c"].row == kMyPanelMaxRow);
 
     // A stack becomes a grid that looks like it: buttons fill a row to the columns, a section takes a row.
     const std::vector<std::string> list = {"action:a", "action:b", "action:c", "section:tool.part", "action:d"};

@@ -26,6 +26,12 @@ void readStrings(const Json& j, std::vector<std::string>& out) {
         }
 }
 
+// A stored My Panel cell index: clamped as a double first, so a huge or non-finite value never reaches the int cast (UB).
+int clampCellIndex(double v, int maxIndex) {
+    if (!std::isfinite(v)) return v > 0.0 ? maxIndex : 0; // (NaN and -inf: 0; +inf: the last)
+    return int(std::clamp(v, 0.0, double(maxIndex)));
+}
+
 } // namespace
 
 UiLayout standardLayout() {
@@ -368,8 +374,8 @@ bool fromJson(const Json& j, UiLayout& l, std::string& error, int shellLayout) {
             if (!at.isArray() || at.size() != 2 || !at[0].isNumber() || !at[1].isNumber()) continue;
             if (std::find(out.myPanel.begin(), out.myPanel.end(), entry) == out.myPanel.end()) continue; // (an entry that is gone)
             MyPanelCell c;
-            c.col = std::clamp(int(at[0].asNumber(0.0)), 0, kMyPanelMaxCol);
-            c.row = std::clamp(int(at[1].asNumber(0.0)), 0, kMyPanelMaxRow);
+            c.col = clampCellIndex(at[0].asNumber(0.0), kMyPanelMaxCol);
+            c.row = clampCellIndex(at[1].asNumber(0.0), kMyPanelMaxRow);
             out.myPanelCells[entry] = c;
         }
     }
