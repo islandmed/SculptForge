@@ -9224,7 +9224,7 @@ constexpr Entry kGerman[] = {
     {"More space",
      "Mehr Platz"},
     {"Every panel glides away and one pill stays (Shift+Tab; the pill's Show panels brings them back)",
-     "Alle Panels gleiten weg, ein Schalter bleibt (Umschalt+Tab; „Panels einblenden“ im Schalter holt sie zurück)"},
+     "Alle Panels gleiten weg, ein Schalter bleibt (Umschalt+Tab; »Panels einblenden« im Schalter holt sie zurück)"},
     {"Bring the Tool Shelf, rails and the rest back (Shift+Tab does the same)",
      "Bringt das Werkzeugregal, die Leisten und den Rest zurück (Umschalt+Tab macht dasselbe)"},
     {"click for this family's brushes",
