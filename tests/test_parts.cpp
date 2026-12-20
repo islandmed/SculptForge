@@ -288,6 +288,30 @@ TEST(part_split_keeps_look) { // Split Groups / Split Parts: every piece keeps t
     CHECK(doc.parts[1].litsphere == -1 && doc.parts[2].litsphere == -1);
 }
 
+TEST(part_material_is_one_undo_step) { // QA 12-20: Ctrl+Z after setting a Part's material undid the action before it
+    Document doc;
+    CommandRegistry reg;
+    CHECK(reg.execute(doc, "new_sphere", {{"subdivisions", 2.0}}).ok);
+    CHECK(reg.execute(doc, "part_append", {{"type", std::string("cube")}}).ok);
+    CHECK(reg.execute(doc, "mask_all").ok); // (the step before: a Ctrl+Z must not take this one)
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("studio")}}).ok);
+    CHECK(doc.activePartInfo().litsphere == -1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.activePartInfo().litsphere == kLitSphereScene && doc.mesh.hasMask());
+    CHECK(reg.execute(doc, "redo").ok);
+    CHECK(doc.activePartInfo().litsphere == -1);
+    CHECK(reg.execute(doc, "undo").ok);
+    // The same material again changes nothing and adds no step.
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("scene")}}).ok);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.undo.undoLabel() == "Append Part"); // that undo took the mask, not a material step
+    // Every Part at once is one step too.
+    CHECK(reg.execute(doc, "part_material", {{"material", std::string("studio")}, {"all", true}}).ok);
+    CHECK(doc.parts[0].litsphere == -1 && doc.parts[1].litsphere == -1);
+    CHECK(reg.execute(doc, "undo").ok);
+    CHECK(doc.parts[0].litsphere == kLitSphereScene && doc.parts[1].litsphere == kLitSphereScene);
+}
+
 TEST(part_duplicate_numbered) { // Discord ask: "Head.01, Head.02", never "copy copy"
     Document doc;
     CommandRegistry reg;

@@ -1395,18 +1395,31 @@ void registerPartCommands(CommandRegistry& reg) {
                      if (index < 0 || !isLitSphereListed(index)) return {false, "No Lit Sphere called '" + want + "'"};
                  }
                  const std::string shown = index < 0 ? std::string("Studio") : std::string(litsphereName(index));
+                 auto step = std::make_shared<PartStep>(); // one undo step: each changed Part's material before
+                 step->isLitsphere = true;
+                 step->id = doc.activePartInfo().id;
+                 auto set = [&](Part& s) {
+                     if (s.litsphere == index) return;
+                     step->lit.emplace_back(s.id, s.litsphere);
+                     s.litsphere = index;
+                 };
+                 std::string msg;
                  if (all) {
-                     for (Part& s : doc.parts) {
-                         if (s.litsphere != index) doc.modified = true;
-                         s.litsphere = index;
-                     }
-                     return {true, index == kLitSphereScene ? std::string("Every Part follows the scene's material") : "Every Part's material: " + shown};
+                     for (Part& s : doc.parts) set(s);
+                     msg = index == kLitSphereScene ? std::string("Every Part follows the scene's material") : "Every Part's material: " + shown;
+                 } else {
+                     Part& s = doc.parts[size_t(i)];
+                     set(s);
+                     msg = index == kLitSphereScene ? s.name + " material: the scene's" : s.name + " material: " + shown;
                  }
-                 Part& s = doc.parts[size_t(i)];
-                 if (s.litsphere != index) doc.modified = true;
-                 s.litsphere = index;
-                 if (index == kLitSphereScene) return {true, s.name + " material: the scene's"};
-                 return {true, s.name + " material: " + shown};
+                 if (!step->lit.empty()) {
+                     UndoRecord rec;
+                     rec.label = "Part Material";
+                     rec.part = std::move(step);
+                     doc.undo.push(std::move(rec));
+                     doc.modified = true;
+                 }
+                 return {true, msg};
              }});
 
     reg.add({"part_glass",

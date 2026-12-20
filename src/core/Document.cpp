@@ -284,6 +284,14 @@ bool Document::applyPartStep(PartStep& step) {
         modified = true;
         return true;
     }
+    if (step.isLitsphere) {
+        for (auto& [id, value] : step.lit) {
+            const int k = partIndex(id);
+            if (k >= 0) std::swap(parts[size_t(k)].litsphere, value); // (deleted since: skipped)
+        }
+        modified = true;
+        return true;
+    }
     if (step.isGlass) {
         const int i = partIndex(step.id);
         if (i < 0) return false;

@@ -157,6 +157,10 @@ struct PartStep {
     // each one's other state (Part id, visible, shownBeforeSolo), swapped like `transform`.
     bool isVisibility = false;
     std::vector<std::tuple<uint32_t, bool, int8_t>> vis;
+    // With `isLitsphere` it instead changed the Lit Sphere material of one or more Parts (part_material): `lit` holds each
+    // one's other value (Part id, Part::litsphere), swapped like `transform`.
+    bool isLitsphere = false;
+    std::vector<std::pair<uint32_t, int>> lit;
     // Parts the step hid when it added Part `id` (Make Boolean Mesh hides its sources): undo shows them again, redo
     // hides them. `returnTo`: when Part `id` is the active one (and no linked copy can take over), undo makes this
     // Part active before taking it away.
