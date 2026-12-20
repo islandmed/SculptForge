@@ -468,7 +468,8 @@
 //                            of the system's decaying momentum; nofingers: no finger events (a Magic Mouse). Precise scroll
 //                            is on for it; raw: off (every delta a wheel notch, as before 0.16.18: before/after clips).
 //   trackpad_pinch U V SCALE  a macOS trackpad pinch over U V: SDL's pinch begin, 24 updates whose scales multiply to
-//                            SCALE (> 1 spreads, zooms in), end (needs SDL 3.4)
+//                            SCALE (> 1 spreads, zooms in), end; before SDL 3.4 (macOS, Windows builds) two trackpad
+//                            fingers spreading SCALE times instead, a Mac's pinch there
 //   touch_stroke U0 V0 U1 V1 one finger on the touch screen from one point on the model to another (sculpts)
 //   touch_tap "label"        one finger taps an item as it is on screen (no wheel, no scrolling: a finger can't scroll a
 //                            window that doesn't drag-scroll; fails when the item is not visible)
@@ -6992,6 +6993,34 @@ bool Demo::parseStep(int line, const std::vector<std::string>& w, std::string& e
                 e.pinch.timestamp = ns += kTick;
                 e.pinch.scale = 0.0f;
                 out.push_back(e);
+#else
+                // SDL 3.2 (the macOS and Windows builds) has no pinch events: a Mac's pinch is the trackpad's two
+                // fingers spreading apart (the same 24 steps, about the pad's centre, no travel).
+                auto pad = [&](SDL_EventType type, SDL_FingerID id, float half) {
+                    SDL_Event e{};
+                    e.type = type;
+                    e.common.timestamp = ns;
+                    e.tfinger.touchID = App::kUiTestTrackpad;
+                    e.tfinger.fingerID = id;
+                    e.tfinger.x = 0.5f + (id == 1 ? -half : half);
+                    e.tfinger.y = 0.5f;
+                    e.tfinger.pressure = type == SDL_EVENT_FINGER_UP ? 0.0f : 1.0f;
+                    e.tfinger.windowID = win;
+                    out.push_back(e);
+                };
+                const float h0 = 0.1f, scale = std::max(amount, 1e-3f);
+                pad(SDL_EVENT_FINGER_DOWN, 1, h0);
+                pad(SDL_EVENT_FINGER_DOWN, 2, h0);
+                float h = h0;
+                for (int i = 1; i <= 24; ++i) {
+                    ns += kTick;
+                    h = h0 * std::pow(scale, float(i) / 24.0f);
+                    pad(SDL_EVENT_FINGER_MOTION, 1, h);
+                    pad(SDL_EVENT_FINGER_MOTION, 2, h);
+                }
+                ns += kTick;
+                pad(SDL_EVENT_FINGER_UP, 1, h);
+                pad(SDL_EVENT_FINGER_UP, 2, h);
 #endif
                 return;
             }

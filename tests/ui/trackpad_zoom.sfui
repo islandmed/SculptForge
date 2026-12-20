@@ -50,10 +50,10 @@ expect_value moved == 0
 key f
 camera 0 0
 camera_distance 3.5
-touch_pinch 0.5 0.5 1.08 0 0 60 trackpad
+touch_pinch 0.5 0.5 1.08 0 0 120 trackpad
 expect_value camera_distance == $d0
 
-# SDL's pinch events (SDL 3.4): spreading to twice the span halves the distance, about the point under the pointer
+# A pinch (SDL's pinch events from SDL 3.4, the trackpad's fingers before it): spreading to twice the span halves the distance, about the point under the pointer
 # (off centre, the target moves toward it); no later stray scroll zooms again.
 key f
 camera 0 0
