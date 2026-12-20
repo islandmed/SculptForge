@@ -99,8 +99,10 @@ TEST(smooth_invariant_quad_remesh_groove_is_relaxed_not_stretched) {
     Document src = makeDoc(makeIcosphere(6));
     src.mesh.recomputeAllNormals();
     src.bvh.build(src.mesh);
+    // (Crease's softer falloff cuts a little deeper at the same strength: 0.065 makes the groove this test was tuned on, 0.036 deep like the old 0.07's 0.037.
+    // Quad Remesh of a groove is sensitive to its exact shape, so the test keeps the depth the same, not the strength.)
     // (6 passes: the groove this test was tuned on, 3 passes cut twice over by the mirror copies on x = 0; they are one dab now)
-    stroke(src, BrushType::Crease, 0.0f, std::getenv("SF_QG_CR") ? float(std::atof(std::getenv("SF_QG_CR"))) : 0.07f, 1.0f, std::getenv("SF_QG_PASSES") ? std::atoi(std::getenv("SF_QG_PASSES")) : 6, true);
+    stroke(src, BrushType::Crease, 0.0f, std::getenv("SF_QG_CR") ? float(std::atof(std::getenv("SF_QG_CR"))) : 0.065f, 1.0f, std::getenv("SF_QG_PASSES") ? std::atoi(std::getenv("SF_QG_PASSES")) : 6, true);
     const Shape g0 = measure(src.mesh);
     std::printf("source: %zu triangles, groove depth %.3f\n", src.mesh.triangleCount(), g0.depth);
 
