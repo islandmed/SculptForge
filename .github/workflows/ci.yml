@@ -166,10 +166,17 @@ jobs:
               fi
               if gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[] | select(.filename == "CMakeLists.txt") | .patch // empty' > "$RUNNER_TEMP/cmake.patch" 2>/dev/null &&
                  [ -s "$RUNNER_TEMP/cmake.patch" ]; then fargs+=(--cmake-patch "$RUNNER_TEMP/cmake.patch"); fi
-              fl=$(python3 -I "$RUNNER_TEMP/platform_filter.py" "${fargs[@]}") && rc=0 || rc=$?
-              if [ "$rc" = 1 ]; then
-                echo "::notice::platform paths skipped (tools/ci/platform_paths.txt '-' lines, CMakeLists.txt test lines): $(head -3 <<< "$plat_left" | paste -sd' ')"; plat_left=""
-              elif [ "$rc" = 0 ]; then plat_left="$fl"; fi # (any other exit: the unfiltered list stands)
+              fl=$(python3 -I "$RUNNER_TEMP/platform_filter.py" "${fargs[@]}" 2>/dev/null) && rc=0 || rc=$?
+              # Trust exit 0 or 1 only when the run printed its completion marker (#filter-ok, last line): a crash, a syntax error or a
+              # kill exits 2 or leaves no marker, and then the unfiltered list stands (fail closed; reviewer-be 12-20).
+              if { [ "$rc" = 0 ] || [ "$rc" = 1 ]; } && [ "$(tail -n 1 <<< "$fl")" = '#filter-ok' ]; then
+                fl=$(grep -vx '#filter-ok' <<< "$fl") || fl=""
+                if [ "$rc" = 1 ] && [ -z "$fl" ]; then
+                  echo "::notice::platform paths skipped (tools/ci/platform_paths.txt '-' lines, CMakeLists.txt test lines): $(head -3 <<< "$plat_left" | paste -sd' ')"; plat_left=""
+                elif [ "$rc" = 0 ] && [ -n "$fl" ]; then plat_left="$fl"; fi
+              else
+                echo "::warning::platform_filter.py failed (exit $rc, no completion marker): every platform-path match counts"
+              fi
             fi
             if [ -z "${files:-}" ]; then
               echo "::notice::full matrix: the change list is unknown or has 300+ files"; FULL=true

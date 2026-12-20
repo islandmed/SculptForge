@@ -21,6 +21,7 @@ import os
 import re
 import sys
 
+MARKER = "#filter-ok"  # the completion line the caller requires (and strips)
 TEST_LINE = re.compile(r"^\s*((sculptforge_ui_test|add_test|set_tests_properties)\s*\(|#|$)", re.I)
 
 
@@ -149,10 +150,27 @@ def selftest():
     ok("CMakeLists.txt, no patch (too big for the API): yes", ["CMakeLists.txt"], True, None)
     ok("CMakeLists.txt tests-only + a src/app/Win file: yes", ["CMakeLists.txt", "src/app/WinShell.cpp"], True, hunk("+  add_test(NAME x COMMAND y)"))
     ok("cmake/Foo.cmake with a test line: yes (only CMakeLists.txt is relaxed)", ["cmake/Foo.cmake"], True, hunk("+  add_test(NAME x COMMAND y)"))
+    # the CLI contract (reviewer-be 12-20): exit 2 and no marker on a crash; the marker last on a finished run
+    import subprocess
+    import tempfile
+    me = os.path.abspath(__file__)
+    r = subprocess.run([sys.executable, "-I", me, "/nonexistent/list", "/nonexistent/files"], capture_output=True, text=True)
+    good = r.returncode == 2 and MARKER not in r.stdout
+    print(("ok   " if good else "FAIL ") + "a crash (unreadable list): exit 2, no completion marker")
+    fail |= not good
+    with tempfile.TemporaryDirectory() as d:
+        lp, fp = os.path.join(d, "l"), os.path.join(d, "f")
+        open(lp, "w").write("^third_party/\n")
+        for body, want in (("third_party/x.c\n", 0), ("src/a.c\n", 1)):
+            open(fp, "w").write(body)
+            r = subprocess.run([sys.executable, "-I", me, lp, fp], capture_output=True, text=True)
+            good = r.returncode == want and r.stdout.rstrip("\n").endswith(MARKER)
+            print(("ok   " if good else "FAIL ") + "a finished run (exit %d): the marker is the last line" % want)
+            fail |= not good
     return fail
 
 
-def main(argv):
+def run(argv):
     if "--self-test" in argv:
         rc = selftest()
         if rc == 0:
@@ -170,6 +188,19 @@ def main(argv):
                     rd(opt["--cmake-text"]) if "--cmake-text" in opt else None)
     print("\n".join(hits))
     return 0 if hits else 1
+
+
+def main(argv):
+    """exit 0 = platform files printed, 1 = none, 2 = the filter itself failed. A run that finished prints MARKER as its last line:
+    the caller trusts exit 0/1 only with it (a crash, a syntax error or a kill must never read as 'not platform': fail closed)"""
+    try:
+        rc = run(argv)
+    except Exception as e:  # noqa: BLE001
+        print("platform filter crashed: %r" % (e,), file=sys.stderr)
+        return 2
+    if "--self-test" not in argv and rc in (0, 1):
+        print(MARKER)
+    return rc
 
 
 if __name__ == "__main__":
