@@ -16,6 +16,15 @@ float trayWidth(float stored, float logicalWindowWidth) {
     return std::clamp(stored, kTrayMinW, kTrayMaxW);
 }
 
+float dragTrayWidth(float raw) {
+    const float w = std::clamp(std::isfinite(raw) ? raw : kTrayMinW, kTrayMinW, kTrayMaxW);
+    return w == 300.0f ? 300.5f : w;
+}
+
+bool dragFoldsTray(float raw) { return !(raw >= kFoldShare * kTrayMinW); }
+
+float sideDragDelta(float dx, bool onScreenRight) { return onScreenRight ? -dx : dx; }
+
 float easeOutCubic(float t) {
     t = std::clamp(t, 0.0f, 1.0f);
     const float u = 1.0f - t;
@@ -59,18 +68,6 @@ ShellGeometry blendShell(const ShellGeometry& from, const ShellGeometry& to, flo
 int snapStep(float raw, float compact, float full) {
     if (!(raw >= kFoldShare * compact)) return 0;
     return raw < 0.5f * (compact + full) ? 1 : 2;
-}
-
-float trayStepWidth(int step) { return step >= 2 ? kTrayMaxW : kTrayMinW; }
-
-float snapLeftShelfWidth(float raw, float logicalWindowWidth) {
-    const float base = leftShelfWidth(0.0f, logicalWindowWidth), mid = std::floor(0.5f * (base + kLeftShelfMaxW));
-    const float w = leftShelfWidth(raw, logicalWindowWidth);
-    const float cands[3] = {base, mid, std::min(kLeftShelfMaxW, leftShelfWidth(kLeftShelfMaxW, logicalWindowWidth))};
-    float best = cands[0];
-    for (const float c : cands)
-        if (std::fabs(c - w) < std::fabs(best - w)) best = c;
-    return best <= base ? 0.0f : best;
 }
 
 float leftShelfWidth(float stored, float logicalWindowWidth) {

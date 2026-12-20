@@ -7,7 +7,7 @@ run stroke points="-0.6,0.35,2 0,0.55,2 0.6,0.35,2" brush=Standard radius=0.16 s
 run stroke points="-0.55,-0.35,2 0.55,-0.4,2" brush=Crease radius=0.12 strength=1
 run stroke points="0,0.15,2 0.1,-0.1,2" brush=Clay radius=0.22 strength=1 invert=true
 stroke 0.5 0.15 0.5 0.85
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 expect "QRemesh/Quad Remesh"
 expect "QRemesh/##qadaptive"
 expect_value quads == 0
@@ -82,7 +82,7 @@ expect_value moved == 0
 # Cancel: a big target on the sculpt stops part way and leaves it as it was.
 run part_select index=1
 run part_visibility index=1 visible=true
-click "Geometry##tool.geometry"
+click "Remesh##tool.remesh"
 click "QRemesh/Keep Original"
 click "QRemesh/100%"
 remember triangles before_cancel

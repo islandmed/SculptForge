@@ -108,7 +108,7 @@ struct RenderSettings {
     glm::vec3 gradientEdge{0.106f, 0.106f, 0.114f};
     // Micro-displacement levels (render/MicroRenderer.h): the most triangles a frame draws for them (their level
     // of detail drops to fit; a hardware profile may set it), and the micro edge length to aim for on screen.
-    size_t renderTriangleBudget = 0; // 0 = TierConfig::activeTriangleBudget (core/TierConfig.h)
+    size_t renderTriangleBudget = 0; // 0 = the view budget (render/Clusters.h viewTriangleBudget)
     float microTargetPx = 2.0f;
     // Viewport shading: Lit Sphere (the lit sphere or studio lights above) or PBR, which shades the material channels
     // (core/TextureChannels.h) with image-based lighting from an environment (core/EnvironmentMath.h): GGX
@@ -203,6 +203,8 @@ struct SceneMesh {
     const MeshOverlay* overlay = nullptr; // the UV Editor's view of the active mesh (must outlive the frame)
     glm::mat4 model{1.0f}; // where the mesh is in the scene (Part::transform)
     PartGlass glass;       // the Part's glass look: drawn after the opaque Parts, farthest first (Part::glass)
+    float ghost = 0.0f;    // > 0: drawn see-through at this opacity over the opaque Parts, its nearest surface only (a
+                           // Boolean cutter over the preview's result, app/BooleanPreview.cpp)
 };
 
 // Part of the target the 3D view is drawn into (framebuffer pixels, origin bottom-left); the rest is
@@ -441,10 +443,14 @@ public:
     // Coarse levels (tests): the clusters the last frame drew at a coarse level, and the edited clusters whose levels
     // are still to be updated (drawn in full until then).
     size_t coarseDrawnClusters() const { return lastCoarseClusters_; }
+    // The triangles a frame may draw before a mesh goes to its coarse levels (render/Clusters.h viewTriangleBudget).
+    size_t triangleBudget(const RenderSettings& settings) const;
     size_t coarsePendingClusters() const;
     // Dynamic topology patches (tests): the triangles of mesh slot `id`'s uploaded patches whose indices on the GPU
     // (read back) aren't the mesh's triangles now.
     size_t patchErrors(uint32_t id, const Mesh& mesh);
+    // GL errors the mesh uploads and draws found since the program started (UI tests expect none).
+    static size_t glErrorCount();
     // The Face group brush's partial group updates of mesh slot `id` (tests), and how many entries of its group buffer
     // (read back) differ from what a full upload of `mesh` now would hold: wrong chunk offsets show as wrong colours only.
     uint64_t groupUpdates(uint32_t id) const {
@@ -521,6 +527,15 @@ public:
     // framebuffer and viewport.
     bool renderPartThumbnail(uint32_t id, float yaw, float pitch, int size, const RenderSettings& settings,
                                 std::vector<uint8_t>& rgba, std::string& error);
+
+    // The Silhouette view: every visible Part as last synced (its GPU buffers; nothing uploaded) from `camera`
+    // into a `width` x `height` top-down RGBA8 image with a transparent background, so alpha is the coverage.
+    // False when nothing is drawn. Keeps the caller's framebuffer and viewport.
+    // Changes whenever what renderSilhouette would draw changes shape: the drawn Parts (and copies), their places and
+    // any vertex upload. Cheap: a hash of the draw list and the upload counters.
+    uint64_t shapeRevision() const;
+    bool renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                          std::vector<uint8_t>& rgba, std::string& error);
 
 private:
     void drawFloorGrid(const Camera& camera, const glm::mat4& view, const glm::mat4& proj,
@@ -743,7 +758,6 @@ private:
     void uploadCoarsePoints(MeshSlot& s);
     void uploadCoarseAttributes(MeshSlot& s); // the cells' colours and mask (with the coarse VAO bound)
     void syncCoarseGroups(MeshSlot& s, const Mesh& mesh); // the cells' face groups, built or edited and sent
-    size_t triangleBudget(const RenderSettings& settings) const;
     // The ghost (setGhost), drawn on the slot ghostId_.
     GhostStroke ghost_;
     uint32_t ghostId_ = 0;
@@ -812,8 +826,9 @@ private:
     // where it is built (proxyClusters_).
     void cull(const MeshSlot& s, const CullView& view, bool proxy = false);
     // The coarse-level cull: every visible cluster in full (drawClusters_) if that fits `budget`, else at one level
-    // (coarseClusters_, coarseLevel_), the finest that fits.
-    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget);
+    // (coarseClusters_, coarseLevel_), the finest that fits; never a level a visible cluster lacks (render/Clusters.h
+    // coarsePickLevel): then in full, or with `proxy` as cull's motion proxy.
+    void cullCoarse(const MeshSlot& s, const CullView& view, size_t budget, bool proxy);
     std::vector<uint32_t> coarseClusters_;
     size_t lastCoarseClusters_ = 0;
     bool previewOnly_ = false, stillWanted_ = false, stroking_ = false;
@@ -881,6 +896,7 @@ private:
         bool moved = false;      // drawn with `model` (a linked copy, #94)
         glm::mat4 model{1.0f};
         PartGlass glass;
+        float ghost = 0.0f;      // SceneMesh::ghost
         bool glassDraw = false;  // drawn this frame in the glass pass (set by draw(); drawItem skips it in the opaque ones)
     };
     // Glass (core/PartGlass.h): drawn after the opaque Parts and X-Ray, each Part farthest first as its back faces and

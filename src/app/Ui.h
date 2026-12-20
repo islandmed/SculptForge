@@ -122,6 +122,9 @@ void SameLineAt(float cursorPosX);
 // Ctrl-hover help for the last item.
 void HelpText(const char* title, const char* shortcut, const char* description, const char* path = nullptr);
 void HelpAction(App& app, const char* actionId);
+// Help search's Show me: the control drawn for ACTIONID (any button, menu row or segment that calls HelpAction) is
+// scrolled into view and outlined in the accent for SECONDS.
+void FlashAction(const std::string& actionId, double seconds);
 // HelpText for a control that has no button of its own (a slider, a title-bar field) but a key of its own: the key is the
 // action's chord now, so a rebind or the Classic sculpting keys show in its Ctrl-help and its plain tooltip.
 void HelpTextKey(App& app, const char* title, const char* actionId, const char* description, const char* path = nullptr);
@@ -275,6 +278,9 @@ float KeycapsWidth(const std::string& chord);
 float KeycapsAt(ImDrawList* drawList, ImVec2 pos, const std::string& chord); // no layout; returns the width
 // A plain tooltip after the hover delay (icon-only buttons, clipped labels); suppressed while Ctrl is held.
 void DelayedTooltip(const char* text);
+// A tooltip that replaces the one ShortcutTooltip drew for the same item this frame (the caller checked the hover delay):
+// the key line plus a line only the caller knows (Size: what its mm is). Counts for TooltipShown like the others.
+void TooltipReplace(const std::string& text);
 // The tooltip of a control with a key: "Size (S)", the label as shown (already in the interface language) and the chord as the
 // user's setup binds it (ActionRegistry::shortcutText: rebinds and the Classic sculpting keys included; the key text is not
 // translated), after the hover delay, for the item drawn just before. No binding: no parentheses, and no tooltip at all unless

@@ -11,6 +11,7 @@
 #include "app/App.h"
 #include "app/Ui.h"
 #include "core/FigurePose.h"
+#include "core/PolySymmetry.h"
 #include "core/UndoBatch.h"
 
 #include <IconsLucide.h>
@@ -27,7 +28,7 @@ namespace {
 bool ctrlDown(SDL_Keymod mod) { return (mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0; } // as App.cpp
 
 constexpr const char* kPath = "Transform > Gizmo";
-constexpr float kRadiusPx = 105.0f;   // arrow length / ring radius on screen
+constexpr float kBaseRadiusPx = 105.0f;   // arrow length / ring radius on screen, before Gizmo handle size
 constexpr float kViewRing = 1.22f;   // the view ring, relative to the others
 constexpr float kPickPx = 8.0f;
 constexpr float kSnapDegrees = 15.0f;
@@ -90,9 +91,11 @@ void drawBall(ImDrawList* dl, ImVec2 at, float radius, ImU32 col, float s) {
     dl->AddCircleFilled(ImVec2(at.x - radius * 0.32f, at.y - radius * 0.32f), radius * 0.38f, withAlpha(lighter(col, 0.6f), 0.8f), 12);
 }
 
+float gLine = 1.0f; // Preferences > Gizmo > Line weight, for the frame being drawn (drawGizmo sets it; the UI is one thread)
+
 void drawShaft(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 col, float s) {
-    dl->AddLine(a, b, kOutline, 4.0f * s);
-    dl->AddLine(a, b, col, 2.0f * s);
+    dl->AddLine(a, b, kOutline, (2.0f * gLine + 2.0f) * s);
+    dl->AddLine(a, b, col, 2.0f * gLine * s);
 }
 
 float dist2(ImVec2 a, ImVec2 b) { return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y); }
@@ -259,6 +262,27 @@ void App::registerGizmoActions() {
         [this] { return gizmo_.folder; },
         "Transform the visible Parts in the active Part's folder together (Parts list folders). Each Part gets its "
         "own undo step.");
+    commands_.add({"gizmo_look", "Sets the Transform gizmo's look (needs the app, not the CLI): handle size, line weight, opacity, fade.",
+                   {{"size", ParamSpec::Type::Number, "Handle size, 70 to 160 (%).", false},
+                    {"line", ParamSpec::Type::Number, "Line weight, 50 to 200 (%).", false},
+                    {"opacity", ParamSpec::Type::Number, "Opacity, 30 to 100 (%).", false},
+                    {"fade", ParamSpec::Type::Bool, "Fade the gizmo while a handle is dragged.", false},
+                    {"fade_to", ParamSpec::Type::Number, "Opacity left while dragging, 20 to 80 (%).", false},
+                    {"reset", ParamSpec::Type::Bool, "Back to the defaults first.", false}},
+                   [this](Document&, const Args& a) -> CommandResult {
+                       UiPrefs& p = uiPrefs_;
+                       if (argBool(a, "reset", false)) {
+                           p.gizmoSize = p.gizmoLineWeight = p.gizmoOpacity = 1.0f;
+                           p.gizmoFadeWhileDragging = true;
+                           p.gizmoFadeTo = 0.5f;
+                       }
+                       p.gizmoSize = std::clamp(float(argNumber(a, "size", p.gizmoSize * 100.0)) / 100.0f, 0.7f, 1.6f);
+                       p.gizmoLineWeight = std::clamp(float(argNumber(a, "line", p.gizmoLineWeight * 100.0)) / 100.0f, 0.5f, 2.0f);
+                       p.gizmoOpacity = std::clamp(float(argNumber(a, "opacity", p.gizmoOpacity * 100.0)) / 100.0f, 0.3f, 1.0f);
+                       p.gizmoFadeWhileDragging = argBool(a, "fade", p.gizmoFadeWhileDragging);
+                       p.gizmoFadeTo = std::clamp(float(argNumber(a, "fade_to", p.gizmoFadeTo * 100.0)) / 100.0f, 0.2f, 0.8f);
+                       return {true, "Gizmo look set"};
+                   }});
     commands_.add({"gizmo_mode", "Sets the Transform gizmo's mode (needs the app, not the CLI).",
                    {{"mode", ParamSpec::Type::String, "draw (no gizmo), move, scale, rotate or all (every handle at once).", true}},
                    [this](Document&, const Args& a) -> CommandResult {
@@ -336,6 +360,15 @@ void App::updateGizmoPivot() {
         gizmo_.pivotPlaced = false;
         return;
     }
+    // Pose all Parts: the Gizmo is the member's to place for the whole pose. A new pose starts from the centre; after that a
+    // mask change, a stroke or an undo never moves it (it used to fall back to the new mask's centre, or the origin when
+    // nothing was left unmasked).
+    const bool posing = figurePoseEditing(doc_);
+    if (posing != (gizmo_.poseSession != 0) || (posing && gizmo_.poseSession != doc_.activePartInfo().id)) {
+        gizmo_.poseSession = posing ? doc_.activePartInfo().id : 0;
+        gizmo_.pivotPlaced = false;
+        gizmo_.centreKey = ~uint64_t(0);
+    }
     // Recomputed only when the scene changes: a new undo step, another Part, the options.
     uint64_t key = uint64_t(doc_.activePartInfo().id) * 1000003u ^ doc_.undo.revision() * 7919u ^
                    doc_.mesh.vertexCount() * 31u ^ (gizmo_.all ? 2u : 0u) ^ (gizmo_.useMask ? 4u : 0u) ^
@@ -367,7 +400,7 @@ void App::updateGizmoPivot() {
     const uint64_t maskKey = gizmoMaskKey();
     if (maskKey != gizmo_.maskKey) {
         gizmo_.maskKey = maskKey;
-        gizmo_.pivotPlaced = false;
+        if (!posing) gizmo_.pivotPlaced = false; // (a pose keeps a placed Gizmo through new masks)
     }
     if (gizmo_.pivotPlaced) return;
     if (glm::vec3 c; !gizmo_.all && !gizmo_.folder && tubeGizmoPivot(c)) { // the selected points' centre
@@ -384,7 +417,8 @@ void App::updateGizmoPivot() {
             box.expand(glm::vec3(t * glm::vec4(c & 1 ? local.max.x : local.min.x, c & 2 ? local.max.y : local.min.y,
                                                c & 4 ? local.max.z : local.min.z, 1.0f)));
     }
-    gizmo_.pivot = box.valid() ? box.center() : glm::vec3(0.0f);
+    if (box.valid()) gizmo_.pivot = box.center();
+    else if (!posing) gizmo_.pivot = glm::vec3(0.0f); // (a pose with nothing unmasked keeps the Gizmo where it was)
 }
 
 // Origin tools: center_on_origin / drop_to_floor on what the gizmo moves, then the gizmo follows the Part again.
@@ -434,8 +468,12 @@ glm::mat3 App::gizmoFrame() const {
     return gizmoRestFrame();
 }
 
+float App::gizmoRadius() const { return kBaseRadiusPx * uiPrefs_.gizmoSize; }
+
 float App::gizmoWorldSize() const {
-    return kRadiusPx * uiScale_ * camera_.worldPerPixel(gizmo_.pivot, canvasHeight());
+    // (a Move drag carries the pivot along: the size stays the press's, or the drag's own scale would drift with the depth)
+    const bool carried = drag_ == Drag::Gizmo && gizmo_.handle != H::None && !gizmo_.pivotOnly;
+    return gizmoRadius() * uiScale_ * camera_.worldPerPixel(carried ? gizmo_.startPivot : gizmo_.pivot, canvasHeight());
 }
 
 bool App::gizmoProject(const glm::vec3& p, ImVec2& out) const {
@@ -523,7 +561,7 @@ App::GizmoHandle App::gizmoHandleAt(float x, float y) const {
             havePrev = true;
         }
     }
-    const float ring = kRadiusPx * kViewRing * uiScale_;
+    const float ring = gizmoRadius() * kViewRing * uiScale_;
     consider(H::RotateView, std::abs(std::sqrt(dist2(m, pc)) - ring));
     return best;
 }
@@ -535,7 +573,7 @@ gizmo_all::Screen App::gizmoAllScreen() const {
         out = glm::vec2(q.x, q.y);
         return true;
     };
-    return ga::layout(project, gizmo_.pivot, gizmoFrame(), gizmoWorldSize(), -camera_.forward(), kRadiusPx * uiScale_,
+    return ga::layout(project, gizmo_.pivot, gizmoFrame(), gizmoWorldSize(), -camera_.forward(), gizmoRadius() * uiScale_,
                       uiScale_, uiPrefs_.gizmoArrowsOutside);
 }
 
@@ -545,8 +583,8 @@ bool App::gizmoDepthArrow(int axis, glm::vec2& from, glm::vec2& to) const {
     const ga::Screen sc = gizmoAllScreen();
     if (!sc.axis[axis].depthArrow) return false;
     const glm::vec2 dir = glm::normalize(sc.axis[axis].dTip - sc.centre);
-    from = sc.centre + dir * (0.2f * kRadiusPx * uiScale_);
-    to = sc.centre + dir * (kRadiusPx * uiScale_);
+    from = sc.centre + dir * (0.2f * gizmoRadius() * uiScale_);
+    to = sc.centre + dir * (gizmoRadius() * uiScale_);
     return true;
 }
 
@@ -592,7 +630,7 @@ bool App::gizmoHandleScreen(GizmoHandle h, ImVec2& out) const {
     if (h == H::RotateView) {
         for (int k = 0; k < 16; ++k) {
             const float t = float(k) / 16.0f * 6.2831853f + 0.4f;
-            const float r = kRadiusPx * (all ? ga::kViewRing : kViewRing) * uiScale_;
+            const float r = gizmoRadius() * (all ? ga::kViewRing : kViewRing) * uiScale_;
             const ImVec2 p(pc.x + r * std::cos(t), pc.y - r * std::sin(t));
             if (gizmoHandleAt(p.x, p.y) == h) {
                 out = p;
@@ -676,16 +714,19 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     const GizmoHandle h = gizmoHandleAt(x, y);
     // Ctrl+drag a handle (or the panel's Duplicate on drag, for touch and pen) copies the unmasked part inside the Part
     // first and drags the copy; anywhere else Ctrl still masks, as before.
-    bool copy = false;
+    bool copy = false, copyTube = false;
     if (ctrlDown(mod) || (gizmo_.duplicate && h != H::None)) {
-        copy = h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask && !skeletonPosing() &&
-               doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2;
+        // A Tube Part copies as a whole Part (its points, the gizmo moves the copy's); any other copies the unmasked part inside the Part.
+        copyTube = h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && !skeletonPosing() && tubeActive() &&
+                   !doc_.mesh.tube.points.empty();
+        copy = copyTube || (h != H::None && !alt && !polyMode_ && !gizmo_.all && !gizmo_.folder && gizmo_.useMask &&
+                            !skeletonPosing() && doc_.mesh.tube.points.empty() && doc_.linkCount(doc_.activePart) < 2);
         if (!copy && ctrlDown(mod)) return false;
         if (previewLod_ >= 0) clearLods();
     }
     gizmo_.duplicated = false;
     if (copy) {
-        runCommand("duplicate_unmasked");
+        runCommand(copyTube ? "part_duplicate" : "duplicate_unmasked");
         if (!lastCommandOk_) return true; // (the status line says why: nothing unmasked, or a mesh that can't take a copy)
         gizmo_.duplicated = true;
         updateGizmoPivot();
@@ -814,6 +855,7 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
     gizmo_.sessions.clear();
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
+    gizmo_.mirrorNote.clear();
     if (!gizmo_.pivotOnly && !gizmo_.all && !gizmo_.folder && skeletonGizmoBegin(isRotate(h))) { // Pose joints: the joint turns
         if (drag_ != Drag::Gizmo) gizmo_.handle = H::None;
         return true;
@@ -829,6 +871,11 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
         std::vector<const PartData*> meshes; // a mesh linked Parts share is edited once
         // Polygon mode: the selected points / edges / faces of the active Part move, nothing else (PanelPolygon.cpp).
         const bool bySelection = polyMode_ && !doc_.polySelection.empty();
+        if (bySelection && symmetry_.radialOn()) { // (the mirror planes follow it below; the turns of Radial do not yet)
+            status_ = "Radial symmetry doesn't follow a Gizmo move of the selection yet: turn Radial off to move it";
+            gizmo_.handle = H::None;
+            return true;
+        }
         for (int i : bySelection ? std::vector<int>{doc_.activePart} : gizmoTargets()) {
             Mesh& m = doc_.partMesh(i);
             const Part& s = doc_.parts[size_t(i)];
@@ -850,8 +897,15 @@ bool App::gizmoMouseDown(float x, float y, SDL_Keymod mod) {
                 sym.frame = m.frame.axes;
             }
             const glm::vec3 pivot = s.moved() ? glm::vec3(glm::inverse(s.transform) * glm::vec4(gizmo_.pivot, 1.0f)) : gizmo_.pivot;
-            if (!session.begin(m, bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff),
-                               bySelection ? Symmetry{false, false, false} : sym, pivot, layer))
+            // Polygon mode: the selection's mirror image moves with it, the transform mirrored (the planes of X / Y / Z / Local).
+            std::vector<float> weights = bySelection ? doc_.polySelection.weights(m) : transformWeights(m, gizmo_.useMask, gizmo_.falloff);
+            if (bySelection && (sym.x || sym.y || sym.z)) {
+                size_t lost = 0;
+                weights = mirrorPolyWeights(m, std::move(weights), PolyMirrorIndex(m, sym), &lost);
+                if (lost) gizmo_.mirrorNote = polyMirrorLostText(lost) + ": "; // (leads the status after the drag)
+            }
+            if (!session.begin(m, std::move(weights), bySelection && !(sym.x || sym.y || sym.z) ? Symmetry{false, false, false} : sym, pivot,
+                               layer))
                 continue;
             session.towards(s.moved() ? glm::mat3(glm::inverse(s.transform)) * toward : toward);
             if (i == doc_.activePart && figurePoseEditing(doc_)) session.keepOp(); // a Pose Mesh move (core/FigurePose.h)
@@ -913,7 +967,7 @@ void App::gizmoDragTo(float x, float y) {
         float s = gizmo_.grab.x;
         if (gizmo_.depth) // (world units per pixel here: the gizmo's length over its on-screen radius)
             s = ((x - gizmo_.startMouse.x) * gizmo_.depthDir.x + (y - gizmo_.startMouse.y) * gizmo_.depthDir.y) *
-                gizmo_.depthSign * gizmoWorldSize() / (kRadiusPx * uiScale_);
+                gizmo_.depthSign * gizmoWorldSize() / (gizmoRadius() * uiScale_);
         else
             rayLineParam(o, d, c, f[axis], s);
         float delta = s - gizmo_.grab.x;
@@ -938,7 +992,7 @@ void App::gizmoDragTo(float x, float y) {
         const glm::vec3 a = h == H::RotateView ? camera_.forward() : f[axis];
         if (gizmo_.tangent) {
             const float along = (x - gizmo_.startMouse.x) * gizmo_.tangentDir.x + (y - gizmo_.startMouse.y) * gizmo_.tangentDir.y;
-            gizmo_.angle = along / (kRadiusPx * uiScale_);
+            gizmo_.angle = along / (gizmoRadius() * uiScale_);
         } else {
             glm::vec3 hit;
             if (rayPlane(o, d, c, a, hit) && glm::length(hit - c) > 1e-6f) {
@@ -958,11 +1012,16 @@ void App::gizmoDragTo(float x, float y) {
                       double(glm::degrees(angle)));
     } else if (isScale(h)) {
         float s;
-        if (h == H::ScaleUniform) {
-            s = 1.0f + ((x - gizmo_.startMouse.x) - (y - gizmo_.startMouse.y)) / (kRadiusPx * uiScale_);
+        if (h == H::ScaleUniform && gizmo_.mode == GizmoMode::All) { // the outer ring: as far from the pivot as it was grabbed = 100%
+            ImVec2 p0;
+            if (!gizmoProject(c, p0)) return;
+            const float r0 = std::max(8.0f * uiScale_, std::sqrt(dist2(gizmo_.startMouse, p0)));
+            s = std::sqrt(dist2(ImVec2(x, y), p0)) / r0;
+        } else if (h == H::ScaleUniform) {
+            s = 1.0f + ((x - gizmo_.startMouse.x) - (y - gizmo_.startMouse.y)) / (gizmoRadius() * uiScale_);
         } else if (gizmo_.depth) {
             s = 1.0f + ((x - gizmo_.startMouse.x) * gizmo_.depthDir.x + (y - gizmo_.startMouse.y) * gizmo_.depthDir.y) *
-                           gizmo_.depthSign / (kRadiusPx * uiScale_);
+                           gizmo_.depthSign / (gizmoRadius() * uiScale_);
         } else {
             ImVec2 p0, p1;
             if (!gizmoProject(c, p0) || !gizmoProject(c + f[axis] * gizmoWorldSize(), p1)) return;
@@ -988,6 +1047,9 @@ void App::gizmoDragTo(float x, float y) {
         return;
     }
     gizmo_.current = t;
+    // The gizmo travels with what it moves while the drag is on (the release lands it at the same place: pivot + translate).
+    // Turning and scaling happen about the pivot, which stays.
+    gizmo_.pivot = c + t.translate;
     if (skel_.dragging) { // a joint (PanelSkeleton.cpp)
         skeletonGizmoApply(t);
         return;
@@ -1023,6 +1085,14 @@ glm::mat4 App::gizmoDrawnTransform(int index) const {
     return place;
 }
 
+std::vector<std::pair<uint32_t, glm::mat4>> App::gizmoMatrixDrags() const {
+    std::vector<std::pair<uint32_t, glm::mat4>> out;
+    if (drag_ != Drag::Gizmo || gizmo_.handle == H::None || gizmo_.gpuModel == glm::mat4(1.0f)) return out;
+    for (size_t k = 0; k < gizmo_.parts.size() && k < gizmo_.gpu.size(); ++k)
+        if (gizmo_.gpu[k]) out.emplace_back(doc_.parts[size_t(gizmo_.parts[k])].id, gizmo_.gpuModel);
+    return out;
+}
+
 void App::gizmoRelease() {
     flushGizmoDrag(); // (where the pointer was let go)
     if (gizmo_.pendingSnap) {
@@ -1044,7 +1114,11 @@ void App::gizmoRelease() {
         const MeshTransform t = gizmo_.current;
         const glm::mat3 frameBefore = gizmo_.frame;
         const bool surfaceBefore = gizmo_.orientSurface;
-        if (!tubeGizmoEnd(isRotate(h) ? "Curve points turned" : isScale(h) ? "Curve points scaled" : "Curve points moved")) return;
+        if (!tubeGizmoEnd(isRotate(h) ? "Curve points turned" : isScale(h) ? "Curve points scaled" : "Curve points moved")) {
+            gizmo_.pivot = gizmo_.startPivot;
+            if (copied && undoOnce(doc_)) status_ = "Nothing moved: no copy made"; // (a click, not a drag)
+            return;
+        }
         status_ += " (" + readout + ")";
         gizmo_.pivot = t.pivot + t.translate;
         gizmo_.pivotPlaced = true;
@@ -1082,6 +1156,7 @@ void App::gizmoRelease() {
     gizmo_.wholeParts.clear();
     gizmo_.wholeStart.clear();
     if (moved == 0) {
+        gizmo_.pivot = gizmo_.startPivot; // (nothing moved: the gizmo goes back)
         if (copied && undoOnce(doc_)) status_ = "Nothing moved: no copy made"; // (a click, not a drag)
         return;
     }
@@ -1109,13 +1184,44 @@ void App::gizmoRelease() {
     if (symmetry_.x) sym += 'x';
     if (symmetry_.y) sym += 'y';
     if (symmetry_.z) sym += 'z';
-    if (!sym.empty() && doc_.mesh.hasMask() && gizmo_.useMask) args["symmetry"] = sym;
+    const bool bySelection = polyMode_ && !doc_.polySelection.empty();
+    if (!sym.empty() && ((doc_.mesh.hasMask() && gizmo_.useMask) || bySelection)) args["symmetry"] = sym;
+    if (bySelection && !sym.empty() && symmetry_.local) args["local"] = true;
     if (gizmo_.all) args["all"] = true;
     else if (gizmo_.folder && doc_.activePartInfo().folder) args["folder"] = true;
-    if (polyMode_ && !doc_.polySelection.empty()) args["selection"] = true; // Polygon mode moved the selection
-    status_ = std::string(label) + " " + readout + ": " + vertexCountText(moved);
+    if (bySelection) args["selection"] = true; // Polygon mode moved the selection
+    status_ = gizmo_.mirrorNote + std::string(label) + " " + readout + ": " + vertexCountText(moved);
     consoleEcho("transform", args, {true, status_});
     updateTitle();
+}
+
+// Esc during a drag: what it moved goes back where it was, no undo step (a copy the drag made is taken back too). A joint
+// or curve points have their own (PanelSkeleton.cpp, PanelTube.cpp tubeKey); moving the pivot alone has nothing to put back.
+bool App::gizmoCancel() {
+    if (drag_ != Drag::Gizmo || skel_.dragging || tubeGizmo_.on || gizmo_.pivotOnly) return false;
+    if (gizmo_.sessions.empty() && gizmo_.wholeParts.empty()) return false;
+    for (size_t i = 0; i < gizmo_.sessions.size(); ++i) {
+        const int st = gizmo_.parts[i];
+        gizmo_.sessions[i].cancel(doc_.partMesh(st), doc_.partBvh(st)); // (a matrix drag never moved its vertices)
+    }
+    for (size_t i = 0; i < gizmo_.wholeParts.size(); ++i) doc_.parts[size_t(gizmo_.wholeParts[i])].transform = gizmo_.wholeStart[i];
+    const bool copied = std::exchange(gizmo_.duplicated, false);
+    const GizmoHandle h = gizmo_.handle;
+    gizmo_.sessions.clear();
+    gizmo_.parts.clear();
+    gizmo_.gpu.clear();
+    gizmo_.gpuModel = glm::mat4(1.0f);
+    gizmo_.wholeParts.clear();
+    gizmo_.wholeStart.clear();
+    gizmo_.current = MeshTransform();
+    gizmo_.handle = H::None;
+    gizmo_.readout.clear();
+    gizmo_.pending = false;
+    gizmo_.pendingSnap = false;
+    drag_ = Drag::None;
+    if (copied) undoOnce(doc_); // (the copy made at the press)
+    status_ = std::string(isRotate(h) ? "Rotate" : isScale(h) ? "Scale" : "Move") + " cancelled: put back where it was";
+    return true;
 }
 
 void App::rememberGizmoStep(const glm::vec3& before, const glm::mat3& frameBefore, bool surfaceBefore, bool placedBefore) {
@@ -1225,7 +1331,7 @@ void App::drawGizmo() {
     ImVec2 centre0;
     if (gizmo_.mode == GizmoMode::All && drag_ == Drag::None && overCanvas && !ctrlDown(inputMods(false)) &&
         gizmo_.hover == H::None && gizmoProject(gizmo_.pivot, centre0) &&
-        std::sqrt(dist2(mouse, centre0)) < ga::kTabs * kRadiusPx * uiScale_) // (near the gizmo only: the screen is built per call)
+        std::sqrt(dist2(mouse, centre0)) < ga::kTabs * gizmoRadius() * uiScale_) // (near the gizmo only: the screen is built per call)
         edgeOn = ga::fadedRingAt(gizmoAllScreen(), glm::vec2(mouse.x, mouse.y));
     const char* edgeOnText = edgeOn == 0   ? tr("X ring is edge-on: use Rotate (R) or turn the view")
                              : edgeOn == 1 ? tr("Y ring is edge-on: use Rotate (R) or turn the view")
@@ -1238,6 +1344,8 @@ void App::drawGizmo() {
         status_.clear(); // (moved off the line's end: the hint goes with it)
     gizmo_.edgeOnHint = edgeOn;
     ImDrawList* dl = ImGui::GetBackgroundDrawList(); // under the panels, over the model
+    gLine = uiPrefs_.gizmoLineWeight;
+    const int vtx0 = dl->VtxBuffer.Size; // (the handles' vertices from here fade as one: Opacity, Fade while dragging)
     const CanvasRect cr = canvasRect();
     dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
     const glm::vec3 c = gizmo_.pivot;
@@ -1252,9 +1360,9 @@ void App::drawGizmo() {
     const bool dragging = drag_ == Drag::Gizmo && gizmo_.handle != H::None;
     auto colorFor = [&](H h, int axis) {
         if (gizmo_.hover == h) return kHot;
-        return axisColor(axis, dragging ? 0.45f : 1.0f);
+        return axisColor(axis, 1.0f);
     };
-    const float thick = 2.6f * s;
+    const float thick = 2.6f * s * gLine;
     const ImU32 shadow = kOutline;
     const bool all = gizmo_.mode == GizmoMode::All;
     const float viewRing = all ? ga::kViewRing : kViewRing;
@@ -1262,15 +1370,15 @@ void App::drawGizmo() {
     // stands out on them too; charcoal on a light flat background.
     const glm::vec3 bg = renderSettings_.backgroundColor;
     const bool lightBg = !renderSettings_.gradientBackground && glm::dot(bg, glm::vec3(0.2126f, 0.7152f, 0.0722f)) > 0.45f;
-    const ImU32 plain = lightBg ? IM_COL32(48, 48, 52, dragging ? 130 : 240) : IM_COL32(236, 236, 236, dragging ? 130 : 240);
+    const ImU32 plain = lightBg ? IM_COL32(48, 48, 52, 240) : IM_COL32(236, 236, 236, 240);
     auto neutral = [&](H h) { return gizmo_.hover == h ? kHot : plain; };
     auto planeSquare = [&](const ImVec2 q[4], int i) {
         const H h = H(int(H::PlaneYZ) + i);
         const bool hot = gizmo_.hover == h;
         const ImU32 col = colorFor(h, i);
         dl->AddConvexPolyFilled(q, 4, withAlpha(col, hot ? 0.6f : 0.3f));
-        dl->AddPolyline(q, 4, withAlpha(shadow, 0.5f), ImDrawFlags_Closed, 2.5f * s);
-        dl->AddPolyline(q, 4, withAlpha(col, hot ? 1.0f : 0.8f), ImDrawFlags_Closed, 1.2f * s);
+        dl->AddPolyline(q, 4, withAlpha(shadow, 0.5f), ImDrawFlags_Closed, (1.2f * gLine + 1.3f) * s);
+        dl->AddPolyline(q, 4, withAlpha(col, hot ? 1.0f : 0.8f), ImDrawFlags_Closed, 1.2f * gLine * s);
     };
     auto axisLabel = [&](ImVec2 at, ImVec2 dir, float px, ImU32 col, int i) {
         const ImVec2 p(at.x + dir.x * px * s - 3.5f * s, at.y + dir.y * px * s - 7.0f * s);
@@ -1343,7 +1451,7 @@ void App::drawGizmo() {
             const float fade = faded ? 0.32f : all && !hot ? std::clamp(0.35f + face * 3.25f, 0.35f, 1.0f) : 1.0f;
             const ImU32 front = withAlpha(col, fade), back = withAlpha(col, faded ? 0.1f : all ? 0.18f : 0.28f);
             const ImU32 rest = withAlpha(col, fade * 0.45f); // (the rim-only ring's part that does not pick)
-            const float w = hot ? thick + 0.8f * s : all ? 2.2f * s : thick;
+            const float w = hot ? thick + 0.8f * s : all ? 2.2f * s * gLine : thick;
             ImVec2 prev;
             bool havePrev = false, prevFront = true;
             for (int k = 0; k <= 96; ++k) {
@@ -1360,9 +1468,9 @@ void App::drawGizmo() {
                         const bool picks = !all || (ga::ringPointPicks(sc0, sc0.axis[i], glm::vec2(p.x, p.y)) &&
                                                     ga::ringPointPicks(sc0, sc0.axis[i], glm::vec2(prev.x, prev.y)));
                         if (!faded && picks) dl->AddLine(prev, p, withAlpha(shadow, fade * 0.8f), w + 2.0f * s);
-                        dl->AddLine(prev, p, picks || faded ? front : rest, faded ? 1.4f * s : w);
+                        dl->AddLine(prev, p, picks || faded ? front : rest, faded ? 1.4f * s * gLine : w);
                     } else {
-                        dl->AddLine(prev, p, back, 1.4f * s);
+                        dl->AddLine(prev, p, back, 1.4f * s * gLine);
                     }
                 }
                 prev = p;
@@ -1381,9 +1489,9 @@ void App::drawGizmo() {
                 }
             }
         const ImU32 vc = neutral(H::RotateView);
-        const float vw = gizmo_.hover == H::RotateView ? thick + 0.8f * s : 2.0f * s;
-        dl->AddCircle(pc, kRadiusPx * viewRing * s, withAlpha(shadow, 0.8f), 96, vw + 2.0f * s);
-        dl->AddCircle(pc, kRadiusPx * viewRing * s, vc, 96, vw);
+        const float vw = gizmo_.hover == H::RotateView ? thick + 0.8f * s : 2.0f * s * gLine;
+        dl->AddCircle(pc, gizmoRadius() * viewRing * s, withAlpha(shadow, 0.8f), 96, vw + 2.0f * s);
+        dl->AddCircle(pc, gizmoRadius() * viewRing * s, vc, 96, vw);
         if (dragging && isRotate(gizmo_.handle) && !gizmo_.tangent) {
             // The swept angle as a pie, so the turn reads at a glance.
             const glm::vec3 a = gizmo_.handle == H::RotateView ? camera_.forward() : f[axisOf(gizmo_.handle)];
@@ -1442,15 +1550,20 @@ void App::drawGizmo() {
                 drawBall(dl, im(ax.ballAt), (ga::kBallPx + (gizmo_.hover == b ? 1.0f : 0.0f)) * s, colorFor(b, i), s);
             }
         }
-        const float tabR = ga::kTabs * kRadiusPx * s;
-        const ImU32 tc = neutral(H::ScaleUniform);
-        const float tw = gizmo_.hover == H::ScaleUniform ? 5.0f * s : 4.0f * s;
-        for (int k = 0; k < 4; ++k) {
-            const float t = 0.7853982f + float(k) * 1.5707963f; // (screen y points down: the arc about -t)
-            dl->PathArcTo(pc, tabR, -t - ga::kTabHalf, -t + ga::kTabHalf, 12);
-            dl->PathStroke(shadow, 0, tw + 2.5f * s);
-            dl->PathArcTo(pc, tabR, -t - ga::kTabHalf, -t + ga::kTabHalf, 12);
-            dl->PathStroke(tc, 0, tw);
+        // The outer ring: thin, all the way round; drag it to scale evenly about the pivot (its label shows while it is hot).
+        const float ringR = ga::kTabs * gizmoRadius() * s;
+        const bool ringHot = gizmo_.hover == H::ScaleUniform;
+        const float rw = (ringHot ? 3.4f : 1.8f) * s * gLine;
+        dl->AddCircle(pc, ringR, shadow, 128, rw + 2.0f * s);
+        dl->AddCircle(pc, ringR, neutral(H::ScaleUniform), 128, rw);
+        if (ringHot || (dragging && gizmo_.handle == H::ScaleUniform)) {
+            const char* label = tr("Scale all");
+            const ImVec2 size = ImGui::CalcTextSize(label);
+            const float t = 0.7853982f; // (upper right)
+            const ImVec2 at(pc.x + std::cos(t) * (ringR + 8.0f * s), pc.y - std::sin(t) * (ringR + 8.0f * s) - size.y);
+            dl->AddRectFilled(ImVec2(at.x - 4 * s, at.y - 2 * s), ImVec2(at.x + size.x + 4 * s, at.y + size.y + 2 * s),
+                              IM_COL32(20, 20, 22, 210), 4.0f * s);
+            dl->AddText(at, kHot, label);
         }
         const ImU32 cc = neutral(H::MoveView);
         dl->AddCircle(pc, 10.0f * s, shadow, 32, thick + 2.0f * s);
@@ -1459,8 +1572,18 @@ void App::drawGizmo() {
     // The pivot.
     dl->AddCircleFilled(pc, 3.5f * s, IM_COL32(255, 255, 255, 230), 16);
     dl->AddCircle(pc, 3.5f * s, shadow, 16, 1.0f);
+    {   // Opacity, and (while a handle is dragged) the fade that lets the model show through; the readout below stays whole.
+        const float fade = dragging && uiPrefs_.gizmoFadeWhileDragging ? uiPrefs_.gizmoFadeTo : 1.0f;
+        const float k = std::clamp(uiPrefs_.gizmoOpacity * fade, 0.0f, 1.0f);
+        gizmo_.alphaNow = k;
+        if (k < 0.999f)
+            for (int i = vtx0; i < dl->VtxBuffer.Size; ++i) {
+                ImU32& c = dl->VtxBuffer[i].col;
+                c = (c & 0x00ffffffu) | (ImU32(float(c >> 24) * k + 0.5f) << 24);
+            }
+    }
     if (!gizmo_.readout.empty()) {
-        const ImVec2 at(pc.x + 18.0f * s, pc.y + kRadiusPx * s * (all ? ga::kTabs + 0.12f : 0.55f)); // (All: below it all)
+        const ImVec2 at(pc.x + 18.0f * s, pc.y + gizmoRadius() * s * (all ? ga::kTabs + 0.12f : 0.55f)); // (All: below it all)
         const ImVec2 size = ImGui::CalcTextSize(gizmo_.readout.c_str());
         dl->AddRectFilled(ImVec2(at.x - 5 * s, at.y - 3 * s), ImVec2(at.x + size.x + 5 * s, at.y + size.y + 3 * s),
                           IM_COL32(20, 20, 22, 210), 4.0f * s);
@@ -1475,7 +1598,7 @@ void App::drawGizmo() {
     }
     if (gizmo_.pivotOnly && drag_ == Drag::Gizmo) {
         const char* hint = "Moving the gizmo only";
-        dl->AddText(ImVec2(pc.x + 18.0f * s, pc.y - kRadiusPx * s * 0.7f), IM_COL32(230, 230, 230, 230), hint);
+        dl->AddText(ImVec2(pc.x + 18.0f * s, pc.y - gizmoRadius() * s * 0.7f), IM_COL32(230, 230, 230, 230), hint);
     }
     dl->PopClipRect();
 }
@@ -1487,8 +1610,47 @@ void App::drawGizmoPanel() {
     ImGui::SetNextWindowSize(ImVec2(270.0f * uiScale_, 0.0f), ImGuiCond_Always);
     if (ImGui::Begin(tr("Gizmo"), nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings)) {
         drawGizmoContents(true);
+        // Opening Look makes the panel taller: it grows upward rather than off the bottom of the canvas.
+        const ImVec2 pos = ImGui::GetWindowPos();
+        const float over = pos.y + ImGui::GetWindowHeight() - (c.y + c.h - 12.0f * uiScale_);
+        if (over > 0.5f) ImGui::SetWindowPos(ImVec2(pos.x, std::max(c.y, pos.y - over)));
     }
     ImGui::End();
+}
+
+// The gizmo's look: Handle size, Line weight, Opacity, Fade while dragging (and how far), with a Reset. Live: the gizmo on the canvas
+// follows every drag of a slider. In Draw > Camera and in the Gizmo panel (the suffix keeps their widget ids apart).
+void App::drawGizmoLook(const char* idSuffix) {
+    auto slider = [&](const char* id, float* value, float lo, float hi, const char* format, const char* title, const char* help) {
+        float pct = *value * 100.0f;
+        ImGui::SetNextItemWidth(-1.0f);
+        if (ui::SliderInside((std::string("##") + id + idSuffix).c_str(), &pct, lo * 100.0f, hi * 100.0f, format))
+            *value = std::clamp(pct / 100.0f, lo, hi);
+        ui::HelpText(title, nullptr, help, kPath);
+    };
+    UiPrefs& p = uiPrefs_;
+    slider("gizmo_size", &p.gizmoSize, 0.7f, 1.6f, "Handle size %.0f%%", "Handle size",
+           "How big the Transform gizmo is on screen: its arrows and rings and the outer ring that scales. 100%: as it has always been.");
+    slider("gizmo_line", &p.gizmoLineWeight, 0.5f, 2.0f, "Line weight %.0f%%", "Line weight",
+           "How thick the gizmo's lines are: thinner to see more of the model, thicker for a pen or a big screen.");
+    slider("gizmo_opacity", &p.gizmoOpacity, 0.3f, 1.0f, "Opacity %.0f%%", "Opacity",
+           "How solid the gizmo is while you are not dragging it. 100%: fully solid.");
+    ui::Checkbox((std::string("Fade while dragging##gizmo_fade") + idSuffix).c_str(), &p.gizmoFadeWhileDragging);
+    ui::HelpText("Fade while dragging", nullptr,
+                 "While you drag a handle the whole gizmo fades, so the model under it shows. On by default.", kPath);
+    if (p.gizmoFadeWhileDragging)
+        slider("gizmo_fade_to", &p.gizmoFadeTo, 0.2f, 0.8f, "Opacity while dragging %.0f%%", "Opacity while dragging",
+               "How much of the gizmo's opacity is left while you drag a handle (the readout stays clear).");
+    const bool changed = p.gizmoSize != 1.0f || p.gizmoLineWeight != 1.0f || p.gizmoOpacity != 1.0f ||
+                         !p.gizmoFadeWhileDragging || p.gizmoFadeTo != 0.5f;
+    ImGui::BeginDisabled(!changed);
+    if (ImGui::Button((std::string(tr("Reset gizmo look")) + "##gizmo_look_reset" + idSuffix).c_str(), ImVec2(-1.0f, 0.0f))) {
+        p.gizmoSize = p.gizmoLineWeight = p.gizmoOpacity = 1.0f;
+        p.gizmoFadeWhileDragging = true;
+        p.gizmoFadeTo = 0.5f;
+    }
+    ImGui::EndDisabled();
+    ui::HelpText("Reset gizmo look", nullptr, "Handle size, line weight, opacity and fade back to how they came.", kPath);
 }
 
 void App::drawGizmoContents(bool compact) {
@@ -1522,6 +1684,7 @@ void App::drawGizmoContents(bool compact) {
                  "of the Part's size), so a hard mask edge bends smoothly instead of creasing. It reaches at most half of "
                  "each free area, so a small one still moves fully in its middle. 0: the mask as it is.",
                  kPath);
+    if (ImGui::CollapsingHeader((std::string(tr("Look")) + "##gizmo_look_head").c_str())) drawGizmoLook("_panel"); // (Draw > Camera has the same)
     ImGui::Separator();
     // Numeric entry: one transform about the pivot, along the gizmo's axes.
     const float labelW = ImGui::CalcTextSize("Rotate ").x + ImGui::GetStyle().ItemSpacing.x;

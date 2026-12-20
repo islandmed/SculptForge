@@ -6,6 +6,7 @@
     tools/brand/site_i18n.py             write the translated pages (and the language blocks in the English ones)
     tools/brand/site_i18n.py --check     name missing / unused strings; fail on a bad string or an out-of-date page
     tools/brand/site_i18n.py --extract   print the English strings as JSON (what a string file has to hold)
+    tools/brand/site_i18n.py --release X.Y.Z   fail if the home page that release writes would show English
 
 The English pages are the source. tools/brand/site_i18n/<lang>.json maps an English string to its translation; inline
 markup is written as <1>...</1> (a link, bold) or <2/> (a line break, an icon), version numbers as {v}. A string that
@@ -25,6 +26,7 @@ import posixpath
 import re
 import subprocess
 import sys
+import types
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 WEB = ROOT / "website"
@@ -77,6 +79,7 @@ _ATTRS = r'(?:[^>"\']|"[^"]*"|\'[^\']*\')*'
 # of the string to translate: the count changes daily and the translation must still match.
 TOKEN = re.compile(r"<!-- (?P<mark>[\w-]+:[\w-]+) -->[^<a-zA-Z]*<!-- /(?P=mark) -->|<!--.*?-->|<![^>]*>|<(?P<raw>script|style|svg|pre|textarea)\b"
                    + _ATTRS + r">.*?</(?P=raw)>|</?[a-zA-Z]" + _ATTRS + r">|[^<]+|<", re.S)
+OLDER = re.compile(r"\b(Show )(\d+)( older shipped ideas)")
 VERSION = re.compile(r"\b\d+\.\d+\.\d+\b")
 HOLE = re.compile(r"(</?\d+/?>)")
 SCRIPT_STRING = re.compile(r"""\bsft\(\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')""")
@@ -228,12 +231,16 @@ class Renderer:
         if not any(n.kind == "text" and n.src.strip(" \t\r\n") for n in core):  # only elements: each is its own string
             return lead + "".join(n.source() if blank(n) else self.element(n) for n in core) + tail, False
         holes = []
-        encoded = self.encode(core, holes)
+        counts = []
+        encoded = self.encode(core, holes, counts)
         lead += re.match(r"[ \t\r\n]*", core[0].src if core[0].kind == "text" else "").group(0)
         if core[-1].kind == "text":
             tail = core[-1].src[len(core[-1].src.rstrip(" \t\r\n")):] + tail
         versions = VERSION.findall(encoded)
         key = VERSION.sub("{v}", WS.sub(" ", encoded).strip(" "))
+        for m in OLDER.finditer(key):  # the queue's "Show 163 older shipped ideas" grows with every release
+            counts.append(m.group(2))
+        key = OLDER.sub(r"\1{n}\3", key)
         original = "".join(n.source() for n in core).strip(" \t\r\n")
         if not any(c.isalpha() for c in HOLE.sub("", key).replace("{v}", "")):
             return lead + original + tail, False
@@ -242,13 +249,23 @@ class Renderer:
             return lead + original + tail, self.table is not None
         for v in versions:
             tr = tr.replace("{v}", v, 1)
+        for c in counts:
+            tr = tr.replace("{n}", c, 1)
         return lead + self.decode(tr, key, holes) + tail, False
 
-    def encode(self, nodes, holes):
+    def encode(self, nodes, holes, counts=None):
         out = []
         for n in nodes:
             if n.kind == "text":
                 out.append(WS.sub(" ", html.unescape(n.src)))
+                continue
+            if n.kind == "el" and "data-founding-taken" in n.attrs and counts is not None:
+                # the Founding Members count changes with every new member (votes/export.py, onboarding): one {n}
+                # placeholder in the key, so a new count never drops the sentence back to English
+                i = len(holes) + 1
+                holes.append((n, True))
+                counts.append("".join(c.src for c in n.children if c.kind == "text").strip())
+                out.append(f"<{i}>{{n}}</{i}>")
                 continue
             i = len(holes) + 1
             if n.kind != "el" or kept_as_is(n) or n.name in VOID:
@@ -256,7 +273,7 @@ class Renderer:
                 out.append(f"<{i}/>")
             else:
                 holes.append((n, True))
-                out.append(f"<{i}>" + self.encode(n.children, holes) + f"</{i}>")
+                out.append(f"<{i}>" + self.encode(n.children, holes, counts) + f"</{i}>")
         return "".join(out)
 
     def decode(self, tr, key, holes):
@@ -484,12 +501,9 @@ def tables():
     return out
 
 
-def build():
-    """{path: content} for every page the script owns, plus the report."""
-    files, missing, unused, bad = {}, collections.defaultdict(dict), {}, []
-    strings = tables()
-    used = collections.defaultdict(set)
-    good = {}
+def usable(strings):
+    """(the tables without their bad strings, what is wrong with those)"""
+    good, bad = {}, []
     for code, table in strings.items():
         good[code] = {}
         for key, tr in table.items():
@@ -498,6 +512,33 @@ def build():
                 bad.append(f"{code}: {why}: {key!r} -> {tr!r}")
             else:
                 good[code][key] = tr
+    return good, bad
+
+
+def release_missing(version):
+    """{English string: [languages]} the home page would show in English once VERSION's news is written into it
+    (release.sh's step bump: the changes/ notes go into docs/guide/whats-new.md, tools/guide/build_site.py writes it)."""
+    sys.path[:0] = [str(ROOT / "tools" / "guide"), str(ROOT / "tools" / "release")]
+    import assemble_notes
+    import build_site
+    md = (ROOT / "docs/guide/whats-new.md").read_text(encoding="utf-8")
+    md = assemble_notes.whats_new(md, version, assemble_notes.fragments(ROOT))  # their highlights are card words too
+    _, versions, groups, _ = build_site.build_whats_new(md, version)
+    news = types.SimpleNamespace(versions=versions, groups=groups, detailed=min(build_site.WN_DETAILED, len(versions)))
+    source = build_site.home_html((WEB / "index.html").read_text(encoding="utf-8"), news)
+    out = collections.defaultdict(list)
+    for code, table in usable(tables())[0].items():
+        for key in dict.fromkeys(translate_page(source, code, "index.html", table)[1].missing):
+            out[key].append(code)
+    return out
+
+
+def build():
+    """{path: content} for every page the script owns, plus the report."""
+    files, missing, unused = {}, collections.defaultdict(dict), {}
+    strings = tables()
+    used = collections.defaultdict(set)
+    good, bad = usable(strings)
     for page in PAGES:
         source = (WEB / page).read_text(encoding="utf-8")
         files[WEB / page] = with_blocks(source, "en", page)
@@ -534,7 +575,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--extract", action="store_true")
+    ap.add_argument("--release", metavar="X.Y.Z")
     args = ap.parse_args()
+    if args.release:
+        missing = release_missing(args.release)
+        for key, codes in missing.items():
+            print(f"site_i18n: no translation ({'all languages' if codes == TRANSLATED else ', '.join(codes)}): "
+                  + json.dumps(key, ensure_ascii=False))
+        return 1 if missing else 0
     if args.extract:
         print(json.dumps(extract(), ensure_ascii=False, indent=1))
         return 0

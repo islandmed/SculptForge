@@ -1263,6 +1263,14 @@ TEST(image_to_3d_service_requests) {
     CHECK(Json::parse(ai::falSubmitBody("fal-ai/trellis-2", "data:x"), body, err) && body["image_url"].asString() == "data:x");
     CHECK(Json::parse(ai::falSubmitBody("fal-ai/hunyuan-3d/v3.1/rapid/image-to-3d", "data:x"), body, err) &&
           body["input_image_url"].asString() == "data:x" && body["enable_geometry"].asBool());
+    // Meshy on fal: shape only (no texturing), like the direct Meshy path; the 7.5 id is fal's, without "fal-ai/".
+    bool meshy75 = false;
+    for (const auto& m : ai::falModels()) meshy75 = meshy75 || std::string(m.id) == "meshy/v7.5/image-to-3d";
+    CHECK(meshy75);
+    for (const char* id : {"meshy/v7.5/image-to-3d", "fal-ai/meshy/v6/image-to-3d"})
+        CHECK(Json::parse(ai::falSubmitBody(id, "data:x"), body, err) && body["image_url"].asString() == "data:x" &&
+              body["should_texture"].isBool() && !body["should_texture"].asBool(true));
+    CHECK(Json::parse(ai::falSubmitBody("fal-ai/trellis-2", "data:x"), body, err) && !body["should_texture"].isBool());
     CHECK(Json::parse(ai::meshySubmitBody("", "data:x"), body, err) && body["ai_model"].asString() == "latest" &&
           !body["should_texture"].asBool(true) && body["target_formats"][0].asString() == "glb");
 

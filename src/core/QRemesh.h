@@ -122,6 +122,8 @@ struct QRemeshStats {
     size_t fallbackPieces = 0;   // V2: pieces it couldn't do well, remeshed with the legacy method
     size_t singularities = 0;    // V2: cross-field singularities (poles the layout needs)
     size_t fusedPieces = 0;      // Fuse Overlapping Pieces: pieces fused into one surface first (0: none overlapped)
+    size_t holesClosed = 0;      // a closed model came out with this many open edges: they were capped (the result is closed again)
+    bool legacyForHoles = false; // ... or Quad Remesh 2 left holes it could not cap and the Legacy method's closed result was used
     QuadQuality quality;         // with measureQuality
 };
 
@@ -133,6 +135,15 @@ using QRemeshProgress = std::function<bool(float fraction)>;
 // sculpt, face groups with Follow Face Groups. False with `error` set on failure or cancel.
 bool qremesh(const Mesh& source, const QRemeshOptions& options, Mesh& out, std::string& error,
              const QRemeshProgress& progress = {}, QRemeshStats* stats = nullptr);
+
+// The promise that a closed model comes out closed: caps the holes a remesh left in `out` (fixHoles, plain caps: the quads' own
+// layout is kept) and returns how many open edges it had. 0: it was closed already, nothing was done. qremesh calls it on a result
+// whose source had none; the Legacy method is tried when Quad Remesh 2's result cannot be closed, and a result that stays open is
+// an error ("never ship a hole").
+size_t closeRemeshHoles(Mesh& out);
+// qremesh's refusal to hand back a hole in a closed model: its error text starts so. The plain message names no panel; each caller
+// adds its own advice (Tool > Remesh: Fill Holes First / Target Quads; Generate: Resolution; Make sculptable: Detail).
+inline bool qremeshLeftHoles(const std::string& error) { return error.rfind("Quad Remesh left ", 0) == 0; }
 
 // Edge-manifold check used by the tests and the status line: faces as exported (quads counted once).
 struct TopologyReport {
@@ -161,6 +172,10 @@ std::string qualitySummary(const QuadQuality& quality);
 // Deletes the triangles that repeat another's three points (either winding) from the working copy `mesh`; the note for the status
 // line ("" when there were none). Quad Remesh does it first (never with Keep Masked: the kept triangles are numbered).
 std::string dropDuplicateTrianglesFirst(Mesh& mesh);
+// Closes the cracks of a Part that looks closed (an unwelded seam, T-junctions, a hairline gap; core/MeshCheck.h closeSeamsFirst) on
+// the working copy, always, with or without Fill Holes First: left apart, the two sides are remeshed as open pieces and the result
+// has a gap along the crack. Same rules as the above (never with Keep Masked); the note for the status line.
+std::string weldSeamsFirst(Mesh& mesh);
 
 struct QRemeshCommandPlan {
     Mesh source;                 // the Part as it was asked (Fill Holes First closes it in place during run)

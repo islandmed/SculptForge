@@ -8,6 +8,7 @@
 // Display sub-palettes.
 #include "app/App.h"
 #include "app/StoreBilling.h"
+#include "render/CameraViews.h"
 #include "app/NativeDialog.h"
 
 #include "app/Config.h"
@@ -156,7 +157,7 @@ void segmented(App& app, std::initializer_list<const char*> ids, float width = -
 void menuAction(App& app, const char* id) {
     const Action* a = app.actions().find(id);
     if (!a) return;
-    const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : app.actions().shortcutText(id);
+    const std::string shortcut = ui::TouchShortcutsHidden(app.uiScale()) ? std::string() : chordDisplay(app.actions().shortcutText(id));
     const bool enabled = !a->enabled || a->enabled();
     const bool checked = a->checked && a->checked();
     const std::string label = std::string(trAction(a->id, a->label)) + "##" + a->id; // no icons: they'd misalign with the plain project items
@@ -304,6 +305,20 @@ bool App::subpalette(const char* id, const char* englishTitle) {
     const char* title = tr(englishTitle); // the interface language (I18n.h); the id keeps the item's identity
     auto& open = layout_.openSubpalettes;
     bool isOpen = pinAuditOpenAll_ || std::find(open.begin(), open.end(), id) != open.end();
+    if (!showMeSection_.empty() && englishTitle && showMeSection_ == englishTitle) { // Search help's Show me: open, scroll to, flash
+        if (!isOpen) {
+            if (uiPrefs_.oneSubpalette) {
+                const std::string prefix = std::string(id).substr(0, std::string(id).find('.') + 1);
+                open.erase(std::remove_if(open.begin(), open.end(), [&](const std::string& o) { return o.rfind(prefix, 0) == 0; }), open.end());
+            }
+            open.push_back(id);
+            isOpen = true;
+        }
+        flashSubpalette_ = id;
+        flashSubpaletteStart_ = ImGui::GetTime();
+        revealSection_ = id;
+        showMeSection_.clear();
+    }
     const float s = uiScale_;
     const float h = kSectionHeaderH * s;
     const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -504,8 +519,8 @@ void App::drawPalette_Draw() {
     const tray::Style style; // quiet check marks
     ImGui::SetNextItemWidth(-1);
     drawSizeSlider("##drawsize", "Draw",
-                   "Brush radius in screen pixels (0.5 to 800), and in mm on the surface under the cursor. [ and ] change "
-                   "it by 10%, Shift+[ and Shift+] by 1 px; Ctrl+Shift+right-drag scrubs it finely.");
+                   "Brush radius in screen pixels (0.5 to 800). [ and ] change it by 10%, Shift+[ and Shift+] by 1 px; "
+                   "Ctrl+Shift+right-drag scrubs it finely. Right-click: Show brush size in mm.");
     ui::ActionButton(*this, "brush.world_size", ImVec2(-1, 0));
     ImGui::SetNextItemWidth(-1);
     drawZIntensitySlider("##strength");
@@ -582,28 +597,11 @@ void App::drawPalette_Draw() {
              "as one plain mesh (Ctrl+Z brings the levels back).");
         actionRow(*this, {"draw.dynamic_freeze"});
     }
-    // Focal length (#26): the perspective view's lens in mm on a 36 x 24 mm frame (vertical field of view);
-    // saved with the project as the camera's fov_y.
+    // Lens (#26): the perspective view's focal length in mm on a 36 x 24 mm frame (vertical field of view); saved
+    // with the project as the camera's fov_y.
     tray::GroupLabel(*this, "Camera");
     {
-        auto toMm = [](float fovY) { return 12.0f / std::tan(fovY * 0.5f); };
-        auto toFov = [](float mm) { return 2.0f * std::atan(12.0f / mm); };
-        float mm = toMm(camera_.fovY);
-        ImGui::SetNextItemWidth(-1);
-        if (ui::SliderInside("##focallength", &mm, 15.0f, 300.0f, "Focal Length %.0f mm", ImGuiSliderFlags_Logarithmic))
-            camera_.fovY = toFov(std::clamp(mm, 15.0f, 300.0f));
-        ui::HelpText("Focal Length", nullptr,
-                     "The viewport's lens, as on a full-frame camera: short (15-35 mm) exaggerates perspective, long "
-                     "(85-300 mm) flattens it, which helps judge proportions. Saved with the project; Ctrl+click to type.",
-                     "Draw > Camera");
-        const float presets[] = {35.0f, 50.0f, 85.0f, 135.0f};
-        const float w = (ImGui::GetContentRegionAvail().x - 3.0f * ImGui::GetStyle().ItemSpacing.x) / 4.0f;
-        for (int i = 0; i < 4; ++i) {
-            if (i) ImGui::SameLine();
-            char label[24];
-            std::snprintf(label, sizeof label, "%.0f##focal%d", presets[i], i);
-            if (ImGui::Button(label, ImVec2(w, 0))) camera_.fovY = toFov(presets[i]);
-        }
+        drawLensControls();
         // The corner gizmo (CornerGizmo.cpp): the X / Y / Z axes (the Classic layout's default), the orientation
         // widget (the SculptForge layout's), or hidden. The View Figure sits under either.
         hint(*this, "Corner gizmo");
@@ -615,12 +613,14 @@ void App::drawPalette_Draw() {
                      "Show a small shaded head in the corner of the canvas that turns with the view. Click it to look "
                      "from the nearest side (front, back, left, right, top or bottom).",
                      "Draw > Camera");
-        // What the figure is: the head, a built-in skull, or a model of yours (the active Part or an .obj file, kept small).
-        segmented(*this, {"view.figure_head", "view.figure_skull", "view.figure_model"});
+        // What the figure is: the head, a built-in anvil, a model of yours, or a built-in skull (the active Part or an .obj file, kept small).
+        segmented(*this, {"view.figure_head", "view.figure_planar", "view.figure_skull", "view.figure_anvil", "view.figure_model"});
         ui::ActionButton(*this, "view.figure_from_part", ImVec2(-1, 0));
         ui::ActionButton(*this, "view.figure_from_file", ImVec2(-1, 0));
         hint(*this, "Gizmo size");
         segmented(*this, {"view.gizmo_small", "view.gizmo_medium", "view.gizmo_large"});
+        hint(*this, "Transform gizmo"); // the handles' size, lines, opacity and fade (Gizmo.cpp)
+        drawGizmoLook("_cam");
         ui::Checkbox("Screencast keys##draw.screencast_keys", &uiPrefs_.screencastKeys);
         ui::HelpText("Screencast keys", nullptr,
                      "For talks and tutorials: show the keys, mouse buttons and pen buttons you press in a small stack at the "
@@ -758,6 +758,7 @@ void App::drawPalette_File() {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", m.description);
         }
         ImGui::Separator();
+        menuAction(*this, "head.new"); // shaped with sliders first (PanelParamHead.cpp)
         menuAction(*this, "file.new_starter");
         ImGui::EndMenu();
     }
@@ -778,6 +779,7 @@ void App::drawPalette_File() {
     menuAction(*this, "file.export_usd");
     menuAction(*this, "file.export_fbx_plain");
     menuAction(*this, "file.export_fbx");
+    if (kDesktopExchange) menuAction(*this, "file.export_turntable"); // an MP4 or a GIF through ffmpeg: desktop only (PanelTurntable.cpp)
     if (kDesktopExchange) menuAction(*this, "file.send_unreal");
     menuAction(*this, "file.save_splats");
     if (kDesktopExchange && policy::renderBridgeAllowed() && (newerMenuRows() || renderBridgeSetUp())) menuAction(*this, "file.render_with"); // (PanelRenderBridge.cpp)
@@ -849,6 +851,18 @@ void App::drawPalette_Generate() {
 
 void App::drawPalette_Help() {
     const ui::TouchRows rows(ui::kTouchRowPitch * uiScale_); // (fingers: every row a 48 dp target)
+    // Search help at the top: the same box and results as the right-click QuickMenu. Typing replaces the list below with
+    // the results; clearing it (or Back to menu) brings the menu back.
+    {
+        const HelpSearch::Drawn d = helpSearch_.draw(*this, "help", ImGui::GetContentRegionAvail().x, false);
+        if (d.done && !dropdown_.empty()) {
+            dropdown_.clear();
+            ImGui::CloseCurrentPopup();
+        }
+        if (d.active) return;
+        ImGui::Separator();
+    }
+    menuAction(*this, "help.search");
     menuAction(*this, "help.controls");
     menuAction(*this, "help.guide");
     menuAction(*this, "help.first_sculpt");
@@ -1004,6 +1018,10 @@ void App::drawPalette_Render() {
         ImGui::Checkbox(tr("Floor grid at Y=0##render"), &uiPrefs_.floorGridFixed);
         ui::HelpAction(*this, "view.floor_grid_fixed");
     }
+    if (newerMenuRows() || uiPrefs_.showSymmetryLine) { // (as Floor grid at Y=0: Classic keeps its old rows; its Transform palette has the toggle)
+        ImGui::Checkbox(tr("Show symmetry line##render"), &uiPrefs_.showSymmetryLine);
+        ui::HelpAction(*this, "view.symmetry_line");
+    }
     bool xray = renderSettings_.xray;
     if (ui::Checkbox("X-Ray##render", &xray)) runCommand("xray", {{"on", xray}});
     ui::HelpAction(*this, "view.xray");
@@ -1040,10 +1058,34 @@ void App::drawPalette_Render() {
     actionRow(*this, {"ui.bench.export"});
 }
 
+void App::drawLensControls() {
+    float mm = fovToFocal(camera_.fovY);
+    ImGui::SetNextItemWidth(-1);
+    char format[48];
+    std::snprintf(format, sizeof format, "%s %%.0f mm (%.0f deg)", tr("Lens"), double(glm::degrees(camera_.fovY)));
+    if (ui::SliderInside("##focallength", &mm, kMinFocalMm, kMaxFocalMm, format, ImGuiSliderFlags_Logarithmic))
+        camera_.fovY = focalToFov(clampFocal(mm));
+    ui::HelpText("Lens", nullptr,
+                 "The viewport's lens in millimetres, as on a full-frame camera (35 mm film, 24 mm tall frame): short "
+                 "(15-35 mm) exaggerates perspective, long (85-300 mm) flattens it, which helps judge proportions. The "
+                 "field of view in degrees is beside it. Orthographic views don't use it. Saved with the project; "
+                 "Ctrl+click to type.",
+                 "View > Lens");
+    const int count = int(std::size(kFocalPresetsMm));
+    const float w = (ImGui::GetContentRegionAvail().x - float(count - 1) * ImGui::GetStyle().ItemSpacing.x) / float(count);
+    for (int i = 0; i < count; ++i) {
+        if (i) ImGui::SameLine();
+        char label[24];
+        std::snprintf(label, sizeof label, "%.0f##focal%d", double(kFocalPresetsMm[i]), i);
+        if (ImGui::Button(label, ImVec2(w, 0))) camera_.fovY = focalToFov(kFocalPresetsMm[i]);
+    }
+}
+
 void App::drawViewsSection() {
     tray::GroupLabel(*this, "Views");
     Demo::pushScope("Views");
     segmented(*this, {"view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom"});
+    actionRow(*this, {"view.three_quarter", "view.silhouette"});
     const float saveW = ImGui::CalcTextSize(tr("Save View")).x + 2.0f * ImGui::GetStyle().FramePadding.x;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - saveW - ImGui::GetStyle().ItemSpacing.x);
     const bool enter = ImGui::InputTextWithHint("##viewname", tr("name (optional)"), savedViewName_, sizeof savedViewName_,
@@ -1057,21 +1099,50 @@ void App::drawViewsSection() {
         ImGui::PushID(int(i));
         const float x = ImGui::GetFrameHeight();
         const bool last = int(i) == lastSavedView_;
+        // The key that goes to it (1-9 where the style leaves them free) leads its name.
+        std::string label = savedViews_[i].name;
+        if (i < 9)
+            if (const std::string key = actions_.shortcutText("view.recall_" + std::to_string(i + 1)); !key.empty())
+                label = key + "  " + label;
         if (last) ImGui::PushStyleColor(ImGuiCol_Button, theme::toggleOn);
-        if (ImGui::Button(savedViews_[i].name.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - x - 2.0f, 0))) restoreView(int(i));
+        if (ImGui::Button((label + "##go").c_str(), ImVec2(ImGui::GetContentRegionAvail().x - 2.0f * (x + 2.0f), 0))) restoreView(int(i));
         if (last) ImGui::PopStyleColor();
-        ui::HelpText("Saved view", nullptr, "Go to this saved view (Numpad 0 goes to the last one used).", "View > Views");
+        ui::HelpText("Saved view", nullptr,
+                     "Go to this saved view (Numpad 0 goes to the last one used; the key before its name goes to it). "
+                     "Right-click to rename it, set it to the current view, or delete it.",
+                     "View > Views");
+        ImGui::OpenPopupOnItemClick("##viewmenu", ImGuiPopupFlags_MouseButtonRight);
+        ImGui::SameLine(0.0f, 2.0f);
+        // (the same menu from a button: a right-click is not something a finger, a pen or a first look finds)
+        if (ImGui::Button(ICON_LC_ELLIPSIS "##viewmore", ImVec2(x, 0))) ImGui::OpenPopup("##viewmenu");
+        ui::HelpText("Rename or update", nullptr, "Rename this view, or set it to the current view.", "View > Views");
+        if (ImGui::BeginPopup("##viewmenu")) {
+            static char renameBuf[48];
+            if (ImGui::IsWindowAppearing()) {
+                std::snprintf(renameBuf, sizeof renameBuf, "%s", savedViews_[i].name.c_str());
+                if (!touchLayout()) ImGui::SetKeyboardFocusHere(); // (a finger may want the menu, not the on-screen keyboard)
+            }
+            ImGui::SetNextItemWidth(160.0f * uiScale_);
+            if (ImGui::InputText("##viewrename", renameBuf, sizeof renameBuf, ImGuiInputTextFlags_EnterReturnsTrue)) {
+                renameView(int(i), renameBuf);
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::MenuItem(tr("Rename"))) {
+                renameView(int(i), renameBuf);
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::MenuItem(tr("Set to the current view"))) updateView(int(i));
+            if (ImGui::MenuItem(tr("Delete"))) remove = int(i);
+            ImGui::EndPopup();
+        }
         ImGui::SameLine(0.0f, 2.0f);
         if (ImGui::Button("x##del", ImVec2(-1, 0))) remove = int(i);
         ui::HelpText("Delete view", nullptr, "Forget this saved view.", "View > Views");
         ImGui::PopID();
     }
-    if (remove >= 0) {
-        savedViews_.erase(savedViews_.begin() + remove);
-        if (lastSavedView_ == remove) lastSavedView_ = -1;
-        else if (lastSavedView_ > remove) --lastSavedView_;
-        doc_.modified = true;
-    }
+    if (remove >= 0) deleteView(remove);
+    tray::GroupLabel(*this, "Lens");
+    drawLensControls();
     Demo::popScope();
 }
 
@@ -1162,9 +1233,9 @@ void App::drawPalette_Tool() {
     }
     if (subpalette("tool.remesh", "Remesh")) {
         tray::Section section;
-        // QRemesh (quad retopology) first: the same controls and settings as in Tool > Geometry.
+        // QRemesh (quad retopology) first: its one home (Tool > Geometry has a link here).
         ImGui::PushID("remesh_qremesh");
-        Demo::pushScope("Remesh QRemesh");
+        Demo::pushScope("QRemesh");
         drawQRemeshContents();
         Demo::popScope();
         ImGui::PopID();
@@ -1314,6 +1385,10 @@ void App::drawPalette_Tool() {
         drawScatterContents(); // PanelScatter.cpp
         Demo::popScope();
     }
+    if (subpalette("tool.param_head", "Parametric Head")) { // (last: added after 0.16.16, the sections above keep their places)
+        tray::Section section;
+        drawParamHeadContents(); // PanelParamHead.cpp
+    }
 }
 
 // Radial symmetry (#63): the toggle with Local, then the count and the axis.
@@ -1341,6 +1416,7 @@ void App::drawPalette_Transform() {
     ImGui::TextDisabled("%s", tr("Symmetry"));
     segmented(*this, {"transform.symmetry_x", "transform.symmetry_y", "transform.symmetry_z"});
     drawRadialSymmetryControls();
+    actionRow(*this, {"view.symmetry_line"}); // (next to the symmetry buttons: a member's request)
     actionRow(*this, {"view.frame", "part.solo"});
     actionRow(*this, {"view.wire"});
 }

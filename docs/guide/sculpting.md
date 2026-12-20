@@ -153,8 +153,9 @@ whole brush, so the rings stay round and steady over fine bumps and detail. With
 shows where each copy of the brush lands.
 
 Off the model the rings are flat circles. **Edit > Preferences > Cursor**: **Cursor follows surface** (on by default)
-switches back to flat rings everywhere, and **Hide ring while stroking** (off by default) shows only the dot while a
-stroke runs. The crosshair pointer stays while you turn the view.
+switches back to flat rings everywhere, **Hide ring while stroking** (off by default) shows only the dot while a
+stroke runs, and **Show brush normal line** (on by default; also in the right-click Quick Menu) turns the short line
+out of the ring's centre off, keeping the ring and the dot. The crosshair pointer stays while you turn the view.
 
 The <kbd>S</kbd>, <kbd>U</kbd>, <kbd>I</kbd> and <kbd>O</kbd> pop-ups take the mouse or the keyboard: drag the
 slider and release to close it, or type a number and press <kbd>Enter</kbd> (a minus first for a negative Falloff). <kbd>Esc</kbd> closes the pop-up without typing anything new.
@@ -218,7 +219,7 @@ These toggles sit on the top shelf and in **Sculpt > Draw & Tablet**:
 | **Sculpt** / **Paint** | **Sculpt** makes brushes change the shape. **Paint** (<kbd>P</kbd>) paints colour only. |
 | **Add** / **Sub** | **Add** makes brushes add (the default), **Sub** makes them subtract. <kbd>Alt</kbd> flips the current choice for one stroke. |
 | **Rgb** | Sculpt brushes also paint the current colour as they sculpt. |
-| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. With Move it also keeps still any surface that faces away from you, such as the wall of a slit, and eases the surface round it in, so a grab beside such a wall can follow the pen only partly. The status line says so the first time a Move press lands there (once per brush a session): turn **Front faces only** off to pull that surface fully. |
+| **Front** | Front faces only: brushes leave the far side of thin parts alone, such as the back of an ear or a cape. With Move it also keeps still any surface that faces away from you, such as the wall of a slit, and eases the surface round it in, so a grab beside such a wall can follow the pen only partly. The status line says so the first time a Move press lands there (once per brush a session), and again when a long pull (more than about a brush radius) stretches the held surface into a lip: turn **Front faces only** off to pull that surface fully into a clean spike. |
 
 **Sculpt > Brush** has the same Front and invert settings as the checkboxes **Front faces only** and
 **Invert (Alt)**.
@@ -404,6 +405,10 @@ keep_volume=true`, `deform_relax`, `deform_polish amount=60`, `deform_balloon am
 ignore the mask); from a menu, a key or the command palette, **Smooth**, **Relax**, **Polish** and **Balloon** run
 once at amount 50. On a 10-million-vertex Part at amount 50,
 Smooth takes about 0.5 s, Balloon 0.7 s, Relax 0.9 s and Polish 2 s (Apple M1 Pro).
+
+**Smooth group borders** (**Tool > Reshape**, also in **Tool > Face Groups**) is a Surface operation for the borders
+between face groups: it relaxes all of them into clean curves in one click, sliding the border points along the surface so
+the shape stays. See [Smooth group borders](face-groups.md#smooth-group-borders).
 
 ### Size
 
@@ -599,9 +604,14 @@ off to end the line a string's length behind.
 as you zoom in.
 
 With World Size on, the size is kept in model units instead: a 0.4 mm pore brush stays 0.4 mm whether you are looking
-at the whole head or one eyelid. Every Size slider shows both numbers, for example **Size 12 px 0.40 mm**; the mm
-figure is the brush radius on the surface under the cursor (a model unit is a metre, as when exporting for 3D
-printing).
+at the whole head or one eyelid. Every Size slider then shows both numbers, for example
+**Size 12 px, 0.40 mm**; the mm figure is the brush radius on the surface under the cursor (a model unit is a metre, as
+when exporting for 3D printing).
+
+The mm is optional with World Size off: the Size sliders read **Size 12 px** until you turn on **Edit > Preferences >
+Interface > Show brush size in mm**, or right-click a Size slider and choose **Show brush size in mm**. The unit
+(mm, cm, m or in) is the one picked under **Units** in the same place. Hovering Size always says what the radius is on
+the model.
 
 **Finer size control.**
 
@@ -1073,6 +1083,11 @@ Symmetry mirrors across the scene's axes through the origin. Models that are cen
 SculptForge's primitives and most character exports, mirror correctly. If a stroke lands in the wrong place on
 the other side, the model is off-centre: turn on **Local** (below).
 
+To see where the strokes mirror, turn on **View > Show symmetry line** (also under the buttons in **Sculpt > Symmetry &
+Gizmo**): a thin line, in the axis's colour, where each mirror plane cuts the active Part (a plane seen from the side is a
+line; from a corner it shows as a square). It is off by default and kept in your preferences; scripts use
+`symmetry_line on=true|false`.
+
 ### Radial symmetry
 
 Radial symmetry repeats every stroke around an axis, for wheels, flowers, columns, crowns and other round
@@ -1100,6 +1115,9 @@ or saved by an older version), set the planes yourself: in the Gizmo panel leave
 until the gizmo's axes line up with the head (the gizmo turns, the model stays; add Shift to snap to 15 degrees, the quick
 exact way for a head turned by a round number), then click **Set local axes from gizmo** (under **Local**). It is one undo
 step too. Don't use Alt+click on the curved skull for this: it tilts the gizmo to that spot's surface, not to the head.
+
+Local works with every brush and stroke type (Draw, Clay, Inflate, Crease, Pinch, Smooth, Move, masks, paint and
+Insert alike), not only Insert. For a mirrored second Part that follows the first, see [Mirror Copy](linked-duplicates.md#mirror-copy).
 
 **R** and **Local** have no default key; you can assign one (see [The interface](interface.md)). Projects save
 the symmetry settings, radial and local included. Scripts and `sculptforge-cli` use the same settings: commands

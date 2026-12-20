@@ -11,6 +11,7 @@
 #include "app/NativeDialog.h"
 #include "app/Support.h"
 #include "app/BackgroundRestore.h"
+#include "app/RecoveryFiles.h"
 #include "app/BigMeshTip.h"
 #include "core/BuildStamp.h"
 #include "app/LookSchemes.h"
@@ -27,6 +28,7 @@
 #include "core/LitSphere.h"
 #include "core/Project.h"
 #include "core/SingleInstance.h"
+#include "render/CameraViews.h"
 
 #include <imgui.h>
 #include <imgui_internal.h> // (BringWindowToDisplayFront: the update banner)
@@ -88,6 +90,23 @@ void SDLCALL onProjectChosen(void* userdata, const char* const* files, int) {
     wakeMainLoop(); // a file dialog answered (maybe on another thread): redraw now
     auto* req = static_cast<App::DialogRequest*>(userdata);
     req->app->queueFile(req->action, files && files[0] ? std::string(files[0]) : std::string());
+}
+
+// What was typed as a file name: no folders or characters a file system refuses, no spaces at either end, the format's extension.
+std::string saveNameFile(const char* typed, const std::string& extension) {
+    std::string name;
+    for (const char* c = typed; *c; ++c)
+        if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    const std::string dotted = "." + extension;
+    if (name.empty() || name == dotted || name.front() == '.') return {}; // (no name, or a hidden file: ".sfproj" alone)
+    if (!extension.empty() &&
+        (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        })))
+        name += dotted;
+    return name;
 }
 
 } // namespace
@@ -158,6 +177,7 @@ void App::initProject() {
         // 0.11.1 are honoured as they were: a member said so.)
         supportCardPrefs_.supporter = prefs["supporter"].asBool(false) || !prefs["support_card"].asBool(true);
         bigMeshTipDone_ = prefs["big_mesh_tip_done"].asBool(false);
+        firstCardOwed_ = prefs["first_card_owed"].asBool(false);
         supportCardPrefs_.shownAt = int64_t(prefs["support_card_shown_at"].asNumber(0));
         supportCardPrefs_.updateOwed = prefs["update_card_owed"].asBool(false);
         if (prefs["appeal_version"].isString()) supportCardPrefs_.appealVersion = prefs["appeal_version"].asString().substr(0, 40);
@@ -233,13 +253,18 @@ void App::initProject() {
         const bool onNewLook = uiPrefs_.look.look == int(looks::LookId::ForgeTerminal) && uiPrefs_.shellLayout == 1;
         newLookCard_ = !newLookCardDone_ && !onNewLook && !uiConfigDeterministic_;
     } else {
-        showWelcome_ = options_.uiTest.empty() && options_.demo.empty() && !options_.benchmark; // the first start: no prefs yet
+        // The first start (no prefs yet) opens straight on the scene: no welcome in front of it (Help > Getting started brings it up).
+        const bool realStart = options_.uiTest.empty() && options_.demo.empty() && !options_.benchmark;
+        calmFirstStart_ = calmStartAllowed();
+#if SF_UPDATE_CHECK && defined(__ANDROID__)
+        showWelcome_ = realStart; // (the Android app's one network request is said in the welcome's first start: it stays there until it moves to a note of its own)
+#endif
         startInputStyle_ = uiPrefs_.inputStyle; // a new install: SculptForge's keys until the welcome's choice
         // The OS language, if SculptForge has it (PanelSupport.cpp). Never for a headless display, a test, a demo, a
         // studio build (its profile sets the language) or a ui.json someone already made.
         const char* driver = SDL_GetCurrentVideoDriver();
         const bool noScreen = driver && (std::strcmp(driver, "offscreen") == 0 || std::strcmp(driver, "dummy") == 0);
-        if (showWelcome_ && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
+        if (realStart && !noScreen && !uiConfigDeterministic_ && !studioMembership() && !fileExists(uiConfigPath()))
             offerFirstRunLanguage(osLanguageTag());
         newLookCardDone_ = true; // a new install starts in the new look (or ui.json's): nothing to announce
     }
@@ -255,7 +280,7 @@ void App::initProject() {
     // The full membership card on the first start (Support.h); after an update, the small card's moment; then a
     // milestone due (the starts are counted above).
     startupUpdateMoment();
-    launchSupportCard(!hadPrefs,
+    launchSupportCard(!hadPrefs || firstCardOwed_,
                       std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(),
                       supportCardTestMode());
     memberMilestoneCheck();
@@ -263,8 +288,11 @@ void App::initProject() {
 #if SF_UPDATE_CHECK
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     applyUpdatePolicy();
-    if (updateCheckWanted(checkUpdates_, std::getenv("SF_NO_UPDATE_CHECK") != nullptr,
-                          !options_.uiTest.empty() || !options_.benchmarkScript.empty(), // (a take: local only)
+    std::string mirror;
+    const bool localOnly = updateCheckLocalOnly(!options_.uiTest.empty() || !options_.benchmarkScript.empty(),
+                                                options_.throwawayProfile,
+                                                updateFeedSource(studioMode(), std::getenv("SF_UPDATE_FEED"), mirror));
+    if (updateCheckWanted(checkUpdates_, std::getenv("SF_NO_UPDATE_CHECK") != nullptr, localOnly,
                           updateCheckedAt_, now))
         startUpdateCheck(false);
 #endif
@@ -284,42 +312,46 @@ void App::initProject() {
     }
     launchAppeal(); // (after the update policy: a studio's update lock counts)
 
-    // An autosave newer than the last clean exit means the previous session ended unexpectedly.
-    std::error_code ec;
-    auto autosave = fsPath(autosavePath(prefDir_));
-    const auto marker = fsPath(prefDir_ + "clean_exit");
-    if (!std::filesystem::is_regular_file(autosave, ec)) autosave = fsPath(autosavePrevPath(prefDir_)); // (the one before a skipped prompt)
-    if (std::filesystem::is_regular_file(autosave, ec)) {
-        const auto saved = std::filesystem::last_write_time(autosave, ec);
-        std::error_code ec2;
-        const auto exited = std::filesystem::last_write_time(marker, ec2);
-        offerRestore_ = !ec && (ec2 || saved > exited);
+    findRecovery();
+}
+
+// An autosave newer than the last clean exit means the previous session ended unexpectedly (app/RecoveryFiles.h).
+void App::findRecovery() {
+    recoveryFile_ = recovery::offered(prefDir_);
+    offerRestore_ = recoveryUnanswered_ = !recoveryFile_.empty();
 #ifdef SF_IOS
-        // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
-        std::error_code ec3;
-        const auto bgMarker = fsPath(prefDir_ + "background_saved");
-        const auto bgSaved = std::filesystem::last_write_time(bgMarker, ec3);
-        if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
+    // (iPadOS ends apps without a clean quit; a sculpt saved on the way to the background comes back without the crash prompt)
+    std::error_code ec, ec3;
+    const auto saved = std::filesystem::last_write_time(fsPath(recoveryFile_), ec);
+    const auto bgSaved = std::filesystem::last_write_time(fsPath(prefDir_ + "background_saved"), ec3);
+    if (background::restoresQuietly(offerRestore_, !ec3, saved, bgSaved)) offerRestore_ = false, restoreQuietly_ = true;
 #endif
-    }
     recoveryHeld_ = offerRestore_ || restoreQuietly_;
 }
 
-// The autosave (or the one before a skipped prompt) opened as unsaved work.
+// The offered autosave; with none offered, the current one, else the one before a skipped prompt.
+std::string App::recoveryPath() const {
+    if (!recoveryFile_.empty()) return recoveryFile_;
+    return fileExists(autosavePath(prefDir_)) ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
+}
+
+// The offered autosave opened as unsaved work.
 void App::restoreAutosave() {
-    std::error_code existsEc;
-    const std::string autosave = std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc)
-                                     ? autosavePath(prefDir_) : autosavePrevPath(prefDir_);
+    std::string autosave = recoveryPath();
+    recovery::takeBack(prefDir_, autosave);
+    recoveryFile_ = autosave;
+    lastCommandOk_ = false;
     runCommand("open_project", {{"path", autosave}});
-    if (doc_.path == autosave) {
+    if (lastCommandOk_) {
         doc_.path.clear();     // Save asks where to put it
         doc_.modified = true;  // still unsaved work
         autosaveWritten_ = true;
+        recoveryUnanswered_ = false;
     }
 }
 
 void App::markBackgroundSaved() {
-    if (prefDir_.empty() || instanceLockWaiting_ || autosaveHeld()) return;
+    if (prefDir_.empty() || instanceLockWaiting_ || autosaveHeld() || recoveryUnanswered_) return; // (unanswered: ask again, never restore quietly)
     std::ofstream(fsPath(prefDir_ + "background_saved"), std::ios::binary | std::ios::trunc) << "saved on the way to the background\n";
 }
 
@@ -328,8 +360,8 @@ void App::finishProject() {
     finishSelfUpdate(); // an update left for Later installs now
     saveProjectPrefs();
     dropKeptAutosave();
-    if (autosaveHeld()) return; // (no clean_exit: the next start offers the autosave again)
-    std::ofstream(fsPath(prefDir_ + "clean_exit"), std::ios::binary | std::ios::trunc) << "SculptForge exited normally\n";
+    // (no clean_exit while the Welcome back card is unanswered, or a closed store gate holds the autosave: offered again)
+    if (!recoveryUnanswered_ && !autosaveHeld()) recovery::markCleanExit(prefDir_);
 }
 
 void App::saveProjectPrefs() {
@@ -354,6 +386,7 @@ void App::saveProjectPrefs() {
     prefs.set("member_builds", memberBuilds_ && !memberSessionOnly_);
     if (memberBuilds_ && !memberSessionOnly_ && !memberLogin_.empty()) prefs.set("member_login", memberLogin_);
     prefs.set("supporter", supportCardPrefs_.supporter); // the membership cards (Support.h)
+    if (firstCardOwed_) prefs.set("first_card_owed", true);
     prefs.set("big_mesh_tip_done", bigMeshTipDone_); // the one big-mesh tip (BigMeshTip.h)
     prefs.set("support_card_shown_at", double(supportCardPrefs_.shownAt));
     if (!supportCardPrefs_.appealVersion.empty()) prefs.set("appeal_version", supportCardPrefs_.appealVersion);
@@ -448,8 +481,9 @@ void App::recoverAiReplaced() {
         return;
     }
     confirmDiscard([this, path] {
+        lastCommandOk_ = false;
         runCommand("open_project", {{"path", path}});
-        if (doc_.path == path) { // as Restore does with an autosave
+        if (lastCommandOk_) { // as Restore does with an autosave
             doc_.path.clear();    // Save asks where to put it
             doc_.modified = true; // still unsaved work
             status_ = tr("AI-replaced scene recovered: save it to keep it");
@@ -462,10 +496,7 @@ void App::rememberRecent(const std::string& path) {
     std::error_code ec;
     std::string full = utf8(std::filesystem::absolute(fsPath(path), ec).lexically_normal());
     if (ec) full = path;
-    if (full == utf8(fsPath(autosavePath(prefDir_)).lexically_normal())) return;
-    if (full == utf8(fsPath(autosavePrevPath(prefDir_)).lexically_normal())) return;
-    for (int k = 0; k < 3; ++k)
-        if (full == utf8(fsPath(aiReplacedPath(k)).lexically_normal())) return;
+    if (isRecoveryCopy(full)) return; // (the app's own autosaves and AI-replaced copies)
     recentFiles_ = addRecentFile(std::move(recentFiles_), full);
     saveProjectPrefs();
 }
@@ -564,6 +595,10 @@ bool App::autosaveNow() {
     if (recording || prefDir_.empty() || !doc_.dirty() || instanceLockWaiting_ || autosaveHeld()) return false;
     const uint64_t revision = doc_.undo.revision() * 1000003u + doc_.splatsVersion;
     std::error_code ec;
+    if (recoveryUnanswered_ && !recovery::setAside(prefDir_, recoveryFile_)) { // (never written over)
+        status_ = "Autosave failed: the autosave waiting to be restored couldn't be set aside";
+        return false;
+    }
     if (!autosaveWritten_ && std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), ec)) {
         std::filesystem::rename(fsPath(autosavePath(prefDir_)), fsPath(autosavePrevPath(prefDir_)), ec);
         std::filesystem::rename(fsPath(recovery::infoPath(autosavePath(prefDir_))), fsPath(recovery::infoPath(autosavePrevPath(prefDir_))), ec);
@@ -586,6 +621,7 @@ bool App::autosaveNow() {
 // The name the Welcome back card shows for the autosave: the project's file name, else its Part's (never the default "Sculpt").
 std::string App::autosaveProjectName() const {
     if (!doc_.path.empty()) return utf8(fsPath(doc_.path).stem());
+    if (!recoveryName_.empty()) return recoveryName_;
     const std::string& part = doc_.activePartInfo().name;
     return part == "Sculpt" ? std::string() : part;
 }
@@ -594,6 +630,10 @@ std::string App::autosaveProjectName() const {
 void App::dropKeptAutosave() {
     if (!recoveryKept_ || prefDir_.empty() || autosaveHeld()) return;
     recoveryKept_ = false;
+    if (recoveryFile_ == recovery::heldFile(prefDir_)) { // the one declined; a later crash's autosave stays
+        recovery::removeAutosave(recoveryFile_);
+        return;
+    }
     std::error_code ec;
     for (const std::string& f : {autosavePrevPath(prefDir_), autosaveWritten_ ? std::string() : autosavePath(prefDir_)}) {
         if (f.empty()) continue;
@@ -609,6 +649,13 @@ void App::saveProjectAs(bool forceDialog) {
     }
     std::string suggestion;
     if (!doc_.path.empty()) suggestion = utf8(fsPath(doc_.path).replace_extension(kProjectExtension));
+    else if (const std::string name = saveNameFile(recoveryName_.c_str(), "sfproj"); !name.empty()) { // a recovery copy's name
+        const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+        const std::filesystem::path folder = !recentFiles_.empty() ? fsPath(recentFiles_.front()).parent_path()
+                                             : docs                ? fsPath(docs)
+                                                                   : std::filesystem::path();
+        suggestion = utf8(folder / fsPath(name));
+    }
     sf::dialogs::saveFile(onProjectChosen, &dialogRequests_[int(FileAction::SaveProject)], window_, kProjectFilters, 2,
                            suggestion.empty() ? nullptr : suggestion.c_str());
 }
@@ -627,6 +674,10 @@ void App::saveProjectTo(const std::string& path) {
         return;
     }
     runCommand("save_project", {{"path", path}});
+    if (!lastCommandOk_ && isRecoveryCopy(path)) { // one of the recovery copies was picked: ask for another name
+        saveProjectAs(true);
+        return;
+    }
     if (lastCommandOk_) {
         countMemberSave(); // (the 100th save milestone: counted on this computer only)
         dropKeptAutosave();
@@ -652,22 +703,9 @@ void App::storeProjectSettings() {
     cam.set("shift_x", double(camera_.shift.x));
     cam.set("shift_y", double(camera_.shift.y));
     s.set("camera", std::move(cam));
-    Json views = Json::array();
-    for (const SavedView& v : savedViews_) {
-        Json o = Json::object();
-        o.set("name", v.name);
-        o.set("target", vec3Json(v.camera.target));
-        o.set("distance", double(v.camera.distance));
-        o.set("yaw", double(v.camera.yaw));
-        o.set("pitch", double(v.camera.pitch));
-        o.set("roll", double(v.camera.roll));
-        o.set("fov_y", double(v.camera.fovY));
-        o.set("ortho", v.camera.ortho);
-        o.set("shift_x", double(v.camera.shift.x));
-        o.set("shift_y", double(v.camera.shift.y));
-        views.push(std::move(o));
-    }
-    s.set("views", std::move(views));
+    std::vector<NamedCamera> views;
+    for (const SavedView& v : savedViews_) views.push_back({v.name, v.camera});
+    s.set("views", savedViewsToJson(views));
 
     Json render = Json::object();
     render.set("wireframe", renderSettings_.wireframe);
@@ -725,6 +763,9 @@ void App::storeProjectSettings() {
         pbr.set("metallic", double(v.pbrMetallic));
         pbr.set("cavity", double(v.pbrCavity));
         render.set("viewport", std::move(pbr));
+        // The whole lit look as one object (core/LightingPreset.h): what the Eevee render options' "Use viewport lighting" and
+        // other tools read. Opening a project takes the values above; the shadows and AO stay the member's preferences.
+        render.set("lighting", lightingPresetToJson(currentLighting()));
     }
     // A custom Lit Sphere travels inside the project (a PNG attachment), so the project opens with it on any machine.
     for (auto it = doc_.projectFiles.begin(); it != doc_.projectFiles.end();)
@@ -812,27 +853,8 @@ void App::applyProjectSettings() {
         camera_.fovY = std::clamp(camera_.fovY, 0.05f, 3.0f);
     }
     savedViews_.clear();
-    lastSavedView_ = -1;
-    if (const Json& views = s["views"]; views.isArray())
-        for (size_t i = 0; i < views.size(); ++i) {
-            const Json& o = views[i];
-            if (!o.isObject() || !o["name"].isString()) continue;
-            SavedView v{o["name"].asString(), camera_};
-            readVec3(o["target"], v.camera.target);
-            readFloat(o, "distance", v.camera.distance);
-            readFloat(o, "yaw", v.camera.yaw);
-            readFloat(o, "pitch", v.camera.pitch);
-            readFloat(o, "roll", v.camera.roll);
-            readFloat(o, "fov_y", v.camera.fovY);
-            readBool(o, "ortho", v.camera.ortho);
-            v.camera.shift = glm::vec2(0.0f);
-            readFloat(o, "shift_x", v.camera.shift.x);
-            readFloat(o, "shift_y", v.camera.shift.y);
-            v.camera.shift = glm::clamp(v.camera.shift, glm::vec2(-1.0f), glm::vec2(1.0f));
-            v.camera.distance = std::max(v.camera.distance, 1e-4f);
-            v.camera.fovY = std::clamp(v.camera.fovY, 0.05f, 3.0f);
-            savedViews_.push_back(std::move(v));
-        }
+    lastSavedView_ = silhouetteSource_ = -1;
+    for (NamedCamera& v : savedViewsFromJson(s["views"], camera_)) savedViews_.push_back({std::move(v.name), v.camera});
     if (const Json& r = s["render"]; r.isObject()) {
         readBool(r, "wireframe", renderSettings_.wireframe);
         renderSettings_.xray = r["xray"].asBool(false); // (per scene: projects from before it open solid, at the default strength)
@@ -1035,7 +1057,13 @@ void App::afterCommand(const std::string& name, const Args& args, const CommandR
     if (name == "uv_pack" || name == "uv_unwrap") uvPackGridUsed(args);
     const std::string path = argString(args, "path", doc_.path);
     const bool project = name == "open_project" || (name == "open" && isProjectPath(path));
+    if (name == "save_project") recoveryName_.clear(); // (saved: it has a file name of its own now)
     if (project) {
+        recoveryName_.clear(); // a recovery copy opens untitled: Save suggests the name it was autosaved with
+        if (isRecoveryCopy(path)) {
+            std::ifstream in(fsPath(recovery::infoPath(path)), std::ios::binary);
+            recoveryName_ = recovery::infoName(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+        }
         if (!doc_.projectSettings["camera"].isObject()) frameView(sceneBounds()); // e.g. saved by the CLI
         applyProjectSettings(); // after runCommand framed the camera, so the saved view wins
     }
@@ -1152,9 +1180,7 @@ void App::drawProjectPopups() {
     if (recoveryLater_ && !storeGateBlocking()) recoveryLater_ = false, offerRestore_ = true; // (the gate opened)
     // (while the store's first answer is awaited the card waits: its buttons depend on it)
     if (offerRestore_ && !(storeGateBlocking() && !storeGateLocked_)) { // the "Welcome back" card (PanelRecovery.cpp)
-        std::error_code existsEc;
-        openRecoveryCard(std::filesystem::is_regular_file(fsPath(autosavePath(prefDir_)), existsEc) ? autosavePath(prefDir_)
-                                                                                                   : autosavePrevPath(prefDir_));
+        openRecoveryCard(recoveryPath());
         offerRestore_ = false;
     }
     if (showWhatsNew_ && !supportCard_ && !showWelcome_) { // after the membership card, if it showed
@@ -1188,25 +1214,6 @@ void App::askSaveName(void* app, const dialogs::SaveNameRequest& request) {
     self->saveNameOpen_ = true;
     self->redrawIn(0.0);
 }
-
-namespace {
-// What was typed as a file name: no folders or characters a file system refuses, no spaces at either end, the format's extension.
-std::string saveNameFile(const char* typed, const std::string& extension) {
-    std::string name;
-    for (const char* c = typed; *c; ++c)
-        if (!std::strchr("/\\:*?\"<>|", *c) && static_cast<unsigned char>(*c) >= 32) name += *c;
-    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
-    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
-    const std::string dotted = "." + extension;
-    if (name.empty() || name == dotted || name.front() == '.') return {}; // (no name, or a hidden file: ".sfproj" alone)
-    if (!extension.empty() &&
-        (name.size() < dotted.size() || !std::equal(dotted.rbegin(), dotted.rend(), name.rbegin(), [](char a, char b) {
-            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-        })))
-        name += dotted;
-    return name;
-}
-} // namespace
 
 void App::answerSaveNameSheet(bool save) {
     if (!saveName_) return;

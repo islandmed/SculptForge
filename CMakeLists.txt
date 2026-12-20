@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SculptForge VERSION 0.16.14 LANGUAGES C CXX)
+project(SculptForge VERSION 0.16.17 LANGUAGES C CXX)
 if(APPLE)
   enable_language(OBJCXX) # src/app/MacAppMenu.mm (here: enabled later, CMake leaves its rule variables unset)
 endif()
@@ -148,6 +148,7 @@ add_library(sculptforge_core STATIC
   src/core/HardwareTier.cpp
   src/core/MemoryGuard.cpp
   src/core/Sculpt.cpp
+  src/core/StrokeSynth.cpp
   src/core/ModifierBrush.cpp
   src/core/SculptBatch.cpp
   src/core/Dyntopo.cpp
@@ -155,6 +156,7 @@ add_library(sculptforge_core STATIC
   src/core/Undo.cpp
   src/core/UndoBatch.cpp
   src/core/Timeline.cpp
+  src/core/TurntablePlan.cpp
   src/core/Primitives.cpp
   src/core/Document.cpp
   src/core/Commands.cpp
@@ -192,6 +194,7 @@ add_library(sculptforge_core STATIC
   src/core/TransformCommands.cpp
   src/core/Decimate.cpp
   src/core/ViewFigure.cpp
+  src/core/ViewFigureData.cpp
   src/core/Script.cpp
   src/core/Macro.cpp
   src/core/Pack.cpp
@@ -258,6 +261,7 @@ add_library(sculptforge_core STATIC
   src/core/TextureCommands.cpp
   src/core/EdgeSelect.cpp
   src/core/PolyMode.cpp
+  src/core/PolySymmetry.cpp
   src/core/PolyOps.cpp
   src/core/EdgeLoopInsert.cpp
   src/core/PolyEdgeLoop.cpp
@@ -272,6 +276,7 @@ add_library(sculptforge_core STATIC
   src/core/TileImage.cpp
   src/core/Wavelet.cpp
   src/core/EnvironmentMath.cpp
+  src/core/LightingPreset.cpp
   src/core/StillRender.cpp
   src/core/MeshMaps.cpp
   src/core/LayerStack.cpp
@@ -332,6 +337,7 @@ add_library(sculptforge_core STATIC
   src/core/ExitWatchdog.cpp
   src/core/Project.cpp
   src/core/Guide.cpp
+  src/core/HelpSearch.cpp
   src/core/WhatsNew.cpp
   src/core/UpdateCheck.cpp
   src/core/Featured.cpp
@@ -387,6 +393,11 @@ embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedStarterMeshes.cpp sf::assets
   starterCapsule ${CMAKE_CURRENT_SOURCE_DIR}/assets/starter/capsule.sfproj.z
   starterRing ${CMAKE_CURRENT_SOURCE_DIR}/assets/starter/ring.sfproj.z)
 target_sources(sculptforge_core PRIVATE src/core/StarterMeshes.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedStarterMeshes.cpp)
+# Parametric Head (core/GnmHead.h): a reduced copy of Google's GNM Head v4 model (Apache-2.0), baked by
+# tools/gnm/bake_gnm_head.py (docs/parametric-head.md).
+embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp sf::assets
+  gnmHeadData ${CMAKE_CURRENT_SOURCE_DIR}/assets/gnm/gnm-head.bin.z)
+target_sources(sculptforge_core PRIVATE src/core/GnmHead.cpp ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGnmHead.cpp)
 # The PBR viewport's bundled environments (core/EnvironmentMath.h): CC0 HDRIs from Poly Haven, 512 x 256
 # (THIRD_PARTY_NOTICES.md).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHdri.cpp sf::assets
@@ -490,7 +501,7 @@ set_source_files_properties(third_party/xatlas/xatlas.cpp third_party/tinyexr/ti
 # --- Bring-your-own-AI (brush assistant). HTTPS via WinHTTP or libcurl. ---
 add_library(sculptforge_ai STATIC src/ai/Http.cpp src/ai/HttpWorkers.cpp src/ai/AiPolicy.cpp src/ai/Providers.cpp src/ai/Consent.cpp src/ai/Secrets.cpp src/ai/Oidc.cpp src/ai/BrushAssistant.cpp src/ai/Generator3D.cpp
   src/ai/ImageTo3DService.cpp src/ai/Hyper3D.cpp src/ai/GlbFetch.cpp src/ai/ArtCraft.cpp src/ai/SpaceHealth.cpp src/ai/Tripo.cpp src/ai/GradioClient.cpp src/ai/ComfyUI.cpp src/ai/AiCommands.cpp src/ai/BrushGalleryClient.cpp src/link/Socket.cpp
-  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp src/ai/RenderBlender.cpp)
+  src/link/UnrealLink.cpp src/ai/Process.cpp src/ai/VideoEncoder.cpp src/ai/TurntableOutput.cpp src/ai/SplatTrainer.cpp src/ai/RenderBridge.cpp src/ai/RenderBlender.cpp src/ai/EeveeLighting.cpp)
 # Eevee in the render bridge (ai/RenderBlender.h): the script the app writes into each job folder and runs in the user's own
 # Blender, embedded so it is only ever OUR text (never read from a user folder).
 embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedBlenderScript.cpp sf::assets
@@ -500,6 +511,18 @@ target_include_directories(sculptforge_ai PRIVATE third_party/tinyexr) # (the re
 # Lets a build run from its tree find the bundled ComfyUI workflows (integrations/comfyui/workflows).
 if(NOT ANDROID) # (an APK runs nowhere near its source tree; the path in the library would also differ between two build folders)
   target_compile_definitions(sculptforge_ai PRIVATE SF_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+# The OS's own H.264 encoder for MP4 exports with nothing to install (ai/OsVideoEncoder.h): Media Foundation on Windows,
+# AVAssetWriter on macOS / iPadOS; ffmpeg elsewhere and as the fallback. System libraries only, no new dependency.
+target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoder.cpp)
+if(WIN32)
+  target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderWin.cpp)
+  target_link_libraries(sculptforge_ai PRIVATE mfplat mfreadwrite mfuuid ole32)
+elseif(APPLE)
+  target_sources(sculptforge_ai PRIVATE src/ai/OsVideoEncoderApple.mm)
+  set_source_files_properties(src/ai/OsVideoEncoderApple.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fobjc-arc)
+  target_link_libraries(sculptforge_ai PRIVATE "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo"
+                                               "-framework Foundation")
 endif()
 find_package(Threads REQUIRED)
 target_link_libraries(sculptforge_ai PUBLIC sculptforge_core Threads::Threads)
@@ -667,6 +690,19 @@ if(SCULPTFORGE_BUILD_APP)
     foundingMembers ${CMAKE_CURRENT_SOURCE_DIR}/website/founding.json) # Help > About and the membership card
   include(cmake/EmbedGuide.cmake)
   embed_guide(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGuide.cpp ${CMAKE_CURRENT_SOURCE_DIR}/docs/guide)
+  # Help search (app/HelpSearch.h): the plain-word phrases a first-time sculptor types, one file per language.
+  embed_files(${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHelpSearch.cpp sf::assets
+    helpSynEn ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.en.tsv
+    helpSynEs ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.es.tsv
+    helpSynZhTW ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.zh-TW.tsv
+    helpSynZhCN ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.zh-CN.tsv
+    helpSynJa ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.ja.tsv
+    helpSynIt ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.it.tsv
+    helpSynPtBR ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.pt-BR.tsv
+    helpSynFr ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.fr.tsv
+    helpSynDe ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.de.tsv
+    helpSynRu ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.ru.tsv
+    helpSynKo ${CMAKE_CURRENT_SOURCE_DIR}/docs/help-search/synonyms.ko.tsv)
   if(ANDROID)
     add_library(sculptforge SHARED) # SDL's Java activity loads libmain.so and calls SDL_main
     set_target_properties(sculptforge PROPERTIES OUTPUT_NAME main)
@@ -676,6 +712,7 @@ if(SCULPTFORGE_BUILD_APP)
   target_sources(sculptforge PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedFonts.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedGuide.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/EmbeddedHelpSearch.cpp
     src/app/main.cpp
     src/app/Bench.cpp
     src/app/Calibration.cpp
@@ -690,6 +727,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/Demo.cpp
     src/app/UiTest.cpp
     src/app/UiTestModes.cpp
+    src/app/UiTestSynth.cpp
     src/app/UiTestRender.cpp
     src/app/NativeDialog.cpp
     src/app/UiServe.cpp
@@ -698,12 +736,14 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/ValueReset.cpp
     src/app/UserGlyphs.cpp
     src/app/Shell.cpp
+    src/app/Ui2027.cpp
     src/app/PanelWindows.cpp
     src/app/PanelMyPanel.cpp
     src/app/Palettes.cpp
     src/app/PanelBenches.cpp
     src/app/Theme.cpp
     src/app/CommandPalette.cpp
+    src/app/HelpSearch.cpp
     src/app/CommandBar.cpp
     src/app/Console.cpp
     src/app/Python.cpp
@@ -718,7 +758,9 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelMasking.cpp
     src/app/PanelCut.cpp
     src/app/PanelView.cpp
+    src/app/PanelLighting.cpp
     src/app/SplitView.cpp
+    src/app/PanelSilhouette.cpp
     src/app/PanelFaceGroups.cpp
     src/app/PanelFaceGroupBrush.cpp
     src/app/PanelSelectionSets.cpp
@@ -763,6 +805,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelGenerate3D.cpp
     src/app/PanelForgeSpheres.cpp
     src/app/PanelMannequins.cpp
+    src/app/PanelParamHead.cpp
     src/app/PanelTube.cpp
     src/app/InsertPreview.cpp
     src/app/PanelSkeleton.cpp
@@ -770,6 +813,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelSplatTrain.cpp
     src/app/PanelRenderBridge.cpp
     src/app/PanelStillRender.cpp
+    src/app/PanelTurntable.cpp
     src/app/PanelSculptable.cpp
     src/app/PanelPerformance.cpp
     src/app/PanelBridge.cpp
@@ -794,6 +838,7 @@ if(SCULPTFORGE_BUILD_APP)
     src/app/PanelConnectAi.cpp
     src/app/PanelSupportCard.cpp
     src/app/PanelFirstLoad.cpp
+    src/app/PanelStartBar.cpp
     src/app/PanelPhoneSheet.cpp
     src/app/PanelStoreMembership.cpp
     src/app/PanelMemberSignin.cpp
@@ -1353,6 +1398,9 @@ if(SCULPTFORGE_BUILD_TESTS)
   # SF_TEXTURE_16K_BENCH=1: 2K to 16K texture painting, PNG save / load and a layer composite (tests/test_texture_16k.cpp).
   add_test(NAME texture_16k_bench COMMAND sculptforge_tests --nightly nightly_texture_16k_bench)
   set_tests_properties(texture_16k_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
+  # SF_VIDEO_BENCH=1: the system's H.264 encoder vs ffmpeg on a 30 s 1080p timelapse and a 360 turntable (tests/test_os_video_encoder.cpp).
+  add_test(NAME video_encoder_bench COMMAND sculptforge_tests --nightly nightly_video_encoder_bench)
+  set_tests_properties(video_encoder_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
   # SF_BOOLEAN_BENCH=1: Part Booleans on 2 x 100k and 2 x 1M triangles (tests/test_mesh_boolean.cpp).
   add_test(NAME boolean_bench COMMAND sculptforge_tests --nightly nightly_boolean_bench)
   set_tests_properties(boolean_bench PROPERTIES LABELS "bench;nightly" TIMEOUT 1800 RUN_SERIAL TRUE)
@@ -1469,6 +1517,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The release smoke test (tests/release_smoke.py, run by release.yml on every package): open, sculpt, save, reopen.
     add_test(NAME release_smoke COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_smoke.py
                                       --cli ${SCULPTFORGE_CLI_RUNNER} --out ${CMAKE_CURRENT_BINARY_DIR}/release-smoke)
+    # turntable_video on the CPU (tests/cli_turntable_test.py): a tiny MP4 and GIF read back with ffprobe; skipped without ffmpeg.
+    add_test(NAME cli_turntable COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_turntable_test.py ${SCULPTFORGE_CLI_RUNNER})
+    set_tests_properties(cli_turntable PROPERTIES TIMEOUT 600 SKIP_RETURN_CODE 77)
     # Proof mode results: the validator and website list tool (tools/benchmark/submit.py, docs/benchmark.md).
     # Insider daily drops (tools/drops): the generator is deterministic, the gate rejects blank, seamed, torn and
     # duplicate candidates, and every kind makes a pack that passes the install checks.
@@ -1661,6 +1712,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     if(UNIX AND NOT APPLE AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/.git)
       add_test(NAME release_guide_check COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_guide_check_test.sh)
       set_tests_properties(release_guide_check PROPERTIES TIMEOUT 120)
+      add_test(NAME release_beta_site COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/release_beta_site_test.sh)
+      set_tests_properties(release_beta_site PROPERTIES TIMEOUT 120)
       add_test(NAME gallery_gate COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/gallery_gate_test.sh)
       set_tests_properties(gallery_gate PROPERTIES TIMEOUT 60)
     endif()
@@ -1691,8 +1744,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     # T0's test jobs: the split by measured duration and the merged verdict (t0.yml, tools/ci/t0.sh).
     add_test(NAME ci_shard COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/shard.py --self-test)
     add_test(NAME ci_verdict COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/verdict.py --self-test)
+    add_test(NAME ci_full_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/full_reuse.py --self-test)
     # The stage's CI leaves out its Linux x86_64 test shards only on the tree of a green full T0 (ci.yml step t0).
     add_test(NAME ci_t0_reuse COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_reuse.py --self-test)
+    # T0's notes tier: a diff of only changes/, docs/ and website/ runs the Python-only checks and no build (tools/ci/t0_notes.py).
+    add_test(NAME ci_t0_notes COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/t0_notes.py --self-test)
     add_test(NAME test_impact COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/impacted.py --self-test)
     add_test(NAME test_run COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test/run.py --self-test)
     # Areas (tests/areas.map, docs/testing-flow.md): the picker's self-test, and every test in exactly one area.
@@ -1760,7 +1816,7 @@ if(SCULPTFORGE_BUILD_TESTS)
       set_tests_properties(ui_serve_leak PROPERTIES LABELS "ui;nightly" TIMEOUT 600)
     endif()
     # sculptforge_ui_test(NAME SCRIPT [ARGS...]): ui_NAME runs tests/ui/SCRIPT.sfui, screenshots in ui-shots/NAME.
-    set(SF_UI_SHARED_DIR_SCRIPTS splat_train) # (see sculptforge_ui_test)
+    set(SF_UI_SHARED_DIR_SCRIPTS splat_train blender_addon_notice) # (see sculptforge_ui_test)
     function(sf_check_ui_variant_dirs)
       get_property(scripts GLOBAL PROPERTY SF_UI_SCRIPTS)
       list(REMOVE_DUPLICATES scripts)
@@ -1811,16 +1867,23 @@ if(SCULPTFORGE_BUILD_TESTS)
                                                        --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/texture_16k_frames_${size})
       set_tests_properties(texture_16k_frames_${size} PROPERTIES LABELS "ui;bench;nightly" TIMEOUT 900 RUN_SERIAL TRUE)
     endforeach()
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/parts_eye_multi(_2x|_scaled)?\\.sfui$") # (dragged by pixels: only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids\\.sfui$") # (only at 1440, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/sweep_ids_languages\\.sfui$") # (only at 1440, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/held_flyout_(tiles|narrow)\\.sfui$") # (only at 1440 and 2880 / 640 wide, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/qremesh_fuse_overlap\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/texture_16k_gate\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/hardware_tier_panel\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_wide\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_figure(_ipad11)?\\.sfui$") # (1280x720, 1440, 2880 and an iPad, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/preview_2027_first_start(_ipad(11(_portrait)?|13)?)?\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/poly_orbit\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_(dismiss(_appeal)?|phone_cards|phone_welcome)\\.sfui$") # (an iPad's two shapes and a phone, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/touch_file_menu\\.sfui$") # (a phone's window, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/file_menu_desktop\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/color_panel_layers\\.sfui$") # (only at 1440 and 2880, below: the default window is short enough that the Color window scrolls while rows are added)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_shots\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(first_five(_ipad)?|first_launch_calm(_esc)?)\\.sfui$") # (1440 + 2880 + an iPad landscape, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/primitives_pack\\.sfui$") # (only at 1440 and 2880, below)
     if(WIN32) # (its Blender is a Python stand-in, which Windows never runs as Blender: only a .exe does; ai/RenderBlender.h)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/render_eevee\\.sfui$")
@@ -1828,6 +1891,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/skeleton_(pose|bind_symmetry)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_xray_slider\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/quickmenu_symmetry\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/help_search_shots\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_section_jump\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/import_winding\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/export_active_part_only\\.sfui$") # (only at 1440 and 2880, below)
@@ -1842,16 +1906,21 @@ if(SCULPTFORGE_BUILD_TESTS)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_preview\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_brush_picker\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/symmetry_origin_hint\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(parts_list_no_jump|symmetry_line)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_mask_classic\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/insert_pivot(_classic)?\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/mask_shape_visible_only\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tool_export_button\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/tray_leave_undo\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/part_reorder\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/history_label_size_mm\\.sfui$") # (only at 1440 and 2880, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/ipad_save_chip\\.sfui$") # (only at an iPad's sizes, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/view_figure_ipad\\.sfui$") # (only at an iPad's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/view_figure_(choices|large)\\.sfui$") # (only at 1440 and 2880, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/launch_appeal_heroes\\.sfui$") # (only at 1280 and on a tablet, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(ipad_top_bar|android_top_bar_(phone|phone_landscape|tablet))\\.sfui$") # (each at an iPad's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/android_ui_scale(_portrait|_phone|_shots)?\\.sfui$") # (each at its device's size, below)
-    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|ipad_resume_resize|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone|hint_under_window_phone)\\.sfui$") # (each at its device's size, below)
+    list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(brush_tiles_phone|touch_tray_handle(_phone)?|shelf_handles_(phone|phone_landscape|tablet)|menu_size|drag_resize_(snaps|sheet)|left_shelf_drag_scaled|ipad_upright_overlay_clear|ipad_resume_resize|shell_fold_motion|touch_edge_swipe|sculpt_hint_phone|hint_under_window_phone|turntable_no_ffmpeg_phone(_ru)?)\\.sfui$") # (each at its device's size, below)
     list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/(picker_sort_header(_desktop)?|picker_choice_closes(_desktop)?)\\.sfui$") # (at a tablet's and the desktop sizes, below)
     if(NOT SCULPTFORGE_MAC_SELF_UPDATE) # (the banner shows Download on a Mac: nothing of that script to drive)
       list(FILTER SCULPTFORGE_UI_TESTS EXCLUDE REGEX "/self_update_mac\\.sfui$")
@@ -1891,8 +1960,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(shell_fold_motion shell_fold_motion --size 1440x900)
     sculptforge_ui_test(touch_edge_swipe touch_edge_swipe --size 1080x2400)
     sculptforge_ui_test(sculpt_hint_phone sculpt_hint_phone --size 1080x2400)
+    sculptforge_ui_test(view_figure_choices_1440 view_figure_choices --size 1440x900)
+    sculptforge_ui_test(view_figure_choices_2880 view_figure_choices --size 2880x1800)
+    sculptforge_ui_test(view_figure_large_1440 view_figure_large --size 1440x900)
+    sculptforge_ui_test(view_figure_large_2880 view_figure_large --size 2880x1800)
+    sculptforge_ui_test(view_figure_ipad_11 view_figure_ipad --size 1668x2388)
     sculptforge_ui_test(still_render_1440 still_render --size 1440x900)
     sculptforge_ui_test(still_render_2880 still_render --size 2880x1800)
+    sculptforge_ui_test(drag_resize_snaps_2880 drag_resize_snaps --size 2880x1800)
+    sculptforge_ui_test(drag_resize_left_handed_2880 drag_resize_left_handed --size 2880x1800)
     sculptforge_ui_test(slider_reset_1440 slider_reset --size 1440x900)
     sculptforge_ui_test(eyedropper_button_1440 eyedropper_button --size 1440x900)
     sculptforge_ui_test(eyedropper_button_2880 eyedropper_button --size 2880x1800)
@@ -1907,10 +1983,25 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(shelf_handle_visible_2880 shelf_handle_visible --size 2880x1800)
     sculptforge_ui_test(shelf_chips_slim_1440 shelf_chips_slim --size 1440x900)
     sculptforge_ui_test(shelf_chips_slim_2880 shelf_chips_slim --size 2880x1800)
+    sculptforge_ui_test(blender_addon_notice_1440 blender_addon_notice --size 1440x900)
+    sculptforge_ui_test(blender_addon_notice_2880 blender_addon_notice --size 2880x1800)
     sculptforge_ui_test(shelf_chips_slim_classic_1440 shelf_chips_slim_classic --size 1440x900)
     sculptforge_ui_test(shelf_chips_slim_classic_2880 shelf_chips_slim_classic --size 2880x1800)
     sculptforge_ui_test(shelf_chips_slim_states_1440 shelf_chips_slim_states --size 1440x900)
     sculptforge_ui_test(shelf_chips_slim_states_2880 shelf_chips_slim_states --size 2880x1800)
+    sculptforge_ui_test(preview_2027_wide_1440 preview_2027_wide --size 1440x900)
+    sculptforge_ui_test(preview_2027_wide_2880 preview_2027_wide --size 2880x1800)
+    sculptforge_ui_test(preview_2027_figure_1280 preview_2027_figure --size 1280x720)
+    sculptforge_ui_test(preview_2027_figure_1440 preview_2027_figure --size 1440x900)
+    sculptforge_ui_test(preview_2027_figure_2880 preview_2027_figure --size 2880x1800)
+    sculptforge_ui_test(preview_2027_figure_ipad11 preview_2027_figure_ipad11 --size 2388x1668)
+    sculptforge_ui_test(preview_2027_first_start_1440 preview_2027_first_start --size 1440x900)
+    sculptforge_ui_test(preview_2027_first_start_2880 preview_2027_first_start --size 2880x1800)
+    sculptforge_ui_test(preview_2027_first_start_ipad preview_2027_first_start_ipad --size 1366x1024)
+    sculptforge_ui_test(preview_2027_first_start_ipad11 preview_2027_first_start_ipad11 --size 2388x1668)
+    sculptforge_ui_test(preview_2027_first_start_ipad11_portrait preview_2027_first_start_ipad11_portrait --size 1668x2388)
+    sculptforge_ui_test(preview_2027_first_start_ipad13 preview_2027_first_start_ipad13 --size 2752x2064)
+    set_tests_properties(ui_preview_2027_first_start_1440 ui_preview_2027_first_start_2880 ui_preview_2027_first_start_ipad ui_preview_2027_first_start_ipad11 ui_preview_2027_first_start_ipad11_portrait ui_preview_2027_first_start_ipad13 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     sculptforge_ui_test(insert_preview_1440 insert_preview --size 1440x900)
     sculptforge_ui_test(insert_preview_2880 insert_preview --size 2880x1800)
     sculptforge_ui_test(insert_brush_picker_1440 insert_brush_picker --size 1440x900)
@@ -1963,6 +2054,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(tooltip_shortcut_keys_2880 tooltip_shortcut_keys --size 2880x1800)
     sculptforge_ui_test(cut_split_1440 cut_split --size 1440x900) # Cut > Split: the mode in the tray and a line across the Part, shots at both sizes
     sculptforge_ui_test(cut_split_2880 cut_split --size 2880x1800)
+    sculptforge_ui_test(parts_list_no_jump_1440 parts_list_no_jump --size 1440x900) # the Parts list stays put under a click, shots at both sizes
+    sculptforge_ui_test(parts_list_no_jump_2880 parts_list_no_jump --size 2880x1800)
+    sculptforge_ui_test(symmetry_line_1440 symmetry_line --size 1440x900) # View > Show symmetry line, shots at both sizes
+    sculptforge_ui_test(symmetry_line_2880 symmetry_line --size 2880x1800)
     sculptforge_ui_test(tray_section_jump_1440 tray_section_jump --size 1440x900) # a header click that closes a section above keeps it in view, shots at both sizes
     sculptforge_ui_test(tray_section_jump_2880 tray_section_jump --size 2880x1800)
     sculptforge_ui_test(export_active_part_only_1440 export_active_part_only --size 1440x900) # File > Active Part only, shots at both sizes
@@ -1986,6 +2081,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(quickmenu_xray_slider_2880 quickmenu_xray_slider --size 2880x1800)
     sculptforge_ui_test(quickmenu_symmetry_1440 quickmenu_symmetry --size 1440x900) # the Quick Menu's X Y Z R switches
     sculptforge_ui_test(quickmenu_symmetry_2880 quickmenu_symmetry --size 2880x1800)
+    sculptforge_ui_test(help_search_shots_1440 help_search_shots --size 1440x900) # Search help: the right-click menu and Help with results, the empty state, touch
+    sculptforge_ui_test(help_search_shots_2880 help_search_shots --size 2880x1800)
     sculptforge_ui_test(curve_edit_1440 curve_edit --size 1440x900) # standalone curves: Points, Straight / Smooth, gizmo on points
     sculptforge_ui_test(curve_edit_2880 curve_edit --size 2880x1800)
     sculptforge_ui_test(tube_curve_polish_1440 tube_curve_polish --size 1440x900) # Points turns the view, select all / grow / shrink, Thickness
@@ -2024,6 +2121,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(part_reorder_2880 part_reorder --size 2880x1800)
     sculptforge_ui_test(parts_numbered_duplicates_1440 parts_numbered_duplicates --size 1440x900) # Head.01, Head.02 in the Parts list
     sculptforge_ui_test(parts_numbered_duplicates_2880 parts_numbered_duplicates --size 2880x1800)
+    sculptforge_ui_test(parts_eye_multi_1440 parts_eye_multi --size 1440x900) # drag down the eyes, Alt+click solo
+    sculptforge_ui_test(parts_eye_multi_2880 parts_eye_multi_2x --size 2880x1800)
+    sculptforge_ui_test(parts_eye_multi_scaled_1440 parts_eye_multi_scaled --size 1440x900) # the same drag at Menu size 85%
     sculptforge_ui_test(stop_at_mesh_depth_1440 stop_at_mesh_depth --size 1440x900) # Crease Line ten laps over one line: no sawtooth; Stop at mesh depth
     sculptforge_ui_test(stop_at_mesh_depth_2880 stop_at_mesh_depth --size 2880x1800)
     sculptforge_ui_test(surface_distance_1440 surface_distance --size 1440x900) # Brush > Surface distance: the row in both setups, on and off, a Move and an Elastic Grab stroke with it on
@@ -2042,6 +2142,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(gizmo_all_ortho_axes_2880 gizmo_all_ortho_axes --size 2880x1800)
     sculptforge_ui_test(gizmo_all_arrows_outside_1440 gizmo_all_arrows_outside --size 1440x900) # All: the option Arrows outside, grabbing follows the drawing
     sculptforge_ui_test(gizmo_all_arrows_outside_2880 gizmo_all_arrows_outside --size 2880x1800)
+    sculptforge_ui_test(gizmo_pivot_follows_1440 gizmo_pivot_follows --size 1440x900) # a Move drag carries the pivot with the Part, mid-drag and after
+    sculptforge_ui_test(gizmo_pivot_follows_2880 gizmo_pivot_follows --size 2880x1800)
+    sculptforge_ui_test(gizmo_copy_drag_modes_1440 gizmo_copy_drag_modes --size 1440x900) # Ctrl+drag a handle copies in every stroke mode, and a Tube Part
+    sculptforge_ui_test(gizmo_copy_drag_modes_2880 gizmo_copy_drag_modes --size 2880x1800)
+    sculptforge_ui_test(gizmo_appearance_1440 gizmo_appearance --size 1440x900) # All: the outer scale ring, and the gizmo's look (size, lines, opacity, fade)
+    sculptforge_ui_test(gizmo_appearance_2880 gizmo_appearance --size 2880x1800)
     sculptforge_ui_test(gizmo_all_ortho_boolean_1440 gizmo_all_ortho_boolean --size 1440x900) # the same in a scene with Boolean previews
     sculptforge_ui_test(gizmo_all_ortho_boolean_2880 gizmo_all_ortho_boolean --size 2880x1800)
     sculptforge_ui_test(gizmo_ortho_move_scale_1440 gizmo_ortho_move_scale --size 1440x900) # Move / Scale: the axis at the viewer keeps its arrow
@@ -2057,6 +2163,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(prefs_updates_2880 prefs_updates --size 2880x1620)
     sculptforge_ui_test(timelapse_failure_1440 timelapse_failure --size 1440x900) # the missing-ffmpeg dialog
     sculptforge_ui_test(timelapse_failure_2880 timelapse_failure --size 2880x1800)
+    sculptforge_ui_test(turntable_window_1440 turntable_window --size 1440x900) # File > Export > Turntable video...: the window, GIF note, no ffmpeg
+    sculptforge_ui_test(turntable_window_2880 turntable_window --size 2880x1800)
+    sculptforge_ui_test(turntable_window_phone turntable_window --size 1080x2424) # never wider than the screen: lines wrap, rows of choices break
+    sculptforge_ui_test(turntable_no_ffmpeg_1440 turntable_no_ffmpeg --size 1440x900) # no ffmpeg: the system's MP4, else the steps + PNG frames
+    sculptforge_ui_test(turntable_no_ffmpeg_2880 turntable_no_ffmpeg --size 2880x1800)
+    sculptforge_ui_test(turntable_no_ffmpeg_phone turntable_no_ffmpeg_phone --size 1080x2340) # de, upright phone: Close stays on screen
+    sculptforge_ui_test(turntable_no_ffmpeg_phone_ru turntable_no_ffmpeg_phone_ru --size 1080x2340)
     sculptforge_ui_test(keep_strokes_editable_checkbox_1440 keep_strokes_editable_checkbox --size 1440x900)
     sculptforge_ui_test(keep_strokes_editable_checkbox_2880 keep_strokes_editable_checkbox --size 2880x1800)
     sculptforge_ui_test(undo_no_replay_lod_1440 undo_no_replay_lod --size 1440x900) # gh#184: the view after undo + a stroke
@@ -2069,6 +2182,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(quickmenu_view_toggles_2880 quickmenu_view_toggles --size 2880x1800)
     sculptforge_ui_test(remesh_after_stroke_levels_1440 remesh_after_stroke_levels --size 1440x900) # the levels confirm after a stretching stroke (0.15)
     sculptforge_ui_test(remesh_after_stroke_levels_2880 remesh_after_stroke_levels --size 2880x1800)
+    sculptforge_ui_test(remesh_after_stroke_keeps_hidden_1440 remesh_after_stroke_keeps_hidden --size 1440x900) # #244: Hide Outside survives the remesh
+    sculptforge_ui_test(remesh_after_stroke_keeps_hidden_2880 remesh_after_stroke_keeps_hidden --size 2880x1800)
     # (gh#184, the stroke thread: settings read once at startup, so these run cold with their environment set here)
     sculptforge_ui_test(async_stroke_undo_view_1440 async_stroke_undo_view --size 1440x900)
     sculptforge_ui_test(async_stroke_undo_view_2880 async_stroke_undo_view --size 2880x1800)
@@ -2092,6 +2207,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(glass_array_2880 glass_array --size 2880x1800)
     sculptforge_ui_test(primitives_pack_1440 primitives_pack --size 1440x900) # the shape pack: each kind, its icon, its settings
     sculptforge_ui_test(primitives_pack_2880 primitives_pack --size 2880x1800)
+    sculptforge_ui_test(figure_pose_gizmo_1440 figure_pose_gizmo --size 1440x900) # Pose all Parts: the Pose Mesh detail slider, the Gizmo through masks
+    sculptforge_ui_test(figure_pose_gizmo_2880 figure_pose_gizmo --size 2880x1800)
     sculptforge_ui_test(skeleton_pose_1440 skeleton_pose --size 1440x900) # Pose with a skeleton: pick a joint, turn it, apply
     sculptforge_ui_test(skeleton_pose_2880 skeleton_pose --size 2880x1800)
     sculptforge_ui_test(skeleton_bind_symmetry_1440 skeleton_bind_symmetry --size 1440x900) # Symmetry follows the bind pose: the mirror dot, the checkbox
@@ -2230,6 +2347,28 @@ if(SCULPTFORGE_BUILD_TESTS)
         set_tests_properties(ui_store_welcome_gate_${sz} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
       endforeach()
     endif()
+    # Android screens both ways up (WxH@dpi: a small, a 420 dpi and a large phone, a 10-inch tablet) and two desktop sizes
+    # (@0). The tier card's Got it is whole (every build); a store build's gate answers Restore purchases on screen.
+    foreach(shape 720x1280@320 1280x720@320 1080x2424@420 2424x1080@420 1440x3120@560 3120x1440@560 1600x2560@320 2560x1600@320
+                  1440x900@0 2880x1800@0)
+      string(REGEX MATCH "^(([0-9]+)x([0-9]+))@([0-9]+)$" _ "${shape}")
+      set(screen ${CMAKE_MATCH_1})
+      set(SF_SCREEN "touch_display ${CMAKE_MATCH_2} ${CMAKE_MATCH_3} ${CMAKE_MATCH_4} fresh")
+      if(CMAKE_MATCH_4 EQUAL 0)
+        set(SF_SCREEN "touch_display off")
+      endif()
+      configure_file(tests/ui/android_tier_card.sfui.in ui-scripts/android_tier_card_${screen}.sfui @ONLY)
+      add_test(NAME ui_android_tier_card_${screen} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/android_tier_card_${screen}.sfui
+               --size ${screen} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/android_tier_card_${screen})
+      set_tests_properties(ui_android_tier_card_${screen} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT
+                           "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+      if(SCULPTFORGE_STORE_BILLING)
+        configure_file(tests/ui/store/gate_restore.sfui.in ui-scripts/gate_restore_${screen}.sfui @ONLY)
+        add_test(NAME ui_store_gate_restore_${screen} COMMAND sculptforge --ui-test ${CMAKE_CURRENT_BINARY_DIR}/ui-scripts/gate_restore_${screen}.sfui
+                 --size ${screen} --ui-out ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/store_gate_restore_${screen})
+        set_tests_properties(ui_store_gate_restore_${screen} PROPERTIES LABELS ui TIMEOUT 300 ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen")
+      endif()
+    endforeach()
     # A crash's autosave behind a closed gate (cto 12-13): the Welcome back card works (iPad and phone, by finger), and the real
     # app keeps the autosave and goes on offering it across quits (tests/store_build/check_recovery_under_gate.py).
     if(SCULPTFORGE_STORE_BILLING)
@@ -2302,6 +2441,19 @@ if(SCULPTFORGE_BUILD_TESTS)
                $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/member_signin_gate)
       set_tests_properties(ui_member_signin_gate PROPERTIES LABELS ui TIMEOUT 300)
     endif()
+    # The member-code box stays above the on-screen keyboard, with Paste (tests/store_build/check_gate_keyboard.py): iPads and
+    # phones both ways up, small screens, the review sizes.
+    if(SCULPTFORGE_MEMBER_SIGNIN)
+      foreach(device "2752x2064 200" "2064x2752 200" "2360x1640 200" "1640x2360 200" "1080x2424 263" "2424x1080 263"
+                     "720x1280 200" "1600x720 200" "1440x900 100" "2880x1800 200")
+        string(REGEX MATCH "^([0-9]+)x([0-9]+) ([0-9]+)$" _ "${device}")
+        add_test(NAME ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} COMMAND ${Python3_EXECUTABLE}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/store_build/check_gate_keyboard.py $<TARGET_FILE:sculptforge>
+                 ${CMAKE_CURRENT_BINARY_DIR}/ui-shots/signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2}
+                 ${CMAKE_MATCH_1} ${CMAKE_MATCH_2} ${CMAKE_MATCH_3})
+        set_tests_properties(ui_signin_keyboard_${CMAKE_MATCH_1}x${CMAKE_MATCH_2} PROPERTIES LABELS ui TIMEOUT 300)
+      endforeach()
+    endif()
     if(TEST ui_tier_card_click)
       set_tests_properties(ui_tier_card_click ui_first_run_modal_order ui_first_run_modal_order_2880 ui_touch_dismiss_ipad_landscape ui_touch_dismiss_ipad_portrait ui_touch_dismiss_phone ui_touch_phone_cards_390 ui_touch_phone_cards_360 ui_touch_phone_cards_landscape PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
     endif()
@@ -2323,6 +2475,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(whats_new_since_1440 whats_new_since --size 1440x900)
     sculptforge_ui_test(whats_new_since_2880 whats_new_since --size 2880x1800)
     sculptforge_ui_test(whats_new_since_phone whats_new_since --size 800x1280)
+    sculptforge_ui_test(whats_new_open_it_1440 whats_new_open_it --size 1440x900)
+    sculptforge_ui_test(whats_new_open_it_2880 whats_new_open_it --size 2880x1800)
     # What's New on a fresh install (tests/ui/whats_new_fresh.sfui): words-only cards, a named picture that loads, the label
     # contrast on the orange, nothing past the window's edge; at the sizes of the owner's video (1366, 1920) and a phone.
     sculptforge_ui_test(whats_new_fresh_1366 whats_new_fresh --size 1366x768)
@@ -2334,6 +2488,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # No frame without the card, even when ImGui hides its pop-up for one (tests/ui/whats_new_no_dropped_frame.sfui).
     sculptforge_ui_test(whats_new_no_dropped_frame_1366 whats_new_no_dropped_frame --size 1366x768)
     sculptforge_ui_test(whats_new_no_dropped_frame_1920 whats_new_no_dropped_frame --size 1920x1080)
+    # Tool > Morph > Switch, at the review sizes (tests/ui/morph_switch.sfui).
+    sculptforge_ui_test(morph_switch_1440 morph_switch --size 1440x900)
+    sculptforge_ui_test(morph_switch_2880 morph_switch --size 2880x1800)
     sculptforge_ui_test(selection_space_1440 selection_space --size 1440x900)
     sculptforge_ui_test(selection_space_2880 selection_space --size 2880x1800)
     # The Boolean blend slider and the rounded seam it previews and makes (tests/ui/boolean_blend.sfui), at the review sizes.
@@ -2350,6 +2507,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Cutter presets: Add cutter... on the Boolean row, a drag on the model places a Subtract Part (tests/ui/cutter_presets.sfui).
     sculptforge_ui_test(cutter_presets_1440 cutter_presets --size 1440x900)
     sculptforge_ui_test(cutter_presets_2880 cutter_presets --size 2880x1800)
+    # The active Part's mask drawn on the Boolean preview's result (tests/ui/boolean_preview_mask.sfui), at the review sizes.
+    sculptforge_ui_test(boolean_preview_mask_1440 boolean_preview_mask --size 1440x900)
+    sculptforge_ui_test(boolean_preview_mask_2880 boolean_preview_mask --size 2880x1800)
     # The held base stroke with the cuts still shown (tests/ui/part_boolean_slow_base_stroke.sfui), at the review sizes.
     sculptforge_ui_test(part_boolean_slow_base_stroke_1440 part_boolean_slow_base_stroke --size 1440x900)
     sculptforge_ui_test(part_boolean_slow_base_stroke_2880 part_boolean_slow_base_stroke --size 2880x1800)
@@ -2371,6 +2531,9 @@ if(SCULPTFORGE_BUILD_TESTS)
     # The alpha pool and Scale / Position jitter (tests/ui/alpha_pool.sfui), at 1440 px of UI and at 200 % (2880 px).
     sculptforge_ui_test(alpha_pool_1440 alpha_pool --size 1440x900)
     sculptforge_ui_test(alpha_pool_2880 alpha_pool --size 2880x1800)
+    # Smooth group borders in Tool > Face Groups and Tool > Reshape (tests/ui/group_borders_smooth.sfui), at 1440 and 2880 px.
+    sculptforge_ui_test(group_borders_smooth_1440 group_borders_smooth --size 1440x900)
+    sculptforge_ui_test(group_borders_smooth_2880 group_borders_smooth --size 2880x1800)
     # The command line in the F3 search (tests/ui/command_bar.sfui).
     sculptforge_ui_test(command_bar_1440 command_bar --size 1440x900)
     sculptforge_ui_test(command_bar_2880 command_bar --size 2880x1800)
@@ -2432,12 +2595,22 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(crisp_flatten_1440 crisp_flatten --size 1440x900)
     sculptforge_ui_test(crisp_flatten_2880 crisp_flatten --size 2880x1800)
     # Smooth Peaks (tests/ui/smooth_peaks.sfui), at 1440 px and at 200 % (2880 px).
+    sculptforge_ui_test(smooth_fold_band_1440 smooth_fold_band --size 1440x900)
+    sculptforge_ui_test(smooth_fold_band_2880 smooth_fold_band --size 2880x1800)
+    sculptforge_ui_test(smooth_seam_1440 smooth_seam --size 1440x900)
+    sculptforge_ui_test(smooth_seam_2880 smooth_seam --size 2880x1800)
+    # Smooth on a very dense cube after Crease (tests/ui/smooth_dense_cube.sfui), at 1440 px and at 200 % (2880 px).
+    sculptforge_ui_test(smooth_dense_cube_1440 smooth_dense_cube --size 1440x900)
+    sculptforge_ui_test(smooth_dense_cube_2880 smooth_dense_cube --size 2880x1800)
     sculptforge_ui_test(smooth_peaks_1440 smooth_peaks --size 1440x900)
     sculptforge_ui_test(smooth_peaks_2880 smooth_peaks --size 2880x1800)
     sculptforge_ui_test(key_sequence_1440 key_sequence --size 1440x900)
     sculptforge_ui_test(key_sequence_2880 key_sequence --size 2880x1800)
     sculptforge_ui_test(double_tap_1440 double_tap --size 1440x900)
     sculptforge_ui_test(double_tap_2880 double_tap --size 2880x1800)
+    # Silhouette view, saved views and the lens at 1440 px of UI and at 200 % (tests/ui/silhouette_cameras.sfui).
+    sculptforge_ui_test(silhouette_cameras_1440 silhouette_cameras --size 1440x900)
+    sculptforge_ui_test(silhouette_cameras_2880 silhouette_cameras --size 2880x1800)
     # The shell layout again on a 1920x1080 window (docs/ui-design.md §2.3).
     # Studio mode: About shows the studio (tests/data/studio; core/StudioProfile.h).
     sculptforge_ui_test(studio_mode studio/studio_mode --studio ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/studio/studio.json)
@@ -2505,7 +2678,11 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(facegroup_visible_fresh_id_1440 facegroup_visible_fresh_id --size 1440x900) # Ctrl+W on a partly hidden, ungrouped mesh
     sculptforge_ui_test(facegroup_visible_fresh_id_2880 facegroup_visible_fresh_id --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_1440 facegroup_grow_shrink --size 1440x900) # Grow / Shrink by groups
+    sculptforge_ui_test(visibility_grow_shrink_ring_1440 visibility_grow_shrink_ring --size 1440x900) # Grow / Shrink visible (one ring of faces)
+    sculptforge_ui_test(visibility_grow_shrink_ring_2880 visibility_grow_shrink_ring --size 2880x1800)
     sculptforge_ui_test(facegroup_grow_shrink_2880 facegroup_grow_shrink --size 2880x1800)
+    sculptforge_ui_test(facegroup_by_normals_smooth_1440 facegroup_by_normals_smooth --size 1440x900) # By normals: smooth stays one group
+    sculptforge_ui_test(facegroup_by_normals_smooth_2880 facegroup_by_normals_smooth --size 2880x1800)
     sculptforge_ui_test(facegroup_reroll_colour_1440 facegroup_reroll_colour --size 1440x900) # Ctrl+W again re-rolls the group's colour
     sculptforge_ui_test(facegroup_reroll_colour_2880 facegroup_reroll_colour --size 2880x1800)
     sculptforge_ui_test(gizmo_copy_drag_1440 gizmo_copy_drag --size 1440x900) # Ctrl+drag a Gizmo handle copies the unmasked part inside the Part
@@ -2547,6 +2724,12 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Brush along curve: Crease along a curve, then again after a point moved (tests/ui/curve_brush.sfui).
     sculptforge_ui_test(curve_brush_1440 curve_brush --size 1440x900)
     sculptforge_ui_test(curve_brush_2880 curve_brush --size 2880x1800)
+    # The History strip has a word, and hovering Size says what its mm is (tests/ui/history_label_size_mm.sfui).
+    sculptforge_ui_test(history_label_size_mm_1440 history_label_size_mm --size 1440x900)
+    sculptforge_ui_test(history_label_size_mm_2880 history_label_size_mm --size 2880x1800)
+    # ... Spacing: Rivets alpha along a curve, the brush's own spacing (a blurred band) against Spacing 2 (tests/ui/curve_brush_spacing.sfui).
+    sculptforge_ui_test(curve_brush_spacing_1440 curve_brush_spacing --size 1440x900)
+    sculptforge_ui_test(curve_brush_spacing_2880 curve_brush_spacing --size 2880x1800)
     # ... Hide curve after apply up close, and the crease following a dragged dot when let go (tests/ui/curve_follow.sfui).
     sculptforge_ui_test(curve_follow_1440 curve_follow --size 1440x900)
     sculptforge_ui_test(curve_follow_2880 curve_follow --size 2880x1800)
@@ -2599,9 +2782,13 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Polygon mode (tests/ui/polygon_mode.sfui) at 1440 px of UI, 100% and 200%.
     sculptforge_ui_test(polygon_mode_1440 polygon_mode --size 1440x900)
     sculptforge_ui_test(polygon_mode_2880 polygon_mode --size 2880x1800)
-    # Polygon mode greys out the symmetry toggles and says why (tests/ui/poly_symmetry_hint.sfui).
+    # Polygon mode follows the symmetry: the mirrored selection, Extrude and Gizmo moves mirror, the others say so
+    # (tests/ui/poly_symmetry_hint.sfui; it began as the greyed-toggle hint, hence the name).
     sculptforge_ui_test(poly_symmetry_hint_1440 poly_symmetry_hint --size 1440x900)
     sculptforge_ui_test(poly_symmetry_hint_2880 poly_symmetry_hint --size 2880x1800)
+    # Polygon mode orbits from empty space like sculpt mode; Shift / Ctrl / Box select / Lock camera box (tests/ui/poly_orbit.sfui).
+    sculptforge_ui_test(poly_orbit_1440 poly_orbit --size 1440x900)
+    sculptforge_ui_test(poly_orbit_2880 poly_orbit --size 2880x1800)
     # Extrude in Polygon mode (tests/ui/polygon_extrude.sfui): faces as a region, individual, undo, then open border edges.
     sculptforge_ui_test(polygon_extrude_1440 polygon_extrude --size 1440x900)
     sculptforge_ui_test(polygon_extrude_2880 polygon_extrude --size 2880x1800)
@@ -2685,6 +2872,18 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(ai_no_transport_tablet ai_no_transport --size 1366x1024)
     sculptforge_ui_test(ai_no_transport_1440 ai_no_transport --size 1440x900)
     sculptforge_ui_test(ai_no_transport_2880 ai_no_transport --size 2880x1800)
+    # The first five minutes of a stranger (first_five.sfui: first screen to first stroke, undo, turn, zoom, save, export; the iPad flow
+    # with fingers), READY shots at 1440, 2880 and an iPad landscape. tools/ci/first_five_budget.py fails when the steps grow.
+    sculptforge_ui_test(first_five_1440 first_five --size 1440x900)
+    sculptforge_ui_test(first_five_2880 first_five --size 2880x1800)
+    sculptforge_ui_test(first_five_ipad first_five_ipad --size 1366x1024)
+    # The calm first start's question bar, its keys offer, the hint chip and the machine note that waits for the first moves.
+    sculptforge_ui_test(first_launch_calm_1440 first_launch_calm --size 1440x900)
+    sculptforge_ui_test(first_launch_calm_2880 first_launch_calm --size 2880x1800)
+    sculptforge_ui_test(first_launch_calm_esc_1440 first_launch_calm_esc --size 1440x900)
+    set_tests_properties(ui_first_launch_calm_1440 ui_first_launch_calm_2880 ui_first_launch_calm_esc_1440 PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+    set_tests_properties(ui_first_five_1440 ui_first_five_2880 ui_first_five_ipad PROPERTIES ENVIRONMENT "SF_HW_PROFILE_IN_TESTS=1;SF_NO_CALIBRATION=1;SF_HW_SIMULATE=high")
+    add_test(NAME first_five_budget COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/ci/first_five_budget.py)
     sculptforge_ui_test(first_load_tablet_landscape first_load_tablet --size 1366x1024)
     sculptforge_ui_test(first_load_tablet_portrait first_load_tablet --size 1024x1366)
     sculptforge_ui_test(first_load_phone_390 first_load_phone --size 390x844)
@@ -2748,6 +2947,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(ipad_top_bar_13_landscape ipad_top_bar --size 2752x2064)
     sculptforge_ui_test(ipad_top_bar_11_portrait ipad_top_bar --size 1668x2388)
     sculptforge_ui_test(ipad_top_bar_11_landscape ipad_top_bar --size 2388x1668)
+    # ... and its Save chip (state, arrow menu, long press): tests/ui/ipad_save_chip.sfui.
+    sculptforge_ui_test(ipad_save_chip_13_portrait ipad_save_chip --size 2064x2752)
+    sculptforge_ui_test(ipad_save_chip_13_landscape ipad_save_chip --size 2752x2064)
+    sculptforge_ui_test(ipad_save_chip_11_landscape ipad_save_chip --size 2388x1668)
     # Android at its own densities (touch_display): a 20:9 phone both ways up and a 10-inch tablet; the More pop-over stays on screen.
     sculptforge_ui_test(android_top_bar_phone android_top_bar_phone --size 1080x2400)
     sculptforge_ui_test(android_top_bar_phone_landscape android_top_bar_phone_landscape --size 2400x1080)
@@ -2856,6 +3059,10 @@ if(SCULPTFORGE_BUILD_TESTS)
     # Seeded user-action fuzz, many seeds (tests/ui/monkey.sfui runs a few in T0): nightly only (T3).
     sculptforge_ui_test(monkey_many nightly/monkey_many)
     set_tests_properties(ui_monkey_many PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+    # The human-like stroke sweep (tests/ui/stroke_synth_sweep.sfui; T0 runs 3 seeds per brush) for 200 seeds (~2-4 min).
+    sculptforge_ui_test(stroke_synth_sweep_night stroke_synth_sweep)
+    set_tests_properties(ui_stroke_synth_sweep_night PROPERTIES LABELS "ui;nightly" TIMEOUT 1800)
+    set_property(TEST ui_stroke_synth_sweep_night APPEND PROPERTY ENVIRONMENT SF_SWEEP_SEEDS=200 SF_UI_TIMEOUT=1790)
     # The Deform panel for the look review (tests/ui/sizes/: scripts only run at their own sizes).
     sculptforge_ui_test(deform_panel_1440 sizes/deform_panel --size 1440x900)
     sculptforge_ui_test(deform_panel_1024 sizes/deform_panel_1024 --size 1024x768)
@@ -2888,6 +3095,7 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(brush_recipe_ids_1440 sizes/brush_recipe_ids --size 1440x900)
     sculptforge_ui_test(brush_recipe_ids_1440_200 sizes/brush_recipe_ids --size 2880x1800)
     sculptforge_ui_test(sweep_ids_1440 sweep_ids --size 1440x900)
+    sculptforge_ui_test(sweep_ids_languages_1440 sweep_ids_languages --size 1440x900) # (every palette and panel in each of the 10 languages)
     # My Panel (Member Request), for the look review at 1440 px, 100 % and 200 %.
     sculptforge_ui_test(my_panel_1440 sizes/my_panel --size 1440x900)
     sculptforge_ui_test(my_panel_1440_200 sizes/my_panel --size 2880x1800)
@@ -2903,6 +3111,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     sculptforge_ui_test(touch_finger_nav_1440_200 sizes/touch_finger_nav --size 2880x1800)
     sculptforge_ui_test(my_panel_paths_1440 sizes/my_panel_paths --size 1440x900)
     sculptforge_ui_test(my_panel_paths_1440_200 sizes/my_panel_paths --size 2880x1800)
+    sculptforge_ui_test(my_panel_layout_1440 sizes/my_panel_layout --size 1440x900)
+    sculptforge_ui_test(my_panel_layout_1440_200 sizes/my_panel_layout --size 2880x1800)
     # A crash leaves a note in the log file (#16). Needs no window.
     add_test(NAME crash_log COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/crash-log-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/crash_log.cmake)
@@ -2911,6 +3121,15 @@ if(SCULPTFORGE_BUILD_TESTS)
     # folder moved, it finds the value; without the marker it is per-user again. Needs no window.
     add_test(NAME portable_data COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sculptforge>
              -DDIR=${CMAKE_CURRENT_BINARY_DIR}/portable-data-test -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/portable_data.cmake)
+    # The Welcome back card stays unanswered until restored or declined, across quits, kills and autosaves (the real app and
+    # UI test runs on one settings folder: tests/recovery/check_recovery_card.py; three parts, each well under the 20 s budget).
+    if(UNIX AND NOT APPLE AND Python3_Interpreter_FOUND)
+      foreach(half answer answered held copies)
+        add_test(NAME ui_recovery_unanswered_${half} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/recovery/check_recovery_card.py
+                 $<TARGET_FILE:sculptforge> ${CMAKE_CURRENT_BINARY_DIR}/recovery-card-test-${half} ${half})
+        set_tests_properties(ui_recovery_unanswered_${half} PROPERTIES LABELS ui TIMEOUT 300)
+      endforeach()
+    endif()
     # A Threads value saved in Preferences reaches the shared pool at the next start (#184; the 0.12.5 fix never ran in the
     # real app, the App's Document started the pool at 16 first). Starts the app twice, offscreen.
     if(NOT WIN32 AND Python3_Interpreter_FOUND)
@@ -2931,7 +3150,8 @@ if(SCULPTFORGE_BUILD_TESTS)
     # A fast stroke in the interactive loop (dabs queued, placed a few milliseconds a frame): every dab lands on the
     # pointer's circle (#19).
     add_test(NAME ui_stroke_path COMMAND sculptforge --run "new_sphere" --measure-stroke 1.5)
-    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NO_UPDATE_CHECK=1")
+    # (and a throwaway profile never asks the public feed: the guard ends the run if it does, core/UpdateCheck.h)
+    set_tests_properties(ui_stroke_path PROPERTIES LABELS ui TIMEOUT 60 ENVIRONMENT "SF_NETWORK_GUARD=1")
     # The pan and zoom keys in the interactive loop (0.12.5: updateKeyNav was only in the UI test loop, no key worked): tap and
     # hold of each action on its default key and rebound (tests/ui/key_nav.sfui covers the logic in the test runner's loop).
     add_test(NAME ui_key_nav_loop COMMAND sculptforge --run "new_sphere" --measure-key-nav)

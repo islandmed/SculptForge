@@ -1,5 +1,6 @@
 # classic navigation: free rotation over the top, Shift snaps to an axis view, Alt-drag then release Alt
 # zooms, Ctrl+right-drag zooms, Alt+right-drag pans.
+run ui_look view_figure=0                 # (the View Figure is on by default: it is not under test here)
 run new_sphere subdivisions=4
 input_style classic
 expect_value camera_roll == 0

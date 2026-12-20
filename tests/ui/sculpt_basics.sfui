@@ -23,8 +23,9 @@ expect_value masked > 1000
 click "Clear##mask"
 expect_value masked == 0
 
-# Face groups by normals on a cube-ish shape, then hide one with Ctrl+Shift+click.
+# Face groups by normals on a shape with creases (a smooth sphere is one group), then hide one with Ctrl+Shift+click.
 run new_sphere subdivisions=1
+run part_append type=cube
 click "Face Groups"
 click "By normals"
 expect_value groups > 1

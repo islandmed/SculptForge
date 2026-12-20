@@ -1,0 +1,108 @@
+# Transform gizmo, All mode: the outer ring scales evenly about the pivot (drag out: bigger, in: smaller, one undo step), and the
+# gizmo's look (Draw > Camera > Transform gizmo, and the Gizmo panel's Look): Handle size, Line weight, Opacity, Fade while dragging
+# (default on, half), Reset; every value is kept over a restart. Shots at 1440 and 2880 (CMakeLists.txt).
+run new_sphere subdivisions=5
+key f
+run gizmo_mode mode=all
+expect_value gizmo_mode == 4
+camera 35 -25
+wait 0.3
+expect_value gizmo_size == 100
+expect_value gizmo_line_weight == 100
+expect_value gizmo_opacity == 100
+expect_value gizmo_fade == 1
+expect_value gizmo_fade_to == 50
+remember gizmo_radius_px r0
+remember size_y sy0
+
+# The outer ring: out grows the model, in shrinks it, each one undo step.
+gizmo_hover scale_uniform
+expect_value gizmo_hover == 15
+expect_value cursor_gizmo_r > 1.35
+expect_value cursor_gizmo_r < 1.55
+shot ring_hover
+snapshot
+gizmo_drag scale_uniform 100 100
+expect_value size_y > $sy0*1.3
+key ctrl+z
+expect_value size_y == $sy0
+gizmo_drag scale_uniform -60 -60
+expect_value size_y < $sy0*0.8
+key ctrl+z
+expect_value size_y == $sy0
+
+# Fade while dragging (on): the whole gizmo drops to half while a handle is held, and comes back on release.
+expect_value gizmo_alpha_now == 100
+gizmo_drag scale_uniform 40 40 0.5 keep
+wait 0.2
+expect_value gizmo_alpha_now == 50
+shot ring_dragging
+release
+wait 0.2
+expect_value gizmo_alpha_now == 100
+key ctrl+z
+expect_value size_y == $sy0
+# ...off: it stays as drawn; Opacity sets the resting level.
+run gizmo_look fade=false opacity=70
+expect_value gizmo_fade == 0
+gizmo_drag move_x 40 0 0.5 keep
+wait 0.2
+expect_value gizmo_alpha_now == 70
+release
+key ctrl+z
+run gizmo_look fade=true fade_to=30
+gizmo_drag move_x 40 0 0.5 keep
+wait 0.2
+expect_value gizmo_alpha_now == 21
+release
+key ctrl+z
+
+# Handle size and line weight follow live; every handle still answers where it is drawn.
+run gizmo_look reset=true size=140 line=180 opacity=100
+expect_value gizmo_size == 140
+expect_value gizmo_radius_px > $r0*1.35
+wait 0.3
+gizmo_hover scale_uniform
+expect_value gizmo_hover == 15
+gizmo_hover move_x
+expect_value gizmo_hover == 1
+gizmo_hover rotate_y
+expect_value gizmo_hover == 9
+gizmo_drag scale_uniform 100 100
+expect_value size_y > $sy0*1.2
+key ctrl+z
+shot big_thick
+run gizmo_look size=75 line=50
+wait 0.3
+expect_value gizmo_radius_px < $r0*0.8
+gizmo_hover scale_uniform
+expect_value gizmo_hover == 15
+gizmo_drag rotate_view 0 -40
+expect_value moved > 100
+key ctrl+z
+shot small_thin
+
+# The panel: Look opens in the Gizmo panel; Reset brings everything back (visible, labelled).
+run gizmo_look size=130 line=150 opacity=60 fade=false fade_to=40
+click "Look##gizmo_look_head"
+wait 0.3
+shot look_panel
+click "Reset gizmo look##gizmo_look_reset_panel"
+expect_value gizmo_size == 100
+expect_value gizmo_line_weight == 100
+expect_value gizmo_opacity == 100
+expect_value gizmo_fade == 1
+expect_value gizmo_fade_to == 50
+expect_value gizmo_radius_px == $r0
+
+# Kept over a restart.
+run gizmo_look size=130 line=150 opacity=60 fade=false fade_to=40
+wait_value ui_config == 1 5
+restart
+wait 0.2
+expect_value gizmo_size == 130
+expect_value gizmo_line_weight == 150
+expect_value gizmo_opacity == 60
+expect_value gizmo_fade == 0
+expect_value gizmo_fade_to == 40
+run gizmo_look reset=true

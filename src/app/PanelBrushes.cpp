@@ -25,8 +25,7 @@ void SDLCALL App::onAlphaChosen(void* userdata, const char* const* files, int) {
 }
 
 glm::vec3 App::screenUpVector(float angle) const {
-    const glm::quat q = partCamera().orientation();
-    return q * glm::vec3(-std::sin(angle), std::cos(angle), 0.0f);
+    return partCamera().rotate(glm::vec3(-std::sin(angle), std::cos(angle), 0.0f));
 }
 
 void App::pollAlphaFile() {
@@ -204,6 +203,7 @@ void App::tendrilTo(float x, float y) {
     p.strokeDelta = delta / float(steps);
     for (int i = 0; i < steps; ++i) {
         p.center = grabLast_;
+        p.tendrilRefine = i + 1 == steps; // (one refine pass per mouse event: the sub-steps are the tip's small steps, not separate pulls)
         doc_.sculptor.dab(doc_.mesh, doc_.bvh, strokeBrush_, p, symmetry_); // Tendril or KelvinSnake
         grabLast_ += p.strokeDelta;
     }
@@ -216,7 +216,7 @@ void App::dragRectTo(float x, float y, bool commit) {
     const glm::vec2 drag = glm::vec2(x, y) - dragAnchor_;
     const float len = glm::length(drag);
     if (len < 2.0f) return;
-    const glm::quat q = partCamera().orientation();
+    const Camera cam = partCamera();
     const float pressure = stampPressure_.hold(strokePressure()); // (not the lift's falling pressure, #146)
 
     DabParams p;
@@ -241,7 +241,7 @@ void App::dragRectTo(float x, float y, bool commit) {
     const bool follow = strokeBrush_ != BrushType::Vdm || alphaOptions_.followStroke;
     const float a = alphaStampAngle(alphaOptions_, follow, drag, stampJitter_);
     lastDabAngle_ = a;
-    p.alphaUp = q * glm::vec3(-std::sin(a), std::cos(a), 0.0f); // (screenUpVector)
+    p.alphaUp = cam.rotate(glm::vec3(-std::sin(a), std::cos(a), 0.0f)); // (screenUpVector)
     p.vdm = doc_.brushVdm.get();
     if (strokeMask_) { // a Mask stamp: the alpha shapes it, the Mask Strength sets how much
         p.strength = maskStrength_;

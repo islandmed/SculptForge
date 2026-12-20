@@ -134,10 +134,11 @@ bool App::pleaBlocked() const {
 }
 
 void App::launchSupportCard(bool firstRun, int64_t now, bool testMode) {
-    if (launchAppealOn()) return; // (the launch appeal takes the first start's place too)
+    if (launchAppealOn()) { firstCardOwed_ = false; return; } // (the launch appeal takes the first start's place too)
     const SupportCardReason reason = pleaBlocked() ? SupportCardReason::None : supportCardDue(supportCardPrefs_, firstRun, testMode);
-    if (reason == SupportCardReason::None) return;
+    if (reason == SupportCardReason::None) { firstCardOwed_ = false; return; }
     supportCardPrefs_.shownAt = now; // (the week before a small card may show starts now)
+    firstCardOwed_ = true;           // (a quit before it shows, a first start kept calm: the next start owes it)
     saveProjectPrefs(); // (recorded before it shows: a crash can't bring it back at once)
     supportCardQueued_ = true; // it waits for the welcome and the tier card (tickSupportCardQueue): one first-run box at a time
 }
@@ -149,7 +150,9 @@ void App::tickSupportCardQueue() {
     if (pleaBlocked()) { supportCardQueued_ = false; return; }
     if (showWelcome_ || whatsNewOpen() || quickTourOpen_ || languageBar_ || quickTourOffer_ || hardwareCalibrating() || (hwProfile_ && hwProfile_->tierCard)) return;
     supportCardQueued_ = false;
+    firstCardOwed_ = false;
     showSupportCard(SupportCardReason::FirstRun);
+    saveProjectPrefs();
 }
 
 void App::showSupportCard(SupportCardReason reason) {

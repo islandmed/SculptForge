@@ -133,7 +133,11 @@ void App::drawPythonPanel(python::UiPanel& panel) {
     ImGui::PushID(section.c_str());
     std::string run, changedId;
     double changed = 0.0;
+    int index = 0;
     for (python::UiControl& c : panel.controls) {
+        // Scoped by the panel (above), the control's place in it and its id or label: two buttons or check boxes of one panel with the
+        // same label, or a second script's panel with the same names ("0" in both: a member's report), never share an ImGui ID.
+        ImGui::PushID(index++);
         ImGui::PushID(c.id.empty() ? c.label.c_str() : c.id.c_str());
         switch (c.kind) {
         case python::UiControl::Kind::Label:
@@ -167,6 +171,7 @@ void App::drawPythonPanel(python::UiPanel& panel) {
         }
         if (!c.help.empty() && c.kind != python::UiControl::Kind::Button) ui::HelpText(c.label.c_str(), nullptr, c.help.c_str(), panel.title.c_str());
         ImGui::PopID();
+        ImGui::PopID();
     }
     ImGui::PopID();
     // (after the loop: the script may declare the panel again, which replaces this list)
@@ -180,6 +185,7 @@ void App::drawPythonScripts() {
     py.beginDraw();
     for (python::UiPanel& p : py.panels()) drawPythonPanel(p);
     py.endDraw();
+    if (!myPanelSection_.empty()) return; // (a section of My Panel is the panel alone: not the script list below it)
     const auto& scripts = py.scripts(); // (a folder listing at most every two seconds, only while this draws)
     const auto& pathScripts = py.pathScripts();
     ImGui::SeparatorText(tr("Python scripts"));

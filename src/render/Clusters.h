@@ -134,13 +134,21 @@ void coarseGroups(CoarseLevels& levels, const Mesh& mesh);
 std::vector<uint32_t> coarseGroupsUpdate(CoarseLevels& levels, const Mesh& mesh, const std::vector<uint32_t>& tris);
 
 // The coarse level every visible cluster draws at when the frame is over `budget` triangles: the finest whose triangles
-// fit. A cluster without that level (a thin shell, an edit waiting: `dirty`) draws in full whatever level is picked, so
-// the totals need not fall level by level and may never reach the budget (a figure's belts, visor and pads are such
-// clusters); then the coarsest level was no cheaper than a finer one, but drew the whole body as big facets with the
-// full-detail pieces poking through it (the model flipping between faceted and smooth after a Quad Remesh, 0.16.11).
-// None fitting: the finest level within a tenth of the cheapest total. `drawIndices` per cluster (what it draws in full).
-int coarsePickLevel(const CoarseLevels& levels, std::span<const uint32_t> visible, std::span<const int32_t> drawIndices,
-                    std::span<const uint8_t> dirty, size_t budget);
+// fit, else the finest within a tenth of the cheapest total. Only a level every visible cluster has: -1 (none, the frame
+// draws in full or with the motion proxy) when one has no level (a thin shell's, an edit waiting: `dirty`). A cluster in
+// full beside coarse ones leaves cracks along their seams, its vertices where the neighbours' cell points are not: dark
+// specks and lines over the model in every orbit, at rest gone (rand_gogh after a Quad Remesh, 0.16.11 to 0.16.15: his
+// suit's flaps, visor and folds are thin shells).
+int coarsePickLevel(const CoarseLevels& levels, std::span<const uint32_t> visible, std::span<const uint8_t> dirty, size_t budget);
+
+// The triangles one frame may draw before a mesh goes to its coarse levels: the view budget (core/HardwareProfile.h
+// renderTriangleBudget: half a 60 Hz frame of the GPU's measured rate, lowered by the frame governor when real frames are
+// slow; the number Preferences > Performance shows), else the tier's brush budget (TierConfig::activeTriangleBudget). Half
+// of it while the view moves. It was the smaller of the two, so any GPU on the Laptop profile got 2M (1M orbiting): an RTX
+// 2070 measured at 2,062M triangles/s drew a 2.8M Part at its coarse levels on every orbit and in full at rest, the model
+// flickering between faceted and smooth after a Quad Remesh (rand_gogh, 0.16.11 to 0.16.14). Safe mode (a software
+// renderer) keeps the smaller one.
+size_t viewTriangleBudget(uint64_t viewBudget, uint64_t tierBudget, bool softwareTier, bool moving);
 
 // A frame of a mesh that may draw at its coarse levels (over the triangle budget, levels built, no edit waiting for
 // them): what it draws. The view moving: coarse. Still: full detail once it has been still kStillDelay seconds and one

@@ -1,12 +1,14 @@
 // SculptForge - open source digital sculpting
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/Parts.h"
+#include <cstdlib>
 #include "core/PartArray.h"
 #include "core/PartBoolean.h"
 
 #include "core/BrushLibrary.h"
 #include "core/Commands.h"
 #include "core/Dyntopo.h"
+#include "core/ExtractMirror.h"
 #include "core/Masking.h"
 #include "core/Multires.h"
 #include "core/PathStroke.h"
@@ -123,6 +125,10 @@ Mesh mergeMeshes(const std::vector<const Mesh*>& meshes) {
 }
 
 Mesh placedMesh(const Mesh& mesh, const glm::mat4& transform) {
+    // A mirror copy's transform reflects: flip the mesh across its own X first (the winding turns with it, so it stays
+    // outward-facing), and what is left of the transform is a proper similarity.
+    if (glm::determinant(glm::mat3(transform)) < 0.0f)
+        return placedMesh(mirrorFlip(mesh, 0, 0.0f), transform * glm::scale(glm::mat4(1.0f), glm::vec3(-1.0f, 1.0f, 1.0f)));
     Mesh out = mesh;
     if (transform == glm::mat4(1.0f)) return out;
     const glm::mat3 linear(transform);
@@ -304,7 +310,7 @@ std::vector<MeshObjectRef> visiblePartObjects(const Document& doc, bool instance
         MeshObjectRef o{name, &doc.partMesh(i)};
         o.ai = p.ai; // (exporters with a place for it keep the AI provenance tag)
         o.glass = p.glass;
-        if (instances) {
+        if (instances && !p.reflected()) { // (a mirror copy is written as the geometry it shows: instances can't flip the winding everywhere)
             o.transform = p.transform;
             const auto first = std::find(data.begin(), data.end(), p.data.get());
             if (first != data.end()) o.instanceOf = int(first - data.begin());
@@ -944,6 +950,10 @@ void registerPartCommands(CommandRegistry& reg) {
                      out += "\n" + std::to_string(i) + ". " + s.name + " (" + countText(doc.partMesh(i).triangleCount());
                      if (subdivLevelCount(doc.partMesh(i))) out += ", " + subdivLevelText(doc.partMesh(i));
                      if (const int links = doc.linkCount(i); links > 1) out += ", linked x" + std::to_string(links);
+                     if (doc.parts[size_t(i)].mirrorOf) {
+                         const int m = doc.partIndex(doc.parts[size_t(i)].mirrorOf);
+                         if (m >= 0) out += ", mirror of " + doc.parts[size_t(m)].name;
+                     }
                      if (i == doc.activePart) out += ", active";
                      if (!s.visible) out += ", hidden";
                      if (s.boolean != PartBoolean::None) out += std::string(", Boolean ") + partBooleanName(s.boolean);
@@ -1016,6 +1026,8 @@ void registerPartCommands(CommandRegistry& reg) {
                          name = fileStem(path);
                      } else {
                          const int first = doc.partCount();
+                         const uint32_t was = doc.activePartInfo().id;
+                         UndoBatchScope batch(true); // (one undo step for every object, or the MCP batch's own)
                          size_t tris = 0;
                          if (atOrigin) { // the objects keep how they sit to each other; their joint box centres
                              AABB box;
@@ -1032,6 +1044,7 @@ void registerPartCommands(CommandRegistry& reg) {
                              doc.parts[size_t(added)].glass = scratch.parts[size_t(i)].glass;
                          }
                          doc.selectPart(first);
+                         for (int i = 0; i < scratch.partCount(); ++i) doc.recordPartAdded(first + i, was);
                          return {true, "Appended " + std::to_string(scratch.partCount()) + " Parts from " + path + " (" +
                                            countText(tris) + ")"};
                      }
@@ -1090,8 +1103,10 @@ void registerPartCommands(CommandRegistry& reg) {
                  }
                  if (a.contains("name")) name = argString(a, "name");
                  const size_t tris = m.triangleCount();
+                 const uint32_t was = doc.activePartInfo().id;
                  const int i = doc.addPart(std::move(m), name);
                  doc.parts[size_t(i)].glass = glass;
+                 doc.recordPartAdded(i, was); // (an undo step: undo takes the Part away and makes the one before active again)
                  if (spec) setPrimitiveSpec(*doc.parts[size_t(i)].data, *spec, doc.partUndo(i).revision());
                  return {true, "Appended Part " + doc.parts[size_t(i)].name + " (" + countText(tris) + ")"};
              }});
@@ -1239,6 +1254,41 @@ void registerPartCommands(CommandRegistry& reg) {
                                    std::to_string(doc.linkCount(added)) + " linked Parts share the mesh)"};
              }});
 
+    reg.add({"part_mirror_copy",
+             "Mirror Copy: a linked copy of the Part standing as its mirror image across a plane (X, Y or Z, through the "
+             "world's centre or the Part's own). It follows live: sculpt or paint either and both change, move either "
+             "and the other moves mirrored. Undoable; Apply (`part_mirror_apply`) makes it real geometry.",
+             {indexParam, nameParam,
+              {"axis", T::String, "The plane's normal: x, y or z. Default: x.", false},
+              {"about", T::String, "`world` (the plane goes through the world's centre) or `part` (through the Part's centre). "
+                                   "Default: world.", false}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 if (doc.partMesh(i).triangleCount() == 0) return {false, doc.parts[size_t(i)].name + " is empty"};
+                 const std::string axisName = argString(a, "axis", "x");
+                 const std::string about = argString(a, "about", "world");
+                 if (axisName != "x" && axisName != "y" && axisName != "z") return {false, "Bad axis '" + axisName + "' (x, y or z)"};
+                 if (about != "world" && about != "part") return {false, "Bad about '" + about + "' (world or part)"};
+                 const int axis = axisName[0] - 'x';
+                 glm::vec3 plane(0.0f);
+                 if (about == "part") plane = doc.partBounds(i).center();
+                 const int added = doc.mirrorCopy(i, axis, plane);
+                 return {true, "Mirror copy " + doc.parts[size_t(added)].name + " across " + (about == "part" ? "the Part's " : "the world's ") +
+                                   char('X' + axis) + " plane"};
+             }});
+
+    reg.add({"part_mirror_apply",
+             "Apply a Mirror Copy: it becomes real geometry, its own mesh with the mirror folded in, and no longer follows "
+             "the Part. Not undoable (its edit history starts fresh), like Make Unique.",
+             {indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int i = targetPart(doc, a);
+                 if (i < 0) return notFound(a);
+                 if (!doc.applyMirror(i)) return {false, doc.parts[size_t(i)].name + " isn't a Mirror Copy"};
+                 return {true, doc.parts[size_t(i)].name + " is real geometry now"};
+             }});
+
     reg.add({"part_make_unique",
              "Make Unique: give a linked Part its own copy of the mesh, so it no longer changes with the others "
              "(#94). It stays where it is; its edit history starts fresh.",
@@ -1250,18 +1300,18 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, doc.parts[size_t(i)].name + " is unique now"};
              }});
 
-    reg.add({"part_delete", "Delete a Part (not undoable). The last Part can't be deleted.",
+    reg.add({"part_delete", "Delete a Part. Undoable: undo brings it back with its mesh, place in the list and folder. The last Part can't be deleted.",
              {indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = targetPart(doc, a);
                  if (i < 0) return notFound(a);
                  if (doc.partCount() == 1) return {false, "The scene needs at least one Part"};
                  const std::string name = doc.parts[size_t(i)].name;
-                 doc.removePart(i);
+                 doc.removePartUndoable(i);
                  return {true, "Deleted Part " + name};
              }});
 
-    reg.add({"part_rename", "Rename a Part.",
+    reg.add({"part_rename", "Rename a Part (undoable).",
              {{"to", T::String, "The new name.", true}, indexParam, nameParam},
              [](Document& doc, const Args& a) -> CommandResult {
                  const int i = targetPart(doc, a);
@@ -1269,8 +1319,7 @@ void registerPartCommands(CommandRegistry& reg) {
                  std::string to = argString(a, "to");
                  if (to.empty()) return {false, "The name can't be empty"};
                  if (doc.parts[size_t(i)].name != to) to = doc.uniquePartName(to);
-                 doc.parts[size_t(i)].name = to;
-                 doc.modified = true;
+                 doc.renamePart(i, to);
                  return {true, "Renamed to " + to};
              }});
 
@@ -1433,26 +1482,70 @@ void registerPartCommands(CommandRegistry& reg) {
                  return {true, "Removed folder " + name + " (its Parts stay)"};
              }});
 
-    reg.add({"part_solo", "Show only the active Part, or (when it already is the only one shown) show all again.", {},
-             [](Document& doc, const Args&) -> CommandResult {
+    reg.add({"part_solo",
+             "Show only the active Part (or the one named by index/name: the eye's Alt+click), or (when it already is the "
+             "only one shown) show all again.",
+             {indexParam, nameParam},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const int target = targetPart(doc, a);
+                 if (target < 0) return notFound(a);
                  bool othersShown = false;
                  for (int i = 0; i < doc.partCount(); ++i)
-                     othersShown |= i != doc.activePart && doc.parts[size_t(i)].visible;
-                 if (othersShown) { // Solo on (or the active Part changed during Solo: the first memory stays)
+                     othersShown |= i != target && doc.parts[size_t(i)].visible;
+                 if (othersShown) { // Solo on (or the Part changed during Solo: the first memory stays)
                      for (int i = 0; i < doc.partCount(); ++i) {
                          Part& s = doc.parts[size_t(i)];
                          if (s.shownBeforeSolo < 0) s.shownBeforeSolo = s.visible ? 1 : 0;
-                         s.visible = i == doc.activePart;
+                         s.visible = i == target;
                      }
                  } else { // Solo off: back to what was shown when it began (a Part made since is shown)
                      for (int i = 0; i < doc.partCount(); ++i) {
                          Part& s = doc.parts[size_t(i)];
-                         s.visible = i == doc.activePart || s.shownBeforeSolo != 0;
+                         s.visible = i == target || s.shownBeforeSolo != 0;
                          s.shownBeforeSolo = -1;
                      }
                  }
                  doc.modified = true;
-                 return {true, othersShown ? "Solo: " + doc.activePartInfo().name : std::string("Back to the Parts shown before Solo")};
+                 return {true, othersShown ? "Solo: " + doc.parts[size_t(target)].name : std::string("Back to the Parts shown before Solo")};
+             }});
+
+    reg.add({"part_visibility_set",
+             "Show or hide several Parts at once (one undo step): the eye column's drag.",
+             {{"indices", T::String, "Comma-separated 0-based Part indices, e.g. \"2,3,4\".", true},
+              {"visible", T::Bool, "true to show, false to hide.", true}},
+             [](Document& doc, const Args& a) -> CommandResult {
+                 const bool show = argBool(a, "visible", true);
+                 const std::string list = argString(a, "indices");
+                 std::vector<int> which; // all checked before any changes
+                 size_t pos = 0;
+                 while (pos <= list.size()) {
+                     size_t end = list.find(',', pos);
+                     if (end == std::string::npos) end = list.size();
+                     const std::string tok = list.substr(pos, end - pos);
+                     pos = end + 1;
+                     if (tok.empty()) continue;
+                     char* stop = nullptr;
+                     const long i = std::strtol(tok.c_str(), &stop, 10);
+                     if (*stop != 0 || i < 0 || i >= doc.partCount()) return {false, "Not a Part index: " + tok};
+                     which.push_back(int(i));
+                 }
+                 const int n = int(which.size());
+                 if (n == 0) return {false, "No Parts given"};
+                 auto step = std::make_shared<PartStep>(); // one undo step: each Part's state before
+                 step->isVisibility = true;
+                 step->id = doc.activePartInfo().id;
+                 for (int i : which) {
+                     Part& s = doc.parts[size_t(i)];
+                     step->vis.emplace_back(s.id, s.visible, s.shownBeforeSolo);
+                     s.visible = show;
+                     s.shownBeforeSolo = -1; // a hand edit ends Solo's memory
+                 }
+                 UndoRecord rec;
+                 rec.label = show ? "Show Parts" : "Hide Parts";
+                 rec.part = std::move(step);
+                 doc.undo.push(std::move(rec));
+                 doc.modified = true;
+                 return {true, std::to_string(n) + (n == 1 ? " Part " : " Parts ") + (show ? "shown" : "hidden")};
              }});
 
     reg.add({"part_show_all", "Show every Part.", {},

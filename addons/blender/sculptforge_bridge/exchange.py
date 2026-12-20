@@ -26,7 +26,9 @@ import time
 import numpy as np
 
 FORMAT = "sculptforge-bridge"
-VERSION = 1
+VERSION = 1       # what this add-on writes
+READ_VERSION = 2  # the newest it reads: 2 is a send that places objects by matrix_world (moved Parts, linked copies),
+                  # which add-ons before 1.3.0 would stack at the origin, so they refuse it with "update the add-on"
 NO_INDEX = 0xFFFFFFFF
 HEARTBEAT_SECONDS = 6.0  # SculptForge rewrites alive.json every 2 s
 
@@ -87,7 +89,7 @@ def read_manifest(folder):
         raise ValueError("Cannot read the bridge manifest: %s" % e)
     if not isinstance(data, dict) or data.get("format") != FORMAT:
         raise ValueError("Not a SculptForge bridge manifest")
-    if data.get("version", 1) > VERSION:
+    if data.get("version", 1) > READ_VERSION:
         raise ValueError("The manifest is from a newer SculptForge; update the add-on")
     for obj in data.get("objects", []) + data.get("splats", []):
         names = [obj.get("file", "")]
@@ -118,7 +120,7 @@ def _write_atomically(path, data):
     os.replace(tmp, path)
 
 
-def write_manifest(folder, objects, sender_version="", splats=None):
+def write_manifest(folder, objects, sender_version="", splats=None, addon_version=""):
     """Writes manifest.json for `objects` (dicts with name, file and optionally matrix_world as 4 rows) with
     the next revision, then removes the files of earlier sends. `splats`: the same for Gaussian splat objects
     (PLY files), in their own key so that older readers skip them. Returns the revision."""
@@ -131,6 +133,7 @@ def write_manifest(folder, objects, sender_version="", splats=None):
         "revision": rev,
         "sender": "blender",
         "sender_version": sender_version,
+        "addon_version": addon_version,
         "time": time.time(),
         "objects": objects,
     }
@@ -845,6 +848,52 @@ def write_shapes(path, nv, shapes):
 # --------------------------------------------------------------------------------------------------
 # SculptForge: running? installed where? start it
 # --------------------------------------------------------------------------------------------------
+
+
+def version_tuple(text):
+    """(1, 3, 1) for "1.3.1"; () when it is not a version."""
+    try:
+        parts = tuple(int(x) for x in str(text).split("-")[0].split("."))
+    except ValueError:
+        return ()
+    while len(parts) > 1 and parts[-1] == 0:  # 1.3 == 1.3.0
+        parts = parts[:-1]
+    return parts
+
+
+def write_addon_info(root, addon_version, blender_version):
+    """<root>/addon.json: this add-on's version (and Blender's), so SculptForge can say when the add-on is older than the
+    one it comes with. Writes only when it changes; quietly does nothing when the folder cannot be written."""
+    text = json.dumps({"version": addon_version, "blender": blender_version}, indent=2).encode("utf-8")
+    path = os.path.join(root, "addon.json")
+    try:
+        with open(path, "rb") as f:
+            if f.read() == text:
+                return
+    except OSError:
+        pass
+    try:
+        os.makedirs(root, exist_ok=True)
+        _write_atomically(path, text)
+    except OSError:
+        pass
+
+
+def addon_notice(root, addon_version):
+    """A plain sentence when the SculptForge that last ran (<root>/app.json) comes with a newer add-on than this one,
+    else ""."""
+    try:
+        with open(os.path.join(root, "app.json"), "rb") as f:
+            app = json.loads(f.read().decode("utf-8"))
+        wanted = str(app.get("addon_version") or "")
+        app_version = str(app.get("version") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    if not version_tuple(wanted) or version_tuple(wanted) <= version_tuple(addon_version):
+        return ""
+    return ("This add-on is %s; SculptForge%s comes with add-on %s. Install sculptforge_bridge.zip from that "
+            "SculptForge release (Edit > Preferences > Get Extensions > Install from Disk), or moved and linked "
+            "Parts may not arrive in place" % (addon_version, " " + app_version if app_version else "", wanted))
 
 
 def sculptforge_running(root):

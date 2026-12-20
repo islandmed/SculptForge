@@ -19,6 +19,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -161,6 +162,15 @@ struct Word {
     bool spaceBefore = false;
 };
 
+// What's New's Open it: "##guideopen.view.silhouette"; the same bullet drawn twice in one frame (a version shown again in a group)
+// gets ".2" so the two buttons do not share an ID. Cleared with the link counter at the start of each page.
+std::set<std::string> g_openLinksShown;
+std::string openLinkId(const std::string& target) {
+    std::string id = "##guideopen." + target;
+    for (int n = 2; !g_openLinksShown.insert(id).second; ++n) id = "##guideopen." + target + "." + std::to_string(n);
+    return id;
+}
+
 struct LinkClick {
     std::string target;
 };
@@ -269,8 +279,9 @@ private:
                 continue;
             }
             std::string run;
+            const bool oneUnit = sp.link.rfind("open:", 0) == 0; // What's New's Open it: wraps whole, one hover outline
             for (char c : sp.text) {
-                if (c == ' ' || c == '\n' || c == '\t') {
+                if (!oneUnit && (c == ' ' || c == '\n' || c == '\t')) {
                     addPiece(std::move(run));
                     run.clear();
                     endWord();
@@ -293,7 +304,9 @@ private:
         bool hovered = false;
         if (!sp.link.empty() && click) {
             ImGui::SetCursorScreenPos(r0);
-            const std::string label = (p.linkText.empty() ? p.text : p.linkText) + "##guidelink" + std::to_string(linkCounter++);
+            const std::string label = (p.linkText.empty() ? p.text : p.linkText) +
+                                      (sp.link.rfind("open:", 0) == 0 ? openLinkId(sp.link.substr(5)) // (What's New's Open it: tests find it by target)
+                                                                      : "##guidelink" + std::to_string(linkCounter++));
             if (ImGui::InvisibleButton(label.c_str(), ImVec2(std::max(1.0f, p.width), lh))) click->target = sp.link;
             hovered = ImGui::IsItemHovered();
             if (hovered) {
@@ -443,6 +456,50 @@ std::string UserGuide::chapterTitle(const std::string& file) {
     return i >= 0 ? book_.chapters()[size_t(i)].title : std::string();
 }
 
+std::vector<UserGuide::Section> UserGuide::searchSections(const std::string& query, size_t limit) {
+    std::vector<Section> out;
+    if (query.empty() || !ensureLoaded()) return out;
+    for (const guide::SearchHit& h : book_.search(query, limit)) {
+        if (h.chapter < 0 || size_t(h.chapter) >= book_.chapters().size()) continue;
+        const guide::Chapter& c = book_.chapters()[size_t(h.chapter)];
+        const bool heading = h.block >= 0 && size_t(h.block) < c.doc.blocks.size() && c.doc.blocks[size_t(h.block)].kind == guide::BlockKind::Heading;
+        out.push_back({c.file, h.anchor, h.snippet, heading});
+    }
+    return out;
+}
+
+bool UserGuide::describe(const std::string& file, const std::string& anchor, std::string& title, std::string& line,
+                         std::string* chapter) {
+    if (!ensureLoaded()) return false;
+    const int i = book_.find(file);
+    if (i < 0) return false;
+    const guide::Chapter& c = book_.chapters()[size_t(i)];
+    if (chapter) *chapter = c.title;
+    size_t from = 0;
+    title = c.title;
+    if (!anchor.empty()) {
+        bool found = false;
+        for (size_t b = 0; b < c.doc.blocks.size(); ++b)
+            if (c.doc.blocks[b].kind == guide::BlockKind::Heading && c.doc.blocks[b].anchor == anchor) {
+                title = guide::plainText(c.doc.blocks[b]);
+                from = b + 1;
+                found = true;
+                break;
+            }
+        if (!found) return false;
+    }
+    line.clear();
+    for (size_t b = from; b < c.doc.blocks.size(); ++b) { // the first paragraph under it
+        const guide::Block& blk = c.doc.blocks[b];
+        if (blk.kind == guide::BlockKind::Heading && b > from) break;
+        if (blk.kind == guide::BlockKind::Paragraph || blk.kind == guide::BlockKind::Bullet) {
+            line = guide::plainText(blk);
+            break;
+        }
+    }
+    return true;
+}
+
 const guide::Document* UserGuide::document(const std::string& file) {
     if (!ensureLoaded()) return nullptr;
     const int i = book_.find(file);
@@ -515,7 +572,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
     auto starts = [&](const char* p) { return palette.rfind(p, 0) == 0; };
     auto idStarts = [&](const char* p) { return actionId.rfind(p, 0) == 0; };
     // Palette paths by SculptForge's names, and the older classic ones (stored layouts, scripts).
-    if (starts("Tool > Geometry > Quad Remesh") || starts("Tool > Geometry > QRemesh") || starts("Tool > Parts > Project") ||
+    if (starts("Tool > Remesh > Quad Remesh") || starts("Tool > Geometry > Quad Remesh") || starts("Tool > Geometry > QRemesh") || starts("Tool > Parts > Project") ||
         starts("Tool > Part > Project"))
         return "retopology.md";
     if (starts("Brush packs")) return "brush-packs.md";
@@ -524,6 +581,7 @@ std::string UserGuide::chapterFor(const std::string& palette, const std::string&
     if (starts("Tool > Forge Spheres") || starts("Tool > Forge Spheres")) return "forge-spheres.md";
     if (starts("Tool > Layers")) return "layers.md";
     if (starts("Tool > Facial Shapes")) return "facial-shapes.md";
+    if (starts("Tool > Parametric Head")) return "parametric-head.md";
     if (starts("Tool > Geometry > Edges")) return "edges.md";
     if (starts("Tool > Geometry") || starts("Tool > Remesh")) return "geometry.md";
     if (starts("Tool > Masking")) return "masking.md";
@@ -941,7 +999,35 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
                             n.c_str());
             }
         }
-        h = flow(b.spans, ImVec2(o.x + indent, o.y), width - indent, st);
+        // What's New: a bullet that names a control ends with a small "Open it" (Show me: its palette opens, the control flashes).
+        // A target that is gone, or has no palette to open, leaves the bullet as plain text.
+        std::string openId = b.open;
+        // SF_GUIDE_OPEN="Bullet start=ID" (tests only) gives the bullet that starts so an Open link, so ui_whats_new_open_it does not
+        // depend on a marker hand-edited into released notes (only the release assembles those). The id is gated like any other.
+        if (openId.empty() && b.kind == guide::BlockKind::Bullet) {
+            if (const char* o = std::getenv("SF_GUIDE_OPEN"); o && *o) {
+                const std::string spec = o;
+                const size_t eq = spec.rfind('=');
+                if (eq != std::string::npos && guide::plainText(b).rfind(spec.substr(0, eq), 0) == 0) openId = spec.substr(eq + 1);
+            }
+        }
+        if (!openId.empty() && HelpSearch::canShowMe(app, openId)) {
+            Spans withOpen = b.spans;
+            Span gap;
+            gap.text = " ";
+            withOpen.push_back(gap);
+            Span link;
+            // "Open Silhouette view": it names what it opens (a bullet can be about several things); it wraps as one unit.
+            const Action* target = app.actions().find(openId);
+            char text[160];
+            std::snprintf(text, sizeof text, tr("Open %s"), trAction(target->id, target->label));
+            link.text = text;
+            link.link = "open:" + openId;
+            withOpen.push_back(link);
+            h = flow(withOpen, ImVec2(o.x + indent, o.y), width - indent, st);
+        } else {
+            h = flow(b.spans, ImVec2(o.x + indent, o.y), width - indent, st);
+        }
         break;
     }
     case BlockKind::Callout: {
@@ -1184,7 +1270,8 @@ float UserGuide::drawBlock(App& app, const Block& b, int index, ImVec2 o, float 
         if (dl) dl->AddLine(ImVec2(o.x, o.y + h * 0.5f), ImVec2(o.x + width, o.y + h * 0.5f), kRule(), 1.0f);
         break;
     }
-    if (!click.target.empty()) navigate(click.target);
+    if (click.target.rfind("open:", 0) == 0) app.helpSearch_.showMe(app, click.target.substr(5));
+    else if (!click.target.empty()) navigate(click.target);
     return h;
 }
 
@@ -1463,6 +1550,7 @@ void UserGuide::drawPage(App& app) {
     blockY_.assign(n, 0.0f);
     anchorY_.clear();
     linkCounter_ = 0;
+    g_openLinksShown.clear();
     const int page = place_.chapter;
     const bool whatsNew = currentFile() == "whats-new.md";
     float y = whatsNew ? drawWhatsNew(app, origin, width) : layoutBlocks(app, 0, int(n), origin, width, 0.0f);

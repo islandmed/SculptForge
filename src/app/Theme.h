@@ -157,6 +157,7 @@ struct LookSettings {
     // under the pointer). Never the accent on hover.
     int outlines = 1;
     float outlineOpacity = 1.0f; // #98: how strong the borders are, 0-1, on top of Outlines (100%: as the setting draws them)
+    bool emberLight = false;     // Ember (the 2027 preview): the light variant, Daylight Atelier
     bool rolePopups = true;      // Pop-up colours: by role (0.12.15's default), or plain as before (theme::rolePopups)
 };
 

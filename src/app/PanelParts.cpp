@@ -316,8 +316,12 @@ void App::drawPartsContents() {
     }
 
     // The list: name, levels, triangles, shading, eye. Row actions run after the loop (they change the list).
-    int selectIndex = -1, toggleIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
+    bool rowClicked = false; // a row was clicked this frame: the list scrolls for nothing
+    int selectIndex = -1, shadeIndex = -1, deleteIndex = -1, duplicateIndex = -1, renameIndex = -1;
+    struct EyeRow { int part; float y0, y1; };
+    std::vector<EyeRow> eyeRows; // each shown Part row's eye, top to bottom (the drag works out the rows it passed)
     int linkIndex = -1, uniqueIndex = -1; // Linked Duplicate / Make Unique from the right-click menu
+    std::pair<int, int> mirrorCopy{-1, 0}; // Mirror Copy (Part, axis) from the right-click menu
     int booleanIndex = -1; // a Part's Boolean picked (its mark's menu, or the right-click menu)
     PartBoolean booleanMode = PartBoolean::None;
     std::string renameTo;
@@ -379,6 +383,7 @@ void App::drawPartsContents() {
         ImGui::TableSetupColumn("boolean", ImGuiTableColumnFlags_WidthFixed, eyeW);
         ImGui::TableSetupColumn("shade", ImGuiTableColumnFlags_WidthFixed, eyeW);
         ImGui::TableSetupColumn("eye", ImGuiTableColumnFlags_WidthFixed, eyeW);
+        partsScrollY_ = ImGui::GetScrollY(); // (for --ui-test: parts_scroll_y)
         // A Part dropped on a row: into that folder, or (on a Part outside folders) out of its folder.
         for (const Row& row : rows) {
             if (row.part < 0) {
@@ -427,6 +432,8 @@ void App::drawPartsContents() {
                 } else if (rowPressed && !isActive) {
                     selectIndex = i;
                     partMarked_.clear();
+                    listedActivePart_ = s.id; // a click on a row never scrolls the list (the row is already under the pointer)
+                    rowClicked = true;        // (nor to the old active Part, if its row is below this one and out of view this frame)
                 }
                 ImGui::PopStyleVar();
                 if (!s.visible) ImGui::PopStyleColor();
@@ -476,14 +483,6 @@ void App::drawPartsContents() {
                                       subdivLevelCount(doc_.partMesh(i)) ? ", " : "",
                                       subdivLevelText(doc_.partMesh(i)).c_str(), more.c_str());
                 }
-                if (links > 1) { // a link and the count at the name's end (#94): these Parts share one mesh
-                    const std::string badge = std::string(ICON_LC_LINK) + " " + std::to_string(links);
-                    const ImVec2 r1 = ImGui::GetItemRectMax(), bs = ImGui::CalcTextSize(badge.c_str());
-                    const float x = ImGui::TableGetCellBgRect(ImGui::GetCurrentTable(), 0).Max.x - bs.x - cellPad.x;
-                    ImVec4 col = isActive ? theme::accent : style.Colors[ImGuiCol_TextDisabled];
-                    ImGui::GetWindowDrawList()->AddText(ImVec2(x, r1.y - innerH * 0.5f - bs.y * 0.5f),
-                                                        ImGui::ColorConvertFloat4ToU32(col), badge.c_str());
-                }
                 if (ImGui::BeginPopupContextItem("##row")) {
                     ImGui::TextDisabled("%s", s.name.c_str());
                     if (ImGui::MenuItem(tr("Rename"))) {
@@ -522,12 +521,22 @@ void App::drawPartsContents() {
                         ImGui::EndMenu();
                     }
                     if (ImGui::MenuItem(tr("Linked Duplicate"))) linkIndex = i;
+                    if (ImGui::BeginMenu(tr("Mirror Copy"))) {
+                        for (int a = 0; a < 3; ++a) {
+                            const std::string axisText(1, char('X' + a));
+                            char planeText[64];
+                            std::snprintf(planeText, sizeof planeText, tr("%s plane"), axisText.c_str());
+                            if (ImGui::MenuItem(planeText)) mirrorCopy = {i, a};
+                        }
+                        ImGui::EndMenu();
+                    }
                     if (ImGui::MenuItem(tr("Make Unique"), nullptr, false, links > 1)) uniqueIndex = i;
                     if (ImGui::MenuItem(tr("Delete..."), nullptr, false, count > 1)) deleteIndex = i;
                     ImGui::EndPopup();
                 }
-                if (isActive && listedActivePart_ != s.id) {
-                    ImGui::SetScrollHereY(0.5f); // keep the active Part in view after Alt+click
+                if (isActive && listedActivePart_ != s.id && !rowClicked) {
+                    // Chosen from outside the list (viewport pick, Alt+click, keys): scroll the least that shows it.
+                    ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
                     listedActivePart_ = s.id;
                 }
             }
@@ -543,6 +552,17 @@ void App::drawPartsContents() {
                 else
                     dl->AddCircle(ImVec2(thumbAt.x + thumb * 0.5f, thumbAt.y + thumb * 0.5f), thumb * 0.28f,
                                   ImGui::GetColorU32(style.Colors[ImGuiCol_TextDisabled]), 0, 1.0f * scale);
+                // Linked copies (#94): a chain and the count on the thumbnail's corner, so a Part's name keeps the whole name
+                // column (the badge used to sit at the name's end and print over it: member report, "Sphere 2 link" + badge).
+                if (const int links = doc_.linkCount(i); links > 1) {
+                    const std::string badge = std::string(ICON_LC_LINK) + std::to_string(links);
+                    const float fs = ImGui::GetFontSize() * 0.75f;
+                    const ImVec2 bs = ImGui::GetFont()->CalcTextSizeA(fs, 1e9f, 0.0f, badge.c_str());
+                    const ImVec2 b1(t1.x + 1.0f * scale, t1.y + 1.0f * scale), b0(b1.x - bs.x - 6.0f * scale, b1.y - bs.y - 2.0f * scale);
+                    dl->AddRectFilled(b0, b1, IM_COL32(18, 18, 20, 225), theme::rounding(3.0f * scale));
+                    dl->AddText(ImGui::GetFont(), fs, ImVec2(b0.x + 3.0f * scale, b0.y + 1.0f * scale),
+                                isActive ? ImGui::ColorConvertFloat4ToU32(theme::accent) : IM_COL32(226, 226, 232, 255), badge.c_str()); // (light on the dark chip in every theme)
+                }
             }
             ImGui::TableSetColumnIndex(1);
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
@@ -609,14 +629,26 @@ void App::drawPartsContents() {
             ImGui::SetCursorPosY(ImGui::GetCursorPosY() + textDy);
             const ImVec2 eyePos = ImGui::GetCursorScreenPos();
             const ImVec2 eyeSize(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight());
-            if (ImGui::InvisibleButton(("##eye " + s.name).c_str(), eyeSize)) toggleIndex = i;
+            ImGui::InvisibleButton(("##eye " + s.name).c_str(), eyeSize);
             const bool eyeHovered = ImGui::IsItemHovered();
-            if (eyeHovered) ImGui::SetTooltip(tr(s.visible ? "Hide %s" : "Show %s"), s.name.c_str());
-            const ImU32 eyeCol = ImGui::GetColorU32(eyeHovered    ? style.Colors[ImGuiCol_ButtonHovered]
-                                                    : s.visible ? style.Colors[ImGuiCol_Text]
-                                                                : style.Colors[ImGuiCol_TextDisabled]);
+            eyeRows.push_back({i, ImGui::GetItemRectMin().y, ImGui::GetItemRectMax().y});
+            if (ImGui::IsItemActivated() && partEyeFrom_ < 0) { // pressed: a click, or the start of a drag down / up the column
+                partEyeFrom_ = i, partEyeTarget_ = !s.visible, partEyeLongPressed_ = false, partEyeMoved_ = false, partEyeAlt_ = (keyMods() & SDL_KMOD_ALT) != 0;
+                partEyeSet_.assign(1, i);
+            }
+            const bool dragging = partEyeFrom_ >= 0 && partEyeSet_.size() > 1;
+            const bool inDrag = dragging && std::find(partEyeSet_.begin(), partEyeSet_.end(), i) != partEyeSet_.end();
+            const bool shownNow = inDrag ? partEyeTarget_ : s.visible; // the drag's preview
+            if (eyeHovered && !dragging)
+                ImGui::SetTooltip(tr(s.visible ? "Hide %s\nAlt+click: show only this Part. Drag down or up to hide or show several."
+                                               : "Show %s\nAlt+click: show only this Part. Drag down or up to hide or show several."),
+                                  s.name.c_str());
+            const ImU32 eyeCol = ImGui::GetColorU32(inDrag      ? style.Colors[ImGuiCol_Text] // (the eye's shape says what the drag sets)
+                                                    : eyeHovered ? style.Colors[ImGuiCol_ButtonHovered]
+                                                    : shownNow ? style.Colors[ImGuiCol_Text]
+                                                               : style.Colors[ImGuiCol_TextDisabled]);
             drawEye(ImGui::GetWindowDrawList(), ImVec2(eyePos.x + eyeSize.x * 0.5f, eyePos.y + eyeSize.y * 0.5f),
-                    ImGui::GetTextLineHeight() * 0.8f, s.visible, eyeCol);
+                    ImGui::GetTextLineHeight() * 0.8f, shownNow, eyeCol);
             ImGui::PopID();
         }
         ImGui::EndTable();
@@ -630,7 +662,62 @@ void App::drawPartsContents() {
         runCommand("part_select", {{"index", double(selectIndex)}});
         partSelected("Parts list");
     }
-    if (toggleIndex >= 0) runCommand("part_visibility", {{"index", double(toggleIndex)}});
+    if (partEyeFrom_ >= 0) { // the eye column: click, Alt+click (show only), drag (set a run), rest (finger / pen menu)
+        const ImGuiIO& io = ImGui::GetIO();
+        const auto rowOf = [&](int part) {
+            for (size_t k = 0; k < eyeRows.size(); ++k)
+                if (eyeRows[k].part == part) return int(k);
+            return -1;
+        };
+        const int from = rowOf(partEyeFrom_);
+        if (from < 0) { // its row went away (list changed under the press)
+            partEyeFrom_ = -1, partEyeSet_.clear();
+        } else if (io.MouseDown[0]) {
+            if (!partEyeLongPressed_) {
+                // The row nearest the pointer (rows are taller than their eye: the gaps between belong to a row too,
+                // at any UI scale), so above or below the list is its first or last.
+                int to = from;
+                float best = 1e30f;
+                for (size_t k = 0; k < eyeRows.size(); ++k) {
+                    const float d = std::fabs(io.MousePos.y - 0.5f * (eyeRows[k].y0 + eyeRows[k].y1));
+                    if (d < best) best = d, to = int(k);
+                }
+                const float dx = io.MousePos.x - io.MouseClickedPos[0].x, dy = io.MousePos.y - io.MouseClickedPos[0].y;
+                if (dx * dx + dy * dy > 36.0f * scale * scale) partEyeMoved_ = true; // a drag, never a rest
+                partEyeSet_.clear();
+                for (int k = std::min(from, to); k <= std::max(from, to); ++k) partEyeSet_.push_back(eyeRows[size_t(k)].part);
+                if (from > to) std::reverse(partEyeSet_.begin(), partEyeSet_.end());
+                if (partEyeSet_.size() == 1 && !partEyeMoved_ && !partEyeAlt_ && ui::PointerIsFingerOrPen() && io.MouseDownDuration[0] >= 0.5f) {
+                    partEyeLongPressed_ = true; // a finger or pen resting on the eye: Show only this / Show all
+                    partEyeMenu_ = partEyeFrom_;
+                    ImGui::OpenPopup("##parteyemenu");
+                }
+            }
+        } else { // released
+            const std::vector<int> set = partEyeSet_;
+            const int part = partEyeFrom_;
+            const bool longPressed = partEyeLongPressed_;
+            partEyeFrom_ = -1, partEyeSet_.clear(), partEyeLongPressed_ = false;
+            if (longPressed) {
+            } else if (set.size() > 1) {
+                std::string list;
+                for (int p : set) list += (list.empty() ? "" : ",") + std::to_string(p);
+                runCommand("part_visibility_set", {{"indices", list}, {"visible", partEyeTarget_}});
+            } else if (partEyeAlt_) {
+                runCommand("part_solo", {{"index", double(part)}});
+            } else {
+                runCommand("part_visibility", {{"index", double(part)}});
+            }
+        }
+    }
+    if (ImGui::BeginPopup("##parteyemenu")) { // a finger or pen resting on an eye
+        const int p = partEyeMenu_;
+        if (p >= 0 && p < doc_.partCount()) {
+            if (ImGui::MenuItem(tr("Show only this"))) runCommand("part_solo", {{"index", double(p)}});
+            if (ImGui::MenuItem(tr("Show all"))) runCommand("part_show_all");
+        }
+        ImGui::EndPopup();
+    }
     if (shadeIndex >= 0) {
         const Shading now = doc_.parts[size_t(shadeIndex)].shading;
         const Shading next = now == Shading::Default ? Shading::Smooth : now == Shading::Smooth ? Shading::Flat : Shading::Default;
@@ -668,6 +755,9 @@ void App::drawPartsContents() {
     }
     if (linkIndex >= 0) runCommand("part_duplicate_linked", {{"index", double(linkIndex)}});
     if (uniqueIndex >= 0) runCommand("part_make_unique", {{"index", double(uniqueIndex)}});
+    if (mirrorCopy.first >= 0)
+        runCommand("part_mirror_copy", {{"index", double(mirrorCopy.first)}, {"axis", std::string(1, char('x' + mirrorCopy.second))},
+                                        {"about", std::string(mirrorAboutPart_ ? "part" : "world")}});
 
     // Buttons act on the active Part.
     const std::string activeName = doc_.activePartInfo().name;
@@ -679,7 +769,7 @@ void App::drawPartsContents() {
     };
     if (deleteIndex >= 0) {
         if (deleteIndex != doc_.activePart) runCommand("part_select", {{"index", double(deleteIndex)}});
-        confirm("Delete Part?", "Delete \"" + doc_.activePartInfo().name + "\"? This can't be undone.", "Delete",
+        confirm("Delete Part?", "Delete \"" + doc_.activePartInfo().name + "\"? Undo brings it back.", "Delete",
                 "part_delete");
     }
     const float third = (ImGui::GetContentRegionAvail().x - 2 * style.ItemSpacing.x) / 3.0f;
@@ -810,7 +900,7 @@ void App::drawPartsContents() {
     ImGui::SameLine();
     ImGui::BeginDisabled(count < 2);
     if (ImGui::Button(tr("Delete..."), ImVec2(third, 0)))
-        confirm("Delete Part?", "Delete \"" + activeName + "\"? This can't be undone.", "Delete", "part_delete");
+        confirm("Delete Part?", "Delete \"" + activeName + "\"? Undo brings it back.", "Delete", "part_delete");
     ui::PinControl("Delete...");
     ImGui::EndDisabled();
     // Linked Duplicates (#94): copies sharing one mesh, each placed on its own.
@@ -819,6 +909,46 @@ void App::drawPartsContents() {
         ui::ActionButton(*this, "part.duplicate_linked", ImVec2(half, 0), ui::Look::IconLabel);
         ImGui::SameLine();
         ui::ActionButton(*this, "part.make_unique", ImVec2(half, 0), ui::Look::IconLabel);
+    }
+    // Mirror Copy: a linked copy standing as the mirror image of the active Part, following it live. X / Y / Z make it
+    // across that plane; About picks the plane's place (the world's centre or this Part's own centre).
+    {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(tr("Mirror Copy"));
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("A linked copy of the active Part standing as its mirror image across the X, Y or Z plane. Sculpt either and both "
+                                       "change; move either and the other moves mirrored. Apply makes it real geometry."));
+        ImGui::SameLine();
+        const float axisW = ImGui::GetFrameHeight() * 1.2f;
+        ImGui::BeginDisabled(doc_.mesh.triangleCount() == 0);
+        for (int a = 0; a < 3; ++a) {
+            const char axisText[] = {char('X' + a), 0};
+            if (ImGui::Button((std::string(axisText) + "##mirror_copy_" + axisText).c_str(), ImVec2(axisW, 0)))
+                runCommand("part_mirror_copy", {{"axis", std::string(1, char('x' + a))}, {"about", std::string(mirrorAboutPart_ ? "part" : "world")}});
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+                ImGui::SetTooltip(tr("Mirror copy across the %s plane"), axisText);
+            ui::PinControl((std::string("Mirror copy ") + axisText).c_str());
+            ImGui::SameLine();
+        }
+        ImGui::EndDisabled();
+        ImGui::SetNextItemWidth(-1);
+        const char* aboutNames[] = {tr("World centre"), tr("Part centre")};
+        int about = mirrorAboutPart_ ? 1 : 0;
+        if (ImGui::Combo("##mirror_about", &about, aboutNames, 2)) mirrorAboutPart_ = about == 1;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Where the mirror plane goes: through the world's centre (0, 0, 0), or through the middle of this Part."));
+    }
+    if (const int partner = doc_.parts[size_t(doc_.activePart)].mirrorOf ? doc_.mirrorPartner(doc_.activePart) : -1; partner >= 0) {
+        // The active Part is a Mirror Copy: say what it follows, with the way out beside it (Apply keeps the geometry,
+        // Make Unique lets go but keeps the mirrored place; Ctrl+Z takes the copy away again).
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled(tr("Mirrors %s"), doc_.parts[size_t(partner)].name.c_str());
+        ImGui::SameLine();
+        if (ImGui::Button(tr("Apply##mirror_apply"))) runCommand("part_mirror_apply");
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Make this copy real geometry: its own mesh, mirrored, no longer following. It can't be undone as a step; "
+                                       "Make Unique lets go but keeps the mirrored place."));
+        ui::PinControl("Apply mirror");
     }
     drawPrimitiveSection();
 
@@ -897,10 +1027,28 @@ void App::drawPartsContents() {
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip("%s", tr("Give every Part the Pose Mesh's moves at full resolution, as one undo step"));
         ImGui::SameLine();
-        if (ImGui::Button(tr("Cancel Pose"), ImVec2(half, 0))) runCommand("figure_pose_cancel");
+        if (ImGui::Button(tr("Cancel Pose"), ImVec2(half, 0))) askCancelPose();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("Drop the pose and show the Parts as they were. Ctrl+Z brings the pose back"));
     } else {
         ImGui::BeginDisabled(visibleCount < 1);
-        if (ImGui::Button(tr("Pose all Parts"), ImVec2(-1, 0))) runCommand("figure_pose_begin");
+        // The Pose Mesh's size (figure_pose_begin triangles=N): fewer is lighter to pose, more keeps small Parts' detail.
+        poseTriangles_ = std::clamp(poseTriangles_, int(kFigurePoseMinTriangles), int(kFigurePoseMaxTriangles));
+        { // "Pose Mesh: up to 300,000 triangles": a budget (the Pose Mesh comes out a little under it), not this model's count
+            std::string n = std::to_string(poseTriangles_);
+            for (int i = int(n.size()) - 3; i > 0; i -= 3) n.insert(size_t(i), ",");
+            char label[160];
+            std::snprintf(label, sizeof label, tr("Pose Mesh: up to %s triangles"), n.c_str());
+            ImGui::SetNextItemWidth(-1);
+            tray::SliderInt("##pose_triangles", &poseTriangles_, int(kFigurePoseMinTriangles), int(kFigurePoseMaxTriangles), label,
+                            ImGuiSliderFlags_Logarithmic);
+            ui::HelpText("Pose Mesh size", nullptr,
+                         "The most triangles the Pose Mesh uses: fewer is lighter to pose, more keeps small Parts' detail. Parts "
+                         "smaller than their share keep their own.",
+                         "Tool > Parts");
+        }
+        if (ImGui::Button(tr("Pose all Parts"), ImVec2(-1, 0)))
+            runCommand("figure_pose_begin", {{"triangles", double(poseTriangles_)}});
         ui::PinControl("Pose all Parts");
         ImGui::EndDisabled();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
@@ -1279,6 +1427,16 @@ void App::drawBooleanSection() {
         }
     }
     if (fontSmall_) ImGui::PopFont();
+    // Only once there is a Subtract or Intersect Part to see through (the panel stays as short as before without one).
+    if (!booleanCutterParts(doc_).empty()) {
+        ImGui::BeginDisabled(!booleanPreview_);
+        ImGui::Checkbox(tr("See-through cutter"), &booleanGhost_);
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayNormal))
+            ImGui::SetTooltip("%s", tr("The Subtract or Intersect Part you pick is drawn see-through over the preview, so the cut "
+                                       "shows under it while you move it (Esc during a Gizmo drag puts it back)"));
+        ui::PinControl("See-through cutter");
+    }
     drawBooleanBlendSlider();
     drawCutterSection();
 }
@@ -1861,6 +2019,48 @@ void App::drawSymmetryOriginHint() {
                      [this] { runCommand("center_on_origin", {}); });
 }
 
+void App::drawSymmetryLine() {
+    symmetryLinesDrawn_ = 0;
+    if (!uiPrefs_.showSymmetryLine || cleanView_ || polyMode_ || previewLod_ >= 0) return;
+    if (!(symmetry_.x || symmetry_.y || symmetry_.z) || doc_.mesh.vertexCount() == 0 || !doc_.activePartInfo().visible) return;
+    // The active Part's bounds, worked out again only when it changed (not every frame of a big mesh).
+    const std::array<uint64_t, 3> key = {doc_.undo.revision(), uint64_t(doc_.activePart), uint64_t(doc_.mesh.vertexCount())};
+    if (key != symmetryLineKey_) {
+        symmetryLineKey_ = key;
+        symmetryLineBox_ = doc_.mesh.bounds();
+    }
+    if (!symmetryLineBox_.valid()) return;
+    refreshSymmetryPivot();
+    // Each plane: through the origin (Local: the Part's centre) with the world axis (Local: the Part's own) as its normal;
+    // drawn as a square a little wider than the Part, centred on the Part's bounds. Edge-on (a front view for X) it is a line.
+    const glm::vec3 centre = 0.5f * (symmetryLineBox_.min + symmetryLineBox_.max);
+    const glm::vec3 size = symmetryLineBox_.max - symmetryLineBox_.min;
+    const float half = 0.55f * std::max({size.x, size.y, size.z});
+    if (!(half > 0.0f) || !std::isfinite(half)) return;
+    const glm::vec3 origin = symmetry_.local ? symmetry_.pivot : glm::vec3(0.0f);
+    const glm::mat3 frame = symmetry_.local ? symmetry_.frame : glm::mat3(1.0f);
+    const bool on[3] = {symmetry_.x, symmetry_.y, symmetry_.z};
+    static constexpr ImU32 kColour[3] = {IM_COL32(236, 96, 96, 255), IM_COL32(104, 204, 118, 255), IM_COL32(100, 156, 240, 255)}; // (the axis gizmo's X, Y, Z)
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    const CanvasRect cr = canvasRect();
+    dl->PushClipRect(ImVec2(cr.x, cr.y), ImVec2(cr.x + cr.w, cr.y + cr.h), true);
+    const auto alpha = [](ImU32 c, int a) { return (c & ~IM_COL32_A_MASK) | (ImU32(a) << IM_COL32_A_SHIFT); };
+    for (int a = 0; a < 3; ++a) {
+        if (!on[a]) continue;
+        const glm::vec3 n = frame[a], u = frame[(a + 1) % 3], v = frame[(a + 2) % 3];
+        const glm::vec3 c = centre - n * glm::dot(n, centre - origin); // the Part's middle, put on the plane
+        ImVec2 p[4];
+        bool ok = true;
+        const glm::vec3 corner[4] = {c - u * half - v * half, c + u * half - v * half, c + u * half + v * half, c - u * half + v * half};
+        for (int k = 0; k < 4 && ok; ++k) ok = partProject(corner[k], p[k]);
+        if (!ok) continue; // (behind the camera: a huge zoom)
+        // (outline only: a tinted fill from a corner covers the model, and the far planes' edges draw over it)
+        dl->AddQuad(p[0], p[1], p[2], p[3], alpha(kColour[a], 170), 1.5f * uiScale_);
+        ++symmetryLinesDrawn_;
+    }
+    dl->PopClipRect();
+}
+
 const std::vector<std::string>& insertShapeTypes() {
     static const std::vector<std::string> types = {"sphere", "cube", "cylinder", "cone", "torus", "capsule", "pipe", "quadsphere"};
     return types;
@@ -1957,6 +2157,19 @@ void App::drawInsertSetPicker() {
     }
 }
 
+void App::askCancelPose() {
+    const int moves = figurePoseMoves(doc_);
+    if (moves == 0) { // nothing to lose (scripts call figure_pose_cancel directly)
+        runCommand("figure_pose_cancel");
+        return;
+    }
+    partConfirm_ = {"Discard the pose?",
+                    "Drop the pose (" + std::to_string(moves) + (moves == 1 ? " move" : " moves") +
+                        ") and show the Parts as they were?\nCtrl+Z brings it back.",
+                    tr("Discard"), "figure_pose_cancel", tr("Keep posing")};
+    openPartConfirm_ = true;
+}
+
 void App::drawPartPopups() {
     drawInsertSetPicker();
     const std::string popup = partConfirm_.title + "###" + partConfirm_.command;
@@ -1965,7 +2178,7 @@ void App::drawPartPopups() {
         openPartConfirm_ = false;
     }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    // Deleting is the one that can't be undone; merging asks to be sure.
+    // Deleting is the one that loses a Part; merging can't be undone and asks to be sure.
     const theme::Role role = partConfirm_.command == "part_delete" ? theme::Role::Danger : theme::Role::Warning;
     ui::PushRole(role);
     const bool began = ImGui::BeginPopupModal(popup.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
@@ -1975,6 +2188,21 @@ void App::drawPartPopups() {
     ImGui::TextUnformatted(partConfirm_.message.c_str());
     ImGui::Spacing();
     const float w = 110.0f * uiScale_;
+    if (!partConfirm_.keep.empty()) { // the safe choice first: Enter and Esc keep, only a click on the other goes ahead
+        const float kw = std::max(w, ImGui::CalcTextSize(partConfirm_.keep.c_str()).x + 2 * ImGui::GetStyle().FramePadding.x);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        if (ImGui::Button(partConfirm_.keep.c_str(), ImVec2(kw, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+            ImGui::IsKeyPressed(ImGuiKey_Escape))
+            ImGui::CloseCurrentPopup();
+        ImGui::SetItemDefaultFocus();
+        ImGui::SameLine();
+        if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0))) {
+            ImGui::CloseCurrentPopup();
+            runCommand(partConfirm_.command);
+        }
+        ImGui::EndPopup();
+        return;
+    }
     if (ImGui::Button(partConfirm_.button.c_str(), ImVec2(w, 0)) || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
         ImGui::CloseCurrentPopup();
         runCommand(partConfirm_.command);

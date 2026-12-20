@@ -66,6 +66,8 @@ inline AxisGizmoView axisGizmoView(int axis, bool negative) {
 // length, a positive end's filled circle and a negative end's ring (both at the nearest depth), the click radius
 // around an end and the disc behind the whole gizmo.
 constexpr float kAxisGizmoLength = 34.0f;
+// Half the View Figure's size (its picture is twice this wide at Medium); it follows Gizmo size like the axes.
+constexpr float kViewFigureHalfSize = 54.0f;
 constexpr float kAxisGizmoBall = 9.0f;
 constexpr float kAxisGizmoRing = 6.0f;
 constexpr float kAxisGizmoHitRadius = 10.0f;

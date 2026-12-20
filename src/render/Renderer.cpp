@@ -28,6 +28,7 @@
 #include <unordered_map>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -507,8 +508,8 @@ uniform int uLightCount;      // added lights (RenderSettings::lights; 0 = none,
 uniform vec3 uLightDir[4];    // towards each one, view space
 uniform vec3 uLightCol[4];    // its linear colour times its intensity
 vec3 gShadeN = vec3(0.0, 0.0, 1.0); // (main sets it: the normal the pixel is shaded with)
-uniform int uTwoSided;        // 1: back faces shade with the normal turned towards the viewer; 0: the motion proxy,
-                              // whose folds face backwards on the outside of the surface
+uniform int uTwoSided;        // 1: back faces shade with the normal turned; 0: the coarse levels and motion proxy, whose
+                              // folds face backwards on the outside of the surface: turned only where it points away
 out vec4 fragColor;
 // Masked areas: a cool dark tint that keeps the form readable (darkest at 1). The vertex mask is eased so its
 // edge is a soft band rather than a hard, stepped one along the triangles.
@@ -804,14 +805,14 @@ void main() {
     else if (uGroups == 0) albedo = tint = (uPaint == 1 ? V_COLOR : vec3(1.0)) * texture(uPaintTex, vUv).rgb;
 #endif
 #ifdef FLAT
-    // The triangle's own normal, from its plane's screen-space slopes, turned towards the viewer: a back face (seen
-    // through a hole) keeps it that way unless it is the motion proxy's, which shades back faces turned away.
+    // The triangle's own normal, from its plane's screen-space slopes, turned towards the viewer, a back face's too (seen
+    // through a hole, a sheet's underside), at full detail and on the coarse levels and motion proxy alike: turned away
+    // there, the coarse frames of an orbit shaded such faces unlike the still frame's.
     vec3 n = cross(dFdx(vViewPos), dFdy(vViewPos));
     n = dot(n, n) > 1e-30 ? normalize(n) : normalize(vNormalCurv.xyz);
     // Towards the viewer: against the pixel's view ray (in an orthographic view the eye can sit inside the
     // model, where the direction from it to the point would turn the facet the wrong way).
     if (dot(n, viewRay()) < 0.0) n = -n;
-    if (!gl_FrontFacing && uTwoSided == 0) n = -n;
 #else
     vec3 n = normalize(vNormalCurv.xyz);
 #endif
@@ -826,7 +827,12 @@ void main() {
     n = normalize(tn.x * T + tn.y * B + tn.z * n);
 #endif
 #ifndef FLAT
-    if (!gl_FrontFacing && uTwoSided == 1) n = -n;
+    // A back face shades with its normal turned: towards the viewer, as the front faces it stands for. On the coarse levels
+    // and the motion proxy (uTwoSided 0) only where it points away: a fold of those faces backwards on the outside of the
+    // surface with its normal already outward, while a real back face (a sheet's underside, inside a sleeve or a visor)
+    // turns as at full detail. Kept unturned there, such faces drew lit while the view moved and dark at rest: patches
+    // swapping on every orbit (rand_gogh, after a Quad Remesh, 0.16.11 to 0.16.14).
+    if (!gl_FrontFacing && (uTwoSided == 1 || dot(n, viewRay()) < 0.0)) n = -n;
 #endif
     gShadeN = n;
     if (uUnlit == 1) { // the base colour alone: vertex paint, texture or face groups, plus the mask tint
@@ -926,6 +932,7 @@ void main() {
 // normal and the view direction) + 0.1 px), measured against the old fill offset on a thin rod and a head at 1440. A constant
 // bias or glDepthRange fails at grazing angles (lines vanish into the fill, or shine through it at silhouettes), so the
 // slope is clamped and the bias fades to zero at the silhouette.
+// In perspective the shift is a true view-depth one (see the code), so it stays a few pixels' worth at any distance from the eye.
 const char* kWireVS = R"(#version 330 core
 layout(location = 0) in uvec2 aPos;
 layout(location = 1) in uint aNormal;
@@ -957,9 +964,19 @@ void main() {
     // lines, but the far side of a thin form (lips, eyelids, a rod's back) doesn't shine through.
     float side = facing > 0.0 ? smoothstep(0.0, 0.12, facing) : 0.25 * smoothstep(0.0, 0.12, -facing);
     float bias = pixel * (0.3 * slope + 0.1) * side;
-    bias = ortho ? bias : min(bias, 0.5 * w); // never past the eye
     vec4 clip = uProj * p;
-    clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen
+    if (ortho) {
+        clip.z += uProj[2][2] * bias; // toward the eye in depth only: x, y and w stay, so the line doesn't slide on screen
+    } else {
+        // The same in perspective: x, y and w stay, and z becomes the depth of a point `s` nearer the eye. (Adding
+        // uProj[2][2] * bias to clip z, as the orthographic view does, moves the depth by bias * w / |uProj[3][2]| of view
+        // space there: with the pixel-sized bias that grows with the square of the distance, past half the way to the eye
+        // when the model is ~30x the orbit distance away, so lines of the far side shone through the front: the wireframe
+        // "leaked" after a pan or a pivot set on a near surface.) 50 = 1 / (2 x the near plane's share of the orbit
+        // distance, 0.01, Camera::nearPlane): s equals the old shift at the orbit distance, and grows with w from there.
+        float s = min(bias * 50.0, 0.5 * w); // never past the eye
+        clip.z += uProj[3][2] * s / (w - s);
+    }
     gl_Position = clip;
 }
 )";
@@ -2263,7 +2280,7 @@ void Renderer::syncScene(const std::vector<SceneMesh>& scene) {
             ms.textureIgnoresColors = first->mesh->texture && first->mesh->texture->ignoreVertexColor; // (Texture.h)
             sync(ms, *first->mesh, first->normalMap, first->wireframe && first->active, first->pbr, first->hideMicro);
         }
-        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass});
+        drawList_.push_back({m.id, m.active, m.flat, m.model != glm::mat4(1.0f), m.model, m.glass, m.glass.active() ? 0.0f : m.ghost});
     }
 }
 
@@ -2295,7 +2312,11 @@ void Renderer::drawItem(const MeshSlot& s, const DrawItem& item, const RenderSet
     frameNormalFix_ = normalFixFor(glm::mat3(item.model));
     frameCull_ = CullView::from(frameView_, frameProj_);
     frameCull_.backfaces = cull.backfaces;
+    // A mirror copy (its matrix reflects): its triangles wind the other way on screen, so the front face turns with it.
+    const bool mirrored = glm::determinant(glm::mat3(item.model)) < 0.0f;
+    if (mirrored) gl::FrontFace(GL_CW);
     drawSlot(s, item.active, item.flat, settings);
+    if (mirrored) gl::FrontFace(GL_CCW);
     frameView_ = view;
     frameNormalFix_ = glm::mat3(1.0f);
     frameCull_ = cull;
@@ -2723,8 +2744,13 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
     const bool hidden = mesh.hidden.size() == nt && nt > 0;
     const size_t nc = s.order.clusters().size();
     s.drawCount.assign(nc, 0);
+    // The buffer holds the layout's slots, not the mesh's current triangles: dynamic topology collapses leave the mesh
+    // with fewer than the layout was made for (the clusters over the missing slots are patched and draw nothing here), and
+    // a buffer sized for the mesh refused the upload of the layout's last chunk (GL_INVALID_VALUE: the whole chunk
+    // stayed unset, and the surface drew as shards of spiky triangles after a hide, #244).
+    const size_t slots = std::max<size_t>(nt, s.layoutTriangles);
     gl::BindVertexArray(s.vao);
-    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(nt * 3 * sizeof(uint16_t)), nullptr, GL_STATIC_DRAW);
+    gl::BufferData(GL_ELEMENT_ARRAY_BUFFER, GLsizeiptr(slots * 3 * sizeof(uint16_t)), nullptr, GL_STATIC_DRAW);
     constexpr size_t kChunk = 64; // clusters per upload
     std::vector<uint16_t> staging;
     for (size_t c0 = 0; c0 < nc; c0 += kChunk) {
@@ -2752,7 +2778,8 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
                 s.order.localTriangles(mesh, c, local.data());
                 size_t drawn = 0;
                 for (uint32_t t = 0; t < count; ++t) {
-                    if (mesh.hidden[s.order.triangle(c, t)]) continue;
+                    const uint32_t id = s.order.triangle(c, t);
+                    if (id < nt && mesh.hidden[id]) continue; // (a slot past the mesh's end is a degenerate triangle, as localTriangles makes it)
                     std::copy_n(local.data() + t * 3, 3, out + drawn * 3);
                     ++drawn;
                 }
@@ -2768,7 +2795,10 @@ void Renderer::uploadIndices(MeshSlot& s, const Mesh& mesh) {
 // A GL error after one of the calls a mesh upload or a textured draw makes, named once per call and code (Mali-G72, 11-22:
 // a textured mesh drew nothing and the log had only "GL error 0x0501 after drawing the view", from no call in particular;
 // that check stops after 300 frames, long before a texture exists). Returns the first error, GL_NO_ERROR when there was none.
+static std::atomic<size_t> g_glErrors{0};
+size_t Renderer::glErrorCount() { return g_glErrors.load(); }
 static void noteGlErrorCode(const char* what, GLenum e) {
+    ++g_glErrors;
     static std::vector<std::pair<const char*, GLenum>> seen;
     const std::pair<const char*, GLenum> key{what, e};
     if (seen.size() < 64 && std::find(seen.begin(), seen.end(), key) == seen.end()) {
@@ -4692,6 +4722,8 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
     for (const DrawItem& item : drawList_)
         if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.active) others = true;
     auto seeThrough = [&](const DrawItem& item) { return xray && (others ? !item.active : true); };
+    bool ghosts = false; // (SceneMesh::ghost: after the opaque Parts and X-Ray, below)
+    for (const DrawItem& item : drawList_) ghosts = ghosts || (item.ghost > 0.0f && !seeThrough(item));
     drawAlpha_ = 1.0f;
     // Glass Parts (core/PartGlass.h) wait for their own pass after the opaque ones (a micro-displaced Part too: drawMicro
     // takes the pass's cull and program); a thumbnail shows the Part as it is, not see-through.
@@ -4712,7 +4744,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         }
     }
     for (const DrawItem& item : drawList_)
-        if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item))
+        if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !seeThrough(item) && !(item.ghost > 0.0f))
             drawItem(*s, item, settings);
     drawMark(2);
     if (!references_.empty()) { // In the scene: behind or in front of the opaque Parts, under the see-through ones
@@ -4763,6 +4795,34 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
         gl::DepthMask(GL_TRUE);
         gl::Disable(GL_BLEND);
     }
+    if (ghosts) { // as X-Ray draws the other Parts: each ghost's nearest surface, depth first, then its colour there, blended
+        gl::Enable(GL_BLEND);
+        gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (int pass = 0; pass < 2; ++pass) {
+            gl::ColorMask(pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE, pass ? GL_TRUE : GL_FALSE);
+            gl::DepthMask(pass ? GL_FALSE : GL_TRUE);
+            for (const DrawItem& item : drawList_) {
+                if (!(item.ghost > 0.0f) || seeThrough(item)) continue;
+                const MeshSlot* s = findSlot(item.id);
+                if (!s || s->drawnTriangles == 0) continue;
+                drawAlpha_ = pass ? item.ghost : 1.0f;
+                drawItem(*s, item, settings);
+            }
+        }
+        // Where it is hidden (inside or behind the other Parts): faintly, so a cutter sunk into the base still shows where it is.
+        gl::DepthFunc(GL_GREATER);
+        for (const DrawItem& item : drawList_) {
+            if (!(item.ghost > 0.0f) || seeThrough(item)) continue;
+            const MeshSlot* s = findSlot(item.id);
+            if (!s || s->drawnTriangles == 0) continue;
+            drawAlpha_ = item.ghost * 0.35f;
+            drawItem(*s, item, settings);
+        }
+        gl::DepthFunc(GL_LEQUAL);
+        drawAlpha_ = 1.0f;
+        gl::DepthMask(GL_TRUE);
+        gl::Disable(GL_BLEND);
+    }
     if (!glassItems.empty()) {
         // The opaque Parts' depth, for the refraction (a sample that lands on a Part in front of the glass is not bent onto
         // it): a depth-only pass into its own target, the same draws as above. Only while a glass Part is visible.
@@ -4776,7 +4836,7 @@ void Renderer::draw(const Camera& camera, int targetWidth, int targetHeight, con
             gl::Clear(GL_DEPTH_BUFFER_BIT);
             glassPass_ = 3;
             for (const DrawItem& item : drawList_)
-                if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.glassDraw && !seeThrough(item))
+                if (const MeshSlot* s = findSlot(item.id); s && s->drawnTriangles > 0 && !item.glassDraw && !seeThrough(item) && !(item.ghost > 0.0f))
                     drawItem(*s, item, settings);
             glassPass_ = 0;
             gl::ColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -4922,7 +4982,7 @@ void Renderer::cull(const MeshSlot& s, const CullView& frame, bool proxy) {
 // Clark 1976: the detail from what the screen can hold. Everything in full detail if it fits the budget; else every
 // visible cluster at one level, the finest that fits (the coarsest if none does): one level for all keeps the surface
 // closed (render/Clusters.h). Clusters an edit moved draw in full until updated (their seams may gap until then).
-void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budget) {
+void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budget, bool proxy) {
     cull(s, frame, false); // (the visible clusters, in full)
     coarseClusters_.clear();
     coarseLevel_.clear();
@@ -4931,7 +4991,11 @@ void Renderer::cullCoarse(const MeshSlot& s, const CullView& frame, size_t budge
     if (full <= budget) return;
     // (clusters facing away stay out: the coarse ones go to the GPU's culling as the full ones)
     const CoarseLevels& L = *s.coarse;
-    const int pick = coarsePickLevel(L, drawClusters_, s.drawCount, s.coarseDirty, budget);
+    const int pick = coarsePickLevel(L, drawClusters_, s.coarseDirty, budget);
+    if (pick < 0) { // (a visible cluster has no level: no coarse one beside it, the motion proxy while the view moves)
+        if (proxy) cull(s, frame, true);
+        return;
+    }
     size_t kept = 0;
     for (uint32_t c : drawClusters_) {
         if (s.coarseDirty[c] || L.clusters[c].levels <= pick) {
@@ -5041,12 +5105,14 @@ static glm::vec3 materialTintShift(const RenderSettings& settings, bool hasColor
     return settings.materialTint - glm::vec3(1.0f);
 }
 
-// The triangles a frame may draw: the tier's budget, lowered by the governed one (core/HardwareProfile.h: the frame
-// governor, SF_HW_SIMULATE=floor); half of it while the view moves (Fast Navigation), so orbiting stays smooth.
+// The triangles a frame may draw (render/Clusters.h viewTriangleBudget): the view budget, governed (core/HardwareProfile.h:
+// the frame governor, SF_HW_SIMULATE=floor), else the tier's; half of it while the view moves (Fast Navigation), so
+// orbiting stays smooth. RenderSettings::renderTriangleBudget and SF_TRIANGLE_BUDGET (tests) set it outright.
 size_t Renderer::triangleBudget(const RenderSettings& settings) const {
-    size_t full = settings.renderTriangleBudget ? settings.renderTriangleBudget : size_t(currentTierConfig().activeTriangleBudget);
+    const TierConfig& tier = currentTierConfig();
+    size_t full = viewTriangleBudget(renderTriangleBudget(), tier.activeTriangleBudget, tier.tier == ProfileTier::Software, false);
+    if (settings.renderTriangleBudget) full = settings.renderTriangleBudget;
     if (const char* forced = std::getenv("SF_TRIANGLE_BUDGET"); forced && std::atoll(forced) > 0) full = size_t(std::atoll(forced)); // (tests)
-    if (const uint64_t governed = renderTriangleBudget(); governed > 0) full = std::min(full, size_t(governed));
     return settings.motionProxy ? full / 2 : full;
 }
 
@@ -5570,7 +5636,7 @@ void Renderer::drawSlot(const MeshSlot& s, bool active, bool flat, const RenderS
         std::fprintf(stderr, "coarse lod: not drawn (per-triangle %d, wireframe %d, drawn %zu, budget %zu)\n", int(perTriangle),
                      int(active && settings.wireframe), s.drawnTriangles, budget);
     if (coarse) {
-        cullCoarse(s, frameCull_, budget);
+        cullCoarse(s, frameCull_, budget, settings.motionProxy && !perTriangle);
     } else {
         coarseClusters_.clear();
         cull(s, frameCull_, settings.motionProxy && coarseAllowed && !perTriangle);
@@ -6190,6 +6256,61 @@ bool Renderer::renderPartThumbnail(uint32_t id, float yaw, float pitch, int size
     const bool ok = renderToImage(camera, size, size, thumb, rgba, error);
     thumbnailPass_ = false;
     proxyUsed_ = proxyUsed; // (what the view drew decides which proxies sync keeps current)
+    drawList_.swap(scene);
+
+    gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));
+    gl::Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    return ok;
+}
+
+uint64_t Renderer::shapeRevision() const {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&h](uint64_t v) { h = (h ^ v) * 1099511628211ull; };
+    for (const DrawItem& item : drawList_) {
+        mix(item.id);
+        if (item.moved) {
+            const float* m = &item.model[0][0];
+            for (int k = 0; k < 16; ++k) {
+                uint32_t u;
+                std::memcpy(&u, m + k, sizeof u);
+                mix(u);
+            }
+        }
+        for (const MeshSlot& s : slots_)
+            if (s.id == item.id) {
+                mix(s.fullUploads);
+                mix(s.vertexSyncs);
+                mix(uint64_t(s.drawnTriangles));
+            }
+    }
+    return h;
+}
+
+bool Renderer::renderSilhouette(const Camera& camera, int width, int height, const RenderSettings& settings,
+                                std::vector<uint8_t>& rgba, std::string& error) {
+    if (drawList_.empty()) return false;
+    constexpr GLenum kFramebufferBinding = 0x8CA6, kViewport = 0x0BA2;
+    GLint fbo = 0, viewport[4] = {};
+    gl::GetIntegerv(kFramebufferBinding, &fbo);
+    gl::GetIntegerv(kViewport, viewport);
+
+    RenderSettings sil = settings;
+    sil.showMask = sil.showFaceGroups = sil.wireframe = false;
+    sil.dimInactive = false;
+    sil.showMesh = true; // (the outline is the mesh's even while the view shows only splats or wireframe)
+    size_t triangles = 0;
+    for (const MeshSlot& s : slots_)
+        for (const DrawItem& item : drawList_)
+            if (item.id == s.id) triangles += size_t(s.drawnTriangles);
+    constexpr size_t kProxyTriangles = size_t(1) << 20; // a big scene: the lighter proxies, where current, are plenty at this size
+    sil.motionProxy = triangles >= kProxyTriangles;
+    std::vector<DrawItem> scene = drawList_; // (every visible Part, none active: no ghost, draft or mask)
+    for (DrawItem& item : drawList_) item.active = false;
+    const bool proxyUsed = proxyUsed_;
+    thumbnailPass_ = true; // (transparent background, no grid; the picture's alpha is the coverage)
+    const bool ok = renderToImage(camera, width, height, sil, rgba, error);
+    thumbnailPass_ = false;
+    proxyUsed_ = proxyUsed;
     drawList_.swap(scene);
 
     gl::BindFramebuffer(GL_FRAMEBUFFER, GLuint(fbo));

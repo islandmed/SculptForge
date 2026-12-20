@@ -96,6 +96,7 @@ struct ForgeSphere {
 struct TubePoint {
     glm::vec3 position{0.0f};
     float radius = 0.1f;
+    bool sharp = false; // a corner: the curve ends at this point on each side and the tube is mitred there (else smooth through it)
 };
 struct TubeShape {
     std::vector<TubePoint> points;
@@ -321,6 +322,9 @@ public:
     // Must be called after the triangle list or vertex count changes. A mesh that is the current level of its
     // subdivision stack, made by Divide, gets implicit adjacency (implicitAdjacency).
     void rebuildTopology();
+    // Frees the vertex adjacency (and the normal-update scratch) of a mesh put away for a while (Figure Pose's
+    // Pose Mesh in an undo step): rebuildTopology() must run before the mesh is used again.
+    void releaseTopology();
     void recomputeAllNormals();
     // Recompute normals of the faces around `verts` and of every vertex they touch. With `curvature` (indexed
     // by vertex), also each of those vertices' curvatureAt, from the same triangles (a brush stroke hands it to

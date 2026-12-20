@@ -243,9 +243,8 @@ std::string state() {
     std::lock_guard<std::mutex> lock(mu);
     std::string out = std::string("sfsignin 1\ninstall=") + member_token_fixtures::kInstall + "\ncode=" + (hasCode ? "1" : "0") +
                       "\nbusy=0\ngen=" + std::to_string(gen) + "\nnet=" + net + "\nbody=" + body + "\n";
-    if (net == "devices") // (Pixel 9 Pro, Galaxy Tab S9, OnePlus Pad)
-        out += "devices=0123456789ab,1799971200,UGl4ZWwgOSBQcm8;abcdef012345,1799539200,R2FsYXh5IFRhYiBTOQ;"
-               "ffeeddccbbaa,1798761600,T25lUGx1cyBQYWQ\n";
+    if (net == "devices") // (Pixel 9 Pro, Galaxy Tab S9: the two devices of a membership)
+        out += "devices=0123456789ab,1799971200,UGl4ZWwgOSBQcm8;abcdef012345,1799539200,R2FsYXh5IFRhYiBTOQ\n";
     return out;
 }
 

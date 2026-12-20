@@ -62,6 +62,7 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
     - [Fill layers, Mesh Maps and Material Recipes](fill-layers.md)
 19. [Sculpt layers and blend shapes](layers.md)
 20. [Facial shapes and live face](facial-shapes.md)
+    - [Parametric Head: a realistic head from sliders](parametric-head.md)
 21. [Subdivision levels](subdivision-levels.md)
     - [Edges: selecting edges for creases](edges.md)
     - [Polygon mode: modelling with points, edges and faces](polygon-mode.md)
@@ -108,7 +109,8 @@ Read it inside SculptForge (**Help > User Guide**, or <kbd>Shift</kbd>+<kbd>F1</
 46. [Glossary](glossary.md)
 47. [Show SculptForge on Discord](discord.md)
 48. [Forge Deck (prototype)](forge-deck.md)
-49. [Support and membership](support.md)
+49. [2027 preview (Ember look, Tool Shelf, Stroke Dock)](preview-2027.md)
+50. [Support and membership](support.md)
 
 ## Getting help
 

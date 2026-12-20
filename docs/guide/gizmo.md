@@ -48,18 +48,32 @@ can place, turn and size a part without switching modes:
   a **dot** at each end of that line, between the arrow heads and the white ring: drag a dot along its line (up or down
   for the red ring in the Front view) to turn about that axis (the surface facing you follows the pointer). Rest the pointer beside a dot and the status bar says
   the ring is edge-on.
-- The four **white tabs** on the outside scale evenly: drag right or up to grow, left or down to shrink.
+- The thin **white ring** on the very outside scales evenly about the pivot: it lights up and says **Scale all** under the
+  pointer; drag it away from the centre to grow, toward the centre to shrink (the size follows how far the pointer is from
+  the pivot, so where you grab it is 100%). <kbd>Shift</kbd> snaps to 10% steps; one undo step per drag.
 
-![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the white even-scale tabs outermost](images/gizmo-all.jpg)
+![All mode: each axis a line with its scale ball and move arrow inside the rings (X lit up under the cursor), the squares between them, the white view ring, the thin white scale ring outermost](images/gizmo-all.jpg)
 
 **Arrows outside** (in the Gizmo panel while All is on; off by default) moves the arrow heads out beyond the rings, at
 the end of each axis, with the edge-on rings' dots just past them. What you grab follows what is drawn.
 
-Where handles cross, the one you see on top is the one you get: the centre first, then the balls and the tabs,
+Where handles cross, the one you see on top is the one you get: the centre first, then the balls and the outer ring,
 then an arrow or a square over a ring. Snapping, the readout, posing with a mask, <kbd>Alt</kbd>+drag for the
 pivot and one undo step per drag all work as in the single modes. Scripts switch modes with
 `gizmo_mode mode=all` (or `move`, `scale`, `rotate`, `draw`); like every action, **All** can take another key in
 **Edit > Preferences > Hotkeys**.
+
+### The gizmo's look
+
+**Sculpt > Draw & Tablet > Camera > Transform gizmo**, and **Look** in the Gizmo panel, set how the handles are drawn, live on the canvas:
+
+- **Handle size** (70% to 160%): how big the arrows and rings are on screen, on top of the UI scale.
+- **Line weight** (50% to 200%): how thick the lines are.
+- **Opacity** (30% to 100%): how solid the gizmo is at rest.
+- **Fade while dragging** (on by default) and **Opacity while dragging** (50% by default): while you hold a handle the whole
+  gizmo fades, so the model under it shows; the readout stays clear. Off: it stays as drawn.
+- **Reset gizmo look** puts all of them back (it is greyed out when nothing was changed). They are saved with your
+  preferences. The corner axes keep their own **Gizmo size** (see Navigation).
 
 ### Snapping
 
@@ -86,6 +100,8 @@ inside the same Part as a loose shell in a **new face group**; the original stay
 copy stays active, so the drag moves the copy. It is a good way to block out repeated pieces (a row of teeth, plates,
 a second horn) without a Part for each. A click that moves nothing makes no copy, and each copy and move is its own undo
 step. Turn on **Duplicate on drag** in the Gizmo panel to copy on every drag instead, for a pen or a finger.
+It works whichever stroke mode is picked (Dots, Lasso, Rect, Circle or Polyline). On a **Tube** Part the copy is a whole new
+Part, curve points and all, and the drag moves the copy.
 
 A Part with subdivision levels, paint layers, a Tube, Forge Spheres or a rig can't be copied this way (use **Duplicate**
 in the Parts list); a Part in a linked copy group neither. Script: `duplicate_unmasked`.
@@ -119,6 +135,8 @@ mask; a Part moved as a whole just moves.
 
 The pivot is the point rotation and scaling turn about, and where the gizmo sits. It starts at the centre of what
 will move (the Part, or its unmasked part) and follows it when you change the mask or pick another Part.
+The gizmo travels with what you move: drag a Move handle and the pivot goes along with the Part during the drag and stays
+there after it (turning and scaling happen about the pivot, which stays).
 
 | To | Do this |
 |---|---|

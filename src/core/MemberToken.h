@@ -111,7 +111,7 @@ bool noticeDue(const State& s, int64_t now);
 // --- What the platform side reports (app/MemberSignin.h state()): "sfsignin 1" then key=value lines, at most kStateMax
 // bytes; unknown keys are skipped, a repeated key: the last counts. ---
 inline constexpr size_t kStateMax = kAnswerMax + 512;
-// The last request: none yet, answered, no answer (or not ours), rate limited, or the membership has its 3 devices (the
+// The last request: none yet, answered, no answer (or not ours), rate limited, or the membership has all its devices (the
 // service listed them: sign one out first; nobody was signed out).
 enum class Net { None, Ok, Offline, Limited, Devices };
 inline constexpr size_t kDevicesMax = 8;
@@ -137,5 +137,10 @@ std::string parseReport(std::string_view text, Report& out);
 // A member code as typed (case, spaces and dashes ignored; Crockford's O, I, L read as 0, 1, 1): its 26 characters, or ""
 // when it can't be one. Checked before anything is stored or sent.
 std::string normalizeCode(std::string_view typed);
+
+// The member code in pasted text (normalized), or "": the whole text as normalizeCode takes it, line breaks and the mail's
+// other dashes aside, or a code among other words written as the welcome mail writes it (26 in one piece, or groups of
+// 5-5-5-5-6). Dashed or one-piece codes win over space-separated groups, which must hold a digit (words don't).
+std::string codeInText(std::string_view text);
 
 } // namespace sf::membertoken
