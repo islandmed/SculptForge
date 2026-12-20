@@ -6,6 +6,8 @@
 // made, and a high Resolution stops when Cancel is pressed (the Part is left as it was).
 #include "TestHarness.h"
 
+#include "core/Commands.h"
+#include "core/Document.h"
 #include "core/MeshCheck.h"
 #include "core/Primitives.h"
 #include "core/Voxel.h"
@@ -123,4 +125,49 @@ TEST(voxel_coarse_invariant_says_what_it_lost) {
     CHECK(voxelRemeshNote(coarse).find("1 loose piece smaller than a voxel is gone") != std::string::npos);
     const Mesh b = voxelRemesh(body, 16, &err, nullptr, false, false, &fine); // (nothing lost: no note)
     CHECK(b.triangleCount() > 0 && fine.lostPieces == 0 && voxelRemeshNote(fine).empty());
+}
+
+// The default head (open at the neck, eye and mouth cavities): a coarse remesh is one closed, head-shaped mesh at every Resolution, never a box or
+// a slab (Coarse, 16, once made flat fins; the wide closing meant for torn scans swallowed the whole head).
+TEST(voxel_coarse_invariant_open_head_stays_a_head) {
+    CommandRegistry reg;
+    Document d;
+    CHECK(reg.execute(d, "new_head", {}).ok);
+    const Mesh& head = d.mesh;
+    const glm::vec3 ext = head.bounds().extent();
+    const double longest = double(std::max({ext.x, ext.y, ext.z}));
+    auto volume = [](const Mesh& m) {
+        double v = 0.0;
+        for (const glm::uvec3& t : m.triangles)
+            v += glm::dot(glm::dvec3(m.positions[t.x]), glm::cross(glm::dvec3(m.positions[t.y]), glm::dvec3(m.positions[t.z])));
+        return v / 6.0;
+    };
+    const Mesh reference = voxelRemesh(head, 64);
+    CHECK(reference.triangleCount() > 0);
+    const double refVolume = volume(reference);
+    for (int r : {4, 8, 12, 16, 20, 24, 32, 48, 64}) {
+        std::string err;
+        const Mesh out = voxelRemesh(head, r, &err);
+        // Closed with no holes or flips; a pinch where two thin lips touch may leave a stray non-manifold edge or two (it does at 64 too).
+        std::string why = out.triangleCount() == 0 ? "empty: " + err : std::string();
+        if (why.empty()) {
+            const MeshReport rep = checkMesh(out);
+            if (rep.total() - rep.count[int(MeshIssue::NonManifold)] != 0 || rep.count[int(MeshIssue::NonManifold)] > 4) why = rep.summary();
+        }
+        const glm::vec3 oe = out.bounds().extent();
+        const double ratio = volume(out) / refVolume;
+        const double cell = longest / r;
+        std::printf("  open head at %d: %zu triangles, volume x%.2f of the 64 remesh, extent %.3f %.3f %.3f (source %.3f %.3f %.3f) %s\n", r,
+                    out.triangleCount(), ratio, oe.x, oe.y, oe.z, ext.x, ext.y, ext.z, why.c_str());
+        CHECK(why.empty());
+        // Head shaped: each side of the box within a voxel and a half (the cap and the smoothing) of the source's, the volume near the fine one's.
+        for (int k = 0; k < 3 && r >= 8; ++k) CHECK(std::abs(double(oe[k]) - double(ext[k])) < 1.5 * cell + 0.05 * double(ext[k]));
+        CHECK(r < 8 || (ratio > 0.6 && ratio < 1.5));
+        if (r >= 12 && out.triangleCount() > 0) { // the estimate under the slider (Coarse said 1366 for the 3850 it made)
+            const double est = double(estimateVoxelRemesh(head, r).triangles) / double(out.triangleCount());
+            std::printf("    estimate x%.2f of what was made\n", est);
+            CHECK(est > 0.85 && est < 1.15);
+        }
+        CHECK(out.triangleCount() < size_t(6) * size_t(r) * size_t(r) * 3 + 200); // (about 3 triangles per cell of surface: never a slab of fins)
+    }
 }

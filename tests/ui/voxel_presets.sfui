@@ -1,5 +1,5 @@
 # Voxel Remesh Resolution, the way a person uses it: four preset buttons under the slider, a drag across the whole travel (4 to 4096),
-# Ctrl+click types an exact value (24), a double-click puts 200 back, and Coarse makes a small closed mesh to start a sculpt from.
+# Ctrl+click types an exact value (24), a double-click types too (like every slider), Medium puts 200 back, and Coarse makes a small closed mesh to start a sculpt from.
 run ui_look look=classic layout=classic
 run new_sphere subdivisions=5
 camera 0 0
@@ -25,14 +25,19 @@ expect_value voxel_resolution == 4
 drag_item "##voxres" 2000 0
 expect_value voxel_resolution == 4096
 
-# Typed value, then a double-click goes back to 200.
+# Typed value (Ctrl+click, then a double-click), then Medium goes back to 200.
 hold ctrl
 click "##voxres"
 hold none
 type "Resolution##voxrestype" 24
 key enter
 expect_value voxel_resolution == 24
+wait 0.5 # (a click inside the double-click time of the Ctrl+click above would be a triple-click)
 double_click "##voxres"
+type_here 40
+key enter
+expect_value voxel_resolution == 40
+click "Medium##voxpreset.medium"
 expect_value voxel_resolution == 200
 
 # Coarse remesh: a closed, small mesh; undo puts the sphere back.

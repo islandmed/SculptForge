@@ -82,11 +82,12 @@ TEST(voxel_remesh_bricks_match_dense) {
 
 TEST(voxel_resolution_slider_travel) {
     CHECK(voxelResolutionFromSlider(0.0f) == 4);
-    CHECK(voxelResolutionFromSlider(0.12f) == 32);
-    CHECK(voxelResolutionFromSlider(0.72f) == 512);
-    CHECK(voxelResolutionFromSlider(0.86f) == 2048);
+    CHECK(voxelResolutionFromSlider(0.10f) == 32);
+    CHECK(voxelResolutionFromSlider(0.62f) == 512);
+    CHECK(voxelResolutionFromSlider(0.62f + 0.38f / 3.0f) == 1024); // an octave is a third of the top stretch
+    CHECK(voxelResolutionFromSlider(0.62f + 0.38f * 2.0f / 3.0f) == 2048);
     CHECK(voxelResolutionFromSlider(1.0f) == 4096);
-    CHECK(voxelResolutionFromSlider(0.42f) == 272); // the middle of the everyday stretch
+    CHECK(voxelResolutionFromSlider(0.36f) == 272); // the middle of the everyday stretch
     int last = 0;
     for (int i = 0; i <= 1000; ++i) {
         const int r = voxelResolutionFromSlider(float(i) / 1000.0f);

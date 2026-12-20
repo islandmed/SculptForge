@@ -1850,8 +1850,9 @@ int g_sparseAbove = kVoxelDenseMax;
 void setVoxelSparseAbove(int resolution) { g_sparseAbove = resolution; }
 
 namespace {
-// The slider's stretches: [0, kT0] is 4-32 (geometric), up to kT1 is 32-512, kT2 is 2048, the rest to 4096.
-constexpr float kT0 = 0.12f, kT1 = 0.72f, kT2 = 0.86f;
+// The slider's stretches: [0, kT0] is 4-32 (geometric), up to kT1 is 32-512 (linear), the rest 512-4096 (geometric: three octaves, so the
+// right end moves the number by steps a hand can place; the buttons jump further).
+constexpr float kT0 = 0.10f, kT1 = 0.62f;
 } // namespace
 
 int voxelResolutionFromSlider(float t) {
@@ -1859,16 +1860,16 @@ int voxelResolutionFromSlider(float t) {
     if (t < kT0) return std::clamp(int(std::lround(float(kVoxelResolutionMin) * std::pow(float(kVoxelEverydayMin) / kVoxelResolutionMin, t / kT0))),
                                    kVoxelResolutionMin, kVoxelEverydayMin - 1);
     if (t <= kT1) return int(std::lround(32.0f + ((t - kT0) / (kT1 - kT0)) * float(kVoxelDenseMax - 32)));
-    if (t <= kT2) return std::clamp(int(std::lround((512.0f + (t - kT1) / (kT2 - kT1) * 1536.0f) / 16.0f)) * 16, 528, 2048);
-    return std::clamp(int(std::lround((2048.0f + (t - kT2) / (1.0f - kT2) * 2048.0f) / 64.0f)) * 64, 2112, kVoxelResolutionMax);
+    const float r = float(kVoxelDenseMax) * std::pow(float(kVoxelResolutionMax) / kVoxelDenseMax, (t - kT1) / (1.0f - kT1));
+    const int step = r > 2048.0f ? 64 : 16;
+    return std::clamp(int(std::lround(r / float(step))) * step, 528, kVoxelResolutionMax);
 }
 
 float voxelSliderFromResolution(int r) {
     r = std::clamp(r, kVoxelResolutionMin, kVoxelResolutionMax);
     if (r < kVoxelEverydayMin) return kT0 * std::log(float(r) / kVoxelResolutionMin) / std::log(float(kVoxelEverydayMin) / kVoxelResolutionMin);
     if (r <= kVoxelDenseMax) return kT0 + float(r - 32) / float(kVoxelDenseMax - 32) * (kT1 - kT0);
-    if (r <= 2048) return kT1 + float(r - 512) / 1536.0f * (kT2 - kT1);
-    return kT2 + float(r - 2048) / 2048.0f * (1.0f - kT2);
+    return kT1 + (1.0f - kT1) * std::log(float(r) / kVoxelDenseMax) / std::log(float(kVoxelResolutionMax) / kVoxelDenseMax);
 }
 
 double surfaceArea(const Mesh& mesh) {
@@ -2209,7 +2210,9 @@ Mesh voxelRemeshImpl(const Mesh& source, int resolution, std::string* error, con
         // Widen the closing until the solid stops growing by more than a few percent a step: a leak closing makes it many
         // times bigger, a sealed one grows about 1% per cell (measured on a torn scan: x9 at the step that closes the leak,
         // then +1%). Only open Parts: a closed one has no leak, and a wider closing would seal its real creases.
-        constexpr int kMaxClose = 6;
+        // (A closing of r cells is r/resolution of the model: at a coarse Resolution it swallows the whole Part into a box of fins, so
+        // it grows with the Resolution: none below 32, 2 at 32, the full 6 from 96.)
+        const int kMaxClose = std::clamp(resolution / 16, 1, 6);
         constexpr double kStillGrowing = 1.04;
         auto count = [](const std::vector<uint8_t>& v) { return size_t(std::count(v.begin(), v.end(), uint8_t(1))); };
         size_t have = count(solid);

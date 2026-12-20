@@ -85,7 +85,7 @@ each doubling.
 
 The slider's first stretch is 4 to 31 (the coarse starts), most of the rest covers 32 to 512, the everyday range, and the
 end goes up to 2048 and then 4096. Four buttons under it jump to **Coarse** (16), **Medium** (200), **Fine** (512) and
-**Very fine** (1024). Drag the slider, **Ctrl+click** it to type an exact number, or **double-click** it to go back to 200.
+**Very fine** (1024). Drag the slider, or **Ctrl+click** or **double-click** it to type an exact number. **Medium** goes back to the default, 200.
 
 The line under the buttons estimates the result, *About 1.6M triangles*, from the Part's surface area (fine detail smaller
 than a voxel counts there, so a dense scan comes out somewhat lower). Above 512 it adds the memory the remesh needs: orange

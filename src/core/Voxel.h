@@ -85,8 +85,8 @@ constexpr double kVoxelResultBytesPerTriangle = 150.0;
 // result is denser than it was; a denser Part keeps the nearest-vertex copy, which needs no tree).
 constexpr double kVoxelPaintBvhBytesPerTriangle = 80.0;
 
-// The Resolution slider's travel (0..1): the first 12% for 4-31 (log, every step a similar jump), 60% for 32-512, 14% for
-// 528-2048 (steps of 16), 14% for 2112-4096 (steps of 64), so the everyday range keeps its precision.
+// The Resolution slider's travel (0..1): the first 10% for 4-31 (log), 52% for 32-512 (linear, the everyday range), the last 38% for
+// 528-4096 (log, steps of 16 up to 2048 and 64 above).
 int voxelResolutionFromSlider(float t);
 float voxelSliderFromResolution(int resolution);
 
