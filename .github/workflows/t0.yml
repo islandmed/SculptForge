@@ -7,10 +7,10 @@ name: T0
 #           A diff of only changes/, docs/ and website/ (tools/ci/t0_notes.py classify) skips the installs, the caches, the build and the
 #           tests: tier "notes", about two minutes (checks only; the run says so in its summary).
 #           FAST TIER (docs/testing-flow.md): a small set (estimated <= 8 min on one runner, tools/ci/shard.py --inline-s), a notes-only
-#           diff, or a run that ends red in the build job needs no other job: the build job runs the tests (and iwyu_lite when a header
+#           diff, or a run that ends red in the build job needs no other job: the build job runs the tests (and iwyu_lite when a C++ file
 #           changed) itself and writes t0-result (output `final`), so a push is ONE job. result.json says jobs and wall_min.
 #   test    only for a larger set: at most 3 runners (8 for `[t0 full]` and t0/release/**), each downloads the build and runs its share
-#   iwyu    tools/ci/iwyu_lite.py on the changed C++ files when a header changed, next to the tests (a larger set)
+#   iwyu    tools/ci/iwyu_lite.py on the changed C++ files, next to the tests (a larger set)
 #   verdict tools/ci/verdict.py merges them into the artifact t0-result (result.json, summary.md ...) t0-ci.sh and ready.sh read (skipped when final)
 # (CPU: Mesa llvmpipe, SDL offscreen; GITHUB_ACTIONS gives the time limits their CI slack.) Every job ends green: the verdict
 # is the run summary and the artifact t0-result, so a red T0 emails nobody.

@@ -15,7 +15,7 @@
 #   tools/ci/t0.sh [DIR]                  all of it on this machine, one test shard (default DIR t0-result)
 # The fast tier (cto 12-19, docs/testing-flow.md "Fast tier"): with SF_T0_FINAL=1 (t0.yml's plan step) a small run is ONE job. The build job
 # runs the tests itself when the picked set is estimated at <= SF_T0_INLINE_S (480) s on one runner (tools/ci/shard.py --inline-s) and
-# build + tests fit SF_T0_INLINE_TOTAL_S (1200 s: the job's timeout less setup and iwyu), runs iwyu_lite itself when a header changed, and writes t0-result: no test matrix,
+# build + tests fit SF_T0_INLINE_TOTAL_S (1200 s: the job's timeout less setup and iwyu), runs iwyu_lite itself when a C++ file changed, and writes t0-result: no test matrix,
 # no verdict job (output final=true). A larger set is split over at most SF_T0_MAX_SHARDS (3) runners; `[t0 full]` in the subject and
 # t0/release/** refs keep 8. result.json says `jobs` (runner jobs of the push) and `wall_min` (the run from the build job's start).
 # Never fails: the verdict goes to <out>/result.json ({"result": "green"|"red", "stage", "failed", "regex", ...}),
@@ -148,9 +148,9 @@ if [ $mode = build ] || [ $mode = warm ]; then
   # PCH, which hides a missing #include <cstring> that breaks only the Ubuntu 22.04 packages (0.13.11 stage). Only the changed
   # C++ files and the .cpp files that include a changed header; seconds. It runs as its own job (--iwyu) next to the tests.
   iwyu=false
-  # Only when a header changed (cto 12-19): a changed .cpp is compiled by the build, and the full matrix's old-headers job runs
-  # iwyu_lite on every source; iwyu_lite on a header also covers the .cpp files that include it.
-  if printf '%s\n' "${files[@]}" | grep -qE '^(src|tests)/.*\.(h|hpp)$' && [ -f tools/ci/iwyu_lite.py ]; then iwyu=true; fi
+  # A changed .cpp stays in (cto 12-19): the build uses the PCH, which hides a missing standard #include in a .cpp (the 0.13.11
+  # std::memcmp break), and the oldest-Linux job that would catch it now runs only on the full matrix, after the merge. Seconds inline.
+  if printf '%s\n' "${files[@]}" | grep -qE '^(src|tests)/.*\.(cpp|cc|h|hpp)$' && [ -f tools/ci/iwyu_lite.py ]; then iwyu=true; fi
   git diff -U0 "$base" "$tip" -- CMakeLists.txt > "$out/cmake.diff" # (test-only CMake edits run just those tests)
   regex=""; [ ${#files[@]} -gt 0 ] && regex=$(python3 tools/test/impacted.py --build build --base "$base" -v --cmake-diff "$out/cmake.diff" "${tierarg[@]}" \
     --files "${files[@]}" 2> "$out/impacted.log")

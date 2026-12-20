@@ -149,6 +149,8 @@ jobs:
               echo "::notice::full matrix: the change list is unknown or has 300+ files"; FULL=true
             elif grep -qE -f <(echo "$plat") <<< "$files"; then
               echo "::notice::full matrix: the diff touches platform paths (tools/ci/platform_paths.txt)"; FULL=true
+            elif [ "$(gh api "repos/$REPO/compare/$base...$HEAD" --jq '[.files[] | select((.filename | test("\\.(c|cc|cpp|cxx|h|hh|hpp|m|mm)$")) and (.patch == null))] | length')" != 0 ]; then
+              echo "::notice::full matrix: a C/C++ file has no patch in the compare API (too large to read), so its macro lines are unknown"; FULL=true
             elif gh api "repos/$REPO/compare/$base...$HEAD" --jq '.files[].patch // empty' | grep -qE '^[+-]([^+-]|$).*(_WIN32|__APPLE__|__ANDROID__)'; then
               echo "::notice::full matrix: the diff adds or removes a _WIN32 / __APPLE__ / __ANDROID__ line"; FULL=true
             fi

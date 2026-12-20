@@ -38,7 +38,9 @@ NEED = (  # (what, job-name regex, how many must have succeeded)
     ("VFX Reference Platform", r"^VFX Reference Platform .* build \(", 2),
     ("Blender add-on", r"^Blender add-on \(", 1),
 )
-EVENTS = {"push", "schedule", "workflow_dispatch", "pull_request"}
+# (no pull_request: its run builds the merge of the head with main, not the head's own tree, so a tree match would not be the bytes
+# that were tested; the full matrix of a pull request still counts once it lands as the main push or the staging dispatch)
+EVENTS = {"push", "schedule", "workflow_dispatch"}
 MAX_CANDIDATES = 5
 
 
@@ -128,18 +130,18 @@ def self_test():
              "head_repository": {"full_name": repo}, "head_commit": {"tree_id": t}, "head_sha": "a" * 40, "head_branch": "main"}
         r.update(kw)
         return r
-    jobs_of = {1: fast, 2: full, 3: full, 4: full}
+    jobs_of = {1: fast, 2: full, 3: full, 4: full, 8: full}
 
     def api(path):
         if path.startswith(f"repos/{repo}/commits/"):
             return {"commit": {"tree": {"sha": tree}}}
         if "/workflows/ci.yml/runs" in path:
             return {"workflow_runs": [run(1), run(2), run(3, t="u" * 40), run(4, head_repository={"full_name": "x/fork"}), run(5, conclusion="failure"),
-                                      run(6, path=".github/workflows/t0.yml"), run(7, event="release")]}
+                                      run(6, path=".github/workflows/t0.yml"), run(7, event="release"), run(8, event="pull_request")]}
         m = re.search(r"/runs/(\d+)/jobs", path)
         return {"jobs": jobs_of[int(m.group(1))]}
     got, why, t = find(repo, "h" * 40, "", api)
-    assert got and got["id"] == 2 and t == tree, (got, why)  # run 1 ran the fast tier only, 3 is another tree, 4 a fork, 5 red, 6 not ci.yml, 7 no such event
+    assert got and got["id"] == 2 and t == tree, (got, why)  # run 1 ran the fast tier only, 3 is another tree, 4 a fork, 5 red, 6 not ci.yml, 7 no such event, 8 a pull request (it tested a merge, not this tree)
     got, why, _ = find(repo, "h" * 40, "2", api)  # (this very run is never its own proof)
     assert got is None and "run 1" in why, why
     jobs_of[2] = skipped
